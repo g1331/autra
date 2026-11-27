@@ -83,6 +83,7 @@ static unsigned rx_results;
 static Std_ReturnType rx_last;
 static unsigned tx_results;
 static Std_ReturnType tx_last;
+static unsigned rx_com_errors;
 
 static void CanTpFuzz_Fail(int line, const char *condition)
 {
@@ -246,7 +247,9 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
 {
     outside();
     CHECK(ModuleId == 35u && InstanceId == 0u && ErrorId != 0u);
-    (void)ApiId;
+    if ((ApiId == 0x42u) && (ErrorId == 0xb0u)) {
+        ++rx_com_errors;
+    }
     return E_OK;
 }
 
@@ -296,15 +299,38 @@ static void cooperate(void)
     confirm_inside = FALSE;
     free_space = FREE_LIMIT;
 }
+/* A valid 32-bit FF whose length exceeds PduLengthType still replaces an owed FC(OVFLW)
+ * (SWS_CanTp_00057 table 1) and reports CANTP_E_COM without admitting a truncated N-SDU to
+ * PduR (SWS_CanTp_00352). */
+static boolean unrepresentable_first_frame(const uint8 *bytes, PduLengthType length)
+{
+    boolean unrepresentable = FALSE;
+    if ((length == 8u) && (bytes[0] == 0x10u) && (bytes[1] == 0x00u)) {
+        const uint32 extended = ((uint32)bytes[2] << 24u) | ((uint32)bytes[3] << 16u) |
+                                ((uint32)bytes[4] << 8u) | (uint32)bytes[5];
+        if ((extended > 4095u) && ((uint32)(PduLengthType)extended != extended)) {
+            unrepresentable = TRUE;
+        }
+    }
+    return unrepresentable;
+}
 static void receive(PduIdType id, const uint8 *bytes, PduLengthType length, boolean metadata)
 {
     /* An exactly sized copy, so that reading past the frame is reported. */
     uint8 *frame = malloc(length);
     uint8 tag = 0u;
     const PduInfoType info = {frame, metadata ? &tag : NULL_PTR, length};
+    const boolean replaces_overflow = running && !metadata && (id == RX_NPDU) && overflow_owed &&
+                                      unrepresentable_first_frame(bytes, length);
+    const unsigned com_before = rx_com_errors;
+    const unsigned starts_before = overflow_starts;
     CHECK(frame != NULL_PTR);
     memcpy(frame, bytes, length);
     CanTp_RxIndication(id, &info);
+    if (replaces_overflow) {
+        CHECK((rx_com_errors == com_before + 1u) && (overflow_starts == starts_before));
+        overflow_owed = FALSE;
+    }
     free(frame);
 }
 /* A main function, counting the periods of an owed FC(OVFLW) from the one after its FF. */
