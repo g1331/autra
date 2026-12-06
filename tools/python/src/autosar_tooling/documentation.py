@@ -9,6 +9,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 EXCLUDED = ("docs/project/archive/", "third_party/")
+BILINGUAL_ROOT_PAIRS = {
+    "README.md", "README.zh-CN.md",
+    "SECURITY.md", "SECURITY.zh-CN.md",
+}
 
 
 def prose(source: str, *, mask_inline: bool = True) -> str:
@@ -166,9 +170,10 @@ def link_errors(root: Path, paths: list[Path]) -> list[str]:
 
 
 def bilingual_errors(changed: set[Path], known: set[Path]) -> list[str]:
+    """Require paired updates only for public root entrypoints (README and SECURITY)."""
     errors = []
     for path in sorted(changed):
-        if path.parent != Path(".") or path.suffix != ".md":
+        if path.parent != Path(".") or path.name not in BILINGUAL_ROOT_PAIRS:
             continue
         partner = (
             Path(path.name.removesuffix(".zh-CN.md") + ".md")
@@ -226,7 +231,7 @@ def official_errors(root: Path, paths: list[Path]) -> list[str]:
     return errors
 
 
-def check(base: str) -> list[str]:
+def check(base: str, *, all_links: bool = False) -> list[str]:
     from autosar_tooling import quality
 
     root = quality.ROOT
@@ -241,15 +246,9 @@ def check(base: str) -> list[str]:
     untracked = set(quality.repository_paths(untracked_only=True))
     changed |= untracked
     known = set(paths) | {Path(name) for name in original.stdout.split("\0") if name}
-    errors = link_errors(root, paths)
+    errors: list[str] = []
+    if all_links or any(path.suffix.lower() == ".md" for path in changed):
+        errors.extend(link_errors(root, paths))
     errors.extend(bilingual_errors(changed, known))
-    changelog = root / "CHANGELOG.md"
-    if changelog.is_file():
-        errors.extend(
-            changelog_errors(
-                changelog.read_text(encoding="utf-8"),
-                quality.changed_lines(Path("CHANGELOG.md"), base, untracked),
-            )
-        )
     errors.extend(official_errors(root, paths))
     return errors

@@ -130,12 +130,12 @@ class DocumentationTests(unittest.TestCase):
             [(1, r"file\(v1\).md")],
         )
 
-    def test_bilingual_only_existing_root_pairs_and_all_change_kinds(self):
+    def test_bilingual_only_public_root_pairs_and_all_change_kinds(self):
         english, chinese = Path("README.md"), Path("README.zh-CN.md")
-        known = {english, chinese, Path("CHANGELOG.md"), Path("docs/a.md")}
+        known = {english, chinese, Path("CONTRIBUTING.md"), Path("CONTRIBUTING.zh-CN.md"), Path("CHANGELOG.md"), Path("docs/a.md")}
         self.assertEqual(docs.bilingual_errors({english, chinese}, known), [])
         self.assertEqual(
-            docs.bilingual_errors({Path("CHANGELOG.md"), Path("docs/a.md")}, known), []
+            docs.bilingual_errors({Path("CONTRIBUTING.md"), Path("CHANGELOG.md"), Path("docs/a.md")}, known), []
         )
         for changed, partner in ((english, chinese), (chinese, english)):
             self.assertEqual(
