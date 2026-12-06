@@ -175,6 +175,15 @@ def verify_sources(kernel: Path = KERNEL) -> dict:
     return manifest
 
 
+def binutils_tool(name: str, cc: str | None = None) -> Path:
+    configured = os.environ.get(f"AUTOSAR_{name.upper()}")
+    if configured:
+        return Path(configured)
+    compiler_name = cc or os.environ.get("AUTOSAR_CC", "gcc")
+    executable = Path(shutil.which(compiler_name) or compiler_name)
+    return executable.parent / (name + executable.suffix)
+
+
 def compiler(target: str | None = None) -> str:
     target = target or _TARGET_ID.get()
     cc = os.environ.get("AUTOSAR_CC", "gcc")
@@ -192,7 +201,7 @@ def compiler(target: str | None = None) -> str:
     ):
         raise ValueError(f"native OS toolchain identity mismatch: {pinned['identity']}")
     for name, field in (("objdump", "objdump_sha256"), ("nm", "nm_sha256")):
-        native_tool = executable.parent / (name + executable.suffix)
+        native_tool = binutils_tool(name, cc)
         if hashlib.sha256(native_tool.read_bytes()).hexdigest() != pinned[field]:
             raise ValueError(f"native OS binutils identity mismatch: {name}")
     return cc
@@ -366,7 +375,7 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
     compiled = run_native(command, capture_output=True, text=True, check=False)
     if compiled.returncode:
         raise RuntimeError(f"OS C99 build failed:\n{compiled.stdout}{compiled.stderr}")
-    tool = Path(shutil.which(cc) or cc).parent / ("objdump" if linux else "objdump.exe")
+    tool = binutils_tool("objdump", cc)
     symbols = run_native([str(tool), "-t", str(binary)], capture_output=True, text=True, check=True).stdout
     if not linux and "__emutls" in symbols:
         raise ValueError(
@@ -1514,14 +1523,13 @@ def check_arti(binary: Path) -> list[dict]:
 
 
 def verify_arti_elf(binary: Path) -> None:
-    toolchain = Path(shutil.which(os.environ.get("AUTOSAR_CC", "gcc")) or "gcc").parent
     header = run_native(
-        [str(toolchain / "objdump"), "-f", str(binary)], check=True,
+        [str(binutils_tool("objdump")), "-f", str(binary)], check=True,
     ).stdout
     require("file format elf64-x86-64" in header and
             "architecture: i386:x86-64" in header, header)
     symbols = run_native(
-        [str(toolchain / "nm"), "--print-size", str(binary)], check=True,
+        [str(binutils_tool("nm")), "--print-size", str(binary)], check=True,
     ).stdout
     sizes = {
         columns[3]: int(columns[1], 16)
@@ -1914,7 +1922,7 @@ def check_public_compatibility(directory: Path) -> None:
     linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
     binary = directory / ("public_compatibility" if linux else "public_compatibility.exe")
     cc = compiler()
-    nm = Path(shutil.which(cc) or cc).with_name("nm" if linux else "nm.exe")
+    nm = binutils_tool("nm", cc)
     # An explicit BFD target keeps nm from loading the host's LTO plugins (Ubuntu's
     # LLVMgold pulls in libLLVM), whose cold first load can outlast the 5 s deadline.
     nm_target = "--target=" + ("elf64-x86-64" if linux else "pe-x86-64")
@@ -2247,7 +2255,7 @@ def check_memory_mapping(directory: Path) -> None:
                 raise AssertionError(f"{path.relative_to(TARGET).as_posix()}: {error}") from error
     cc = compiler()
     linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
-    tool = Path(shutil.which(cc) or cc).parent / ("objdump" if linux else "objdump.exe")
+    tool = binutils_tool("objdump", cc)
     headers = directory / "include"
     shutil.copytree(TARGET / "include", headers)
     flags = [cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", str(headers),
@@ -2397,7 +2405,7 @@ def check_port_restart(directory: Path) -> None:
                         and f"arti scenario={scenario}" in actual.stdout, actual)
             print("port-restart CET PASS: active SSP and actual Task/TCB/stack/ARTI/hooks", flush=True)
 
-    tool = Path(shutil.which(cc) or cc).parent / ("objdump" if linux else "objdump.exe")
+    tool = binutils_tool("objdump", cc)
     verify_code_section(binary, tool, ["Os_PortTaskLoop", "Os_PortRestartAddress", "Os_PortRestart"],
                         local_names=("Os_PortRestartLanding",))
     print("port-restart PASS: native unwind; 10000 stable physical-stack entries", flush=True)
