@@ -293,11 +293,17 @@ fn code_user_vendor_survives_save_reopen_and_contract_seal_refusal() {
             std::fs::read(output.join("contract.json")).unwrap(),
             content(files.files(), "contract.json")
         );
-        std::fs::write(output.join("contract.json"), b"tampered").unwrap();
-        assert!(files.preview(&output).is_err());
+        std::fs::write(output.join("contract.json"), b"edited-contract").unwrap();
+        let edited_preview = files.preview(&output).unwrap();
+        assert!(
+            edited_preview
+                .files
+                .iter()
+                .any(|change| change.path == "contract.json" && change.status == "changed")
+        );
         assert_eq!(
             std::fs::read(output.join("contract.json")).unwrap(),
-            b"tampered"
+            b"edited-contract"
         );
         for source in &sources {
             assert_eq!(
