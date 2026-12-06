@@ -11,13 +11,7 @@ import type {
   ValueState,
 } from '../../ipc/types';
 
-export const structureEditorFields = [
-  'actionReason',
-  'changes',
-  'projection',
-  'stageChange',
-] as const satisfies readonly (keyof Workbench)[];
-type StructureEditorView = Pick<Workbench, (typeof structureEditorFields)[number]>;
+type StructureEditorView = Workbench;
 
 type Creation = Extract<ConfigurationChange, { op: 'create-instance' }>;
 

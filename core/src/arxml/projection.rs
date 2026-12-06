@@ -1234,23 +1234,10 @@ impl Workspace {
     pub(super) fn input_fingerprint_for_project(
         &self,
         revision: u64,
-        membership: Option<&super::project::ProjectMembership>,
+        _membership: Option<&super::project::ProjectMembership>,
     ) -> Result<String, crate::message::LocalizedText> {
-        let identity = crate::rules::rule_set_identity()?;
-        let mut digest = Sha256::new();
-        for bytes in [
-            self.epoch.as_bytes(),
-            &revision.to_le_bytes(),
-            self.save_revision_for_project(membership).as_bytes(),
-            serde_json::to_string(&identity)
-                .map_err(|error| error.to_string())?
-                .as_bytes(),
-            self.snapshot.definition_fingerprint.as_bytes(),
-        ] {
-            digest.update((bytes.len() as u64).to_le_bytes());
-            digest.update(bytes);
-        }
-        Ok(hex::encode(digest.finalize()))
+        crate::rules::rule_set_identity()?;
+        Ok(format!("{}:{revision}", self.epoch))
     }
 
     pub(super) fn is_dirty(&self) -> bool {

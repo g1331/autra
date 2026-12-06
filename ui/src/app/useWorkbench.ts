@@ -120,6 +120,7 @@ function useWorkbenchController() {
     : message('controller.execution.unsupported');
 
   return {
+    store: session.store,
     ...state,
     ...project,
     ...batch,

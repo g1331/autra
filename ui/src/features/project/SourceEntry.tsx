@@ -8,31 +8,7 @@ import { useId } from 'react';
 import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 
-export const sourceEntryFields = [
-  'actionReason',
-  'busy',
-  'chooseDirectory',
-  'chooseFiles',
-  'commands',
-  'createProject',
-  'importPathText',
-  'importPaths',
-  'importProject',
-  'native',
-  'notice',
-  'openProjectEntry',
-  'previewSaveAs',
-  'projectDirectory',
-  'projectName',
-  'setImportPathText',
-  'setImportPaths',
-  'setNotice',
-  'setProjectDirectory',
-  'setProjectName',
-  'source',
-  'workspace',
-] as const satisfies readonly (keyof Workbench)[];
-type SourceEntryView = Pick<Workbench, (typeof sourceEntryFields)[number]>;
+type SourceEntryView = Workbench;
 
 export function SourceEntry({
   controller: c,

@@ -1,7 +1,7 @@
 import { integrationPayload } from '../editing/signalSettings';
 import { composedMessage, message, translate } from '../../i18n';
 import type { Text } from '../../i18n';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openNativeDialog } from '../../ipc/dialog';
 import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText } from '../../shared/ui/forms';
@@ -71,11 +71,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function chooseDirectory(onChoose: (path: string) => void) {
     if (!native || busy) return;
     try {
-      const path = await open({
-        directory: true,
-        multiple: false,
-        title: translate('workflow.dialog.chooseDirectory'),
-      });
+      const path = await openNativeDialog(
+        {
+          directory: true,
+          multiple: false,
+          title: translate('workflow.dialog.chooseDirectory'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
       if (typeof path === 'string') onChoose(path);
     } catch (error) {
       setNotice({
@@ -88,10 +91,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function chooseBinary(onChoose: (path: string) => void) {
     if (!native || busy) return;
     try {
-      const path = await open({
-        multiple: false,
-        title: translate('workflow.dialog.chooseBinary'),
-      });
+      const path = await openNativeDialog(
+        {
+          multiple: false,
+          title: translate('workflow.dialog.chooseBinary'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
       if (typeof path === 'string') onChoose(path);
     } catch (error) {
       setNotice({
@@ -104,11 +110,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function chooseFiles() {
     if (!native || busy) return;
     try {
-      const paths = await open({
-        multiple: true,
-        filters: [{ name: 'AUTOSAR ARXML', extensions: ['arxml'] }],
-        title: translate('workflow.dialog.chooseArxml'),
-      });
+      const paths = await openNativeDialog(
+        {
+          multiple: true,
+          filters: [{ name: 'AUTOSAR ARXML', extensions: ['arxml'] }],
+          title: translate('workflow.dialog.chooseArxml'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
       if (paths) {
         const selected = Array.isArray(paths) ? paths : [paths];
         setImportPaths(selected);
@@ -524,11 +533,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function importDefinitionCatalog() {
     if (!native || running.current) return;
     try {
-      const catalogPath = await open({
-        multiple: false,
-        filters: [{ name: translate('workflow.dialog.catalogFilter'), extensions: ['json'] }],
-        title: translate('workflow.dialog.chooseCatalog'),
-      });
+      const catalogPath = await openNativeDialog(
+        {
+          multiple: false,
+          filters: [{ name: translate('workflow.dialog.catalogFilter'), extensions: ['json'] }],
+          title: translate('workflow.dialog.chooseCatalog'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
       if (typeof catalogPath !== 'string') return;
       if (!(await confirmCatalog('accept', catalogPath))) return;
       await guardContext(message('activity.acceptDefinitions'), () =>
@@ -567,11 +579,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   async function openMemberProject() {
     await replaceProject(message('activity.openProject'), async () => {
-      const path = await open({
-        multiple: false,
-        filters: [{ name: translate('workflow.dialog.projectFilter'), extensions: ['json'] }],
-        title: translate('workflow.dialog.chooseMemberProject'),
-      });
+      const path = await openNativeDialog(
+        {
+          multiple: false,
+          filters: [{ name: translate('workflow.dialog.projectFilter'), extensions: ['json'] }],
+          title: translate('workflow.dialog.chooseMemberProject'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
       if (typeof path !== 'string') return;
       await run(
         { kind: 'action', label: message('activity.openProject') },

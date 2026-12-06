@@ -29,30 +29,7 @@ import { BatchBar, ObjectEditor } from './ObjectEditor';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { profileLabel } from '../../shared/ui/labels';
 
-export const configurationFields = [
-  'actionReason',
-  'activeFieldId',
-  'activeObjectId',
-  'applyField',
-  'busy',
-  'changes',
-  'commands',
-  'discardChanges',
-  'fieldErrors',
-  'guardContext',
-  'inspectorTab',
-  'integrationIssues',
-  'objectFilter',
-  'objectSelection',
-  'projection',
-  'savedValues',
-  'selectObject',
-  'setActiveFieldId',
-  'setInspectorTab',
-  'setObjectFilter',
-  'stageChange',
-] as const satisfies readonly (keyof Workbench)[];
-type ConfigurationView = Pick<Workbench, (typeof configurationFields)[number]>;
+type ConfigurationView = Workbench;
 
 /** Decimal or `0x` hexadecimal integer lexeme, as the backend accepts it; null otherwise. */
 export function parseInteger(lexeme: string): bigint | null {

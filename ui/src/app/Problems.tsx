@@ -13,26 +13,7 @@ import { iconSize } from '../shared/ui/icons';
 import { moduleName } from '../features/project/projectGroups';
 import { tabId } from '../features/project/Tabs';
 
-export const problemsFields = [
-  'activeObjectId',
-  'diagnostics',
-  'guardContext',
-  'integrationIssues',
-  'issues',
-  'objectSelection',
-  'openDocument',
-  'projection',
-  'readSource',
-  'rejection',
-  'selectObject',
-  'setActiveFieldId',
-  'setInspectorTab',
-  'setInspectorVisible',
-  'setObjectFilter',
-  'setTreeFilter',
-  'setTreeVisible',
-] as const satisfies readonly (keyof Workbench)[];
-type ProblemsView = Pick<Workbench, (typeof problemsFields)[number]>;
+type ProblemsView = Workbench;
 
 type Severity = 'error' | 'warning' | 'info';
 const severities: Severity[] = ['error', 'warning', 'info'];

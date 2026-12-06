@@ -15,24 +15,7 @@ import { CommandActions, CommandButton, CommandReasons } from '../../app/Command
 import { commandById } from '../../app/commands';
 import { objectRoleClass } from '../project/objectRole';
 
-export const objectEditorFields = [
-  'actionReason',
-  'activeFieldId',
-  'activeObjectId',
-  'busy',
-  'changes',
-  'commands',
-  'discardChanges',
-  'fieldErrors',
-  'inspectorTab',
-  'objectFilter',
-  'objectSelection',
-  'projection',
-  'selectObject',
-  'setObjectFilter',
-  'stageChange',
-] as const satisfies readonly (keyof Workbench)[];
-type ObjectEditorView = Pick<Workbench, (typeof objectEditorFields)[number]>;
+type ObjectEditorView = Workbench;
 
 export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }) {
   const { t, text } = useLocale();

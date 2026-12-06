@@ -14,37 +14,7 @@ import { CommandActions } from './CommandActions';
 import { commandById } from './commands';
 import { Tooltip } from '../shared/ui/Tooltip';
 
-export const toolWindowsFields = [
-  'activeObjectId',
-  'built',
-  'commands',
-  'diagnostics',
-  'generated',
-  'guardContext',
-  'integrationIssues',
-  'issues',
-  'objectSelection',
-  'openDocument',
-  'operationLog',
-  'preflight',
-  'problemCount',
-  'projection',
-  'readSource',
-  'rejection',
-  'selectObject',
-  'setActiveFieldId',
-  'setInspectorTab',
-  'setInspectorVisible',
-  'setObjectFilter',
-  'setToolWindow',
-  'setTreeFilter',
-  'setTreeVisible',
-  'stages',
-  'toolWindow',
-  'virtualResult',
-  'workspace',
-] as const satisfies readonly (keyof Workbench)[];
-type ToolWindowsView = Pick<Workbench, (typeof toolWindowsFields)[number]>;
+type ToolWindowsView = Workbench;
 
 export const toolLabels: Record<ToolWindow, Message> = {
   problems: message('editor.tools.tab.problems'),

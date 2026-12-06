@@ -27,33 +27,7 @@ import { ObjectTreeContextMenu } from '../editing/ObjectMenu';
 import type { ObjectGroup, TreeNode } from './projectGroups';
 import { Tooltip } from '../../shared/ui/Tooltip';
 
-export const projectTreeFields = [
-  'actionReason',
-  'activeObjectId',
-  'activeSourceId',
-  'changes',
-  'commands',
-  'guardContext',
-  'integrationIssues',
-  'memberProjectPath',
-  'objectSelection',
-  'projection',
-  'readSource',
-  'savedValues',
-  'selectObject',
-  'setInspectorTab',
-  'setTreeFilter',
-  'setTreeMode',
-  'setTreeRevealId',
-  'setTreeVisible',
-  'stageChange',
-  'treeFilter',
-  'treeMode',
-  'treeRevealId',
-  'treeVisible',
-  'workspace',
-] as const satisfies readonly (keyof Workbench)[];
-type ProjectTreeView = Pick<Workbench, (typeof projectTreeFields)[number]>;
+type ProjectTreeView = Workbench;
 
 const rowHeight = 30;
 const overscan = 8;

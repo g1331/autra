@@ -692,6 +692,7 @@ impl Workspace {
         if let Some(project) = &mut self.project {
             project.saved = project.current.clone();
         }
+        self.revision = self.revision.saturating_add(1);
         let mut cleanup_error = None;
         for (file, stage, backup) in &staged {
             if let Err(error) = remove_stage(stage) {
