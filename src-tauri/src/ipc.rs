@@ -1,5 +1,5 @@
 //! Test-only generation from the same command list used by the native handler.
-use crate::{configuration, delivery, editing, project, settings, verification};
+use crate::{configuration, delivery, editing, project, settings, updater, verification};
 use heck::ToLowerCamelCase;
 use std::path::Path;
 use tauri_specta::{BuilderConfiguration, LanguageExt};

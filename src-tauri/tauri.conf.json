@@ -40,5 +40,13 @@
       "../LICENSE": "LICENSE",
       "../NOTICE": "NOTICE"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/g1331/autsaro/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

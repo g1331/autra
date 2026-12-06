@@ -60,6 +60,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
           appearanceDraft: capabilities.appearance,
           languageDraft: capabilities.language ?? 'system',
           savedLanguage: capabilities.language ?? 'system',
+          updateChannelDraft: capabilities.updateChannel ?? 'stable',
           toolDraft: capabilities.configuredExecutionTools ?? {
             compiler: '',
             objdump: '',
@@ -152,7 +153,9 @@ export function useWorkbenchSession(): WorkbenchSession & {
         if (generation === epoch.current) {
           capabilitiesRef.current = current;
           const presentationOnly =
-            command === 'configure_language' || command === 'configure_appearance';
+            command === 'configure_language' ||
+            command === 'configure_appearance' ||
+            command === 'configure_update_channel';
           patchState({
             capabilities: current,
             buildTarget: current.target,

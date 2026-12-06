@@ -18,6 +18,8 @@ export type {
 } from './bindings';
 export type {
   Appearance,
+  UpdateChannel,
+  UpdateCheckResult,
   RuleSetIdentity,
   ValidationScope,
   ValidationStatus,

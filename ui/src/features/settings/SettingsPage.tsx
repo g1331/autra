@@ -1,8 +1,7 @@
 import { message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useId } from 'react';
-import type { ExecutionTools } from '../../ipc/types';
-import type { Appearance } from '../../ipc/types';
+import type { Appearance, ExecutionTools, UpdateChannel } from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
 import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { Tabs, tabPanelProps } from '../project/Tabs';
@@ -17,14 +16,17 @@ export const settingsFields = [
   'capabilities',
   'catalogConfirmation',
   'changePreview',
+  'checkForUpdate',
   'chooseBinary',
   'commands',
   'configureAppearance',
   'configureLanguage',
   'configureTools',
+  'configureUpdateChannel',
   'generationPreview',
   'guard',
   'handoffImportOpen',
+  'installUpdate',
   'integrationPreview',
   'languageDraft',
   'languageSaving',
@@ -41,11 +43,17 @@ export const settingsFields = [
   'setSettingsOpen',
   'setToolDraft',
   'setToolErrors',
+  'setUpdateChannelDraft',
   'settingsCategory',
   'settingsNotice',
   'settingsOpen',
   'toolDraft',
   'toolErrors',
+  'updateChannelDraft',
+  'updateCheck',
+  'updateChecking',
+  'updateInstalling',
+  'updateNotice',
 ] as const satisfies readonly (keyof Workbench)[];
 type SettingsView = Pick<Workbench, (typeof settingsFields)[number]>;
 
@@ -79,6 +87,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   function close() {
     c.setAppearanceDraft(c.capabilities?.appearance ?? 'system');
     c.setLanguageDraft(c.savedLanguage);
+    c.setUpdateChannelDraft(c.capabilities?.updateChannel ?? 'stable');
     c.setToolDraft(
       c.capabilities?.configuredExecutionTools ?? {
         compiler: '',
@@ -136,6 +145,15 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             >
               {t('action.saveTools')}
             </button>
+          ) : category === 'updates' ? (
+            <button
+              className="primary-button"
+              type="button"
+              disabled={locked || c.updateInstalling}
+              onClick={() => void c.configureUpdateChannel()}
+            >
+              {t('action.saveUpdateChannel')}
+            </button>
           ) : null}
         </>
       }
@@ -152,6 +170,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             { key: 'language', label: t('shell.settings.language') },
             { key: 'definitions', label: t('shell.settings.definitions') },
             { key: 'tools', label: t('shell.settings.tools') },
+            { key: 'updates', label: t('shell.settings.updates') },
           ]}
         />
         <div className="settings-content" {...tabPanelProps('settings', category)}>
@@ -389,6 +408,73 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             ) : (
               <p>{t('shell.settings.noEnvironment')}</p>
             )}
+          </section>
+          <section hidden={category !== 'updates'}>
+            <h3>{t('shell.settings.updates')}</h3>
+            <p>{t('shell.settings.updatesHelp')}</p>
+            <dl className="property-list">
+              <div>
+                <dt>{t('shell.settings.currentVersion')}</dt>
+                <dd className="mono">{c.capabilities?.appVersion ?? '0.1.0'}</dd>
+              </div>
+              <div>
+                <dt>{t('shell.settings.updateChannel')}</dt>
+                <dd>
+                  {(c.capabilities?.updateChannel ?? 'stable') === 'nightly'
+                    ? t('shell.settings.channelNightly')
+                    : t('shell.settings.channelStable')}
+                </dd>
+              </div>
+            </dl>
+            <div className="form-fields">
+              <label>
+                {t('shell.settings.updateChannel')}
+                <select
+                  aria-label={t('shell.settings.updateChannel')}
+                  value={c.updateChannelDraft}
+                  disabled={locked || c.updateInstalling}
+                  onChange={(event) => c.setUpdateChannelDraft(event.target.value as UpdateChannel)}
+                >
+                  <option value="stable">{t('shell.settings.channelStable')}</option>
+                  <option value="nightly">{t('shell.settings.channelNightly')}</option>
+                </select>
+              </label>
+            </div>
+            <div className="settings-actions">
+              <button
+                type="button"
+                disabled={locked || c.updateChecking || c.updateInstalling}
+                aria-busy={c.updateChecking}
+                onClick={() => void c.checkForUpdate()}
+              >
+                {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
+              </button>
+              {c.updateCheck?.available ? (
+                <button
+                  type="button"
+                  disabled={locked || c.updateInstalling}
+                  aria-busy={c.updateInstalling}
+                  onClick={() => void c.installUpdate()}
+                >
+                  {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
+                </button>
+              ) : null}
+            </div>
+            {c.updateNotice ? <NoticeBanner notice={c.updateNotice} /> : null}
+            {c.updateCheck?.available && c.updateCheck.version ? (
+              <dl className="property-list">
+                <div>
+                  <dt>{t('shell.settings.availableVersion')}</dt>
+                  <dd className="mono">{c.updateCheck.version}</dd>
+                </div>
+                {c.updateCheck.notes ? (
+                  <div>
+                    <dt>{t('shell.settings.releaseNotes')}</dt>
+                    <dd>{c.updateCheck.notes}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
           </section>
         </div>
       </div>

@@ -23,6 +23,9 @@ macro_rules! ipc_commands {
             settings::configure_execution_tools,
             settings::select_build_target,
             settings::cancel_operation,
+            updater::configure_update_channel,
+            updater::check_for_update,
+            updater::install_update,
             project::close_project,
             project::workspace_view,
             editing::inspect_integration,
@@ -50,6 +53,7 @@ mod delivery;
 mod editing;
 mod project;
 mod settings;
+mod updater;
 mod verification;
 mod workbench;
 
@@ -129,6 +133,7 @@ pub fn run() {
     verification::hand_webview2_to_driver(context.config_mut());
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let config_dir = match std::env::var_os("AUTOSAR_CONFIG_DIR") {
                 Some(value) => {
@@ -146,8 +151,11 @@ pub fn run() {
                 }
                 None => app.path().app_config_dir()?,
             };
-            let state =
-                AppState::new(config_dir.join("settings.json")).map_err(std::io::Error::other)?;
+            let state = AppState::with_updater_configured(
+                config_dir.join("settings.json"),
+                updater::is_configured(app.config()),
+            )
+            .map_err(std::io::Error::other)?;
             app.manage(state);
             Ok(())
         })

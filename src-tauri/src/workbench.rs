@@ -30,6 +30,28 @@ pub(super) enum Language {
     English,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(super) enum UpdateChannel {
+    Stable,
+    Nightly,
+}
+
+impl UpdateChannel {
+    pub(crate) fn from_version(version: &str) -> Self {
+        if version.contains("-nightly.") {
+            Self::Nightly
+        } else {
+            Self::Stable
+        }
+    }
+
+    pub(crate) fn default_for_current_build() -> Self {
+        Self::from_version(env!("CARGO_PKG_VERSION"))
+    }
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Settings {
@@ -45,6 +67,8 @@ struct Settings {
     appearance: Appearance,
     #[serde(default)]
     language: Language,
+    #[serde(default)]
+    update_channel: Option<UpdateChannel>,
 }
 
 #[derive(Clone, Serialize)]
@@ -77,6 +101,9 @@ pub(super) struct Capabilities {
     pub definition_fingerprint: Option<String>,
     pub appearance: Appearance,
     pub language: Language,
+    pub app_version: String,
+    pub update_channel: UpdateChannel,
+    pub updater_configured: bool,
     pub actions: Vec<ActionCapability>,
     pub verification_mode: bool,
 }
@@ -129,6 +156,7 @@ pub(super) struct AppState {
     rule_set_identity: Option<RuleSetIdentity>,
     rule_coverage: Vec<RuleCoverage>,
     rule_error: Option<autosar_config_core::LocalizedText>,
+    updater_configured: bool,
 }
 
 pub(super) struct Snapshot {
@@ -209,7 +237,15 @@ fn tools(settings: &Settings) -> Result<ExecutionSettings, autosar_config_core::
 }
 
 impl AppState {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn new(settings_file: PathBuf) -> Result<Arc<Self>, autosar_config_core::LocalizedText> {
+        Self::with_updater_configured(settings_file, false)
+    }
+
+    pub fn with_updater_configured(
+        settings_file: PathBuf,
+        updater_configured: bool,
+    ) -> Result<Arc<Self>, autosar_config_core::LocalizedText> {
         let (bytes, settings_error) = match fs::read(&settings_file) {
             Ok(bytes) => (Some(bytes), None),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, None),
@@ -262,6 +298,7 @@ impl AppState {
             rule_set_identity,
             rule_coverage,
             rule_error,
+            updater_configured,
         }))
     }
 
@@ -337,6 +374,12 @@ impl AppState {
                 .and_then(|workspace| workspace.definition_fingerprint().ok()),
             appearance: session.settings.appearance,
             language: session.settings.language,
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
+            update_channel: session
+                .settings
+                .update_channel
+                .unwrap_or_else(UpdateChannel::default_for_current_build),
+            updater_configured: self.updater_configured,
             actions: self.action_capabilities(session),
             verification_mode: cfg!(feature = "native-webdriver"),
         }
@@ -507,6 +550,48 @@ impl AppState {
             session.revision,
         )?;
         // Presentation commits retain the project revision and active operation.
+        session.settings = settings;
+        session.settings_bytes = Some(bytes);
+        session.settings_error = None;
+        Ok(Reply {
+            value: (),
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub fn update_channel(&self) -> Result<UpdateChannel, autosar_config_core::LocalizedText> {
+        let session = self.session.lock().map_err(|_| {
+            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
+        })?;
+        Ok(session
+            .settings
+            .update_channel
+            .unwrap_or_else(UpdateChannel::default_for_current_build))
+    }
+
+    pub fn configure_update_channel(
+        &self,
+        fingerprint: &str,
+        channel: UpdateChannel,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        let _gate = self.operation.lock().map_err(|_| {
+            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
+        })?;
+        let mut session = self.session.lock().map_err(|_| {
+            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
+        })?;
+        self.check(&session, fingerprint)?;
+        if let Some(error) = &session.settings_error {
+            return Err(error.clone());
+        }
+        let mut settings = session.settings.clone();
+        settings.update_channel = Some(channel);
+        let bytes = self.persist(
+            &mut settings,
+            session.settings_bytes.as_deref(),
+            session.revision,
+        )?;
         session.settings = settings;
         session.settings_bytes = Some(bytes);
         session.settings_error = None;
@@ -1424,5 +1509,25 @@ mod language_tests {
         assert_eq!(state.capabilities().unwrap().fingerprint, fingerprint);
         assert_eq!(fs::read(fixture.settings()).unwrap(), original);
         assert_eq!(fs::read(stage).unwrap(), b"external staging file");
+    }
+
+    #[test]
+    fn update_channel_persists_without_clobbering_other_settings() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let fingerprint = state.capabilities().unwrap().fingerprint;
+        let reply = state
+            .configure_update_channel(&fingerprint, UpdateChannel::Nightly)
+            .unwrap();
+        assert_eq!(reply.capabilities.update_channel, UpdateChannel::Nightly);
+        assert_eq!(reply.capabilities.fingerprint, fingerprint);
+        assert_eq!(state.update_channel().unwrap(), UpdateChannel::Nightly);
+
+        let restarted = AppState::new(fixture.settings()).unwrap();
+        assert_eq!(restarted.update_channel().unwrap(), UpdateChannel::Nightly);
+        assert_eq!(
+            restarted.capabilities().unwrap().update_channel,
+            UpdateChannel::Nightly
+        );
     }
 }

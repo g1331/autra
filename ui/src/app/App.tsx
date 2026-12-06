@@ -129,6 +129,22 @@ export default function App() {
     );
     return () => window.clearTimeout(timer);
   }, [notice, setNotice]);
+  const startupUpdateChecked = useRef(false);
+  const checkStartupUpdate = useEffectEvent(() => {
+    void c.checkForUpdate({ silent: true });
+  });
+  useEffect(() => {
+    if (
+      startupUpdateChecked.current ||
+      !c.native ||
+      !c.capabilities ||
+      c.capabilities.verificationMode ||
+      !c.capabilities.updaterConfigured
+    )
+      return;
+    startupUpdateChecked.current = true;
+    checkStartupUpdate();
+  }, [c.native, c.capabilities]);
   const requestExit = async () => {
     await c.replaceProject(message('activity.exit'), () => getCurrentWindow().destroy());
   };

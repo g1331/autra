@@ -85,6 +85,12 @@ export const commands = {
     __TAURI_INVOKE<Reply<null>>('select_build_target', { fingerprint, target }),
   cancelOperation: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('cancel_operation', { fingerprint }),
+  configureUpdateChannel: (fingerprint: string, channel: UpdateChannel) =>
+    __TAURI_INVOKE<Reply<null>>('configure_update_channel', { fingerprint, channel }),
+  checkForUpdate: (channel: 'stable' | 'nightly' | null) =>
+    __TAURI_INVOKE<UpdateCheckResult>('check_for_update', { channel }),
+  installUpdate: (channel: 'stable' | 'nightly' | null) =>
+    __TAURI_INVOKE<null>('install_update', { channel }),
   closeProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('close_project', { fingerprint }),
   workspaceView: () => __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('workspace_view'),
@@ -266,6 +272,9 @@ export type Capabilities = {
   definitionFingerprint: string | null;
   appearance: Appearance;
   language: Language;
+  appVersion: string;
+  updateChannel: UpdateChannel;
+  updaterConfigured: boolean;
   actions: ActionCapability[];
   verificationMode: boolean;
 };
@@ -1330,6 +1339,18 @@ export type TypedValue = {
   lexeme: string;
 };
 
+export type UpdateChannel = 'stable' | 'nightly';
+
+export type UpdateCheckResult = {
+  configured: boolean;
+  channel: UpdateChannel;
+  currentVersion: string;
+  available: boolean;
+  version: string | null;
+  notes: string | null;
+  pubDate: string | null;
+};
+
 export type ValidationScope = 'source-safety' | 'schema' | 'definition' | 'target-generation';
 
 export type ValidationStatus = 'passed' | 'failed' | 'unsupported' | 'not_run';
@@ -1527,6 +1548,21 @@ export type CommandMap = {
   cancel_operation: {
     args: { fingerprint: Parameters<typeof commands.cancelOperation>[0] };
     result: Awaited<ReturnType<typeof commands.cancelOperation>>;
+  };
+  configure_update_channel: {
+    args: {
+      fingerprint: Parameters<typeof commands.configureUpdateChannel>[0];
+      channel: Parameters<typeof commands.configureUpdateChannel>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.configureUpdateChannel>>;
+  };
+  check_for_update: {
+    args: { channel: Parameters<typeof commands.checkForUpdate>[0] };
+    result: Awaited<ReturnType<typeof commands.checkForUpdate>>;
+  };
+  install_update: {
+    args: { channel: Parameters<typeof commands.installUpdate>[0] };
+    result: Awaited<ReturnType<typeof commands.installUpdate>>;
   };
   close_project: {
     args: { fingerprint: Parameters<typeof commands.closeProject>[0] };
