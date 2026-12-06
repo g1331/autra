@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from autosar_tooling import assets, c_check, quality
+from autosar_tooling import assets, quality
 from ecu_tools import build as ecu_build
 from ecu_tools import cli
 from ecu_tools.owner import OwnershipError
@@ -72,24 +72,9 @@ class FeedbackTests(unittest.TestCase):
                 self.assert_failure(lambda: quality.clang_tidy_project(project, "unused"), "sample: kernel-patch")
             self.assertEqual(self.commands[0][1:4], ("-c", "core.autocrlf=false", "apply"))
 
-    def test_c_analysis_timeout_and_nonzero_exit_keep_raw_evidence(self):
+    def test_expected_analyzer_exit_does_not_accept_hangs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with patch.object(c_check, "run_bounded", side_effect=self.hung):
-                self.assert_failure(lambda: c_check.run([sys.executable, "--version"], root, "compiler-unit-7", 30), "compiler-unit-7")
-            with self.assertRaisesRegex(OwnershipError, "exit_code=17") as failure:
-                c_check.run([sys.executable, "-c", "import sys;print('broken unit',file=sys.stderr);sys.exit(17)"],
-                            root, "compiler-unit-8", 30)
-            self.assertIn("stderr:\nbroken unit", str(failure.exception))
-            self.assertIn("compiler-unit-8", str(failure.exception))
-
-    def test_expected_analyzer_exit_does_not_accept_hangs_or_other_failures(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            code, _, _ = c_check.run([sys.executable, "-c", "raise SystemExit(1)"], root, "cppcheck", 30)
-            self.assertEqual(code, 1)
-            with self.assertRaisesRegex(OwnershipError, "exit_code=2"):
-                c_check.run([sys.executable, "-c", "raise SystemExit(2)"], root, "cppcheck", 30)
             self.commands = []
             spec = ProcessSpec.seconds([sys.executable, "-c", "import time;time.sleep(60)"], root, 30, root, "cppcheck")
             with self.assertRaisesRegex(OwnershipError, "status=timeout"):

@@ -51,7 +51,13 @@ fn header(guard: &str, body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-fn declaration(output: &mut String, brief: &str, prototype: &str, parameters: &str) {
+fn declaration(
+    output: &mut String,
+    brief: &str,
+    prototype: &str,
+    parameters: &str,
+    suppression: Option<&str>,
+) {
     let lines = parameters.lines().map(|line| {
         let line = line.trim_start().trim_start_matches('*').trim_start();
         for field in c_layout::CONTRACT_FIELDS {
@@ -69,6 +75,10 @@ fn declaration(output: &mut String, brief: &str, prototype: &str, parameters: &s
         lines,
         true,
     ));
+    if let Some(comment) = suppression {
+        output.push_str(comment);
+        output.push('\n');
+    }
     output.push_str(&format!("{prototype}\n\n"));
 }
 
@@ -334,8 +344,8 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
 #ifndef RTE_CORE
 /** Borrowed component instance; immutable for the ECU lifetime.
  * MR12 RULE 2.3 VIOLATION: SWS_Rte_01007 requires this type even when unused.
-{instance_disposition} */
-typedef const Rte_CDS_{scope} *Rte_Instance;
+ */
+{instance_disposition}typedef const Rte_CDS_{scope} *Rte_Instance;
 #endif
 {start_const}{instance}
 {stop_const}
@@ -350,7 +360,7 @@ typedef const Rte_CDS_{scope} *Rte_Instance;
                         .iter()
                         .any(|slot| slot.component_path == component.component)
                 {
-                    " * MR12 RULE 5.6 VIOLATION: SWS_Rte_01150 fixes the name for distinct component CDS types.\n * Separate application headers preserve type isolation.\n"
+                    "/* cppcheck-suppress misra-c2012-5.6 ; MR12 RULE 5.6 VIOLATION: SWS_Rte_01150 fixes the name for\n * distinct component CDS types. Separate application headers preserve type isolation. */\n"
                 } else {
                     ""
                 },
@@ -609,9 +619,9 @@ typedef const Rte_CDS_{scope} *Rte_Instance;
                     ";",
                     true,
                 );
-                if unnamed && !symbol.arguments.is_empty() {
-                    docs.push_str(" * MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless parameters; ordered parameter contracts and typed consumers preserve the interface.\n");
-                }
+                let suppression = (unnamed && !symbol.arguments.is_empty()).then_some(
+                    "/* cppcheck-suppress misra-c2012-8.2 ; MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless\n * parameters; ordered parameter contracts and typed consumers preserve the interface. */",
+                );
                 declaration(
                     &mut body,
                     if let Some(port) = port {
@@ -627,6 +637,7 @@ typedef const Rte_CDS_{scope} *Rte_Instance;
                     },
                     &prototype,
                     &docs,
+                    suppression,
                 );
                 if runnable {
                     body.push_str(&format!(

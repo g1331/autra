@@ -191,7 +191,6 @@ OS_MEMMAP void Arti_Record(const char *context,
 /* The standard contract requires literal tokens here. Stringification retains
  * those identities without expanding a caller's unrelated macro definitions.
  * Each numeric argument is evaluated exactly once. */
-/* MR12 RULE 20.10 VIOLATION: trace emission retains class and event name construction. */
 /** Record standard literal ARTI identities with captured scalar payloads.
  * @param[in] context Literal execution-context token; stringified without evaluation.
  * @param[in] class_name Literal ARTI class token; stringified without evaluation.
@@ -205,6 +204,8 @@ OS_MEMMAP void Arti_Record(const char *context,
  * BSW exclusive areas. Reentrancy: reentrant recording with atomic slot reservation. Ownership:
  * retains static stringified literals and copies scalar payloads; no application object retained.
  */
+/* cppcheck-suppress misra-c2012-20.10 ; MR12 RULE 20.10 VIOLATION: trace emission retains class and
+ * event name construction. */
 #define ARTI_TRACE(context, class_name, instance, instance_parameter, event, event_parameter)      \
     Arti_Record(#context, #class_name, #instance, #event, (instance_parameter), (event_parameter))
 #endif

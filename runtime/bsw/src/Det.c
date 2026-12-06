@@ -13,14 +13,23 @@ static boolean det_ready DET_VAR_CLEARED; /**< DET_STATE; Init publishes configu
 
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-static DET_CODE boolean Det_ValidHooks(const Det_ErrorHookType *hooks, uint16 count)
+static DET_CODE boolean Det_ValidConfig(const Det_ConfigType *ConfigPtr)
 {
     boolean valid = TRUE;
-    if ((count != 0u) && (hooks == NULL)) {
+    if ((ConfigPtr->error_hook_count != 0u) && (ConfigPtr->error_hooks == NULL)) {
         valid = FALSE;
     } else {
-        for (uint16 index = 0u; index < count; ++index) {
-            if (hooks[index] == NULL_PTR) {
+        for (uint16 index = 0u; index < ConfigPtr->error_hook_count; ++index) {
+            if (ConfigPtr->error_hooks[index] == NULL_PTR) {
+                valid = FALSE;
+            }
+        }
+    }
+    if ((ConfigPtr->runtime_callout_count != 0u) && (ConfigPtr->runtime_callouts == NULL)) {
+        valid = FALSE;
+    } else {
+        for (uint16 index = 0u; index < ConfigPtr->runtime_callout_count; ++index) {
+            if (ConfigPtr->runtime_callouts[index] == NULL_PTR) {
                 valid = FALSE;
             }
         }
@@ -35,9 +44,7 @@ DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr)
     det_configuration = NULL_PTR;
     SchM_Exit_Det_DET_STATE();
     if (ConfigPtr != NULL_PTR) {
-        if ((Det_ValidHooks(ConfigPtr->error_hooks, ConfigPtr->error_hook_count) == FALSE) ||
-            (Det_ValidHooks(ConfigPtr->runtime_callouts, ConfigPtr->runtime_callout_count) ==
-             FALSE)) {
+        if (Det_ValidConfig(ConfigPtr) == FALSE) {
             Det_HostHalt();
         }
     }

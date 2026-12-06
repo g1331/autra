@@ -541,11 +541,16 @@ fn source_derived_composition_contract_is_deterministic_and_keeps_local_identity
             .next()
             .unwrap();
         assert_eq!(
-            contract.contains("MR12 RULE 5.6 VIOLATION"),
+            contract.contains("cppcheck-suppress misra-c2012-5.6")
+                && contract.contains("MR12 RULE 5.6 VIOLATION"),
             component != "DcmService",
             "{name}: only distinct application translation units share the fixed typedef name"
         );
-        assert_eq!(contract.matches("*/").count(), 1, "{name}");
+        assert_eq!(
+            contract.matches("*/").count(),
+            if component != "DcmService" { 2 } else { 1 },
+            "{name}"
+        );
         assert!(contract.trim_end().ends_with("*/"), "{name}");
         assert!(header.contains(&prototype));
     }
@@ -575,9 +580,9 @@ fn source_derived_composition_contract_is_deterministic_and_keeps_local_identity
             .next()
             .unwrap();
         assert!(
-            contract
-                .contains("MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless parameters;")
-                && contract.matches("*/").count() == 1
+            contract.contains("cppcheck-suppress misra-c2012-8.2")
+                && contract.contains("MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless")
+                && contract.matches("*/").count() == 2
                 && contract.trim_end().ends_with("*/"),
             "{path}: adjacent source disposition for the required nameless prototype"
         );
