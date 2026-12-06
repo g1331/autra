@@ -179,6 +179,10 @@ def binutils_tool(name: str, cc: str | None = None) -> Path:
     configured = os.environ.get(f"AUTOSAR_{name.upper()}")
     if configured:
         return Path(configured)
+    if not os.environ.get("AUTOSAR_CC"):
+        resolved = shutil.which(name)
+        if resolved:
+            return Path(resolved)
     compiler_name = cc or os.environ.get("AUTOSAR_CC", "gcc")
     executable = Path(shutil.which(compiler_name) or compiler_name)
     return executable.parent / (name + executable.suffix)

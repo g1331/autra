@@ -126,6 +126,7 @@ jobs:
       - uses: ./.github/actions/core-build-dependencies
         with:
           linux-packages: gcc-13
+      - uses: ./.github/actions/native-analysis-compiler
       - run: uv run --locked --group coverage python -m autosar_tooling.c_coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
