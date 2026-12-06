@@ -10,8 +10,12 @@ use autosar_config_core::definitions::DefinitionCatalog;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 const MANIFEST: &str = "workbench-project.json";
+
+static BUILTIN_DEFINITIONS: LazyLock<DefinitionCatalog> =
+    LazyLock::new(|| DefinitionCatalog::builtin().expect("built-in definitions"));
 
 /// The named files of a project input, skipping any name that could leave the directory.
 pub fn files(data: &[u8]) -> Vec<(&str, &[u8])> {
@@ -103,7 +107,7 @@ pub fn definition_extension(data: &[u8]) {
     ) else {
         return;
     };
-    let mut definitions = DefinitionCatalog::builtin().expect("built-in definitions");
+    let mut definitions = BUILTIN_DEFINITIONS.clone();
     let _ = definitions.accept_extension(&catalog, &directory.join("cache"));
 }
 

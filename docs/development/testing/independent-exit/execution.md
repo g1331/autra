@@ -35,7 +35,7 @@ export AUTOSAR_C_ANALYSIS_SAMPLES="$ROOT/samples"
   "$AUTOSAR_GIT" --version
   sha256sum "$AUTOSAR_CC" "$AUTOSAR_OBJDUMP" "$AUTOSAR_NM"
 } > "$ROOT/results/identity.txt"
-cargo test --locked -p autosar-config-core --test c_analysis \
+cargo test --locked -p autosar-config-core --test it -- c_analysis:: \
   2>&1 | tee "$ROOT/results/A1-generate.log"
 ```
 
@@ -94,7 +94,7 @@ $env:AUTOSAR_C_ANALYSIS_SAMPLES = "$Root/samples"
     & $env:AUTOSAR_GIT --version
     Get-FileHash $env:AUTOSAR_CC, $env:AUTOSAR_OBJDUMP, $env:AUTOSAR_NM
 } > "$Root/results/identity.txt"
-cargo test --locked -p autosar-config-core --test c_analysis 2>&1 |
+cargo test --locked -p autosar-config-core --test it -- c_analysis:: 2>&1 |
     Tee-Object "$Root/results/A1-generate.log"
 ```
 

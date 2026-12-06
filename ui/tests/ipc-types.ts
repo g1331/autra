@@ -23,16 +23,3 @@ if (false) {
   // @ts-expect-error Result fields come from the Rust DTO.
   void view.then((workspace) => workspace.workspace_name);
 }
-
-// The production and verification builds must agree on every normal command.
-import type { CommandMap as Native } from '../src/ipc/bindings';
-import type { CommandMap as Production } from '../src/ipc/bindings.production';
-type Normal = Exclude<keyof Native, 'verification_metrics' | 'verification_owned_failure'>;
-type Same =
-  Pick<Native, Normal> extends Pick<Production, Normal>
-    ? Pick<Production, Normal> extends Pick<Native, Normal>
-      ? true
-      : false
-    : false;
-const same: Same = true;
-void same;

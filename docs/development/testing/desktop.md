@@ -82,7 +82,7 @@ Development checks 复用 `desktop.yml` 的共享构建和分片，在 master �
 ```sh
 export CARGO_BUILD_JOBS=2
 export AUTOSAR_R11_PROJECTS="$(mktemp -d)"
-cargo test --locked -p autosar-config-core --test r11_reference
+cargo test --locked -p autosar-config-core --test it -- r11_reference::
 node --test tests/desktop/r11-reference.test.mjs
 uv run --locked python -m autosar_tooling requirements
 uv run --locked python -m autosar_tooling assets check

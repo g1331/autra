@@ -8,10 +8,13 @@ mod support;
 use support::*;
 use support::{mainline::*, os_variants::*, workspace::Scratch};
 
+mod c_analysis;
 mod definitions;
 mod delivery;
 mod integration;
 mod messages;
 mod protocol_oracles;
+mod r11_reference;
 mod rules;
+mod variants;
 mod workspace;

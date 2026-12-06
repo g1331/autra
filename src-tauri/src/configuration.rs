@@ -284,24 +284,23 @@ pub(crate) async fn configure_language(
     .await
 }
 
-#[cfg(feature = "native-webdriver")]
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) async fn verification_metrics(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<autosar_config_core::verification::Metrics>, autosar_config_core::LocalizedText> {
-    background(state, move |state| state.verification_metrics(&fingerprint)).await
-}
-
-#[cfg(not(feature = "native-webdriver"))]
-#[tauri::command]
-#[cfg_attr(test, specta::specta)]
-pub(crate) async fn verification_metrics() -> Result<Reply<()>, autosar_config_core::LocalizedText>
-{
-    Err(autosar_config_core::product_message!(
-        "backend.verification.metrics_build_required"
-    ))
+    #[cfg(feature = "native-webdriver")]
+    {
+        background(state, move |state| state.verification_metrics(&fingerprint)).await
+    }
+    #[cfg(not(feature = "native-webdriver"))]
+    {
+        let _ = (state, fingerprint);
+        Err(autosar_config_core::product_message!(
+            "backend.verification.metrics_build_required"
+        ))
+    }
 }
 
 #[tauri::command]

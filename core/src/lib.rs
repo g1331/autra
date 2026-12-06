@@ -12,7 +12,6 @@ pub mod rules;
 #[cfg(feature = "official-oracles")]
 pub mod schema;
 pub mod target;
-#[cfg(feature = "verification-metrics")]
 pub mod verification;
 
 pub use arxml::Workspace;

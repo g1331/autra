@@ -1,0 +1,48 @@
+# Transparent everyday commands for Autsaro (ADR 0034).
+# Every recipe invokes the underlying standard toolchain directly.
+
+default:
+    @just --list
+
+test-core:
+    cargo test --locked -p autosar-config-core
+
+test-native:
+    cargo test --locked -p autosar-config-core --features native-tests --lib --test native
+
+test-desktop:
+    cargo test --locked --profile dev -p autosar-config-desktop
+
+test-ui:
+    npm run test --prefix ui
+
+test-py:
+    uv run --locked python -B -m unittest discover -s tests/python
+
+test-fuzz:
+    cargo test --locked --manifest-path fuzz/Cargo.toml
+
+ipc-generate:
+    npm run ipc:generate --prefix ui
+
+ipc-check:
+    npm run ipc:check --prefix ui
+
+lint:
+    cargo clippy --locked -p autosar-config-core --all-targets --features ipc-types,native-tests,verification-metrics -- -D warnings
+    cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
+    npm run lint --prefix ui
+    uv run --locked ruff check tools tests/python scripts
+
+fmt:
+    cargo fmt --all
+    npm exec --prefix ui -- prettier --config .prettierrc.json --write src tests
+
+dev:
+    npm run tauri --prefix ui -- dev
+
+build:
+    npm run build --prefix ui
+    cargo build --locked -p autosar-config-desktop
+
+check: test-core test-desktop test-ui test-py ipc-check lint

@@ -63,7 +63,7 @@ jobs:
       - name: Prepare R24-11 reference project inputs
         env:
           AUTOSAR_R11_PROJECTS: ${{ github.workspace }}/build/desktop-app/reference-projects
-        run: cargo test --locked --profile desktop-test -p autosar-config-core --test r11_reference
+        run: cargo test --locked --profile desktop-test -p autosar-config-core --test it -- 'r11_reference::'
       - name: Stage the shared verification application and driver
         shell: python
         run: |
