@@ -318,7 +318,7 @@ jobs:
           uv run --locked python -m autosar_tooling c-check --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES" --sarif build/cppcheck.sarif
           uv run --locked python -B -m unittest discover -s tests/python/native -p test_c_analysis.py
           uv run --locked python -B -m unittest discover -s tests/python/native -p test_cmake_build.py
-          uv run --locked python -B -m unittest discover -s tests/python/native -p test_ecu_build_modes.py
+          uv run --locked python -B -m unittest discover -s tests/python/native -p test_offline_delivery.py
 
   required:
     name: CI required

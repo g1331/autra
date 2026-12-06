@@ -258,7 +258,7 @@ fn code_user_vendor_survives_save_reopen_and_contract_seal_refusal() {
                 .text(),
             Some(value)
         );
-        let seal = std::fs::read(ecu.join("meta/files.sha256")).unwrap();
+        let before = packages::payload(&ecu);
         let pending = prepare();
         let old = prepare().preview(&ecu).unwrap();
         let source_path = root.join("ecuc.arxml");
@@ -268,11 +268,15 @@ fn code_user_vendor_survives_save_reopen_and_contract_seal_refusal() {
         std::fs::write(&source_path, &external).unwrap();
         assert!(pending.generate_previewed(&ecu, &old.revision).is_err());
         assert_eq!(std::fs::read(&source_path).unwrap(), external);
-        assert_eq!(std::fs::read(ecu.join("meta/files.sha256")).unwrap(), seal);
+        assert_eq!(packages::payload(&ecu), before);
         std::fs::write(&source_path, original).unwrap();
-        std::fs::write(&xml_path, b"tampered").unwrap();
-        assert!(prepare().preview(&ecu).is_err());
-        assert_eq!(std::fs::read(&xml_path).unwrap(), b"tampered");
+        std::fs::write(&xml_path, b"edited-generated").unwrap();
+        let preview = prepare().preview(&ecu).unwrap();
+        assert!(preview.files.iter().any(|change| {
+            change.path == "generated/descriptions/Host_Implementation.arxml"
+                && change.status == "changed"
+        }));
+        assert_eq!(std::fs::read(&xml_path).unwrap(), b"edited-generated");
         let files = plan.component_contract_files().unwrap();
         let contract: serde_json::Value =
             serde_json::from_slice(content(files.files(), "contract.json")).unwrap();
@@ -289,11 +293,17 @@ fn code_user_vendor_survives_save_reopen_and_contract_seal_refusal() {
             std::fs::read(output.join("contract.json")).unwrap(),
             content(files.files(), "contract.json")
         );
-        std::fs::write(output.join("contract.json"), b"tampered").unwrap();
-        assert!(files.preview(&output).is_err());
+        std::fs::write(output.join("contract.json"), b"edited-contract").unwrap();
+        let edited_preview = files.preview(&output).unwrap();
+        assert!(
+            edited_preview
+                .files
+                .iter()
+                .any(|change| change.path == "contract.json" && change.status == "changed")
+        );
         assert_eq!(
             std::fs::read(output.join("contract.json")).unwrap(),
-            b"tampered"
+            b"edited-contract"
         );
         for source in &sources {
             assert_eq!(

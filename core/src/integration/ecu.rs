@@ -228,10 +228,10 @@ pub(crate) fn source_assets(
 ) -> Result<BTreeMap<String, &'static crate::resources::AssetEntry>, crate::LocalizedText> {
     let inventory = AssetInventory::embedded();
     let mut files = BTreeMap::new();
-    for asset in inventory
-        .selected(target, "ecu")
-        .filter(|asset| super::outputs::template_of(asset).is_none())
-    {
+    for asset in inventory.selected(target, "ecu").filter(|asset| {
+        super::outputs::template_of(asset).is_none()
+            && asset.relative_path != "runtime/contracts/assets.json"
+    }) {
         files.insert(crate::prepared::deliver_path(asset)?, asset);
     }
     Ok(files)

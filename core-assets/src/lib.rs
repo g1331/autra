@@ -14,4 +14,3 @@ pub struct AssetEntry {
 }
 
 include!(concat!(env!("OUT_DIR"), "/asset_index.rs"));
-include!(concat!(env!("OUT_DIR"), "/delivery_helper.rs"));

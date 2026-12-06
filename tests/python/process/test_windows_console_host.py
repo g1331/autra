@@ -16,7 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ecu_tools import windows_job
+from autosar_tooling.process import windows_job
 
 MS = 1_000_000
 SYSTEM_HOST = r"C:\Windows\System32\conhost.exe"

@@ -165,22 +165,10 @@ jobs:
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
       - name: Generate complete receiver samples
         run: python -m autosar_tooling.ci_reporting run -- cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
-      - name: All moved samples build and run with receiver Python 3.11–3.14
-        shell: python
-        run: |
-          import os, subprocess, sys
-          failed = []
-          for version in ('3.12', '3.13', '3.14'):
-              subprocess.run(['uv', 'python', 'install', '--no-bin', version], check=True)
-              receiver = subprocess.check_output(['uv', 'python', 'find', '--no-project', '--managed-python', version], text=True).strip()
-              print(f'::group::Receiver Python {version}: {receiver}', flush=True)
-              result = subprocess.run(['python', '-m', 'autosar_tooling.ci_reporting', 'run', '--', 'uv', 'run', '--locked', 'python', '-B', '-m', 'unittest', 'discover', '-s', 'tests/python/native', '-p', 'test_offline_delivery.py'],
-                  env={**os.environ, 'AUTOSAR_RECEIVER_PYTHON': receiver, 'AUTOSAR_RECEIVER_SAMPLES': 'standard-ecu user-application component-pipeline no-diagnostic'})
-              print('::endgroup::', flush=True)
-              if result.returncode:
-                  print(f'::error title=Receiver Python {version}::The moved packages did not build and run with {receiver}', flush=True)
-                  failed.append(version)
-          sys.exit('Receiver Python failed: ' + ', '.join(failed) if failed else 0)
+      - name: All moved samples build and test offline with CMake + Ninja + CTest (zero Python)
+        env:
+          AUTOSAR_RECEIVER_SAMPLES: standard-ecu user-application component-pipeline no-diagnostic
+        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_offline_delivery.py
 
   ui:
     needs: changes

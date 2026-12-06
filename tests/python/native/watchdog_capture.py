@@ -10,8 +10,8 @@ import subprocess
 import time
 from pathlib import Path
 
-from ecu_tools.owner import Owner
-from ecu_tools.process import ProcessSpec, run_bounded
+from autosar_tooling.process.owner import Owner
+from autosar_tooling.process.process import ProcessSpec, run_bounded
 
 FIXTURES = Path(__file__).resolve().parents[3] / "core/tests/fixtures/host-batch"
 FIELDS_SCRIPT = FIXTURES / "linux_watchdog_state.py"

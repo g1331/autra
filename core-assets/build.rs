@@ -35,7 +35,6 @@ fn add(
     assert!(
         (path.starts_with("runtime/")
             || path.starts_with("third_party/freertos/")
-            || path.starts_with("tools/python/src/ecu_tools/")
             || matches!(path.as_str(), "LICENSE" | "NOTICE"))
             && !path.contains(['\\', ':'])
             && Path::new(&path)
@@ -80,30 +79,6 @@ fn main() {
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let root = crate_dir.parent().expect("workspace root");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
-
-    let helper = root.join("tools/python/src/ecu_tools/sealed_package.py");
-    let helper_digest = hex::encode(Sha256::digest(
-        fs::read(&helper).expect("sealed package helper"),
-    ));
-    let helper_manifest =
-        read_manifest(root, "tools/python/src/ecu_tools/build-tool-inventory.json");
-    assert_eq!(helper_manifest["files"][0]["path"], "sealed_package.py");
-    assert_eq!(
-        helper_manifest["files"][0]["sha256"].as_str(),
-        Some(helper_digest.as_str()),
-        "sealed package helper digest differs; review the source and update the asset inventory"
-    );
-    fs::write(
-        out.join("delivery_helper.rs"),
-        format!("pub const TRUSTED_HELPER_SHA256: &str = {helper_digest:?};\n"),
-    )
-    .expect("helper identity");
-    println!("cargo:rerun-if-changed={}", helper.display());
-    println!(
-        "cargo:rerun-if-changed={}",
-        root.join("tools/python/src/ecu_tools/build-tool-inventory.json")
-            .display()
-    );
 
     let common: &[&str] = &["windows-x64-controlled-v1", "linux-x64-controlled-v1"];
     let windows: &[&str] = &["windows-x64-controlled-v1"];

@@ -5,13 +5,11 @@ use super::{
 use crate::Workspace;
 use crate::arxml::ProjectManifest;
 use crate::definitions::DefinitionCatalog;
-use crate::generator::output::{FILE_HASHES, FILE_LIST};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// A verified, independently reconstructed native project. The caller replaces
-/// its current workspace only after this operation succeeds.
+/// A reconstructed native project imported from a handoff package.
 pub struct NativeHandoff {
     pub workspace: Workspace,
     pub metadata: HandoffMetadata,
@@ -77,27 +75,66 @@ fn verify_members(
     Ok(())
 }
 
+fn check_retired_profile(
+    target_bytes: &[u8],
+    metadata: &HandoffMetadata,
+) -> Result<(), crate::LocalizedText> {
+    if let Ok(target) = serde_json::from_slice::<serde_json::Value>(target_bytes)
+        && target.get("profile").and_then(serde_json::Value::as_str) == Some("host")
+    {
+        return Err(crate::product_message!(
+            "backend.delivery.retired_profile",
+            "profile" => "host-can-v1"
+        ));
+    }
+    if matches!(
+        metadata.profile_id.as_str(),
+        "singlecore-multi-swc-v1" | "host-can-v1" | "epic4-single-application-v1"
+    ) {
+        return Err(crate::product_message!(
+            "backend.delivery.retired_profile",
+            "profile" => metadata.profile_id
+        ));
+    }
+    Ok(())
+}
+
 fn prepare_package(
     package: &Path,
     catalog: &DefinitionCatalog,
 ) -> Result<VerifiedPackage, crate::LocalizedText> {
     refuse_links(package, false)?;
-    let names = super::super::output::verify_build_input(package)?;
     let target = read_source(&package.join("target.json"))?;
     let metadata = super::ownership::metadata_from_target(&target)?
         .ok_or_else(|| crate::product_message!("backend.delivery.native_identity_required"))?;
+    check_retired_profile(&target, &metadata)?;
+    super::ownership::validate_metadata(&metadata)?;
+    let handoff_bytes = read_source(&package.join(HANDOFF_PATH))?;
+    let declared: HandoffMetadata = serde_json::from_slice(&handoff_bytes)
+        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    if declared != metadata {
+        return Err(crate::product_message!(
+            "backend.delivery.handoff_snapshot_mismatch"
+        ));
+    }
     let selected = consumer_catalog(
         catalog,
         &metadata.resource_identities.required_extension_definitions,
     )?;
+    let manifest_bytes = read_source(&package.join(PROJECT_PATH))?;
+    let manifest: ProjectManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    verify_members(&manifest, &metadata)?;
     let mut payload = BTreeMap::new();
-    let mut total = 0usize;
-    for path in names
-        .iter()
-        .map(String::as_str)
-        .chain([FILE_LIST, FILE_HASHES])
-    {
-        let bytes = read_source(&package.join(path))?;
+    payload.insert(PROJECT_PATH.to_owned(), manifest_bytes);
+    let mut total = payload[PROJECT_PATH].len();
+    for input in &metadata.input_snapshots {
+        let bytes = read_source(&package.join(&input.package_path))?;
+        if digest(&bytes) != input.sha256 {
+            return Err(
+                crate::product_message!("backend.delivery.mapped_snapshot_changed", "path" => input.logical_path),
+            );
+        }
         total = total
             .checked_add(bytes.len())
             .ok_or_else(|| crate::product_message!("backend.delivery.package_size_overflow"))?;
@@ -106,26 +143,18 @@ fn prepare_package(
                 "backend.delivery.package_size_exceeded"
             ));
         }
-        payload.insert(path.to_owned(), bytes);
+        payload.insert(input.package_path.clone(), bytes);
     }
-    let borrowed = payload
-        .iter()
-        .map(|(path, bytes)| (path.clone(), bytes.as_slice()))
-        .collect();
-    super::ownership::verify_ledger_bytes(&borrowed, &metadata, &selected)?;
-    let manifest_bytes = payload
-        .get(PROJECT_PATH)
-        .ok_or_else(|| crate::product_message!("backend.delivery.source_manifest_missing"))?;
-    let manifest: ProjectManifest = serde_json::from_slice(manifest_bytes)
-        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-    verify_members(&manifest, &metadata)?;
     let directory = PrivateDirectory(super::super::output::reserve_directory(
         &std::env::temp_dir(),
         "native-import",
         std::ffi::OsStr::new("source"),
     )?);
-    fs::write(directory.0.join("workbench-project.json"), manifest_bytes)
-        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    fs::write(
+        directory.0.join("workbench-project.json"),
+        &payload[PROJECT_PATH],
+    )
+    .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
     for input in &metadata.input_snapshots {
         let path = directory.0.join(super::safe_relative(&input.logical_path)?);
         fs::create_dir_all(
@@ -133,55 +162,21 @@ fn prepare_package(
                 .ok_or_else(|| crate::product_message!("backend.delivery.input_parent_required"))?,
         )
         .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        let bytes = payload
-            .get(&input.package_path)
-            .ok_or_else(|| crate::product_message!("backend.delivery.owned_snapshot_missing"))?;
-        fs::write(path, bytes).map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+        fs::write(path, &payload[&input.package_path])
+            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
     }
     let workspace = Workspace::open_project_with_catalog(
         &directory.0.join("workbench-project.json"),
         &selected,
     )?;
-    let handoff = serde_json::from_slice::<serde_json::Value>(&target)
-        .map_err(|error| crate::LocalizedText::from(error.to_string()))?
-        .get("handoff")
-        .and_then(serde_json::Value::as_bool)
-        .ok_or_else(|| crate::product_message!("backend.delivery.handoff_mode_required"))?;
-    if handoff != payload.contains_key(HANDOFF_PATH) {
+    let plan = workspace.saved_integration_plan().map_err(diagnostics)?;
+    if manifest.layers.is_none()
+        && plan.description().required_extension_definitions
+            != metadata.resource_identities.required_extension_definitions
+    {
         return Err(crate::product_message!(
-            "backend.delivery.handoff_mode_mismatch"
+            "backend.delivery.extension_dependency_mismatch"
         ));
-    }
-    let prepared = {
-        let plan = workspace.saved_integration_plan().map_err(diagnostics)?;
-        if manifest.layers.is_none()
-            && plan.description().required_extension_definitions
-                != metadata.resource_identities.required_extension_definitions
-        {
-            return Err(crate::product_message!(
-                "backend.delivery.extension_dependency_mismatch"
-            ));
-        }
-        crate::prepared::prepare_ecu_project_for_workspace(
-            &workspace,
-            &plan,
-            metadata.target_id,
-            handoff,
-        )
-        .map_err(diagnostics)?
-    };
-    let regenerated: BTreeMap<_, _> = prepared.into_files().into_iter().collect();
-    if regenerated.len() != payload.len() {
-        return Err(crate::product_message!(
-            "backend.delivery.reconstructed_closure_mismatch"
-        ));
-    }
-    for (path, bytes) in &regenerated {
-        if payload.get(path) != Some(bytes) {
-            return Err(
-                crate::product_message!("backend.delivery.trusted_payload_mismatch", "path" => path),
-            );
-        }
     }
     Ok(VerifiedPackage {
         directory,
@@ -191,19 +186,8 @@ fn prepare_package(
     })
 }
 
-pub(crate) fn verify_package(
-    package: &Path,
-    catalog: &DefinitionCatalog,
-) -> Result<(), crate::LocalizedText> {
-    prepare_package(package, catalog).map(|_| ())
-}
-
-/// Refuses a package by its declared handoff format before reading anything
-/// else. Historical single-component, host-chain and earlier workbench handoffs
-/// are retired; their inputs/ ARXML sources can still be imported into a new project.
+/// Refuses a package by its declared handoff format before reading anything else.
 pub fn require_current_format(package: &Path) -> Result<(), crate::LocalizedText> {
-    // Retired layouts kept handoff.json at the package root; a source-only
-    // delivery has no handoff metadata at all.
     let path = [HANDOFF_PATH, "handoff.json"]
         .map(|path| package.join(path))
         .into_iter()
@@ -238,10 +222,7 @@ pub fn require_current_format(package: &Path) -> Result<(), crate::LocalizedText
     }
 }
 
-/// Import only the current format, without official resources. Seal, identities,
-/// source members, application and every generated byte are checked before
-/// publishing a new independent source project. Existing nonempty destinations
-/// are never touched.
+/// Import a handoff package into a new empty workspace directory without official resources.
 pub fn open_handoff(
     package: &Path,
     new_workspace_directory: &Path,
@@ -304,16 +285,6 @@ pub fn open_handoff(
         fs::write(path, &verified.files[&input.package_path])
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
     }
-    // The private source reconstruction remains owned until publication; verify
-    // the original complete seal again so late edits cannot be confirmed.
-    super::super::output::verify_build_input(&package)?;
-    for (path, bytes) in &verified.files {
-        if digest(&read_source(&package.join(path))?) != digest(bytes) {
-            return Err(
-                crate::product_message!("backend.delivery.import_confirmation_stale", "path" => path),
-            );
-        }
-    }
     let check = Workspace::open_project_with_catalog(
         &publish.0.join("workbench-project.json"),
         &verified.catalog,
@@ -337,7 +308,6 @@ pub fn open_handoff(
         &output.join("workbench-project.json"),
         &verified.catalog,
     )?;
-    // Keep private reconstruction ownership explicit; Drop removes only our stage.
     drop(verified.directory);
     Ok(NativeHandoff {
         workspace,

@@ -76,7 +76,7 @@ export async function recordEditedDelivery(delivery, project, original, reopened
     project,
     originalInputDirectory,
     package: directory,
-    sealSha256: sha256(await readFile(path.join(directory, 'meta/files.sha256'))),
+    targetSha256: sha256(await readFile(path.join(directory, 'target.json'))),
     values,
     originalSources,
     reopenedSources,
@@ -772,13 +772,10 @@ export async function openWorkbench(name, options) {
     assert.equal(handoff.format, 'autosar-workbench-handoff-v5');
     assert.deepEqual(handoff.resourceIdentities.ruleSetIdentity, before.ruleSetIdentity);
     assert.deepEqual(handoff.resourceIdentities.requiredExtensionDefinitions, []);
-    const ledger = JSON.parse(
-      await readFile(path.join(output, 'meta/workbench-ownership.json'), 'utf8'),
+    await access(path.join(output, 'CMakeLists.txt'));
+    const deliveredFiles = (await packageBytes(output)).map((entry) =>
+      path.relative(output, entry.path).replaceAll('\\', '/'),
     );
-    assert.equal(ledger.formatVersion, 3);
-    const sealed = (await readFile(path.join(output, 'meta/files.list'), 'utf8'))
-      .trim()
-      .split(/\r?\n/);
     for (const forbidden of [
       'AUTOSAR_00053.xsd',
       'catalog.json',
@@ -787,7 +784,7 @@ export async function openWorkbench(name, options) {
       'target/debug',
     ]) {
       assert(
-        !sealed.some((file) => file.includes(forbidden)),
+        !deliveredFiles.some((file) => file.includes(forbidden)),
         `Configuration delivery contains development dependency: ${forbidden}`,
       );
     }
@@ -806,31 +803,20 @@ export async function openWorkbench(name, options) {
     return packageEvidence;
   }
   async function packageBytes(directory) {
-    const names = (await readFile(path.join(directory, 'meta/files.list'), 'utf8'))
-      .trim()
-      .split(/\r?\n/);
-    return Promise.all(
-      [...names, 'meta/files.list', 'meta/files.sha256'].map(async (name) => ({
-        path: path.join(directory, name),
-        bytes: await readFile(path.join(directory, name)),
-      })),
-    );
-  }
-  async function resealPrivateVariant(directory) {
-    const ledgerPath = path.join(directory, 'meta/workbench-ownership.json');
-    const ledger = JSON.parse(await readFile(ledgerPath, 'utf8'));
-    for (const entry of ledger.files)
-      entry.sha256 = sha256(await readFile(path.join(directory, entry.path)));
-    await writeFile(ledgerPath, json(ledger, null, 2) + '\n');
-    const names = (await readFile(path.join(directory, 'meta/files.list'), 'utf8'))
-      .trim()
-      .split(/\r?\n/);
-    const hashes = await Promise.all(
-      [...names, 'meta/files.list'].map(
-        async (name) => `${sha256(await readFile(path.join(directory, name)))}  ${name}`,
-      ),
-    );
-    await writeFile(path.join(directory, 'meta/files.sha256'), hashes.join('\n') + '\n');
+    const entries = [];
+    async function walk(current) {
+      for (const entry of await readdir(current, { withFileTypes: true })) {
+        const full = path.join(current, entry.name);
+        if (entry.isDirectory()) {
+          await walk(full);
+        } else {
+          entries.push({ path: full, bytes: await readFile(full) });
+        }
+      }
+    }
+    await walk(directory);
+    entries.sort((left, right) => left.path.localeCompare(right.path));
+    return entries;
   }
   // Hand-authored multi-module ARXML imported through the public import dialog.
   async function importAuthoredInputs() {
@@ -917,7 +903,6 @@ export async function openWorkbench(name, options) {
     sourceSurface,
     exportSource,
     packageBytes,
-    resealPrivateVariant,
     importAuthoredInputs,
   };
 }

@@ -1,12 +1,11 @@
 //! Generated deliveries and handoff packages: refusals, ownership and preserved user bytes.
 use super::*;
 use crate::support::generated_packages::*;
-use crate::support::packages::{package_tree, payload, reseal};
+use crate::support::packages::{package_tree, payload};
 use autosar_config_core::Workspace;
 use autosar_config_core::definitions::DefinitionCatalog;
 use autosar_config_core::generator::delivery;
 use autosar_config_core::prepared::prepare_ecu_project_for_workspace;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -125,81 +124,55 @@ fn regeneration_changes_only_generated_directories() {
     prepared(&sources, &scratch.0, target)
         .generate(&output)
         .unwrap();
-    for path in [
-        "bsw/src/Com.c",
-        "integration/src/Ecu_Target.c",
-        "os/src/Os.c",
-        "kernel/tasks.c",
-        "tools/ecu-tool.py",
-        "meta/files.sha256",
-    ] {
-        let file = output.join(path);
-        let original = fs::read(&file).unwrap();
-        fs::write(&file, [original.as_slice(), b"\n"].concat()).unwrap();
-        let error = prepared(&sources, &scratch.0, target)
-            .preview(&output)
-            .unwrap_err();
-        assert_eq!(
-            serde_json::to_value(error).unwrap(),
-            serde_json::json!({
-                "key": "backend.generation.output_modified",
-                "params": {"path": path},
-            }),
-            "{path}"
-        );
-        fs::write(&file, original).unwrap();
-    }
-    // An entry inserted into the record blames the record, not the next file.
-    let record = output.join("meta/files.sha256");
-    let original = fs::read(&record).unwrap();
-    fs::write(
-        &record,
-        [
-            format!("{}  bsw/src/Com.c\n", "0".repeat(64)).as_bytes(),
-            &original,
-        ]
-        .concat(),
-    )
-    .unwrap();
-    let error = prepared(&sources, &scratch.0, target)
+    // User-owned `app/` files (both edited and newly added) are preserved across regeneration,
+    // while generator-owned directories are refreshed cleanly.
+    let user_rel = payload(&output)
+        .into_keys()
+        .find(|path| path.starts_with("app/") && path.ends_with(".c"))
+        .expect("generated package must contain an app/*.c file");
+    let user_file = output.join(&user_rel);
+    let custom_bytes = b"/* user custom implementation */\n";
+    let custom_extra = output.join("app/user_custom_helper.c");
+    fs::write(&user_file, custom_bytes).unwrap();
+    fs::write(&custom_extra, b"/* user helper */\n").unwrap();
+    let gen_file = output.join("generated/src/Ecu_Config.c");
+    let original_gen = fs::read(&gen_file).unwrap();
+    fs::write(&gen_file, b"/* stale generated edit */\n").unwrap();
+
+    let preview = prepared(&sources, &scratch.0, target)
         .preview(&output)
-        .unwrap_err();
-    assert_eq!(
-        serde_json::to_value(error).unwrap(),
-        serde_json::json!({
-            "key": "backend.generation.output_modified",
-            "params": {"path": "meta/files.sha256"},
-        })
+        .unwrap();
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|change| { change.path == user_rel && change.status == "unchanged" })
     );
-    fs::write(&record, original).unwrap();
+    assert!(preview.files.iter().any(|change| {
+        change.path == "generated/src/Ecu_Config.c" && change.status == "changed"
+    }));
+    prepared(&sources, &scratch.0, target)
+        .generate_previewed(&output, &preview.revision)
+        .unwrap();
+    assert_eq!(fs::read(&user_file).unwrap(), custom_bytes);
+    assert_eq!(fs::read(&custom_extra).unwrap(), b"/* user helper */\n");
+    assert_eq!(fs::read(&gen_file).unwrap(), original_gen);
+
+    // Generating into an unrelated non-empty directory is refused without modifying it.
+    let unrelated = scratch.0.join("unrelated");
+    fs::create_dir(&unrelated).unwrap();
+    fs::write(unrelated.join("notes.txt"), b"keep me").unwrap();
     assert!(
         prepared(&sources, &scratch.0, target)
-            .preview(&output)
-            .is_ok()
+            .preview(&unrelated)
+            .is_err()
     );
-}
-
-#[test]
-fn builtin_resealed_generated_bytes_cannot_self_authorize_import_or_replacement() {
-    let scratch = Scratch::new();
-    let workspace = signals(&scratch.0.join("Live"));
-    let output = scratch.0.join("package");
-    prepare(&workspace, true).generate(&output).unwrap();
-    let original = fs::read(output.join("generated/src/Ecu_Config.c")).unwrap();
-    let mut changed = original.clone();
-    changed.extend_from_slice(b"\n#error Unauthorized_generated_change\n");
-    fs::write(output.join("generated/src/Ecu_Config.c"), &changed).unwrap();
-    reseal(&output);
-    let receiver = scratch.0.join("Receiver");
     assert!(
-        delivery::open_handoff(&output, &receiver, &DefinitionCatalog::builtin().unwrap()).is_err()
+        prepared(&sources, &scratch.0, target)
+            .generate(&unrelated)
+            .is_err()
     );
-    assert!(!receiver.exists());
-    assert!(prepare(&workspace, true).preview(&output).is_err());
-    assert_eq!(
-        fs::read(output.join("generated/src/Ecu_Config.c")).unwrap(),
-        changed
-    );
+    assert_eq!(fs::read(unrelated.join("notes.txt")).unwrap(), b"keep me");
 }
 
 #[test]
@@ -224,7 +197,6 @@ fn builtin_resealed_rule_identity_is_not_a_trusted_native_resource() {
         )
         .unwrap();
     }
-    reseal(&output);
     let receiver = scratch.0.join("Receiver");
     assert!(
         delivery::open_handoff(&output, &receiver, &DefinitionCatalog::builtin().unwrap()).is_err()
@@ -319,23 +291,17 @@ fn builtin_ecu_delivers_project_license_and_preserves_kernel_notice() {
         );
         let text = fs::read_to_string(output.join("README.md")).unwrap();
         assert!(
-            text.contains("The live project remains separate")
-                && text.contains("not silently upgraded")
-                && text.contains("tools/ecu-tool.py verify")
-                && text.contains("--mode host-batch")
+            text.contains("CMake + Ninja + CTest")
+                && text.contains("ctest --test-dir ../ecu-build --output-on-failure")
+                && text.contains("app/` is user-owned")
                 && text.contains("Apache-2.0")
+                && !text.contains("ecu-tool.py")
         );
-        let names = fs::read_to_string(output.join("meta/files.list")).unwrap();
-        let hashes = fs::read_to_string(output.join("meta/files.sha256")).unwrap();
         for (name, expected) in [
             ("LICENSE", include_bytes!("../../../LICENSE").as_slice()),
             ("NOTICE", include_bytes!("../../../NOTICE").as_slice()),
         ] {
             assert_eq!(fs::read(output.join(name)).unwrap(), expected);
-            assert!(names.lines().any(|path| path == name));
-            assert!(hashes.lines().any(|line| {
-                line == format!("{}  {name}", hex::encode(Sha256::digest(expected)))
-            }));
         }
         assert_eq!(
             fs::read(output.join("kernel/LICENSE.md")).unwrap(),
@@ -434,54 +400,12 @@ fn builtin_ecu_late_live_edit_and_resealed_snapshot_never_overwrite_user_bytes_o
         b"#error Altered_sealed_application_snapshot\n",
     )
     .unwrap();
-    reseal(&output);
     let receiver = scratch.0.join("Receiver");
     assert!(
         delivery::open_handoff(&output, &receiver, &DefinitionCatalog::builtin().unwrap()).is_err()
     );
     assert!(!receiver.exists());
     assert_eq!(fs::read(&application.disk_path).unwrap(), changed);
-}
-
-#[test]
-fn builtin_handoff_rejects_unknown_owner_and_ownership_version_without_publishing() {
-    let scratch = Scratch::new();
-    let workspace = signals(&scratch.0.join("Live"));
-    for version in [false, true] {
-        let output = scratch.0.join(if version { "version" } else { "owner" });
-        prepare(&workspace, true).generate(&output).unwrap();
-        let ledger_path = output.join("meta/workbench-ownership.json");
-        let mut ledger: serde_json::Value =
-            serde_json::from_slice(&fs::read(&ledger_path).unwrap()).unwrap();
-        if version {
-            ledger["formatVersion"] = 2.into();
-        } else {
-            ledger["files"][0]["owner"] = "unrecognized-authority".into();
-        }
-        fs::write(ledger_path, serde_json::to_vec_pretty(&ledger).unwrap()).unwrap();
-        reseal(&output);
-        let corrupted = payload(&output);
-        let receiver = scratch.0.join(if version {
-            "version-receiver"
-        } else {
-            "owner-receiver"
-        });
-        let error =
-            delivery::open_handoff(&output, &receiver, &DefinitionCatalog::builtin().unwrap())
-                .err()
-                .unwrap();
-        let evidence = serde_json::to_string(&error).unwrap();
-        assert!(
-            evidence.contains(if version {
-                "backend.delivery.ownership_identity_invalid"
-            } else {
-                "unknown variant `unrecognized-authority`"
-            }),
-            "{evidence}"
-        );
-        assert!(!receiver.exists());
-        assert_eq!(payload(&output), corrupted);
-    }
 }
 
 #[test]
@@ -510,7 +434,6 @@ fn builtin_handoff_rejects_forged_declared_extension_identity_without_publishing
         )
         .unwrap();
     }
-    reseal(&output);
     let receiver = scratch.0.join("Receiver");
     let before = workspace.generation_snapshot().unwrap();
     assert!(
@@ -844,48 +767,21 @@ fn builtin_ecu_generation_rejects_second_core_zero_without_replacing_output() {
 fn generation_refusal_serializes_stable_key_and_verbatim_owner_path() {
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
-    let output = scratch.0.join("package");
-    prepare(&workspace, true).generate(&output).unwrap();
-    let original = payload(&output);
-    let owner_name = "用户 {{name}}.txt";
-    fs::write(output.join(owner_name), b"owner bytes").unwrap();
-    let error = prepare(&workspace, true).preview(&output).unwrap_err();
+    let owner_dir = scratch.0.join("用户 {{name}}");
+    fs::create_dir(&owner_dir).unwrap();
+    fs::write(owner_dir.join("notes.txt"), b"owner bytes").unwrap();
+    let error = prepare(&workspace, true).preview(&owner_dir).unwrap_err();
     assert_eq!(
         serde_json::to_value(error).unwrap(),
         serde_json::json!({
-            "key": "backend.generation.output_user_file_refused",
-            "params": {"path": owner_name},
+            "key": "backend.generation.output_inventory_missing",
+            "params": {"path": owner_dir.display().to_string()},
         })
     );
-    assert_eq!(payload(&output), original);
-    assert_eq!(fs::read(output.join(owner_name)).unwrap(), b"owner bytes");
-}
-
-#[test]
-fn unlisted_output_directory_refuses_preview_and_generation_by_path() {
-    let scratch = Scratch::new();
-    let workspace = signals(&scratch.0.join("Live"));
-    let output = scratch.0.join("package");
-    prepare(&workspace, true).generate(&output).unwrap();
-    let original = payload(&output);
-    // An empty directory at the top level and one beside generated files.
-    for name in ["用户目录", "bsw/notes"] {
-        fs::create_dir(output.join(name)).unwrap();
-        for error in [
-            prepare(&workspace, true).preview(&output).unwrap_err(),
-            prepare(&workspace, true).generate(&output).unwrap_err(),
-        ] {
-            assert_eq!(
-                serde_json::to_value(error).unwrap(),
-                serde_json::json!({
-                    "key": "backend.generation.output_user_directory_refused",
-                    "params": {"path": name},
-                })
-            );
-        }
-        assert_eq!(payload(&output), original);
-        fs::remove_dir(output.join(name)).unwrap();
-    }
+    assert_eq!(
+        fs::read(owner_dir.join("notes.txt")).unwrap(),
+        b"owner bytes"
+    );
 }
 
 #[test]
@@ -950,9 +846,11 @@ fn product_message_consumption_does_not_change_preparation_or_fixed_readme_bytes
         .find(|(path, _)| path == "README.md")
         .unwrap()
         .1;
-    assert!(std::str::from_utf8(readme).unwrap().contains(
-        "This package uses product-authored R24-11 rules, not official XSD/MOD certification."
-    ));
+    assert!(
+        std::str::from_utf8(readme)
+            .unwrap()
+            .contains("CMake + Ninja + CTest")
+    );
     let refused_output = scratch.0.join("owned-output");
     fs::create_dir(&refused_output).unwrap();
     fs::write(refused_output.join("用户.txt"), b"owner bytes").unwrap();
@@ -1085,11 +983,7 @@ fn retired_delivery_profiles_are_refused_before_import() {
     let workspace = signals(&scratch.0.join("Live"));
     let output = scratch.0.join("package");
     prepare(&workspace, true).generate(&output).unwrap();
-    for path in [
-        "meta/handoff.json",
-        "target.json",
-        "meta/workbench-ownership.json",
-    ] {
+    for path in ["meta/handoff.json", "target.json"] {
         let mut value: serde_json::Value =
             serde_json::from_slice(&fs::read(output.join(path)).unwrap()).unwrap();
         let metadata = if path == "target.json" {
@@ -1104,7 +998,6 @@ fn retired_delivery_profiles_are_refused_before_import() {
         )
         .unwrap();
     }
-    reseal(&output);
     assert_retired_package(
         &output,
         &scratch.0.join("Receiver"),
@@ -1122,7 +1015,6 @@ fn retired_delivery_profiles_are_refused_before_import() {
         serde_json::to_vec_pretty(&target).unwrap(),
     )
     .unwrap();
-    reseal(&output);
     assert_retired_package(&output, &scratch.0.join("HostReceiver"), "host-can-v1");
 }
 

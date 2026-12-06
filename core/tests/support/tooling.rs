@@ -82,6 +82,50 @@ pub(crate) fn project_includes(command: &mut Command, project: &Path) {
     }
 }
 
+fn find_build_tool(env_name: &str, executable: &str) -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os(env_name).filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
+    let candidate_names: Vec<String> = if cfg!(windows) {
+        vec![format!("{executable}.exe"), executable.to_owned()]
+    } else {
+        vec![executable.to_owned()]
+    };
+    if let Some(paths) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&paths) {
+            for name in &candidate_names {
+                let candidate = directory.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    if let Some(python) = autosar_config_core::target::ExecutionSettings::python_from_environment()
+        && let Some(parent) = python.parent()
+    {
+        for name in &candidate_names {
+            let candidate = parent.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn cmake_executable() -> PathBuf {
+    find_build_tool("CMAKE", "cmake").expect("cmake must be available on PATH or in Python venv")
+}
+
+pub(crate) fn ninja_executable() -> Option<PathBuf> {
+    find_build_tool("NINJA", "ninja")
+}
+
+pub(crate) fn nm_executable() -> PathBuf {
+    find_build_tool("AUTOSAR_NM", "nm").expect("nm must be available on PATH or via AUTOSAR_NM")
+}
+
 pub(crate) fn ecu_build_command(
     project: &std::path::Path,
     output: &std::path::Path,
@@ -102,20 +146,14 @@ pub(crate) fn ecu_build_command(
     ecu_production_build_command(project, output, mode, control)
 }
 
-/// Native behavior cases share compiler objects. Delivery and rejection tests use the plain CLI.
+/// Build an ECU target via its delivered CMakeLists.txt + Ninja.
 pub(crate) fn ecu_fixture_build_command(
     project: &Path,
     output: &Path,
     mode: &str,
     control: Option<&Path>,
 ) -> Command {
-    if std::env::var_os("AUTOSAR_TEST_OBJECTS").is_some_and(|value| !value.is_empty())
-        && std::env::var_os("AUTOSAR_SANITIZE").is_none()
-    {
-        ecu_cli_build_command(project, output, mode, control, true)
-    } else {
-        ecu_build_command(project, output, mode, control)
-    }
+    ecu_build_command(project, output, mode, control)
 }
 
 pub(crate) fn ecu_production_build_command(
@@ -124,40 +162,10 @@ pub(crate) fn ecu_production_build_command(
     mode: &str,
     control: Option<&Path>,
 ) -> Command {
-    ecu_cli_build_command(project, output, mode, control, false)
+    cmake_build_command(project, output, mode, control, None, false)
 }
 
-fn ecu_cli_build_command(
-    project: &Path,
-    output: &Path,
-    mode: &str,
-    control: Option<&Path>,
-    fixture_objects: bool,
-) -> Command {
-    let settings = execution_settings();
-    let mut command = Command::new(&settings.python);
-    command.args(["-I", "-S"]);
-    if fixture_objects {
-        command.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/cached_compile.py"));
-    }
-    command
-        .arg(project.join("tools/ecu-tool.py"))
-        .arg("build")
-        .arg("--project")
-        .arg(project)
-        .arg("--output")
-        .arg(output)
-        .args(["--mode", mode])
-        .env("AUTOSAR_CC", settings.compiler)
-        .env("AUTOSAR_OBJDUMP", settings.objdump)
-        .env("AUTOSAR_GIT", settings.git);
-    if let Some(source) = control {
-        command.arg("--control-source").arg(source);
-    }
-    command
-}
-
-/// Test-only instrumentation reuses the sealed package's production build owner.
+/// Build with sanitizer flags (`-fsanitize=...`) via CMake.
 pub(crate) fn ecu_sanitizer_build_command(
     project: &Path,
     output: &Path,
@@ -165,51 +173,54 @@ pub(crate) fn ecu_sanitizer_build_command(
     control: Option<&Path>,
     kinds: &std::ffi::OsStr,
 ) -> Command {
-    let settings = execution_settings();
-    let mut command = Command::new(&settings.python);
-    command
-        .args(["-I", "-S", "-B"])
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/sealed_sanitizers.py"))
-        .arg(project)
-        .arg(output)
-        .arg(mode)
-        .env("AUTOSAR_CC", settings.compiler)
-        .env("AUTOSAR_OBJDUMP", settings.objdump)
-        .env("AUTOSAR_GIT", settings.git)
-        .env("AUTOSAR_SANITIZE", kinds);
-    if let Some(source) = control {
-        command.arg(source);
-    }
-    command
+    let sanitize = (!kinds.is_empty()).then_some(kinds);
+    cmake_build_command(project, output, mode, control, sanitize, false)
 }
 
 /// Rebuild a verified HostBatch command for coverage in the test build tree.
 pub(crate) fn ecu_coverage_build_command(project: &Path, output: &Path) -> Command {
-    let mut command = ecu_sanitizer_build_command(
-        project,
-        output,
-        "host-batch",
-        None,
-        std::ffi::OsStr::new(""),
-    );
-    command.env("AUTOSAR_C_COVERAGE", "1");
-    command
+    cmake_build_command(project, output, "host-batch", None, None, true)
 }
 
-pub(crate) fn ecu_verify_command(project: &std::path::Path, output: &std::path::Path) -> Command {
+fn cmake_build_command(
+    project: &Path,
+    output: &Path,
+    mode: &str,
+    control: Option<&Path>,
+    sanitize: Option<&std::ffi::OsStr>,
+    coverage: bool,
+) -> Command {
     let settings = execution_settings();
-    let mut command = Command::new(&settings.python);
+    let target = match mode {
+        "host-batch" => "ecu_host_batch",
+        "probe" | "test" => "ecu_probe",
+        other => panic!("unsupported ECU build mode: {other}"),
+    };
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/cmake_build.cmake");
+    let mut command = Command::new(cmake_executable());
     command
-        .args(["-I", "-S"])
-        .arg(project.join("tools/ecu-tool.py"))
-        .arg("verify")
-        .arg("--project")
-        .arg(project)
-        .arg("--build-directory")
-        .arg(output)
-        .env("AUTOSAR_CC", settings.compiler)
-        .env("AUTOSAR_OBJDUMP", settings.objdump)
-        .env("AUTOSAR_GIT", settings.git);
+        .arg(format!("-DPROJECT={}", project.display()))
+        .arg(format!("-DBUILD={}", output.display()))
+        .arg(format!("-DTARGET={target}"))
+        .arg(format!("-DCC={}", settings.compiler.display()));
+    if let Some(ninja) = ninja_executable() {
+        command.arg(format!("-DNINJA={}", ninja.display()));
+    }
+    if let Some(source) = control {
+        command.arg(format!("-DCONTROL={}", source.display()));
+    }
+    if mode == "test" {
+        command.arg("-DTEST_MODE=1");
+    }
+    if let Some(kinds) = sanitize {
+        let mut arg = std::ffi::OsString::from("-DSANITIZE=");
+        arg.push(kinds);
+        command.arg(arg);
+    }
+    if coverage {
+        command.arg("-DCOVERAGE=1");
+    }
+    command.arg("-P").arg(script).arg("--");
     command
 }
 

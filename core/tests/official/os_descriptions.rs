@@ -195,11 +195,10 @@ fn official_descriptions() {
 /// test follows the delivery layout instead of hardcoding its directories.
 #[cfg(feature = "official-oracles")]
 fn delivered(project: &Path, name: &str) -> std::path::PathBuf {
-    let list = std::fs::read_to_string(project.join("meta/files.list")).unwrap();
-    let matches: Vec<_> = list
-        .lines()
+    let matches: Vec<_> = packages::payload(project)
+        .into_keys()
         .filter(|line| line.rsplit('/').next() == Some(name))
         .collect();
-    assert_eq!(matches.len(), 1, "{name} in meta/files.list: {matches:?}");
-    project.join(matches[0])
+    assert_eq!(matches.len(), 1, "{name} in delivered package: {matches:?}");
+    project.join(&matches[0])
 }

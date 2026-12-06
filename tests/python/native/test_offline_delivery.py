@@ -1,10 +1,10 @@
-"""Run generated mainline packages as a receiver with a selected Python."""
+"""Build and test generated ECU packages offline with CMake + Ninja + CTest (zero Python)."""
+from __future__ import annotations
 
 import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,39 +34,44 @@ def receiver_samples() -> tuple[str, ...]:
     return selected
 
 
-def receiver_environment(source: dict[str, str], receiver: str) -> dict[str, str]:
-    """Only the pinned tools, the receiver interpreter and the system directories."""
-    tools = {}
-    for var, binary in (("AUTOSAR_CC", "gcc"), ("AUTOSAR_OBJDUMP", "objdump")):
-        resolved = source.get(var) or shutil.which(binary)
-        if not resolved:
-            raise ValueError(f"Missing {binary}: install on PATH or set {var}")
-        tools[var] = str(Path(resolved).resolve(strict=True))
+def resolve_tool(source: dict[str, str], var: str, binary: str) -> str:
+    resolved = source.get(var) or shutil.which(binary)
+    if not resolved:
+        raise ValueError(f"Missing {binary}: install on PATH or set {var}")
+    return str(Path(resolved).resolve(strict=True))
+
+
+def receiver_environment(source: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Only C compiler + CMake + Ninja + CTest + system directories (no Python/Rust/Node/Git/uv)."""
+    tools = {
+        var: resolve_tool(source, var, binary)
+        for var, binary in (
+            ("AUTOSAR_CC", "gcc"),
+            ("CMAKE", "cmake"),
+            ("NINJA", "ninja"),
+            ("CTEST", "ctest"),
+        )
+    }
     if os.name == "nt":
         system = Path(os.environ["SYSTEMROOT"])
         directories = [system / "System32", system]
-        # System variables every Windows session has; CPython 3.11 reads the
-        # machine architecture from PROCESSOR_ARCHITECTURE.
         kept = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROCESSOR_ARCHITECTURE")
     else:
         directories = [Path(entry) for entry in os.defpath.split(os.pathsep) if entry]
         kept = ("TMPDIR", "LANG")
-    directories += [Path(path).parent for path in [*tools.values(), receiver]]
+    directories += [Path(path).parent for path in tools.values()]
     env = {name: os.environ[name] for name in kept if name in os.environ}
     env["PATH"] = os.pathsep.join(dict.fromkeys(map(str, directories)))
-    return {**env, **tools}
+    return env, tools
 
 
 class OfflineDeliveryTests(unittest.TestCase):
-    def test_moved_packages_build_and_run_with_receiver_python_and_pinned_tools_only(self):
+    def test_moved_packages_build_and_test_with_cmake_ninja_ctest_only(self):
         selected = receiver_samples()
         samples = os.environ.get("AUTOSAR_C_ANALYSIS_SAMPLES")
         if not samples:
-            self.fail(
-                "Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first"
-            )
-        receiver = os.environ.get("AUTOSAR_RECEIVER_PYTHON", sys.executable)
-        env = receiver_environment(dict(os.environ), receiver)
+            self.fail("Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first")
+        env, tools = receiver_environment(dict(os.environ))
         for absent in ("cargo", "rustc", "node", "npm", "uv"):
             self.assertIsNone(shutil.which(absent, path=env["PATH"]), absent)
         origins = {str(path.resolve()) for path in (ROOT, Path(samples))}
@@ -81,6 +86,7 @@ class OfflineDeliveryTests(unittest.TestCase):
                     moved.parent.mkdir()
                     shutil.copytree(Path(samples) / sample, moved)
                     before = snapshot(moved)
+                    build = moved.parent / "build"
 
                     def run(argv, stage, stdin=None, moved=moved):
                         result = subprocess.run(argv, cwd=moved.parent, env=env, input=stdin,
@@ -89,13 +95,16 @@ class OfflineDeliveryTests(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, f"{stage}: {observed}")
                         return observed
 
-                    tool = [receiver, "-I", "-S", str(moved / "tools/ecu-tool.py")]
-                    for mode in ("host-batch", "probe"):
-                        run([*tool, "build", "--project", str(moved),
-                             "--output", str(moved.parent / mode), "--mode", mode], "build " + mode)
-                    probe = run([str(moved.parent / "probe" / ("ecu_probe" + suffix))], "probe")
+                    run([tools["CMAKE"], "-S", str(moved), "-B", str(build), "-G", "Ninja",
+                         f"-DCMAKE_MAKE_PROGRAM={tools['NINJA']}",
+                         f"-DCMAKE_C_COMPILER={tools['AUTOSAR_CC']}"], "cmake configure")
+                    run([tools["CMAKE"], "--build", str(build), "--parallel"], "cmake build")
+                    run([tools["CTEST"], "--test-dir", str(build), "--output-on-failure"], "ctest")
+                    self.assertTrue((build / "compile_commands.json").is_file())
+
+                    probe = run([str(build / ("ecu_probe" + suffix))], "probe")
                     self.assertIn("ecu_probe completed=20", probe)
-                    batch = run([str(moved.parent / "host-batch" / ("ecu_host_batch" + suffix))],
+                    batch = run([str(build / ("ecu_host_batch" + suffix))],
                                 "host-batch", PIPELINE_TRACE if sample == "component-pipeline"
                                 else b"PROTOCOL HostBatchV2\nBEGIN 1\nCOMMIT\n")
                     self.assertIn("READY HostBatchV2", batch)
@@ -110,11 +119,9 @@ class OfflineDeliveryTests(unittest.TestCase):
                         self.assertEqual(records, PIPELINE_OUTPUT, batch)
                     else:
                         self.assertEqual(receipts, ["1"], batch)
-                    if sample == "standard-ecu":
-                        run([*tool, "verify", "--project", str(moved),
-                             "--build-directory", str(moved.parent / "verify")], "verify")
+
                     self.assertEqual(snapshot(moved), before)
-                    for path in (moved.parent).rglob("*"):
+                    for path in moved.rglob("*"):
                         if path.is_file():
                             content = path.read_bytes()
                             for origin in origins:

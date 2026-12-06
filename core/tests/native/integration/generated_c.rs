@@ -29,12 +29,7 @@ fn generated_bswm_action_reconciles_rejected_mode_and_recovers() {
         std::time::Duration::from_secs(180),
     );
     assert!(result.status.success(), "{result:?}");
-    let directory = if kinds.is_empty() {
-        output.join("production")
-    } else {
-        output
-    };
-    let executable = tooling::native_binary(&directory, "ecu_probe");
+    let executable = tooling::native_binary(&output, "ecu_probe");
     let result = tooling::run_public_command(
         &mut std::process::Command::new(executable),
         &scratch.0,
@@ -747,7 +742,7 @@ int main(void) { return test_process() || test_ingress() || test_observe() || te
                 && sections.contains(".bss.rte.Ingress.VAR_CLEARED_UNSPECIFIED"),
             "{sections}"
         );
-        let nm = std::env::var_os("AUTOSAR_NM").expect("Set AUTOSAR_NM to the controlled nm");
+        let nm = tooling::nm_executable();
         let output = tooling::run_public_command(
             std::process::Command::new(nm)
                 .current_dir(&directory)

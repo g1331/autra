@@ -18,9 +18,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from autosar_tooling import ROOT
-from ecu_tools.cli import main as ecu_tool
-from ecu_tools.owner import Owner, OwnershipError, _shutdown_snapshot
-from ecu_tools.process import CompletionPolicy, OwnedProcess, ProcessSpec, run_bounded
+from autosar_tooling.process.owner import Owner, OwnershipError, _shutdown_snapshot
+from autosar_tooling.process.process import (
+    CompletionPolicy,
+    OwnedProcess,
+    ProcessSpec,
+    run_bounded,
+)
 
 PROBE = str(Path(__file__).with_name("probe.py"))
 
@@ -98,7 +102,7 @@ class BoundedProcessTests(unittest.TestCase):
         stalled_supervisor = f"""
 import signal, sys
 sys.path.insert(0, {str(source_root)!r})
-from ecu_tools import owner
+from autosar_tooling.process import owner
 
 serve = owner.serve
 dispatch = owner.Registry.dispatch
@@ -126,7 +130,7 @@ raise SystemExit(owner.main())
 
                 with (
                     patch.object(tempfile, "tempdir", directory),
-                    patch("ecu_tools.owner.subprocess.Popen", side_effect=start_stalled),
+                    patch("autosar_tooling.process.owner.subprocess.Popen", side_effect=start_stalled),
                 ):
                     try:
                         owner = Owner.start()
@@ -140,28 +144,23 @@ raise SystemExit(owner.main())
                     reason = f"supervisor_failed: shutdown timed out; {owner.directory}"
                     sampling = (
                         patch(
-                            "ecu_tools.owner._shutdown_snapshot",
+                            "autosar_tooling.process.owner._shutdown_snapshot",
                             side_effect=RuntimeError("fixture sampling failed"),
                         )
                         if sampling_fails
                         else nullcontext()
                     )
-                    with (
-                        patch("ecu_tools.build.build", side_effect=lambda *_, owner=owner: owner.close()),
-                        patch.object(sys, "argv", [
-                            "ecu-tool", "build", "--project", directory,
-                            "--output", directory, "--mode", "host-batch",
-                        ]),
-                        sampling as sample,
-                        redirect_stderr(stderr),
-                    ):
-                        self.assertEqual(ecu_tool(), 1)
+                    with sampling as sample, redirect_stderr(stderr), self.assertRaises(
+                        OwnershipError
+                    ) as caught:
+                        owner.close()
+                    error_text = str(caught.exception)
                     if sampling_fails:
                         sample.assert_called_once_with(process.pid)
-                        self.assertEqual(stderr.getvalue(), reason + "\n")
+                        self.assertEqual(error_text, reason)
                         self.assertEqual(process.returncode, -signal.SIGKILL)
                         continue
-                    error_line, evidence = stderr.getvalue().splitlines()
+                    error_line, evidence = error_text.splitlines()
                     self.assertEqual(error_line, reason)
                     self.assertTrue(evidence.startswith("shutdown evidence: "))
                     receipt = json.loads(evidence.removeprefix("shutdown evidence: "))
@@ -218,7 +217,7 @@ raise SystemExit(owner.main())
         delayed_supervisor = (
             "import socket,sys,time; "
             f"sys.path.insert(0, {str(source_root)!r}); "
-            "from ecu_tools.owner import main; "
+            "from autosar_tooling.process.owner import main; "
             "original=socket.socket.listen; "
             "socket.socket.listen=lambda self,*args: "
             "(time.sleep(0.3), original(self,*args))[1]; "
@@ -232,7 +231,7 @@ raise SystemExit(owner.main())
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with patch("ecu_tools.owner.subprocess.Popen", side_effect=delay_listen):
+            with patch("autosar_tooling.process.owner.subprocess.Popen", side_effect=delay_listen):
                 with Owner.start() as owner:
                     directory = owner.directory
                     spec = ProcessSpec.seconds(
@@ -358,7 +357,7 @@ raise SystemExit(owner.main())
 
     @unittest.skipUnless(os.name == "nt", "Windows suspended Job assignment")
     def test_failed_job_assignment_closes_unstarted_process(self) -> None:
-        from ecu_tools import windows_job
+        from autosar_tooling.process import windows_job
 
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -411,7 +410,7 @@ raise SystemExit(owner.main())
 
     @unittest.skipUnless(os.name == "nt", "Windows member identity and thread evidence")
     def test_windows_orphan_identity_survives_image_access_denial(self):
-        from ecu_tools import windows_job
+        from autosar_tooling.process import windows_job
 
         def require_identity(records, pid):
             before = next(
@@ -483,7 +482,7 @@ raise SystemExit(owner.main())
 
     @unittest.skipUnless(os.name == "nt", "Windows normal-path evidence overhead")
     def test_windows_success_keeps_full_evidence_off_disk(self):
-        from ecu_tools import windows_job
+        from autosar_tooling.process import windows_job
 
         elapsed = {}
         # Alternate collection on/off in one runner; identical executable and wait contract.
@@ -554,7 +553,7 @@ raise SystemExit(owner.main())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux proc child snapshot")
     def test_disappearing_sibling_is_not_an_unconfirmed_escape(self) -> None:
-        from ecu_tools.owner import _escaped_child
+        from autosar_tooling.process.owner import _escaped_child
 
         record = Path("/proc/owner/task/thread/children")
         for stage in ("stat", "environ"):
@@ -570,7 +569,7 @@ raise SystemExit(owner.main())
                 with (
                     patch.object(Path, "glob", return_value=[record]),
                     patch.object(Path, "read_text", return_value="123"),
-                    patch("ecu_tools.owner.os.getpgid", return_value=999),
+                    patch("autosar_tooling.process.owner.os.getpgid", return_value=999),
                     patch.object(Path, "read_bytes", read_child),
                 ):
                     self.assertFalse(_escaped_child("closing", 456, {123}))
@@ -578,7 +577,7 @@ raise SystemExit(owner.main())
         with (
             patch.object(Path, "glob", return_value=[record]),
             patch.object(Path, "read_text", return_value="123"),
-            patch("ecu_tools.owner.os.getpgid", return_value=999),
+            patch("autosar_tooling.process.owner.os.getpgid", return_value=999),
             patch.object(
                 Path, "read_bytes", side_effect=PermissionError("unobservable child")
             ),
@@ -587,7 +586,7 @@ raise SystemExit(owner.main())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux registered session leaders")
     def test_only_registered_sibling_session_leaders_bypass_proc_reads(self) -> None:
-        from ecu_tools.owner import _escaped_child
+        from autosar_tooling.process.owner import _escaped_child
 
         record = Path("/proc/owner/task/thread/children")
         for registered, child_pgid, accepted in (
@@ -599,7 +598,7 @@ raise SystemExit(owner.main())
                 self.subTest(registered=registered, pgid=child_pgid),
                 patch.object(Path, "glob", return_value=[record]),
                 patch.object(Path, "read_text", return_value="123"),
-                patch("ecu_tools.owner.os.getpgid", return_value=child_pgid),
+                patch("autosar_tooling.process.owner.os.getpgid", return_value=child_pgid),
             ):
                 with patch.object(
                     Path,
@@ -630,7 +629,7 @@ raise SystemExit(owner.main())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux diagnostic I/O failures")
     def test_diagnostic_io_failure_does_not_interrupt_shutdown(self) -> None:
-        from ecu_tools.owner import Registry
+        from autosar_tooling.process.owner import Registry
 
         for failure in ("open", "write"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as name:
@@ -668,7 +667,7 @@ raise SystemExit(owner.main())
                         else Path("/dev/full")
                     )
                     with patch(
-                        "ecu_tools.owner._escaped_child",
+                        "autosar_tooling.process.owner._escaped_child",
                         side_effect=lambda scope, *_, identity=first.identity: (
                             scope == identity
                         ),

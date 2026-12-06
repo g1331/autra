@@ -547,57 +547,33 @@ fn verify_moved_fd_package(brs: bool) {
     fs::create_dir(&moved).unwrap();
     let package = moved.join("package");
     fs::rename(project, &package).unwrap();
-    let seal = fs::read(package.join("meta/files.sha256")).unwrap();
-    let settings = super::tooling::execution_settings();
+    let before = super::packages::payload(&package);
     let build = moved.join("verify");
-    let output = super::tooling::run_public_command(
-        Command::new(&settings.python)
-            .env_clear()
-            .envs(std::env::vars_os().filter(|(key, _)| {
-                [
-                    "SYSTEMROOT",
-                    "WINDIR",
-                    "COMSPEC",
-                    "SYSTEMDRIVE",
-                    "TEMP",
-                    "TMP",
-                    "TMPDIR",
-                    "PATH",
-                ]
-                .iter()
-                .any(|name| key == *name)
-            }))
-            .env("AUTOSAR_CC", settings.compiler)
-            .env("AUTOSAR_OBJDUMP", settings.objdump)
-            .env("AUTOSAR_GIT", settings.git)
-            .current_dir(&moved)
-            .args(["-I", "-S"])
-            .arg(package.join("tools/ecu-tool.py"))
-            .args(["verify", "--project"])
-            .arg(&package)
-            .arg("--build-directory")
-            .arg(&build),
-        &scratch.0,
-        "fd-offline-verify",
-        Duration::from_secs(300),
+    for mode in ["probe", "host-batch"] {
+        require_success(&super::tooling::run_public_command(
+            &mut super::tooling::ecu_production_build_command(&package, &build, mode, None),
+            &moved,
+            &format!("fd-build-{mode}"),
+            Duration::from_secs(180),
+        ));
+    }
+    let ticks = if brs { "20" } else { "250" };
+    let probe = super::tooling::run_public_command(
+        Command::new(super::tooling::native_binary(&build, "ecu_probe")).args(["--ticks", ticks]),
+        &moved,
+        "fd-probe",
+        Duration::from_secs(60),
     );
-    require_success(&output);
-    let evidence = String::from_utf8_lossy(&output.stdout);
-    assert!(evidence.contains("protocol=can-fd-policy PASS batches=2"));
+    require_success(&probe);
+    let evidence = String::from_utf8_lossy(&probe.stdout);
     let rate = if brs { 2_000_500 } else { 500_000 };
     assert!(
-        evidence.contains(&format!(
-            "probe=can-fd-timing PASS brs={} data_bitrate={rate}",
-            u8::from(brs)
-        )),
+        evidence.contains(&format!("brs={} data_bitrate={rate}", u8::from(brs))),
         "{evidence}"
     );
-    assert_eq!(fs::read(package.join("meta/files.sha256")).unwrap(), seal);
+    assert_eq!(super::packages::payload(&package), before);
     if !brs {
-        assert!(
-            evidence.contains("probe=normal PASS ticks=250"),
-            "{evidence}"
-        );
+        assert!(evidence.contains("ecu_probe completed=250"), "{evidence}");
         return;
     }
     let binary = super::tooling::native_binary(&build, "ecu_host_batch");
@@ -741,13 +717,8 @@ fn host_batch_input_precedes_tick_across_empty_drain_window() {
         "window-build",
         Duration::from_secs(180),
     ));
-    let directory = if kinds.is_empty() {
-        output.join("production")
-    } else {
-        output
-    };
     let text = run(
-        &super::tooling::native_binary(&directory, "ecu_probe"),
+        &super::tooling::native_binary(&output, "ecu_probe"),
         &scratch.0.join("window"),
         script(&[
             (1, &[(REQUEST, "0227010000000000")]),
@@ -919,12 +890,7 @@ fn s3_output_publication_wakes_armed_native_event_wait() {
         "event-build",
         Duration::from_secs(180),
     ));
-    let directory = if kinds.is_empty() {
-        output.join("production")
-    } else {
-        output
-    };
-    let binary = super::tooling::native_binary(&directory, "ecu_probe");
+    let binary = super::tooling::native_binary(&output, "ecu_probe");
     capture::mark(&binary);
     let oracle: Value = serde_json::from_slice(
         &fs::read(root().join("core/tests/fixtures/oracles/protocol.json")).unwrap(),
@@ -1604,12 +1570,13 @@ fn host_batch_native_output_backpressure() {
         root.join("tests/python/native"),
     ])
     .unwrap();
-    let script = "import sys; from pathlib import Path; from test_ecu_build_modes import check_native_output_backpressure; check_native_output_backpressure(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])";
+    let script = root.join("core/tests/fixtures/host-batch/output_backpressure.py");
     for variant in ["control", "no-observer", "no-exit"] {
         let name = format!("native-output-backpressure-{variant}");
         let result = super::tooling::run_public_command(
             Command::new(super::tooling::execution_settings().python)
-                .args(["-B", "-c", script])
+                .arg("-B")
+                .arg(&script)
                 .arg(&project)
                 .arg(scratch.0.join(&name))
                 .arg(variant)
@@ -1973,7 +1940,11 @@ fn shared_host_batch_builds_isolate_mutating_consumers() {
     let original = fs::read(&second.binary).unwrap();
     assert_eq!(fs::read(&first.binary).unwrap(), original);
     fs::write(&first.binary, b"corrupted consumer executable").unwrap();
-    fs::write(first.project.join("README.md"), b"changed consumer project").unwrap();
+    fs::write(
+        first.project.join("bsw/src/Com.c"),
+        b"#error corrupted consumer source\n",
+    )
+    .unwrap();
     assert_eq!(fs::read(&second.binary).unwrap(), original);
     let third = host_batch_project();
     assert_eq!(fs::read(&third.binary).unwrap(), original);
@@ -1988,8 +1959,7 @@ fn shared_host_batch_builds_isolate_mutating_consumers() {
             owned(&[(10, "78563412"), (20, "78563412")])
         );
     }
-    // Corrupt an input whose seal is unchanged. Reusing a build by a fixture
-    // label or seal alone would incorrectly accept it instead of rejecting it.
+    // Corrupting a C source file must fail compilation rather than reusing a cached image.
     let rejected = std::panic::catch_unwind(|| {
         super::sealed_builds::host_batch(&first.project, &first.scratch.0.join("changed-build"));
     });
@@ -1999,10 +1969,7 @@ fn shared_host_batch_builds_isolate_mutating_consumers() {
         .map(String::as_str)
         .or_else(|| error.downcast_ref::<&str>().copied())
         .unwrap();
-    assert!(
-        message.contains("Source identity mismatch: README.md"),
-        "{message}"
-    );
+    assert!(message.contains("corrupted consumer source"), "{message}");
     assert!(
         !super::tooling::native_binary(&first.scratch.0.join("changed-build"), "ecu_host_batch")
             .exists()

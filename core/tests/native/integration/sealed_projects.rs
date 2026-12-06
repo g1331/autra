@@ -496,31 +496,6 @@ fn sealed_optional_did_and_network_only_routes_use_real_producers() {
 }
 
 #[test]
-fn resealed_handoff_forgeries_are_refused_by_the_delivered_tool() {
-    let scratch = Scratch::new();
-    let workspace = initialized_pipeline_workspace(&scratch.0.join("live"));
-    let plan = workspace.saved_integration_plan().unwrap();
-    for (case, _, python_reason) in HANDOFF_FORGERIES {
-        let package = forged_handoff(case, &workspace, &plan, &scratch.0);
-        let bytes = packages::payload(&package);
-        {
-            let output = scratch.0.join(format!("{case}-build"));
-            let result = tooling::ecu_build_command(&package, &output, "host-batch", None)
-                .current_dir(&scratch.0)
-                .env_remove("PYTHONPATH")
-                .env_remove("PYTHONHOME")
-                .output()
-                .unwrap();
-            assert!(!result.status.success());
-            let stderr = String::from_utf8_lossy(&result.stderr);
-            assert!(stderr.contains(python_reason), "{case}: {stderr}");
-            assert!(!output.exists());
-        }
-        assert_eq!(packages::payload(&package), bytes);
-    }
-}
-
-#[test]
 fn received_handoff_builds_and_runs_production_owner() {
     use autosar_config_core::{generator::delivery, prepared::prepare_ecu_project_for_workspace};
     let scratch = Scratch::new();

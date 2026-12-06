@@ -17,8 +17,6 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from ecu_tools.process import ProcessSpec, run_bounded
-
 from autosar_tooling import ROOT
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
@@ -414,9 +412,6 @@ ClangTidyKey = tuple[str, str, str]
 
 
 def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = None) -> collections.Counter[ClangTidyKey]:
-    from ecu_tools.build import kernel_patch_environment
-
-    # git apply and clang-tidy run in other directories than the caller's.
     project = project.resolve()
     target = json.loads((project / "target.json").read_text(encoding="utf-8"))
     if not str(target.get("target", "")).startswith("linux-"):
@@ -427,27 +422,7 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
     seen = set()
     with tempfile.TemporaryDirectory() as temporary:
         scratch = Path(temporary)
-        kernel = project / "kernel"
-        if target.get("kernelPatches"):
-            kernel = scratch / "kernel"
-            shutil.copytree(project / "kernel", kernel)
-            git = shutil.which("git")
-            if git is None:
-                raise RuntimeError(f"{project.name}: kernel patch requires Git on PATH")
-            for patch in target["kernelPatches"]:
-                run_bounded(ProcessSpec.seconds(
-                    [
-                        git, "-c", "core.autocrlf=false", "apply", "--ignore-space-change",
-                        *("--include=" + name for name in patch["includes"]),
-                        str(project / patch["path"].removeprefix("runtime/")),
-                    ],
-                    kernel, 30, scratch, f"{project.name}: kernel-patch",
-                    env=kernel_patch_environment(kernel),
-                ))
-        includes = []
-        for name in target["includePaths"]:
-            root = kernel / name.removeprefix("kernel/") if name.startswith("kernel/") else project / name
-            includes.append(f"-I{root}")
+        includes = [f"-I{project / name}" for name in target["includePaths"]]
         units = [
             name for name in (*target["sources"], *target["entries"].values())
             if not name.startswith(CLANG_TIDY_FOREIGN)
@@ -566,7 +541,7 @@ def scoped_paths(scope: str) -> list[Path]:
         "tooling": ("tools/", "tests/python/", "tests/desktop/", "scripts/"),
         "core": ("core/",),
         "desktop": ("src-tauri/", "core/"),
-        "runtime": ("runtime/", "tools/python/src/ecu_tools/"),
+        "runtime": ("runtime/",),
         "all": (*SOURCE_ROOTS, "ui/vite.config.ts", "ui/vitest.config.ts"),
     }[scope]
     return [path for path in source_paths() if path.as_posix().startswith(prefixes)]

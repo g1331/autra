@@ -282,9 +282,9 @@ fn regeneration_does_not_write_through_a_hard_linked_output_file() {
     prepared(&counter_variant(false, 65535), &scratch.0, target)
         .generate(&output)
         .unwrap();
-    // The integrity record changes with every configuration change.
-    let configuration = output.join("meta/files.sha256");
-    let external = scratch.0.join("files.sha256");
+    // A generated configuration file changes with every configuration change.
+    let configuration = output.join("generated/src/Ecu_Config.c");
+    let external = scratch.0.join("Ecu_Config.c");
     fs::hard_link(&configuration, &external).unwrap();
     let old = fs::read(&external).unwrap();
     prepared(&counter_variant(false, 4095), &scratch.0, target)

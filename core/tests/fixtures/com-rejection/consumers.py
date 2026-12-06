@@ -1,11 +1,11 @@
-"""Real normal mains, real lower refusals, delivered tool parser and compiled mutations."""
+"""Real normal mains, real lower refusals, CMake build and compiled mutations."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import runpy
+import re
 import shutil
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -13,21 +13,82 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 source, output = map(Path, sys.argv[1:])
-sys.path.insert(0, str(source / "tools"))
-from ecu_tools import build as builder
-from ecu_tools.build import build, query
-
-if os.environ.get("AUTOSAR_TEST_OBJECTS"):
-    helper = Path(__file__).resolve().parents[2] / "support/cached_compile.py"
-    # Compile these case-specific edits with the entry on every run, including repeated mutations.
-    fresh = ("Ingress.c", "Com.c", "Os_Time.c", "Ecu_ComRejection.c", "Ecu_HostBridge.c")
-    builder.query = runpy.run_path(str(helper))["cached_query"](query, fresh)
 
 
-def seal(project):
-    names = (project / "meta/files.list").read_text().splitlines() + ["meta/files.list"]
-    (project / "meta/files.sha256").write_text("".join(
-        f"{hashlib.sha256((project / name).read_bytes()).hexdigest()}  {name}\n" for name in names))
+def find_tool(env_name: str, binary: str) -> str:
+    found = os.environ.get(env_name) or shutil.which(binary)
+    if not found:
+        candidate = Path(sys.executable).parent / (binary + (".exe" if os.name == "nt" else ""))
+        if candidate.is_file():
+            found = str(candidate)
+    if not found:
+        raise RuntimeError(f"Missing required tool: {binary} (set {env_name} or add to PATH)")
+    return str(Path(found).resolve(strict=True))
+
+
+CMAKE = find_tool("CMAKE", "cmake")
+NINJA = find_tool("NINJA", "ninja")
+CC = find_tool("AUTOSAR_CC", "gcc")
+SUFFIX = ".exe" if os.name == "nt" else ""
+
+
+def build(project: Path, build_dir: Path, mode: str) -> Path:
+    target = "ecu_host_batch" if mode == "host-batch" else "ecu_probe"
+    cfg = subprocess.run(
+        [CMAKE, "-S", str(project), "-B", str(build_dir), "-G", "Ninja",
+         f"-DCMAKE_MAKE_PROGRAM={NINJA}", f"-DCMAKE_C_COMPILER={CC}"],
+        capture_output=True, text=True, timeout=180, check=False,
+    )
+    if cfg.returncode != 0:
+        raise RuntimeError(f"cmake configure failed: {cfg.stdout}{cfg.stderr}")
+    bld = subprocess.run(
+        [CMAKE, "--build", str(build_dir), "--target", target, "--parallel"],
+        capture_output=True, text=True, timeout=180, check=False,
+    )
+    if bld.returncode != 0:
+        raise RuntimeError(f"cmake build failed: {bld.stdout}{bld.stderr}")
+    return build_dir / (target + SUFFIX)
+
+
+def parse_com_rejections(stderr: str) -> dict[str, object]:
+    records = []
+    ended = False
+    incomplete = False
+    expected = None
+    for line in stderr.splitlines():
+        if line.startswith("COM_TX_REJECT "):
+            match = re.fullmatch(r"COM_TX_REJECT pdu=(\d+) result=(\d+)", line)
+            if not match:
+                raise ValueError(f"malformed COM_TX_REJECT line: {line}")
+            records.append({"pdu": int(match.group(1)), "result": int(match.group(2))})
+        elif line == "COM_TX_REJECT_INCOMPLETE":
+            incomplete = True
+        elif line.startswith("COM_TX_REJECT_END "):
+            match = re.fullmatch(r"COM_TX_REJECT_END count=(\d+)", line)
+            if not match:
+                raise ValueError(f"malformed COM_TX_REJECT_END line: {line}")
+            expected = int(match.group(1))
+            ended = True
+    complete = ended and (not incomplete) and expected == len(records)
+    return {"records": records, "complete": complete}
+
+
+def query(argv: list[str], directory: Path, stage: str, stdin_file: Path | None = None) -> str:
+    stdin_bytes = stdin_file.read_bytes() if stdin_file else None
+    result = subprocess.run(
+        argv, cwd=directory, input=stdin_bytes, capture_output=True, timeout=60, check=False,
+    )
+    stdout = result.stdout.decode("utf-8", "replace")
+    stderr = result.stderr.decode("utf-8", "replace")
+    diagnostics = parse_com_rejections(stderr)
+    (directory / f"{stage}-com-rejections.json").write_text(json.dumps(diagnostics), encoding="utf-8")
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"status=exited exit={result.returncode} stdout={stdout} stderr={stderr}"
+        )
+    if not diagnostics["complete"]:
+        raise RuntimeError(f"COM refusal diagnostics incomplete: {diagnostics}")
+    return stdout
 
 
 def edit(project, name, before, after, count=1):
@@ -59,7 +120,6 @@ def run_case(name, mode, mutation=None, *, killed=False, output_failure=False, i
     observer.write_text(text)
     if mutation:
         mutation(project)
-    seal(project)
     binary = build(project, directory / "build", mode)
     print(f"compiled mutation={name}", flush=True)
     stdin = directory / "commands"
@@ -148,9 +208,6 @@ def drain_mutations():
                       killed=True, output_failure=True)
 
 
-# Every case builds in a private project and output directory, so the 14 cases are scheduled
-# one by one: two workers finish in 7 builds instead of the 9 that three uneven groups need
-# (measured on the 4 vCPU Windows runner: one build is about 31 CPU seconds).
 cases = [case for group in (normal_consumers, notification_mutations, drain_mutations)
          for case in group()]
 with ThreadPoolExecutor(max_workers=2) as pool:

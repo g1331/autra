@@ -4,9 +4,8 @@
 
 pub(crate) mod ownership;
 pub(crate) mod reopen;
-pub(crate) mod tools;
 
-pub use ownership::{FileOwner, OwnershipEntry, OwnershipLedger};
+pub use ownership::FileOwner;
 pub use reopen::{NativeHandoff, open_handoff, require_current_format};
 
 use crate::Workspace;
@@ -26,7 +25,6 @@ use std::path::{Component, Path, PathBuf};
 
 pub const FORMAT: &str = "autosar-workbench-handoff-v5";
 pub(crate) const PROJECT_PATH: &str = "inputs/workbench-project.json";
-pub(crate) const OWNERSHIP_PATH: &str = "meta/workbench-ownership.json";
 pub const HANDOFF_PATH: &str = "meta/handoff.json";
 
 /// The sealed snapshot of a live `application/<SWC>.c`: `app/<SWC>/<SWC>.c`.
@@ -84,7 +82,6 @@ pub struct HandoffMetadata {
     pub profile_id: String,
     pub target_id: BuildTarget,
     pub project_path: String,
-    pub ownership_path: String,
     pub resource_identities: ResourceIdentities,
     pub input_snapshots: Vec<InputSnapshot>,
 }
@@ -680,79 +677,72 @@ pub(crate) fn metadata(
         profile_id: profile.into(),
         target_id: target,
         project_path: PROJECT_PATH.into(),
-        ownership_path: OWNERSHIP_PATH.into(),
         resource_identities: inputs.resources.clone(),
         input_snapshots: snapshots,
     }
 }
 
-/// Shared recipient instructions; build policy remains in the sealed Python tools.
+/// Standard CMake + Ninja + ctest instructions (zero Python required).
 pub(crate) fn native_build_prerequisites(target: BuildTarget) -> String {
-    let (platform, example) = if target == BuildTarget::WindowsX64ControlledV1 {
+    let (platform, commands) = if target == BuildTarget::WindowsX64ControlledV1 {
         (
-            "Windows x64",
-            "```powershell\n$env:AUTOSAR_CC = 'C:\\msys64\\mingw64\\bin\\gcc.exe'\n$env:AUTOSAR_OBJDUMP = 'C:\\msys64\\mingw64\\bin\\objdump.exe'\n```",
+            "Windows x64 (MinGW GCC + CMake + Ninja)",
+            "```powershell\ncmake -S . -B ../ecu-build -G Ninja -DCMAKE_C_COMPILER=gcc\ncmake --build ../ecu-build\nctest --test-dir ../ecu-build --output-on-failure\n```",
         )
     } else {
         (
-            "Linux x64",
-            "```sh\nexport AUTOSAR_CC='/usr/bin/gcc'\nexport AUTOSAR_OBJDUMP='/usr/bin/objdump'\n```",
+            "Linux x64 (GCC + CMake + Ninja)",
+            "```sh\ncmake -S . -B ../ecu-build -G Ninja -DCMAKE_C_COMPILER=gcc\ncmake --build ../ecu-build\nctest --test-dir ../ecu-build --output-on-failure\n```",
         )
     };
-    let interpreter = "In the commands below, `<python>` or `python` means your Python 3.11-or-newer interpreter (for example, `python3` on Linux or `py -3` on Windows). Replace angle-bracket placeholders with real paths before execution and quote paths containing spaces; they are not literal shell syntax.\n\n";
     format!(
-        "Use Python 3.11 or newer with GCC and objdump matching the selected {platform} target (`target.json.toolchain.target`) on `PATH`. Optionally override executable paths with `AUTOSAR_CC` and `AUTOSAR_OBJDUMP`. No checkout, git, uv, Rust or Node is required.\n\nOptional override examples:\n\n{example}\n\nBuild output must be a new or empty external directory. Output and source package must not contain one another. Failures return a nonzero exit code and leave `logs/` in the output for diagnostics; rerun with another new or empty external output directory.\n"
-    ) + interpreter
+        "Build and test offline on {platform} using standard CMake + Ninja + CTest. No Python, Git, Rust, Node or repository checkout is required.\n\n{commands}\n\nUse an out-of-source build directory (`../ecu-build`). `CMakeLists.txt` exports `compile_commands.json` and builds `ecu_host_batch` and `ecu_probe`.\n"
+    )
 }
 
-/// The package README: the generation's project description followed by the
-/// native source ownership of this preparation.
+/// The package README: project description followed by directory ownership.
 pub(crate) fn add_native_readme(
     files: &mut BTreeMap<String, PreparedFile<'_>>,
     mut text: String,
     metadata: &HandoffMetadata,
     slots: &[ApplicationSlotDescriptor],
 ) -> Result<(), crate::LocalizedText> {
-    let ownership = {
-        let mut description = String::from(
-            "The live project remains separate. Explicit application initialization creates only previously absent sources for every recorded component. Subsequent generation snapshots each current live source into its immutable compiled C file and never writes the live source. The complete producer identity includes the component instance path; the component type, generated headers and runnable entries below come from the same validated plan.\n\n| Component type | Instance producer | Live source | Sealed C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
-        );
-        for slot in slots {
-            for logical in &slot.source_paths {
-                let input = metadata
-                    .input_snapshots
+    let mut description = String::from(
+        "Directories are separated by ownership: `generated/`, `bsw/`, `os/`, `kernel/`, `integration/`, `inputs/`, and `meta/` are owned by the generator and refreshed on regeneration. `app/` is user-owned and preserved when regenerating into this directory.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
+    );
+    for slot in slots {
+        for logical in &slot.source_paths {
+            let input = metadata
+                .input_snapshots
+                .iter()
+                .find(|input| {
+                    input.kind == InputKind::Application
+                        && input.logical_path == *logical
+                        && input.producer_slot.as_deref() == Some(slot.producer_slot.as_str())
+                })
+                .ok_or_else(|| {
+                    crate::product_message!("backend.delivery.application_boundary_unsupported")
+                })?;
+            description.push_str(&format!(
+                "| `{}` | `{}` | `{}` | `{}` | {} | {} |\n",
+                slot.component_path,
+                slot.producer_slot,
+                logical,
+                input.package_path,
+                slot.generated_headers
                     .iter()
-                    .find(|input| {
-                        input.kind == InputKind::Application
-                            && input.logical_path == *logical
-                            && input.producer_slot.as_deref() == Some(slot.producer_slot.as_str())
-                    })
-                    .ok_or_else(|| {
-                        crate::product_message!("backend.delivery.application_boundary_unsupported")
-                    })?;
-                description.push_str(&format!(
-                    "| `{}` | `{}` | `{}` | `{}` | {} | {} |\n",
-                    slot.component_path,
-                    slot.producer_slot,
-                    logical,
-                    input.package_path,
-                    slot.generated_headers
-                        .iter()
-                        .map(|path| format!("`generated/{path}`"))
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    slot.entry_symbols
-                        .iter()
-                        .map(|symbol| format!("`{symbol}`"))
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                ));
-            }
+                    .map(|path| format!("`generated/{path}`"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                slot.entry_symbols
+                    .iter()
+                    .map(|symbol| format!("`{symbol}`"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ));
         }
-        description.push_str("\nEdit the original live application sources and configuration, then prepare a new preview. Do not edit sealed snapshots or generated files, change their owner, or update hashes to hide an edit.");
-        description
-    };
-    text.push_str(&format!("\n## Native workbench source ownership\n\nThis package uses product-authored R24-11 rules, not official XSD/MOD certification. No official archive, compiler, checkout or network is needed to prepare these sources. `meta/workbench-ownership.json` records every payload producer; the ledger, configuration/member snapshots and any user application snapshot are protected by `meta/files.list` and `meta/files.sha256`. These hashes detect accidental changes; they are not a publisher signature.\n\n{ownership}\n\nImport with the matching installed product rule identity and explicitly accepted exact required extension identities into a new empty live project directory. The importer verifies the seal, rebuilds from real configuration/application snapshots and compares all regenerated bytes before publication. Packages in retired handoff formats are refused, not silently upgraded.\n\nNative build and behavior verification remain separate, require the declared tools with the GCC and objdump digests locked as described above, and do not inherit success from source generation. Run this package's `tools/ecu-tool.py` from its immutable tree; its ownership checks precede the profile-specific sealed standalone commands documented above. A successful build does not establish behavior, AUTOSAR/MISRA compliance or MCU suitability. Generated sources, live configuration/application inputs and build output must remain in separate directories.\n"));
+    }
+    text.push_str(&format!("\n## Directory ownership\n\n{description}\n"));
     insert_file(files, "README.md".into(), Cow::Owned(text.into_bytes()))
 }
 

@@ -264,16 +264,16 @@ impl UnixOwner {
         Self::start_in_directory(python.as_ref(), private_directory()?)
     }
 
+    const OWNER_SCRIPT: &'static str =
+        include_str!("../../../tools/python/src/autosar_tooling/process/owner.py");
+    const LAUNCH_SCRIPT: &'static str =
+        include_str!("../../../tools/python/src/autosar_tooling/process/launch.py");
+
     fn start_in_directory(python: &Path, directory: PathBuf) -> Result<Arc<Self>, LocalizedText> {
-        for asset in crate::resources::AssetInventory::embedded().entries() {
-            if let Some(relative) = asset.relative_path.strip_prefix("tools/python/src/")
-                && relative.starts_with("ecu_tools/")
-            {
-                let path = directory.join(relative);
-                fs::create_dir_all(path.parent().unwrap()).map_err(|error| error.to_string())?;
-                fs::write(path, asset.bytes).map_err(|error| error.to_string())?;
-            }
-        }
+        fs::write(directory.join("owner.py"), Self::OWNER_SCRIPT)
+            .map_err(|error| error.to_string())?;
+        fs::write(directory.join("launch.py"), Self::LAUNCH_SCRIPT)
+            .map_err(|error| error.to_string())?;
         let (socket, socket_directory) = owner_socket(&directory)?;
         let mut entropy = [0u8; 32];
         File::open("/dev/urandom")
@@ -292,7 +292,7 @@ impl UnixOwner {
             .map_err(|error| error.to_string())?;
         let mut child = Command::new(python)
             .args(["-I", "-S"])
-            .arg(directory.join("ecu_tools/owner.py"))
+            .arg(directory.join("owner.py"))
             .arg("--socket")
             .arg(&socket)
             .arg("--guardian-pid")
