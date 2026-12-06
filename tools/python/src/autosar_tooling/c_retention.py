@@ -8,8 +8,8 @@ import json
 import re
 from pathlib import Path
 
+from autosar_tooling import ROOT
 from autosar_tooling.c_standard import code_words, is_comment, lex
-from autosar_tooling.config import ROOT
 
 PROFILES = {"S": "standard-ecu", "U": "user-application",
             "C": "component-pipeline", "N": "no-diagnostic"}

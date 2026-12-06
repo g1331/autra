@@ -15,82 +15,12 @@ pub struct TargetSpec {
     pub id: &'static str,
     pub abi: &'static str,
     pub native_port: &'static str,
-    pub toolchain_asset: &'static str,
-    pub kernel_patches: &'static [&'static str],
-    pub kernel_patch_includes: &'static [(&'static str, &'static [&'static str])],
     pub link_libraries: &'static [&'static str],
     pub binary_name: &'static str,
     pub object_format: &'static str,
     pub required_sections: &'static [&'static str],
     pub logical_clock: &'static str,
 }
-
-const WINDOWS_PATCHES: &[&str] = &[
-    "runtime/os/patches/0001-controlled-host-lifecycle.patch",
-    "runtime/os/patches/0002-native-stack.patch",
-    "runtime/os/patches/0003-activation-ready-policy.patch",
-    "runtime/os/patches/0004-windows-event-namespace.patch",
-    "runtime/os/patches/0005-category2-resource-gate.patch",
-    "runtime/os/patches/0006-input-handler-ownership.patch",
-    "runtime/os/patches/0007-controlled-tick.patch",
-    "runtime/os/patches/0008-task-hook-boundaries.patch",
-    "runtime/os/patches/0009-interrupt-source-control.patch",
-    "runtime/os/patches/0010-native-interrupt-identities.patch",
-    "runtime/os/patches/0011-isr-phase-before-mutex-release.patch",
-    "runtime/os/patches/0012-nested-interrupt-dispatch.patch",
-    "runtime/os/patches/0013-interrupt-source-repetition.patch",
-    "runtime/os/patches/0014-relocatable-interrupt-vectors.patch",
-    "runtime/os/patches/0015-typed-port-state.patch",
-    "runtime/os/patches/0016-essential-boolean-controls.patch",
-    "runtime/os/patches/0018-windows-thread-setup-errors.patch",
-    "runtime/os/patches/0019-windows-native-handoff-errors.patch",
-    "runtime/os/patches/0020-bounded-queue-front.patch",
-    "runtime/os/patches/0022-explicit-function-addresses.patch",
-    "runtime/os/patches/0027-port-diagnostic-types.patch",
-];
-const LINUX_PATCHES: &[&str] = &[
-    "runtime/os/patches/0003-activation-ready-policy.patch",
-    "runtime/os/patches/0007-controlled-tick.patch",
-    "runtime/os/patches/0008-task-hook-boundaries.patch",
-    "runtime/os/patches/0015-typed-port-state.patch",
-    "runtime/os/patches/0020-bounded-queue-front.patch",
-    "runtime/os/patches/0027-port-diagnostic-types.patch",
-    "runtime/os/patches/linux/0001-controlled-posix-port.patch",
-    "runtime/os/patches/linux/0002-sequence-persistent-side-effects.patch",
-    "runtime/os/patches/linux/0003-port-diagnostic-types.patch",
-];
-const LINUX_PATCH_INCLUDES: &[(&str, &[&str])] = &[
-    (
-        "runtime/os/patches/0027-port-diagnostic-types.patch",
-        &["queue.c"],
-    ),
-    (
-        "runtime/os/patches/0020-bounded-queue-front.patch",
-        &["queue.c"],
-    ),
-    (
-        "runtime/os/patches/0015-typed-port-state.patch",
-        &[
-            "tasks.c",
-            "include/task.h",
-            "include/FreeRTOS.h",
-            "queue.c",
-            "include/queue.h",
-        ],
-    ),
-    (
-        "runtime/os/patches/0003-activation-ready-policy.patch",
-        &["tasks.c", "include/task.h", "include/FreeRTOS.h"],
-    ),
-    (
-        "runtime/os/patches/0007-controlled-tick.patch",
-        &["tasks.c"],
-    ),
-    (
-        "runtime/os/patches/0008-task-hook-boundaries.patch",
-        &["tasks.c"],
-    ),
-];
 
 impl BuildTarget {
     pub const ALL: [Self; 2] = [Self::WindowsX64ControlledV1, Self::LinuxX64ControlledV1];
@@ -101,9 +31,6 @@ impl BuildTarget {
                 id: "windows-x64-controlled-v1",
                 abi: "x86_64-w64-mingw32",
                 native_port: "FreeRTOS/MSVC-MingW + Windows host adapter",
-                toolchain_asset: "runtime/os/toolchain.json",
-                kernel_patches: WINDOWS_PATCHES,
-                kernel_patch_includes: &[],
                 link_libraries: &["winmm", "bcrypt"],
                 binary_name: "ecu_host_batch.exe",
                 object_format: "PE32+ x86-64",
@@ -114,9 +41,6 @@ impl BuildTarget {
                 id: "linux-x64-controlled-v1",
                 abi: "x86_64-linux-gnu",
                 native_port: "FreeRTOS/GCC Posix + Linux host adapter",
-                toolchain_asset: "runtime/os/toolchain-linux.json",
-                kernel_patches: LINUX_PATCHES,
-                kernel_patch_includes: LINUX_PATCH_INCLUDES,
                 link_libraries: &["pthread"],
                 binary_name: "ecu_host_batch",
                 object_format: "ELF64 x86-64",

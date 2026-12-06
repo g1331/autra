@@ -3,26 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
-
-from autosar_tooling import doctor
 
 
 def main() -> int:
-    from autosar_tooling.config import environment
-
-    os.environ.update(environment())
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("doctor", help="Check the workbench prerequisites")
-    check.add_argument("--role", choices=("workbench", "native"), default="workbench")
-    check.add_argument("--component", choices=("ui", "core", "desktop", "resources"), default="desktop")
-    check.add_argument(
-        "--target",
-        choices=("windows-x64-controlled-v1", "linux-x64-controlled-v1"),
-        help="Required for --role native; identifies the output target, not the workbench",
-    )
     aggregate = commands.add_parser("verify", help="Run project checks sequentially")
     aggregate.add_argument(
         "--scope", choices=("core", "ui", "desktop", "all", "changed"), required=True
@@ -134,14 +120,6 @@ def main() -> int:
         if args.stale_only or args.update or args.module:
             parser.error("--stale-only, --update and --module require a document")
         return requirements.check_catalogs()
-    if args.command == "doctor":
-        if args.role == "native":
-            if not args.target:
-                parser.error("--role native requires --target")
-            return doctor.native(args.target)
-        if args.target:
-            parser.error("--role workbench does not take --target")
-        return doctor.report(args.component)
     if args.command == "verify":
         from autosar_tooling.verify import verify
 

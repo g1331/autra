@@ -1405,10 +1405,7 @@ fn source_preparation_is_target_complete_without_native_tools() {
         assert_eq!(metadata["target"], target.spec().id);
         assert_eq!(metadata["logicalClock"], target.spec().logical_clock);
         assert_eq!(metadata["objectFormat"], target.spec().object_format);
-        assert_eq!(
-            metadata["kernelPatches"].as_array().unwrap().len(),
-            target.spec().kernel_patches.len()
-        );
+        assert!(metadata["kernelPatches"].as_array().unwrap().is_empty());
         let hashes = metadata["kernelSha256"].as_object().unwrap();
         let kernel_files: std::collections::BTreeSet<_> = first
             .files()
@@ -1422,27 +1419,18 @@ fn source_preparation_is_target_complete_without_native_tools() {
                 .collect::<std::collections::BTreeSet<_>>(),
             kernel_files
         );
-        for name in ["tasks.c", "include/task.h", "include/FreeRTOS.h"] {
-            let original = first
+        for name in ["tasks.c", "include/task.h", "include/FreeRTOS.h", "list.c"] {
+            let delivered = first
                 .files()
                 .iter()
                 .find(|file| file.path == format!("kernel/{name}"))
                 .unwrap();
-            assert_ne!(
+            assert_eq!(
                 hashes[name],
-                hex::encode(Sha256::digest(&original.bytes)),
+                hex::encode(Sha256::digest(&delivered.bytes)),
                 "{name}"
             );
         }
-        let unchanged = first
-            .files()
-            .iter()
-            .find(|file| file.path == "kernel/list.c")
-            .unwrap();
-        assert_eq!(
-            hashes["list.c"],
-            hex::encode(Sha256::digest(&unchanged.bytes))
-        );
         targets.push((selected, first.fingerprint().to_owned()));
     }
     assert_eq!(targets[0].0, targets[1].0);

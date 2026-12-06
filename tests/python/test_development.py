@@ -11,7 +11,6 @@ import re
 import socket
 import ssl
 import subprocess
-import sys
 import tempfile
 import unittest
 import urllib.error
@@ -25,10 +24,10 @@ from unittest.mock import call, patch
 from xml.etree import ElementTree
 
 from autosar_tooling import (
+    ROOT,
+    archive_path,
     assets,
-    config,
     coverage,
-    diagnostics,
     official,
     quality,
     requirements,
@@ -36,48 +35,17 @@ from autosar_tooling import (
 )
 
 
-class ConfigurationTests(unittest.TestCase):
-    def test_environment_overrides_local_paths_without_global_mutation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "dev.local.toml").write_text(
-                '[environment]\nAUTOSAR_MOD_ARCHIVE="references/mod.zip"\nAUTOSAR_CC="/local/gcc"\n'
-            )
-            with patch.dict(os.environ, {"AUTOSAR_CC": "/selected/gcc"}, clear=True):
-                result = config.environment(root)
-                self.assertEqual(result["AUTOSAR_CC"], "/selected/gcc")
-                self.assertEqual(
-                    result["AUTOSAR_MOD_ARCHIVE"], str(root / "references/mod.zip")
-                )
-                self.assertNotIn("AUTOSAR_MOD_ARCHIVE", os.environ)
-                self.assertEqual(
-                    result["AUTOSAR_PYTHON"], str(Path(sys.executable).absolute())
-                )
-                # Native suites run at the default test parallelism unless chosen locally.
-                self.assertNotIn("RUST_TEST_THREADS", result)
-
-    def test_unknown_settings_fail_instead_of_changing_arbitrary_environment(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for text in (
-                '[environment]\nHOME="somewhere"\n',
-                '[unexpected]\nx="value"\n',
-            ):
-                (root / "dev.local.toml").write_text(text)
-                with self.assertRaises(ValueError):
-                    config.environment(root)
-
-    def test_resource_identity_comes_from_the_official_resource_catalog(self):
-        entries = config.archives()
-        fixture = json.loads(
-            (config.ROOT / "core/resources/official.json").read_text()
-        )
-        self.assertEqual(entries["R24-11 MOD"][2], next(item["sha256"] for item in fixture if item["environment"] == "AUTOSAR_MOD_ARCHIVE"))
-        self.assertEqual(len(entries), 4)
+class ArchivePathTests(unittest.TestCase):
+    def test_archive_path_respects_env_override_or_default(self):
         with patch.dict(os.environ, {"AUTOSAR_MOD_ARCHIVE": "custom/mod.zip"}):
             self.assertEqual(
-                config.archive_path("AUTOSAR_MOD_ARCHIVE", "unused"),
-                config.ROOT / "custom/mod.zip",
+                archive_path("AUTOSAR_MOD_ARCHIVE", "unused"),
+                ROOT / "custom/mod.zip",
+            )
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(
+                archive_path("AUTOSAR_MOD_ARCHIVE", "official/mod.zip"),
+                ROOT / "official/mod.zip",
             )
 
 
@@ -549,32 +517,6 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("Delivered: 11 of 123 BSW modules", svg)
 
 
-class DiagnosticTests(unittest.TestCase):
-    def test_version_failure_names_producer_command_and_raw_exit(self):
-        with patch.object(diagnostics.shutil, "which", return_value="/tools/node"), patch.object(
-            diagnostics.subprocess, "run", return_value=subprocess.CompletedProcess([], 19, "producer stdout", "producer stderr"),
-        ):
-            result = diagnostics.version_check("Node", ["node", "--version"], major=24)
-        self.assertEqual(result.status, "error")
-        for text in ("Node", "/tools/node", "--version", "exit_code=19", "producer stdout", "producer stderr"):
-            self.assertIn(text, result.detail)
-
-    def test_supported_patches_do_not_require_a_specific_node_version(self):
-        for version in ("24.0.0", "24.20.0"):
-            with patch.object(diagnostics.shutil, "which", return_value="/tools/node"), patch.object(diagnostics.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "v" + version, "")):
-                self.assertEqual(diagnostics.version_check("Node", ["node", "--version"], major=24).status, "ready")
-        with patch.object(diagnostics.shutil, "which", return_value="/tools/node"), patch.object(diagnostics.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "v22.0.0", "")):
-            self.assertEqual(diagnostics.version_check("Node", ["node", "--version"], major=24).status, "blocked")
-
-    def test_ui_does_not_query_rust_archives_or_desktop_dependencies(self):
-        calls = []
-        def version(name, *args, **kwargs):
-            calls.append(name)
-            return diagnostics.Check(name, "ready", "test")
-        with patch.object(diagnostics, "version_check", side_effect=version), patch.object(diagnostics, "archives", side_effect=AssertionError("UI requested archives")), patch.object(diagnostics, "_platform_dependencies", side_effect=AssertionError("UI requested desktop libraries")):
-            diagnostics.inspect("ui")
-        self.assertEqual(calls, ["Git", "Node", "npm"])
-
 class QualityScopeTests(unittest.TestCase):
     def test_scoped_formatting_does_not_request_unrelated_tools(self):
         with (
@@ -603,7 +545,7 @@ class VerificationTests(unittest.TestCase):
                     patch.object(verify.sys, "platform", "linux"),
                     patch.object(verify, "executable", side_effect=lambda name: name),
                     patch.object(verify, "npm_command", side_effect=lambda *args: ["npm", *args]),
-                    patch.object(verify, "environment", return_value={}),
+                    patch.object(verify, "_base_env", return_value={}),
                     patch.object(verify.subprocess, "run", side_effect=run),
                     redirect_stdout(io.StringIO()),
                     redirect_stderr(io.StringIO()) as errors,

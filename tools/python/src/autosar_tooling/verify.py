@@ -9,9 +9,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-from autosar_tooling.config import ROOT, environment
+from autosar_tooling import ROOT
 
 CLIPPY = ["-D", "warnings"]
+
+
+def _base_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.setdefault("PYTHONUTF8", "1")
+    return env
 
 def executable(name: str) -> str:
     found = shutil.which(name)
@@ -260,8 +266,8 @@ def verify_changed(base: str, *, list_checks: bool = False) -> int:
         print("Native verification requires Windows or Linux.", file=sys.stderr)
         return 1
     if not selected["c_native"]:
-        return run_commands(changed_commands(rows, baseline, Path("unused")), environment())
-    env = environment()
+        return run_commands(changed_commands(rows, baseline, Path("unused")), _base_env())
+    env = _base_env()
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix="local-verification-", dir=build))
@@ -287,4 +293,4 @@ def verify(scope: str, base: str | None = None, *, list_checks: bool = False) ->
         print("Native verification requires Windows or Linux.", file=sys.stderr)
         return 1
     print("GUI/IPC and installed bundle acceptance are separate checks.", flush=True)
-    return run_commands(commands(scope, base), environment())
+    return run_commands(commands(scope, base), _base_env())

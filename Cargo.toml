@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "src-tauri"]
+members = ["core-assets", "core", "src-tauri"]
 resolver = "3"
 
 # Test binaries spend their time in parsing, validation and generation; unoptimized they

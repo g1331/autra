@@ -250,11 +250,11 @@ impl UnixOwner {
         }
         let python = match executable {
             Some(path) => std::borrow::Cow::Borrowed(path),
-            None => std::borrow::Cow::Owned(PathBuf::from(
-                std::env::var_os("AUTOSAR_PYTHON").ok_or_else(|| {
+            None => std::borrow::Cow::Owned(
+                crate::target::ExecutionSettings::python_from_environment().ok_or_else(|| {
                     crate::product_message!("backend.execution.python_environment")
                 })?,
-            )),
+            ),
         };
         if !python.is_absolute() || !python.is_file() {
             return Err(crate::product_message!(
@@ -740,7 +740,8 @@ mod socket_tests {
         use std::os::unix::fs::PermissionsExt;
 
         let root = Directory(private_directory().unwrap());
-        let python = PathBuf::from(std::env::var_os("AUTOSAR_PYTHON").expect("Python interpreter"));
+        let python = crate::target::ExecutionSettings::python_from_environment()
+            .expect("Python interpreter");
         // Runs the delivered supervisor with listen() delayed after bind().
         let delayed = root.0.join("delayed-python");
         fs::write(
@@ -792,7 +793,8 @@ mod socket_tests {
         let root = Directory(private_directory().unwrap());
         let directory = root.0.join("long-temporary-directory-".repeat(6));
         DirBuilder::new().mode(0o700).create(&directory).unwrap();
-        let python = PathBuf::from(std::env::var_os("AUTOSAR_PYTHON").expect("Python interpreter"));
+        let python = crate::target::ExecutionSettings::python_from_environment()
+            .expect("Python interpreter");
         let owner = UnixOwner::start_in_directory(&python, directory.clone()).unwrap();
         let descriptor = owner._socket_directory.as_ref().expect("long-path lease");
         let descriptor_path = PathBuf::from(format!(

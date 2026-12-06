@@ -312,7 +312,8 @@ mod tests {
             std::ffi::OsStr::new("transition"),
         )
         .unwrap();
-        let mut command = Command::new(std::env::var_os("AUTOSAR_PYTHON").unwrap());
+        let mut command =
+            Command::new(crate::target::ExecutionSettings::python_from_environment().unwrap());
         command
             .args(["-I", "-S", "-c", "import sys; sys.stdin.buffer.read()"])
             .stdin(std::process::Stdio::piped())

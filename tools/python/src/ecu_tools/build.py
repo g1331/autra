@@ -162,9 +162,9 @@ def target_configuration(names: list[str], target: dict) -> tuple[list[str], lis
 
 
 def executable(name: str, variable: str) -> Path:
-    requested = os.environ.get(variable)
+    requested = os.environ.get(variable) or shutil.which(name)
     if not requested:
-        raise ValueError(f"Missing {name}: set {variable} to its absolute executable path")
+        raise ValueError(f"Missing {name}: install it on PATH or set {variable}")
     path = Path(requested)
     if not path.is_absolute() or not path.is_file():
         raise ValueError(f"{variable} must name an existing absolute executable")
@@ -217,20 +217,18 @@ def query(argv: list[str], logs: Path, stage: str, *, stdin_file: Path | None = 
     return stdout
 
 
-def pinned_tools(target: dict, logs: Path) -> tuple[Path, Path, Path]:
+def pinned_tools(target: dict, logs: Path) -> tuple[Path, Path, Path | None]:
     cc = executable("gcc", "AUTOSAR_CC")
     objdump = executable("objdump", "AUTOSAR_OBJDUMP")
-    git = executable("git", "AUTOSAR_GIT")
+    git = executable("git", "AUTOSAR_GIT") if target.get("kernelPatches") else None
     lock = target["toolchain"]
     version = query([str(cc), "--version"], logs, "compiler-version", timeout=30).splitlines()[0]
     machine = query([str(cc), "-dumpmachine"], logs, "compiler-triple", timeout=30).strip()
-    if (version.partition(" ")[2] != lock["identity"].partition(" ")[2]
-            or machine != lock["target"] or digest(cc) != lock["executable_sha256"]):
-        raise ValueError(f"Compiler identity differs from the fixed target: {version}; {machine}")
-    if digest(objdump) != lock["objdump_sha256"]:
-        raise ValueError("Native objdump identity differs from the fixed target")
+    if machine != lock["target"]:
+        raise ValueError(f"Compiler target triple differs from the selected target: {version}; {machine}")
     query([str(objdump), "--version"], logs, "objdump-version", timeout=30)
-    query([str(git), "--version"], logs, "git-version", timeout=30)
+    if git is not None:
+        query([str(git), "--version"], logs, "git-version", timeout=30)
     return cc, objdump, git
 
 
@@ -365,21 +363,24 @@ def build(project: Path, output: Path, mode: str, control_source: Path | None = 
     logs = output / "logs"
     logs.mkdir(mode=0o700)
     cc, objdump, git = pinned_tools(target, logs)
-    kernel = output / "kernel"
-    shutil.copytree(project / "kernel", kernel)
-    for patch in target["kernelPatches"]:
-        relative = patch["path"].removeprefix("runtime/")
-        if relative not in names:
-            raise ValueError(f"Pinned patch is missing: {relative}")
-        patch_flags = ["--include=" + name for name in patch["includes"]]
-        before = kernel_patch_targets(kernel, project / relative, patch["includes"])
-        for checked in (True, False):
-            argv = [str(git), "-c", "core.autocrlf=false", "apply", "--ignore-space-change", *patch_flags,
-                    *(["--check"] if checked else []), tool_argument(project / relative)]
-            phase = "check" if checked else "apply"
-            run_bounded(ProcessSpec.seconds(argv, kernel, 30, logs, f"Kernel patch {relative} ({phase})",
-                        env=kernel_patch_environment(kernel)))
-        require_kernel_patch_applied(project / relative, before)
+    if target.get("kernelPatches"):
+        kernel = output / "kernel"
+        shutil.copytree(project / "kernel", kernel)
+        for patch in target["kernelPatches"]:
+            relative = patch["path"].removeprefix("runtime/")
+            if relative not in names:
+                raise ValueError(f"Pinned patch is missing: {relative}")
+            patch_flags = ["--include=" + name for name in patch["includes"]]
+            before = kernel_patch_targets(kernel, project / relative, patch["includes"])
+            for checked in (True, False):
+                argv = [str(git), "-c", "core.autocrlf=false", "apply", "--ignore-space-change", *patch_flags,
+                        *(["--check"] if checked else []), tool_argument(project / relative)]
+                phase = "check" if checked else "apply"
+                run_bounded(ProcessSpec.seconds(argv, kernel, 30, logs, f"Kernel patch {relative} ({phase})",
+                            env=kernel_patch_environment(kernel)))
+            require_kernel_patch_applied(project / relative, before)
+    else:
+        kernel = project / "kernel"
     require_kernel_identity(kernel, target.get("kernelSha256"))
     sources = [tool_argument(project / name) for name in source_map]
     kernel_sources = target.get("kernelSources")

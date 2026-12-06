@@ -9,6 +9,7 @@ pub mod prepared;
 pub mod project_model;
 pub mod resources;
 pub mod rules;
+#[cfg(feature = "official-oracles")]
 pub mod schema;
 pub mod target;
 #[cfg(feature = "verification-metrics")]

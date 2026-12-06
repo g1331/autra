@@ -48,27 +48,15 @@ pub(crate) fn assert_offline_build_readme(root: &Path, windows: bool) {
     let text = fs::read_to_string(root.join("README.md")).unwrap();
     for expected in [
         "Python 3.11 or newer",
-        "real absolute executable paths",
         "`AUTOSAR_CC`",
         "`AUTOSAR_OBJDUMP`",
-        "`AUTOSAR_GIT`",
-        "No checkout, uv, Rust or Node is required",
-        "target.json.toolchain",
-        "GCC version, target triple and executable SHA-256 must all match",
-        "the objdump executable must match objdump_sha256",
-        "objdump --version is also queried",
-        "Git has no pinned version or digest",
-        "Example paths only",
-        "do not guarantee the required identities",
+        "No checkout, git, uv, Rust or Node is required",
+        "target.json.toolchain.target",
         "new or empty external directory",
         "must not contain one another",
         "nonzero exit code",
         "`logs/`",
-        "`kernel/`",
-        "Preserve that directory for diagnostics",
-        "cannot be retried in place",
         "another new or empty external output directory",
-        "Never edit the sealed source or its hashes",
         "`python3` on Linux or `py -3` on Windows",
         "Replace angle-bracket placeholders with real paths",
     ] {
@@ -88,38 +76,20 @@ pub(crate) fn assert_offline_build_readme(root: &Path, windows: bool) {
             "```powershell",
             "$env:AUTOSAR_CC = 'C:\\msys64\\mingw64\\bin\\gcc.exe'",
             "$env:AUTOSAR_OBJDUMP",
-            "$env:AUTOSAR_GIT",
         ] {
             assert!(text.contains(expected), "missing {expected}");
         }
-        assert_eq!(
-            lock["identity"],
-            "gcc.exe (Rev5, Built by MSYS2 project) 16.1.0"
-        );
         assert_eq!(lock["target"], "x86_64-w64-mingw32");
-        assert_eq!(
-            lock["objdump_sha256"],
-            "c56162ea2a35f001accedce647456d296a768f457f7f1803668f8b72f6f473a8"
-        );
     } else {
         for expected in [
             "Linux x64",
             "```sh",
-            "export AUTOSAR_CC='/usr/bin/gcc-13'",
+            "export AUTOSAR_CC='/usr/bin/gcc'",
             "export AUTOSAR_OBJDUMP",
-            "export AUTOSAR_GIT",
         ] {
             assert!(text.contains(expected), "missing {expected}");
         }
-        assert_eq!(
-            lock["identity"],
-            "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0"
-        );
         assert_eq!(lock["target"], "x86_64-linux-gnu");
-        assert_eq!(
-            lock["objdump_sha256"],
-            "325c4205a4c658a9d1e1ebc469ae55975a2b897a3d3c1e79d9b158612d37f745"
-        );
     }
 }
 

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ecu_tools.process import ProcessSpec, run_bounded
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
@@ -427,22 +427,23 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
     seen = set()
     with tempfile.TemporaryDirectory() as temporary:
         scratch = Path(temporary)
-        # The build applies the pinned kernel patches first; its headers declare port hooks.
-        kernel = scratch / "kernel"
-        shutil.copytree(project / "kernel", kernel)
-        git = shutil.which("git")
-        if git is None:
-            raise RuntimeError(f"{project.name}: kernel patch requires Git on PATH")
-        for patch in target["kernelPatches"]:
-            run_bounded(ProcessSpec.seconds(
-                [
-                    git, "-c", "core.autocrlf=false", "apply", "--ignore-space-change",
-                    *("--include=" + name for name in patch["includes"]),
-                    str(project / patch["path"].removeprefix("runtime/")),
-                ],
-                kernel, 30, scratch, f"{project.name}: kernel-patch",
-                env=kernel_patch_environment(kernel),
-            ))
+        kernel = project / "kernel"
+        if target.get("kernelPatches"):
+            kernel = scratch / "kernel"
+            shutil.copytree(project / "kernel", kernel)
+            git = shutil.which("git")
+            if git is None:
+                raise RuntimeError(f"{project.name}: kernel patch requires Git on PATH")
+            for patch in target["kernelPatches"]:
+                run_bounded(ProcessSpec.seconds(
+                    [
+                        git, "-c", "core.autocrlf=false", "apply", "--ignore-space-change",
+                        *("--include=" + name for name in patch["includes"]),
+                        str(project / patch["path"].removeprefix("runtime/")),
+                    ],
+                    kernel, 30, scratch, f"{project.name}: kernel-patch",
+                    env=kernel_patch_environment(kernel),
+                ))
         includes = []
         for name in target["includePaths"]:
             root = kernel / name.removeprefix("kernel/") if name.startswith("kernel/") else project / name

@@ -4,13 +4,11 @@ use std::process::{Command, Output};
 use std::time::Duration;
 
 pub(crate) fn python_command() -> Command {
-    let executable = PathBuf::from(
-        std::env::var_os("AUTOSAR_PYTHON")
-            .expect("Set AUTOSAR_PYTHON to the absolute Python interpreter"),
-    );
+    let executable = autosar_config_core::target::ExecutionSettings::python_from_environment()
+        .expect("Python interpreter on PATH or AUTOSAR_PYTHON");
     assert!(
         executable.is_absolute() && executable.is_file(),
-        "AUTOSAR_PYTHON must name an existing absolute interpreter"
+        "Resolved Python interpreter must name an existing absolute file"
     );
     Command::new(executable)
 }

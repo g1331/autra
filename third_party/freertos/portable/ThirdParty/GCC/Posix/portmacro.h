@@ -55,94 +55,75 @@
 #define portDOUBLE               double
 #define portLONG                 long
 #define portSHORT                short
-#define portSTACK_TYPE           unsigned long
-#define portBASE_TYPE            long
-#define portPOINTER_SIZE_TYPE    intptr_t
+#define portSTACK_TYPE           size_t
 
-typedef portSTACK_TYPE   StackType_t;
-typedef long             BaseType_t;
-typedef unsigned long    UBaseType_t;
+#define portPOINTER_SIZE_TYPE    size_t
 
-typedef unsigned long    TickType_t;
-#define portMAX_DELAY              ( ( TickType_t ) ULONG_MAX )
+typedef portSTACK_TYPE StackType_t;
+typedef long long BaseType_t;
+typedef unsigned long long UBaseType_t;
 
+#if configTICK_TYPE_WIDTH_IN_BITS != TICK_TYPE_WIDTH_32_BITS
+#error The controlled POSIX target requires a 32-bit FreeRTOS tick.
+#endif
+typedef uint32_t TickType_t;
+#define portMAX_DELAY ((TickType_t)UINT32_MAX)
 #define portTICK_TYPE_IS_ATOMIC    1
 
 /*-----------------------------------------------------------*/
 
 /* Architecture specifics. */
 #define portSTACK_GROWTH                   ( -1 )
-#define portHAS_STACK_OVERFLOW_CHECKING    ( 1 )
-#define portTICK_PERIOD_MS                 ( ( TickType_t ) 1000 / configTICK_RATE_HZ )
-#define portTICK_RATE_MICROSECONDS         ( ( TickType_t ) 1000000 / configTICK_RATE_HZ )
+/* MR12 RULE 2.5 VIOLATION: Retain the fixed kernel/port selection interface; optional consumers vary by program. */
+#define portTICK_PERIOD_MS                 ((TickType_t)1000u / configTICK_RATE_HZ)
 #define portBYTE_ALIGNMENT                 8
 /*-----------------------------------------------------------*/
 
-/* Scheduler utilities. */
-extern void vPortYield( void );
+/* The single native dispatcher owns all simulated ISR bodies. */
+#define portINTERRUPT_YIELD                        0u
+#define portINTERRUPT_TICK                         1u
 
-#define portYIELD()                vPortYield()
-
-#define portEND_SWITCHING_ISR( xSwitchRequired ) \
-    do                                           \
-    {                                            \
-        if( xSwitchRequired != pdFALSE )         \
-        {                                        \
-            traceISR_EXIT_TO_SCHEDULER();        \
-            vPortYield();                        \
-        }                                        \
-        else                                     \
-        {                                        \
-            traceISR_EXIT();                     \
-        }                                        \
-    } while( 0 )
-#define portYIELD_FROM_ISR( x )    portEND_SWITCHING_ISR( x )
+extern volatile BaseType_t xInsideInterrupt;
+extern void vPortGenerateSimulatedInterrupt(uint32_t interrupt);
+extern void Os_PosixPostInterrupt(uint32_t interrupt);
+extern void vPortSetInterruptHandler(uint32_t interrupt, uint32_t (*handler)(void));
+#define portYIELD() vPortGenerateSimulatedInterrupt(portINTERRUPT_YIELD)
+/* MR12 RULE 2.5 VIOLATION: Retain the fixed kernel/port selection interface; optional consumers vary by program. */
+#define portEND_SWITCHING_ISR(requested) return (requested)
+/* MR12 RULE 2.5 VIOLATION: Retain the fixed kernel/port selection interface; optional consumers vary by program. */
+#define portYIELD_FROM_ISR(requested) portEND_SWITCHING_ISR(requested)
+#define portSOFTWARE_BARRIER() \
+    do { \
+        while (__atomic_load_n(&xInsideInterrupt, __ATOMIC_SEQ_CST) != pdFALSE) { \
+        } \
+    } while (false)
 /*-----------------------------------------------------------*/
 
-/* Critical section management. */
-extern void vPortDisableInterrupts( void );
-extern void vPortEnableInterrupts( void );
-#define portSET_INTERRUPT_MASK()      ( vPortDisableInterrupts() )
-#define portCLEAR_INTERRUPT_MASK()    ( vPortEnableInterrupts() )
+/* A park signal is masked only while the native gate is owned. */
+extern void vPortEnterCritical(void);
+extern void vPortExitCritical(void);
+extern UBaseType_t xPortSetInterruptMask(void);
+extern void vPortClearInterruptMask(UBaseType_t mask);
+#define portSET_INTERRUPT_MASK_FROM_ISR() xPortSetInterruptMask()
+#define portCLEAR_INTERRUPT_MASK_FROM_ISR(mask) vPortClearInterruptMask(mask)
+#define portDISABLE_INTERRUPTS() vPortEnterCritical()
+/* MR12 RULE 2.5 VIOLATION: Retain the fixed kernel/port selection interface; optional consumers vary by program. */
+#define portENABLE_INTERRUPTS() vPortExitCritical()
+#define portENTER_CRITICAL() vPortEnterCritical()
+#define portEXIT_CRITICAL() vPortExitCritical()
 
-extern UBaseType_t xPortSetInterruptMask( void );
-extern void vPortClearInterruptMask( UBaseType_t xMask );
-
-extern void vPortEnterCritical( void );
-extern void vPortExitCritical( void );
-#define portSET_INTERRUPT_MASK_FROM_ISR()         xPortSetInterruptMask()
-#define portCLEAR_INTERRUPT_MASK_FROM_ISR( x )    vPortClearInterruptMask( x )
-#define portDISABLE_INTERRUPTS()                  portSET_INTERRUPT_MASK()
-#define portENABLE_INTERRUPTS()                   portCLEAR_INTERRUPT_MASK()
-#define portENTER_CRITICAL()                      vPortEnterCritical()
-#define portEXIT_CRITICAL()                       vPortExitCritical()
-
+extern void vPortCloseRunningThread(void *task, volatile BaseType_t *pending_yield);
+extern void vPortDeleteThread(void *task);
+#define portPRE_TASK_DELETE_HOOK(task, pending) vPortCloseRunningThread((task), (pending))
+#define portCLEAN_UP_TCB(task) vPortDeleteThread(task)
 /*-----------------------------------------------------------*/
 
-extern void vPortThreadDying( void * pxTaskToDelete,
-                              volatile BaseType_t * pxPendYield );
-extern void vPortCancelThread( void * pxTaskToDelete );
-#define portPRE_TASK_DELETE_HOOK( pvTaskToDelete, pxPendYield )    vPortThreadDying( ( pvTaskToDelete ), ( pxPendYield ) )
-#define portCLEAN_UP_TCB( pxTCB )                                  vPortCancelThread( pxTCB )
+#define portTASK_FUNCTION_PROTO(function, parameters) void function(void *parameters)
+#define portTASK_FUNCTION(function, parameters) void function(void *parameters)
 /*-----------------------------------------------------------*/
 
-#define portTASK_FUNCTION_PROTO( vFunction, pvParameters )         void vFunction( void * pvParameters ) __attribute__( ( noreturn ) )
-#define portTASK_FUNCTION( vFunction, pvParameters )               void vFunction( void * pvParameters )
-/*-----------------------------------------------------------*/
-
-/*
- * Tasks run in their own pthreads and context switches between them
- * are always a full memory barrier. ISRs are emulated as signals
- * which also imply a full memory barrier.
- *
- * Thus, only a compiler barrier is needed to prevent the compiler
- * reordering.
- */
-#define portMEMORY_BARRIER()                        __asm volatile ( "" ::: "memory" )
-
-extern uint32_t ulPortGetRunTime( void );
-#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS()    /* no-op */
-#define portGET_RUN_TIME_COUNTER_VALUE()            ulPortGetRunTime()
+/* The gate, park acknowledgement and dispatcher handoff impose ordering. */
+#define portMEMORY_BARRIER() __asm__ volatile("" ::: "memory")
 
 /* *INDENT-OFF* */
 #ifdef __cplusplus

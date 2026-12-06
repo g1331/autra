@@ -1,24 +1,11 @@
 use crate::target::BuildTarget;
+pub use autosar_config_assets::AssetEntry;
+use autosar_config_assets::{EMBEDDED_ASSETS, SOURCE_INVENTORY_SHA256};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
-
-/// Immutable, source-backed bytes whose identity was checked by build.rs.
-#[derive(Clone, Copy, Debug)]
-pub struct AssetEntry {
-    pub relative_path: &'static str,
-    pub sha256: &'static str,
-    pub license: &'static str,
-    pub role: &'static str,
-    pub responsibility: &'static str,
-    pub targets: &'static [&'static str],
-    pub profiles: &'static [&'static str],
-    pub bytes: &'static [u8],
-}
-
-include!(concat!(env!("OUT_DIR"), "/asset_index.rs"));
-const KERNEL_DIGESTS: &str = include_str!(concat!(env!("OUT_DIR"), "/kernel-digests.json"));
 
 #[derive(Clone, Copy)]
 pub struct AssetInventory {
@@ -29,18 +16,23 @@ impl AssetInventory {
     pub(crate) fn kernel_digests(
         self,
         target: BuildTarget,
-    ) -> Result<std::collections::BTreeMap<String, String>, crate::LocalizedText> {
-        let mut targets: std::collections::BTreeMap<
-            String,
-            std::collections::BTreeMap<String, String>,
-        > = serde_json::from_str(KERNEL_DIGESTS)
-            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        targets.remove(target.spec().id).ok_or_else(|| {
-            crate::LocalizedText::from(format!(
-                "Missing built kernel identity: {}",
-                target.spec().id
-            ))
-        })
+    ) -> Result<BTreeMap<String, String>, crate::LocalizedText> {
+        let id = target.spec().id;
+        let digests: BTreeMap<String, String> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.targets.contains(&id))
+            .filter_map(|entry| {
+                crate::target_spec::kernel_path(entry.relative_path)
+                    .map(|name| (name.to_owned(), entry.sha256.to_owned()))
+            })
+            .collect();
+        if digests.is_empty() {
+            return Err(crate::LocalizedText::from(format!(
+                "Missing built kernel identity: {id}"
+            )));
+        }
+        Ok(digests)
     }
 
     pub const fn embedded() -> Self {

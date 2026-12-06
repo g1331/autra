@@ -24,7 +24,6 @@ use crate::project_model::{
     ValidationStatus, ValidationWitness,
 };
 use roxmltree::{Document, Node};
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,127 +35,83 @@ const NS: &str = "http://autosar.org/schema/r4.0";
 const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
 const MAX_SOURCE_BYTES: usize = 50 * 1024 * 1024;
 
-struct InventorySource {
-    path: &'static str,
-    sha256: &'static str,
-    bytes: &'static [u8],
+fn grammar_digest() -> &'static str {
+    static DIGEST: LazyLock<String> = LazyLock::new(|| {
+        let mut hasher = Sha256::new();
+        hasher.update(grammar::RELEASE.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(grammar::RULES_VERSION.as_bytes());
+        for (name, shape) in grammar::STRUCTURES {
+            hasher.update(b"\0S:");
+            hasher.update(name.as_bytes());
+            hasher.update(b"=");
+            hasher.update(shape.as_bytes());
+        }
+        for (name, kind) in grammar::SCALARS {
+            hasher.update(b"\0T:");
+            hasher.update(name.as_bytes());
+            hasher.update(b"=");
+            hasher.update(kind.as_bytes());
+        }
+        for name in grammar::REFERENCES {
+            hasher.update(b"\0R:");
+            hasher.update(name.as_bytes());
+        }
+        hex::encode(hasher.finalize())
+    });
+    &DIGEST
 }
 
-include!(concat!(env!("OUT_DIR"), "/native_rule_index.rs"));
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Inventory {
-    format: String,
-    release: String,
-    rules_version: String,
-    sources: Vec<SourceIdentity>,
-    coverage: Vec<RuleCoverage>,
+fn builtin_coverage() -> &'static [RuleCoverage] {
+    static COVERAGE: LazyLock<Vec<RuleCoverage>> = LazyLock::new(|| {
+        #[cfg(feature = "verification-metrics")]
+        crate::verification::record_rule_load();
+        grammar::coverage_rows()
+            .into_iter()
+            .map(|(scope, rule_id, subject)| RuleCoverage {
+                rule_id,
+                scope: if scope == "schema" {
+                    ValidationScope::Schema
+                } else {
+                    ValidationScope::SourceSafety
+                },
+                subjects: vec![subject.to_string()],
+                supported: true,
+                reason: None,
+            })
+            .chain(std::iter::once(RuleCoverage {
+                rule_id: "native.unsupported".into(),
+                scope: ValidationScope::Schema,
+                subjects: vec![
+                    "unlisted structure, attributes, conditions, variants and expression semantics"
+                        .into(),
+                ],
+                supported: false,
+                reason: Some(crate::product_message!(
+                    "backend.rules.inventory_partial_coverage"
+                )),
+            }))
+            .collect()
+    });
+    &COVERAGE
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SourceIdentity {
-    path: String,
-    sha256: String,
-}
-
-/// Compiled authority, available even when an installation inventory is corrupt.
-/// This identity alone is not evidence that validation executed successfully.
+/// Compiled native rule identity derived from the embedded grammar tables.
 pub fn trusted_rule_set_identity() -> RuleSetIdentity {
     RuleSetIdentity {
         release: grammar::RELEASE.into(),
         rules_version: grammar::RULES_VERSION.into(),
-        sha256: TRUSTED_INVENTORY_SHA256.into(),
+        sha256: grammar_digest().to_owned(),
     }
-}
-
-/// Immutable inventory bytes; no caller-provided metadata can replace them.
-pub fn inventory_bytes() -> &'static [u8] {
-    INVENTORY_BYTES
-}
-
-fn read_inventory(bytes: &[u8]) -> Result<Inventory, crate::LocalizedText> {
-    if hex::encode(Sha256::digest(bytes)) != TRUSTED_INVENTORY_SHA256 {
-        return Err(crate::product_message!("backend.rules.inventory_hash"));
-    }
-    let inventory: Inventory = serde_json::from_slice(bytes).map_err(
-        |error| crate::product_message!("backend.rules.inventory_parse", "error" => error),
-    )?;
-    if inventory.format != "autosar-native-rule-inventory-v1"
-        || inventory.release != grammar::RELEASE
-        || inventory.rules_version != grammar::RULES_VERSION
-        || inventory.sources.len() != INVENTORY_SOURCES.len()
-    {
-        return Err(crate::product_message!("backend.rules.inventory_members"));
-    }
-    for (declared, source) in inventory.sources.iter().zip(INVENTORY_SOURCES) {
-        if declared.path != source.path
-            || declared.sha256 != source.sha256
-            || hex::encode(Sha256::digest(source.bytes)) != source.sha256
-        {
-            return Err(
-                crate::product_message!("backend.rules.inventory_source", "path" => source.path),
-            );
-        }
-    }
-    let supported: Vec<_> = inventory
-        .coverage
-        .iter()
-        .filter(|row| row.supported)
-        .collect();
-    let expected = grammar::coverage_rows();
-    if supported.len() != expected.len()
-        || supported
-            .iter()
-            .zip(expected)
-            .any(|(row, (scope, id, subject))| {
-                row.rule_id != id
-                    || row.subjects != [subject]
-                    || row.reason.is_some()
-                    || row.scope
-                        != if scope == "schema" {
-                            ValidationScope::Schema
-                        } else {
-                            ValidationScope::SourceSafety
-                        }
-            })
-    {
-        return Err(crate::product_message!("backend.rules.inventory_coverage"));
-    }
-    Ok(inventory)
-}
-
-/// Validate an installed/copied inventory against compiled authority, not its own hashes.
-pub fn verify_inventory_bytes(bytes: &[u8]) -> Result<RuleSetIdentity, crate::LocalizedText> {
-    read_inventory(bytes)?;
-    Ok(trusted_rule_set_identity())
-}
-
-fn verified_inventory() -> Result<&'static Inventory, crate::LocalizedText> {
-    static VERIFIED: LazyLock<Result<Inventory, crate::LocalizedText>> = LazyLock::new(|| {
-        #[cfg(feature = "verification-metrics")]
-        crate::verification::record_rule_load();
-        read_inventory(INVENTORY_BYTES)
-    });
-    VERIFIED.as_ref().map_err(Clone::clone)
 }
 
 pub fn rule_set_identity() -> Result<RuleSetIdentity, crate::LocalizedText> {
-    verified_inventory()?;
+    let _ = builtin_coverage();
     Ok(trusted_rule_set_identity())
 }
 
 pub fn coverage() -> Result<Vec<RuleCoverage>, crate::LocalizedText> {
-    let mut coverage = verified_inventory()?.coverage.clone();
-    for row in &mut coverage {
-        if row.rule_id == "native.unsupported" {
-            row.reason = Some(crate::product_message!(
-                "backend.rules.inventory_partial_coverage"
-            ));
-        }
-    }
-    Ok(coverage)
+    Ok(builtin_coverage().to_vec())
 }
 
 struct ChildGroup {
@@ -562,14 +517,13 @@ fn context_accepts(container: &str, owner: &str, child: &str) -> bool {
 pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate::LocalizedText> {
     #[cfg(feature = "verification-metrics")]
     crate::verification::before(crate::verification::Phase::SchemaCheck);
-    let inventory = verified_inventory()?;
+    let coverage_rows = builtin_coverage();
     if files.is_empty() {
         return Err(crate::product_message!("backend.rules.source_required"));
     }
     let grammar = native_grammar();
     let mut diagnostics = Vec::new();
-    let mut actual_coverage: Vec<_> = inventory
-        .coverage
+    let mut actual_coverage: Vec<_> = coverage_rows
         .iter()
         .filter(|row| row.scope == ValidationScope::Schema && row.supported)
         .cloned()

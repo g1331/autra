@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from autosar_tooling.config import ROOT, environment
+from autosar_tooling import ROOT
 
 SAMPLES = ("standard-ecu", "user-application", "component-pipeline", "no-diagnostic")
 # The pipeline's own requests and responses, independent of the package's verify oracle.
@@ -36,8 +36,12 @@ def receiver_samples() -> tuple[str, ...]:
 
 def receiver_environment(source: dict[str, str], receiver: str) -> dict[str, str]:
     """Only the pinned tools, the receiver interpreter and the system directories."""
-    tools = {name: str(Path(source[name]).resolve(strict=True))
-             for name in ("AUTOSAR_CC", "AUTOSAR_OBJDUMP", "AUTOSAR_GIT")}
+    tools = {}
+    for var, binary in (("AUTOSAR_CC", "gcc"), ("AUTOSAR_OBJDUMP", "objdump")):
+        resolved = source.get(var) or shutil.which(binary)
+        if not resolved:
+            raise ValueError(f"Missing {binary}: install on PATH or set {var}")
+        tools[var] = str(Path(resolved).resolve(strict=True))
     if os.name == "nt":
         system = Path(os.environ["SYSTEMROOT"])
         directories = [system / "System32", system]
@@ -62,7 +66,7 @@ class OfflineDeliveryTests(unittest.TestCase):
                 "Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first"
             )
         receiver = os.environ.get("AUTOSAR_RECEIVER_PYTHON", sys.executable)
-        env = receiver_environment(environment(), receiver)
+        env = receiver_environment(dict(os.environ), receiver)
         for absent in ("cargo", "rustc", "node", "npm", "uv"):
             self.assertIsNone(shutil.which(absent, path=env["PATH"]), absent)
         origins = {str(path.resolve()) for path in (ROOT, Path(samples))}

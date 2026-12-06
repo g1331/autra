@@ -35,6 +35,7 @@ from ecu_tools.build import (
 from ecu_tools.process import ProcessSpec, run_bounded
 
 from autosar_tooling import (
+    ROOT,
     c_acceptance,
     c_comparison,
     c_preprocessor,
@@ -42,7 +43,6 @@ from autosar_tooling import (
     c_sdk,
     c_standard,
 )
-from autosar_tooling.config import ROOT
 
 CPPCHECK_VERSION = "2.21.0"
 CPPCHECK_REVISION = "e73bf44c3e49686b7495fab352d03a6c6075516b"
@@ -288,30 +288,31 @@ def prepare(project: Path, target_id: str, output: Path, *,
         if (not isinstance(kernel_sources, list) or not kernel_sources
                 or any(not isinstance(name, str) or not safe_relative(name) for name in kernel_sources)):
             raise ValueError("Pinned kernel translation units are missing")
-        git = shutil.which("git")
-        if not git:
-            raise ValueError("Git is required to prepare the reviewed kernel patches")
-        for index, patch in enumerate(target["kernelPatches"]):
-            patch_path = patch["path"].removeprefix("runtime/")
-            if patch_path not in names:
-                raise ValueError("Pinned kernel patch is outside the sealed inventory")
-            before = kernel_patch_targets(root / "kernel", root / patch_path, patch["includes"])
-            argv = [str(Path(git).resolve()), "-c", "core.autocrlf=false",
-                    "-c", "core.quotePath=false", "apply", "--verbose", "--ignore-space-change",
-                    *("--include=" + name for name in patch["includes"]), str(root / patch_path)]
-            # Apply only inside the copied kernel, never the authoritative source.
-            _, _, report = run(
-                argv, output, f"patch-{index}", 30, context=f"Kernel patch {index} failed",
-                cwd=root / "kernel",
-                env={**kernel_patch_environment(root / "kernel"), "LC_ALL": "C"})
-            require_kernel_patch_applied(root / patch_path, before)
-            if provenance_error is None:
-                try:
-                    patched_lines = kernel_patched_lines(
-                        before, root, patched_lines, root / patch_path, report)
-                except ValueError as error:
-                    # Final pinned bytes take precedence over derived line provenance.
-                    provenance_error = error
+        if target.get("kernelPatches"):
+            git = shutil.which("git")
+            if not git:
+                raise ValueError("Git is required to prepare the reviewed kernel patches")
+            for index, patch in enumerate(target["kernelPatches"]):
+                patch_path = patch["path"].removeprefix("runtime/")
+                if patch_path not in names:
+                    raise ValueError("Pinned kernel patch is outside the sealed inventory")
+                before = kernel_patch_targets(root / "kernel", root / patch_path, patch["includes"])
+                argv = [str(Path(git).resolve()), "-c", "core.autocrlf=false",
+                        "-c", "core.quotePath=false", "apply", "--verbose", "--ignore-space-change",
+                        *("--include=" + name for name in patch["includes"]), str(root / patch_path)]
+                # Apply only inside the copied kernel, never the authoritative source.
+                _, _, report = run(
+                    argv, output, f"patch-{index}", 30, context=f"Kernel patch {index} failed",
+                    cwd=root / "kernel",
+                    env={**kernel_patch_environment(root / "kernel"), "LC_ALL": "C"})
+                require_kernel_patch_applied(root / patch_path, before)
+                if provenance_error is None:
+                    try:
+                        patched_lines = kernel_patched_lines(
+                            before, root, patched_lines, root / patch_path, report)
+                    except ValueError as error:
+                        # Final pinned bytes take precedence over derived line provenance.
+                        provenance_error = error
         require_kernel_identity(root / "kernel", target.get("kernelSha256"))
         if provenance_error is not None:
             raise provenance_error

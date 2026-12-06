@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import urlsplit
 
-from autosar_tooling.config import ROOT, archive_path
+from autosar_tooling import ROOT, archive_path
 
 # www.autosar.org sends only its leaf certificate. Its issuer is fetched from the
 # leaf's AIA address and trusted only with this fingerprint, beside the system

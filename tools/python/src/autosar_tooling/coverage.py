@@ -22,8 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from autosar_tooling import requirements
-from autosar_tooling.config import ROOT, archive_path
+from autosar_tooling import ROOT, archive_path, requirements
 
 DELIVERED, SUBSTITUTE, ABSENT = "delivered", "substitute", "absent"
 

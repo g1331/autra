@@ -29,7 +29,7 @@ class CStandardTests(unittest.TestCase):
         return [rule for rule, _, _ in c_standard.findings(name, source)]
 
     def test_owned_headers_begin_mapping_before_c_declarations(self):
-        from autosar_tooling.config import ROOT
+        from autosar_tooling import ROOT
 
         for relative in (
             "runtime/os/include/Arti.h",

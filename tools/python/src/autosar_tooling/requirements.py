@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from autosar_tooling.config import ROOT, archive_path
+from autosar_tooling import ROOT, archive_path
 
 ARCHIVE_VARIABLE = "AUTOSAR_SPECIFICATIONS_ARCHIVE"
 # The standards baseline: an index and one document per module (ADR 0017).

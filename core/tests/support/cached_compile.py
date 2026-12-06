@@ -135,7 +135,7 @@ def compile_units(argv: list[str], logs: Path, fresh: list[str]) -> None:
     context = content_key(
         [
             cc,
-            target["toolchain"]["executable_sha256"],
+            target["toolchain"].get("target") or target["toolchain"].get("executable_sha256", ""),
             normalized,
             inventory,
             sorted(target["kernelSha256"]),
