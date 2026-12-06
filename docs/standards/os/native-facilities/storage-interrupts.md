@@ -43,7 +43,7 @@ OSEK OS2.2.3 §6（25–26页）及§14.2.3.1／Figure14-1（73–74页）描述
 
 | 规则 | 类别内源码位置 | 共用机制 | 原条件同意 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Directive 4.12 | `runtime/os/src/host/linux/Os_HostLinux.c` 中 `Os_HostCreateActor`；`runtime/os/src/host/common/Os_HostServices.c` 中 `Os_HostSpawnThread`、`Os_HostSpawnObserverThread`（Windows定义）；`runtime/os/src/Os_Backend.c` 中 `Os_PortThread`（Windows定义） | 上述执行栈及provider分配，失败检查／回滚保持 | 维护者 2026-10-27类别决定；独立复核与实例收据沿本节 |
+| MISRA C:2012 Directive 4.12 | `runtime/os/src/host/linux/Os_HostLinux.c` 中 `Os_HostCreateActor`；`runtime/os/src/host/common/Os_HostServices.c` 中 `Os_HostSpawnThread`、`Os_HostSpawnObserverThread`（Windows定义）；`runtime/os/src/Os_Lifecycle.c` 中 `Os_PortThread`（Windows定义） | 上述执行栈及provider分配，失败检查／回滚保持 | 维护者 2026-10-27类别决定；独立复核与实例收据沿本节 |
 | MISRA C:2012 Rule 21.3 | `runtime/os/src/host/linux/Os_HostLinux.c` 中 `Os_HostCreateActor` | 仅已核Linux provider的DTV calloc用途 | 维护者 2026-10-27 TLS补充；同一类别记录 |
 | MISRA C:2012 Rule 22.1 | `runtime/os/src/host/linux/Os_HostLinux.c` 中 `Os_HostCreateActor` | 仅上述NPTL缓存及进程期DTV | 维护者 2026-10-27 TLS补充；同一类别记录 |
 

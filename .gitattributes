@@ -21,13 +21,6 @@
 # Mainline BSW sources and host adapters keep reproducible LF bytes.
 /runtime/bsw/** text eol=lf
 /runtime/host/** text eol=lf
-# These BSW and host adapter files keep reproducible CRLF checkout bytes.
-/runtime/bsw/include/Can_GeneralTypes.h text eol=crlf
-/runtime/bsw/include/SchM_Can.h text eol=crlf
-/runtime/bsw/src/Can.c text eol=crlf
-/runtime/host/include/Ecu_Status.h text eol=crlf
-/runtime/host/src/Can_HostLock.c text eol=crlf
-/runtime/host/src/Can_HostLock.h text eol=crlf
 
 # Fuzz corpus and reproducers are byte-exact inputs.
 /fuzz/corpus/** -text

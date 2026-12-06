@@ -34,10 +34,8 @@ Can／Com／host 消费者承担验证，实际执行及源码身份集中 PR。
 | --- | --- | --- | --- |
 | MISRA C:2012 Rule 8.9 | `runtime/bsw/src/Com.c` 中 `publishing` | VAR_CLEARED_UNSPECIFIED；Com_Publish 的在途通知边界，Init 不清除。 | 维护者 原用户决定，ADR 0023 |
 | MISRA C:2012 Rule 8.9 | `runtime/host/src/Det_Host.c` 中 `reporting_development` | VAR_CLEARED_8／TLS；Det_HostEnterDevelopmentReport 的每线程递归状态。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Backend.c` 中 `trace_length` | VAR_CLEARED_32；Os_TargetTrace 的调用方串行化长度，配合既有 trace 缓冲。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Backend.c` 中 `rebase_entries` | VAR_CLEARED_PTR；rebase_orders 的有界重排暂存，元素类型和容量保持。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Backend.c` 中 `saved_priorities` | VAR_CLEARED_64；Os_BackendResource 按 actor／资源保存 Task 优先级。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Backend.c` 中 `saved_interrupt_ceilings` | VAR_CLEARED_32；Os_BackendResource 按资源层级保存并恢复 ISR ceiling。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Lifecycle.c` 中 `trace_length` | VAR_CLEARED_32；Os_TargetTrace 的调用方串行化长度，配合既有 trace 缓冲。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_TaskQueue.c` 中 `rebase_entries` | VAR_CLEARED_PTR；rebase_orders 的有界重排暂存，元素类型和容量保持。 | 维护者 原用户决定，ADR 0023 |
 | MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Error.c` 中 `error_active` | VAR_CLEARED_TLS_32；Os_ErrorResult 的 actor 递归保护；不处置参数地址的 R18.6。 | 维护者 原用户决定，ADR 0023 |
 | MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Interrupt.c` 中 `states` | VAR_CLEARED_TLS_32；owner_state 返回逻辑调用方的 actor 自有深度对象。 | 维护者 原用户决定，ADR 0023 |
 | MISRA C:2012 Rule 8.9 | `runtime/os/src/Os_Mailbox.c` 中 `last_ticket` | VAR_CLEARED_64；Os_TargetPostInput 的单生产者 ticket；OS_EVENT_TESTS=STD_ON 另由 Os_TestInputLastTicket 条件 setter 写入；生产配置仍为单生产者。 | 维护者 原用户决定，ADR 0023 |
