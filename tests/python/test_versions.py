@@ -3,7 +3,7 @@ import json
 import tomllib
 import unittest
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 
 
 class VersionTests(unittest.TestCase):

@@ -613,10 +613,7 @@ export type EventAssignment = {
   mask: number;
 };
 
-/**
- *  External executable paths are supplied by the caller; constructing settings
- *  never launches a process or probes the host environment.
- */
+/**  External executable paths are resolved from explicit environment overrides or `PATH`. */
 export type ExecutionSettings = {
   compiler: string;
   objdump: string;

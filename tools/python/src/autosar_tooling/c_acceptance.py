@@ -20,8 +20,14 @@ from ecu_tools.build import (
     safe_relative,
 )
 
-from autosar_tooling import c_comparison, c_disposition, c_retention, c_sdk, c_standard
-from autosar_tooling.config import ROOT
+from autosar_tooling import (
+    ROOT,
+    c_comparison,
+    c_disposition,
+    c_retention,
+    c_sdk,
+    c_standard,
+)
 
 BEGIN = "<!-- source-assessment-context-begin -->"
 END = "<!-- source-assessment-context-end -->"

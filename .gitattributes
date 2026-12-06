@@ -1,13 +1,10 @@
-# The vendored upstream impeccable skill keeps its original bytes.
-/.agents/skills/impeccable/** -whitespace
 # Preserve dependency and patch bytes for offline SHA-256 verification.
-/third_party/freertos/** -text
+/third_party/freertos/** -text -whitespace
 # A unified patch uses a single space as the empty context-line marker.
 /runtime/os/** text eol=lf
 /runtime/ecu/** text eol=lf
 # The build-generated delivery inventory preserves this manifest formatting.
 /runtime/contracts/** text eol=lf
-/runtime/os/patches/** -text whitespace=-blank-at-eol
 # Test fixtures are byte-exact inputs (raw-byte manifests, text patches); keep LF on every checkout.
 /core/tests/fixtures/** text eol=lf
 # Built-in project templates are embedded and must not depend on checkout line endings.

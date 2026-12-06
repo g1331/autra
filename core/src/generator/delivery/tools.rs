@@ -17,7 +17,7 @@ const HELPER: &[u8] = include_bytes!("../../../../tools/python/src/ecu_tools/sea
 )]
 const INVENTORY: &[u8] =
     include_bytes!("../../../../tools/python/src/ecu_tools/build-tool-inventory.json");
-include!(concat!(env!("OUT_DIR"), "/delivery_helper.rs"));
+use autosar_config_assets::TRUSTED_HELPER_SHA256;
 const WRAPPER: &str = "tools/ecu-tool.py";
 const STANDALONE_ENTRY: &str = "tools/standalone-ecu-tool.py";
 const HELPER_PATH: &str = "tools/sealed_package.py";

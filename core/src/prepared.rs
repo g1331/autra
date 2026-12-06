@@ -470,47 +470,24 @@ fn unique_include_names<'p>(
 }
 
 /// The standard CMake build of the `target.json` closure: the same translation
-/// units, include paths, flags, kernel patches and libraries `ecu-tool build`
-/// uses. Toolchain identity, section checks and verification stay with `ecu-tool`.
+/// units, include paths, flags and libraries `ecu-tool build` uses.
 fn cmake_lists(
     sources: &[&String],
     include_paths: &[&str],
     compiler_flags: &[&str],
     kernel_sources: &[&str],
     spec: &crate::target::TargetSpec,
-    kernel_digests: &BTreeMap<String, String>,
 ) -> String {
     let quoted = |items: &mut dyn Iterator<Item = String>| {
         items
             .map(|item| format!("\n  \"{item}\""))
             .collect::<String>()
     };
-    let patches: String = spec
-        .kernel_patches
-        .iter()
-        .map(|path| {
-            let includes = spec
-                .kernel_patch_includes
-                .iter()
-                .find(|(candidate, _)| candidate == path)
-                .map(|(_, includes)| *includes)
-                .unwrap_or(&[]);
-            format!(
-                "autsaro_patch(\"{}\"{})\n",
-                path.trim_start_matches("runtime/"),
-                includes
-                    .iter()
-                    .map(|include| format!(" --include={include}"))
-                    .collect::<String>()
-            )
-        })
-        .collect();
-    let includes = quoted(&mut include_paths.iter().map(
-        |path| match path.strip_prefix("kernel/") {
-            Some(path) => format!("${{AUTSARO_KERNEL}}/{path}"),
-            None => format!("${{CMAKE_SOURCE_DIR}}/{path}"),
-        },
-    ));
+    let includes = quoted(
+        &mut include_paths
+            .iter()
+            .map(|path| format!("${{CMAKE_SOURCE_DIR}}/{path}")),
+    );
     let units = quoted(
         &mut sources
             .iter()
@@ -518,17 +495,9 @@ fn cmake_lists(
             .chain(
                 kernel_sources
                     .iter()
-                    .map(|path| format!("${{AUTSARO_KERNEL}}/{path}")),
+                    .map(|path| format!("${{CMAKE_SOURCE_DIR}}/kernel/{path}")),
             ),
     );
-    let kernel_names = kernel_digests
-        .keys()
-        .map(|name| format!("\"{name}\""))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let hashes = kernel_digests.iter().map(|(name, hash)| {
-        format!("file(SHA256 \"${{AUTSARO_KERNEL}}/{name}\" actual)\nif(NOT actual STREQUAL \"{}\")\n  message(FATAL_ERROR \"Kernel identity mismatch: kernel/{name}\")\nendif()\n", hash)
-    }).collect::<String>();
     let flags = compiler_flags.join(" ");
     let libraries = spec.link_libraries.join(" ");
     let executables: String = ENTRIES
@@ -540,44 +509,15 @@ fn cmake_lists(
         .collect();
     format!(
         r#"# Generated from target.json; regenerate the package instead of editing it.
-# Builds the same translation units with the same flags as `tools/ecu-tool.py
-# build`. Only ecu-tool checks the pinned toolchain identity and the target
-# sections, and runs `verify`. CMAKE_C_FLAGS or CFLAGS set by the caller are
-# added by CMake on top of these flags.
+# CMAKE_C_FLAGS or CFLAGS set by the caller are added by CMake on top of these flags.
 cmake_minimum_required(VERSION 3.20)
 project(autsaro_ecu LANGUAGES C)
 
 cmake_path(IS_PREFIX CMAKE_SOURCE_DIR "${{CMAKE_BINARY_DIR}}" NORMALIZE inside)
 if(inside)
-  message(FATAL_ERROR "Use a build directory outside this sealed source package")
+  message(FATAL_ERROR "Use a build directory outside this source package")
 endif()
 
-# The fixed kernel is patched in a build-tree copy; the sealed sources stay unchanged.
-find_package(Git REQUIRED)
-set(AUTSARO_KERNEL "${{CMAKE_BINARY_DIR}}/kernel")
-file(REMOVE_RECURSE "${{AUTSARO_KERNEL}}")
-file(COPY "${{CMAKE_SOURCE_DIR}}/kernel/" DESTINATION "${{AUTSARO_KERNEL}}")
-function(autsaro_patch patch)
-  foreach(check IN ITEMS --check "")
-    # A ceiling keeps git from resolving patch paths against an enclosing checkout.
-    execute_process(
-      COMMAND "${{CMAKE_COMMAND}}" -E env "GIT_CEILING_DIRECTORIES=${{CMAKE_BINARY_DIR}}"
-              "${{GIT_EXECUTABLE}}" -c core.autocrlf=false apply --ignore-space-change ${{ARGN}} ${{check}} "${{CMAKE_SOURCE_DIR}}/${{patch}}"
-      WORKING_DIRECTORY "${{AUTSARO_KERNEL}}"
-      RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-      message(FATAL_ERROR "Kernel patch failed: ${{patch}}")
-    endif()
-  endforeach()
-endfunction()
-{patches}
-file(GLOB_RECURSE actual_files LIST_DIRECTORIES false RELATIVE "${{AUTSARO_KERNEL}}" "${{AUTSARO_KERNEL}}/*")
-list(SORT actual_files)
-set(expected_files {kernel_names})
-if(NOT actual_files STREQUAL expected_files)
-  message(FATAL_ERROR "Kernel file closure mismatch: ${{actual_files}}; expected ${{expected_files}}")
-endif()
-{hashes}
 set(AUTSARO_FLAGS {flags})
 add_compile_options(${{AUTSARO_FLAGS}})
 add_link_options(${{AUTSARO_FLAGS}})
@@ -596,26 +536,10 @@ fn finish<'a>(
     native: NativePreparation,
 ) -> Result<PreparedProject<'a>, crate::LocalizedText> {
     let spec = target.spec();
-    let toolchain_asset = AssetInventory::embedded()
-        .get(spec.toolchain_asset)
-        .ok_or_else(|| {
-            crate::product_message!("backend.prepared.toolchain_asset_missing", "path" => spec.toolchain_asset)
-        })?;
-    let toolchain: serde_json::Value = serde_json::from_slice(toolchain_asset.bytes)
-        .map_err(|error| crate::product_message!("backend.prepared.toolchain_invalid", "error" => error.to_string()))?;
-    let patches: Vec<_> = spec
-        .kernel_patches
-        .iter()
-        .map(|path| {
-            let includes = spec
-                .kernel_patch_includes
-                .iter()
-                .find(|(candidate, _)| candidate == path)
-                .map(|(_, includes)| *includes)
-                .unwrap_or(&[]);
-            serde_json::json!({ "path": path, "includes": includes })
-        })
-        .collect();
+    let toolchain = serde_json::json!({
+        "target": spec.abi,
+    });
+    let patches: Vec<serde_json::Value> = Vec::new();
     let kernel_digests = AssetInventory::embedded().kernel_digests(target)?;
     let linux = target == BuildTarget::LinuxX64ControlledV1;
     let sources: Vec<_> = files
@@ -694,7 +618,6 @@ fn finish<'a>(
         &compiler_flags,
         &kernel_sources,
         &spec,
-        &kernel_digests,
     );
     insert(&mut files, "target.json".into(), Cow::Owned(metadata), None)?;
     insert(

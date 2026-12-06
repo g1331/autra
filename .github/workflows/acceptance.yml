@@ -45,6 +45,8 @@ jobs:
           path: docs/official/**/*.zip
           key: official-archives-${{ runner.os }}-${{ hashFiles('core/resources/official.json') }}
       - uses: ./.github/actions/core-build-dependencies
+        with:
+          official-oracles: 'true'
       - name: Select development interpreter
         run: uv run --locked python -c "import os, sys; open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8').write('AUTOSAR_PYTHON=' + sys.executable + chr(10))"
       - name: Official comparison tests

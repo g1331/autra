@@ -17,7 +17,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 from ecu_tools.cli import main as ecu_tool
 from ecu_tools.owner import Owner, OwnershipError, _shutdown_snapshot
 from ecu_tools.process import CompletionPolicy, OwnedProcess, ProcessSpec, run_bounded

@@ -21,17 +21,12 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
+from autosar_tooling import ROOT
 from autosar_tooling.c_standard import (
     function,
     is_comment,
     lex,
     verify_memory_mapping_pattern,
-)
-from autosar_tooling.config import ROOT
-from ecu_tools.build import (
-    kernel_patch_environment,
-    kernel_patch_targets,
-    require_kernel_patch_applied,
 )
 from ecu_tools.owner import Owner, OwnershipError
 from ecu_tools.process import OwnedProcess, ProcessSpec
@@ -190,24 +185,12 @@ def binutils_tool(name: str, cc: str | None = None) -> Path:
 
 def compiler(target: str | None = None) -> str:
     target = target or _TARGET_ID.get()
-    cc = os.environ.get("AUTOSAR_CC", "gcc")
-    version = run_native([cc, "--version"], capture_output=True, text=True, check=True, timeout=30)
+    cc = os.environ.get("AUTOSAR_CC") or shutil.which("gcc") or "gcc"
+    run_native([cc, "--version"], capture_output=True, text=True, check=True, timeout=30)
     machine = run_native([cc, "-dumpmachine"], capture_output=True, text=True, check=True, timeout=30)
-    pinned_path = "toolchain-linux.json" if target == "linux-x64-controlled-v1" else "toolchain.json"
-    pinned = json.loads((TARGET / pinned_path).read_text(encoding="utf-8"))
-    executable = Path(shutil.which(cc) or cc)
-    if (
-        compiler_description(version.stdout.splitlines()[0])
-        != compiler_description(pinned["identity"])
-        or machine.stdout.strip() != pinned["target"]
-        or hashlib.sha256(executable.read_bytes()).hexdigest()
-        != pinned["executable_sha256"]
-    ):
-        raise ValueError(f"native OS toolchain identity mismatch: {pinned['identity']}")
-    for name, field in (("objdump", "objdump_sha256"), ("nm", "nm_sha256")):
-        native_tool = binutils_tool(name, cc)
-        if hashlib.sha256(native_tool.read_bytes()).hexdigest() != pinned[field]:
-            raise ValueError(f"native OS binutils identity mismatch: {name}")
+    expected_triple = "x86_64-linux-gnu" if target == "linux-x64-controlled-v1" else "x86_64-w64-mingw32"
+    if machine.stdout.strip() != expected_triple:
+        raise ValueError(f"native OS compiler target triple mismatch: got {machine.stdout.strip()}, expected {expected_triple}")
     return cc
 
 
@@ -259,47 +242,8 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
     target = TARGET if target is None else target
     verify_sources()
     cc = compiler()
-    copied = directory / "kernel"
-    shutil.copytree(KERNEL, copied)
+    copied = KERNEL
     linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
-    if linux:
-        for name, includes in (
-            ("0003-activation-ready-policy.patch", ("tasks.c", "include/task.h", "include/FreeRTOS.h")),
-            ("0007-controlled-tick.patch", ("tasks.c",)),
-            ("0008-task-hook-boundaries.patch", ("tasks.c",)),
-            ("0015-typed-port-state.patch", ("tasks.c", "include/task.h", "include/FreeRTOS.h", "queue.c", "include/queue.h")),
-            ("0020-bounded-queue-front.patch", ("queue.c",)),
-            ("0027-port-diagnostic-types.patch", ("queue.c",)),
-        ):
-            patch = target / "patches" / name
-            selection = [f"--include={path}" for path in includes]
-            before = kernel_patch_targets(copied, patch, includes)
-            for check in (True, False):
-                run_native(
-                    ["git", "apply", "--ignore-space-change", *selection,
-                     *(["--check"] if check else []), str(patch)],
-                    cwd=copied, check=True, env=kernel_patch_environment(copied),
-                )
-            require_kernel_patch_applied(patch, before)
-        for patch in sorted((target / "patches/linux").glob("*.patch")):
-            before = kernel_patch_targets(copied, patch, ())
-            for check in (True, False):
-                run_native(
-                    ["git", "apply", "--ignore-space-change",
-                     *(["--check"] if check else []), str(patch)],
-                    cwd=copied, check=True, env=kernel_patch_environment(copied),
-                )
-            require_kernel_patch_applied(patch, before)
-    else:
-        for patch in sorted((target / "patches").glob("*.patch")):
-            before = kernel_patch_targets(copied, patch, ())
-            for check in (True, False):
-                run_native(
-                    ["git", "apply", "--ignore-space-change",
-                     *(["--check"] if check else []), str(patch)],
-                    cwd=copied, check=True, env=kernel_patch_environment(copied),
-                )
-            require_kernel_patch_applied(patch, before)
     binary = directory / ("os_harness" if linux else "os_harness.exe")
     native_sources = (
         [

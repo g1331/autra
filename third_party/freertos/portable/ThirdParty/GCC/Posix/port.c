@@ -23,658 +23,438 @@
  *
  * https://www.FreeRTOS.org
  * https://github.com/FreeRTOS
- *
  */
-
-/*-----------------------------------------------------------
-* Implementation of functions defined in portable.h for the Posix port.
-*
-* Each task has a pthread which eases use of standard debuggers
-* (allowing backtraces of tasks etc). Threads for tasks that are not
-* running are blocked in sigwait().
-*
-* Task switch is done by resuming the thread for the next task by
-* signaling the condition variable and then waiting on a condition variable
-* with the current thread.
-*
-* The timer interrupt uses SIGALRM and care is taken to ensure that
-* the signal handler runs only on the thread for the current task.
-*
-* Use of part of the standard C library requires care as some
-* functions can take pthread mutexes internally which can result in
-* deadlocks as the FreeRTOS kernel can switch tasks while they're
-* holding a pthread mutex.
-*
-* stdio (printf() and friends) should be called from a single task
-* only or serialized with a FreeRTOS primitive such as a binary
-* semaphore or mutex.
-*
-* Note: When using LLDB (the default debugger on macOS) with this port,
-* suppress SIGUSR1 to prevent debugger interference. This can be
-* done by adding the following line to ~/.lldbinit:
-* `process handle SIGUSR1 -n true -p false -s false`
-*----------------------------------------------------------*/
-#ifdef __linux__
-    #define _GNU_SOURCE
-#endif
-#include "portmacro.h"
-#include <errno.h>
-#include <pthread.h>
-#include <limits.h>
-#include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/time.h>
-#include <sys/times.h>
-#include <time.h>
-#include <unistd.h>
-
-/* Scheduler includes. */
+/* Controlled POSIX host: native task stacks, one persistent ISR dispatcher,
+ * explicit ticks, and bounded signal-park acknowledgement. The kernel's
+ * ready list remains the sole task selector. */
+#include "Os_Backend.h"
+#include "Os_Stack.h"
+#include "Os_HostLinux.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include "timers.h"
-#include "utils/wait_for_event.h"
-/*-----------------------------------------------------------*/
 
-#define SIG_RESUME    SIGUSR1
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
-typedef struct THREAD
+#define PORT_INTERRUPT_COUNT 32u
+
+typedef struct {
+    HANDLE thread;
+    HANDLE yielded;
+} PortTask;
+
+static HANDLE interrupt_gate;
+static HANDLE interrupt_event;
+static HANDLE dispatcher_registered;
+static volatile uint32_t pending;
+static uint32_t disabled_sources;
+static volatile BaseType_t port_running;
+volatile BaseType_t xInsideInterrupt;
+static __thread uint32_t critical_nesting;
+
+static PortTask selected_task(void)
 {
-    pthread_t pthread;
-    TaskFunction_t pxCode;
-    void * pvParams;
-    BaseType_t xDying;
-    struct event * ev;
-} Thread_t;
-
-/*
- * The additional per-thread data is stored at the beginning of the
- * task's stack.
- */
-static inline Thread_t * prvGetThreadFromTask( TaskHandle_t xTask )
-{
-    StackType_t * pxTopOfStack = *( StackType_t ** ) xTask;
-
-    return ( Thread_t * ) ( pxTopOfStack + 1 );
-}
-
-/*-----------------------------------------------------------*/
-
-static pthread_once_t hSigSetupThread = PTHREAD_ONCE_INIT;
-static pthread_once_t hThreadKeyOnce = PTHREAD_ONCE_INIT;
-static sigset_t xAllSignals;
-static sigset_t xSchedulerOriginalSignalMask;
-static pthread_t hMainThread = ( pthread_t ) NULL;
-static volatile BaseType_t uxCriticalNesting;
-static BaseType_t xSchedulerEnd = pdFALSE;
-static pthread_t hTimerTickThread;
-static bool xTimerTickThreadShouldRun;
-static uint64_t prvStartTimeNs;
-static pthread_key_t xThreadKey = 0;
-/*-----------------------------------------------------------*/
-
-static void prvSetupSignalsAndSchedulerPolicy( void );
-static void prvSetupTimerInterrupt( void );
-static void * prvWaitForStart( void * pvParams );
-static void prvSwitchThread( Thread_t * xThreadToResume,
-                             Thread_t * xThreadToSuspend );
-static void prvSuspendSelf( Thread_t * thread );
-static void prvResumeThread( Thread_t * xThreadId );
-static void vPortSystemTickHandler( int sig );
-static void vPortStartFirstTask( void );
-static void prvPortYieldFromISR( void );
-static void prvThreadKeyDestructor( void * pvData );
-static void prvInitThreadKey( void );
-static void prvMarkAsFreeRTOSThread( void );
-static BaseType_t prvIsFreeRTOSThread( void );
-static void prvDestroyThreadKey( void );
-/*-----------------------------------------------------------*/
-
-static void prvThreadKeyDestructor( void * pvData )
-{
-    free( pvData );
-}
-/*-----------------------------------------------------------*/
-
-static void prvInitThreadKey( void )
-{
-    pthread_key_create( &xThreadKey, prvThreadKeyDestructor );
-    /* Destroy xThreadKey when the process exits. */
-    atexit( prvDestroyThreadKey );
-}
-/*-----------------------------------------------------------*/
-
-static void prvMarkAsFreeRTOSThread( void )
-{
-    uint8_t * pucThreadData = NULL;
-
-    ( void ) pthread_once( &hThreadKeyOnce, prvInitThreadKey );
-
-    pucThreadData = malloc( 1 );
-    configASSERT( pucThreadData != NULL );
-
-    *pucThreadData = 1;
-
-    pthread_setspecific( xThreadKey, pucThreadData );
-}
-/*-----------------------------------------------------------*/
-
-static BaseType_t prvIsFreeRTOSThread( void )
-{
-    uint8_t * pucThreadData = NULL;
-    BaseType_t xRet = pdFALSE;
-
-    ( void ) pthread_once( &hThreadKeyOnce, prvInitThreadKey );
-
-    pucThreadData = ( uint8_t * ) pthread_getspecific( xThreadKey );
-
-    if( ( pucThreadData != NULL ) && ( *pucThreadData == 1 ) )
-    {
-        xRet = pdTRUE;
+    PortTask state;
+    unsigned char *destination = (unsigned char *)&state;
+    const volatile unsigned char *source =
+        (const volatile unsigned char *)pxTaskOsPortStack(xTaskGetCurrentTaskHandle());
+    size_t index;
+    for (index = 0u; index < sizeof(state); ++index) {
+        destination[index] = source[index];
     }
-
-    return xRet;
+    return state;
 }
-/*-----------------------------------------------------------*/
 
-static void prvDestroyThreadKey( void )
+static uint32_t yield_interrupt(void)
 {
-    pthread_key_delete( xThreadKey );
+    return pdTRUE;
 }
-/*-----------------------------------------------------------*/
 
-static void prvFatalError( const char * pcCall,
-                           int iErrno ) __attribute__( ( __noreturn__ ) );
-
-void prvFatalError( const char * pcCall,
-                    int iErrno )
+static uint32_t tick_interrupt(void)
 {
-    fprintf( stderr, "%s: %s\n", pcCall, strerror( iErrno ) );
-    abort();
-}
-/*-----------------------------------------------------------*/
-
-static void prvPortSetCurrentThreadName( const char * pxThreadName )
-{
-    #ifdef __APPLE__
-        pthread_setname_np( pxThreadName );
-    #else
-        pthread_setname_np( pthread_self(), pxThreadName );
-    #endif
-}
-/*-----------------------------------------------------------*/
-
-/*
- * See header file for description.
- */
-StackType_t * pxPortInitialiseStack( StackType_t * pxTopOfStack,
-                                     StackType_t * pxEndOfStack,
-                                     TaskFunction_t pxCode,
-                                     void * pvParameters )
-{
-    Thread_t * thread;
-    pthread_attr_t xThreadAttributes;
-    size_t ulStackSize;
-    int iRet;
-
-    ( void ) pthread_once( &hSigSetupThread, prvSetupSignalsAndSchedulerPolicy );
-
-    /*
-     * Store the additional thread data at the start of the stack.
-     */
-    thread = ( Thread_t * ) ( pxTopOfStack + 1 ) - 1;
-    pxTopOfStack = ( StackType_t * ) thread - 1;
-
-    /* Ensure that there is enough space to store Thread_t on the stack. */
-    ulStackSize = ( size_t ) ( pxTopOfStack + 1 - pxEndOfStack ) * sizeof( *pxTopOfStack );
-    configASSERT( ulStackSize > sizeof( Thread_t ) );
-    ( void ) ulStackSize; /* suppress set but not used warning */
-
-    thread->pxCode = pxCode;
-    thread->pvParams = pvParameters;
-    thread->xDying = pdFALSE;
-
-    pthread_attr_init( &xThreadAttributes );
-
-    thread->ev = event_create();
-
-    vPortEnterCritical();
-
-    iRet = pthread_create( &thread->pthread, &xThreadAttributes,
-                           prvWaitForStart, thread );
-
-    if( iRet != 0 )
-    {
-        prvFatalError( "pthread_create", iRet );
+    uint32_t switched = 0u;
+    configASSERT(port_running != pdFALSE);
+    if (Os_TimeBeginTick() != 0) {
+        switched = (uint32_t)xTaskIncrementTick();
     }
-
-    vPortExitCritical();
-
-    return pxTopOfStack;
+    return switched;
 }
-/*-----------------------------------------------------------*/
 
-void vPortStartFirstTask( void )
+sint32 Os_PortInterruptSourceEnabled(uint32 interrupt)
 {
-    Thread_t * pxFirstThread = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-
-    /* Start the first task. */
-    prvResumeThread( pxFirstThread );
+    return ((interrupt < PORT_INTERRUPT_COUNT) &&
+            ((disabled_sources & ((uint32_t)1u << interrupt)) == 0u)) ? 1 : 0;
 }
-/*-----------------------------------------------------------*/
 
-/*
- * See header file for description.
- */
-BaseType_t xPortStartScheduler( void )
+sint32 Os_PortInterruptSourceControl(uint32 interrupt, uint32 operation, boolean clear)
 {
-    int iSignal;
-    sigset_t xSignals;
-
-    hMainThread = pthread_self();
-    prvPortSetCurrentThreadName( "Scheduler" );
-
-    /* Start the timer that generates the tick ISR(SIGALRM).
-     * Interrupts are disabled here already. */
-    prvSetupTimerInterrupt();
-
-    /*
-     * Block SIG_RESUME before starting any tasks so the main thread can sigwait on it.
-     * To sigwait on an unblocked signal is undefined.
-     * https://pubs.opengroup.org/onlinepubs/009604499/functions/sigwait.html
-     */
-    sigemptyset( &xSignals );
-    sigaddset( &xSignals, SIG_RESUME );
-    ( void ) pthread_sigmask( SIG_BLOCK, &xSignals, NULL );
-
-    /* Start the first task. */
-    vPortStartFirstTask();
-
-    /* Wait until signaled by vPortEndScheduler(). */
-    while( xSchedulerEnd != pdTRUE )
-    {
-        sigwait( &xSignals, &iSignal );
+    uint32_t bit;
+    if ((interrupt <= OS_CONTROLLED_TICK_INTERRUPT) || (interrupt >= PORT_INTERRUPT_COUNT) ||
+        (Os_InterruptVectorTable[interrupt] == NULL)) {
+        return 0;
     }
-
-    /*
-     * clear out the variable that is used to end the scheduler, otherwise
-     * subsequent scheduler restarts will end immediately.
-     */
-    xSchedulerEnd = pdFALSE;
-
-    /* Reset pthread_once_t, needed to restart the scheduler again.
-     * memset the internal struct members for MacOS/Linux Compatibility */
-    #if __APPLE__
-        hSigSetupThread.__sig = _PTHREAD_ONCE_SIG_init;
-        hThreadKeyOnce.__sig = _PTHREAD_ONCE_SIG_init;
-        memset( ( void * ) &hSigSetupThread.__opaque, 0, sizeof( hSigSetupThread.__opaque ) );
-        memset( ( void * ) &hThreadKeyOnce.__opaque, 0, sizeof( hThreadKeyOnce.__opaque ) );
-    #else /* Linux PTHREAD library*/
-        hSigSetupThread = ( pthread_once_t ) PTHREAD_ONCE_INIT;
-        hThreadKeyOnce = ( pthread_once_t ) PTHREAD_ONCE_INIT;
-    #endif /* __APPLE__*/
-
-    /* Restore original signal mask. */
-    ( void ) pthread_sigmask( SIG_SETMASK, &xSchedulerOriginalSignalMask, NULL );
-
-    return 0;
-}
-/*-----------------------------------------------------------*/
-
-void vPortEndScheduler( void )
-{
-    Thread_t * pxCurrentThread;
-    BaseType_t xIsFreeRTOSThread;
-
-    /* Stop the timer tick thread. */
-    xTimerTickThreadShouldRun = false;
-    pthread_join( hTimerTickThread, NULL );
-
-    /* Check whether the current thread is a FreeRTOS thread.
-     * This has to happen before the scheduler is signaled to exit
-     * its loop to prevent data races on the thread key. */
-    xIsFreeRTOSThread = prvIsFreeRTOSThread();
-
-    /* Signal the scheduler to exit its loop. */
-    xSchedulerEnd = pdTRUE;
-    ( void ) pthread_kill( hMainThread, SIG_RESUME );
-
-    /* Waiting to be deleted here. */
-    if( xIsFreeRTOSThread == pdTRUE )
-    {
-        pxCurrentThread = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-        event_wait( pxCurrentThread->ev );
+    bit = (uint32_t)1u << interrupt;
+    if (((operation == 0u) && ((disabled_sources & bit) != 0u)) ||
+        ((operation == 1u) && ((disabled_sources & bit) == 0u))) {
+        return 2;
     }
-
-    pthread_testcancel();
-}
-/*-----------------------------------------------------------*/
-
-void vPortEnterCritical( void )
-{
-    if( uxCriticalNesting == 0 )
-    {
-        vPortDisableInterrupts();
-    }
-
-    uxCriticalNesting++;
-}
-/*-----------------------------------------------------------*/
-
-void vPortExitCritical( void )
-{
-    uxCriticalNesting--;
-
-    /* If we have reached 0 then re-enable the interrupts. */
-    if( uxCriticalNesting == 0 )
-    {
-        vPortEnableInterrupts();
-    }
-}
-/*-----------------------------------------------------------*/
-
-static void prvPortYieldFromISR( void )
-{
-    Thread_t * xThreadToSuspend;
-    Thread_t * xThreadToResume;
-
-    xThreadToSuspend = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-
-    vTaskSwitchContext();
-
-    xThreadToResume = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-
-    prvSwitchThread( xThreadToResume, xThreadToSuspend );
-}
-/*-----------------------------------------------------------*/
-
-void vPortYield( void )
-{
-    /* This must never be called from outside of a FreeRTOS-owned thread, or
-     * the thread could get stuck in a suspended state. */
-    configASSERT( prvIsFreeRTOSThread() == pdTRUE );
-
-    vPortEnterCritical();
-
-    prvPortYieldFromISR();
-
-    vPortExitCritical();
-}
-/*-----------------------------------------------------------*/
-
-void vPortDisableInterrupts( void )
-{
-    if( prvIsFreeRTOSThread() == pdTRUE )
-    {
-        pthread_sigmask( SIG_BLOCK, &xAllSignals, NULL );
-    }
-}
-/*-----------------------------------------------------------*/
-
-void vPortEnableInterrupts( void )
-{
-    if( prvIsFreeRTOSThread() == pdTRUE )
-    {
-        pthread_sigmask( SIG_UNBLOCK, &xAllSignals, NULL );
-    }
-}
-/*-----------------------------------------------------------*/
-
-UBaseType_t xPortSetInterruptMask( void )
-{
-    /* Interrupts are always disabled inside ISRs (signals
-     * handlers). */
-    return ( UBaseType_t ) 0;
-}
-/*-----------------------------------------------------------*/
-
-void vPortClearInterruptMask( UBaseType_t uxMask )
-{
-    ( void ) uxMask;
-}
-/*-----------------------------------------------------------*/
-
-static uint64_t prvGetTimeNs( void )
-{
-    struct timespec t;
-
-    clock_gettime( CLOCK_MONOTONIC, &t );
-
-    return ( uint64_t ) t.tv_sec * ( uint64_t ) 1000000000UL + ( uint64_t ) t.tv_nsec;
-}
-/*-----------------------------------------------------------*/
-
-/* commented as part of the code below in vPortSystemTickHandler,
- * to adjust timing according to full demo requirements */
-/* static uint64_t prvTickCount; */
-
-static void * prvTimerTickHandler( void * arg )
-{
-    ( void ) arg;
-
-    prvMarkAsFreeRTOSThread();
-
-    prvPortSetCurrentThreadName( "Scheduler timer" );
-
-    while( xTimerTickThreadShouldRun )
-    {
-        /*
-         * signal to the active task to cause tick handling or
-         * preemption (if enabled)
-         */
-        Thread_t * thread = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-        pthread_kill( thread->pthread, SIGALRM );
-        usleep( portTICK_RATE_MICROSECONDS );
-    }
-
-    return NULL;
-}
-/*-----------------------------------------------------------*/
-
-/*
- * Setup the systick timer to generate the tick interrupts at the required
- * frequency.
- */
-void prvSetupTimerInterrupt( void )
-{
-    xTimerTickThreadShouldRun = true;
-    pthread_create( &hTimerTickThread, NULL, prvTimerTickHandler, NULL );
-
-    prvStartTimeNs = prvGetTimeNs();
-}
-/*-----------------------------------------------------------*/
-
-static void vPortSystemTickHandler( int sig )
-{
-    if( prvIsFreeRTOSThread() == pdTRUE )
-    {
-        Thread_t * pxThreadToSuspend;
-        Thread_t * pxThreadToResume;
-
-        ( void ) sig;
-
-        uxCriticalNesting++; /* Signals are blocked in this signal handler. */
-
-        pxThreadToSuspend = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-
-        if( xTaskIncrementTick() != pdFALSE )
-        {
-            /* Select Next Task. */
-            vTaskSwitchContext();
-
-            pxThreadToResume = prvGetThreadFromTask( xTaskGetCurrentTaskHandle() );
-
-            prvSwitchThread( pxThreadToResume, pxThreadToSuspend );
+    if (operation == 0u) {
+        disabled_sources |= bit;
+    } else if (operation == 1u) {
+        if (clear) {
+            pending &= ~bit;
         }
-
-        uxCriticalNesting--;
-    }
-    else
-    {
-        fprintf( stderr, "vPortSystemTickHandler called from non-FreeRTOS thread\n" );
-    }
-}
-/*-----------------------------------------------------------*/
-
-void vPortThreadDying( void * pxTaskToDelete,
-                       volatile BaseType_t * pxPendYield )
-{
-    Thread_t * pxThread = prvGetThreadFromTask( pxTaskToDelete );
-
-    ( void ) pxPendYield;
-
-    pxThread->xDying = pdTRUE;
-}
-/*-----------------------------------------------------------*/
-
-void vPortCancelThread( void * pxTaskToDelete )
-{
-    Thread_t * pxThreadToCancel = prvGetThreadFromTask( pxTaskToDelete );
-
-    /*
-     * The thread has already been suspended so it can be safely cancelled.
-     */
-    pthread_cancel( pxThreadToCancel->pthread );
-    event_signal( pxThreadToCancel->ev );
-    pthread_join( pxThreadToCancel->pthread, NULL );
-    event_delete( pxThreadToCancel->ev );
-}
-/*-----------------------------------------------------------*/
-
-static void * prvWaitForStart( void * pvParams )
-{
-    Thread_t * pxThread = pvParams;
-
-    prvMarkAsFreeRTOSThread();
-
-    prvSuspendSelf( pxThread );
-
-    /* Resumed for the first time, unblocks all signals. */
-    uxCriticalNesting = 0;
-    vPortEnableInterrupts();
-
-    /* Set thread name */
-    prvPortSetCurrentThreadName( pcTaskGetName( xTaskGetCurrentTaskHandle() ) );
-
-    /* Call the task's entry point. */
-    pxThread->pxCode( pxThread->pvParams );
-
-    /* A function that implements a task must not exit or attempt to return to
-     * its caller as there is nothing to return to. If a task wants to exit it
-     * should instead call vTaskDelete( NULL ). Artificially force an assert()
-     * to be triggered if configASSERT() is defined, so application writers can
-     * catch the error. */
-    configASSERT( pdFALSE );
-
-    return NULL;
-}
-/*-----------------------------------------------------------*/
-
-static void prvSwitchThread( Thread_t * pxThreadToResume,
-                             Thread_t * pxThreadToSuspend )
-{
-    BaseType_t uxSavedCriticalNesting;
-
-    if( pxThreadToSuspend != pxThreadToResume )
-    {
-        /*
-         * Switch tasks.
-         *
-         * The critical section nesting is per-task, so save it on the
-         * stack of the current (suspending thread), restoring it when
-         * we switch back to this task.
-         */
-        uxSavedCriticalNesting = uxCriticalNesting;
-
-        prvResumeThread( pxThreadToResume );
-
-        if( pxThreadToSuspend->xDying == pdTRUE )
-        {
-            pthread_exit( NULL );
+        disabled_sources &= ~bit;
+        if ((pending & bit) != 0u) {
+            if (Os_HostSetEvent(interrupt_event) == 0) {
+                Os_BackendShutdown(E_OS_STATE);
+            }
         }
+    } else if (operation == 2u) {
+        pending &= ~bit;
+    } else {
+        return 0;
+    }
+    return 1;
+}
 
-        prvSuspendSelf( pxThreadToSuspend );
+static uint32_t next_interrupt(uint32_t seen, unsigned minimum_priority, int nested)
+{
+    uint32_t chosen = PORT_INTERRUPT_COUNT;
+    unsigned priority = minimum_priority;
+    uint32_t index;
+    for (index = 0u; index < PORT_INTERRUPT_COUNT; ++index) {
+        const uint32_t bit = (uint32_t)1u << index;
+        const unsigned candidate = Os_BackendInterruptPriority(index);
+        if ((pending & ~seen & bit) != 0u) {
+            if (Os_BackendInterruptEnabled(index) != 0) {
+                if ((nested == 0) && (index == portINTERRUPT_YIELD)) {
+                    return index;
+                }
+                if (candidate > priority) {
+                    chosen = index;
+                    priority = candidate;
+                }
+            }
+        }
+    }
+    return chosen;
+}
 
-        uxCriticalNesting = uxSavedCriticalNesting;
+static uint32_t run_interrupt(uint32_t interrupt)
+{
+    uint32_t requested = 0u;
+    pending &= ~((uint32_t)1u << interrupt);
+    if (Os_InterruptVectorTable[interrupt] != NULL) {
+        Os_StackCheck();
+        Os_BackendInterruptEnter(interrupt);
+        requested = Os_InterruptVectorTable[interrupt]();
+        Os_StackCheck();
+        Os_BackendInterruptLeave();
+    }
+    return requested;
+}
+
+void Os_PortDispatchNested(void)
+{
+    const Os_NativeStackType *stack = Os_StackCurrent();
+    const unsigned outer = Os_BackendCurrentInterrupt();
+    if ((stack != NULL) && (stack->role == 'S') && (outer < PORT_INTERRUPT_COUNT) &&
+        (outer != portINTERRUPT_YIELD) && (critical_nesting == 0u)) {
+        uint32_t seen = 0u;
+        uint32_t interrupt = next_interrupt(seen, Os_BackendInterruptPriority(outer), 1);
+        while (interrupt < PORT_INTERRUPT_COUNT) {
+            const uint32_t requested = run_interrupt(interrupt);
+            seen |= (uint32_t)1u << interrupt;
+            if ((requested != 0u) && (Os_BackendInterruptMaySchedule(interrupt) != 0)) {
+                Os_BackendRequestIsrReschedule();
+            }
+            interrupt = next_interrupt(seen, Os_BackendInterruptPriority(outer), 1);
+        }
     }
 }
-/*-----------------------------------------------------------*/
 
-static void prvSuspendSelf( Thread_t * thread )
+static void dispatch(void)
 {
-    /*
-     * Suspend this thread by waiting for a pthread_cond_signal event.
-     *
-     * A suspended thread must not handle signals (interrupts) so
-     * all signals must be blocked by calling this from:
-     *
-     * - Inside a critical section (vPortEnterCritical() /
-     *   vPortExitCritical()).
-     *
-     * - From a signal handler that has all signals masked.
-     *
-     * - A thread with all signals blocked with pthread_sigmask().
-     */
-    event_wait( thread->ev );
-    pthread_testcancel();
+    uint32_t seen = 0u;
+    uint32_t switched = 0u;
+    uint32_t interrupt;
+    PortTask task = selected_task();
+    CONTEXT context;
+    if (Os_PortSuspendThread(task.thread) == (DWORD)-1) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    context.ContextFlags = CONTEXT_CONTROL;
+    if (Os_PortGetThreadContext(task.thread, &context) == FALSE) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    Os_StackObserve(task.thread, &context);
+    __atomic_store_n(&xInsideInterrupt, pdTRUE, __ATOMIC_SEQ_CST);
+    interrupt = next_interrupt(seen, 0u, 0);
+    while (interrupt < PORT_INTERRUPT_COUNT) {
+        const uint32_t requested = run_interrupt(interrupt);
+        seen |= (uint32_t)1u << interrupt;
+        if (Os_BackendInterruptMaySchedule(interrupt) != 0) {
+            uint32_t schedule = requested;
+            if (schedule == 0u) {
+                schedule = (uint32_t)Os_BackendTakeIsrReschedule();
+            }
+            if (schedule != 0u) {
+                switched |= (uint32_t)1u << interrupt;
+            }
+        }
+        interrupt = next_interrupt(seen, 0u, 0);
+    }
+    if (switched != 0u) {
+        vTaskSwitchContext();
+    }
+    task = selected_task();
+    if (InterlockedCompareExchange(&Os_Closing, 0, 0) == 0) {
+        Os_PortResumeThread(task.thread);
+        if (Os_HostSetEvent(task.yielded) == 0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+    }
+#ifdef OS_TIME_TESTS
+    Os_TimeTestDispatchFinishing();
+#endif
+    __atomic_store_n(&xInsideInterrupt, pdFALSE, __ATOMIC_SEQ_CST);
 }
 
-/*-----------------------------------------------------------*/
-
-static void prvResumeThread( Thread_t * xThreadId )
+static DWORD WINAPI dispatcher_start(void *argument)
 {
-    if( pthread_self() != xThreadId->pthread )
-    {
-        event_signal( xThreadId->ev );
+    (void)argument;
+    Os_BackendSetDispatcher();
+    vPortSetInterruptHandler(portINTERRUPT_YIELD, &yield_interrupt);
+    vPortSetInterruptHandler(portINTERRUPT_TICK, &tick_interrupt);
+    port_running = pdTRUE;
+    Os_PortResumeThread(selected_task().thread);
+    if (Os_HostSetEvent(dispatcher_registered) == 0) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    for (;;) {
+        DWORD ready = WaitForSingleObject(interrupt_event, 100u);
+        if ((ready != WAIT_OBJECT_0) && (ready != WAIT_TIMEOUT)) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+        if (port_running == pdFALSE) {
+            continue; /* Healthy control performs the independent fault-stop. */
+        }
+        if (ready == WAIT_OBJECT_0) {
+            if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+                Os_BackendShutdown(E_OS_STATE);
+            }
+            dispatch();
+            if (ReleaseMutex(interrupt_gate) == 0) {
+                Os_BackendShutdown(E_OS_STATE);
+            }
+#ifdef OS_TIME_TESTS
+            Os_TimeTestDispatchUnlocked();
+#endif
+        }
+    }
+    return 0u;
+}
+
+StackType_t *pxPortInitialiseStack(
+    StackType_t *pxTopOfStack, TaskFunction_t pxCode, void *pvParameters)
+{
+    const ptrdiff_t state_words = ((ptrdiff_t)sizeof(PortTask) + (ptrdiff_t)sizeof(StackType_t) - 1) /
+                                 (ptrdiff_t)sizeof(StackType_t);
+    StackType_t *storage = &pxTopOfStack[-state_words];
+    PortTask state;
+    state.yielded = Os_PortEvent(NULL, FALSE, FALSE, NULL);
+    state.thread = Os_PortTaskThread(pxCode, pvParameters, pxTopOfStack);
+    configASSERT((state.yielded != NULL) && (state.thread != NULL));
+    (void)memcpy((unsigned char *)storage, (const unsigned char *)&state, sizeof(state));
+    return storage;
+}
+
+BaseType_t xPortStartScheduler(void)
+{
+    interrupt_gate = Os_PortMutex(NULL, FALSE, NULL);
+    interrupt_event = Os_PortEvent(NULL, FALSE, FALSE, NULL);
+    dispatcher_registered = Os_PortEvent(NULL, FALSE, FALSE, NULL);
+    if ((interrupt_gate == NULL) || (interrupt_event == NULL) || (dispatcher_registered == NULL)) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    const HANDLE dispatcher_thread = Os_HostCreateActor(
+        262144u, &dispatcher_start, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL, 0);
+    if (dispatcher_thread == NULL) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    if (WaitForSingleObject(dispatcher_registered, 5000u) != WAIT_OBJECT_0) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    if (WaitForSingleObject(dispatcher_thread, INFINITE) != WAIT_OBJECT_0) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    return pdFALSE;
+}
+
+void vPortEndScheduler(void)
+{
+    port_running = pdFALSE;
+    if (interrupt_event != NULL) {
+        if (Os_HostSetEvent(interrupt_event) == 0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
     }
 }
-/*-----------------------------------------------------------*/
 
-static void prvSetupSignalsAndSchedulerPolicy( void )
+void vPortEnterCritical(void)
 {
-    struct sigaction sigtick;
-    int iRet;
+    if (port_running != pdFALSE) {
+        if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+    }
+    ++critical_nesting;
+}
 
-    hMainThread = pthread_self();
-
-    /* Initialise common signal masks. */
-    sigfillset( &xAllSignals );
-
-    /* Don't block SIGINT so this can be used to break into GDB while
-     * in a critical section. */
-    sigdelset( &xAllSignals, SIGINT );
-
-    /*
-     * Block all signals in this thread so all new threads
-     * inherits this mask.
-     *
-     * When a thread is resumed for the first time, all signals
-     * will be unblocked.
-     */
-    ( void ) pthread_sigmask( SIG_SETMASK,
-                              &xAllSignals,
-                              &xSchedulerOriginalSignalMask );
-
-    sigtick.sa_flags = 0;
-    sigtick.sa_handler = vPortSystemTickHandler;
-    sigfillset( &sigtick.sa_mask );
-
-    iRet = sigaction( SIGALRM, &sigtick, NULL );
-
-    if( iRet == -1 )
-    {
-        prvFatalError( "sigaction", errno );
+void vPortExitCritical(void)
+{
+    const Os_NativeStackType *actor = Os_StackCurrent();
+    if (critical_nesting == 0u) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    --critical_nesting;
+    if (port_running != pdFALSE) {
+        HANDLE handoff = NULL;
+        if (critical_nesting == 0u) {
+            if (__atomic_load_n(&xInsideInterrupt, __ATOMIC_SEQ_CST) != pdFALSE) {
+                Os_PortDispatchNested();
+            }
+        }
+        bool publish = false;
+        if (critical_nesting == 0u) {
+            if (pending != 0u) {
+                publish = __atomic_load_n(&xInsideInterrupt, __ATOMIC_SEQ_CST) == pdFALSE;
+            }
+        }
+        if (publish) {
+            if ((actor != NULL) &&
+                ((actor->role == 'T') || (actor->role == 'I') || (actor->role == 'B'))) {
+                handoff = selected_task().yielded;
+                if (ResetEvent(handoff) == 0) {
+                    Os_BackendShutdown(E_OS_STATE);
+                }
+            }
+            if (Os_HostSetEvent(interrupt_event) == 0) {
+                Os_BackendShutdown(E_OS_STATE);
+            }
+        }
+        if (ReleaseMutex(interrupt_gate) == 0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+        if (handoff != NULL) {
+            if (WaitForSingleObject(handoff, 2000u) != WAIT_OBJECT_0) {
+                Os_BackendShutdown(E_OS_STATE);
+            }
+        }
     }
 }
-/*-----------------------------------------------------------*/
 
-uint32_t ulPortGetRunTime( void )
+UBaseType_t xPortSetInterruptMask(void)
 {
-    struct tms xTimes;
-
-    times( &xTimes );
-
-    return ( uint32_t ) xTimes.tms_utime;
+    UBaseType_t previous = critical_nesting;
+    vPortEnterCritical();
+    return previous;
 }
-/*-----------------------------------------------------------*/
+
+void vPortClearInterruptMask(UBaseType_t mask)
+{
+    configASSERT(critical_nesting == (mask + 1u));
+    vPortExitCritical();
+}
+
+static void post_interrupt(uint32_t interrupt, int wait_for_dispatch)
+{
+    const Os_NativeStackType *actor = Os_StackCurrent();
+    bool refused = interrupt >= PORT_INTERRUPT_COUNT;
+    if (!refused) {
+        refused = port_running == pdFALSE;
+    }
+    if (refused) {
+        return;
+    }
+    if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    pending |= (uint32_t)1u << interrupt;
+    if ((actor != NULL) && (actor->role == 'S')) {
+        Os_PortDispatchNested();
+    }
+    if (Os_HostSetEvent(interrupt_event) == 0) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+    if ((wait_for_dispatch != 0) && (actor != NULL) &&
+        ((actor->role == 'T') || (actor->role == 'I') || (actor->role == 'B')) &&
+        (critical_nesting == 0u)) {
+        const PortTask task = selected_task();
+        if (ResetEvent(task.yielded) == 0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+        if (ReleaseMutex(interrupt_gate) == 0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+        if (WaitForSingleObject(task.yielded, 2000u) != WAIT_OBJECT_0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+        return;
+    }
+    if (ReleaseMutex(interrupt_gate) == 0) {
+        Os_BackendShutdown(E_OS_STATE);
+    }
+}
+
+void vPortGenerateSimulatedInterrupt(uint32_t interrupt)
+{
+    post_interrupt(interrupt, 1);
+}
+
+void Os_PosixPostInterrupt(uint32_t interrupt)
+{
+    post_interrupt(interrupt, 0);
+}
+
+void vPortSetInterruptHandler(uint32_t interrupt, uint32_t (*handler)(void))
+{
+    if (interrupt >= PORT_INTERRUPT_COUNT) {
+        Os_BackendShutdown(E_OS_ID);
+    }
+    if (((interrupt == portINTERRUPT_YIELD) && (handler != &yield_interrupt)) ||
+        ((interrupt == portINTERRUPT_TICK) && (handler != &tick_interrupt)) ||
+        ((interrupt > portINTERRUPT_TICK) && (Os_BackendInterruptPriority(interrupt) == 0u)) ||
+        (Os_MailboxHandlerAllowed(interrupt, handler) == 0) ||
+        (Os_BackendHandlerAllowed(interrupt, handler) == 0)) {
+        Os_BackendShutdown(E_OS_ACCESS);
+    }
+    if (interrupt_gate != NULL) {
+        if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+    }
+    Os_InterruptVectorTable[interrupt] = handler;
+    if (interrupt_gate != NULL) {
+        if (ReleaseMutex(interrupt_gate) == 0) {
+            Os_BackendShutdown(E_OS_STATE);
+        }
+    }
+}
+
+/* MR12 RULE 8.7 VIOLATION: Retain the fixed kernel lifecycle hook; unsupported task deletion stops the OS. */
+void vPortCloseRunningThread(void *task, volatile BaseType_t *pending_yield)
+{
+    (void)task;
+    (void)pending_yield;
+    Os_BackendShutdown(E_OS_STATE); /* Dynamic task deletion is not configured. */
+}
+
+/* MR12 RULE 8.7 VIOLATION: Retain the fixed kernel lifecycle hook; unsupported task deletion stops the OS. */
+void vPortDeleteThread(void *task)
+{
+    (void)task;
+    Os_BackendShutdown(E_OS_STATE);
+}

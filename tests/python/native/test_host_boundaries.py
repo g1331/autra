@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 from ecu_tools.process import OwnedProcess, ProcessSpec
 
 

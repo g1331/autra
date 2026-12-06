@@ -1,3 +1,4 @@
+#[cfg(feature = "official-oracles")]
 use autosar_config_core::schema;
 use std::fs;
 use std::path::PathBuf;
@@ -35,6 +36,7 @@ impl Drop for Scratch {
         }
     }
 }
+#[cfg(feature = "official-oracles")]
 pub(crate) fn archive() -> PathBuf {
     schema::schema_archive(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
 }

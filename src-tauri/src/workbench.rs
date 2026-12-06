@@ -192,32 +192,40 @@ pub(super) struct Operation {
 fn tools(settings: &Settings) -> Result<ExecutionSettings, autosar_config_core::LocalizedText> {
     let stored = settings.execution_tools.as_ref();
     // Missing tools are named as the user configures them, not by environment variable.
-    let path =
-        |name: &str, value: Option<&PathBuf>, missing: autosar_config_core::LocalizedText| {
-            std::env::var_os(name)
-                .map(PathBuf::from)
-                .or_else(|| value.cloned())
-                .ok_or(missing)
-        };
+    let path = |name: &str,
+                value: Option<&PathBuf>,
+                fallbacks: &[&str],
+                missing: autosar_config_core::LocalizedText| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| value.cloned())
+            .or_else(|| autosar_config_core::target::find_on_path(fallbacks))
+            .ok_or(missing)
+    };
     let result = ExecutionSettings::new(
         path(
             "AUTOSAR_CC",
             stored.map(|value| &value.compiler),
+            &["gcc"],
             autosar_config_core::product_message!("backend.workbench.compiler_required"),
         )?,
         path(
             "AUTOSAR_OBJDUMP",
             stored.map(|value| &value.objdump),
+            &["objdump"],
             autosar_config_core::product_message!("backend.workbench.objdump_required"),
         )?,
         path(
             "AUTOSAR_GIT",
             stored.map(|value| &value.git),
+            &["git"],
             autosar_config_core::product_message!("backend.workbench.git_required"),
         )?,
         path(
             "AUTOSAR_PYTHON",
             stored.map(|value| &value.python),
+            &["python3", "python"],
             autosar_config_core::product_message!("backend.workbench.python_required"),
         )?,
     )?;

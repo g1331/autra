@@ -13,8 +13,7 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
-from autosar_tooling import c_acceptance, c_comparison, c_fingerprint, c_rename
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT, c_acceptance, c_comparison, c_fingerprint, c_rename
 
 SAMPLES = c_comparison.MATRIX_SAMPLES
 TARGETS = c_comparison.MATRIX_TARGETS

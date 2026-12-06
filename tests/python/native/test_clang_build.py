@@ -40,10 +40,9 @@ class ClangBuildTests(unittest.TestCase):
                 "Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first"
             )
         clang = os.environ.get("AUTOSAR_CLANG") or shutil.which("clang")
-        git = os.environ.get("AUTOSAR_GIT") or shutil.which("git")
-        if clang is None or git is None:
+        if clang is None:
             self.fail(
-                "clang and git are required; set AUTOSAR_CLANG and AUTOSAR_GIT or add them to PATH"
+                "clang is required; set AUTOSAR_CLANG or add it to PATH"
             )
         version = subprocess.run(
             [clang, "--version"], capture_output=True, text=True, check=True
@@ -57,40 +56,18 @@ class ClangBuildTests(unittest.TestCase):
                 self.subTest(project=project.name),
                 tempfile.TemporaryDirectory() as temporary,
             ):
-                failures, findings = self.compile(project, Path(temporary), clang, git)
+                failures, findings = self.compile(project, Path(temporary), clang)
                 documentation.update(findings)
                 self.assertEqual(failures, [], "\n".join(failures))
         self.assertEqual(baseline_errors(collections.Counter(documentation.values()), documentation=True), [])
 
     @staticmethod
-    def compile(project: Path, scratch: Path, clang: str, git: str) -> tuple[list[str], dict[tuple, tuple[str, str, str]]]:
+    def compile(project: Path, scratch: Path, clang: str) -> tuple[list[str], dict[tuple, tuple[str, str, str]]]:
         target = json.loads((project / "target.json").read_text(encoding="utf-8"))
-        # The build applies the pinned kernel patches first; its headers declare port hooks.
-        kernel = scratch / "kernel"
-        shutil.copytree(project / "kernel", kernel)
-        environment = {**os.environ, "GIT_CEILING_DIRECTORIES": str(scratch)}
-        for patch in target["kernelPatches"]:
-            subprocess.run(
-                [
-                    git,
-                    "apply",
-                    "--ignore-space-change",
-                    *("--include=" + name for name in patch["includes"]),
-                    str(project / patch["path"].removeprefix("runtime/")),
-                ],
-                cwd=kernel,
-                env=environment,
-                check=True,
-                capture_output=True,
-            )
+        kernel = project / "kernel"
         includes = []
         for path in target["includePaths"]:
-            root = (
-                kernel / path.removeprefix("kernel/")
-                if path.startswith("kernel/")
-                else project / path
-            )
-            includes += ["-I", str(root)]
+            includes += ["-I", str(project / path)]
         sources = [*target["sources"], *target["entries"].values()]
         units = [name for name in sources if not name.startswith(FOREIGN)]
 

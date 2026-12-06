@@ -8,7 +8,7 @@ publish = false
 [features]
 ipc-types = ["dep:specta", "dep:specta-typescript"]
 verification-metrics = []
-official-oracles = []
+official-oracles = ["dep:libxml", "dep:zip"]
 native-tests = []
 
 [[test]]
@@ -20,9 +20,10 @@ name = "native"
 required-features = ["native-tests"]
 
 [dependencies]
+autosar-config-assets = { path = "../core-assets" }
 specta-typescript = { version = "=0.0.12", optional = true }
 specta = { version = "=2.0.0-rc.25", features = ["derive", "serde_json"], optional = true }
-libxml = "0.3.21"
+libxml = { version = "0.3.21", optional = true }
 libc = "0.2"
 parking_lot = "0.12"
 roxmltree = "0.21"
@@ -30,14 +31,10 @@ serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 hex = "0.4"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 
 [build-dependencies]
-specta = { version = "=2.0.0-rc.25", features = ["derive"], optional = true }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.11"
-hex = "0.4"
 
 [lints.clippy]
 # Configured in clippy.toml and denied only by the generation and integration modules.

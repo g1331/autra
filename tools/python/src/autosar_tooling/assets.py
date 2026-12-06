@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from ecu_tools.process import ProcessSpec, run_bounded
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 
 
 def digest(root: Path, relative: str) -> str:
@@ -116,7 +116,10 @@ def check_line_endings(root: Path = ROOT) -> None:
         if text == b"unset" or value not in (b"lf", b"crlf"):
             continue
         relative = name.decode("utf-8")
-        contents = (root / relative).read_bytes()
+        path = root / relative
+        if not path.is_file():
+            continue
+        contents = path.read_bytes()
         invalid = b"\r" in contents if value == b"lf" else (
             b"\n" in contents.replace(b"\r\n", b"")
             or b"\r" in contents.replace(b"\r\n", b"")

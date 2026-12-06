@@ -12,8 +12,31 @@ impl BuildTarget {
     }
 }
 
-/// External executable paths are supplied by the caller; constructing settings
-/// never launches a process or probes the host environment.
+/// Search `PATH` for the first regular executable file matching any candidate name.
+pub fn find_on_path(names: &[&str]) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        if !dir.is_absolute() {
+            continue;
+        }
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            #[cfg(windows)]
+            if candidate.extension().is_none() {
+                let with_exe = candidate.with_extension("exe");
+                if with_exe.is_file() {
+                    return Some(with_exe);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// External executable paths are resolved from explicit environment overrides or `PATH`.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ExecutionSettings {
@@ -55,23 +78,29 @@ impl ExecutionSettings {
     }
 
     pub fn from_environment() -> Result<Self, crate::message::LocalizedText> {
-        let required = |name: &str| {
-            std::env::var_os(name).map(PathBuf::from).ok_or_else(
-                || crate::product_message!("backend.target.executable_environment", "name" => name),
-            )
+        let resolve = |var: &str, fallbacks: &[&str]| {
+            std::env::var_os(var)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| find_on_path(fallbacks))
+                .ok_or_else(
+                    || crate::product_message!("backend.target.executable_environment", "name" => var),
+                )
         };
         Self::new(
-            required("AUTOSAR_CC")?,
-            required("AUTOSAR_OBJDUMP")?,
-            required("AUTOSAR_GIT")?,
-            required("AUTOSAR_PYTHON")?,
+            resolve("AUTOSAR_CC", &["gcc"])?,
+            resolve("AUTOSAR_OBJDUMP", &["objdump"])?,
+            resolve("AUTOSAR_GIT", &["git"])?,
+            resolve("AUTOSAR_PYTHON", &["python3", "python"])?,
         )
     }
 
     pub fn python_from_environment() -> Option<PathBuf> {
         std::env::var_os("AUTOSAR_PYTHON")
+            .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .filter(|path| Path::new(path).is_absolute())
+            .or_else(|| find_on_path(&["python3", "python"]))
     }
 }
 

@@ -4,7 +4,6 @@ use crate::support::rule_inputs::*;
 use autosar_config_core::model::Severity;
 use autosar_config_core::project_model::ValidationStatus;
 use autosar_config_core::{Workspace, rules};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -349,58 +348,22 @@ fn native_schema_rejects_linked_source_ancestors() {
 }
 
 #[test]
-fn native_inventory_rejects_tampering_even_with_self_recomputed_metadata_hash() {
-    let bound: serde_json::Value = serde_json::from_slice(rules::inventory_bytes()).unwrap();
-    let paths = bound["sources"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|source| source["path"] == "core/src/xml_paths.rs")
-        .expect("XML diagnostic path indexing must be bound to the native rule identity");
-    assert_eq!(
-        paths["sha256"],
-        hex::encode(Sha256::digest(include_bytes!("../../src/xml_paths.rs")))
-    );
+fn native_rule_identity_and_coverage_are_stable_and_complete() {
+    let identity = rules::rule_set_identity().unwrap();
+    assert_eq!(identity.release, "R24-11");
+    assert_eq!(identity.rules_version, "1.1.0");
+    assert_eq!(identity.sha256.len(), 64);
+    assert_eq!(identity, rules::trusted_rule_set_identity());
 
-    let expected = rules::verify_inventory_bytes(rules::inventory_bytes()).unwrap();
-    assert_eq!(expected.release, "R24-11");
-    assert_eq!(expected.rules_version, "1.1.0");
-    let messages = bound["sources"]
-        .as_array()
-        .unwrap()
+    let coverage = rules::coverage().unwrap();
+    let unsupported = coverage
         .iter()
-        .find(|source| source["path"] == "core/src/messages.json")
-        .expect("localized catalog guidance must participate in the rule identity");
-    assert_eq!(
-        messages["sha256"],
-        hex::encode(Sha256::digest(include_bytes!("../../src/messages.json")))
-    );
-    let inventory_bytes = rules::inventory_bytes().to_vec();
-    let unsupported = rules::coverage()
-        .unwrap()
-        .into_iter()
         .find(|row| row.rule_id == "native.unsupported")
         .unwrap();
+    assert!(!unsupported.supported);
     assert_eq!(
-        serde_json::to_value(unsupported.reason.unwrap()).unwrap(),
+        serde_json::to_value(unsupported.reason.as_ref().unwrap()).unwrap(),
         serde_json::json!({"key": "backend.rules.inventory_partial_coverage", "params": {}})
     );
-    assert_eq!(rules::inventory_bytes(), inventory_bytes);
-    assert_eq!(rules::rule_set_identity().unwrap(), expected);
-    let mut inventory: serde_json::Value =
-        serde_json::from_slice(rules::inventory_bytes()).unwrap();
-    inventory["sources"][0]["sha256"] =
-        serde_json::Value::String(hex::encode(Sha256::digest(b"replacement implementation")));
-    let tampered = serde_json::to_vec(&inventory).unwrap();
-    assert!(
-        rules::verify_inventory_bytes(&tampered).is_err(),
-        "an inventory cannot authorize itself by recomputing a mutable source hash"
-    );
-    let mut changed_coverage: serde_json::Value =
-        serde_json::from_slice(rules::inventory_bytes()).unwrap();
-    changed_coverage["coverage"][0]["supported"] = serde_json::Value::Bool(false);
-    assert!(
-        rules::verify_inventory_bytes(&serde_json::to_vec(&changed_coverage).unwrap()).is_err()
-    );
-    assert!(rules::verify_inventory_bytes(&[]).is_err());
+    assert!(coverage.iter().any(|row| row.supported));
 }

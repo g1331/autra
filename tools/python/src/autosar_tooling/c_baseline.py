@@ -25,6 +25,7 @@ from ecu_tools.build import (
 from ecu_tools.process import ProcessResult, ProcessSpec, run_bounded
 
 from autosar_tooling import (
+    ROOT,
     c_acceptance,
     c_check,
     c_comparison,
@@ -33,7 +34,6 @@ from autosar_tooling import (
     c_rename,
 )
 from autosar_tooling.c_baseline_jobs import previous_wrapper, producer_matches
-from autosar_tooling.config import ROOT
 
 FORMAT = "c-analysis-raw-baseline-v1"
 JOB_SELECTOR = "tools/python/src/autosar_tooling/c_baseline_jobs.py"

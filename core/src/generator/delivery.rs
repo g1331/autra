@@ -691,17 +691,17 @@ pub(crate) fn native_build_prerequisites(target: BuildTarget) -> String {
     let (platform, example) = if target == BuildTarget::WindowsX64ControlledV1 {
         (
             "Windows x64",
-            "```powershell\n$env:AUTOSAR_CC = 'C:\\msys64\\mingw64\\bin\\gcc.exe'\n$env:AUTOSAR_OBJDUMP = 'C:\\msys64\\mingw64\\bin\\objdump.exe'\n$env:AUTOSAR_GIT = 'C:\\Program Files\\Git\\cmd\\git.exe'\n```",
+            "```powershell\n$env:AUTOSAR_CC = 'C:\\msys64\\mingw64\\bin\\gcc.exe'\n$env:AUTOSAR_OBJDUMP = 'C:\\msys64\\mingw64\\bin\\objdump.exe'\n```",
         )
     } else {
         (
             "Linux x64",
-            "```sh\nexport AUTOSAR_CC='/usr/bin/gcc-13'\nexport AUTOSAR_OBJDUMP='/usr/bin/objdump'\nexport AUTOSAR_GIT='/usr/bin/git'\n```",
+            "```sh\nexport AUTOSAR_CC='/usr/bin/gcc'\nexport AUTOSAR_OBJDUMP='/usr/bin/objdump'\n```",
         )
     };
     let interpreter = "In the commands below, `<python>` or `python` means your Python 3.11-or-newer interpreter (for example, `python3` on Linux or `py -3` on Windows). Replace angle-bracket placeholders with real paths before execution and quote paths containing spaces; they are not literal shell syntax.\n\n";
     format!(
-        "Use Python 3.11 or newer on the selected target's native {platform} platform. Set all three required variables, `AUTOSAR_CC`, `AUTOSAR_OBJDUMP` and `AUTOSAR_GIT`, to real absolute executable paths. No checkout, uv, Rust or Node is required. Obtain tools matching the package's `target.json.toolchain` records: GCC version, target triple and executable SHA-256 must all match, and the objdump executable must match objdump_sha256; objdump --version is also queried. Git --version is queried, but Git has no pinned version or digest. After patching, every kernel file must match the build-derived SHA-256 in `target.json.kernelSha256`; both ecu-tool and CMake reject mismatches before compilation.\n\nExample paths only: replace them with your installed matching tools; these paths do not guarantee the required identities.\n\n{example}\n\nBuild output must be a new or empty external directory. Output and sealed source must not contain one another. Failures return a nonzero exit code and may leave `logs/` and a private patched `kernel/` copy in the output. Preserve that directory for diagnostics: it is no longer empty and cannot be retried in place. Correct the tools or other reported cause, then rerun with another new or empty external output directory. Never edit the sealed source or its hashes to fix a build failure.\n"
+        "Use Python 3.11 or newer with GCC and objdump matching the selected {platform} target (`target.json.toolchain.target`) on `PATH`. Optionally override executable paths with `AUTOSAR_CC` and `AUTOSAR_OBJDUMP`. No checkout, git, uv, Rust or Node is required.\n\nOptional override examples:\n\n{example}\n\nBuild output must be a new or empty external directory. Output and source package must not contain one another. Failures return a nonzero exit code and leave `logs/` in the output for diagnostics; rerun with another new or empty external output directory.\n"
     ) + interpreter
 }
 

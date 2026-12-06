@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 
 BASELINE = Path(__file__).with_name("c_standard_baseline.txt")
 MANUAL_ASSESSMENT_SOURCES = (

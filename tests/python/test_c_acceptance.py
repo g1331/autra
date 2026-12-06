@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from autosar_tooling import (
+    ROOT,
     c_acceptance,
     c_check,
     c_comparison,
@@ -22,7 +23,6 @@ from autosar_tooling import (
     c_standard,
     cli,
 )
-from autosar_tooling.config import ROOT
 
 TARGET = "linux-x64-controlled-v1"
 CASE = "standard-ecu"

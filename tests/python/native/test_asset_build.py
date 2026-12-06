@@ -8,14 +8,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from autosar_tooling.config import ROOT
+from autosar_tooling import ROOT
 
 
 class AssetBuildTests(unittest.TestCase):
     def test_runtime_edit_builds_and_generates_but_dependency_edits_fail(self):
         with tempfile.TemporaryDirectory(prefix="autosar-asset-build-") as directory:
             root = Path(directory)
-            for name in ("core", "runtime", "third_party", "tools", "src-tauri"):
+            for name in ("core-assets", "core", "runtime", "third_party", "tools", "src-tauri"):
                 shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns(
                     "__pycache__", "target", "node_modules"))
             for name in ("Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE"):
@@ -36,7 +36,6 @@ class AssetBuildTests(unittest.TestCase):
                 ("third_party/freertos/tasks.c", "asset digest differs"),
                 ("third_party/freertos/portable/MSVC-MingW/port.c", "asset digest differs"),
                 ("third_party/freertos/portable/ThirdParty/GCC/Posix/port.c", "asset digest differs"),
-                ("runtime/os/patches/0001-controlled-host-lifecycle.patch", "controlled patch digest differs"),
             ):
                 with self.subTest(path=relative):
                     path = root / relative

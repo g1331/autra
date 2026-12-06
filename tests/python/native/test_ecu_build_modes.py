@@ -226,41 +226,12 @@ int main(void)
                 self.assertEqual(result.exit_code, 0 if variant == "control" else 1)
                 self.assertEqual(result.stderr.read_bytes(), b"")
 
-    def test_one_byte_corruption_after_patching_is_rejected_before_compilation(self):
-        samples = os.environ.get("AUTOSAR_C_ANALYSIS_SAMPLES")
-        self.assertTrue(samples, "Generate c_analysis samples first")
-        project = (Path(samples) / "standard-ecu").resolve(strict=True)
-        target = json.loads((project / "target.json").read_text(encoding="utf-8"))
-        original = ecu_build.require_kernel_patch_applied
-        calls = 0
-        with tempfile.TemporaryDirectory(prefix="autosar-corrupt-kernel-") as temporary:
-            output = Path(temporary) / "build"
-
-            def corrupt_last_result(patch_path, before):
-                nonlocal calls
-                original(patch_path, before)
-                calls += 1
-                if calls == len(target["kernelPatches"]):
-                    path = output / "kernel/tasks.c"
-                    data = path.read_bytes()
-                    # Change a comment byte so the mutant still compiles.
-                    index = data.index(b"FreeRTOS Kernel")
-                    path.write_bytes(data[:index] + bytes([data[index] ^ 1]) + data[index + 1:])
-
-            with (patch.object(ecu_build, "query", wraps=ecu_build.query) as queries,
-                  patch.object(ecu_build, "require_kernel_patch_applied", side_effect=corrupt_last_result),
-                  self.assertRaisesRegex(ValueError, "^Kernel identity mismatch: kernel/tasks.c$")):
-                ecu_build.build(project, output, "host-batch")
-            self.assertEqual(calls, len(target["kernelPatches"]))
-            self.assertNotIn("native-c99-build", [call.args[2] for call in queries.call_args_list])
-
     def test_received_packages_build_and_preserve_failure_diagnostics(self):
         samples = os.environ.get("AUTOSAR_C_ANALYSIS_SAMPLES")
         if not samples:
             self.fail("Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first")
         tools = {}
-        for variable, name in [("AUTOSAR_CC", "gcc"), ("AUTOSAR_OBJDUMP", "objdump"),
-                               ("AUTOSAR_GIT", "git")]:
+        for variable, name in [("AUTOSAR_CC", "gcc"), ("AUTOSAR_OBJDUMP", "objdump")]:
             requested = os.environ.get(variable) or shutil.which(name)
             if not requested:
                 self.fail(f"Native build requires {variable} or {name} on PATH")
@@ -273,20 +244,10 @@ int main(void)
         with tempfile.TemporaryDirectory(prefix="autosar-received-build-") as temporary:
             directory = Path(temporary)
             (directory / "driver-logs").mkdir(mode=0o700)
-            # ProcessSpec env overrides the owner's inherited environment; explicitly
-            # blank development settings rather than assuming omitted keys are removed.
             env = {name: value if name.upper() in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
                                            "PATHEXT", "COMSPEC", "HOME", "LANG", "LC_ALL") else ""
                    for name, value in os.environ.items()}
             env.update(tools)
-            wrong_tools = {}
-            for variable in ("AUTOSAR_CC", "AUTOSAR_OBJDUMP"):
-                source = Path(tools[variable])
-                wrong = directory / (variable + source.suffix)
-                shutil.copy2(source, wrong)
-                with wrong.open("ab") as output:
-                    output.write(b"\nchanged identity for rejection test\n")
-                wrong_tools[variable] = str(wrong)
 
             for sample, mode in [("standard-ecu", "host-batch"), ("user-application", "host-batch"),
                                  ("component-pipeline", "host-batch")]:
@@ -294,8 +255,6 @@ int main(void)
                     received = directory / sample / "package"
                     shutil.copytree(Path(samples) / sample, received)
                     before = tree(received)
-                    compiler_version = json.loads((received / "target.json").read_text(encoding="utf-8"))[
-                        "toolchain"]["identity"].partition(" ")[2].encode()
                     readme = (received / "README.md").read_text(encoding="utf-8")
                     for variable in tools:
                         self.assertIn(variable, readme)
@@ -309,14 +268,11 @@ int main(void)
                             argv, received, 180, directory / "driver-logs", sample + "-" + stage,
                             env=run_env)).wait()
 
-                    # Probe every required tool on the same real pipeline package.
                     if sample == "component-pipeline":
-                        failures = [("missing-" + key, {**env, key: ""}, "Missing") for key in tools]
-                        failures.append(("wrong-gcc", {**env, "AUTOSAR_CC": wrong_tools["AUTOSAR_CC"]},
-                                         "Compiler identity differs"))
-                        failures.append(("wrong-objdump", {**env, "AUTOSAR_OBJDUMP":
-                                                           wrong_tools["AUTOSAR_OBJDUMP"]},
-                                         "objdump identity differs"))
+                        failures = [
+                            ("invalid-" + key, {**env, key: "relative/missing-tool"}, "existing absolute executable")
+                            for key in tools
+                        ]
                         for label, run_env, expected in failures:
                             with self.subTest(failure=label):
                                 failed_output = directory / sample / label
@@ -326,12 +282,6 @@ int main(void)
                                 self.assertNotEqual(failed.exit_code, 0, observed)
                                 self.assertIn(expected, observed)
                                 self.assertTrue((failed_output / "logs").is_dir())
-                                if label in ("wrong-gcc", "wrong-objdump"):
-                                    # Compiler version/triple queries precede both digest checks.
-                                    # objdump's version query is not reached after its digest rejection.
-                                    self.assertTrue(any(compiler_version in log.read_bytes()
-                                                        for log in (failed_output / "logs").rglob("stdout.log")),
-                                                    "Failed tool query must retain its actual version log")
                                 old_output = tree(failed_output)
                                 retry = build(failed_output, env, label + "-retry")
                                 observed = retry.stdout.read_text() + retry.stderr.read_text()

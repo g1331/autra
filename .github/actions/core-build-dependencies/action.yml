@@ -1,37 +1,47 @@
 name: Core build dependencies
-description: Install the libxml2 and libclang toolchain that builds autosar-config-core
+description: Install Linux/Windows native build packages (libxml2/vcpkg only when official-oracles is requested)
 inputs:
   linux-packages:
     description: Additional apt packages the calling job needs
     required: false
     default: ''
+  official-oracles:
+    description: Install libxml2 and libclang needed by the optional official-oracles feature
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
-    - name: Linux core dependencies
-      if: runner.os == 'Linux'
+    - name: Linux dependencies
+      if: runner.os == 'Linux' && (inputs.linux-packages != '' || inputs.official-oracles == 'true')
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
         LINUX_PACKAGES: ${{ inputs.linux-packages }}
+        OFFICIAL_ORACLES: ${{ inputs.official-oracles }}
       run: |
         read -r -a packages <<< "${LINUX_PACKAGES//$'\n'/ }"
-        bash "$ACTION_PATH/install-ubuntu-packages.sh" libxml2-dev libclang-dev clang pkg-config "${packages[@]}"
+        if [ "$OFFICIAL_ORACLES" = "true" ]; then
+          packages=(libxml2-dev libclang-dev clang pkg-config "${packages[@]}")
+        fi
+        if [ "${#packages[@]}" -gt 0 ]; then
+          bash "$ACTION_PATH/install-ubuntu-packages.sh" "${packages[@]}"
+        fi
     - name: Identify vcpkg cache image
       id: vcpkg-image
-      if: runner.os == 'Windows'
+      if: runner.os == 'Windows' && inputs.official-oracles == 'true'
       shell: pwsh
       run: |
         "image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
         New-Item -ItemType Directory -Force -Path build/vcpkg-cache | Out-Null
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: runner.os == 'Windows'
+      if: runner.os == 'Windows' && inputs.official-oracles == 'true'
       with:
         path: build/vcpkg-cache
         key: vcpkg-${{ runner.os }}-${{ steps.vcpkg-image.outputs.image }}-static-md-v1
         restore-keys: vcpkg-${{ runner.os }}-
-    - name: Windows core dependencies
-      if: runner.os == 'Windows'
+    - name: Windows official-oracle dependencies
+      if: runner.os == 'Windows' && inputs.official-oracles == 'true'
       shell: pwsh
       # Fixed runner paths for the build that follows; no workflow runs on untrusted triggers.
       run: | # zizmor: ignore[github-env]
