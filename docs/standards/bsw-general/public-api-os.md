@@ -43,8 +43,7 @@ SDK、采用内核与人工组保持各自未完成状态。新增实体或 body
 工具、来源和评估正文变化时重评；本节没有增加偏离、类别或诊断基线。
 
 完整双平台四样本的来源、原始结果、逐位置消费和拒绝证据归
-[实施 PR](https://github.com/g1331/autsaro/pull/449)。输入绑定采用
-[源码验收格式](../../development/testing/source-acceptance.md)，绑定块自身排除于摘要；
+[实施 PR](https://github.com/g1331/autsaro/pull/449)。当前 C 静态检查方式已按 [ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md) 迁移至行内豁免（见[生成 C 检查](../../development/testing/generated-c.md)），以下为历史输入绑定记录：
 其他正文及解析器保持逐字节绑定。局部身份由
 `evidence_identity(summary, project, "owned-source")` 计算，绑定自有交付文件及相关 TU
 实际打开的文件、ownership／原件、编译参数／宏和诊断；完整副本先经原身份验证。

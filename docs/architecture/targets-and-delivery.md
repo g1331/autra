@@ -1,6 +1,6 @@
 # 目标、工具链与交付
 
-**规划边界：**按 [ADR 0022](../adr/0022-reference-ecu-before-mcu.md)，主机功能与 [R30 仿真／可视化](../roadmap/host-simulation.md)先独立发展，R10 可以后移。通用驱动接口、设备／存储模型和软件恢复在前序实现；R10 负责具体芯片／板卡绑定与真实证据。以下当前目标及交付能力不由该规划扩展推定。
+**规划边界：**按 [ADR 0022](../adr/0022-reference-ecu-before-mcu.md)，主机功能与[交互式主机仿真](roadmap.md)先独立发展，真实 MCU 接入可以后移。通用驱动接口、设备／存储模型和软件恢复在前序实现；目标阶段负责具体芯片／板卡绑定与真实证据。以下当前目标及交付能力不由该规划扩展推定。
 
 本篇属于[架构](README.md)：标注“目标（实施中）”的内容尚未在 `master` 落地，其余描述当前代码；决定的背景与取舍见 [ADR](../adr/)。
 
@@ -8,11 +8,11 @@
 
 | 项 | 当前固定值 |
 | --- | --- |
-| 主机目标 | `windows-x64-controlled-v1`（MSYS2 GCC 16.1.0 Rev5，PE/TLS）；`linux-x64-controlled-v1`（Ubuntu 24.04 GCC 13.3.0＋binutils 2.42，ELF／pthread）；受控内核补丁见 `runtime/os/patches/` |
-| 工具链清单 | `runtime/os/toolchain.json`、`runtime/os/toolchain-linux.json` |
-| 内核 | FreeRTOS V11.3.1，commit `054e14f3397023aa83813a65aa065fc4597d481b`，MIT；`third_party/freertos/*source-manifest.json` |
+| 主机目标 | `windows-x64-controlled-v1`（MinGW-w64 GCC，PE/TLS）；`linux-x64-controlled-v1`（GCC/Clang，ELF／pthread） |
+| 工具链发现 | 默认从 `PATH` 自动发现 `gcc`/`clang`、`cmake`、`ninja`、`ctest`（可按需以环境变量覆盖） |
+| 内核 | FreeRTOS V11.3.1（MIT），定制补丁已直接合入 `third_party/freertos/`，构建期零 `git apply` |
 | 工作台 | Rust 由 `rust-toolchain.toml` 固定；npm／Cargo／uv 锁文件 |
-| C 分析 | Cppcheck 2.21.0＋固定 MISRA addon 摘要，见 [测试说明](../development/testing/generated-c.md) |
+| C 分析 | Cppcheck 2.21.0 `--addon=misra --inline-suppr` 单树 0 未豁免告警，见 [测试说明](../development/testing/generated-c.md) |
 
 - 目标、工具链、内核、补丁和许可逐项固定版本与摘要，不在构建时取浮动版本。错误宿主或工具身份不符明确失败，不降级到其他编译器。
 - **证据按层取得，不互相借用：**浏览器／mock、原生 Tauri／IPC、安装包、离线接收者、主机 ECU 行为、MCU 实时性／ISR／内存段各自取证；未运行记为未执行，失败记为失败。Windows 结果不代替 Linux，主机结果不代替 MCU。
@@ -22,7 +22,7 @@
 
 ## 交付与离线接收
 
-封存工程按[生成工程布局](mainline.md#生成工程布局已实施38)的所有权目录包含生成源码、受信 runtime 资产、固定内核与补丁、应用快照、所有权台账、`target.json` 构建清单与同源的 `CMakeLists.txt`、`meta/files.list`／`meta/files.sha256` 和 stdlib-only 离线工具。CMake 是供 IDE／CI 使用的标准构建入口，与 `ecu-tool build` 编译同一组源文件；固定工具链身份、目标段检查和 `verify` 只由 `ecu-tool` 承担。接收者只需受支持的 CPython、匹配的 GCC／binutils 与 Git，不依赖 checkout、Rust、Node 或 uv；包内工具以 `-I -S` 运行，只从自身 `tools/` 导入。入口 `tools/ecu-tool.py build|verify` 的用法见 [runtime/README.md](../../runtime/README.md)。
+交付工程按目录所有权包含生成源码（`generated/`）、受信运行时资产（`bsw/`、`os/`、`kernel/`、`integration/`）、用户输入快照（`inputs/`、`meta/`）、用户自维护应用目录（`app/`）、`target.json` 与标准 `CMakeLists.txt`。`CMakeLists.txt` 默认导出 `compile_commands.json` 并注册 `ecu_probe` 的 CTest 用例。接收方仅需 C 编译器、CMake 和 Ninja 即可在源码外目录完成编译与 `ctest`，无需 Python、Git、Rust、Node 或源码仓库；重新生成时自动保留 `app/` 下用户改动。详见 [runtime/README.md](../../runtime/README.md)。
 
 当前交接格式为 `autosar-workbench-handoff-v5`。它封存工程清单 v2、规则身份、原始配置成员和启用及未启用的应用源码。旧 `autosar-workbench-handoff-v4`、`autosar-workbench-handoff-v3`、`autosar-workbench-handoff-v2`、`autosar-host-handoff-v1` 与 `autosar-ecu-handoff-v1` 在导入时拒绝，其 ARXML 源文件可导入新工程。
 

@@ -168,8 +168,6 @@ components:
     rounded: '{rounded.dialog}'
 ---
 
-[English](DESIGN.md)
-
 # Design System: Classic CAN 配置工作台
 
 ## Overview
@@ -187,7 +185,7 @@ components:
 - 语义色区分对象类别、选择与结果，不铺满工作区。
 - 原生系统字体服务中文任务与工程标识符。
 
-视觉取值来自 [完成原型](docs/design/ux-baseline/mockups/index.html) 的主题变量与复用组件，不采纳现有生产 UI 的样式；交互、状态与任务契约见 [EXPERIENCE](docs/design/ux-baseline/EXPERIENCE/README.md)，本文不重复功能规格。可独立阅读的部分（如 [Components](docs/design/components.zh-CN.md)）见 [docs/design](docs/design/README.zh-CN.md) 索引。
+交互、状态与任务契约见 [EXPERIENCE](docs/architecture/design/EXPERIENCE/README.md)，本文不重复功能规格。可独立阅读的部分（如 [Components](docs/architecture/design/components.md)）见 [设计索引](docs/architecture/design/README.md)。
 
 ## Colors
 
@@ -212,7 +210,7 @@ components:
 
 ### Identity
 
-身份资产与 UI 语义色分离。A 图形、浅深变体与资产规则见 [Identity](docs/design/identity.zh-CN.md)。
+身份资产与 UI 语义色分离。A 图形、浅深变体与资产规则见 [Identity](docs/architecture/design/identity.md)。
 
 ## Typography
 
@@ -263,7 +261,7 @@ components:
 
 ## Components
 
-按钮、标签、容器、输入、导航以及配置编辑器（树、表格、检查器）的规则见 [Components](docs/design/components.zh-CN.md)，只使用上文的 token。
+按钮、标签、容器、输入、导航以及配置编辑器（树、表格、检查器）的规则见 [Components](docs/architecture/design/components.md)，只使用上文的 token。
 
 ## Do's and Don'ts
 

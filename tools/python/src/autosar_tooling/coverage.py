@@ -32,7 +32,7 @@ class Module:
     label: str
     document: str  # SWS document name without the SWS_ prefix
     status: str = ABSENT
-    note: str = ""  # roadmap stage (docs/roadmap/candidates.md) or what substitutes the module
+    note: str = ""  # roadmap stage (docs/architecture/roadmap.md) or what substitutes the module
 
 
 def m(label: str, document: str, note: str = "", status: str = ABSENT) -> Module:
@@ -294,7 +294,7 @@ def full(tallies: dict[str, Tally]) -> str:
     canvas.panel(20, cross, width - 40, 62, "Cross-cutting specifications")
     for index, item in enumerate(CROSS):
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
-    canvas.legend(cross + 92, f"Rn = roadmap stage that would take the module on (docs/roadmap); — = not on the roadmap. {DISCLAIMER}")
+    canvas.legend(cross + 92, f"Rn = roadmap stage that would take the module on (docs/architecture/roadmap.md); — = not on the roadmap. {DISCLAIMER}")
     return canvas.svg()
 
 

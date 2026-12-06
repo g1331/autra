@@ -88,4 +88,4 @@ foreign／one-past／wrong-slot 反例保持身份拒绝。实际平台行为与
 `c_acceptance` 复用上述实例及 MR12 双向关联，将实际诊断位置回接本篇。
 当前原件、交付 ownership、源码字节、程序和目标一同核对；本组证据正文与解析器进入
 输入身份。Advisory 实例须有 `owned-source` 当前有效上下文，Required 实例继续保留
-正式义务阻塞。记录关联与上下文格式见[源码验收](../../../development/testing/source-acceptance.md)。
+正式义务阻塞。当前 C 静态检查见[生成 C 检查](../../../development/testing/generated-c.md)。
