@@ -479,9 +479,8 @@ def verify_memory_mapping_pattern(source: str) -> int:
                     raise AssertionError("mismatched mapping")
                 active = None
             expecting = True
-        elif text.startswith("#"):
-            if active is not None:
-                raise AssertionError("preprocessing inside mapped section")
+        elif text.startswith("#") and active is not None:
+            raise AssertionError("preprocessing inside mapped section")
     if active is not None or expecting:
         raise AssertionError("unclosed memory mapping")
     return count

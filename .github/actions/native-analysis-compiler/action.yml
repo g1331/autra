@@ -3,7 +3,7 @@ description: Install and validate the controlled native GCC used by C analysis
 runs:
   using: composite
   steps:
-    - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+    - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
       id: msys2
       if: runner.os == 'Windows'
       with:
@@ -48,16 +48,35 @@ runs:
           for package in \
             mingw-w64-x86_64-gcc-16.1.0-5-any.pkg.tar.zst \
             mingw-w64-x86_64-gcc-libs-16.1.0-5-any.pkg.tar.zst \
-            mingw-w64-x86_64-binutils-2.47-4-any.pkg.tar.zst; do
+            mingw-w64-x86_64-binutils-2.47-4-any.pkg.tar.zst \
+            mingw-w64-x86_64-headers-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst \
+            mingw-w64-x86_64-crt-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst \
+            mingw-w64-x86_64-winpthreads-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst \
+            mingw-w64-x86_64-libwinpthread-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst; do
             curl --fail --location --retry 3 --output "$package" \
               "https://repo.msys2.org/mingw/mingw64/$package"
             curl --fail --location --retry 3 --output "$package.sig" \
               "https://repo.msys2.org/mingw/mingw64/$package.sig"
           done
         fi
-        printf '%s\n' '10f7c55275f7fbe7924209d61c368a1a6fcf775cffbdeac2eef1f5ccacdd35cd  mingw-w64-x86_64-gcc-16.1.0-5-any.pkg.tar.zst' 'aa560f5438c35b71c3e7b24fd5becbca028f70c5b4d1f1697a86ff80fec947da  mingw-w64-x86_64-gcc-libs-16.1.0-5-any.pkg.tar.zst' 'e36c52a7fe1d104c2efd97dc74162386eabf8323f6aeb9b83aeb574b291a7da0  mingw-w64-x86_64-binutils-2.47-4-any.pkg.tar.zst' | sha256sum --check --strict
-        pacman --noconfirm -U mingw-w64-x86_64-gcc-16.1.0-5-any.pkg.tar.zst mingw-w64-x86_64-gcc-libs-16.1.0-5-any.pkg.tar.zst mingw-w64-x86_64-binutils-2.47-4-any.pkg.tar.zst
-        pacman -Q mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-libs mingw-w64-x86_64-binutils
+        printf '%s\n' \
+          '10f7c55275f7fbe7924209d61c368a1a6fcf775cffbdeac2eef1f5ccacdd35cd  mingw-w64-x86_64-gcc-16.1.0-5-any.pkg.tar.zst' \
+          'aa560f5438c35b71c3e7b24fd5becbca028f70c5b4d1f1697a86ff80fec947da  mingw-w64-x86_64-gcc-libs-16.1.0-5-any.pkg.tar.zst' \
+          'e36c52a7fe1d104c2efd97dc74162386eabf8323f6aeb9b83aeb574b291a7da0  mingw-w64-x86_64-binutils-2.47-4-any.pkg.tar.zst' \
+          '6880e69ef486bbd74a4abc119d857d8a815da9f651eff97376143c4ac31bb31f  mingw-w64-x86_64-headers-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst' \
+          'fb24cbcf1c9a025e3fe8e8f301c67433449ad22a6f42e289db3585081152acba  mingw-w64-x86_64-crt-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst' \
+          'd875a6a969f01cc64caeebd337430d00528964123ce29c02873bb5c6c3c914b8  mingw-w64-x86_64-winpthreads-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst' \
+          '942a62a3ecafbb4f5a80016685a0e3002a8de903012eed49c213e4f5b693668a  mingw-w64-x86_64-libwinpthread-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst' \
+          | sha256sum --check --strict
+        pacman --noconfirm -U \
+          mingw-w64-x86_64-gcc-16.1.0-5-any.pkg.tar.zst \
+          mingw-w64-x86_64-gcc-libs-16.1.0-5-any.pkg.tar.zst \
+          mingw-w64-x86_64-binutils-2.47-4-any.pkg.tar.zst \
+          mingw-w64-x86_64-headers-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst \
+          mingw-w64-x86_64-crt-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst \
+          mingw-w64-x86_64-winpthreads-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst \
+          mingw-w64-x86_64-libwinpthread-14.0.0.r598.ge3d18511f-1-any.pkg.tar.zst
+        pacman -Q mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-libs mingw-w64-x86_64-binutils mingw-w64-x86_64-headers mingw-w64-x86_64-crt mingw-w64-x86_64-winpthreads mingw-w64-x86_64-libwinpthread
     - name: Select native GCC
       if: runner.os == 'Windows'
       shell: pwsh
@@ -95,3 +114,30 @@ runs:
         else:
             print('Native linker resolution: relative query result remains unverified', flush=True)
         '@ | uv run --locked python -
+    - name: Prepare locked Linux binutils
+      if: runner.os == 'Linux'
+      shell: bash
+      run: | # zizmor: ignore[github-env]
+        # Hosted Ubuntu images or apt installs may upgrade binutils. Stage the package required by the host target.
+        directory="$RUNNER_TEMP/locked-linux-binutils"
+        mkdir -p "$directory/bin"
+        archive="$directory/binutils.deb"
+        curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" \
+          https://snapshot.ubuntu.com/ubuntu/20261126T000000Z/pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.10_amd64.deb
+        printf '%s  %s\n' 1e510a15f30208d39edcd840e48f26a77bbca7c417805eeccb1e3f7de198ef29 "$archive" | sha256sum --check --strict
+        dpkg-deb --extract "$archive" "$directory"
+        cp -p "$directory/usr/bin/x86_64-linux-gnu-objdump" "$directory/bin/objdump"
+        cp -p "$directory/usr/bin/x86_64-linux-gnu-nm" "$directory/bin/nm"
+        python3 - "$directory/bin" <<'PY'
+        import hashlib, json, sys
+        from pathlib import Path
+        target = json.loads(Path("runtime/os/toolchain-linux.json").read_text(encoding="utf-8"))
+        tools = Path(sys.argv[1])
+        for name, field in (("objdump", "objdump_sha256"), ("nm", "nm_sha256")):
+            actual = hashlib.sha256((tools / name).read_bytes()).hexdigest()
+            if actual != target[field]:
+                raise SystemExit(f"{name} SHA-256 mismatch: {actual} != {target[field]}")
+        PY
+        "$directory/bin/objdump" --version
+        "$directory/bin/nm" --version
+        printf '%s\n' "$directory/bin" >> "$GITHUB_PATH"

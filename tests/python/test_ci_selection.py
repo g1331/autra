@@ -87,7 +87,7 @@ class CiSelectionTests(unittest.TestCase):
         # Execute the download/check/install portion, without modifying the host pacman setup.
         script = install["run"][install["run"].index("mkdir -p build/native-gcc/packages"):]
         packages = re.findall(r"([0-9a-f]{64})  (\S+\.pkg\.tar\.zst)", script)
-        self.assertEqual(len(packages), 3)
+        self.assertEqual(len(packages), 7)
         for expected, _ in packages:
             script = script.replace(expected, hashlib.sha256(b"package").hexdigest())
         # Match the portable Bash fixture: Windows' bare bash starts WSL, not Git Bash.
@@ -129,7 +129,7 @@ class CiSelectionTests(unittest.TestCase):
                 )
                 calls = trace.read_text() if trace.exists() else ""
                 self.assertEqual(result.returncode == 0, not corrupt, diagnostics)
-                self.assertEqual(calls.count("download"), 6 if hit == "false" else 0, diagnostics)
+                self.assertEqual(calls.count("download"), 14 if hit == "false" else 0, diagnostics)
                 self.assertEqual("pacman --noconfirm -U" in calls, not corrupt, diagnostics)
                 if not corrupt:
                     self.assertTrue(all(name in calls for _, name in packages))
