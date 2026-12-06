@@ -1,3 +1,7 @@
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
 //! Product-owned ECUC metadata and explicitly accepted, immutable extension catalogs.
 //! Configuration bytes remain the authority; this catalog is a rebuildable projection.
 
@@ -141,21 +145,24 @@ impl DefinitionCatalog {
     pub fn fingerprint(&self, identity: &RuleSetIdentity) -> String {
         let mut hash = Sha256::new();
         hash.update(b"autosar-definition-catalog-v1\0");
-        hash.update(serde_json::to_vec(identity).expect("rule identity serialization"));
+        if let Ok(bytes) = serde_json::to_vec(identity) {
+            hash.update(bytes);
+        }
         for descriptor in self.entries.values() {
-            hash.update(serde_json::to_vec(descriptor).expect("definition serialization"));
+            if let Ok(bytes) = serde_json::to_vec(descriptor) {
+                hash.update(bytes);
+            }
             hash.update(b"\0");
         }
-        hash.update(
-            serde_json::to_vec(self.targets.as_ref()).expect("reference target serialization"),
-        );
-        hash.update(
-            serde_json::to_vec(&self.accepted_extensions()).expect("identity serialization"),
-        );
-        hash.update(
-            serde_json::to_vec(&self.published_information)
-                .expect("configuration class serialization"),
-        );
+        if let Ok(bytes) = serde_json::to_vec(self.targets.as_ref()) {
+            hash.update(bytes);
+        }
+        if let Ok(bytes) = serde_json::to_vec(&self.accepted_extensions()) {
+            hash.update(bytes);
+        }
+        if let Ok(bytes) = serde_json::to_vec(&self.published_information) {
+            hash.update(bytes);
+        }
         hex::encode(hash.finalize())
     }
 

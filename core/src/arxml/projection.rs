@@ -367,10 +367,15 @@ impl Workspace {
             }) {
                 let path = short_names.path(node);
                 let kind = node.tag_name().name().to_owned();
-                let short_name_node = node
+                let Some(short_name_node) = node
                     .children()
                     .find(|child| child.is_element() && child.tag_name().name() == "SHORT-NAME")
-                    .unwrap();
+                else {
+                    continue;
+                };
+                let Some(short_name) = child_text(node, "SHORT-NAME") else {
+                    continue;
+                };
                 let definition_id =
                     definition(node).or_else(|| self.catalog.get(&kind).map(|_| kind.clone()));
                 let descriptor = definition_id.as_deref().and_then(|id| self.catalog.get(id));
@@ -429,7 +434,7 @@ impl Workspace {
                         parent_id,
                         source_id: source_id.clone(),
                         path,
-                        short_name: child_text(node, "SHORT-NAME").unwrap(),
+                        short_name,
                         kind,
                         definition_id,
                         writable,
@@ -495,7 +500,10 @@ impl Workspace {
                 else {
                     continue;
                 };
-                let object = &snapshot.objects[*snapshot.object_by_id.get(object_id).unwrap()];
+                let Some(&object_index) = snapshot.object_by_id.get(object_id) else {
+                    continue;
+                };
+                let object = &snapshot.objects[object_index];
                 let definition_id = if is_parameter {
                     definition(node).unwrap_or_default()
                 } else {
@@ -586,8 +594,9 @@ impl Workspace {
                         .unwrap_or(ValueState::Absent)
                 };
                 let key = (object_id.clone(), definition_id.clone(), element.to_owned());
-                let ordinal = *ordinals.entry(key.clone()).or_default();
-                *ordinals.get_mut(&key).unwrap() += 1;
+                let slot = ordinals.entry(key).or_default();
+                let ordinal = *slot;
+                *slot += 1;
                 let field_id = old_fields
                     .get(&(
                         object_id.clone(),
@@ -681,8 +690,11 @@ impl Workspace {
                     descriptor.writable = false;
                     descriptor.reason = object.view.reason.clone();
                 }
+                let Some(kind) = descriptor.kind else {
+                    continue;
+                };
                 let element = if definition_id.starts_with('/') {
-                    field_element(descriptor.kind.unwrap())
+                    field_element(kind)
                 } else if crate::definitions::standard::direct_field(
                     &object.view.kind,
                     &descriptor.element_kind,
@@ -991,9 +1003,9 @@ impl Workspace {
                 .into_iter()
                 .filter(|definition| definition.kind.is_none() && definition.writable)
             {
-                let template = templates
-                    .get(&definition.definition_id)
-                    .expect("Writable instance metadata has a template");
+                let Some(template) = templates.get(&definition.definition_id) else {
+                    continue;
+                };
                 let prefix = format!("{}/", definition.definition_id);
                 let recursive_definitions = if !definition.definition_id.starts_with('/') {
                     templates

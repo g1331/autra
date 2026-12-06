@@ -261,14 +261,19 @@ impl Workspace {
                 continue;
             }
             target(root, &path)?;
+            let producer_slot = slots
+                .iter()
+                .find(|slot| slot.source_paths.contains(&path))
+                .ok_or_else(|| {
+                    crate::product_message!(
+                        "backend.arxml.application.live_ownership_already_declared"
+                    )
+                })?
+                .producer_slot
+                .clone();
             manifest.application_inputs.push(ApplicationInput {
                 path: path.clone(),
-                producer_slot: slots
-                    .iter()
-                    .find(|slot| slot.source_paths.contains(&path))
-                    .unwrap()
-                    .producer_slot
-                    .clone(),
+                producer_slot,
             });
             files.push(ProjectFilePreview {
                 path,

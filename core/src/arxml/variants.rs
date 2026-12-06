@@ -398,12 +398,14 @@ impl Workspace {
                 })
                 .collect());
         }
-        resolve_manifest_sources(
-            self.project_manifest().unwrap(),
-            &mut sources,
-            &self.catalog,
-            &identity,
-        )?;
+        let manifest = self.project_manifest().ok_or_else(|| {
+            vec![diagnostic(
+                "VARIANT_MANIFEST",
+                "workbench-project.json",
+                "Missing project manifest for variant resolution.",
+            )]
+        })?;
+        resolve_manifest_sources(manifest, &mut sources, &self.catalog, &identity)?;
         Ok(sources)
     }
 

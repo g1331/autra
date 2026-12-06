@@ -162,7 +162,13 @@ pub(super) fn merge(text: &mut BTreeMap<String, String>) -> Result<(), Vec<PlanD
     }
     drop(documents);
     for (file, mut changes) in patches {
-        let input = text.get_mut(&file).expect("Split source is present");
+        let Some(input) = text.get_mut(&file) else {
+            return Err(vec![diagnostic(
+                "ECUC_SPLIT",
+                &file,
+                "Split source file missing during patch application.",
+            )]);
+        };
         apply_patches(input, &mut changes)
             .map_err(|message| vec![diagnostic("ECUC_SPLIT", &file, message)])?;
     }

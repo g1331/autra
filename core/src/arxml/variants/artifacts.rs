@@ -125,7 +125,9 @@ pub fn compare_project_artifacts(
     for path in paths {
         let old = left.entries.get(path);
         let new = right.entries.get(path);
-        let entry = new.or(old).expect("A compared path has an entry");
+        let Some(entry) = new.or(old) else {
+            continue;
+        };
         let change = match (old, new) {
             (Some(old), Some(new)) if old == new => continue,
             (Some(old), Some(new))
