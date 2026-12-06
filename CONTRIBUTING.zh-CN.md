@@ -60,7 +60,7 @@ git push origin HEAD:refs/heads/<topic-branch>
 
 保留正常 pre-push 钩子；关联工作树共用 Git hooks。此检出只含提交字节，既不带本地暂存修复，也不带无关修改，待推送提交中的违规仍会暴露。推送成功后回到原检出，执行 `git worktree remove ../autsaro-quality-check` 清理临时工作树。
 
-IPC 声明从 Rust 命令签名及实际序列化 DTO 生成。修改后运行 `npm run ipc:generate --prefix ui`，提交 `ui/src/ipc/` 下两份生成绑定；`npm run ipc:check --prefix ui` 重新生成并逐字比较，不修改已跟踪文件。命令使用锁定的 Cargo 生成器和项目 Prettier，先执行 `npm ci --prefix ui`。默认与 `native-webdriver` 签名分别检查；正常 TypeScript 构建还验证错误命令名、payload 和返回值假设会被拒绝。类型导出须保持 Serde 属性及原生 transport 不变。
+IPC 声明从 Rust 命令签名及实际序列化 DTO 生成。修改后运行 `npm run ipc:generate --prefix ui`，提交 `ui/src/ipc/bindings.ts`；`npm run ipc:check --prefix ui` 重新生成并逐字比较，不修改已跟踪文件。命令运行一次锁定的 Cargo 导出并由项目 Prettier 格式化，先执行 `npm ci --prefix ui`。默认构建与 `native-webdriver` 共享同一份命令签名；正常 TypeScript 构建还验证错误命令名、payload 和返回值假设会被拒绝。类型导出须保持 Serde 属性及原生 transport 不变。
 
 默认 Cargo 测试不要求官方资源或受控原生工具。真实进程、官方对照和桌面验收见[测试说明](docs/development/testing/README.md)，进入调查、行为证伪、变异确认和独立审查见[工程验证、调查与独立审查](docs/development/testing/verification-and-review.md)。行为改动须从正常入口实测成功、失败与关键状态变化（不放宽期限、弱化断言、重试、固定延时或扩大排除），并沿用附带 stdout／stderr 的共用子进程执行入口。格式检查按配置工具检查全部改动行（含夹具与 Rust 测试），不整体重排历史代码。运行时 C 已整体符合 `.clang-format`；执行一次 `git config blame.ignoreRevsFile .git-blame-ignore-revs`，`git blame` 即跳过那次全量重排。生成的 C 由 emitter 直接写成同一排版，必需检查核对生成样本。
 
