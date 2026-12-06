@@ -44,7 +44,7 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
         if sys.platform == "win32"
         else "os/src/host/linux/Os_HostLinux.c"
     )
-    for name in ("integration/src/Ecu_Target.c", "os/src/Os_Backend.c", "integration/src/Ecu_HostBridge.c", host_source):
+    for name in ("integration/src/Ecu_Target.c", "os/src/Os_Lifecycle.c", "integration/src/Ecu_HostBridge.c", host_source):
         path = work_project / name
         text = path.read_text(encoding="utf-8")
         if name.endswith("Ecu_Target.c"):
@@ -58,7 +58,7 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
                 exit_call = "Os_HostExit((uint32_t)failure);"
                 assert text.count(exit_call) == 1
                 text = text.replace(exit_call, "(void)failure;")
-        elif name.endswith("Os_Backend.c"):
+        elif name.endswith("Os_Lifecycle.c"):
             report = "    if (Os_StackReport() != 0) {"
             assert text.count(report) == 1
             text = text.replace(

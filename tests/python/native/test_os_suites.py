@@ -33,13 +33,14 @@ class DependencyTests(unittest.TestCase):
             return [token.text for token in os_suites.lex(matches[0])]
 
         header = (os_suites.TARGET / "src/Os_Backend.h").read_text(encoding="utf-8")
-        for filename in ("0009-interrupt-source-control.patch", "linux/0001-controlled-posix-port.patch"):
-            text = (os_suites.ROOT / "runtime/os/patches" / filename).read_text(encoding="utf-8")
-            added = "\n".join(line[1:] for line in text.splitlines()
-                              if line.startswith("+") and not line.startswith("+++"))
+        for filename in (
+            "portable/MSVC-MingW/port.c",
+            "portable/ThirdParty/GCC/Posix/port.c",
+        ):
+            source = (os_suites.KERNEL / filename).read_text(encoding="utf-8")
             for name in ("Os_PortInterruptSourceEnabled", "Os_PortInterruptSourceControl"):
-                with self.subTest(patch=filename, function=name):
-                    self.assertEqual(declaration(added, name), declaration(header, name))
+                with self.subTest(port=filename, function=name):
+                    self.assertEqual(declaration(source, name), declaration(header, name))
 
         header = (os_suites.TARGET / "include/Os_IntegrationHooks.h").read_text(encoding="utf-8")
         for filename in ("runtime/ecu/src/Ecu_Target.c", "core/tests/fixtures/os/os_no_consumer_hooks.c"):
@@ -59,16 +60,20 @@ class DependencyTests(unittest.TestCase):
 
         portable = (os_suites.KERNEL / "include/portable.h").read_text(encoding="utf-8")
         task = (os_suites.KERNEL / "include/task.h").read_text(encoding="utf-8")
-        backend = (os_suites.TARGET / "src/Os_Backend.c").read_text(encoding="utf-8")
-        patch_text = (os_suites.ROOT / "runtime/os/patches/linux/0001-controlled-posix-port.patch").read_text(encoding="utf-8")
-        added = "\n".join(line[1:] for line in patch_text.splitlines()
-                          if line.startswith("+") and not line.startswith("+++"))
+        backend = (os_suites.TARGET / "src/Os_TaskQueue.c").read_text(encoding="utf-8")
+        posix_port = (
+            (os_suites.KERNEL / "portable/ThirdParty/GCC/Posix/port.c").read_text(encoding="utf-8")
+            + "\n"
+            + (os_suites.KERNEL / "portable/ThirdParty/GCC/Posix/portmacro.h").read_text(
+                encoding="utf-8"
+            )
+        )
         with self.subTest(function="pxPortInitialiseStack"):
             expected = [parameters for parameters in names(portable, "pxPortInitialiseStack") if len(parameters) == 3]
             self.assertEqual(len(expected), 1)
-            self.assertEqual(names(added, "pxPortInitialiseStack"), expected)
+            self.assertEqual(names(posix_port, "pxPortInitialiseStack"), expected)
         with self.subTest(function="vPortCloseRunningThread"):
-            declarations = names(added, "vPortCloseRunningThread")
+            declarations = names(posix_port, "vPortCloseRunningThread")
             self.assertEqual(len(declarations), 2)
             self.assertEqual(declarations[0], declarations[1])
         with self.subTest(function="vApplicationGetIdleTaskMemory"):
@@ -93,18 +98,28 @@ class DependencyTests(unittest.TestCase):
                 self.assertEqual(os_suites.execute(Path("native"), "normal")["exit"], 7)
 
     def test_backend_terminal_paths_do_not_restore_dead_returns(self):
-        source = (os_suites.ROOT / "runtime/os/src/Os_Backend.c").read_text(encoding="utf-8")
-        for call in (r"Os_BackendShutdown\(E_OS_STATE\)", r"report_and_exit\(\)", r"Sleep\(INFINITE\)"):
-            with self.subTest(call=call):
-                self.assertNotRegex(source, call + r";\s*return\b")
+        for name in ("Os_Event.c", "Os_IsrState.c", "Os_Lifecycle.c", "Os_Resource.c", "Os_TaskQueue.c"):
+            source = (os_suites.ROOT / "runtime/os/src" / name).read_text(encoding="utf-8")
+            for call in (r"Os_BackendShutdown\(E_OS_STATE\)", r"report_and_exit\(\)", r"Sleep\(INFINITE\)"):
+                with self.subTest(file=name, call=call):
+                    self.assertNotRegex(source, call + r";\s*return\b")
 
     def test_status_switch_clauses_use_break_termination(self):
         for relative, name in [
             ("runtime/host/include/Ecu_Status.h", "Ecu_StatusName"),
-            ("runtime/os/src/Os_Backend.c", "native_task_state"),
-            ("runtime/os/src/Os_Backend.c", "Os_BackendState"),
+            ("runtime/os/src/Os_TaskQueue.c", "native_task_state"),
+            ("runtime/os/src/Os_TaskQueue.c", "Os_BackendState"),
             ("runtime/os/src/Os_Arti.c", "Os_ArtiTask"),
-            ("runtime/os/src/Os_Arti.c", "Os_ArtiService"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_start_core_task"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_start_sync_time"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_start_alarm_sched"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_start_int_source"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_start_int_global"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_return_core_task"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_return_sync_time"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_return_alarm_sched"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_return_int_source"),
+            ("runtime/os/src/Os_Arti.c", "os_arti_return_int_global"),
             ("runtime/os/src/Os_Time.c", "os_time_action"),
         ]:
             with self.subTest(function=name):

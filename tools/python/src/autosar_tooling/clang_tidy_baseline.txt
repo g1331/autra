@@ -1,13 +1,8 @@
 # clang-tidy findings accepted when the check was introduced; format: <check> <file> <source line>.
 # `quality --c-samples` fails on findings not listed here and on entries that no longer occur.
 # Remove fixed entries; add one only with a reviewed reason in the PR (C coding standard).
-clang-analyzer-core.UndefinedBinaryOperatorResult runtime/os/src/Os_Backend.c if ((previous[i] == SUSPENDED) && (state != SUSPENDED)) {
-clang-analyzer-core.UndefinedBinaryOperatorResult runtime/os/src/Os_Backend.c if (completed[i] != 0u) {
-readability-function-size generated/src/Os_Arti.c OS_MEMMAP void Os_ArtiService(OSServiceIdType service, uint32 parameter, sint32 returning)
 readability-function-size runtime/ecu/src/Ecu_HostBridge.c StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *context)
 readability-function-size runtime/os/src/Os.c OS_MEMMAP StatusType Os_TargetPrepare(const Os_TargetConfigType *config)
-readability-function-size runtime/os/src/Os_Backend.c OS_MEMMAP StatusType Os_BackendResource(ResourceType id, sint32 acquire)
-readability-function-size runtime/os/src/Os_Backend.c OS_MEMMAP static StatusType complete_activation(TaskType id, sint32 chain, sint32 returned)
 readability-function-size runtime/os/src/Os_Time.c OS_MEMMAP StatusType Os_TimeValidate(const Os_TargetConfigType *target)
 readability-function-size runtime/os/src/host/linux/Os_HostLinux.c OS_MEMMAP HANDLE Os_HostCreateActor(SIZE_T stack,
 readability-identifier-naming runtime/bsw/include/Platform_Types.h typedef const void *ConstVoidPtr;
