@@ -193,40 +193,56 @@ def changed_commands(
     from autosar_tooling.ci_selection import select_changes
 
     selected = select_changes(rows)
-    paths = {path for row in rows
-             for path in (row["filename"], row.get("previous_filename")) if path}
-    workflow = any(path.startswith(".github/") for path in paths)
-    dependencies = bool(paths & {"Cargo.toml", "Cargo.lock", "pyproject.toml", "uv.lock",
-                                 "ui/package.json", "ui/package-lock.json"})
     result = []
     for name, command, timeout in commands("all", base):
         area = name.split(":", 1)[0]
         enabled = (
-            area == "source" or area == "python" and selected["code"]
-            or area == "core" and selected["native"]
-            or area in {"ui", "desktop"} and selected["application"]
-            or area == "workflows" and workflow or area == "dependencies" and dependencies
+            area == "source"
+            or (area == "python" and selected["python"])
+            or (area == "core" and (selected["core"] or selected["c_native"]))
+            or (area == "ui" and selected["ui"])
+            or (area == "desktop" and selected["desktop"])
+            or (area == "workflows" and selected["workflows"])
+            or (area == "dependencies" and selected["dependencies"])
         )
         if not enabled:
             continue
         if name == "core:test":
-            # native-tests only adds test helpers/cases. One feature set runs lib, it,
-            # native and doctests, retaining Cargo's complete target enumeration.
-            command = ["cargo", "test", "--locked", "-p", "autosar-config-core",
-                       "--features", "native-tests", "--no-fail-fast"]
+            command = (
+                [
+                    "cargo",
+                    "test",
+                    "--locked",
+                    "-p",
+                    "autosar-config-core",
+                    "--features",
+                    "native-tests",
+                    "--no-fail-fast",
+                ]
+                if selected["c_native"]
+                else ["cargo", "test", "--locked", "-p", "autosar-config-core"]
+            )
         if name == "desktop:test":
             result.append(("desktop:ipc", ["npm", "run", "ipc:check", "--prefix", "ui"], 1800))
         result.append((name, command, timeout))
-    if selected["analysis"]:
-        if not selected["native"]:
-            result.append(("analysis:samples", [
-                "cargo", "test", "--locked", "-p", "autosar-config-core", "--features",
-                "native-tests", "--test", "c_analysis",
-            ], 7200))
-        result.append(("analysis:quality", [
-            sys.executable, "-B", "-m", "autosar_tooling", "quality", "--scope", "runtime",
-            "--c-samples", str(samples),
-        ], 600))
+    if selected["c_native"]:
+        result.append(
+            (
+                "analysis:quality",
+                [
+                    sys.executable,
+                    "-B",
+                    "-m",
+                    "autosar_tooling",
+                    "quality",
+                    "--scope",
+                    "runtime",
+                    "--c-samples",
+                    str(samples),
+                ],
+                600,
+            )
+        )
     return result
 
 
@@ -240,10 +256,10 @@ def verify_changed(base: str, *, list_checks: bool = False) -> int:
         for name, command, _ in changed_commands(rows, baseline, Path("<new-run>/samples")):
             print(f"> {name}: {subprocess.list2cmdline(command)}", flush=True)
         return 0
-    if selected["analysis"] and sys.platform not in ("win32", "linux"):
+    if selected["c_native"] and sys.platform not in ("win32", "linux"):
         print("Native verification requires Windows or Linux.", file=sys.stderr)
         return 1
-    if not selected["analysis"]:
+    if not selected["c_native"]:
         return run_commands(changed_commands(rows, baseline, Path("unused")), environment())
     env = environment()
     build = ROOT / "build"

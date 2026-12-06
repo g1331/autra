@@ -5,8 +5,6 @@ from __future__ import annotations
 import errno
 import gzip
 import hashlib
-import json
-import runpy
 import tempfile
 import unittest
 from copy import deepcopy
@@ -237,54 +235,6 @@ class SdkSourceTests(unittest.TestCase):
                     ] = value
                     with self.assertRaisesRegex(ValueError, reason):
                         c_sdk.validate_sources(broken)
-
-    def test_normal_workflow_consumes_wait_receipts_without_requiring_diagnostics(self):
-        import yaml
-
-        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/checks.yml"
-        job = yaml.safe_load(workflow.read_text())["jobs"]["c-analysis"]
-        step = next(
-            step
-            for step in job["steps"]
-            if step.get("name") == "Require eight complete sample results"
-        )
-        self.assertEqual(step["env"]["PYTHONPATH"], "tools/python/src")
-        self.assertIn("actions/checkout@", job["steps"][0]["uses"])
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary).resolve()
-            data = self.wait_receipt(directory, "U")
-            paths = []
-            for target in (TARGET, "linux-x64-controlled-v1"):
-                for sample in (
-                    "standard-ecu",
-                    "user-application",
-                    "component-pipeline",
-                    "no-diagnostic",
-                ):
-                    receipt = deepcopy(data)
-                    if target.startswith("linux"):
-                        row = receipt["scope"]["sdkHeaders"][0]
-                        row.update(
-                            target=target,
-                            provider="libc6-dev",
-                            algorithm="md5",
-                            expected="0" * 32,
-                        )
-                        row["key"] = c_sdk.header_key(row)
-                    receipt["scope"]["target"] = target
-                    path = directory / target / sample / "summary.json"
-                    path.parent.mkdir(parents=True)
-                    path.write_text(json.dumps(receipt))
-                    paths.append(path)
-            script = directory / "aggregate.py"
-            script.write_text(step["run"])
-            with patch.object(Path, "glob", return_value=paths):
-                runpy.run_path(str(script))
-                broken = json.loads(paths[0].read_text())
-                broken["scope"]["sdkMacroInputs"].clear()
-                paths[0].write_text(json.dumps(broken))
-                with self.assertRaisesRegex(ValueError, "translation units"):
-                    runpy.run_path(str(script))
 
     def test_original_identity_is_required_not_a_directory_or_basename(self):
         with tempfile.TemporaryDirectory() as temporary:

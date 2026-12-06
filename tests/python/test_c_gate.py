@@ -4,12 +4,8 @@ import copy
 import gzip
 import hashlib
 import json
-import os
-import runpy
-import shlex
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +13,6 @@ from unittest.mock import patch
 
 import test_c_comparison as comparison_tests
 from autosar_tooling import c_gate, c_rename
-from test_ci_selection import expression_value
 
 
 class SourceGateTests(unittest.TestCase):
@@ -471,197 +466,6 @@ class SourceGateTests(unittest.TestCase):
                 gate = self.scan_with_unavailable_evidence(Path(temporary), damage)
                 # A decoder may reject the nesting or reach artifact validation.
                 self.assertTrue(gate["identifierEvidenceError"].startswith("current: "))
-
-    def test_workflow_runs_same_run_consumer_and_propagates_its_exit(self):
-        import yaml
-        from autosar_tooling.config import ROOT
-
-        workflow = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text())
-        jobs = workflow["jobs"]
-        steps = jobs["c-analysis-gates"]["steps"]
-        step = next(row for row in steps if "autosar_tooling.c_gate', 'scan'" in row.get("run", ""))
-        aggregate = next(row for row in jobs["c-analysis"]["steps"]
-                         if "autosar_tooling.c_gate aggregate" in row.get("run", ""))
-        self.assertEqual(jobs["c-analysis-gates-windows"]["steps"], steps)
-        for owner in (jobs["c-analysis-gates"], jobs["c-analysis-gates-windows"],
-                      jobs["c-analysis"], step, aggregate):
-            self.assertNotIn("GATE_MODE", owner.get("env", {}))
-        self.assertEqual(shlex.split(aggregate["run"])[-2:], ["--mode", "$GATE_MODE"])
-        self.assertNotIn("if", step)
-        cases = (
-            ("pull_request", "refs/pull/662/merge", "", "pr"),
-            ("push", "refs/heads/master", "", "pr"),
-            ("push", "refs/heads/main", "", "strict"),
-            ("workflow_dispatch", "refs/heads/master", "", "strict"),
-            ("push", "refs/heads/master", "release-commit", "strict"),
-        )
-        with tempfile.TemporaryDirectory() as temporary:
-            script = Path(temporary) / "gate.py"
-            script.write_text(step["run"], encoding="utf-8")
-            for event, ref, release, expected_mode in cases:
-                mode = expression_value(workflow["env"]["GATE_MODE"], {
-                    "github.event_name": event, "github.ref": ref, "inputs.release-revision": release,
-                })
-                self.assertEqual(mode, expected_mode)
-                for code in (0, 1, 2):
-                    with self.subTest(event=event, ref=ref, release=release, code=code), patch.dict(os.environ, {
-                        "ANALYSIS_TARGET": "linux-x64-controlled-v1",
-                        "ANALYSIS_SAMPLE": "standard-ecu", "GATE_MODE": mode,
-                    }), patch.object(subprocess, "run", return_value=
-                                     subprocess.CompletedProcess([], code)) as run, \
-                            self.assertRaises(SystemExit) as exit_:
-                        runpy.run_path(str(script))
-                    self.assertEqual(exit_.exception.code, code)
-                    self.assertEqual(run.call_args.args[0], [
-                        sys.executable, "-m", "autosar_tooling.c_gate", "scan",
-                        "--target", "linux-x64-controlled-v1", "--sample", "standard-ecu",
-                        "--scope-directory", "build/c-analysis-scope", "--mode", mode,
-                    ])
-
-    def test_both_scan_sides_share_prepare_and_run_without_cross_dependency(self):
-        import yaml
-        from autosar_tooling.config import ROOT
-
-        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text())["jobs"]
-        for suffix in ("", "-windows"):
-            current = jobs["c-analysis-samples" + suffix]
-            baseline = jobs["c-analysis-baseline" + suffix]
-            prepare = "c-analysis-prepare" + suffix
-            self.assertEqual(set(current["needs"]), {prepare, "c-analysis-generate" + suffix})
-            self.assertEqual(set(baseline["needs"]),
-                             {prepare, "c-analysis-baseline-generate" + suffix})
-            self.assertEqual(jobs["c-analysis-generate" + suffix]["needs"], "changes")
-            self.assertEqual(jobs["c-analysis-baseline-generate" + suffix]["needs"], "changes")
-            self.assertEqual(jobs[prepare]["needs"], "changes")
-            platform = "windows-2025-vs2026" if suffix else "ubuntu-24.04"
-            target = "windows-x64-controlled-v1" if suffix else "linux-x64-controlled-v1"
-            for name in (prepare, "c-analysis-generate" + suffix,
-                         "c-analysis-baseline-generate" + suffix):
-                self.assertEqual(jobs[name]["strategy"]["matrix"]["include"],
-                                 [{"os": platform, "target": target}])
-            for name in ("c-analysis-generate" + suffix, "c-analysis-baseline-generate" + suffix):
-                self.assertEqual(jobs[name]["env"]["CARGO_TARGET_DIR"],
-                                 "${{ github.workspace }}/target")
-            self.assertNotIn("Generate complete analysis samples",
-                             [step.get("name") for step in jobs[prepare]["steps"]])
-            self.assertEqual(current["steps"], baseline["steps"])
-            step_ids = [step.get("id") for step in current["steps"]]
-            headers = step_ids.index("linux-uapi-headers")
-            self.assertEqual(current["steps"][headers]["if"], "runner.os == 'Linux'")
-            self.assertLess(headers, step_ids.index("analyze"))
-            for job in (current, baseline):
-                groups = job["strategy"]["matrix"]["include"]
-                self.assertCountEqual([row[key] for row in groups for key in ("first", "second")],
-                                      ["standard-ecu", "user-application", "component-pipeline", "no-diagnostic"])
-            action = ROOT / ".github/actions/retain-analysis-sample/action.yml"
-            uploads = yaml.safe_load(action.read_text())["runs"]["steps"]
-            artifact = next(step["with"] for step in uploads
-                            if step.get("with", {}).get("name", "").startswith(
-                                "c-analysis-raw-"))
-            self.assertIn("${{ inputs.index }}", artifact["name"])
-            self.assertIn("${{ inputs.side }}", artifact["name"])
-            self.assertEqual([path.rsplit("/", 1)[1] for path in artifact["path"].splitlines()],
-                             ["summary.json", "project", "analysis-identity.json",
-                              "diagnostic-fingerprints.json", "identifier-evidence",
-                              "baseline-source.json", "platform-model.h", "platform-library.cfg"])
-            self.assertEqual(current["env"]["ANALYSIS_SIDE"], "current")
-            self.assertEqual(baseline["env"]["ANALYSIS_SIDE"], "baseline")
-            gate = jobs["c-analysis-gates" + suffix]
-            self.assertEqual(gate["runs-on"], "ubuntu-24.04" if suffix else "${{ matrix.os }}")
-            self.assertFalse(any(step.get("uses") == "./.github/actions/native-analysis-compiler"
-                                 for step in gate["steps"]))
-            checkout = next(step for step in gate["steps"]
-                            if step.get("name") == "Match target checkout bytes")
-            self.assertEqual(checkout["if"], "matrix.target == 'windows-x64-controlled-v1'")
-            self.assertEqual(checkout["run"],
-                             "git read-tree --empty\n"
-                             "git -c core.autocrlf=true reset --hard HEAD\n")
-            self.assertEqual(set(gate["needs"]), {
-                "c-analysis-samples", "c-analysis-baseline",
-                "c-analysis-samples-windows", "c-analysis-baseline-windows",
-            })
-            self.assertTrue(any(step.get("with", {}).get("pattern") == "c-analysis-scope-*"
-                                for step in gate["steps"]))
-            self.assertFalse(any("'c-check'" in step.get("run", "")
-                                 for step in gate["steps"]))
-
-    def test_target_checkout_step_rewrites_existing_files_and_honors_attributes(self):
-        import yaml
-        from autosar_tooling.config import ROOT
-
-        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text())["jobs"]
-        command = next(step["run"] for step in jobs["c-analysis-gates"]["steps"]
-                       if step.get("name") == "Match target checkout bytes")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "init", "--quiet", str(root)], check=True)
-            subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=root, check=True)
-            (root / ".gitattributes").write_bytes(b"fixed.c text eol=lf\nnative.h text eol=crlf\n")
-            for name in ("parser.py", "record.md", "producer.rs", "fixed.c", "native.h"):
-                (root / name).write_bytes(b"content\n")
-            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
-            subprocess.run(["git", "-c", "user.name=CI test", "-c",
-                            "user.email=ci@example.invalid", "commit", "--quiet", "-m", "fixture"],
-                           cwd=root, check=True)
-            for line in command.splitlines():
-                subprocess.run(shlex.split(line), cwd=root, check=True,
-                               capture_output=True, text=True)
-            for name in ("parser.py", "record.md", "producer.rs", "native.h"):
-                self.assertEqual((root / name).read_bytes(), b"content\r\n", name)
-            self.assertEqual((root / "fixed.c").read_bytes(), b"content\n")
-
-    def test_pairing_refuses_missing_or_duplicate_raw_scans(self):
-        import yaml
-        from autosar_tooling.config import ROOT
-
-        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text())["jobs"]
-        script = next(step["run"] for step in jobs["c-analysis-gates"]["steps"]
-                      if step.get("name") == "Require exactly one scan per side")
-        original_glob = Path.glob
-        for side in ("current", "baseline"):
-            for count in (0, 1, 2):
-                with self.subTest(side=side, count=count), tempfile.TemporaryDirectory() as tmp:
-                    root = Path(tmp)
-                    script_path = root / "pair.py"
-                    script_path.write_text(script, encoding="utf-8")
-                    for name in ("current", "baseline"):
-                        for index in range(count if name == side else 1):
-                            path = root / "build/c-analysis-raw" / (
-                                f"c-analysis-raw-{name}-linux-x64-controlled-v1-"
-                                f"standard-ecu-{index}")
-                            path.mkdir(parents=True)
-                    with patch.dict(os.environ, {
-                        "ANALYSIS_TARGET": "linux-x64-controlled-v1",
-                        "ANALYSIS_SAMPLE": "standard-ecu",
-                    }), patch("pathlib.Path.glob", autospec=True) as glob, \
-                            patch.object(c_gate.shutil, "copytree") as copy:
-                        glob.side_effect = lambda path, pattern, root=root: original_glob(
-                            root / path, pattern)
-                        if count == 1:
-                            runpy.run_path(str(script_path))
-                            self.assertEqual(copy.call_count, 2)
-                        else:
-                            with self.assertRaisesRegex(RuntimeError, "Missing or duplicated scan"):
-                                runpy.run_path(str(script_path))
-
-    def test_duplicate_matrix_identity_retains_two_receipts_for_aggregate(self):
-        import yaml
-        from autosar_tooling.config import ROOT
-
-        workflow = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text())
-        job = workflow["jobs"]["c-analysis-gates"]
-        template = next(step["with"]["name"] for step in job["steps"]
-                        if step.get("with", {}).get("name", "").startswith(
-                            "c-analysis-summaries-"))
-        rows = job["strategy"]["matrix"]["include"]
-        duplicated = [*rows, rows[0]]
-        names = [template.replace("${{ matrix.target }}", row["target"])
-                 .replace("${{ matrix.group }}", row["group"])
-                 .replace("${{ strategy.job-index }}", str(index))
-                 for index, row in enumerate(duplicated)]
-        self.assertEqual(len(set(names)), len(duplicated))
-        # The duplicate sample identities are then rejected by the real aggregate.
-        self.assertEqual(duplicated[0], duplicated[-1])
 
     def test_baseline_source_requires_exact_parent_and_complete_artifact_provenance(self):
         current = {"kind": "same-run", "tree": "parent"}

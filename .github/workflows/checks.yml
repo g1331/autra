@@ -1,134 +1,84 @@
 name: Development checks
+# Fast parallel Linux PR checks (ADR 0034). Cross-platform Windows and desktop E2E
+# run after merge on master; coverage, fuzzing, official oracles and extended matrices
+# run nightly in test-coverage.yml and extended.yml.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, master]
   workflow_dispatch:
     inputs:
       base:
         description: Incremental check baseline commit
-        required: true
-  workflow_call:
-    inputs:
-      release-revision:
-        description: Exact commit selected for packaging
-        type: string
-        required: true
-# Keep the non-required tail from locking another master revision.
-# Isolate title-only edits and unrelated labels from the active PR run.
+        required: false
+        default: ''
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{
-      ((github.event.action == 'labeled' && github.event.label.name != 'full-ci') ||
-       (github.event.action == 'edited' && github.event.changes.title &&
-        !github.event.changes.body && !github.event.changes.base))
-      && github.run_id || github.event.pull_request.number || github.sha }}
-  cancel-in-progress: >-
-    ${{ github.event_name == 'pull_request' &&
-        (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
-        !(github.event.action == 'edited' && github.event.changes.title &&
-          !github.event.changes.body && !github.event.changes.base) }}
+    ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
-  pull-requests: read
 env:
   PYTHONUTF8: '1'
   PYTHONPATH: tools/python/src
-  GATE_MODE: >-
-    ${{ !inputs.release-revision &&
-        (github.event_name == 'pull_request' ||
-         (github.event_name == 'push' && github.ref == 'refs/heads/master')) && 'pr' || 'strict' }}
 jobs:
   changes:
     name: Detect changed areas
-    if: >-
-      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
-      !(github.event.action == 'edited' && github.event.changes.title &&
-        !github.event.changes.body && !github.event.changes.base)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.detect.outputs.code }}
-      native: ${{ steps.detect.outputs.native }}
+      python: ${{ steps.detect.outputs.python }}
+      core: ${{ steps.detect.outputs.core }}
+      ui: ${{ steps.detect.outputs.ui }}
       desktop: ${{ steps.detect.outputs.desktop }}
-      analysis: ${{ steps.detect.outputs.analysis }}
-      application: ${{ steps.detect.outputs.application }}
-      source-parent: ${{ steps.detect.outputs.source-parent }}
+      c_native: ${{ steps.detect.outputs.c_native }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+      dependencies: ${{ steps.detect.outputs.dependencies }}
     steps:
-      # Select against the checked-out merge revision even if the PR receives another push.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ inputs.release-revision || github.sha }}
       - id: detect
         shell: python
         env:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
           BASE: ${{ github.event.before }}
-          RELEASE_REVISION: ${{ inputs.release-revision }}
         run: |
           import os, subprocess
           from autosar_tooling.ci_selection import git_diff_rows, select_changes
+
           rows = None
-          if os.environ['PULL_REQUEST']:
-              diff = subprocess.run(['git', 'diff', '--find-renames', '--name-status', '-z',
-                  'HEAD^1', 'HEAD', '--'], stdout=subprocess.PIPE)
+          if os.environ.get('PULL_REQUEST'):
+              diff = subprocess.run(
+                  ['git', 'diff', '--find-renames', '--name-status', '-z', 'HEAD^1', 'HEAD', '--'],
+                  stdout=subprocess.PIPE,
+              )
               if diff.returncode == 0:
                   rows = git_diff_rows(diff.stdout)
           elif os.environ.get('BASE') and set(os.environ['BASE']) != {'0'}:
-              diff = subprocess.run(['git', 'diff', '--no-renames', '--name-only',
-                  os.environ['BASE'], os.environ['GITHUB_SHA']], capture_output=True, text=True)
+              diff = subprocess.run(
+                  ['git', 'diff', '--no-renames', '--name-only', os.environ['BASE'], os.environ['GITHUB_SHA']],
+                  capture_output=True, text=True,
+              )
               if diff.returncode == 0:
                   rows = [dict(filename=path, status='modified') for path in diff.stdout.split()]
-          if rows is not None:
-              for row in rows:
-                  print(row)
-          values = select_changes(rows, pull_request=bool(os.environ['PULL_REQUEST']))
-          # Keep every heavy consumer unselected until the PR is ready for review.
-          if os.environ.get('RELEASE_REVISION'):
-              values = dict.fromkeys(values, False)
-              values['analysis'] = True
-          elif os.environ.get('DRAFT') == 'true':
+
+          values = select_changes(rows, pull_request=bool(os.environ.get('PULL_REQUEST')))
+          if os.environ.get('DRAFT') == 'true':
               values = dict.fromkeys(values, False)
           print(values)
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-              if values['analysis']:
-                  parent = subprocess.check_output(['git', 'rev-parse', 'HEAD^1'], text=True).strip()
-                  output.write('source-parent=' + parent + '\n')
               for key, value in values.items():
-                  output.write(key + '=' + str(value).lower() + '\n')
+                  output.write(f'{key}={str(value).lower()}\n')
 
-  desktop-scenarios:
+  lint:
+    name: Lint and quality
     needs: changes
-    if: >-
-      github.event_name != 'pull_request' &&
-      (github.event_name == 'push' && github.ref == 'refs/heads/master' ||
-       needs.changes.outputs.desktop == 'true')
-    uses: ./.github/workflows/desktop.yml
-  python:
-    # Short checks follow preparation so long native jobs can claim the first runners.
-    needs: [changes, c-analysis-generate, c-analysis-generate-windows]
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Oldest and newest on Linux, newest on Windows; extended.yml runs the rest of the
-        # matrix after merging. native-delivery runs all samples on receiver 3.11 only;
-        # these Python jobs cover newer ecu_tools interpreters, Extended the full receiver matrix.
-        include:
-          - os: ubuntu-24.04
-            python: '3.12'
-          - os: ubuntu-24.04
-            python: '3.14'
-          - os: windows-2025-vs2026
-            python: '3.14'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      UV_PYTHON: ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,57 +86,128 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          python-version: ${{ matrix.python }}
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --locked ruff check tools tests/python scripts
-      - run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python
-      - name: Show link and junction test outcomes
-        if: runner.os == 'Windows'
-        run: uv run --locked python -B -m unittest discover -v -s tests/python -k link
-      # Managed process tests once per platform, without a runner of their own.
-      - name: Managed process tests
-        if: matrix.python == '3.12' || runner.os == 'Windows'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/process
-      - run: uv build --out-dir build/python
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.outputs.ui == 'true' || needs.changes.outputs.desktop == 'true'
         with:
-          name: python-${{ matrix.os }}-${{ matrix.python }}
-          path: build/python
-          if-no-files-found: ignore
-  core:
-    # The shared tools finish early; keep the first batch within 20 hosted jobs.
-    needs: [changes, c-analysis-prepare]
-    if: needs.changes.outputs.native == 'true'
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - if: needs.changes.outputs.ui == 'true' || needs.changes.outputs.desktop == 'true'
+        run: npm ci --prefix ui
+      - name: Select baseline
+        id: baseline
+        shell: python
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+        run: |
+          import os, subprocess
+          base = os.environ.get('BASE_REVISION', '')
+          if not base or set(base) == {'0'}:
+              base = subprocess.check_output(
+                  ['git', 'hash-object', '-w', '-t', 'tree', '--stdin'], input=b''
+              ).decode().strip()
+          else:
+              subprocess.run(['git', 'rev-parse', '--verify', base + '^{commit}'], check=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('base=' + base + '\n')
+      - name: Source hygiene and formatting
+        env:
+          CHECK_BASE: ${{ steps.baseline.outputs.base }}
+          COMMIT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: uv run --locked python -m autosar_tooling quality --scope all --base "$CHECK_BASE" --commit-head "$COMMIT_HEAD"
+      - name: Requirement dispositions
+        run: uv run --locked python -m autosar_tooling requirements
+      - name: Python lint (ruff)
+        if: needs.changes.outputs.python == 'true'
+        run: uv run --locked ruff check tools tests/python scripts
+      - name: Workflow lint (actionlint)
+        if: needs.changes.outputs.workflows == 'true'
+        run: uv run --locked --group workflows actionlint
+      - name: Workflow security (zizmor)
+        if: needs.changes.outputs.workflows == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked --group workflows zizmor .github
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        if: needs.changes.outputs.dependencies == 'true'
+        with:
+          tool: cargo-deny@0.20.2,osv-scanner@2.7.0
+      - name: Rust dependency check (cargo-deny)
+        if: needs.changes.outputs.dependencies == 'true'
+        run: cargo deny --locked check
+      - name: Lockfile advisories (osv-scanner)
+        if: needs.changes.outputs.dependencies == 'true'
+        run: osv-scanner scan source --lockfile uv.lock --lockfile ui/package-lock.json
+
+  python:
+    name: Python tests (Linux)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked python -B -m unittest discover -s tests/python
+      - run: uv run --locked python -B -m unittest discover -s tests/python/process
+
+  rust-core:
+    name: Rust core tests & clippy (Linux)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/core-build-dependencies
-      - run: python -m autosar_tooling.ci_reporting run -- cargo test --locked -p autosar-config-core
-      - name: Runtime build identities and dependency pinning
-        env:
-          PYTHONPATH: tools/python/src
-        run: python3 -B -m unittest discover -s tests/python/native -p test_asset_build.py
-      # Lint every feature, including the native and official test binaries that only manual
-      # acceptance runs. core/clippy.toml and module attributes add the generation rules.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: core-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: core-cargo-linux-
+      - run: cargo test --locked -p autosar-config-core
       - run: cargo clippy --locked -p autosar-config-core --all-targets --all-features -- -D warnings
-      # The committed fuzz corpus and reproducers replay as ordinary tests; fuzzing itself runs
-      # in extended.yml with the pinned nightly (docs/development/testing/fuzzing.md).
-      - run: python -m autosar_tooling.ci_reporting run -- cargo test --locked --manifest-path fuzz/Cargo.toml
+      - run: cargo test --locked --manifest-path fuzz/Cargo.toml
       - run: cargo clippy --locked --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
-  desktop:
-    # Desktop checks build from checkout and have no generated-sample inputs.
+
+  ui:
+    name: UI lint, test & build (Linux)
     needs: changes
-    if: needs.changes.outputs.application == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025-vs2026]
-    runs-on: ${{ matrix.os }}
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci --prefix ui
+      - run: npm run lint --prefix ui
+      - run: npm run test --prefix ui
+      - run: npm run build --prefix ui
+
+  desktop-linux:
+    name: Desktop build, tests & IPC (Linux)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -200,214 +221,169 @@ jobs:
       - uses: ./.github/actions/core-build-dependencies
         with:
           linux-packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
-      - name: Identify installed desktop build dependencies
-        if: ${{ !cancelled() && success() && runner.os == 'Windows' }}
-        id: desktop-cache-inputs
-        shell: python
-        run: |
-          import hashlib, os
-          from pathlib import Path
-          from time import perf_counter
-
-          def files_under(directory):
-              def fail(error):
-                  raise error
-              return [Path(parent) / name for parent, _, names in os.walk(directory, onerror=fail)
-                      for name in names]
-
-          def optional_entries(directory):
-              try:
-                  return list(directory.iterdir())
-              except FileNotFoundError:
-                  return []
-
-          started = perf_counter()
-          native = hashlib.sha256()
-          root = Path(os.environ['VCPKG_ROOT'])
-          installed = root / 'installed'
-          triplet = os.environ['VCPKGRS_TRIPLET']
-          metadata = installed / 'vcpkg'
-          files = [*files_under(installed / triplet), *files_under(metadata / 'info'),
-                   *files_under(metadata / 'updates')]
-          files.extend(path for path in metadata.iterdir() if path.name == 'status')
-          # vcpkg-rs can read staged pkg-config metadata to order libraries within a port.
-          for port in optional_entries(root / 'packages'):
-              if port.name.endswith('_' + triplet):
-                  files.extend(path for path in optional_entries(port / 'lib/pkgconfig')
-                               if path.suffix == '.pc')
-          for path in sorted(files):
-              native.update(os.fsencode(path.relative_to(root).as_posix()) + b'\0')
-              with path.open('rb') as content:
-                  native.update(hashlib.file_digest(content, 'sha256').digest())
-          print(f'Hashed {len(files)} native dependency files in {perf_counter() - started:.3f}s')
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-              output.write('image=' + os.environ['ImageOS'] + '-' + os.environ['ImageVersion'] + '\n')
-              output.write('native=' + native.hexdigest() + '\n')
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: desktop-dependencies
-        if: runner.os == 'Windows' && steps.desktop-cache-inputs.outputs.image != '' && steps.desktop-cache-inputs.outputs.native != ''
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/debug/.fingerprint
-            target/debug/build
-            target/debug/deps
-          key: >-
-            ${{ format('desktop-dev-deps-v4-{0}-{1}-{2}-{3}-{4}', runner.os, runner.arch,
-            steps.desktop-cache-inputs.outputs.image, steps.desktop-cache-inputs.outputs.native,
-            hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'core/Cargo.toml',
-            'src-tauri/Cargo.toml', '.github/actions/core-build-dependencies/action.yml')) }}
-      - name: Invalidate cached native probes and objects
-        id: refresh-native-probes
-        if: ${{ !cancelled() && success() && runner.os == 'Windows' }}
-        shell: python
-        run: |
-          import json, subprocess
-
-          host = subprocess.check_output(['rustc', '--print', 'host-tuple'], text=True).strip()
-          metadata = json.loads(subprocess.check_output([
-              'cargo', 'metadata', '--locked', '--format-version', '1', '--filter-platform', host]))
-          native_build_dependencies = {'pkg-config', 'system-deps', 'vcpkg', 'cc'}
-          packages = sorted({package['name'] for package in metadata['packages']
-                            if any(dep['kind'] == 'build' and dep['name'] in native_build_dependencies
-                                   for dep in package['dependencies'])})
-          if not packages:
-              raise RuntimeError('No Cargo packages using native library probes')
-          print(f'Rebuilding {len(packages)} packages with native build dependencies: ' + ', '.join(packages), flush=True)
-          command = ['cargo', 'clean', '--locked', '--profile', 'dev']
-          for package in packages:
-              command.extend(('-p', package))
-          subprocess.run(command, check=True)
-      - if: ${{ !cancelled() }}
-        run: npm ci --prefix ui
-      - if: ${{ !cancelled() }}
-        run: npm run lint --prefix ui
-      - if: ${{ !cancelled() }}
-        run: python -m autosar_tooling.ci_reporting run -- npm run test --prefix ui
-      - if: ${{ !cancelled() }}
-        run: npm run build --prefix ui
-      # Desktop tests are compile-bound: the dev profile keeps the GUI dependencies unoptimized
-      # and shared with the build below.
-      - if: ${{ !cancelled() && (runner.os != 'Windows' || steps.refresh-native-probes.outcome == 'success') }}
-        run: python -m autosar_tooling.ci_reporting run -- cargo test --locked --profile dev -p autosar-config-desktop
-      - if: ${{ !cancelled() && (runner.os != 'Windows' || steps.refresh-native-probes.outcome == 'success') }}
-        run: npm run ipc:check --prefix ui
-      - if: ${{ !cancelled() && (runner.os != 'Windows' || steps.refresh-native-probes.outcome == 'success') }}
-        run: cargo build --locked -p autosar-config-desktop
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
-      # Store dependency objects only. Each run builds and checks both workspace crates.
-      - name: Remove workspace objects before saving desktop dependencies
-        if: ${{ !cancelled() && success() && runner.os == 'Windows' && steps.desktop-dependencies.outcome == 'success' && steps.desktop-dependencies.outputs.cache-hit != 'true' }}
-        run: cargo clean --locked --workspace --profile dev
-  native:
-    # Native suites that need GCC but no licensed archive; the rest stay in acceptance.yml.
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            shard: all
-    name: native (${{ matrix.os }}, ${{ matrix.shard }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps: &native-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: ./.github/actions/core-build-dependencies
-        with:
-          linux-packages: gdb
-      - uses: ./.github/actions/native-analysis-compiler
-      # https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps
-      - name: Collect Windows native crash dumps
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: &windows-local-dumps |
-          $folder = Join-Path $env:RUNNER_TEMP 'native-crash-dumps'
-          New-Item -ItemType Directory -Force $folder | Out-Null
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
-          New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $folder -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2 -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
-      - name: Start Windows process lifecycle trace
-        if: runner.os == 'Windows'
-        shell: python
-        run: &windows-job-trace-start |
-          import os
-          from pathlib import Path
-          from autosar_tooling.windows_etw import start
-          root = Path(os.environ['RUNNER_TEMP']) / 'windows-job-evidence'
-          start(root / 'etw')
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('AUTOSAR_JOB_EVIDENCE_DIRECTORY=' + str(root / 'job-evidence') + '\n')
-      - name: Identify native build cache inputs
-        shell: python
-        run: &cargo-source-digest |
-          import hashlib, os, subprocess
-          from pathlib import Path
-          # Only tracked inputs participate, even after imports/builds create new files.
-          paths = subprocess.check_output(['git', 'ls-files', '-z', '--',
-              'core', 'runtime', 'third_party/freertos', 'tools/python/src/ecu_tools', 'LICENSE', 'NOTICE'])
-          tracked = set(paths.split(b'\0')) - {b''}
-          if os.environ.get('ANALYSIS_SIDE') == 'baseline':
-              # The staged sample trees come from the current index. Production stays on the first parent.
-              overlay_roots = ('core/tests', 'core/resources')
-              prefixes = tuple(root.encode() + b'/' for root in overlay_roots)
-              overlay = subprocess.check_output(['git', '-C', os.environ['CURRENT_INPUTS'],
-                  'ls-files', '-z', '--', *overlay_roots])
-              tracked = {path for path in tracked if not path.startswith(prefixes)}
-              tracked.update(set(overlay.split(b'\0')) - {b''})
-          digest = hashlib.sha256()
-          for path in sorted(tracked):
-              digest.update(path + b'\0')
-              digest.update(hashlib.sha256(Path(os.fsdecode(path)).read_bytes()).digest())
-          source = digest.hexdigest()
-          print(f'Cargo source digest: {source} ({len(tracked)} tracked inputs)', flush=True)
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('CACHE_IMAGE=' + os.environ['ImageOS'] + '-' + os.environ['ImageVersion'] + '\n')
-              output.write('CACHE_SOURCE=' + source + '\n')
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: native-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1-${{ env.CACHE_SOURCE }}
-          # Prefer refreshed source snapshots before the legacy exact key.
-          restore-keys: |
-            native-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1-
-            native-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1
+          key: desktop-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}
+          restore-keys: desktop-cargo-linux-
+      - run: npm ci --prefix ui
+      - run: npm run build --prefix ui
+      - run: cargo test --locked --profile dev -p autosar-config-desktop
+      - run: npm run ipc:check --prefix ui
+      - run: cargo build --locked -p autosar-config-desktop
+      - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
+
+  c-native-linux:
+    name: Native C, Clang & clang-tidy (Linux)
+    needs: changes
+    if: needs.changes.outputs.c_native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: ./.github/actions/core-build-dependencies
+        with:
+          linux-packages: gdb
+      - uses: ./.github/actions/native-analysis-compiler
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: native-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: native-cargo-linux-
       - name: Select native contract tools
         shell: python
-        run: |
+        run: | # zizmor: ignore[github-env]
           import os, shutil, subprocess
           from pathlib import Path
           tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_NM': 'nm', 'AUTOSAR_GIT': 'git'}
-          # The project environment's interpreter, as used by the development tooling.
-          python = subprocess.run(['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
-              check=True, capture_output=True, text=True).stdout.strip()
+          python = subprocess.run(
+              ['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
+              check=True, capture_output=True, text=True,
+          ).stdout.strip()
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
               for variable, name in tools.items():
                   output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
-      - name: Windows nested Job evidence controls
-        if: runner.os == 'Windows' && matrix.shard == 'rest'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -v -s tests/python/process -k test_windows_
-      # One classifier partitions exact test names; the complement includes new modules.
-      - name: Native library and contract suites
+      - name: Generate samples and run native Rust suites
+        env:
+          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+        run: |
+          mkdir -p "$RUNNER_TEMP/test-objects"
+          export AUTOSAR_TEST_OBJECTS="$RUNNER_TEMP/test-objects"
+          cargo test --locked -p autosar-config-core --test c_analysis
+          cargo test --locked -p autosar-config-core --features native-tests --lib --test native --no-fail-fast
+      - name: Generated C formatting, Clang build, clang-tidy and CMake parity
+        env:
+          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+        run: |
+          uv run --locked python -B -m unittest discover -s tests/python/native -p test_generated_format.py
+          uv run --locked python -B -m unittest discover -s tests/python/native -p test_clang_build.py
+          uv run --locked python -m autosar_tooling quality --scope runtime --c-samples "$AUTOSAR_C_ANALYSIS_SAMPLES"
+          uv run --locked python -B -m unittest discover -s tests/python/native -p test_cmake_build.py
+          uv run --locked python -B -m unittest discover -s tests/python/native -p test_ecu_build_modes.py
+
+  required:
+    name: CI required
+    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-native-linux]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected check
+        shell: python
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        run: |
+          import json, os, sys
+
+          if os.environ.get('DRAFT') == 'true':
+              sys.exit('Draft pull request: mark ready for review to run full checks.')
+          needs = json.loads(os.environ['RESULTS'])
+          results = {name: need['result'] for name, need in needs.items()}
+          selected = needs['changes']['outputs'] if results['changes'] == 'success' else {}
+          print(results)
+          mapping = {
+              'python': 'python',
+              'rust-core': 'core',
+              'ui': 'ui',
+              'desktop-linux': 'desktop',
+              'c-native-linux': 'c_native',
+          }
+          failed = {}
+          for name, result in results.items():
+              if result == 'success':
+                  continue
+              key = mapping.get(name)
+              if key and selected.get(key) == 'false' and result == 'skipped':
+                  continue
+              failed[name] = result
+          if failed:
+              sys.exit('Required checks did not pass: ' + str(failed))
+
+  # Post-merge cross-platform verification on master (cancellable by newer master pushes).
+  native-windows:
+    name: Native C (Windows, ${{ matrix.shard }})
+    needs: changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [protocol, projects, integration, rest]
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: ./.github/actions/core-build-dependencies
+      - uses: ./.github/actions/native-analysis-compiler
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: native-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: native-cargo-windows-
+      - name: Select native contract tools
+        shell: python
+        run: | # zizmor: ignore[github-env]
+          import os, shutil, subprocess
+          from pathlib import Path
+          tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_NM': 'nm', 'AUTOSAR_GIT': 'git'}
+          python = subprocess.run(
+              ['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
+              check=True, capture_output=True, text=True,
+          ).stdout.strip()
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+              for variable, name in tools.items():
+                  output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
+              output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
+      - name: Native Rust suites
         shell: python
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           import os, subprocess, sys
           from pathlib import Path
+
           groups = {
               'protocol': ['integration::protocol::', 'integration::release_contracts::'],
               'projects': ['integration::sealed_projects::', 'integration::single_component::'],
@@ -415,94 +391,32 @@ jobs:
               'rest': [],
           }
           shard = os.environ['SHARD']
-          command = ['cargo', 'test', '--locked', '-p', 'autosar-config-core', '--features', 'native-tests',
-              '--lib', '--test', 'native', '--no-fail-fast', '--']
-          filters = []
-          if shard != 'all':
-              # A measured long tail belongs with the smaller complement, independently of its module.
-              outlier = ('integration::single_component::'
-                  'short_application_period_saves_builds_and_passes_reference_verifier')
-              def assigned(name):
-                  if name == outlier:
-                      return 'rest'
-                  return next((group for group, prefixes in groups.items()
-                      if any(name.startswith(prefix) for prefix in prefixes)), 'rest')
-              listing = subprocess.run([*command, '--list'], capture_output=True, text=True)
-              print(listing.stdout, end='', flush=True)
-              print(listing.stderr, end='', file=sys.stderr, flush=True)
-              if listing.returncode:
-                  sys.exit(listing.returncode)
-              names = {line.removesuffix(': test') for line in listing.stdout.splitlines()
-                  if line.endswith(': test')}
-              selected = sorted(name for name in names if assigned(name) == shard)
-              if not selected:
-                  raise RuntimeError('Native shard selected no tests: ' + shard)
-              filters = ['--exact', *selected]
-          # Failing tests and the ECU verifier retain their scenes under the temporary root.
-          scratch = Path(os.environ['RUNNER_TEMP']) / 'native-scratch'
-          scratch.mkdir()
-          env = dict(os.environ, TMP=str(scratch), TEMP=str(scratch), TMPDIR=str(scratch))
-          import tempfile
-          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as objects:
-              if shard in ('all', 'protocol', 'projects', 'integration'):
-                  env['AUTOSAR_TEST_OBJECTS'] = objects
-              sys.exit(subprocess.run(['python', '-m', 'autosar_tooling.ci_reporting', 'run', '--', *command, *filters], env=env).returncode)
-      - name: Stop Windows process lifecycle trace
-        if: always() && runner.os == 'Windows'
-        timeout-minutes: 5
-        shell: python
-        env:
-          AUTOSAR_ETW_REQUIRE_CONTROLS: ${{ matrix.shard == 'rest' }}
-          # Selects the process timing baseline of this shard.
-          AUTOSAR_ETW_LABEL: native-${{ matrix.shard }}
-        run: &windows-job-trace-stop |
-          import os
-          from pathlib import Path
-          from autosar_tooling.windows_etw import stop
-          stop(Path(os.environ['RUNNER_TEMP']) / 'windows-job-evidence' / 'etw')
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: native-scratch-${{ matrix.os }}-${{ matrix.shard }}
-          path: |
-            ${{ runner.temp }}/native-scratch
-            ${{ runner.temp }}/windows-job-evidence
-          if-no-files-found: ignore
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'Windows' && (failure() || cancelled())
-        timeout-minutes: 2
-        with:
-          name: native-crash-dumps-${{ matrix.os }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/native-crash-dumps
-          if-no-files-found: ignore
-          retention-days: 14
-  native-windows:
-    needs: changes
-    if: &post-pr-native github.event_name != 'pull_request' && needs.changes.outputs.native == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            shard: protocol
-          - os: windows-2025-vs2026
-            shard: projects
-          - os: windows-2025-vs2026
-            shard: integration
-          - os: windows-2025-vs2026
-            shard: rest
-    name: native (${{ matrix.os }}, ${{ matrix.shard }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps: *native-steps
+          command = [
+              'cargo', 'test', '--locked', '-p', 'autosar-config-core',
+              '--features', 'native-tests', '--lib', '--test', 'native', '--no-fail-fast', '--',
+          ]
+          if shard == 'rest':
+              filters = [p for k, v in groups.items() if k != 'rest' for p in v]
+              for prefix in filters:
+                  command.extend(['--skip', prefix])
+          elif shard == 'integration':
+              command.extend(groups['integration'])
+              for prefix in groups['protocol'] + groups['projects']:
+                  command.extend(['--skip', prefix])
+          else:
+              command.extend(groups[shard])
+          objects = Path(os.environ['RUNNER_TEMP']) / 'test-objects'
+          objects.mkdir(parents=True, exist_ok=True)
+          env = {**os.environ, 'AUTOSAR_TEST_OBJECTS': str(objects)}
+          sys.exit(subprocess.run(command, env=env).returncode)
+
   native-os:
+    name: Native OS suites (${{ matrix.os }}, ${{ matrix.shard }})
     needs: changes
-    if: *post-pr-native
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     strategy:
       fail-fast: false
       matrix:
-        # Windows splits the serial suites over two runners; each suite still runs alone.
         include:
           - os: ubuntu-24.04
             shard: 0/1
@@ -510,7 +424,6 @@ jobs:
             shard: 0/2
           - os: windows-2025-vs2026
             shard: 1/2
-    name: native-os (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -518,1228 +431,49 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
       - run: uv sync --locked
       - uses: ./.github/actions/native-analysis-compiler
-      - name: Collect Windows native crash dumps
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: *windows-local-dumps
-      - name: Start Windows process lifecycle trace
-        if: runner.os == 'Windows'
-        shell: python
-        run: *windows-job-trace-start
       - name: Native OS conformance suites
         env:
           AUTOSAR_OS_OUTPUT_DIRECTORY: ${{ runner.temp }}/os-suites
           AUTOSAR_OS_SHARD: ${{ matrix.shard }}
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -v -s tests/python/native -p test_os_suites.py
+        run: uv run --locked python -B -m unittest discover -v -s tests/python/native -p test_os_suites.py
       - name: Host I/O and lock failure boundaries
         if: matrix.shard == '0/1' || matrix.shard == '1/2'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_host_boundaries.py
-      - name: Stop Windows process lifecycle trace
-        if: always() && runner.os == 'Windows'
-        timeout-minutes: 5
-        shell: python
-        run: *windows-job-trace-stop
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: os-suites-${{ matrix.os }}-${{ strategy.job-index }}
-          path: |
-            ${{ runner.temp }}/os-suites
-            ${{ runner.temp }}/windows-job-evidence
-          if-no-files-found: ignore
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'Windows' && (failure() || cancelled())
-        timeout-minutes: 2
-        with:
-          name: os-crash-dumps-${{ matrix.os }}-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/native-crash-dumps
-          if-no-files-found: ignore
-          retention-days: 14
-  native-sanitizers:
-    # GCC sanitizers over native programs, OS suites and sealed ECU closures.
+        run: uv run --locked python -B -m unittest discover -s tests/python/native -p test_host_boundaries.py
+
+  desktop-windows:
+    name: Desktop build & tests (Windows)
     needs: changes
-    if: *post-pr-native
-    strategy:
-      fail-fast: false
-      matrix:
-        # TSan runs the serial OS suites on a second runner; ASan/UBSan keeps one job.
-        include:
-          - sanitize: thread
-            part: programs
-          - sanitize: thread
-            part: os
-          - sanitize: 'address,undefined'
-            part: all
-    name: native-sanitizers (${{ matrix.sanitize }}, ${{ matrix.part }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      AUTOSAR_SANITIZE: ${{ matrix.sanitize }}
-      # The OS host owns its alternate signal stack; native tests compare physical frames.
-      ASAN_OPTIONS: use_sigaltstack=0:detect_stack_use_after_return=0
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: ./.github/actions/core-build-dependencies
-        if: matrix.part != 'os'
-        with:
-          linux-packages: gdb
-      - uses: ./.github/actions/native-analysis-compiler
-      - name: Identify native build cache inputs
-        if: matrix.part != 'os'
-        shell: python
-        run: *cargo-source-digest
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.part != 'os'
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: native-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1-${{ env.CACHE_SOURCE }}
-          # Prefer refreshed source snapshots before the legacy exact key.
-          restore-keys: |
-            native-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1-
-            native-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1
-      - name: Select native contract tools
-        shell: python
-        run: |
-          import os, shutil, subprocess
-          from pathlib import Path
-          scratch = Path(os.environ['RUNNER_TEMP']) / 'sanitizer-scratch'
-          scratch.mkdir()
-          tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_NM': 'nm', 'AUTOSAR_GIT': 'git'}
-          python = subprocess.run(['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
-              check=True, capture_output=True, text=True).stdout.strip()
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('TMPDIR=' + str(scratch) + '\n')
-              for variable, name in tools.items():
-                  output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
-              output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
-      # setarch -R disables ASLR, which GCC 13's TSan needs on this runner.
-      - name: Instrumented native programs
-        if: matrix.part != 'os'
-        run: >-
-          setarch x86_64 -R python -m autosar_tooling.ci_reporting run -- cargo test --locked -p autosar-config-core --features native-tests --test native
-          --no-fail-fast -- 'runtime_contracts::' 'host::' 'integration::generated_c::'
-          'integration::os::counter_header_oracles' 'sanitizers::sanitizer_lane_reports_deliberate_faults'
-      - name: Instrumented sealed ECU protocols
-        if: matrix.part != 'os'
-        shell: python
-        run: |
-          import os, subprocess, sys
-          from pathlib import Path
-          scratch = Path(os.environ['TMPDIR'])
-          env = dict(os.environ, TMP=str(scratch), TEMP=str(scratch), TMPDIR=str(scratch))
-          sys.exit(subprocess.run(['setarch', 'x86_64', '-R', 'python', '-m', 'autosar_tooling.ci_reporting', 'run', '--',
-              'cargo', 'test', '--locked', '-p', 'autosar-config-core', '--features', 'native-tests', '--test', 'native',
-              '--no-fail-fast', '--', 'integration::protocol::', 'integration::sealed_projects::', 'integration::sealed_sanitizers::'], env=env).returncode)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() && matrix.part != 'os'
-        with:
-          name: sanitizer-scratch-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/sanitizer-scratch
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Instrumented OS suites
-        if: matrix.part != 'programs'
-        env:
-          AUTOSAR_OS_OUTPUT_DIRECTORY: ${{ runner.temp }}/os-suites
-        run: setarch x86_64 -R python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -v -s tests/python/native -p test_os_suites.py
-      - name: Check concurrent native constructor rollback
-        if: matrix.part != 'programs'
-        run: setarch x86_64 -R python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_host_boundaries.py -k concurrent_event_construction_and_rollback
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure() && matrix.part != 'programs'
-        with:
-          name: os-suites-sanitizer-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/os-suites
-          if-no-files-found: ignore
-          retention-days: 14
-  quality:
-    # Body edits must run the issue-reference check again under CI required.
-    if: >-
-      inputs.release-revision == '' &&
-      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
-      !(github.event.action == 'edited' && github.event.changes.title &&
-        !github.event.changes.body && !github.event.changes.base)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - run: uv sync --locked
-      - run: npm ci --prefix ui
-      - name: Select baseline
-        shell: python
-        env:
-          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
-        run: |
-          import os, subprocess
-          base = os.environ['BASE_REVISION']
-          if base and set(base) == {'0'}:
-              base = subprocess.check_output(['git', 'hash-object', '-w', '-t', 'tree', '--stdin'], input=b'').decode().strip()
-          else:
-              subprocess.run(['git', 'rev-parse', '--verify', base + '^{commit}'], check=True)
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('CHECK_BASE=' + base + '\n')
-      # Check real PR commits, while source checks still inspect the synthetic merge.
-      # Pushes check before..HEAD; a first push uses the empty-tree baseline above.
-      - run: uv run --locked python -m autosar_tooling quality --scope all --base "$CHECK_BASE" --commit-head "$COMMIT_HEAD"
-        env:
-          COMMIT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Accounts each committed catalog in core/resources/requirements (ADR 0017) without the archive.
-      - name: Requirement dispositions
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -m autosar_tooling requirements
-      - name: Workflow syntax (actionlint)
-        run: uv run --locked --group workflows actionlint
-      - name: Workflow security (zizmor)
-        env:
-          # Online audits check that pinned commits belong to the referenced action.
-          GH_TOKEN: ${{ github.token }}
-        run: uv run --locked --group workflows zizmor .github
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
-        with:
-          tool: cargo-deny@0.20.2,osv-scanner@2.7.0
-      - name: Rust advisories, licenses and sources (cargo-deny)
-        run: cargo deny --locked check
-      - name: npm and Python lockfile advisories (osv-scanner)
-        run: osv-scanner scan source --lockfile uv.lock --lockfile ui/package-lock.json
-
-  c-analysis-prepare:
-    permissions:
-      contents: read
-    needs: changes
-    if: needs.changes.outputs.analysis == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: &analysis-prepare-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ inputs.release-revision || github.sha }}
-      - name: Identify native build cache inputs
-        shell: python
-        run: *cargo-source-digest
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: cppcheck-opensource/cppcheck
-          ref: e73bf44c3e49686b7495fab352d03a6c6075516b
-          path: build/cppcheck-source
-      - name: Preserve pinned addon bytes
-        shell: python
-        run: |
-          import subprocess
-          from pathlib import Path
-          source = Path('build/cppcheck-source')
-          for name in ['misra.py', 'cppcheckdata.py', 'misra_9.py']:
-              data = subprocess.check_output(['git', '-C', str(source), 'show', 'HEAD:addons/' + name])
-              (source / 'addons' / name).write_bytes(data)
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: cppcheck-cache
-        with:
-          path: build/c-analysis-tools
-          key: >-
-            ${{ format('cppcheck-{0}-{1}-{2}-{3}-{4}', runner.os, runner.arch, env.CACHE_IMAGE,
-            'e73bf44c3e49686b7495fab352d03a6c6075516b',
-            hashFiles('.github/workflows/checks.yml', '.github/cmake/cppcheck-windows.cmake', 'pyproject.toml', 'uv.lock')) }}
-      - name: Configure pinned open Cppcheck
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
-        run: >-
-          uv run --locked cmake -S build/cppcheck-source -B build/cppcheck-build
-          -DCMAKE_BUILD_TYPE=Release -DUSE_MATCHCOMPILER=OFF -DBUILD_GUI=OFF -DBUILD_TESTING=OFF
-          ${{ runner.os == 'Windows' && format('"-DCMAKE_PROJECT_Cppcheck_INCLUDE={0}/.github/cmake/cppcheck-windows.cmake"', github.workspace) || '' }}
-      - name: Build pinned open Cppcheck
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
-        run: >-
-          uv run --locked cmake --build build/cppcheck-build
-          --config Release --target cppcheck --parallel 2
-      - name: Package analyzer
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
-        shell: python
-        run: |
-          import os, shutil
-          from pathlib import Path
-          bundle = Path('build/c-analysis-tools')
-          binaries = list(Path('build/cppcheck-build/bin').rglob('cppcheck.exe' if os.name == 'nt' else 'cppcheck'))
-          if len(binaries) != 1:
-              raise RuntimeError('Expected one built analyzer')
-          bundle.mkdir()
-          shutil.copy2(binaries[0], bundle / binaries[0].name)
-          for name in ('addons', 'cfg'):
-              shutil.copytree(Path('build/cppcheck-source') / name, bundle / name)
-      - name: Verify and record analyzer provenance
-        shell: python
-        run: |
-          import json, os, subprocess, tempfile
-          from pathlib import Path
-          from autosar_tooling.c_check import CPPCHECK_REVISION, tool_identity
-          revision = subprocess.check_output(
-              ['git', '-C', 'build/cppcheck-source', 'rev-parse', 'HEAD'], text=True).strip()
-          if revision != CPPCHECK_REVISION:
-              raise ValueError(f'Cppcheck source revision differs: {revision}')
-          bundle = Path('build/c-analysis-tools').resolve(strict=True)
-          executable = bundle / ('cppcheck.exe' if os.name == 'nt' else 'cppcheck')
-          if os.name != 'nt':
-              executable.chmod(0o755)
-          os.environ['CPPCHECK'] = str(executable)
-          os.environ['CPPCHECK_ADDON_DIR'] = str(bundle / 'addons')
-          with tempfile.TemporaryDirectory() as directory:
-              _, _, tool = tool_identity(Path(directory).resolve())
-          del tool['filesDirectory']
-          provenance = json.dumps({
-              'sourceRevision': revision,
-              'runner': {key: os.environ.get(key) for key in ('ImageOS', 'ImageVersion')},
-              'tool': tool,
-          }, indent=2)
-          (bundle / 'provenance.json').write_text(provenance + '\n', encoding='utf-8')
-          print(provenance)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: c-analysis-tools-${{ matrix.target }}
-          overwrite: true
-          path: build/c-analysis-tools
-          if-no-files-found: error
-          retention-days: 14
-
-  c-analysis-prepare-windows:
-    permissions:
-      contents: read
-    needs: changes
-    if: needs.changes.outputs.analysis == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *analysis-prepare-steps
-
-
-  c-analysis-generate:
-    permissions:
-      contents: read
-      security-events: write
-    needs: changes
-    if: needs.changes.outputs.analysis == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: current
-      ANALYSIS_TARGET: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      CURRENT_INPUTS: .
-      PYTHONPATH: ${{ github.workspace }}/./tools/python/src
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: &analysis-generate-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ env.ANALYSIS_SIDE == 'baseline' && needs.changes.outputs.source-parent || inputs.release-revision || github.sha }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.ANALYSIS_SIDE == 'baseline'
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ inputs.release-revision || github.sha }}
-          path: build/c-analysis-current-inputs
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          working-directory: ${{ github.workspace }}/${{ env.CURRENT_INPUTS }}
-      - name: Install current Python inputs
-        shell: python
-        run: |
-          import os, subprocess
-          subprocess.run(['uv', 'sync', '--locked', '--project', os.environ['CURRENT_INPUTS']], check=True)
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
       - uses: ./.github/actions/core-build-dependencies
-        if: env.ANALYSIS_SIDE == 'current'
-      - uses: ./build/c-analysis-current-inputs/.github/actions/core-build-dependencies
-        if: env.ANALYSIS_SIDE == 'baseline'
-      - name: Stage current sample inputs onto the first parent
-        if: env.ANALYSIS_SIDE == 'baseline'
-        shell: python
-        run: |
-          import os, subprocess
-          subprocess.run(['uv', 'run', '--locked', '--project', os.environ['CURRENT_INPUTS'],
-              'python', '-m', 'autosar_tooling.c_gate', 'stage', os.environ['GITHUB_WORKSPACE']], check=True)
-      - name: Identify native build cache inputs
-        shell: python
-        run: *cargo-source-digest
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: c-analysis-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v3-${{ env.CACHE_SOURCE }}
-          # Each generator uses its normal root path and an independent Cargo target.
-          restore-keys: |
-            c-analysis-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v3-
-            c-analysis-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1-
-            c-analysis-cargo-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1
-      - name: Generate complete analysis samples
-        shell: python
-        run: |
-          import os, subprocess
-          from pathlib import Path
-          subprocess.run(['uv', 'run', '--locked', '--project', os.environ['CURRENT_INPUTS'],
-              'python', '-m', 'autosar_tooling.ci_reporting', 'run', '--', 'cargo', 'test',
-              '--manifest-path', str(Path(os.environ['GITHUB_WORKSPACE']) / 'Cargo.toml'),
-              '--locked', '-p', 'autosar-config-core', '--test', 'c_analysis'],
-              cwd=os.environ['GITHUB_WORKSPACE'], check=True)
-      - name: Validate generated sample inventory and tree
-        shell: python
-        run: |
-          import json, os, subprocess
-          from pathlib import Path
-          expected = {'standard-ecu', 'user-application', 'component-pipeline', 'no-diagnostic'}
-          if {p.name for p in Path(os.environ['AUTOSAR_C_ANALYSIS_SAMPLES']).iterdir()} != expected:
-              raise RuntimeError('Generated sample inventory is incomplete')
-          tree = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-          Path('build/c-analysis-generation.json').write_text(json.dumps({
-              'tree': tree, 'side': os.environ['ANALYSIS_SIDE'], 'target': os.environ['ANALYSIS_TARGET']
-          }), encoding='utf-8')
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: c-analysis-${{ env.ANALYSIS_SIDE == 'baseline' && 'base-inputs' || 'inputs' }}-${{ matrix.target }}
-          overwrite: true
-          path: |
-            ${{ env.AUTOSAR_C_ANALYSIS_SAMPLES }}
-            build/c-analysis-generation.json
-          if-no-files-found: error
-          retention-days: 14
-      # After publishing, so a format failure still leaves the samples for diagnosis.
-      - name: Generated C follows .clang-format
-        if: env.ANALYSIS_SIDE == 'current'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_generated_format.py
-      - name: Generated C compiles with clang warnings
-        if: env.ANALYSIS_SIDE == 'current' && runner.os == 'Linux'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_clang_build.py
-      - name: Generated C adds no clang-tidy findings to the baseline
-        id: tidy
-        if: env.ANALYSIS_SIDE == 'current' && runner.os == 'Linux'
-        env:
-          AUTOSAR_CLANG_TIDY_REPORT: build/clang-tidy.json
-        run: uv run --locked python -m autosar_tooling quality --scope runtime --c-samples "$AUTOSAR_C_ANALYSIS_SAMPLES"
-      - name: Convert clang-tidy diagnostics
-        if: ${{ always() && env.ANALYSIS_SIDE == 'current' && runner.os == 'Linux' && hashFiles('build/clang-tidy.json') != '' }}
-        env:
-          TIDY_OUTCOME: ${{ steps.tidy.outcome }}
-        run: python -m autosar_tooling.ci_reporting sarif --clang-tidy build/clang-tidy.json --analysis-outcome "$TIDY_OUTCOME" --output build/clang-tidy.sarif
-      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        if: ${{ always() && env.ANALYSIS_SIDE == 'current' && runner.os == 'Linux' && hashFiles('build/clang-tidy.sarif') != '' }}
-        with:
-          sarif_file: build/clang-tidy.sarif
-          category: clang-tidy-linux
+          key: desktop-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}
+          restore-keys: desktop-cargo-windows-
+      - run: npm ci --prefix ui
+      - run: npm run build --prefix ui
+      - run: cargo test --locked --profile dev -p autosar-config-desktop
+      - run: cargo build --locked -p autosar-config-desktop
 
-
-  c-analysis-generate-windows:
-    permissions:
-      contents: read
+  desktop-scenarios:
     needs: changes
-    if: needs.changes.outputs.analysis == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: current
-      ANALYSIS_TARGET: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      CURRENT_INPUTS: .
-      PYTHONPATH: ${{ github.workspace }}/./tools/python/src
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *analysis-generate-steps
-
-
-  c-analysis-baseline-generate:
-    permissions:
-      contents: read
-    needs: changes
-    if: needs.changes.outputs.analysis == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: baseline
-      ANALYSIS_TARGET: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      CURRENT_INPUTS: build/c-analysis-current-inputs
-      PYTHONPATH: ${{ github.workspace }}/build/c-analysis-current-inputs/tools/python/src
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-base-samples
-    steps: *analysis-generate-steps
-
-
-  c-analysis-baseline-generate-windows:
-    permissions:
-      contents: read
-    needs: changes
-    if: needs.changes.outputs.analysis == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: baseline
-      ANALYSIS_TARGET: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      CURRENT_INPUTS: build/c-analysis-current-inputs
-      PYTHONPATH: ${{ github.workspace }}/build/c-analysis-current-inputs/tools/python/src
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-base-samples
-    steps: *analysis-generate-steps
-
-  native-delivery:
-    # Builds and receives the prepared samples; runs beside their analysis rather than before it.
-    needs: [changes, c-analysis-generate]
-    if: needs.changes.outputs.native == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows builds take about three times longer, so its receiver runs on a second runner.
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            part: all
-    name: native-delivery (${{ matrix.os }}, ${{ matrix.part }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: &native-delivery-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: ./.github/actions/native-analysis-compiler
-      - name: Collect Windows native crash dumps
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: *windows-local-dumps
-      - name: Start Windows process lifecycle trace
-        if: runner.os == 'Windows'
-        shell: python
-        run: *windows-job-trace-start
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: c-analysis-inputs-${{ matrix.target }}
-          path: build
-      # The sealed build and receiver checks resolve the same absolute tools.
-      - name: Select native contract tools
-        shell: python
-        run: |
-          import os, shutil, subprocess
-          from pathlib import Path
-          tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_NM': 'nm', 'AUTOSAR_GIT': 'git'}
-          # The project environment's interpreter, as used by the development tooling.
-          python = subprocess.run(['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
-              check=True, capture_output=True, text=True).stdout.strip()
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              for variable, name in tools.items():
-                  output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
-              output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
-      - name: Sealed ECU build mode fault isolation
-        if: matrix.part != 'receiver'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_ecu_build_modes.py
-      # The generated CMake build (uv-locked CMake and Ninja) compiles the target.json closure.
-      - name: CMake build matches the sealed ECU build
-        if: matrix.part != 'receiver'
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_cmake_build.py
-      # Oldest supported receiver runs every sample; Extended covers the full interpreter matrix.
-      - name: All moved samples build and run with receiver Python 3.11
-        if: matrix.part != 'builds'
-        shell: python
-        run: |
-          import os, subprocess, sys
-          subprocess.run(['uv', 'python', 'install', '--no-bin', '3.11'], check=True)
-          receiver = subprocess.check_output(['uv', 'python', 'find', '--no-project', '--managed-python', '3.11'], text=True).strip()
-          print(f'Receiver Python 3.11: {receiver}', flush=True)
-          result = subprocess.run(['python', '-m', 'autosar_tooling.ci_reporting', 'run', '--', 'uv', 'run', '--locked', 'python', '-B', '-m', 'unittest', 'discover', '-s', 'tests/python/native', '-p', 'test_offline_delivery.py'],
-              env={**os.environ, 'AUTOSAR_RECEIVER_PYTHON': receiver,
-                   'AUTOSAR_RECEIVER_SAMPLES': 'standard-ecu user-application component-pipeline no-diagnostic'})
-          if result.returncode:
-              print(f'::error title=Receiver Python 3.11::The moved packages did not build and run with {receiver}', flush=True)
-          sys.exit(result.returncode)
-
-
-      - name: Stop Windows process lifecycle trace
-        if: always() && runner.os == 'Windows'
-        timeout-minutes: 5
-        shell: python
-        run: *windows-job-trace-stop
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'Windows'
-        timeout-minutes: 2
-        with:
-          name: delivery-crash-dumps-${{ matrix.os }}-${{ matrix.part }}
-          path: |
-            ${{ runner.temp }}/native-crash-dumps
-            ${{ runner.temp }}/windows-job-evidence
-          if-no-files-found: ignore
-          retention-days: 14
-
-  native-delivery-windows:
-    # Builds and receives the prepared samples; runs beside their analysis rather than before it.
-    needs: [changes, c-analysis-generate-windows]
-    if: needs.changes.outputs.native == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows builds take about three times longer, so its receiver runs on a second runner.
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            part: builds
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            part: receiver
-    name: native-delivery (${{ matrix.os }}, ${{ matrix.part }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *native-delivery-steps
-
-  c-analysis-samples:
-    name: c-analysis-samples (${{ matrix.target }}, ${{ matrix.first }} + ${{ matrix.second }})
-    permissions:
-      contents: read
-      actions: read
-    needs: [c-analysis-prepare, c-analysis-generate]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            first: standard-ecu
-            second: user-application
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            first: component-pipeline
-            second: no-diagnostic
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: current
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: &analysis-sample-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ inputs.release-revision || github.sha }}
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: ./.github/actions/native-analysis-compiler
-      - name: Install pinned Linux UAPI headers
-        id: linux-uapi-headers
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          # Separate runners must compare the same searchable linux-libc-dev headers.
-          archive=$(mktemp --suffix=.deb)
-          trap 'rm -f -- "$archive"' EXIT
-          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" \
-            https://snapshot.ubuntu.com/ubuntu/20261126T000000Z/pool/main/l/linux/linux-libc-dev_6.8.0-151.151_amd64.deb
-          # SHA-256 from the signed noble-security package index in this snapshot.
-          printf '%s  %s\n' badd744a9dc7e43c53975ac08d88e23dd13223f2334637c25fd9b9e9bb5d236d "$archive" | sha256sum --check --strict
-          sudo dpkg --install "$archive"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: c-analysis-tools-${{ matrix.target }}
-          path: build/c-analysis-tools
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: c-analysis-${{ env.ANALYSIS_SIDE == 'baseline' && 'base-inputs' || 'inputs' }}-${{ matrix.target }}
-          path: build
-      - name: Require generated tree identity
-        env:
-          ANALYSIS_TARGET: ${{ matrix.target }}
-        shell: python
-        run: |
-          import json, os, subprocess
-          from pathlib import Path
-          receipt = json.loads(Path('build/c-analysis-generation.json').read_text())
-          side = os.environ['ANALYSIS_SIDE']
-          tree = subprocess.check_output(['git', 'rev-parse', 'HEAD^1' if side == 'baseline' else 'HEAD'], text=True).strip()
-          if receipt != {'tree': tree, 'side': side, 'target': os.environ['ANALYSIS_TARGET']}:
-              raise RuntimeError('Generated analysis tree identity differs')
-      - name: Use first-parent production for baseline assessment
-        if: env.ANALYSIS_SIDE == 'baseline'
-        env:
-          ANALYSIS_TARGET: ${{ matrix.target }}
-        # This is a disposable raw-job checkout; PR tools, inputs and records stay current.
-        shell: python
-        run: |
-          import os, subprocess
-          from autosar_tooling.c_acceptance import BASELINE_PRODUCTION
-          native = 'true' if os.environ['ANALYSIS_TARGET'].startswith('windows') else 'false'
-          eol = 'crlf' if native == 'true' else 'lf'
-          subprocess.run(['git', '-c', 'core.autocrlf=' + native, '-c', 'core.eol=' + eol,
-              'restore', '--source',
-              'HEAD^1', '--worktree', '--', *BASELINE_PRODUCTION], check=True)
-      - name: Select analyzer
-        shell: python
-        run: |
-          import os
-          from pathlib import Path
-          bundle = Path('build/c-analysis-tools').resolve(strict=True)
-          executable = bundle / ('cppcheck.exe' if os.name == 'nt' else 'cppcheck')
-          if os.name != 'nt':
-              executable.chmod(0o755)
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('CPPCHECK=' + str(executable) + '\n')
-              output.write('CPPCHECK_ADDON_DIR=' + str(bundle / 'addons') + '\n')
-      - name: Verify complete generated-project analysis
-        id: analyze
-        shell: python
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ANALYSIS_SIDE: ${{ env.ANALYSIS_SIDE }}
-          ANALYSIS_TARGET: ${{ matrix.target }}
-          ANALYSIS_SAMPLES: ${{ matrix.first }},${{ matrix.second }}
-        run: |
-          import hashlib, json, os, subprocess, sys
-          from pathlib import Path
-          from concurrent.futures import ThreadPoolExecutor
-          baseline = os.environ['ANALYSIS_SIDE'] == 'baseline'
-          samples = Path('build/c-analysis-base-samples' if baseline else 'build/c-analysis-samples')
-          expected = os.environ['ANALYSIS_SAMPLES'].split(',')
-          if len(expected) != len(set(expected)):
-              raise RuntimeError('Duplicated analysis sample configuration')
-          def scan(name):
-              # The artifact root contains exactly this sample, including on failure.
-              output = Path('build/analysis-output') / name / name
-              result = subprocess.run(['uv', 'run', '--locked', 'python', '-m', 'autosar_tooling.c_baseline',
-                  '--side', os.environ['ANALYSIS_SIDE'], '--sample', name,
-                  '--target', os.environ['ANALYSIS_TARGET'], '--project', str(samples / name),
-                  '--output-directory', str(output), '--fingerprints'])
-              try:
-                  summary = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
-                  evidence = summary.get('preprocessingEvidence', {})
-                  trace = output / 'preprocessing.json.gz'
-                  trace_matches = (baseline or (evidence.get('file') == trace.name and trace.is_file()
-                      and hashlib.sha256(trace.read_bytes()).hexdigest() == evidence.get('sha256')))
-                  complete = (summary['error'] is None and result.returncode == 0
-                      and summary['projectAcceptance']['status'] in ('accepted', 'blocked')
-                      and trace_matches)
-                  if not baseline:
-                      print(name, 'preprocessingEvidence=' + json.dumps(evidence, ensure_ascii=False))
-                  print(name, 'analysis_complete=' + str(complete), 'source_passed=' + str(summary['passed']))
-                  return complete
-              except (OSError, ValueError, KeyError) as error:
-                  print(name, error)
-                  return False
-          with ThreadPoolExecutor(max_workers=2) as workers:
-              completed = list(workers.map(scan, expected))
-          sys.exit(0 if all(completed) else 1)
-      - uses: ./.github/actions/retain-analysis-sample
-        if: always()
-        with:
-          target: ${{ matrix.target }}
-          side: ${{ env.ANALYSIS_SIDE }}
-          sample: ${{ matrix.first }}
-          index: ${{ strategy.job-index }}
-
-      - uses: ./.github/actions/retain-analysis-sample
-        if: always()
-        with:
-          target: ${{ matrix.target }}
-          side: ${{ env.ANALYSIS_SIDE }}
-          sample: ${{ matrix.second }}
-          index: ${{ strategy.job-index }}
-
-  c-analysis-samples-windows:
-    name: c-analysis-samples-windows (${{ matrix.target }}, ${{ matrix.first }} + ${{ matrix.second }})
-    permissions:
-      contents: read
-      actions: read
-    needs: [c-analysis-prepare-windows, c-analysis-generate-windows]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            first: standard-ecu
-            second: user-application
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            first: component-pipeline
-            second: no-diagnostic
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: current
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *analysis-sample-steps
-
-  c-analysis-baseline:
-    name: c-analysis-baseline (${{ matrix.target }}, ${{ matrix.first }} + ${{ matrix.second }})
-    permissions:
-      contents: read
-      actions: read
-    needs: [c-analysis-prepare, c-analysis-baseline-generate]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            first: standard-ecu
-            second: user-application
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            first: component-pipeline
-            second: no-diagnostic
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: baseline
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *analysis-sample-steps
-
-  c-analysis-baseline-windows:
-    name: c-analysis-baseline-windows (${{ matrix.target }}, ${{ matrix.first }} + ${{ matrix.second }})
-    permissions:
-      contents: read
-      actions: read
-    needs: [c-analysis-prepare-windows, c-analysis-baseline-generate-windows]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            first: standard-ecu
-            second: user-application
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            first: component-pipeline
-            second: no-diagnostic
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      ANALYSIS_SIDE: baseline
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *analysis-sample-steps
-
-  c-analysis-behavior:
-    needs: c-analysis-prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps: &analysis-behavior-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ inputs.release-revision || github.sha }}
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: ./.github/actions/native-analysis-compiler
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: c-analysis-tools-${{ matrix.target }}
-          path: build/c-analysis-tools
-      - name: Select analyzer
-        shell: python
-        run: |
-          import os
-          from pathlib import Path
-          bundle = Path('build/c-analysis-tools').resolve(strict=True)
-          executable = bundle / ('cppcheck.exe' if os.name == 'nt' else 'cppcheck')
-          if os.name != 'nt':
-              executable.chmod(0o755)
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
-              output.write('CPPCHECK=' + str(executable) + '\n')
-              output.write('CPPCHECK_ADDON_DIR=' + str(bundle / 'addons') + '\n')
-      - name: Analyzer behavior tests
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python/native -p test_c_analysis.py
-      - name: Exercise diagnostic fingerprint invalidation with the pinned analyzer
-        run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python -p test_c_fingerprint.py
-
-  c-analysis-behavior-windows:
-    needs: c-analysis-prepare-windows
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps: *analysis-behavior-steps
-
-  c-analysis-gates:
-    permissions:
-      contents: read
-      actions: read
-      security-events: write
-    needs: [c-analysis-samples, c-analysis-baseline, c-analysis-samples-windows, c-analysis-baseline-windows]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            group: standard-ecu
-            samples: standard-ecu
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            group: user-application
-            samples: user-application
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            group: component-pipeline
-            samples: component-pipeline
-          - os: ubuntu-24.04
-            target: linux-x64-controlled-v1
-            group: no-diagnostic
-            samples: no-diagnostic
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: &analysis-gate-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ inputs.release-revision || github.sha }}
-      - name: Match target checkout bytes
-        if: matrix.target == 'windows-x64-controlled-v1'
-        # Acceptance binds raw parser/document/producer bytes, including native CRLF.
-        run: |
-          git read-tree --empty
-          git -c core.autocrlf=true reset --hard HEAD
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: c-analysis-raw-*-${{ matrix.target }}-${{ matrix.group }}-*
-          path: build/c-analysis-raw
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: c-analysis-scope-*
-          path: build/c-analysis-scope
-      - name: Require exactly one scan per side
-        env:
-          ANALYSIS_TARGET: ${{ matrix.target }}
-          ANALYSIS_SAMPLE: ${{ matrix.group }}
-        shell: python
-        run: |
-          import os, shutil
-          from pathlib import Path
-          root = Path('build/c-analysis-raw')
-          for side, result in [('current', 'c-analysis-results'), ('baseline', 'c-analysis-baseline')]:
-              prefix = 'c-analysis-raw-' + side + '-' + os.environ['ANALYSIS_TARGET'] + '-' + os.environ['ANALYSIS_SAMPLE'] + '-'
-              scans = list(root.glob(prefix + '*'))
-              if len(scans) != 1:
-                  raise RuntimeError('Missing or duplicated scan: ' + prefix + str(scans))
-              shutil.copytree(scans[0], Path('build') / result)
-      - name: Generated source gate
-        env:
-          ANALYSIS_TARGET: ${{ matrix.target }}
-          ANALYSIS_SAMPLE: ${{ matrix.group }}
-        shell: python
-        run: |
-          import os, subprocess, sys
-          sys.exit(subprocess.run([sys.executable, '-m', 'autosar_tooling.c_gate', 'scan',
-              '--target', os.environ['ANALYSIS_TARGET'],
-              '--sample', os.environ['ANALYSIS_SAMPLE'],
-              '--scope-directory', 'build/c-analysis-scope', '--mode', os.environ['GATE_MODE']]).returncode)
-      - name: Summarize and convert Cppcheck diagnostics
-        if: always()
-        run: python -m autosar_tooling.ci_reporting sarif --cppcheck-directory build/c-analysis-results --baseline-directory build/c-analysis-baseline --output build/cppcheck.sarif
-      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        if: ${{ always() && !inputs.release-revision && hashFiles('build/cppcheck.sarif') != '' }}
-        with:
-          sarif_file: build/cppcheck.sarif
-          category: cppcheck-${{ matrix.target }}-${{ matrix.group }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          # A duplicated matrix identity must reach the aggregate twice, not overwrite.
-          name: c-analysis-summaries-${{ matrix.target }}-${{ matrix.group }}-${{ strategy.job-index }}
-          overwrite: true
-          path: |
-            build/c-analysis-results/*/summary.json
-            build/c-analysis-results/*/baseline-summary.json
-            build/c-analysis-results/*/gate.json
-          if-no-files-found: error
-          retention-days: 14
-      # Offline context rebinding consumes these exact source bytes and raw receipts.
-      # Raw producers separately retain full target-host replay inputs.
-      - name: Retain source assessment inputs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: c-analysis-context-inputs-${{ matrix.target }}-${{ matrix.group }}
-          overwrite: true
-          path: |
-            build/c-analysis-results/*/summary.json
-            build/c-analysis-results/*/project
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 14
-
-
-  c-analysis-gates-windows:
-    permissions:
-      contents: read
-      actions: read
-      security-events: write
-    needs: [c-analysis-samples, c-analysis-baseline, c-analysis-samples-windows, c-analysis-baseline-windows]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            group: standard-ecu
-            samples: standard-ecu
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            group: user-application
-            samples: user-application
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            group: component-pipeline
-            samples: component-pipeline
-          - os: windows-2025-vs2026
-            target: windows-x64-controlled-v1
-            group: no-diagnostic
-            samples: no-diagnostic
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-    steps: *analysis-gate-steps
-
-  c-analysis:
-    # A skipped/cancelled producer or shard must never make the gate green.
-    needs: [changes, c-analysis-prepare, c-analysis-prepare-windows, c-analysis-generate, c-analysis-generate-windows, c-analysis-baseline-generate, c-analysis-baseline-generate-windows, c-analysis-samples, c-analysis-samples-windows, c-analysis-baseline, c-analysis-baseline-windows, c-analysis-behavior, c-analysis-behavior-windows, c-analysis-gates, c-analysis-gates-windows]
-    if: ${{ !cancelled() && needs.changes.outputs.analysis == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          ref: ${{ inputs.release-revision || github.sha }}
-      - name: Require every platform and sample group
-        shell: python
-        env:
-          UPSTREAM_RESULTS: ${{ toJSON(needs) }}
-        run: |
-          import json, os
-          results = {name: need['result'] for name, need in json.loads(os.environ['UPSTREAM_RESULTS']).items()}
-          if any(result != 'success' for result in results.values()):
-              raise RuntimeError('Incomplete platform/sample upstream: ' + str(results))
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: c-analysis-summaries-*
-          path: build/c-analysis-summaries
-      - name: Require eight complete sample results
-        env:
-          PYTHONPATH: tools/python/src
-        shell: python
-        run: |
-          import json
-          from pathlib import Path
-          from autosar_tooling.c_sdk import validate_sources
-          targets = {'linux-x64-controlled-v1', 'windows-x64-controlled-v1'}
-          samples = {'standard-ecu', 'user-application', 'component-pipeline', 'no-diagnostic'}
-          expected = {(target, sample) for target in targets for sample in samples}
-          found = set()
-          for path in Path('build/c-analysis-summaries').glob('*/*/summary.json'):
-              summary = json.loads(path.read_text(encoding='utf-8'))
-              pair = (summary['scope']['target'], path.parent.name)
-              if pair in found or summary['error'] is not None:
-                  raise RuntimeError('Duplicate or incomplete analysis result: ' + str(path))
-              validate_sources(summary)
-              found.add(pair)
-          if found != expected:
-              raise RuntimeError('Expected all eight platform/sample results; missing=' + str(expected - found) + '; extra=' + str(found - expected))
-      - name: Require eight fresh source gate receipts
-        run: python -m autosar_tooling.c_gate aggregate build/c-analysis-summaries --mode "$GATE_MODE"
-
-  required:
-    # The only status check branch rules require; the list of blocking jobs lives here.
-    name: >-
-      ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Unselected PR label' ||
-          github.event.action == 'edited' && github.event.changes.title &&
-          !github.event.changes.body && !github.event.changes.base && 'PR title edit' || 'CI required' }}
-    needs: [changes, python, core, desktop, native, native-delivery, native-delivery-windows, quality, c-analysis]
-    # Evaluate failed and skipped dependencies, but let a superseded PR run cancel.
-    if: >-
-      ${{ always() && (github.event_name != 'pull_request' || !cancelled()) &&
-          inputs.release-revision == '' &&
-          (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
-          !(github.event.action == 'edited' && github.event.changes.title &&
-            !github.event.changes.body && !github.event.changes.base) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Require every blocking job
-        shell: python
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
-        run: |
-          import json, os, sys
-          if os.environ.get('DRAFT') == 'true':
-              sys.exit('Draft PR: full checks await ready_for_review (草稿，完整检查待转就绪).')
-          needs = json.loads(os.environ['RESULTS'])
-          outputs = needs['changes']['outputs'] if needs['changes']['result'] == 'success' else {}
-          code = outputs.get('code') != 'false'
-          NATIVE_JOBS = {'core', 'native', 'native-delivery', 'native-delivery-windows'}
-          def accepted(name):
-              if name in {'changes', 'quality'}:
-                  return {'success'}
-              selection = ('application' if name == 'desktop' else
-                  'analysis' if name == 'c-analysis' else 'native' if name in NATIVE_JOBS else 'code')
-              return {'success', 'skipped'} if outputs.get(selection) == 'false' else {'success'}
-          failed = {name: need['result'] for name, need in needs.items() if need['result'] not in accepted(name)}
-          print('code=' + str(code).lower(), 'selection=' + str(outputs), {name: need['result'] for name, need in needs.items()})
-          sys.exit('Blocking jobs did not pass: ' + str(failed) if failed else 0)
-
-  extended:
-    # Keep the same revision, and still collect Extended results if a fast check failed.
-    needs: required
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-    uses: ./.github/workflows/extended.yml
-
-  master-result:
-    name: Post-merge checks result
-    needs: [required, native-windows, native-os, native-sanitizers, desktop-scenarios, extended]
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-    # An older run can finish late and must not replace the current run in the queue.
-    concurrency:
-      group: master-ci-alert
-      queue: max
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-      issues: write
-    steps:
-      - name: Summarize results and update the master CI alert
-        shell: python
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ toJSON(needs) }}
-        run: |
-          import json
-          import os
-          import subprocess
-          import sys
-
-          def api(endpoint, paginate=False):
-              flags = ['--paginate', '--slurp'] if paginate else []
-              return json.loads(subprocess.check_output(['gh', 'api', *flags, f'repos/{repo}/{endpoint}']))
-
-          repo = os.environ['GITHUB_REPOSITORY']
-          sha = os.environ['GITHUB_SHA']
-          run = os.environ['GITHUB_RUN_ID']
-          attempt = os.environ['GITHUB_RUN_ATTEMPT']
-          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{run}/attempts/{attempt}"
-          revision = f"Master commit `{sha}` · [run {run}, attempt {attempt}]({run_url})"
-          results = {name: item['result'] for name, item in json.loads(os.environ['RESULTS']).items()}
-          passed = all(result == 'success' for result in results.values())
-          summary = revision + '\n\n' + ''.join(f'- `{name}`: {result}\n' for name, result in results.items())
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
-              output.write(summary)
-
-          # Runs can finish out of order. Only the current master revision updates the alert.
-          if api('git/ref/heads/master')['object']['sha'] != sha:
-              print('Master has advanced. Results are recorded in the run summary.')
-              sys.exit(0 if passed else 1)
-
-          title = 'Master CI failed'
-          label = 'area:quality-ci'
-          pages = api('issues?state=open&labels=area%3Aquality-ci&per_page=100', paginate=True)
-          issue = next((str(item['number']) for page in pages for item in page
-                        if item['title'] == title and 'pull_request' not in item), None)
-          issue_command = ['gh', 'issue']
-          repo_flags = ['--repo', repo]
-          if passed:
-              if issue:
-                  recovery = f'Post-merge checks result passed. {revision}.'
-                  subprocess.run([*issue_command, 'close', issue, *repo_flags, '--reason', 'completed',
-                                  '--comment', recovery], check=True)
-              sys.exit(0)
-
-          pages = api(f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100', paginate=True)
-          failed_jobs = [
-              f"- [`{job['name']}`]({job['html_url']}): {job['conclusion']}\n"
-              for page in pages for job in page['jobs']
-              if job['status'] == 'completed'
-              and job['conclusion'] in {'action_required', 'failure', 'timed_out', 'startup_failure', 'cancelled'}
-          ]
-          body = 'Development checks failed. ' + summary
-          if failed_jobs:
-              body += '\nUnsuccessful jobs:\n\n' + ''.join(failed_jobs)
-          if issue:
-              command = [*issue_command, 'comment', issue]
-          else:
-              command = [*issue_command, 'create', '--title', title, '--label', label]
-          subprocess.run([*command, *repo_flags, '--body-file', '-'], input=body, text=True, check=True)
-          sys.exit(1)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/desktop.yml

@@ -18,8 +18,6 @@ on:
         default: tests/desktop/*.test.mjs
 permissions:
   contents: read
-env:
-  CARGO_BUILD_JOBS: '2'
 jobs:
   build:
     strategy:
@@ -126,7 +124,7 @@ jobs:
         shell: bash
         run: >-
           bash .github/actions/core-build-dependencies/install-ubuntu-packages.sh
-          libwebkit2gtk-4.1-0 libxml2 webkit2gtk-driver xvfb xdotool xclip xsettingsd tcpdump bpftrace binutils gdb
+          libwebkit2gtk-4.1-0 libxml2 webkit2gtk-driver xvfb xdotool xclip xsettingsd binutils
       - uses: ./.github/actions/native-analysis-compiler
       - name: Edge WebDriver
         if: runner.os == 'Windows'
