@@ -39,54 +39,34 @@ impl LanguageExt for Bindings {
     }
 }
 
-fn check_bindings(update: bool) {
-    let path = std::env::temp_dir().join(format!("autsaro-ipc-{}.ts", std::process::id()));
+fn export_bindings(path: &Path) {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(ipc_commands!(tauri_specta::collect_commands))
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         // Preserve the existing serde_json number representation, including its JS precision limit.
         .dangerously_cast_bigints_to_number()
-        .export(Bindings, &path)
+        .export(Bindings, path)
         .unwrap();
-    let filename = if cfg!(feature = "native-webdriver") {
-        "bindings.ts"
-    } else {
-        "bindings.production.ts"
-    };
-    let committed = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../ui/src/ipc")
-        .join(filename);
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let status = std::process::Command::new("node")
-        .arg(root.join("ui/node_modules/prettier/bin/prettier.cjs"))
-        .arg("--config")
-        .arg(root.join("ui/.prettierrc.json"))
-        .arg("--write")
-        .arg(&path)
-        .status()
-        .expect("install locked UI dependencies with npm ci --prefix ui");
-    assert!(status.success(), "format generated IPC declarations");
-    let generated = std::fs::read(&path).unwrap();
+}
+
+#[test]
+fn ipc_bindings_export_succeeds() {
+    let path = std::env::temp_dir().join(format!("autsaro-ipc-export-{}.ts", std::process::id()));
+    export_bindings(&path);
+    let generated = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
-    if update {
-        std::fs::write(&committed, &generated).unwrap();
-    }
-    assert!(
-        std::fs::read(&committed).unwrap() == generated,
-        "{} differs from Rust; run npm run ipc:generate --prefix ui",
-        committed.display()
-    );
+    assert!(generated.contains("export type CommandMap = {"));
+    assert!(generated.contains("verification_metrics:"));
+    assert!(generated.contains("verification_owned_failure:"));
 }
 
 #[test]
-fn ipc_bindings_match_rust() {
-    check_bindings(false);
-}
-
-#[test]
-#[ignore = "explicit generation writes the committed IPC declarations"]
-fn update_ipc_bindings_match_rust() {
-    check_bindings(true);
+#[ignore = "invoked by npm run ipc:generate / ipc:check to export raw TypeScript declarations"]
+fn export_ipc_bindings() {
+    let target = std::env::var_os("AUTOSAR_IPC_BINDINGS_OUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/ipc/bindings.ts"));
+    export_bindings(&target);
 }
 
 #[test]

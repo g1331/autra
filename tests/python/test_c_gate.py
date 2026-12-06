@@ -489,7 +489,7 @@ class SourceGateTests(unittest.TestCase):
             subprocess.run(["git", "init", "--quiet", str(current)], check=True)
             contents = {"core/src/generator.rs": b"old generator\n",
                         "runtime/owned.c": b"old runtime\n",
-                        "core/tests/c_analysis.rs": b"old harness\n",
+                        "core/tests/it/c_analysis.rs": b"old harness\n",
                         "core/resources/templates/input.arxml": b"old config\n",
                         "Cargo.lock": b"old dependencies\n"}
             for name, data in contents.items():

@@ -13,7 +13,7 @@ $env:CPPCHECK = "$PWD/build/cppcheck-build/bin/cppcheck"
 
 ```powershell
 $env:AUTOSAR_C_ANALYSIS_SAMPLES = "$PWD/build/c-analysis-samples"
-cargo test --locked -p autosar-config-core --test c_analysis
+cargo test --locked -p autosar-config-core --test it -- c_analysis::
 uv run --locked python -B -m unittest discover -s tests/python/native -p test_c_analysis.py
 uv run --locked python -m autosar_tooling c-check --target windows-x64-controlled-v1 --project build/c-analysis-samples/standard-ecu --output-directory build/c-analysis-results/standard-ecu
 ```

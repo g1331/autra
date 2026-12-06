@@ -1,16 +1,26 @@
-//! Native acceptance instrumentation. Compiled only for the verification build.
+//! Native acceptance instrumentation. Counters and delays compile only with `verification-metrics`.
 use serde::Serialize;
+#[cfg(feature = "verification-metrics")]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(feature = "verification-metrics")]
 use std::time::Duration;
 
+#[cfg(feature = "verification-metrics")]
 static SOURCE_READS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "verification-metrics")]
 static SNAPSHOT_BUILDS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "verification-metrics")]
 static RULE_LOADS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "verification-metrics")]
 static GRAMMAR_LOADS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "verification-metrics")]
 static DEFINITION_READS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "verification-metrics")]
 static SCHEMA_CHECKS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "verification-metrics")]
 static SOURCE_SCANS: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(feature = "verification-metrics")]
 #[derive(Clone, Copy)]
 pub enum Phase {
     SourceRead,
@@ -20,6 +30,7 @@ pub enum Phase {
     SourceScan,
 }
 
+#[cfg(feature = "verification-metrics")]
 pub fn before(phase: Phase) {
     let (counter, variable) = match phase {
         Phase::SourceRead => (&SOURCE_READS, "AUTOSAR_VERIFY_DELAY_SOURCE_READ_MS"),
@@ -38,10 +49,12 @@ pub fn before(phase: Phase) {
     }
 }
 
+#[cfg(feature = "verification-metrics")]
 pub fn record_rule_load() {
     RULE_LOADS.fetch_add(1, Ordering::Relaxed);
 }
 
+#[cfg(feature = "verification-metrics")]
 pub fn record_grammar_load() {
     GRAMMAR_LOADS.fetch_add(1, Ordering::Relaxed);
 }
@@ -59,6 +72,7 @@ pub struct Metrics {
     pub source_scans: String,
 }
 
+#[cfg(feature = "verification-metrics")]
 pub fn metrics() -> Metrics {
     Metrics {
         source_reads: SOURCE_READS.load(Ordering::Relaxed).to_string(),

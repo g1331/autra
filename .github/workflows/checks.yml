@@ -282,7 +282,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/test-objects"
           export AUTOSAR_TEST_OBJECTS="$RUNNER_TEMP/test-objects"
-          cargo test --locked -p autosar-config-core --test c_analysis
+          cargo test --locked -p autosar-config-core --test it -- c_analysis::
           cargo test --locked -p autosar-config-core --features native-tests --lib --test native --no-fail-fast
       - name: Generated C formatting, Clang build, clang-tidy and CMake parity
         env:

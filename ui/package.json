@@ -17,8 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --maxWorkers=2",
-    "ipc:check": "cd .. && cargo test --locked --profile dev -p autosar-config-desktop --lib ipc_bindings_match_rust && cargo test --locked --profile dev -p autosar-config-desktop --features native-webdriver --lib ipc_bindings_match_rust",
-    "ipc:generate": "cd .. && cargo test --locked --profile dev -p autosar-config-desktop --lib ipc_bindings_match_rust -- --ignored && cargo test --locked --profile dev -p autosar-config-desktop --features native-webdriver --lib ipc_bindings_match_rust -- --ignored"
+    "ipc:check": "node tests/ipc-sync.mjs --check",
+    "ipc:generate": "node tests/ipc-sync.mjs --write"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
