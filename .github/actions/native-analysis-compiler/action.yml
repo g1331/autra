@@ -141,3 +141,5 @@ runs:
         "$directory/bin/objdump" --version
         "$directory/bin/nm" --version
         printf '%s\n' "$directory/bin" >> "$GITHUB_PATH"
+        printf 'AUTOSAR_OBJDUMP=%s\nAUTOSAR_NM=%s\n' \
+          "$directory/bin/objdump" "$directory/bin/nm" >> "$GITHUB_ENV"

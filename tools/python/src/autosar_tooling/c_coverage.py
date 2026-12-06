@@ -31,8 +31,8 @@ def run_tests(scratch: Path, profiles: Path, errors: Path) -> int:
     env = {
         **os.environ,
         "AUTOSAR_CC": os.environ.get("AUTOSAR_CC", "/usr/bin/gcc-13"),
-        "AUTOSAR_OBJDUMP": os.environ.get("AUTOSAR_OBJDUMP", "/usr/bin/objdump"),
-        "AUTOSAR_NM": os.environ.get("AUTOSAR_NM", "/usr/bin/nm"),
+        "AUTOSAR_OBJDUMP": os.environ.get("AUTOSAR_OBJDUMP") or shutil.which("objdump") or "/usr/bin/objdump",
+        "AUTOSAR_NM": os.environ.get("AUTOSAR_NM") or shutil.which("nm") or "/usr/bin/nm",
         "AUTOSAR_GIT": os.environ.get("AUTOSAR_GIT", "/usr/bin/git"),
         "AUTOSAR_PYTHON": sys.executable,
         "AUTOSAR_C_COVERAGE": "1",
