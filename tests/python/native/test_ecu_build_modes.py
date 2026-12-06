@@ -184,10 +184,17 @@ class EcuBuildModeTests(unittest.TestCase):
             directory = Path(temporary).resolve()
             for variant in ("control", "stack-step"):
                 output = directory / variant
+                task_copy = directory / f"{variant}_tasks.c"
+                task_text = (project / "kernel/tasks.c").read_text(encoding="utf-8")
+                if variant == "stack-step":
+                    before = "pucStackByte -= portSTACK_GROWTH;"
+                    self.assertEqual(task_text.count(before), 1)
+                    task_text = task_text.replace(before, "pucStackByte -= portSTACK_GROWTH - 1;")
+                task_copy.write_text(task_text, encoding="utf-8")
                 source = directory / (variant + ".c")
-                # Include the real task TU to observe its private stack scanner;
+                # Include the real task TU copy to observe its private stack scanner;
                 # the build seam below removes only its duplicate compiler input.
-                source.write_text('#include "' + (output / "kernel/tasks.c").as_posix() + '"\n' + r'''
+                source.write_text('#include "' + task_copy.as_posix() + '"\n' + r'''
 int main(void)
 {
     StackType_t stack[3];
@@ -207,17 +214,12 @@ int main(void)
 }
 ''', encoding="utf-8")
 
-                def compile_cursor(argv, logs, stage, *, output=output, variant=variant, **options):
+                def compile_cursor(argv, logs, stage, *, project=project, **options):
                     if stage == "native-c99-build":
-                        task = output / "kernel/tasks.c"
+                        task = project / "kernel/tasks.c"
                         self.assertEqual(argv.count(ecu_build.tool_argument(task)), 1)
                         argv = [argument for argument in argv if argument != ecu_build.tool_argument(task)]
                         argv = [argv[0], *sanitizer_flags(), *argv[1:]]
-                        if variant == "stack-step":
-                            before = "pucStackByte -= portSTACK_GROWTH;"
-                            text = task.read_text(encoding="utf-8")
-                            self.assertEqual(text.count(before), 1)
-                            task.write_text(text.replace(before, "pucStackByte -= portSTACK_GROWTH - 1;"), encoding="utf-8")
                     return original(argv, logs, stage, **options)
 
                 with patch.object(ecu_build, "query", side_effect=compile_cursor):
