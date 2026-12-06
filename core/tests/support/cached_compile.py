@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -18,9 +19,18 @@ def content_key(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def cached_object(bucket, name, cc, flags, source, logs, dependency_name, digest):
-    from autosar_tooling.c_sdk import dependency_paths
+def dependency_paths(text: str) -> list[str]:
+    """Decode Make escapes, retaining Windows separators that are not escapes."""
+    target, colon, names = text.replace("\\\n", " ").partition(":")
+    if target != "autsaro-tu" or not colon:
+        raise ValueError("Compiler header dependency inventory missing")
+    return [
+        re.sub(r"\\([ \t#:\\])", r"\1", name).replace("$$", "$")
+        for name in re.findall(r"(?:\\[ \t#:\\]|[^\s])+", names)
+    ]
 
+
+def cached_object(bucket, name, cc, flags, source, logs, dependency_name, digest):
     bucket.mkdir(exist_ok=True)
     for candidate in bucket.iterdir():
         dependencies = json.loads(

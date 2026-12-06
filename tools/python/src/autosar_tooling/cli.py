@@ -35,16 +35,12 @@ def main() -> int:
     quality.add_argument("--c-samples", type=Path)
     quality.add_argument("--commit-msg", type=Path)
     quality.add_argument("--commit-head", default="HEAD")
-    c_check = commands.add_parser("c-check", help="Run pinned free C/MISRA analysis on sealed sources")
-    c_check.add_argument("--target", choices=("windows-x64-controlled-v1", "linux-x64-controlled-v1"), required=True)
-    c_check.add_argument("--project", type=Path, required=True)
-    c_check.add_argument("--output-directory", type=Path, required=True)
-    c_check.add_argument("--baseline", type=Path, help="Full matching c-analysis artifact sample directory")
-    acceptance = commands.add_parser("c-acceptance", help="Require accepted project-source results for an exact matrix")
-    acceptance.add_argument("--analysis", type=Path, action="append", required=True,
-                            help="Complete analysis directory containing summary.json and patched project/")
-    acceptance.add_argument("--expected", action="append", required=True, metavar="TARGET=CASE")
-    acceptance.add_argument("--upstream", action="append", required=True, metavar="JOB=RESULT")
+    c_check = commands.add_parser("c-check", help="Run single-tree Cppcheck + MISRA C:2012 analysis")
+    c_check.add_argument("--project", type=Path, action="append", default=[])
+    c_check.add_argument("--samples-dir", type=Path, help="Analyze every generated sample subdirectory")
+    c_check.add_argument("--sarif", type=Path, help="Optional SARIF 2.1.0 output path")
+    c_check.add_argument("--jobs", type=int, help="Parallel Cppcheck worker count")
+    c_check.add_argument("--list-deviations", action="store_true", help="Print inline suppression summary table")
     asset = commands.add_parser("assets", help="Check assets or update the seal-guard digest")
     asset.add_argument("action", choices=("check", "update"))
     commands.add_parser(
@@ -80,32 +76,13 @@ def main() -> int:
         return generate(args.output)
     if args.command == "c-check":
         from autosar_tooling.c_check import check
-        return check(args.project, args.target, args.output_directory, args.baseline)
-    if args.command == "c-acceptance":
-        import json
-        import sys
 
-        from autosar_tooling.c_acceptance import require_accepted
-
-        try:
-            def pairs(values):
-                result = []
-                for value in values:
-                    key, separator, item = value.partition("=")
-                    if not key or not separator or not item:
-                        raise ValueError(f"Expected NAME=VALUE, got {value!r}")
-                    result.append((key, item))
-                return result
-
-            upstream = pairs(args.upstream)
-            if len(dict(upstream)) != len(upstream):
-                raise ValueError("Duplicate upstream job result")
-            require_accepted([(json.loads((path / "summary.json").read_text(encoding="utf-8")), path / "project") for path in args.analysis],
-                             pairs(args.expected), dict(upstream))
-        except (OSError, ValueError, RuntimeError) as error:
-            print(f"Project acceptance failed: {error}", file=sys.stderr)
-            return 1
-        return 0
+        projects = list(args.project)
+        if args.samples_dir is not None:
+            projects.extend(sorted(p for p in args.samples_dir.iterdir() if (p / "CMakeLists.txt").is_file()))
+        if not args.list_deviations and not projects:
+            parser.error("c-check requires --project, --samples-dir, or --list-deviations")
+        return check(projects, sarif_path=args.sarif, jobs=args.jobs, list_deviations=args.list_deviations)
     if args.command == "assets":
         from autosar_tooling.assets import maintain
         return maintain(update=args.action == "update")

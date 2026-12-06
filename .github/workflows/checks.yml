@@ -276,6 +276,29 @@ jobs:
               for variable, name in tools.items():
                   output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
+      - name: Cache pinned open Cppcheck 2.21.0
+        id: cppcheck-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/c-analysis-tools
+          key: cppcheck-linux-2.21.0-e73bf44c3e49686b7495fab352d03a6c6075516b
+      - name: Checkout Cppcheck 2.21.0 source on cache miss
+        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: cppcheck-opensource/cppcheck
+          ref: e73bf44c3e49686b7495fab352d03a6c6075516b
+          path: build/cppcheck-source
+      - name: Build pinned open Cppcheck 2.21.0 on cache miss
+        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
+        run: |
+          uv run --locked cmake -S build/cppcheck-source -B build/cppcheck-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DUSE_MATCHCOMPILER=OFF -DBUILD_GUI=OFF -DBUILD_TESTING=OFF
+          uv run --locked cmake --build build/cppcheck-build --target cppcheck --parallel
+          mkdir -p build/c-analysis-tools
+          cp build/cppcheck-build/bin/cppcheck build/c-analysis-tools/cppcheck
+          cp -r build/cppcheck-source/addons build/cppcheck-source/cfg build/c-analysis-tools/
       - name: Generate samples and run native Rust suites
         env:
           AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
@@ -284,13 +307,16 @@ jobs:
           export AUTOSAR_TEST_OBJECTS="$RUNNER_TEMP/test-objects"
           cargo test --locked -p autosar-config-core --test it -- c_analysis::
           cargo test --locked -p autosar-config-core --features native-tests --lib --test native --no-fail-fast
-      - name: Generated C formatting, Clang build, clang-tidy and CMake parity
+      - name: Generated C formatting, Clang build, clang-tidy, MISRA Cppcheck and CMake parity
         env:
           AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+          CPPCHECK: ${{ github.workspace }}/build/c-analysis-tools/cppcheck
         run: |
           uv run --locked python -B -m unittest discover -s tests/python/native -p test_generated_format.py
           uv run --locked python -B -m unittest discover -s tests/python/native -p test_clang_build.py
           uv run --locked python -m autosar_tooling quality --scope runtime --c-samples "$AUTOSAR_C_ANALYSIS_SAMPLES"
+          uv run --locked python -m autosar_tooling c-check --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES" --sarif build/cppcheck.sarif
+          uv run --locked python -B -m unittest discover -s tests/python/native -p test_c_analysis.py
           uv run --locked python -B -m unittest discover -s tests/python/native -p test_cmake_build.py
           uv run --locked python -B -m unittest discover -s tests/python/native -p test_ecu_build_modes.py
 

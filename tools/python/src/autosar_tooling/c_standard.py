@@ -7,7 +7,6 @@ Compiler/MISRA checks remain responsible for C validity and normative semantics.
 from __future__ import annotations
 
 import collections
-import hashlib
 import itertools
 import json
 import re
@@ -17,29 +16,6 @@ from pathlib import Path
 from autosar_tooling import ROOT
 
 BASELINE = Path(__file__).with_name("c_standard_baseline.txt")
-MANUAL_ASSESSMENT_SOURCES = (
-    "docs/standards/os/native-facilities/storage-interrupts.md",
-    "docs/standards/bsw-general/language-tokens.md",
-    "docs/standards/types/public-types.md",
-    "docs/standards/types/storage.md",
-    "docs/standards/types/declarations.md",
-)
-CHECKER_LIMITATION_GUIDELINES = frozenset({
-    "R5.1", "R5.5", "R5.7", "R8.8", "R10.1", "R10.3", "R10.6", "R13.5", "R14.4", "R20.1", "R21.8",
-})
-CHECKER_RETAINED_BEGIN = "<!-- misra-checker-retained-begin -->"
-CHECKER_RETAINED_END = "<!-- misra-checker-retained-end -->"
-# Extracted from the hash-verified 2.21.0 getAddonRules/getCppcheckRules mapping.
-# This is checker availability, not an assessment or approval of these guidelines.
-CHECKER_UNCOVERED = frozenset({
-    "D1.1", "D2.1", "D3.1", "D4.1", "D4.2", "D4.3", "D4.4", "D4.5", "D4.6", "D4.7", "D4.8", "D4.9",
-    "D4.10", "D4.11", "D4.12", "D4.13", "D4.14", "D4.15", "D5.1", "D5.2", "D5.3",
-    "R1.1", "R1.5", "R2.8", "R3.2", "R6.3", "R7.5", "R7.6", "R8.15", "R8.16", "R8.17", "R9.6", "R9.7",
-    "R11.10", "R12.5", "R12.6", "R17.9", "R17.10", "R17.11", "R17.12", "R17.13", "R18.9", "R18.10",
-    "R21.22", "R21.23", "R21.24", "R21.25", "R21.26", "R22.11", "R22.12", "R22.13", "R22.14",
-    "R22.15", "R22.16", "R22.17", "R22.18", "R22.19", "R22.20",
-    "R23.1", "R23.2", "R23.3", "R23.4", "R23.5", "R23.6", "R23.7", "R23.8",
-})
 Key = tuple[str, str, str]
 TOKEN = re.compile(
     r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|'
@@ -68,207 +44,16 @@ def is_comment(token: Token) -> bool:
     return token.text.startswith(("/*", "//"))
 
 
-def _assessment_records(root: Path, names: tuple[str, ...] | list[str], kind: str) -> tuple[dict, dict]:
-    records = {}
-    identities = {}
-    for name in names:
-        data = (root / name).read_bytes()
-        identities[name] = hashlib.sha256(data).hexdigest()
-        active = False
-        for line, text in enumerate(data.decode("utf-8").splitlines(), 1):
-            if text == f"<!-- misra-{kind}-begin -->":
-                if active:
-                    raise ValueError(f"Nested {kind} assessment block: {name}:{line}")
-                active = True
-            elif text == f"<!-- misra-{kind}-end -->":
-                if not active:
-                    raise ValueError(f"Unopened {kind} assessment block: {name}:{line}")
-                active = False
-            elif active and (re.match(r"\| [DR]\d+\.", text)
-                             or (kind.startswith("checker-") and text.startswith("|"))):
-                cells = [cell.strip() for cell in text.split("|")[1:-1]]
-                if kind.startswith("checker-") and cells and (
-                        cells[0].casefold() in {"id", "guideline", "rule", "条款", "规则", "规则／指令"}
-                        or all(re.fullmatch(r":?-+:?", cell) for cell in cells)):
-                    continue
-                if len(cells) != 5 or not re.fullmatch(r"[DR]\d+\.\d+", cells[0]):
-                    raise ValueError(f"Malformed {kind} assessment: {name}:{line}")
-                guideline, category, scope, status, conclusion = cells
-                if (guideline in records or not scope or not conclusion or (category == "Mandatory" and status == "retained")
-                        or status not in {"satisfied", "not_applicable", "retained", "not_assessed"}):
-                    raise ValueError(f"Invalid or duplicate {kind} assessment: {name}:{line}")
-                records[guideline] = {"id": guideline, "category": category, "analysisScope": scope,
-                                      "status": status, "conclusion": conclusion,
-                                      "source": {"file": name, "line": line}}
-        if active:
-            raise ValueError(f"Unclosed {kind} assessment block: {name}")
-    return records, identities
-
-
-def _manual_records(root: Path) -> tuple[dict, dict]:
-    return _assessment_records(root, MANUAL_ASSESSMENT_SOURCES, "manual")
-
-
-def supplementary_assessment(rules: list[dict], limitations: list[dict], root: Path = ROOT) -> dict:
-    """Read optional evaluations of the eleven fixed checker omissions only."""
-    categories = {row["id"]: row["category"] for row in rules}
-    wanted = [row["guideline"] for row in limitations]
-    if (len(categories) != len(rules) or len(wanted) != 11 or set(wanted) != CHECKER_LIMITATION_GUIDELINES
-            or not set(wanted) <= categories.keys()
-            or any(not row["automaticChecker"] for row in rules if row["id"] in wanted)):
-        raise ValueError("Supplementary assessment requires the eleven fixed checker limitations")
-    names = []
-    for path in sorted((root / "docs/standards").rglob("*.md")):
-        text = path.read_text(encoding="utf-8")
-        if "<!-- misra-checker-assessment-begin -->" in text or "<!-- misra-checker-assessment-end -->" in text:
-            names.append(path.relative_to(root).as_posix())
-    records, identities = _assessment_records(root, names, "checker-assessment")
-    if set(records) - set(wanted):
-        raise ValueError("Supplementary assessment contains an unknown or non-limitation guideline")
-    if any(row["category"] != categories[key] for key, row in records.items()):
-        raise ValueError("Supplementary assessment category differs from the fixed catalog")
-    rows = [records.get(key, {"id": key, "category": categories[key], "status": "not_assessed",
-                              "conclusion": "Supplementary record missing"}) for key in wanted]
-    return {"format": "misra-checker-assessment-v1", "records": rows,
-            "inputIdentity": {"parserSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                              "selectionSha256": hashlib.sha256("\n".join(names).encode()).hexdigest(),
-                              "documents": identities}}
-
-
-def unique_assessment_members(pairs: list[tuple]) -> dict:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate assessment JSON member: {key}")
-        result[key] = value
-    return result
-
-
-def _checker_retained(names: list[str], root: Path) -> dict:
-    records = {}
-    for name in names:
-        active = False
-        for line, text in enumerate((root / name).read_text(encoding="utf-8").splitlines(), 1):
-            if text == CHECKER_RETAINED_BEGIN and not active:
-                active = True
-            elif text == CHECKER_RETAINED_END and active:
-                active = False
-            elif text in {CHECKER_RETAINED_BEGIN, CHECKER_RETAINED_END}:
-                raise ValueError(f"Invalid checker retained block: {name}:{line}")
-            elif active and text.strip():
-                try:
-                    row = json.loads(text, object_pairs_hook=unique_assessment_members)
-                except ValueError as error:
-                    raise ValueError(f"Invalid checker retained JSON: {name}:{line}: {error}") from error
-                if (not isinstance(row, dict) or set(row) != {"rule", "approval", "cases"}
-                        or not isinstance(row["rule"], str) or row["rule"] in records
-                        or not isinstance(row["approval"], str) or not row["approval"]
-                        or not isinstance(row["cases"], dict) or not any(row["cases"].values())):
-                    raise ValueError(f"Invalid checker retained evidence: {name}:{line}")
-                for case, entities in row["cases"].items():
-                    if not re.fullmatch(r"[^/]+/[^/]+", case) or not isinstance(entities, list):
-                        raise ValueError(f"Invalid checker retained case: {name}:{line}")
-                    positions = set()
-                    for entity in entities:
-                        if (not isinstance(entity, dict)
-                                or set(entity) != {"file", "line", "name", "diagnostics"}
-                                or not isinstance(entity["file"], str) or not entity["file"]
-                                or type(entity["line"]) is not int or entity["line"] < 1
-                                or not isinstance(entity["name"], str) or not IDENTIFIER.fullmatch(entity["name"])
-                                or not isinstance(entity["diagnostics"], dict) or not entity["diagnostics"]
-                                or any(not isinstance(columns, list) or not columns
-                                       or any(type(column) is not int or column < 0 for column in columns)
-                                       or columns != sorted(set(columns))
-                                       for columns in entity["diagnostics"].values())):
-                            raise ValueError(f"Invalid checker retained entity: {name}:{line}")
-                        position = entity["file"], entity["line"], entity["name"]
-                        if position in positions:
-                            raise ValueError(f"Duplicate checker retained entity: {name}:{line}")
-                        positions.add(position)
-                records[row["rule"]] = {"approval": row["approval"], "cases": row["cases"]}
-        if active:
-            raise ValueError(f"Unclosed checker retained block: {name}")
-    return records
-
-
-def checker_obligations(rules: list[dict], root: Path = ROOT) -> dict:
-    """Account for covered guidelines independently of the fixed eleven omissions.
-
-    Missing records leave the capability/applicability review open; availability
-    alone cannot determine that a guideline has no additional manual obligations.
-    """
-    covered = {row["id"]: row["category"] for row in rules if row["automaticChecker"]}
-    if (len(rules) != 221 or len({row["id"] for row in rules}) != 221
-            or len(covered) != 155
-            or {row["id"] for row in rules if not row["automaticChecker"]} != CHECKER_UNCOVERED
-            or not CHECKER_LIMITATION_GUIDELINES <= covered.keys()):
-        raise ValueError("Checker obligations require the fixed 155/66 mapping")
-    wanted = covered.keys() - CHECKER_LIMITATION_GUIDELINES
-    names = []
-    for path in sorted((root / "docs/standards").rglob("*.md")):
-        text = path.read_text(encoding="utf-8")
-        if any(marker in text for marker in ("<!-- misra-checker-obligations-begin -->",
-                                             "<!-- misra-checker-obligations-end -->",
-                                             CHECKER_RETAINED_BEGIN, CHECKER_RETAINED_END)):
-            names.append(path.relative_to(root).as_posix())
-    records, identities = _assessment_records(root, names, "checker-obligations")
-    if set(records) - wanted:
-        raise ValueError("Checker obligations contain an unknown or separately owned guideline")
-    if any(row["category"] != covered[key] for key, row in records.items()):
-        raise ValueError("Checker obligation category differs from the fixed catalog")
-    retained = _checker_retained(names, root)
-    if set(retained) != {key for key, row in records.items() if row["status"] == "retained"}:
-        raise ValueError("Checker obligation status differs from retained entity records")
-    rows = [records.get(row["id"], {
-        "id": row["id"], "category": row["category"], "status": "not_assessed",
-        "conclusion": ("Current capability/applicability and necessary manual evidence missing; "
-                       "owner #443"),
-    }) for row in rules if row["id"] in wanted]
-    return {"format": "misra-checker-obligations-v1", "records": rows, "retained": retained,
-            "inputIdentity": {
-                "parserSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                "selectionSha256": hashlib.sha256("\n".join(names).encode()).hexdigest(),
-                "documents": identities}}
-
-
-def manual_assessment(rules: list[dict], root: Path = ROOT) -> dict:
-    """Summarize documented frozen evidence; never assess the current source seal."""
-    records, identities = _manual_records(root)
-    uncovered = {row["id"]: row for row in rules if not row["automaticChecker"]}
-    if len({row["id"] for row in rules}) != len(rules):
-        raise ValueError("Duplicate checker catalog guideline")
-    if set(records) - set(uncovered):
-        raise ValueError("Manual assessment contains checker-covered or unknown guidelines")
-    if any(row["category"] != uncovered[key]["category"] for key, row in records.items()):
-        raise ValueError("Manual assessment category differs from the fixed catalog")
-    rows = [records.get(key, {"id": key, "category": row["category"], "status": "not_assessed",
-                              "conclusion": "Manual record missing"}) for key, row in uncovered.items()]
-    counts = collections.Counter(row["status"] for row in rows)
-    unclassified = counts["not_assessed"]
-    return {
-        "format": "misra-manual-assessment-v1",
-        "scope": "Frozen configurations and sources cited by the records; not the current analyzed source seal",
-        "inputIdentity": {
-            "parserSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            "selectionSha256": hashlib.sha256("\n".join(MANUAL_ASSESSMENT_SOURCES).encode()).hexdigest(),
-            "documents": identities,
-        },
-        "checkerUncovered": {"total": len(uncovered), "classified": len(rows) - unclassified,
-                             "unclassified": unclassified, "classificationComplete": unclassified == 0,
-                             "statusCounts": dict(sorted(counts.items())), "records": rows},
-        "checkerCovered": {"total": len(rules) - len(uncovered),
-                           "ids": [row["id"] for row in rules if row["automaticChecker"]],
-                           "assessment": "not_assessed",
-                           "limitations": "coverage.knownCheckerLimitations remain applicable"},
-        "conformanceAssessment": "not_established",
-    }
-
-
 def adjacent(source: str, tokens: list[Token], start: int) -> str:
-    """Only the comment immediately before the declaration can describe it."""
+    """Only the comment immediately before the declaration (skipping inline cppcheck-suppress) describes it."""
     comments = [t for t in tokens if t.end <= start and is_comment(t)]
-    if comments and not source[comments[-1].end:start].strip():
-        return comments[-1].text
+    pos = start
+    while comments and not source[comments[-1].end:pos].strip():
+        candidate = comments.pop()
+        if "cppcheck-suppress" in candidate.text and not candidate.text.startswith("/**"):
+            pos = candidate.start
+            continue
+        return candidate.text
     return ""
 
 
