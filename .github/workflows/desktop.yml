@@ -43,7 +43,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/core-build-dependencies
         with:
@@ -119,7 +119,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - name: Linux desktop runtime dependencies
         if: runner.os == 'Linux'
@@ -128,22 +128,6 @@ jobs:
           bash .github/actions/core-build-dependencies/install-ubuntu-packages.sh
           libwebkit2gtk-4.1-0 libxml2 webkit2gtk-driver xvfb xdotool xclip xsettingsd tcpdump bpftrace binutils gdb
       - uses: ./.github/actions/native-analysis-compiler
-      - name: Prepare locked Linux objdump
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          # Apt may upgrade the runner's binutils. Stage the package required by the host target.
-          directory="$RUNNER_TEMP/desktop-binutils"
-          mkdir -p "$directory"
-          archive="$directory/binutils.deb"
-          curl --fail --silent --show-error --location --output "$archive" \
-            https://snapshot.ubuntu.com/ubuntu/20261126T000000Z/pool/main/b/binutils/binutils-x86-64-linux-gnu_2.42-4ubuntu2.10_amd64.deb
-          printf '%s  %s\n' 1e510a15f30208d39edcd840e48f26a77bbca7c417805eeccb1e3f7de198ef29 "$archive" | sha256sum --check --strict
-          dpkg-deb --extract "$archive" "$directory"
-          objdump="$directory/usr/bin/x86_64-linux-gnu-objdump"
-          expected=$(python -c 'import json; print(json.load(open("runtime/os/toolchain-linux.json"))["objdump_sha256"])')
-          printf '%s  %s\n' "$expected" "$objdump" | sha256sum --check --strict
-          "$objdump" --version
       - name: Edge WebDriver
         if: runner.os == 'Windows'
         shell: pwsh
@@ -186,9 +170,6 @@ jobs:
           with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as output:
               output.write(str(Path('build/desktop-app').resolve()) + '\n')
           tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_GIT': 'git'}
-          if os.name != 'nt':
-              tools['AUTOSAR_OBJDUMP'] = str(Path(os.environ['RUNNER_TEMP']) /
-                  'desktop-binutils/usr/bin/x86_64-linux-gnu-objdump')
           python = subprocess.run(['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
               check=True, capture_output=True, text=True).stdout.strip()
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
