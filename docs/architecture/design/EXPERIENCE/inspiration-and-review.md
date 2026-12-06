@@ -10,9 +10,9 @@
 
 ## Prototype Coverage & Review Evidence
 
-### 如何评审
+### 历史原型说明
 
-打开 [冻结历史交互原型](../mockups/index.html)，先查看默认 CAN 工程；窗口外的“评审场景”可切换起始页、空工程、标准 ECU、缺失资源、问题阻断、来源变更和非本机目标。刷新重置全部内存状态。“设置 → 外观”可切换浅色、深色或跟随系统；更改外观后点击“应用”，取消仅丢弃尚未应用的设置草稿。其“官方资源”表面、缺失档案场景和先配置档案入口已被后续内置规范取代，仅供历史评审，不是新规则 UX 的验证。
+早期静态 HTML 原型与截图已随 [ADR 0034](../../../adr/0034-engineering-simplification-and-fast-ci.md) 移出主干（保留于 Git 历史），当前界面事实以实际 `ui/src/` 实现、[DESIGN.zh-CN.md](../../../../DESIGN.zh-CN.md) 与本交互规格为准。
 
 原型覆盖工程入口、对象／文件导航、帧和信号草稿、诊断与 DTC、有序 DID、标准参数、保护性切换、逐文件保存预览、独立源码确认、预检／构建／运行结果窗口、取消／失效、设置和命令搜索。源码及 ARXML 仅提供标明用途的示意片段，不是完整生成物。设置“浏览”填入示例路径而非打开本机文件选择器。
 
@@ -22,8 +22,8 @@
 
 在无头 Chromium 中实际操作十组场景：名称／方向应用与保存；草稿保护及标签关闭；诊断参数／DID 排序与还原；标准可编辑范围；问题定位及位段重叠修复；生成后独立构建、取消旧回调、分类型运行及结果失效；非本机目标／来源变化门禁；设置拒绝、类别隔离与取消；未保存工程导入保护及新建；工程树键盘／筛选／命令搜索。十组通过，浏览器运行错误列表为空。生成、构建和运行结果均为原型模拟，不形成新的主机能力证据。
 
-实际画面覆盖 [浅色桌面](../mockups/screenshots/desktop.png)、[深色桌面](../mockups/screenshots/desktop-dark.png)、[最低桌面尺寸](../mockups/screenshots/minimum-desktop.png)、[窄屏评审](../mockups/screenshots/mobile.png)、[标准输入](../mockups/screenshots/standard-input.png)、[诊断](../mockups/screenshots/diagnostic.png)、[资源设置](../mockups/screenshots/settings-resources.png)、[起始页](../mockups/screenshots/welcome.png)、[问题](../mockups/screenshots/problem-locate.png)、[保存预览](../mockups/screenshots/save-preview.png)、[源码预览](../mockups/screenshots/source-preview.png)、[主机验证窗口](../mockups/screenshots/host-verification.png)与 [logo 候选](../mockups/screenshots/logo-sizes.png)。CSS 视口分别为 1480×920、1080×720、390×844，DPR 为 1.25；页面级横向溢出均未出现，数据表保留局部滚动。
+实际画面覆盖桌面浅／深色、最低桌面尺寸（1080×720）、窄屏评审、标准输入、诊断、资源设置、起始页、问题定位、保存预览、源码预览、主机验证窗口与 logo 候选。CSS 视口分别为 1480×920、1080×720、390×844，DPR 为 1.25；页面级横向溢出均未出现，数据表保留局部滚动。
 
 独立界面 finish review 返回 `disposition: ship`，仅表示界面可进入设计评审；未提供 catalog QUALITY BAR／decision comp，评审依据用户明确指定的工程工具体系。该历史 verdict 不包含品牌批准；当前透明珊瑚 A 图标与界面基线的暂时定稿来自用户 2026-10-03 的明确确认。未执行正式软件构建、原生桌面 IPC 或无障碍符合性验收。
 
-上述实际原型验证及截图保留原始事实；[资源设置](../mockups/screenshots/settings-resources.png)和[起始页](../mockups/screenshots/welcome.png)中的旧官方资源行为为已取代的历史表面。本次仅更新规划，未验证原生规则、新设置、扩展恢复或无官方档案的真实工程旅程。实施验收仍须开发侧以合法持有的固定 R24-11 XSD／MOD 对照独立正例和结构／顺序／基数／类型／值／默认值／引用／跨模块聚焦负例及已知未支持案例；用户安装验收则在无官方档案路径／环境文件、无 checkout、无 Node／Rust／uv／编译器的机器上完成真实编辑、保存、重开、校验、生成及预期拒绝，不能用冻结原型通过结果替代。
+上述历史原型验证保留原始事实；旧“官方资源”表面已被内置规则设置取代。真实工程验收以桌面 E2E 测试、官方对照测试与真实安装包验证为准。

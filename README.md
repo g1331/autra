@@ -58,13 +58,13 @@ The screenshots show the Chinese interface.
 | Configuration editing | Object tree, field and reference inspection, batch changes, instance-structure editing, CAN channel/FD/signal-layout editing, and variant selection |
 | CAN communication | Host multi-channel CAN, mixed 11/29-bit IDs, Classical and CAN FD data paths (up to 64-byte padding), signed/unsigned 8/16/32-bit Intel/Motorola signal layouts, and direct cross-channel I-PDU gateways through Com, PduR, CanIf, CanTp, and Can |
 | Host diagnostics | Bounded physical Classical DoCAN: session control (0x10), TesterPresent (0x3E), and ReadDataByIdentifier (0x22, at most two DIDs per request), responding on the admitting physical connection |
-| Source delivery | BSW, OS, RTE/application interfaces, configuration, target dependencies, and offline build tools |
+| Source delivery | BSW, OS, RTE/application interfaces, configuration, and standalone `CMakeLists.txt + Ninja + ctest` packages (zero Python required) |
 
 ### AUTOSAR module coverage
 
 <a href="https://g1331.github.io/autsaro/architecture.svg"><img src="https://g1331.github.io/autsaro/architecture.svg" width="980" alt="AUTOSAR layered view: the delivered CAN stack with a ring per module showing the verified share of its R24-11 requirements, host substitutes, and modules not provided yet"></a>
 
-Each ring spans every item of the module's R24-11 SWS: verified, known gaps, not yet reviewed, and the rest outside the supported configuration. The diagram is drawn from the requirement accounting after each change on master; it is not a conformance claim. The [full module map](docs/roadmap/README.md#module-map) covers all 130 SWS documents and the roadmap stage for each module not provided yet.
+Each ring spans every item of the module's R24-11 SWS: verified, known gaps, not yet reviewed, and the rest outside the supported configuration. The diagram is drawn from the requirement accounting after each change on master; it is not a conformance claim. See the [product roadmap](docs/architecture/roadmap.md) for current scope and future milestones.
 
 See the [runtime support scope](runtime/README.md) for diagnostic, host CAN FD data-path, and multi-channel limits. Unsupported configuration is retained as read-only or limits the corresponding operations. Saving and generation have separate checks.
 
@@ -79,7 +79,7 @@ Current execution targets are controlled Windows/Linux host environments. Real M
 
 Projects and deliveries created by earlier development versions with a retired profile are refused when opened and left unchanged; create the project again and import its ARXML files.
 
-Unmodified source files retain their original bytes. Regeneration checks file integrity, retains the previous project as a backup, and does not overwrite user changes. Application and source changes invalidate existing preflight, generation confirmation, and downstream results.
+Unmodified source files retain their original bytes. Regeneration refreshes generator-owned directories while preserving user files under `app/`, keeps backups on atomic swap, and refuses unrelated directories. Application and source changes invalidate existing preflight, generation confirmation, and downstream results.
 
 ## Interface language
 
@@ -95,7 +95,7 @@ The complete [Chinese README](README.zh-CN.md) remains available. Linked technic
 
 Development is led by the maintainers. Unsolicited external pull requests are not accepted; maintainers and invited collaborators use the PR workflow. Bug reports and feature requests are welcome through Issues. Report security vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
-With Node and npm installed, install frontend dependencies and start the development server from the repository root. Version requirements are in the [contributor guide](CONTRIBUTING.md).
+With Node and npm installed, install frontend dependencies and start the development server from the repository root. Version requirements are in the [contributor guide](CONTRIBUTING.zh-CN.md).
 
 ~~~sh
 npm ci --prefix ui
@@ -142,7 +142,7 @@ The installed application does not require Rust, Node, npm, or uv. Windows requi
 | `ui/` | React/TypeScript configuration interface |
 | `runtime/` | C99 host runtime delivered with generated projects |
 | `scripts/` | Official-resource collection |
-| `tools/python/src/` | Development checks and Python tools distributed with delivery packages |
+| `tools/python/src/` | Development quality checks, MISRA C analysis, and process supervision |
 | `tests/` | Python tests and isolated desktop scenarios |
 | `docs/` | Specification-resource entrypoints and technical documentation |
 
@@ -150,17 +150,17 @@ The installed application does not require Rust, Node, npm, or uv. Windows requi
 
 | Document | Purpose |
 | --- | --- |
-| [Contributor guide](CONTRIBUTING.md) | Development and contribution workflow |
-| [Environment setup](docs/development/environment.md) | Task-specific dependencies and environment troubleshooting |
+| [Contributor guide](CONTRIBUTING.zh-CN.md) | Development and contribution workflow (Chinese) |
+| [Environment setup](docs/development/environment.md) | Zero-env-var local setup and optional capabilities |
 | [Testing guide](docs/development/testing/README.md) | Local checks, test layers, and CI |
 | [Host runtime](runtime/README.md) | Runtime interfaces, communication, and diagnostic scope |
 | [Controlled OS target](runtime/os/README.md) | Kernel, patches, toolchains, and platform scope |
 | [Specification resources](docs/official/README.md) | Local archive locations and distribution restrictions |
 | [Architecture](docs/architecture/README.md) and [ADRs](docs/adr/) | Current architecture, ownership invariants, and key decisions (Chinese) |
 | [Standards baseline](docs/standards/README.md) | Fixed releases and module obligation index (Chinese) |
-| [Roadmap](docs/roadmap/README.md) | Direction, near-term order, and long-term candidates (Chinese); tasks live in GitHub Issues |
-| [Interface design](DESIGN.md) | Visual and component standards |
+| [Roadmap](docs/architecture/roadmap.md) | Direction and future milestones (Chinese); tasks live in GitHub Issues |
+| [Interface design](DESIGN.zh-CN.md) | Visual and component standards (Chinese) |
 
 ## License
 
-Original source and documentation are licensed under [Apache-2.0](LICENSE); copyright notices are in [NOTICE](NOTICE). Third-party components retain their respective licenses. Rights holders determine the licenses of user configuration and application code. Generated projects include the project license and notices. See the [licensing guide](docs/maintainers/licensing.md) for distribution requirements and scope.
+Original source and documentation are licensed under [Apache-2.0](LICENSE); copyright notices are in [NOTICE](NOTICE). Third-party components retain their respective licenses. Rights holders determine the licenses of user configuration and application code. Generated projects include the project license and notices. See the [licensing guide](docs/development/licensing.md) for distribution requirements and scope.

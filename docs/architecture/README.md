@@ -8,7 +8,7 @@
 - 标准输入计划的实现说明：[core/src/integration/README.md](../../core/src/integration/README.md)
 - 标准基线、官方资料位置与模块义务索引：[standards/](../standards/README.md)
 - 测试入口与前置条件：[development/testing/](../development/testing/README.md)；环境：[development/environment.md](../development/environment.md)
-- 资产摘要、许可与发布：[maintainers/](../maintainers/)
+- 资产摘要、许可与发布：[assets.md](../development/assets.md)、[licensing.md](../development/licensing.md)、[releasing.md](../development/releasing.md)
 
 
 ## 文档索引
@@ -29,7 +29,7 @@
 | `ui/` | React 工作台：唯一 `useWorkbench` reducer、菜单／树／文档／检查器、预览与确认 | 业务身份、校验结论、配置副本 |
 | `runtime/` | 随生成工程交付的 C99 运行时：自有 BSW、OS 语义层与 FreeRTOS backend、ECU 执行适配、主机适配、模板、交付资产清单、离线工具入口 | 配置解析；在构建时取浮动依赖 |
 | `third_party/freertos/` | 固定 FreeRTOS 内核源码、来源摘要与 MIT 许可 | 汽车 OS 语义 |
-| `tools/python/src/` | `ecu_tools`（随包交付的离线 build／verify）与 `autosar_tooling`（开发 CLI） | 产品配置语义 |
+| `tools/python/src/` | `autosar_tooling`（质量检查、MISRA C 分析、进程监督与开发 CLI） | 产品配置语义 |
 | `tests/` | Python 普通／进程／原生测试与桌面测试 | — |
 | `scripts/` | 官方资料收集与核验 | 产品运行依赖 |
 
@@ -48,10 +48,9 @@ flowchart LR
   ASSETS[受信 runtime 资产与固定内核] --> PREP
   EMIT --> PREP[prepared 工程：预览、staging、所有权台账]
   SNAP --> PREP
-  PREP --> SEAL[封存工程：meta/files.list / meta/files.sha256]
-  SEAL --> CMAKE[同一清单的 CMake 构建]
-  SEAL --> BUILD[离线 ecu-tool build]
-  BUILD --> VERIFY[独立 verify：协议、调度、拒绝与恢复]
+  PREP --> PKG[目录所有权交付包：保留用户 app/]
+  PKG --> CMAKE[标准 CMakeLists.txt + Ninja 构建]
+  CMAKE --> VERIFY[CTest 与 HostBatchV2 验证：协议、调度与恢复]
 ```
 
 | 阶段 | 唯一输入 → 输出 | 失败行为 |
@@ -65,7 +64,7 @@ flowchart LR
 
 ## 参考工程扩展（目标，未实现）
 
-按 [ADR 0022](../adr/0022-reference-ecu-before-mcu.md)，先完成[主机最低功能范围](../roadmap/reference-ecu.md)，发展 [R30 运行、仿真与可视化](../roadmap/host-simulation.md)，再按条件接入真实 MCU；R10 可后移。已定义的配置、OS／RTE、驱动软件接口、存储／外设模型、故障恢复和工程工具在前序交付，目标阶段只做具体寄存器／向量／地址／引脚绑定与硬件取证。输入适配、基座／覆盖／变体进入同一校验／计划／生成链；仿真接缝不另建生成主线或 OS 调度所有者。详细参数、阶段及验收由路线图维护。
+按 [ADR 0022](../adr/0022-reference-ecu-before-mcu.md)，先完成主机功能与仿真演进，再按条件接入真实 MCU（详见[产品与技术路线](roadmap.md)）。已定义的配置、OS／RTE、驱动软件接口、存储／外设模型、故障恢复和工程工具在前序交付，目标阶段只做具体寄存器／向量／地址／引脚绑定与硬件取证。输入适配、基座／覆盖／变体进入同一校验／计划／生成链；仿真接缝不另建生成主线或 OS 调度所有者。
 
 R11 通信目标契约见 [ADR 0028](../adr/0028-r11-communication-contract.md)：类型化总线身份、
 单 driver 的 2／3／4 通道样本、FD／精确过滤剖面、HostBatchV2 及交付版本迁移。

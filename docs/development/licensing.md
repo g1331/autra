@@ -17,7 +17,7 @@ FreeRTOS 继续采用 MIT，ECU 工程保留 kernel/LICENSE.md 中的上游声�
 - Rust、npm、Python 和系统依赖各自遵循上游许可，项目的根许可证不替换这些条款。
 - AUTOSAR、ISO 等官方标准、XSD/MOD、样例和其他参考资料不由项目根许可证授权，仍按来源方条款取得和使用，且不随交付工程重新分发。
 
-相关权利研究见 [open-source-rights.md](../research/autosar-platform/open-source-rights.md)；历史记录中的待核事项仍需按具体资料与分发方式处理。
+历史权利调研记录保存在 Git 历史中；待核事项仍需按具体资料与分发方式处理。
 
 ## 贡献与分发
 

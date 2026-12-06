@@ -36,7 +36,7 @@ R11.4只限Os_ArtiAlarmBaseReturn的native_address初始化。GetAlarmBase的真
 
 ## 当前输入绑定
 
-正常源码检查按[项目源码验收格式](../../../development/testing/source-acceptance.md)消费本组上下文。
+正常 C 静态检查见[生成 C 检查](../../../development/testing/generated-c.md)（本节上下文为历史输入绑定记录）。
 `evidence_identity(summary, project, "generated-retention")` 绑定当前活动集合的交付文件、
 相关实际 TU／传递头、ownership／原件、编译参数／宏及完整混合诊断；完整副本先经
 原身份验证。集合、表示、相关字节及评估正文变化时重新评估；闭包外的模板 carrier

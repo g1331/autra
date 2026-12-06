@@ -43,7 +43,7 @@ libFuzzer 把失败输入写到 `fuzz/artifacts/<target>/crash-<sha1>` 并打印
 2. 区分产品缺陷与驱动模型错误；产品缺陷按所在模块的契约修复，驱动错误按原文修正检查。
 3. 把（最小化后的）输入放入 `fuzz/regressions/<target>/`，文件名保留 libFuzzer 的 `crash-<sha1>`。
 
-提交的 `corpus/` 与 `regressions/` 由普通测试重放：Rust 目标为 `cargo test --locked --manifest-path fuzz/Cargo.toml`（稳定工具链即可），C 驱动为原生套件的 `runtime_contracts::cantp_fuzz_corpus_and_reproducers_replay` 和 `runtime_contracts::dcm_fuzz_corpus_and_reproducers_replay`，它们用 `fuzz/c/replay.c` 以 GCC 编译同一驱动，在 `AUTOSAR_SANITIZE=address,undefined` 的检测器任务中带 ASan／UBSan 运行（见[进程与原生行为](native.md#检测器构建)）。
+提交的 `corpus/` 与 `regressions/` 由普通测试重放：Rust 目标为 `cargo test --locked --manifest-path fuzz/Cargo.toml`（稳定工具链即可），C 驱动为原生套件的 `runtime_contracts::cantp_fuzz_corpus_and_reproducers_replay` 和 `runtime_contracts::dcm_fuzz_corpus_and_reproducers_replay`，它们用 `fuzz/c/replay.c` 以 GCC 编译同一驱动，在 `AUTOSAR_SANITIZE=address,undefined` 的检测器任务中带 ASan／UBSan 运行（见[进程与原生行为](native.md#sanitizers-与-os-测试)）。
 
 ## 语料维护
 
@@ -55,7 +55,7 @@ cargo fuzz run cantp_receive ../build/fuzz-min ../build/fuzz-corpus/cantp_receiv
 
 ## CI
 
-必需检查的 `core` 任务运行上述重放测试和 fuzz crate 的 Clippy；原生与检测器任务运行 C 驱动重放。`Extended checks` 的 `fuzz` 任务按路径选择，每个目标一个作业：在 master 上按目标直接和间接输入选择，运行 900 秒。输入包括 `fuzz/`、ARXML 解析、定义、XML 路径与工程模型、CanTp／Dcm、导入与规则校验、生成器、内置模板、共享头、主机区、core 构建与构建依赖。失败按[合并后检查规则](README.md#ci)处理。master 运行积累的语料按覆盖取最小集合后保存在 Actions 缓存，后续运行从中恢复；失败时上传 `fuzz/artifacts/<target>`。
+必需检查的 `core` 任务运行上述重放测试和 fuzz crate 的 Clippy；原生与检测器任务运行 C 驱动重放。`Extended checks` 的 `fuzz` 任务按路径选择，每个目标一个作业：在 master 上按目标直接和间接输入选择，运行 900 秒。输入包括 `fuzz/`、ARXML 解析、定义、XML 路径与工程模型、CanTp／Dcm、导入与规则校验、生成器、内置模板、共享头、主机区、core 构建与构建依赖。失败按[CI 分层规则](README.md#ci-分层总览)处理。master 运行积累的语料按覆盖取最小集合后保存在 Actions 缓存，后续运行从中恢复；失败时上传 `fuzz/artifacts/<target>`。
 
 ## 限制
 

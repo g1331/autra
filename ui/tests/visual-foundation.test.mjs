@@ -107,8 +107,8 @@ test('object roles follow the ECUC module or the element kind', () => {
   expect(objectRole({ kind: 'AR-PACKAGE', definitionId: null })).toBeNull();
 });
 
-// DESIGN.md is the visual authority; the stylesheet must carry the same colour tokens.
-const design = readFileSync(path.join(import.meta.dirname, '../../DESIGN.md'), 'utf8');
+// DESIGN.zh-CN.md is the visual authority; the stylesheet must carry the same colour tokens.
+const design = readFileSync(path.join(import.meta.dirname, '../../DESIGN.zh-CN.md'), 'utf8');
 const css = workbenchStyles();
 const designColors = Object.fromEntries(
   [...design.split('\n---\n')[0].matchAll(/^ {2}([a-z-]+): '(#[0-9a-f]{6})'$/gm)].map((m) => [

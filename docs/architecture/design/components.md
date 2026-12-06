@@ -1,6 +1,6 @@
 # Components
 
-本篇属于[设计系统](README.zh-CN.md)。取值来自根目录 [DESIGN.zh-CN.md](../../DESIGN.zh-CN.md) 的 token，行为来自[交互规格](ux-baseline/EXPERIENCE/README.md)。
+本篇属于[设计系统](README.md)。取值来自根目录 [DESIGN.zh-CN.md](../../../DESIGN.zh-CN.md) 的 token，行为来自[交互规格](EXPERIENCE/README.md)。
 
 ## Buttons
 
@@ -24,7 +24,7 @@
 
 ## Configuration Editor
 
-编辑模型由 [ADR 0020](../adr/0020-module-container-editing-model.md) 决定：左侧模块 → 容器树，中心容器视图，检查器用于阅读。
+编辑模型由 [ADR 0020](../../adr/0020-module-container-editing-model.md) 决定：左侧模块 → 容器树，中心容器视图，检查器用于阅读。
 
 - **树的分组**是第一层树行，标签用 section 字重，成员数用 label 字号，不给图标着色。模块与对象图标用其对象角色色。行尾元数据（`small`）以图标加数字显示错误数与警告数（`error`／`warning`），其后是 text-secondary 的“已修改”圆点；计数不取代行名。
 - **容器视图**自上而下为标题（名称用 title 字号，角色标签，text-secondary 等宽路径）、子容器表、参数网格，用 section 标题分隔，不做卡片。两张表都遵循下方的表格规则。

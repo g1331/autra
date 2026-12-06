@@ -56,13 +56,13 @@ Autsaro 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同�
 | 配置编辑 | 对象树、字段与引用检查、批量修改、实例结构、CAN 通道／FD／信号布局与变体编辑 |
 | CAN 通信 | 主机多路 CAN 通道、11／29 位混合 ID、Classical 与 CAN FD 数据通路（64 字节填充）、8／16／32 位有符号／无符号及 Intel／Motorola 信号布局，以及跨通道直通 I-PDU 网关，经 Com、PduR、CanIf、CanTp 与 Can |
 | 主机诊断 | 有限物理 Classical DoCAN：会话控制（0x10）、TesterPresent（0x3E）和 ReadDataByIdentifier（0x22，每次请求最多两个 DID），按接纳请求的物理连接返回 |
-| 源码交付 | BSW、OS、RTE／应用接口、配置、目标依赖与离线构建工具 |
+| 源码交付 | BSW、OS、RTE／应用接口、配置与独立 `CMakeLists.txt + Ninja + ctest` 离线工程包（接收方无需 Python） |
 
 ### AUTOSAR 模块覆盖
 
 <a href="https://g1331.github.io/autsaro/architecture.svg"><img src="https://g1331.github.io/autsaro/architecture.svg" width="980" alt="AUTOSAR 分层视图：已交付的 CAN 协议栈，每个模块的环显示其 R24-11 条款的已核对比例，另标出主机替代实现与尚未提供的模块"></a>
 
-每个环覆盖该模块 R24-11 SWS 的全部条目：已核对、已知差距、尚未核对，其余为所支持配置以外的条目。该图在 master 每次相关改动后由条款核算生成，不代表符合性结论。[完整模块图](docs/roadmap/README.md#module-map)列出全部 130 份 SWS，并为尚未提供的模块标出承接的路线阶段。
+每个环覆盖该模块 R24-11 SWS 的全部条目：已核对、已知差距、尚未核对，其余为所支持配置以外的条目。该图在 master 每次相关改动后由条款核算生成，不代表符合性结论。当前范围与演进方向见[产品与技术路线](docs/architecture/roadmap.md)。
 
 诊断、主机 CAN FD 数据通路与多通道限制详见[运行时支持范围](runtime/README.md)。未支持的配置会保留为只读，或限制相关操作。保存和生成各有独立的检查条件。
 
@@ -77,7 +77,7 @@ Autsaro 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同�
 
 早期开发版本以已停用 profile 创建的工程与交付包在打开时拒绝且不被修改；请重新创建工程并导入其 ARXML 文件。
 
-未修改的来源文件保留原字节。重复生成会核对文件完整性，旧工程保留为备份，不覆盖用户修改；应用与来源变化会使已有预检、生成确认和下游结果失效。
+未修改的来源文件保留原字节。重复生成时自动刷新生成器所属目录并保留 `app/` 下的用户源码，拒绝覆盖无关目录；应用与来源变化会使已有预检、生成确认和下游结果失效。
 
 ## 界面语言
 
@@ -138,7 +138,7 @@ npm run tauri --prefix ui -- build
 | `ui/` | React／TypeScript 配置界面 |
 | `runtime/` | 随生成工程交付的 C99 主机运行时 |
 | `scripts/` | 官方资料收集 |
-| `tools/python/src/` | 开发检查与随交付包分发的 Python 工具 |
+| `tools/python/src/` | 开发质量检查、MISRA C 分析与进程监督工具 |
 | `tests/` | Python 测试与隔离桌面场景 |
 | `docs/` | 规范资料入口与技术文档 |
 
@@ -154,9 +154,9 @@ npm run tauri --prefix ui -- build
 | [规范资料入口](docs/official/README.md) | 本地规范档案的位置与分发限制 |
 | [架构](docs/architecture/README.md)与 [ADR](docs/adr/) | 当前架构、所有权不变量与重要决定 |
 | [标准基线](docs/standards/README.md) | 固定版次与模块义务索引 |
-| [路线图](docs/roadmap/README.md) | 方向、近期顺序与长期候选；任务见 GitHub Issues |
+| [路线图](docs/architecture/roadmap.md) | 产品阶段与演进方向；任务见 GitHub Issues |
 | [界面设计](DESIGN.zh-CN.md) | 视觉与组件规范 |
 
 ## 许可证
 
-项目原创代码与文档采用 [Apache-2.0](LICENSE)，版权声明见 [NOTICE](NOTICE)。第三方组件保留各自许可证；用户配置与应用代码的许可由其权利人决定。生成工程附带项目许可证和声明，具体范围及分发要求见 [许可说明](docs/maintainers/licensing.md)。
+项目原创代码与文档采用 [Apache-2.0](LICENSE)，版权声明见 [NOTICE](NOTICE)。第三方组件保留各自许可证；用户配置与应用代码的许可由其权利人决定。生成工程附带项目许可证和声明，具体范围及分发要求见 [许可说明](docs/development/licensing.md)。

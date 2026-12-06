@@ -1,4 +1,4 @@
-# Area labels for pull requests by changed path; definitions are in CONTRIBUTING.md.
+# Area labels for pull requests by changed path; definitions are in CONTRIBUTING.zh-CN.md.
 area:os:
   - changed-files:
       - any-glob-to-any-file:
@@ -33,8 +33,8 @@ area:ui:
   - changed-files:
       - any-glob-to-any-file:
           - ui/**
-          - DESIGN.md
-          - docs/design/**
+          - DESIGN.zh-CN.md
+          - docs/architecture/design/**
 area:desktop:
   - changed-files:
       - any-glob-to-any-file:
