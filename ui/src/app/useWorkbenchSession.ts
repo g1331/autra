@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { composedMessage, message, ProductError } from '../i18n';
 import type { Text } from '../i18n';
@@ -11,26 +11,29 @@ import type { Stage } from '../features/delivery/stages';
 import { errorText } from '../shared/ui/forms';
 import { useLanguagePreview } from '../features/settings/useLanguagePreview';
 import { useWindowTitle } from './useWindowTitle';
-import { initialDomains, reduceWorkbench, workbenchSnapshot } from './state';
+import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
 import type { WorkbenchSession } from './session';
 
 export function useWorkbenchSession(): WorkbenchSession & {
+  store: WorkbenchStore;
   invalidateOperation(): void;
   cancelOperation(): Promise<void>;
 } {
-  const [domains, setDomains] = useState(initialDomains);
-  const domainsRef = useRef(domains);
-  const state = workbenchSnapshot(domains);
+  const storeRef = useRef<WorkbenchStore | null>(null);
+  storeRef.current ??= createWorkbenchStore();
+  const store = storeRef.current;
+  const state = useWorkbenchState(store);
   const stateRef = useRef(state);
+  stateRef.current = state;
 
-  function patchState(patch: Partial<WorkbenchState>) {
-    // Commands and their continuations can read the accepted transaction before React renders.
-    const next = reduceWorkbench(domainsRef.current, patch);
-    domainsRef.current = next;
-    stateRef.current = workbenchSnapshot(next);
-    setDomains(next);
-  }
+  const patchState = useCallback(
+    (patch: Partial<WorkbenchState>) => {
+      // Commands and their continuations can read the accepted transaction before React renders.
+      stateRef.current = store.patch(patch);
+    },
+    [store],
+  );
 
   useLanguagePreview(state.languageDraft);
   useWindowTitle(patchState);
@@ -76,7 +79,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
       live = false;
       operationEpoch.current++;
     };
-  }, []);
+  }, [patchState]);
 
   const resumeReplacement = useEffectEvent(async () => {
     if (!stateRef.current.replacementReady || stateRef.current.busy || running.current) return;
@@ -239,6 +242,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
   }
 
   return {
+    store,
     state,
     stateRef,
     capabilitiesRef,

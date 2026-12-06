@@ -36,58 +36,6 @@ export async function sampleProjection(projection) {
   }
 }
 
-// Bind the desktop round trip to the sealed package the native receiver will build.
-export async function recordEditedDelivery(delivery, project, original, reopened, values) {
-  const directory = delivery.directory;
-  const meta = JSON.parse(await readFile(path.join(directory, 'meta/handoff.json'), 'utf8'));
-  const snapshots = await Promise.all(
-    meta.inputSnapshots
-      .filter((input) => input.kind === 'arxml')
-      .map(async (input) => ({
-        logicalPath: input.logicalPath,
-        sha256: sha256(await readFile(path.join(directory, input.packagePath))),
-      })),
-  );
-  const logicalPath = (source) => path.relative(project, source).split(path.sep).join('/');
-  const sourceHashes = (sources) =>
-    sources.map(({ path: source, bytes }) => ({
-      logicalPath: logicalPath(source),
-      sha256: sha256(bytes),
-    }));
-  const byPath = (left, right) => left.logicalPath.localeCompare(right.logicalPath);
-  const originalSources = sourceHashes(original).sort(byPath);
-  const reopenedSources = sourceHashes(reopened).sort(byPath);
-  assert.notDeepEqual(reopenedSources, originalSources, 'Configuration was edited');
-  assert.deepEqual(
-    snapshots.sort(byPath),
-    reopenedSources,
-    'Delivered inputs must match the reopened source bytes',
-  );
-  const originalInputDirectory = path.join(path.dirname(directory), `${delivery.name}.edit-inputs`);
-  await mkdir(originalInputDirectory);
-  for (const source of original) {
-    const name = logicalPath(source.path);
-    assert(reopenedSources.some((item) => item.logicalPath === name));
-    const copy = path.join(originalInputDirectory, name);
-    await mkdir(path.dirname(copy), { recursive: true });
-    await writeFile(copy, source.bytes, { flag: 'wx' });
-  }
-  const receipt = {
-    project,
-    originalInputDirectory,
-    package: directory,
-    targetSha256: sha256(await readFile(path.join(directory, 'target.json'))),
-    values,
-    originalSources,
-    reopenedSources,
-    snapshots,
-  };
-  await writeFile(
-    path.join(path.dirname(directory), `${delivery.name}.edit.json`),
-    JSON.stringify(receipt, null, 2) + '\n',
-    { flag: 'wx' },
-  );
-}
 /**
  * Page expression for the open dialog with this accessible name. Radix portals
  * dialogs to the body and names them through aria-labelledby (ADR 0019).
@@ -348,13 +296,16 @@ export async function openWorkbench(name, options) {
     })()`);
     await pointer(point.x, point.y);
   }
-  async function choose(kind, selected, action, observeSelected) {
+  async function choose(_kind, selected, action, observeSelected) {
+    // Queue the selected path for `openNativeDialog` in `native-webdriver` builds.
+    await evaluate(
+      `(window.__AUTSARO_TEST_DIALOG_QUEUE__ = window.__AUTSARO_TEST_DIALOG_QUEUE__ ?? []).push(${json(selected)})`,
+    );
     await action();
-    await session.choose(kind, selected);
     assert.equal(
       await observeSelected(),
       selected,
-      'Actual native chooser result must match the requested path',
+      'Native dialog hook result must match the requested path',
     );
   }
   async function refreshSurface(manifest, sources) {

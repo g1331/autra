@@ -4,35 +4,7 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { applicationPeriodMs } from './applicationPeriod';
 
-export const integrationFields = [
-  'applyIntegration',
-  'busy',
-  'inspectIntegration',
-  'integrationIds',
-  'signalDrafts',
-  'variantSelection',
-  'previewVariantSelection',
-  'connectionDrafts',
-  'setConnectionDrafts',
-  'setVariantSelection',
-  'setSignalDrafts',
-  'integrationInspection',
-  'integrationIssues',
-  'integrationNotice',
-  'integrationPeriod',
-  'integrationUnapplied',
-  'integrationSavePending',
-  'native',
-  'previewIntegrationSave',
-  'reopenIntegration',
-  'restoreIntegrationDraft',
-  'setIntegrationIds',
-  'setIntegrationPeriod',
-  'setIntegrationPreview',
-  'setIntegrationUnapplied',
-  'workspace',
-] as const satisfies readonly (keyof Workbench)[];
-type IntegrationView = Pick<Workbench, (typeof integrationFields)[number]>;
+type IntegrationView = Workbench;
 
 const roleNames: Record<string, string> = {
   ecu_extract: 'shell.role.ecu_extract',

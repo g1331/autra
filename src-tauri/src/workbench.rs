@@ -140,24 +140,7 @@ impl AppState {
     }
 
     fn fingerprint(&self, session: &Session) -> String {
-        let definition = session
-            .workspace
-            .as_deref()
-            .map(Workspace::definition_fingerprint)
-            .transpose();
-        let definition = match &definition {
-            Ok(Some(value)) => value.as_str(),
-            Ok(None) => "no-project",
-            Err(_) => "definition-unavailable",
-        };
-        let rules = self
-            .rule_set_identity
-            .as_ref()
-            .map_or("rules-unavailable", |identity| identity.sha256.as_str());
-        format!(
-            "{}:{}:{rules}:{definition}",
-            self.instance, session.revision
-        )
+        format!("{}:{}", self.instance, session.revision)
     }
 
     fn check(

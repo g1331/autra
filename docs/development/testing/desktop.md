@@ -17,8 +17,14 @@ cargo test --locked --profile dev -p autosar-config-desktop
 # 确认 Rust 与 TypeScript IPC 绑定同步
 npm --prefix ui run ipc:check
 
-# 运行桌面端到端场景（按文件或全量）
-node --test tests/desktop/standard-delivery.test.mjs
+# 运行桌面测试基础设施单元测试
+node --test tests/desktop/unit/*.test.mjs
+
+# 运行桌面端到端核心旅程（按文件或全量，需构建 --features native-webdriver）
+node --test tests/desktop/startup-and-shell.test.mjs
+node --test tests/desktop/project-and-editing.test.mjs
+node --test tests/desktop/integration-and-delivery.test.mjs
+node --test tests/desktop/process-tree.test.mjs
 ```
 
 ## UI 变更截图规范

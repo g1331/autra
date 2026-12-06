@@ -14,62 +14,7 @@ import {
   renderHandoffImport,
 } from '../features/delivery/DeliveryDialogs';
 
-export const previewDialogsFields = [
-  'applicationPreview',
-  'applyChanges',
-  'buildTarget',
-  'busy',
-  'cancelChangePreview',
-  'cancelOperation',
-  'cancelSavePreview',
-  'catalogConfirmation',
-  'changePreview',
-  'changes',
-  'chooseDirectory',
-  'confirmHandoffImport',
-  'confirmProjectPreview',
-  'confirmSave',
-  'ecuImportDirectory',
-  'generateEcu',
-  'generationKind',
-  'generationPreview',
-  'generationPreviewPath',
-  'guard',
-  'handoffImportDestination',
-  'handoffImportOpen',
-  'initializeApplicationPreviewed',
-  'integrationPreview',
-  'integrationPreviewPath',
-  'integrationSavePending',
-  'integrationUnapplied',
-  'notice',
-  'preparedChangeSet',
-  'previewPath',
-  'projectPreview',
-  'projectPreviewKind',
-  'projection',
-  'resolveCatalogConfirmation',
-  'resolveGuard',
-  'saveIntegration',
-  'savePreview',
-  'savingForReplacement',
-  'setApplicationPreview',
-  'setEcuImportDirectory',
-  'setGenerationPreview',
-  'setGenerationPreviewPath',
-  'setHandoffImportDestination',
-  'setHandoffImportOpen',
-  'setIntegrationPreviewPath',
-  'setPreviewPath',
-  'setProjectPreview',
-  'workspace',
-] as const satisfies readonly (keyof Workbench)[];
-
-export function PreviewDialogs({
-  controller: c,
-}: {
-  controller: Pick<Workbench, (typeof previewDialogsFields)[number]>;
-}) {
+export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
   const locale = useLocale();
   const [projectFile, setProjectFile] = useState('');
   const [applicationFile, setApplicationFile] = useState('');

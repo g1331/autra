@@ -18,32 +18,7 @@ import { iconSize } from '../../shared/ui/icons';
 import { projectNeedsSave } from '../project/state';
 import type { Workbench } from '../../app/useWorkbench';
 
-export const deliveryFields = [
-  'applicationRecoveryFiles',
-  'applicationWarnings',
-  'buildDirectory',
-  'buildTarget',
-  'built',
-  'busy',
-  'changeEcuBuildDirectory',
-  'changeEcuOutput',
-  'changeTarget',
-  'chooseDirectory',
-  'commands',
-  'ecuOutputDirectory',
-  'generated',
-  'generationKind',
-  'generationPreview',
-  'integrationSavePending',
-  'native',
-  'projection',
-  'setGenerationKind',
-  'stages',
-  'unapplied',
-  'virtualResult',
-  'workspace',
-] as const satisfies readonly (keyof Workbench)[];
-type DeliveryView = Pick<Workbench, (typeof deliveryFields)[number]>;
+type DeliveryView = Workbench;
 
 export function IntegrationDelivery({
   controller,

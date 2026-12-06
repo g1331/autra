@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import { access, readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { dialogNamed, json, openWorkbench } from './support/workbench.mjs';
+
+const {
+  check,
+  initialCapabilities,
+  evaluate,
+  screenshot,
+  resize,
+  key,
+  pointer,
+  media,
+  scratch,
+  until,
+  capabilities,
+  projection,
+  click,
+  input,
+  label,
+  menu,
+  clipboard,
+  capturedLogs,
+  sourceBytes,
+  unchanged,
+  fieldBy,
+  selectObject,
+  importAuthoredInputs,
+} = await openWorkbench('startup-and-shell');
+
+check('startup-boundary-and-retired-settings', async () => {
+  // The harness seeded settings.json with the retired xsdArchive/modArchive fields.
+  assert.equal(initialCapabilities.settingsError, null, 'Retired archive settings must still load');
+  assert.equal(
+    initialCapabilities.settingsNotice?.key,
+    'backend.workbench.retired_validation_archives_ignored',
+  );
+  const caps = await capabilities();
+  assert(!caps.settingsNotice, 'Retired archive settings are dropped by the first settings save');
+  const saved = JSON.parse(
+    await readFile(path.join(scratch, 'app-config', 'settings.json'), 'utf8'),
+  );
+  assert(
+    !('xsdArchive' in saved) && !('modArchive' in saved),
+    'Settings are saved to the private configuration without retired archive fields',
+  );
+
+  const requests = (await readFile(path.join(scratch, 'webdriver.jsonl'), 'utf8'))
+    .trim()
+    .split('\n')
+    .map(JSON.parse);
+  const startupProbes = requests.filter(
+    (request) =>
+      request.phase === 'completed' &&
+      request.probe?.value === true &&
+      request.script?.includes('Boolean(window.__TAURI_INTERNALS__'),
+  );
+  assert(
+    startupProbes.some((request) => !request.script.includes('performance.timeOrigin !==')),
+    'Initial application readiness was observed',
+  );
+  assert(
+    startupProbes.some((request) => request.script.includes('performance.timeOrigin !==')),
+    'Reloaded application readiness was observed',
+  );
+  assert(
+    startupProbes.every((request) => request.route === '/session/execute/sync'),
+    'Navigation readiness must not depend on an async callback in the departing document',
+  );
+
+  const location = await evaluate(
+    `({protocol: location.protocol, hostname: location.hostname, port: location.port})`,
+  );
+  assert(
+    (location.protocol === 'tauri:' && location.hostname === 'localhost') ||
+      (['http:', 'https:'].includes(location.protocol) && location.hostname === 'tauri.localhost'),
+    `The frontend is packaged into the application: ${JSON.stringify(location)}`,
+  );
+  assert.equal(location.port, '');
+  assert.equal(caps.ruleError, null);
+  assert(caps.ruleSetIdentity?.sha256 && caps.ruleCoverage.length > 0);
+  assert.equal(caps.executionTools, null, 'Fresh settings do not pre-configure execution tools');
+  assert(!(await evaluate(`Boolean(${dialogNamed('设置')})`)), 'No resource setup gate');
+  assert.equal(
+    await evaluate(
+      `Boolean(document.querySelector('[data-testid="app-shell"]') && document.querySelector('[data-testid="workbench-statusbar"]'))`,
+    ),
+    true,
+    'Core shell landmarks are mounted on startup',
+  );
+});
+
+check('themes-language-settings-and-shortcuts', async () => {
+  await importAuthoredInputs();
+  assert.equal(
+    await evaluate(
+      `Boolean(document.querySelector('[data-testid="context-toolbar"]') && document.querySelector('[data-testid="central-workspace"]'))`,
+    ),
+    true,
+    'Workspace landmarks are mounted after import',
+  );
+
+  const view = await projection();
+  const maskField = fieldBy(view, '/OsEventMask');
+  await selectObject(maskField.objectId);
+  const draftValue = '18446744073709551614';
+  const draftSelector = `[data-field-id=${json(maskField.fieldId)}]`;
+  await input(draftSelector, draftValue);
+
+  await resize(1280, 800);
+  await click('设置');
+  await until(`Boolean(${dialogNamed('设置')})`, 'settings dialog');
+  for (const theme of ['light', 'dark', 'system']) {
+    await click('外观', "document.querySelector('[role=dialog]')");
+    await input(label('主题'), theme);
+    await click('保存外观', "document.querySelector('[role=dialog]')");
+    await until(
+      `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).appearance === ${json(theme)})()`,
+      `persisted theme ${theme}`,
+    );
+    assert.equal(
+      (await projection()).workspaceEpoch,
+      view.workspaceEpoch,
+      'Appearance cannot rebuild the workspace',
+    );
+  }
+
+  for (const scheme of ['dark', 'light']) {
+    const reduceMotion = scheme === 'dark';
+    await media(scheme, reduceMotion);
+    await until(
+      `window.matchMedia('(prefers-color-scheme: dark)').matches === ${scheme === 'dark'} && window.matchMedia('(prefers-reduced-motion: reduce)').matches === ${reduceMotion}`,
+      'actual native system media change',
+    );
+    await until(
+      `document.documentElement.dataset.theme === ${json(scheme)}`,
+      'system theme event updates actual workbench',
+    );
+    if (reduceMotion) {
+      await until(
+        `getComputedStyle(document.querySelector('[aria-label="设置"]')).transitionDuration.split(',').every(value => parseFloat(value) === 0)`,
+        'reduced-motion styles update after the native preference event',
+      );
+    }
+    assert.equal(
+      (await capabilities()).appearance,
+      'system',
+      'System events cannot rewrite the saved appearance preference',
+    );
+    assert.equal(
+      await evaluate(`document.querySelector(${json(draftSelector)}).value`),
+      draftValue,
+    );
+  }
+
+  // Category save isolation: saving appearance does not save unsaved execution-tool edits.
+  await click('执行工具', "document.querySelector('[role=dialog]')");
+  const beforeCategorySave = await capabilities();
+  await input(label('编译器'), path.join(scratch, 'must-not-be-saved'));
+  await click('外观', "document.querySelector('[role=dialog]')");
+  await input(label('主题'), 'light');
+  await click('保存外观', "document.querySelector('[role=dialog]')");
+  await until(
+    `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).appearance === 'light')()`,
+    'category save',
+  );
+  assert.deepEqual(
+    (await capabilities()).executionTools,
+    beforeCategorySave.executionTools,
+    'Saving appearance must not save another category draft',
+  );
+
+  // Language switch en <-> zh-CN preserves workspace revision, diagnostics and editor draft.
+  const beforeLangCaps = await capabilities();
+  await click('界面语言', "document.querySelector('[role=dialog]')");
+  await input(label('界面语言'), 'en');
+  await until(`document.documentElement.lang === 'en'`, 'English settings');
+  await click('Save language', "document.querySelector('[role=dialog]')");
+  await until(
+    `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).language === 'en')()`,
+    'Saved English preference',
+  );
+  await until(
+    `Boolean([...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === 'Save language' && !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
+    'English language save completed',
+  );
+  await key('Escape');
+  await until(`!document.querySelector('[role=dialog]')`, 'English settings close');
+  assert.equal((await capabilities()).fingerprint, beforeLangCaps.fingerprint);
+  assert.equal(await evaluate(`document.querySelector(${json(draftSelector)}).value`), draftValue);
+  await screenshot('language-english-saved.png');
+
+  await click('Settings');
+  await click('Interface language', "document.querySelector('[role=dialog]')");
+  await input(label('Interface language'), 'zh-CN');
+  await until(`document.documentElement.lang === 'zh-CN'`, 'Chinese settings');
+  await click('保存语言', "document.querySelector('[role=dialog]')");
+  await until(
+    `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).language === 'zh-CN')()`,
+    'Saved Chinese preference',
+  );
+  await until(
+    `Boolean([...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === '保存语言' && !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
+    'Chinese language save completed',
+  );
+  await key('Escape');
+  await until(`!document.querySelector('[role=dialog]')`, 'Chinese settings close');
+  assert.equal((await capabilities()).fingerprint, beforeLangCaps.fingerprint);
+  assert.equal(await evaluate(`document.querySelector(${json(draftSelector)}).value`), draftValue);
+  await resize(1480, 920);
+});
+
+check('owned-process-failure-and-cancel-fence', async () => {
+  // Zero-GCC desktop E2E: verification_owned_failure runs Python only; compiler/objdump/git
+  // fall back to AUTOSAR_PYTHON when GCC is absent from the runner.
+  const python = process.env.AUTOSAR_PYTHON;
+  assert.equal(typeof python, 'string', 'AUTOSAR_PYTHON must be set for owned execution checks');
+  assert(path.isAbsolute(python));
+  await access(python);
+  const tools = {
+    compiler: process.env.AUTOSAR_CC || python,
+    objdump: process.env.AUTOSAR_OBJDUMP || python,
+    git: process.env.AUTOSAR_GIT || python,
+    python,
+  };
+
+  await click('设置');
+  await click('执行工具', "document.querySelector('[role=dialog]')");
+  for (const [name, field] of [
+    ['compiler', '编译器'],
+    ['objdump', 'Objdump'],
+    ['git', 'Git'],
+    ['python', 'Python 解释器'],
+  ]) {
+    await input(label(field), tools[name]);
+  }
+  await click('保存执行工具', "document.querySelector('[role=dialog]')");
+  await until(
+    `(async()=>!(await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).toolError)()`,
+    'declared tools accepted',
+  );
+  await click('取消', "document.querySelector('[role=dialog]')");
+  await until(`!document.querySelector('[role=dialog]')`, 'execution settings closed');
+
+  const temporary = path.join(scratch, 'app-temp');
+  const beforeDirs = new Set(await readdir(temporary));
+  await menu('验证：受管长日志失败');
+  await until(
+    `document.querySelector('.notice[role=alert]')?.textContent.includes('退出码 23') && !(document.querySelector('.context-toolbar [role=status]'))`,
+    'genuine retained nonzero failure',
+  );
+  const directories = (await readdir(temporary)).filter(
+    (name) => !beforeDirs.has(name) && name.startsWith('autosar-owned-verification-'),
+  );
+  assert.equal(directories.length, 1);
+  const actualNotice = await evaluate(`document.querySelector('.notice[role=alert]').textContent`);
+  assert(
+    actualNotice.includes(' · Exited · 退出码 23 · 子进程已回收：false'),
+    'The childless probe must retain its actual Exited/23 result',
+  );
+  const actual = await capturedLogs(path.join(temporary, directories[0]));
+  const lines = actual.text.replaceAll('\r\n', '\n').trimEnd().split('\n');
+  assert.equal(lines.length, 20001);
+  assert.equal(lines[0], `Owned failure detail 000000: ${'x'.repeat(100)}`);
+  assert.equal(lines[20000], 'Deliberate native acceptance failure');
+  const tail = actual.text.slice(-12000);
+  const owned = `([...document.querySelectorAll('.owned-log')].find(node => node.querySelector('pre')?.textContent === ${json(tail)}))`;
+  const summary = await evaluate(`(() => {
+    const node = ${owned}; if (!node) throw new Error('Actual owned failure log is missing from native UI');
+    const summary = node.closest('details').querySelector('summary');
+    summary.scrollIntoView({block:'nearest'}); const box=summary.getBoundingClientRect();
+    return {x:box.x+box.width/2,y:box.y+box.height/2};
+  })()`);
+  await pointer(summary.x, summary.y);
+  await until(`Boolean(${owned}?.getClientRects().length)`, 'actual owned failure details opened');
+  await clipboard(actual.text, owned);
+
+  // Cancel + late-reply fence.
+  const before = await projection();
+  const bytes = await sourceBytes(before);
+  const completedOwnedLogs = `[...document.querySelectorAll('.tool-content details')].filter(node => node.querySelector('summary')?.textContent === '受管失败验证 · 失败' && node.querySelector('pre')?.textContent.includes('Owned failure detail ')).length`;
+  const completed = await evaluate(completedOwnedLogs);
+  assert.equal(completed, 1);
+
+  await menu('验证：受管取消');
+  await until(
+    `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).operation?.stage?.key === 'backend.operation.owned_verification_failure')()`,
+    'real delayed owned operation active',
+  );
+  await key('4', { alt: true });
+  await until(
+    `Boolean(document.querySelector('[role=region][aria-label="构建"]'))`,
+    'non-destructive tools remain available during owned execution',
+  );
+  await click('取消操作', "document.querySelector('.context-toolbar')");
+  await until(
+    `(async()=>!(await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).operation)()`,
+    'owned process closure acknowledged',
+  );
+  await new Promise((resolve) => setTimeout(resolve, 5100));
+  assert.equal((await capabilities()).operation, null);
+  const after = await projection();
+  assert.equal(after.workspaceEpoch, before.workspaceEpoch);
+  assert.deepEqual(after.sources, before.sources);
+  await unchanged(bytes);
+  await click('操作日志', "document.querySelector('[aria-label=" + json('底部工具窗口') + "]')");
+  assert.equal(
+    await evaluate(completedOwnedLogs),
+    completed,
+    'Cancelled/late owned replies must not publish another returned owned result',
+  );
+});

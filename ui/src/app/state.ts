@@ -26,7 +26,7 @@ export function initialDomains() {
   };
 }
 
-type Domains = ReturnType<typeof initialDomains>;
+export type WorkbenchDomains = ReturnType<typeof initialDomains>;
 
 export function workbenchSnapshot({
   project,
@@ -34,7 +34,7 @@ export function workbenchSnapshot({
   delivery,
   settings,
   shell,
-}: Domains): WorkbenchState {
+}: WorkbenchDomains): WorkbenchState {
   return { ...project, ...editing, ...delivery, ...settings, ...shell };
 }
 
@@ -57,7 +57,7 @@ function patchDomain<S extends object>(state: S, patch: Partial<S>): S {
 }
 
 /** All domains accept the same transaction before any consumer sees the new snapshot. */
-export function reduceWorkbench(state: Domains, patch: WorkbenchPatch): Domains {
+export function reduceWorkbench(state: WorkbenchDomains, patch: WorkbenchPatch): WorkbenchDomains {
   const accepted = acceptedPatch(patch);
   return {
     project: patchDomain(state.project, accepted),

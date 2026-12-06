@@ -1,8 +1,7 @@
 name: Desktop acceptance
-# Real GUI/IPC scenarios through tauri-driver on disposable GitHub-hosted
-# runners: Linux runs on a private Xvfb display, Windows in the runner's own
-# session. checks.yml calls it on master pushes; extended.yml also supports
-# explicit manual acceptance.
+# Real GUI/IPC journeys through tauri-driver on disposable GitHub-hosted
+# runners (ADR 0034): zero GCC compilation in desktop E2E; Linux runs on a
+# private Xvfb display, Windows in the runner's own session.
 on:
   workflow_call:
     inputs:
@@ -25,7 +24,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025-vs2026]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,29 +40,23 @@ jobs:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
       - uses: ./.github/actions/core-build-dependencies
         with:
-          linux-packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf webkit2gtk-driver xvfb xdotool xclip xsettingsd
+          linux-packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf webkit2gtk-driver xvfb xclip xsettingsd
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/bin/tauri-driver*
             ~/.cargo/registry
-            target/desktop-test
-          key: desktop-test-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: desktop-test-${{ runner.os }}-${{ env.CACHE_IMAGE }}-
+            target/debug
+          key: desktop-debug-${{ runner.os }}-${{ env.CACHE_IMAGE }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: desktop-debug-${{ runner.os }}-${{ env.CACHE_IMAGE }}-
       - name: Install tauri-driver
         shell: bash
         run: tauri-driver --help > /dev/null 2>&1 || cargo install tauri-driver --version 2.1.0 --locked
       - run: npm ci --prefix ui
       - name: Build the WebDriver verification application
-        run: npm run tauri --prefix ui -- build --debug --no-bundle --features native-webdriver -- --profile desktop-test
-      - name: Prepare R24-11 reference project inputs
-        env:
-          AUTOSAR_R11_PROJECTS: ${{ github.workspace }}/build/desktop-app/reference-projects
-        run: cargo test --locked --profile desktop-test -p autosar-config-core --test it -- 'r11_reference::'
+        run: npm run tauri --prefix ui -- build --debug --no-bundle --features native-webdriver
       - name: Stage the shared verification application and driver
         shell: python
         run: |
@@ -73,7 +66,7 @@ jobs:
           output.mkdir(parents=True, exist_ok=True)
           suffix = '.exe' if os.name == 'nt' else ''
           for name in ('autosar-config-desktop' + suffix, 'LICENSE', 'NOTICE'):
-              shutil.copy2(Path('target/desktop-test') / name, output / name)
+              shutil.copy2(Path('target/debug') / name, output / name)
           shutil.copy2(shutil.which('tauri-driver'), output / ('tauri-driver' + suffix))
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -83,31 +76,14 @@ jobs:
           retention-days: 1
 
   desktop:
-    name: Desktop (${{ matrix.os }}, shard ${{ matrix.shard.id }})
+    name: Desktop (${{ matrix.os }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        # Keep each scenario file and its stateful checks on one runner.
-        include:
-          - os: ubuntu-24.04
-            shard:
-              id: 1
-              files: composition-editing editing responsiveness startup process-tree rejected-change r11-reference
-          - os: ubuntu-24.04
-            shard:
-              id: 2
-              files: standard-delivery application value-editing workbench-ui owned-execution projects incomplete-configuration
-          - os: windows-2025-vs2026
-            shard:
-              id: 1
-              files: responsiveness startup process-tree standard-delivery value-editing workbench-ui owned-execution projects
-          - os: windows-2025-vs2026
-            shard:
-              id: 2
-              files: composition-editing editing application incomplete-configuration rejected-change r11-reference
+        os: [ubuntu-24.04, windows-2025-vs2026]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       AUTOSAR_DESKTOP_RESULTS: ${{ github.workspace }}/build/desktop-results
     steps:
@@ -124,8 +100,7 @@ jobs:
         shell: bash
         run: >-
           bash .github/actions/core-build-dependencies/install-ubuntu-packages.sh
-          libwebkit2gtk-4.1-0 libxml2 webkit2gtk-driver xvfb xdotool xclip xsettingsd binutils
-      - uses: ./.github/actions/native-analysis-compiler
+          libwebkit2gtk-4.1-0 libxml2 webkit2gtk-driver xvfb xclip xsettingsd
       - name: Edge WebDriver
         if: runner.os == 'Windows'
         shell: pwsh
@@ -156,7 +131,7 @@ jobs:
         with:
           name: desktop-app-${{ matrix.os }}
           path: build/desktop-app
-      - name: Select application and declared execution tools
+      - name: Select application and Python runtime
         shell: python
         run: |
           import os, shutil, subprocess
@@ -167,20 +142,20 @@ jobs:
               Path('build/desktop-app/tauri-driver').chmod(0o755)
           with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as output:
               output.write(str(Path('build/desktop-app').resolve()) + '\n')
-          tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_GIT': 'git'}
           python = subprocess.run(['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
               check=True, capture_output=True, text=True).stdout.strip()
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
               output.write('AUTOSAR_DESKTOP_APP=' + str(application.resolve(strict=True)) + '\n')
-              output.write('AUTOSAR_R11_PROJECTS=' + str((application.parent / 'reference-projects').resolve(strict=True)) + '\n')
-              for variable, name in tools.items():
-                  output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
-      - name: Desktop scenarios
+              git = shutil.which('git')
+              if git:
+                  output.write('AUTOSAR_GIT=' + str(Path(git).absolute()) + '\n')
+      - name: Desktop harness unit tests
+        run: node --test tests/desktop/unit/*.test.mjs
+      - name: Desktop journeys
         shell: bash
         env:
           SCENARIOS: ${{ inputs.scenarios }}
-          SHARD_FILES: ${{ matrix.shard.files }}
           TEST_CONCURRENCY: ${{ runner.os == 'Linux' && '2' || '1' }}
         run: |
           node --input-type=module <<'JS'
@@ -192,19 +167,15 @@ jobs:
           if (!requested.length) throw new Error('No desktop scenarios matched SCENARIOS');
           const supported = [...globSync('tests/desktop/*.test.mjs')].map(normalize);
           if (requested.some(file => !supported.includes(file))) throw new Error('SCENARIOS matched files outside the desktop suite');
-          const assigned = process.env.SHARD_FILES.split(' ').map(name => `tests/desktop/${name}.test.mjs`);
-          const files = requested.filter(file => assigned.includes(file));
-          console.log('Shard files:', files);
-          if (files.length) {
-            const result = spawnSync(process.execPath, ['--test', `--test-concurrency=${process.env.TEST_CONCURRENCY}`, ...files], { stdio: 'inherit' });
-            if (result.error) throw result.error;
-            process.exit(result.status ?? 1);
-          }
+          console.log('Desktop journeys:', requested);
+          const result = spawnSync(process.execPath, ['--test', `--test-concurrency=${process.env.TEST_CONCURRENCY}`, ...requested], { stdio: 'inherit' });
+          if (result.error) throw result.error;
+          process.exit(result.status ?? 1);
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: desktop-${{ matrix.os }}-${{ matrix.shard.id }}
+          name: desktop-${{ matrix.os }}
           path: build/desktop-results
           if-no-files-found: ignore
           retention-days: 14

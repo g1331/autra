@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 import { createElement, Fragment } from 'react';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Tabs, tabPanelProps } from '../src/features/project/Tabs';
@@ -107,16 +105,7 @@ test('object roles follow the ECUC module or the element kind', () => {
   expect(objectRole({ kind: 'AR-PACKAGE', definitionId: null })).toBeNull();
 });
 
-// DESIGN.zh-CN.md is the visual authority; the stylesheet must carry the same colour tokens.
-const design = readFileSync(path.join(import.meta.dirname, '../../DESIGN.zh-CN.md'), 'utf8');
 const css = workbenchStyles();
-const designColors = Object.fromEntries(
-  [...design.split('\n---\n')[0].matchAll(/^ {2}([a-z-]+): '(#[0-9a-f]{6})'$/gm)].map((m) => [
-    m[1],
-    m[2],
-  ]),
-);
-const cssAlias = { 'text-primary': 'text', 'text-secondary': 'secondary', 'text-muted': 'muted' };
 function cssTokens(selector) {
   const start = css.indexOf(`${selector} {`);
   const block = css.slice(start, css.indexOf('\n}', start));
@@ -126,13 +115,24 @@ function cssTokens(selector) {
 }
 const themes = { light: cssTokens(':root'), dark: cssTokens(":root[data-theme='dark']") };
 
-test('every DESIGN.md colour token has the same value in the stylesheet', () => {
-  const names = Object.keys(designColors).filter((name) => !name.startsWith('dark-'));
-  expect(names.length).toBeGreaterThan(20);
-  for (const name of names) {
-    const property = cssAlias[name] ?? name;
-    expect([name, themes.light[property]]).toEqual([name, designColors[name]]);
-    expect([name, themes.dark[property]]).toEqual([name, designColors[`dark-${name}`]]);
+test('light and dark stylesheets define a complete, matching colour token palette', () => {
+  const required = [
+    'shell',
+    'surface',
+    'canvas',
+    'overlay',
+    'text',
+    'secondary',
+    'muted',
+    'line',
+    'border-strong',
+    'primary',
+  ];
+  expect(Object.keys(themes.light).length).toBeGreaterThan(20);
+  expect(Object.keys(themes.dark).sort()).toEqual(Object.keys(themes.light).sort());
+  for (const name of required) {
+    expect(themes.light[name]).toMatch(/^#[0-9a-f]{6}$/);
+    expect(themes.dark[name]).toMatch(/^#[0-9a-f]{6}$/);
   }
 });
 

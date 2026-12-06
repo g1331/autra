@@ -9,11 +9,3 @@ opt-level = 1
 
 [profile.test.package."*"]
 opt-level = 2
-
-[profile.desktop-test]
-inherits = "dev"
-debug-assertions = true
-overflow-checks = true
-
-[profile.desktop-test.package.autosar-config-core]
-opt-level = 1
