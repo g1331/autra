@@ -134,7 +134,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
@@ -318,7 +318,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/core-build-dependencies
         with:
@@ -517,7 +517,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/native-analysis-compiler
       - name: Collect Windows native crash dumps
@@ -584,7 +584,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/core-build-dependencies
         if: matrix.part != 'os'
@@ -676,7 +676,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -710,7 +710,7 @@ jobs:
           # Online audits check that pinned commits belong to the referenced action.
           GH_TOKEN: ${{ github.token }}
         run: uv run --locked --group workflows zizmor .github
-      - uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-deny@0.20.2,osv-scanner@2.7.0
       - name: Rust advisories, licenses and sources (cargo-deny)
@@ -742,7 +742,7 @@ jobs:
       - name: Identify native build cache inputs
         shell: python
         run: *cargo-source-digest
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -878,7 +878,7 @@ jobs:
           fetch-depth: 2
           ref: ${{ inputs.release-revision || github.sha }}
           path: build/c-analysis-current-inputs
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: ${{ github.workspace }}/${{ env.CURRENT_INPUTS }}
       - name: Install current Python inputs
@@ -961,7 +961,7 @@ jobs:
         env:
           TIDY_OUTCOME: ${{ steps.tidy.outcome }}
         run: python -m autosar_tooling.ci_reporting sarif --clang-tidy build/clang-tidy.json --analysis-outcome "$TIDY_OUTCOME" --output build/clang-tidy.sarif
-      - uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: ${{ always() && env.ANALYSIS_SIDE == 'current' && runner.os == 'Linux' && hashFiles('build/clang-tidy.sarif') != '' }}
         with:
           sarif_file: build/clang-tidy.sarif
@@ -1057,7 +1057,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/native-analysis-compiler
       - name: Collect Windows native crash dumps
@@ -1177,7 +1177,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
           ref: ${{ inputs.release-revision || github.sha }}
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/native-analysis-compiler
       - name: Install pinned Linux UAPI headers
@@ -1188,7 +1188,7 @@ jobs:
           # Separate runners must compare the same searchable linux-libc-dev headers.
           archive=$(mktemp --suffix=.deb)
           trap 'rm -f -- "$archive"' EXIT
-          curl --fail --silent --show-error --location --output "$archive" \
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" \
             https://snapshot.ubuntu.com/ubuntu/20261126T000000Z/pool/main/l/linux/linux-libc-dev_6.8.0-151.151_amd64.deb
           # SHA-256 from the signed noble-security package index in this snapshot.
           printf '%s  %s\n' badd744a9dc7e43c53975ac08d88e23dd13223f2334637c25fd9b9e9bb5d236d "$archive" | sha256sum --check --strict
@@ -1389,7 +1389,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
           ref: ${{ inputs.release-revision || github.sha }}
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: ./.github/actions/native-analysis-compiler
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1467,7 +1467,7 @@ jobs:
         run: |
           git read-tree --empty
           git -c core.autocrlf=true reset --hard HEAD
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1506,7 +1506,7 @@ jobs:
       - name: Summarize and convert Cppcheck diagnostics
         if: always()
         run: python -m autosar_tooling.ci_reporting sarif --cppcheck-directory build/c-analysis-results --baseline-directory build/c-analysis-baseline --output build/cppcheck.sarif
-      - uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: ${{ always() && !inputs.release-revision && hashFiles('build/cppcheck.sarif') != '' }}
         with:
           sarif_file: build/cppcheck.sarif
@@ -1670,35 +1670,76 @@ jobs:
     name: Post-merge checks result
     needs: [required, native-windows, native-os, native-sanitizers, desktop-scenarios, extended]
     if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    # An older run can finish late and must not replace the current run in the queue.
+    concurrency:
+      group: master-ci-alert
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
+      contents: read
       issues: write
     steps:
-      - name: Summarize results and report unsuccessful runs
-        shell: bash
+      - name: Summarize results and update the master CI alert
+        shell: python
         env:
           GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          title="Master CI failed (run $GITHUB_RUN_ID)"
-          {
-            printf 'Master commit %s · [run %s, attempt %s](%s/attempts/%s)\n\n' \
-              "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$run_url" "$GITHUB_RUN_ATTEMPT"
-            jq -r 'to_entries[] | "- \(.key): \(.value.result)"' <<< "$RESULTS"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
-            exit 0
-          fi
-          existing=$(gh api --paginate \
-            "repos/$GITHUB_REPOSITORY/issues?state=all&labels=area%3Aquality-ci&per_page=100" |
-            jq -rs --arg title "$title" \
-              '[.[][] | select(.pull_request == null and .title == $title) | .number][0] // empty')
-          if [[ -n "$existing" ]]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$GITHUB_STEP_SUMMARY"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label area:quality-ci \
-              --body-file "$GITHUB_STEP_SUMMARY"
-          fi
-          exit 1
+          import json
+          import os
+          import subprocess
+          import sys
+
+          def api(endpoint, paginate=False):
+              flags = ['--paginate', '--slurp'] if paginate else []
+              return json.loads(subprocess.check_output(['gh', 'api', *flags, f'repos/{repo}/{endpoint}']))
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          sha = os.environ['GITHUB_SHA']
+          run = os.environ['GITHUB_RUN_ID']
+          attempt = os.environ['GITHUB_RUN_ATTEMPT']
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{run}/attempts/{attempt}"
+          revision = f"Master commit `{sha}` · [run {run}, attempt {attempt}]({run_url})"
+          results = {name: item['result'] for name, item in json.loads(os.environ['RESULTS']).items()}
+          passed = all(result == 'success' for result in results.values())
+          summary = revision + '\n\n' + ''.join(f'- `{name}`: {result}\n' for name, result in results.items())
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+              output.write(summary)
+
+          # Runs can finish out of order. Only the current master revision updates the alert.
+          if api('git/ref/heads/master')['object']['sha'] != sha:
+              print('Master has advanced. Results are recorded in the run summary.')
+              sys.exit(0 if passed else 1)
+
+          title = 'Master CI failed'
+          label = 'area:quality-ci'
+          pages = api('issues?state=open&labels=area%3Aquality-ci&per_page=100', paginate=True)
+          issue = next((str(item['number']) for page in pages for item in page
+                        if item['title'] == title and 'pull_request' not in item), None)
+          issue_command = ['gh', 'issue']
+          repo_flags = ['--repo', repo]
+          if passed:
+              if issue:
+                  recovery = f'Post-merge checks result passed. {revision}.'
+                  subprocess.run([*issue_command, 'close', issue, *repo_flags, '--reason', 'completed',
+                                  '--comment', recovery], check=True)
+              sys.exit(0)
+
+          pages = api(f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100', paginate=True)
+          failed_jobs = [
+              f"- [`{job['name']}`]({job['html_url']}): {job['conclusion']}\n"
+              for page in pages for job in page['jobs']
+              if job['status'] == 'completed'
+              and job['conclusion'] in {'action_required', 'failure', 'timed_out', 'startup_failure', 'cancelled'}
+          ]
+          body = 'Development checks failed. ' + summary
+          if failed_jobs:
+              body += '\nUnsuccessful jobs:\n\n' + ''.join(failed_jobs)
+          if issue:
+              command = [*issue_command, 'comment', issue]
+          else:
+              command = [*issue_command, 'create', '--title', title, '--label', label]
+          subprocess.run([*command, *repo_flags, '--body-file', '-'], input=body, text=True, check=True)
+          sys.exit(1)

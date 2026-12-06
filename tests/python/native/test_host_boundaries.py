@@ -500,8 +500,7 @@ class NativeKernelObjectTests(unittest.TestCase):
             compiled = os_suites.run_native([*flags, "-fsyntax-only", str(probe)], timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled)
 
-            compiler = Path(shutil.which(command[0]) or command[0])
-            nm = compiler.with_name("nm.exe" if os.name == "nt" else "nm")
+            nm = os_suites.binutils_tool("nm", command[0])
             listed = os_suites.run_native(
                 [str(nm), "--defined-only", "--format=posix", str(binary)], timeout=30,
             )
