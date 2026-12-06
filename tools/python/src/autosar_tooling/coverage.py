@@ -70,7 +70,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
         m("CanSM", "CANStateManager", "R8", SUBSTITUTE), m("CanNm", "CANNetworkManagement", "R8"),
-        m("CanTrcv", "CANTransceiverDriver", "R8"), m("CanXLTrcv", "CANXLTransceiverDriver", "R11"),
+        m("CanTrcv", "CANTransceiverDriver", "R8"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
         m("CanTSyn", "TimeSyncOverCAN", "R21"), m("J1939Tp", "SAEJ1939TransportLayer", "R16"),
         m("J1939Nm", "SAEJ1939NetworkManagement", "R16"), m("J1939Rm", "SAEJ1939RequestManager", "R16"),
         m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol", "R16"), m("TtcanIf", "TTCANInterface", "—")]),
@@ -108,7 +108,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("McLib", "BSWMulticoreLibrary", "R29")]),
 ]
 MCAL = [
-    d("Can", "CANDriver"), m("CanXL", "CANXLDriver", "R11"), m("Ttcan", "TTCANDriver", "—"),
+    d("Can", "CANDriver"), m("CanXL", "CANXLDriver", "—"), m("Ttcan", "TTCANDriver", "—"),
     m("Lin", "LINDriver", "R14"), m("Fr", "FlexRayDriver", "R15"), m("Eth", "EthernetDriver", "R12"),
     m("WEth", "WirelessEthernetDriver", "R28"), m("CV2x", "CellularV2XDriver", "R27"),
     m("Crypto", "CryptoDriver", "R19"), m("Mcu", "MCUDriver", "R9"), m("Port", "PortDriver", "R9"),
@@ -336,7 +336,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     place("CanTrcv", x + 162, row1 + 30)
     canvas.panel(x, row2, 600, 92, "Communication Drivers")
     place("Can", x + 16, row2 + 30)
-    canvas.text(x + 170, row2 + 62, "virtual controller on the host · 11-bit Classical CAN", 12, "#6b7280")
+    canvas.text(x + 170, row2 + 62, "virtual controllers on the host · 11/29-bit Classical & CAN FD", 12, "#6b7280")
     x = 1140
     canvas.panel(x, top, 130, bottom - top - 12, "I/O")
     place("IoHwAb", x + 10, row1 + 30, 110)

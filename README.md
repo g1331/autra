@@ -54,10 +54,10 @@ The screenshots show the Chinese interface.
 
 | Area | Support |
 | --- | --- |
-| Projects and ARXML | Multi-file import, cross-file references, built-in templates, project-member management, and safe saving |
-| Configuration editing | Object tree, field and reference inspection, batch changes, and instance-structure editing |
-| CAN communication | Classical CAN signal and PDU routing through Com, PduR, CanIf, and Can, planned from the ECU extract |
-| Host diagnostics | Bounded DoCAN with session control (0x10), TesterPresent (0x3E), and ReadDataByIdentifier (0x22, at most two DIDs per request) |
+| Projects and ARXML | Multi-file import, cross-file references, built-in templates, project-member management, layered base/override/variant configurations with semantic diffs, and safe saving |
+| Configuration editing | Object tree, field and reference inspection, batch changes, instance-structure editing, CAN channel/FD/signal-layout editing, and variant selection |
+| CAN communication | Host multi-channel CAN, mixed 11/29-bit IDs, Classical and CAN FD data paths (up to 64-byte padding), signed/unsigned 8/16/32-bit Intel/Motorola signal layouts, and direct cross-channel I-PDU gateways through Com, PduR, CanIf, CanTp, and Can |
+| Host diagnostics | Bounded physical Classical DoCAN: session control (0x10), TesterPresent (0x3E), and ReadDataByIdentifier (0x22, at most two DIDs per request), responding on the admitting physical connection |
 | Source delivery | BSW, OS, RTE/application interfaces, configuration, target dependencies, and offline build tools |
 
 ### AUTOSAR module coverage
@@ -66,9 +66,9 @@ The screenshots show the Chinese interface.
 
 Each ring spans every item of the module's R24-11 SWS: verified, known gaps, not yet reviewed, and the rest outside the supported configuration. The diagram is drawn from the requirement accounting after each change on master; it is not a conformance claim. The [full module map](docs/roadmap/README.md#module-map) covers all 130 SWS documents and the roadmap stage for each module not provided yet.
 
-See the [runtime support scope](runtime/README.md) for diagnostic behavior and limits. Unsupported configuration is retained as read-only or limits the corresponding operations. Saving and generation have separate checks.
+See the [runtime support scope](runtime/README.md) for diagnostic, host CAN FD data-path, and multi-channel limits. Unsupported configuration is retained as read-only or limits the corresponding operations. Saving and generation have separate checks.
 
-Current execution targets are controlled Windows/Linux host environments. Real MCU operation, hard real-time guarantees, functional safety, and official conformance certification are not provided. Native macOS builds and IPC have not been verified; a native virtual ECU is not provided on macOS. The workbench verifies a built ECU with fixed host checks but cannot yet run it interactively ([#65](https://github.com/g1331/autsaro/issues/65)).
+Current execution targets are controlled Windows/Linux host environments. Real MCU operation, hard real-time guarantees, functional safety, and official conformance certification are not provided; host CAN FD verification evidence does not extrapolate to real MCUs or CAN FD diagnostics. Native macOS builds and IPC have not been verified; a native virtual ECU is not provided on macOS. The workbench verifies a built ECU with fixed host checks but cannot yet run it interactively ([#65](https://github.com/g1331/autsaro/issues/65)).
 
 ## Workflow
 

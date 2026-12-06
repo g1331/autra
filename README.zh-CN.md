@@ -52,10 +52,10 @@ Autsaro 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同�
 
 | 范围 | 支持内容 |
 | --- | --- |
-| 工程与 ARXML | 多文件导入、跨文件引用、内置模板、项目成员管理与安全保存 |
-| 配置编辑 | 对象树、字段与引用检查、批量修改、实例结构编辑 |
-| CAN 通信 | 依据 ECU extract 规划的 Classical CAN 信号与 PDU 路由，经 Com、PduR、CanIf 和 Can |
-| 主机诊断 | 有限 DoCAN：会话控制（0x10）、TesterPresent（0x3E）和 ReadDataByIdentifier（0x22，每次请求最多两个 DID） |
+| 工程与 ARXML | 多文件导入、跨文件引用、内置模板、项目成员管理、分层基座／项目覆盖／变体与语义差异、安全保存 |
+| 配置编辑 | 对象树、字段与引用检查、批量修改、实例结构、CAN 通道／FD／信号布局与变体编辑 |
+| CAN 通信 | 主机多路 CAN 通道、11／29 位混合 ID、Classical 与 CAN FD 数据通路（64 字节填充）、8／16／32 位有符号／无符号及 Intel／Motorola 信号布局，以及跨通道直通 I-PDU 网关，经 Com、PduR、CanIf、CanTp 与 Can |
+| 主机诊断 | 有限物理 Classical DoCAN：会话控制（0x10）、TesterPresent（0x3E）和 ReadDataByIdentifier（0x22，每次请求最多两个 DID），按接纳请求的物理连接返回 |
 | 源码交付 | BSW、OS、RTE／应用接口、配置、目标依赖与离线构建工具 |
 
 ### AUTOSAR 模块覆盖
@@ -64,9 +64,9 @@ Autsaro 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同�
 
 每个环覆盖该模块 R24-11 SWS 的全部条目：已核对、已知差距、尚未核对，其余为所支持配置以外的条目。该图在 master 每次相关改动后由条款核算生成，不代表符合性结论。[完整模块图](docs/roadmap/README.md#module-map)列出全部 130 份 SWS，并为尚未提供的模块标出承接的路线阶段。
 
-诊断行为与限制详见[运行时支持范围](runtime/README.md)。未支持的配置会保留为只读，或限制相关操作。保存和生成各有独立的检查条件。
+诊断、主机 CAN FD 数据通路与多通道限制详见[运行时支持范围](runtime/README.md)。未支持的配置会保留为只读，或限制相关操作。保存和生成各有独立的检查条件。
 
-当前运行目标为受控 Windows／Linux 主机环境，不提供真实 MCU、硬实时、功能安全或官方符合性认证。macOS 原生构建与 IPC 尚未验证，不提供本机虚拟 ECU。工作台可对已构建的 ECU 执行固定的主机验证，但暂不能交互式运行（[#65](https://github.com/g1331/autsaro/issues/65)）。
+当前运行目标为受控 Windows／Linux 主机环境，不提供真实 MCU、硬实时、功能安全或官方符合性认证；主机 CAN FD 验证证据不外推到真实 MCU 或 CAN FD 诊断。macOS 原生构建与 IPC 尚未验证，不提供本机虚拟 ECU。工作台可对已构建的 ECU 执行固定的主机验证，但暂不能交互式运行（[#65](https://github.com/g1331/autsaro/issues/65)）。
 
 ## 使用顺序
 

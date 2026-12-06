@@ -10,15 +10,15 @@ Autsaro 交付自有 AUTOSAR Classic 基础软件栈，以及配置、校验和�
 
 已交付能力、使用流程和支持表见 [README](../../README.zh-CN.md#当前支持) 与 [运行时支持范围](../../runtime/README.md)。路线判断需要的要点：
 
-- **配置工作台（原 R5，已完成）：** 内置版本化校验规则和自有模块定义；新建／模板／导入、对象导航、定义驱动编辑、引用、批量修改、安全保存与重开、源码预览与用户代码保护。正常配置不需要官方 XSD／MOD、编译器或源码 checkout。
+- **配置工作台（原 R5，已完成；R11 扩展已完成）：** 内置版本化校验规则和自有模块定义；新建／模板／导入、对象导航、定义驱动编辑、引用、批量修改、基座／项目覆盖／变体与三层语义差异、CAN 通道／FD／信号布局编辑、安全保存与重开、源码预览与用户代码保护。正常配置不需要官方 XSD／MOD、编译器或源码 checkout。
 - **多组件应用与调度（原 R6 首批，已完成）：** SWC 类型／实例、显式 S/R 与同步 C/S 连接、runnable／事件与任务映射，生成一致的 RTE／SchM、应用接口与 OS 配置，按组件保护用户源码并独立交接。
-- **OS 路线（已定，不再重选）：** 固定 FreeRTOS 内核＋自有 AUTOSAR OS 语义＋有限单核策略扩展，目标单核 SC1；受控 Win64 主机已有 SC1 行为与独立交接的复验记录。Trampoline／ATK2 仅作参考和备选。
-- **通信与诊断：** 11 位 Classical CAN 信号链、有界物理 DoCAN、Dcm 会话（0x10）、TesterPresent（0x3E）与 DID 读取（0x22）。DTC、写 DID、安全访问、例程与持久存储随旧链路删除，主线以 NRC 0x11 拒绝，由 R7 在主线上重新实现。
+- **OS 路线（已定，不再重选）：** 固定 FreeRTOS 内核＋自有 AUTOSAR OS 语义＋有限单核策略扩展，目标单核 SC1；受控 Win64／Linux 主机已有 SC1 行为与独立交接的复验记录。Trampoline／ATK2 仅作参考和备选。
+- **通信与诊断（R11 已完成）：** 主机 11／29 位混合 ID、Classical／CAN FD 数据通路与 64 字节填充、按配置静态生成的多路 CAN 通道隔离与 ComM 最低模式聚合、COM 8／16／32 位有符号／无符号及 Intel／Motorola 信号布局、PduR 跨通道直通 I-PDU 网关、CanTp FD 长度与物理连接映射，以及有界物理 Classical DoCAN（Dcm 会话 0x10、TesterPresent 0x3E 与 DID 读取 0x22）。DTC、写 DID、安全访问、例程与持久存储由 R7 在主线上重新实现。主机 CAN FD 证据不外推到真实 MCU 或 CAN FD 诊断。
 
 明确不支持或未验证：
 
 - 真实 MCU、硬实时、功能安全、官方一致性认证、完整 MISRA 结论、第三方互操作；macOS 原生构建与 IPC。
-- ComM／Nm／CanNm／CanSM 网络管理（尚无运行模块与 ECUC 闭包）；29 位 ID、CAN FD、多通道。
+- ComM／Nm／CanNm／CanSM 完整网络管理与 CanSM 状态机（当前仅主机 CDD 替代与 NM NONE）；CAN XL／TTCAN；真实 MCU 与 CAN FD 诊断。
 - 未选的多组件扩展：队列、模式、异步 C/S、多实例；多核。
 - 其他 AUTOSAR 版次（R25-11 仅作后续升级参考）、Adaptive Platform、学习层。
 - 主机行为、内部已审支持、实机支持与公开发布是四种不同声明，不能互相推定。
@@ -35,39 +35,23 @@ Autsaro 交付自有 AUTOSAR Classic 基础软件栈，以及配置、校验和�
 
 ## 近期顺序
 
-**Epic 9 出口 → R11 → R7／R18 → R8 → R9／R14 → Epic 10 主机累计验收。** MISRA 人工评估作为合规线与 R11 起各阶段并行，Epic 10 前完成（[ADR 0027](../adr/0027-misra-compliance-track.md)）。
+**Epic 9（已完成）→ R11（已完成）→ R7／R18 → R8 → R9／R14 → Epic 10 主机累计验收。** MISRA 人工评估作为合规线并行推进，Epic 10 前完成（[ADR 0027](../adr/0027-misra-compliance-track.md)）。
 
 R30 的[主机运行、仿真与可视化](host-simulation.md)随上述阶段发展，基础闭环进入主机累计验收，深入能力继续演进。**R10 是主机出口后可独立启动的真实目标接入，可以晚于更多功能和仿真增量；没有预设上板截止日期。** 板卡／工具链调查可提前，不阻塞主机功能扩展。
 
 MCU 前最低范围见[参考工程要求](reference-ecu.md)，包括已调查的参数／接口、OS／RTE、项目／变体、输入适配、受管生成和扩展对象。共享契约先于消费者固定，能力随对应阶段交付，不能只挑最小示例需要的功能，也不能留给 Epic 10 或 R10 补实现。已完成阶段不重开，规划不作为支持声明。
 
-### 1. Epic 9：运行时、生成 C 与开发工程体系整顿（进行中）
+### 1. Epic 9：运行时、生成 C 与开发工程体系整顿（已完成）
 
-任务、共同规则与执行清单见 [#30](https://github.com/g1331/autsaro/issues/30) 及同名 Milestone。
+Milestone #1 与总览 [#30](https://github.com/g1331/autsaro/issues/30) 均已关闭。
 
-先收敛出一条生成主线，再在主线上完成标准与 MISRA 整改（依据 2026-10-11 变更决定，取代原“三族分别整改”）。
+已完成单主线收敛与主线整改：统一单／多 SWC 生成主线，删除旧 host／单组件链路与外部 XSD／MOD 校验模式；测试与检查回到正常入口并清理开发计划编号；按所有权分目录交付封存工程，CMake 与 `ecu-tool` 共用同一构建清单；完成既有 BSW、OS／SchM 与 RTE 主线模块整改及独立出口复验，启用生成 C 源码不回退门禁（原始分析与项目验收按 [ADR 0026](../adr/0026-project-source-acceptance-preserves-raw-analysis.md) 区分，完整 MISRA 人工评估沿 [ADR 0027](../adr/0027-misra-compliance-track.md) 合规线并行推进；间歇失败处置沿用 [ADR 0031](../adr/0031-intermittent-failure-exit-policy.md)）。
 
-**新基线（先行，按序推进，每步合并后 master 保持绿色）：**
+### 2. R11：扩大 CAN 工程范围（已完成）
 
-1. 主线接管单 SWC 工程：新生成工程全部走现多组件主线，单组件即 SWC 数为 1；风险最高，先用最小单 SWC 正反例和内置模板端到端验证。
-2. 主线拥有全部 BSW 来源：不再借用旧链路的 Can／Dem／NvM／Security，关闭 Dcm 来源身份不一致。
-3. 删除帧／信号 host 链路（两个模板、“主机运行”页、`core/src/host/`、`render.rs`、`host_profile.rs`、`package_host_reference`）、单组件链路与外部 XSD／MOD 校验模式（设置项、`schema_zip`、全部 `*_legacy`）。`schema.rs` 的 XSD 校验仅保留为测试中的官方对照基准。删除前先把有独立价值的预期（协议、OS 时序、输入）迁到主线并通过。
-4. 测试与开发工具回到正常入口（cargo test／unittest／vitest／node:test），与“用标准驱动方式替换桌面隔离验收设施”可并行。
-5. 去除开发编号并按职责命名：产品代码、测试、fixture、工具、bin、目录、读者文档中不出现 Epic／Story 编号，也不用 “multi” 区分新旧实现；标准模块文件、头文件、内存段名称按 SWS BSW General 与 RTE 保持。
-6. 生成管线结构与静态检查门槛：emitter 不 panic、不回读修补自己生成的 C，无法保证的前提返回 `PlanDiagnostic`；每个输出文件只有一个生成方；生成与集成模块 deny 级 panic／回读检查，其余模块固定基线逐步收紧。
-7. 按所有权组织生成工程：静态 BSW、生成物、用户快照、适配层分目录，CMake 构建描述与 `ecu-tool` 来自同一清单。
+Milestone #3、总览 [#341](https://github.com/g1331/autsaro/issues/341) 与出口验收 [#492](https://github.com/g1331/autsaro/issues/492) 均已关闭。
 
-**新基线达成条件：** `quality` 强制 Epic／Story 编号检查为零；旧链路代码已删，打开旧工程明确拒绝；必需 CI 覆盖主线全部不依赖官方档案的原生行为；交付包按所有权分目录且 CMake 与 `ecu-tool` 同清单构建通过；Linux、Windows 各至少一次 acceptance；ABI、第三方身份和资源摘要变化经审阅。
-
-**之后：** 主线上逐模块标准整改（ECU 批次执行、CanIf、LSduR／PduR、COM、CanTp、Dcm、ComM／BswM、Det、OS／SchM、RTE／共享类型；Dem、NvM、Security 已随旧链路删除，不在本 Epic 整改，由 R7 重新实现）→ 主线交付与离线工具验证 → 开发反馈、CI 效率 → 生成 C 源码不回退门成为必需门禁 → 非实现者独立出口复验。已知遗留：Windows 并行 `E_OS_STATE`（若根因在共用 `runtime/os`，迁移时复现并归入 ECU 执行或 OS 整改）；CAN 整改遗留的 MISRA 人工评估与 c-check 清零归合规线。
-
-Epic 9 出口前，R11 只允许需求与规范研究，消费者实施须等待出口。无法复现的间歇失败满足自动取证已就位且连续 30 次完成运行无复发时转为 `known-gap`，不再阻塞出口（[ADR 0031](../adr/0031-intermittent-failure-exit-policy.md)）。
-
-严格源码门按 [ADR 0026](../adr/0026-project-source-acceptance-preserves-raw-analysis.md) 区分原始分析与项目验收；Epic 9 出口启用不回退门，完整验收随合规线出口切换（ADR 0027）。
-
-### 2. R11：扩大 CAN 工程范围
-
-29 位 ID、CAN FD、信号类型／布局、多通道及所需路由，闭合控制器—HOH—PDU—信号—应用关系，覆盖 2～4 路配置、通道隔离和真实布局组合。首个多项目消费者前固定基座／覆盖／变体与差异语义，随配置入口交付。放在诊断与网络管理之前；R11 的通信闭环不以 R7／R8 为前置。
+已按 [ADR 0028](../adr/0028-r11-communication-contract.md) 与 [ADR 0029](../adr/0029-project-variant-contract.md) 交付同通道 11／29 位混合 ID、主机 CAN FD 数据通路与 64 字节填充、按配置静态生成的多路 CAN 通道隔离与 ComM 最低模式聚合、CanTp FD 长度与物理连接映射、COM 8／16／32 位有符号／无符号及 Intel／Motorola 信号布局、PduR 跨通道直通 I-PDU 网关、基座／项目覆盖／变体与三层语义差异，以及配置编辑入口。两份参考工程（2 路与 4 路）已在 Linux 与 Windows 托管环境完成编辑、保存重开、生成、独立构建、主机运行、通道隔离与非法组合拒绝验收及非实现者复核；主机 CAN FD 证据不外推到真实 MCU 或 CAN FD 诊断。
 
 ### 3. R7：可配置 CAN 诊断与故障工程
 
@@ -107,7 +91,7 @@ IoHwAb、所选 MCAL 的配置／软件接口与主机模型，SPI／IPC、PM �
 2. **诊断与 NM 剖面：** 按[参考工程要求](reference-ecu.md#首批场景与规模)固定 SID／子功能、DID／RID、会话／安全访问、物理／功能连接及独立正反预期，不能只用 `0x10`、`0x3E`、`0x22` 冒烟。NM 首批采用 ComM `FULL`＋主动 CanNm 与明确的常开组合，暂不引入部分网络或网关协调。
 3. **容量与输入：** 参考样本覆盖批量 DID／DTC、多块 NV 和多任务；各阶段实施前核定具体数量、组合与预算，不能以缩小示例替代场景。事件—DTC 映射按所选 SWS／ECUC 明确，建议样本数不作为永久上限。
 4. **真实目标与模拟器：** 板卡、MCAL 版次／许可、OS 端口、工具链和对端另行核定，不绑定主机交付日期。候选目标见[目标与交付](../architecture/targets-and-delivery.md)，模拟器按 [R30](host-simulation.md) 的用途、模型覆盖与依赖评估；可用于提前验证目标路径，也不替代主机平台或真实硬件取证。
-5. **工作台内运行生成 ECU：** 接续 [#65](https://github.com/g1331/autsaro/issues/65)，Epic 9 后基于稳定 host-batch 契约在主线上重建，随 R11／R7／R8 接入并在 Epic 10 前完成隔离原生验收；重建前用 `ecu-tool verify` 和原生测试验证。
+5. **工作台内运行生成 ECU：** 接续 [#65](https://github.com/g1331/autsaro/issues/65)，基于稳定 `HostBatchV2` 契约在主线上重建，随 R7／R8 接入并在 Epic 10 前完成隔离原生验收；重建前用 `ecu-tool verify` 和原生测试验证。
 6. **稳定版本后的兼容策略：** 稳定版本发布前不兼容旧工程；稳定后策略另行决定（[#64](https://github.com/g1331/autsaro/issues/64)）。
 7. **开源发布：** 许可、第三方权利、外部依赖和支持承诺在启动公开发布时单独核定；公开可读的规范与 XSD 不自动取得再分发权。
 
@@ -139,7 +123,7 @@ IoHwAb、所选 MCAL 的配置／软件接口与主机模型，SPI／IPC、PM �
 
 ## 规划方式
 
-- 近期阶段（Epic 9 剩余工作、下一项 R）用 GitHub Milestone 表示，Milestone 只为已承诺的阶段建立，长期候选只写在本文；具体工作用 Issue 跟踪；Issue 写明依据的规范条款、独立预期和验证命令。
+- 近期阶段（当前推进阶段及并行合规线）用 GitHub Milestone 表示，Milestone 只为已承诺的阶段建立，长期候选只写在本文；具体工作用 Issue 跟踪；Issue 写明依据的规范条款、独立预期和验证命令。
 - 长期候选只在[长期候选目录](candidates.md)保持成果级定义；不为未确定的接口、容量、参数和目标创建占位 Issue，也不估算工期或承诺日期。
 - 改变路线顺序、产品契约或支持边界的决定写入 [docs/adr/](../adr/)，并在本文更新。
 - 主机功能最低基线按 [ADR 0022](../adr/0022-reference-ecu-before-mcu.md)执行；参数、规模与归属在[参考工程要求](reference-ecu.md)维护，运行／仿真／可视化在 [R30](host-simulation.md)维护。输入适配和受管生成采用有界能力，保持同一模型及生成主线。
