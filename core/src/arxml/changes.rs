@@ -195,11 +195,14 @@ pub(super) fn standard_insert(
         } else {
             node.lookup_prefix(NS)
         };
+        let slash = original.rfind("/>").ok_or_else(|| {
+            crate::product_message!("backend.arxml.changes.object_closing_tag_missing")
+        })?;
         patches.push(Patch {
             range: owner,
             value: format!(
                 "{}>{}</{name}>",
-                &original[..original.rfind("/>").unwrap()],
+                &original[..slash],
                 qualify_fragment(xml, prefix)
             ),
         });
@@ -241,8 +244,10 @@ fn qualify_fragment<'a>(xml: &'a str, prefix: Option<&str>) -> std::borrow::Cow<
     while let Some(character) = characters.next() {
         qualified.push(character);
         if character == '<' {
-            if characters.peek() == Some(&'/') {
-                qualified.push(characters.next().unwrap());
+            if characters.peek() == Some(&'/')
+                && let Some(slash) = characters.next()
+            {
+                qualified.push(slash);
             }
             if characters
                 .peek()
@@ -632,10 +637,13 @@ impl Workspace {
                             message,
                         ])
                     })?;
-                created.insert(
-                    change_id.clone(),
-                    candidate.created.last().unwrap().object_id.clone(),
-                );
+                let created_id = candidate
+                    .created
+                    .last()
+                    .ok_or_else(|| crate::product_message!("backend.arxml.changes.stale_field_id"))?
+                    .object_id
+                    .clone();
+                created.insert(change_id.clone(), created_id);
                 progressed = true;
             }
             if !progressed {
@@ -749,7 +757,7 @@ impl Workspace {
                 let start = linked_fields.len();
                 linked_fields.extend(candidate.workspace.linked_fields(group, field_id, value).map_err(|message| {
                     crate::message::LocalizedText::messages([
-                        crate::product_message!("backend.arxml.changes.field_change_context", "change_id" => change_id, "field" => serde_json::to_string(&FieldRef::Existing { field_id: field_id.clone() }).unwrap()),
+                        crate::product_message!("backend.arxml.changes.field_change_context", "change_id" => change_id, "field" => serde_json::to_string(&FieldRef::Existing { field_id: field_id.clone() }).unwrap_or_default()),
                         message,
                     ])
                 })?);
@@ -803,8 +811,8 @@ impl Workspace {
                             &candidate.workspace,
                             owner,
                             Some(updated),
-                            serde_json::to_string(previous).unwrap(),
-                            serde_json::to_string(&updated.view.current).unwrap(),
+                            serde_json::to_string(previous).unwrap_or_default(),
+                            serde_json::to_string(&updated.view.current).unwrap_or_default(),
                             false,
                         ));
                     }
@@ -837,7 +845,7 @@ impl Workspace {
                             crate::product_message!(
                                 "backend.arxml.changes.field_change_context",
                                 "change_id" => change_id,
-                                "field" => serde_json::to_string(field).unwrap()
+                                "field" => serde_json::to_string(field).unwrap_or_default()
                             ),
                             message,
                         ])
@@ -854,7 +862,7 @@ impl Workspace {
                             crate::product_message!(
                                 "backend.arxml.changes.field_change_context",
                                 "change_id" => change_id,
-                                "field" => serde_json::to_string(field).unwrap()
+                                "field" => serde_json::to_string(field).unwrap_or_default()
                             ),
                             message,
                         ])
@@ -1089,7 +1097,7 @@ impl Workspace {
                                     field.view.object_id == object.view.object_id
                                         && matches!(field.element.as_str(), "TYPE-TREF" | "SYMBOL")
                                 })
-                                .map(|field| serde_json::to_string(&field.view).unwrap())
+                                .map(|field| serde_json::to_string(&field.view).unwrap_or_default())
                                 .collect::<Vec<_>>(),
                         )
                     })
@@ -1187,8 +1195,8 @@ fn configuration_error(
                 "backend.arxml.changes.configuration_diagnostic_context",
                 "code" => &diagnostic.code,
                 "rule_id" => &diagnostic.rule_id,
-                "scope" => serde_json::to_string(&diagnostic.scope).expect("Diagnostic scope serializes"),
-                "severity" => serde_json::to_string(&diagnostic.severity).expect("Diagnostic severity serializes"),
+                "scope" => serde_json::to_string(&diagnostic.scope).unwrap_or_default(),
+                "severity" => serde_json::to_string(&diagnostic.severity).unwrap_or_default(),
                 "file" => diagnostic.file.as_deref().unwrap_or_default(),
                 "source_id" => diagnostic.source_id.as_deref().unwrap_or_default(),
                 "path" => diagnostic.path.as_deref().unwrap_or_default(),
@@ -1199,15 +1207,17 @@ fn configuration_error(
             diagnostic.remedy.clone(),
         ]
         .into_iter()
-        .chain(diagnostic.witness.iter().flat_map(|witness| [
-            crate::product_message!(
-                "backend.arxml.changes.validation_witness_context",
-                "rule_id" => &witness.rule_id,
-                "subjects" => serde_json::to_string(&witness.subjects).expect("Witness subjects serialize")
-            ),
-            witness.constraint.clone(),
-            witness.counterexample.clone(),
-        ])),
+        .chain(diagnostic.witness.iter().flat_map(|witness| {
+            [
+                crate::product_message!(
+                    "backend.arxml.changes.validation_witness_context",
+                    "rule_id" => &witness.rule_id,
+                    "subjects" => serde_json::to_string(&witness.subjects).unwrap_or_default()
+                ),
+                witness.constraint.clone(),
+                witness.counterexample.clone(),
+            ]
+        })),
     )
 }
 
@@ -1512,12 +1522,13 @@ impl Candidate {
                     "backend.arxml.changes.rename_incoming_reference_unresolved"
                 ));
             }
-            let field = &self.workspace.snapshot.fields[*self
+            let field_index = *self
                 .workspace
                 .snapshot
                 .field_by_id
                 .get(&edge.field_id)
-                .unwrap()];
+                .ok_or_else(|| crate::product_message!("backend.arxml.changes.stale_field_id"))?;
+            let field = &self.workspace.snapshot.fields[field_index];
             let ref_owner = object(&self.workspace, &edge.object_id)?;
             if ref_owner.unsafe_semantics {
                 return Err(crate::product_message!(
@@ -1765,8 +1776,8 @@ impl Candidate {
             &self.workspace,
             &owner,
             Some(&field),
-            serde_json::to_string(&field.view.current).unwrap(),
-            serde_json::to_string(value).unwrap(),
+            serde_json::to_string(&field.view.current).unwrap_or_default(),
+            serde_json::to_string(value).unwrap_or_default(),
             false,
         ));
         self.retire_new_placeholder(reference, &field);
@@ -1904,7 +1915,11 @@ impl Candidate {
                         });
                     }
                 } else if !field.view.definition.definition_id.starts_with('/') {
-                    let tag = field.element.rsplit('/').next().unwrap();
+                    let tag = field
+                        .element
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or(field.element.as_str());
                     standard_insert(
                         &self.workspace.files[owner.source].text,
                         owner.range.clone(),
@@ -1937,8 +1952,8 @@ impl Candidate {
             &self.workspace,
             &owner,
             Some(&field),
-            serde_json::to_string(&field.view.reference).unwrap(),
-            serde_json::to_string(value).unwrap(),
+            serde_json::to_string(&field.view.reference).unwrap_or_default(),
+            serde_json::to_string(value).unwrap_or_default(),
             false,
         ));
         apply_local(&mut self.workspace, field.source, &mut patches)?;

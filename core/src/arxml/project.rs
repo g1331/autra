@@ -765,8 +765,11 @@ impl Workspace {
         let mut inputs = Vec::new();
         for file in &self.files {
             let path = if let Some(project) = &self.project {
+                let root = project.path.parent().ok_or_else(|| {
+                    crate::product_message!("backend.arxml.project.manifest_root_missing")
+                })?;
                 file.path
-                    .strip_prefix(project.path.parent().unwrap())
+                    .strip_prefix(root)
                     .map_err(|error| error.to_string())?
                     .to_str()
                     .ok_or_else(|| {
@@ -967,26 +970,17 @@ impl Workspace {
         })?;
         workspace.verify_project_base()?;
         // The hint never authorizes application slots: actual source semantics determine the profile.
-        if !workspace
+        if let Some(members) = workspace
             .project
             .as_ref()
-            .unwrap()
-            .manifest
-            .application_inputs
-            .is_empty()
-            && workspace
-                .project_manifest()
-                .is_some_and(|manifest| manifest.layers.is_none())
+            .filter(|project| {
+                !project.manifest.application_inputs.is_empty() && project.manifest.layers.is_none()
+            })
+            .map(|project| &project.manifest.application_inputs)
         {
             let sources = workspace
                 .integration_sources()
                 .map_err(super::integration_errors)?;
-            let members = &workspace
-                .project
-                .as_ref()
-                .unwrap()
-                .manifest
-                .application_inputs;
             let slots = crate::integration::ecu::application_slots_from_sources(&sources)
                 .map_err(super::integration_errors)?;
             let matches = slots.len() == members.len()

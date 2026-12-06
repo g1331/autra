@@ -2,7 +2,7 @@
 //! conversion or a runtime dependency on the official MOD archive. Numeric bounds
 //! remain text so the unsigned 64-bit OS domain survives every consumer unchanged.
 use super::{DefinitionCatalog, descriptor};
-use crate::project_model::{TypedValue, ValueKind};
+use crate::project_model::{DefinitionDescriptor, TypedValue, ValueKind};
 
 const ROOT: &str = "/AUTOSAR/EcucDefs/";
 const U8: &str = "255";
@@ -40,6 +40,16 @@ impl Author<'_> {
         Ok(())
     }
 
+    fn entry_mut(
+        &mut self,
+        id: &str,
+    ) -> Result<&mut DefinitionDescriptor, crate::message::LocalizedText> {
+        self.0
+            .entries_mut()
+            .get_mut(id)
+            .ok_or_else(|| crate::message::LocalizedText::from(format!("missing definition {id}")))
+    }
+
     fn choice(
         &mut self,
         path: &str,
@@ -47,11 +57,7 @@ impl Author<'_> {
         upper: Option<u32>,
     ) -> Result<(), crate::message::LocalizedText> {
         self.container(path, lower, upper)?;
-        self.0
-            .entries_mut()
-            .get_mut(&format!("{ROOT}{path}"))
-            .unwrap()
-            .element_kind = "ECUC-CHOICE-CONTAINER-DEF".into();
+        self.entry_mut(&format!("{ROOT}{path}"))?.element_kind = "ECUC-CHOICE-CONTAINER-DEF".into();
         Ok(())
     }
 
@@ -102,11 +108,7 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Integer, lower)?;
-            let entry = self
-                .0
-                .entries_mut()
-                .get_mut(&format!("{ROOT}{path}/{name}"))
-                .unwrap();
+            let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
             entry.minimum = Some(minimum.into());
             entry.maximum = Some(maximum.into());
         }
@@ -122,11 +124,7 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Float, lower)?;
-            let entry = self
-                .0
-                .entries_mut()
-                .get_mut(&format!("{ROOT}{path}/{name}"))
-                .unwrap();
+            let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
             entry.minimum = Some("0".into());
             entry.maximum = maximum.map(str::to_string);
             entry.unit = Some("s".into());
@@ -143,11 +141,8 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Enumeration, lower)?;
-            self.0
-                .entries_mut()
-                .get_mut(&format!("{ROOT}{path}/{name}"))
-                .unwrap()
-                .enumeration = literals.split_whitespace().map(str::to_string).collect();
+            self.entry_mut(&format!("{ROOT}{path}/{name}"))?.enumeration =
+                literals.split_whitespace().map(str::to_string).collect();
         }
         Ok(())
     }
@@ -162,7 +157,7 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         self.field(path, name, ValueKind::Reference, lower)?;
         let id = format!("{ROOT}{path}/{name}");
-        let entry = self.0.entries_mut().get_mut(&id).unwrap();
+        let entry = self.entry_mut(&id)?;
         entry.upper_multiplicity = upper;
         entry.reference_destinations = vec!["ECUC-CONTAINER-VALUE".into()];
         self.0.targets_mut().insert(
@@ -184,11 +179,7 @@ impl Author<'_> {
         upper: Option<u32>,
     ) -> Result<(), crate::message::LocalizedText> {
         self.field(path, name, ValueKind::Reference, lower)?;
-        let entry = self
-            .0
-            .entries_mut()
-            .get_mut(&format!("{ROOT}{path}/{name}"))
-            .unwrap();
+        let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
         entry.element_kind = "ECUC-FOREIGN-REFERENCE-DEF".into();
         entry.upper_multiplicity = upper;
         entry.reference_destinations = destinations
@@ -200,11 +191,7 @@ impl Author<'_> {
 
     fn instance(&mut self, path: &str, name: &str) -> Result<(), crate::message::LocalizedText> {
         self.field(path, name, ValueKind::Reference, 0)?;
-        let entry = self
-            .0
-            .entries_mut()
-            .get_mut(&format!("{ROOT}{path}/{name}"))
-            .unwrap();
+        let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
         entry.element_kind = "ECUC-INSTANCE-REFERENCE-DEF".into();
         entry.upper_multiplicity = None;
         entry.reference_destinations = vec!["SW-COMPONENT-PROTOTYPE".into()];
@@ -212,16 +199,18 @@ impl Author<'_> {
     }
 
     fn default(&mut self, path: &str, name: &str, lexeme: &str) {
-        let entry = self
+        if let Some(entry) = self
             .0
             .entries_mut()
             .get_mut(&format!("{ROOT}{path}/{name}"))
-            .unwrap();
-        entry.default_value = Some(TypedValue {
-            kind: entry.kind.unwrap(),
-            lexeme: lexeme.into(),
-        });
-        entry.default_origin = Some("builtin:product-ecuc-r24-11".into());
+            && let Some(kind) = entry.kind
+        {
+            entry.default_value = Some(TypedValue {
+                kind,
+                lexeme: lexeme.into(),
+            });
+            entry.default_origin = Some("builtin:product-ecuc-r24-11".into());
+        }
     }
 }
 
@@ -256,9 +245,7 @@ fn error_tracing(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.container(notification, 0, Some(1))?;
     for name in ["DetErrorHook", "DetReportRuntimeErrorCallout"] {
         a.field(notification, name, ValueKind::FunctionName, 0)?;
-        a.0.entries_mut()
-            .get_mut(&format!("{ROOT}{notification}/{name}"))
-            .unwrap()
+        a.entry_mut(&format!("{ROOT}{notification}/{name}"))?
             .upper_multiplicity = None;
     }
     a.container("Det/DetConfigSet", 0, Some(1))?;
@@ -286,9 +273,7 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
     a.integers(general, "ComMEcuGroupClassification", "0", U8, 1)?;
     a.default(general, "ComMEcuGroupClassification", "3");
     a.floats(general, "ComMTMinFullComModeDuration", Some("65"), 1)?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{general}/ComMTMinFullComModeDuration"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{general}/ComMTMinFullComModeDuration"))?
         .minimum = Some("0.001".into());
     a.default(general, "ComMTMinFullComModeDuration", "5");
     a.container("ComM/ComMConfigSet", 1, Some(1))?;
@@ -339,12 +324,10 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
         ValueKind::String,
         1,
     )?;
-    a.0.entries_mut()
-        .get_mut(&format!(
-            "{ROOT}BswM/BswMGeneral/BswMUserIncludeFiles/BswMUserIncludeFile"
-        ))
-        .unwrap()
-        .upper_multiplicity = None;
+    a.entry_mut(&format!(
+        "{ROOT}BswM/BswMGeneral/BswMUserIncludeFiles/BswMUserIncludeFile"
+    ))?
+    .upper_multiplicity = None;
     let config = "BswM/BswMConfig";
     a.container(config, 1, None)?;
     let arbitration = format!("{config}/BswMArbitration");
@@ -382,9 +365,7 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
         1,
         Some(1),
     )?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{condition}/BswMConditionMode"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{condition}/BswMConditionMode"))?
         .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     let expected = format!("{condition}/BswMConditionValue");
     a.choice(&expected, 0, Some(1))?;
@@ -406,9 +387,7 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
         1,
         None,
     )?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{expression}/BswMArgumentRef"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{expression}/BswMArgumentRef"))?
         .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     let rule = format!("{arbitration}/BswMRule");
     let action = format!("{control}/BswMAction");
@@ -453,9 +432,7 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
         1,
         Some(1),
     )?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{item}/BswMActionListItemRef"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{item}/BswMActionListItemRef"))?
         .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     Ok(())
 }
@@ -536,9 +513,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     let baud = "Can/CanConfigSet/CanController/CanControllerBaudrateConfig";
     a.container(baud, 1, None)?;
     a.floats(baud, "CanControllerBaudRate", Some("2000"), 1)?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{baud}/CanControllerBaudRate"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{baud}/CanControllerBaudRate"))?
         .unit = Some("kbit/s".into());
     a.integers(baud, "CanControllerBaudRateConfigID", "0", U16, 1)?;
     a.integers(baud, "CanControllerPropSeg", "0", "384", 1)?;
@@ -561,9 +536,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         "Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig";
     a.container(fd, 0, Some(1))?;
     a.floats(fd, "CanControllerFdBaudRate", Some("16000"), 1)?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{fd}/CanControllerFdBaudRate"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{fd}/CanControllerFdBaudRate"))?
         .unit = Some("kbit/s".into());
     a.integers(fd, "CanControllerPropSeg", "0", U8, 1)?;
     a.integers(
@@ -606,9 +579,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.container(rw, 0, None)?;
     a.floats(rw, "CanMainFunctionPeriod", None, 1)?;
     a.floats(general, "CanTimeoutDuration", Some("65.535"), 1)?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{general}/CanTimeoutDuration"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{general}/CanTimeoutDuration"))?
         .minimum = Some("1E-6".into());
     a.reference(
         general,
@@ -663,9 +634,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         a.container(path, 0, None)?;
         a.reference(path, &format!("{prefix}CanCtrlIdRef"), ctrl, 1, Some(1))?;
         a.reference(path, &format!("{prefix}IdSymRef"), hardware, 1, Some(1))?;
-        a.0.entries_mut()
-            .get_mut(&format!("{ROOT}{path}/{prefix}IdSymRef"))
-            .unwrap()
+        a.entry_mut(&format!("{ROOT}{path}/{prefix}IdSymRef"))?
             .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     }
     a.booleans(hrh, "CanIfHrhSoftwareFilter", 1)?;
@@ -849,9 +818,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         0,
         Some(1),
     )?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{pdu}/ComIPduMainFunctionRef"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{pdu}/ComIPduMainFunctionRef"))?
         .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     a.reference(pdu, "ComPduIdRef", PDU, 1, Some(1))?;
     let tx = "Com/ComConfig/ComIPdu/ComTxIPdu";
@@ -1070,9 +1037,7 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     )?;
     a.floats(general, "DcmTaskTime", None, 1)?;
     a.floats(general, "DcmS3ServerTimeoutOverwrite", None, 0)?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{general}/DcmS3ServerTimeoutOverwrite"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{general}/DcmS3ServerTimeoutOverwrite"))?
         .minimum = Some("5".into());
     Ok(())
 }
@@ -1370,12 +1335,10 @@ fn rte(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
         ValueKind::String,
         1,
     )?;
-    a.0.entries_mut()
-        .get_mut(&format!(
-            "{ROOT}{initialization}/RteSectionInitializationPolicy"
-        ))
-        .unwrap()
-        .upper_multiplicity = None;
+    a.entry_mut(&format!(
+        "{ROOT}{initialization}/RteSectionInitializationPolicy"
+    ))?
+    .upper_multiplicity = None;
     Ok(())
 }
 
@@ -1399,9 +1362,7 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     let point = "Mcu/McuModuleConfiguration/McuClockSettingConfig/McuClockReferencePoint";
     a.container(point, 1, None)?;
     a.floats(point, "McuClockReferencePointFrequency", None, 1)?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{point}/McuClockReferencePointFrequency"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{point}/McuClockReferencePointFrequency"))?
         .unit = Some("Hz".into());
     let mode = "Mcu/McuModuleConfiguration/McuModeSettingConf";
     a.container(mode, 1, None)?;
@@ -1533,9 +1494,7 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     a.container(attrs, 0, Some(65535))?;
     a.integers(attrs, "DemDTCPriority", "1", U8, 1)?;
     a.reference(attrs, "DemMemoryDestinationRef", primary, 1, Some(1))?;
-    a.0.entries_mut()
-        .get_mut(&format!("{ROOT}{attrs}/DemMemoryDestinationRef"))
-        .unwrap()
+    a.entry_mut(&format!("{ROOT}{attrs}/DemMemoryDestinationRef"))?
         .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     let dtc = "Dem/DemConfigSet/DemDTC";
     a.container(dtc, 0, Some(65535))?;

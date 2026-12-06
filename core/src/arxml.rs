@@ -1,3 +1,8 @@
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 use crate::model::{FileView, Issue, SavePreview, SavePreviewFile, Severity, WorkspaceView};
 use roxmltree::{Document, Node};
 use sha2::{Digest, Sha256};
@@ -77,7 +82,7 @@ fn integration_errors(
             crate::product_message!(
                 "backend.arxml.integration_diagnostic_context",
                 "code" => &diagnostic.code,
-                "category" => serde_json::to_string(&diagnostic.category).expect("Diagnostic category serializes"),
+                "category" => serde_json::to_string(&diagnostic.category).unwrap_or_default(),
                 "file" => diagnostic.file.as_deref().unwrap_or_default(),
                 "object" => diagnostic.object.as_deref().unwrap_or_default()
             ),

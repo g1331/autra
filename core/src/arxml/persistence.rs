@@ -430,14 +430,12 @@ impl Workspace {
                 digest.update(bytes);
             }
         }
-        digest.update(
-            serde_json::to_vec(&crate::rules::rule_set_identity())
-                .expect("Rule identity serializes"),
-        );
-        digest.update(
-            serde_json::to_vec(&self.definition_fingerprint())
-                .expect("Definition identity serializes"),
-        );
+        if let Ok(bytes) = serde_json::to_vec(&crate::rules::rule_set_identity()) {
+            digest.update(bytes);
+        }
+        if let Ok(bytes) = serde_json::to_vec(&self.definition_fingerprint()) {
+            digest.update(bytes);
+        }
         if let Some(project) = membership {
             for bytes in [
                 project.path.to_string_lossy().as_bytes(),

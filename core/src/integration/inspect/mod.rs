@@ -1,0 +1,33 @@
+//! Source-backed ARXML graph parsing, semantic inspection, and immutable plan building.
+
+pub(crate) mod can_id;
+pub(in crate::integration) mod can_runtime;
+pub(in crate::integration) mod catalog;
+pub(in crate::integration) mod com;
+pub(in crate::integration) mod comm_service;
+pub(in crate::integration) mod component;
+pub(in crate::integration) mod composition;
+pub(in crate::integration) mod configuration;
+pub(in crate::integration) mod diagnostic;
+pub(in crate::integration) mod graph;
+pub(in crate::integration) mod mode;
+pub(in crate::integration) mod mode_binding;
+pub(in crate::integration) mod module_contracts;
+pub(in crate::integration) mod native_configuration;
+pub(in crate::integration) mod os_service;
+pub(in crate::integration) mod plan;
+pub(in crate::integration) mod routing;
+pub(in crate::integration) mod rte_configuration;
+pub(in crate::integration) mod rte_memory;
+pub(in crate::integration) mod rte_types;
+pub(in crate::integration) mod schedule;
+pub(in crate::integration) mod signals;
+pub(in crate::integration) mod symbolic_names;
+
+// Re-exports and shared integration items used by inspection submodules.
+use super::{
+    CommunicationIntegerType, ContractArgument, DiagnosticCategory, FORMAT_VERSION,
+    InputInspection, InputSource, ObjectIdentity, PlanDescription, PlanDiagnostic, SignalChannel,
+    SourceIdentity, SymbolContract, c_layout, contracts, ecu, inspect_inputs_native, outputs,
+    short_name, xml_text,
+};

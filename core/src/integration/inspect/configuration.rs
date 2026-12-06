@@ -1,0 +1,917 @@
+use super::component::milliseconds;
+use super::graph::Graph;
+use super::schedule::{definition_is, value, values};
+use super::{DiagnosticCategory, PlanDiagnostic};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+// Explicit input grammar for the selected target. These are standard ECUC
+// parameter identifiers, not reference names, IDs or expected test results.
+const SUPPORTED_PARAMETERS: &str = "
+DetVersionInfoApi DetForwardToDlt DetReportRuntimeErrorCallout DetErrorHook DetModuleId DetInstanceId
+CanBusoffProcessing CanControllerActivation CanControllerBaudRate CanControllerId
+CanControllerFdBaudRate CanControllerTxBitRateSwitch CanFdPaddingValue
+CanHwPnSupport CanRxProcessing CanTxProcessing CanWakeupProcessing CanWakeupSupport
+CanHandleType CanHwObjectCount CanIdType CanObjectId CanObjectType
+CanIfCtrlId CanIfBufferSize CanIfDispatchUserCtrlBusOffName CanIfDispatchUserCtrlBusOffUL
+CanIfDispatchUserCtrlModeIndicationName CanIfDispatchUserCtrlModeIndicationUL CanIfHrhSoftwareFilter CanIfRxPduCanId CanIfRxPduCanIdType
+CanIfRxPduDataLength CanIfRxPduDataLengthCheck CanIfRxPduId CanIfRxPduReadData
+CanIfRxPduReadNotifyStatus CanIfTxPduCanId CanIfTxPduCanIdType CanIfTxPduId
+CanIfTxPduReadNotifyStatus CanIfTxPduTruncation CanIfTxPduType
+CanTpBs CanTpNar CanTpNbr CanTpNcr CanTpRxAddressingFormat CanTpRxNPduId CanTpRxNSduId
+CanTpRxPaddingActivation CanTpRxTaType CanTpRxWftMax CanTpSTmin CanTpTxFcNPduConfirmationPduId
+CanTpNas CanTpNbs CanTpNcs CanTpRxFcNPduId CanTpTc CanTpTxAddressingFormat
+CanTpTxNPduConfirmationPduId CanTpTxNSduId CanTpTxPaddingActivation CanTpTxTaType
+CanTpMainFunctionPeriod CanTpPaddingByte
+ComIPduDirection ComTxModeMode ComTxModeTimePeriod ComBitPosition ComBitSize ComFirstTimeout
+ComRxDataTimeoutAction ComSignalEndianness ComSignalInitValue ComSignalType ComTimeout ComTransferProperty
+DcmDsdServiceUsed DcmDsdSidTabServiceId DcmDsdSidTabSubfuncAvail DcmDsdSubServiceId
+DcmDsdSubServiceUsed DcmDsdSidTabId DcmDslBufferSize DcmDslProtocolRxAddrType DcmDslProtocolRxPduId
+DcmDslProtocolRxConnectionId DcmDslTxConfirmationPduId DcmDslProtocolPriority DcmDslProtocolRowUsed
+DcmDslProtocolType DcmSendRespPendOnRestart DcmTimStrP2ServerAdjust DcmTimStrP2StarServerAdjust
+DcmDspDataByteSize DcmDspDataConditionCheckReadFncUsed DcmDspDataEndianness DcmDspDataType
+DcmDspDataUsePort DcmDspDataScalingInfoSize DcmDspDidIdentifier DcmDspDidByteOffset
+DcmDspDidDynamicallyDefined DcmDspMaxDidToRead DcmDspSessionForBoot DcmDspSessionLevel
+DcmDspSessionP2ServerMax DcmDspSessionP2StarServerMax DcmTaskTime PduLength
+OsAlarmAlarmTime OsAlarmAutostartType OsAlarmCycleTime OsCounterMaxAllowedValue OsCounterMinCycle
+OsScheduleTableDuration OsScheduleTableRepeating OsScheduleTableAutostartType OsScheduleTableStartValue OsScheduleTblExpPointOffset OsScheduleTblSyncStrategy
+OsCounterTicksPerBase OsCounterType OsSecondsPerTick OsEventMask OsErrorHook OsPostTaskHook
+OsPreTaskHook OsProtectionHook OsShutdownHook OsStartupHook OsScalabilityClass OsStatus
+OsLockTrustedFunctionCall OsStackMonitoring OsUseArti OsUseGetServiceId OsUseParameterAccess OsUseResScheduler OsTaskActivation OsTaskPriority OsTaskSchedule
+PduRConfigurationId PduRDestPduHandleId PduRTransmissionConfirmation PduRSourcePduHandleId PduRSrcPduUpTxConf PduRDestPduDataProvision
+RteBswPositionInTask RtePositionInTask RteEventIsMappedToTask RteBswEventIsMappedToTask";
+
+pub(in crate::integration) const RUNTIME_PARAMETERS: &str = "EcucPartitionId ComIPduSignalProcessing ComMinimumDelayTime ComSupportedIPduGroups ComIPduGroupHandleId ComMainRxTimeBase ComMainTxTimeBase ComUserHeaderInclude ComUserCbkHandleId ComUserCallbackName ComUserCallbackType PduIdTypeEnum PduLengthTypeEnum CanDevErrorDetect CanMainFunctionPeriod CanMainFunctionModePeriod CanMainFunctionBusoffPeriod CanTriggerTransmitEnable ComMDevErrorDetect ComMDynamicPncToChannelMappingSupport ComMModeLimitationEnabled ComMPncSupport ComMResetAfterForcingNoComm ComMSynchronousWakeUp ComMVersionInfoApi ComMWakeupInhibitionEnabled ComMEcuGroupClassification ComMTMinFullComModeDuration ComMBusType ComMChannelId ComMCDDBusPrefix ComMMainFunctionPeriod ComMFullCommRequestNotificationEnabled ComMNoCom ComMNoWakeup ComMNoWakeUpInhibitionNvmStorage ComMNmVariant ComMUserIdentifier BswMCanSMEnabled BswMComMEnabled BswMDcmEnabled BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinSMEnabled BswMLinTPEnabled BswMNmEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi BswMUserIncludeFile BswMRequestProcessing BswMBswModeInitValue BswMConditionType BswMBswRequestedMode BswMLogicalOperator BswMRuleInitState BswMNestedExecutionOnly BswMUserCalloutFunction BswMActionListExecution BswMActionListPriority BswMActionListItemIndex BswMAbortOnFail";
+const RUNTIME_REFERENCES: &str = "EcucPartitionCoreRef EcucPartitionSoftwareComponentInstanceRef RteComUserEcucPartitionRef ComMainRxPartitionRef ComMainTxPartitionRef ComIPduGroupRef ComIPduMainFunctionRef ComUserCallbackRef ComUserSystemTemplateSystemSignalRef CanMainFunctionRWPeriodRef ComMUserChannel BswMComMChannelRef BswMConditionMode BswMArgumentRef BswMRuleExpressionRef BswMRuleTrueActionList BswMActionListItemRef DcmDslProtocolComMChannelRef";
+
+const MODULES: &[&str] = &[
+    "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Os", "PduR", "Rte", "Det",
+];
+
+const SUPPORTED_REFERENCES: &str = "
+CanControllerDefaultBaudrate CanControllerRef CanIfBufferHthRef CanIfCtrlCanCtrlRef
+CanIfHrhCanCtrlIdRef CanIfHrhIdSymRef CanIfHthCanCtrlIdRef CanIfHthIdSymRef
+CanIfRxPduHrhIdRef CanIfRxPduRef CanIfTxPduBufferRef CanIfTxPduRef
+CanTpRxFcNPduRef CanTpRxNPduRef CanTpRxNSduRef CanTpTxFcNPduRef CanTpTxNPduRef CanTpTxNSduRef
+ComIPduSignalRef ComPduIdRef ComSystemTemplateSystemSignalRef
+DcmDslProtocolRxBufferRef DcmDslProtocolRxPduRef DcmDslProtocolSIDTable
+DcmDslProtocolTxBufferRef DcmDslProtocolTxPduRef DcmDspDataInfoRef DcmDspDidDataRef
+DcmDspDidInfoRef DcmDspDidReadSessionRef OsAlarmAppModeRef OsAlarmCounterRef
+OsAlarmSetEventRef OsAlarmSetEventTaskRef OsTaskAppModeRef OsTaskEventRef OsMemoryMappingCodeLocationRef
+PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
+RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
+RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
+RteUsedOsSchTblExpiryPointRef RteBswUsedOsSchTblExpiryPointRef OsScheduleTableCounterRef OsScheduleTableAppModeRef OsScheduleTableSetEventTaskRef OsScheduleTableSetEventRef
+SysTPduToFrameTriggeringRef SysTPduToPduTriggeringRef";
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ConfigurationRecord {
+    pub path: String,
+    pub definition: String,
+    pub parameters: BTreeMap<String, Vec<String>>,
+    pub references: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct EventAssignment {
+    pub path: String,
+    pub handle: u8,
+    pub mask: u32,
+}
+
+pub(in crate::integration) struct Configuration {
+    pub records: Vec<ConfigurationRecord>,
+    pub events: Vec<EventAssignment>,
+}
+
+fn reject(
+    graph: &Graph,
+    index: usize,
+    code: &str,
+    message: crate::message::LocalizedText,
+) -> Vec<PlanDiagnostic> {
+    vec![graph.diagnostic(
+        index,
+        DiagnosticCategory::Unsupported,
+        code,
+        message,
+        crate::product_message!(
+            "backend.integration.configuration.fixed_target_implementation_contract_required"
+        ),
+    )]
+}
+
+fn one(graph: &Graph, context: usize, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
+    let found: Vec<_> = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, kind))
+        .collect();
+    if found.len() == 1 {
+        Ok(found[0])
+    } else {
+        Err(reject(
+            graph,
+            context,
+            "CONFIGURATION_NOT_UNIQUE",
+            crate::product_message!(
+                "backend.integration.configuration.physical_configuration_object_missing_or_duplicate"
+            ),
+        ))
+    }
+}
+
+fn reference(graph: &Graph, index: usize, parameter: &str) -> Result<usize, Vec<PlanDiagnostic>> {
+    value(graph, index, parameter, true)
+        .and_then(|path| graph.objects.get(path).copied())
+        .ok_or_else(|| {
+            reject(
+                graph,
+                index,
+                "CONFIGURATION_REFERENCE",
+                crate::product_message!("backend.integration.configuration.physical_configuration_reference_missing_or_duplicate"),
+            )
+        })
+}
+
+fn physical(graph: &Graph, context: usize) -> Result<(), Vec<PlanDiagnostic>> {
+    let general = one(graph, context, "CanGeneral")?;
+    let driver = one(graph, general, "CanIfCtrlDrvCfg")?;
+    let mut used = BTreeSet::new();
+    for abstract_controller in graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, "CanIfCtrlCfg"))
+    {
+        let controller = reference(graph, abstract_controller, "CanIfCtrlCanCtrlRef")?;
+        if !graph.within(abstract_controller, driver)
+            || !definition_is(graph, controller, "CanController")
+            || !used.insert(controller)
+        {
+            return Err(reject(
+                graph,
+                abstract_controller,
+                "CONTROLLER_MAPPING",
+                crate::product_message!(
+                    "backend.integration.configuration.canif_controller_binding_required"
+                ),
+            ));
+        }
+    }
+    let handles = reference(graph, driver, "CanIfCtrlDrvInitHohConfigRef")?;
+    if reference(graph, driver, "CanIfCtrlDrvNameRef")? != general
+        || !definition_is(graph, handles, "CanIfInitHohCfg")
+    {
+        return Err(reject(
+            graph,
+            driver,
+            "CONTROLLER_MAPPING",
+            crate::product_message!(
+                "backend.integration.configuration.canif_controller_binding_required"
+            ),
+        ));
+    }
+    // No CanSM: both controller notifications go to the host CDD BusSM by name
+    // (SWS_CANIF_00560, SWS_CANIF_00692).
+    let dispatch = one(graph, driver, "CanIfDispatchCfg")?;
+    for (user, name, function) in [
+        (
+            "CanIfDispatchUserCtrlBusOffUL",
+            "CanIfDispatchUserCtrlBusOffName",
+            "Ecu_HostBusSM_ControllerBusOff",
+        ),
+        (
+            "CanIfDispatchUserCtrlModeIndicationUL",
+            "CanIfDispatchUserCtrlModeIndicationName",
+            "Ecu_HostBusSM_ControllerModeIndication",
+        ),
+    ] {
+        if value(graph, dispatch, user, false) != Some("CDD")
+            || value(graph, dispatch, name, false) != Some(function)
+        {
+            return Err(reject(
+                graph,
+                dispatch,
+                "CANIF_DISPATCH",
+                crate::product_message!(
+                    "backend.integration.configuration.canif_dispatch_host_cdd_required"
+                ),
+            ));
+        }
+    }
+    canif_hardware(graph, handles)
+}
+
+// Verify each PDU through its own HRH or Tx buffer/HTH reference chain
+// (SWS_CANIF_00466–00468).
+fn canif_hardware(graph: &Graph, handles: usize) -> Result<(), Vec<PlanDiagnostic>> {
+    let mut hardware_objects = BTreeMap::new();
+    for (kind, symbol_ref, controller_ref, direction) in [
+        (
+            "CanIfHrhCfg",
+            "CanIfHrhIdSymRef",
+            "CanIfHrhCanCtrlIdRef",
+            "RECEIVE",
+        ),
+        (
+            "CanIfHthCfg",
+            "CanIfHthIdSymRef",
+            "CanIfHthCanCtrlIdRef",
+            "TRANSMIT",
+        ),
+    ] {
+        for handle in graph
+            .of_kind("ECUC-CONTAINER-VALUE")
+            .into_iter()
+            .filter(|index| definition_is(graph, *index, kind))
+        {
+            let hardware = reference(graph, handle, symbol_ref)?;
+            let abstract_controller = reference(graph, handle, controller_ref)?;
+            if !graph.within(handle, handles)
+                || !definition_is(graph, hardware, "CanHardwareObject")
+                || !definition_is(graph, abstract_controller, "CanIfCtrlCfg")
+                || reference(graph, hardware, "CanControllerRef")?
+                    != reference(graph, abstract_controller, "CanIfCtrlCanCtrlRef")?
+                || value(graph, hardware, "CanObjectType", false) != Some(direction)
+            {
+                return Err(reject(
+                    graph,
+                    handle,
+                    "CONTROLLER_MAPPING",
+                    crate::product_message!(
+                        "backend.integration.configuration.can_hardware_controller_direction_mismatch"
+                    ),
+                ));
+            }
+            hardware_objects.insert(handle, (hardware, direction == "RECEIVE"));
+        }
+    }
+    for pdu in graph.of_kind("ECUC-CONTAINER-VALUE") {
+        let receive = definition_is(graph, pdu, "CanIfRxPduCfg");
+        let handle = if receive {
+            reference(graph, pdu, "CanIfRxPduHrhIdRef")?
+        } else if definition_is(graph, pdu, "CanIfTxPduCfg") {
+            let buffer = reference(graph, pdu, "CanIfTxPduBufferRef")?;
+            reference(graph, buffer, "CanIfBufferHthRef")?
+        } else {
+            continue;
+        };
+        let Some(&(hardware, _)) = hardware_objects
+            .get(&handle)
+            .filter(|(_, rx)| *rx == receive)
+        else {
+            return Err(reject(
+                graph,
+                pdu,
+                "CONTROLLER_MAPPING",
+                crate::product_message!(
+                    "backend.integration.configuration.pdu_hardware_handle_mismatch"
+                ),
+            ));
+        };
+        let hardware_format = value(graph, hardware, "CanIdType", false);
+        if !super::can_id::pdu_id(graph, pdu, receive).is_some_and(
+            |(id, _)| match hardware_format {
+                Some("MIXED") => true,
+                Some("STANDARD") => id & super::can_id::EXTENDED == 0,
+                Some("EXTENDED") => id & super::can_id::EXTENDED != 0,
+                _ => false,
+            },
+        ) {
+            return Err(reject(
+                graph,
+                pdu,
+                "CAN_ID_CONFLICT",
+                crate::product_message!(
+                    "backend.integration.communication.canif_identifier_or_addressing_type_mismatch"
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+// The controlled ECU keeps the timeout-receipt callout; arbitrary application
+// hooks and VFB services need their own source and RTE bindings before selection.
+fn det(graph: &Graph, module: usize) -> Result<(), Vec<PlanDiagnostic>> {
+    let invalid = |index| {
+        reject(
+            graph,
+            index,
+            "DET_CONFIGURATION",
+            crate::product_message!("backend.integration.composition.contract_invalid", "code" => "DET_CONFIGURATION"),
+        )
+    };
+    let mut general = None;
+    let mut notification = None;
+    let mut config_set = None;
+    for container in graph.of_kind("ECUC-CONTAINER-VALUE") {
+        if !graph.within(container, module) {
+            continue;
+        }
+        let owner = graph.elements[container]
+            .parent
+            .and_then(|parent| graph.elements[parent].parent);
+        if owner != Some(module) {
+            return Err(invalid(container));
+        }
+        match graph.text(container, "DEFINITION-REF") {
+            Some("/AUTOSAR/EcucDefs/Det/DetGeneral") if general.is_none() => {
+                general = Some(container);
+            }
+            Some("/AUTOSAR/EcucDefs/Det/DetNotification") if notification.is_none() => {
+                notification = Some(container);
+            }
+            Some("/AUTOSAR/EcucDefs/Det/DetConfigSet") if config_set.is_none() => {
+                config_set = Some(container);
+            }
+            _ => return Err(invalid(container)),
+        }
+    }
+    let general = general.ok_or_else(|| invalid(module))?;
+    if !matches!(
+        value(graph, general, "DetVersionInfoApi", false),
+        Some("false" | "0")
+    ) {
+        return Err(invalid(general));
+    }
+    if !matches!(
+        value(graph, general, "DetForwardToDlt", false),
+        None | Some("false" | "0")
+    ) {
+        return Err(invalid(general));
+    }
+    let notification = notification.ok_or_else(|| invalid(module))?;
+    if values(graph, notification, "DetReportRuntimeErrorCallout", false)
+        != ["Ecu_DetRuntimeCallout"]
+        || !values(graph, notification, "DetErrorHook", false).is_empty()
+    {
+        return Err(invalid(notification));
+    }
+    Ok(())
+}
+
+pub(in crate::integration) fn inspect_native(
+    graph: &Graph,
+    catalog: &crate::definitions::DefinitionCatalog,
+) -> Result<Configuration, Vec<PlanDiagnostic>> {
+    inspect_with_catalog(graph, Some(catalog))
+}
+
+fn inspect_with_catalog(
+    graph: &Graph,
+    catalog: Option<&crate::definitions::DefinitionCatalog>,
+) -> Result<Configuration, Vec<PlanDiagnostic>> {
+    let mut allowed: BTreeSet<_> = SUPPORTED_PARAMETERS.split_whitespace().collect();
+    allowed.extend(RUNTIME_PARAMETERS.split_ascii_whitespace());
+    let mut allowed_references: BTreeSet<_> = SUPPORTED_REFERENCES.split_whitespace().collect();
+    allowed_references.extend(RUNTIME_REFERENCES.split_ascii_whitespace());
+    let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
+    if let Some(module) = modules
+        .iter()
+        .copied()
+        .find(|module| graph.text(*module, "DEFINITION-REF") == Some("/AUTOSAR/EcucDefs/LSduR"))
+    {
+        return Err(reject(
+            graph,
+            module,
+            "MODULE_UNSUPPORTED",
+            crate::product_message!(
+                "backend.integration.configuration.fixed_target_implementation_contract_required"
+            ),
+        ));
+    }
+    let context = graph.context()?;
+    physical(graph, context)?;
+    let mut selected = Vec::new();
+    for module in MODULES {
+        let definition = format!("/AUTOSAR/EcucDefs/{module}");
+        let found: Vec<_> = modules
+            .iter()
+            .copied()
+            .filter(|index| graph.text(*index, "DEFINITION-REF") == Some(definition.as_str()))
+            .collect();
+        if found.len() != 1 {
+            return Err(reject(
+                graph,
+                found.first().copied().unwrap_or(context),
+                "MODULE_NOT_UNIQUE",
+                crate::product_message!(
+                    "backend.integration.configuration.module_configuration_value_set_required"
+                ),
+            ));
+        }
+        if *module == "Det" {
+            det(graph, found[0])?;
+        }
+        if *module == "Rte" {
+            let mut policies = BTreeSet::new();
+            for initialization in graph
+                .descendants(found[0], "ECUC-CONTAINER-VALUE")
+                .into_iter()
+                .filter(|index| definition_is(graph, *index, "RteInitializationBehavior"))
+            {
+                if let Some(policy) = value(
+                    graph,
+                    initialization,
+                    "RteSectionInitializationPolicy",
+                    false,
+                ) && !policies.insert(policy)
+                {
+                    return Err(reject(
+                        graph,
+                        initialization,
+                        "RTE_INITIALIZATION_POLICY",
+                        crate::product_message!(
+                            "backend.integration.configuration.explicit_parameter_implementation_unsupported"
+                        ),
+                    ));
+                }
+            }
+            if policies
+                .iter()
+                .all(|policy| matches!(*policy, "INIT" | "CLEARED"))
+                && policies != BTreeSet::from(["INIT", "CLEARED"])
+            {
+                return Err(reject(
+                    graph,
+                    found[0],
+                    "RTE_INITIALIZATION_POLICY",
+                    crate::product_message!(
+                        "backend.integration.configuration.explicit_parameter_implementation_unsupported"
+                    ),
+                ));
+            }
+        }
+        selected.push(found[0]);
+    }
+    for name in ["ComM", "BswM"] {
+        let definition = format!("/AUTOSAR/EcucDefs/{name}");
+        let found: Vec<_> = modules
+            .iter()
+            .copied()
+            .filter(|index| graph.text(*index, "DEFINITION-REF") == Some(definition.as_str()))
+            .collect();
+        if found.len() != 1 {
+            return Err(reject(
+                graph,
+                context,
+                "MODE_CONFIGURATION",
+                crate::product_message!("backend.integration.composition.contract_invalid", "code" => "MODE_CONFIGURATION"),
+            ));
+        }
+        selected.push(found[0]);
+    }
+    // All configuration is generated before compilation; link-time and post-build
+    // variants are not offered (e.g. SWS_CANIF_00378 applies to link time).
+    if let Some(module) = selected.iter().copied().find(|module| {
+        graph
+            .text(*module, "IMPLEMENTATION-CONFIG-VARIANT")
+            .is_some_and(|variant| variant != "VARIANT-PRE-COMPILE")
+    }) {
+        return Err(reject(
+            graph,
+            module,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            crate::product_message!(
+                "backend.integration.configuration.pre_compile_variant_required"
+            ),
+        ));
+    }
+    let os = one(graph, context, "OsOS")?;
+    for task in graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, "OsTask"))
+    {
+        let method = reference(graph, task, "OsMemoryMappingCodeLocationRef")?;
+        if graph.elements[method].tag != "SW-ADDR-METHOD"
+            || graph.text(method, "SHORT-NAME") != Some("CODE")
+            || graph.text(method, "SECTION-TYPE") != Some("CODE")
+        {
+            return Err(reject(
+                graph,
+                task,
+                "RTE_OS_MEMORY_METHOD",
+                crate::product_message!(
+                    "backend.integration.configuration.explicit_parameter_implementation_unsupported"
+                ),
+            ));
+        }
+    }
+    let hooks = one(graph, os, "OsHooks")?;
+    let os_module = MODULES
+        .iter()
+        .zip(&selected)
+        .find_map(|(module, index)| (*module == "Os").then_some(*index))
+        .ok_or_else(|| PlanDiagnostic::plan_premise("/AUTOSAR/EcucDefs/Os"))?;
+    let owner = |index: usize| {
+        graph.elements[index]
+            .parent
+            .and_then(|parent| graph.elements[parent].parent)
+    };
+    if owner(hooks) != Some(os) || owner(os) != Some(os_module) {
+        return Err(reject(
+            graph,
+            hooks,
+            "OS_CONFIGURATION",
+            crate::product_message!(
+                "backend.integration.configuration.os_hooks_ownership_mismatch"
+            ),
+        ));
+    }
+    let os_policies = [
+        (
+            os,
+            &[
+                "OsStatus",
+                "OsScalabilityClass",
+                "OsLockTrustedFunctionCall",
+                "OsStackMonitoring",
+                "OsUseArti",
+                "OsUseGetServiceId",
+                "OsUseParameterAccess",
+                "OsUseResScheduler",
+            ][..],
+        ),
+        (
+            hooks,
+            &[
+                "OsErrorHook",
+                "OsPostTaskHook",
+                "OsPreTaskHook",
+                "OsProtectionHook",
+                "OsShutdownHook",
+                "OsStartupHook",
+            ][..],
+        ),
+    ];
+    for (container, parameters) in os_policies {
+        if parameters
+            .iter()
+            .any(|parameter| value(graph, container, parameter, false).is_none())
+        {
+            return Err(reject(
+                graph,
+                container,
+                "OS_CONFIGURATION",
+                crate::product_message!(
+                    "backend.integration.configuration.os_configuration_parameter_missing_or_duplicate"
+                ),
+            ));
+        }
+    }
+    if !matches!(
+        value(graph, os, "OsUseResScheduler", false),
+        Some("true" | "false" | "1" | "0")
+    ) {
+        return Err(reject(
+            graph,
+            os,
+            "OS_CONFIGURATION",
+            crate::product_message!(
+                "backend.integration.configuration.scheduler_resource_explicit_boolean_required"
+            ),
+        ));
+    }
+    let mut records = Vec::new();
+    for container in graph.of_kind("ECUC-CONTAINER-VALUE") {
+        if !selected
+            .iter()
+            .any(|module| graph.within(container, *module))
+        {
+            continue;
+        }
+        if definition_is(graph, container, "OsResource") {
+            if matches!(
+                value(graph, os, "OsUseResScheduler", false),
+                Some("true" | "1")
+            ) && graph.text(container, "SHORT-NAME") == Some("RES_SCHEDULER")
+            {
+                // SWS_Os_00850: the virtual scheduler instance replaces this
+                // configured definition, including its declared properties.
+                continue;
+            }
+            return Err(reject(
+                graph,
+                container,
+                "OS_RESOURCE_PROFILE",
+                crate::product_message!(
+                    "backend.integration.configuration.explicit_scheduler_resource_unsupported"
+                ),
+            ));
+        }
+        let mut parameters = BTreeMap::<String, Vec<String>>::new();
+        let mut references = BTreeMap::<String, Vec<String>>::new();
+        for (group, target, reference) in [
+            ("PARAMETER-VALUES", &mut parameters, false),
+            ("REFERENCE-VALUES", &mut references, true),
+        ] {
+            for group in graph.children(container, group) {
+                for index in &graph.elements[group].children {
+                    let definition = graph.text(*index, "DEFINITION-REF").unwrap_or("");
+                    let name = definition.rsplit('/').next().unwrap_or("");
+                    let text = graph
+                        .text(*index, if reference { "VALUE-REF" } else { "VALUE" })
+                        .unwrap_or("");
+                    if (!reference && !allowed.contains(name))
+                        || (reference && !allowed_references.contains(name))
+                    {
+                        if catalog.is_some_and(|catalog| {
+                            super::native_configuration::descriptor_only(
+                                graph, *index, catalog, reference,
+                            )
+                        }) {
+                            // Preserve accepted descriptor-only values for the selected
+                            // configuration/manual; they still enable no runtime feature.
+                            target
+                                .entry(definition.into())
+                                .or_default()
+                                .push(text.into());
+                            continue;
+                        }
+                        return Err(reject(
+                            graph,
+                            *index,
+                            "TARGET_PARAMETER_UNSUPPORTED",
+                            crate::product_message!(
+                                "backend.integration.configuration.explicit_parameter_implementation_unsupported"
+                            ),
+                        ));
+                    }
+                    if graph.elements[*index].tag == "ECUC-INSTANCE-REFERENCE-VALUE" {
+                        // Preserve both actual IREF members; the typed partition contract
+                        // separately proves their root composition and instance ownership.
+                        for iref in graph.children(*index, "VALUE-IREF") {
+                            for member in &graph.elements[iref].children {
+                                target
+                                    .entry(format!("{definition}/{}", graph.elements[*member].tag))
+                                    .or_default()
+                                    .push(graph.elements[*member].text.clone());
+                            }
+                        }
+                        continue;
+                    }
+                    target
+                        .entry(definition.into())
+                        .or_default()
+                        .push(text.into());
+                }
+            }
+        }
+        if parameters.values().any(|values| values.len() != 1) {
+            return Err(reject(
+                graph,
+                container,
+                "PARAMETER_NOT_UNIQUE",
+                crate::product_message!(
+                    "backend.integration.configuration.scalar_configuration_parameter_duplicate"
+                ),
+            ));
+        }
+        records.push(ConfigurationRecord {
+            path: graph.elements[container].object.clone(),
+            definition: graph.text(container, "DEFINITION-REF").unwrap_or("").into(),
+            parameters,
+            references,
+        });
+    }
+    // Fixed policies are explicit target choices; numeric identifiers and
+    // symbolic names remain user inputs, checked separately in their domains.
+    let fixed = [
+        ("CanBusoffProcessing", "POLLING"),
+        ("CanRxProcessing", "POLLING"),
+        ("CanTxProcessing", "POLLING"),
+        ("CanWakeupProcessing", "POLLING"),
+        ("CanHandleType", "BASIC"),
+        ("CanHwObjectCount", "1"),
+        ("CanIfBufferSize", "0"),
+        ("CanIfTxPduType", "STATIC"),
+        ("ComTransferProperty", "PENDING"),
+        ("ComRxDataTimeoutAction", "NONE"),
+        ("OsScalabilityClass", "SC1"),
+        ("OsAlarmAutostartType", "RELATIVE"),
+        ("OsScheduleTableAutostartType", "RELATIVE"),
+        ("OsScheduleTblSyncStrategy", "NONE"),
+        ("PduRDestPduDataProvision", "PDUR_DIRECT"),
+        ("DcmDspSessionForBoot", "DCM_NO_BOOT"),
+        ("DcmDspDataScalingInfoSize", "0"),
+        ("DcmDspMaxDidToRead", "2"),
+    ];
+    let booleans = [
+        ("CanControllerActivation", true),
+        ("CanHwPnSupport", false),
+        ("CanWakeupSupport", false),
+        // The BasicCAN HRH filters in software (SWS_CANIF_00663, 00469).
+        ("CanIfHrhSoftwareFilter", true),
+        ("CanIfRxPduReadData", false),
+        ("CanIfRxPduReadNotifyStatus", false),
+        ("CanIfTxPduReadNotifyStatus", false),
+        ("CanIfTxPduTruncation", false),
+        ("OsErrorHook", true),
+        ("OsPostTaskHook", true),
+        ("OsPreTaskHook", true),
+        ("OsProtectionHook", false),
+        ("OsShutdownHook", true),
+        ("OsStartupHook", true),
+        // The runtime always monitors task stacks and always emits ARTI hooks.
+        ("OsStackMonitoring", true),
+        ("OsUseArti", true),
+    ];
+    for record in &records {
+        let index = graph.index(&record.path)?;
+        for definition in record.parameters.keys().filter(|definition| {
+            definition.starts_with("/AUTOSAR/EcucDefs/Os/OsOS/")
+                || os_policies
+                    .iter()
+                    .any(|(_, names)| names.contains(&definition.rsplit('/').next().unwrap_or("")))
+        }) {
+            let expected = definition
+                .rsplit_once('/')
+                .map_or(definition.as_str(), |(container, _)| container);
+            if record.definition != expected {
+                return Err(reject(
+                    graph,
+                    index,
+                    "OS_CONFIGURATION",
+                    crate::product_message!(
+                        "backend.integration.configuration.os_policy_container_mismatch"
+                    ),
+                ));
+            }
+        }
+        if let Some(status) = value(graph, index, "OsStatus", false)
+            && !matches!(status, "STANDARD" | "EXTENDED")
+        {
+            return Err(reject(
+                graph,
+                index,
+                "TARGET_PARAMETER_UNSUPPORTED",
+                crate::product_message!(
+                    "backend.integration.configuration.sc1_os_status_unsupported"
+                ),
+            ));
+        }
+        for (parameter, expected) in fixed {
+            if let Some(actual) = value(graph, index, parameter, false)
+                && actual != expected
+            {
+                return Err(reject(
+                    graph,
+                    index,
+                    "TARGET_PARAMETER_UNSUPPORTED",
+                    crate::product_message!(
+                        "backend.integration.configuration.fixed_target_policy_value_mismatch"
+                    ),
+                ));
+            }
+        }
+        for (parameter, expected) in booleans {
+            if let Some(actual) = value(graph, index, parameter, false) {
+                let boolean = match actual {
+                    "true" | "1" => Some(true),
+                    "false" | "0" => Some(false),
+                    _ => None,
+                };
+                if boolean != Some(expected) {
+                    return Err(reject(
+                        graph,
+                        index,
+                        "TARGET_PARAMETER_UNSUPPORTED",
+                        crate::product_message!(
+                            "backend.integration.configuration.fixed_target_boolean_policy_mismatch"
+                        ),
+                    ));
+                }
+            }
+        }
+        for parameter in ["CanTpMainFunctionPeriod", "DcmTaskTime"] {
+            if value(graph, index, parameter, false).is_some()
+                && value(graph, index, parameter, false).and_then(milliseconds) != Some(1)
+            {
+                return Err(reject(
+                    graph,
+                    index,
+                    "PERIOD_ALARM_CONFLICT",
+                    crate::product_message!(
+                        "backend.integration.configuration.bsw_main_function_period_mismatch"
+                    ),
+                ));
+            }
+        }
+        for (definition, literals) in &record.parameters {
+            let name = definition.rsplit('/').next().unwrap_or("");
+            // CAN identifiers are bus values validated against the PDU format above.
+            if !matches!(name, "CanIfRxPduCanId" | "CanIfTxPduCanId")
+                && (name.ends_with("Id") || name.ends_with("HandleId"))
+                && graph.external.get(definition).map(String::as_str)
+                    == Some("ECUC-INTEGER-PARAM-DEF")
+                && crate::definitions::unsigned_integer(&literals[0])
+                    .is_none_or(|value| value > u16::MAX.into())
+            {
+                return Err(reject(
+                    graph,
+                    index,
+                    "CONFIGURATION_IDENTIFIER",
+                    crate::product_message!(
+                        "backend.integration.configuration.public_identifier_out_of_range"
+                    ),
+                ));
+            }
+        }
+    }
+    let tasks: Vec<_> = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, "OsTask"))
+        .collect();
+    let task = tasks.first().copied().ok_or_else(|| {
+        reject(
+            graph,
+            context,
+            "TASK_PROFILE",
+            crate::product_message!("backend.integration.configuration.ecu_owner_task_missing"),
+        )
+    })?;
+    let task_events: BTreeSet<_> = values(graph, task, "OsTaskEventRef", true)
+        .into_iter()
+        .collect();
+    let mut event_nodes: Vec<_> = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| {
+            definition_is(graph, *index, "OsEvent")
+                && task_events.contains(graph.elements[*index].object.as_str())
+        })
+        .collect();
+    event_nodes.sort_by(|left, right| {
+        graph.elements[*left]
+            .object
+            .cmp(&graph.elements[*right].object)
+    });
+    let mut assigned = BTreeMap::new();
+    let mut used = 0u32;
+    for event in &event_nodes {
+        // R24-11 MOD ECUC_Os_00034: OIL AUTO is represented by omitting
+        // this optional integer parameter, never by an XML string value.
+        if let Some(text) = value(graph, *event, "OsEventMask", false) {
+            let mask = text
+                .parse::<u32>()
+                .ok()
+                .filter(|mask| mask.count_ones() == 1)
+                .ok_or_else(|| {
+                    reject(
+                        graph,
+                        *event,
+                        "EVENT_MASK",
+                        crate::product_message!(
+                            "backend.integration.configuration.event_mask_single_bit_required"
+                        ),
+                    )
+                })?;
+            if used & mask != 0 {
+                return Err(reject(
+                    graph,
+                    *event,
+                    "EVENT_MASK",
+                    crate::product_message!(
+                        "backend.integration.configuration.owner_event_mask_bit_duplicate"
+                    ),
+                ));
+            }
+            used |= mask;
+            assigned.insert(*event, mask);
+        }
+    }
+    let mut events = Vec::new();
+    for (handle, event) in event_nodes.into_iter().enumerate() {
+        let mask = if let Some(mask) = assigned.get(&event) {
+            *mask
+        } else {
+            let bit = (0..32)
+                .find(|bit| used & (1u32 << bit) == 0)
+                .ok_or_else(|| {
+                    reject(
+                        graph,
+                        event,
+                        "EVENT_MASK",
+                        crate::product_message!(
+                            "backend.integration.configuration.auto_event_bits_exhausted"
+                        ),
+                    )
+                })?;
+            used |= 1u32 << bit;
+            1u32 << bit
+        };
+        events.push(EventAssignment {
+            path: graph.elements[event].object.clone(),
+            handle: handle as u8,
+            mask,
+        });
+    }
+    Ok(Configuration { records, events })
+}

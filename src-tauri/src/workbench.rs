@@ -1,83 +1,19 @@
+mod operations;
+mod settings;
+
+pub(super) use operations::{Operation, OperationKind, OperationView, Snapshot};
+pub(super) use settings::{Appearance, Language, UpdateChannel};
+
 use autosar_config_core::Workspace;
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::project_model::{ActionCapability, RuleCoverage, RuleSetIdentity};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::io::Write;
+use operations::ActiveOperation;
+use parking_lot::Mutex;
+use serde::Serialize;
+use settings::{Settings, load_settings, persist_settings, resolve_tools};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-#[cfg_attr(test, derive(specta::Type))]
-pub(super) enum Appearance {
-    Light,
-    Dark,
-    #[default]
-    System,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(test, derive(specta::Type))]
-pub(super) enum Language {
-    #[default]
-    #[serde(rename = "system")]
-    System,
-    #[serde(rename = "zh-CN")]
-    Chinese,
-    #[serde(rename = "en")]
-    English,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-#[cfg_attr(test, derive(specta::Type))]
-pub(super) enum UpdateChannel {
-    Stable,
-    Nightly,
-}
-
-impl UpdateChannel {
-    pub(crate) fn from_version(version: &str) -> Self {
-        if version.contains("-nightly.") {
-            Self::Nightly
-        } else {
-            Self::Stable
-        }
-    }
-
-    pub(crate) fn default_for_current_build() -> Self {
-        Self::from_version(env!("CARGO_PKG_VERSION"))
-    }
-}
-
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Settings {
-    // ADR 0012 retired the XSD/MOD validation mode; old values load, are
-    // reported once, and are dropped by the next settings save.
-    #[serde(default, skip_serializing)]
-    xsd_archive: Option<serde::de::IgnoredAny>,
-    #[serde(default, skip_serializing)]
-    mod_archive: Option<serde::de::IgnoredAny>,
-    execution_tools: Option<ExecutionSettings>,
-    build_target: Option<BuildTarget>,
-    #[serde(default)]
-    appearance: Appearance,
-    #[serde(default)]
-    language: Language,
-    #[serde(default)]
-    update_channel: Option<UpdateChannel>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(test, derive(specta::Type))]
-pub(super) struct OperationView {
-    id: u64,
-    stage: autosar_config_core::LocalizedText,
-}
+use std::sync::Arc;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,11 +53,6 @@ pub(super) struct Reply<T> {
     pub input_fingerprint: String,
 }
 
-struct ActiveOperation {
-    view: OperationView,
-    owner: Option<Arc<ProcessOwner>>,
-}
-
 pub(super) struct Session {
     pub workspace: Option<Arc<Workspace>>,
     pub tools: Option<Arc<ExecutionSettings>>,
@@ -159,91 +90,6 @@ pub(super) struct AppState {
     updater_configured: bool,
 }
 
-pub(super) struct Snapshot {
-    pub workspace: Option<Arc<Workspace>>,
-    pub tools: Option<Arc<ExecutionSettings>>,
-    pub target: BuildTarget,
-    fingerprint: String,
-}
-
-impl Snapshot {
-    pub fn workspace(&self) -> Result<&Workspace, autosar_config_core::LocalizedText> {
-        self.workspace.as_deref().ok_or_else(|| {
-            autosar_config_core::product_message!("backend.workbench.workspace_required")
-        })
-    }
-}
-
-pub(super) enum OperationKind {
-    Read,
-    Edit,
-    Open,
-    Native,
-}
-
-pub(super) struct Operation {
-    state: Arc<AppState>,
-    id: u64,
-    input_fingerprint: String,
-    pub snapshot: Snapshot,
-    pub owner: Option<Arc<ProcessOwner>>,
-}
-
-fn tools(settings: &Settings) -> Result<ExecutionSettings, autosar_config_core::LocalizedText> {
-    let stored = settings.execution_tools.as_ref();
-    // Missing tools are named as the user configures them, not by environment variable.
-    let path = |name: &str,
-                value: Option<&PathBuf>,
-                fallbacks: &[&str],
-                missing: autosar_config_core::LocalizedText| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| value.cloned())
-            .or_else(|| autosar_config_core::target::find_on_path(fallbacks))
-            .ok_or(missing)
-    };
-    let result = ExecutionSettings::new(
-        path(
-            "AUTOSAR_CC",
-            stored.map(|value| &value.compiler),
-            &["gcc"],
-            autosar_config_core::product_message!("backend.workbench.compiler_required"),
-        )?,
-        path(
-            "AUTOSAR_OBJDUMP",
-            stored.map(|value| &value.objdump),
-            &["objdump"],
-            autosar_config_core::product_message!("backend.workbench.objdump_required"),
-        )?,
-        path(
-            "AUTOSAR_GIT",
-            stored.map(|value| &value.git),
-            &["git"],
-            autosar_config_core::product_message!("backend.workbench.git_required"),
-        )?,
-        path(
-            "AUTOSAR_PYTHON",
-            stored.map(|value| &value.python),
-            &["python3", "python"],
-            autosar_config_core::product_message!("backend.workbench.python_required"),
-        )?,
-    )?;
-    for (name, path) in [
-        ("compiler", &result.compiler),
-        ("objdump", &result.objdump),
-        ("git", &result.git),
-        ("python", &result.python),
-    ] {
-        if !path.is_file() {
-            return Err(
-                autosar_config_core::product_message!("backend.workbench.tool_path_invalid", "name" => name, "path" => path.display()),
-            );
-        }
-    }
-    Ok(result)
-}
-
 impl AppState {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn new(settings_file: PathBuf) -> Result<Arc<Self>, autosar_config_core::LocalizedText> {
@@ -254,25 +100,8 @@ impl AppState {
         settings_file: PathBuf,
         updater_configured: bool,
     ) -> Result<Arc<Self>, autosar_config_core::LocalizedText> {
-        let (bytes, settings_error) = match fs::read(&settings_file) {
-            Ok(bytes) => (Some(bytes), None),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, None),
-            Err(error) => (None, Some(error.to_string().into())),
-        };
-        let parsed = bytes
-            .as_deref()
-            .map(serde_json::from_slice::<Settings>)
-            .transpose();
-        let (settings, settings_error) = match parsed {
-            Ok(settings) => (settings.unwrap_or_default(), settings_error),
-            Err(error) => (
-                Settings::default(),
-                Some(
-                    autosar_config_core::product_message!("backend.workbench.settings_invalid", "error" => error),
-                ),
-            ),
-        };
-        let resolved_tools = tools(&settings);
+        let (settings, bytes, settings_error) = load_settings(&settings_file);
+        let resolved_tools = resolve_tools(&settings);
         let target = settings
             .build_target
             .unwrap_or(if cfg!(target_os = "linux") {
@@ -480,9 +309,7 @@ impl AppState {
         action: impl FnOnce(&Workspace) -> Result<T, autosar_config_core::LocalizedText>,
     ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
         let workspace = {
-            let session = self.session.lock().map_err(|_| {
-                autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-            })?;
+            let session = self.session.lock();
             self.check(&session, fingerprint)?;
             session
                 .workspace
@@ -492,9 +319,7 @@ impl AppState {
                 ))?
         };
         let value = action(&workspace)?;
-        let session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let session = self.session.lock();
         self.check(&session, fingerprint)?;
         Ok(Reply {
             value,
@@ -503,56 +328,21 @@ impl AppState {
         })
     }
 
-    pub fn configure_appearance(
+    fn configure_presentation(
         &self,
         fingerprint: &str,
-        appearance: Appearance,
+        update: impl FnOnce(&mut Settings),
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
         self.check(&session, fingerprint)?;
         if let Some(error) = &session.settings_error {
             return Err(error.clone());
         }
         let mut settings = session.settings.clone();
-        settings.appearance = appearance;
-        let bytes = self.persist(
-            &mut settings,
-            session.settings_bytes.as_deref(),
-            session.revision,
-        )?;
-        session.settings = settings;
-        session.settings_bytes = Some(bytes);
-        session.settings_error = None;
-        Ok(Reply {
-            value: (),
-            capabilities: self.capabilities_locked(&session),
-            input_fingerprint: fingerprint.into(),
-        })
-    }
-
-    pub fn configure_language(
-        &self,
-        fingerprint: &str,
-        language: Language,
-    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
-        self.check(&session, fingerprint)?;
-        if let Some(error) = &session.settings_error {
-            return Err(error.clone());
-        }
-        let mut settings = session.settings.clone();
-        settings.language = language;
-        let bytes = self.persist(
+        update(&mut settings);
+        let bytes = persist_settings(
+            &self.settings_file,
             &mut settings,
             session.settings_bytes.as_deref(),
             session.revision,
@@ -568,10 +358,24 @@ impl AppState {
         })
     }
 
+    pub fn configure_appearance(
+        &self,
+        fingerprint: &str,
+        appearance: Appearance,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        self.configure_presentation(fingerprint, |settings| settings.appearance = appearance)
+    }
+
+    pub fn configure_language(
+        &self,
+        fingerprint: &str,
+        language: Language,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        self.configure_presentation(fingerprint, |settings| settings.language = language)
+    }
+
     pub fn update_channel(&self) -> Result<UpdateChannel, autosar_config_core::LocalizedText> {
-        let session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let session = self.session.lock();
         Ok(session
             .settings
             .update_channel
@@ -583,48 +387,23 @@ impl AppState {
         fingerprint: &str,
         channel: UpdateChannel,
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
-        self.check(&session, fingerprint)?;
-        if let Some(error) = &session.settings_error {
-            return Err(error.clone());
-        }
-        let mut settings = session.settings.clone();
-        settings.update_channel = Some(channel);
-        let bytes = self.persist(
-            &mut settings,
-            session.settings_bytes.as_deref(),
-            session.revision,
-        )?;
-        session.settings = settings;
-        session.settings_bytes = Some(bytes);
-        session.settings_error = None;
-        Ok(Reply {
-            value: (),
-            capabilities: self.capabilities_locked(&session),
-            input_fingerprint: fingerprint.into(),
+        self.configure_presentation(fingerprint, |settings| {
+            settings.update_channel = Some(channel)
         })
     }
 
     pub fn capabilities(&self) -> Result<Capabilities, autosar_config_core::LocalizedText> {
-        let session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let session = self.session.lock();
         Ok(self.capabilities_locked(&session))
     }
+
     #[cfg(feature = "native-webdriver")]
     pub fn verification_metrics(
         &self,
         fingerprint: &str,
     ) -> Result<Reply<autosar_config_core::verification::Metrics>, autosar_config_core::LocalizedText>
     {
-        let session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let session = self.session.lock();
         self.check(&session, fingerprint)?;
         Ok(Reply {
             value: autosar_config_core::verification::metrics(),
@@ -636,9 +415,7 @@ impl AppState {
     pub fn view(
         &self,
     ) -> Result<Reply<autosar_config_core::WorkspaceView>, autosar_config_core::LocalizedText> {
-        let session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let session = self.session.lock();
         let value = session
             .workspace
             .as_deref()
@@ -659,12 +436,8 @@ impl AppState {
         stage: autosar_config_core::LocalizedText,
         kind: OperationKind,
     ) -> Result<Operation, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
         self.check(&session, fingerprint)?;
         if session.active.is_some() && !matches!(kind, OperationKind::Edit | OperationKind::Open) {
             return Err(autosar_config_core::product_message!(
@@ -681,9 +454,7 @@ impl AppState {
         if let Some(owner) = previous {
             owner.cancel()?;
         }
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let mut session = self.session.lock();
         if !matches!(kind, OperationKind::Open) && session.workspace.is_none() {
             return Err(autosar_config_core::product_message!(
                 "backend.workbench.workspace_required"
@@ -730,12 +501,7 @@ impl AppState {
         } else {
             None
         };
-        self.session
-            .lock()
-            .map_err(|_| {
-                autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-            })?
-            .active = Some(ActiveOperation {
+        self.session.lock().active = Some(ActiveOperation {
             view: OperationView { id, stage },
             owner: owner.clone(),
         });
@@ -749,11 +515,11 @@ impl AppState {
     }
 
     fn finish(&self, id: u64) {
-        if let Ok(mut session) = self.session.lock()
-            && session
-                .active
-                .as_ref()
-                .is_some_and(|active| active.view.id == id)
+        let mut session = self.session.lock();
+        if session
+            .active
+            .as_ref()
+            .is_some_and(|active| active.view.id == id)
         {
             session.active = None;
         }
@@ -771,21 +537,15 @@ impl AppState {
         &self,
         fingerprint: &str,
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
         self.check(&session, fingerprint)?;
         let owner = self.detach(&mut session)?;
         drop(session);
         if let Some(owner) = owner {
             owner.cancel()?;
         }
-        let session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let session = self.session.lock();
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),
@@ -797,73 +557,21 @@ impl AppState {
         &self,
         fingerprint: &str,
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
         self.check(&session, fingerprint)?;
         let owner = self.detach(&mut session)?;
         drop(session);
         if let Some(owner) = owner {
             owner.cancel()?;
         }
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let mut session = self.session.lock();
         session.workspace = None;
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),
             input_fingerprint: fingerprint.into(),
         })
-    }
-
-    fn persist(
-        &self,
-        settings: &mut Settings,
-        previous: Option<&[u8]>,
-        revision: u64,
-    ) -> Result<Vec<u8>, autosar_config_core::LocalizedText> {
-        let actual = match fs::read(&self.settings_file) {
-            Ok(bytes) => Some(bytes),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.to_string().into()),
-        };
-        if actual.as_deref() != previous {
-            return Err(autosar_config_core::product_message!(
-                "backend.workbench.settings_changed"
-            ));
-        }
-        let parent = self
-            .settings_file
-            .parent()
-            .ok_or(autosar_config_core::product_message!(
-                "backend.workbench.settings_file_parent_missing"
-            ))?;
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        let stage = parent.join(format!(".settings-{}-{revision}.tmp", std::process::id()));
-        let bytes = serde_json::to_vec_pretty(settings).map_err(|error| error.to_string())?;
-        // The saved bytes no longer carry the retired fields.
-        settings.xsd_archive = None;
-        settings.mod_archive = None;
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&stage)
-            .map_err(|error| error.to_string())?;
-        let result = file.write_all(&bytes).and_then(|_| file.sync_all());
-        drop(file);
-        if let Err(error) = result {
-            let _ = fs::remove_file(&stage);
-            return Err(error.to_string().into());
-        }
-        if let Err(error) = fs::rename(&stage, &self.settings_file) {
-            let _ = fs::remove_file(&stage);
-            return Err(error.to_string().into());
-        }
-        Ok(bytes)
     }
 
     pub fn configure_tools(
@@ -889,33 +597,26 @@ impl AppState {
         update: impl FnOnce(&mut Settings),
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
         let mut settings = {
-            let session = self.session.lock().map_err(|_| {
-                autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-            })?;
+            let session = self.session.lock();
             self.check(&session, fingerprint)?;
             session.settings.clone()
         };
         update(&mut settings);
-        let resolved_tools = Arc::new(tools(&settings)?);
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let resolved_tools = Arc::new(resolve_tools(&settings)?);
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
         self.check(&session, fingerprint)?;
         let owner = self.detach(&mut session)?;
         drop(session);
         if let Some(owner) = owner {
             owner.cancel()?;
         }
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let mut session = self.session.lock();
         // Presentation saves do not advance the engineering fingerprint during validation.
         settings.language = session.settings.language;
         settings.appearance = session.settings.appearance;
-        let bytes = self.persist(
+        let bytes = persist_settings(
+            &self.settings_file,
             &mut settings,
             session.settings_bytes.as_deref(),
             session.revision,
@@ -937,12 +638,8 @@ impl AppState {
         fingerprint: &str,
         target: BuildTarget,
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        let _gate = self.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
         self.check(&session, fingerprint)?;
         if let Some(error) = &session.settings_error {
             return Err(error.clone());
@@ -959,12 +656,11 @@ impl AppState {
         if let Some(owner) = owner {
             owner.cancel()?;
         }
-        let mut session = self.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
+        let mut session = self.session.lock();
         let mut settings = session.settings.clone();
         settings.build_target = Some(target);
-        let bytes = self.persist(
+        let bytes = persist_settings(
+            &self.settings_file,
             &mut settings,
             session.settings_bytes.as_deref(),
             session.revision,
@@ -980,127 +676,10 @@ impl AppState {
     }
 }
 
-impl Operation {
-    pub fn native_owner(&self) -> Result<&ProcessOwner, autosar_config_core::LocalizedText> {
-        self.owner.as_deref().ok_or_else(|| {
-            autosar_config_core::product_message!("backend.workbench.native_owner_missing")
-        })
-    }
-
-    pub fn commit<T>(
-        &self,
-        action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
-    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
-        let _gate = self.state.operation.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.commit_lock_poisoned")
-        })?;
-        let mut session = self.state.session.lock().map_err(|_| {
-            autosar_config_core::product_message!("backend.workbench.session_lock_poisoned")
-        })?;
-        self.state.check(&session, &self.snapshot.fingerprint)?;
-        if !session
-            .active
-            .as_ref()
-            .is_some_and(|active| active.view.id == self.id)
-        {
-            return Err(autosar_config_core::product_message!(
-                "backend.workbench.operation_cancelled"
-            ));
-        }
-        let value = action(&mut session)?;
-        session.active = None;
-        Ok(Reply {
-            value,
-            capabilities: self.state.capabilities_locked(&session),
-            input_fingerprint: self.input_fingerprint.clone(),
-        })
-    }
-
-    pub fn publish<T>(
-        &self,
-        workspace: Workspace,
-        changed: bool,
-        value: T,
-    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
-        self.commit(move |session| {
-            if changed {
-                session.invalidate()?;
-            }
-            session.workspace = Some(Arc::new(workspace));
-            Ok(value)
-        })
-    }
-
-    pub fn publish_configuration(
-        &self,
-        workspace: Workspace,
-        mut outcome: autosar_config_core::project_model::ChangeOutcome,
-    ) -> Result<
-        Reply<autosar_config_core::project_model::ChangeOutcome>,
-        autosar_config_core::LocalizedText,
-    > {
-        let changed =
-            workspace.input_fingerprint()? != self.snapshot.workspace()?.input_fingerprint()?;
-        self.commit(move |session| {
-            if changed {
-                session.invalidate()?;
-            }
-            session.workspace = Some(Arc::new(workspace));
-            outcome.projection.input_fingerprint = self.state.fingerprint(session);
-            Ok(outcome)
-        })
-    }
-
-    pub fn initialize_application(
-        &self,
-        mut workspace: Workspace,
-        preview: &autosar_config_core::arxml::ApplicationInitializationPreview,
-    ) -> Result<
-        Reply<autosar_config_core::arxml::ApplicationInitializationOutcome>,
-        autosar_config_core::LocalizedText,
-    > {
-        self.commit(move |session| {
-            let next_revision =
-                session
-                    .revision
-                    .checked_add(1)
-                    .ok_or(autosar_config_core::product_message!(
-                        "backend.workbench.revision_exhausted"
-                    ))?;
-            let mut outcome = workspace.initialize_application_previewed(preview)?;
-            session.revision = next_revision;
-            session.workspace = Some(Arc::new(workspace));
-            outcome.projection.input_fingerprint = self.state.fingerprint(session);
-            Ok(outcome)
-        })
-    }
-
-    pub fn publish_projection(
-        &self,
-        workspace: Workspace,
-        mut projection: autosar_config_core::project_model::ProjectProjection,
-    ) -> Result<
-        Reply<autosar_config_core::project_model::ProjectProjection>,
-        autosar_config_core::LocalizedText,
-    > {
-        self.commit(move |session| {
-            session.invalidate()?;
-            session.workspace = Some(Arc::new(workspace));
-            projection.input_fingerprint = self.state.fingerprint(session);
-            Ok(projection)
-        })
-    }
-}
-
-impl Drop for Operation {
-    fn drop(&mut self) {
-        self.state.finish(self.id);
-    }
-}
-
 #[cfg(test)]
 mod language_tests {
     use super::*;
+    use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct Fixture(PathBuf);
@@ -1152,10 +731,7 @@ mod language_tests {
         let fixture = Fixture::new();
         let state = AppState::new(fixture.settings()).unwrap();
         let workspace = Arc::new(Workspace::create(&fixture.0.join("Project"), "Project").unwrap());
-        match state.session.lock() {
-            Ok(mut session) => session.workspace = Some(workspace.clone()),
-            Err(error) => panic!("Test workspace setup failed: {error}"),
-        }
+        state.session.lock().workspace = Some(workspace.clone());
         let before = state.capabilities().unwrap().fingerprint;
         let operation = state
             .begin(
@@ -1175,12 +751,10 @@ mod language_tests {
         assert_eq!(reply.capabilities.fingerprint, before);
         assert_eq!(reply.capabilities.language, Language::English);
         assert_eq!(reply.capabilities.operation.unwrap().id, operation_id);
-        match state.session.lock() {
-            Ok(session) => {
-                assert!(Arc::ptr_eq(session.workspace.as_ref().unwrap(), &workspace));
-                assert_eq!(session.revision, 0);
-            }
-            Err(error) => panic!("Test workspace inspection failed: {error}"),
+        {
+            let session = state.session.lock();
+            assert!(Arc::ptr_eq(session.workspace.as_ref().unwrap(), &workspace));
+            assert_eq!(session.revision, 0);
         }
         assert!(operation.commit(|_| Ok(())).is_ok());
         let restarted = AppState::new(fixture.settings()).unwrap();
@@ -1202,7 +776,7 @@ mod language_tests {
                 let state = AppState::new(fixture.settings()).unwrap();
                 let workspace =
                     Arc::new(Workspace::create(&fixture.0.join("Project"), "Project").unwrap());
-                state.session.lock().unwrap().workspace = Some(workspace.clone());
+                state.session.lock().workspace = Some(workspace.clone());
                 let fingerprint = state.capabilities().unwrap().fingerprint;
                 let operation = state
                     .begin(
@@ -1212,13 +786,7 @@ mod language_tests {
                     )
                     .unwrap();
                 let before = serde_json::to_value(state.capabilities().unwrap()).unwrap();
-                let error = state
-                    .session
-                    .lock()
-                    .unwrap()
-                    .settings_error
-                    .clone()
-                    .unwrap();
+                let error = state.session.lock().settings_error.clone().unwrap();
                 let result = if appearance {
                     state.configure_appearance(&fingerprint, Appearance::Light)
                 } else {
@@ -1230,7 +798,7 @@ mod language_tests {
                     serde_json::to_value(state.capabilities().unwrap()).unwrap(),
                     before
                 );
-                let session = state.session.lock().unwrap();
+                let session = state.session.lock();
                 assert_eq!(session.settings_bytes.as_deref(), Some(original));
                 assert_eq!(session.settings_error.as_ref(), Some(&error));
                 assert_eq!(session.revision, 0);
@@ -1248,7 +816,7 @@ mod language_tests {
             let state = AppState::new(fixture.settings()).unwrap();
             let workspace =
                 Arc::new(Workspace::create(&fixture.0.join("Project"), "Project").unwrap());
-            state.session.lock().unwrap().workspace = Some(workspace.clone());
+            state.session.lock().workspace = Some(workspace.clone());
             let fingerprint = state.capabilities().unwrap().fingerprint;
             let old = state
                 .begin(
@@ -1291,7 +859,7 @@ mod language_tests {
                 before
             );
             assert!(Arc::ptr_eq(
-                state.session.lock().unwrap().workspace.as_ref().unwrap(),
+                state.session.lock().workspace.as_ref().unwrap(),
                 &workspace
             ));
             if let Some(operation) = replacement {
@@ -1305,7 +873,7 @@ mod language_tests {
         let fixture = Fixture::new();
         let state = AppState::new(fixture.settings()).unwrap();
         let workspace = Arc::new(Workspace::create(&fixture.0.join("Project"), "Project").unwrap());
-        state.session.lock().unwrap().workspace = Some(workspace.clone());
+        state.session.lock().workspace = Some(workspace.clone());
         let capabilities = state.capabilities().unwrap();
         let old = state
             .begin(
@@ -1346,7 +914,7 @@ mod language_tests {
             before
         );
         assert_eq!(fs::read(fixture.settings()).unwrap(), settings);
-        let session = state.session.lock().unwrap();
+        let session = state.session.lock();
         assert_eq!(session.settings.build_target, Some(target));
         assert_eq!(session.settings_bytes.as_deref(), Some(settings.as_slice()));
         assert!(Arc::ptr_eq(session.workspace.as_ref().unwrap(), &workspace));
@@ -1357,7 +925,7 @@ mod language_tests {
         let fixture = Fixture::new();
         let state = AppState::new(fixture.settings()).unwrap();
         let workspace = Arc::new(Workspace::create(&fixture.0.join("Project"), "Project").unwrap());
-        state.session.lock().unwrap().workspace = Some(workspace.clone());
+        state.session.lock().workspace = Some(workspace.clone());
         let fingerprint = state.capabilities().unwrap().fingerprint;
         let operation = state
             .begin(
@@ -1387,7 +955,7 @@ mod language_tests {
             before
         );
         assert!(Arc::ptr_eq(
-            state.session.lock().unwrap().workspace.as_ref().unwrap(),
+            state.session.lock().workspace.as_ref().unwrap(),
             &workspace
         ));
     }

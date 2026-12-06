@@ -13,73 +13,52 @@
     clippy::disallowed_macros
 )]
 
-mod arti;
-mod artifacts;
-mod c_layout;
-pub(crate) mod can_id;
-mod can_runtime;
-mod catalog;
-mod com;
-mod comm_service;
-mod component;
-mod composition;
-mod configuration;
-mod contracts;
-mod diagnostic;
-pub(crate) mod ecu;
-mod ecu_config;
 pub(crate) mod editor;
-pub(crate) mod editor_connections;
-mod editor_signal;
-pub use editor_connections::{ConnectionChoice, ConnectionEdit};
-pub use editor_signal::SignalSetting;
-mod graph;
-pub(crate) mod handoff;
-mod memmap;
-mod mode;
-mod mode_binding;
-mod module_contracts;
-mod module_documentation;
-mod native_configuration;
-mod os_service;
-mod outputs;
-mod plan;
-mod routing;
-mod rte;
-mod rte_configuration;
-mod rte_memory;
-mod rte_types;
-mod schedule;
-mod signals;
-mod symbolic_names;
+pub(crate) mod emit;
+pub(crate) mod inspect;
 
-pub use can_runtime::{
+pub(crate) use editor::connections as editor_connections;
+pub use editor::connections::{ConnectionChoice, ConnectionEdit};
+pub use editor::edits::{IntegrationEdit, IntegrationInspection, VariantDifference};
+pub use editor::signal::SignalSetting;
+
+pub use emit::contracts::ComponentContractFiles;
+pub use emit::ecu::EcuIntegrationFiles;
+pub use emit::handoff::{build_ecu_project, verify_ecu_project};
+pub use emit::outputs::INTEGRATION_PATH;
+#[cfg(test)]
+pub(crate) use emit::outputs::template_of;
+use emit::{c_layout, contracts, outputs};
+pub(crate) use emit::{ecu, handoff};
+
+pub(crate) use inspect::can_id;
+pub use inspect::can_runtime::{
     CanHardwareContract, CanRuntimeContract, CommunicationIntegerType, CommunicationRuntimeContract,
 };
-pub use catalog::{ContractArgument, SymbolContract};
-pub use com::{ComMainFunction, ComReception, ComRuntimeContract, ComRxGroup};
-pub(crate) use component::milliseconds;
-pub use component::{ComponentContract, DataPort, ServicePort};
-pub use composition::{
+pub use inspect::catalog::{ContractArgument, SymbolContract};
+pub use inspect::com::{ComMainFunction, ComReception, ComRuntimeContract, ComRxGroup};
+pub(crate) use inspect::component::milliseconds;
+pub use inspect::component::{ComponentContract, DataPort, ServicePort};
+pub use inspect::composition::{
     CompositionContract, Connection as ComponentConnection, Endpoint as ComponentEndpoint,
     Operation as ComponentOperation, PROFILE,
 };
-pub use configuration::{ConfigurationRecord, EventAssignment};
-pub use contracts::ComponentContractFiles;
-pub use diagnostic::DiagnosticContract;
-pub use ecu::EcuIntegrationFiles;
-pub use editor::{IntegrationEdit, IntegrationInspection, VariantDifference};
-pub use handoff::{build_ecu_project, verify_ecu_project};
-pub use mode::{ModeChannel, ModeRule, ModeRuntimeContract, ModeUser};
-pub use outputs::INTEGRATION_PATH;
-#[cfg(test)]
-pub(crate) use outputs::template_of;
-pub use plan::{HandleAssignment, PlanDescription, ValidatedIntegrationPlan, build_plan_native};
-pub use routing::{GatewayEndpoint, GatewayRoute, PduRoute};
-pub use rte_configuration::RteGenerationContract;
-pub use rte_types::{PortDefinedArgument, RteDataType};
-pub use schedule::{ScheduleContract, ScheduledEntity};
-pub use signals::SignalChannel;
+pub use inspect::configuration::{ConfigurationRecord, EventAssignment};
+pub use inspect::diagnostic::DiagnosticContract;
+pub use inspect::mode::{ModeChannel, ModeRule, ModeRuntimeContract, ModeUser};
+pub use inspect::plan::{
+    HandleAssignment, PlanDescription, ValidatedIntegrationPlan, build_plan_native,
+};
+pub use inspect::routing::{GatewayEndpoint, GatewayRoute, PduRoute};
+pub use inspect::rte_configuration::RteGenerationContract;
+pub use inspect::rte_types::{PortDefinedArgument, RteDataType};
+pub use inspect::schedule::{ScheduleContract, ScheduledEntity};
+pub use inspect::signals::SignalChannel;
+use inspect::{
+    can_runtime, catalog, com, comm_service, component, composition, configuration, graph,
+    mode_binding, module_contracts, native_configuration, os_service, rte_memory, rte_types,
+    schedule, signals, symbolic_names,
+};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};

@@ -1783,7 +1783,7 @@ fn selected_catalog_binds_standard_signatures_and_actual_periodic_producers() {
     assert!(
         description
             .runtime_sources
-            .contains_key("core/src/integration/ecu_config.rs")
+            .contains_key("core/src/integration/emit/ecu_config.rs")
     );
     for name in [
         "Com_MainFunctionRx_Rx",
@@ -1885,8 +1885,8 @@ fn selected_catalog_binds_standard_signatures_and_actual_periodic_producers() {
         "runtime/bsw/include/PduR_Com.h"
     );
     for path in [
-        "core/src/integration/ecu.rs",
-        "core/src/integration/contracts.rs",
+        "core/src/integration/emit/ecu.rs",
+        "core/src/integration/emit/contracts.rs",
     ] {
         assert!(description.runtime_sources.contains_key(path));
     }

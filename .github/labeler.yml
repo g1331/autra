@@ -5,26 +5,27 @@ area:os:
           - runtime/os/**
           - third_party/freertos/**
           - tests/freertos/**
-          - core/src/integration/os_service.rs
-          - core/src/integration/schedule.rs
-          - core/src/integration/arti.rs
+          - core/src/integration/inspect/os_service.rs
+          - core/src/integration/inspect/schedule.rs
+          - core/src/integration/emit/arti.rs
 area:bsw:
   - changed-files:
       - any-glob-to-any-file:
           - runtime/bsw/**
-          - core/src/integration/com.rs
-          - core/src/integration/routing.rs
-          - core/src/integration/signals.rs
-          - core/src/integration/can_runtime.rs
-          - core/src/integration/diagnostic.rs
-          - core/src/integration/mode.rs
+          - core/src/integration/inspect/com.rs
+          - core/src/integration/inspect/routing.rs
+          - core/src/integration/inspect/signals.rs
+          - core/src/integration/inspect/can_runtime.rs
+          - core/src/integration/inspect/diagnostic.rs
+          - core/src/integration/inspect/mode.rs
 area:rte:
   - changed-files:
       - any-glob-to-any-file:
-          - core/src/integration/rte*.rs
-          - core/src/integration/component.rs
-          - core/src/integration/composition.rs
-          - core/src/integration/contracts.rs
+          - core/src/integration/inspect/rte*.rs
+          - core/src/integration/emit/rte.rs
+          - core/src/integration/inspect/component.rs
+          - core/src/integration/inspect/composition.rs
+          - core/src/integration/emit/contracts.rs
 area:generator:
   - changed-files:
       - any-glob-to-any-file:

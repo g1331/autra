@@ -128,8 +128,8 @@ impl Workspace {
         }
         Ok(report
             .layers
-            .expect("selected layered workspace")
-            .differences)
+            .map(|layers| layers.differences)
+            .unwrap_or_default())
     }
 
     fn validated_variant(
