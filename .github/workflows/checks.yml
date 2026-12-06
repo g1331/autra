@@ -1188,7 +1188,7 @@ jobs:
           # Separate runners must compare the same searchable linux-libc-dev headers.
           archive=$(mktemp --suffix=.deb)
           trap 'rm -f -- "$archive"' EXIT
-          curl --fail --silent --show-error --location --output "$archive" \
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$archive" \
             https://snapshot.ubuntu.com/ubuntu/20261126T000000Z/pool/main/l/linux/linux-libc-dev_6.8.0-151.151_amd64.deb
           # SHA-256 from the signed noble-security package index in this snapshot.
           printf '%s  %s\n' badd744a9dc7e43c53975ac08d88e23dd13223f2334637c25fd9b9e9bb5d236d "$archive" | sha256sum --check --strict
