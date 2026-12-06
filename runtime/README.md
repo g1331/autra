@@ -39,7 +39,7 @@ CMake 不核对固定工具链身份和目标段，也不运行 `verify`；这�
 | --- | --- |
 | 发送确认 | queued；native sink 实际 write/flush 成功后经 mailbox 在 owner 上确认；所属 epoch 的周期之前到达的确认在该周期之后按序提交 |
 | 同 epoch 收帧与 deadline | 先处理该 epoch 的 RX，再检查 deadline |
-| CanTp DLC | 固定补齐到 8 字节 |
+| CanTp 长度与填充 | Classical 与 FD 分段及传输层填充（`CanTpPaddingByte`）；Classical 帧与 FC 补齐到 8 字节，FD 帧超 8 字节时补齐到下一个合法离散长度（12／16／20／24／32／48／64 字节）；`TX_DL` 取自 EcuC 发送数据 N-PDU 的 `PduLength`，首帧 `CAN_DL ≤ 8` 时 `RX_DL=8`，否则等于首帧 `CAN_DL` |
 | WFTmax=0 的 WAIT | 终止当前传输，返回 flow error；后续完整请求可恢复 |
 | 单请求 DID 数 | 最多 2 个 |
 | 已配置 DID 会话 | default/extended，来自验证后的会话掩码 |
@@ -48,15 +48,30 @@ CMake 不核对固定工具链身份和目标段，也不运行 `verify`；这�
 
 ReadData 应用服务返回 `Std_ReturnType`，提供四个有效或替代字节并返回 `E_OK`；标准 C/S 接口声明 `E_NOT_OK=1`，保留 RTE 基础设施失败的返回语义，普通无 application error 的 C/S 服务仍返回 void。应用 DID 不可使用 F186，或 F400–F4E0／F800–F8E0 中每隔 0x20 的 availability 标识。后者由 Dcm 按已配置 DID 生成支持位图，不调用应用。
 
-ReadData 保留请求顺序、重复DID、`0xF186`及不可读/unsupported DID跳过；先验证格式、DID数量和完整响应容量，再调用应用。容量不足返回NRC 0x14且不读取应用数据，RTE失败不遮盖先发生的拒绝。const Rx/Tx 表明确区分 CanIf 下层句柄和 Com/CanTp 上层句柄，来自 canonical PDU 计划。配置重初始化不会将 Tx-only 帧当成 Rx 路由。
+ReadData 保留请求顺序、重复 DID、`0xF186` 及不可读／unsupported DID 跳过；先验证格式、DID 数量和完整响应容量，再调用应用。容量不足返回 NRC 0x14 且不读取应用数据，RTE 失败不遮盖先发生的拒绝。Dcm 维护按配置生成的物理连接表，现有 UDS 服务沿接纳请求的连接返回响应；FD 控制器上接入现有诊断链路仍使用 Classical N-PDU，主机 CAN FD 证据不外推到真实 MCU 或 CAN FD 诊断。const Rx/Tx 表明确区分 CanIf 下层句柄、通道与 Com/CanTp 上层句柄，来自 canonical PDU 计划。配置重初始化不会将 Tx-only 帧当成 Rx 路由。
 
 发送、时钟和诊断 admission/pending/process 由链接选中的 adapter 实现；queued 请求 ring 与 owner 操作属于 ECU adapter，不进入公共 Dcm 接口。`Os_IntegrationOnWaiting` 在原持锁 quiescence 点、完成收据发布前通知 ECU adapter；无 ECU consumer 的独立 OS harness 使用无观察者 adapter，不发布伪造的 ECU 收据。私有 `OS_*_TESTS`/`ECU_TARGET_TESTS` 仅用于对应测试构建，生产 HostBatch 拒绝混合控制源。
 
+## 通信协议栈与 HostBatchV2 边界
+
+各模块按实际配置静态生成表与容量常量，不在运行期硬编码 4 路或 6 路通道上限（数量受标准 `uint8` 通道／控制器标识与句柄域约束）：
+
+- **CanIf：** 按 `controller`、HRH、ID 宽度（11／29 位）、数值 ID 与 Classical／FD 接受策略（`_CAN`／`_NO_FD_CAN`／`_FD_CAN`）执行精确列表软件过滤与按通道路由；COM 路由按生成字节偏移完成逻辑 PDU 与 Frame 映射，诊断路由使用恒等映射；确认归还原请求句柄并按通道与生命周期代次隔离。
+- **CanTp：** 支持 Classical 与 FD 分段、传输层填充及按物理通道独立映射的连接表；不同物理通道上的同值 CAN ID 保持独立 PDU 句柄与连接状态，共享 Tx N-PDU 的连接按确认顺序串行占用。
+- **COM：** 支持非队列 S/R 的 8／16／32 位有符号／无符号整数、1–32 位网络宽度及 Intel（LE）／Motorola（BE）位布局；独立生成信号表与 PDU 表，单 I-PDU 可包含多个 `PENDING` 信号，未用位以 `ComTxIPduUnusedAreasDefault` 填充。
+- **PduR／LSduR：** 除本地一对一 IF（Com↔LSduR）与 TP（Dcm↔CanTp）路由外，支持跨 CAN 通道的一对一直通 IF I-PDU 网关（`PDUR_DIRECT`）；按目标长度转发配置范围内的原始载荷，目标发送确认由 LSduR 归还 PduR 且与 COM／CanTp 路由隔离；PduR 与 LSduR 使用生成的实际路由计数。
+- **ComM／BswM／Ecu_HostBusSM：** 使用不可变的多通道配置表（`ComM_ConfigType`、`BswM_ConfigType`、`Ecu_HostBusSM_ConfigType`）；ComM 维护用户到通道的静态映射，并按用户关联通道的最低实际模式聚合 `ComM_GetCurrentComMode`；BswM 动作通过 `Ecu_HostBusSM_ConfirmMode`／`Ecu_HostBusSM_ConfirmControllerMode` 核验实际模式并拒绝迟到指示而不覆盖 CAN 方向；完整 CanSM 与 NM 生命周期不在当前范围。
+- **HostBatchV2 与 probe：** `HostBatchV2` 要求显式协议握手（`READY HostBatchV2`／`PROTOCOL HostBatchV2`），`RX`、`MODE` 与 `OUT` 记录携带配置的驱动 `channel`、ID 格式（`STANDARD`／`EXTENDED`）、`fd` 标志及 0–64 字节线帧长度与载荷；`ecu_probe` 输出随每条记录报告 `channel`，对 FD 控制器同时输出 `brs` 与 `data_bitrate`（bit/s）。
+
+COM 的显式触发与周期发送在真实下层非 `E_OK` 返回后，同步向类型化 observer 交付原始 PDU/result；回调在 `COM_STATE` 外，不重试、不改变 Trigger 返回或下一周期。Tx 配置必须提供 observer，配置布局改变后须重新生成并整体重编。
+
+ECU 使用 4096 条进程期只追加记录，复用既有原子操作支持 Task/ISR 并发写入。每槽独立发布，两个程序的唯一 native control 在循环与正常退出前输出 stderr `COM_TX_REJECT pdu=<十进制> result=<十进制>`；不等待未发布 writer，不重复交付。容量丢失或最终未发布记录输出 sticky `COM_TX_REJECT_INCOMPLETE`；最终 `COM_TX_REJECT_END count=<已交付数>` 只有与成功退出、完整数量且无 incomplete 联合成立时表示诊断完整。stdout HostBatchV2 与 transport 收据保持原义。输出失败沿既有 native 错误退出，异常结束不称完整。工具 query 实际解析保存日志旁 `*-com-rejections.json`；拒绝记录不等于发送确认，旧包不可重封存升级。
+
 ## CAN 驱动边界
 
-`Can_SetMode`、`Can_GetMode`、`Can_TransmitPdu`、`Ecu_StatusName` 与 `Ecu_HostBatchInitialize` 是类型检查的头内定义，不再提供原外部符号；全部消费者须重新生成并编译，不承诺跨 TU 函数地址或状态字符串地址相等。
+`Can_SetMode`、`Can_GetMode`、`Can_TransmitPdu`、`Ecu_StatusName` 与 `Ecu_HostBatchInitialize` 是类型检查的头内定义，不再提供原外部符号；全部消费者须重新生成并编译，不承诺跨 TU 函数地址或状态字符串地址相等。多通道主机控制与注入入口为 `Can_HostSetControllerMode`、`Can_HostInjectChannel`、`Can_HostTransmitTokenFor` 与 `Can_HostCompleteTransmitFor`。
 
-标准调用方使用 `#include "Can.h"`；主机输出、状态注入和接收注入显式使用 `Can_Host.h`。`Can_CfgTypes.h` 的单 sink 配置是本目标的硬件专用配置，标准允许目标自定布局。Id 保持 32 位、HOH 保持 16 位，PDU 句柄／长度使用 `ComStack_Types.h`。`Can.h` 的服务都具有 R24-11 的公开签名并使用 AUTOSAR 类型；`CanSetBaudrateApi` 不提供，因此没有 `Can_SetBaudrate`。`Can_Write` 接纳 0–8 字节，不解析 CAN FD 标志位（控制器没有 FD 配置），一个发送槽占用时立即返回 `CAN_BUSY`。控制器状态机按规范图：STARTED 只能从 STOPPED 进入，STOPPED 可从任何已初始化状态进入（含自环），SLEEP 是逻辑睡眠。`SWS_CANDriver` 的条目已逐条处置（见 [Can](../docs/standards/can.md)）；尚缺已分配 vendor 身份、完整 MISRA 人工评估和硬件互操作证据，控制器硬件义务由 R10 目标验收（#170），不声明完整标准 Can Driver。虚拟控制器不模拟位级仲裁、电气错误计数器和真实中断。
+标准调用方使用 `#include "Can.h"`；主机输出、状态注入和接收注入显式使用 `Can_Host.h`。`Can_CfgTypes.h` 的主机配置（`Can_ConfigType`）包含同步／排队输出 sink 与按配置静态生成的 `controllers`、`hardware`（HOH）表，标准允许目标自定布局。每个控制器独立保存标称速率、`data_bitrate`（为 0 时关闭 FD）、`brs`、收发快照、模式与确认状态，每个发送 HTH 独立保存 `CanFdPaddingValue`。Id 保持 R24-11 32 位编码（最高两位区分标准／扩展与 Classical／FD，支持同通道 11／29 位混合 ID）、HOH 保持 16 位，PDU 句柄／长度使用 `ComStack_Types.h`。`Can.h` 的服务都具有 R24-11 的公开签名并使用 AUTOSAR 类型；`CanSetBaudrateApi` 不提供，因此没有 `Can_SetBaudrate`。`Can_Write` 接纳 0–8 字节 Classical 或 0–64 字节 CAN FD 负载：FD 控制器保留格式位并按 HTH 的 `CanFdPaddingValue` 将非离散请求长度向上补齐到合法线帧长度（0–8、12、16、20、24、32、48、64 字节），Classical 控制器拒绝超过 8 字节并按 `SWS_Can_00486` 忽略 ≤ 8 字节请求的 FD 位；对应控制器发送槽占用时立即返回 `CAN_BUSY`。控制器状态机按控制器独立遵循规范图：STARTED 只能从 STOPPED 进入，STOPPED 可从任何已初始化状态进入（含自环），SLEEP 是逻辑睡眠；单控制器 STOP／BUS_OFF 仅取消该控制器未确认工作，通道彼此隔离。`SWS_CANDriver` 的条目已逐条处置（见 [Can](../docs/standards/can.md)）；尚缺已分配 vendor 身份、完整 MISRA 人工评估和硬件互操作证据，控制器硬件义务与 FD 位时序／采样点由 R10 目标验收（#170），不声明完整标准 Can Driver。虚拟控制器不模拟位级仲裁、电气错误计数器和真实中断；**主机 CAN FD 证据限于主机数据通路、跨通道路由与 CanTp 传输向量，不外推到真实 MCU 或 CAN FD 诊断。**
 
 `Can.c` 的 CODE 和 VAR_CLEARED_UNSPECIFIED 通过 `Can_MemMap.h` 显式映射至受控 GCC PE/ELF 的 `.text`／`.bss`，由链接器及进程装载器提供代码和清零存储；BSWMD 记录对应标记及头文件。重复 include 必须带单一合法 marker，禁止嵌套和错配。该映射不定义 MCU linker 布局。
 
@@ -73,7 +88,3 @@ BSW 通过 `Det_ReportRuntimeError` 报告运行时错误，配置通知按顺�
 ## 许可证
 
 项目原创运行时、工具及生成模板采用 [Apache-2.0](../LICENSE)。交付工程附带 LICENSE/NOTICE，FreeRTOS 保留独立 MIT 声明，用户配置与应用代码由其权利人决定许可。详见 [许可说明](../docs/maintainers/licensing.md)。
-
-COM 的显式触发与周期发送在真实下层非 `E_OK` 返回后，同步向类型化 observer 交付原始 PDU/result；回调在 `COM_STATE` 外，不重试、不改变 Trigger 返回或下一周期。Tx 配置必须提供 observer，配置布局改变后须重新生成并整体重编。
-
-ECU 使用4096条进程期只追加记录，复用既有原子操作支持 Task/ISR 并发写入。每槽独立发布，两个程序的唯一 native control 在循环与正常退出前输出 stderr `COM_TX_REJECT pdu=<十进制> result=<十进制>`；不等待未发布 writer，不重复交付。容量丢失或最终未发布记录输出 sticky `COM_TX_REJECT_INCOMPLETE`；最终 `COM_TX_REJECT_END count=<已交付数>` 只有与成功退出、完整数量且无 incomplete 联合成立时表示诊断完整。stdout HostBatchV2 与 transport 收据保持原义。输出失败沿既有 native 错误退出，异常结束不称完整。工具 query 实际解析保存日志旁 `*-com-rejections.json`；拒绝记录不等于发送确认，旧包不可重封存升级。
