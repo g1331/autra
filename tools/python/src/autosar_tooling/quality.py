@@ -1,4 +1,4 @@
-"""Check source hygiene, changed-line formatting, C headers and clang-tidy, plan numbers, document sizes and paired tool versions."""
+"""Check source hygiene, changed-line formatting, C headers and clang-tidy, document sizes and paired tool versions."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ import sys
 import tempfile
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
-from itertools import pairwise
 from pathlib import Path
 
 from ecu_tools.process import ProcessSpec, run_bounded
@@ -26,21 +25,13 @@ SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
 SOURCE_ROOTS = ("core/", "src-tauri/", "runtime/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
-# An epic or story word followed by its number is a development plan number, not a responsibility.
-PLAN_NUMBER = re.compile(r"(?<![a-z0-9])(?:epic|story)[ _.-]?\d", re.IGNORECASE)
-# Retired profile identities stay literal so their projects and deliveries are refused on open.
-RETIRED_IDENTITIES = ("epic4-win64-sr-cs-v1", "epic4-single-application-v1")
-# Decision records cite archived planning paths, the roadmap names planning phases like their
-# Milestones, and vendored upstream content keeps its original bytes.
-PLAN_NUMBER_EXEMPT = ("docs/adr/", "docs/roadmap/", "third_party/", ".agents/skills/impeccable/")
-# CONTRIBUTING "Documentation layout": a document beyond about 20 KB is split into a directory
-# with a README.md index. Changelogs, single-decision ADRs and traceability archives are
-# exempt, and vendored content keeps its bytes. AGENTS.md is held to the same limit: some agents
-# load only a bounded amount of project instructions and silently drop the rest.
-DOCUMENT_LIMIT = 20 * 1024
+# ADR 0034: keep AGENTS.md concise (<= 8 KiB) so agents do not truncate project guidance;
+# ordinary Markdown documents allow up to 64 KiB before splitting.
+AGENTS_LIMIT = 8 * 1024
+DOCUMENT_LIMIT = 64 * 1024
 DOCUMENT_SIZE_EXEMPT = (
     "CHANGELOG.md", "docs/adr/", "docs/project/archive/",
-    "third_party/", ".agents/skills/impeccable/",
+    "third_party/",
 )
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
 PAIRED_TOOLS = ("clang-format", "clang-tidy")
@@ -49,79 +40,14 @@ COMMIT_TITLE = re.compile(
     r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore)"
     r"(?:\([^\s()]+\))?(?P<breaking>!)?: \S[^\r\n]*"
 )
-CLOSING_REFERENCE = re.compile(
-    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s+|:\s*)"
-    r"(?:#[0-9]+|[\w.-]+/[\w.-]+#[0-9]+|"
-    r"https?://github\.com/[\w.-]+/[\w.-]+/issues/[0-9]+)\b",
-    re.IGNORECASE,
-)
 GIT_REVERT = re.compile(
     r'^Revert "[^\n]+"\n\nThis reverts commit [0-9a-f]{40}'
     r'(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)'
 )
-AGENT_BRANCH_PREFIX = re.compile(
-    r"^(?:t3code|t3-code|claude|codex|cursor|antigravity|copilot|gemini|windsurf)(?=$|[/_.-])",
-    re.IGNORECASE,
-)
-PR_ISSUE_REFERENCE = re.compile(r"(?:Closes|Refs)[ \t]+#[1-9][0-9]*[ \t]*", re.IGNORECASE)
-
-
-def branch_name_errors(branch: str) -> list[str]:
-    if AGENT_BRANCH_PREFIX.match(branch):
-        message = (
-            f"Branch {branch!r} starts with an agent tool name. "
-            "Rename it to describe the change, for example: git branch -m feat/describe-change"
-        )
-        return [message]
-    return []
-
-
-def pull_request_body_errors(body: str) -> list[str]:
-    from markdown_it import MarkdownIt
-
-    tokens = MarkdownIt().enable("table").parse(body)
-    for block, inline in pairwise(tokens):
-        if block.type != "paragraph_open" or block.level != 0:
-            continue
-        # A dedicated plain-text paragraph keeps code, comments and quoted examples out.
-        if any(child.type not in {"text", "softbreak", "hardbreak"} for child in inline.children):
-            continue
-        if any(PR_ISSUE_REFERENCE.fullmatch(line) for line in inline.content.split("\n")):
-            return []
-    message = (
-        "PR body is missing an issue reference. Add a plain-text paragraph with "
-        "'Closes #123' for a completed issue or 'Refs #123' for a partial change. "
-        "Replace 123 with the issue number and save the PR body to rerun CI."
-    )
-    return [message]
-
-
-def contribution_errors() -> list[str]:
-    event_name = os.environ.get("GITHUB_EVENT_NAME")
-    if event_name == "pull_request":
-        try:
-            event_path = Path(os.environ["GITHUB_EVENT_PATH"])
-            pull_request = json.loads(event_path.read_text(encoding="utf-8"))["pull_request"]
-            branch = pull_request["head"]["ref"]
-            body = pull_request["body"]
-        except (KeyError, TypeError, ValueError) as error:
-            raise RuntimeError(f"Invalid GitHub pull_request event payload: {error}") from error
-        if not isinstance(branch, str) or not branch or (body is not None and not isinstance(body, str)):
-            raise RuntimeError("Invalid head.ref or body in the GitHub pull_request event payload")
-        return branch_name_errors(branch) + pull_request_body_errors(body or "")
-    if event_name is not None:
-        return []
-
-    head = run(["git", "symbolic-ref", "--quiet", "HEAD"])
-    if head.returncode == 1:  # Detached HEAD has no local branch name.
-        return []
-    if head.returncode:
-        raise RuntimeError(head.stderr.strip())
-    return branch_name_errors(head.stdout.strip().removeprefix("refs/heads/"))
 
 
 def commit_message_errors(message: str, identity: str, *, merge: bool = False) -> list[str]:
-    """Apply the same CONTRIBUTING rules to a stored commit or a commit-msg file."""
+    """Apply Conventional Commits title rules to a stored commit or a commit-msg file."""
     if merge or GIT_REVERT.match(message):
         return []
     title = message.split("\n", 1)[0]
@@ -134,13 +60,8 @@ def commit_message_errors(message: str, identity: str, *, merge: bool = False) -
             "<type>[(<scope>)][!]: <description>; "
             "type must be feat, fix, docs, test, refactor, perf, build, ci or chore"
         )
-    elif match['breaking'] and not re.search(r"^BREAKING CHANGE: \S", message, re.MULTILINE):
+    elif match["breaking"] and not re.search(r"^BREAKING CHANGE: \S", message, re.MULTILINE):
         errors.append(f"{prefix}: ! requires a BREAKING CHANGE: footer")
-    for closing in CLOSING_REFERENCE.finditer(message):
-        errors.append(
-            f"{prefix}: closing keyword with Issue reference {closing.group()!r}; "
-            "put the closing relationship in the PR body and use Refs in commits"
-        )
     return errors
 
 
@@ -255,29 +176,6 @@ def hygiene_errors(path: Path) -> list[str]:
     return errors
 
 
-def plan_number_errors(paths: list[Path] | None = None) -> list[str]:
-    errors = []
-    for path in repository_paths() if paths is None else paths:
-        name = path.as_posix()
-        if name.startswith(PLAN_NUMBER_EXEMPT) or not (ROOT / path).is_file():
-            continue
-        if match := PLAN_NUMBER.search(name):
-            errors.append(f"{name}: development plan number {match.group(0)!r} in path")
-        data = (ROOT / path).read_bytes()
-        if b"\0" in data:
-            continue
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        for number, line in enumerate(text.splitlines(), 1):
-            for identity in RETIRED_IDENTITIES:
-                line = line.replace(identity, "")
-            if match := PLAN_NUMBER.search(line):
-                errors.append(f"{name}:{number}: development plan number {match.group(0)!r}")
-    return errors
-
-
 def document_size_errors(paths: list[Path] | None = None) -> list[str]:
     errors = []
     for path in repository_paths() if paths is None else paths:
@@ -290,10 +188,11 @@ def document_size_errors(paths: list[Path] | None = None) -> list[str]:
             continue
         # A Windows checkout with CRLF line ends measures the same as the repository.
         size = len((ROOT / path).read_bytes().replace(b"\r\n", b"\n"))
-        if size > DOCUMENT_LIMIT:
+        limit = AGENTS_LIMIT if name == "AGENTS.md" else DOCUMENT_LIMIT
+        if size > limit:
             errors.append(
-                f"{name}: {size} bytes exceeds the {DOCUMENT_LIMIT}-byte document limit; "
-                "split it into a same-name directory with a README.md index"
+                f"{name}: {size} bytes exceeds the {limit}-byte document limit; "
+                "trim or split it into focused sub-documents"
             )
     return errors
 
@@ -305,6 +204,14 @@ def paired_tool_errors(lock: Path | None = None) -> list[str]:
         return []
     found = ", ".join(f"{name} {versions.get(name, 'missing')}" for name in PAIRED_TOOLS)
     return [f"uv.lock: {found}; upgrade clang-format and clang-tidy together to the same LLVM release"]
+
+
+def changed_files(base: str) -> set[Path]:
+    """Return paths modified relative to base in a single git diff invocation."""
+    result = run(["git", "diff", "--no-ext-diff", "--name-only", "-z", base])
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip())
+    return {Path(name) for name in result.stdout.split("\0") if name}
 
 
 def renamed_sources(base: str) -> dict[Path, Path]:
@@ -645,17 +552,11 @@ def clang_tidy_comparison(
         return result
 
     current, baseline = documented_lines(current), documented_lines(baseline)
-    errors = [
+    return [
         f"{name}: new clang-tidy finding [{check}]: {text}"
         for (check, name, text), count in sorted((current - baseline).items())
         for _ in range(count)
     ]
-    errors += [
-        f"{CLANG_TIDY_BASELINE.relative_to(ROOT).as_posix()}: fixed finding, remove: {check} {name} {text}"
-        for (check, name, text), count in sorted((baseline - current).items())
-        for _ in range(count)
-    ]
-    return errors
 
 
 def scoped_paths(scope: str) -> list[Path]:
@@ -674,13 +575,15 @@ def check(
     base: str, *, all_format: bool = False, scope: str = "all", c_samples: Path | None = None,
     commit_head: str = "HEAD",
 ) -> list[str]:
-    errors = contribution_errors()
-    errors.extend(commit_range_errors(base, commit_head))
+    errors = commit_range_errors(base, commit_head)
     untracked = set(source_paths(untracked_only=True))
     renamed = {} if all_format else renamed_sources(base)
+    modified = set() if all_format else (changed_files(base) | untracked | set(renamed))
     changed_c = False
     checked = 0
     for path in scoped_paths(scope):
+        if not all_format and path not in modified:
+            continue
         path_errors = hygiene_errors(path)
         errors.extend(path_errors)
         if path.suffix in {".c", ".h"} and path.as_posix().startswith("runtime/"):
@@ -710,32 +613,31 @@ def check(
         errors.extend(changed_format_errors(path, source, formatted, changed))
     if changed_c or scope == "runtime" or all_format:
         errors.extend(c_syntax_errors())
-    from autosar_tooling.c_standard import (
-        baseline_errors,
-        deviation_findings,
-        generated_findings,
-        runtime_findings,
-    )
+    if changed_c or scope == "runtime" or c_samples is not None or all_format:
+        from autosar_tooling.c_standard import (
+            baseline_errors,
+            deviation_findings,
+            generated_findings,
+            runtime_findings,
+        )
 
-    coding = runtime_findings()
-    coding.update(deviation_findings())
-    if c_samples is not None:
-        coding |= generated_findings(c_samples)
-    errors.extend(baseline_errors(coding, generated=c_samples is not None))
+        coding = runtime_findings()
+        coding.update(deviation_findings())
+        if c_samples is not None:
+            coding |= generated_findings(c_samples)
+        errors.extend(baseline_errors(coding, generated=c_samples is not None))
     tidy = clang_tidy_errors(c_samples) if c_samples is not None else []
     errors.extend(tidy)
-    numbers = plan_number_errors()
-    errors.extend(numbers)
     oversized = document_size_errors()
     errors.extend(oversized)
     from autosar_tooling import documentation
 
-    documents = documentation.check(base)
+    documents = documentation.check(base, all_links=all_format)
     errors.extend(documents)
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
-        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} new or fixed' if c_samples is not None else 'not requested'}; plan numbers={len(numbers)}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} new' if c_samples is not None else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 

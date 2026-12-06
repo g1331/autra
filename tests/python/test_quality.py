@@ -13,157 +13,26 @@ from unittest.mock import patch
 from autosar_tooling import quality
 
 
-class ContributionTests(unittest.TestCase):
-    def test_branch_prefix_is_case_insensitive_and_checks_token_boundaries(self):
-        for branch in (
-            "t3code/naming", "T3-Code.namer", "CLAUDE-code/refs", "codex", "codex_fix",
-            "cursor-issue", "antigravity.topic", "copilot/task", "gemini-task", "windsurf/task",
-        ):
-            with self.subTest(branch=branch):
-                errors = quality.branch_name_errors(branch)
-                self.assertEqual(len(errors), 1)
-                self.assertIn(repr(branch), errors[0])
-                self.assertIn("git branch -m feat/describe-change", errors[0])
-        for branch in (
-            "feat/enforce-pr-branch-hygiene", "fix/codex-import", "cursorial-motion",
-            "t3codec", "master", "main", "release", "release/1.2",
-        ):
-            with self.subTest(branch=branch):
-                self.assertEqual(quality.branch_name_errors(branch), [])
-
-    def test_body_accepts_plain_reference_paragraphs(self):
-        for body in (
-            "Closes #1",
-            "## Change\n\nRefs #509\n\nImplemented the checks.",
-            "Refs #509\r\nCloses #504  \r\n",
-            "<!-- Explain the change here -->\n\nrEfS\t#509",
-            "```\nCloses #12\n```\n\nRefs #509",
-        ):
-            with self.subTest(body=body):
-                self.assertEqual(quality.pull_request_body_errors(body), [])
-
-    def test_body_rejects_missing_malformed_and_example_references(self):
-        for body in (
-            "", "Fixes #509", "Refs #0", "Refs #-12", "Refs #1a", "Refs #12.5", "Refs #N",
-            "Refs owner/repo#12", "Refs \\#509", "Refs &#35;509",
-            "<!--\nCloses #509\n-->", "Example <!--\nRefs #509\n-->",
-            "````markdown\n```\nCloses #509\n````", "~~~\nRefs #509",
-            "`Closes #509`", "``an example\nRefs #509\n``",
-            "    Refs #509", "> Example\nRefs #509", "- Example\n\n  Refs #509",
-            "# Refs #509", "Refs #509\n---------",
-            "| Directive |\n| --- |\n| Refs #509 |", "[Refs #509](https://example.com)",
-            "Use Refs #509 in the PR description.",
-        ):
-            with self.subTest(body=body):
-                errors = quality.pull_request_body_errors(body)
-                self.assertEqual(len(errors), 1)
-                self.assertIn("PR body is missing an issue reference", errors[0])
-                self.assertIn("Closes #123", errors[0])
-                self.assertIn("Refs #123", errors[0])
-
-    def test_local_branch_and_detached_head_use_real_git_refs(self):
-        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ):
-            os.environ.pop("GITHUB_EVENT_NAME", None)
-            root = Path(temporary)
-
-            def git(*args):
-                subprocess.run(
-                    ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                    cwd=root, check=True, capture_output=True,
-                )
-
-            git("init", "--quiet", "-b", "codex/example")
-            git("commit", "--allow-empty", "-m", "test: seed checkout")
-            # An identically named tag must not hide the branch behind Git's short-ref disambiguation.
-            git("tag", "codex/example")
-            with patch.object(quality, "ROOT", root):
-                self.assertIn("codex/example", quality.contribution_errors()[0])
-                for event in ("push", "workflow_dispatch", "release"):
-                    with patch.dict(os.environ, {"GITHUB_EVENT_NAME": event}):
-                        self.assertEqual(quality.contribution_errors(), [])
-                git("switch", "--detach", "HEAD")
-                self.assertEqual(quality.contribution_errors(), [])
-
-    def test_pr_event_uses_source_branch_and_body_instead_of_checkout(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            event = Path(temporary) / "event.json"
-            environment = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event)}
-            with patch.dict(os.environ, environment), patch.object(quality, "run") as git:
-                for branch, body, expected in (
-                    ("t3code/example", None, ("t3code/example", "PR body is missing")),
-                    ("t3code/example", "Refs #509", ("t3code/example",)),
-                    ("feat/check-pr", "<!-- Refs #509 -->", ("PR body is missing",)),
-                    ("feat/check-pr", "Refs #509", ()),
-                ):
-                    with self.subTest(branch=branch, body=body):
-                        event.write_text(json.dumps({
-                            "pull_request": {
-                                "head": {"ref": branch}, "base": {"ref": "master"}, "body": body,
-                            },
-                        }), encoding="utf-8")
-                        errors = quality.contribution_errors()
-                        self.assertEqual(len(errors), len(expected))
-                        for message, error in zip(expected, errors):
-                            self.assertIn(message, error)
-                event.write_text('{"pull_request": {}}', encoding="utf-8")
-                with self.assertRaisesRegex(RuntimeError, "Invalid GitHub pull_request event"):
-                    quality.contribution_errors()
-                git.assert_not_called()
-
-    def test_pr_body_edits_trigger_the_same_required_quality_job(self):
-        import yaml
-
-        workflow = yaml.load(
-            (quality.ROOT / ".github/workflows/checks.yml").read_text(), Loader=yaml.BaseLoader,
-        )
-        self.assertIn("edited", workflow["on"]["pull_request"]["types"])
-        self.assertIn("quality", workflow["jobs"]["required"]["needs"])
-        self.assertTrue(any(
-            "autosar_tooling quality --scope all" in step.get("run", "")
-            for step in workflow["jobs"]["quality"]["steps"]
-        ))
-
-    def test_pr_body_edit_checks_current_text_instead_of_previous_reference(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            event = Path(temporary) / "event.json"
-            environment = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event)}
-            payload = {
-                "action": "edited",
-                "changes": {"body": {"from": "Closes #631"}},
-                "pull_request": {"head": {"ref": "fix/ci-cancelled-required-status"}, "body": ""},
-            }
-            with patch.dict(os.environ, environment):
-                event.write_text(json.dumps(payload), encoding="utf-8")
-                self.assertIn("PR body is missing an issue reference", quality.contribution_errors()[0])
-                payload["pull_request"]["body"] = "Refs #509"
-                event.write_text(json.dumps(payload), encoding="utf-8")
-                self.assertEqual(quality.contribution_errors(), [])
-
-
 class CommitMessageTests(unittest.TestCase):
-    def test_source_quality_propagates_contribution_and_commit_failures(self):
+    def test_source_quality_propagates_commit_failures(self):
         from contextlib import ExitStack
 
-        from autosar_tooling import c_standard, documentation
+        from autosar_tooling import documentation
 
         with ExitStack() as stack:
             for name in (
-                'source_paths', 'scoped_paths', 'plan_number_errors',
+                'source_paths', 'scoped_paths',
                 'document_size_errors', 'paired_tool_errors',
             ):
                 stack.enter_context(patch.object(quality, name, return_value=[]))
+            stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
             stack.enter_context(patch.object(quality, 'renamed_sources', return_value={}))
-            for name in ('runtime_findings', 'deviation_findings', 'baseline_errors'):
-                stack.enter_context(patch.object(c_standard, name, return_value=set()))
             stack.enter_context(patch.object(documentation, 'check', return_value=[]))
-            stack.enter_context(patch.object(
-                quality, 'contribution_errors', return_value=['PR body is missing an issue reference'],
-            ))
             commits = stack.enter_context(patch.object(
                 quality, 'commit_range_errors', return_value=['commit abc12345: invalid title'],
             ))
             self.assertEqual(quality.check('base', commit_head='topic'), [
-                'PR body is missing an issue reference', 'commit abc12345: invalid title',
+                'commit abc12345: invalid title',
             ])
             commits.assert_called_once_with('base', 'topic')
 
@@ -172,6 +41,7 @@ class CommitMessageTests(unittest.TestCase):
             "feat: add support", "fix(dcm): handle timeout", "ci(workflows): check messages",
             "feat(rte)!: change contract\n\nBREAKING CHANGE: regenerate clients\n",
             "docs: describe usage\n\nRefs #12\n", "chore: update tools",
+            "fix: close #12 cleanly\n\nCloses #12\n",
         ):
             with self.subTest(message=message):
                 self.assertEqual(quality.commit_message_errors(message, "abc12345"), [])
@@ -184,27 +54,6 @@ class CommitMessageTests(unittest.TestCase):
                 self.assertTrue(errors)
                 self.assertIn("abc12345", errors[0])
                 self.assertIn(repr(message), errors[0])
-
-    def test_all_closing_keywords_and_reference_forms_in_title_and_body(self):
-        for keyword in (
-            "close", "closes", "closed", "fix", "fixes", "fixed",
-            "resolve", "resolves", "resolved",
-        ):
-            for reference in ("#12", "owner/repo#12", "https://github.com/owner/repo/issues/12"):
-                for text in (
-                    f"{keyword} {reference}", f"{keyword.upper()}: {reference}",
-                    f"{keyword}:{reference}",
-                ):
-                    for message in (f"fix: {text}", f"fix: handle timeout\n\n{text}\n"):
-                        with self.subTest(message=message):
-                            errors = quality.commit_message_errors(message, "abc12345")
-                            self.assertEqual(len(errors), 1, errors)
-                            self.assertIn("closing keyword", errors[0])
-                            self.assertIn(text, errors[0])
-        for text in ("Refs #12", "prefix #12", "fix timeout", "closes /tmp/issues/12"):
-            self.assertEqual(
-                quality.commit_message_errors(f"fix: handle timeout\n\n{text}", "a"), [],
-            )
 
     def test_merge_and_generated_revert_exemptions(self):
         self.assertEqual(quality.commit_message_errors(
@@ -234,7 +83,7 @@ class CommitMessageTests(unittest.TestCase):
             git('switch', '--quiet', '-c', 'topic')
             (root / 'topic-file').write_text('topic\n')
             git('add', 'topic-file')
-            git('commit', '--quiet', '--allow-empty', '-m', 'fix: fix #12')
+            git('commit', '--quiet', '--allow-empty', '-m', 'invalid title')
             invalid = git('rev-parse', 'HEAD')
             git('commit', '--quiet', '--allow-empty', '-m', 'test: cover messages')
             head = git('rev-parse', 'HEAD')
@@ -249,7 +98,7 @@ class CommitMessageTests(unittest.TestCase):
                     errors = quality.commit_range_errors(start, end)
                     self.assertEqual(len(errors), 1, errors)
                     self.assertIn(invalid[:8], errors[0])
-                    self.assertIn('fix: fix #12', errors[0])
+                    self.assertIn('invalid title', errors[0])
                 self.assertEqual(quality.commit_range_errors(head, head), [])
                 empty = git('hash-object', '-w', '-t', 'tree', '--stdin')
                 self.assertEqual(len(quality.commit_range_errors(empty, base)), 1)
@@ -266,23 +115,6 @@ class CommitMessageTests(unittest.TestCase):
             git('revert', '--no-edit', 'HEAD')
             with patch.object(quality, 'ROOT', root):
                 self.assertEqual(quality.commit_range_errors(before_revert), [])
-
-    def test_required_ci_passes_the_real_pr_head_with_full_history(self):
-        import yaml
-
-        workflow = yaml.safe_load((quality.ROOT / '.github/workflows/checks.yml').read_text())
-        job = workflow['jobs']['quality']
-        checkout = next(
-            s for s in job['steps'] if s.get('uses', '').startswith('actions/checkout@')
-        )
-        self.assertEqual(checkout['with']['fetch-depth'], 0)
-        step = next(s for s in job['steps'] if '--commit-head' in s.get('run', ''))
-        self.assertIn('--base "$CHECK_BASE"', step['run'])
-        self.assertIn('--commit-head "$COMMIT_HEAD"', step['run'])
-        self.assertEqual(
-            step['env']['COMMIT_HEAD'], '${{ github.event.pull_request.head.sha || github.sha }}',
-        )
-        self.assertIn('quality', workflow['jobs']['required']['needs'])
 
     def test_installed_commit_msg_hook_uses_quality_cli(self):
         import yaml
@@ -310,7 +142,6 @@ class CommitMessageTests(unittest.TestCase):
             )
             for message, valid in (
                 ('fix: handle timeout\n\nRefs #12', True), ('missing type', False),
-                ('fix: handle timeout\n\nCloses #12', False),
             ):
                 result = subprocess.run(
                     ['git', '-c', 'user.name=t', '-c', 'user.email=t@t',
@@ -542,40 +373,12 @@ class QualityTests(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), working)
                     self.assertEqual(git("show", f":{path.as_posix()}").stdout.encode(), indexed)
 
-    def test_plan_numbers_in_names_and_text_fail_outside_exempt_records(self):
-        # Assembled so this test file does not contain the numbers it rejects.
-        epic, story = "ep" + "ic", "st" + "ory"
-        files = {
-            f"core/tests/fixtures/{epic}4/input.arxml": "<A/>\n",
-            "core/src/clean.rs": f"// {epic.title()} 9 milestone\nfn main() {{}}\n",
-            "tests/python/notes.py": f"KEY = '{story}-4.11'\n",
-            "core/src/retired.rs": f'const P: &str = "{epic}4-win64-sr-cs-v1";\n',
-            "docs/adr/0001-record.md": f"Source: architecture/{epic}-4/SPINE.md\n",
-            "docs/images/picture.png": f"\0{epic}4".encode(),
-            "core/src/composition.rs": "// epicycle and storyline are words\n",
-        }
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            for name, content in files.items():
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                data = content if isinstance(content, bytes) else content.encode()
-                (root / name).write_bytes(data)
-            with patch.object(quality, "ROOT", root):
-                errors = quality.plan_number_errors([Path(name) for name in files])
-        self.assertEqual(
-            errors,
-            [
-                f"core/tests/fixtures/{epic}4/input.arxml: development plan number '{epic}4' in path",
-                f"core/src/clean.rs:1: development plan number '{epic.title()} 9'",
-                f"tests/python/notes.py:1: development plan number '{story}-4'",
-            ],
-        )
-
     def test_oversized_documents_fail_outside_exempt_records(self):
         limit = quality.DOCUMENT_LIMIT
+        agents_limit = quality.AGENTS_LIMIT
         files = {
             "docs/large.md": b"x" * (limit + 1),
-            "AGENTS.md": b"x" * (limit + 1),
+            "AGENTS.md": b"x" * (agents_limit + 1),
             "docs/limit.md": b"x" * limit,
             # CRLF line ends of a Windows checkout do not count.
             "docs/crlf.md": b"x\r\n" * (limit // 2),
@@ -592,7 +395,7 @@ class QualityTests(unittest.TestCase):
                 errors = quality.document_size_errors([Path(name) for name in files])
         self.assertEqual(len(errors), 2, errors)
         self.assertTrue(errors[0].startswith(f"docs/large.md: {limit + 1} bytes exceeds"), errors)
-        self.assertTrue(errors[1].startswith("AGENTS.md: "), errors)
+        self.assertTrue(errors[1].startswith(f"AGENTS.md: {agents_limit + 1} bytes exceeds"), errors)
 
     def test_runtime_c_files_open_with_the_file_description(self):
         files = {
@@ -616,13 +419,13 @@ class QualityTests(unittest.TestCase):
         clone = ("bugprone-x", "runtime/a.c", "} else {")
         size = ("readability-function-size", "runtime/a.c", "void f(void)")
         fixed = ("bugprone-y", "runtime/b.c", "x = y;")
-        # A second identical line is a new finding even though the text is already listed.
+        # A second identical line is a new finding; fixed baseline entries do not fail CI.
         errors = quality.clang_tidy_comparison(
             Counter({clone: 2, size: 1}), Counter({clone: 1, size: 1, fixed: 1})
         )
-        self.assertEqual(len(errors), 2, errors)
-        self.assertIn("runtime/a.c: new clang-tidy finding [bugprone-x]: } else {", errors)
-        self.assertTrue(errors[1].endswith("fixed finding, remove: bugprone-y runtime/b.c x = y;"))
+        self.assertEqual(
+            errors, ["runtime/a.c: new clang-tidy finding [bugprone-x]: } else {"]
+        )
 
     def test_committed_clang_tidy_baseline_parses(self):
         baseline = quality.read_clang_tidy_baseline()

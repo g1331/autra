@@ -111,8 +111,13 @@ R11 通信目标契约见 [ADR 0028](../adr/0028-r11-communication-contract.md)�
 | [0022](../adr/0022-reference-ecu-before-mcu.md) | 先扩大主机工程能力，再接入真实 MCU | 已接受，能力扩展待实施 |
 | [0023](../adr/0023-autosar-required-conflict-disposition.md) | AUTOSAR 必需契约冲突的有界处置 | 已有决定补记，具体裁决待逐项执行 |
 | [0024](../adr/0024-bounded-linux-platform-retention.md) | 受控 Linux 三处标准头违反的有界平台保留 | 项目取舍已接受，三处技术复核完成；已由 0030 转为历史记录 |
-| [0025](../adr/0025-misra-layered-scope.md) | MISRA 适用分层与类别偏离 | 已接受，主机层处置由 0030 部分取代 |
+| [0025](../adr/0025-misra-layered-scope.md) | MISRA 适用分层与类别偏离 | 已被 0030、0034 修订 |
+| [0026](../adr/0026-project-source-acceptance-preserves-raw-analysis.md) | 项目源码验收与原始分析分离 | 已被 0034 取代 |
+| [0027](../adr/0027-misra-compliance-track.md) | MISRA 合规线与不回退门 | 已被 0034 取代 |
 | [0028](../adr/0028-r11-communication-contract.md) | R11 通信身份、FD 剖面与主机记录契约 | 已接受 |
 | [0029](../adr/0029-project-variant-contract.md) | 工程基座、项目覆盖、功能变体与语义差异契约 | 已接受 |
 | [0030](../adr/0030-host-simulation-layer-outside-misra-scope.md) | 主机仿真层移出 MISRA 合规范围 | 已接受 |
 | [0031](../adr/0031-intermittent-failure-exit-policy.md) | 无法复现的间歇失败离开阶段出口清单的条件 | 已接受 |
+| [0032](../adr/0032-pr-checks-and-master-validation.md) | PR 必需检查与 master 合并后验证 | 已被 0034 取代 |
+| [0033](../adr/0033-c-diagnostic-fingerprints.md) | C 诊断指纹与处置登记 | 已被 0034 取代 |
+| [0034](../adr/0034-engineering-simplification-and-fast-ci.md) | 工程提效、高速 CI、CMake 交付与单树 MISRA 基线 | 已接受，实施中 |

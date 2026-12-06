@@ -4,6 +4,9 @@ name: Extended checks
 # the official archive comparison, the full offline receiver matrix and bounded fuzzing.
 # checks.yml calls it on every master push. Desktop is manual here.
 on:
+  schedule:
+    # Daily 03:00 Asia/Shanghai
+    - cron: '0 19 * * *'
   workflow_call:
   workflow_dispatch:
 concurrency:
@@ -36,7 +39,7 @@ jobs:
         shell: python
         env:
           BASE: ${{ github.event.before }}
-          FULL: ${{ github.event_name == 'workflow_dispatch' }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
         run: |
           import os, subprocess
           event = os.environ['GITHUB_EVENT_NAME']
@@ -167,7 +170,7 @@ jobs:
         run: |
           import os, subprocess, sys
           failed = []
-          for version in ('3.11', '3.12', '3.13', '3.14'):
+          for version in ('3.12', '3.13', '3.14'):
               subprocess.run(['uv', 'python', 'install', '--no-bin', version], check=True)
               receiver = subprocess.check_output(['uv', 'python', 'find', '--no-project', '--managed-python', version], text=True).strip()
               print(f'::group::Receiver Python {version}: {receiver}', flush=True)

@@ -1,8 +1,9 @@
 name: Coverage reports
 # Informational reports only; independent of Development checks and CI required.
 on:
-  push:
-    branches: [master]
+  schedule:
+    # Daily 03:30 Asia/Shanghai
+    - cron: '30 19 * * *'
   workflow_dispatch:
 permissions:
   contents: read

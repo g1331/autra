@@ -1,29 +1,49 @@
-"""Shared changed-input classification for required CI and local verification."""
+"""Shared changed-input classification for fast PR CI and local verification (ADR 0034)."""
+
+from __future__ import annotations
 
 DOCUMENTATION = (
-    "docs/", ".agents/", ".claude/", ".codex/", ".impeccable/", ".github/ISSUE_TEMPLATE/",
+    "docs/",
+    ".agents/",
+    ".claude/",
+    ".github/ISSUE_TEMPLATE/",
 )
-DRIVERS = {
-    "tools/python/src/autosar_tooling/" + name + ".py"
-    for name in ("c_check", "c_acceptance", "c_sdk", "c_comparison",
-                 "c_addon", "c_gate", "c_baseline", "c_rename", "c_fingerprint", "c_disposition")
+DEPENDENCY_FILES = {
+    "Cargo.toml",
+    "Cargo.lock",
+    "deny.toml",
+    "pyproject.toml",
+    "uv.lock",
+    "ui/package.json",
+    "ui/package-lock.json",
 }
-# These files run in the always-selected Python matrix for code changes.
-PYTHON_CHECK_INPUTS = {
-    "tests/python/test_c_" + name + ".py"
-    for name in ("acceptance", "analysis", "baseline", "comparison", "fingerprint", "gate", "preprocessor",
-                 "rename", "retention", "sdk", "standard")
-} | {"scripts/rehearse_ecu_handoff.py", "tests/python/test_rehearse_ecu_handoff.py"}
-ANALYZER_BEHAVIOR_TEST = "tests/python/native/test_c_analysis.py"
-GUIDELINE_INDEX = ".agents/skills/misra-c2012/references/baseline-index.json"
-DESKTOP_PATHS = (
-    "ui/", "src-tauri/", "core/", "runtime/", "tests/desktop/", "tools/python/",
-    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".node-version", ".python-version",
-    "pyproject.toml", "uv.lock", "LICENSE", "NOTICE", ".github/actions/",
-    ".github/workflows/checks.yml", ".github/workflows/desktop.yml",
-    "tests/python/test_ci_selection.py", "tests/python/test_desktop_workflow.py",
+PYTHON_PREFIXES = (
+    "tools/",
+    "tests/python/",
+    "scripts/",
+    ".github/workflows/",
 )
-NON_DESKTOP = ("docs/", "tests/python/", "scripts/", "fuzz/", ".github/", ".agents/")
+PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
+CORE_PREFIXES = ("core/", "runtime/", "third_party/", "fuzz/")
+CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
+C_NATIVE_PREFIXES = (
+    "core/",
+    "runtime/",
+    "third_party/",
+    "tools/python/src/ecu_tools/",
+    "tests/python/native/",
+)
+UI_PREFIXES = ("ui/",)
+UI_FILES = {".node-version"}
+DESKTOP_PREFIXES = ("ui/", "src-tauri/", "tests/desktop/")
+DESKTOP_FILES = {
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    ".node-version",
+    "core/src/project_model.rs",
+    "core/src/messages.json",
+}
 
 
 def git_diff_rows(data: bytes) -> list[dict]:
@@ -34,89 +54,98 @@ def git_diff_rows(data: bytes) -> list[dict]:
     for status in fields:
         name = next(fields)
         if status.startswith("R"):
-            rows.append({"filename": next(fields), "status": "renamed", "previous_filename": name})
+            rows.append(
+                {"filename": next(fields), "status": "renamed", "previous_filename": name}
+            )
         else:
             rows.append({"filename": name, "status": statuses.get(status, status)})
     return rows
 
 
-def is_standard_page(path: str) -> bool:
-    return (
-        path.startswith("docs/standards/") and path.endswith(".md")
-        and not path.startswith("docs/standards/rte/generated-retention/")
-    ) or (path.startswith("docs/standards/c-dispositions/") and path.endswith(".json"))
-
-
-def is_analysis(path: str) -> bool:
-    return path in DRIVERS or path == GUIDELINE_INDEX or is_standard_page(path)
-
-
-def is_analysis_only_row(row: dict) -> bool:
-    """Whether a row needs no job beyond C analysis.
-
-    Standard pages are read only by the analysis (c_standard walks docs/standards) and by
-    the quality job's requirement accounting, so adding or removing one is still analysis-only.
-    Drivers and the guideline index may be imported by native tests: only edits stay narrow.
-    Ordinary documentation has no consumer in native, application or desktop jobs.
-    """
-    path = row["filename"]
-    if is_standard_page(path) or is_documentation(path):
-        return True
-    return row["status"] == "modified" and is_analysis(path)
-
-
 def is_documentation(path: str) -> bool:
-    if path.startswith(("docs/standards/", "docs/official/")) or path in DRIVERS:
-        return False
-    if path == GUIDELINE_INDEX:
+    if path.startswith("docs/official/"):
         return False
     if path.startswith(DOCUMENTATION) or path == ".github/PULL_REQUEST_TEMPLATE.md":
         return True
-    # Nested runtime Markdown, LICENSE and NOTICE are delivered assets.
     return "/" not in path and path.endswith(".md")
 
 
-def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dict[str, bool]:
-    """Apply the same conservative policy to PR records and local Git records.
+def _matches(paths: list[str], prefixes: tuple[str, ...], exact: set[str] | None = None) -> bool:
+    exact = exact or set()
+    return any(path in exact or path.startswith(prefixes) for path in paths)
 
-    Pushes retain the full non-GUI matrix; their paths only select desktop scenarios.
-    Missing/truncated lists and renames select every area.
+
+def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dict[str, bool]:
+    """Classify changed paths into independent PR/local check areas.
+
+    Missing/empty lists fall back conservatively to all areas.
     """
-    listing = None if rows is None else [
-        path for row in rows
-        for path in (row["filename"], row.get("previous_filename")) if path
-    ]
-    reliable = bool(rows) and len(rows) < 3000 and all(
-        row["status"] in {"modified", "added", "removed"} and not row.get("previous_filename")
+    if not rows or len(rows) >= 3000:
+        return {
+            "python": True,
+            "core": True,
+            "ui": True,
+            "desktop": True,
+            "c_native": True,
+            "workflows": True,
+            "dependencies": True,
+        }
+
+    paths = [
+        path
         for row in rows
+        for path in (row.get("filename"), row.get("previous_filename"))
+        if path
+    ]
+    if not paths:
+        return select_changes(None, pull_request=pull_request)
+
+    workflows = any(path.startswith(".github/") for path in paths)
+    dependencies = any(path in DEPENDENCY_FILES for path in paths)
+
+    if not pull_request:
+        return {
+            "python": True,
+            "core": True,
+            "ui": True,
+            "desktop": True,
+            "c_native": True,
+            "workflows": workflows or True,
+            "dependencies": dependencies or True,
+        }
+
+    non_doc = [path for path in paths if not is_documentation(path)]
+    if not non_doc:
+        return {
+            "python": False,
+            "core": False,
+            "ui": False,
+            "desktop": False,
+            "c_native": False,
+            "workflows": workflows,
+            "dependencies": dependencies,
+        }
+
+    ui = _matches(non_doc, UI_PREFIXES, UI_FILES)
+    desktop = _matches(non_doc, DESKTOP_PREFIXES, DESKTOP_FILES) or any(
+        path.startswith("core/src/ipc") for path in non_doc
     )
-    code = native = analysis = application = True
-    if pull_request and reliable:
-        code = not all(map(is_documentation, listing))
-        # Python discovery covers these inputs even when every other area is skipped.
-        remaining = [row for row in rows if row["filename"] not in PYTHON_CHECK_INPUTS
-                     and not is_documentation(row["filename"])]
-        analysis_only = bool(remaining) and all(
-            is_analysis_only_row(row) or row["filename"] == ANALYZER_BEHAVIOR_TEST
-            for row in remaining
-        )
-        application_only = all(
-            row["filename"].startswith("ui/") or (
-                row["filename"].startswith("tests/desktop/") and row["filename"].endswith(".mjs")
-            ) for row in remaining
-        )
-        native = bool(remaining) and not (analysis_only or application_only)
-        analysis = native or analysis_only
-        application = bool(remaining) and not analysis_only
-    unknown = listing is not None and any(
-        not (is_documentation(path) or is_analysis(path)
-             or path.startswith(DESKTOP_PATHS + NON_DESKTOP)) for path in listing
-    )
-    desktop = application and (
-        unknown or listing is None or not listing or len(listing) >= 3000
-        or any(path.startswith(DESKTOP_PATHS) for path in listing)
-    )
-    if pull_request and not reliable:
-        desktop = True
-    return {"code": code, "native": native, "desktop": desktop,
-            "analysis": analysis, "application": application}
+    core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
+    c_native = _matches(non_doc, C_NATIVE_PREFIXES, CORE_FILES)
+    python = _matches(non_doc, PYTHON_PREFIXES, PYTHON_FILES)
+
+    # Unknown top-level code changes fall back safely to running core + python.
+    known = ui or desktop or core or c_native or python or workflows or dependencies
+    if not known:
+        core = True
+        python = True
+
+    return {
+        "python": python,
+        "core": core,
+        "ui": ui,
+        "desktop": desktop,
+        "c_native": c_native,
+        "workflows": workflows,
+        "dependencies": dependencies,
+    }

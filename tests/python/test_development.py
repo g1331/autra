@@ -578,11 +578,10 @@ class DiagnosticTests(unittest.TestCase):
 class QualityScopeTests(unittest.TestCase):
     def test_scoped_formatting_does_not_request_unrelated_tools(self):
         with (
-            patch.object(quality, "contribution_errors", return_value=[]),
             patch.object(quality, "scoped_paths", return_value=[]),
             patch.object(quality, "source_paths", return_value=[]),
+            patch.object(quality, "changed_files", return_value=set()),
             patch.object(quality, "c_syntax_errors", side_effect=AssertionError("UI requested C")),
-            patch.object(quality, "plan_number_errors", return_value=[]),
             patch.object(quality, "document_size_errors", return_value=[]),
             redirect_stdout(io.StringIO()),
         ):
