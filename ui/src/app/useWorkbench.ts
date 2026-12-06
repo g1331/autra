@@ -153,6 +153,7 @@ function useWorkbenchController() {
     setObjectFilter: field('objectFilter'),
     setAppearanceDraft: field('appearanceDraft'),
     setLanguageDraft: field('languageDraft'),
+    setUpdateChannelDraft: field('updateChannelDraft'),
     setSettingsCategory: field('settingsCategory'),
     setToolErrors: field('toolErrors'),
     setSettingsOpen: field('settingsOpen'),

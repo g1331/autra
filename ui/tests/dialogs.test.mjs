@@ -128,7 +128,7 @@ test('the draft guard states what is pending instead of yes/no flags', () => {
   expect(dialog.textContent).not.toMatch(/\b(Yes|No)\b/);
 });
 
-test.each(['appearance', 'language', 'definitions', 'tools'])(
+test.each(['appearance', 'language', 'definitions', 'tools', 'updates'])(
   'settings category %s has at most one primary action',
   (category) => {
     previewLanguage('zh-CN');

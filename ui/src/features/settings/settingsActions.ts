@@ -1,4 +1,5 @@
-import { isMessage, message, persistLanguagePreference } from '../../i18n';
+import { composedMessage, isMessage, message, persistLanguagePreference } from '../../i18n';
+import { invoke } from '../../ipc';
 import { native } from '../../ipc/native';
 import type { BuildTarget, ExecutionTools } from '../../ipc/types';
 import { errorText } from '../../shared/ui/forms';
@@ -121,10 +122,101 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
       patchState({ languageSaving: false });
     }
   }
+  async function configureUpdateChannel() {
+    if (running.current) return;
+    const generation = epoch.current;
+    running.current = true;
+    setBusy(message('activity.saveUpdateChannel'));
+    try {
+      const channel = stateRef.current.updateChannelDraft;
+      await call('configure_update_channel', { channel });
+      patchState({
+        updateCheck:
+          stateRef.current.updateCheck?.channel === channel ? stateRef.current.updateCheck : null,
+        updateNotice: null,
+        settingsNotice: {
+          tone: 'success',
+          text: message('controller.settings.updateChannelSaved'),
+        },
+      });
+    } catch (error) {
+      setSettingsNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  async function checkForUpdate(options: { silent?: boolean } = {}) {
+    if (!native || stateRef.current.updateChecking || stateRef.current.updateInstalling) return;
+    const silent = Boolean(options.silent);
+    const channel = silent ? null : stateRef.current.updateChannelDraft;
+    if (!silent) patchState({ updateChecking: true, updateNotice: null });
+    try {
+      const result = await invoke('check_for_update', { channel });
+      if (silent) {
+        if (result.available && result.version) {
+          patchState({
+            updateCheck: result,
+            notice: {
+              tone: 'info',
+              text: message('controller.updates.availableNotice', { version: result.version }),
+            },
+          });
+        }
+        return;
+      }
+      const notice = !result.configured
+        ? { tone: 'info' as const, text: message('controller.updates.notConfigured') }
+        : result.available && result.version
+          ? {
+              tone: 'info' as const,
+              text: message('controller.updates.available', { version: result.version }),
+            }
+          : {
+              tone: 'success' as const,
+              text: message('controller.updates.upToDate', { version: result.currentVersion }),
+            };
+      patchState({ updateCheck: result, updateNotice: notice });
+    } catch (error) {
+      if (!silent) {
+        patchState({
+          updateNotice: {
+            tone: 'error',
+            text: composedMessage('controller.updates.checkFailed', { error: errorText(error) }),
+          },
+        });
+      }
+    } finally {
+      if (!silent) patchState({ updateChecking: false });
+    }
+  }
+
+  async function installUpdate() {
+    if (!native || stateRef.current.updateInstalling) return;
+    patchState({ updateInstalling: true, updateNotice: null });
+    try {
+      await invoke('install_update', { channel: stateRef.current.updateChannelDraft });
+    } catch (error) {
+      patchState({
+        updateInstalling: false,
+        updateNotice: {
+          tone: 'error',
+          text: composedMessage('controller.updates.installFailed', { error: errorText(error) }),
+        },
+      });
+    }
+  }
+
   return {
     changeTarget,
     configureTools,
     configureAppearance,
     configureLanguage,
+    configureUpdateChannel,
+    checkForUpdate,
+    installUpdate,
   };
 }

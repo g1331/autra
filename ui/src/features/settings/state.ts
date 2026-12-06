@@ -1,12 +1,11 @@
 import { readLanguagePreference } from '../../i18n';
 import type { LanguagePreference, Text } from '../../i18n';
-import type { ExecutionTools } from '../../ipc/types';
+import type { Appearance, ExecutionTools, UpdateChannel, UpdateCheckResult } from '../../ipc/types';
 import type { Notice } from '../../shared/ui/forms';
-import type { Appearance } from '../../ipc/types';
 
 export type SettingsState = {
   settingsOpen: boolean;
-  settingsCategory: 'appearance' | 'language' | 'definitions' | 'tools';
+  settingsCategory: 'appearance' | 'language' | 'definitions' | 'tools' | 'updates';
   toolDraft: ExecutionTools;
   toolErrors: Partial<Record<keyof ExecutionTools, Text>>;
   settingsNotice: Notice;
@@ -14,6 +13,11 @@ export type SettingsState = {
   languageDraft: LanguagePreference;
   savedLanguage: LanguagePreference;
   languageSaving: boolean;
+  updateChannelDraft: UpdateChannel;
+  updateCheck: UpdateCheckResult | null;
+  updateChecking: boolean;
+  updateInstalling: boolean;
+  updateNotice: Notice;
 };
 
 export function initialSettingsState(): SettingsState {
@@ -27,5 +31,10 @@ export function initialSettingsState(): SettingsState {
     languageDraft: readLanguagePreference(),
     savedLanguage: readLanguagePreference(),
     languageSaving: false,
+    updateChannelDraft: 'stable',
+    updateCheck: null,
+    updateChecking: false,
+    updateInstalling: false,
+    updateNotice: null,
   };
 }

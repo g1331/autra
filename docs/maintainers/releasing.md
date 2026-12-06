@@ -14,18 +14,22 @@
 
 原生 GUI 场景由 Development checks 按路径调用 desktop 工作流，每个平台构建一次，供两个场景分片使用，并纳入 `CI required`；Extended 不重复自动执行，手动入口保留。上传场景结果目录；它不覆盖安装包的安装与离线验收。bundles 工作流见下节。
 
-## 发行版本
+## 发行版本与双通道自动更新
 
-版本目前为 0.1.0，需同步 core/Cargo.toml、src-tauri/Cargo.toml、ui/package.json、pyproject.toml 和 Tauri 配置，并更新相关锁文件及 CHANGELOG。版本更新必须审阅生成工程的兼容性和输入格式变化。
+工作台支持 `stable`（稳定版）和 `nightly`（每日构建）双发布通道，由 `.github/workflows/release.yml` 统一构建 Windows（`nsis` + `msi`）与 Linux（`appimage` + `deb`）安装包并发布到 GitHub Releases：
 
-bundles 工作流由 workflow_dispatch 触发并接受明确的 revision，在 `ubuntu-24.04` 与 `windows-2025-vs2026` 上用 Tauri CLI 构建，安装包上传为 `bundles-<Linux|Windows>-<提交 SHA>` artifact，不执行公开发布。本地在已准备的平台执行 `npm run tauri --prefix ui -- build`，产物位于 target/release/bundle/。当前产物为 Windows MSI（en-US、zh-CN）和 Linux deb、AppImage；它们的安装、升级、签名和公开发布仍需分别验证；macOS 原生构建不在支持范围内。
+- **稳定版（`stable`）**：推送 `v*` 标签（如 `v0.2.0`）或手动触发 `channel=stable` 时构建并发布为正式 Release（`latest`），客户端默认检测 `releases/latest/download/latest.json`。
+- **每日构建（`nightly`）**：每天定时（UTC 20:00）检查 `master` 是否前进，有新提交时自动生成 `<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>` 版本并滚动更新 `nightly` pre-release，客户端检测 `releases/download/nightly/latest.json`。
 
-工作流先把 revision 解析为提交 SHA，为该提交运行双平台八样本的严格源码检查。检查通过后，
-两平台使用同一个 SHA 构建。每个样本的原始诊断、处置和双树完整输入身份随分析工件保留，
-详见[源码验收](../development/testing/source-acceptance.md)。
+### 启用应用内签名更新（一次性配置）
 
-可打包的提交须提供 `c_gate release-ready` 和完整的指纹处置登记。迁移前的 revision
-在解析 SHA 后、启动双平台检查前拒绝。
+1. 本地生成 minisign 密钥对：`npx @tauri-apps/cli signer generate -w ~/.tauri/autsaro.key`
+2. 将私钥全文配置到仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（如设口令，再配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。
+3. 将公钥写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。
+
+未配置 `TAURI_SIGNING_PRIVATE_KEY` 时，`release.yml` 仍正常构建并发布各平台安装包，仅跳过 `.sig` 签名与 `latest.json` 生成；配置完成后自动启用完整签名更新。本地构建仍使用 `npm run tauri --prefix ui -- build`，产物位于 `target/release/bundle/`。
+
+正式版本升级时需同步 `core/Cargo.toml`、`src-tauri/Cargo.toml`、`ui/package.json`、`pyproject.toml` 和 `src-tauri/tauri.conf.json`，并更新对应锁文件。
 
 ## 许可与分发
 

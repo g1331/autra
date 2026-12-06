@@ -38,6 +38,14 @@ export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>>
     'controller.settings.toolsSaved': '执行工具已保存；尚未运行编译预检。',
     'controller.settings.appearanceSaved': '外观已保存。',
     'controller.settings.languageSaved': '语言已保存。',
+    'controller.settings.updateChannelSaved': '更新通道已保存。',
+    'controller.updates.notConfigured': '当前构建未启用签名更新公钥，请从发布页手动下载安装包。',
+    'controller.updates.upToDate': '已是最新版本（{{version}}）。',
+    'controller.updates.available': '发现新版本 {{version}}，可直接下载并重启更新。',
+    'controller.updates.availableNotice':
+      '发现工作台新版本 {{version}}，可在“设置 → 软件更新”中安装。',
+    'controller.updates.checkFailed': '检查更新失败：{{error}}',
+    'controller.updates.installFailed': '安装更新失败：{{error}}',
   },
   en: {
     'controller.settings.toolsRejected': 'Execution tools not saved: the marked path is invalid.',
@@ -81,5 +89,14 @@ export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>>
       'Execution tools saved; the compilation preflight has not run.',
     'controller.settings.appearanceSaved': 'Appearance saved.',
     'controller.settings.languageSaved': 'Language saved.',
+    'controller.settings.updateChannelSaved': 'Update channel saved.',
+    'controller.updates.notConfigured':
+      'Signed updates are not configured for this build; download installers from the releases page.',
+    'controller.updates.upToDate': 'Already up to date ({{version}}).',
+    'controller.updates.available': 'Version {{version}} is available to download and install.',
+    'controller.updates.availableNotice':
+      'Workbench update {{version}} is available in Settings → Software updates.',
+    'controller.updates.checkFailed': 'Could not check for updates: {{error}}',
+    'controller.updates.installFailed': 'Could not install update: {{error}}',
   },
 };

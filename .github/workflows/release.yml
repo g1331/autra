@@ -1,0 +1,321 @@
+name: Release desktop bundles
+# Dual-channel desktop releases (ADR 0034):
+# - stable: pushed v* tags (or manual stable dispatch), published as latest GitHub Release.
+# - nightly: daily rolling pre-release on the `nightly` tag when master advances.
+# When TAURI_SIGNING_PRIVATE_KEY is configured in repository secrets and plugins.updater.pubkey
+# is set in src-tauri/tauri.conf.json, signed updater artifacts and latest.json are published
+# automatically for in-app updates.
+on:
+  push:
+    tags:
+      - 'v*'
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel (nightly or stable)
+        type: choice
+        options:
+          - nightly
+          - stable
+        default: nightly
+        required: true
+      revision:
+        description: Commit, tag or branch to build
+        type: string
+        default: master
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: >-
+    release-${{ github.event_name == 'push' && github.ref_name || inputs.channel || 'nightly' }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    name: Plan release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      channel: ${{ steps.plan.outputs.channel }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      commit_sha: ${{ steps.plan.outputs.commit_sha }}
+      release_id: ${{ steps.release.outputs.release_id }}
+      release_name: ${{ steps.plan.outputs.release_name }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.revision || github.ref }}
+      - id: plan
+        shell: python
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          import datetime
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          event = os.environ['EVENT_NAME']
+          ref_name = os.environ['REF_NAME']
+          input_channel = os.environ.get('INPUT_CHANNEL', '')
+          run_number = os.environ['RUN_NUMBER']
+          commit_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+
+          tauri_conf = json.loads(Path('src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
+          base_version = tauri_conf['version']
+
+          def write_outputs(values: dict[str, str]) -> None:
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+                  for key, value in values.items():
+                      out.write(f'{key}={value}\n')
+
+          if event == 'push':
+              channel = 'stable'
+              tag = ref_name
+              version = ref_name.removeprefix('v')
+              prerelease = 'false'
+              release_name = f'Classic CAN Workbench {tag}'
+              should_release = 'true'
+          elif event == 'workflow_dispatch' and input_channel == 'stable':
+              channel = 'stable'
+              version = base_version
+              tag = f'v{version}'
+              prerelease = 'false'
+              release_name = f'Classic CAN Workbench {tag}'
+              should_release = 'true'
+          else:
+              channel = 'nightly'
+              tag = 'nightly'
+              prerelease = 'true'
+              should_release = 'true'
+              if event == 'schedule':
+                  existing = subprocess.run(
+                      ['gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/git/ref/tags/nightly", '--jq', '.object.sha'],
+                      capture_output=True,
+                      text=True,
+                  )
+                  if existing.returncode == 0 and existing.stdout.strip() == commit_sha:
+                      should_release = 'false'
+              match = re.match(r'^(\d+)\.(\d+)\.(\d+)', base_version)
+              if not match:
+                  raise SystemExit(f'Unsupported base version in tauri.conf.json: {base_version}')
+              major, minor, patch = (int(group) for group in match.groups())
+              stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')
+              version = f'{major}.{minor}.{patch + 1}-nightly.{stamp}.{run_number}'
+              release_name = f'Classic CAN Workbench Nightly ({version})'
+
+          write_outputs({
+              'should_release': should_release,
+              'channel': channel,
+              'tag': tag,
+              'version': version,
+              'commit_sha': commit_sha,
+              'release_name': release_name,
+              'prerelease': prerelease,
+          })
+      - id: release
+        if: steps.plan.outputs.should_release == 'true'
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          COMMIT_SHA: ${{ steps.plan.outputs.commit_sha }}
+          RELEASE_NAME: ${{ steps.plan.outputs.release_name }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          channel = os.environ['CHANNEL']
+          tag = os.environ['TAG']
+          version = os.environ['VERSION']
+          commit_sha = os.environ['COMMIT_SHA']
+          release_name = os.environ['RELEASE_NAME']
+          prerelease = os.environ['PRERELEASE'] == 'true'
+
+          if channel == 'nightly':
+              existing = subprocess.run(
+                  ['gh', 'api', f'repos/{repo}/releases/tags/{tag}', '--jq', '.id'],
+                  capture_output=True,
+                  text=True,
+              )
+              if existing.returncode == 0 and existing.stdout.strip():
+                  subprocess.run(
+                      ['gh', 'api', '--method', 'DELETE', f"repos/{repo}/releases/{existing.stdout.strip()}"],
+                      check=True,
+                  )
+              ref_check = subprocess.run(
+                  ['gh', 'api', f'repos/{repo}/git/ref/tags/{tag}'],
+                  capture_output=True,
+                  text=True,
+              )
+              if ref_check.returncode == 0:
+                  subprocess.run(
+                      [
+                          'gh', 'api', '--method', 'PATCH',
+                          f'repos/{repo}/git/refs/tags/{tag}',
+                          '-f', f'sha={commit_sha}',
+                          '-F', 'force=true',
+                      ],
+                      check=True,
+                  )
+              else:
+                  subprocess.run(
+                      [
+                          'gh', 'api', '--method', 'POST',
+                          f'repos/{repo}/git/refs',
+                          '-f', f'ref=refs/tags/{tag}',
+                          '-f', f'sha={commit_sha}',
+                      ],
+                      check=True,
+                  )
+
+          body = (
+              f'Automated nightly build from `{commit_sha[:12]}` (`{version}`).'
+              if channel == 'nightly'
+              else f'Release `{version}` built from `{commit_sha[:12]}`.'
+          )
+          payload = {
+              'tag_name': tag,
+              'target_commitish': commit_sha,
+              'name': release_name,
+              'body': body,
+              'draft': True,
+              'prerelease': prerelease,
+              'generate_release_notes': channel == 'stable',
+          }
+          created = subprocess.check_output(
+              ['gh', 'api', '--method', 'POST', f'repos/{repo}/releases', '--input', '-'],
+              input=json.dumps(payload),
+              text=True,
+          )
+          release_id = str(json.loads(created)['id'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'release_id={release_id}\n')
+  build:
+    name: Build (${{ matrix.os }})
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025-vs2026]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: ./.github/actions/core-build-dependencies
+        with:
+          linux-packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
+      - id: prepare-version
+        shell: python
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ['RELEASE_VERSION']
+
+          tauri_conf_path = Path('src-tauri/tauri.conf.json')
+          tauri_conf = json.loads(tauri_conf_path.read_text(encoding='utf-8'))
+          tauri_conf['version'] = version
+          tauri_conf_path.write_text(json.dumps(tauri_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+
+          cargo_toml_path = Path('src-tauri/Cargo.toml')
+          cargo_toml = cargo_toml_path.read_text(encoding='utf-8')
+          updated_cargo, count = re.subn(
+              r'(?m)^version = "[^"]+"$',
+              f'version = "{version}"',
+              cargo_toml,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit('Failed to update version in src-tauri/Cargo.toml')
+          cargo_toml_path.write_text(updated_cargo, encoding='utf-8')
+
+          has_signing_key = bool(os.environ.get('TAURI_SIGNING_PRIVATE_KEY', '').strip())
+          tauri_args = '--config src-tauri/tauri.updater.conf.json' if has_signing_key else ''
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f"signed={'true' if has_signing_key else 'false'}\n")
+              out.write(f'tauri_args={tauri_args}\n')
+      - run: npm ci --prefix ui
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          tauriScript: npm run tauri --prefix ui --
+          args: ${{ steps.prepare-version.outputs.tauri_args }}
+          uploadUpdaterJson: ${{ steps.prepare-version.outputs.signed }}
+          uploadUpdaterSignatures: ${{ steps.prepare-version.outputs.signed }}
+          updaterJsonPreferNsis: true
+          uploadWorkflowArtifacts: true
+          retryAttempts: 3
+  publish:
+    name: Publish release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          release_id = os.environ['RELEASE_ID']
+          channel = os.environ['CHANNEL']
+          payload = {
+              'draft': False,
+              'make_latest': 'true' if channel == 'stable' else 'false',
+          }
+          subprocess.run(
+              ['gh', 'api', '--method', 'PATCH', f'repos/{repo}/releases/{release_id}', '--input', '-'],
+              input=json.dumps(payload),
+              text=True,
+              check=True,
+          )
