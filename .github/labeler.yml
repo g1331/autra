@@ -48,7 +48,6 @@ area:quality-ci:
 area:delivery:
   - changed-files:
       - any-glob-to-any-file:
-          - tools/python/src/ecu_tools/**
           - runtime/ecu/**
           - runtime/host/**
           - runtime/contracts/**

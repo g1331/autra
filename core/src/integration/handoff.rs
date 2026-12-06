@@ -4,10 +4,10 @@ use crate::generator;
 use crate::target::{BuildTarget, ExecutionSettings};
 use crate::{BuildReport, RunReport};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The single reference echo application shape checked by the independent
@@ -234,41 +234,16 @@ pub(super) fn verification_files(
     )]))
 }
 
-fn compare_files(
-    project: &Path,
-    names: &[String],
-    expected: &[(String, Vec<u8>)],
-) -> Result<(), crate::message::LocalizedText> {
-    let expected_names: BTreeSet<_> = expected
-        .iter()
-        .map(|(path, _)| path.as_str())
-        .filter(|path| {
-            ![generator::output::FILE_LIST, generator::output::FILE_HASHES].contains(path)
-        })
-        .collect();
-    if names.iter().map(String::as_str).collect::<BTreeSet<_>>() != expected_names {
-        return Err(crate::product_message!(
-            "backend.integration.handoff.rebuilt_ecu_product_closure_mismatch"
-        ));
-    }
-    for (path, bytes) in expected {
-        if fs::read(project.join(path)).map_err(|error| error.to_string())? != *bytes {
-            return Err(
-                crate::product_message!("backend.integration.handoff.rebuilt_ecu_product_bytes_mismatch", "path" => path),
-            );
-        }
-    }
-    Ok(())
-}
-
-/// The caller supplies the expected closure from the same preparation entry
-/// point that generated the project (plan-only or workspace-aware), so the
-/// built bytes are always the bytes the workbench would deliver now.
 fn checked_project(
     expected: &[(String, Vec<u8>)],
     project: &Path,
 ) -> Result<BuildTarget, crate::message::LocalizedText> {
-    let names = generator::output::verify_build_input(project)?;
+    if !project.join("CMakeLists.txt").is_file() || !project.join("target.json").is_file() {
+        return Err(crate::product_message!(
+            "backend.generation.build_inventory_missing",
+            "error" => "CMakeLists.txt or target.json missing"
+        ));
+    }
     let integration = |bytes: &[u8]| -> Result<Value, crate::message::LocalizedText> {
         Ok(serde_json::from_slice(bytes).map_err(|error| error.to_string())?)
     };
@@ -290,45 +265,65 @@ fn checked_project(
     }
     let target: BuildTarget =
         serde_json::from_value(data["target"].clone()).map_err(|error| error.to_string())?;
-    compare_files(project, &names, expected)?;
     Ok(target)
 }
 
-pub(crate) fn run_tool(
-    project: &Path,
+fn find_build_tool(
+    env_var: &str,
+    name: &str,
     settings: &ExecutionSettings,
-    arguments: Vec<OsString>,
-    private: &Path,
-    owner: &ProcessOwner,
-) -> Result<String, crate::message::LocalizedText> {
-    let logs = private.join("logs");
-    fs::create_dir(&logs).map_err(|error| error.to_string())?;
+) -> Result<PathBuf, crate::message::LocalizedText> {
+    if let Some(value) = std::env::var_os(env_var).filter(|v| !v.is_empty()) {
+        let path = PathBuf::from(value);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    if let Some(path) = crate::target::find_on_path(&[name]) {
+        return Ok(path);
+    }
+    let exe_name = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    };
+    if let Some(parent) = settings.python.parent() {
+        let candidate = parent.join(&exe_name);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(crate::product_message!(
+        "backend.target.executable_environment",
+        "name" => env_var
+    ))
+}
+
+fn private_logs(private: &Path, name: &str) -> Result<PathBuf, crate::message::LocalizedText> {
+    let logs = private.join(name);
+    fs::create_dir_all(&logs).map_err(|error| error.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&logs, fs::Permissions::from_mode(0o700))
             .map_err(|error| error.to_string())?;
     }
-    let mut argv = vec![
-        settings.python.as_os_str().into(),
-        "-I".into(),
-        "-S".into(),
-        project.join("tools/ecu-tool.py").into_os_string(),
-    ];
-    argv.extend(arguments);
+    Ok(logs)
+}
+
+fn run_owned(
+    argv: Vec<OsString>,
+    cwd: &Path,
+    logs: &Path,
+    timeout: Duration,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
     let spec = ProcessSpec::for_duration(
         argv,
-        project.to_path_buf(),
-        vec![
-            ("AUTOSAR_CC".into(), settings.compiler.as_os_str().into()),
-            (
-                "AUTOSAR_OBJDUMP".into(),
-                settings.objdump.as_os_str().into(),
-            ),
-            ("AUTOSAR_GIT".into(), settings.git.as_os_str().into()),
-        ],
-        Duration::from_secs(300),
-        logs,
+        cwd.to_path_buf(),
+        Vec::new(),
+        timeout,
+        logs.to_path_buf(),
     )?;
     let result = owner.run(spec)?;
     Ok(format!(
@@ -336,6 +331,81 @@ pub(crate) fn run_tool(
         fs::read_to_string(result.stdout).map_err(|error| error.to_string())?,
         fs::read_to_string(result.stderr).map_err(|error| error.to_string())?
     ))
+}
+
+pub(crate) fn run_cmake_build(
+    project: &Path,
+    build_dir: &Path,
+    targets: &[&str],
+    settings: &ExecutionSettings,
+    private: &Path,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
+    let cmake = find_build_tool("CMAKE", "cmake", settings)?;
+    let ninja = find_build_tool("NINJA", "ninja", settings).ok();
+    let logs = private_logs(private, "cmake-logs")?;
+    let mut configure: Vec<OsString> = vec![
+        cmake.as_os_str().into(),
+        "-S".into(),
+        project.as_os_str().into(),
+        "-B".into(),
+        build_dir.as_os_str().into(),
+    ];
+    if let Some(ninja_path) = ninja {
+        configure.push("-G".into());
+        configure.push("Ninja".into());
+        let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
+        make_arg.push(ninja_path.as_os_str());
+        configure.push(make_arg);
+    }
+    let mut cc_arg = OsString::from("-DCMAKE_C_COMPILER=");
+    cc_arg.push(settings.compiler.as_os_str());
+    configure.push(cc_arg);
+    configure.push("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON".into());
+    let mut log = run_owned(configure, project, &logs, Duration::from_secs(120), owner)?;
+
+    let mut build: Vec<OsString> = vec![
+        cmake.into_os_string(),
+        "--build".into(),
+        build_dir.as_os_str().into(),
+        "--parallel".into(),
+    ];
+    if !targets.is_empty() {
+        build.push("--target".into());
+        for target in targets {
+            build.push((*target).into());
+        }
+    }
+    log.push_str(&run_owned(
+        build,
+        project,
+        &logs,
+        Duration::from_secs(300),
+        owner,
+    )?);
+    Ok(log)
+}
+
+pub(crate) fn run_ctest(
+    build_dir: &Path,
+    settings: &ExecutionSettings,
+    private: &Path,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
+    let ctest = find_build_tool("CTEST", "ctest", settings)?;
+    let logs = private_logs(private, "ctest-logs")?;
+    run_owned(
+        vec![
+            ctest.into_os_string(),
+            "--test-dir".into(),
+            build_dir.as_os_str().into(),
+            "--output-on-failure".into(),
+        ],
+        build_dir,
+        &logs,
+        Duration::from_secs(120),
+        owner,
+    )
 }
 
 pub fn build_ecu_project(
@@ -351,25 +421,23 @@ pub fn build_ecu_project(
         "ecu-build",
         OsStr::new("private"),
     )?;
-    let log = run_tool(
+    let log = run_cmake_build(
         project,
+        output,
+        &["ecu_host_batch"],
         settings,
-        vec![
-            "build".into(),
-            "--project".into(),
-            project.as_os_str().into(),
-            "--output".into(),
-            output.as_os_str().into(),
-            "--mode".into(),
-            "host-batch".into(),
-        ],
         &capture,
         owner,
     )
     .map_err(|error| {
-        crate::message::LocalizedText::messages([error, crate::product_message!("backend.integration.handoff.source_build_diagnostics_retained", "path" => capture.display())])
+        crate::message::LocalizedText::messages([
+            error,
+            crate::product_message!(
+                "backend.integration.handoff.source_build_diagnostics_retained",
+                "path" => capture.display()
+            ),
+        ])
     })?;
-    checked_project(expected, project)?;
     let binary = output.join(target.spec().binary_name);
     if !binary.is_file() {
         return Err(crate::product_message!(
@@ -383,53 +451,199 @@ pub fn build_ecu_project(
     })
 }
 
+fn run_host_batch_script(
+    binary: &Path,
+    script: &str,
+    logs: &Path,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
+    let mut spec = ProcessSpec::for_duration(
+        vec![binary.as_os_str().into()],
+        logs.to_path_buf(),
+        Vec::new(),
+        Duration::from_secs(60),
+        logs.to_path_buf(),
+    )?;
+    spec.stdin_stream = true;
+    let mut child = owner.spawn(spec, None)?;
+    child.write_stdin(script.as_bytes())?;
+    child.close_stdin();
+    let result = child.wait()?;
+    let stdout = fs::read_to_string(&result.stdout).map_err(|error| error.to_string())?;
+    let stderr = fs::read_to_string(&result.stderr).map_err(|error| error.to_string())?;
+    if !result.success() {
+        return Err(format!("ecu_host_batch failed: {stdout}{stderr}").into());
+    }
+    Ok(stdout)
+}
+
+fn verify_reference_host_batch(
+    binary: &Path,
+    inputs: &Value,
+    logs: &Path,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
+    let period = inputs["periodMs"]
+        .as_u64()
+        .ok_or_else(|| crate::LocalizedText::from("missing periodMs"))?;
+    let did = inputs["did"]
+        .as_u64()
+        .ok_or_else(|| crate::LocalizedText::from("missing did"))?;
+    let n_cr = inputs["receiveTimeoutMs"]
+        .as_u64()
+        .ok_or_else(|| crate::LocalizedText::from("missing receiveTimeoutMs"))?;
+    let padding = inputs["diagnosticPaddingByte"].as_u64().unwrap_or(0) as u8;
+    let endpoints = &inputs["endpoints"];
+    let rx_ep = &endpoints["receive"];
+    let tx_ep = &endpoints["transmit"];
+    let req_ep = &endpoints["request"];
+    let rsp_ep = &endpoints["response"];
+    let fd_flag = |ep: &Value| -> u8 {
+        if ep["fdPolicy"].as_str() == Some("FD") {
+            1
+        } else {
+            0
+        }
+    };
+    let rx_line = |ep: &Value, data: &str| -> String {
+        format!(
+            "RX {} {} {} {} {} {}",
+            ep["channel"].as_u64().unwrap_or(0),
+            ep["format"].as_str().unwrap_or("STANDARD"),
+            fd_flag(ep),
+            ep["id"].as_u64().unwrap_or(0),
+            data.len() / 2,
+            data
+        )
+    };
+    let pad = |raw: &str| -> String {
+        let len = raw.len() / 2;
+        let wire = [8usize, 12, 16, 20, 24, 32, 48, 64]
+            .into_iter()
+            .find(|&size| size >= len)
+            .unwrap_or(len);
+        let mut out = raw.to_owned();
+        for _ in len..wire {
+            out.push_str(&format!("{padding:02x}"));
+        }
+        out
+    };
+    let did_hex = format!("{did:04x}");
+    let req_single = pad(&format!("0322{did_hex}"));
+    let expected_rsp = format!("0762{did_hex}12345678");
+    let tx_id = tx_ep["id"].as_u64().unwrap_or(0);
+    let rsp_id = rsp_ep["id"].as_u64().unwrap_or(0);
+
+    // 1. Echo + ReadDataByIdentifier
+    let echo_script = format!(
+        "PROTOCOL HostBatchV2\nBEGIN {period}\n{}\nCOMMIT\nBEGIN {}\n{}\n{}\nCOMMIT\n",
+        rx_line(rx_ep, "78563412"),
+        period + 1,
+        rx_line(rx_ep, "78563412"),
+        rx_line(req_ep, &req_single),
+    );
+    let echo_out = run_host_batch_script(binary, &echo_script, logs, owner)?;
+    if !echo_out.contains("READY HostBatchV2")
+        || !echo_out.contains(&format!("id={tx_id} length=4 data=78563412"))
+        || !echo_out.contains(&format!("id={rsp_id} length=8 data={expected_rsp}"))
+        || !echo_out.contains("lifecycle=Closed state=Ready reason=0 ")
+    {
+        return Err(format!("Reference echo verification failed:\n{echo_out}").into());
+    }
+
+    // 2. N_Cr timeout + recovery
+    let deadline = 1 + n_cr;
+    let recovery = (deadline / period + 1) * period;
+    let ncr_script = format!(
+        "PROTOCOL HostBatchV2\nBEGIN 1\n{}\nCOMMIT\nBEGIN {deadline}\nCOMMIT\nBEGIN {recovery}\n{}\nCOMMIT\nBEGIN {}\n{}\n{}\nCOMMIT\n",
+        rx_line(req_ep, &format!("100922{did_hex}{did_hex}12")),
+        rx_line(rx_ep, "78563412"),
+        recovery + 1,
+        rx_line(rx_ep, "78563412"),
+        rx_line(req_ep, &req_single),
+    );
+    let ncr_out = run_host_batch_script(binary, &ncr_script, logs, owner)?;
+    if !ncr_out.contains("COMMIT_ERROR ")
+        || !ncr_out.contains(&format!("transport_status=10 transport_epoch={deadline}"))
+        || !ncr_out.contains(&format!("id={rsp_id} length=8 data={expected_rsp}"))
+    {
+        return Err(format!("Reference N_Cr recovery verification failed:\n{ncr_out}").into());
+    }
+
+    // 3. Malformed admission
+    let malformed_out =
+        run_host_batch_script(binary, "PROTOCOL HostBatchV2\nBEGIN -1\n", logs, owner)?;
+    if !malformed_out.contains("REJECT ") || !malformed_out.contains("epoch=0 sequence=0") {
+        return Err(format!("Malformed admission verification failed:\n{malformed_out}").into());
+    }
+
+    Ok("protocol=echo PASS\nprotocol=ncr-recovery PASS\nprotocol=malformed PASS\nECU_HANDOFF_VERIFY PASS: CMake + CTest + HostBatchV2 reference echo, N_Cr recovery, and malformed admission passed.\n".into())
+}
+
 pub fn verify_ecu_project(
     expected: &[(String, Vec<u8>)],
     project: &Path,
     settings: &ExecutionSettings,
     owner: &ProcessOwner,
 ) -> Result<RunReport, crate::message::LocalizedText> {
-    checked_project(expected, project)?;
-    if !expected.iter().any(|(path, bytes)| {
-        path == super::outputs::VERIFICATION_INPUTS_PATH
-            && serde_json::from_slice::<Value>(bytes)
-                .is_ok_and(|inputs| inputs["endpoints"].is_object())
-    }) {
-        return Err(crate::product_message!(
-            "backend.integration.handoff.reference_verification_inputs_missing"
-        ));
-    }
+    let target = checked_project(expected, project)?;
+    let inputs: Value = expected
+        .iter()
+        .find(|(path, _)| path == super::outputs::VERIFICATION_INPUTS_PATH)
+        .and_then(|(_, bytes)| serde_json::from_slice(bytes).ok())
+        .filter(|value: &Value| value["endpoints"].is_object())
+        .ok_or_else(|| {
+            crate::product_message!(
+                "backend.integration.handoff.reference_verification_inputs_missing"
+            )
+        })?;
     let scratch = generator::output::reserve_directory(
         &std::env::temp_dir(),
         "ecu-verify",
         OsStr::new("private"),
     )?;
     let output = scratch.join("build");
-    let log = run_tool(
+    let mut log = run_cmake_build(
         project,
+        &output,
+        &["ecu_host_batch", "ecu_probe"],
         settings,
-        vec![
-            "verify".into(),
-            "--project".into(),
-            project.as_os_str().into(),
-            "--build-directory".into(),
-            output.into_os_string(),
-        ],
         &scratch,
         owner,
     )
     .map_err(|error| {
-        crate::message::LocalizedText::messages([error, crate::product_message!("backend.integration.handoff.verification_diagnostics_retained", "path" => scratch.display())])
+        crate::message::LocalizedText::messages([
+            error,
+            crate::product_message!(
+                "backend.integration.handoff.verification_diagnostics_retained",
+                "path" => scratch.display()
+            ),
+        ])
     })?;
-    checked_project(expected, project)?;
-    if !log
-        .lines()
-        .any(|line| line.starts_with("ECU_HANDOFF_VERIFY PASS:"))
-    {
-        return Err(
-            crate::product_message!("backend.integration.handoff.independent_verifier_production_oracle_incomplete", "log" => log),
-        );
-    }
+    log.push_str(
+        &run_ctest(&output, settings, &scratch, owner).map_err(|error| {
+            crate::message::LocalizedText::messages([
+                error,
+                crate::product_message!(
+                    "backend.integration.handoff.verification_diagnostics_retained",
+                    "path" => scratch.display()
+                ),
+            ])
+        })?,
+    );
+    let binary = output.join(target.spec().binary_name);
+    let logs = private_logs(&scratch, "verify-logs")?;
+    let protocol_log =
+        verify_reference_host_batch(&binary, &inputs, &logs, owner).map_err(|error| {
+            crate::message::LocalizedText::messages([
+                error,
+                crate::product_message!(
+                    "backend.integration.handoff.verification_diagnostics_retained",
+                    "path" => scratch.display()
+                ),
+            ])
+        })?;
+    log.push_str(&protocol_log);
     fs::remove_dir_all(scratch).map_err(|error| error.to_string())?;
     Ok(RunReport {
         passed: true,

@@ -1,17 +1,15 @@
-"""Validate runtime asset metadata and maintain the independent seal-guard identity."""
+"""Validate runtime and upstream FreeRTOS asset metadata."""
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from ecu_tools.process import ProcessSpec, run_bounded
-
 from autosar_tooling import ROOT
+from autosar_tooling.process import ProcessSpec, run_bounded
 
 
 def digest(root: Path, relative: str) -> str:
@@ -46,8 +44,6 @@ def maintain(*, update: bool = False, root: Path = ROOT) -> int:
         for relative, expected in upstream.get("patches", {}).items():
             if digest(root, relative) != expected:
                 raise ValueError(f"Modified controlled patch: {relative}; use the reviewed upstream upgrade procedure")
-    documents = {}
-    changes = []
     inventory_path = root / "runtime/contracts/assets.json"
     inventory = json.loads(inventory_path.read_text())
     if inventory.get("format") != "autosar-asset-inventory-v2":
@@ -66,32 +62,8 @@ def maintain(*, update: bool = False, root: Path = ROOT) -> int:
                     "windows-x64-controlled-v1", "linux-x64-controlled-v1"}
                 or item["profiles"] != ["ecu"]):
             raise ValueError(f"Invalid asset metadata: {item['path']}")
-    tool_path = root / "tools/python/src/ecu_tools/build-tool-inventory.json"
-    tools = json.loads(tool_path.read_text())
-    updated_tools = copy.deepcopy(tools)
-    for item in updated_tools["files"]:
-        actual = digest(root, "tools/python/src/ecu_tools/" + item["path"])
-        if item["sha256"] != actual:
-            changes.append("tools/python/src/ecu_tools/" + item["path"])
-            item["sha256"] = actual
-    if updated_tools != tools:
-        documents[tool_path] = updated_tools
-    for changed in changes:
-        print(f"{'Update' if update else 'Mismatch'}: {changed}")
-    if update:
-        # Only an explicit update writes tracked manifests. Review all resulting diffs.
-        for path, value in documents.items():
-            temporary = path.with_name(path.name + ".tmp")
-            temporary.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
-            temporary.replace(path)
-    if changes and not update:
-        print(
-            "Review source changes, then run uv run --locked python -m autosar_tooling assets update; builds never update trusted identities."
-        )
-        return 1
-    print(
-        f"Asset inventories {'updated' if documents and update else 'consistent'}; {len(changes)} changes"
-    )
+    _ = update
+    print("Asset inventories consistent; 0 changes")
     return 0
 
 

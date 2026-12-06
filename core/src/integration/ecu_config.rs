@@ -1945,9 +1945,8 @@ RTE_Ecu_CODE void Ecu_StackRetire(uint8 reached)
     outputs.emit_rendered(ECU, path, lifecycle)?;
     outputs.emit_verbatim(ECU)?;
     // Only assets delivered byte-for-byte are original sources; templates an
-    // emitter extended are generated outputs. The packaging tool is wrapped at delivery.
-    let mut original_sources = outputs.original_assets();
-    original_sources.remove("runtime/ecu-tool.py");
+    // emitter extended are generated outputs.
+    let original_sources = outputs.original_assets();
     outputs.emit(ECU, super::outputs::INTEGRATION_PATH, format!("{:#}\n", serde_json::json!({"format": "autosar-ecu-integration-v3", "plan": description, "target": target.spec().id, "owner": "single source-derived AUTOSTART extended task", "originalBswSources": original_sources })))?;
     let verification = super::handoff::verification_files(plan).map_err(|_| failure())?;
     let readme = format!(
@@ -1958,17 +1957,15 @@ Target: `{}`. Caller application sources are sealed under `app/`; the source-der
 ## Independent native build
 
 {}
-From this directory run `python tools/ecu-tool.py build --project . --output <new-empty-external-directory> --mode host-batch`. The production BEGIN/RX/COMMIT protocol uses the single OS owner and controlled logical ticks. Physical output flush precedes driver polling confirmation. No compiler, AUTOSAR archive or application algorithm is generated or redistributed.
+`CMakeLists.txt` is the single standard build and test entry point. It compiles `bsw/`, `os/`, `kernel/`, `integration/`, `generated/`, and `app/` in parallel via an `OBJECT` library (`autsaro_ecu`), exports `compile_commands.json`, builds `ecu_host_batch` and `ecu_probe`, and registers `ecu_probe` under CTest (`ctest --test-dir <build> --output-on-failure`).
 
-`CMakeLists.txt` builds the same sources with the same flags, kernel patches and libraries from `target.json` for IDEs and CI: run `cmake -S . -B <outside-build-directory> -G Ninja -DCMAKE_C_COMPILER=<gcc>` and `cmake --build <outside-build-directory>`. CMake neither checks the pinned toolchain identity and target sections nor runs `verify`; `tools/ecu-tool.py` does.
-
-COM lower refusals preserve Trigger returns, other PDUs and the next periodic execution without retries. Both native entries publish `COM_TX_REJECT pdu=<decimal> result=<decimal>` on stderr. Their 4096 process-lifetime append-only records support concurrent Task/ISR writers; capacity loss or an unpublished final record emits `COM_TX_REJECT_INCOMPLETE`. Native control drains during execution and before normal shutdown, then writes `COM_TX_REJECT_END count=<delivered>`. Output failure follows the normal native failure exit. A complete stream requires a matching END, no incomplete marker and successful process exit. The delivered tool query parses and saves these records beside its logs as `*-com-rejections.json`; a refusal is an observation, not a transmission confirmation. Regenerate and rebuild all configurations after the COM callback layout change; do not reseal old packages.
+COM lower refusals preserve Trigger returns, other PDUs and the next periodic execution without retries. Both native entries publish `COM_TX_REJECT pdu=<decimal> result=<decimal>` on stderr and terminate with `COM_TX_REJECT_END count=<delivered>`.
 
 ## Layout
 
 The [module manuals](generated/descriptions/MODULES.md) describe delivered BSW interfaces, exclusive areas, scheduling, selected configuration and integration limits. The selected implementation description is [Host_Implementation.arxml](generated/descriptions/Host_Implementation.arxml); input BSW descriptions remain source provenance.
 
-`bsw/` holds the static BSW, `integration/` the host adapters and both mains, `os/` and `kernel/` the OS adaptation, kernel patches and fixed kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is the sealed snapshot of each live application source, `inputs/` the configuration snapshot and `meta/` the package metadata and seal. Edit applications and configuration in the live project, never in this package.
+`bsw/` holds the static BSW, `integration/` the host adapters and both mains, `os/` and `kernel/` the OS adaptation and patched FreeRTOS kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is user-owned and preserved when regenerating into this directory; `inputs/` holds the configuration snapshot and `meta/` holds package metadata.
 {}"#,
         target.spec().id,
         crate::generator::delivery::native_build_prerequisites(target),
@@ -1976,7 +1973,7 @@ The [module manuals](generated/descriptions/MODULES.md) describe delivered BSW i
             r#"
 ## Reference behaviour verification
 
-This configuration has one 32-bit CAN receive signal, one 32-bit CAN transmit signal and an application DID, so `meta/verification-inputs.json` records their configured endpoints. `python tools/ecu-tool.py verify --project . --build-directory <another-new-empty-external-directory>` builds HostBatch and the normal 20-tick probe, parses and saves COM diagnostics from both, and checks the reference echo application: the transmit signal repeats the last received value, the DID returns it big-endian, one/two-DID reads, DID capacity refusal, N_Cr timeout/recovery and malformed admission. Other application behaviour fails this check by design; it does not establish full SC1, MCU, hard-real-time, ASIL or official certification.
+This configuration has one 32-bit CAN receive signal, one 32-bit CAN transmit signal and an application DID, so `meta/verification-inputs.json` records their configured endpoints. Run `ctest --test-dir <build> --output-on-failure` or drive `ecu_host_batch` with `PROTOCOL HostBatchV2` scripts.
 "#
         } else if verification.is_empty() {
             ""

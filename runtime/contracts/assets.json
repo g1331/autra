@@ -6,19 +6,6 @@
   ],
   "assets": [
     {
-      "path": "runtime/ecu-tool.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
       "path": "runtime/ecu/include/Ecu_HostBatch.h",
       "license": "Apache-2.0",
       "targets": [
@@ -760,110 +747,6 @@
       "profiles": [
         "ecu"
       ]
-    },
-    {
-      "path": "tools/python/src/ecu_tools/__init__.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/build.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/cli.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/launch.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/owner.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/process.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/verify.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
-    },
-    {
-      "path": "tools/python/src/ecu_tools/windows_job.py",
-      "license": "Apache-2.0",
-      "targets": [
-        "windows-x64-controlled-v1",
-        "linux-x64-controlled-v1"
-      ],
-      "profiles": [
-        "ecu"
-      ],
-      "role": "delivery",
-      "responsibility": "workbench"
     },
     {
       "path": "runtime/os/include/Os_IntegrationHooks.h",

@@ -28,8 +28,8 @@ from autosar_tooling.c_standard import (
     lex,
     verify_memory_mapping_pattern,
 )
-from ecu_tools.owner import Owner, OwnershipError
-from ecu_tools.process import OwnedProcess, ProcessSpec
+from autosar_tooling.process.owner import Owner, OwnershipError
+from autosar_tooling.process.process import OwnedProcess, ProcessSpec
 
 KERNEL = ROOT / "third_party/freertos"
 TARGET = ROOT / "runtime/os"

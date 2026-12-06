@@ -109,7 +109,7 @@ fn pipeline_workspace_initialization_reopen_and_regeneration_preserve_every_user
                 source.bytes()
             );
         }
-        let original_output = std::fs::read(output.join("meta/files.sha256")).unwrap();
+        let original_output = packages::payload(&output);
         let old_preview = prepared().preview(&output).unwrap();
         let mut guarded = user_sources
             .iter()
@@ -134,10 +134,7 @@ fn pipeline_workspace_initialization_reopen_and_regeneration_preserve_every_user
                     .is_err()
             );
             assert_eq!(std::fs::read(&path).unwrap(), changed);
-            assert_eq!(
-                std::fs::read(output.join("meta/files.sha256")).unwrap(),
-                original_output
-            );
+            assert_eq!(packages::payload(&output), original_output);
             for (source, bytes) in &user_sources {
                 assert_eq!(&std::fs::read(output.join(app(source))).unwrap(), bytes);
             }

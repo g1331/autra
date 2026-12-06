@@ -106,15 +106,15 @@ check('live-application-initialization-and-immutable-snapshot', async () => {
     Buffer.from(userCode),
     'Compiled user snapshot must contain the actual live bytes',
   );
-  const ledger = JSON.parse(
-    await readFile(path.join(delivered.directory, 'meta/workbench-ownership.json'), 'utf8'),
+  const handoff = JSON.parse(
+    await readFile(path.join(delivered.directory, 'meta/handoff.json'), 'utf8'),
   );
-  const owner = ledger.files.find(
-    (entry) => entry.path === 'app/EchoApplication/EchoApplication.c',
+  const snapshot = handoff.inputSnapshots.find(
+    (entry) => entry.packagePath === 'app/EchoApplication/EchoApplication.c',
   );
-  assert.equal(owner.owner, 'user-application');
-  assert.equal(owner.producerId, preview.slots[0].producerSlot);
-  assert.equal(owner.snapshotOf, preview.files[0].path);
+  assert.equal(snapshot.kind, 'application');
+  assert.equal(snapshot.producerSlot, preview.slots[0].producerSlot);
+  assert.equal(snapshot.logicalPath, preview.files[0].path);
   const immutable = await packageBytes(delivered.directory);
   const output = path.join(scratch, 'deliveries', 'RefusedLateApplication-source');
   const prepared = await invoke('preview_ecu_project', {

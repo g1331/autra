@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from autosar_tooling import ROOT
-from ecu_tools.process import OwnedProcess, ProcessSpec
+from autosar_tooling.process.process import OwnedProcess, ProcessSpec
 
 
 class HostBoundaryTests(unittest.TestCase):

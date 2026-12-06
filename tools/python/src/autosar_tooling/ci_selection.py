@@ -30,7 +30,6 @@ C_NATIVE_PREFIXES = (
     "core/",
     "runtime/",
     "third_party/",
-    "tools/python/src/ecu_tools/",
     "tests/python/native/",
 )
 UI_PREFIXES = ("ui/",)

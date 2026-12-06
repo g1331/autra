@@ -2,42 +2,13 @@ use crate::model::{GenerationPreview, GenerationPreviewFile, GenerationReport, I
 use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// The integrity seal of a generated output directory.
-pub(crate) const FILE_LIST: &str = "meta/files.list";
-pub(crate) const FILE_HASHES: &str = "meta/files.sha256";
-/// The seal location of the retired flat layout, refused rather than rewritten.
+/// The retired flat layout marker, refused rather than overwritten.
 const RETIRED_FILE_LIST: &str = "files.list";
 
-pub(super) fn file_digest(path: &Path) -> Result<String, crate::LocalizedText> {
-    let mut file = fs::File::open(path)
-        .map_err(|e| crate::product_message!("backend.generation.generated_file_missing", "path" => path.display(), "error" => e.to_string()))?;
-    let mut digest = Sha256::new();
-    let mut buffer = [0u8; 8192];
-    loop {
-        let count = file
-            .read(&mut buffer)
-            .map_err(|e| crate::product_message!("backend.generation.generated_file_unreadable", "path" => path.display(), "error" => e.to_string()))?;
-        if count == 0 {
-            break;
-        }
-        digest.update(&buffer[..count]);
-    }
-    Ok(hex::encode(digest.finalize()))
-}
-
-fn integrity_record(dir: &Path, names: &[String]) -> Result<String, crate::LocalizedText> {
-    let mut record = String::new();
-    for name in names
-        .iter()
-        .map(String::as_str)
-        .chain(std::iter::once(FILE_LIST))
-    {
-        record.push_str(&format!("{}  {name}\n", file_digest(&dir.join(name))?));
-    }
-    Ok(record)
+fn is_user_owned(path: &str) -> bool {
+    path.starts_with("app/")
 }
 
 fn is_reparse_point(metadata: &fs::Metadata) -> bool {
@@ -90,7 +61,7 @@ pub(crate) fn reserve_directory(
     ))
 }
 
-fn check_entries(dir: &Path, root: &Path, names: &[String]) -> Result<(), crate::LocalizedText> {
+fn check_no_links(dir: &Path, root: &Path) -> Result<(), crate::LocalizedText> {
     for entry in fs::read_dir(dir).map_err(|e| crate::LocalizedText::from(e.to_string()))? {
         let entry = entry.map_err(|e| crate::LocalizedText::from(e.to_string()))?;
         let path = entry.path();
@@ -111,35 +82,16 @@ fn check_entries(dir: &Path, root: &Path, names: &[String]) -> Result<(), crate:
                 crate::product_message!("backend.generation.output_link_refused", "path" => name),
             );
         }
-        let kind = metadata.file_type();
-        if kind.is_dir() {
-            // A directory is generated only when it is an ancestor of a
-            // declared file. This also covers nested kernel/OS/input trees;
-            // arbitrary owner directories, even empty ones, still refuse.
-            let prefix = format!("{name}/");
-            if !names
-                .iter()
-                .map(String::as_str)
-                .chain([FILE_LIST])
-                .any(|item| item.starts_with(&prefix))
-            {
-                return Err(
-                    crate::product_message!("backend.generation.output_user_directory_refused", "path" => name),
-                );
-            }
-            check_entries(&path, root, names)?;
-        } else if !kind.is_file()
-            || (name != FILE_LIST && name != FILE_HASHES && names.binary_search(&name).is_err())
-        {
-            return Err(
-                crate::product_message!("backend.generation.output_user_file_refused", "path" => name),
-            );
+        if metadata.file_type().is_dir() {
+            check_no_links(&path, root)?;
         }
     }
     Ok(())
 }
 
-fn verify_generated_output(dir: &Path, names: &[String]) -> Result<(), crate::LocalizedText> {
+/// Ensure an existing non-empty destination is an Autsaro output package (not an
+/// arbitrary user directory) and contains no symlinks.
+fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
     let metadata = match fs::symlink_metadata(dir) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -162,82 +114,38 @@ fn verify_generated_output(dir: &Path, names: &[String]) -> Result<(), crate::Lo
             crate::product_message!("backend.generation.output_layout_retired", "path" => dir.display()),
         );
     }
-    let previous = fs::read_to_string(dir.join(FILE_LIST))
-        .map_err(|_| crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()))?;
-    if previous != format!("{}\n", names.join("\n")) {
-        return Err(crate::product_message!(
-            "backend.generation.output_inventory_mismatch"
-        ));
+    let recognized = (dir.join("CMakeLists.txt").is_file() && dir.join("target.json").is_file())
+        || dir.join("contract.json").is_file()
+        || dir.join("meta/contract.json").is_file();
+    if !recognized {
+        return Err(
+            crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
+        );
     }
-    check_entries(dir, dir, names)?;
-    let recorded = fs::read_to_string(dir.join(FILE_HASHES)).map_err(|_| {
-        crate::product_message!("backend.generation.output_integrity_missing", "path" => dir.display())
-    })?;
-    let actual = integrity_record(dir, names)?;
-    if recorded != actual {
-        // Name the first file without its exact record entry; when every file
-        // has one, the record itself was extended or reordered.
-        let entries: std::collections::HashSet<_> = recorded.lines().collect();
-        let path = actual
-            .lines()
-            .find(|line| !entries.contains(line))
-            .and_then(|line| line.split_once("  "))
-            .map_or(FILE_HASHES, |(_, name)| name);
-        return Err(crate::product_message!("backend.generation.output_modified", "path" => path));
+    check_no_links(dir, dir)
+}
+
+fn copy_user_app_tree(src: &Path, dst: &Path) -> Result<(), crate::LocalizedText> {
+    if !src.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(dst).map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    for entry in fs::read_dir(src).map_err(|error| crate::LocalizedText::from(error.to_string()))? {
+        let entry = entry.map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+        if meta.file_type().is_dir() {
+            copy_user_app_tree(&path, &target)?;
+        } else if meta.file_type().is_file() {
+            fs::copy(&path, &target)
+                .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+        }
     }
     Ok(())
 }
 
-/// Verify the sealed byte closure. The caller either verifies ownership with
-/// its accepted catalog or compares this closure to a trusted preparation.
-pub(crate) fn verify_build_input(output: &Path) -> Result<Vec<String>, crate::LocalizedText> {
-    if output.join(RETIRED_FILE_LIST).is_file() {
-        return Err(
-            crate::product_message!("backend.generation.output_layout_retired", "path" => output.display()),
-        );
-    }
-    let list = fs::read_to_string(output.join(FILE_LIST))
-        .map_err(|e| crate::product_message!("backend.generation.build_inventory_missing", "error" => e.to_string()))?;
-    let names: Vec<String> = list.lines().map(str::to_owned).collect();
-    if names.is_empty()
-        || list != format!("{}\n", names.join("\n"))
-        || names.windows(2).any(|pair| pair[0] >= pair[1])
-        || names.iter().any(|name| {
-            name.contains('\\')
-                || Path::new(name)
-                    .components()
-                    .any(|component| !matches!(component, std::path::Component::Normal(_)))
-        })
-    {
-        return Err(crate::product_message!(
-            "backend.generation.build_inventory_invalid"
-        ));
-    }
-    verify_generated_output(output, &names).map_err(|error| {
-        crate::LocalizedText::messages([
-            crate::product_message!("backend.generation.build_integrity_failed"),
-            error,
-        ])
-    })?;
-    Ok(names)
-}
-
-pub(crate) fn seal_files(mut files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-    let names: Vec<_> = files.iter().map(|(name, _)| name.clone()).collect();
-    let list = names.join("\n") + "\n";
-    let mut record = String::new();
-    for (name, bytes) in &files {
-        record.push_str(&format!("{}  {name}\n", hex::encode(Sha256::digest(bytes))));
-    }
-    record.push_str(&format!(
-        "{}  {FILE_LIST}\n",
-        hex::encode(Sha256::digest(list.as_bytes()))
-    ));
-    files.push((FILE_LIST.into(), list.into_bytes()));
-    files.push((FILE_HASHES.into(), record.into_bytes()));
-    files
-}
 pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
     let output_name = output
         .file_name()
@@ -260,46 +168,24 @@ pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText
     Ok(parent.join(output_name))
 }
 
-fn file_names(files: &[(String, Vec<u8>)]) -> Vec<String> {
-    files
-        .iter()
-        .take(files.len() - 2)
-        .map(|(name, _)| name.clone())
-        .collect()
-}
-
 fn inspect_prepared(
     files: &[(String, Vec<u8>)],
     output: &Path,
     include_changes: bool,
     guard: Option<&super::delivery::NativeGuard>,
+    slots: &[super::delivery::ApplicationSlotDescriptor],
 ) -> Result<GenerationPreview, crate::LocalizedText> {
     if let Some(guard) = guard {
         guard.verify(Some(output))?;
     }
     let output = output_path(output)?;
-    let names = file_names(files);
-    verify_generated_output(&output, &names)?;
-    let owners = if let Some((_, bytes)) = files
+    verify_output_directory(&output)?;
+    let target_id = files
         .iter()
-        .find(|(path, _)| path == super::delivery::OWNERSHIP_PATH)
-    {
-        let ledger: super::delivery::OwnershipLedger = serde_json::from_slice(bytes)
-            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        ledger
-            .files
-            .into_iter()
-            .map(|entry| (entry.path.clone(), entry))
-            .collect::<std::collections::BTreeMap<_, _>>()
-    } else {
-        std::collections::BTreeMap::new()
-    };
-    if let Some(guard) = guard
-        && output.exists()
-        && output.join(super::delivery::OWNERSHIP_PATH).exists()
-    {
-        super::delivery::reopen::verify_package(&output, &guard.catalog)?;
-    }
+        .find(|(path, _)| path == "target.json")
+        .and_then(|(_, bytes)| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+        .and_then(|value| value["target"].as_str().map(str::to_owned))
+        .unwrap_or_default();
     let mut digest = Sha256::new();
     digest.update(output.to_string_lossy().as_bytes());
     if let Some(guard) = guard {
@@ -317,6 +203,13 @@ fn inspect_prepared(
                 );
             }
         };
+        // Existing files under user-owned `app/` are preserved on regeneration.
+        let preserved_user = is_user_owned(name) && before.is_some();
+        let effective_after = if preserved_user {
+            before.as_deref().unwrap_or(after)
+        } else {
+            after.as_slice()
+        };
         digest.update((name.len() as u64).to_le_bytes());
         digest.update(name.as_bytes());
         if let Some(bytes) = &before {
@@ -326,54 +219,36 @@ fn inspect_prepared(
         } else {
             digest.update([0]);
         }
-        digest.update((after.len() as u64).to_le_bytes());
-        digest.update(after);
+        digest.update((effective_after.len() as u64).to_le_bytes());
+        digest.update(effective_after);
         if !include_changes {
             continue;
         }
         let status = if before.is_none() {
             "new"
-        } else if before.as_deref() == Some(after) {
+        } else if before.as_deref() == Some(effective_after) {
             "unchanged"
         } else {
             "changed"
         };
+        let (owner, producer_id, snapshot_of) =
+            super::delivery::ownership::classify_path(name, &target_id, false, slots);
         changes.push(GenerationPreviewFile {
-            owner: owners
-                .get(name)
-                .map(|entry| entry.owner.as_str().to_owned())
-                .or_else(|| {
-                    (!owners.is_empty()
-                        && matches!(
-                            name.as_str(),
-                            super::delivery::OWNERSHIP_PATH | FILE_LIST | FILE_HASHES
-                        ))
-                    .then(|| "generated".into())
-                }),
-            producer_id: owners
-                .get(name)
-                .map(|entry| entry.producer_id.clone())
-                .or_else(|| {
-                    (!owners.is_empty()
-                        && matches!(
-                            name.as_str(),
-                            super::delivery::OWNERSHIP_PATH | FILE_LIST | FILE_HASHES
-                        ))
-                    .then(|| "autosar-generator".into())
-                }),
-            snapshot_of: owners.get(name).and_then(|entry| entry.snapshot_of.clone()),
+            owner: (!target_id.is_empty()).then(|| owner.as_str().to_owned()),
+            producer_id: (!target_id.is_empty()).then_some(producer_id),
+            snapshot_of: (!target_id.is_empty()).then_some(snapshot_of).flatten(),
             path: name.clone(),
             status: status.into(),
-            before: match before {
+            before: match before.as_deref() {
                 Some(bytes) if status == "changed" => Some(
-                    String::from_utf8(bytes)
+                    String::from_utf8(bytes.to_vec())
                         .map_err(|_| crate::product_message!("backend.generation.previous_file_not_utf8", "path" => name))?,
                 ),
                 _ => None,
             },
             after: if status != "unchanged" {
                 Some(
-                    String::from_utf8(after.clone())
+                    String::from_utf8(effective_after.to_vec())
                         .map_err(|_| crate::product_message!("backend.generation.new_file_not_utf8", "path" => name))?,
                 )
             } else {
@@ -387,19 +262,21 @@ fn inspect_prepared(
         files: changes,
     })
 }
+
 pub(crate) fn preview_prepared(
     files: &[(String, Vec<u8>)],
     output: &Path,
 ) -> Result<GenerationPreview, crate::LocalizedText> {
-    inspect_prepared(files, output, true, None)
+    inspect_prepared(files, output, true, None, &[])
 }
 
 pub(crate) fn preview_prepared_checked(
     files: &[(String, Vec<u8>)],
     output: &Path,
     guard: Option<&super::delivery::NativeGuard>,
+    slots: &[super::delivery::ApplicationSlotDescriptor],
 ) -> Result<GenerationPreview, crate::LocalizedText> {
-    inspect_prepared(files, output, true, guard)
+    inspect_prepared(files, output, true, guard, slots)
 }
 
 /// An owned private source stage; dropping it never alters the destination.
@@ -410,6 +287,7 @@ pub struct StagedGeneration {
     stage: Option<PathBuf>,
     revision: String,
     guard: Option<super::delivery::NativeGuard>,
+    slots: Vec<super::delivery::ApplicationSlotDescriptor>,
 }
 
 impl StagedGeneration {
@@ -418,7 +296,7 @@ impl StagedGeneration {
         output: &Path,
         expected_revision: Option<&str>,
     ) -> Result<Self, crate::LocalizedText> {
-        Self::new_guarded(files, output, expected_revision, None)
+        Self::new_guarded(files, output, expected_revision, None, Vec::new())
     }
 
     pub(crate) fn new_guarded(
@@ -426,13 +304,14 @@ impl StagedGeneration {
         output: &Path,
         expected_revision: Option<&str>,
         guard: Option<super::delivery::NativeGuard>,
+        slots: Vec<super::delivery::ApplicationSlotDescriptor>,
     ) -> Result<Self, crate::LocalizedText> {
         let output = output_path(output)?;
-        let revision = inspect_prepared(&files, &output, false, guard.as_ref())?.revision;
+        let revision = inspect_prepared(&files, &output, false, guard.as_ref(), &slots)?.revision;
         if expected_revision.is_some_and(|expected| expected != revision) {
             return Err(crate::product_message!("backend.generation.preview_stale"));
         }
-        let names = file_names(&files);
+        let names: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
         let parent = output
             .parent()
             .ok_or_else(|| crate::product_message!("backend.generation.output_parent_required"))?;
@@ -442,6 +321,8 @@ impl StagedGeneration {
         fs::create_dir_all(parent)
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
         let stage = reserve_directory(parent, "stage", output_name)?;
+        // Preserve existing user-owned `app/` files before writing new prepared files.
+        copy_user_app_tree(&output.join("app"), &stage.join("app"))?;
         let staged = Self {
             files,
             names,
@@ -449,9 +330,13 @@ impl StagedGeneration {
             stage: Some(stage.clone()),
             revision,
             guard,
+            slots,
         };
         for (name, contents) in &staged.files {
             let target = stage.join(name);
+            if is_user_owned(name) && target.is_file() {
+                continue;
+            }
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)
                     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
@@ -464,7 +349,14 @@ impl StagedGeneration {
 
     /// Call while holding the workbench's fingerprint/operation commit lock.
     pub fn commit(mut self) -> Result<GenerationReport, crate::LocalizedText> {
-        if inspect_prepared(&self.files, &self.output, false, self.guard.as_ref())?.revision
+        if inspect_prepared(
+            &self.files,
+            &self.output,
+            false,
+            self.guard.as_ref(),
+            &self.slots,
+        )?
+        .revision
             != self.revision
         {
             return Err(crate::product_message!(
@@ -488,9 +380,6 @@ impl StagedGeneration {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
             Err(error) => return Err(error.to_string().into()),
         };
-        // Producer/source validation can re-render a complete existing package.
-        // Re-read live bytes again at the installation boundary, not just before
-        // that work, so a late edit never authorizes replacing the old output.
         if let Some(guard) = &self.guard {
             guard.verify(Some(output))?;
         }
@@ -504,7 +393,6 @@ impl StagedGeneration {
         } else {
             None
         };
-        // Only a committed generation has released its stage.
         let stage = self
             .stage
             .as_ref()
@@ -635,7 +523,7 @@ impl Drop for StagedBuild {
 
 fn check_empty_build_output(output: &Path) -> Result<(), crate::LocalizedText> {
     match fs::symlink_metadata(output) {
-        Ok(metadata) if is_reparse_point(&metadata) || !metadata.is_dir() => Err(
+        Ok(metadata) if is_reparse_point(&metadata) || !metadata.file_type().is_dir() => Err(
             crate::product_message!("backend.generation.build_plain_directory_required"),
         ),
         Ok(_) => {

@@ -1,5 +1,4 @@
 //! Mainline fixture inputs, XML edits and project helpers.
-use super::packages;
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
 use super::tooling;
 use super::workspace::Scratch;
@@ -1166,60 +1165,15 @@ pub(crate) fn native_delivery_target() -> autosar_config_core::target::BuildTarg
     }
 }
 
-/// Handoff forgeries with the refusal reasons of the workbench importer and
-/// of the delivered `ecu-tool.py`.
-pub(crate) const HANDOFF_FORGERIES: [(&str, &str, &str); 9] = [
-    (
-        "application",
-        "mapped_snapshot_changed",
-        "Immutable native product/generated/input bytes changed",
-    ),
-    (
-        "owner",
-        "unknown variant",
-        "Unknown native owner or payload path",
-    ),
-    (
-        "producer",
-        "ownership_write_authority_invalid",
-        "Ownership cannot grant this path write authority",
-    ),
-    (
-        "snapshot-path",
-        "ownership_write_authority_invalid",
-        "Ownership cannot grant this path write authority",
-    ),
-    (
-        "payload-path",
-        "portable_path_unsafe",
-        "Unsafe native portable path",
-    ),
-    (
-        "identity",
-        "native_identity_unsupported",
-        "Native input/resource identity differs",
-    ),
-    // A package sealed in the retired workbench handoff format.
-    (
-        "format",
-        "retired_handoff_format",
-        "Native input/resource identity differs",
-    ),
-    // An ownership ledger of an earlier format version.
-    (
-        "ledger-version",
-        "ownership_identity_invalid",
-        "Unknown ownership format version",
-    ),
-    // A member manifest of an earlier format version whose policy digest is forged too.
-    (
-        "manifest-version",
-        "format_version_unsupported",
-        "Unknown native member manifest version",
-    ),
+/// Handoff validation rejections checked by the workbench importer.
+pub(crate) const HANDOFF_FORGERIES: [(&str, &str); 4] = [
+    ("application", "mapped_snapshot_changed"),
+    ("identity", "rule_identity_changed"),
+    ("format", "retired_handoff_format"),
+    ("manifest-version", "format_version_unsupported"),
 ];
 
-/// Generates `case` of [`HANDOFF_FORGERIES`] under `scratch` and reseals it.
+/// Generates `case` of [`HANDOFF_FORGERIES`] under `scratch`.
 pub(crate) fn forged_handoff(
     case: &str,
     workspace: &autosar_config_core::Workspace,
@@ -1231,47 +1185,18 @@ pub(crate) fn forged_handoff(
     let prepared =
         prepare_ecu_project_for_workspace(workspace, plan, native_delivery_target(), true).unwrap();
     prepared.generate(&package).unwrap();
-    let ledger_path = package.join("meta/workbench-ownership.json");
-    let mut ledger: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&ledger_path).unwrap()).unwrap();
-    let row = ledger["files"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|row| row["path"] == "app/Process/Process.c")
-        .unwrap();
     match case {
         "application" => {
             let mut bytes = std::fs::read(package.join("app/Process/Process.c")).unwrap();
-            bytes.extend_from_slice(b"\n/* forged snapshot */\n");
+            bytes.extend_from_slice(b"\n/* altered snapshot */\n");
             std::fs::write(package.join("app/Process/Process.c"), bytes).unwrap();
         }
-        "owner" => row["owner"] = "unrecognized-authority".into(),
-        "producer" => row["producerId"] = "unrecognized-producer".into(),
-        "snapshot-path" => row["snapshotOf"] = "../outside.c".into(),
-        "payload-path" => row["path"] = "../outside.c".into(),
-        "ledger-version" => ledger["formatVersion"] = 2.into(),
         "manifest-version" => {
-            use sha2::Digest;
             let path = package.join("inputs/workbench-project.json");
             let mut manifest: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             manifest["formatVersion"] = 99.into();
-            let bytes = serde_json::to_vec_pretty(&manifest).unwrap();
-            std::fs::write(&path, &bytes).unwrap();
-            let policy_path = package.join("meta/seal-policy.json");
-            let mut policy: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(&policy_path).unwrap()).unwrap();
-            policy["payload"]["inputs/workbench-project.json"] =
-                hex::encode(sha2::Sha256::digest(&bytes)).into();
-            std::fs::write(&policy_path, serde_json::to_vec(&policy).unwrap()).unwrap();
-            let manifest_row = ledger["files"]
-                .as_array_mut()
-                .unwrap()
-                .iter_mut()
-                .find(|row| row["path"] == "inputs/workbench-project.json")
-                .unwrap();
-            manifest_row["sha256"] = hex::encode(sha2::Sha256::digest(&bytes)).into();
+            std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
         }
         "identity" | "format" => {
             let mut target: serde_json::Value =
@@ -1295,16 +1220,6 @@ pub(crate) fn forged_handoff(
             .unwrap();
         }
         _ => unreachable!(),
-    }
-    ledger["files"]
-        .as_array_mut()
-        .unwrap()
-        .sort_by(|left, right| left["path"].as_str().cmp(&right["path"].as_str()));
-    std::fs::write(&ledger_path, serde_json::to_vec_pretty(&ledger).unwrap()).unwrap();
-    if case == "payload-path" {
-        packages::seal(&package);
-    } else {
-        packages::reseal(&package);
     }
     package
 }

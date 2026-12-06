@@ -23,13 +23,12 @@ fn handoff_readme_supports_both_native_targets_without_build_tools() {
             target == BuildTarget::WindowsX64ControlledV1,
         );
         let text = std::fs::read_to_string(output.join("README.md")).unwrap();
-        assert!(text.contains("--mode host-batch"));
-        assert!(!text.contains("tools/ecu-tool.py verify"));
+        assert!(text.contains("CMake + Ninja + CTest"), "{text}");
+        assert!(!text.contains("ecu-tool.py"), "{text}");
         for expected in [
-            "never writes the live source",
-            "not silently upgraded",
-            "No official archive, compiler, checkout or network",
-            "AUTOSAR/MISRA compliance",
+            "app/` is user-owned",
+            "ctest --test-dir ../ecu-build --output-on-failure",
+            "compile_commands.json",
         ] {
             assert!(text.contains(expected), "missing {expected}");
         }
@@ -143,20 +142,19 @@ fn moved_handoff_reconstructs_every_user_source_and_exact_producer() {
             );
         }
     }
+    let handoff: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(regenerated.join("meta/handoff.json")).unwrap())
+            .unwrap();
     for (producer, logical, compiled) in applications {
-        let ledger: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(regenerated.join("meta/workbench-ownership.json")).unwrap(),
-        )
-        .unwrap();
-        let row = ledger["files"]
+        let row = handoff["inputSnapshots"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|row| row["path"] == compiled)
+            .find(|row| row["packagePath"] == compiled)
             .unwrap();
-        assert_eq!(row["owner"], "user-application");
-        assert_eq!(row["producerId"], producer);
-        assert_eq!(row["snapshotOf"], logical);
+        assert_eq!(row["kind"], "application");
+        assert_eq!(row["producerSlot"], producer);
+        assert_eq!(row["logicalPath"], logical);
     }
     let payload = packages::payload(&regenerated);
     assert_eq!(payload, packages::payload(&moved));
@@ -183,7 +181,7 @@ fn handoff_rejects_resealed_authority_and_snapshot_forgery() {
     let source = workspace.generation_snapshot().unwrap();
     let sentinel = scratch.0.join("outside.c");
     std::fs::write(&sentinel, b"outside owner bytes").unwrap();
-    for (case, rust_reason, python_reason) in HANDOFF_FORGERIES {
+    for (case, rust_reason) in HANDOFF_FORGERIES {
         let package = forged_handoff(case, &workspace, &plan, &scratch.0);
         let bytes = packages::payload(&package);
         let receiver = scratch.0.join(format!("{case}-receiver"));
@@ -206,7 +204,6 @@ fn handoff_rejects_resealed_authority_and_snapshot_forgery() {
             b"receiver owner bytes"
         );
         assert_eq!(std::fs::read_dir(&receiver).unwrap().count(), 1);
-        let _ = python_reason;
         assert_eq!(packages::payload(&package), bytes);
         assert_eq!(std::fs::read(&sentinel).unwrap(), b"outside owner bytes");
         for input in source.inputs.iter().chain(source.applications.iter()) {

@@ -1,6 +1,7 @@
 use super::*;
-use crate::generator::delivery::{FileOwner, OwnershipEntry, OwnershipLedger};
+use crate::generator::delivery::{FileOwner, ownership::classify_path};
 use crate::prepared::PreparedProject;
+use sha2::{Digest, Sha256};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArtifactChange {
@@ -21,38 +22,43 @@ pub struct ArtifactDifference {
     pub after: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Entry {
+    path: String,
+    owner: FileOwner,
+    producer_id: String,
+    sha256: String,
+}
+
 struct Artifacts<'a> {
     files: BTreeMap<&'a str, &'a [u8]>,
-    entries: BTreeMap<String, OwnershipEntry>,
+    entries: BTreeMap<String, Entry>,
 }
 
 impl<'a> Artifacts<'a> {
     fn read(project: &'a PreparedProject<'_>) -> Result<Self, LocalizedText> {
-        let files: BTreeMap<_, _> = project
-            .files()
-            .iter()
-            .map(|file| (file.path.as_str(), file.bytes.as_ref()))
-            .collect();
-        let ledger: OwnershipLedger = serde_json::from_slice(
-            files
-                .get(crate::generator::delivery::OWNERSHIP_PATH)
-                .ok_or("A native ownership ledger is required.")?,
-        )
-        .map_err(|error| error.to_string())?;
-        let entries = ledger
-            .files
-            .into_iter()
-            .filter(|entry| entry.owner != FileOwner::Configuration)
-            .map(|entry| {
-                (
-                    entry
-                        .snapshot_of
-                        .clone()
-                        .unwrap_or_else(|| entry.path.clone()),
-                    entry,
-                )
-            })
-            .collect();
+        let target_id = project.target().spec().id;
+        let slots = project.application_slots();
+        let mut files = BTreeMap::new();
+        let mut entries = BTreeMap::new();
+        for file in project.files() {
+            files.insert(file.path.as_str(), file.bytes.as_ref());
+            let (owner, producer_id, snapshot_of) =
+                classify_path(&file.path, target_id, file.source.is_some(), slots);
+            if owner == FileOwner::Configuration {
+                continue;
+            }
+            let key = snapshot_of.unwrap_or_else(|| file.path.clone());
+            entries.insert(
+                key,
+                Entry {
+                    path: file.path.clone(),
+                    owner,
+                    producer_id,
+                    sha256: hex::encode(Sha256::digest(file.bytes.as_ref())),
+                },
+            );
+        }
         Ok(Self { files, entries })
     }
 }
@@ -97,15 +103,6 @@ fn only_identity_stamps(path: &str, before: &[u8], after: &[u8]) -> bool {
                 remove_plan_stamps(object.get_mut("plan")?.as_object_mut()?)?
             }
             "meta/contract.json" => remove_plan_stamps(object)?,
-            "meta/seal-policy.json" => {
-                object.remove("payload");
-                if let Some(delivery) = object
-                    .get_mut("metadata")
-                    .and_then(serde_json::Value::as_object_mut)
-                {
-                    remove_delivery_stamps(delivery);
-                }
-            }
             _ => return None,
         }
         Some(value)
@@ -115,8 +112,8 @@ fn only_identity_stamps(path: &str, before: &[u8], after: &[u8]) -> bool {
         .is_some_and(|(before, after)| before == after)
 }
 
-/// Compare immutable outputs by ownership and producer. Application content is
-/// represented only by its digest and its live slot identity.
+/// Compare prepared outputs by ownership and producer. Application content is
+/// represented by its digest and its live slot identity.
 pub fn compare_project_artifacts(
     before: &PreparedProject<'_>,
     after: &PreparedProject<'_>,

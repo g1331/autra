@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from ecu_tools.owner import Owner, OwnershipError
+from autosar_tooling.process.owner import Owner, OwnershipError
 
 
 class CompletionPolicy(str, Enum):
@@ -88,7 +88,7 @@ class OwnedProcess:
         self.windows = None
         self.finished = False
         if os.name == "nt":
-            from ecu_tools.windows_job import WindowsJob
+            from autosar_tooling.process.windows_job import WindowsJob
 
             capture = Path(
                 tempfile.mkdtemp(prefix="ecu-command-", dir=spec.log_directory)

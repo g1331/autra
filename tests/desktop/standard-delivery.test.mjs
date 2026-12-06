@@ -41,7 +41,6 @@ const {
   sourceSurface,
   exportSource,
   packageBytes,
-  resealPrivateVariant,
 } = await openWorkbench('standard-delivery', { requestEvidence: true });
 
 let gatewayDelivery;
@@ -218,7 +217,7 @@ check('seven-source-standard-variant', async () => {
     `!document.querySelector('[role=dialog]') && !document.querySelector('[role=status]')?.textContent.startsWith('正在')`,
     'generation confirmed once from the dialog',
   );
-  await access(path.join(pageOutput, 'meta/files.list'));
+  await access(path.join(pageOutput, 'CMakeLists.txt'));
   gatewayDelivery = await exportSource('GatewayReference-source');
   await recordEditedDelivery(
     gatewayDelivery,
@@ -317,7 +316,6 @@ check('v2-relocation-snapshot-import-and-refusals', async () => {
     'unknownFormat',
     'ruleIdentity',
     'duplicateSnapshots',
-    'ownerElevation',
     'payloadBytes',
   ]) {
     const variant = path.join(scratch, 'deliveries', `v2-refused-${kind}`);
@@ -326,14 +324,7 @@ check('v2-relocation-snapshot-import-and-refusals', async () => {
       errorOnExist: true,
       force: false,
     });
-    if (kind === 'ownerElevation') {
-      const ledgerPath = path.join(variant, 'meta/workbench-ownership.json');
-      const ledger = JSON.parse(await readFile(ledgerPath, 'utf8'));
-      ledger.files.find((entry) => entry.path === metadata.inputSnapshots[0].packagePath).owner =
-        'user-application';
-      await writeFile(ledgerPath, json(ledger));
-      await resealPrivateVariant(variant);
-    } else if (kind === 'payloadBytes') {
+    if (kind === 'payloadBytes') {
       const source = path.join(variant, metadata.inputSnapshots[0].packagePath);
       await writeFile(
         source,
@@ -351,7 +342,6 @@ check('v2-relocation-snapshot-import-and-refusals', async () => {
       const target = JSON.parse(await readFile(targetPath, 'utf8'));
       target.nativeDelivery = altered;
       await writeFile(targetPath, json(target));
-      await resealPrivateVariant(variant);
     }
     const variantBytes = await packageBytes(variant);
     const refusedDestination = path.join(scratch, 'projects', `RefusedV2-${kind}`);

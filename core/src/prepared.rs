@@ -135,7 +135,13 @@ impl<'a> PreparedProject<'a> {
         if let Some(guard) = &guard {
             guard.verify(Some(output))?;
         }
-        generator::output::preview_prepared_checked(&self.into_files(), output, guard.as_ref())
+        let slots = self.application_slots.clone();
+        generator::output::preview_prepared_checked(
+            &self.into_files(),
+            output,
+            guard.as_ref(),
+            &slots,
+        )
     }
 
     pub fn generate_previewed(
@@ -170,7 +176,14 @@ impl<'a> PreparedProject<'a> {
         if let Some(guard) = &guard {
             guard.verify(Some(output))?;
         }
-        generator::output::StagedGeneration::new_guarded(self.into_files(), output, revision, guard)
+        let slots = self.application_slots.clone();
+        generator::output::StagedGeneration::new_guarded(
+            self.into_files(),
+            output,
+            revision,
+            guard,
+            slots,
+        )
     }
 
     pub fn native_preflight(
@@ -195,10 +208,6 @@ impl<'a> PreparedProject<'a> {
             return report;
         }
         let result = (|| -> Result<(), crate::LocalizedText> {
-            use crate::execution::ProcessSpec;
-            use std::ffi::OsString;
-            use std::time::Duration;
-
             let stage = generator::output::reserve_directory(
                 &std::env::temp_dir(),
                 "ecu-preflight",
@@ -206,19 +215,9 @@ impl<'a> PreparedProject<'a> {
             )?;
             report.logs.push(crate::product_message!("backend.prepared.preflight_capture_directory", "path" => stage.display()));
             let source = stage.join("source");
-            let logs = stage.join("logs");
+            let build = stage.join("build");
             std::fs::create_dir(&source)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-            std::fs::create_dir(&logs)
-                .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&logs, std::fs::Permissions::from_mode(0o700))
-                    .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-            }
-            let mut list = String::new();
-            let mut hashes = String::new();
             for file in &self.files {
                 let path = source.join(&file.path);
                 if let Some(parent) = path.parent() {
@@ -227,62 +226,18 @@ impl<'a> PreparedProject<'a> {
                 }
                 std::fs::write(path, &file.bytes)
                     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-                list.push_str(&format!("{}\n", file.path));
-                hashes.push_str(&format!(
-                    "{}  {}\n",
-                    hex::encode(Sha256::digest(&file.bytes)),
-                    file.path
-                ));
             }
-            hashes.push_str(&format!(
-                "{}  {}\n",
-                hex::encode(Sha256::digest(list.as_bytes())),
-                generator::output::FILE_LIST
-            ));
-            std::fs::write(source.join(generator::output::FILE_LIST), list)
-                .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-            std::fs::write(source.join(generator::output::FILE_HASHES), hashes)
-                .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-            for mode in ["probe", "host-batch"] {
-                let argv: Vec<OsString> = vec![
-                    settings.python.as_os_str().into(),
-                    "-I".into(),
-                    "-S".into(),
-                    source.join("tools/ecu-tool.py").into_os_string(),
-                    "build".into(),
-                    "--project".into(),
-                    source.as_os_str().into(),
-                    "--output".into(),
-                    stage.join(mode).into_os_string(),
-                    "--mode".into(),
-                    mode.into(),
-                ];
-                let spec = ProcessSpec::for_duration(
-                    argv,
-                    stage.clone(),
-                    vec![
-                        ("AUTOSAR_CC".into(), settings.compiler.as_os_str().into()),
-                        (
-                            "AUTOSAR_OBJDUMP".into(),
-                            settings.objdump.as_os_str().into(),
-                        ),
-                        ("AUTOSAR_GIT".into(), settings.git.as_os_str().into()),
-                    ],
-                    Duration::from_secs(240),
-                    logs.clone(),
-                )?;
-                let result = owner.run(spec)?;
-                report.logs.push(
-                    std::fs::read_to_string(result.stdout)
-                        .map_err(|error| crate::LocalizedText::from(error.to_string()))?
-                        .into(),
-                );
-                report.logs.push(
-                    std::fs::read_to_string(result.stderr)
-                        .map_err(|error| crate::LocalizedText::from(error.to_string()))?
-                        .into(),
-                );
-            }
+            let build_log = crate::integration::handoff::run_cmake_build(
+                &source,
+                &build,
+                &["ecu_probe", "ecu_host_batch"],
+                settings,
+                &stage,
+                owner,
+            )?;
+            report.logs.push(build_log.into());
+            let test_log = crate::integration::handoff::run_ctest(&build, settings, &stage, owner)?;
+            report.logs.push(test_log.into());
             std::fs::remove_dir_all(stage)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
             Ok(())
@@ -298,12 +253,13 @@ impl<'a> PreparedProject<'a> {
     }
 
     pub fn into_files(self) -> Vec<(String, Vec<u8>)> {
-        generator::output::seal_files(
-            self.files
-                .into_iter()
-                .map(|file| (file.path, file.bytes.into_owned()))
-                .collect(),
-        )
+        let mut files: Vec<_> = self
+            .files
+            .into_iter()
+            .map(|file| (file.path, file.bytes.into_owned()))
+            .collect();
+        files.sort_by(|left, right| left.0.cmp(&right.0));
+        files
     }
 }
 
@@ -339,13 +295,6 @@ pub(crate) fn deliver_path(asset: &AssetEntry) -> Result<String, crate::Localize
         return Ok(path.into());
     }
     if let Some(path) = path.strip_prefix("runtime/") {
-        if path == "ecu-tool.py" {
-            // tools/ecu-tool.py is the seal guard that wraps this entry.
-            return Ok("tools/standalone-ecu-tool.py".into());
-        }
-        if path == "contracts/assets.json" {
-            return Ok("meta/assets.json".into());
-        }
         for (family, delivered) in [
             ("bsw/", "bsw"),
             ("host/", "integration"),
@@ -364,9 +313,6 @@ pub(crate) fn deliver_path(asset: &AssetEntry) -> Result<String, crate::Localize
     }
     if let Some(path) = crate::target_spec::kernel_path(path) {
         return Ok(format!("kernel/{path}"));
-    }
-    if let Some(path) = path.strip_prefix("tools/python/src/ecu_tools/") {
-        return Ok(format!("tools/ecu_tools/{path}"));
     }
     Err(crate::product_message!("backend.prepared.asset_source_root_invalid", "path" => path))
 }
@@ -500,18 +446,14 @@ fn cmake_lists(
     );
     let flags = compiler_flags.join(" ");
     let libraries = spec.link_libraries.join(" ");
-    let executables: String = ENTRIES
-        .iter()
-        .map(|(_, entry)| {
-            let name = entry.rsplit('/').next().unwrap_or(entry).trim_end_matches(".c");
-            format!("add_executable({name} \"${{CMAKE_SOURCE_DIR}}/{entry}\" $<TARGET_OBJECTS:autsaro_ecu>)\ntarget_link_libraries({name} PRIVATE {libraries})\n")
-        })
-        .collect();
     format!(
-        r#"# Generated from target.json; regenerate the package instead of editing it.
+        r#"# Generated by Autsaro; regenerate the package instead of editing generator-owned directories.
+# User-owned sources under app/ are preserved across regenerations.
 # CMAKE_C_FLAGS or CFLAGS set by the caller are added by CMake on top of these flags.
 cmake_minimum_required(VERSION 3.20)
 project(autsaro_ecu LANGUAGES C)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 cmake_path(IS_PREFIX CMAKE_SOURCE_DIR "${{CMAKE_BINARY_DIR}}" NORMALIZE inside)
 if(inside)
@@ -519,13 +461,33 @@ if(inside)
 endif()
 
 set(AUTSARO_FLAGS {flags})
+set(AUTSARO_LINK_LIBRARIES {libraries})
+set(AUTSARO_EXTRA_INCLUDES "" CACHE STRING "Optional extra include directories")
+set(AUTSARO_CONTROL_SOURCE "" CACHE FILEPATH "Optional native control C source overriding ecu_probe")
+set(AUTSARO_EXTRA_SOURCES "" CACHE STRING "Optional extra C sources for ecu_probe")
+
 add_compile_options(${{AUTSARO_FLAGS}})
 add_link_options(${{AUTSARO_FLAGS}})
 include_directories({includes}
+  ${{AUTSARO_EXTRA_INCLUDES}}
 )
 add_library(autsaro_ecu OBJECT{units}
 )
-{executables}"#
+add_executable(ecu_host_batch "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_host_batch.c" $<TARGET_OBJECTS:autsaro_ecu>)
+target_link_libraries(ecu_host_batch PRIVATE ${{AUTSARO_LINK_LIBRARIES}})
+if(AUTSARO_CONTROL_SOURCE)
+  set(AUTSARO_PROBE_ENTRY "${{AUTSARO_CONTROL_SOURCE}}")
+else()
+  set(AUTSARO_PROBE_ENTRY "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_probe.c")
+endif()
+add_executable(ecu_probe "${{AUTSARO_PROBE_ENTRY}}" ${{AUTSARO_EXTRA_SOURCES}} $<TARGET_OBJECTS:autsaro_ecu>)
+target_link_libraries(ecu_probe PRIVATE ${{AUTSARO_LINK_LIBRARIES}})
+
+include(CTest)
+if(BUILD_TESTING)
+  add_test(NAME ecu_probe COMMAND ecu_probe)
+endif()
+"#
     )
 }
 
@@ -625,12 +587,6 @@ fn finish<'a>(
         "CMakeLists.txt".into(),
         Cow::Owned(cmake.into_bytes()),
         None,
-    )?;
-    generator::delivery::tools::add(&mut files, &native.metadata, &native.guard.catalog)?;
-    generator::delivery::ownership::add_ledger(
-        &mut files,
-        &native.metadata,
-        &native.guard.catalog,
     )?;
     let mut digest = Sha256::new();
     for file in files.values() {

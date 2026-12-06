@@ -614,7 +614,7 @@ class AssetTests(unittest.TestCase):
             for update in (False, True):
                 with self.subTest(case=case, update=update), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
-                    for folder in ("third_party/freertos", "runtime/contracts", "tools/python/src/ecu_tools"):
+                    for folder in ("third_party/freertos", "runtime/contracts"):
                         (root / folder).mkdir(parents=True)
                     for name in ("source-manifest.json", "posix-source-manifest.json"):
                         source = root / "third_party/freertos" / (name + ".c")
@@ -623,12 +623,6 @@ class AssetTests(unittest.TestCase):
                             source.name: hashlib.sha256(b"upstream").hexdigest(),
                         }}))
                     (root / "owned").write_bytes(b"original")
-                    guard = root / "tools/python/src/ecu_tools/guard.py"
-                    guard.write_bytes(b"guard")
-                    trusted = guard.parent / "build-tool-inventory.json"
-                    trusted.write_text(json.dumps({"files": [{
-                        "path": "guard.py", "sha256": hashlib.sha256(b"guard").hexdigest(),
-                    }]}))
                     item = {"path": "owned", "license": "Apache-2.0",
                             "targets": ["linux-x64-controlled-v1"], "profiles": ["ecu"],
                             "role": "bsw", "responsibility": "workbench"}
@@ -638,8 +632,6 @@ class AssetTests(unittest.TestCase):
                     with redirect_stdout(io.StringIO()):
                         self.assertEqual(assets.maintain(root=root), 0)
                         self.assertEqual(assets.maintain(update=True, root=root), 0)
-                    # A refusal must precede an otherwise necessary trusted-identity write.
-                    guard.write_bytes(b"reviewed change")
                     if case == "format":
                         inventory["format"] = "retired-format"
                     elif case == "missing-field":
@@ -666,14 +658,10 @@ class AssetTests(unittest.TestCase):
             for folder in (
                 "third_party/freertos",
                 "runtime/contracts",
-                "tools/python/src/ecu_tools",
             ):
                 (root / folder).mkdir(parents=True)
             for name in ("source-manifest.json", "posix-source-manifest.json"):
                 (root / "third_party/freertos" / name).write_text('{"files": {}}')
-            (root / "tools/python/src/ecu_tools/build-tool-inventory.json").write_text(
-                '{"files": []}'
-            )
             source = root / "owned"
             source.write_bytes(b"original")
             manifest = root / "runtime/contracts/assets.json"

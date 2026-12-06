@@ -1,7 +1,7 @@
 """Named real-process probes used by owner tests and consumer diagnostics.
 
 Run as ``python tests/python/process/probe.py descendant --pid-file P --kind K``
-or ``... probe.py stdin --kind K``; ``ecu_tools`` must be importable.
+or ``... probe.py stdin --kind K``; ``autosar_tooling.process`` must be importable.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from ecu_tools.process import ProcessSpec, run_bounded
+from autosar_tooling.process.process import ProcessSpec, run_bounded
 
 PROBE = str(Path(__file__).resolve())
 
@@ -80,8 +80,8 @@ def descendant(pid_file: Path, kind: str) -> int:
         time.sleep(30)
         return 0
     if kind == "guardian":
-        from ecu_tools.owner import Owner
-        from ecu_tools.process import OwnedProcess
+        from autosar_tooling.process.owner import Owner
+        from autosar_tooling.process.process import OwnedProcess
 
         spec = ProcessSpec.seconds(
             [
@@ -107,7 +107,7 @@ def descendant(pid_file: Path, kind: str) -> int:
         print("probe failure on stderr", file=sys.stderr, flush=True)
         return 7
     if kind == "nested-parent-first":
-        from ecu_tools.process import OwnedProcess
+        from autosar_tooling.process.process import OwnedProcess
 
         spec = ProcessSpec.seconds(
             [

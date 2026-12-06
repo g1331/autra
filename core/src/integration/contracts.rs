@@ -178,9 +178,8 @@ Include the generated header for your component in each application translation 
 
 This delivery contains component-level declarations and selected relationships from the validated source-derived plan, not the complete ECU plan. contract.json records component, endpoint, type, selected mapping/schedule, symbol ownership and validation-source identities. Runtime implementation and OS execution are separate stages. Local Read retains each receiver's initial value until publication; handleNeverReceived selects whether it reports RTE_E_NEVER_RECEIVED before that publication. Unconnected Read returns its initial value and RTE_E_UNCONNECTED; unconnected Write discards and succeeds; unconnected Call preserves OUT/INOUT and returns RTE_E_UNCONNECTED. Network Read retains initial/last values and reports reception/age status; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED. This contract kit contains declarations; generate the ECU project to obtain these runtime implementations. Keep user sources outside this generated directory.
 "#.to_vec()));
-        Ok(ComponentContractFiles {
-            files: generator::output::seal_files(files),
-        })
+        files.sort_by(|left, right| left.0.cmp(&right.0));
+        Ok(ComponentContractFiles { files })
     }
 
     /// The same trusted Dcm type producer is imported by both delivery stages.

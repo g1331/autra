@@ -63,12 +63,7 @@ pub(super) fn project() -> Built {
         "timing-build",
         Duration::from_secs(180),
     ));
-    let directory = if kinds.is_empty() {
-        output.join("production")
-    } else {
-        output
-    };
-    let binary = super::super::tooling::native_binary(&directory, "ecu_probe");
+    let binary = super::super::tooling::native_binary(&output, "ecu_probe");
     mark(&binary);
     Built {
         scratch,
@@ -346,13 +341,15 @@ fn timing_failure_automatically_preserves_budget_and_first_close() {
             assert!(fs::metadata(scene.join("perf.data")).unwrap().len() > 0);
         }
         let mut receipts = Vec::new();
-        find(&directory, "compile-commands.json", &mut receipts);
+        find(&directory, "compile_commands.json", &mut receipts);
         assert!(
             receipts.iter().any(|path| {
-                let receipt: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-                receipt["production"]
-                    .as_array()
-                    .is_some_and(|argv| argv.iter().any(|arg| arg == "-DOS_HOST_CAPTURE_TESTS=1"))
+                let entries: Vec<Value> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+                entries.iter().any(|entry| {
+                    entry["command"]
+                        .as_str()
+                        .is_some_and(|cmd| cmd.contains("-DOS_HOST_CAPTURE_TESTS=1"))
+                })
             }),
             "missing diagnostic compile receipt"
         );

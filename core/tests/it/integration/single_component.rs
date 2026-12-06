@@ -499,7 +499,7 @@ fn reference_shape_records_independent_verification_inputs() {
     }
     assert_eq!(inputs["format"], "autosar-ecu-test-inputs-v2");
     let readme = std::fs::read_to_string(project.join("README.md")).unwrap();
-    assert!(readme.contains("tools/ecu-tool.py verify"), "{readme}");
+    assert!(readme.contains("ctest --test-dir"), "{readme}");
     let config =
         std::fs::read_to_string(project.join("generated/src/Ecu_RuntimeConfig.c")).unwrap();
     assert!(
@@ -544,7 +544,7 @@ fn reference_shape_records_independent_verification_inputs() {
         .find(|(path, _)| path == "README.md")
         .unwrap()
         .1;
-    assert!(!String::from_utf8_lossy(readme).contains("ecu-tool.py verify"));
+    assert!(!String::from_utf8_lossy(readme).contains("ecu-tool.py"));
 }
 
 #[test]

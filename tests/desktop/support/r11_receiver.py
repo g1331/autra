@@ -116,12 +116,25 @@ OUTPUTS = {
 }
 
 
+def resolve_tool(env_name: str, binary: str) -> str:
+    found = os.environ.get(env_name) or shutil.which(binary)
+    if not found:
+        candidate = Path(sys.executable).parent / (binary + (".exe" if os.name == "nt" else ""))
+        if candidate.is_file():
+            found = str(candidate)
+    assert found, f"Missing {binary}: set {env_name} or install on PATH"
+    return str(Path(found).resolve(strict=True))
+
+
 def receiver_env() -> dict[str, str]:
     kept = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROCESSOR_ARCHITECTURE",
             "TMPDIR", "LANG")
     env = {name: os.environ[name] for name in kept if name in os.environ}
-    tools = {name: str(Path(os.environ[name]).resolve(strict=True))
-             for name in ("AUTOSAR_CC", "AUTOSAR_OBJDUMP", "AUTOSAR_GIT")}
+    tools = {
+        "AUTOSAR_CC": resolve_tool("AUTOSAR_CC", "gcc"),
+        "CMAKE": resolve_tool("CMAKE", "cmake"),
+        "NINJA": resolve_tool("NINJA", "ninja"),
+    }
     if os.name == "nt":
         system = Path(env["SYSTEMROOT"])
         directories = [str(system / "System32"), str(system)]
@@ -145,15 +158,18 @@ def main(name: str, delivery: Path, receiver: Path) -> None:
     shutil.copytree(delivery, package)
     build = receiver / "build"
     env = receiver_env()
-    seal = (package / "meta/files.sha256").read_bytes()
+    before = {p.relative_to(package).as_posix(): p.read_bytes()
+              for p in package.rglob("*") if p.is_file()}
     metadata = json.loads((package / "meta/verification-inputs.json").read_bytes())
     endpoints = metadata["configuredEndpoints"].values()
     topology = (len(metadata["channels"]), sum(ep["direction"] == "RX" for ep in endpoints),
                 sum(ep["direction"] == "TX" for ep in endpoints))
     assert topology == {"two-bus": (2, 7, 5), "four-bus": (4, 12, 5)}[name], topology
-    # The real delivered entry verifies the complete seal before compiling.
-    run([sys.executable, "-I", "-S", package / "tools/ecu-tool.py", "build",
-         "--project", package, "--output", build, "--mode", "host-batch"], receiver, env, "build")
+    run([env["CMAKE"], "-S", package, "-B", build, "-G", "Ninja",
+         f"-DCMAKE_MAKE_PROGRAM={env['NINJA']}", f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}"],
+        receiver, env, "configure")
+    run([env["CMAKE"], "--build", build, "--target", "ecu_host_batch", "--parallel"],
+        receiver, env, "build")
     binary = build / ("ecu_host_batch.exe" if os.name == "nt" else "ecu_host_batch")
     inputs = TWO_BUS if name == "two-bus" else FOUR_BUS
     trace = run([binary], receiver, env, "host-batch", inputs)
@@ -178,8 +194,10 @@ def main(name: str, delivery: Path, receiver: Path) -> None:
     assert rejected == [(24, 8)], trace
     assert committed == [int(line[6:]) for line in inputs.splitlines()
                          if line.startswith("BEGIN ") and line != "BEGIN 25"], trace
-    assert (package / "meta/files.sha256").read_bytes() == seal
-    print(f"{name}: sealed build and HostBatch vectors passed")
+    after = {p.relative_to(package).as_posix(): p.read_bytes()
+             for p in package.rglob("*") if p.is_file()}
+    assert after == before
+    print(f"{name}: CMake build and HostBatch vectors passed")
 
 
 if __name__ == "__main__":

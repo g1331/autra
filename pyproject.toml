@@ -14,10 +14,7 @@ package-dir = {"" = "tools/python/src"}
 
 [tool.setuptools.packages.find]
 where = ["tools/python/src"]
-include = ["autosar_tooling*", "ecu_tools*"]
-
-[tool.setuptools.package-data]
-ecu_tools = ["*.json"]
+include = ["autosar_tooling*"]
 
 [dependency-groups]
 build = ["cmake==4.4.5", "ninja==1.13.2"]
