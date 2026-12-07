@@ -234,10 +234,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          package-manager-cache: false
       - id: cache-inputs
-        name: Identify release build cache image
+        if: needs.prepare.outputs.channel == 'nightly'
+        name: Identify nightly release cache image
         shell: python
         run: |
           import os
@@ -246,7 +246,10 @@ jobs:
       - uses: ./.github/actions/core-build-dependencies
         with:
           linux-packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Stable (v*) releases always build from scratch with zero cache; nightly
+      # runs exclusively on trusted master commits and caches Cargo deps only.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        if: needs.prepare.outputs.channel == 'nightly'
         with:
           path: |
             ~/.cargo/registry/index/
@@ -255,8 +258,8 @@ jobs:
             target/release/build/
             target/release/deps/
             target/release/.fingerprint/
-          key: release-cargo-${{ runner.os }}-${{ steps.cache-inputs.outputs.image }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: release-cargo-${{ runner.os }}-${{ steps.cache-inputs.outputs.image }}-
+          key: release-nightly-cargo-${{ runner.os }}-${{ steps.cache-inputs.outputs.image }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: release-nightly-cargo-${{ runner.os }}-${{ steps.cache-inputs.outputs.image }}-
       - id: prepare-version
         shell: python
         env:
