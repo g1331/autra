@@ -35,10 +35,19 @@
   padding: 6px 10px;
   border-radius: 5px;
   cursor: pointer;
+  min-width: 0;
+}
+.command-results [cmdk-item] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .command-results [cmdk-item] kbd {
   grid-column: 2;
   grid-row: 1;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 /* Unavailable commands stay listed with their reason; ↑↓ and Enter skip them. */
 .command-results [cmdk-item][data-disabled='true'] {

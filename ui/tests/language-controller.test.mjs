@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { i18n, message, previewLanguage, translate } from '../src/i18n';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { SettingsPage } from '../src/features/settings/SettingsPage';
+import { chooseSelectOption } from './support/select.mjs';
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -158,9 +159,10 @@ test.each(['success', 'failure'])(
     const stages = current.stages;
     const generation = current.operationGeneration;
     fireEvent.click(view.getByRole('tab', { name: translate('shell.settings.appearance') }));
-    fireEvent.change(view.getByRole('combobox', { name: translate('shell.settings.language') }), {
-      target: { value: 'en' },
-    });
+    chooseSelectOption(
+      view.getByRole('combobox', { name: translate('shell.settings.language') }),
+      'en',
+    );
     expect(i18n.language).toBe('en');
     fireEvent.click(view.getByRole('button', { name: translate('action.saveLanguage') }));
     const close = view.getByRole('button', { name: translate('action.cancel') });
@@ -207,9 +209,10 @@ test.each(['success', 'failure'])(
     expect(i18n.language).toBe(outcome === 'success' ? 'en' : 'zh-CN');
     act(() => current.setSettingsOpen(true));
     const unsavedPreview = outcome === 'success' ? 'zh-CN' : 'en';
-    fireEvent.change(view.getByRole('combobox', { name: translate('shell.settings.language') }), {
-      target: { value: unsavedPreview },
-    });
+    chooseSelectOption(
+      view.getByRole('combobox', { name: translate('shell.settings.language') }),
+      unsavedPreview,
+    );
     fireEvent.keyDown(view.getByRole('dialog'), { key: 'Escape' });
     expect(current.languageDraft).toBe(current.savedLanguage);
     expect(i18n.language).toBe(outcome === 'success' ? 'en' : 'zh-CN');

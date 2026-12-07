@@ -15,6 +15,7 @@ import { iconSize } from '../../shared/ui/icons';
 import { CommandActions, CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { objectRoleClass } from '../project/objectRole';
+import { projectNeedsSave } from '../project/state';
 
 type ObjectEditorView = Workbench;
 
@@ -231,6 +232,61 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
       ? `…/${object.path.split('/').filter(Boolean).slice(-2).join('/')}`
       : (object?.path ?? '');
   const hasPendingCreations = c.changes.some((change) => change.op === 'create-instance');
+  const activeTab = c.inspectorTab === 'properties' ? 'help' : c.inspectorTab;
+
+  if (activeTab === 'changes') {
+    const dirty = projectNeedsSave(c);
+    const saveCommand = commandById(c, 'save');
+    return (
+      <div className="object-inspector">
+        {c.changes.length > 0 ? (
+          <>
+            <p className="field-help">
+              {t('editor.objects.pendingCount', { count: c.changes.length })}
+            </p>
+            <div className="drawer-diff-list">
+              {c.changes.map((change) => (
+                <div className="drawer-diff-item" key={change.changeId}>
+                  <div className="drawer-diff-head">
+                    <span
+                      className="drawer-diff-target mono"
+                      title={summarizePendingChange(change, c)}
+                    >
+                      {summarizePendingChange(change, c)}
+                    </span>
+                    <span className="role-tag">{t(editorChangeKeys[change.op])}</span>
+                  </div>
+                  <div className="drawer-diff-actions">
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => c.discardChanges(change.changeId)}
+                    >
+                      {t('editor.objects.removeOperation')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="inspector-actions">
+              <CommandButton command={previewChanges} reasonId={`${reasonsId}-0`} />
+              <CommandButton command={commandById(c, 'discard-changes')} />
+            </div>
+            <CommandReasons commands={[previewChanges]} id={reasonsId} />
+          </>
+        ) : (
+          <p className="empty-state">{t('shell.app.noPendingChanges')}</p>
+        )}
+        {dirty ? (
+          <div className="drawer-unsaved-box">
+            <p className="field-help">{t('shell.app.unsavedProjectHint')}</p>
+            <CommandButton command={saveCommand} className="primary-button" />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="object-inspector">
       {object ? (
@@ -249,7 +305,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
             </span>
           </div>
           {object.reason ? <p className="field-help">{text(object.reason ?? '')}</p> : null}
-          {c.inspectorTab === 'properties' ? (
+          {activeTab === 'help' ? (
             <>
               {field ? <FieldDetails controller={c} field={field} /> : null}
               <KeyValueList className="inspector-meta">
@@ -329,28 +385,58 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                 const targetId = incoming ? edge.objectId : edge.targetId;
                 const target = c.projection?.objects.find((item) => item.objectId === targetId);
                 return (
-                  <section key={`${edge.fieldId}-${index}`}>
-                    <strong>
-                      {incoming ? t('editor.objects.incoming') : t('editor.objects.outgoing')} ·{' '}
-                      {edge.dest}
-                    </strong>
-                    <p className="mono path-text">{edge.rawPath}</p>
+                  <section key={`${edge.fieldId}-${index}`} className="ref-chain-item">
+                    <div className="ref-chain-head">
+                      <strong className="ref-chain-title" title={edge.dest}>
+                        {edge.dest}
+                      </strong>
+                      <span className="role-tag">
+                        {incoming ? t('editor.objects.incoming') : t('editor.objects.outgoing')}
+                      </span>
+                    </div>
+                    <p className="mono ref-chain-sub" title={edge.rawPath}>
+                      {edge.rawPath}
+                    </p>
                     {target ? (
                       <button type="button" onClick={() => void c.selectObject(target.objectId)}>
                         {t('editor.objects.locateTarget', { name: target.shortName })}
                       </button>
                     ) : (
-                      <p>{edge.reason ? text(edge.reason) : t('editor.objects.unresolved')}</p>
+                      <p className="field-help">
+                        {edge.reason ? text(edge.reason) : t('editor.objects.unresolved')}
+                      </p>
                     )}
                   </section>
                 );
               })}
-              {!references.length ? <p>{t('editor.objects.noReferences')}</p> : null}
+              {!references.length ? (
+                <p className="empty-state">{t('editor.objects.noReferences')}</p>
+              ) : null}
             </div>
           )}
         </>
       ) : (
-        <p className="empty-state">{t('editor.objects.empty')}</p>
+        <div className="drawer-empty-state">
+          <p className="empty-state">
+            {activeTab === 'references' ? t('editor.objects.empty') : t('shell.app.helpEmpty')}
+          </p>
+          {activeTab === 'help' ? (
+            <KeyValueList className="inspector-meta">
+              <KeyValueRow label="Ctrl+K">
+                <span>{t('shell.app.commandSearch')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+S">
+                <span>{t('action.previewSave')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Alt+1">
+                <span>{t('shell.command.tree')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Esc">
+                <span>{t('shell.app.collapseInspector')}</span>
+              </KeyValueRow>
+            </KeyValueList>
+          ) : null}
+        </div>
       )}
     </div>
   );

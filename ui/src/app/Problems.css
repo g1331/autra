@@ -27,32 +27,64 @@
 }
 .problems-table {
   table-layout: fixed;
-  /* One line per problem: narrow tool windows scroll sideways instead of wrapping. */
-  min-width: 880px;
+  min-width: 920px;
 }
 .problems-table th,
 .problems-table td {
-  padding: 5px 8px;
+  padding: 6px 8px;
+  vertical-align: top;
 }
 .problems-table td {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.problems-table .problem-message-cell {
+  white-space: normal;
+}
+.problem-main-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problem-code {
+  white-space: nowrap;
+}
+.problem-guidance-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  min-width: 0;
+  font-size: 11px;
+}
+.problem-impact {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.problem-hint {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--secondary);
+}
 .problems-table .col-severity {
-  width: 84px;
+  width: 86px;
 }
 .problems-table .col-module {
-  width: 90px;
+  width: 92px;
 }
 .problems-table .col-target {
-  width: 26%;
+  width: 24%;
 }
 .problems-table .col-file {
-  width: 16%;
+  width: 15%;
 }
 .problems-table .col-actions {
-  width: 150px;
+  width: 224px;
 }
 .sort-button {
   display: inline-flex;

@@ -1,6 +1,7 @@
 import { editorValueKindKeys } from '../../i18n/editors';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import { SelectField } from '../../shared/ui/SelectField';
 import type {
   ConfigurationChange,
   DefinitionDescriptor,
@@ -113,31 +114,25 @@ export function StructureEditor({
       {options.length ? (
         <label>
           {t('editor.structure.create')}
-          <select
+          <SelectField
+            ariaLabel={t('editor.structure.create')}
             value=""
             disabled={blocked || !object.writable}
-            onChange={(event) => {
-              if (event.target.value)
-                addCreation(
-                  event.target.value,
-                  { kind: 'existing', objectId: object.objectId },
-                  object.sourceId,
-                );
+            onValueChange={(next) => {
+              if (next)
+                addCreation(next, { kind: 'existing', objectId: object.objectId }, object.sourceId);
             }}
-          >
-            <option value="">{t('editor.structure.chooseDefinition')}</option>
-            {options.map((option) => (
-              <option
-                key={option.definition.definitionId}
-                value={option.definition.definitionId}
-                disabled={!option.definition.writable}
-              >
-                {option.definition.definitionId} · {option.definition.lowerMultiplicity}–
-                {option.definition.upperMultiplicity ?? t('editor.common.unlimited')}
-                {option.definition.reason ? ` · ${text(option.definition.reason)}` : ''}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('editor.structure.chooseDefinition') },
+              ...options.map((option) => ({
+                value: option.definition.definitionId,
+                disabled: !option.definition.writable,
+                label: `${option.definition.definitionId} · ${option.definition.lowerMultiplicity}–${
+                  option.definition.upperMultiplicity ?? t('editor.common.unlimited')
+                }${option.definition.reason ? ` · ${text(option.definition.reason)}` : ''}`,
+              })),
+            ]}
+          />
         </label>
       ) : null}
       {creations.map((creation) => {
@@ -250,24 +245,26 @@ export function StructureEditor({
                     <p>{text(descriptor.reason ?? '')}</p>
                   ) : descriptor.kind === 'reference' ? (
                     <>
-                      <select
+                      <SelectField
                         id={`new-field-${creation.changeId}-${descriptor.definitionId}`}
+                        ariaLabel={
+                          descriptor.definitionId.split('#').pop()?.split('/').pop() ??
+                          t('editor.structure.chooseReference')
+                        }
                         value={selectedKey}
                         disabled={blocked || !references}
-                        onChange={(event) => {
-                          const candidate = candidates.find(
-                            (item) => item.key === event.target.value,
-                          );
+                        onValueChange={(next) => {
+                          const candidate = candidates.find((item) => item.key === next);
                           if (candidate) stageField(creation, descriptor, candidate.value);
                         }}
-                      >
-                        <option value="">{t('editor.structure.chooseReference')}</option>
-                        {candidates.map((candidate) => (
-                          <option key={candidate.key} value={candidate.key}>
-                            {candidate.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: '', label: t('editor.structure.chooseReference') },
+                          ...candidates.map((candidate) => ({
+                            value: candidate.key,
+                            label: candidate.label,
+                          })),
+                        ]}
+                      />
                       {selectedReference ? (
                         <p className="mono path-text">
                           {t('editor.structure.draftReference', {
@@ -290,33 +287,34 @@ export function StructureEditor({
                       <p className="field-help">{t('editor.structure.referenceHelp')}</p>
                     </>
                   ) : descriptor.kind === 'boolean' || descriptor.enumeration.length ? (
-                    <select
+                    <SelectField
                       id={`new-field-${creation.changeId}-${descriptor.definitionId}`}
+                      ariaLabel={
+                        descriptor.definitionId.split('#').pop()?.split('/').pop() ??
+                        t('editor.common.unset')
+                      }
                       value={lexeme}
                       disabled={blocked}
-                      onChange={(event) =>
+                      onValueChange={(next) =>
                         stageField(
                           creation,
                           descriptor,
-                          event.target.value
+                          next
                             ? {
                                 state: 'explicit',
-                                value: { kind: descriptor.kind!, lexeme: event.target.value },
+                                value: { kind: descriptor.kind!, lexeme: next },
                               }
                             : { state: 'absent' },
                         )
                       }
-                    >
-                      <option value="">{t('editor.common.unset')}</option>
-                      {(descriptor.kind === 'boolean'
-                        ? ['true', 'false']
-                        : descriptor.enumeration
-                      ).map((entry) => (
-                        <option key={entry} value={entry}>
-                          {entry}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: t('editor.common.unset') },
+                        ...(descriptor.kind === 'boolean'
+                          ? ['true', 'false']
+                          : descriptor.enumeration
+                        ).map((entry) => ({ value: entry, label: entry })),
+                      ]}
+                    />
                   ) : (
                     <input
                       id={`new-field-${creation.changeId}-${descriptor.definitionId}`}
@@ -372,32 +370,30 @@ export function StructureEditor({
             {option?.children.length ? (
               <label>
                 {t('editor.structure.children')}
-                <select
+                <SelectField
+                  ariaLabel={t('editor.structure.children')}
                   value=""
                   disabled={blocked}
-                  onChange={(event) => {
-                    if (event.target.value)
+                  onValueChange={(next) => {
+                    if (next)
                       addCreation(
-                        event.target.value,
+                        next,
                         { kind: 'created', changeId: creation.changeId },
                         creation.sourceId,
                       );
                   }}
-                >
-                  <option value="">{t('editor.structure.chooseChild')}</option>
-                  {option.children.map((child) => (
-                    <option
-                      key={child.definitionId}
-                      value={child.definitionId}
-                      disabled={!child.writable}
-                    >
-                      {t('editor.structure.childRequired', {
+                  options={[
+                    { value: '', label: t('editor.structure.chooseChild') },
+                    ...option.children.map((child) => ({
+                      value: child.definitionId,
+                      disabled: !child.writable,
+                      label: t('editor.structure.childRequired', {
                         definition: child.definitionId,
                         count: child.lowerMultiplicity,
-                      })}
-                    </option>
-                  ))}
-                </select>
+                      }),
+                    })),
+                  ]}
+                />
               </label>
             ) : null}
             {!option ? <p className="error-text">{t('editor.structure.missingOption')}</p> : null}

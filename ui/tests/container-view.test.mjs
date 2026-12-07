@@ -15,6 +15,7 @@ import { ProjectTree } from '../src/features/project/ProjectTree';
 import { fieldState } from '../src/features/project/projectGroups';
 import { initialState } from './support/workbench-state.mjs';
 import { withCommands } from './support/commands.mjs';
+import { chooseSelectOption } from './support/select.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
 
@@ -215,9 +216,7 @@ test('a busy apply keeps the input focused but read-only and ignores new input',
   const input = view.container.querySelector('[data-field-id="Period"]');
   expect(input.readOnly).toBe(true);
   expect(input.disabled).toBe(false);
-  fireEvent.change(view.container.querySelector('[data-field-id="Mode"]'), {
-    target: { value: 'FAST' },
-  });
+  chooseSelectOption(view.container.querySelector('[data-field-id="Mode"]'), 'FAST');
   expect(c.stageChange).not.toHaveBeenCalled();
 });
 

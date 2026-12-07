@@ -29,6 +29,7 @@ import {
 import { BatchBar, ObjectEditor } from './ObjectEditor';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { profileLabel } from '../../shared/ui/labels';
+import { SelectField } from '../../shared/ui/SelectField';
 
 type ConfigurationView = Workbench;
 
@@ -692,18 +693,23 @@ function ParameterRow({
     );
   else if (field.kind === 'reference')
     cell = (
-      <select
-        {...control}
+      <SelectField
+        id={control.id}
+        dataFieldId={field.fieldId}
+        ariaLabel={name}
+        ariaInvalid={invalid}
+        ariaDescribedBy={invalid ? errorId : undefined}
+        onKeyDown={keyDown}
+        onFocus={control.onFocus}
+        variant="cell"
         value={
           reference?.state === 'explicit' && reference.target?.kind === 'existing'
             ? `${reference.target.objectId}:${reference.dest}`
             : ''
         }
         title={shownReference ?? undefined}
-        onChange={(event) => {
-          const candidate = candidates.find(
-            (item) => `${item.targetId}:${item.dest}` === event.target.value,
-          );
+        onValueChange={(next) => {
+          const candidate = candidates.find((item) => `${item.targetId}:${item.dest}` === next);
           if (candidate)
             stageReference({
               state: 'explicit',
@@ -712,43 +718,50 @@ function ParameterRow({
               target: { kind: 'existing', objectId: candidate.targetId },
             });
         }}
-      >
-        <option value="">
-          {reference?.state === 'explicit' && reference.target?.kind !== 'existing'
-            ? reference.rawPath
-            : t('editor.objects.chooseTarget')}
-        </option>
-        {candidates.map((candidate) => (
-          <option
-            key={`${candidate.targetId}:${candidate.dest}`}
-            value={`${candidate.targetId}:${candidate.dest}`}
-          >
-            {candidate.shortName} · {candidate.path} · {candidate.dest}
-          </option>
-        ))}
-      </select>
+        options={[
+          {
+            value: '',
+            label:
+              reference?.state === 'explicit' && reference.target?.kind !== 'existing'
+                ? reference.rawPath
+                : t('editor.objects.chooseTarget'),
+          },
+          ...candidates.map((candidate) => ({
+            value: `${candidate.targetId}:${candidate.dest}`,
+            label: `${candidate.shortName} · ${candidate.path} · ${candidate.dest}`,
+          })),
+        ]}
+      />
     );
   else if (field.kind === 'boolean' || field.enumeration.length)
     cell = (
-      <select
-        {...control}
+      <SelectField
+        id={control.id}
+        dataFieldId={field.fieldId}
+        ariaLabel={name}
+        ariaInvalid={invalid}
+        ariaDescribedBy={invalid ? errorId : undefined}
+        onKeyDown={keyDown}
+        onFocus={control.onFocus}
+        variant="cell"
         value={lexeme}
-        onChange={(event) =>
+        onValueChange={(next) =>
           stageValue({
             state: 'explicit',
-            value: { kind: field.kind!, lexeme: event.target.value },
+            value: { kind: field.kind!, lexeme: next },
           })
         }
-      >
-        <option value="">
-          {explicit ? t('editor.objects.emptyExplicit') : t('editor.common.unset')}
-        </option>
-        {(field.kind === 'boolean' ? ['true', 'false'] : field.enumeration).map((entry) => (
-          <option key={entry} value={entry}>
-            {entry}
-          </option>
-        ))}
-      </select>
+        options={[
+          {
+            value: '',
+            label: explicit ? t('editor.objects.emptyExplicit') : t('editor.common.unset'),
+          },
+          ...(field.kind === 'boolean' ? ['true', 'false'] : field.enumeration).map((entry) => ({
+            value: entry,
+            label: entry,
+          })),
+        ]}
+      />
     );
   else
     cell = (

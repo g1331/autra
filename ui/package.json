@@ -24,6 +24,7 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "cmdk": "^1.1.1",
+    "diff": "^9.0.0",
     "i18next": "^26.7.2",
     "lucide-react": "^1.78.0",
     "radix-ui": "^1.8.1",

@@ -4,6 +4,8 @@ import type { Notice } from '../shared/ui/forms';
 
 export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
 
+export type InspectorTab = 'properties' | 'references' | 'changes' | 'help';
+
 export type ShellState = {
   capabilities: WorkbenchCapabilities | null;
   operationGeneration: number;
@@ -12,13 +14,25 @@ export type ShellState = {
   operationLog: { command: string; outcome: 'done' | 'failed'; detail: Text }[];
   toolWindow: ToolWindow | null;
   treeVisible: boolean;
+  navExpanded: boolean;
   inspectorVisible: boolean;
-  inspectorTab: 'properties' | 'references';
+  inspectorTab: InspectorTab;
   treeMode: 'objects' | 'files';
   treeFilter: string;
   treeRevealId: string | null;
   objectFilter: string;
 };
+
+function initialNavExpanded(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    const saved = window.localStorage.getItem('autra.shell.navExpanded');
+    if (saved === 'true') return window.innerWidth > 1250;
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 export function initialShellState(): ShellState {
   return {
@@ -29,8 +43,9 @@ export function initialShellState(): ShellState {
     operationLog: [],
     toolWindow: null,
     treeVisible: true,
-    inspectorVisible: true,
-    inspectorTab: 'properties',
+    navExpanded: initialNavExpanded(),
+    inspectorVisible: false,
+    inspectorTab: 'help',
     treeMode: 'objects',
     treeFilter: '',
     treeRevealId: null,

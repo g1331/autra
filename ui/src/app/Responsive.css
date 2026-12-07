@@ -34,7 +34,20 @@
 @media (max-width: 1250px) {
   :root {
     --tree-width: 220px;
-    --inspector-width: 260px;
+    --inspector-width: 288px;
+  }
+  .tool-rail.is-expanded {
+    width: 46px;
+  }
+  .tool-rail.is-expanded .nav-rail-label {
+    display: none;
+  }
+  .drawer-toggle-label,
+  .toolbar-search-label {
+    display: none;
+  }
+  .toolbar-search {
+    min-width: auto;
   }
   .document-page,
   .source-document,

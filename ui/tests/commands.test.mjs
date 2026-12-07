@@ -190,21 +190,21 @@ test('an available command runs from the page and the tool window alike', () => 
   expect(controller.verifyEcu).toHaveBeenCalledTimes(2);
 });
 
-test('the toolbar delivery button is disabled with the workspace reason', () => {
+test('the toolbar validate button is disabled with the workspace reason', () => {
   workbench({ disabled: true, capabilities: { ruleError: 'rules unavailable' } });
   render(React.createElement(App));
   const toolbar = within(document.querySelector('.context-toolbar'));
-  const delivery = toolbar.getByRole('button', { name: translate('shell.document.delivery') });
-  expect(delivery.getAttribute('aria-disabled')).toBe('true');
-  expect(describedText(delivery)).toBe('rules unavailable');
-  fireEvent.click(delivery);
-  expect(controller.openDocument).not.toHaveBeenCalled();
+  const validate = toolbar.getByRole('button', { name: translate('action.validate') });
+  expect(validate.getAttribute('aria-disabled')).toBe('true');
+  expect(describedText(validate)).toBe('rules unavailable');
+  fireEvent.click(validate);
+  expect(controller.validateProject).not.toHaveBeenCalled();
   cleanup();
   // While busy, the toolbar's own operation status is the reason.
   workbench({ disabled: true, busy: message('activity.build') });
   render(React.createElement(App));
   const busy = within(document.querySelector('.context-toolbar')).getByRole('button', {
-    name: translate('shell.document.delivery'),
+    name: translate('action.validate'),
   });
   expect(describedText(busy)).toBe(
     translate('shell.busy', { operation: translate('activity.build') }),
