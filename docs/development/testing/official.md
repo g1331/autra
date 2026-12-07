@@ -12,10 +12,10 @@ uv run --locked python -m autosar_tooling fetch-official
 
 CI 中的 `Official archive comparison`（`acceptance.yml`）在 GitHub 托管的 `ubuntu-24.04` 与 `windows-2025-vs2026` runner 上运行 `fetch-official`、`cargo test --locked -p autosar-config-core --features official-oracles --test official --no-fail-fast` 和条款处置核算（见[标准基线 §5](../../standards/README.md#5-条款处置与核算)）：`core/resources/requirements/` 中已提交清单的文档从档案做完整检查，并核对清单与档案一致；其余被引用的文档只检查失效引用，列表在工作流的 `Requirement dispositions` 步骤中。档案按 `official.json` 的哈希存入本仓库的 Actions 缓存，不作为 artifact 上传，日志只记录路径和哈希。触发方式：
 
-- 手动运行（workflow_dispatch）；
-- 由 [`Extended checks`](README.md#ci-分层总览) 调用：修改 `core/src/definitions*`、`core/src/schema.rs`、`core/src/rules*`、`core/resources/official.json`、`core/resources/requirements/`、`core/tests/official/`、`docs/standards/`、下载或核算入口或该工作流的 master push，以及 Extended 手动全量。
+- 手动运行（`workflow_dispatch`）；
+- 由 [`Extended checks`](README.md#ci-分层总览)（`extended.yml`）调用：每日定时（UTC 19:00）全量运行、手动全量运行，或被复用调用且修改了 `core/src/definitions*`、`core/src/schema.rs`、`core/src/rules*`、`core/resources/official.json`、`core/resources/requirements/`、`core/tests/official/`、`docs/standards/`、下载或核算入口或该工作流时执行。
 
-档案按哈希固定，不会自行变化，因此不设定时运行。未登记文档的测试编号引用变化只在上述路径改动时检查，模块整改 PR 应在本地运行核算。
+未登记文档的测试编号引用变化只在上述触发条件下检查，模块整改 PR 应在本地运行核算。
 
 修改 `core/tests/fixtures/echo-application` 等登记了字节摘要的夹具时，同步其 `manifest.json`，并在本地运行 `official` 套件。官方样例只在内置规则覆盖范围内断言，用能证伪的具体诊断（如跨文件 `UNRESOLVED_REF`）证明目标性质，不以“无 Error”代替。
 

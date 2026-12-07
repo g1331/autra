@@ -24,10 +24,11 @@
 
 | 位置 | 职责 | 不负责 |
 | --- | --- | --- |
-| `core/` | Rust 核心：ARXML 解析与源安全、对象／引用图、内置规则与模块定义、跨模块校验、私有验证计划、C 生成、封存与交接、受管外部进程 | 界面状态；用户算法 |
+| `core/` | Rust 核心：ARXML 解析与源安全、对象／引用图、内置规则与模块定义、跨模块校验、私有验证计划、C 生成、交付与交接、受管外部进程 | 界面状态；用户算法 |
+| `core-assets/` | 构建期嵌入与校验 `runtime/` 及固定 `third_party/freertos/` 资产清单 | 业务语义 |
 | `src-tauri/` | 桌面后端：`AppState`／`Session`／`Operation`、IPC、设置、受管长任务 | 配置语义（只调用核心） |
 | `ui/` | React 工作台：唯一 `useWorkbench` reducer、菜单／树／文档／检查器、预览与确认 | 业务身份、校验结论、配置副本 |
-| `runtime/` | 随生成工程交付的 C99 运行时：自有 BSW、OS 语义层与 FreeRTOS backend、ECU 执行适配、主机适配、模板、交付资产清单、离线工具入口 | 配置解析；在构建时取浮动依赖 |
+| `runtime/` | 随生成工程交付的 C99 运行时：自有 BSW、OS 语义层与 FreeRTOS backend、ECU 执行适配、主机适配、模板、交付资产清单 | 配置解析；在构建时取浮动依赖 |
 | `third_party/freertos/` | 固定 FreeRTOS 内核源码、来源摘要与 MIT 许可 | 汽车 OS 语义 |
 | `tools/python/src/` | `autosar_tooling`（质量检查、MISRA C 分析、进程监督与开发 CLI） | 产品配置语义 |
 | `tests/` | Python 普通／进程／原生测试与桌面测试 | — |
@@ -59,28 +60,24 @@ flowchart LR
 | 校验 | Workspace＋`RuleSetIdentity`＋`definitionFingerprint` → 分范围诊断 | 未覆盖为 `unsupported`，未执行为 `not_run`，不藏为通过 |
 | 计划 | 已校验输入＋目标 → 私有 `ValidatedIntegrationPlan` | 全有或全无；失败不产生输出、不改变会话 |
 | 生成 | 计划 → 源码工件（不运行编译器、不读官方档案） | 缺生产者／消费者、符号碰撞、调度矛盾在生成前拒绝，不落半套工程 |
-| 准备与封存 | 预览字节＋应用快照＋受信资产 → 新目录中的封存工程 | 目标已存在不覆盖；确认身份过期拒绝 |
-| 构建／验证 | 封存工程＋固定工具链身份 → 程序与行为证据 | 工具身份不符、篡改、额外文件或链接逃逸拒绝；未运行与失败分开 |
+| 准备与交付 | 预览字节＋应用快照＋受信资产 → 按目录所有权分层的离线工程（保留用户 `app/`） | 拒绝无关目录与符号链接；确认身份过期拒绝 |
+| 构建／验证 | 交付工程＋`PATH` 自动发现工具链（`CMake + Ninja + CTest`） → 程序与行为证据 | 工具不可用、源内构建、目标不符或链接逃逸拒绝；未运行与失败分开 |
 
-## 参考工程扩展（目标，未实现）
+## 参考工程扩展与演进
 
 按 [ADR 0022](../adr/0022-reference-ecu-before-mcu.md)，先完成主机功能与仿真演进，再按条件接入真实 MCU（详见[产品与技术路线](roadmap.md)）。已定义的配置、OS／RTE、驱动软件接口、存储／外设模型、故障恢复和工程工具在前序交付，目标阶段只做具体寄存器／向量／地址／引脚绑定与硬件取证。输入适配、基座／覆盖／变体进入同一校验／计划／生成链；仿真接缝不另建生成主线或 OS 调度所有者。
 
-R11 通信目标契约见 [ADR 0028](../adr/0028-r11-communication-contract.md)：类型化总线身份、
-单 driver 的 2／3／4 通道样本、FD／精确过滤剖面、HostBatchV2 及交付版本迁移。
-实现接缝分别见[运行时架构](runtime.md#当前支持剖面与边界)和
-[交付架构](targets-and-delivery.md#hostbatch-v2-记录与包身份)。
+R11 通信基线（[ADR 0028](../adr/0028-r11-communication-contract.md)）已在当前 `master` 落地：涵盖多通道 CAN、11／29 位混合 ID、Classical 与 CAN FD 数据通路（最高 64 字节填充）、8／16／32 位 Intel／Motorola 信号布局、跨通道直通 I-PDU 网关及 `HostBatchV2` 协议。实现边界分别见[运行时架构](runtime.md#当前支持剖面与边界)和[交付架构](targets-and-delivery.md#hostbatch-v2-记录与包身份)。
 
-多项目配置语义见 [ADR 0029](../adr/0029-project-variant-contract.md)：基座引用与变体选择、
-覆盖操作、三方升级冲突、有效配置身份、三层差异及用户代码保护；实现由 #490、#491 承接。
+多项目配置语义（[ADR 0029](../adr/0029-project-variant-contract.md)：基座引用、项目覆盖、功能变体与语义差异）已接入核心与工作台，后续持续扩展诊断（Dcm／Dem）、存储（NvM／Fee）、网络管理（Nm／CanNm／CanSM）与交互式主机仿真。
 
 ## 已知差距与未验证范围
 
-- 生成 C 的自动分析完整，但源码结果 `passed=false`；221 项 MISRA 人工评估未完成（[ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md)）。
+- 生成 C 与范围内部件在 PR CI 已实现单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)），但 221 项 MISRA 完整人工评估与正式符合性认证尚未完成（[ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md)）。
 - 各模块对 R24-11 SWS／ECUC／BSW General 的逐条全文审计未完成；已核定条款见[标准基线](../standards/README.md)。
-- 完整 Nm／CanNm／CanSM、同类型多实例、嵌套组合／delegation、不同周期／offset、队列／mode／异步 C/S、29 位／FD／多通道 CAN 未支持，输入在生成前拒绝。
-- MCU、硬实时、真实 ISR／段放置、安装包、功能安全与认证均未验证，不由主机结果推定。
-- 工作台内运行生成 ECU 的入口在主线收敛后重建（见[已删除的平行实现](mainline.md#删除的平行实现已完成33)）。
+- 完整 Nm／CanNm／CanSM、同类型多实例、嵌套组合／delegation、不同周期／offset、队列／mode／异步 C/S 与 CAN FD 诊断未支持，未支持输入在生成前拒绝（多通道 CAN、11／29 位混合 ID 与 Classical／CAN FD 数据通路已支持）。
+- MCU、硬实时、真实 ISR／段放置、离线安装包验收、功能安全与认证均未验证，不由主机结果推定。
+- 工作台内交互式运行生成 ECU 的入口待基于主线重建（[#65](https://github.com/g1331/autsaro/issues/65)，背景见[已删除的平行实现](mainline.md#删除的平行实现已完成33)）。
 
 ## ADR 索引
 
@@ -119,4 +116,4 @@ R11 通信目标契约见 [ADR 0028](../adr/0028-r11-communication-contract.md)�
 | [0031](../adr/0031-intermittent-failure-exit-policy.md) | 无法复现的间歇失败离开阶段出口清单的条件 | 已接受 |
 | [0032](../adr/0032-pr-checks-and-master-validation.md) | PR 必需检查与 master 合并后验证 | 已被 0034 取代 |
 | [0033](../adr/0033-c-diagnostic-fingerprints.md) | C 诊断指纹与处置登记 | 已被 0034 取代 |
-| [0034](../adr/0034-engineering-simplification-and-fast-ci.md) | 工程提效、高速 CI、CMake 交付与单树 MISRA 基线 | 已接受，实施中 |
+| [0034](../adr/0034-engineering-simplification-and-fast-ci.md) | 工程提效、高速 CI、CMake 交付与单树 MISRA 基线 | 已接受，已实施 |

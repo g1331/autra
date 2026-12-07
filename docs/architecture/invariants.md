@@ -25,8 +25,8 @@
 11. **live 与 sealed 分离**（[ADR 0007](../adr/0007-live-and-sealed-application-source.md)）。用户 live 应用源属于用户，永远不在生成器可写集内；封存工程中的应用文件是不可变快照，`snapshotOf` 指向已声明源成员。再生成从 live 源重新快照；被改动的封存快照一律拒绝。
 12. **create-only 初始化。** 初始化只创建尚不存在的 live 成员，并与 manifest 接纳同一事务；目标已存在不覆盖，失败不留下部分成员。
 13. **预览确认失效。** 预览绑定全部 ARXML、manifest、live C、规则与定义身份；任一变化使旧确认失效，必须重读、重预览。生成改变使已有 build／run 结果失效，旧结果不冒充新配置的验证。
-14. **完整性拒绝。** 封存 payload、所有权台账和应用快照全部进入 `meta/files.list`／`meta/files.sha256` 闭包；台账不记录自身和 seal 元数据，避免自摘要循环。构建与离线验证消费同一不可变 seal；版本、owner、producer 或路径未知、篡改、额外文件、链接或 reparse point 一律拒绝。交接元数据不写源机器绝对路径，不打包密钥、运行状态或官方规范。
-15. **ABI 与第三方身份单独审阅。** 运行时资产摘要由构建计算，安装资源按构建时身份检查；`assets check` 核对清单与文件，`assets update` 只维护独立 seal guard 身份。公开签名、布局、句柄语义、wire 或交付格式变化须审阅并写入 CHANGELOG，不能用摘要计算代替契约审阅。资产测试核对 `.gitattributes` 规定的固定换行。
+14. **目录所有权与交付边界拒绝。** 交付包按目录分层隔离所有权（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：`generated/`、`bsw/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器刷新，`app/` 归用户所有并在重复生成时保留；向无关目录、源内路径或符号链接／reparse point 写入一律拒绝。交接重开核验 `meta/handoff.json` 与 `target.json` 的格式、profile、规则身份及输入快照摘要；交接元数据不写源机器绝对路径，不打包密钥、运行状态或官方规范。
+15. **ABI 与第三方身份单独审阅。** `core-assets` 在构建期计算并嵌入运行时与固定内核资产摘要，安装资源按构建时身份检查；`assets check` 核对 `runtime/contracts/assets.json` 与上游固定 FreeRTOS 清单。公开签名、布局、句柄语义、wire 或交付格式变化须审阅并写入 CHANGELOG，不能用摘要重算代替契约审阅。资产测试核对 `.gitattributes` 规定的固定换行。
 
 ## 工作台状态
 

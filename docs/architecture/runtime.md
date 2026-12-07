@@ -118,7 +118,7 @@ FreeRTOS 原件固定；补丁身份随交付记录。私有 native 源码、编
 
 固定原件可用，Dcm ISO 缺件不在本闭包。#200 保留目标停机差距；#349／#364 的历史因果证据不被后续绿色运行替代；#58 保留全面源码、采用代码与人工评估。
 
-受影响主程序／profile 须在两平台运行，保留 #324 的 2000 ms terminal-stop、#331 的公开接口 fuzz／重放断言。完整 c-check 区分分析完整性、原始 `passed`、源码差集和未核查项；不添加 suppression／基线，不以漏扫或局部通过证明符合。
+受影响主程序／profile 须在两平台运行，保留 #324 的 2000 ms terminal-stop、#331 的公开接口 fuzz／重放断言。单树 `c-check` 按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md) 要求范围内部件 0 未豁免 MISRA 告警，合理偏离须通过源码行内 `cppcheck-suppress` 附 `MR12` 依据登记；不以漏扫或局部通过替代完整 221 项人工符合性评估（见 #58）。
 
 ## 当前支持剖面与边界
 
@@ -134,5 +134,4 @@ FreeRTOS 原件固定；补丁身份随交付记录。私有 native 源码、编
 
 **网络管理边界：**多组件剖面选定 NM NONE，经 host CDD BusSM（`COMM_BUS_TYPE_CDD`／`Ecu_HostBusSM`）连接真实 Can／CanIf 模式；当前没有完整 Nm、CanNm、CanSM，有界 mode 路径不能替代 NM PDU、睡眠状态机或 CanSM 协调。未来选择 `COMM_BUS_TYPE_CAN` 时须实现真正 CanSM。
 
-R11 通信目标契约见
-[ADR 0028](../adr/0028-r11-communication-contract.md)。
+R11 通信基线契约见 [ADR 0028](../adr/0028-r11-communication-contract.md)（已落地多通道 CAN、11／29 位混合 ID、Classical／CAN FD 数据通路、Intel／Motorola 信号布局、跨通道直通 I-PDU 网关与 `HostBatchV2`）。

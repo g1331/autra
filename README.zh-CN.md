@@ -125,7 +125,7 @@ cargo test --locked -p autosar-config-core
 npm run tauri --prefix ui -- build
 ```
 
-产物位于 `target/release/bundle/`。Windows 配置 MSI，Linux 配置 deb／AppImage；macOS 配置 app／dmg，但尚未完成原生验证。签名、公证与公开发行尚未验证。
+产物位于 `target/release/bundle/`。Windows 配置 NSIS 与 MSI（`stable` 通道发布 NSIS + MSI，`nightly` 通道发布 NSIS），Linux 配置 deb／AppImage；macOS 配置 app／dmg，但原生验证与公证尚未完成。双通道 GitHub Releases（`stable`／`nightly`）与应用内签名 OTA 更新由 `.github/workflows/release.yml` 统一管理，详见[发行说明](docs/development/releasing.md)。
 
 安装后的应用不需要 Rust、Node、npm 或 uv。Windows 需要 WebView2，Linux 需要 WebKitGTK 4.1、Ayatana AppIndicator 和 libxml2。安装包不包含官方规范档案或编译器；ECU 构建与主机验证另需对应工具链。
 
@@ -147,7 +147,7 @@ npm run tauri --prefix ui -- build
 | 文档 | 用途 |
 | --- | --- |
 | [贡献指南](CONTRIBUTING.zh-CN.md) | 开发与提交流程 |
-| [环境配置](docs/development/environment.md) | 按任务安装依赖及排查环境 |
+| [环境配置](docs/development/environment.md) | 零环境变量本地配置与可选能力 |
 | [测试指南](docs/development/testing/README.md) | 本地检查、测试分层及 CI |
 | [主机运行时](runtime/README.md) | 运行接口、通信与诊断范围 |
 | [受控 OS 目标](runtime/os/README.md) | 内核、补丁、工具链与平台范围 |

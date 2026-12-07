@@ -129,7 +129,7 @@ On a native host with the platform dependencies installed, run:
 npm run tauri --prefix ui -- build
 ```
 
-Artifacts are written under `target/release/bundle/`. Windows is configured for MSI, Linux for deb/AppImage, and macOS for app/dmg; native macOS verification is not complete. Signing, notarization, and public release have not been verified.
+Artifacts are written under `target/release/bundle/`. Windows is configured for NSIS and MSI (dual-channel `stable` releases publish NSIS + MSI and `nightly` publishes NSIS), Linux for deb/AppImage, and macOS for app/dmg; native macOS verification and notarization are not complete. Dual-channel GitHub Releases (`stable` / `nightly`) and signed in-app OTA updates are managed by `.github/workflows/release.yml`; see the [releasing guide](docs/development/releasing.md).
 
 The installed application does not require Rust, Node, npm, or uv. Windows requires WebView2; Linux requires WebKitGTK 4.1, Ayatana AppIndicator, and libxml2. Packages do not include official specification archives or compilers. ECU builds and host verification require the corresponding toolchain separately.
 
