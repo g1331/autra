@@ -16,7 +16,7 @@
 
 ## 发行版本与双通道自动更新
 
-工作台支持 `stable`（稳定版）和 `nightly`（每日构建）双发布通道，由 `.github/workflows/release.yml` 统一构建 Windows（`nsis` + `msi`）与 Linux（`appimage` + `deb`）安装包并发布到 GitHub Releases：
+工作台支持 `stable`（稳定版）和 `nightly`（每日构建）双发布通道，由 `.github/workflows/release.yml` 统一构建 Windows（`stable` 为 `nsis` + `msi`，`nightly` 因 MSI/WiX 版本号限制仅构建 `nsis`）与 Linux（`appimage` + `deb`）安装包并发布到 GitHub Releases：
 
 - **稳定版（`stable`）**：推送 `v*` 标签（如 `v0.2.0`）或手动触发 `channel=stable` 时构建并发布为正式 Release（`latest`），客户端默认检测 `releases/latest/download/latest.json`。
 - **每日构建（`nightly`）**：每天定时（UTC 20:00）检查 `master` 是否前进，有新提交时自动生成 `<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>` 版本并滚动更新 `nightly` pre-release，客户端检测 `releases/download/nightly/latest.json`。
