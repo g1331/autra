@@ -224,8 +224,9 @@ pub(crate) fn refuse_links(path: &Path, allow_missing: bool) -> Result<(), crate
 }
 
 /// Canonicalize the existing prefix, preserving only validated future children.
-/// This gives source roots and new destinations the same Windows verbatim/case
-/// representation without creating anything or following links.
+/// This gives source roots and new destinations the same normalized/case
+/// representation without creating anything, following links, or leaking a
+/// Windows verbatim (`\\?\`) prefix.
 pub(crate) fn comparison_path(path: &Path) -> Result<PathBuf, crate::LocalizedText> {
     refuse_links(path, true)?;
     let mut existing = if path.is_absolute() {
@@ -253,8 +254,10 @@ pub(crate) fn comparison_path(path: &Path) -> Result<PathBuf, crate::LocalizedTe
             Err(error) => return Err(format!("{}: {error}", existing.display()).into()),
         }
     }
-    let mut canonical = fs::canonicalize(&existing)
-        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    let mut canonical = crate::target::strip_windows_verbatim_prefix(
+        &fs::canonicalize(&existing)
+            .map_err(|error| crate::LocalizedText::from(error.to_string()))?,
+    );
     for child in children.into_iter().rev() {
         canonical.push(child);
     }
@@ -810,5 +813,19 @@ mod snapshot_identity_tests {
         formatted.refresh_snapshot_identity().unwrap();
         assert_eq!(canonical, formatted.preparation_identity);
         assert_ne!(original, formatted.guard.revision_identity);
+    }
+
+    #[test]
+    fn comparison_path_omits_windows_verbatim_prefix() {
+        let dir =
+            std::env::temp_dir().join(format!("autsaro-comparison-path-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let resolved = comparison_path(&dir.join("future-child")).unwrap();
+        let rendered = resolved.to_string_lossy();
+        assert!(
+            !rendered.starts_with(r"\\?\"),
+            "comparison_path must not leak verbatim prefix: {rendered}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

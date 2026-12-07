@@ -10,6 +10,7 @@ use super::{PlanDescription, SignalChannel};
 use crate::LocalizedText;
 use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec};
 use crate::generator::output::reserve_directory;
+use crate::target::strip_windows_verbatim_prefix;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
@@ -337,7 +338,11 @@ pub struct TestbenchTurnResult {
 
 /// Reserves a private managed staging directory for one-click testbench builds.
 pub fn reserve_testbench_work_directory() -> Result<PathBuf, LocalizedText> {
-    reserve_directory(&std::env::temp_dir(), "autra-testbench", OsStr::new("work"))
+    Ok(strip_windows_verbatim_prefix(&reserve_directory(
+        &std::env::temp_dir(),
+        "autra-testbench",
+        OsStr::new("work"),
+    )?))
 }
 
 /// Computes a deterministic SHA-256 identity binding a build artifact to the
@@ -1469,15 +1474,19 @@ impl VirtualEcuSession {
         catalog: TestbenchCatalog,
         python: Option<&Path>,
     ) -> Result<Self, LocalizedText> {
-        let owner = match python {
+        let binary_path = strip_windows_verbatim_prefix(&binary_path);
+        let source_directory = strip_windows_verbatim_prefix(&source_directory);
+        let build_directory = strip_windows_verbatim_prefix(&build_directory);
+        let python = python.map(strip_windows_verbatim_prefix);
+        let owner = match python.as_deref() {
             Some(path) => ProcessOwner::with_python(path)?,
             None => ProcessOwner::new()?,
         };
-        let log_dir = reserve_directory(
+        let log_dir = strip_windows_verbatim_prefix(&reserve_directory(
             &std::env::temp_dir(),
             "autra-virtual-ecu",
             OsStr::new("session"),
-        )?;
+        )?);
         let mut spec = ProcessSpec::for_duration(
             vec![binary_path.as_os_str().into()],
             log_dir.clone(),

@@ -1,9 +1,40 @@
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub use crate::target_spec::{BuildTarget, TargetSpec};
+
+/// Normalize Windows extended-length (`\\?\`) paths returned by `fs::canonicalize()`
+/// into standard Win32 paths accepted by CMake, Ninja, and MinGW GCC.
+///
+/// - `\\?\UNC\server\share\...` (ASCII case-insensitive `UNC\`) becomes `\\server\share\...`.
+/// - `\\?\X:\...` (ASCII drive letter followed by `:\`) becomes `X:\...`.
+/// - Device paths (`\\?\Volume{...}`, `\\.\pipe\...`), regular Windows paths, and POSIX paths
+///   are returned unchanged.
+pub(crate) fn strip_windows_verbatim_str(raw: &str) -> Cow<'_, str> {
+    let Some(rest) = raw.strip_prefix(r"\\?\") else {
+        return Cow::Borrowed(raw);
+    };
+    if rest.len() > 4 && rest.as_bytes()[..4].eq_ignore_ascii_case(br"UNC\") {
+        return Cow::Owned(format!(r"\\{}", &rest[4..]));
+    }
+    let bytes = rest.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\' {
+        return Cow::Borrowed(rest);
+    }
+    Cow::Borrowed(raw)
+}
+
+/// Strip the Win32 verbatim prefix (`\\?\`) from drive and UNC paths while keeping device,
+/// relative, regular Windows, POSIX, and non-UTF-8 paths intact.
+pub(crate) fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    match path.to_str() {
+        Some(raw) => PathBuf::from(strip_windows_verbatim_str(raw).as_ref()),
+        None => path.to_path_buf(),
+    }
+}
 
 impl BuildTarget {
     pub fn is_native(self) -> bool {
@@ -727,5 +758,61 @@ mod tests {
         let other_wire = serde_json::to_value(missing_build_tool_message("AUTOSAR_CC")).unwrap();
         assert_eq!(other_wire["key"], "backend.target.executable_environment");
         assert_eq!(other_wire["params"]["name"], "AUTOSAR_CC");
+    }
+
+    #[test]
+    fn strip_windows_verbatim_handles_drive_unc_device_and_regular_paths() {
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\D:\project\.autosar-config-build-stage-33028-0\build"),
+            r"D:\project\.autosar-config-build-stage-33028-0\build"
+        );
+        assert_eq!(strip_windows_verbatim_str(r"\\?\d:\"), r"d:\");
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\UNC\server\share\build"),
+            r"\\server\share\build"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\unc\server\share\build"),
+            r"\\server\share\build"
+        );
+        assert_eq!(
+            strip_windows_verbatim_str(r"\\?\Unc\srv\share"),
+            r"\\srv\share"
+        );
+        // Device paths, malformed verbatim prefixes, regular Windows paths, and POSIX paths stay unchanged.
+        for unchanged in [
+            r"\\?\Volume{1234}\foo",
+            r"\\?\UNC\",
+            r"\\?\D:",
+            r"\\?\1:\foo",
+            r"\\.\pipe\my-pipe",
+            r"D:\project\build",
+            r"\\server\share\build",
+            "/tmp/project/build",
+            "relative/build",
+            "",
+        ] {
+            assert_eq!(
+                strip_windows_verbatim_str(unchanged),
+                unchanged,
+                "unexpected change for {unchanged:?}"
+            );
+            assert_eq!(
+                strip_windows_verbatim_prefix(Path::new(unchanged)),
+                PathBuf::from(unchanged),
+                "unexpected PathBuf change for {unchanged:?}"
+            );
+        }
+
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(
+                r"\\?\D:\project\.autosar-config-build-stage-33028-0\build"
+            )),
+            PathBuf::from(r"D:\project\.autosar-config-build-stage-33028-0\build")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\UNC\server\share\build")),
+            PathBuf::from(r"\\server\share\build")
+        );
     }
 }
