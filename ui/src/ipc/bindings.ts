@@ -48,6 +48,26 @@ export const commands = {
       fingerprint,
       preview,
     }),
+  inspectDbcImport: (fingerprint: string, channels: DbcChannelInput[], ecuNode: string | null) =>
+    __TAURI_INVOKE<Reply<DbcInspectionReport>>('inspect_dbc_import', {
+      fingerprint,
+      channels,
+      ecuNode,
+    }),
+  previewDbcProjectCreation: (fingerprint: string, request: DbcProjectCreationRequest) =>
+    __TAURI_INVOKE<Reply<DbcProjectCreationPreview>>('preview_dbc_project_creation', {
+      fingerprint,
+      request,
+    }),
+  createDbcProjectPreviewed: (fingerprint: string, preview: DbcProjectCreationPreview) =>
+    __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('create_dbc_project_previewed', {
+      fingerprint,
+      preview,
+    }),
+  previewExportDbc: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<DbcExportBundle>>('preview_export_dbc', { fingerprint }),
+  exportDbcToDirectory: (fingerprint: string, directory: string) =>
+    __TAURI_INVOKE<Reply<DbcExportReport>>('export_dbc_to_directory', { fingerprint, directory }),
   previewSaveAsProject: (fingerprint: string, directory: string) =>
     __TAURI_INVOKE<Reply<ProjectCreationPreview>>('preview_save_as_project', {
       fingerprint,
@@ -506,6 +526,143 @@ export type DataPort = {
   aliveTimeoutMs: number | null;
 };
 
+/**  One CAN channel input backed by a `.dbc` file on disk. */
+export type DbcChannelInput = {
+  channelName: string;
+  path: string;
+};
+
+/**  Preview summary for one CAN channel parsed from a `.dbc` file. */
+export type DbcChannelSummary = {
+  channelName: string;
+  sourceId: string;
+  fileName: string;
+  nominalBitrate: number;
+  fdEnabled: boolean;
+  dataBitrate: number | null;
+  nodes: string[];
+  totalMessages: number;
+  rxMessages: number;
+  txMessages: number;
+  rxSignals: number;
+  txSignals: number;
+  messages: DbcMessageSummary[];
+};
+
+/**  Signal direction relative to the selected ECU node. */
+export type DbcDirection = 'rx' | 'tx' | 'ignored';
+
+/**  In-memory per-channel DBC export bundle for preview or programmatic checks. */
+export type DbcExportBundle = {
+  ecuName: string;
+  channels: ExportedDbcChannel[];
+};
+
+/**  Result of exporting per-channel `.dbc` files into a destination directory. */
+export type DbcExportReport = {
+  directory: string;
+  files: WrittenDbcFile[];
+};
+
+/**  One transparent finding (blocking conflict or unsupported DBC feature). */
+export type DbcFinding = {
+  severity: DbcNoticeSeverity;
+  code: DbcFindingCode;
+  channel: string;
+  messageName: string | null;
+  signalName: string | null;
+  message: LocalizedText;
+};
+
+/**  Machine-readable category for transparent unsupported items and conflicts. */
+export type DbcFindingCode =
+  | 'duplicateChannelName'
+  | 'invalidCanId'
+  | 'duplicateCanId'
+  | 'invalidFrameLength'
+  | 'signalBitOverlap'
+  | 'signalOutOfBounds'
+  | 'noMappedSignals'
+  | 'missingRxSignals'
+  | 'multiplexedSignal'
+  | 'floatSignal'
+  | 'signalBitWidth'
+  | 'independentSignalMessage'
+  | 'emptyMessage'
+  | 'initialValueOutOfRange'
+  | 'linearScalingMetadataOnly'
+  | 'mixedTxCycleTime'
+  | 'mixedRxFrameTimeout'
+  | 'multipleTransmitters';
+
+/**  Complete pre-import inspection report returned to callers and UI before creating a project. */
+export type DbcInspectionReport = {
+  nodes: string[];
+  selectedEcuNode: string | null;
+  ecuTxPeriodMs: number;
+  channels: DbcChannelSummary[];
+  totalMessages: number;
+  totalSignals: number;
+  rxMessages: number;
+  txMessages: number;
+  rxSignals: number;
+  txSignals: number;
+  unsupportedItems: DbcFinding[];
+  conflicts: DbcFinding[];
+  canImport: boolean;
+};
+
+/**  Preview summary for one parsed CAN frame. */
+export type DbcMessageSummary = {
+  name: string;
+  sourceId: string;
+  canId: number;
+  extended: boolean;
+  fd: boolean;
+  dlc: number;
+  transmitter: string;
+  direction: DbcDirection;
+  cycleTimeMs: number | null;
+  mappedSignalCount: number;
+  totalSignalCount: number;
+  signals: DbcSignalSummary[];
+};
+
+/**  Severity of an unsupported feature or validation finding in DBC inspection. */
+export type DbcNoticeSeverity = 'error' | 'warning' | 'info';
+
+/**  Combined preview returned before creating a project from DBC files. */
+export type DbcProjectCreationPreview = {
+  request: DbcProjectCreationRequest;
+  inspection: DbcInspectionReport;
+  project: ProjectCreationPreview;
+};
+
+/**  Request to preview or create an AUTOSAR R24-11 project from one or more DBC channels. */
+export type DbcProjectCreationRequest = {
+  directory: string;
+  name: string;
+  ecuNode: string;
+  channels: DbcChannelInput[];
+};
+
+/**  Preview summary for one parsed signal. */
+export type DbcSignalSummary = {
+  name: string;
+  sourceId: string;
+  direction: DbcDirection;
+  startBit: number;
+  bitLength: number;
+  bigEndian: boolean;
+  signed: boolean;
+  nativeType: string | null;
+  factor: number | null;
+  offset: number | null;
+  unit: string;
+  timeoutMs: number | null;
+  supported: boolean;
+};
+
 export type DcmModeDefinition = {
   group: string;
   port: string;
@@ -621,6 +778,17 @@ export type ExecutionSettings = {
   objdump: string;
   git: string;
   python: string;
+};
+
+/**  One exported `.dbc` channel generated from the active AUTOSAR workspace. */
+export type ExportedDbcChannel = {
+  channelName: string;
+  suggestedFileName: string;
+  nominalBitrate: number;
+  fdEnabled: boolean;
+  frameCount: number;
+  signalCount: number;
+  contents: string;
 };
 
 export type ExtensionDefinitionIdentity = {
@@ -1419,6 +1587,14 @@ export type WorkspaceView_Serialize = {
   dirty: boolean;
 };
 
+/**  Summary of one `.dbc` file written to disk. */
+export type WrittenDbcFile = {
+  channelName: string;
+  path: string;
+  frameCount: number;
+  signalCount: number;
+};
+
 export type CommandMap = {
   project_projection: {
     args: { fingerprint: Parameters<typeof commands.projectProjection>[0] };
@@ -1482,6 +1658,39 @@ export type CommandMap = {
       preview: Parameters<typeof commands.createProjectPreviewed>[1];
     };
     result: Awaited<ReturnType<typeof commands.createProjectPreviewed>>;
+  };
+  inspect_dbc_import: {
+    args: {
+      fingerprint: Parameters<typeof commands.inspectDbcImport>[0];
+      channels: Parameters<typeof commands.inspectDbcImport>[1];
+      ecuNode: Parameters<typeof commands.inspectDbcImport>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.inspectDbcImport>>;
+  };
+  preview_dbc_project_creation: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewDbcProjectCreation>[0];
+      request: Parameters<typeof commands.previewDbcProjectCreation>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewDbcProjectCreation>>;
+  };
+  create_dbc_project_previewed: {
+    args: {
+      fingerprint: Parameters<typeof commands.createDbcProjectPreviewed>[0];
+      preview: Parameters<typeof commands.createDbcProjectPreviewed>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.createDbcProjectPreviewed>>;
+  };
+  preview_export_dbc: {
+    args: { fingerprint: Parameters<typeof commands.previewExportDbc>[0] };
+    result: Awaited<ReturnType<typeof commands.previewExportDbc>>;
+  };
+  export_dbc_to_directory: {
+    args: {
+      fingerprint: Parameters<typeof commands.exportDbcToDirectory>[0];
+      directory: Parameters<typeof commands.exportDbcToDirectory>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.exportDbcToDirectory>>;
   };
   preview_save_as_project: {
     args: {

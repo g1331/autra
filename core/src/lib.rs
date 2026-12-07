@@ -1,4 +1,5 @@
 pub mod arxml;
+pub mod dbc;
 pub mod definitions;
 pub mod execution;
 pub mod generator;

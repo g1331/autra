@@ -27,11 +27,15 @@ pub use project::{
     ApplicationInput, GenerationInputSnapshot, GenerationSnapshot, ProjectCreationPreview,
     ProjectFilePreview, ProjectInput, ProjectManifest,
 };
+pub(crate) use project::{
+    build_and_validate_preview, publish_preview, read_bounded as read_bounded_file, safe_path,
+};
 
 pub use persistence::{PreparedSave, SaveFailure};
 
 use persistence::{Patch, apply_patches, patch_text};
-use xml::{child_text, definition, path_of, valid_name};
+pub(crate) use xml::valid_name;
+use xml::{child_text, definition, path_of};
 
 const NS: &str = "http://autosar.org/schema/r4.0";
 
@@ -440,5 +444,19 @@ impl Workspace {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
         }
+    }
+
+    pub(crate) fn source_documents(&self) -> Vec<(String, String)> {
+        self.files
+            .iter()
+            .map(|file| {
+                let name = file
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| file.path.display().to_string());
+                (name, file.text.clone())
+            })
+            .collect()
     }
 }

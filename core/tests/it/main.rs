@@ -9,6 +9,7 @@ use support::*;
 use support::{mainline::*, os_variants::*, workspace::Scratch};
 
 mod c_analysis;
+mod dbc;
 mod definitions;
 mod delivery;
 mod integration;

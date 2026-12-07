@@ -59,6 +59,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.openProjectEntry('import'),
     },
     {
+      id: 'import-dbc',
+      group: 'open',
+      label: message('action.importDbc'),
+      menu: 'file',
+      reason: c.actionReason('create'),
+      run: () => c.openProjectEntry('dbc'),
+    },
+    {
       id: 'member',
       group: 'open',
       label: message('action.openProject'),
@@ -90,6 +98,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'file',
       reason: workspaceReason || c.actionReason('save'),
       run: () => c.openProjectEntry('save-as'),
+    },
+    {
+      id: 'export-dbc',
+      group: 'save',
+      label: message('action.exportDbc'),
+      menu: 'file',
+      reason: workspaceReason,
+      run: c.previewExportDbc,
     },
     {
       id: 'close',
