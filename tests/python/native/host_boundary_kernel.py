@@ -95,14 +95,20 @@ class NativeKernelObjectTests(unittest.TestCase):
                  "( void ) SetThreadPriorityBoost( xThreadState.pvThread, 1 );"),
                 ("configASSERT( SetThreadPriority( xThreadState.pvThread, portTASK_THREAD_PRIORITY ) != 0 );",
                  "( void ) SetThreadPriority( xThreadState.pvThread, portTASK_THREAD_PRIORITY );"),
-                ("        if( ( lSuccess == pdPASS ) &&\n"
-                 "            ( ( SetThreadPriorityBoost( pvHandle, 1 ) == 0 ) ||\n"
-                 "              ( SetThreadAffinityMask( pvHandle, 0x01 ) == 0U ) ) )\n"
-                 "        {\n"
-                 "            lSuccess = pdFAIL;\n"
-                 "        }",
-                 "        ( void ) SetThreadPriorityBoost( pvHandle, 1 );\n"
-                 "        ( void ) SetThreadAffinityMask( pvHandle, 0x01 );"),
+                (
+                    (
+                        "        if( ( lSuccess == pdPASS ) &&\n"
+                        "            ( ( SetThreadPriorityBoost( pvHandle, 1 ) == 0 ) ||\n"
+                        "              ( SetThreadAffinityMask( pvHandle, 0x01 ) == 0U ) ) )\n"
+                        "        {\n"
+                        "            lSuccess = pdFAIL;\n"
+                        "        }"
+                    ),
+                    (
+                        "        ( void ) SetThreadPriorityBoost( pvHandle, 1 );\n"
+                        "        ( void ) SetThreadAffinityMask( pvHandle, 0x01 );"
+                    ),
+                ),
             )
         else:
             replacements = ()
