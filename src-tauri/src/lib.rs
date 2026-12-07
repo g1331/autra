@@ -131,9 +131,20 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     #[cfg(all(windows, feature = "native-webdriver"))]
     verification::hand_webview2_to_driver(context.config_mut());
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(not(feature = "native-webdriver"))]
+    let builder = builder.plugin(
+        tauri_plugin_window_state::Builder::new()
+            .with_state_flags(
+                tauri_plugin_window_state::StateFlags::POSITION
+                    | tauri_plugin_window_state::StateFlags::SIZE
+                    | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+            )
+            .build(),
+    );
+    builder
         .setup(|app| {
             let config_dir = match std::env::var_os("AUTOSAR_CONFIG_DIR") {
                 Some(value) => {
@@ -157,6 +168,11 @@ pub fn run() {
             )
             .map_err(std::io::Error::other)?;
             app.manage(state);
+            // Reveal after window-state restore (or initial `center: true`) so the
+            // window opens at its final coordinates without jumping.
+            for window in app.webview_windows().values() {
+                let _ = window.show();
+            }
             Ok(())
         })
         .invoke_handler(ipc_commands!(tauri::generate_handler))
