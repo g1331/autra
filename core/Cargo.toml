@@ -40,3 +40,4 @@ serde_json = "1"
 # Configured in clippy.toml and denied only by the generation and integration modules.
 disallowed_methods = "allow"
 disallowed_macros = "allow"
+mod_module_files = "warn"

@@ -1,4 +1,7 @@
 //! Helpers shared by the test binaries.
+// Loaded via `#[path = "../support/mod.rs"]` from sibling integration test crates,
+// so rustc resolves child modules relative to this directory.
+#![allow(clippy::mod_module_files)]
 pub(crate) mod analysis_samples;
 pub(crate) mod definition_sources;
 pub(crate) mod generated_packages;

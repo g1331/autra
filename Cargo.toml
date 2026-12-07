@@ -2,6 +2,9 @@
 members = ["core-assets", "core", "src-tauri"]
 resolver = "3"
 
+[workspace.lints.clippy]
+mod_module_files = "warn"
+
 # Test binaries spend their time in parsing, validation and generation; unoptimized they
 # take minutes per suite. Debug assertions and overflow checks stay enabled.
 [profile.test.package.autosar-config-core]
