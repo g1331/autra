@@ -24,7 +24,7 @@
 
 交付工程按目录所有权包含生成源码（`generated/`）、受信运行时资产（`bsw/`、`os/`、`kernel/`、`integration/`）、用户输入快照（`inputs/`、`meta/`）、用户自维护应用目录（`app/`）、`target.json` 与标准 `CMakeLists.txt`。`CMakeLists.txt` 默认导出 `compile_commands.json` 并注册 `ecu_probe` 的 CTest 用例。接收方仅需 C 编译器、CMake 和 Ninja 即可在源码外目录完成编译与 `ctest`，无需 Python、Git、Rust、Node 或源码仓库；重新生成时自动保留 `app/` 下用户改动。详见 [runtime/README.md](../../runtime/README.md)。
 
-当前交接格式为 `autosar-workbench-handoff-v5`。它封存工程清单 v2、规则身份、原始配置成员和启用及未启用的应用源码。旧 `autosar-workbench-handoff-v4`、`autosar-workbench-handoff-v3`、`autosar-workbench-handoff-v2`、`autosar-host-handoff-v1` 与 `autosar-ecu-handoff-v1` 在导入时拒绝，其 ARXML 源文件可导入新工程。
+当前交接格式为 `autosar-workbench-handoff-v5`。它封存工程清单 v2、规则身份、原始配置成员和启用及未启用的应用源码。其他交接格式在导入时拒绝，其 ARXML 源文件可导入新工程。
 
 只有持久化、交付或协议格式带版本。格式的结构或取值域变化时版本加一，版本号不回收；旧版本按身份明确拒绝，不迁移。模板 ID、生成方 ID 和消息键等内部标识不带版本。
 

@@ -29,22 +29,16 @@ const {
   importAuthoredInputs,
 } = await openWorkbench('startup-and-shell');
 
-check('startup-boundary-and-retired-settings', async () => {
-  // The harness seeded settings.json with the retired xsdArchive/modArchive fields.
-  assert.equal(initialCapabilities.settingsError, null, 'Retired archive settings must still load');
+check('startup-boundary-and-settings', async () => {
   assert.equal(
-    initialCapabilities.settingsNotice?.key,
-    'backend.workbench.retired_validation_archives_ignored',
+    initialCapabilities.settingsError,
+    null,
+    'Clean startup must load without settings error',
   );
-  const caps = await capabilities();
-  assert(!caps.settingsNotice, 'Retired archive settings are dropped by the first settings save');
   const saved = JSON.parse(
     await readFile(path.join(scratch, 'app-config', 'settings.json'), 'utf8'),
   );
-  assert(
-    !('xsdArchive' in saved) && !('modArchive' in saved),
-    'Settings are saved to the private configuration without retired archive fields',
-  );
+  assert.equal(saved.language, 'zh-CN', 'Settings are saved to the private configuration');
 
   const requests = (await readFile(path.join(scratch, 'webdriver.jsonl'), 'utf8'))
     .trim()

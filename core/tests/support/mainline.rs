@@ -1169,7 +1169,7 @@ pub(crate) fn native_delivery_target() -> autosar_config_core::target::BuildTarg
 pub(crate) const HANDOFF_FORGERIES: [(&str, &str); 4] = [
     ("application", "mapped_snapshot_changed"),
     ("identity", "rule_identity_changed"),
-    ("format", "retired_handoff_format"),
+    ("format", "handoff_format_unsupported"),
     ("manifest-version", "format_version_unsupported"),
 ];
 
@@ -1203,7 +1203,7 @@ pub(crate) fn forged_handoff(
                 serde_json::from_slice(&std::fs::read(package.join("target.json")).unwrap())
                     .unwrap();
             if case == "format" {
-                target["nativeDelivery"]["format"] = "autosar-workbench-handoff-v2".into();
+                target["nativeDelivery"]["format"] = "autosar-workbench-handoff-v99".into();
             } else {
                 target["nativeDelivery"]["resourceIdentities"]["ruleSetIdentity"]["rulesVersion"] =
                     "unrecognized-rule-version".into();

@@ -10,7 +10,7 @@
 
 ## 稳定版本前不保留兼容
 
-旧 profile（`host-can-v1`、单组件 profile）与旧格式工程、交付包按真实结构身份识别后**明确拒绝**，不静默误解析、不迁移、不改写摘要（[ADR 0011](../adr/0011-no-backward-compatibility-before-stable.md)）。用户的 R24-11 ARXML 源文件仍是合法输入，可导入新工程。契约变化仍须 ABI／第三方身份审阅并写入 CHANGELOG；新增标准必填依赖时官方定义保持严格，保留新配置拒绝反例。稳定版本后的兼容策略另定。
+仅接受当前格式与主线 profile（`singlecore-ecu-v1`）的工程与交付包；旧格式或未知身份在打开时**明确拒绝**，不静默误解析、不迁移、不改写摘要（[ADR 0011](../adr/0011-no-backward-compatibility-before-stable.md)）。用户的 R24-11 ARXML 源文件仍是合法输入，可导入新工程。契约变化仍须 ABI／第三方身份审阅并写入 CHANGELOG；新增标准必填依赖时官方定义保持严格，保留新配置拒绝反例。稳定版本后的兼容策略另定。
 
 ## 删除的平行实现（已完成，#33）
 

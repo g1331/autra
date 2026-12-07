@@ -65,32 +65,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::{Component, Path};
 
-/// The removed single-component chain.
-const SINGLE_COMPONENT_PROFILE: &str = "epic4-win64-sr-cs-v1";
-/// The single application slot recorded by retired single-component projects.
-const SINGLE_COMPONENT_SLOT: &str = "epic4-single-application-v1";
-/// The removed frame/signal host chain.
-pub const HOST_PROFILE: &str = "host-can-v1";
-/// Product profiles whose projects and deliveries are refused on open rather
-/// than reinterpreted: the frame/signal host chain, the historical
-/// single-component chain and the earlier name of the current mainline. ARXML
-/// sources remain importable.
-pub(crate) const RETIRED_PROFILES: [&str; 3] = [
-    HOST_PROFILE,
-    SINGLE_COMPONENT_PROFILE,
-    "singlecore-multi-swc-v1",
-];
-
-/// Application slots of a retired profile, recorded in project manifests.
-pub(crate) fn retired_profile_of_slot(slot: &str) -> Option<&'static str> {
-    if slot == SINGLE_COMPONENT_SLOT {
-        return Some(SINGLE_COMPONENT_PROFILE);
-    }
-    RETIRED_PROFILES.into_iter().find(|profile| {
-        slot.strip_prefix(profile)
-            .is_some_and(|rest| rest.starts_with(':'))
-    })
-}
 pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -369,9 +343,9 @@ pub struct InputInspection {
     identities: Vec<SourceIdentity>,
     graph: graph::Graph,
     validation_dependencies: std::collections::BTreeMap<String, String>,
-    rule_set_identity: Option<crate::project_model::RuleSetIdentity>,
+    rule_set_identity: crate::project_model::RuleSetIdentity,
     required_extension_definitions: Vec<crate::project_model::ExtensionDefinitionIdentity>,
-    definition_catalog: Option<crate::definitions::DefinitionCatalog>,
+    definition_catalog: crate::definitions::DefinitionCatalog,
 }
 
 impl InputInspection {
@@ -568,8 +542,8 @@ pub fn inspect_inputs_native(
         identities,
         graph,
         validation_dependencies,
-        rule_set_identity: Some(identity),
+        rule_set_identity: identity,
         required_extension_definitions,
-        definition_catalog: Some(catalog.clone()),
+        definition_catalog: catalog.clone(),
     })
 }

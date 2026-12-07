@@ -178,7 +178,6 @@ async function openWorkbench(language) {
     nativeExecution: true,
     hasWorkspace: opened,
     settingsError: null,
-    settingsNotice: null,
     executionTools: null,
     configuredExecutionTools: null,
     toolError: null,

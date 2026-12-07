@@ -74,6 +74,7 @@ pub(crate) fn metadata_from_target(
         .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
     if target.get("format").and_then(serde_json::Value::as_str)
         != Some(crate::prepared::TARGET_FORMAT)
+        || target.get("profile").and_then(serde_json::Value::as_str) != Some("ecu")
     {
         return Err(crate::product_message!(
             "backend.delivery.native_identity_unsupported"

@@ -4,9 +4,6 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The retired flat layout marker, refused rather than overwritten.
-const RETIRED_FILE_LIST: &str = "files.list";
-
 fn is_user_owned(path: &str) -> bool {
     path.starts_with("app/")
 }
@@ -108,11 +105,6 @@ fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
         .is_none()
     {
         return Ok(());
-    }
-    if dir.join(RETIRED_FILE_LIST).is_file() {
-        return Err(
-            crate::product_message!("backend.generation.output_layout_retired", "path" => dir.display()),
-        );
     }
     let recognized = (dir.join("CMakeLists.txt").is_file() && dir.join("target.json").is_file())
         || dir.join("contract.json").is_file()

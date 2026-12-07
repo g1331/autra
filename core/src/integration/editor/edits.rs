@@ -219,8 +219,7 @@ pub(crate) fn fields_including_unchanged(
         );
     }
     if let Some(period) = changes.application_period_ms {
-        // Every application timing event shares one OS trigger and period on
-        // both the mainline and the historical chain.
+        // Every application timing event shares one OS trigger and period.
         let application = description
             .schedule
             .entities

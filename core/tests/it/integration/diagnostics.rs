@@ -359,12 +359,6 @@ fn required_dcm_channel_reference_is_strict_for_every_builtin_project() {
         "{:?}",
         validation.diagnostics
     );
-    assert!(
-        !validation
-            .coverage
-            .iter()
-            .any(|rule| rule.rule_id == "native.definition.legacy-dcm-mode-dependency")
-    );
     assert!(build(&historical).is_err());
     let mut composition = inputs();
     xml_edit(

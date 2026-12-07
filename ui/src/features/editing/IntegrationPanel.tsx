@@ -42,7 +42,6 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
   const busy = Boolean(controller.busy);
   const locked = busy;
   const plan = inspection?.description;
-  // The historical chain and the mainline both plan one shared application period.
   const planned = applicationPeriodMs(plan);
   function updateDirty({
     numericIds = ids,

@@ -85,12 +85,6 @@ pub(super) fn push_recent(list: &mut Vec<RecentProject>, entry: RecentProject) {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Settings {
-    // ADR 0012 retired the XSD/MOD validation mode; old values load, are
-    // reported once, and are dropped by the next settings save.
-    #[serde(default, skip_serializing)]
-    pub(super) xsd_archive: Option<serde::de::IgnoredAny>,
-    #[serde(default, skip_serializing)]
-    pub(super) mod_archive: Option<serde::de::IgnoredAny>,
     pub(super) execution_tools: Option<ExecutionSettings>,
     pub(super) build_target: Option<BuildTarget>,
     #[serde(default)]
@@ -212,9 +206,6 @@ pub(super) fn persist_settings(
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let stage = parent.join(format!(".settings-{}-{revision}.tmp", std::process::id()));
     let bytes = serde_json::to_vec_pretty(settings).map_err(|error| error.to_string())?;
-    // The saved bytes no longer carry the retired fields.
-    settings.xsd_archive = None;
-    settings.mod_archive = None;
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)

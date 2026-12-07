@@ -260,7 +260,6 @@ export type Capabilities = {
   nativeExecution: boolean;
   hasWorkspace: boolean;
   settingsError: LocalizedText | null;
-  settingsNotice: LocalizedText | null;
   executionTools: ExecutionSettings | null;
   configuredExecutionTools: ExecutionSettings | null;
   toolError: LocalizedText | null;
@@ -1013,7 +1012,7 @@ export type PlanDescription_Deserialize = {
   symbols: SymbolContract[];
   runtimeSources: { [key in string]: string };
   validationDependencies: { [key in string]: string };
-  ruleSetIdentity: RuleSetIdentity | null;
+  ruleSetIdentity: RuleSetIdentity;
   requiredExtensionDefinitions: ExtensionDefinitionIdentity[];
 };
 
@@ -1042,7 +1041,7 @@ export type PlanDescription_Serialize = {
   symbols: SymbolContract[];
   runtimeSources: { [key in string]: string };
   validationDependencies: { [key in string]: string };
-  ruleSetIdentity?: RuleSetIdentity | null;
+  ruleSetIdentity: RuleSetIdentity;
   requiredExtensionDefinitions?: ExtensionDefinitionIdentity[];
 };
 
