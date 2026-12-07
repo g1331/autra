@@ -110,8 +110,6 @@ export function StructureEditor({
   if (!options.length && !creations.length) return null;
   return (
     <section className="structure-editor">
-      <h3>{t('editor.structure.heading')}</h3>
-      <p className="field-help">{t('editor.structure.intro')}</p>
       {options.length ? (
         <label>
           {t('editor.structure.create')}

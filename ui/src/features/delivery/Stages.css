@@ -27,6 +27,9 @@
 .stage-pill {
   max-width: 100%;
   white-space: nowrap;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
 }
 .stage-pill span {
   overflow: hidden;
@@ -38,14 +41,11 @@
   overflow-wrap: anywhere;
 }
 .stage.done .stage-pill {
-  color: var(--success);
-  background: var(--success-bg);
+  color: var(--secondary);
 }
 .stage.failed .stage-pill {
   color: var(--error);
-  background: var(--error-bg);
 }
 .stage.stale .stage-pill {
   color: var(--warning);
-  background: var(--warning-bg);
 }

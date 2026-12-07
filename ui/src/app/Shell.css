@@ -4,30 +4,71 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--shell);
 }
 .menubar {
-  height: 34px;
+  height: 38px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 0 0 7px;
+  gap: 4px;
+  padding: 0 0 0 10px;
   user-select: none;
   background: var(--shell);
-  border-bottom: 1px solid var(--line);
+}
+.menubar-logo {
+  flex: none;
+  display: block;
+  margin-right: 4px;
 }
 .menubar-menus {
   display: flex;
   align-items: center;
   height: 100%;
+  flex: none;
 }
 .menubar-menus > button {
-  height: 30px;
-  padding: 4px 9px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  color: var(--secondary);
 }
+.menubar-menus > button:hover,
 .menubar-menus > button[data-state='open'],
 .menubar-menus > button[data-highlighted] {
   background: var(--hover);
+  color: var(--text);
+}
+.context-toolbar {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.context-toolbar > strong {
+  max-width: 190px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.toolbar-action {
+  color: var(--secondary);
+  min-height: 26px;
+  padding: 0 8px;
+}
+.toolbar-action:hover:not(:disabled):not([aria-disabled='true']) {
+  color: var(--text);
+}
+.toolbar-busy-text {
+  font-size: 11.5px;
+  color: var(--secondary);
 }
 .titlebar-drag-region {
   flex: 1;
@@ -35,7 +76,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
+  min-width: 24px;
   overflow: hidden;
 }
 .app-title {
@@ -44,7 +85,7 @@
   white-space: nowrap;
   pointer-events: none;
   font-size: 12px;
-  color: var(--secondary);
+  color: var(--muted);
 }
 .window-controls {
   display: flex;
@@ -52,11 +93,14 @@
   flex: none;
 }
 .window-control {
-  width: 46px;
+  width: 44px;
   height: 100%;
   min-height: 0;
   padding: 0;
   border-radius: 0;
+  color: var(--secondary);
+}
+.window-control:hover {
   color: var(--text);
 }
 .window-control:focus-visible {
@@ -68,24 +112,25 @@
   background: #c42b1c;
 }
 .menu-popup {
-  width: 286px;
+  width: 280px;
   max-height: var(--radix-menubar-content-available-height, 75vh);
   overflow: auto;
   z-index: 20;
   background: var(--overlay);
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  padding: 4px;
+  border: 1px solid var(--border-control);
+  border-radius: 7px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
 }
 .menu-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  min-height: 30px;
-  padding: 5px 10px;
-  border-radius: 3px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
   cursor: default;
   outline: none;
 }
@@ -115,14 +160,13 @@
   z-index: 40;
   max-width: 320px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text);
   background: var(--overlay);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 5px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
 }
-/* A reason beside its action group, with the command that resolves it. */
 .command-reasons {
   display: flex;
   flex-direction: column;
@@ -144,8 +188,8 @@
   flex: none;
 }
 .command-reasons button {
-  min-height: 24px;
-  padding: 2px 6px;
+  min-height: 22px;
+  padding: 1px 6px;
   color: var(--blue);
 }
 .toolbar-reasons,
@@ -164,35 +208,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.context-toolbar {
-  min-height: 38px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  overflow-x: auto;
-  white-space: nowrap;
-}
-.context-toolbar > strong {
-  max-width: 240px;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
 .toolbar-separator {
-  height: 20px;
+  height: 14px;
   width: 1px;
   background: var(--line);
+  flex: none;
 }
 .toolbar-spacer {
   flex: 1;
 }
 .toolbar-search {
-  min-width: 150px;
+  min-width: 136px;
+  height: 26px;
+  min-height: 26px;
   justify-content: flex-start;
   color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.toolbar-search:hover:not(:disabled) {
+  border-color: var(--border-control);
+  color: var(--secondary);
+  background: var(--surface);
 }
 .toolbar-search > kbd {
   margin-left: auto;
@@ -207,32 +244,40 @@
   display: flex;
   position: relative;
 }
+.workspace-frame.is-islands {
+  gap: 6px;
+  padding: 0 6px 6px 4px;
+  background: var(--shell);
+}
+.workspace-frame.is-welcome {
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
 .tool-rail {
-  width: 42px;
+  width: 34px;
   flex: none;
   background: var(--shell);
-  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 7px 3px;
+  gap: 3px;
+  padding: 2px 0;
 }
 .tool-rail button {
   position: relative;
-  width: 35px;
-  height: 35px;
-  padding: 5px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
 }
-.tool-rail button[aria-pressed='true']::before {
-  content: '';
-  position: absolute;
-  left: -4px;
-  top: 7px;
-  bottom: 7px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--selection-text);
+.tool-rail button:hover {
+  color: var(--text);
+}
+.tool-rail button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--selection-text);
 }
 .tool-rail > span {
   flex: 1;

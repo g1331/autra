@@ -1,0 +1,135 @@
+/* Shared desktop precision primitives: flat hairline lists, inline copy, disclosures, file queues. */
+.kv-list {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 38px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.kv-key {
+  min-width: 0;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.kv-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.kv-val {
+  margin: 0;
+  flex: none;
+  max-width: 65%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.kv-val > select,
+.kv-val > input {
+  width: auto;
+  min-width: 148px;
+}
+.copy-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px 2px 8px;
+  border-radius: 4px;
+  background: var(--input);
+  border: 1px solid var(--line);
+  color: var(--secondary);
+  max-width: 100%;
+}
+.copy-inline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.copy-inline > button {
+  min-height: 20px;
+  padding: 1px 6px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0 3px 3px 0;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 11px;
+  flex: none;
+  white-space: nowrap;
+}
+.copy-inline > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.disclosure {
+  border-bottom: 1px solid var(--line);
+}
+.disclosure-trigger {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--secondary);
+  justify-content: space-between;
+  font-size: 12px;
+}
+.disclosure-trigger:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+.disclosure-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.disclosure-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+.disclosure-panel {
+  padding: 4px 0 12px;
+}
+.file-queue {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.file-queue-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.file-queue-name {
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.file-queue-path {
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-queue-empty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 12px;
+  color: var(--muted);
+}

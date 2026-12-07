@@ -2,15 +2,22 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Box,
   Braces,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Cpu,
   FileCode2,
   FolderTree,
+  GitBranch,
+  Network,
   Search,
   Settings2,
+  SlidersHorizontal,
+  Terminal,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
@@ -31,6 +38,17 @@ type ProjectTreeView = Workbench;
 
 const rowHeight = 30;
 const overscan = 8;
+
+const moduleIcons = new Map<string, LucideIcon>([
+  ['Com', SlidersHorizontal],
+  ['PduR', GitBranch],
+  ['CanIf', Network],
+  ['Can', Activity],
+  ['Dcm', Terminal],
+  ['CanTp', Terminal],
+  ['Os', Clock],
+  ['Rte', Cpu],
+]);
 
 const objectIcons = new Map<string, LucideIcon>([
   ['AR-PACKAGE', FolderTree],
@@ -243,7 +261,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       const markText = markLabels(mark);
       const object = node.type === 'object' ? node.object : null;
       const path = object ? index.paths.get(object.objectId) : undefined;
-      const Icon = object ? (objectIcons.get(object.kind) ?? FileCode2) : null;
+      const Icon = object
+        ? ((object.kind === 'ECUC-MODULE-CONFIGURATION-VALUES'
+            ? moduleIcons.get(name)
+            : undefined) ??
+          objectIcons.get(object.kind) ??
+          FileCode2)
+        : null;
       const select = (multiple: boolean) =>
         object
           ? void actions.current.selectObject(object.objectId, multiple)

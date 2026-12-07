@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, Fragment } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CircleQuestionMark, CircleX, TriangleAlert } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
@@ -13,6 +13,7 @@ import type {
   ValueState,
 } from '../../ipc/types';
 import { fieldName } from './batchEditing';
+import { buildCanMatrix, buildStackNodes } from './canOverview';
 import { iconSize } from '../../shared/ui/icons';
 import { objectRoleClass } from '../project/objectRole';
 import { fieldState, groupedObjectTree, moduleLabel, multiplicity } from '../project/projectGroups';
@@ -151,49 +152,192 @@ function ModuleOverview({
   marks: Map<string, ObjectMarks>;
 }) {
   const { t } = useLocale();
+  const [frameFilter, setFrameFilter] = useState<'all' | 'issues'>('all');
   const modules = tree.find((node) => node.key === 'group:modules')?.children ?? [];
+  const stack = useMemo(() => buildStackNodes(tree, marks), [tree, marks]);
+  const frames = useMemo(
+    () => buildCanMatrix(c.projection, marks, c.integrationInspection),
+    [c.projection, marks, c.integrationInspection],
+  );
+  const visibleFrames = frameFilter === 'issues' ? frames.filter((row) => row.errors > 0) : frames;
+  const issueFrameCount = frames.filter((row) => row.errors > 0).length;
   const descendants = (node: TreeNode): number =>
     node.children.reduce((sum, child) => sum + 1 + descendants(child), 0);
   if (!modules.length) return <p className="empty-state">{t('editor.objects.empty')}</p>;
   return (
-    <section className="container-section">
-      <h2>{t('editor.tree.group.modules')}</h2>
-      <p className="field-help">{t('editor.container.overviewHint')}</p>
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('editor.container.module')}</th>
-              <th scope="col">{t('editor.common.name')}</th>
-              <th scope="col">{t('editor.container.containerCount')}</th>
-              <th scope="col">{t('editor.container.status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {modules.map((node) =>
-              node.type === 'object' ? (
-                <tr key={node.key} data-object-row={node.key}>
-                  <td>
-                    <button
-                      type="button"
-                      className="table-link"
-                      onClick={() => void c.selectObject(node.key)}
-                    >
-                      {moduleLabel(node.object)}
-                    </button>
-                  </td>
-                  <td>{node.object.shortName}</td>
-                  <td className="numeric">{descendants(node)}</td>
-                  <td>
-                    <MarkCell mark={marks.get(node.key)} />
-                  </td>
+    <div className="overview-stack">
+      {stack.comm.length || stack.aux.length ? (
+        <section className="schematic-band" aria-label={t('editor.overview.signalPath')}>
+          <div className="band-head">
+            <span className="band-label">{t('editor.overview.signalPath')}</span>
+          </div>
+          {stack.comm.length ? (
+            <div className="bus-line">
+              {stack.comm.map((node, index) => (
+                <Fragment key={node.objectId}>
+                  {index > 0 ? <span className="bus-wire" aria-hidden="true" /> : null}
+                  <button
+                    type="button"
+                    className={node.errors > 0 ? 'bus-node is-error' : 'bus-node'}
+                    onClick={() => void c.selectObject(node.objectId)}
+                  >
+                    <span className="bus-node-head">
+                      <strong>{node.module}</strong>
+                      <span className={node.errors > 0 ? 'mono status-error' : 'mono secondary'}>
+                        {node.errors > 0 ? `${node.errors}` : node.containerCount}
+                      </span>
+                    </span>
+                    <span className="bus-node-role">
+                      {t(`editor.overview.role.${node.module}`, { defaultValue: node.module })}
+                    </span>
+                  </button>
+                </Fragment>
+              ))}
+            </div>
+          ) : null}
+          {stack.aux.length ? (
+            <div className="aux-strip">
+              {stack.aux.map((node) => (
+                <button
+                  key={node.objectId}
+                  type="button"
+                  className={
+                    node.errors > 0 ? 'ghost-button aux-node is-error' : 'ghost-button aux-node'
+                  }
+                  onClick={() => void c.selectObject(node.objectId)}
+                >
+                  <strong>{node.module}</strong>
+                  <span className="secondary">
+                    {t(`editor.overview.role.${node.module}`, { defaultValue: '' })}
+                  </span>
+                  {node.errors > 0 ? (
+                    <span className="mono status-error">{node.errors}</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {frames.length ? (
+        <section className="container-section" aria-label={t('editor.overview.canMatrix')}>
+          <div className="section-bar">
+            <h2>{t('editor.overview.canMatrix')}</h2>
+            <div
+              className="inline-filters"
+              role="group"
+              aria-label={t('editor.overview.canMatrix')}
+            >
+              <button
+                type="button"
+                className={frameFilter === 'all' ? 'inline-filter active' : 'inline-filter'}
+                onClick={() => setFrameFilter('all')}
+              >
+                {t('editor.overview.allFrames')} ({frames.length})
+              </button>
+              {issueFrameCount > 0 ? (
+                <button
+                  type="button"
+                  className={frameFilter === 'issues' ? 'inline-filter active' : 'inline-filter'}
+                  onClick={() => setFrameFilter('issues')}
+                >
+                  {t('editor.overview.issueFrames')} ({issueFrameCount})
+                </button>
+              ) : null}
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table can-matrix-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('editor.common.name')}</th>
+                  <th scope="col">CAN ID</th>
+                  <th scope="col">{t('editor.overview.direction')}</th>
+                  <th scope="col">{t('editor.overview.payload')}</th>
+                  <th scope="col">{t('editor.overview.period')}</th>
+                  <th scope="col">{t('editor.container.status')}</th>
                 </tr>
-              ) : null,
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+              </thead>
+              <tbody>
+                {visibleFrames.map((row) => (
+                  <tr
+                    key={row.id}
+                    className={row.errors > 0 ? 'row-err' : row.modified ? 'row-mod' : undefined}
+                  >
+                    <td className="mono">
+                      {row.objectId ? (
+                        <button
+                          type="button"
+                          className="table-link mono"
+                          onClick={() => void c.selectObject(row.objectId!)}
+                        >
+                          {row.name}
+                        </button>
+                      ) : (
+                        row.name
+                      )}
+                    </td>
+                    <td className={row.errors > 0 ? 'mono status-error' : 'mono'}>{row.canId}</td>
+                    <td className="mono secondary">{row.direction || '—'}</td>
+                    <td className="mono secondary">{row.payload}</td>
+                    <td className="mono secondary">{row.period}</td>
+                    <td className="secondary">
+                      {row.errors > 0 ? (
+                        <span className="status-error">{t('editor.severity.error')}</span>
+                      ) : row.modified ? (
+                        <span className="status-warning">{t('editor.container.modified')}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="container-section">
+        <h2>{t('editor.tree.group.modules')}</h2>
+        <p className="field-help">{t('editor.container.overviewHint')}</p>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('editor.container.module')}</th>
+                <th scope="col">{t('editor.common.name')}</th>
+                <th scope="col">{t('editor.container.containerCount')}</th>
+                <th scope="col">{t('editor.container.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {modules.map((node) =>
+                node.type === 'object' ? (
+                  <tr key={node.key} data-object-row={node.key}>
+                    <td>
+                      <button
+                        type="button"
+                        className="table-link"
+                        onClick={() => void c.selectObject(node.key)}
+                      >
+                        {moduleLabel(node.object)}
+                      </button>
+                    </td>
+                    <td>{node.object.shortName}</td>
+                    <td className="numeric">{descendants(node)}</td>
+                    <td>
+                      <MarkCell mark={marks.get(node.key)} />
+                    </td>
+                  </tr>
+                ) : null,
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -340,13 +484,70 @@ function ParameterGrid({
   objects: ObjectProjection[];
 }) {
   const { t } = useLocale();
-  const sections = objects.map((object) => ({
+  const [filter, setFilter] = useState<'all' | 'changed' | 'issues'>('all');
+  const allSections = objects.map((object) => ({
     object,
     fields: c.projection?.fields.filter((field) => field.objectId === object.objectId) ?? [],
   }));
+  const allFields = allSections.flatMap((section) => section.fields);
+  const isChanged = (field: FieldDescriptor) =>
+    Boolean(stagedField(c.changes, field.fieldId)) ||
+    (Boolean(c.savedValues) && c.savedValues?.[field.fieldId] !== fieldState(field));
+  const hasIssue = (field: FieldDescriptor) =>
+    Boolean(c.fieldErrors[field.fieldId]) ||
+    (c.projection?.diagnostics.some(
+      (issue) => issue.fieldId === field.fieldId && issue.severity !== 'info',
+    ) ??
+      false);
+  const changedCount = allFields.filter(isChanged).length;
+  const issueCount = allFields.filter(hasIssue).length;
+  const sections = allSections.map(({ object, fields }) => ({
+    object,
+    fields:
+      filter === 'changed'
+        ? fields.filter(isChanged)
+        : filter === 'issues'
+          ? fields.filter(hasIssue)
+          : fields,
+  }));
   return (
     <section className="container-section">
-      <h3>{t('editor.container.parameters')}</h3>
+      <div className="section-bar">
+        <h3>{t('editor.container.parameters')}</h3>
+        {allFields.length ? (
+          <div
+            className="inline-filters"
+            role="group"
+            aria-label={t('editor.container.parameters')}
+          >
+            <button
+              type="button"
+              className={filter === 'all' ? 'inline-filter active' : 'inline-filter'}
+              onClick={() => setFilter('all')}
+            >
+              {t('editor.container.filterAll')} ({allFields.length})
+            </button>
+            {changedCount > 0 ? (
+              <button
+                type="button"
+                className={filter === 'changed' ? 'inline-filter active' : 'inline-filter'}
+                onClick={() => setFilter('changed')}
+              >
+                {t('editor.container.filterChanged')} ({changedCount})
+              </button>
+            ) : null}
+            {issueCount > 0 ? (
+              <button
+                type="button"
+                className={filter === 'issues' ? 'inline-filter active' : 'inline-filter'}
+                onClick={() => setFilter('issues')}
+              >
+                {t('editor.container.filterIssues')} ({issueCount})
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       {sections.some((section) => section.fields.length) ? (
         <div className="table-wrap">
           <table className="data-table parameter-grid">
@@ -389,7 +590,9 @@ function ParameterGrid({
           </table>
         </div>
       ) : (
-        <p className="empty-state">{t('editor.objects.noFields')}</p>
+        <p className="empty-state">
+          {allFields.length ? t('editor.container.noFilterMatch') : t('editor.objects.noFields')}
+        </p>
       )}
     </section>
   );
@@ -573,7 +776,11 @@ function ParameterRow({
     <tr
       data-parameter-row={field.fieldId}
       className={
-        [staged ? 'unapplied' : '', c.activeFieldId === field.fieldId ? 'current' : '']
+        [
+          invalid ? 'row-err' : '',
+          staged ? 'unapplied' : '',
+          c.activeFieldId === field.fieldId ? 'current' : '',
+        ]
           .filter(Boolean)
           .join(' ') || undefined
       }

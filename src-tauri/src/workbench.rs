@@ -2,7 +2,7 @@ mod operations;
 mod settings;
 
 pub(super) use operations::{Operation, OperationKind, OperationView, Snapshot};
-pub(super) use settings::{Appearance, Language, UpdateChannel};
+pub(super) use settings::{Appearance, Language, RecentProject, RecentProjectKind, UpdateChannel};
 
 use autosar_config_core::Workspace;
 use autosar_config_core::execution::ProcessOwner;
@@ -11,7 +11,7 @@ use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use operations::ActiveOperation;
 use parking_lot::Mutex;
 use serde::Serialize;
-use settings::{Settings, load_settings, persist_settings, resolve_tools};
+use settings::{Settings, load_settings, persist_settings, push_recent, resolve_tools};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -42,6 +42,7 @@ pub(super) struct Capabilities {
     pub updater_configured: bool,
     pub actions: Vec<ActionCapability>,
     pub verification_mode: bool,
+    pub recent_projects: Vec<RecentProject>,
 }
 
 #[derive(Serialize)]
@@ -202,6 +203,7 @@ impl AppState {
             updater_configured: self.updater_configured,
             actions: self.action_capabilities(session),
             verification_mode: cfg!(feature = "native-webdriver"),
+            recent_projects: session.settings.recent_projects.clone(),
         }
     }
 
@@ -536,6 +538,22 @@ impl AppState {
         })
     }
 
+    pub(crate) fn record_recent_locked(&self, session: &mut Session, entry: RecentProject) {
+        let mut settings = session.settings.clone();
+        push_recent(&mut settings.recent_projects, entry);
+        if session.settings_error.is_none()
+            && let Ok(bytes) = persist_settings(
+                &self.settings_file,
+                &mut settings,
+                session.settings_bytes.as_deref(),
+                session.revision,
+            )
+        {
+            session.settings_bytes = Some(bytes);
+        }
+        session.settings = settings;
+    }
+
     pub fn close(
         &self,
         fingerprint: &str,
@@ -598,6 +616,7 @@ impl AppState {
         // Presentation saves do not advance the engineering fingerprint during validation.
         settings.language = session.settings.language;
         settings.appearance = session.settings.appearance;
+        settings.recent_projects = session.settings.recent_projects.clone();
         let bytes = persist_settings(
             &self.settings_file,
             &mut settings,

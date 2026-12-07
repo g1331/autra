@@ -18,6 +18,8 @@ export type {
 } from './bindings';
 export type {
   Appearance,
+  RecentProject,
+  RecentProjectKind,
   UpdateChannel,
   UpdateCheckResult,
   RuleSetIdentity,

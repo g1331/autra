@@ -8,13 +8,14 @@
   gap: 8px;
 }
 .statusbar {
-  height: 27px;
+  height: 24px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 0 10px;
   background: var(--shell);
   border-top: 1px solid var(--line);
+  color: var(--muted);
   font-size: 11px;
   flex: none;
   overflow-x: auto;
@@ -22,6 +23,7 @@
 }
 .statusbar button {
   font-size: 11px;
-  min-height: 24px;
-  padding: 2px 4px;
+  min-height: 20px;
+  padding: 0 6px;
+  color: var(--secondary);
 }

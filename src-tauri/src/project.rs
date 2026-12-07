@@ -1,4 +1,4 @@
-use crate::workbench::{AppState, OperationKind, Reply};
+use crate::workbench::{AppState, OperationKind, RecentProject, RecentProjectKind, Reply};
 use crate::{SaveOutcome, background, commit_save};
 use autosar_config_core::{SavePreview, Workspace, WorkspaceView};
 use std::path::{Path, PathBuf};
@@ -54,9 +54,21 @@ pub(super) async fn open_project(
             autosar_config_core::product_message!("backend.operation.open"),
             OperationKind::Open,
         )?;
+        let recent_paths = paths.clone();
         let workspace = Workspace::open(paths.into_iter().map(PathBuf::from).collect())?;
         let view = workspace.view();
-        operation.publish(workspace, true, view)
+        let recent = RecentProject {
+            name: view.name.clone(),
+            path: recent_paths.first().cloned().unwrap_or_default(),
+            kind: RecentProjectKind::Arxml,
+            paths: recent_paths,
+        };
+        operation.commit(move |session| {
+            session.invalidate()?;
+            session.workspace = Some(Arc::new(workspace));
+            state.record_recent_locked(session, recent);
+            Ok(view)
+        })
     })
     .await
 }
