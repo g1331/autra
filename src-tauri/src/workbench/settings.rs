@@ -48,6 +48,40 @@ impl UpdateChannel {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) enum RecentProjectKind {
+    Manifest,
+    Arxml,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct RecentProject {
+    pub name: String,
+    pub path: String,
+    pub kind: RecentProjectKind,
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
+const MAX_RECENT_PROJECTS: usize = 8;
+
+pub(super) fn push_recent(list: &mut Vec<RecentProject>, entry: RecentProject) {
+    if entry.path.is_empty() && entry.paths.is_empty() {
+        return;
+    }
+    list.retain(|existing| {
+        !(existing.kind == entry.kind
+            && existing.path == entry.path
+            && existing.paths == entry.paths)
+    });
+    list.insert(0, entry);
+    list.truncate(MAX_RECENT_PROJECTS);
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Settings {
@@ -65,6 +99,8 @@ pub(super) struct Settings {
     pub(super) language: Language,
     #[serde(default)]
     pub(super) update_channel: Option<UpdateChannel>,
+    #[serde(default)]
+    pub(super) recent_projects: Vec<RecentProject>,
 }
 
 pub(super) fn load_settings(
@@ -195,4 +231,39 @@ pub(super) fn persist_settings(
         return Err(error.to_string().into());
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_recent_deduplicates_moves_to_front_and_caps_entries() {
+        let mut list = Vec::new();
+        for i in 0..10 {
+            push_recent(
+                &mut list,
+                RecentProject {
+                    name: format!("Proj{i}"),
+                    path: format!("/p/{i}/workbench-project.json"),
+                    kind: RecentProjectKind::Manifest,
+                    paths: Vec::new(),
+                },
+            );
+        }
+        assert_eq!(list.len(), MAX_RECENT_PROJECTS);
+        assert_eq!(list[0].name, "Proj9");
+        push_recent(
+            &mut list,
+            RecentProject {
+                name: "Proj5".into(),
+                path: "/p/5/workbench-project.json".into(),
+                kind: RecentProjectKind::Manifest,
+                paths: Vec::new(),
+            },
+        );
+        assert_eq!(list.len(), MAX_RECENT_PROJECTS);
+        assert_eq!(list[0].name, "Proj5");
+        assert_eq!(list.iter().filter(|e| e.name == "Proj5").count(), 1);
+    }
 }

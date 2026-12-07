@@ -158,7 +158,7 @@ test.each(['success', 'failure'])(
     });
     const stages = current.stages;
     const generation = current.operationGeneration;
-    fireEvent.click(view.getByRole('tab', { name: translate('shell.settings.language') }));
+    fireEvent.click(view.getByRole('tab', { name: translate('shell.settings.appearance') }));
     fireEvent.change(view.getByRole('combobox', { name: translate('shell.settings.language') }), {
       target: { value: 'en' },
     });

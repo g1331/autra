@@ -345,7 +345,7 @@ test.each(languages)(
 
     fireEvent.click(view.getByRole('button', { name: translate('shell.settings.title') }));
     const settings = view.getByRole('dialog');
-    for (const category of ['appearance', 'language', 'definitions', 'tools']) {
+    for (const category of ['appearance', 'definitions', 'tools']) {
       fireEvent.click(
         within(settings).getByRole('tab', { name: translate(`shell.settings.${category}`) }),
       );

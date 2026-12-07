@@ -5,7 +5,7 @@ import type { Notice } from '../../shared/ui/forms';
 
 export type SettingsState = {
   settingsOpen: boolean;
-  settingsCategory: 'appearance' | 'language' | 'definitions' | 'tools' | 'updates';
+  settingsCategory: 'appearance' | 'definitions' | 'tools' | 'updates';
   toolDraft: ExecutionTools;
   toolErrors: Partial<Record<keyof ExecutionTools, Text>>;
   settingsNotice: Notice;

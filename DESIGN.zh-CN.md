@@ -1,57 +1,65 @@
 ---
 name: Classic CAN 配置工作台
-description: 中性双主题、紧凑工程密度与明确语义角色的统一工作台视觉基线
+description: 炭黑钴蓝／瑞士纸白双主题、单色克制与 Islands 工程工作台视觉基线
 colors:
-  shell: '#f3f3f3'
+  shell: '#eceef1'
   canvas: '#ffffff'
-  surface: '#fafafa'
+  surface: '#f5f6f8'
   overlay: '#ffffff'
-  hover: '#e9e9e9'
-  active: '#dedede'
-  line: '#dddddd'
-  border-strong: '#8a8a8a'
-  text-primary: '#252525'
-  text-secondary: '#626262'
-  text-muted: '#6b6b6b'
-  primary: '#b64c55'
+  control: '#ffffff'
+  input: '#ffffff'
+  hover: '#e6e8ec'
+  active: '#dcdfe5'
+  line: '#dfe2e7'
+  border-control: '#cfd4dc'
+  border-strong: '#7e8490'
+  text-primary: '#17191e'
+  text-secondary: '#5b616e'
+  text-muted: '#747b89'
+  primary: '#2762d9'
+  primary-hover: '#1f55c4'
   primary-text: '#ffffff'
-  selection: '#e6effc'
-  selection-text: '#1c4b86'
-  blue: '#285f9e'
-  teal: '#146c63'
-  purple: '#7953a5'
-  gold: '#856016'
-  success: '#257447'
-  warning: '#8c620f'
-  error: '#b23936'
-  error-bg: '#fceeed'
-  warning-bg: '#fff5dd'
-  success-bg: '#eaf5ed'
-  dark-shell: '#181818'
-  dark-canvas: '#262626'
-  dark-surface: '#1e1e1e'
-  dark-overlay: '#2c2c2c'
-  dark-hover: '#353535'
-  dark-active: '#404040'
-  dark-line: '#3d3d3d'
-  dark-border-strong: '#767676'
-  dark-text-primary: '#ededed'
-  dark-text-secondary: '#b4b4b4'
-  dark-text-muted: '#a1a1a1'
-  dark-primary: '#ff979f'
-  dark-primary-text: '#491f29'
-  dark-selection: '#263e5a'
-  dark-selection-text: '#c4dbfa'
-  dark-blue: '#97bcef'
-  dark-teal: '#8fd2c5'
-  dark-purple: '#c0a4e6'
-  dark-gold: '#e2c077'
-  dark-success: '#91cea4'
-  dark-warning: '#e5c27e'
-  dark-error: '#eeaaa4'
-  dark-error-bg: '#3b2827'
-  dark-warning-bg: '#393224'
-  dark-success-bg: '#25352b'
+  selection: '#e5e8ee'
+  selection-text: '#17191e'
+  blue: '#2762d9'
+  teal: '#0f766e'
+  purple: '#6d28d9'
+  gold: '#9a5b13'
+  success: '#1f7f4f'
+  warning: '#b36b12'
+  error: '#c73838'
+  error-bg: '#fdf0f0'
+  warning-bg: '#fdf6e9'
+  success-bg: '#edf7f1'
+  dark-shell: '#16171a'
+  dark-canvas: '#1c1d21'
+  dark-surface: '#191a1e'
+  dark-overlay: '#212328'
+  dark-control: '#23252a'
+  dark-input: '#151619'
+  dark-hover: '#26282e'
+  dark-active: '#2e3138'
+  dark-line: '#2b2d33'
+  dark-border-control: '#353840'
+  dark-border-strong: '#6e737d'
+  dark-text-primary: '#e8e9ec'
+  dark-text-secondary: '#9296a0'
+  dark-text-muted: '#727782'
+  dark-primary: '#3b74e8'
+  dark-primary-hover: '#4b82f0'
+  dark-primary-text: '#ffffff'
+  dark-selection: '#292b32'
+  dark-selection-text: '#f0f1f4'
+  dark-blue: '#5c92f7'
+  dark-teal: '#56b8c4'
+  dark-purple: '#a78bfa'
+  dark-gold: '#d49a3a'
+  dark-success: '#3ea872'
+  dark-warning: '#d49a3a'
+  dark-error: '#e05d5d'
+  dark-error-bg: '#2c1d1f'
+  dark-warning-bg: '#2b2419'
+  dark-success-bg: '#1a2922'
 typography:
   headline:
     fontFamily: &ui "'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei', system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif"
@@ -193,8 +201,8 @@ components:
 
 ### Primary
 
-- **主行动珊瑚**：`primary`／`primary-text` 用于主按钮和活动标签标线，以克制的实色衔接 A 图形；不把图标渐变铺到控件上，也不等于成功或失败状态。
-- **选择蓝底**：`selection`／`selection-text` 标示选中的节点、行、列表项和按下的切换按钮；`blue` 也承担链接、焦点轮廓、已勾选复选框与通信对象角色。
+- **单一交互钴蓝**：`primary`／`primary-text` 用于唯一主行动、活动编辑标签底线与键盘焦点；品牌珊瑚红严格保留在应用 Logo 图形本身，与工作区交互控件彻底解耦，避免与错误/警告色冲突。
+- **单色选中面**：`selection`／`selection-text` 采用中性灰白面层标示侧栏、工程树与列表的选中项，保持 95% 工作区单色克制，不再大面积染蓝；`blue` 用于链接与焦点轮廓。
 
 ### Secondary
 
@@ -274,7 +282,7 @@ components:
 
 ### Don't:
 
-- **Don't** 将 logo 固定身份色替换为状态色，或将身份色扩散为大面积工作区装饰。
-- **Don't** 在工作区背景或界面文字添加装饰渐变、网格、营销展示字体及重复的大标题卡片；身份图标可使用用户明确要求的受控渐变。
-- **Don't** 将所有容器卡片化、浮起化；工作区维持平面结构。
-- **Don't** 声称本基线已经迁入正式应用、已获实施批准或通过无障碍符合性认证。
+- **Don't** 将 logo 珊瑚品牌色铺到主按钮或工作区装饰中，也不与状态色混用。
+- **Don't** 在面板或状态容器上使用暗底彩色渐变、发光描边、毛玻璃重叠或营销展示字体。
+- **Don't** 进行套娃卡片嵌套（岛内再套圆角大框与虚线子卡），也不要为正常/就绪状态堆砌彩色小药丸标签——正常即沉默，颜色只属于异常、已修改和唯一焦点。
+- **Don't** 在正常界面中输出“无需 XXX”“仅作用于…”等负向自证、重构对比或教学口水文案；只安静呈现客观事实、数据与状态。

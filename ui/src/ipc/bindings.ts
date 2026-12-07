@@ -277,6 +277,7 @@ export type Capabilities = {
   updaterConfigured: boolean;
   actions: ActionCapability[];
   verificationMode: boolean;
+  recentProjects: RecentProject[];
 };
 
 export type ChangeImpact = {
@@ -1108,6 +1109,15 @@ export type ProjectProjection = {
   acceptedExtensionDefinitions: ExtensionDefinitionIdentity[];
   dirty: boolean;
 };
+
+export type RecentProject = {
+  name: string;
+  path: string;
+  kind: RecentProjectKind;
+  paths?: string[];
+};
+
+export type RecentProjectKind = 'manifest' | 'arxml';
 
 export type ReferenceCandidate = {
   fieldId: string;

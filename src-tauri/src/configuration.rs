@@ -1,5 +1,7 @@
 use crate::background;
-use crate::workbench::{AppState, Appearance, OperationKind, Reply};
+use crate::workbench::{
+    AppState, Appearance, OperationKind, RecentProject, RecentProjectKind, Reply,
+};
 use autosar_config_core::arxml::ProjectCreationPreview;
 use autosar_config_core::project_model::{
     ChangeOutcome, ChangePreview, ChangeSet, ProjectProjection,
@@ -158,7 +160,18 @@ pub(crate) async fn open_member_project(
         let workspace =
             Workspace::open_project_manifest(Path::new(&path), &state.definition_cache_root()?)?;
         let view = workspace.view();
-        operation.publish(workspace, true, view)
+        let recent = RecentProject {
+            name: view.name.clone(),
+            path: path.clone(),
+            kind: RecentProjectKind::Manifest,
+            paths: Vec::new(),
+        };
+        operation.commit(move |session| {
+            session.invalidate()?;
+            session.workspace = Some(Arc::new(workspace));
+            state.record_recent_locked(session, recent);
+            Ok(view)
+        })
     })
     .await
 }
@@ -201,8 +214,18 @@ pub(crate) async fn create_project_previewed(
         operation.commit(move |session| {
             let workspace = Workspace::create_project_previewed(&preview)?;
             let view = workspace.view();
+            let manifest = Path::new(&preview.directory).join("workbench-project.json");
             session.invalidate()?;
             session.workspace = Some(Arc::new(workspace));
+            state.record_recent_locked(
+                session,
+                RecentProject {
+                    name: view.name.clone(),
+                    path: manifest.to_string_lossy().into_owned(),
+                    kind: RecentProjectKind::Manifest,
+                    paths: Vec::new(),
+                },
+            );
             Ok(view)
         })
     })
@@ -250,8 +273,18 @@ pub(crate) async fn save_as_project_previewed(
                 .workspace()?
                 .save_as_project_previewed(&preview)?;
             let view = workspace.view();
+            let manifest = Path::new(&preview.directory).join("workbench-project.json");
             session.invalidate()?;
             session.workspace = Some(Arc::new(workspace));
+            state.record_recent_locked(
+                session,
+                RecentProject {
+                    name: view.name.clone(),
+                    path: manifest.to_string_lossy().into_owned(),
+                    kind: RecentProjectKind::Manifest,
+                    paths: Vec::new(),
+                },
+            );
             Ok(view)
         })
     })

@@ -2,7 +2,7 @@ import { integrationPayload } from '../editing/signalSettings';
 import { composedMessage, message, translate } from '../../i18n';
 import type { Text } from '../../i18n';
 import { openNativeDialog } from '../../ipc/dialog';
-import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
+import type { IntegrationInspection, RecentProject, WorkspaceView } from '../../ipc/types';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
@@ -577,6 +577,30 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
+  async function openRecentProject(entry: RecentProject) {
+    await replaceProject(message('activity.openProject'), async () => {
+      if (entry.kind === 'manifest') {
+        await run(
+          { kind: 'action', label: message('activity.openProject') },
+          () => call('open_member_project', { path: entry.path }),
+          (view) => {
+            applyProject(view);
+            field('memberProjectPath')(entry.path);
+          },
+        );
+      } else {
+        const savedPaths = entry.paths ?? [];
+        const paths = savedPaths.length ? savedPaths : entry.path ? [entry.path] : [];
+        if (!paths.length) return;
+        await run(
+          { kind: 'action', label: message('activity.importArxml') },
+          () => call('open_project', { paths }),
+          applyProject,
+        );
+      }
+    });
+  }
+
   async function openMemberProject() {
     await replaceProject(message('activity.openProject'), async () => {
       const path = await openNativeDialog(
@@ -707,6 +731,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     importDefinitionCatalog,
     removeDefinitionCatalog,
     openMemberProject,
+    openRecentProject,
     previewSaveAs,
     confirmProjectPreview,
   };

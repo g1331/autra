@@ -42,7 +42,7 @@ import { SourceEntry } from '../features/project/SourceEntry';
 import { Tabs, tabPanelProps } from '../features/project/Tabs';
 import { iconSize } from '../shared/ui/icons';
 import { labelFromPath } from '../shared/ui/forms';
-import { profileLabel, targetLabel, workspaceTitle } from '../shared/ui/labels';
+import { targetLabel, workspaceTitle } from '../shared/ui/labels';
 import { WorkbenchMenubar } from './menu';
 import type { Command } from './commands';
 import { CommandButton, CommandReasons, reasonIdFor } from './CommandActions';
@@ -236,14 +236,93 @@ export default function App() {
         <header className="menubar" data-tauri-drag-region>
           <img
             src={logo}
-            width="27"
-            height="27"
+            width="20"
+            height="20"
             alt={t('controller.app.title')}
+            className="menubar-logo"
             data-tauri-drag-region
           />
           <WorkbenchMenubar label={t('shell.app.menu')} commands={commands} run={dispatchCommand} />
-          <div className="titlebar-drag-region" data-tauri-drag-region>
-            <span className="app-title">{t('controller.app.title')}</span>
+          <div className="context-toolbar" data-testid="context-toolbar" data-tauri-drag-region>
+            {c.workspace ? (
+              <>
+                <span className="toolbar-separator" />
+                <strong
+                  className="workspace-name"
+                  data-testid="workspace-name"
+                  title={workspaceTitle(c)}
+                >
+                  {workspaceTitle(c)}
+                </strong>
+                {(
+                  [
+                    ['save', Save],
+                    ['validate', ListChecks],
+                    ['delivery', Code2],
+                  ] as const
+                ).map(([id, Icon]) => (
+                  <CommandButton
+                    key={id}
+                    command={command(id)}
+                    run={() => dispatchCommand(id)}
+                    className="ghost-button toolbar-action"
+                    reasonId={
+                      text(command(id).reason) === busyStatus
+                        ? 'operation-status'
+                        : toolbarReason(command(id))
+                    }
+                  >
+                    <Icon size={iconSize.inline} aria-hidden="true" />
+                    {text(command(id).label)}
+                  </CommandButton>
+                ))}
+                <CommandReasons
+                  commands={toolbarCommands}
+                  id={toolbarReasonId}
+                  className="toolbar-reasons"
+                />
+              </>
+            ) : (
+              <strong className="workspace-name visually-hidden" data-testid="workspace-name">
+                {t('shell.app.noProject')}
+              </strong>
+            )}
+            <div className="titlebar-drag-region" data-tauri-drag-region>
+              {!c.workspace ? <span className="app-title">{t('controller.app.title')}</span> : null}
+            </div>
+            {c.busy ? (
+              <>
+                <span className="busy-indicator" aria-hidden="true" />
+                <span role="status" id="operation-status" className="toolbar-busy-text">
+                  {busyStatus}
+                </span>
+                <button type="button" onClick={() => dispatchCommand('cancel')}>
+                  {t('action.cancelOperation')}
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="toolbar-search"
+              onClick={() => {
+                rememberDialogOpener();
+                setPalette(true);
+              }}
+            >
+              <Search size={iconSize.inline} aria-hidden="true" />
+              <span>{t('shell.app.searchPlaceholder')}</span>
+              <kbd>Ctrl+K</kbd>
+            </button>
+            <Tooltip label={t('shell.settings.title')}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t('shell.settings.title')}
+                onClick={() => dispatchCommand('settings')}
+              >
+                <Settings size={iconSize.control} aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
           {c.native ? (
             <WindowControls
@@ -257,150 +336,67 @@ export default function App() {
             />
           ) : null}
         </header>
-        <div className="context-toolbar" data-testid="context-toolbar">
-          <strong
-            className="workspace-name"
-            data-testid="workspace-name"
-            title={c.workspace ? workspaceTitle(c) : undefined}
-          >
-            {c.workspace ? workspaceTitle(c) : t('shell.app.noProject')}
-          </strong>
-          <span className="toolbar-separator" />
+        <main className={c.workspace ? 'workspace-frame is-islands' : 'workspace-frame is-welcome'}>
           {c.workspace ? (
-            <>
-              <span>
-                {c.projection
-                  ? profileLabel(c.projection.profile)
-                  : c.workspace.integrationCandidate
-                    ? t('shell.app.standardEcu')
-                    : null}
-              </span>
-              {(
-                [
-                  ['save', Save],
-                  ['validate', ListChecks],
-                  ['delivery', Code2],
-                ] as const
-              ).map(([id, Icon]) => (
-                <CommandButton
-                  key={id}
-                  command={command(id)}
-                  run={() => dispatchCommand(id)}
-                  reasonId={
-                    text(command(id).reason) === busyStatus
-                      ? 'operation-status'
-                      : toolbarReason(command(id))
-                  }
+            <nav className="tool-rail" aria-label={t('shell.app.rail')}>
+              <Tooltip label={t('shell.app.treeShortcut')}>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  aria-label={t('shell.app.treeShortcut')}
+                  aria-pressed={c.treeVisible}
+                  onClick={() => dispatchCommand('tree')}
                 >
-                  <Icon size={iconSize.control} aria-hidden="true" />
-                  {text(command(id).label)}
-                </CommandButton>
-              ))}
-              <CommandReasons
-                commands={toolbarCommands}
-                id={toolbarReasonId}
-                className="toolbar-reasons"
-              />
-            </>
+                  <FolderTree size={iconSize.rail} aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t('shell.app.problems')}>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  aria-label={t('shell.app.problems')}
+                  aria-pressed={c.toolWindow === 'problems'}
+                  onClick={() => dispatchCommand('problems')}
+                >
+                  <CircleAlert size={iconSize.rail} aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t('shell.app.buildShortcut')}>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  aria-label={t('shell.app.buildShortcut')}
+                  aria-pressed={c.toolWindow === 'build'}
+                  onClick={() => dispatchCommand('build')}
+                >
+                  <Hammer size={iconSize.rail} aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t('shell.app.hostShortcut')}>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  aria-label={t('shell.app.hostShortcut')}
+                  aria-pressed={c.toolWindow === 'host'}
+                  onClick={() => dispatchCommand('host')}
+                >
+                  <MonitorPlay size={iconSize.rail} aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <span />
+              <Tooltip label={t('shell.command.inspector')}>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  aria-label={t('shell.command.inspector')}
+                  aria-pressed={c.inspectorVisible}
+                  onClick={() => dispatchCommand('inspector')}
+                >
+                  <PanelRight size={iconSize.rail} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </nav>
           ) : null}
-          <span className="toolbar-spacer" />
-          {c.busy ? (
-            <>
-              <span className="busy-indicator" aria-hidden="true" />
-              <span role="status" id="operation-status">
-                {busyStatus}
-              </span>
-              <button type="button" onClick={() => dispatchCommand('cancel')}>
-                {t('action.cancelOperation')}
-              </button>
-            </>
-          ) : null}
-          <button
-            type="button"
-            className="toolbar-search"
-            onClick={() => {
-              rememberDialogOpener();
-              setPalette(true);
-            }}
-          >
-            <Search size={iconSize.control} aria-hidden="true" />
-            {t('shell.app.searchPlaceholder')}
-            <kbd>Ctrl+K</kbd>
-          </button>
-          <Tooltip label={t('shell.settings.title')}>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t('shell.settings.title')}
-              onClick={() => dispatchCommand('settings')}
-            >
-              <Settings size={iconSize.control} aria-hidden="true" />
-            </button>
-          </Tooltip>
-        </div>
-        <main className="workspace-frame">
-          <nav className="tool-rail" aria-label={t('shell.app.rail')}>
-            {c.workspace ? (
-              <>
-                <Tooltip label={t('shell.app.treeShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    aria-label={t('shell.app.treeShortcut')}
-                    aria-pressed={c.treeVisible}
-                    onClick={() => dispatchCommand('tree')}
-                  >
-                    <FolderTree size={iconSize.rail} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.app.problems')}>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    aria-label={t('shell.app.problems')}
-                    aria-pressed={c.toolWindow === 'problems'}
-                    onClick={() => dispatchCommand('problems')}
-                  >
-                    <CircleAlert size={iconSize.rail} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.app.buildShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    aria-label={t('shell.app.buildShortcut')}
-                    aria-pressed={c.toolWindow === 'build'}
-                    onClick={() => dispatchCommand('build')}
-                  >
-                    <Hammer size={iconSize.rail} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.app.hostShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    aria-label={t('shell.app.hostShortcut')}
-                    aria-pressed={c.toolWindow === 'host'}
-                    onClick={() => dispatchCommand('host')}
-                  >
-                    <MonitorPlay size={iconSize.rail} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-                <span />
-                <Tooltip label={t('shell.command.inspector')}>
-                  <button
-                    type="button"
-                    className="ghost-button"
-                    aria-label={t('shell.command.inspector')}
-                    aria-pressed={c.inspectorVisible}
-                    onClick={() => dispatchCommand('inspector')}
-                  >
-                    <PanelRight size={iconSize.rail} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-              </>
-            ) : null}
-          </nav>
           {c.workspace ? <ProjectTree controller={c} /> : null}
           <section className="central-workspace" data-testid="central-workspace">
             {c.workspace ? (
@@ -513,7 +509,7 @@ export default function App() {
             ) : null}
             {c.workspace ? <ToolWindows controller={c} /> : null}
           </section>
-          {c.workspace ? (
+          {c.workspace && c.activeObjectId ? (
             <aside className="inspector-pane" hidden={!c.inspectorVisible}>
               <PanelResizeHandle kind="inspector" />
               <div className="panel-tabs">

@@ -1,12 +1,15 @@
 import { message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useId } from 'react';
+import { Download, Shield, Sun, Wrench } from 'lucide-react';
 import type { Appearance, ExecutionTools, UpdateChannel } from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
 import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
+import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
+import { iconSize } from '../../shared/ui/icons';
 
 type SettingsView = Workbench;
 
@@ -37,8 +40,12 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   )
     return null;
   const locked = Boolean(c.busy) || c.languageSaving || !c.native;
+  const savedAppearance = c.capabilities?.appearance ?? 'system';
+  const appearanceChanged = c.appearanceDraft !== savedAppearance;
+  const languageChanged = c.languageDraft !== c.savedLanguage;
+
   function close() {
-    c.setAppearanceDraft(c.capabilities?.appearance ?? 'system');
+    c.setAppearanceDraft(savedAppearance);
     c.setLanguageDraft(c.savedLanguage);
     c.setUpdateChannelDraft(c.capabilities?.updateChannel ?? 'stable');
     c.setToolDraft(
@@ -53,7 +60,25 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
     c.setToolErrors({});
     c.setSettingsOpen(false);
   }
+
+  async function saveAppearanceAndLanguage() {
+    if (appearanceChanged && languageChanged) {
+      if (c.native) await c.configureAppearance();
+      await c.configureLanguage();
+    } else if (languageChanged || !c.native) {
+      await c.configureLanguage();
+    } else {
+      await c.configureAppearance();
+    }
+  }
+
   const identity = c.projection?.ruleSetIdentity ?? c.capabilities?.ruleSetIdentity;
+  const coverage = c.capabilities?.ruleCoverage ?? [];
+  const envOverrides = c.capabilities?.environmentOverrides ?? [];
+  const isReadonlyTab = category === 'definitions';
+  const saveAppearanceDisabled =
+    Boolean(c.busy) || c.languageSaving || (!c.native && !languageChanged);
+
   return (
     <Dialog
       title={t('shell.settings.title')}
@@ -67,27 +92,20 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             {c.settingsNotice ? <NoticeBanner notice={c.settingsNotice} /> : null}
           </div>
           <button type="button" onClick={close} disabled={Boolean(c.busy) || c.languageSaving}>
-            {t('action.cancel')}
+            {isReadonlyTab ? t('action.close') : t('action.cancel')}
           </button>
-          {/* One primary per category: saving commits only the visible category. */}
+          {/* One primary per editable category: saving commits only the visible category. */}
           {category === 'appearance' ? (
             <button
               className="primary-button"
               type="button"
-              disabled={locked}
-              onClick={() => void c.configureAppearance()}
-            >
-              {t('action.saveAppearance')}
-            </button>
-          ) : category === 'language' ? (
-            <button
-              className="primary-button"
-              type="button"
-              disabled={Boolean(c.busy) || c.languageSaving}
+              disabled={saveAppearanceDisabled}
               aria-busy={c.languageSaving}
-              onClick={() => void c.configureLanguage()}
+              onClick={() => void saveAppearanceAndLanguage()}
             >
-              {t('action.saveLanguage')}
+              {languageChanged && !appearanceChanged
+                ? t('action.saveLanguage')
+                : t('action.saveAppearance')}
             </button>
           ) : category === 'tools' ? (
             <button
@@ -112,20 +130,53 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
       }
     >
       <div className="settings-layout">
-        <Tabs
-          id="settings"
-          orientation="vertical"
-          label={t('shell.settings.categories')}
-          selected={category}
-          onSelect={setCategory}
-          items={[
-            { key: 'appearance', label: t('shell.settings.appearance') },
-            { key: 'language', label: t('shell.settings.language') },
-            { key: 'definitions', label: t('shell.settings.definitions') },
-            { key: 'tools', label: t('shell.settings.tools') },
-            { key: 'updates', label: t('shell.settings.updates') },
-          ]}
-        />
+        <div className="settings-sidebar">
+          <Tabs
+            id="settings"
+            orientation="vertical"
+            label={t('shell.settings.categories')}
+            selected={category}
+            onSelect={setCategory}
+            items={[
+              {
+                key: 'appearance',
+                label: (
+                  <>
+                    <Sun size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('shell.settings.appearance')}</span>
+                  </>
+                ),
+              },
+              {
+                key: 'definitions',
+                label: (
+                  <>
+                    <Shield size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('shell.settings.definitions')}</span>
+                  </>
+                ),
+              },
+              {
+                key: 'tools',
+                label: (
+                  <>
+                    <Wrench size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('shell.settings.tools')}</span>
+                  </>
+                ),
+              },
+              {
+                key: 'updates',
+                label: (
+                  <>
+                    <Download size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('shell.settings.updates')}</span>
+                  </>
+                ),
+              },
+            ]}
+          />
+        </div>
         <div className="settings-content" {...tabPanelProps('settings', category)}>
           {c.capabilities?.settingsError ? (
             <p className="error-text" role="alert">
@@ -135,12 +186,11 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
           {c.capabilities?.settingsNotice ? (
             <p className="warning-text">{text(c.capabilities.settingsNotice)}</p>
           ) : null}
+
           <section hidden={category !== 'appearance'}>
-            <h3>{t('shell.settings.appearance')}</h3>
-            <p>{t('shell.settings.previewHelp')}</p>
-            <div className="form-fields">
-              <label>
-                {t('shell.settings.theme')}
+            <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
+            <KeyValueList>
+              <KeyValueRow label={t('shell.settings.theme')} hint={t('shell.settings.previewHelp')}>
                 <select
                   aria-label={t('shell.settings.theme')}
                   value={c.appearanceDraft}
@@ -150,13 +200,8 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   <option value="dark">{t('shell.settings.dark')}</option>
                   <option value="system">{t('shell.settings.system')}</option>
                 </select>
-              </label>
-            </div>
-          </section>
-          <section hidden={category !== 'language'}>
-            <div className="form-fields">
-              <label>
-                {t('shell.settings.language')}
+              </KeyValueRow>
+              <KeyValueRow label={t('shell.settings.language')}>
                 <select
                   name="language"
                   aria-label={t('shell.settings.language')}
@@ -170,11 +215,12 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   <option value="zh-CN">{t('shell.settings.chinese')}</option>
                   <option value="en">{t('shell.settings.english')}</option>
                 </select>
-              </label>
-            </div>
+              </KeyValueRow>
+            </KeyValueList>
           </section>
+
           <section hidden={category !== 'definitions'}>
-            <h3>{t('shell.settings.rules')}</h3>
+            <h3 className="settings-section-title">{t('shell.settings.rules')}</h3>
             {c.capabilities?.ruleError ? (
               <p className="notice error" role="alert">
                 {text(c.capabilities.ruleError)}
@@ -182,30 +228,26 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               </p>
             ) : null}
             {identity ? (
-              <dl className="property-list">
-                <div>
-                  <dt>{t('shell.settings.release')}</dt>
-                  <dd>{identity.release}</dd>
-                </div>
-                <div>
-                  <dt>{t('shell.settings.ruleVersion')}</dt>
-                  <dd>{identity.rulesVersion}</dd>
-                </div>
-                <div>
-                  <dt>{t('shell.settings.sha')}</dt>
-                  <dd className="mono path-text copy-value">
-                    <span>{identity.sha256}</span>
-                    <CopyText text={identity.sha256} />
-                  </dd>
-                </div>
-              </dl>
+              <KeyValueList>
+                <KeyValueRow label={t('shell.settings.release')}>
+                  <span className="mono settings-value-strong">{identity.release}</span>
+                </KeyValueRow>
+                <KeyValueRow label={t('shell.settings.ruleVersion')}>
+                  <span className="mono">{identity.rulesVersion}</span>
+                </KeyValueRow>
+                <KeyValueRow label={t('shell.settings.sha')}>
+                  <CopyInline value={identity.sha256} />
+                </KeyValueRow>
+              </KeyValueList>
             ) : (
-              <p>{t('shell.settings.noIdentity')}</p>
+              <p className="field-help">{t('shell.settings.noIdentity')}</p>
             )}
-            <details>
-              <summary>{t('shell.settings.coverage')}</summary>
+            <Disclosure
+              label={t('shell.settings.coverage')}
+              meta={coverage.length ? String(coverage.length) : undefined}
+            >
               <div className="table-wrap">
-                <table>
+                <table className="settings-table">
                   <thead>
                     <tr>
                       <th>{t('shell.settings.scope')}</th>
@@ -214,65 +256,87 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {(c.capabilities?.ruleCoverage ?? []).map((coverage) => (
-                      <tr key={coverage.ruleId}>
-                        <td>
-                          {coverage.scope}
-                          <br />
-                          {coverage.ruleId}
+                    {coverage.map((entry) => (
+                      <tr key={entry.ruleId}>
+                        <td className="mono">
+                          {entry.scope}
+                          <small>{entry.ruleId}</small>
                         </td>
-                        <td>{coverage.subjects.join(t('shell.listSeparator'))}</td>
+                        <td>{entry.subjects.join(t('shell.listSeparator'))}</td>
                         <td>
-                          {coverage.supported
+                          {entry.supported
                             ? t('shell.settings.supported')
                             : t('shell.settings.unsupported')}
-                          <small>{text(coverage.reason)}</small>
+                          <small>{text(entry.reason)}</small>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </details>
-            <h3>{t('shell.settings.extensions')}</h3>
-            <p>{t('shell.settings.extensionHelp')}</p>
-            <CommandButton command={acceptDefinitions} reasonId={`${reasonsId}-0`} />
+            </Disclosure>
+
+            <h3 className="settings-section-title settings-section-spaced">
+              {t('shell.settings.extensions')}
+            </h3>
+            <KeyValueList>
+              <KeyValueRow
+                label={t('shell.settings.extensions')}
+                hint={t('shell.settings.extensionHelp')}
+              >
+                <CommandButton command={acceptDefinitions} reasonId={`${reasonsId}-0`} />
+              </KeyValueRow>
+            </KeyValueList>
             <CommandReasons commands={[acceptDefinitions]} id={reasonsId} />
-            {(c.projection?.acceptedExtensionDefinitions ?? []).map((identity) => (
-              <section className="catalog-row" key={identity.catalogId}>
-                <strong>{identity.catalogId}</strong>
-                <span>
-                  {identity.release} · {identity.version}
-                </span>
-                <p className="mono path-text">{identity.sha256}</p>
-                <CopyText text={JSON.stringify(identity, null, 2)} label={t('action.copy')} />
-                <button
-                  type="button"
-                  className="danger-button"
-                  disabled={locked}
-                  onClick={() => void c.removeDefinitionCatalog(identity.catalogId)}
-                >
-                  {t('action.removeDefinitions')}
-                </button>
+            {(c.projection?.acceptedExtensionDefinitions ?? []).map((ext) => (
+              <section className="catalog-row" key={ext.catalogId}>
+                <div className="catalog-row-head">
+                  <strong>{ext.catalogId}</strong>
+                  <span className="mono secondary">
+                    {ext.release} · {ext.version}
+                  </span>
+                </div>
+                <div className="catalog-row-actions">
+                  <CopyInline
+                    value={JSON.stringify(ext, null, 2)}
+                    display={
+                      ext.sha256.length > 24
+                        ? `${ext.sha256.slice(0, 10)}…${ext.sha256.slice(-8)}`
+                        : ext.sha256
+                    }
+                    label={t('action.copy')}
+                    title={ext.sha256}
+                  />
+                  <button
+                    type="button"
+                    className="danger-button"
+                    disabled={locked}
+                    onClick={() => void c.removeDefinitionCatalog(ext.catalogId)}
+                  >
+                    {t('action.removeDefinitions')}
+                  </button>
+                </div>
               </section>
             ))}
             {c.projection?.extensionDefinitions.map((extension) => (
-              <details key={extension.identity.catalogId}>
-                <summary>
-                  {extension.identity.catalogId} ·{' '}
-                  {extension.available
+              <Disclosure
+                key={extension.identity.catalogId}
+                label={extension.identity.catalogId}
+                meta={
+                  extension.available
                     ? t('shell.settings.available')
-                    : t('shell.settings.unavailable')}
-                </summary>
+                    : t('shell.settings.unavailable')
+                }
+              >
                 <p className="mono path-text">
                   {t('shell.settings.source', {
                     source: extension.source ?? t('shell.settings.noSource'),
                   })}
                 </p>
-                <p>{text(extension.reason)}</p>
-                <h3>{t('shell.settings.consumers')}</h3>
+                <p className="field-help">{text(extension.reason)}</p>
+                <h4 className="settings-sub-title">{t('shell.settings.consumers')}</h4>
                 {extension.consumers.length ? (
-                  <ul>
+                  <ul className="settings-list">
                     {extension.consumers.map((consumer) => (
                       <li key={consumer} className="mono path-text">
                         {consumer}
@@ -280,108 +344,130 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     ))}
                   </ul>
                 ) : (
-                  <p>{t('shell.settings.noConsumers')}</p>
+                  <p className="field-help">{t('shell.settings.noConsumers')}</p>
                 )}
                 <CopyText text={JSON.stringify(extension, null, 2)} label={t('action.copy')} />
-              </details>
+              </Disclosure>
             ))}
             {c.projection?.dirty ? (
               <p className="warning-text">{t('shell.settings.unsaved')}</p>
             ) : null}
           </section>
+
           <section hidden={category !== 'tools'}>
-            <h3>{t('shell.settings.savedTools')}</h3>
-            <p>{t('shell.settings.toolsHelp')}</p>
+            <h3 className="settings-section-title">{t('shell.settings.savedTools')}</h3>
+            <p className="field-help">{t('shell.settings.toolsHelp')}</p>
             {c.capabilities?.toolError ? (
-              // Missing tools only limit build and host verification; this is guidance, not a failure.
               <p className="notice info">
                 {t('shell.settings.toolMissing', { detail: text(c.capabilities.toolError) })}
               </p>
             ) : null}
-            <div className="form-fields">
+            <div className="settings-tools-form">
               {toolLabels.map(({ key, label }) => (
-                <label key={key}>
-                  {t(label)}
-                  <div className="path-picker">
-                    <input
-                      aria-label={t(label)}
-                      value={displayPath(c.toolDraft[key])}
-                      disabled={locked}
-                      aria-invalid={Boolean(c.toolErrors[key])}
-                      aria-describedby={c.toolErrors[key] ? `tool-error-${key}` : undefined}
-                      onChange={(event) => {
-                        c.setToolDraft({ ...c.toolDraft, [key]: event.target.value });
-                        if (c.toolErrors[key])
-                          c.setToolErrors({ ...c.toolErrors, [key]: undefined });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={locked}
-                      onClick={() =>
-                        void c.chooseBinary((path) => {
-                          c.setToolDraft((previous) => ({ ...previous, [key]: path }));
-                          c.setToolErrors((previous) => ({ ...previous, [key]: undefined }));
-                        })
-                      }
-                    >
-                      {t('action.browse')}
-                    </button>
+                <div key={key} className="settings-tool-row">
+                  <label className="settings-tool-label" htmlFor={`settings-tool-${key}`}>
+                    {t(label)}
+                  </label>
+                  <div className="settings-tool-field">
+                    <div className="path-picker">
+                      <input
+                        id={`settings-tool-${key}`}
+                        aria-label={t(label)}
+                        className="mono"
+                        value={displayPath(c.toolDraft[key])}
+                        disabled={locked}
+                        aria-invalid={Boolean(c.toolErrors[key])}
+                        aria-describedby={c.toolErrors[key] ? `tool-error-${key}` : undefined}
+                        onChange={(event) => {
+                          c.setToolDraft({ ...c.toolDraft, [key]: event.target.value });
+                          if (c.toolErrors[key])
+                            c.setToolErrors({ ...c.toolErrors, [key]: undefined });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() =>
+                          void c.chooseBinary((path) => {
+                            c.setToolDraft((previous) => ({ ...previous, [key]: path }));
+                            c.setToolErrors((previous) => ({ ...previous, [key]: undefined }));
+                          })
+                        }
+                      >
+                        {t('action.browse')}
+                      </button>
+                    </div>
+                    {c.toolErrors[key] ? (
+                      <p id={`tool-error-${key}`} className="field-error">
+                        {text(c.toolErrors[key])}
+                      </p>
+                    ) : null}
                   </div>
-                  {c.toolErrors[key] ? (
-                    <p id={`tool-error-${key}`} className="field-error">
-                      {text(c.toolErrors[key])}
-                    </p>
-                  ) : null}
-                </label>
+                </div>
               ))}
             </div>
-            <h3>{t('shell.settings.effectiveTools')}</h3>
-            <dl className="property-list">
+            <h3 className="settings-section-title settings-section-spaced">
+              {t('shell.settings.effectiveTools')}
+            </h3>
+            <KeyValueList>
               {toolLabels.map(({ key, label }) => (
-                <div key={key}>
-                  <dt>{t(label)}</dt>
-                  <dd className="mono path-text">
+                <KeyValueRow key={key} label={t(label)}>
+                  <span className="mono path-text">
                     {displayPath(
                       c.capabilities?.executionTools?.[key] ?? t('shell.settings.noTool'),
                     )}
-                  </dd>
-                </div>
+                  </span>
+                </KeyValueRow>
               ))}
-            </dl>
-            <h3>{t('shell.settings.environment')}</h3>
-            {c.capabilities?.environmentOverrides.length ? (
-              <ul>
-                {c.capabilities.environmentOverrides.map((entry) => (
-                  <li key={entry} className="mono path-text">
-                    {entry}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>{t('shell.settings.noEnvironment')}</p>
-            )}
+            </KeyValueList>
+            <Disclosure
+              label={t('shell.settings.environment')}
+              meta={envOverrides.length ? String(envOverrides.length) : undefined}
+            >
+              {envOverrides.length ? (
+                <ul className="settings-list">
+                  {envOverrides.map((entry) => (
+                    <li key={entry} className="mono path-text">
+                      {entry}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="field-help">{t('shell.settings.noEnvironment')}</p>
+              )}
+            </Disclosure>
           </section>
+
           <section hidden={category !== 'updates'}>
-            <h3>{t('shell.settings.updates')}</h3>
-            <p>{t('shell.settings.updatesHelp')}</p>
-            <dl className="property-list">
-              <div>
-                <dt>{t('shell.settings.currentVersion')}</dt>
-                <dd className="mono">{c.capabilities?.appVersion ?? '0.1.0'}</dd>
-              </div>
-              <div>
-                <dt>{t('shell.settings.updateChannel')}</dt>
-                <dd>
-                  {(c.capabilities?.updateChannel ?? 'stable') === 'nightly'
-                    ? t('shell.settings.channelNightly')
-                    : t('shell.settings.channelStable')}
-                </dd>
-              </div>
-            </dl>
-            <div className="form-fields">
-              <label>
-                {t('shell.settings.updateChannel')}
+            <h3 className="settings-section-title">{t('shell.settings.updates')}</h3>
+            <KeyValueList>
+              <KeyValueRow label={t('shell.settings.currentVersion')}>
+                <span className="mono settings-value-strong">
+                  {c.capabilities?.appVersion ?? '0.1.0'}
+                </span>
+                <button
+                  type="button"
+                  disabled={locked || c.updateChecking || c.updateInstalling}
+                  aria-busy={c.updateChecking}
+                  onClick={() => void c.checkForUpdate()}
+                >
+                  {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
+                </button>
+                {c.updateCheck?.available ? (
+                  <button
+                    type="button"
+                    disabled={locked || c.updateInstalling}
+                    aria-busy={c.updateInstalling}
+                    onClick={() => void c.installUpdate()}
+                  >
+                    {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
+                  </button>
+                ) : null}
+              </KeyValueRow>
+              <KeyValueRow
+                label={t('shell.settings.updateChannel')}
+                hint={t('shell.settings.updatesHelp')}
+              >
                 <select
                   aria-label={t('shell.settings.updateChannel')}
                   value={c.updateChannelDraft}
@@ -391,42 +477,22 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   <option value="stable">{t('shell.settings.channelStable')}</option>
                   <option value="nightly">{t('shell.settings.channelNightly')}</option>
                 </select>
-              </label>
-            </div>
-            <div className="settings-actions">
-              <button
-                type="button"
-                disabled={locked || c.updateChecking || c.updateInstalling}
-                aria-busy={c.updateChecking}
-                onClick={() => void c.checkForUpdate()}
-              >
-                {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
-              </button>
-              {c.updateCheck?.available ? (
-                <button
-                  type="button"
-                  disabled={locked || c.updateInstalling}
-                  aria-busy={c.updateInstalling}
-                  onClick={() => void c.installUpdate()}
-                >
-                  {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
-                </button>
+              </KeyValueRow>
+              {c.updateCheck?.available && c.updateCheck.version ? (
+                <KeyValueRow label={t('shell.settings.availableVersion')}>
+                  <span className="mono">{c.updateCheck.version}</span>
+                </KeyValueRow>
               ) : null}
-            </div>
-            {c.updateNotice ? <NoticeBanner notice={c.updateNotice} /> : null}
-            {c.updateCheck?.available && c.updateCheck.version ? (
-              <dl className="property-list">
-                <div>
-                  <dt>{t('shell.settings.availableVersion')}</dt>
-                  <dd className="mono">{c.updateCheck.version}</dd>
-                </div>
-                {c.updateCheck.notes ? (
-                  <div>
-                    <dt>{t('shell.settings.releaseNotes')}</dt>
-                    <dd>{c.updateCheck.notes}</dd>
-                  </div>
-                ) : null}
-              </dl>
+              {c.updateCheck?.available && c.updateCheck.notes ? (
+                <KeyValueRow label={t('shell.settings.releaseNotes')}>
+                  <span>{c.updateCheck.notes}</span>
+                </KeyValueRow>
+              ) : null}
+            </KeyValueList>
+            {c.updateNotice ? (
+              <div className="settings-update-notice">
+                <NoticeBanner notice={c.updateNotice} />
+              </div>
             ) : null}
           </section>
         </div>

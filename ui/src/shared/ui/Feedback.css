@@ -49,6 +49,8 @@
 }
 .settings-result .notice {
   border-top: 0;
+  background: transparent;
+  padding: 2px 0;
 }
 .field-error {
   color: var(--error);

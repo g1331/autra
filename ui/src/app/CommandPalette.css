@@ -51,7 +51,8 @@
   color: var(--secondary);
 }
 .command-results [cmdk-item][data-selected='true'] {
-  background: var(--hover);
+  background: var(--selection);
+  color: var(--selection-text);
 }
 .command-results .empty-state {
   padding: 14px 10px;

@@ -25,7 +25,7 @@ Everyday configuration and source generation work offline without official XSD/M
 
 <h3><img src="docs/images/icon-configuration.svg" width="22" alt=""> Configuration editing and reference inspection</h3>
 
-The project tree groups objects by module, with error, warning and modified marks on each node. Selecting a container opens it in the container view: its sub-containers by definition with multiplicity and missing entries, and a parameter table where you edit a value and apply it with Enter, or collect several changes for one batch preview. The inspector describes the focused parameter; tree nodes and sub-container rows have context menus for adding allowed children, renaming and removing. Frame and signal tables edit CAN IDs, signal layouts, and transmission periods.
+The project tree groups objects by module with monochrome technical icons and error, warning, and modified marks. When no specific container is selected, the workspace opens on the **Signal Path** schematic (`Com → PduR → CanIf → Can` plus diagnostic/system modules) and the **CAN Frame Matrix** for direct navigation. Inside a container, edit parameters inline with All / Changed / Issues filters, apply a cell with Enter, or review structured pending changes together. The inspector shows parameter metadata and references; context menus add allowed children, rename, or remove instances.
 
 <a href="docs/images/workbench-configuration.png"><img src="docs/images/workbench-configuration.png" width="980" alt="CAN configuration workspace: project tree on the left, frame and signal tables in the center, and property and reference inspectors on the right"></a>
 
@@ -72,8 +72,8 @@ Current execution targets are controlled Windows/Linux host environments. Real M
 
 ## Workflow
 
-1. Create a project from a built-in template, open an existing project, or import all ARXML files for the same ECU together.
-2. Select objects in the project tree and inspect parameters and references. Review the complete impact of a batch change before applying it.
+1. From the welcome window, create a project from a built-in template, reopen a recent project, or import an ECU's ARXML files via the file queue.
+2. Navigate modules through the signal path and CAN frame matrix or the project tree, inspect parameters and references, and review the full impact of batch changes before applying.
 3. Review and confirm file differences before saving. Previewing does not write to disk. Reimport source files if they have been modified externally.
 4. Choose a directory outside the project for source delivery. Configure the target toolchain when you need a build or host verification. Keep build and source directories separate.
 
@@ -81,9 +81,9 @@ Projects and deliveries created by earlier development versions with a retired p
 
 Unmodified source files retain their original bytes. Regeneration refreshes generator-owned directories while preserving user files under `app/`, keeps backups on atomic swap, and refuses unrelated directories. Application and source changes invalidate existing preflight, generation confirmation, and downstream results.
 
-## Interface language
+## Appearance and interface language
 
-Under **Settings → Appearance**, choose **Follow system**, **简体中文**, or **English**. The selection is previewed immediately and restored on the next launch after saving. Closing settings without saving restores the previous selection. Follow-system mode uses Simplified Chinese in a Chinese-language environment and English otherwise.
+The workbench uses a graphite-cobalt dark theme and a crisp light theme in an Islands layout. Under **Settings → Appearance**, choose both the theme (**Follow system**, **Light**, or **Dark**) and interface language (**Follow system**, **简体中文**, or **English**). Selections preview immediately and persist after saving; closing without saving restores the previous choice. Follow-system mode uses Simplified Chinese in a Chinese-language environment and English otherwise.
 
 Localization covers the interface, operation feedback, and the application's own errors, validation explanations, and remedies. AUTOSAR identifiers, user object names, paths, ARXML, generated source, and raw external-tool logs remain unchanged. Switching language does not change the project, field drafts, or validation/generation results. Operating-system file-dialog controls use the system language.
 

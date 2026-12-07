@@ -5,11 +5,12 @@ import { useId, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import type { Workbench } from '../../app/useWorkbench';
-import type { FieldDescriptor } from '../../ipc/types';
+import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import { fieldName } from './batchEditing';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
-import { CopyText } from '../../shared/ui/Dialog';
+import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
+import { labelFromPath } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { CommandActions, CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
@@ -136,9 +137,38 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
   );
 }
 
-/** Pending drafts of the configuration document, with the batch preview for multi-item and structural changes. */
+function summarizePendingChange(change: ConfigurationChange, c: ObjectEditorView): string {
+  if (change.op === 'set-value') {
+    const fieldId = change.field.kind === 'existing' ? change.field.fieldId : null;
+    const field = fieldId
+      ? c.projection?.fields.find((item) => item.fieldId === fieldId)
+      : undefined;
+    const target = field ? fieldName(field) : change.changeId;
+    const next = change.value.state === 'explicit' ? change.value.value.lexeme : '—';
+    return `${target} → ${next}`;
+  }
+  if (change.op === 'set-reference') {
+    const fieldId = change.field.kind === 'existing' ? change.field.fieldId : null;
+    const field = fieldId
+      ? c.projection?.fields.find((item) => item.fieldId === fieldId)
+      : undefined;
+    const target = field ? fieldName(field) : change.changeId;
+    const next = change.value.state === 'explicit' ? change.value.rawPath : '—';
+    return `${target} → ${next}`;
+  }
+  if (change.op === 'rename-instance') {
+    return `${change.expectedShortName} → ${change.shortName}`;
+  }
+  if (change.op === 'remove-instance') {
+    return change.expectedShortName;
+  }
+  return change.shortName || change.definitionId.split('/').at(-1) || change.changeId;
+}
+
+/** Pending drafts of the configuration document, shown only when edits exist. */
 export function BatchBar({ controller: c }: { controller: ObjectEditorView }) {
   const { t } = useLocale();
+  if (!c.changes.length) return null;
   return (
     <>
       <div className="batch-bar">
@@ -151,22 +181,21 @@ export function BatchBar({ controller: c }: { controller: ObjectEditorView }) {
           ]}
         />
       </div>
-      {c.changes.length ? (
-        <details>
-          <summary>{t('editor.objects.inspectPending')}</summary>
+      <Disclosure label={t('editor.objects.inspectPending')} meta={String(c.changes.length)}>
+        <div className="pending-change-list">
           {c.changes.map((change) => (
             <div className="pending-change" key={change.changeId}>
-              <span>
-                {t(editorChangeKeys[change.op])} · {change.changeId}
-              </span>
+              <div className="pending-change-copy">
+                <span className="pending-change-op">{t(editorChangeKeys[change.op])}</span>
+                <span className="mono path-text">{summarizePendingChange(change, c)}</span>
+              </div>
               <button type="button" onClick={() => c.discardChanges(change.changeId)}>
                 {t('editor.objects.removeOperation')}
               </button>
-              <pre>{JSON.stringify(change, null, 2)}</pre>
             </div>
           ))}
-        </details>
-      ) : null}
+        </div>
+      </Disclosure>
     </>
   );
 }
@@ -194,69 +223,104 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
       change.object.kind === 'existing' &&
       change.object.objectId === object?.objectId,
   );
+  const sourcePath = displayPath(
+    c.projection?.sources.find((source) => source.sourceId === object?.sourceId)?.path ?? '',
+  );
+  const compactObjectPath =
+    object && object.path.length > 16
+      ? `…/${object.path.split('/').filter(Boolean).slice(-2).join('/')}`
+      : (object?.path ?? '');
+  const hasPendingCreations = c.changes.some((change) => change.op === 'create-instance');
   return (
     <div className="object-inspector">
       {object ? (
         <>
-          <h2 tabIndex={-1} data-object-title={object.objectId}>
-            {object.shortName}
-          </h2>
-          <span className={['role-tag', objectRoleClass(object)].filter(Boolean).join(' ')}>
-            {object.kind} ·{' '}
-            {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
-          </span>
-          <p className="mono path-text">{object.path}</p>
-          <CopyText text={object.path} label={t('action.copyPath')} />
-          <p className="mono path-text">
-            {displayPath(
-              c.projection?.sources.find((source) => source.sourceId === object.sourceId)?.path ??
-                '',
-            )}
-          </p>
+          <div className="inspector-head">
+            <div className="inspector-title">
+              <h2 tabIndex={-1} data-object-title={object.objectId}>
+                {object.shortName}
+              </h2>
+              <span className="mono inspector-kind" title={object.kind}>
+                {object.kind}
+              </span>
+            </div>
+            <span className={['role-tag', objectRoleClass(object)].filter(Boolean).join(' ')}>
+              {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
+            </span>
+          </div>
           {object.reason ? <p className="field-help">{text(object.reason ?? '')}</p> : null}
           {c.inspectorTab === 'properties' ? (
             <>
-              {object.writable && !c.actionReason('prepare-change') ? (
-                <label className="descriptor-field">
-                  {t('editor.objects.instanceName')}
-                  <input
-                    data-rename-input
-                    aria-label={t('editor.objects.instanceName')}
-                    value={rename?.op === 'rename-instance' ? rename.shortName : object.shortName}
-                    disabled={Boolean(c.busy)}
-                    onChange={(event) =>
-                      c.stageChange({
-                        op: 'rename-instance',
-                        changeId: object.objectId,
-                        object: { kind: 'existing', objectId: object.objectId },
-                        expectedShortName: object.shortName,
-                        shortName: event.target.value,
-                      })
-                    }
-                  />
-                </label>
-              ) : null}
               {field ? <FieldDetails controller={c} field={field} /> : null}
-              <div className="inspector-actions">
-                <CommandButton command={previewChanges} reasonId={`${reasonsId}-0`} />
-                {object.writable && !c.actionReason('prepare-change') ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      c.stageChange({
-                        op: 'remove-instance',
-                        changeId: object.objectId,
-                        object: { kind: 'existing', objectId: object.objectId },
-                        expectedShortName: object.shortName,
-                      })
-                    }
-                  >
-                    {t('editor.objects.removeInstance')}
-                  </button>
+              <KeyValueList className="inspector-meta">
+                <KeyValueRow label={t('editor.problems.objectPath')}>
+                  <CopyInline
+                    value={object.path}
+                    display={compactObjectPath}
+                    label={t('action.copyPath')}
+                    title={object.path}
+                  />
+                </KeyValueRow>
+                {sourcePath ? (
+                  <KeyValueRow label={t('editor.problems.sourceFile')}>
+                    <span className="mono inspector-meta-val" title={sourcePath}>
+                      {labelFromPath(sourcePath)}
+                    </span>
+                  </KeyValueRow>
                 ) : null}
-              </div>
-              <CommandReasons commands={[previewChanges]} id={reasonsId} />
-              <StructureEditor controller={c} object={object} />
+              </KeyValueList>
+              {c.changes.length > 0 ? (
+                <>
+                  <div className="inspector-actions">
+                    <CommandButton command={previewChanges} reasonId={`${reasonsId}-0`} />
+                  </div>
+                  <CommandReasons commands={[previewChanges]} id={reasonsId} />
+                </>
+              ) : null}
+              {object.writable && !c.actionReason('prepare-change') ? (
+                <Disclosure
+                  label={t('editor.problems.actions')}
+                  defaultOpen={hasPendingCreations || Boolean(rename)}
+                >
+                  <label className="descriptor-field">
+                    {t('editor.objects.instanceName')}
+                    <input
+                      data-rename-input
+                      aria-label={t('editor.objects.instanceName')}
+                      value={rename?.op === 'rename-instance' ? rename.shortName : object.shortName}
+                      disabled={Boolean(c.busy)}
+                      onChange={(event) =>
+                        c.stageChange({
+                          op: 'rename-instance',
+                          changeId: object.objectId,
+                          object: { kind: 'existing', objectId: object.objectId },
+                          expectedShortName: object.shortName,
+                          shortName: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <StructureEditor controller={c} object={object} />
+                  <div className="inspector-actions">
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() =>
+                        c.stageChange({
+                          op: 'remove-instance',
+                          changeId: object.objectId,
+                          object: { kind: 'existing', objectId: object.objectId },
+                          expectedShortName: object.shortName,
+                        })
+                      }
+                    >
+                      {t('editor.objects.removeInstance')}
+                    </button>
+                  </div>
+                </Disclosure>
+              ) : (
+                <StructureEditor controller={c} object={object} />
+              )}
             </>
           ) : (
             <div className="reference-list">
@@ -354,17 +418,15 @@ function FieldDetails({
     <section className="field-details" aria-label={fieldName(field)}>
       <h3>{fieldName(field)}</h3>
       {field.description ? <p className="field-description">{text(field.description)}</p> : null}
-      <dl className="property-list">
+      <KeyValueList>
         {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
+          <KeyValueRow key={label} label={label}>
+            {value}
+          </KeyValueRow>
         ))}
-      </dl>
+      </KeyValueList>
       {field.kind === 'reference' && candidates.length ? (
-        <details>
-          <summary>{t('editor.container.candidates', { count: candidates.length })}</summary>
+        <Disclosure label={t('editor.container.candidates', { count: candidates.length })}>
           <ul className="candidate-list">
             {candidates.map((candidate) => (
               <li key={`${candidate.targetId}:${candidate.dest}`} className="mono path-text">
@@ -372,7 +434,7 @@ function FieldDetails({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
       {rejection || diagnostics.length ? (
         <div className="field-error">

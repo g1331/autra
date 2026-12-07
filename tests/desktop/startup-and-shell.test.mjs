@@ -174,7 +174,7 @@ check('themes-language-settings-and-shortcuts', async () => {
 
   // Language switch en <-> zh-CN preserves workspace revision, diagnostics and editor draft.
   const beforeLangCaps = await capabilities();
-  await click('界面语言', "document.querySelector('[role=dialog]')");
+  await click('外观', "document.querySelector('[role=dialog]')");
   await input(label('界面语言'), 'en');
   await until(`document.documentElement.lang === 'en'`, 'English settings');
   await click('Save language', "document.querySelector('[role=dialog]')");
@@ -183,7 +183,7 @@ check('themes-language-settings-and-shortcuts', async () => {
     'Saved English preference',
   );
   await until(
-    `Boolean([...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === 'Save language' && !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
+    `Boolean([...document.querySelectorAll('[role=dialog] button.primary-button')].find(button => !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
     'English language save completed',
   );
   await key('Escape');
@@ -193,7 +193,7 @@ check('themes-language-settings-and-shortcuts', async () => {
   await screenshot('language-english-saved.png');
 
   await click('Settings');
-  await click('Interface language', "document.querySelector('[role=dialog]')");
+  await click('Appearance', "document.querySelector('[role=dialog]')");
   await input(label('Interface language'), 'zh-CN');
   await until(`document.documentElement.lang === 'zh-CN'`, 'Chinese settings');
   await click('保存语言', "document.querySelector('[role=dialog]')");
@@ -202,7 +202,7 @@ check('themes-language-settings-and-shortcuts', async () => {
     'Saved Chinese preference',
   );
   await until(
-    `Boolean([...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === '保存语言' && !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
+    `Boolean([...document.querySelectorAll('[role=dialog] button.primary-button')].find(button => !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
     'Chinese language save completed',
   );
   await key('Escape');

@@ -1,5 +1,6 @@
 /* Keep the workbench cascade in this order. */
 @import './shared/ui/base.css';
+@import './shared/ui/Primitives.css';
 @import './app/Shell.css';
 @import './features/project/ProjectTree.css';
 @import './app/Workspace.css';

@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(0 0 0 / 0.28);
+  background: rgb(0 0 0 / 0.44);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,9 +14,9 @@
   display: flex;
   flex-direction: column;
   background: var(--overlay);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 9px;
-  box-shadow: 0 20px 70px rgb(0 0 0 / 0.25);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.4);
   overflow: hidden;
 }
 .workbench-dialog.confirm {
@@ -37,12 +37,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 24px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--line);
 }
 .workbench-dialog > header h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 14px;
+  font-weight: 600;
 }
 .dialog-busy {
   display: flex;
@@ -69,7 +70,7 @@
   line-height: 1.6;
 }
 .workbench-dialog > footer {
-  padding: 12px 24px;
+  padding: 10px 20px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
