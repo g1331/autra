@@ -7,7 +7,7 @@ Required／System。每个程序的 typedef 名须在所有名称空间和 TU �
 
 ## 实际程序
 
-以 [master 0c8a9b94 的双平台原始工件](https://github.com/g1331/autsaro/actions/runs/44785660740)
+以 [master 0c8a9b94 的双平台原始工件](https://github.com/g1331/autra/actions/runs/44785660740)
 为声明证据。核对到 `a3f8244e` 的 Git 差异，生成器、runtime、第三方源码与样本夹具
 字节一致。四个 profile 各有 HostBatch／probe，合计 16 个程序、888 个程序 TU 实例、
 452 份独立 GCC 展开。对每个程序，将同一头的定义去重，再按拼写连接其他 typedef、
@@ -81,7 +81,7 @@ SDK 的性能和 RPC 声明随 `windows.h` 导入。OS 的 `Os_Windows.h` 已把
 
 将 `Com_Pack` 的局部名改为 `byte_index` 后，用同一 GCC 和 Cppcheck 本地双扫
 Linux standard-ecu。两侧均有 2724 条原始诊断，规则、位置和程序集合相同。
-由于 [#609](https://github.com/g1331/autsaro/issues/609) 的指纹绑定整个相关 TU，
+由于 [#609](https://github.com/g1331/autra/issues/609) 的指纹绑定整个相关 TU，
 602 个范围内逐程序指纹替换，其中 490 个已有绑定失效。新指纹包括同一文件中
 106 个尚无处置的 R10.3／R10.4 报告。即使只重绑有依据的位置，门禁仍会拒绝
 未处置的新指纹。本次保留该循环的原始代码；改名需要先完成这些诊断的处置，

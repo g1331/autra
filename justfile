@@ -1,4 +1,4 @@
-# Transparent everyday commands for Autsaro (ADR 0034).
+# Transparent everyday commands for Autra (ADR 0034).
 # Every recipe invokes the underlying standard toolchain directly.
 
 default:

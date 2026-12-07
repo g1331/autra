@@ -46,7 +46,7 @@ Os_LinuxNative的sizeof(char[条件?1:-1])使用offsetof／非VLA类型sizeof构
 
 R14.2为Required（主文印刷118／PDF126；TC1印刷8／PDF14修正第一clause，AMD2.27／66／67追加C11及语言措辞）。for第二clause不得有持久副作用；循环体修改的额外控制对象须为essentially Boolean，比较结果是Boolean不使原状态码或响应字节成为Boolean。Os资源校验的两处status、CanIf领取的more、Dcm读取的response[0]、Linux等待的waiting／result和maps解析的result，因此展开为初始化、原条件while、原body及尾部增量。两个平台各有两处栈枚举条件读取原子／volatile计数，也同样改用while，保持查询次数和顺序。
 
-这11处没有continue，提前return保持原位；不增加状态、锁、期限或重试。只读且body不修改的isrs／配置数量不混入此组；FreeRTOS默认configCONTROL_INFINITE_LOOP()为空，实际for(;;)适用例外。完整条件／body／增量token核对、实际消费者与原始零报告限制见[PR调查](https://github.com/g1331/autsaro/pull/371#issuecomment-6409180937)，不外推其他循环或SDK。
+这11处没有continue，提前return保持原位；不增加状态、锁、期限或重试。只读且body不修改的isrs／配置数量不混入此组；FreeRTOS默认configCONTROL_INFINITE_LOOP()为空，实际for(;;)适用例外。完整条件／body／增量token核对、实际消费者与原始零报告限制见[PR调查](https://github.com/g1331/autra/pull/371#issuecomment-6409180937)，不外推其他循环或SDK。
 
 R15.6为Required（主文印刷127–128／PDF135–136），只有else紧跟if的特例，不豁免函数式宏内部的选择体。自有FreeRTOSConfig.h的configASSERT在if之后原为单条Os_BackendAssert调用，现只为该调用增加花括号，保留外层do／while FALSE和参数的一次求值。旧／新实际宏的局部严格C99编译控制均观察成功调用一次、失败条件调用一次及原失败出口；除增加一对复合语句括号外，其余宏token相同。没有新增断言开关或生产状态。
 
@@ -64,7 +64,7 @@ R2.6、R15.1为Advisory，R15.2／R15.3为Required（主文印刷44、122–123�
 
 R2.1为Required（主文印刷39–41／PDF47–49，AMD2追加C11），其检查还包括函数出口，不限于switch clause。Backend的native_task_start和bootstrap曾在已声明noreturn的Os_BackendShutdown后保留return；control还在report_and_exit及Sleep(INFINITE)之后保留返回。这四句均没有可达的正常路径，现删除。report_and_exit全部路径最终调用ExitProcess，私有定义用既有GNU noreturn属性表达这一事实；没有新增公共签名、错误值、输出或退出期限。属性只是控制流契约，不能代替对函数体和调用者的核查。
 
-采用内核uxTaskCallForEachTask在不可返回configASSERT后重复检查NULL，0026删除这一死分支。修改前后正常遍历及NULL致命退出行为不变；依据见[源码与执行收据](https://github.com/g1331/autsaro/pull/371#issuecomment-6419297337)。不扩到可返回的自定义断言。
+采用内核uxTaskCallForEachTask在不可返回configASSERT后重复检查NULL，0026删除这一死分支。修改前后正常遍历及NULL致命退出行为不变；依据见[源码与执行收据](https://github.com/g1331/autra/pull/371#issuecomment-6419297337)。不扩到可返回的自定义断言。
 
 Linux的无限Sleep沿现有pause循环，即使信号使pause返回也继续；Windows的[原生Sleep合同](https://learn.microsoft.com/windows/win32/api/synchapi/nf-synchapi-sleep)规定INFINITE不超时，并另以SleepEx提供alertable等待。删除后仍保持原有永久停放，不把函数末尾返回当作平台故障后备。源码属性反例分别恢复四句时必须拒绝；普通原生消费者与严格编译另核对实际运行，不把不可达代码删除称为产生了新的行为差异，也不据此关闭全部R2.1／R17.4。
 

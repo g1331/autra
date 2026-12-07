@@ -31,7 +31,7 @@ Boolean 的 TRUE／FALSE 映射与 character 条件式按 D.6／D.7 判断，当
 ## 第七批当前输入与类型推导
 
 第七批 #513 从 master `d958d57e` 重取 20 条未评估项。基线为最近成功 master 必需
-[run 43978366447](https://github.com/g1331/autsaro/actions/runs/43978366447)
+[run 43978366447](https://github.com/g1331/autra/actions/runs/43978366447)
 （实际 checkout `cf8ddc4f`）的双目标四 profile：16 个程序共 888 个 C99 TU，
 452 份 GCC origins 含补充单元。八份 seal、最终 kernel、92 项 producer、原身份和
 原 evaluate 按 LF／CRLF 及各自解析器核对；原 summary 保持只读。
@@ -89,7 +89,7 @@ C 的整数提升与这些本质类型分别推导；指针表达式按 TC2.16 �
 旧 R13.1／R13.3／R13.6 的列表、独立增减与 sizeof 证据保留原具体消费者：
 CanTp PduInfo、Os_ArtiCallerSave、Os_Error sources、Time observed／CounterWork，
 以及 Os_Schedule 的 ++transitions；本次 CanTp 改动未增加这些构造。
-七条结算（含索引篇 R12.3），其余十三条转 [#544](https://github.com/g1331/autsaro/issues/544)
+七条结算（含索引篇 R12.3），其余十三条转 [#544](https://github.com/g1331/autra/issues/544)
 并保持 not_assessed；本次新增例外批准为零。修复后的实际输入和当前正文按声明篇
 绑定，旧 CanTp 字节的基线只用于比较。原始诊断、passed／error、程序退出码、
 221 项 assessment 与 completeCompliance 保持原义，完整组为 78／3／63。
@@ -109,7 +109,7 @@ CanTp PduInfo、Os_ArtiCallerSave、Os_Error sources、Time observed／CounterWo
 | R12.1 | Advisory | 优先级及显式括号 | not_assessed | 主文 103–105＋AMD2.62 的有效优先级表已看原页；只要求规定区间的高优先级子操作数括号和 sizeof 括号。同号入口用 precedence／parentheses 及 raw sizeof。map_address 的 sizeof(result)*2u、HostBatch 数字运算和 Windows 写流的既有括号可定位。#544 承接，继续归 #443；仍须核对所有项目宏展开及当前 #if／#elif 的语法树与原括号映射，逐表判断；条件被 -E 消去后的输出缺少这部分证据。 |
 | R12.2 | Required | 移位计数与左值 essential 宽度 | not_assessed | 主文 105–106 明确按 essential 宽度，1u 的窄 essential type 与标准 int 提升分开；同号入口跳过零最大值／缺值流，负计数需另查。Com 字节打包先转 uint32，HostBatch::number 以乘法累积，Os_Interrupt 的位掩码有实际向量输入。#544 承接，继续归 #443；恢复须按全部动态／宏移位给出 RHS 下界和上界、左侧 UTLR／cast 后宽度及 LP64／LLP64 模型，连接输入校验和直接消费者。 |
 | R12.4 | Advisory | 实际求值的无符号常量表达式回绕 | not_assessed | 主文 106–107＋TC1 同时要求常量约束与语义；读取 const 对象仍非该常量表达式，未求值分支按原文排除。同号入口仅算已知 +／-／*，宽度≥64 跳过。内核 xTickCount 运行时回绕沿既有 R14.3 具体判断；清位取反与 literal 常量应另按实际子表达式。#544 承接，继续归 #443；恢复须独立求值全部 64 位及条件／宏常量子式，含当前 #if／#elif 的求值分支和整数模型。 |
-| R13.1 | Required | 当前全部 initializer list 的持久副作用 | satisfied | 主文 108＋AMD2.63；固定入口只识别 ++／--／赋值，独立枚举实际列表并核对普通字段／参数、地址、sizeof 和回调取址。CanTp_Admit／Perform 的 PduInfo、Os_ArtiCallerSave previous、Os_Error sources、Time observed 与 Ecu 配置均无调用、写入或 volatile 读取；Backend 的 Os_ErrorContextType{0} 与 Time 的 Os_CounterWorkType{counter／child,0u,标志} 复合字面量同样无副作用。PduR／LSduR、ARTI 捕获和输出调用均在列表之外；原范围与次数见 [PR #479](https://github.com/g1331/autsaro/pull/479)。 |
+| R13.1 | Required | 当前全部 initializer list 的持久副作用 | satisfied | 主文 108＋AMD2.63；固定入口只识别 ++／--／赋值，独立枚举实际列表并核对普通字段／参数、地址、sizeof 和回调取址。CanTp_Admit／Perform 的 PduInfo、Os_ArtiCallerSave previous、Os_Error sources、Time observed 与 Ecu 配置均无调用、写入或 volatile 读取；Backend 的 Os_ErrorContextType{0} 与 Time 的 Os_CounterWorkType{counter／child,0u,标志} 复合字面量同样无副作用。PduR／LSduR、ARTI 捕获和输出调用均在列表之外；原范围与次数见 [PR #479](https://github.com/g1331/autra/pull/479)。 |
 | R13.2 | Required | 求值顺序及线程交错下的表达式 | not_assessed | 主文 109–110、TC1／AMD2.64、TC2.23–25＋AMD4.17–23；全部子式均须考虑，已知 false 不免除对象访问约束，atomic 访问和线程交错也纳入。核心 unknownEvaluationOrder 不能完成别名／跨调用证明。当前 Interlocked、futex、Time 完成与 Backend actor 回调分别有同步协议；#544 承接，继续归 #443；恢复须逐 sequence-point 区间追实际对象读写、volatile／原子次数、回调别名和允许交错，结合 #470 启动掩码时点核查。 |
 | R13.3 | Advisory | 当前 ++／-- 的 full expression | satisfied | 主文 111–112；调用按副作用计，未求值子式也检查。同号入口在逗号／分号停下，另独立核对全部实际展开的完整语句／for 迭代。HostBatch／BSW 计数、OS 队列／深度和 patch 的 xByte 均单独增减；Os_Schedule::process 的 ++transitions 仅与常量比较，声明为普通局部量，full-expression 没有另一调用、写入或 volatile 访问。 |
 | R13.4 | Advisory | 赋值结果的后续使用 | satisfied | 主文 112–113；简单及复合赋值逐一检查 parent 和最终结果消费者，未选物理分支另核。全部仅作独立表达式语句或 for 子句；tasks.c:1902／2957 的 listSET_LIST_ITEM_VALUE 外层括号逐层剥离后仍是独立语句，无链式赋值、条件、返回、实参或未求值子式使用赋值结果。固定入口只查 = 的缺口由复合赋值及语法全量检查补齐。 |

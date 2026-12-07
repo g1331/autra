@@ -1,6 +1,6 @@
 # OS
 
-[OS逐处映射依据](https://github.com/g1331/autsaro/pull/371#issuecomment-6431995009)。
+[OS逐处映射依据](https://github.com/g1331/autra/pull/371#issuecomment-6431995009)。
 
 本篇属于[标准与规范基线](../README.md)：条款处置的标记与核算方法见 [README §5](../README.md#5-条款处置与核算)。按 [ADR 0017](../../adr/0017-requirement-disposition-in-tests-and-standards.md) 处置 R24-11 `SWS_OS` 的全部条目；核算包含已选实现、经配置拒绝证明的不适用项及明确的剩余差距，不表示完整 AUTOSAR／OSEK 符合或认证。
 
@@ -10,7 +10,7 @@
 
 单核 SC1，固定一个后端（FreeRTOS 内核加本项目的 OS 适配层）。ECU 只有一个所属任务、一个软件计数器（1 ms／tick）、一个名为 OSDEFAULTAPPMODE 的应用模式；周期触发来自 RELATIVE 自动启动的闹钟或重复、不同步的调度表，动作只有对所属任务的 SetEvent；资源只有可选的虚拟 RES_SCHEDULER。Error／Pre／Post／Startup／Shutdown hook、栈检测与 ARTI 始终启用。
 
-OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHook、外设区域与调度表同步不属于 SC1，在生成前于源对象位置拒绝，相应条款按配置不适用。运行时还实现了更一般的 SC1 能力（多任务与多计数器、ActivateTask／callback／IncrementCounter 闹钟动作、绝对起点、单次与多点调度表、配置资源与 LINKED 资源、ISR），并有原生测试；生成器只接受上述参考形态，其余取值同样在源位置拒绝，依赖它们的条款按配置不适用，每个参数都有 `Rejects:` 测试。放开生成器由 [#198](https://github.com/g1331/autsaro/issues/198) 跟踪。生成的 OS 只包含调度实际使用的对象，未使用的 OsAlarm、OsEvent、OsAppMode 或调度表同样拒绝，不会静默丢弃。
+OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHook、外设区域与调度表同步不属于 SC1，在生成前于源对象位置拒绝，相应条款按配置不适用。运行时还实现了更一般的 SC1 能力（多任务与多计数器、ActivateTask／callback／IncrementCounter 闹钟动作、绝对起点、单次与多点调度表、配置资源与 LINKED 资源、ISR），并有原生测试；生成器只接受上述参考形态，其余取值同样在源位置拒绝，依赖它们的条款按配置不适用，每个参数都有 `Rejects:` 测试。放开生成器由 [#198](https://github.com/g1331/autra/issues/198) 跟踪。生成的 OS 只包含调度实际使用的对象，未使用的 OsAlarm、OsEvent、OsAppMode 或调度表同样拒绝，不会静默丢弃。
 
 ## 处置与证据
 
@@ -23,11 +23,11 @@ OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHoo
 
 ## 核算
 
-原[#191](https://github.com/g1331/autsaro/issues/191)已完成OS／SchM集成。`SWS_Os_00336`对应Os_Vector.c／.h的真实可重定位向量段，`SWS_Os_00815`对应Os.h／Os_Hooks.h与生成Task／ISR声明包装；源码身份、已有封存ELF和边界见[具体核对](https://github.com/g1331/autsaro/pull/371#issuecomment-6430008071)。不沿用旧“只剩两条”核算值；#58继续承担逐处MISRA说明与人工评估，新的完整核算按实际运行收据记录。ShutdownHook 返回后的死循环（`SWS_Os_00425`）由目标 OS 端口承担，记为差距 [#200](https://github.com/g1331/autsaro/issues/200)。SC1 的条款按能力本身处置，覆盖等级要求的最小容量（`SWS_Os_00241`），不缩减为参考配置实际使用的对象。
+原[#191](https://github.com/g1331/autra/issues/191)已完成OS／SchM集成。`SWS_Os_00336`对应Os_Vector.c／.h的真实可重定位向量段，`SWS_Os_00815`对应Os.h／Os_Hooks.h与生成Task／ISR声明包装；源码身份、已有封存ELF和边界见[具体核对](https://github.com/g1331/autra/pull/371#issuecomment-6430008071)。不沿用旧“只剩两条”核算值；#58继续承担逐处MISRA说明与人工评估，新的完整核算按实际运行收据记录。ShutdownHook 返回后的死循环（`SWS_Os_00425`）由目标 OS 端口承担，记为差距 [#200](https://github.com/g1331/autra/issues/200)。SC1 的条款按能力本身处置，覆盖等级要求的最小容量（`SWS_Os_00241`），不缩减为参考配置实际使用的对象。
 
 ## 已知差距
 
-- 引用的 OSEK 版本 ISO 17356-3 全文未取得，严格 ISO 条款由 [#57](https://github.com/g1331/autsaro/issues/57) 跟踪；固定 FreeRTOS 内核（[ADR 0004](../../adr/0004-freertos-kernel-with-own-os-semantics.md)）的上游代码诊断标记为 `adopted` 但不排除（[ADR 0008](../../adr/0008-misra-baseline-and-no-deviation.md)），由 [#58](https://github.com/g1331/autsaro/issues/58) 跟踪。
+- 引用的 OSEK 版本 ISO 17356-3 全文未取得，严格 ISO 条款由 [#57](https://github.com/g1331/autra/issues/57) 跟踪；固定 FreeRTOS 内核（[ADR 0004](../../adr/0004-freertos-kernel-with-own-os-semantics.md)）的上游代码诊断标记为 `adopted` 但不排除（[ADR 0008](../../adr/0008-misra-baseline-and-no-deviation.md)），由 [#58](https://github.com/g1331/autra/issues/58) 跟踪。
 - Windows 实际交接运行只在 CI 的 Windows 套件中执行。
 
 固定内核原件、上游MISRA说明、有序补丁与诊断责任见[采用边界](adoption.md)。
@@ -38,7 +38,7 @@ OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHoo
 
 ## futex 返回信息
 
-D4.7为Required（主文印刷30／PDF38，AMD2.14追加C11）；错误信息应尽快有意义地检查，只有证明函数不可能报错才适用免检条件。Linux private futex使用对齐且有存储期保证的32位字，但对应6.8.0-147.147发行源码的get_futex_key／futex_wake仍提供负错误返回；源码、发行补丁及论证留[PR调查](https://github.com/g1331/autsaro/pull/371#issuecomment-6398922631)。没有据此声称当前内核已启用故障注入，也不凭正常参数替全部结果作免检证明。
+D4.7为Required（主文印刷30／PDF38，AMD2.14追加C11）；错误信息应尽快有意义地检查，只有证明函数不可能报错才适用免检条件。Linux private futex使用对齐且有存储期保证的32位字，但对应6.8.0-147.147发行源码的get_futex_key／futex_wake仍提供负错误返回；源码、发行补丁及论证留[PR调查](https://github.com/g1331/autra/pull/371#issuecomment-6398922631)。没有据此声称当前内核已启用故障注入，也不凭正常参数替全部结果作免检证明。
 
 Os_HostLinux.c的私有futex_wait在终止停车、恢复停车、SuspendThread及停止ACK的共同边界区分0、-EAGAIN、-EINTR、-ETIMEDOUT；这些状态沿原子状态重新读取与原有10ms片段继续。其他结果沿既有原生致命出口退出1。Os_LinuxFutexWake在共享原生边界检查负结果，非负唤醒数保持；原始类型化Os_LinuxFutexWait仍返回kernel状态，未把错误改成成功。
 
@@ -92,7 +92,7 @@ Windows的注册记录同样区分预留与发布：stack_count只预留数组�
 
 ## 循环与函数出口
 
-采用内核IDLE名读取的[逐路径裁决](https://github.com/g1331/autsaro/pull/371#issuecomment-6428838743)证明当前索引最多为4；原始越界报告保留，不外推其他配置或整个R18.1。
+采用内核IDLE名读取的[逐路径裁决](https://github.com/g1331/autra/pull/371#issuecomment-6428838743)证明当前索引最多为4；原始越界报告保留，不外推其他配置或整个R18.1。
 
 R15.4／R15.5均为Advisory（主文印刷125–127／PDF133–135，AMD2追加C11）。补丁后xTaskIncrementTick延迟链循环的两个break分别保护空链和未到期队首；这是保留真实违反及读队首／移除前保护的理由，不是采用代码豁免。R15.5同样要求函数末尾单一return，参数guard也不例外。
 
@@ -102,7 +102,7 @@ Os_Mailbox.c的13处为101／104／107／110／114／118／121、176、197、216
 
 Os_Schedule.c的26处按实际函数核对：table_index:32、valid_action:58为只读查找；Validate:73／79／85／89／97／105／109／117／125只检查输入，不发布表状态。start_table:253／257／264、Stop:295／299、Next:329／336、GetStatus:364／368／372均在taskENTER_CRITICAL之前；进入后的各路径统一EXIT、GuardService后返回，GetStatus只在成功路径写输出。五个公开wrapper的395／413／429／447／465在内部实现已收尾后跳过递归ErrorHook处理，没有遗留局部参数地址；其他调用仍经Os_ErrorResult完成hook快照恢复。保留先决条件和ErrorHook分支的局部出口，不新增状态或改拒绝优先级。以上仅为这些位置的作者源码判断；standard-ecu其余285处及其他profile的特有位置尚不能由本段销项，原始人工字段不改写。
 
-Os_Time.c的64处另按只读验证、临界区前拒绝、tick预留后的关闭及ErrorHook收尾逐处核对，位置与状态边界见[完整作者依据](https://github.com/g1331/autsaro/pull/371#issuecomment-6417003748)。特别区分ResetEvent失败后的协议关闭与并发关闭导致的末次CAS失败；不把它们当成无副作用的普通guard，仍保留R15.5违反。
+Os_Time.c的64处另按只读验证、临界区前拒绝、tick预留后的关闭及ErrorHook收尾逐处核对，位置与状态边界见[完整作者依据](https://github.com/g1331/autra/pull/371#issuecomment-6417003748)。特别区分ResetEvent失败后的协议关闭与并发关闭导致的末次CAS失败；不把它们当成无副作用的普通guard，仍保留R15.5违反。
 
 ## 栈记录与指针运算
 

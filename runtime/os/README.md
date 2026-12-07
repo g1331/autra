@@ -16,7 +16,7 @@ R14.3（Required、C99，主文页119–120／PDF127–128）也覆盖条件运�
 
 三个 `__atomic_compare_exchange_n` 调用的 `weak` 参数均使用 `stdbool.h` 的 `false`，与 [GCC 原子内建契约](https://gcc.gnu.org/onlinedocs/gcc/_005f_005fatomic-Builtins.html) 的 Boolean 形参一致。R10.3（Required，主文页86–87／PDF94–95，Glossary 的 assignment 含实参传递）不允许把 essentially signed 的整数0作为Boolean实参；TC1的常量例外、TC2.20的case修正和AMD3.27的浮点例外均不提供该转换的例外。这里保留strong CAS语义，修复的是实参的essential type，非新增同步机制。
 
-在[PR #371](https://github.com/g1331/autsaro/pull/371)核验的 `1b4c11ff` 八份双平台四样本中，R5.5 的47个原始位置对应46个名字：tasks.c的29处、queue.c的17处及受控task.h的extern一处。两处是pxCurrentTCB，其余为FreeRTOS API函数；相关tasks／queue／task.h／mpu_wrappers.h／FreeRTOS.h／FreeRTOSConfig.h字节在八样本间相同，所选端口和编译参数不覆盖cores／MPU默认值。configNUMBER_OF_CORES=1排除了pxCurrentTCB的SMP宏定义；portUSING_MPU_WRAPPERS=0排除了45个API的MPU宏别名。Linux标准ECU的实际GCC `-E -dD` 确认全部名字保留为标识符，且从未进入生效的宏定义历史（含后续undef的历史，非仅检查最终宏表）。据R5.5主文页53／PDF61、AMD2.39及Glossary（页223／PDF231）对条件编译排除代码的定义，这47处报告的同名宏条件不成立；不据此判定其他R5.5位置通过。
+在[PR #371](https://github.com/g1331/autra/pull/371)核验的 `1b4c11ff` 八份双平台四样本中，R5.5 的47个原始位置对应46个名字：tasks.c的29处、queue.c的17处及受控task.h的extern一处。两处是pxCurrentTCB，其余为FreeRTOS API函数；相关tasks／queue／task.h／mpu_wrappers.h／FreeRTOS.h／FreeRTOSConfig.h字节在八样本间相同，所选端口和编译参数不覆盖cores／MPU默认值。configNUMBER_OF_CORES=1排除了pxCurrentTCB的SMP宏定义；portUSING_MPU_WRAPPERS=0排除了45个API的MPU宏别名。Linux标准ECU的实际GCC `-E -dD` 确认全部名字保留为标识符，且从未进入生效的宏定义历史（含后续undef的历史，非仅检查最终宏表）。据R5.5主文页53／PDF61、AMD2.39及Glossary（页223／PDF231）对条件编译排除代码的定义，这47处报告的同名宏条件不成立；不据此判定其他R5.5位置通过。
 
 固定2.21.0 addon的最小对照仍对排除分支中的同名函数式宏报告R5.5；生效的同名宏、定义后undef而标识符继续存在两个真实违反对照也均报告。misra_5_5从directives收集名字时没有区分上述排除定义；因此保留这些原始报告与adopted／patched归属，在人工裁决中说明误报，不改addon、suppression或源码名字。
 

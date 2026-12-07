@@ -26,7 +26,7 @@ R1.5／Appendix F #2的Windows工具实现材料已取得：CI固定MSYS2 binuti
 
 x64 COFF外部名字经_bfd_coff_internal_syment_name、coff_link_hash_lookup和bfd_link_hash_lookup进入bfd_hash_lookup；hash遍历完整NUL终止串，以strcmp区分，复制len+1。coff_fix_symbol_name把超过SYMNMLEN的名字交给_bfd_stringtab_add，读端按字符串表offset返回；八字节短槽不等于整体名字上限。发行补丁未改变这些函数；i386pep配置使用pei-x86-64。此链仅支持所读实现不截短至255字符以下，其他工具/参数须重评。
 
-实际选择已由[Windows准备日志](https://github.com/g1331/autsaro/actions/runs/41038949663/job/124006870397)连接：398初次head0928d6ff在10:13:31Z输出gcc的绝对ld查询，resolve为mingw64/x86_64-w64-mingw32/bin/ld.exe，SHA256为e5f877e604846435aedd5b1dedf9b62fbde7cfe24b65625a3d6f0d8f76ff5f80，与上述固定包ld.exe/ld.bfd.exe相同；实际版本GNU ld (GNU Binutils) 2.47.20260726，不简写为稳定版2.47。同作业核验包摘要/签名。名字显著性取上段发行源码的完整字符串/COFF链，不取版本或成功运行；该身份收据不是新head扫描或名字边界实验，不评估CRT/DLL内部。
+实际选择已由[Windows准备日志](https://github.com/g1331/autra/actions/runs/41038949663/job/124006870397)连接：398初次head0928d6ff在10:13:31Z输出gcc的绝对ld查询，resolve为mingw64/x86_64-w64-mingw32/bin/ld.exe，SHA256为e5f877e604846435aedd5b1dedf9b62fbde7cfe24b65625a3d6f0d8f76ff5f80，与上述固定包ld.exe/ld.bfd.exe相同；实际版本GNU ld (GNU Binutils) 2.47.20260726，不简写为稳定版2.47。同作业核验包摘要/签名。名字显著性取上段发行源码的完整字符串/COFF链，不取版本或成功运行；该身份收据不是新head扫描或名字边界实验，不评估CRT/DLL内部。
 
 ## 线程TLS的标准分配与释放
 
@@ -34,7 +34,7 @@ R21.3与R22.1均为Required，C99适用（主文印刷167、172／PDF175、180�
 
 非user_stack线程的__nptl_deallocate_stack走queue_stack；缓存回收才经__nptl_free_stacks／_dl_deallocate_tls释放DTV。源码默认阈值40MiB可调，不是运行峰值保证。join和项目执行栈munmap不等于已free全部bootstrap／TLS；当前进程期Task／controller／dispatcher永久停车后由_exit结束，操作系统回收地址空间不等于R22.1的显式释放。因此R21.3的实际用途及这条R22.1释放差距仍需处置；不能由正确的observer wait→close或D4.13顺序结论覆盖。
 
-已有正常ELF没有直接calloc/malloc导入；LD_DEBUG以ecu_probe为reference打印的分配器binding来自lookup_malloc_symbol(main_map,...)，不作为项目直接调用或每次分配事件证明。需区分exec之前的owner Python与之后的实际ELF，源码闭包和真实绑定共同使用；普通／检测器各守自己的身份。原 D4.12 提案及[Linux 两条的补充](https://github.com/g1331/autsaro/pull/371#issuecomment-6401003340)现由 [ADR 0025 的主机动态设施类别](native-facilities/storage-interrupts.md#主机动态设施类别偏离)接受；按其目标、来源和生命周期范围保留真实违反，不外推 Windows provider 内部。给actor静态汽车缓冲、只设bootstrap大小或等进程退出都不能消除这里的calloc／释放义务；真正改为调用方栈并退休所有相关线程还须重证guard、信号、restart及关闭合同。
+已有正常ELF没有直接calloc/malloc导入；LD_DEBUG以ecu_probe为reference打印的分配器binding来自lookup_malloc_symbol(main_map,...)，不作为项目直接调用或每次分配事件证明。需区分exec之前的owner Python与之后的实际ELF，源码闭包和真实绑定共同使用；普通／检测器各守自己的身份。原 D4.12 提案及[Linux 两条的补充](https://github.com/g1331/autra/pull/371#issuecomment-6401003340)现由 [ADR 0025 的主机动态设施类别](native-facilities/storage-interrupts.md#主机动态设施类别偏离)接受；按其目标、来源和生命周期范围保留真实违反，不外推 Windows provider 内部。给actor静态汽车缓冲、只设bootstrap大小或等进程退出都不能消除这里的calloc／释放义务；真正改为调用方栈并退休所有相关线程还须重证guard、信号、restart及关闭合同。
 
 ## 声明宏与表达式参数
 
@@ -51,7 +51,7 @@ Linux 的 `_UNWIND_H`／`_Unwind_Word` 另由主机 restart 实现引入，
 后两条包含路径按 ADR 0030 归主机层。主文 §6.7 涵盖 ISO 标准头及处理该头时所包含的
 文件，项目侧使用标准接口仍须评估。
 
-[#444 的已有授权](https://github.com/g1331/autsaro/issues/444#issuecomment-6716477031)
+[#444 的已有授权](https://github.com/g1331/autra/issues/444#issuecomment-6716477031)
 未涵盖这两条规则。补齐 Windows 目标 GCC 的非 ISO 声明作用域后，先核对哪些 SDK 依赖
 可移出目标 TU。仍须保留的实例由维护者决定是否按 ADR 0025 登记类别处置，并独立复核。
 
@@ -69,11 +69,11 @@ R8.1为Required、R17.3为Mandatory，但两条均仅适用C90（主文印刷63�
 
 ## Advisory出口与可见性
 
-R15.4／R15.5的循环与早退判断见[OS控制流](README.md#循环与函数出口)。fault-publication四profile的328／328／345／340处已按实际guard、持续所有权、critical释放、生成初始化退休及采用代码逐位置核对，见[完整作者依据](https://github.com/g1331/autsaro/pull/371#issuecomment-6419297337)。保留真实Advisory违反及理由，不将guard return统称误报；后续0026删除的一处另构成R2.1死分支，旧摘要不改标新字节。
+R15.4／R15.5的循环与早退判断见[OS控制流](README.md#循环与函数出口)。fault-publication四profile的328／328／345／340处已按实际guard、持续所有权、critical释放、生成初始化退休及采用代码逐位置核对，见[完整作者依据](https://github.com/g1331/autra/pull/371#issuecomment-6419297337)。保留真实Advisory违反及理由，不将guard return统称误报；后续0026删除的一处另构成R2.1死分支，旧摘要不改标新字节。
 
 R5.9为Advisory、System范围，TC1的amplification更正未取消跨TU唯一性建议。当前17个报告声明对应六模块configuration、Time与生成配置的alarms、Time／Com的values、HostLinux／Backend的handles、三份control及两份require，均保留真实私有名字重复；合法内部链接不消除该建议。当前按类型、文件与实际调用目标区分的模块词汇是保留理由，不是整条规则通过。
 
-R8.7／R8.9同为Advisory；TC2.15明确区分定义TU与调用TU，AMD4.43–44将后者的defined改为declared。一个外部调用TU不等于只在定义TU使用；未选调用的标准API仍须逐处连接固定SWS。HostLinux的handles只在reserve_handle直接出现，尽管元素地址逃逸供其他函数使用，仍是真实R8.9候选。生成配置对象即使只在初始化函数被命名，静态存储期及后续借用也不能随作用域移动而丢失。当前142／46条报告未批量销项，具体原文、位置与作者判断集中[PR记录](https://github.com/g1331/autsaro/pull/371#issuecomment-6401292791)。
+R8.7／R8.9同为Advisory；TC2.15明确区分定义TU与调用TU，AMD4.43–44将后者的defined改为declared。一个外部调用TU不等于只在定义TU使用；未选调用的标准API仍须逐处连接固定SWS。HostLinux的handles只在reserve_handle直接出现，尽管元素地址逃逸供其他函数使用，仍是真实R8.9候选。生成配置对象即使只在初始化函数被命名，静态存储期及后续借用也不能随作用域移动而丢失。当前142／46条报告未批量销项，具体原文、位置与作者判断集中[PR记录](https://github.com/g1331/autra/pull/371#issuecomment-6401292791)。
 
 ## 字符串终止与复制容量
 

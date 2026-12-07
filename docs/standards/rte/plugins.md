@@ -2,7 +2,7 @@
 
 范围与核算见 [RTE](README.md)，已选主线见[接口与生成阶段](contracts.md)。RteRips 容器缺席按原文全局禁用 RIPS。注入 RTE_RIPS_ON 的合法形状会在源配置处拒绝；主线不生成插件 API、buffer declaration、fill/flush、跨 cluster 通信或 DSMQ 插件协议。下面的运行义务仅在插件接入时触发；ECUC 定义和工具能力仍列为 #212，不能把关闭插件当作提供了插件生成器。通用的同 task 执行顺序 80076 已在当前主线处置，不按章节整体排除。
 
-完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autsaro/issues/212) 保留；未排期，不构成当前新增支持承诺。
+完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autra/issues/212) 保留；未排期，不构成当前新增支持承诺。
 
 ## 尚未支持的完整能力
 

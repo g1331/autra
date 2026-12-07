@@ -1,15 +1,15 @@
 <div align="center">
-  <img src="ui/public/logo-app.png" width="112" alt="Autsaro automotive icon">
-  <h1>Autsaro</h1>
-  <p>A configuration and code-generation workbench for AUTOSAR Classic</p>
+  <img src="ui/public/logo-app.png" width="112" alt="Autra automotive icon">
+  <h1>Autra</h1>
+  <p>Automotive base software and virtual ECU workbench</p>
   <p><sub>Prototype stage — not production-ready.</sub></p>
   <p>
-    <a href="https://github.com/g1331/autsaro/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://github.com/g1331/autsaro/actions/workflows/checks.yml/badge.svg?branch=master" alt="Development checks on master"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/c/"><img src="https://g1331.github.io/autsaro/coverage/c-lines.svg" alt="C line coverage"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/c/"><img src="https://g1331.github.io/autsaro/coverage/c-branches.svg" alt="C branch coverage"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/rust/"><img src="https://g1331.github.io/autsaro/coverage/rust-core.svg" alt="Rust core line coverage"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/ui/"><img src="https://g1331.github.io/autsaro/coverage/ui-lines.svg" alt="UI line coverage"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/python/"><img src="https://g1331.github.io/autsaro/coverage/python.svg" alt="Python statement and branch coverage"></a>
+    <a href="https://github.com/g1331/autra/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master" alt="Development checks on master"></a>
+    <a href="https://g1331.github.io/autra/coverage/c/"><img src="https://g1331.github.io/autra/coverage/c-lines.svg" alt="C line coverage"></a>
+    <a href="https://g1331.github.io/autra/coverage/c/"><img src="https://g1331.github.io/autra/coverage/c-branches.svg" alt="C branch coverage"></a>
+    <a href="https://g1331.github.io/autra/coverage/rust/"><img src="https://g1331.github.io/autra/coverage/rust-core.svg" alt="Rust core line coverage"></a>
+    <a href="https://g1331.github.io/autra/coverage/ui/"><img src="https://g1331.github.io/autra/coverage/ui-lines.svg" alt="UI line coverage"></a>
+    <a href="https://g1331.github.io/autra/coverage/python/"><img src="https://g1331.github.io/autra/coverage/python.svg" alt="Python statement and branch coverage"></a>
   </p>
 </div>
 
@@ -17,7 +17,7 @@
 
 [Features](#features) · [Supported capabilities](#supported-capabilities) · [Workflow](#workflow) · [Development](#local-development) · [Verification](#quality-checks) · [Documentation](#documentation) · [License](#license)
 
-Autsaro creates ECU projects from built-in templates or imports multiple ARXML files. In a single workspace, you can edit configuration, inspect references, preview changes before saving, and generate a standalone C99 source project. The current AUTOSAR Classic release is R24-11.
+Autra creates ECU projects from built-in templates or imports multiple ARXML files. In a single workspace, you can edit configuration, inspect references, preview changes before saving, and generate a standalone C99 source project. The current AUTOSAR Classic release is R24-11.
 
 Everyday configuration and source generation work offline without official XSD/MOD archives or a compiler. Native preflight, builds, and host-behavior verification require the toolchain for the selected target.
 
@@ -62,13 +62,13 @@ The screenshots show the Chinese interface.
 
 ### AUTOSAR module coverage
 
-<a href="https://g1331.github.io/autsaro/architecture.svg"><img src="https://g1331.github.io/autsaro/architecture.svg" width="980" alt="AUTOSAR layered view: the delivered CAN stack with a ring per module showing the verified share of its R24-11 requirements, host substitutes, and modules not provided yet"></a>
+<a href="https://g1331.github.io/autra/architecture.svg"><img src="https://g1331.github.io/autra/architecture.svg" width="980" alt="AUTOSAR layered view: the delivered CAN stack with a ring per module showing the verified share of its R24-11 requirements, host substitutes, and modules not provided yet"></a>
 
 Each ring spans every item of the module's R24-11 SWS: verified, known gaps, not yet reviewed, and the rest outside the supported configuration. The diagram is drawn from the requirement accounting after each change on master; it is not a conformance claim. See the [product roadmap](docs/architecture/roadmap.md) for current scope and future milestones.
 
 See the [runtime support scope](runtime/README.md) for diagnostic, host CAN FD data-path, and multi-channel limits. Unsupported configuration is retained as read-only or limits the corresponding operations. Saving and generation have separate checks.
 
-Current execution targets are controlled Windows/Linux host environments. Real MCU operation, hard real-time guarantees, functional safety, and official conformance certification are not provided; host CAN FD verification evidence does not extrapolate to real MCUs or CAN FD diagnostics. Native macOS builds and IPC have not been verified; a native virtual ECU is not provided on macOS. The workbench verifies a built ECU with fixed host checks but cannot yet run it interactively ([#65](https://github.com/g1331/autsaro/issues/65)).
+Current execution targets are controlled Windows/Linux host environments. Real MCU operation, hard real-time guarantees, functional safety, and official conformance certification are not provided; host CAN FD verification evidence does not extrapolate to real MCUs or CAN FD diagnostics. Native macOS builds and IPC have not been verified; a native virtual ECU is not provided on macOS. The workbench verifies a built ECU with fixed host checks but cannot yet run it interactively ([#65](https://github.com/g1331/autra/issues/65)).
 
 ## Workflow
 

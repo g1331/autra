@@ -27,7 +27,7 @@
 
 ### 启用应用内签名更新（一次性配置）
 
-1. 本地生成 minisign 密钥对：`npx @tauri-apps/cli signer generate -w ~/.tauri/autsaro.key`
+1. 本地生成 minisign 密钥对：`npx @tauri-apps/cli signer generate -w ~/.tauri/autra.key`
 2. 将私钥全文配置到仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（如设口令，再配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。
 3. 将公钥写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`。
 

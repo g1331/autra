@@ -15,7 +15,7 @@ ctest --test-dir <build-dir> --output-on-failure
 目录所有权约束：
 - `generated/`、`bsw/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器管理，重新生成时刷新。
 - `app/` 归用户所有，重新生成到同一目录时自动保留已有编辑及新增用户文件。
-- 拒绝在源码目录内执行构建，也拒绝向非 Autsaro 交付目录或符号链接目录写入。
+- 拒绝在源码目录内执行构建，也拒绝向非 Autra 交付目录或符号链接目录写入。
 
 ## 运行原生测试集
 

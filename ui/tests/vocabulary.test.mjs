@@ -168,7 +168,7 @@ test('error codes and change identifiers stay in the copyable detail, not the se
 });
 
 async function openWorkbench(language) {
-  localStorage.setItem('autsaro.language', language);
+  localStorage.setItem('autra.language', language);
   previewLanguage(language);
   let opened = false;
   const capabilities = () => ({

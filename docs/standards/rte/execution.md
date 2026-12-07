@@ -2,7 +2,7 @@
 
 范围与核算见 [RTE](README.md)，已选主线见[接口与生成阶段](contracts.md)。当前 owner task、TimingEvent、直接 server mapping 与 BSW 主函数顺序已在 contracts.md 处置。本篇保留其他任务/ISR、多个 core/partition、trusted/IOC、task chain、完整 activation/minimumStartInterval/WaitPoint、初始化 batch 和可选 mode/trigger 映射。OS 通用配置归 #198，目标 SchM 嵌套/ISR 归 #202；#212 只承接未来接纳输入时的 RTE 侧支持。Rte_Init/StartTiming 的生成条件依赖 batch，当前拒绝此输入，不增加空壳服务。
 
-完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autsaro/issues/212) 保留；未排期，不构成当前新增支持承诺。
+完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autra/issues/212) 保留；未排期，不构成当前新增支持承诺。
 
 ## 尚未支持的完整能力
 

@@ -1,6 +1,6 @@
 # R7.2 普通表达式整数的有界证据
 
-本篇接续 [条件控制证据](conditional-integers.md)，只评估相同正常 TU 预处理后实际存在的整数常量，包括声明、初始化、宏展开与未求值操作数。起点为 `e8d47edfb9d97d66fa3e22daa6b4a9fd4b8d30c8`；[进入结论](https://github.com/g1331/autsaro/issues/58#issuecomment-6622766176)先于交付文件修改。四 profile、两个正常程序 HostBatch／probe、PDU ID／长度及 no-diagnostic 仍含 Dcm 的选择均沿用 #422／#423。
+本篇接续 [条件控制证据](conditional-integers.md)，只评估相同正常 TU 预处理后实际存在的整数常量，包括声明、初始化、宏展开与未求值操作数。起点为 `e8d47edfb9d97d66fa3e22daa6b4a9fd4b8d30c8`；[进入结论](https://github.com/g1331/autra/issues/58#issuecomment-6622766176)先于交付文件修改。四 profile、两个正常程序 HostBatch／probe、PDU ID／长度及 no-diagnostic 仍含 Dcm 的选择均沿用 #422／#423。
 
 ## 判据与实际输入
 
@@ -8,7 +8,7 @@ MISRA C:2012 Third Edition R7.2（Required，印刷 60–61／PDF 68–69）同�
 
 两目标 int 均为 32 位，long long 为 64 位；Linux LP64 的 long 为 64 位，Windows LLP64 的 long 为 32 位。无后缀十进制只依次考虑 signed int／long／long long；十六／八进制在各 rank 交错考虑 signed／unsigned。L 从 long 开始，LL 从 long long 开始，U 只考虑 unsigned。不能由“不带 U”推定 signed，也不能把 #if 的 intmax_t 模型套到这里。负号是单独运算符。
 
-直接读取 #422 Linux 228 份 `compiler-origins-N.stdout.log` 与 [#423 Windows 成功运行 41771007441](https://github.com/g1331/autsaro/actions/runs/41771007441)的 224 份 `normal.i.gz`。它们是正常 producer 的 `-E -dD` 输出；Windows 另含 `-MD -MF … -MT autsaro-tu`。保留原 C99／O1／g／Wall／Wextra／Werror／fexceptions、Linux pthread 和 include 顺序。没有插桩项目 TU、重新生成或改写历史输出。Windows 实际 headers／CRT 为 r598，历史 r569 仍单列，不能声称二者输入等价。
+直接读取 #422 Linux 228 份 `compiler-origins-N.stdout.log` 与 [#423 Windows 成功运行 41771007441](https://github.com/g1331/autra/actions/runs/41771007441)的 224 份 `normal.i.gz`。它们是正常 producer 的 `-E -dD` 输出；Windows 另含 `-MD -MF … -MT autsaro-tu`。保留原 C99／O1／g／Wall／Wextra／Werror／fexceptions、Linux pthread 和 include 顺序。没有插桩项目 TU、重新生成或改写历史输出。Windows 实际 headers／CRT 为 r598，历史 r569 仍单列，不能声称二者输入等价。
 
 行标记连接实际补丁后 project 文件和原行号；每个数字保存 TU、文件、行、预处理输出列、拼写、类型与责任层。输出列用于重现 token，不冒充宏定义的源码列。词法扫描完整普通输出，排除指令（含宏定义）、字符串、字符和注释，完整识别 C99 进制／后缀；浮点单列，Windows SDK 的 f16／f32／f64／f128 扩展浮点也明确分开，未知数字拒绝分类。未实例化宏定义不计入。
 
@@ -38,11 +38,11 @@ Linux 所选项目、application 和 patch 使用点未发现本项违反。Wind
 | Os_Stack.c:167、172 | `0xC0000005`／unsigned int | minwinbase.h:334 `EXCEPTION_ACCESS_VIOLATION` → winnt.h:1440 `STATUS_ACCESS_VIOLATION` |
 | Os_Stack.c:171 | `0xC00000FD`／unsigned int | minwinbase.h:352 `EXCEPTION_STACK_OVERFLOW` → winnt.h:1459 `STATUS_STACK_OVERFLOW` |
 
-这些是普通表达式中的真实 Required 缺口，四 profile 共 44 次，不能用 DWORD cast、无穷等待语义或 SDK 身份将它们判为满足。port.c:54 属项目补丁使用点，数字定义仍来自 SDK；不得按内核路径忽略它。当前所选项目自行定义／生成／应用的 literal 未另发现缺 U 违反，因此未修改源码、生成器或 patch。非 ISO SDK 宏的既有来源／采用责任仍由 [#58](https://github.com/g1331/autsaro/issues/58)承接，不扩大标准库内部边界，也不靠改名、复制数字或重定义保留宏规避；本次不开展供应方修复调查。
+这些是普通表达式中的真实 Required 缺口，四 profile 共 44 次，不能用 DWORD cast、无穷等待语义或 SDK 身份将它们判为满足。port.c:54 属项目补丁使用点，数字定义仍来自 SDK；不得按内核路径忽略它。当前所选项目自行定义／生成／应用的 literal 未另发现缺 U 违反，因此未修改源码、生成器或 patch。非 ISO SDK 宏的既有来源／采用责任仍由 [#58](https://github.com/g1331/autra/issues/58)承接，不扩大标准库内部边界，也不靠改名、复制数字或重定义保留宏规避；本次不开展供应方修复调查。
 
 ## 编译器证伪与未评估范围
 
-Linux GCC 13.3.0 与 Clang 18.1.3 对 443 个 token／控制形式的类型断言成功，并拒绝故意将 `0xffffffffL` 判为 unsigned long 的反例。[真实 Windows 控制运行 41775278505](https://github.com/g1331/autsaro/actions/runs/41775278505)成功：相同 GCC 16.1.0 Rev5 driver（摘要匹配 #423）对 446 个形式和 LLP64 宽度断言成功，六个错误类型断言全部失败。工件保留完整 fixture、身份、正负输出。Linux 实际项目使用点有 296 种拼写，Windows 有 304 种；Windows 其中 303 种直接进入类型断言，另一个 `4294967295u` 按明确 U 后缀及已验证 32 位 unsigned int 值域判定，没有声称对该拼写另作编译断言。
+Linux GCC 13.3.0 与 Clang 18.1.3 对 443 个 token／控制形式的类型断言成功，并拒绝故意将 `0xffffffffL` 判为 unsigned long 的反例。[真实 Windows 控制运行 41775278505](https://github.com/g1331/autra/actions/runs/41775278505)成功：相同 GCC 16.1.0 Rev5 driver（摘要匹配 #423）对 446 个形式和 LLP64 宽度断言成功，六个错误类型断言全部失败。工件保留完整 fixture、身份、正负输出。Linux 实际项目使用点有 296 种拼写，Windows 有 304 种；Windows 其中 303 种直接进入类型断言，另一个 `4294967295u` 按明确 U 后缀及已验证 32 位 unsigned int 值域判定，没有声称对该拼写另作编译断言。
 
 类型断言使用 GCC／Clang 的 `__typeof__` 与 `__builtin_types_compatible_p` 在独立 C99 fixture 中观察标准 literal 类型；不加入产品或修改正常宏配置。所编译的实际 token、后缀去 U 变体和边界集与独立候选表一致；去 U 后超出 C99 有符号候选范围的十进制明确拒绝，不作为正常 signed 值。正反控制包括 `0xffffffff` 的 unsigned int、`2147483648` 的 signed decimal、LP64／LLP64 不同的 `0xffffffffL`／等值八进制、LL 与 U／UL／ULL，以及 `0xffffffffffffffffLL` 缺 U。故能发现普通表达式中缺 U 的 unsigned literal，也不会把 unsigned 变量的 signed 初始化常量误报。独立 fixture 的错误预期必须编译失败。
 
@@ -50,7 +50,7 @@ Linux GCC 13.3.0 与 Clang 18.1.3 对 443 个 token／控制形式的类型断�
 
 ## 当前普通表达式的复核
 
-#443 从 [#448 最终 head 的完整工件](https://github.com/g1331/autsaro/actions/runs/42391343618)
+#443 从 [#448 最终 head 的完整工件](https://github.com/g1331/autra/actions/runs/42391343618)
 接续上述方法，逐份检查实际 `compiler-origins-N` 输出，Linux 228 个 TU、Windows 224 个 TU。
 仍按 LP64／LLP64 的 C99 候选类型表选择 literal 类型，保留原行标记、实际后缀及项目 patch 归属。
 只统计自有 runtime、生成／应用及项目修改行的使用点；采用内核原行继续沿其集成责任核对。

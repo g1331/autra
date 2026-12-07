@@ -114,7 +114,7 @@ callback-parameter旧7处R2.4均为匿名类型误报；新增xSTATIC_TIMER为�
   "id": "checker-limitations-547-r59",
   "evidence": {
     "head": "4290542118626cbd111bf81b5e5e1ea51e290ccf",
-    "receipt": "https://github.com/g1331/autsaro/actions/runs/44672571288/attempts/1"
+    "receipt": "https://github.com/g1331/autra/actions/runs/44672571288/attempts/1"
   },
   "cases": [
     {

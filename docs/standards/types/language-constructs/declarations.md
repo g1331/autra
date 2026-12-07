@@ -47,14 +47,14 @@ SDK 原头保持供应方责任，自有调用及已登记宏沿 sdk-integration
 
 ## 第八批的当前结算
 
-早期调查基线为 master `47d14ed0` 和 [run 43978366447](https://github.com/g1331/autsaro/actions/runs/43978366447)。
-[PR #552](https://github.com/g1331/autsaro/pull/552) 的实际检出 `ddd59c52` 与
-扫描 head `22aebb40` 同树，[run 44029684376](https://github.com/g1331/autsaro/actions/runs/44029684376)
+早期调查基线为 master `47d14ed0` 和 [run 43978366447](https://github.com/g1331/autra/actions/runs/43978366447)。
+[PR #552](https://github.com/g1331/autra/pull/552) 的实际检出 `ddd59c52` 与
+扫描 head `22aebb40` 同树，[run 44029684376](https://github.com/g1331/autra/actions/runs/44029684376)
 覆盖双目标四 profile 的 888 个 TU 实例、452 份 GCC 展开。按 GCC 行标记回查物理
 owner，分别统计声明、定义、引用及来源。878 种定义的 975 个命名形参均有引用。
 235／239 种整数拼写及 Windows 24 次 INFINITE 按各自类型和 SDK 处置核对。
 
-本批 25 项中 7 项满足，18 项移交 [#547](https://github.com/g1331/autsaro/issues/547)。
+本批 25 项中 7 项满足，18 项移交 [#547](https://github.com/g1331/autra/issues/547)。
 #552 改 36 个重用名并统一 Os_Closing／ARTI 声明，保持对象类型、存储期、段及外部 ABI。
 其中生成名称由原 emitter 修复。R8.9 driver 真实违反由[批准的有界处置](../storage.md#生成-can-配置的有界处置)覆盖。
 后续 #547 又改 7 个名称，[剩余 R5.9 证据](lexical.md#r59-私有对象改名)保留实际范围。
@@ -64,7 +64,7 @@ owner，分别统计声明、定义、引用及来源。878 种定义的 975 个
 
 主文印刷 75–76／PDF 83–84 把数组元素和结构成员当作独立对象。AMD2.27 扩至 C11，
 AMD4.56–57 将 `_Atomic` 交 R9.7；其余修订未改变这里的 C99 义务。
-[双平台实际输入](https://github.com/g1331/autsaro/actions/runs/44518089096/attempts/2)
+[双平台实际输入](https://github.com/g1331/autra/actions/runs/44518089096/attempts/2)
 包含 888 个 HostBatch／probe 实例和 452 份 GCC 展开。按行标记合并同一行的宏展开，
 按物理声明和展开形态去重，得到 1347 条自动声明记录，其中 358 条有延后赋值的声明项。
 按类型检查初始化覆盖，并跟踪循环已写前缀、分支状态和返回值。Linux
@@ -104,7 +104,7 @@ AMD4.56–57 将 `_Atomic` 交 R9.7；其余修订未改变这里的 C99 义务�
 `{0}`、字符串、自动结构／union 的兼容类型表达式及部分指定子对象例外。
 R9.3 对数组的部分显式初始化只接受 `{0}`、全指定初始化或字符串。
 
-[双平台取证](https://github.com/g1331/autsaro/actions/runs/44625907914/attempts/1)
+[双平台取证](https://github.com/g1331/autra/actions/runs/44625907914/attempts/1)
 覆盖 452 份 GCC 展开、888 个 HostBatch／probe TU 实例。Clang 按 GCC 行标记同时
 核对显式括号和类型化子对象，数组容量由展开后的类型取得，含 typedef 和函数指针数组。
 Linux 228 份完整解析。Windows 224 份中有 120 份在 GCC SDK 的 intrinsic
@@ -128,7 +128,7 @@ typedef 数组的内层括号或只初始化其三项中的两项，固定 addon
 ## 当前输入重评
 
 第二批的 run 43411175434／实际测试合并树73caf622，以及第七批的
-[run 43996223375](https://github.com/g1331/autsaro/actions/runs/43996223375)／扫描 head
+[run 43996223375](https://github.com/g1331/autra/actions/runs/43996223375)／扫描 head
 330b3fb2，保留各自历史输入和处置。第七批结算78／3／63；本批修复名字与声明、
 增加生成配置的精确 R8.9 关联后，旧正文／解析器／producer 身份均按当前输入重新评估。
 
@@ -142,7 +142,7 @@ GCC／Cppcheck 输入。Windows 以实际检出的换行重算，原始 summary 
   "id": "checker-obligations-547-r59",
   "evidence": {
     "head": "4290542118626cbd111bf81b5e5e1ea51e290ccf",
-    "receipt": "https://github.com/g1331/autsaro/actions/runs/44672571288/attempts/1"
+    "receipt": "https://github.com/g1331/autra/actions/runs/44672571288/attempts/1"
   },
   "cases": [
     {

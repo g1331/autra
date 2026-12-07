@@ -1,6 +1,6 @@
 # OS 标准服务的链接诊断
 
-授权来自[2026-10-30维护者决定](https://github.com/g1331/autsaro/pull/389#issuecomment-6513137017)，仅覆盖提案6481577012在879f3962的精确实体及原展开／声明；不是ADR0023的规范不可替代性结论。保留真实违反、raw、not_assessed及refusal，不改变规则类别、不增加baseline或suppression。
+授权来自[2026-10-30维护者决定](https://github.com/g1331/autra/pull/389#issuecomment-6513137017)，仅覆盖提案6481577012在879f3962的精确实体及原展开／声明；不是ADR0023的规范不可替代性结论。保留真实违反、raw、not_assessed及refusal，不改变规则类别、不增加baseline或suppression。
 
 表中 `All` 为 standard-ecu／user-application／component-pipeline／no-diagnostic，`ND` 仅 no-diagnostic；目标 `Both` 为 linux-x64-controlled-v1／windows-x64-controlled-v1，Linux／Windows 只选对应受控目标；程序 `Both` 仅 host-batch／probe。范围顺序为 profile／目标／程序，各表行分别限定。两份879f3962平台工件的实际程序集合已核对，不按程序数量推定集合相同；该范围是人工源与raw核对结果，c_standard 不替代程序使用分析或严格比较。
 
@@ -43,18 +43,18 @@ SDK、采用内核与人工组保持各自未完成状态。新增实体或 body
 工具、来源和评估正文变化时重评；本节没有增加偏离、类别或诊断基线。
 
 完整双平台四样本的来源、原始结果、逐位置消费和拒绝证据归
-[实施 PR](https://github.com/g1331/autsaro/pull/449)。当前 C 静态检查方式已按 [ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md) 迁移至行内豁免（见[生成 C 检查](../../development/testing/generated-c.md)），以下为历史输入绑定记录：
+[实施 PR](https://github.com/g1331/autra/pull/449)。当前 C 静态检查方式已按 [ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md) 迁移至行内豁免（见[生成 C 检查](../../development/testing/generated-c.md)），以下为历史输入绑定记录：
 其他正文及解析器保持逐字节绑定。局部身份由
 `evidence_identity(summary, project, "owned-source")` 计算，绑定自有交付文件及相关 TU
 实际打开的文件、ownership／原件、编译参数／宏和诊断；完整副本先经原身份验证。
 剩余完整消费与 Required 正式材料由
-[#439](https://github.com/g1331/autsaro/issues/439) 接续。
+[#439](https://github.com/g1331/autra/issues/439) 接续。
 <!-- source-assessment-context-begin -->
 {
   "id": "owned-source-547-r59",
   "evidence": {
     "head": "4290542118626cbd111bf81b5e5e1ea51e290ccf",
-    "receipt": "https://github.com/g1331/autsaro/actions/runs/44672571288/attempts/1"
+    "receipt": "https://github.com/g1331/autra/actions/runs/44672571288/attempts/1"
   },
   "cases": [
     {

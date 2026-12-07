@@ -26,7 +26,7 @@
 
 ## MemMap 类别偏离
 
-依 [ADR 0025](../../adr/0025-misra-layered-scope.md)及[项目决定](https://github.com/g1331/autsaro/issues/58#issuecomment-6437338057)，R20.1（Advisory，include 的位置）／R20.5（Advisory，undef）作为一项 AUTOSAR MemMap 类别偏离记录，不作逐包含必要性报告。
+依 [ADR 0025](../../adr/0025-misra-layered-scope.md)及[项目决定](https://github.com/g1331/autra/issues/58#issuecomment-6437338057)，R20.1（Advisory，include 的位置）／R20.5（Advisory，undef）作为一项 AUTOSAR MemMap 类别偏离记录，不作逐包含必要性报告。
 
 范围是 runtime 自有 `.c`／`.h` 和四 profile 的生成 C／头中的 `<Mip>_START_SEC_<class>`、同一映射头 include、内容、匹配 STOP 和 include；对应可重入 `<Mip>_MemMap.h` 内消费请求及清除本次属性／active 状态的 undef 属同一协议。来源包括 BSW、OS、RTE、SWC 和已选 CDD，覆盖受控 Linux／Windows 的 HostBatch／probe 及复用实现的原生消费者；不含无关 undef、普通头或任意预处理布局。
 
@@ -38,7 +38,7 @@
 
 ## D4.10 可重入头的正式记录
 
-本记录按 AMD2.4／AMD2.5 修订后的 §6.2.2 及 MISRA Compliance:2020 第 4 节接续既有逐处技术评估。基线为 `c3bff230`，语言 C99，目标为 `linux-x64-controlled-v1`／`windows-x64-controlled-v1`，配置为正常四 profile 的 HostBatch／probe。指定技术权威的同意沿 [2026-10-17 的决定](https://github.com/g1331/autsaro/issues/58#issuecomment-6232975641)及 ADR 0023 的条件授权；项目实现者于 2026-11-07 逐项评估。原文及修改后源码闭包的独立复核、实际平台验收共同确定本次已闭合实例，精确 head、完成状态、发现与处置集中在实施 PR。
+本记录按 AMD2.4／AMD2.5 修订后的 §6.2.2 及 MISRA Compliance:2020 第 4 节接续既有逐处技术评估。基线为 `c3bff230`，语言 C99，目标为 `linux-x64-controlled-v1`／`windows-x64-controlled-v1`，配置为正常四 profile 的 HostBatch／probe。指定技术权威的同意沿 [2026-10-17 的决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641)及 ADR 0023 的条件授权；项目实现者于 2026-11-07 逐项评估。原文及修改后源码闭包的独立复核、实际平台验收共同确定本次已闭合实例，精确 head、完成状态、发现与处置集中在实施 PR。
 
 **规则与允许条件。** D4.10 为 Required，主文印刷 32–33／PDF 40–41 要求防止头内容重复纳入。TC2.2（印刷 2／PDF 8）放宽的是保护形式的示例范围；AMD2 增加 C11 适用性，其余 AMD1–4／TC1–2 未改变此 C99 义务。首个文件注释中的 MR12 DIR 4.10 只说明可重入机制及控制。本项保持真实违反，采用可逐实例识别的偏离记录。
 
@@ -66,7 +66,7 @@ AMD2.4 撤换主文旧第 5 节，AMD2.5 将 Required 偏离程序引用改为 M
 Compliance:2020 §4.1–4.4 及固定 SpecificationsARXML 的 MemMap
 00003／00007／00011／00027／00029 正文；规则、原授权、Reason 1、
 替代方案和风险控制沿本节共用记录。当前实例的独立复核收据仍由
-[#440](https://github.com/g1331/autsaro/issues/440)承接；复核须指明实际 head、
+[#440](https://github.com/g1331/autra/issues/440)承接；复核须指明实际 head、
 原文、包含闭包、发现与处置，完成状态以实施 PR 收据为准。
 
 **输入与输出身份。** 正常 Cargo `it` 的
@@ -125,6 +125,6 @@ R20.9（Required，印刷161／PDF169）的原文示例明确允许defined(B)与
 
 上述分类按本篇类别记录处理 R20.1／R20.5；实际 include、START／STOP 及被映射实体仍可追溯，D4.10 另按可重入头及实际调用方核查。原有同类连续块已合并的证据保留，不把可删除的多余配对列为必要。累计技术复核前不填批准表／MR12；原始诊断、Required限制及SWS_BSW_00115均保持。
 
-`0d627485`的四个漏报位置仍按旧字节保留：Os_Host.h:59、Os_PortRestart.h:16、Os_Schedule.c:6、Os_Vector.h:17。其typedef属于普通C内容，固定addon的语义tokenlist不能代替预处理前判断。后续[类型归属整改](https://github.com/g1331/autsaro/pull/371#issuecomment-6433452771)将native ABI别名与PC／向量类型放入Os_HostTypes.h／Os_PortTypes.h，两个类型头均在typedef前完成include且无MemMap；原服务／向量声明仍在原映射对。Schedule直接使用既有ARTI状态类型。这是消除实际前置构造，不新增保留；私有别名／文件划分不称为SWS强制，旧计数不改成新head结果。
+`0d627485`的四个漏报位置仍按旧字节保留：Os_Host.h:59、Os_PortRestart.h:16、Os_Schedule.c:6、Os_Vector.h:17。其typedef属于普通C内容，固定addon的语义tokenlist不能代替预处理前判断。后续[类型归属整改](https://github.com/g1331/autra/pull/371#issuecomment-6433452771)将native ABI别名与PC／向量类型放入Os_HostTypes.h／Os_PortTypes.h，两个类型头均在typedef前完成include且无MemMap；原服务／向量声明仍在原映射对。Schedule直接使用既有ARTI状态类型。这是消除实际前置构造，不新增保留；私有别名／文件划分不称为SWS强制，旧计数不改成新head结果。
 
 其余类型前缀及C++链接包装的首次位置另见[类型前缀与首次映射请求](../types/declarations.md#类型前缀与首次映射请求)，不与实体后的STOP包含共用不可兼得结论。

@@ -2,7 +2,7 @@
 
 本篇属于[标准与规范基线](../README.md)，按[ADR 0017](../../adr/0017-requirement-disposition-in-tests-and-standards.md)处置固定 R24-11 `SWS_RTE` 的条目。原文为 `AUTOSAR_CP_SWS_RTE.pdf`（SHA-256 `d9b95dfa8ae5c94418382835b7f5da9fd53e0c76c07b5d14f139c8a58dd39769`）与固定 SpecificationsARXML；编号目录包含 2884 条，含 draft／obsolete 状态。
 
-主线选择单核、单 owner、源码 SWC 每类型单实例、显式非队列 uint32 S/R、[类型化同步 C/S](client-server.md)、固定四字节 OUT 数组、TimingEvent 与预编译配置。契约阶段与 ECU 阶段消费同一个已验证 `CompositionContract`；普通生成不需要编译器或官方档案。原文的工具能力要求与某次配置的运行义务分开：未支持的其他机制保留在 [#212](https://github.com/g1331/autsaro/issues/212)，不把拒绝某个可选配置等同于实现该机制。
+主线选择单核、单 owner、源码 SWC 每类型单实例、显式非队列 uint32 S/R、[类型化同步 C/S](client-server.md)、固定四字节 OUT 数组、TimingEvent 与预编译配置。契约阶段与 ECU 阶段消费同一个已验证 `CompositionContract`；普通生成不需要编译器或官方档案。原文的工具能力要求与某次配置的运行义务分开：未支持的其他机制保留在 [#212](https://github.com/g1331/autra/issues/212)，不把拒绝某个可选配置等同于实现该机制。
 
 - [接口、状态与输入](contracts.md)：当前主线的接口、类型、初始化与生成阶段。
 - [生成 C 诊断](generated-diagnostics.md)：producer、分类依据与未决边界。
@@ -37,17 +37,17 @@ R5.6为Required／System（2013主文印刷54／PDF62，AMD2追加C11）。主�
 
 给名字加组件后缀违反01150；改成宏别名不满足typedef要求；删除未被当前应用直接引用的类型违反01007；使用共同void指针或共同struct又失去01148／02311要求的组件CDS类型。把三个应用拆成不同可执行程序会改变本次单ECU集成合同。这些方案均不能在原所选合同内同时满足R5.6。风险是跨TU阅读时同名指向不同类型；独立应用头、C linkage、仅一个应用头的编译拒绝、CORE分支隔离，以及真实多组件的编译／链接和分发行为控制该风险，不能把这些控制说成R5.6已满足。
 
-原项目授权为[2026-10-17决定](https://github.com/g1331/autsaro/issues/58#issuecomment-6232975641)，本项按ADR0023逐处技术处置，不需要新增平台保留决定。评估日期为2026-10-27；该六处类型、必要性、替代和风险判断已在 `58fb105a` 累计独立复核中得到支持，后续 `58fb105a..8a26e3b0` 复核沿用未变结论。批准来源仍是原用户决定，实现者不是新增批准人；Required的技术处置与AMD2.5修订后§6.2.2所引MISRA Compliance:2020第4节的正式偏离及完整符合声明分别保留。
+原项目授权为[2026-10-17决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641)，本项按ADR0023逐处技术处置，不需要新增平台保留决定。评估日期为2026-10-27；该六处类型、必要性、替代和风险判断已在 `58fb105a` 累计独立复核中得到支持，后续 `58fb105a..8a26e3b0` 复核沿用未变结论。批准来源仍是原用户决定，实现者不是新增批准人；Required的技术处置与AMD2.5修订后§6.2.2所引MISRA Compliance:2020第4节的正式偏离及完整符合声明分别保留。
 
 生成来源 `contracts::contract_headers` 复用实际application slot清单，仅当计划有多个应用TU且当前组件属于其中时，在其 `Rte_Instance` typedef紧邻契约中输出 `MR12 RULE 5.6 VIOLATION`，说明固定名称、不同CDS和独立头的类型隔离。对应仍为上述六处应用定义；不对单应用工程或DcmService的非应用TU添加违反注释，不改变类型、声明可见条件或ABI。SWS_BSW_00115的就近说明只标出技术依据，不是suppression；新注释与条件选择的自审、正常对照和最终累计复核按各自实际head记在PR，不冒充旧复核已检查新增实现。变更组件类型、Byps配置、头可见性、实例模型或TU组合时重新核查；R2.3的实际未使用状态另行保留。
 
-[双平台实际分析工件](https://github.com/g1331/autsaro/actions/runs/44513871093)中，
+[双平台实际分析工件](https://github.com/g1331/autra/actions/runs/44513871093)中，
 两个多组件 profile 的三个声明分别在第 30 行、第 32 列，HostBatch／probe 均报告。下表按已核实的声明形状和既有
 授权登记，由诊断级 MR12 识别实体。当前输入的正式偏离还须匹配规则级精确清单和批准上下文。
 
 | 规则 | 实体 | 形状和适用边界 | 项目授权 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 5.6 | `generated/include/Rte_Ingress.h` 的 `Rte_Instance` | shape=`typedef const Rte_CDS_Ingress *Rte_Instance;`；Ingress 应用头。 | 维护者 [原用户决定](https://github.com/g1331/autsaro/issues/58#issuecomment-6232975641) |
+| MISRA C:2012 Rule 5.6 | `generated/include/Rte_Ingress.h` 的 `Rte_Instance` | shape=`typedef const Rte_CDS_Ingress *Rte_Instance;`；Ingress 应用头。 | 维护者 [原用户决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641) |
 | MISRA C:2012 Rule 5.6 | `generated/include/Rte_Process.h` 的 `Rte_Instance` | shape=`typedef const Rte_CDS_Process *Rte_Instance;`；Process 应用头。 | 维护者 同上 |
 | MISRA C:2012 Rule 5.6 | `generated/include/Rte_Observe.h` 的 `Rte_Instance` | shape=`typedef const Rte_CDS_Observe *Rte_Instance;`；Observe 应用头。 | 维护者 同上 |
 
@@ -101,4 +101,4 @@ R5.6为Required／System（2013主文印刷54／PDF62，AMD2追加C11）。主�
 
 MemoryMapping00003要求这些普通声明完整映射；RTE的07596将前缀连到已配置MemorySection，不强制采用本项目字面前缀。不同API段之间有runnable可见性条件及别名定义；把整个条件块移进一对会在段内引入其他预处理指令，而无条件暴露所有原型会改变应用头合同。提前一次包含、默认段或只映射定义均不能保持同一合同。实例CONST、SWC CODE与RTE CODE也不能相互替代。正常37头段继承与STOP清理、应用头唯一性／可见性和实际多组件消费者分别控制属性、声明与分发风险；本表没有把静态观察当作独立运行。关键词撤销连接00011，内部属性撤销仍按实现清理判断，D4.10归实际重入分派头；新增配置、runnable条件、实例模型或前缀时重新评估，最终累计复核及BSW00115对应仍保留。
 
-定义侧还须检查原样导入的应用：仓库管线fixture的Ingress／Process各一个committed，以及Observe的observed／service_value／service_state现按组件cleared类映射，五个runnable／server定义各在真实CODE对内。测试观察的条件选择移到对外，始终inline的适配沿00003例外；原状态、签名及观察顺序保留。原型继承不替代定义包装，生成器不改写用户输入，未编译的模板也不替实际应用证明。[具体调查与验证边界](https://github.com/g1331/autsaro/pull/371#issuecomment-6430675346)保留各自执行身份。
+定义侧还须检查原样导入的应用：仓库管线fixture的Ingress／Process各一个committed，以及Observe的observed／service_value／service_state现按组件cleared类映射，五个runnable／server定义各在真实CODE对内。测试观察的条件选择移到对外，始终inline的适配沿00003例外；原状态、签名及观察顺序保留。原型继承不替代定义包装，生成器不改写用户输入，未编译的模板也不替实际应用证明。[具体调查与验证边界](https://github.com/g1331/autra/pull/371#issuecomment-6430675346)保留各自执行身份。

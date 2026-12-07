@@ -16,7 +16,7 @@
 
 - 外部 XSD／MOD 校验模式：设置项、`schema_zip` 状态与全部 `*_legacy` 链路删除；`schema.rs` 的 XSD 校验只作为测试与 acceptance 中检验内置规则的官方对照（[ADR 0012](../adr/0012-remove-external-xsd-mod-mode.md)）。
 - 帧／信号 host 链路：两个模板、“主机运行”页、`core/src/host/`、`generator/render.rs`、`arxml/host_profile.rs`、`package_host_reference` 删除（[ADR 0013](../adr/0013-remove-frame-signal-host-chain.md)）。
-- **已知差距：**“在工作台内运行生成的 ECU”保留为产品目标，之后基于稳定的 host-batch 契约在主线上重做（[#65](https://github.com/g1331/autsaro/issues/65)）；在此之前用交付包的 `CMake + Ninja + CTest`、`ecu_host_batch`（`HostBatchV2`）、工作台的固定主机验证与原生测试验证。
+- **已知差距：**“在工作台内运行生成的 ECU”保留为产品目标，之后基于稳定的 host-batch 契约在主线上重做（[#65](https://github.com/g1331/autra/issues/65)）；在此之前用交付包的 `CMake + Ninja + CTest`、`ecu_host_batch`（`HostBatchV2`）、工作台的固定主机验证与原生测试验证。
 
 删除前，旧链路中有价值的独立预期（协议、OS 时序、输入预期）先迁到主线并通过；只验证旧链路内部行为的测试才删除。
 
@@ -79,7 +79,7 @@ tools/python/src/  tests/python/  tests/desktop/
   CMakeLists.txt  target.json   标准离线构建入口（CMake + Ninja + CTest）与目标元数据
 ```
 
-文件归属严格按目录层划分（`bsw/`、`os/`、`kernel/`、`integration/` 源自运行时与内核资产，`generated/` 源自配置 emitter，`inputs/` 与 `meta/` 为输入与包元数据，`app/` 归用户所有）。`{Mip}_MemMap.h`（`[SWS_MemMap_00032]`）和 RTE 生成头（`[SWS_Rte_07501]`、`[SWS_Rte_07120]`）由生成方交付。所有 include 目录中的头文件名不区分大小写唯一（`[SWS_BSW_00171]`），生成 `target.json` 时检查。向已有交付目录重新生成时刷新生成器所属目录并保留 `app/` 下的用户改动；拒绝无关目录与符号链接。`CMakeLists.txt` 是唯一标准离线构建与 `ctest` 入口，默认导出 `compile_commands.json`，接收方无需 Python、Git、Rust、Node 或源码仓库，并由 CI 在 Linux 与 Windows 双平台验证。主机目标的 MemMap 头归入 `generated/`；接入 MCU 时由集成层显式配置覆盖，不手改生成文件。SWC 的 `{componentTypeName}_MemMap.h`（`[SWS_MemMap_00029]`）随 RTE 段约定一起由 [#51](https://github.com/g1331/autsaro/issues/51) 承接。
+文件归属严格按目录层划分（`bsw/`、`os/`、`kernel/`、`integration/` 源自运行时与内核资产，`generated/` 源自配置 emitter，`inputs/` 与 `meta/` 为输入与包元数据，`app/` 归用户所有）。`{Mip}_MemMap.h`（`[SWS_MemMap_00032]`）和 RTE 生成头（`[SWS_Rte_07501]`、`[SWS_Rte_07120]`）由生成方交付。所有 include 目录中的头文件名不区分大小写唯一（`[SWS_BSW_00171]`），生成 `target.json` 时检查。向已有交付目录重新生成时刷新生成器所属目录并保留 `app/` 下的用户改动；拒绝无关目录与符号链接。`CMakeLists.txt` 是唯一标准离线构建与 `ctest` 入口，默认导出 `compile_commands.json`，接收方无需 Python、Git、Rust、Node 或源码仓库，并由 CI 在 Linux 与 Windows 双平台验证。主机目标的 MemMap 头归入 `generated/`；接入 MCU 时由集成层显式配置覆盖，不手改生成文件。SWC 的 `{componentTypeName}_MemMap.h`（`[SWS_MemMap_00029]`）随 RTE 段约定一起由 [#51](https://github.com/g1331/autra/issues/51) 承接。
 
 ## CI 与源码门禁
 

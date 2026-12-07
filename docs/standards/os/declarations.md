@@ -14,7 +14,7 @@ R5.5为Required（主文印刷53／PDF61，AMD2.27／39追加C11及语言措辞�
 
 固定March 2013第三版主文的R5.5原页没有独立Exception段；其合规宏调用示例以预处理后不再留下同名标识符为条件。已合成AMD1–4／TC1–2，其中AMD2.27／39只增加语言适用性及措辞，未找到为上述自身名字宏、成员别名或typedef另设的一般例外。该判断及§6.7的具体范围纳入本次累计技术复核；若有其他正式例外原文，应按其版次和条件核对，不能用工具解释或后续版次摘要替代固定组合。
 
-libc6-dev 2.39-0ubuntu8.9与linux-libc-dev 6.8.0-147.147的十份相关头已与现存原始来源逐字节对应。[原调查及2026-10-26状态更正](https://github.com/g1331/autsaro/pull/371#issuecomment-6407601057)保留全部名字、来源行和头摘要供追溯；原先整体申请接受346个违反的结论由上述技术分类替代，不再作为等待人类逐名批准事项。普通技术分类由实现者完成并集中复核；确需新的项目取舍时再明确实际对象、合同、风险和替代，不扩ADR0023／0024、不填批准表或MR12。这里不覆盖Windows、其他规则或最终provider语义。
+libc6-dev 2.39-0ubuntu8.9与linux-libc-dev 6.8.0-147.147的十份相关头已与现存原始来源逐字节对应。[原调查及2026-10-26状态更正](https://github.com/g1331/autra/pull/371#issuecomment-6407601057)保留全部名字、来源行和头摘要供追溯；原先整体申请接受346个违反的结论由上述技术分类替代，不再作为等待人类逐名批准事项。普通技术分类由实现者完成并集中复核；确需新的项目取舍时再明确实际对象、合同、风险和替代，不扩ADR0023／0024、不填批准表或MR12。这里不覆盖Windows、其他规则或最终provider语义。
 
 ## 自有接缝的声明一致性
 
@@ -47,11 +47,11 @@ R7.2／R7.4均为Required（主文印刷60、62–63／PDF68、70–71；AMD2追
 
 名称核对使用实际命名空间、作用域和工具链（R5.1–5.4、R5.7／5.8均为Required，主文印刷48–57／PDF56–65；AMD2.33–40）。两个StartScheduleTable实现名字前31字符相同，但已核GCC／ld按完整名字区分，正常ELF中两符号及地址独立，不套用C99最小字符数制造违反。四profile的56／56／58／58个TU额外GCC -Wshadow检查均无拒绝；R5.3仍由Cppcheck core shadowVariable支持，不能写成无checker。宏参数与实际宏名、真实tag与关联typedef例外及其他namespace须分别核对，不能用合成的匿名类型名字或最终宏表替代声明历史。SDK的R5.5分类见上节，其他SDK名字不随之销项。
 
-四profile名字／宏／参数与每程序CTU已另按R5.2／R5.4／R5.8核对：[逐项作者依据](https://github.com/g1331/autsaro/pull/371#issuecomment-6419652534)。所核集合没有63字符截断冲突；外部定义与内部／局部／类型记录的交集只剩从未生效的MPU／多核宏。CTU按名去重不能覆盖完整scope／SDK声明，真实provider及未读名字仍保留责任。
+四profile名字／宏／参数与每程序CTU已另按R5.2／R5.4／R5.8核对：[逐项作者依据](https://github.com/g1331/autra/pull/371#issuecomment-6419652534)。所核集合没有63字符截断冲突；外部定义与内部／局部／类型记录的交集只剩从未生效的MPU／多核宏。CTU按名去重不能覆盖完整scope／SDK声明，真实provider及未读名字仍保留责任。
 
 D4.5的同namespace、重叠可见性条件要求区分实际私有名字与不同成员namespace或已结束的原型作用域。CanIf／ComM的controller_mode／allowed及OS的increment／start分别改为canif_controller_state／communication_allowed／advance_counter／activate_schedule_table，保留ControllerMode、Allowed、Increment、Start等标准参数和字段名字。逐token反向映射与原源码一致，不改变值、调用次数或状态次序。标准COM_INIT／Com_Init与COMM_INIT／ComM_Init，以及当前HANDLE／handle、CONTEXT／context、SIZE_T／size_t和采用内核xQUEUE／xQueue仍需按具体合同与风险记录，不能声称本指令全部满足或由ADR0024统一保留。
 
-R5.9为Advisory、System（主文印刷57／PDF65，AMD2追加C11），唯一性同时涉及其他TU及无链接名字；同一头定义的内部inline有明确例外。conditional-kernel旧标准ECU的17个位置涉及configuration、alarms、values、handles、control及require，均为真实重名。现以16个内部实体改名消除这组冲突：六模块configuration加前缀；alarm_states／configured_alarms、signal_values、host_handles／task_handles、control_actor／host_batch_control／probe_control及probe_require／bridge_require。Time原values在Com改名后已唯一，保留其原名，避免无必要的第二端改名；局部control保留。生成表直接由原emitter输出新名。公开API、成员timing->alarms、工具const view、类型、存储期、初始化、段class及调用顺序保持，不用宏别名或新偏离。原17处报告按旧身份保留，其他名字、SDK和未选配置不据此销项。调查见[私有重名整改](https://github.com/g1331/autsaro/pull/371#issuecomment-6432143663)。
+R5.9为Advisory、System（主文印刷57／PDF65，AMD2追加C11），唯一性同时涉及其他TU及无链接名字；同一头定义的内部inline有明确例外。conditional-kernel旧标准ECU的17个位置涉及configuration、alarms、values、handles、control及require，均为真实重名。现以16个内部实体改名消除这组冲突：六模块configuration加前缀；alarm_states／configured_alarms、signal_values、host_handles／task_handles、control_actor／host_batch_control／probe_control及probe_require／bridge_require。Time原values在Com改名后已唯一，保留其原名，避免无必要的第二端改名；局部control保留。生成表直接由原emitter输出新名。公开API、成员timing->alarms、工具const view、类型、存储期、初始化、段class及调用顺序保持，不用宏别名或新偏离。原17处报告按旧身份保留，其他名字、SDK和未选配置不据此销项。调查见[私有重名整改](https://github.com/g1331/autra/pull/371#issuecomment-6432143663)。
 
 R8.6不能由“未调用”或链接成功直接销项。当前实际C99头展开和定义条件核对发现27处仍生效但没有所选定义的接口：portable.h的10个heap声明、task.h的12个接口和queue.h的5个接口。0025让声明与实际定义使用相同的配置条件：动态分配、mutex／recursive mutex、timer受限等待、Delay／Delete，以及scheduler-state组合条件。xQueueCreateMutexStatic保留既有static-allocation外层条件，再检查mutex条件；没有删掉已启用实现、补假定义或增加兼容别名。所有声明的类型、参数及非预处理C token保持，上游原件不改。
 

@@ -37,8 +37,12 @@ test('system resolution and old browser settings use the documented language rul
   expect(resolveLanguage('system', 'de-DE')).toBe('en');
   expect(resolveLanguage('zh-CN', 'en-US')).toBe('zh-CN');
   expect(readLanguagePreference()).toBe('system');
-  localStorage.setItem('autsaro.language', 'en');
+  localStorage.setItem('autra.language', 'en');
   expect(readLanguagePreference()).toBe('en');
+  previewLanguage('zh-CN');
+  expect(translate('controller.app.title')).toBe('Autra');
+  previewLanguage('en');
+  expect(translate('controller.app.title')).toBe('Autra');
 });
 
 test('both offline catalogs contain every key and identical interpolation contracts', () => {
@@ -188,7 +192,7 @@ function sessionWithResults() {
 }
 
 test('failed browser persistence retains saved preference and all project/result ownership', async () => {
-  localStorage.setItem('autsaro.language', 'zh-CN');
+  localStorage.setItem('autra.language', 'zh-CN');
   const current = sessionWithResults();
   const previous = current.stateRef.current;
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -197,7 +201,7 @@ test('failed browser persistence retains saved preference and all project/result
   const actions = createSettingsActions(current, { invalidateOperation: vi.fn() });
   await actions.configureLanguage();
   expect(current.stateRef.current.savedLanguage).toBe('zh-CN');
-  expect(localStorage.getItem('autsaro.language')).toBe('zh-CN');
+  expect(localStorage.getItem('autra.language')).toBe('zh-CN');
   expect(current.stateRef.current.settingsNotice).toMatchObject({ tone: 'error' });
   for (const key of [
     'workspace',

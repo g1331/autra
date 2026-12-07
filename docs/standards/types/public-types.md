@@ -115,8 +115,8 @@ Ecu_BatchToken在HostBatch、CanTp_TxType/RxType在CanTp、Dcm_PublicationType/D
 
 ## D4.8的SDK指针接缝
 
-SDK字段正文、provider及原头摘要沿用[#401冻结SDK记录](https://github.com/g1331/autsaro/blob/a93fb32acabcf35286ebf7fe713934b35671e2c9/docs/standards/types/public-types.md#d48的sdk指针接缝)。
-本轮逐SHA核对[#401八份实际摘要](https://github.com/g1331/autsaro/pull/401#issuecomment-6524748476)的scope.sdkHeaders和sdkTranslationUnits：
+SDK字段正文、provider及原头摘要沿用[#401冻结SDK记录](https://github.com/g1331/autra/blob/a93fb32acabcf35286ebf7fe713934b35671e2c9/docs/standards/types/public-types.md#d48的sdk指针接缝)。
+本轮逐SHA核对[#401八份实际摘要](https://github.com/g1331/autra/pull/401#issuecomment-6524748476)的scope.sdkHeaders和sdkTranslationUnits：
 每target四profile原头集合相同，Windows284份与d58实际展开全相同。Windows正文仍是d58展开（原运行failure），不是原头全文或新head成功；Linux原头与有效收据匹配。
 只补调用方/成员链；原件不改归项目，来源complete不代表人工完成。
 

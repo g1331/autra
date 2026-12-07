@@ -51,4 +51,4 @@ D4.10为Required（主文32–33／PDF40–41，TC2.2无映射例外），R20.5�
 | MISRA C:2012 Directive 4.10 | `runtime/bsw/include/Can_MemMap.h` 中 `@file` | 00003／00011需逐次处理START／STOP；固定属性guard不遮蔽分派主体。 | 维护者 人类，2026-10-17条件授权；ADR0023；2026-10-27逐处评估，非MISRA符合性批准 |
 | MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Can_MemMap.h` 中 `#undef CAN_START_SEC_CODE`、`#undef CAN_STOP_SEC_CODE`、`#undef CAN_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | 00011要求消费这些请求；保留class／active校验及STOP属性清理。 | 维护者 人类，2026-10-17条件授权；ADR0023；2026-10-27逐处评估，非MISRA符合性批准 |
 
-原授权见[#58决定](https://github.com/g1331/autsaro/issues/58#issuecomment-6232975641)。SWS_BSW_00115就近技术注释与上列指令／文件主体对应；内部active／属性清理和R20.1不随之获准。共享源注释不声称新Windows执行、MISRA合法偏离或整体符合；原始诊断、not_assessed、strict refusal及其余00115差距保留。
+原授权见[#58决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641)。SWS_BSW_00115就近技术注释与上列指令／文件主体对应；内部active／属性清理和R20.1不随之获准。共享源注释不声称新Windows执行、MISRA合法偏离或整体符合；原始诊断、not_assessed、strict refusal及其余00115差距保留。

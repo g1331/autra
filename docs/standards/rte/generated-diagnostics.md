@@ -2,7 +2,7 @@
 
 本篇属于 [RTE 与生成契约](README.md)，承接 #382。
 
-当前：[PM具体决定](https://github.com/g1331/autsaro/pull/393#issuecomment-6516977768)接受的原 159 键决定保留为历史依据；2026-11-08 编排者决定删除五个旧指针对象记录，并新增六个取址宏的 Advisory 项目保留记录，活动集合为 160 键，见[完整形态与范围记录](generated-retention/README.md)。这解除项目选择前置；源码/MR12、反例、影响范围独立复核与真实集合核对的实施证据归PR。下文历史未决段描述7ee决定前状态，不代表当前仍缺项目选择。只覆盖四个正常分析 profile 的 emitter／模板输出，目标为 controlled Linux／Windows x64、C99、HostBatch 与 probe。直接拷贝的 runtime、内核／补丁、SDK 和无 checker 人工项分别由 #381／#383／#384／#385 承接；模板原行仍属本项，已有精确裁决可以引用；原始分析、程序归属、`passed=false`、`not_assessed` 和比较拒绝保持。
+当前：[PM具体决定](https://github.com/g1331/autra/pull/393#issuecomment-6516977768)接受的原 159 键决定保留为历史依据；2026-11-08 编排者决定删除五个旧指针对象记录，并新增六个取址宏的 Advisory 项目保留记录，活动集合为 160 键，见[完整形态与范围记录](generated-retention/README.md)。这解除项目选择前置；源码/MR12、反例、影响范围独立复核与真实集合核对的实施证据归PR。下文历史未决段描述7ee决定前状态，不代表当前仍缺项目选择。只覆盖四个正常分析 profile 的 emitter／模板输出，目标为 controlled Linux／Windows x64、C99、HostBatch 与 probe。直接拷贝的 runtime、内核／补丁、SDK 和无 checker 人工项分别由 #381／#383／#384／#385 承接；模板原行仍属本项，已有精确裁决可以引用；原始分析、程序归属、`passed=false`、`not_assessed` 和比较拒绝保持。
 
 ## 来源与字节身份
 
@@ -37,7 +37,7 @@ R8.9 是 Advisory、System（2013主文印刷71／PDF79）。它按标识符出�
 
 风险是配置可见范围过宽及段归属／寿命错误。对象均为本 TU 的 `static const`；公开模块只取得 const 指针，没有外部可修改配置入口。真实生成工程在 bootstrap 返回后运行通信／诊断／模式与错误路径，配置段由实际符号／二进制核对，完整映射由共用协议检查保护。改动 Init 的复制／保留机制、对象所属段、预编译配置合同或目标布局时重评。
 
-本项按 [ADR0023](../../adr/0023-autosar-required-conflict-disposition.md) 的既有 AUTOSAR 必需冲突授权逐对象评估，来源为 [2026-10-17决定](https://github.com/g1331/autsaro/issues/58#issuecomment-6232975641)，不引入“所有 static 对象”类别。源码 MR12 只说明上述机制；独立审查 head、发现和处置记录于实施 PR。项目技术处置不等于正式 MISRA 符合声明。
+本项按 [ADR0023](../../adr/0023-autosar-required-conflict-disposition.md) 的既有 AUTOSAR 必需冲突授权逐对象评估，来源为 [2026-10-17决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641)，不引入“所有 static 对象”类别。源码 MR12 只说明上述机制；独立审查 head、发现和处置记录于实施 PR。项目技术处置不等于正式 MISRA 符合声明。
 
 ## 原文明确要求的生成接口
 
@@ -82,7 +82,7 @@ ComM_UserRequest 新增五个固定值源码键后，原类型／预处理接口
 
 R2.3／R2.5 的公共类型、固定值和接口宏，以及 R8.7 的实例句柄和模式接口，分别保留真实未使用／单TU引用事实。固定 AUTOSAR 原文明确规定 typedef／define 形式的部分沿 ADR0023 逐项核查；只有既有库式交付／预处理契约理由的部分仍是项目保留候选，不能因“Available via”或已有测试就称为标准不可替代。实施 PR 冻结每个规则、文件、源码行、producer、profile与程序的候选集合，连同可行替代和具体风险供决定；未经接受不转为已分类。
 
-删除私有 `Ecu_ExecutionNow` 的真实闭包影响也分别记录：生成源的无消费者 helper 消除，但不改变 `Ecu_TargetNow` 的受控时钟合同；后者仍有 owner_probe、scheduler／ARTI、copy-timeout／zero-DLC 原生消费者。若闭包变化揭示该 owned API 的 R8.7，原始新增位置与 #381 归属单独交接，不将它归为 emitter 或静默扩展既有批准。该 owned API 的精确保留与消费者范围由 [#381 固定记录](https://github.com/g1331/autsaro/blob/70f94048/docs/standards/os/native-facilities/retained-clock.md) 承接；本轮 v3 的输入身份、物理行144及两程序 raw 保持原样，不以随后纯注释修改重写旧扫描。
+删除私有 `Ecu_ExecutionNow` 的真实闭包影响也分别记录：生成源的无消费者 helper 消除，但不改变 `Ecu_TargetNow` 的受控时钟合同；后者仍有 owner_probe、scheduler／ARTI、copy-timeout／zero-DLC 原生消费者。若闭包变化揭示该 owned API 的 R8.7，原始新增位置与 #381 归属单独交接，不将它归为 emitter 或静默扩展既有批准。该 owned API 的精确保留与消费者范围由 [#381 固定记录](https://github.com/g1331/autra/blob/70f94048/docs/standards/os/native-facilities/retained-clock.md) 承接；本轮 v3 的输入身份、物理行144及两程序 raw 保持原样，不以随后纯注释修改重写旧扫描。
 
 
 
@@ -94,7 +94,7 @@ R2.3／R2.5 的公共类型、固定值和接口宏，以及 R8.7 的实例句�
 
 ## R8.2 当前保留实体
 
-[双平台基线工件](https://github.com/g1331/autsaro/actions/runs/44513871093)按目标、样本和程序登记
+[双平台基线工件](https://github.com/g1331/autra/actions/runs/44513871093)按目标、样本和程序登记
 [SWS_Rte_06705 的三类公开声明](contracts.md#无名-role-参数的逐处核查)。
 同一声明的多个列号都保留。`Det_ValidHooks` 的精确误报沿 [Det](../det.md) 识别，原始报告继续记录。
 共审计 452 份 GCC 展开和 888 个 TU 实例。Linux 228 份由 Clang 完整解析，16 份辅助语法错误只落在

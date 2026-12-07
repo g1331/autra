@@ -2,7 +2,7 @@
 
 范围与核算见 [RTE](README.md)，已选主线见[接口与生成阶段](contracts.md)。当前已支持的显式非队列 uint32 Read/Write、同步直接 Call、COM 接收/超时通知和 Dcm BSW 模式桥接见 contracts.md。本篇保留这些基础接口之外的完整通信能力：implicit/IRV、queued/event/ack、async/inter-task/inter-ECU C/S、NvM/PIM/parameter、filters/invalidation/update、transformer/E2E/LdCom、应用 mode access 与 trigger。相关输入由 bounded grammar/composition 拒绝。这里的 #212 是支持范围之外的能力与完整模型约束，不能代替当前主线的状态和接口证据。
 
-完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autsaro/issues/212) 保留；未排期，不构成当前新增支持承诺。
+完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autra/issues/212) 保留；未排期，不构成当前新增支持承诺。
 
 ## 尚未支持的完整能力
 

@@ -6,9 +6,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_updater::UpdaterExt;
 
 pub(crate) const STABLE_ENDPOINT: &str =
-    "https://github.com/g1331/autsaro/releases/latest/download/latest.json";
+    "https://github.com/g1331/autra/releases/latest/download/latest.json";
 pub(crate) const NIGHTLY_ENDPOINT: &str =
-    "https://github.com/g1331/autsaro/releases/download/nightly/latest.json";
+    "https://github.com/g1331/autra/releases/download/nightly/latest.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -174,6 +174,8 @@ mod tests {
     fn endpoint_urls_match_dual_channel_release_layout() {
         assert_eq!(endpoint_for(UpdateChannel::Stable), STABLE_ENDPOINT);
         assert_eq!(endpoint_for(UpdateChannel::Nightly), NIGHTLY_ENDPOINT);
+        assert!(STABLE_ENDPOINT.starts_with("https://github.com/g1331/autra/"));
+        assert!(NIGHTLY_ENDPOINT.starts_with("https://github.com/g1331/autra/"));
         assert!(tauri::Url::parse(STABLE_ENDPOINT).is_ok());
         assert!(tauri::Url::parse(NIGHTLY_ENDPOINT).is_ok());
     }

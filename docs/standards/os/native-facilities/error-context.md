@@ -20,12 +20,12 @@ STD_OFF 选 empty_parameters，退役 ISR 槽和退出 Hook 的 TLS 均已清空
 实际 GetEvent 等自有调用方包含自动输出对象，不能将全部输入说成静态存储来源。
 保留所有 getter 的现有公开合同与当前内存安全证据，不能由“同步调用且返回前清空”
 推导 R18.6 不适用，也不能仅据上述 object-identifier 义务把可选指针参数统一放入 ADR 0023。
-具体原始位置、证据身份与本次处置状态归对应 PR；[既有清理闭包](https://github.com/g1331/autsaro/pull/371#issuecomment-6399598461)
+具体原始位置、证据身份与本次处置状态归对应 PR；[既有清理闭包](https://github.com/g1331/autra/pull/371#issuecomment-6399598461)
 继续作为未变实现的依据。
 
 ## 精确 ErrorHook 项目风险处置
 
-[2026-10-30 项目决定](https://github.com/g1331/autsaro/pull/389#issuecomment-6514732824)
+[2026-10-30 项目决定](https://github.com/g1331/autra/pull/389#issuecomment-6514732824)
 依据当前明确工程委托，选择保留既有 getter 合同；它不是维护者直接批准 R18.6 的转述。
 适用边界冻结于367d401b：两个受控 C99 x64 目标、既有失败服务／getter集合、
 OS_USE_PARAMETER_ACCESS=STD_ON 的 typed TLS 与严格嵌套 ISR 快照。STD_OFF 仍选空参数。

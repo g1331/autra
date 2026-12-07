@@ -3,7 +3,7 @@
 ## 输入与原文
 
 第六批沿 #512，基线 master `cf8ddc4f`；实际输入为最近成功 master 必需
-[run 43962056190](https://github.com/g1331/autsaro/actions/runs/43962056190)
+[run 43962056190](https://github.com/g1331/autra/actions/runs/43962056190)
 （`755a002e`）的双目标四 profile。八份工程的 HostBatch／probe 共 888 个 C99 TU；
 GCC -MD 并集、Cppcheck 文件回执和最终 patchedLines 沿 ADR 0030 选择目标自有、
 生成／应用和项目补丁。1,442 个自有文件实例含目标 TU 包含的 Ecu_HostBatch.h；
@@ -30,14 +30,14 @@ Os_Backend.c:1730–1736 的 getenv／strtoul／errno 属 OS_HOST_FAILURE_TESTS
 没有把主机目录里的同类调用移入满足证据，也没有因头文件位于 integration 而漏掉它。
 
 本批结算 28 条 satisfied；R21.1／R21.2 的完整保留名称／声明集合证据转入
-[#539](https://github.com/g1331/autsaro/issues/539)，两条保持 not_assessed，继续归 #443。
+[#539](https://github.com/g1331/autra/issues/539)，两条保持 not_assessed，继续归 #443。
 本次新增例外批准为零。原始诊断、passed／error、程序退出码、221 项 assessment 和
 completeCompliance 保持原义；全组为 71 satisfied、3 not_applicable、70 not_assessed。
 
 ## R21.1／R21.2 保留名称接续核查
 
-[#539](https://github.com/g1331/autsaro/issues/539) 取 master `dc1ce02b` 的
-[必需 CI 工件](https://github.com/g1331/autsaro/actions/runs/44814255256)。
+[#539](https://github.com/g1331/autra/issues/539) 取 master `dc1ce02b` 的
+[必需 CI 工件](https://github.com/g1331/autra/actions/runs/44814255256)。
 Linux／Windows 各四个 profile，含 HostBatch 和 probe 的 888 个程序 TU 实例，
 对应 452 份独立 GCC C99 展开。每份封存源码取 GCC `-MD` 与 Cppcheck 项目文件并集，
 集成头按八份目标 TU 的依赖并集判定。最终内核中的项目补丁按物理
