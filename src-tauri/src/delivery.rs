@@ -1,6 +1,7 @@
-use crate::workbench::{AppState, Operation, OperationKind, Reply};
+use crate::workbench::{AppState, Operation, OperationKind, Reply, TestbenchArtifact};
 use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
+use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
     PlanDiagnostic, ValidatedIntegrationPlan, build_ecu_project, verify_ecu_project,
 };
@@ -236,13 +237,32 @@ pub(super) async fn build_ecu(
         current_ecu(&operation, source)?;
         operation
             .commit(|_| {
-                operation.snapshot.workspace()?.verify_saved_sources()?;
+                let workspace = operation.snapshot.workspace()?;
+                workspace.verify_saved_sources()?;
                 let binary = Path::new(&result.binary_path).file_name().ok_or(
                     autosar_config_core::product_message!("backend.delivery.binary_name_missing"),
                 )?;
                 let destination = staged.commit()?;
+                let built_binary = destination.join(binary);
+                if let Ok(ws_fp) = workspace.input_fingerprint()
+                    && let Ok(plan_fp) = plan_build_fingerprint(
+                        plan.description(),
+                        &ws_fp,
+                        operation.snapshot.target.spec().id,
+                    )
+                {
+                    state.set_testbench_artifact(TestbenchArtifact {
+                        binary_path: built_binary.clone(),
+                        source_directory: source.to_path_buf(),
+                        build_directory: destination.clone(),
+                        plan_fingerprint: plan_fp,
+                        target: operation.snapshot.target,
+                        catalog: TestbenchCatalog::from_plan(plan.description()),
+                        managed_root: None,
+                    });
+                }
                 Ok(BuildReport {
-                    binary_path: destination.join(binary).display().to_string(),
+                    binary_path: built_binary.display().to_string(),
                     log: result.log,
                 })
             })

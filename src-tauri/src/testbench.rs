@@ -1,0 +1,662 @@
+use crate::delivery::{ecu_plan, prepare_ecu_for_operation};
+use crate::workbench::{AppState, OperationKind, Reply, TestbenchArtifact};
+use crate::{background, integration_background, integration_failure};
+use autosar_config_core::generator::StagedBuild;
+use autosar_config_core::integration::testbench::{
+    DecodedSignalValue, TestbenchBuildReport, TestbenchCatalog, TestbenchChannelMode,
+    TestbenchFreshness, TestbenchSessionSnapshot, TestbenchSessionState, TestbenchStaleReason,
+    TestbenchTurnResult, VirtualEcuCanRequest, VirtualEcuSession, VirtualEcuUdsRequest,
+    plan_build_fingerprint, reserve_testbench_work_directory,
+};
+use autosar_config_core::integration::{DiagnosticCategory, PlanDiagnostic, build_ecu_project};
+use autosar_config_core::target::BuildTarget;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tauri::State;
+
+struct WorkspaceFreshness {
+    dirty: bool,
+    target: BuildTarget,
+    current_fingerprint: Option<String>,
+    catalog: Option<TestbenchCatalog>,
+}
+
+fn inspect_workspace_freshness(
+    workspace: &autosar_config_core::Workspace,
+    target: BuildTarget,
+) -> WorkspaceFreshness {
+    let dirty = workspace.view().dirty;
+    let plan = workspace.saved_integration_plan().ok();
+    let catalog = plan
+        .as_ref()
+        .map(|p| TestbenchCatalog::from_plan(p.description()));
+    let current_fingerprint = plan.as_ref().and_then(|p| {
+        let ws_fp = workspace.input_fingerprint().ok()?;
+        plan_build_fingerprint(p.description(), &ws_fp, target.spec().id).ok()
+    });
+    WorkspaceFreshness {
+        dirty,
+        target,
+        current_fingerprint,
+        catalog,
+    }
+}
+
+fn evaluate_freshness(
+    ws: &WorkspaceFreshness,
+    artifact: Option<&TestbenchArtifact>,
+) -> (TestbenchFreshness, Option<TestbenchStaleReason>) {
+    let Some(artifact) = artifact else {
+        return (
+            TestbenchFreshness::NotBuilt,
+            Some(TestbenchStaleReason::NotBuilt),
+        );
+    };
+    if !artifact.binary_path.is_file() {
+        return (
+            TestbenchFreshness::NotBuilt,
+            Some(TestbenchStaleReason::NotBuilt),
+        );
+    }
+    if ws.dirty {
+        return (
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::UnsavedChanges),
+        );
+    }
+    if artifact.target != ws.target {
+        return (
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::TargetChanged),
+        );
+    }
+    match &ws.current_fingerprint {
+        Some(fp) if *fp == artifact.plan_fingerprint => (TestbenchFreshness::Fresh, None),
+        _ => (
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::ConfigChanged),
+        ),
+    }
+}
+
+fn stopped_snapshot(
+    ws: &WorkspaceFreshness,
+    artifact: Option<&TestbenchArtifact>,
+    freshness: TestbenchFreshness,
+    stale_reason: Option<TestbenchStaleReason>,
+) -> TestbenchSessionSnapshot {
+    let catalog = ws
+        .catalog
+        .clone()
+        .or_else(|| artifact.map(|a| a.catalog.clone()));
+    let mut channel_modes = BTreeMap::new();
+    let mut signals = Vec::new();
+    if let Some(cat) = &catalog {
+        for ch in &cat.channels {
+            channel_modes.insert(ch.controller_id, TestbenchChannelMode::Started);
+        }
+        for frame in &cat.frames {
+            for sig in &frame.signals {
+                let width = u32::from(sig.bit_length.clamp(1, 32));
+                let mask: u64 = if width == 32 {
+                    u64::from(u32::MAX)
+                } else {
+                    (1u64 << width) - 1
+                };
+                let raw_masked = (sig.initial_value as u64) & mask;
+                let hex_digits = (usize::from(sig.bit_length).div_ceil(4)).max(2);
+                signals.push(DecodedSignalValue {
+                    signal_id: sig.id.clone(),
+                    signal_name: sig.name.clone(),
+                    frame_id: frame.id.clone(),
+                    frame_name: frame.name.clone(),
+                    channel_id: frame.channel_id,
+                    channel_name: frame.channel_name.clone(),
+                    direction: frame.direction,
+                    raw_value: sig.initial_value,
+                    hex_value: format!("0x{raw_masked:0width$X}", width = hex_digits),
+                    native_type: sig.native_type.clone(),
+                    updated_epoch_ms: 0,
+                });
+            }
+        }
+    }
+    TestbenchSessionSnapshot {
+        state: TestbenchSessionState::Stopped,
+        freshness,
+        stale_reason,
+        binary_path: artifact.map(|a| a.binary_path.display().to_string()),
+        source_directory: artifact.map(|a| a.source_directory.display().to_string()),
+        build_directory: artifact.map(|a| a.build_directory.display().to_string()),
+        epoch_ms: 0,
+        active_session: 0x01,
+        catalog,
+        channel_modes,
+        signals,
+        traces: Vec::new(),
+        last_uds: None,
+        raw_log_tail: Vec::new(),
+    }
+}
+
+fn require_fresh_for_execution(
+    freshness: TestbenchFreshness,
+    stale_reason: Option<TestbenchStaleReason>,
+) -> Result<(), autosar_config_core::LocalizedText> {
+    match freshness {
+        TestbenchFreshness::Fresh => Ok(()),
+        TestbenchFreshness::NotBuilt => Err(autosar_config_core::product_message!(
+            "backend.testbench.not_built"
+        )),
+        TestbenchFreshness::Stale => match stale_reason {
+            Some(TestbenchStaleReason::UnsavedChanges) => Err(
+                autosar_config_core::product_message!("backend.testbench.unsaved_changes"),
+            ),
+            _ => Err(autosar_config_core::product_message!(
+                "backend.testbench.build_stale"
+            )),
+        },
+    }
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn testbench_status(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            if let Some(session) = runtime.session.as_mut()
+                && !session.is_alive()
+            {
+                let _ = session.stop();
+                runtime.session = None;
+            }
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            if let Some(session) = runtime.session.as_ref() {
+                Ok(session.snapshot(freshness, stale_reason))
+            } else {
+                Ok(stopped_snapshot(
+                    &ws,
+                    runtime.artifact.as_ref(),
+                    freshness,
+                    stale_reason,
+                ))
+            }
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn build_testbench_ecu(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    output_directory: Option<String>,
+    build_directory: Option<String>,
+) -> Result<Reply<TestbenchBuildReport>, Vec<PlanDiagnostic>> {
+    integration_background(state, move |state| {
+        let operation = state
+            .begin(
+                &fingerprint,
+                autosar_config_core::product_message!("backend.operation.build_testbench_ecu"),
+                OperationKind::Native,
+            )
+            .map_err(integration_failure)?;
+
+        // Always stop any running session before rebuilding so old handles are released.
+        state.stop_testbench_session();
+
+        let workspace = operation
+            .snapshot
+            .workspace()
+            .map_err(integration_failure)?;
+        if workspace.view().dirty {
+            return Err(vec![PlanDiagnostic {
+                category: DiagnosticCategory::Input,
+                code: "UNSAVED_CHANGES".into(),
+                file: None,
+                object: None,
+                message: autosar_config_core::product_message!("backend.testbench.unsaved_changes"),
+                remedy: autosar_config_core::product_message!("backend.workbench.resolve_context"),
+            }]);
+        }
+
+        let plan = ecu_plan(&operation)?;
+        let tools = operation.snapshot.tools.as_deref().ok_or_else(|| {
+            integration_failure(autosar_config_core::product_message!(
+                "backend.workbench.execution_tools_missing"
+            ))
+        })?;
+        let owner = operation.native_owner().map_err(integration_failure)?;
+
+        let custom_output = output_directory
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
+        let custom_build = build_directory
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
+
+        let (managed_root, source_dir, target_build_dir) =
+            if let (Some(src), Some(bld)) = (custom_output, custom_build) {
+                (None, src, bld)
+            } else {
+                let root = reserve_testbench_work_directory().map_err(integration_failure)?;
+                let src = root.join("source");
+                let bld = root.join("build");
+                std::fs::create_dir_all(&src)
+                    .map_err(|error| integration_failure(error.to_string()))?;
+                (Some(root), src, bld)
+            };
+
+        let cleanup_managed = |root: &Option<PathBuf>| {
+            if let Some(dir) = root {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        };
+
+        let prepared = match prepare_ecu_for_operation(&operation, &plan, false) {
+            Ok(p) => p,
+            Err(err) => {
+                cleanup_managed(&managed_root);
+                return Err(err);
+            }
+        };
+        if let Err(err) = prepared.generate(&source_dir).map_err(integration_failure) {
+            cleanup_managed(&managed_root);
+            return Err(err);
+        }
+        let expected = match prepare_ecu_for_operation(&operation, &plan, false) {
+            Ok(p) => p.into_files(),
+            Err(err) => {
+                cleanup_managed(&managed_root);
+                return Err(err);
+            }
+        };
+
+        let (binary_path, build_log, final_build_dir) = if managed_root.is_some() {
+            match build_ecu_project(&expected, &source_dir, &target_build_dir, tools, owner)
+                .map_err(integration_failure)
+            {
+                Ok(report) => (
+                    PathBuf::from(&report.binary_path),
+                    report.log,
+                    target_build_dir.clone(),
+                ),
+                Err(err) => {
+                    cleanup_managed(&managed_root);
+                    return Err(err);
+                }
+            }
+        } else {
+            let staged =
+                StagedBuild::new(&source_dir, &target_build_dir).map_err(integration_failure)?;
+            let report =
+                build_ecu_project(&expected, &source_dir, staged.directory(), tools, owner)
+                    .map_err(integration_failure)?;
+            let binary_name = Path::new(&report.binary_path)
+                .file_name()
+                .ok_or_else(|| {
+                    integration_failure(autosar_config_core::product_message!(
+                        "backend.delivery.binary_name_missing"
+                    ))
+                })?
+                .to_os_string();
+            let committed_dir = staged.commit().map_err(integration_failure)?;
+            (committed_dir.join(binary_name), report.log, committed_dir)
+        };
+
+        let ws_fp = workspace.input_fingerprint().map_err(integration_failure)?;
+        let plan_fp = plan_build_fingerprint(
+            plan.description(),
+            &ws_fp,
+            operation.snapshot.target.spec().id,
+        )
+        .map_err(integration_failure)?;
+        let catalog = TestbenchCatalog::from_plan(plan.description());
+        let artifact = TestbenchArtifact {
+            binary_path: binary_path.clone(),
+            source_directory: source_dir.clone(),
+            build_directory: final_build_dir.clone(),
+            plan_fingerprint: plan_fp.clone(),
+            target: operation.snapshot.target,
+            catalog: catalog.clone(),
+            managed_root,
+        };
+
+        let ws_fresh = WorkspaceFreshness {
+            dirty: false,
+            target: operation.snapshot.target,
+            current_fingerprint: Some(plan_fp.clone()),
+            catalog: Some(catalog),
+        };
+        let snapshot =
+            stopped_snapshot(&ws_fresh, Some(&artifact), TestbenchFreshness::Fresh, None);
+
+        operation
+            .commit(|_| {
+                operation.snapshot.workspace()?.verify_saved_sources()?;
+                state.set_testbench_artifact(artifact);
+                Ok(TestbenchBuildReport {
+                    binary_path: binary_path.display().to_string(),
+                    source_directory: source_dir.display().to_string(),
+                    build_directory: final_build_dir.display().to_string(),
+                    plan_fingerprint: plan_fp,
+                    log: build_log,
+                    snapshot,
+                })
+            })
+            .map_err(integration_failure)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn start_virtual_ecu(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        let operation = state.begin(
+            &fingerprint,
+            autosar_config_core::product_message!("backend.operation.start_virtual_ecu"),
+            OperationKind::Read,
+        )?;
+        let workspace = operation.snapshot.workspace()?;
+        let target = operation.snapshot.target;
+        if !target.is_native() {
+            return Err(autosar_config_core::product_message!(
+                "backend.workbench.target_not_native"
+            ));
+        }
+        let ws = inspect_workspace_freshness(workspace, target);
+        let python = operation
+            .snapshot
+            .tools
+            .as_deref()
+            .map(|t| t.python.clone())
+            .filter(|p| p.is_file());
+
+        let (binary_path, source_directory, build_directory, plan_fingerprint, catalog) = {
+            let mut runtime = state.testbench_lock();
+            if let Some(mut old) = runtime.session.take() {
+                let _ = old.stop();
+            }
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let artifact = runtime.artifact.as_ref().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_built")
+            })?;
+            (
+                artifact.binary_path.clone(),
+                artifact.source_directory.clone(),
+                artifact.build_directory.clone(),
+                artifact.plan_fingerprint.clone(),
+                artifact.catalog.clone(),
+            )
+        };
+
+        let session = VirtualEcuSession::start(
+            binary_path,
+            source_directory,
+            build_directory,
+            plan_fingerprint,
+            catalog,
+            python.as_deref(),
+        )?;
+        let snap = session.snapshot(TestbenchFreshness::Fresh, None);
+
+        operation.commit(|_| {
+            let mut runtime = state.testbench_lock();
+            runtime.session = Some(session);
+            Ok(snap)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn stop_virtual_ecu(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            if let Some(mut old) = runtime.session.take() {
+                let _ = old.stop();
+            }
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            Ok(stopped_snapshot(
+                &ws,
+                runtime.artifact.as_ref(),
+                freshness,
+                stale_reason,
+            ))
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_send_can(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuCanRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.send_can(&request, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_send_uds(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuUdsRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.send_uds(&request, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_step(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    advance_ms: u32,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.step(advance_ms, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_set_mode(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    channel_id: u8,
+    mode: TestbenchChannelMode,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.set_channel_mode(channel_id, mode, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workbench::TestbenchRuntime;
+
+    fn dummy_catalog() -> TestbenchCatalog {
+        TestbenchCatalog {
+            profile: "singlecore-ecu-v1".into(),
+            default_step_ms: 10,
+            channels: Vec::new(),
+            frames: Vec::new(),
+            diagnostic: None,
+        }
+    }
+
+    #[test]
+    fn freshness_gates_block_unsaved_stale_and_unbuilt_artifacts() {
+        let dir = reserve_testbench_work_directory().unwrap();
+        let fake_bin = dir.join("ecu_host_batch");
+        std::fs::write(&fake_bin, b"binary").unwrap();
+        let artifact = TestbenchArtifact {
+            binary_path: fake_bin.clone(),
+            source_directory: dir.join("source"),
+            build_directory: dir.join("build"),
+            plan_fingerprint: "fp-1".into(),
+            target: BuildTarget::LinuxX64ControlledV1,
+            catalog: dummy_catalog(),
+            managed_root: Some(dir.clone()),
+        };
+
+        // Not built
+        let ws = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: Some("fp-1".into()),
+            catalog: None,
+        };
+        assert_eq!(
+            evaluate_freshness(&ws, None),
+            (
+                TestbenchFreshness::NotBuilt,
+                Some(TestbenchStaleReason::NotBuilt)
+            )
+        );
+        assert!(
+            require_fresh_for_execution(
+                TestbenchFreshness::NotBuilt,
+                Some(TestbenchStaleReason::NotBuilt)
+            )
+            .is_err()
+        );
+
+        // Fresh match
+        assert_eq!(
+            evaluate_freshness(&ws, Some(&artifact)),
+            (TestbenchFreshness::Fresh, None)
+        );
+        assert!(require_fresh_for_execution(TestbenchFreshness::Fresh, None).is_ok());
+
+        // Unsaved changes -> Stale(UnsavedChanges)
+        let ws_dirty = WorkspaceFreshness {
+            dirty: true,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: Some("fp-1".into()),
+            catalog: None,
+        };
+        assert_eq!(
+            evaluate_freshness(&ws_dirty, Some(&artifact)),
+            (
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::UnsavedChanges)
+            )
+        );
+        assert!(
+            require_fresh_for_execution(
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::UnsavedChanges)
+            )
+            .is_err()
+        );
+
+        // Config changed after save -> Stale(ConfigChanged)
+        let ws_changed = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: Some("fp-2".into()),
+            catalog: None,
+        };
+        assert_eq!(
+            evaluate_freshness(&ws_changed, Some(&artifact)),
+            (
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::ConfigChanged)
+            )
+        );
+
+        // Target changed -> Stale(TargetChanged)
+        let ws_target = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::WindowsX64ControlledV1,
+            current_fingerprint: Some("fp-1".into()),
+            catalog: None,
+        };
+        assert_eq!(
+            evaluate_freshness(&ws_target, Some(&artifact)),
+            (
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::TargetChanged)
+            )
+        );
+
+        // Clearing runtime removes managed root cleanly
+        let mut runtime = TestbenchRuntime {
+            session: None,
+            artifact: Some(artifact),
+        };
+        assert!(dir.exists());
+        runtime.clear();
+        assert!(!dir.exists());
+    }
+}

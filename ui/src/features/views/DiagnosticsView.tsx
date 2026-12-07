@@ -66,6 +66,13 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
           </p>
         </div>
         <div className="stage-actions">
+          <button
+            type="button"
+            onClick={() => c.openDocument({ kind: 'testbench' })}
+            data-testid="diag-open-testbench"
+          >
+            {t('editor.diag.openTestbench')}
+          </button>
           <button type="button" onClick={jumpToDcmTree}>
             {t('editor.views.openInEcuc')}
           </button>

@@ -144,6 +144,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       c.openDocument({ kind: 'diagnostics' });
     } else if (mod.targetView === 'scheduling') {
       c.openDocument({ kind: 'scheduling' });
+    } else if (mod.targetView === 'testbench') {
+      c.openDocument({ kind: 'testbench' });
     } else if (mod.targetView === 'delivery') {
       c.openDocument({ kind: 'delivery' });
     } else {
@@ -283,14 +285,19 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     ? t(activePath.labelKey, { name: hoveredSwc?.name ?? hoveredMod ?? '' })
     : t('editor.arch.flowHint');
 
+  const tb = c.testbenchSnapshot;
   const hostStatusText =
-    c.stages.virtual.state === 'done'
-      ? t('editor.arch.hostVerified')
-      : c.stages.build.state === 'done'
-        ? t('editor.arch.hostBuilt')
-        : c.stages.generate.state === 'done'
-          ? t('editor.arch.hostGenerated')
-          : t('editor.arch.hostReady');
+    tb?.freshness === 'stale'
+      ? t('editor.arch.hostStale')
+      : tb?.state === 'running'
+        ? t('editor.arch.hostRunning')
+        : tb?.freshness === 'fresh' || c.stages.build.state === 'done'
+          ? t('editor.arch.hostBuilt')
+          : c.stages.virtual.state === 'done'
+            ? t('editor.arch.hostVerified')
+            : c.stages.generate.state === 'done'
+              ? t('editor.arch.hostGenerated')
+              : t('editor.arch.hostReady');
 
   return (
     <div className="document-page stage-centered arch-stage" data-testid="architecture-canvas">
@@ -641,7 +648,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               onBlur={() => setHoveredMod(null)}
               onClick={() => {
                 c.setPlannedModuleHelp(null);
-                c.openDocument({ kind: 'delivery' });
+                c.openDocument({ kind: 'testbench' });
               }}
             >
               <div className="mod-wide-group">
@@ -653,7 +660,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   {hostStatusText}
                 </span>
                 <span
-                  className={c.stages.virtual.state === 'done' ? 'status-dot' : 'status-dot muted'}
+                  className={
+                    tb?.state === 'running' || c.stages.virtual.state === 'done'
+                      ? 'status-dot'
+                      : 'status-dot muted'
+                  }
                 />
               </div>
             </button>

@@ -9,6 +9,7 @@ import {
   CircleAlert,
   Clock,
   Code2,
+  Cpu,
   FileDiff,
   FolderTree,
   Hammer,
@@ -41,6 +42,7 @@ import { ArchitectureCanvas } from '../features/views/ArchitectureCanvas';
 import { CommunicationView } from '../features/views/CommunicationView';
 import { DiagnosticsView } from '../features/views/DiagnosticsView';
 import { SchedulingView } from '../features/views/SchedulingView';
+import { TestbenchView } from '../features/views/TestbenchView';
 import { PreviewDialogs } from './PreviewDialogs';
 import {
   CopyText,
@@ -75,6 +77,7 @@ const documentLabels = {
   communication: 'shell.document.communication',
   diagnostics: 'shell.document.diagnostics',
   scheduling: 'shell.document.scheduling',
+  testbench: 'shell.document.testbench',
   configuration: 'shell.document.configuration',
   integration: 'shell.document.integration',
   delivery: 'shell.document.delivery',
@@ -226,7 +229,8 @@ export default function App() {
         c.workspace &&
         (c.activeDocument.kind === 'communication' ||
           c.activeDocument.kind === 'diagnostics' ||
-          c.activeDocument.kind === 'scheduling')
+          c.activeDocument.kind === 'scheduling' ||
+          c.activeDocument.kind === 'testbench')
       ) {
         event.preventDefault();
         c.openDocument({ kind: 'architecture' });
@@ -250,6 +254,7 @@ export default function App() {
           Digit0: 'architecture',
           Digit1: 'tree',
           Digit4: 'build',
+          Digit5: 'testbench',
           Digit9: 'host',
         } as Record<string, string>
       )[event.code];
@@ -518,6 +523,21 @@ export default function App() {
                   ) : null}
                 </button>
               </Tooltip>
+              <Tooltip label={t('shell.document.testbench')}>
+                <button
+                  type="button"
+                  className="ghost-button nav-rail-item"
+                  aria-label={c.navExpanded ? undefined : t('shell.document.testbench')}
+                  aria-pressed={activeDocument.kind === 'testbench'}
+                  onClick={() => c.openDocument({ kind: 'testbench' })}
+                  data-testid="nav-rail-testbench"
+                >
+                  <Cpu size={iconSize.rail} aria-hidden="true" />
+                  {c.navExpanded ? (
+                    <span className="nav-rail-label">{t('shell.document.testbench')}</span>
+                  ) : null}
+                </button>
+              </Tooltip>
               <span className="nav-rail-divider" aria-hidden="true" />
               <Tooltip label={t('shell.app.treeShortcut')}>
                 <button
@@ -709,6 +729,7 @@ export default function App() {
                     <DiagnosticsView controller={c} />
                   ) : null}
                   {activeDocument.kind === 'scheduling' ? <SchedulingView controller={c} /> : null}
+                  {activeDocument.kind === 'testbench' ? <TestbenchView controller={c} /> : null}
                   {activeDocument.kind === 'project-entry' ? (
                     <SourceEntry controller={c} logo={logo} />
                   ) : null}

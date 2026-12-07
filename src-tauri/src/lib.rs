@@ -46,6 +46,14 @@ macro_rules! ipc_commands {
             delivery::build_ecu,
             delivery::verify_ecu,
             delivery::preflight_ecu,
+            testbench::testbench_status,
+            testbench::build_testbench_ecu,
+            testbench::start_virtual_ecu,
+            testbench::stop_virtual_ecu,
+            testbench::virtual_ecu_send_can,
+            testbench::virtual_ecu_send_uds,
+            testbench::virtual_ecu_step,
+            testbench::virtual_ecu_set_mode,
             project::preview_save_project,
             project::save_project,
             editing::validate_project
@@ -59,6 +67,7 @@ mod delivery;
 mod editing;
 mod project;
 mod settings;
+mod testbench;
 mod updater;
 mod verification;
 mod workbench;
@@ -182,8 +191,15 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(ipc_commands!(tauri::generate_handler))
-        .run(context)
-        .unwrap_or_else(|error| panic!("{error}"));
+        .build(context)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit)
+                && let Some(state) = app.try_state::<Arc<AppState>>()
+            {
+                state.clear_testbench();
+            }
+        });
 }
 
 #[cfg(test)]

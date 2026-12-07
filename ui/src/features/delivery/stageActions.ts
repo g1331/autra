@@ -19,6 +19,8 @@ export function createStageActions({ field, patchState }: WorkbenchSession) {
       generated: null,
       built: null,
       virtualResult: null,
+      testbenchError: null,
+      testbenchRejection: null,
       operationIssues: [],
       preflight: null,
       notice: null,

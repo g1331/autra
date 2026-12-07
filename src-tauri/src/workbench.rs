@@ -6,14 +6,53 @@ pub(super) use settings::{Appearance, Language, RecentProject, RecentProjectKind
 
 use autosar_config_core::Workspace;
 use autosar_config_core::execution::ProcessOwner;
+use autosar_config_core::integration::testbench::{TestbenchCatalog, VirtualEcuSession};
 use autosar_config_core::project_model::{ActionCapability, RuleCoverage, RuleSetIdentity};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use operations::ActiveOperation;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use serde::Serialize;
 use settings::{Settings, load_settings, persist_settings, push_recent, resolve_tools};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+pub(crate) struct TestbenchArtifact {
+    pub binary_path: PathBuf,
+    pub source_directory: PathBuf,
+    pub build_directory: PathBuf,
+    pub plan_fingerprint: String,
+    pub target: BuildTarget,
+    pub catalog: TestbenchCatalog,
+    pub managed_root: Option<PathBuf>,
+}
+
+impl Drop for TestbenchArtifact {
+    fn drop(&mut self) {
+        if let Some(root) = self.managed_root.take() {
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct TestbenchRuntime {
+    pub session: Option<VirtualEcuSession>,
+    pub artifact: Option<TestbenchArtifact>,
+}
+
+impl TestbenchRuntime {
+    pub fn stop_session(&mut self) {
+        if let Some(mut session) = self.session.take() {
+            let _ = session.stop();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        // Stop the process before removing managed build directories.
+        self.stop_session();
+        self.artifact = None;
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +121,7 @@ pub(super) struct AppState {
     session: Mutex<Session>,
     // All edits and final commits share this gate. Rendering and native execution do not hold it.
     operation: Mutex<()>,
+    testbench: Mutex<TestbenchRuntime>,
     settings_file: PathBuf,
     instance: u64,
     rule_set_identity: Option<RuleSetIdentity>,
@@ -130,6 +170,7 @@ impl AppState {
                 active: None,
             }),
             operation: Mutex::new(()),
+            testbench: Mutex::new(TestbenchRuntime::default()),
             settings_file,
             instance: autosar_config_core::execution::monotonic_ns()?,
             rule_set_identity,
@@ -305,6 +346,50 @@ impl AppState {
         })
     }
 
+    pub fn read_workspace_with_target<T>(
+        &self,
+        fingerprint: &str,
+        action: impl FnOnce(&Workspace, BuildTarget) -> Result<T, autosar_config_core::LocalizedText>,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
+        let (workspace, target) = {
+            let session = self.session.lock();
+            self.check(&session, fingerprint)?;
+            let ws = session
+                .workspace
+                .clone()
+                .ok_or(autosar_config_core::product_message!(
+                    "backend.workbench.workspace_required"
+                ))?;
+            (ws, session.target)
+        };
+        let value = action(&workspace, target)?;
+        let session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        Ok(Reply {
+            value,
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub(crate) fn testbench_lock(&self) -> MutexGuard<'_, TestbenchRuntime> {
+        self.testbench.lock()
+    }
+
+    pub(crate) fn stop_testbench_session(&self) {
+        self.testbench.lock().stop_session();
+    }
+
+    pub(crate) fn clear_testbench(&self) {
+        self.testbench.lock().clear();
+    }
+
+    pub(crate) fn set_testbench_artifact(&self, artifact: TestbenchArtifact) {
+        let mut runtime = self.testbench.lock();
+        runtime.stop_session();
+        runtime.artifact = Some(artifact);
+    }
+
     fn configure_presentation(
         &self,
         fingerprint: &str,
@@ -430,6 +515,9 @@ impl AppState {
         drop(session);
         if let Some(owner) = previous {
             owner.cancel()?;
+        }
+        if matches!(kind, OperationKind::Open) {
+            self.clear_testbench();
         }
         let mut session = self.session.lock();
         if !matches!(kind, OperationKind::Open) && session.workspace.is_none() {
@@ -558,6 +646,7 @@ impl AppState {
         if let Some(owner) = owner {
             owner.cancel()?;
         }
+        self.clear_testbench();
         let mut session = self.session.lock();
         session.workspace = None;
         Ok(Reply {
@@ -650,6 +739,7 @@ impl AppState {
         if let Some(owner) = owner {
             owner.cancel()?;
         }
+        self.stop_testbench_session();
         let mut session = self.session.lock();
         let mut settings = session.settings.clone();
         settings.build_target = Some(target);

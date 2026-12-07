@@ -16,6 +16,7 @@
 pub(crate) mod editor;
 pub(crate) mod emit;
 pub(crate) mod inspect;
+pub mod testbench;
 
 pub(crate) use editor::connections as editor_connections;
 pub use editor::connections::{ConnectionChoice, ConnectionEdit};

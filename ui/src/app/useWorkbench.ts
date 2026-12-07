@@ -7,6 +7,10 @@ import {
   useInspectIntegration,
 } from '../features/editing/integrationActions';
 import { createDeliveryActions } from '../features/delivery/deliveryActions';
+import {
+  createTestbenchActions,
+  useSyncTestbenchStatus,
+} from '../features/delivery/testbenchActions';
 import { deliveryPreviews } from '../features/delivery/previews';
 import { createStageActions } from '../features/delivery/stageActions';
 import { createProjectActions } from '../features/project/projectActions';
@@ -57,8 +61,10 @@ function useWorkbenchController() {
     replaceProject: project.replaceProject,
   });
   const settings = createSettingsActions(session, { invalidateOperation });
+  const testbench = createTestbenchActions(session, { run, markStage });
 
   useInspectIntegration(session, integration.inspectIntegration);
+  useSyncTestbenchStatus(session, testbench.refreshTestbenchStatus);
 
   function actionReason(action: string) {
     if (!native) return message('controller.error.desktopRequired');
@@ -126,6 +132,7 @@ function useWorkbenchController() {
     ...batch,
     ...integration,
     ...delivery,
+    ...testbench,
     ...settings,
     ...problems,
     ...previews,

@@ -9,5 +9,6 @@ mod sealed_projects;
 mod sealed_sanitizers;
 mod single_component;
 mod symbolic_names;
+mod testbench;
 
 mod release_contracts;

@@ -1676,7 +1676,13 @@ export type ArchModuleNode = {
   modified: boolean;
   metric: string;
   targetView:
-    'communication' | 'diagnostics' | 'scheduling' | 'configuration' | 'delivery' | 'planned';
+    | 'communication'
+    | 'diagnostics'
+    | 'scheduling'
+    | 'testbench'
+    | 'configuration'
+    | 'delivery'
+    | 'planned';
   targetChannel?: string;
   plannedDescKey?: string;
 };

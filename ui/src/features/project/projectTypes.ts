@@ -5,6 +5,7 @@ export type DocumentKind =
   | 'communication'
   | 'diagnostics'
   | 'scheduling'
+  | 'testbench'
   | 'configuration'
   | 'integration'
   | 'delivery'
