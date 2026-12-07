@@ -54,6 +54,57 @@ fn should_offer_update<V: PartialOrd>(
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_nsis_install_dir_arg(exe_path: &str) -> Option<String> {
+    if exe_path.contains(['\0', '\r', '\n', '"']) {
+        return None;
+    }
+    let trimmed = exe_path.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let normalized = if let Some(rest) = trimmed.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{}", rest.replace('/', r"\"))
+    } else if let Some(rest) = trimmed.strip_prefix(r"\\?\") {
+        rest.replace('/', r"\")
+    } else {
+        trimmed.replace('/', r"\")
+    };
+
+    let (raw_parent, file_name) = normalized.rsplit_once('\\')?;
+    if file_name.is_empty() {
+        return None;
+    }
+
+    let bytes = normalized.as_bytes();
+    let is_drive_abs =
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\';
+
+    let dir = if is_drive_abs {
+        let parent = raw_parent.trim_end_matches('\\');
+        if parent.len() == 2 {
+            format!(r"{parent}\")
+        } else {
+            parent.to_owned()
+        }
+    } else if let Some(unc_rest) = raw_parent.trim_end_matches('\\').strip_prefix(r"\\") {
+        let mut segments = unc_rest.split('\\');
+        let server = segments.next()?;
+        let share = segments.next()?;
+        if server.is_empty() || server == "." || server == "?" || share.is_empty() {
+            return None;
+        }
+        format!(r"\\{unc_rest}")
+    } else {
+        return None;
+    };
+
+    // NSIS requires `/D=<dir>` to be the final argument with no enclosing quotes, even when `<dir>`
+    // contains spaces.
+    Some(format!("/D={dir}"))
+}
+
 fn build_updater(
     app: &AppHandle,
     channel: UpdateChannel,
@@ -61,14 +112,23 @@ fn build_updater(
 ) -> Result<tauri_plugin_updater::Updater, autosar_config_core::LocalizedText> {
     let endpoint = tauri::Url::parse(endpoint_for(channel)).map_err(|error| error.to_string())?;
     let current_str = current_version.to_owned();
-    app.updater_builder()
+    let builder = app
+        .updater_builder()
         .endpoints(vec![endpoint])
         .map_err(|error| error.to_string())?
         .version_comparator(move |current, remote| {
             should_offer_update(&current_str, channel, &current, &remote.version)
-        })
-        .build()
-        .map_err(|error| error.to_string().into())
+        });
+    #[cfg(windows)]
+    let builder = if let Some(dir_arg) = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.to_str().and_then(windows_nsis_install_dir_arg))
+    {
+        builder.installer_arg(dir_arg)
+    } else {
+        builder
+    };
+    builder.build().map_err(|error| error.to_string().into())
 }
 
 #[tauri::command]
@@ -240,5 +300,72 @@ mod tests {
             &nightly,
             &stable
         ));
+    }
+
+    #[test]
+    fn windows_nsis_install_dir_arg_formats_drive_and_unc_paths() {
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"D:\Apps\Autra\Autra.exe"),
+            Some(r"/D=D:\Apps\Autra".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg("D:/Apps/Autra/Autra.exe"),
+            Some(r"/D=D:\Apps\Autra".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"D:\Program Files\Autra\Autra.exe"),
+            Some(r"/D=D:\Program Files\Autra".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"\\?\D:\Tools\Autra\Autra.exe"),
+            Some(r"/D=D:\Tools\Autra".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"\\?\UNC\fileserver\share\Autra\Autra.exe"),
+            Some(r"/D=\\fileserver\share\Autra".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"\\fileserver\share\Autra.exe"),
+            Some(r"/D=\\fileserver\share".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"D:\Autra.exe"),
+            Some(r"/D=D:\".to_owned())
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"\\?\D:\Autra.exe"),
+            Some(r"/D=D:\".to_owned())
+        );
+    }
+
+    #[test]
+    fn windows_nsis_install_dir_arg_rejects_relative_and_invalid_paths() {
+        assert_eq!(windows_nsis_install_dir_arg(""), None);
+        assert_eq!(windows_nsis_install_dir_arg("   "), None);
+        assert_eq!(windows_nsis_install_dir_arg("Autra.exe"), None);
+        assert_eq!(windows_nsis_install_dir_arg(r"relative\Autra.exe"), None);
+        assert_eq!(windows_nsis_install_dir_arg("/usr/bin/autra"), None);
+        assert_eq!(windows_nsis_install_dir_arg(r"D:Autra.exe"), None);
+        assert_eq!(windows_nsis_install_dir_arg(r"D:\Apps\Autra\"), None);
+        assert_eq!(
+            windows_nsis_install_dir_arg(r"\\fileserver\Autra.exe"),
+            None
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg(r#"D:\Bad"Dir\Autra.exe"#),
+            None
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg("D:\\Apps\\Autra\\Autra.exe\n"),
+            None
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg("D:\\Bad\rDir\\Autra.exe"),
+            None
+        );
+        assert_eq!(
+            windows_nsis_install_dir_arg("D:\\Bad\0Dir\\Autra.exe"),
+            None
+        );
     }
 }
