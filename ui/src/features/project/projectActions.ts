@@ -707,12 +707,20 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             ? current.objectSelection.filter((id) => id !== objectId)
             : [...current.objectSelection, objectId]
           : [objectId],
-        inspectorVisible: true,
       });
       openDocument({ kind: 'configuration' });
     };
     if (multiple) select();
     else await guardContext(message('activity.chooseConfiguration'), select);
+  }
+
+  function clearActiveObject() {
+    patchState({
+      activeObjectId: null,
+      activeFieldId: null,
+      objectSelection: [],
+    });
+    openDocument({ kind: 'configuration' });
   }
 
   async function readSource(sourceId: string) {
@@ -959,6 +967,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     continueReplacement,
     cancelSavePreview,
     selectObject,
+    clearActiveObject,
     readSource,
     importDefinitionCatalog,
     removeDefinitionCatalog,

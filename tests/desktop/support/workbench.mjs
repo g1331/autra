@@ -260,6 +260,34 @@ export async function openWorkbench(name, options) {
   }
   async function input(target, value) {
     const description = typeof target === 'string' ? target : target.field;
+    const isCombobox = await evaluate(`(() => {
+      const node = ${typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression};
+      if (!node || node.disabled || node.readOnly || !node.getClientRects().length) throw new Error('Actual input not editable: ' + ${json(description)});
+      return node.getAttribute('role') === 'combobox';
+    })()`);
+    if (isCombobox) {
+      const triggerPoint = await evaluate(`(() => {
+        const node = ${typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression};
+        node.scrollIntoView({block:'nearest',inline:'nearest'});
+        const box = node.getBoundingClientRect();
+        return {x:box.x+box.width/2,y:box.y+box.height/2};
+      })()`);
+      await pointer(triggerPoint.x, triggerPoint.y);
+      const optionExpr = `[...document.querySelectorAll('[role=option]')].filter(${visible}).find(node => node.getAttribute('data-select-option-value') === ${json(value)} || node.textContent.trim() === ${json(value)})`;
+      await until(`Boolean(${optionExpr})`, `select option ready: ${value}`);
+      const optionPoint = await evaluate(`(() => {
+        const node = ${optionExpr};
+        node.scrollIntoView({block:'nearest',inline:'nearest'});
+        const box = node.getBoundingClientRect();
+        return {x:box.x+box.width/2,y:box.y+box.height/2};
+      })()`);
+      await pointer(optionPoint.x, optionPoint.y);
+      await until(
+        `!document.querySelector('[role=listbox]')`,
+        `select popover closed after choosing ${value}`,
+      );
+      return;
+    }
     await evaluate(`(() => {
       const node = ${typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression};
       if (!node || node.disabled || node.readOnly || !node.getClientRects().length) throw new Error('Actual input not editable: ' + ${json(description)});
@@ -277,12 +305,12 @@ export async function openWorkbench(name, options) {
       copy.querySelectorAll('input,select,textarea,button,option').forEach((child) => child.remove());
       const text = copy.textContent.replace(/\\s+/g, ' ').trim();
       return text === ${json(name)} || text.startsWith(${json(name + ' ')});
-    })?.querySelector('input,select,textarea')`,
+    })?.querySelector('input,select,textarea,button[role="combobox"]')`,
   });
   async function menu(command) {
     // Global shortcuts leave text fields alone; leave the field as a user would.
     await evaluate(
-      `document.activeElement?.closest('input, textarea, select') ? document.activeElement.blur() : null; true`,
+      `document.activeElement?.closest('input, textarea, select, [role="combobox"]') ? document.activeElement.blur() : null; true`,
     );
     await key('k', { ctrl: true });
     await until(`Boolean(document.querySelector('[aria-label="搜索命令"]'))`, 'command search');

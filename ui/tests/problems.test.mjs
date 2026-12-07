@@ -10,6 +10,7 @@ import { initialState } from './support/workbench-state.mjs';
 import { withCommands } from './support/commands.mjs';
 import { ProblemsTable, RejectionDetails } from '../src/app/Problems';
 import { workbenchStyles } from './support/workbench-styles.mjs';
+import { chooseSelectOption } from './support/select.mjs';
 
 beforeEach(() => previewLanguage('en'));
 afterEach(() => {
@@ -135,9 +136,7 @@ test('severity, module and text filters narrow the rows', () => {
   expect(codes(view)).not.toContain('COM_WARN');
   fireEvent.click(severity);
 
-  fireEvent.change(view.getByRole('combobox', { name: 'Filter by module' }), {
-    target: { value: 'Com' },
-  });
+  chooseSelectOption(view.getByRole('combobox', { name: 'Filter by module' }), 'Com');
   expect(codes(view)).toEqual(['PERIOD_ERROR', 'COM_WARN']);
   fireEvent.change(view.getByRole('textbox', { name: 'Filter problem text…' }), {
     target: { value: 'functionperiod' },

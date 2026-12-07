@@ -261,12 +261,14 @@ function visibleLabel(control) {
 }
 
 function expectLabelsMatchNames(container, where) {
-  for (const button of container.querySelectorAll('button')) {
+  for (const button of container.querySelectorAll('button:not([role="combobox"])')) {
     const visible = button.textContent.replace(/\s+/g, ' ').trim();
     const name = button.getAttribute('aria-label');
     if (visible && name) expect(name, `${where}: button "${visible}"`).toBe(visible);
   }
-  for (const control of container.querySelectorAll('input, select, textarea')) {
+  for (const control of container.querySelectorAll(
+    'input, select, textarea, button[role="combobox"]',
+  )) {
     const visible = visibleLabel(control);
     if (visible)
       expect(computeAccessibleName(control), `${where}: field "${visible}"`).toBe(visible);

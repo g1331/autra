@@ -91,25 +91,25 @@
 }
 .parameter-grid {
   table-layout: fixed;
-  min-width: 560px;
+  min-width: 680px;
 }
 .parameter-grid .col-name {
-  width: 25%;
+  width: 24%;
 }
 .parameter-grid .col-unit {
-  width: 44px;
+  width: 48px;
 }
 .parameter-grid .col-default {
-  width: 60px;
+  width: 124px;
 }
 .parameter-grid .col-range {
-  width: 82px;
+  width: 88px;
 }
 .parameter-grid .col-multiplicity {
-  width: 64px;
+  width: 66px;
 }
 .parameter-grid .col-status {
-  width: 96px;
+  width: 100px;
 }
 .parameter-grid thead th {
   white-space: nowrap;
@@ -132,6 +132,13 @@
 }
 .parameter-grid tr.current {
   background: var(--hover);
+}
+.parameter-grid tr.is-locate-highlight {
+  background: var(--warning-bg);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.parameter-grid tr.is-locate-highlight > th:first-child {
+  box-shadow: inset 3px 0 var(--primary);
 }
 /* Precision signal path schematic and flat CAN matrix overview (zero card nesting). */
 .overview-stack {

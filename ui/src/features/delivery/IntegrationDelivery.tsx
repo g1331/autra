@@ -7,6 +7,7 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
+import { SelectField } from '../../shared/ui/SelectField';
 import { CommandActions } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { useLocale } from '../../i18n';
@@ -168,17 +169,15 @@ export function IntegrationDelivery({
         <div className="form-fields">
           <label>
             {t('shell.delivery.target')}
-            <select
+            <SelectField
+              ariaLabel={t('shell.delivery.target')}
               value={target}
               disabled={busy}
-              onChange={(event) => void controller.changeTarget(event.target.value as BuildTarget)}
-            >
-              {(['windows-x64-controlled-v1', 'linux-x64-controlled-v1'] as const).map((value) => (
-                <option key={value} value={value}>
-                  {targetLabel(value)}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => void controller.changeTarget(next as BuildTarget)}
+              options={(['windows-x64-controlled-v1', 'linux-x64-controlled-v1'] as const).map(
+                (value) => ({ value, label: targetLabel(value) }),
+              )}
+            />
           </label>
           <label>
             {t('shell.delivery.output')}

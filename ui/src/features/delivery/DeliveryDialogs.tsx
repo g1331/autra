@@ -3,6 +3,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { CopyText, Dialog, TextSnapshot } from '../../shared/ui/Dialog';
 import { fileStatusLabel, ownerLabel, targetLabel } from '../../shared/ui/labels';
+import { GitDiffViewer } from './GitDiffViewer';
 
 export function renderApplicationPreview(
   c: Pick<
@@ -191,63 +192,13 @@ export function renderSavePreview(
         }
       >
         <p>{t('workflow.save.explanation')}</p>
-        <div className="preview-layout">
-          <nav aria-label={t('workflow.save.files')}>
-            {save.files.map((file) => (
-              <button
-                type="button"
-                key={file.path}
-                className="ghost-button"
-                aria-current={selected?.path === file.path ? 'true' : undefined}
-                onClick={() =>
-                  standard ? c.setIntegrationPreviewPath(file.path) : c.setPreviewPath(file.path)
-                }
-              >
-                {file.path}
-                <small>
-                  {file.changed ? t('workflow.save.changed') : t('workflow.save.unchanged')}
-                </small>
-              </button>
-            ))}
-          </nav>
-          <section>
-            {selected ? (
-              <>
-                <p className="mono path-text">{selected.path}</p>
-                <div className="preview-compare">
-                  <div>
-                    <h3>{t('workflow.save.original')}</h3>
-                    {selected.before !== null ? (
-                      <>
-                        <TextSnapshot
-                          key={selected.path + ':before'}
-                          text={selected.before}
-                          label={t('workflow.save.snapshotBefore')}
-                        />
-                      </>
-                    ) : (
-                      <p>{t('workflow.save.noOriginal')}</p>
-                    )}
-                  </div>
-                  <div>
-                    <h3>{t('workflow.save.proposed')}</h3>
-                    {selected.after !== null ? (
-                      <>
-                        <TextSnapshot
-                          key={selected.path + ':after'}
-                          text={selected.after}
-                          label={t('workflow.save.snapshotAfter')}
-                        />
-                      </>
-                    ) : (
-                      <p>{t('workflow.save.noText')}</p>
-                    )}
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </section>
-        </div>
+        <GitDiffViewer
+          files={save.files}
+          selectedPath={selected?.path ?? ''}
+          onSelectPath={(path) =>
+            standard ? c.setIntegrationPreviewPath(path) : c.setPreviewPath(path)
+          }
+        />
       </Dialog>
     );
   }

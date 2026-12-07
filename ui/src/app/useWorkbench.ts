@@ -148,6 +148,16 @@ function useWorkbenchController() {
     setDbcExportDirectory: field('dbcExportDirectory'),
     setToolWindow: field('toolWindow'),
     setTreeVisible: field('treeVisible'),
+    setNavExpanded: (next: boolean | ((previous: boolean) => boolean)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.navExpanded) : next;
+      try {
+        window.localStorage.setItem('autra.shell.navExpanded', String(resolved));
+      } catch {
+        // Ignore storage quota / privacy mode errors.
+      }
+      field('navExpanded')(resolved);
+    },
     setInspectorVisible: field('inspectorVisible'),
     setInspectorTab: field('inspectorTab'),
     setActiveFieldId: field('activeFieldId'),

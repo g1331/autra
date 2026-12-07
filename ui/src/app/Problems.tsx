@@ -6,12 +6,15 @@ import { editorCategoryKeys, editorSeverityKeys } from '../i18n/editors';
 import { displayPath } from '../pathDisplay';
 import type { Workbench } from './useWorkbench';
 import { CopyText } from '../shared/ui/Dialog';
+import { SelectField } from '../shared/ui/SelectField';
 import { distinct } from '../shared/ui/forms';
 import { fieldName } from '../features/editing/batchEditing';
 import type { RejectedDiagnostic } from '../features/editing/batchEditing';
 import { iconSize } from '../shared/ui/icons';
 import { moduleName } from '../features/project/projectGroups';
 import { tabId } from '../features/project/Tabs';
+import { deriveProblemGuidance } from './problemGuidance';
+import type { FieldDescriptor } from '../ipc/types';
 
 type ProblemsView = Workbench;
 
@@ -69,8 +72,6 @@ export function useLocate(c: ProblemsView) {
       c.objectSelection.length <= 1;
     const run = async () => {
       c.setTreeVisible(true);
-      c.setInspectorVisible(true);
-      c.setInspectorTab('properties');
       c.setTreeFilter('');
       c.setObjectFilter('');
       if (target.objectId) {
@@ -93,6 +94,13 @@ export function useLocate(c: ProblemsView) {
             const focus = field ?? title;
             focus?.scrollIntoView({ block: 'nearest' });
             focus?.focus({ preventScroll: true });
+            const row = field?.closest<HTMLElement>('[data-parameter-row]');
+            if (row) {
+              row.classList.remove('is-locate-highlight');
+              void row.offsetWidth;
+              row.classList.add('is-locate-highlight');
+              window.setTimeout(() => row.classList.remove('is-locate-highlight'), 2200);
+            }
           });
         });
       } else if (target.sourceId) await c.readSource(target.sourceId);
@@ -111,6 +119,10 @@ type Row = {
   target: string;
   message: string;
   remedy: string;
+  impact: string;
+  hint: string | null;
+  field?: FieldDescriptor;
+  defaultFixValue: { kind: NonNullable<FieldDescriptor['kind']>; lexeme: string } | null;
   file: string;
   locate: LocateTarget | null;
   detail: unknown;
@@ -140,6 +152,14 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
     const field = issue.fieldId ? targets.fields.get(issue.fieldId) : undefined;
     const path =
       issue.path ?? (located?.objectId ? targets.objects.get(located.objectId)?.path : '');
+    const remedyText = text(issue.remedy);
+    const guidance = deriveProblemGuidance({
+      severity: issue.severity,
+      scope: issue.scope,
+      remedy: remedyText,
+      field,
+      t,
+    });
     rows.push({
       key: `diagnostic-${index}`,
       severity: issue.severity,
@@ -147,7 +167,11 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       module: moduleOf(located?.objectId ?? null),
       target: field ? `${path ?? ''} · ${fieldName(field)}` : (path ?? ''),
       message: text(issue.message),
-      remedy: text(issue.remedy),
+      remedy: remedyText,
+      impact: t(guidance.impactKey),
+      hint: guidance.hint,
+      field,
+      defaultFixValue: guidance.defaultFixValue,
       file: displayPath(issue.file ?? ''),
       locate: located,
       detail: issue,
@@ -155,6 +179,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
   });
   c.issues.forEach((issue, index) => {
     const located = resolve({ path: issue.path, file: issue.file });
+    const guidance = deriveProblemGuidance({ severity: issue.severity, t });
     rows.push({
       key: `workspace-${index}`,
       severity: issue.severity,
@@ -163,6 +188,9 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       target: issue.path ?? '',
       message: text(issue.message),
       remedy: '',
+      impact: t(guidance.impactKey),
+      hint: guidance.hint,
+      defaultFixValue: null,
       file: displayPath(issue.file ?? ''),
       locate: located,
       detail: issue,
@@ -170,6 +198,13 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
   });
   distinct(c.integrationIssues).forEach((issue, index) => {
     const located = resolve({ path: issue.object, file: issue.file });
+    const remedyText = text(issue.remedy);
+    const guidance = deriveProblemGuidance({
+      severity: 'error',
+      scope: 'integration',
+      remedy: remedyText,
+      t,
+    });
     rows.push({
       key: `standard-${index}`,
       severity: 'error',
@@ -177,7 +212,10 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       module: moduleOf(located?.objectId ?? null),
       target: issue.object ?? '',
       message: text(issue.message),
-      remedy: text(issue.remedy),
+      remedy: remedyText,
+      impact: t(guidance.impactKey),
+      hint: guidance.hint,
+      defaultFixValue: null,
       file: displayPath(issue.file ?? ''),
       locate: located,
       detail: issue,
@@ -258,18 +296,16 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
             </button>
           );
         })}
-        <select
-          aria-label={t('editor.problems.module')}
+        <SelectField
+          ariaLabel={t('editor.problems.module')}
+          variant="compact"
           value={module}
-          onChange={(event) => setModule(event.target.value)}
-        >
-          <option value="">{t('editor.problems.allModules')}</option>
-          {modules.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+          onValueChange={setModule}
+          options={[
+            { value: '', label: t('editor.problems.allModules') },
+            ...modules.map((name) => ({ value: name, label: name })),
+          ]}
+        />
         <input
           aria-label={t('editor.problems.search')}
           placeholder={t('editor.problems.search')}
@@ -331,9 +367,20 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                     <td className="mono" title={row.target}>
                       {row.target}
                     </td>
-                    <td title={row.remedy ? `${row.message}\n${row.remedy}` : row.message}>
-                      <span className="mono secondary">{row.code}</span>{' '}
-                      <span className="problem-message">{row.message}</span>
+                    <td
+                      className="problem-message-cell"
+                      title={[row.message, row.impact, row.hint].filter(Boolean).join('\n')}
+                    >
+                      <div className="problem-main-line">
+                        <span className="mono secondary problem-code">{row.code}</span>{' '}
+                        <span className="problem-message">{row.message}</span>
+                      </div>
+                      <div className="problem-guidance-line">
+                        <span className={`problem-impact severity-${row.severity}`}>
+                          {row.impact}
+                        </span>
+                        {row.hint ? <span className="problem-hint">{row.hint}</span> : null}
+                      </div>
                     </td>
                     <td className="mono" title={row.file}>
                       {row.file}
@@ -346,6 +393,24 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                       ) : (
                         <small>{t('editor.tools.unqualifiedTarget')}</small>
                       )}
+                      {row.field && row.defaultFixValue && c.stageChange ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            c.stageChange({
+                              op: 'set-value',
+                              changeId: row.field!.fieldId,
+                              field: { kind: 'existing', fieldId: row.field!.fieldId },
+                              expected: row.field!.current,
+                              value: { state: 'explicit', value: row.defaultFixValue! },
+                            });
+                            if (row.locate) void locate(row.locate);
+                          }}
+                        >
+                          {t('editor.objects.useDefault')}
+                        </button>
+                      ) : null}
                       <CopyText
                         text={JSON.stringify(row.detail, null, 2)}
                         label={t('action.copyDetails')}

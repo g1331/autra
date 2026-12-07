@@ -24,9 +24,11 @@
   box-shadow: inset 0 2px var(--primary);
 }
 .tool-tabs small {
-  padding: 0 4px;
+  padding: 0 5px;
   background: var(--hover);
   border-radius: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .tool-content {
   height: var(--panel-tools-height, 230px);

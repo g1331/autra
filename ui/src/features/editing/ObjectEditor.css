@@ -77,7 +77,7 @@
 .inspector-pane {
   position: relative;
   flex: none;
-  width: var(--panel-inspector-width, var(--inspector-width));
+  width: var(--panel-inspector-width, 320px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -171,14 +171,97 @@
   padding: 0 6px;
   font-size: 11px;
   line-height: 19px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .object-inspector > .role-tag {
   margin-bottom: 8px;
 }
 .reference-list > section,
 .catalog-row {
-  padding: 12px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
+}
+.ref-chain-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ref-chain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.ref-chain-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.ref-chain-sub {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--secondary);
+  font-size: 11.5px;
+}
+.drawer-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.drawer-diff-item {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.drawer-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.drawer-diff-target {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.drawer-diff-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.drawer-diff-actions button {
+  min-height: 22px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.drawer-unsaved-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.drawer-empty-state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .property-list {
   margin: 12px 0;

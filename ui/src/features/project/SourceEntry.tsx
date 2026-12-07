@@ -1,10 +1,20 @@
 import { useId, useState } from 'react';
-import { Folder, FolderOpen, Settings, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  FileCode2,
+  Folder,
+  FolderOpen,
+  Layers,
+  Network,
+  Settings,
+  X,
+} from 'lucide-react';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import type { Workbench } from '../../app/useWorkbench';
 import { NoticeBanner } from '../../shared/ui/Dialog';
 import { Disclosure, FileQueue } from '../../shared/ui/Primitives';
+import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
@@ -166,18 +176,16 @@ export function SourceEntry({
             <div className="dbc-inspection-card">
               <label>
                 {t('editor.dbc.ecuNode')}
-                <select
+                <SelectField
+                  ariaLabel={t('editor.dbc.ecuNode')}
                   value={c.dbcEcuNode}
                   disabled={Boolean(c.busy)}
-                  onChange={(event) => void c.selectDbcEcuNode(event.target.value)}
-                >
-                  <option value="">{t('editor.dbc.selectEcuNode')}</option>
-                  {dbcInspection.nodes.map((node) => (
-                    <option key={node} value={node}>
-                      {node}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(next) => void c.selectDbcEcuNode(next)}
+                  options={[
+                    { value: '', label: t('editor.dbc.selectEcuNode') },
+                    ...dbcInspection.nodes.map((node) => ({ value: node, label: node })),
+                  ]}
+                />
               </label>
               <p className="dbc-summary-text">
                 {t('editor.dbc.summary', {
@@ -400,14 +408,41 @@ export function SourceEntry({
     </section>
   );
 
-  // Pure Welcome Window when no workspace is open.
+  // Three-entry onboarding Welcome Window when no workspace is open.
   if (!c.workspace) {
+    const entryCards = [
+      {
+        id: 'dbc' as const,
+        actionKey: 'action.importDbc',
+        descKey: 'editor.source.entryDbcDesc',
+        meta: '.dbc → ARXML · CAN / FD',
+        badge: t('editor.source.recommended'),
+        Icon: Network,
+      },
+      {
+        id: 'empty' as const,
+        actionKey: 'action.newProject',
+        descKey: 'editor.source.entryTemplateDesc',
+        meta: 'Standard ECU · SC1',
+        badge: null,
+        Icon: Layers,
+      },
+      {
+        id: 'import' as const,
+        actionKey: 'action.importArxml',
+        descKey: 'editor.source.entryArxmlDesc',
+        meta: '.arxml · R24-11',
+        badge: null,
+        Icon: FileCode2,
+      },
+    ];
+
     return (
       <div className="welcome-window start-page" data-testid="welcome-window">
         <aside className="welcome-sidebar">
           <div className="welcome-brand">
             <img src={logo} width="30" height="30" alt="" />
-            <div>
+            <div className="welcome-brand-copy">
               <strong>{t('controller.app.title')}</strong>
               <span className="mono">{c.capabilities?.appVersion ?? '0.1.0'}</span>
             </div>
@@ -433,51 +468,130 @@ export function SourceEntry({
           {release ? <div className="welcome-foot mono">{release}</div> : null}
         </aside>
         <div className="welcome-main">
-          <div className="welcome-toolbar">
-            {recentAll.length ? (
-              <input
-                className="welcome-search"
-                aria-label={t('editor.source.filterRecent')}
-                placeholder={t('editor.source.filterRecent')}
-                value={recentFilter}
-                onChange={(event) => setRecentFilter(event.target.value)}
-              />
-            ) : (
-              <span className="welcome-heading-text">{t('editor.source.intro')}</span>
-            )}
-            <div className="welcome-toolbar-actions">{actionsBar}</div>
-          </div>
-          <CommandReasons commands={entryCommands} id={reasonsId} className="welcome-reasons" />
           <div className="welcome-scroll">
-            {recent.length ? (
-              <section className="welcome-recent">
-                <h2 className="settings-section-title">{t('editor.source.recent')}</h2>
-                <ul className="recent-list">
-                  {recent.map((entry) => {
-                    const paths = entry.paths ?? [];
-                    return (
-                      <li key={`${entry.kind}:${entry.path}:${paths.join('|')}`}>
+            <div className="welcome-center">
+              <header className="welcome-hero">
+                <img src={logo} width="40" height="40" alt="" className="welcome-hero-logo" />
+                <div className="welcome-hero-copy">
+                  <h1>{t('controller.app.title')}</h1>
+                  <p>{t('editor.source.subtitle')}</p>
+                </div>
+                {release && !c.capabilities?.ruleError ? (
+                  <span className="role-tag welcome-rules-badge">
+                    <CheckCircle2 size={iconSize.inline - 2} aria-hidden="true" />
+                    <span>
+                      {release} · {t('editor.source.rulesReady')}
+                    </span>
+                  </span>
+                ) : null}
+              </header>
+
+              <section className="entry-grid" aria-label={t('editor.source.heading')}>
+                {entryCards.map(({ id, actionKey, descKey, meta, badge, Icon }) => {
+                  const selected = c.source === id;
+                  return (
+                    <article
+                      key={id}
+                      className={`entry-card${selected ? ' is-selected' : ''}${id === 'dbc' ? ' is-featured' : ''}`}
+                      onClick={() => c.openProjectEntry(id)}
+                    >
+                      <div className="entry-card-head">
+                        <span className="entry-card-icon" aria-hidden="true">
+                          <Icon size={iconSize.control} />
+                        </span>
+                        <span className="entry-card-meta mono">{meta}</span>
+                        {badge ? <span className="entry-card-badge">{badge}</span> : null}
+                      </div>
+                      <p className="entry-card-desc">{t(descKey)}</p>
+                      <div className="entry-card-cta">
                         <button
                           type="button"
-                          className="recent-row"
-                          disabled={Boolean(openReason)}
-                          onClick={() => void c.openRecentProject(entry)}
+                          aria-pressed={selected}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            c.openProjectEntry(id);
+                          }}
                         >
-                          <span className="recent-row-main">
-                            <strong>{entry.name}</strong>
-                            <small className="mono">{displayPath(entry.path)}</small>
-                          </span>
-                          <span className="recent-row-kind mono">
-                            {entry.kind === 'manifest' ? 'PROJECT' : `${paths.length || 1} ARXML`}
-                          </span>
+                          {t(actionKey)}
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                      </div>
+                    </article>
+                  );
+                })}
               </section>
-            ) : null}
-            <div className="welcome-form-wrap">{formContent}</div>
+
+              <div className="welcome-secondary-bar">
+                <div className="welcome-secondary-actions">
+                  {(['member', 'ecu-package'] as const).map((id) => (
+                    <CommandButton
+                      key={id}
+                      command={commandById(c, id)}
+                      reasonId={reasonId(commandById(c, id))}
+                    />
+                  ))}
+                </div>
+                {recentAll.length ? (
+                  <input
+                    className="welcome-search"
+                    aria-label={t('editor.source.filterRecent')}
+                    placeholder={t('editor.source.filterRecent')}
+                    value={recentFilter}
+                    onChange={(event) => setRecentFilter(event.target.value)}
+                  />
+                ) : null}
+              </div>
+              <CommandReasons commands={entryCommands} id={reasonsId} className="welcome-reasons" />
+
+              <div className="welcome-body-grid">
+                <div className="welcome-wizard-panel">{formContent}</div>
+                {recent.length ? (
+                  <section className="welcome-recent">
+                    <h2 className="settings-section-title">{t('editor.source.recent')}</h2>
+                    <ul className="recent-list">
+                      {recent.map((entry) => {
+                        const paths = entry.paths ?? [];
+                        return (
+                          <li key={`${entry.kind}:${entry.path}:${paths.join('|')}`}>
+                            <button
+                              type="button"
+                              className="recent-row"
+                              disabled={Boolean(openReason)}
+                              onClick={() => void c.openRecentProject(entry)}
+                            >
+                              <span className="recent-row-main">
+                                <strong title={entry.name}>{entry.name}</strong>
+                                <small className="mono" title={displayPath(entry.path)}>
+                                  {displayPath(entry.path)}
+                                </small>
+                              </span>
+                              <span className="recent-row-kind mono">
+                                {entry.kind === 'manifest'
+                                  ? 'PROJECT'
+                                  : `${paths.length || 1} ARXML`}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ) : null}
+              </div>
+
+              <section className="welcome-boundary" aria-label={t('editor.source.boundaryTitle')}>
+                <h2 className="settings-section-title">{t('editor.source.boundaryTitle')}</h2>
+                <div className="boundary-grid">
+                  <div className="boundary-item">
+                    <strong>{t('editor.source.boundarySupportedLabel')}</strong>
+                    <p>{t('editor.source.boundarySupported')}</p>
+                  </div>
+                  <div className="boundary-item">
+                    <strong>{t('editor.source.boundaryReadonlyLabel')}</strong>
+                    <p>{t('editor.source.boundaryReadonly')}</p>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </div>

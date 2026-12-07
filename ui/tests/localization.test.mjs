@@ -17,6 +17,7 @@ import {
 import { errorText, intInRange } from '../src/shared/ui/forms';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { SettingsPage } from '../src/features/settings/SettingsPage';
+import { chooseSelectOption } from './support/select.mjs';
 import { createSettingsActions } from '../src/features/settings/settingsActions';
 import { initialState } from './support/workbench-state.mjs';
 import { OwnedLog } from '../src/shared/ui/Dialog';
@@ -137,9 +138,9 @@ test('browser language settings preview, cancel and save preserve controller dra
     result.current.setProjectName('用户对象_Example');
   });
   const settings = render(React.createElement(SettingsPage, { controller: result.current }));
-  const select = settings.baseElement.querySelector('select[name="language"]');
+  const select = settings.baseElement.querySelector('[data-select-name="language"]');
   expect(select).not.toBeNull();
-  act(() => fireEvent.change(select, { target: { value: 'en' } }));
+  chooseSelectOption(select, 'en');
   settings.rerender(React.createElement(SettingsPage, { controller: result.current }));
   expect(i18n.language).toBe('en');
   expect(result.current.projectName).toBe('用户对象_Example');

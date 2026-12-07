@@ -2,6 +2,7 @@ import { VariantEditor } from './VariantEditor';
 import type { Workbench } from '../../app/useWorkbench';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
+import { SelectField } from '../../shared/ui/SelectField';
 import { applicationPeriodMs } from './applicationPeriod';
 
 type IntegrationView = Workbench;
@@ -235,14 +236,16 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                         field === 'fd' ||
                         field === 'dual' ||
                         field === 'bigEndian' ? (
-                          <select
+                          <SelectField
+                            ariaLabel={`${t(`shell.integration.${field}`)} · ${signal.port}`}
                             disabled={locked}
                             value={value}
-                            onChange={(event) => update(event.target.value)}
-                          >
-                            <option value="false">{choices[field][0]}</option>
-                            <option value="true">{choices[field][1]}</option>
-                          </select>
+                            onValueChange={update}
+                            options={[
+                              { value: 'false', label: choices[field][0] },
+                              { value: 'true', label: choices[field][1] },
+                            ]}
+                          />
                         ) : (
                           <input
                             disabled={locked}
@@ -287,27 +290,32 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                                 : t(`shell.integration.${binding.definition}`)}{' '}
                               · {binding.object}
                             </span>
-                            <select
+                            <SelectField
+                              ariaLabel={`${
+                                binding.definition.startsWith('/')
+                                  ? binding.definition.split('/').at(-1)
+                                  : t(`shell.integration.${binding.definition}`)
+                              } · ${binding.object}`}
                               disabled={locked}
                               value={value}
-                              onChange={(event) => {
+                              onValueChange={(next) => {
                                 const drafts = controller.connectionDrafts.filter(
                                   (item) => !same(item),
                                 );
-                                if (event.target.value !== binding.current)
+                                if (next !== binding.current)
                                   drafts.push({
                                     object: binding.object,
                                     definition: binding.definition,
-                                    target: event.target.value,
+                                    target: next,
                                   });
                                 controller.setConnectionDrafts(drafts);
                                 updateDirty({ connections: drafts });
                               }}
-                            >
-                              {binding.options.map((option) => (
-                                <option key={option}>{option}</option>
-                              ))}
-                            </select>
+                              options={binding.options.map((option) => ({
+                                value: option,
+                                label: option,
+                              }))}
+                            />
                           </label>
                         );
                       })}

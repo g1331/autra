@@ -6,6 +6,7 @@ import type { Appearance, ExecutionTools, UpdateChannel } from '../../ipc/types'
 import type { Workbench } from '../../app/useWorkbench';
 import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
+import { SelectField } from '../../shared/ui/SelectField';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
@@ -187,30 +188,31 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
             <KeyValueList>
               <KeyValueRow label={t('shell.settings.theme')} hint={t('shell.settings.previewHelp')}>
-                <select
-                  aria-label={t('shell.settings.theme')}
+                <SelectField
+                  ariaLabel={t('shell.settings.theme')}
+                  name="appearance"
                   value={c.appearanceDraft}
-                  onChange={(event) => c.setAppearanceDraft(event.target.value as Appearance)}
-                >
-                  <option value="light">{t('shell.settings.light')}</option>
-                  <option value="dark">{t('shell.settings.dark')}</option>
-                  <option value="system">{t('shell.settings.system')}</option>
-                </select>
+                  onValueChange={(next) => c.setAppearanceDraft(next as Appearance)}
+                  options={[
+                    { value: 'light', label: t('shell.settings.light') },
+                    { value: 'dark', label: t('shell.settings.dark') },
+                    { value: 'system', label: t('shell.settings.system') },
+                  ]}
+                />
               </KeyValueRow>
               <KeyValueRow label={t('shell.settings.language')}>
-                <select
+                <SelectField
                   name="language"
-                  aria-label={t('shell.settings.language')}
+                  ariaLabel={t('shell.settings.language')}
                   value={c.languageDraft}
                   disabled={Boolean(c.busy) || c.languageSaving}
-                  onChange={(event) =>
-                    c.setLanguageDraft(event.target.value as typeof c.languageDraft)
-                  }
-                >
-                  <option value="system">{t('shell.settings.system')}</option>
-                  <option value="zh-CN">{t('shell.settings.chinese')}</option>
-                  <option value="en">{t('shell.settings.english')}</option>
-                </select>
+                  onValueChange={(next) => c.setLanguageDraft(next as typeof c.languageDraft)}
+                  options={[
+                    { value: 'system', label: t('shell.settings.system') },
+                    { value: 'zh-CN', label: t('shell.settings.chinese') },
+                    { value: 'en', label: t('shell.settings.english') },
+                  ]}
+                />
               </KeyValueRow>
             </KeyValueList>
           </section>
@@ -464,15 +466,17 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                 label={t('shell.settings.updateChannel')}
                 hint={t('shell.settings.updatesHelp')}
               >
-                <select
-                  aria-label={t('shell.settings.updateChannel')}
+                <SelectField
+                  name="updateChannel"
+                  ariaLabel={t('shell.settings.updateChannel')}
                   value={c.updateChannelDraft}
                   disabled={locked || c.updateInstalling}
-                  onChange={(event) => c.setUpdateChannelDraft(event.target.value as UpdateChannel)}
-                >
-                  <option value="stable">{t('shell.settings.channelStable')}</option>
-                  <option value="nightly">{t('shell.settings.channelNightly')}</option>
-                </select>
+                  onValueChange={(next) => c.setUpdateChannelDraft(next as UpdateChannel)}
+                  options={[
+                    { value: 'stable', label: t('shell.settings.channelStable') },
+                    { value: 'nightly', label: t('shell.settings.channelNightly') },
+                  ]}
+                />
               </KeyValueRow>
               {c.updateCheck?.available && c.updateCheck.version ? (
                 <KeyValueRow label={t('shell.settings.availableVersion')}>
