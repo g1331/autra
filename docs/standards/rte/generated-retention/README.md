@@ -1,8 +1,8 @@
 # 生成接口的精确有界保留
 
-历史依据为[2026-10-30 的原 159 键具体决定](https://github.com/g1331/autsaro/pull/393#issuecomment-6516977768)，不从 #381 的 124 键或八个地址实例外推。原决定绑定 head `7ee1d773bf7bcdc0edc7f6423aeb8ae12236f24b` 的完整 PR 正文 UTF-8 SHA256 `8644a6398d52ee8bd3af8aeea97a66d627bb041762bb3345ebcc8fdc9b7d93ae`。历史输入和原始结果保留，当前适用范围由下文的输入绑定单独限定。
+历史依据为[2026-10-30 的原 159 键具体决定](https://github.com/g1331/autra/pull/393#issuecomment-6516977768)，不从 #381 的 124 键或八个地址实例外推。原决定绑定 head `7ee1d773bf7bcdc0edc7f6423aeb8ae12236f24b` 的完整 PR 正文 UTF-8 SHA256 `8644a6398d52ee8bd3af8aeea97a66d627bb041762bb3345ebcc8fdc9b7d93ae`。历史输入和原始结果保留，当前适用范围由下文的输入绑定单独限定。
 
-2026-11-08，编排者决定按实际生成实体重新评估活动集合：[PR #465](https://github.com/g1331/autsaro/pull/465) 将实例句柄改为共享 CDS 的取址宏，EchoApplication、DcmService、Ingress、Process、Observe 的五个独立指针对象已停止生成，删除对应 R8.7 活动记录。原 159 键决定保留为历史依据；本次不增加退役格式。
+2026-11-08，编排者决定按实际生成实体重新评估活动集合：[PR #465](https://github.com/g1331/autra/pull/465) 将实例句柄改为共享 CDS 的取址宏，EchoApplication、DcmService、Ingress、Process、Observe 的五个独立指针对象已停止生成，删除对应 R8.7 活动记录。原 159 键决定保留为历史依据；本次不增加退役格式。
 
 同日，编排者决定保留共享 CDS 的取址宏表示，并将其真实未使用的 R2.5 按项目选择的 Advisory 保留登记。四份实际样本共有 EchoApplication、DcmService、Ingress、Process、Observe、ComMService 六个具体宏；新增六条记录，producer 均为 `contracts::contract_headers`。先删除五条旧对象记录的 154 键中间集合保留为本次重评依据。
 
@@ -47,7 +47,7 @@ R11.4只限Os_ArtiAlarmBaseReturn的native_address初始化。GetAlarmBase的真
   "id": "generated-retention-547-r59",
   "evidence": {
     "head": "4290542118626cbd111bf81b5e5e1ea51e290ccf",
-    "receipt": "https://github.com/g1331/autsaro/actions/runs/44672571288/attempts/1"
+    "receipt": "https://github.com/g1331/autra/actions/runs/44672571288/attempts/1"
   },
   "cases": [
     {

@@ -24,7 +24,7 @@ PR #371 的四份 `direct-render-mapping-final-results` 各20个位置为标识�
 
 持久原件的七份SHA256SUMS均已核：2013主文R7.3为Required（印刷61–62／PDF69–70），对象为数值literal后缀的小写l；R12.3为Advisory（印刷106／PDF114），对象为逗号运算符，包含for初值／增量及嵌套实参中的表达式。AMD2.27仅追加C11适用性，AMD1／3／4与TC1／2未改变这两条的对象、类别或例外；当前仍为C99。
 
-证据复用 Linux decl58 四份完整扫描及 [#420 精确head运行](https://github.com/g1331/autsaro/actions/runs/41549133111) 的 Windows 四份完整分析与输入工件。逐份核对seal、非内核副本、target／程序及当前originalBswSources的C／头／补丁字节，顺序重建内核并逐字节比较。Linux的92项runtimeSources摘要与基线一致；精确身份及核查收据归 #58 本阶段PR。
+证据复用 Linux decl58 四份完整扫描及 [#420 精确head运行](https://github.com/g1331/autra/actions/runs/41549133111) 的 Windows 四份完整分析与输入工件。逐份核对seal、非内核副本、target／程序及当前originalBswSources的C／头／补丁字节，顺序重建内核并逐字节比较。Linux的92项runtimeSources摘要与基线一致；精确身份及核查收据归 #58 本阶段PR。
 
 责任沿[ADR 0025](../../../adr/0025-misra-layered-scope.md)区分：originalBswSources映射自有runtime；其余生成／应用C由实际producer负责；FreeRTOS V11.3.1的`054e14f3397023aa83813a65aa065fc4597d481b`原件与生产patch分开，以scope.patchedLines判断改动行，不把整个kernel算作采用原件。SDK依[原头来源](../../os/sdk.md#sdk-原头来源类别)绑定实际包、头摘要、TU及活动宏；路径或来源分类本身不是满足。
 
@@ -42,7 +42,7 @@ Windows完整SDK内部、未展开宏的其他实例及供应方实现仍未评�
 ### 当前输入与三项人工证据的接续
 
 #443 从 master `8eee27f7` 接续上述证据。完整分析复用
-[#448 最终 head d46b89db 的正常运行](https://github.com/g1331/autsaro/actions/runs/42391343618)：
+[#448 最终 head d46b89db 的正常运行](https://github.com/g1331/autra/actions/runs/42391343618)：
 双目标、四 profile、HostBatch／probe，Linux 228 个 TU，Windows 224 个 TU。
 八份分析均核对非内核 seal、最终补丁内核身份、完整程序和 TU 目录；
 raw `passed=false`、`error=null`、两个程序退出码均为 1。
@@ -82,7 +82,7 @@ Windows 当前完整 SDK 的 Clang 解析限制继续保留，R12.3 的已有有
 
 ### 正常分析与其余人工义务
 
-固定工具的 155 项入口分为 128 项 addon、25 项核心及 2 项共有，编号见 [PR #453 分区](https://github.com/g1331/autsaro/pull/453)。raw token、指令、
+固定工具的 155 项入口分为 128 项 addon、25 项核心及 2 项共有，编号见 [PR #453 分区](https://github.com/g1331/autra/pull/453)。raw token、指令、
 语义／值流与 CTU 分别证明相应性质；CTU 按两个程序各自保留完整 TU。
 固定 11 项沿 types.md 原组，66 项沿原人工篇和 #445。
 其余 144 项由 `c_standard.checker_obligations` 独立选择，
@@ -107,7 +107,7 @@ R12.3（106／114），合成 AMD2.27／46；七份原件摘要核验及原页�
 <!-- misra-checker-obligations-end -->
 
 从 #453 到 master `a5f1dd35`，#457 改变 SchM 模式绑定生成物，#455 改变分析驱动。
-该阶段 master 完整扫描为 [42424904238](https://github.com/g1331/autsaro/actions/runs/42424904238)。
+该阶段 master 完整扫描为 [42424904238](https://github.com/g1331/autra/actions/runs/42424904238)。
 旧局部证据的全文和正常工具证据可定位，但上述变化仍须按实际实体与展开建立当前关系。
 该阶段本组保持未绑定；当前重评与绑定见下，三项局部证据继续逐项阻塞。
 

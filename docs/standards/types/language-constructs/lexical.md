@@ -8,7 +8,7 @@
 ## 当前输入与核查方法
 
 第三阶段第一批基于 master `40665cd7`，复用其正常
-[Development checks 43410036518](https://github.com/g1331/autsaro/actions/runs/43410036518)
+[Development checks 43410036518](https://github.com/g1331/autra/actions/runs/43410036518)
 的八份完整分析：Linux／Windows、standard-ecu／user-application／component-pipeline／
 no-diagnostic，各含 C99 HostBatch／probe。逐份验证非内核 seal、最终 kernel、92 项
 producer、12 个分析驱动、程序编译数据库、addon 回执及 GCC／Cppcheck 输入闭包。
@@ -64,7 +64,7 @@ AMD2.47–49 和 TC2.7–8 的可变实参例外。其余修订未改变本表�
 
 ### R5.3 实际声明与作用域
 
-基线 `3a57a066` 的[双平台原始工件](https://github.com/g1331/autsaro/actions/runs/44513871093)
+基线 `3a57a066` 的[双平台原始工件](https://github.com/g1331/autra/actions/runs/44513871093)
 含 16 个程序、888 个 TU 实例，Linux／Windows 分别有 228／224 份不同 TU 的 GCC 展开。
 普通标识符与 tag 按声明点和外层作用域核对，定义的参数与函数体最外层同属一个作用域，
 原型参数限于本原型。成员跟随各自 struct／union，标签在函数范围内，各自使用 C99 的名称空间。

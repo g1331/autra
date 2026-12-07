@@ -75,7 +75,7 @@ R20.10为Advisory/Single Translation Unit（主文印刷162/PDF170）。本节�
 
 TASK／ISR构造、OS_TASK_ENTRY／OS_ISR_ENTRY设计符继续提供同一跨TU入口；ARTI_TRACE保持class／event命名。既有entry-bodies、public-compatibility、真实ARTI及完整映射消费者约束多入口、单次定义、身份与代码段；配置命名、ID表示、包装ABI、宏内容、目标或程序改变时重评。
 
-本轮由 [#536](https://github.com/g1331/autsaro/issues/536) 的用户决定继续保留五个精确宏定义。早期授权来自[2026-10-30维护者决定](https://github.com/g1331/autsaro/pull/389#issuecomment-6513137017)，仅覆盖提案6481577012在879f3962的精确实体及原展开／声明；不是ADR0023的规范不可替代性结论。OSEK OS 2.2.3 §13.2.5／§13.3.3 规定应用的 TASK／ISR 定义形式。SWS_Arti_00017／00018 保留文本令牌接口；当前 provider 用静态字符串向现有记录消费者交付该身份。旧工件的 raw、not_assessed 和拒绝记录保留。
+本轮由 [#536](https://github.com/g1331/autra/issues/536) 的用户决定继续保留五个精确宏定义。早期授权来自[2026-10-30维护者决定](https://github.com/g1331/autra/pull/389#issuecomment-6513137017)，仅覆盖提案6481577012在879f3962的精确实体及原展开／声明；不是ADR0023的规范不可替代性结论。OSEK OS 2.2.3 §13.2.5／§13.3.3 规定应用的 TASK／ISR 定义形式。SWS_Arti_00017／00018 保留文本令牌接口；当前 provider 用静态字符串向现有记录消费者交付该身份。旧工件的 raw、not_assessed 和拒绝记录保留。
 
 表中 `All` 为 standard-ecu／user-application／component-pipeline／no-diagnostic，`ND` 仅 no-diagnostic；目标 `Both` 为 linux-x64-controlled-v1／windows-x64-controlled-v1，Linux／Windows 只选对应受控目标；程序 `Both` 仅 host-batch／probe。范围顺序为 profile／目标／程序，各表行分别限定。两份879f3962平台工件的实际程序集合已核对，不按程序数量推定集合相同；该范围是人工源与raw核对结果，c_standard 不替代程序使用分析或严格比较。
 

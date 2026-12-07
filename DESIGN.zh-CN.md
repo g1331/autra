@@ -1,5 +1,5 @@
 ---
-name: Classic CAN 配置工作台
+name: Autra
 description: 炭黑钴蓝／瑞士纸白双主题、单色克制与 Islands 工程工作台视觉基线
 colors:
   shell: '#eceef1'
@@ -176,7 +176,7 @@ components:
     rounded: '{rounded.dialog}'
 ---
 
-# Design System: Classic CAN 配置工作台
+# Design System: Autra
 
 ## Overview
 

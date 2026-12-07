@@ -89,14 +89,14 @@ jobs:
               tag = ref_name
               version = ref_name.removeprefix('v')
               prerelease = 'false'
-              release_name = f'Classic CAN Workbench {tag}'
+              release_name = f'Autra {tag}'
               should_release = 'true'
           elif event == 'workflow_dispatch' and input_channel == 'stable':
               channel = 'stable'
               version = base_version
               tag = f'v{version}'
               prerelease = 'false'
-              release_name = f'Classic CAN Workbench {tag}'
+              release_name = f'Autra {tag}'
               should_release = 'true'
           else:
               channel = 'nightly'
@@ -117,7 +117,7 @@ jobs:
               major, minor, patch = (int(group) for group in match.groups())
               stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')
               version = f'{major}.{minor}.{patch + 1}-nightly.{stamp}.{run_number}'
-              release_name = f'Classic CAN Workbench Nightly ({version})'
+              release_name = f'Autra Nightly ({version})'
 
           write_outputs({
               'should_release': should_release,

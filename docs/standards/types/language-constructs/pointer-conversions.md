@@ -1,7 +1,7 @@
 # 指针转换
 
-[#544](https://github.com/g1331/autsaro/issues/544) 的前两批证据取自
-[master run 44835837239](https://github.com/g1331/autsaro/actions/runs/44835837239)
+[#544](https://github.com/g1331/autra/issues/544) 的前两批证据取自
+[master run 44835837239](https://github.com/g1331/autra/actions/runs/44835837239)
 （`f265ded8691fdc55c5286763439d000f89203d98`）。Linux 和 Windows 各核对四个 C99
 profile（standard-ecu、user-application、component-pipeline、no-diagnostic），覆盖
 HostBatch 和 probe 的 888 个程序 TU，按 GCC 依赖复用其中 452 份独立展开。

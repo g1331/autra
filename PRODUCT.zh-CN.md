@@ -63,7 +63,7 @@ Vector MICROSAR Classic＋DaVinci Configurator、EB tresos AutoCore＋Studio 是
 
 ## Brand Commitments
 
-- 当前应用名称为“Classic CAN 配置工作台”，英文分发名称为 `Classic CAN Workbench`。长期产品方向是更完整的 Autosar Classic 工程平台；初始化不擅自重命名现有应用。
+- 当前产品与桌面应用主名为 **Autra**，中文对外介绍语搭配“车控基础软件与虚拟 ECU 工作台”。长期产品方向是更完整的 AUTOSAR Classic 车控基础软件与虚拟 ECU 工程平台。
 - 当前正式图标位于 `ui/public` 和 `src-tauri/icons`，交互规格位于 [UX 基线](docs/architecture/design/EXPERIENCE/README.md)。不使用 AUTOSAR 官方商标。
 - 图标须能识别汽车电子，同时灵动、有当代桌面品牌的图形性。用户偏好平面 A（1＞3＞2），要求它与工程界面更协调；明确否决绿色适配，并要求有质感的渐变。JetBrains／VS Code 作为层次参考，不复制其橙粉紫配色；当前保留 A 形体，以珊瑚色系建立光色和深浅，界面主行动用克制珊瑚实色。2026-10-03 用户确认当前透明珊瑚材质图标与界面基线“暂时定稿”；设计快照不作为当前软件实施或发行状态记录。
 - 身份图形采用真实透明背景，不保留白色承载底；车身轮廓与珊瑚色层在明暗主题一致，灯位按有效主题切换为石墨／暖白色。跟随系统时同步图形，不丢弃未应用的设置。通用桌面图标兼顾明暗背景，但不声称原生 ICO／ICNS 会自动跟随主题。

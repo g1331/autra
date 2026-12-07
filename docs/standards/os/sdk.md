@@ -30,7 +30,7 @@ semanticIdentity.version=4 绑定 SDK 和分析驱动；原始诊断、退出码
 
 ## 当前集成义务与类别处置
 
-[用户决定（2026-11-08）](https://github.com/g1331/autsaro/issues/444#issuecomment-6716477031)
+[用户决定（2026-11-08）](https://github.com/g1331/autra/issues/444#issuecomment-6716477031)
 批准 Windows 六个宏的 R7.2／R7.3 及 CONTEXT_CONTROL 的 R10.1，并授权无法在项目侧
 修复的 SDK 定义按 ADR 0025 登记有界类别。评估基线为 C99、固定主文第三版及
 AMD1–4／TC1–2；七份原件按 SHA256SUMS 核验。范围为两个受控 x64 目标、四个既有
@@ -45,14 +45,14 @@ profile、HostBatch／probe 的实际 TU。项目侧处置由下列记录消费�
 | R5.5 | Linux sa_sigaction／si_addr；主文 53／PDF 61，AMD2.39、§6.7 | 宏展开后仍留下同名成员；标准头处理内的对象按 §6.7 归供应方，四个头外接口使用保留本条义务。直接改写访问会依赖 glibc 私有 union 布局，包装或 typedef 继续使用同一宏。采用公开 SA_SIGINFO 接口，注册检查失败返回；guard handler 检查实际故障地址并发布预分配记录。 |
 | R5.7 | Linux sigaction tag／函数名字；主文 55／PDF 63，AMD2.40、§6.7 | 头外 struct sigaction 和函数 sigaction 使用跨 namespace 同名；关联 typedef 与同头重复定义例外均未消除该接口义务。重命名 SDK 声明、手写 ABI 或避开结构体的包装均无法保留公开类型契约。两处类型、四处调用分别记录；SA_SIGINFO handler 的类型和失败路径由实际 GCC／native 消费。 |
 
-R7.1 的项目侧类别依据 [2026-11-13 批准](https://github.com/g1331/autsaro/pull/476#issuecomment-6851299668)，
+R7.1 的项目侧类别依据 [2026-11-13 批准](https://github.com/g1331/autra/pull/476#issuecomment-6851299668)，
 仅增加当前 libc6-dev 2.39-0ubuntu8.9 的 `O_RDONLY→00`、`Os_LinuxNative.c:180`
 和实际包含它的 HostBatch／probe。八进制拼写的阅读风险由公开宏名、固定原件及
 只读模式控制；`descriptor >= 0` 后才读取，读取终止后检查 `close`。返回 0 的失败路径
 由调用者继续拒绝该映射结果。保持原始违反；正式义务沿本组现有程序记录。
 
 R5.5／R5.7 落实同一决定的 SDK 通用原则，自有名字及运算另评。原头历史调查见
-[PR #371](https://github.com/g1331/autsaro/pull/371)；原头内部承担供应方责任，
+[PR #371](https://github.com/g1331/autra/pull/371)；原头内部承担供应方责任，
 自有接口的参数、失败和生命周期沿[原生设施](native-facilities/README.md)、
 [平台适配](platform.md)与[内核集成](adoption.md)核对。
 
@@ -121,5 +121,5 @@ SDK 使用既有 source-assessment context 的 sdk-integration 组；`sdk_identi
 ]}
 <!-- sdk-integration-records-end -->
 <!-- source-assessment-context-begin -->
-{"id":"sdk-integration-547-r59","evidence":{"head":"4290542118626cbd111bf81b5e5e1ea51e290ccf","receipt":"https://github.com/g1331/autsaro/actions/runs/44672571288/attempts/1"},"cases":[{"caseId":"component-pipeline","target":"linux-x64-controlled-v1","inputIdentity":"31d608803e1ef79376e9f644df26896022d02223aabe52a9ef693ca794c1b0f7"},{"caseId":"no-diagnostic","target":"linux-x64-controlled-v1","inputIdentity":"0d5db61926c28423ab73f03ae96f37bfca27cfff12b38aaa9fa62219affdd39d"},{"caseId":"standard-ecu","target":"linux-x64-controlled-v1","inputIdentity":"ca99878232cd55bf18b0b877b9e872501b0d796e1f35ba5160f5c428a5a4cf52"},{"caseId":"user-application","target":"linux-x64-controlled-v1","inputIdentity":"dfe011d2e7e53f36157d5648f72c7f33332683634498a2fb041eff5b4a38b9b5"},{"caseId":"component-pipeline","target":"windows-x64-controlled-v1","inputIdentity":"d61e2301b8314515d784bd690b54b44c1bcfc0870853e092dbabc2e42788d951"},{"caseId":"no-diagnostic","target":"windows-x64-controlled-v1","inputIdentity":"42f4d82208129503676c93a1261e5b0c06415cc99708e597fe082ac0075dc3a8"},{"caseId":"standard-ecu","target":"windows-x64-controlled-v1","inputIdentity":"3f4bef6ccc56e66ec5b20b5b503ab925da7617e5d9bd45fe491301417ce35cd0"},{"caseId":"user-application","target":"windows-x64-controlled-v1","inputIdentity":"3cd486c69ae744deb85921ee94cb76ffa8920205363cf3c7bd610f85455c98d9"}],"records":{"kind":"sdk-integration"},"formalStatus":"approved"}
+{"id":"sdk-integration-547-r59","evidence":{"head":"4290542118626cbd111bf81b5e5e1ea51e290ccf","receipt":"https://github.com/g1331/autra/actions/runs/44672571288/attempts/1"},"cases":[{"caseId":"component-pipeline","target":"linux-x64-controlled-v1","inputIdentity":"31d608803e1ef79376e9f644df26896022d02223aabe52a9ef693ca794c1b0f7"},{"caseId":"no-diagnostic","target":"linux-x64-controlled-v1","inputIdentity":"0d5db61926c28423ab73f03ae96f37bfca27cfff12b38aaa9fa62219affdd39d"},{"caseId":"standard-ecu","target":"linux-x64-controlled-v1","inputIdentity":"ca99878232cd55bf18b0b877b9e872501b0d796e1f35ba5160f5c428a5a4cf52"},{"caseId":"user-application","target":"linux-x64-controlled-v1","inputIdentity":"dfe011d2e7e53f36157d5648f72c7f33332683634498a2fb041eff5b4a38b9b5"},{"caseId":"component-pipeline","target":"windows-x64-controlled-v1","inputIdentity":"d61e2301b8314515d784bd690b54b44c1bcfc0870853e092dbabc2e42788d951"},{"caseId":"no-diagnostic","target":"windows-x64-controlled-v1","inputIdentity":"42f4d82208129503676c93a1261e5b0c06415cc99708e597fe082ac0075dc3a8"},{"caseId":"standard-ecu","target":"windows-x64-controlled-v1","inputIdentity":"3f4bef6ccc56e66ec5b20b5b503ab925da7617e5d9bd45fe491301417ce35cd0"},{"caseId":"user-application","target":"windows-x64-controlled-v1","inputIdentity":"3cd486c69ae744deb85921ee94cb76ffa8920205363cf3c7bd610f85455c98d9"}],"records":{"kind":"sdk-integration"},"formalStatus":"approved"}
 <!-- source-assessment-context-end -->

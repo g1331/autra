@@ -70,7 +70,7 @@ R5.6／R5.7的Required义务及关联tag例外分别见主文印刷54／55、PDF
 
 既有四份sdk-inline-closure的来源栈显示：asm-generic/signal-defs.h:83将__signalfn_t指针命名为__sighandler_t；signal.h:72直接声明同一void(int)函数指针。后一个声明位于ISO signal.h处理范围，按主文6.7处理；前一个是非ISO UAPI，不能随之豁免。两个拼写不证明类型不兼容，也不是两个一律待批准的真实R5.6对象。相同材料中的pid_t实际来自sched.h:38，而size_t来自GCC标准stddef.h:214；同名或system标记都不能代替具体定义来源、处理栈及原文例外判断。
 
-UAPI还有独立的R8.2义务：signal-defs.h:82的__signalfn_t(int)缺参数名。尝试移除Os_LinuxNative.h的显式包含后，Native实现语法／展开通过，但HostLinux在使用SA_ONSTACK处编译失败，StackLinux未执行；已恢复原包含。真实宏收据为_POSIX_C_SOURCE=199506L，未启用__USE_XOPEN_EXTENDED或__USE_MISC，而glibc bits/sigaction.h:60–62在这些条件下不提供SA_ONSTACK。不能只因另一个头也写有该宏就判为多余依赖，也不能拿掉备用栈行为、手写数值或定义__ASSEMBLY__来隐藏声明。当前SDK身份、原始失败、替代排除及恢复情况见[调查与更正](https://github.com/g1331/autsaro/pull/371#issuecomment-6434698119)。本项没有接受SDK保留、批准偏离或扩大ADR0024；其他typedef、未命名参数和最终provider责任继续分别核查。
+UAPI还有独立的R8.2义务：signal-defs.h:82的__signalfn_t(int)缺参数名。尝试移除Os_LinuxNative.h的显式包含后，Native实现语法／展开通过，但HostLinux在使用SA_ONSTACK处编译失败，StackLinux未执行；已恢复原包含。真实宏收据为_POSIX_C_SOURCE=199506L，未启用__USE_XOPEN_EXTENDED或__USE_MISC，而glibc bits/sigaction.h:60–62在这些条件下不提供SA_ONSTACK。不能只因另一个头也写有该宏就判为多余依赖，也不能拿掉备用栈行为、手写数值或定义__ASSEMBLY__来隐藏声明。当前SDK身份、原始失败、替代排除及恢复情况见[调查与更正](https://github.com/g1331/autra/pull/371#issuecomment-6434698119)。本项没有接受SDK保留、批准偏离或扩大ADR0024；其他typedef、未命名参数和最终provider责任继续分别核查。
 
 进一步核对现成四份.i的进入／返回标记，pthread.h:161、204、559、1298中的四个回调类型，其内层void *参数均未命名；分别属于cleanup buffer、pthread_create、cleanup frame和pthread_key_create。外层__start_routine／__destr_function有名字不满足内层函数类型的R8.2；(void)的无参数原型不在此列。四份TU各出现这四处，且均不在ISO标准头处理栈内。linux/posix_types.h:30的__kernel_sighandler_t(int)和signal-defs.h:82另在HostLinux、StackLinux、LinuxNative三份出现；PortRestart没有这两个UAPI声明。因此本子集是六个物理声明、22次TU出现，不是六种产品运行失败或整个SDK的穷尽计数。
 
@@ -93,11 +93,11 @@ PR #465 将单实例句柄改为共享 const CDS 的取址宏，原五个独立�
 
 每个对象在 Rte.c 中定义一次，在应用头声明；`Rte_Inst_<组件>` 宏取得同一对象地址。EchoApplication 的宏在头第 40 行，Ingress／Process／Observe 在第 41 行，DcmService／ComMService 在第 39 行。CONST_UNSPECIFIED 段只包围实际 CDS 声明／定义，宏位于段外。
 
-定义由 `rte::files` 生成，声明与宏由 `contracts::contract_headers` 生成；[单实例句柄的实际用途](../rte/README.md#单实例句柄的实际用途)连接实际消费者与存储合同。原五个指针对象的未使用结论保留在历史提交和[#393 冻结收据](https://github.com/g1331/autsaro/pull/393#issuecomment-6518916990)中；当前 CDS 与宏按真实程序引用分别评估，旧对象记录不转用于新的 CDS。
+定义由 `rte::files` 生成，声明与宏由 `contracts::contract_headers` 生成；[单实例句柄的实际用途](../rte/README.md#单实例句柄的实际用途)连接实际消费者与存储合同。原五个指针对象的未使用结论保留在历史提交和[#393 冻结收据](https://github.com/g1331/autra/pull/393#issuecomment-6518916990)中；当前 CDS 与宏按真实程序引用分别评估，旧对象记录不转用于新的 CDS。
 
 <!-- misra-manual-begin -->
 | 指南 | 有效类别 | 分析范围／语言 | 状态 | 义务、限定结论与证据 |
 | --- | --- | --- | --- | --- |
-| R2.8 | Advisory | 冻结 1306e32a／System／C99 | retained | 冻结评估的 5 个独立指针实体／11 处定义按主文 §6.2.3 保留，证据见 [#393 冻结收据](https://github.com/g1331/autsaro/pull/393#issuecomment-6518916990)。PR #465 已删除这些对象；本行保留原输入的历史分类，当前共享 CDS 与取址宏按[实际使用](../rte/README.md#单实例句柄的实际用途)分别重评，当前输入保持未绑定。 |
+| R2.8 | Advisory | 冻结 1306e32a／System／C99 | retained | 冻结评估的 5 个独立指针实体／11 处定义按主文 §6.2.3 保留，证据见 [#393 冻结收据](https://github.com/g1331/autra/pull/393#issuecomment-6518916990)。PR #465 已删除这些对象；本行保留原输入的历史分类，当前共享 CDS 与取址宏按[实际使用](../rte/README.md#单实例句柄的实际用途)分别重评，当前输入保持未绑定。 |
 | R17.12 | Advisory | TU／C99 | satisfied | 函数标识符只用于调用或前置&（AMD3.37，19–20）。[入口/跟踪宏闭包](../os/platform.md#入口及跟踪宏的实际展开)连接实际中断绑定/比较、线程/信号入口、once初始化、HostBatch回调及生成通信/诊断/Task配置；0022和平台补丁覆盖采用接缝。函数指针对象、声明符和汇编字符串内符号不是函数designator值，不机械加&。 |
 <!-- misra-manual-end -->

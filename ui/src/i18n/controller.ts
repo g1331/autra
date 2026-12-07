@@ -1,7 +1,7 @@
 export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>> = {
   'zh-CN': {
     'controller.settings.toolsRejected': '执行工具未保存：所标字段的路径无效。',
-    'controller.app.title': 'Classic CAN 配置工作台',
+    'controller.app.title': 'Autra',
     'controller.error.windowTitle': '更新窗口标题失败：{{error}}',
     'controller.field.applicationPeriod': '应用周期',
     'controller.error.integerRange': '{{label}}须为 {{min}}–{{max}} 的整数',
@@ -49,7 +49,7 @@ export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>>
   },
   en: {
     'controller.settings.toolsRejected': 'Execution tools not saved: the marked path is invalid.',
-    'controller.app.title': 'Classic CAN Configuration Workbench',
+    'controller.app.title': 'Autra',
     'controller.error.windowTitle': 'Could not update the window title: {{error}}',
     'controller.field.applicationPeriod': 'Application period',
     'controller.error.integerRange': '{{label}} must be an integer from {{min}} to {{max}}',

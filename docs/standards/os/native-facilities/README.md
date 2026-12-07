@@ -22,7 +22,7 @@ Linux 备用信号栈原匿名 union 仅借 long double 成员取得对齐，实
 
 ## 实际provider及异步调用
 
-目标编译器身份不等于最终运行库身份。一次正常Linux生产probe的实际绑定与官方包字节对照确认libc6为2.39-0ubuntu8.9、libgcc-s1为14.2.0-4ubuntu2~24.04.1；不能把GCC13编译器版本写成libgcc版本。该次ELF／source seal、加载器、库摘要、真实编译argv与运行收据集中[PR #371](https://github.com/g1331/autsaro/pull/371#issuecomment-6394646433)。它证明这一份运行的provider，不锁定所有Ubuntu安装，也不外推Windows或检测器拦截库。provider／ABI／编译与链接参数变化必须重评相关判断。
+目标编译器身份不等于最终运行库身份。一次正常Linux生产probe的实际绑定与官方包字节对照确认libc6为2.39-0ubuntu8.9、libgcc-s1为14.2.0-4ubuntu2~24.04.1；不能把GCC13编译器版本写成libgcc版本。该次ELF／source seal、加载器、库摘要、真实编译argv与运行收据集中[PR #371](https://github.com/g1331/autra/pull/371#issuecomment-6394646433)。它证明这一份运行的provider，不锁定所有Ubuntu安装，也不外推Windows或检测器拦截库。provider／ABI／编译与链接参数变化必须重评相关判断。
 
 对应发行源码已按Ubuntu archive签名的InRelease→Sources.xz→原始源码及发行补丁摘要核对；实际libc／loader／libgcc与官方deb解包字节一致。标准库的实现内容与项目的调用分别按MISRA主文§6.7判断，不能据此免除第三方机制的D4.12或平台ABI／错误语义。libgcc的GNU展开接口另沿实际实现核对，不冒充ISO标准库设施。
 

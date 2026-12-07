@@ -1,15 +1,15 @@
 <div align="center">
-  <img src="ui/public/logo-app.png" width="112" alt="Autsaro 汽车图标">
-  <h1>Autsaro</h1>
-  <p>面向 AUTOSAR Classic 的配置与代码生成工作台</p>
+  <img src="ui/public/logo-app.png" width="112" alt="Autra 汽车图标">
+  <h1>Autra</h1>
+  <p>车控基础软件与虚拟 ECU 工作台</p>
   <p><sub>当前处于原型阶段，不具备生产可用性。</sub></p>
   <p>
-    <a href="https://github.com/g1331/autsaro/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://github.com/g1331/autsaro/actions/workflows/checks.yml/badge.svg?branch=master" alt="master 分支的开发检查"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/c/"><img src="https://g1331.github.io/autsaro/coverage/c-lines.svg" alt="C 行覆盖率"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/c/"><img src="https://g1331.github.io/autsaro/coverage/c-branches.svg" alt="C 分支覆盖率"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/rust/"><img src="https://g1331.github.io/autsaro/coverage/rust-core.svg" alt="Rust core 行覆盖率"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/ui/"><img src="https://g1331.github.io/autsaro/coverage/ui-lines.svg" alt="UI 行覆盖率"></a>
-    <a href="https://g1331.github.io/autsaro/coverage/python/"><img src="https://g1331.github.io/autsaro/coverage/python.svg" alt="Python 语句与分支覆盖率"></a>
+    <a href="https://github.com/g1331/autra/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master" alt="master 分支的开发检查"></a>
+    <a href="https://g1331.github.io/autra/coverage/c/"><img src="https://g1331.github.io/autra/coverage/c-lines.svg" alt="C 行覆盖率"></a>
+    <a href="https://g1331.github.io/autra/coverage/c/"><img src="https://g1331.github.io/autra/coverage/c-branches.svg" alt="C 分支覆盖率"></a>
+    <a href="https://g1331.github.io/autra/coverage/rust/"><img src="https://g1331.github.io/autra/coverage/rust-core.svg" alt="Rust core 行覆盖率"></a>
+    <a href="https://g1331.github.io/autra/coverage/ui/"><img src="https://g1331.github.io/autra/coverage/ui-lines.svg" alt="UI 行覆盖率"></a>
+    <a href="https://g1331.github.io/autra/coverage/python/"><img src="https://g1331.github.io/autra/coverage/python.svg" alt="Python 语句与分支覆盖率"></a>
   </p>
 </div>
 
@@ -17,7 +17,7 @@
 
 [功能一览](#功能一览) · [能力范围](#当前支持) · [使用流程](#使用顺序) · [本地开发](#本地开发环境) · [验证](#代码质量检查) · [文档](#文档导航) · [许可](#许可证)
 
-Autsaro 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同一工作区编辑配置、检查引用、预览保存差异，并生成独立 C99 源码工程。当前采用 AUTOSAR Classic R24-11。
+Autra 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同一工作区编辑配置、检查引用、预览保存差异，并生成独立 C99 源码工程。当前采用 AUTOSAR Classic R24-11。
 
 日常配置与源码生成可离线使用，无需官方 XSD/MOD 或编译器。执行本机预检、构建和主机行为验证前，需要准备对应目标的工具链。
 
@@ -60,13 +60,13 @@ Autsaro 支持从内置模板创建 ECU 工程，或导入多份 ARXML；在同�
 
 ### AUTOSAR 模块覆盖
 
-<a href="https://g1331.github.io/autsaro/architecture.svg"><img src="https://g1331.github.io/autsaro/architecture.svg" width="980" alt="AUTOSAR 分层视图：已交付的 CAN 协议栈，每个模块的环显示其 R24-11 条款的已核对比例，另标出主机替代实现与尚未提供的模块"></a>
+<a href="https://g1331.github.io/autra/architecture.svg"><img src="https://g1331.github.io/autra/architecture.svg" width="980" alt="AUTOSAR 分层视图：已交付的 CAN 协议栈，每个模块的环显示其 R24-11 条款的已核对比例，另标出主机替代实现与尚未提供的模块"></a>
 
 每个环覆盖该模块 R24-11 SWS 的全部条目：已核对、已知差距、尚未核对，其余为所支持配置以外的条目。该图在 master 每次相关改动后由条款核算生成，不代表符合性结论。当前范围与演进方向见[产品与技术路线](docs/architecture/roadmap.md)。
 
 诊断、主机 CAN FD 数据通路与多通道限制详见[运行时支持范围](runtime/README.md)。未支持的配置会保留为只读，或限制相关操作。保存和生成各有独立的检查条件。
 
-当前运行目标为受控 Windows／Linux 主机环境，不提供真实 MCU、硬实时、功能安全或官方符合性认证；主机 CAN FD 验证证据不外推到真实 MCU 或 CAN FD 诊断。macOS 原生构建与 IPC 尚未验证，不提供本机虚拟 ECU。工作台可对已构建的 ECU 执行固定的主机验证，但暂不能交互式运行（[#65](https://github.com/g1331/autsaro/issues/65)）。
+当前运行目标为受控 Windows／Linux 主机环境，不提供真实 MCU、硬实时、功能安全或官方符合性认证；主机 CAN FD 验证证据不外推到真实 MCU 或 CAN FD 诊断。macOS 原生构建与 IPC 尚未验证，不提供本机虚拟 ECU。工作台可对已构建的 ECU 执行固定的主机验证，但暂不能交互式运行（[#65](https://github.com/g1331/autra/issues/65)）。
 
 ## 使用顺序
 

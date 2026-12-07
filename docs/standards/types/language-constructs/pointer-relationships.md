@@ -1,6 +1,6 @@
 # 指针相减、关系比较与声明层数
 
-本批接续 [#556](https://github.com/g1331/autsaro/issues/556) 和
+本批接续 [#556](https://github.com/g1331/autra/issues/556) 和
 [控制流篇](control-flow.md)。固定 MISRA C:2012 Third Edition、AMD1–4、TC1–2
 七份原件均与授权资料库的 SHA-256 清单一致。R18.2、R18.3、R18.5 分别见主文
 印刷 145、146、148–149 页（PDF 153、154、156–157）。AMD2.27 增补 C11
@@ -10,7 +10,7 @@
 ## 分析输入与来源
 
 以 master `656ebb2b744435835c7c43a08b4e34e61c7b8312` 的
-[Development checks](https://github.com/g1331/autsaro/actions/runs/44851605791)
+[Development checks](https://github.com/g1331/autra/actions/runs/44851605791)
 为证据。Linux 和 Windows 各选四个 C99 profile，包含 HostBatch／probe
 的 888 个程序 TU。452 份独立 GCC 展开由 Clang 18.1.3 按 LP64／LLP64 辅助解析。
 逐 AST 取实际操作数类型和完整声明类型，再回查 GCC 行标记、封存源码与

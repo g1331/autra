@@ -27,7 +27,7 @@
 
 ## Task、Counter、Alarm 与 ScheduleTable
 
-生成器只接受参考 ECU 的形态：一个 Extended、全抢占、激活上限 1、引用三个事件和 OSDEFAULTAPPMODE 的所属任务；一个 SOFTWARE、TicksPerBase 与 MinCycle 为 1、1 ms／tick 的计数器；RELATIVE 自动启动、周期等于映射事件周期的 SetEvent 闹钟，或单点、重复、不同步的调度表。其余容器在源位置以 `DEFINITION_UNKNOWN`／`REFERENCE_UNRESOLVED`／`OS_RESOURCE_PROFILE` 拒绝，其余取值以下表所列代码在所属容器（闹钟周期在映射的 RTE 事件）拒绝；`sc1_shapes_outside_the_reference_ecu_are_rejected`、`os_policy_values_outside_the_profile_are_rejected` 与 `unselected_os_features_have_no_definition` 逐项注入并断言代码与对象。依赖被拒形态的条款按配置不适用。运行时本身支持更一般的 SC1 配置并有原生测试；让生成器接受它们由 [#198](https://github.com/g1331/autsaro/issues/198) 跟踪。
+生成器只接受参考 ECU 的形态：一个 Extended、全抢占、激活上限 1、引用三个事件和 OSDEFAULTAPPMODE 的所属任务；一个 SOFTWARE、TicksPerBase 与 MinCycle 为 1、1 ms／tick 的计数器；RELATIVE 自动启动、周期等于映射事件周期的 SetEvent 闹钟，或单点、重复、不同步的调度表。其余容器在源位置以 `DEFINITION_UNKNOWN`／`REFERENCE_UNRESOLVED`／`OS_RESOURCE_PROFILE` 拒绝，其余取值以下表所列代码在所属容器（闹钟周期在映射的 RTE 事件）拒绝；`sc1_shapes_outside_the_reference_ecu_are_rejected`、`os_policy_values_outside_the_profile_are_rejected` 与 `unselected_os_features_have_no_definition` 逐项注入并断言代码与对象。依赖被拒形态的条款按配置不适用。运行时本身支持更一般的 SC1 配置并有原生测试；让生成器接受它们由 [#198](https://github.com/g1331/autra/issues/198) 跟踪。
 
 | 对象／条件 | 处置 |
 | --- | --- |
@@ -58,7 +58,7 @@
 | 隐式同步时长 | 不适用（配置：ECUC_Os_00065）：SWS_Os_00440 |
 | 规范附录 | 已核对（规范原文：附录列出不适用于本规范的上游需求，没有实现义务）：SWS_Os_NA_00767 |
 
-`SWS_Os_00336／00815`的实际向量段／声明包装及#58责任见[OS核算](README.md#核算)；原[#191](https://github.com/g1331/autsaro/issues/191)已完成，不沿用旧未处置计数。
+`SWS_Os_00336／00815`的实际向量段／声明包装及#58责任见[OS核算](README.md#核算)；原[#191](https://github.com/g1331/autra/issues/191)已完成，不沿用旧未处置计数。
 
 ## C99 数组与回调类型
 

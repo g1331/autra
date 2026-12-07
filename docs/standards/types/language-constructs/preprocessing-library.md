@@ -9,7 +9,7 @@ SDK 实例沿 #444，固定 11 项的 R20.1／R21.8 沿原补充组；本表不�
 
 ## 第五批的当前预处理输入
 
-基线 master `755a002e`；输入取正常成功 [run 43928564790](https://github.com/g1331/autsaro/actions/runs/43928564790)
+基线 master `755a002e`；输入取正常成功 [run 43928564790](https://github.com/g1331/autra/actions/runs/43928564790)
 的八份补丁后工程，实际 checkout 为 `75c80eba`。其后交付 C、生成器生产源码和本篇
 记录相同；进程取证／测试增量按实际 producer 摘要另核。两目标四 profile 的
 HostBatch／probe 共 888 个 C99 TU，依 GCC -MD 八份并集及 patchedLines 调用
@@ -26,7 +26,7 @@ patchedLines 选择，共 1,264 个范围内内核指令位置；条件配对另
 形式、关键字宏名、宏参数运算符、有效指令和同文件条件栈分别核查。GCC 实际展开
 与依赖回执连接入口函数和 ARTI 记录消费者，生成物另回接 ecu.rs、arti.rs 及模板。
 
-第五批结算 8 条 satisfied，5 条转入 [#536](https://github.com/g1331/autsaro/issues/536)：
+第五批结算 8 条 satisfied，5 条转入 [#536](https://github.com/g1331/autra/issues/536)：
 R20.5／R20.10 有真实 Advisory 违反及待补处置，R20.7／R20.8／R20.9 尚缺完整
 语法／时序证据。#536 逐条列出恢复条件。固定工具原始诊断、passed／error、程序退出码、221 项
 assessment 和 completeCompliance 保持原义。
@@ -48,7 +48,7 @@ GCC 按 C99 预处理整数模型判别 0、1 与其余值，复用 R7.2 的整�
 宏、版本预定义宏、重复包含之间的撤销重定义、受保护与未保护的缺失名和跳过的分支。
 
 冻结代码为 `f935994f337c30c4cac89e9376a3a735fa9b8152`，
-[CI attempt 2](https://github.com/g1331/autsaro/actions/runs/44329958103/attempts/2)
+[CI attempt 2](https://github.com/g1331/autra/actions/runs/44329958103/attempts/2)
 八个 gate 实际检出 `f36b4e35245c190eb038da07c0e632fbb5986476`。
 每份采集摘要与对应 gate 和封存输入核对一致。下表按每份分析的唯一 TU 计数。
 每份各有 260 个条件事件的展开仍含未定义标识符，回查为 19 种同名 `defined`

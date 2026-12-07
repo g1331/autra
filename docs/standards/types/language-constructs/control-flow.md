@@ -22,7 +22,7 @@ AMD3.65–66 将 R17.1 明确为禁止包含 stdarg.h 及使用其设施；AMD4.
 AMD1 及其余修订没有改变本表相关 C99 义务。
 
 本批以 master `200569224bf0f1c59aeb96e1647abe9b19638eec` 为基线，取正常成功
-[run 43555839362](https://github.com/g1331/autsaro/actions/runs/43555839362) 的双目标
+[run 43555839362](https://github.com/g1331/autra/actions/runs/43555839362) 的双目标
 四 profile、HostBatch／probe 实际输入：888 个程序 TU、452 份 GCC 展开及 1,846 个
 物理 C／头文件实例。物理源码包含未选分支；实际 GCC 展开按行标记
 回接自有 runtime、生成／应用及 patchedLines 中的项目补丁。FreeRTOS 原行与 SDK
@@ -59,9 +59,9 @@ Ecu_BswMAction 由 core/src/integration/ecu_config.rs 生成，进入 Ecu_HostBu
 ## 第九批的当前结算
 
 当前 master `2f42a9b9` 的双目标四 profile 输入由正常
-[run 44046359697](https://github.com/g1331/autsaro/actions/runs/44046359697)
+[run 44046359697](https://github.com/g1331/autra/actions/runs/44046359697)
 的实际检出树 `f386fd2e` 提供，树字节相同；最近成功 master
-[run 44021064087](https://github.com/g1331/autsaro/actions/runs/44021064087)
+[run 44021064087](https://github.com/g1331/autra/actions/runs/44021064087)
 为 `0f8cd603`，用于核对到当前 master 的增量。核查 16 个程序的 888 个
 C99 TU，GCC origins 共有 452 份。物理扫描先拼接续行并保留每个字符的原行，
 清除注释时保留换行。展开按 GCC 行标记回查交付源、宏使用点与 patchedLines，

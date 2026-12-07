@@ -2,7 +2,7 @@
 
 范围与核算见 [RTE](README.md)，已选主线见[接口与生成阶段](contracts.md)。当前源码单实例、compatibility、固定 VALUE/byte[4]、预编译主线见 contracts.md。本篇保留完整通用工具的其他选择与模型约束：object-code/multi-instance/indirect API、复杂类型与 SymbolProps、CompuMethod/limits/invalid/metadata、variant/post-build、BSW-only/cluster/standalone 数据集阶段、非严格补全和全模型校验。某条表格列出已支持的基础形状，不表示该表中所有其他可选形状都已支持。strictConfigurationCheck=false 与 strictInitialValuesCheck=false 明确拒绝；#212 进入前必须定义规范默认来源与恢复语义。
 
-完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autsaro/issues/212) 保留；未排期，不构成当前新增支持承诺。
+完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autra/issues/212) 保留；未排期，不构成当前新增支持承诺。
 
 ## 尚未支持的完整能力
 

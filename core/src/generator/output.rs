@@ -86,7 +86,7 @@ fn check_no_links(dir: &Path, root: &Path) -> Result<(), crate::LocalizedText> {
     Ok(())
 }
 
-/// Ensure an existing non-empty destination is an Autsaro output package (not an
+/// Ensure an existing non-empty destination is an Autra output package (not an
 /// arbitrary user directory) and contains no symlinks.
 fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
     let metadata = match fs::symlink_metadata(dir) {

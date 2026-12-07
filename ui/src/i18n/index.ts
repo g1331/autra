@@ -67,7 +67,7 @@ export function resolveLanguage(
       : 'en'
     : preference;
 }
-const preferenceKey = 'autsaro.language';
+const preferenceKey = 'autra.language';
 export function readLanguagePreference(): LanguagePreference {
   const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(preferenceKey);
   return saved === 'zh-CN' || saved === 'en' ? saved : 'system';

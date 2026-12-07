@@ -4,7 +4,7 @@
 
 ## 主机地址表示类别处置
 
-状态（[ADR 0030](../../../adr/0030-host-simulation-layer-outside-misra-scope.md)，2026-11-14）：Linux 三处实例在 `os/src/host/linux/`，范围外，转为历史记录。Windows 五处实例在 `Os_Stack.c`，仍在范围内，记录继续有效，随 [#502](https://github.com/g1331/autsaro/issues/502) 裁定。
+状态（[ADR 0030](../../../adr/0030-host-simulation-layer-outside-misra-scope.md)，2026-11-14）：Linux 三处实例在 `os/src/host/linux/`，范围外，转为历史记录。Windows 五处实例在 `Os_Stack.c`，仍在范围内，记录继续有效，随 [#502](https://github.com/g1331/autra/issues/502) 裁定。
 
 两平台分别记录不可消除的原生地址表示；只覆盖下列固定来源与风险控制。
 
@@ -14,7 +14,7 @@
 TC1 将 R11.4 限定到对象指针，AMD2.60 扩充 stdint 说明）。
 uintptr_t 的可表示性没有构成 R11.4 例外，R11.5 同时覆盖显式 cast 与隐式赋值。
 依 [ADR 0025](../../../adr/0025-misra-layered-scope.md) 的自有主机适配层及
-[项目决定第1节](https://github.com/g1331/autsaro/issues/58#issuecomment-6437338057)，
+[项目决定第1节](https://github.com/g1331/autra/issues/58#issuecomment-6437338057)，
 以下记录限宿主接口决定的地址表示，不借用动态设施的 Required 类别授权。
 
 范围仅 linux-x64-controlled-v1、四 profile 的原生 OS／HostBatch／probe 与相同实现的
