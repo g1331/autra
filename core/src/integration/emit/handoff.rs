@@ -1,7 +1,7 @@
 use super::ValidatedIntegrationPlan;
 use crate::execution::{ProcessOwner, ProcessSpec};
 use crate::generator;
-use crate::target::{BuildTarget, ExecutionSettings};
+use crate::target::{BuildTarget, ExecutionSettings, strip_windows_verbatim_prefix};
 use crate::{BuildReport, RunReport};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -304,25 +304,26 @@ fn run_owned(
     ))
 }
 
-pub(crate) fn run_cmake_build(
+fn cmake_configure_argv(
+    cmake: &Path,
     project: &Path,
     build_dir: &Path,
-    targets: &[&str],
-    settings: &ExecutionSettings,
-    private: &Path,
-    owner: &ProcessOwner,
-) -> Result<String, crate::message::LocalizedText> {
-    let cmake = crate::target::resolve_build_tool("CMAKE", "cmake", settings)?;
-    let ninja = crate::target::find_build_tool("NINJA", "ninja", settings);
-    let logs = private_logs(private, "cmake-logs")?;
+    ninja: Option<&Path>,
+    compiler: &Path,
+) -> Vec<OsString> {
+    let cmake = strip_windows_verbatim_prefix(cmake);
+    let project = strip_windows_verbatim_prefix(project);
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
+    let compiler = strip_windows_verbatim_prefix(compiler);
     let mut configure: Vec<OsString> = vec![
-        cmake.as_os_str().into(),
+        cmake.into_os_string(),
         "-S".into(),
-        project.as_os_str().into(),
+        project.into_os_string(),
         "-B".into(),
-        build_dir.as_os_str().into(),
+        build_dir.into_os_string(),
     ];
     if let Some(ninja_path) = ninja {
+        let ninja_path = strip_windows_verbatim_prefix(ninja_path);
         configure.push("-G".into());
         configure.push("Ninja".into());
         let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
@@ -330,15 +331,19 @@ pub(crate) fn run_cmake_build(
         configure.push(make_arg);
     }
     let mut cc_arg = OsString::from("-DCMAKE_C_COMPILER=");
-    cc_arg.push(settings.compiler.as_os_str());
+    cc_arg.push(compiler.as_os_str());
     configure.push(cc_arg);
     configure.push("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON".into());
-    let mut log = run_owned(configure, project, &logs, Duration::from_secs(120), owner)?;
+    configure
+}
 
+fn cmake_build_argv(cmake: &Path, build_dir: &Path, targets: &[&str]) -> Vec<OsString> {
+    let cmake = strip_windows_verbatim_prefix(cmake);
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
     let mut build: Vec<OsString> = vec![
         cmake.into_os_string(),
         "--build".into(),
-        build_dir.as_os_str().into(),
+        build_dir.into_os_string(),
         "--parallel".into(),
     ];
     if !targets.is_empty() {
@@ -347,9 +352,49 @@ pub(crate) fn run_cmake_build(
             build.push((*target).into());
         }
     }
+    build
+}
+
+fn ctest_argv(ctest: &Path, build_dir: &Path) -> Vec<OsString> {
+    let ctest = strip_windows_verbatim_prefix(ctest);
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
+    vec![
+        ctest.into_os_string(),
+        "--test-dir".into(),
+        build_dir.into_os_string(),
+        "--output-on-failure".into(),
+    ]
+}
+
+pub(crate) fn run_cmake_build(
+    project: &Path,
+    build_dir: &Path,
+    targets: &[&str],
+    settings: &ExecutionSettings,
+    private: &Path,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
+    let project = strip_windows_verbatim_prefix(project);
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
+    let cmake = strip_windows_verbatim_prefix(&crate::target::resolve_build_tool(
+        "CMAKE", "cmake", settings,
+    )?);
+    let ninja = crate::target::find_build_tool("NINJA", "ninja", settings)
+        .map(|path| strip_windows_verbatim_prefix(&path));
+    let logs = strip_windows_verbatim_prefix(&private_logs(private, "cmake-logs")?);
+    let configure = cmake_configure_argv(
+        &cmake,
+        &project,
+        &build_dir,
+        ninja.as_deref(),
+        &settings.compiler,
+    );
+    let mut log = run_owned(configure, &project, &logs, Duration::from_secs(120), owner)?;
+
+    let build = cmake_build_argv(&cmake, &build_dir, targets);
     log.push_str(&run_owned(
         build,
-        project,
+        &project,
         &logs,
         Duration::from_secs(300),
         owner,
@@ -363,16 +408,14 @@ pub(crate) fn run_ctest(
     private: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
-    let ctest = crate::target::resolve_build_tool("CTEST", "ctest", settings)?;
-    let logs = private_logs(private, "ctest-logs")?;
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
+    let ctest = strip_windows_verbatim_prefix(&crate::target::resolve_build_tool(
+        "CTEST", "ctest", settings,
+    )?);
+    let logs = strip_windows_verbatim_prefix(&private_logs(private, "ctest-logs")?);
     run_owned(
-        vec![
-            ctest.into_os_string(),
-            "--test-dir".into(),
-            build_dir.as_os_str().into(),
-            "--output-on-failure".into(),
-        ],
-        build_dir,
+        ctest_argv(&ctest, &build_dir),
+        &build_dir,
         &logs,
         Duration::from_secs(120),
         owner,
@@ -386,15 +429,17 @@ pub fn build_ecu_project(
     settings: &ExecutionSettings,
     owner: &ProcessOwner,
 ) -> Result<BuildReport, crate::message::LocalizedText> {
-    let target = checked_project(expected, project)?;
-    let capture = generator::output::reserve_directory(
+    let project = strip_windows_verbatim_prefix(project);
+    let output = strip_windows_verbatim_prefix(output);
+    let target = checked_project(expected, &project)?;
+    let capture = strip_windows_verbatim_prefix(&generator::output::reserve_directory(
         &std::env::temp_dir(),
         "ecu-build",
         OsStr::new("private"),
-    )?;
+    )?);
     let log = run_cmake_build(
-        project,
-        output,
+        &project,
+        &output,
         &["ecu_host_batch"],
         settings,
         &capture,
@@ -428,12 +473,14 @@ fn run_host_batch_script(
     logs: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
+    let binary = strip_windows_verbatim_prefix(binary);
+    let logs = strip_windows_verbatim_prefix(logs);
     let mut spec = ProcessSpec::for_duration(
-        vec![binary.as_os_str().into()],
-        logs.to_path_buf(),
+        vec![binary.into_os_string()],
+        logs.clone(),
         Vec::new(),
         Duration::from_secs(60),
-        logs.to_path_buf(),
+        logs,
     )?;
     spec.stdin_stream = true;
     let mut child = owner.spawn(spec, None)?;
@@ -557,7 +604,8 @@ pub fn verify_ecu_project(
     settings: &ExecutionSettings,
     owner: &ProcessOwner,
 ) -> Result<RunReport, crate::message::LocalizedText> {
-    let target = checked_project(expected, project)?;
+    let project = strip_windows_verbatim_prefix(project);
+    let target = checked_project(expected, &project)?;
     let inputs: Value = expected
         .iter()
         .find(|(path, _)| path == super::outputs::VERIFICATION_INPUTS_PATH)
@@ -568,14 +616,14 @@ pub fn verify_ecu_project(
                 "backend.integration.handoff.reference_verification_inputs_missing"
             )
         })?;
-    let scratch = generator::output::reserve_directory(
+    let scratch = strip_windows_verbatim_prefix(&generator::output::reserve_directory(
         &std::env::temp_dir(),
         "ecu-verify",
         OsStr::new("private"),
-    )?;
+    )?);
     let output = scratch.join("build");
     let mut log = run_cmake_build(
-        project,
+        &project,
         &output,
         &["ecu_host_batch", "ecu_probe"],
         settings,
@@ -623,4 +671,73 @@ pub fn verify_ecu_project(
             "backend.integration.handoff.host_behavior_checks_passed"
         )],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cmake_and_ctest_arguments_strip_windows_verbatim_prefixes() {
+        let cmake = Path::new(r"\\?\D:\Program Files\CMake\bin\cmake.exe");
+        let project = Path::new(r"\\?\D:\project\code");
+        let build_dir = Path::new(r"\\?\D:\project\.autosar-config-build-stage-33028-0\build");
+        let ninja = Path::new(r"\\?\D:\Tools\ninja.exe");
+        let compiler = Path::new(r"\\?\C:\msys64\mingw64\bin\gcc.exe");
+
+        let configure = cmake_configure_argv(cmake, project, build_dir, Some(ninja), compiler);
+        let configure_strs: Vec<String> = configure
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            configure_strs,
+            vec![
+                r"D:\Program Files\CMake\bin\cmake.exe",
+                "-S",
+                r"D:\project\code",
+                "-B",
+                r"D:\project\.autosar-config-build-stage-33028-0\build",
+                "-G",
+                "Ninja",
+                r"-DCMAKE_MAKE_PROGRAM=D:\Tools\ninja.exe",
+                r"-DCMAKE_C_COMPILER=C:\msys64\mingw64\bin\gcc.exe",
+                "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            ]
+        );
+
+        let build = cmake_build_argv(cmake, build_dir, &["ecu_host_batch"]);
+        let build_strs: Vec<String> = build
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            build_strs,
+            vec![
+                r"D:\Program Files\CMake\bin\cmake.exe",
+                "--build",
+                r"D:\project\.autosar-config-build-stage-33028-0\build",
+                "--parallel",
+                "--target",
+                "ecu_host_batch",
+            ]
+        );
+
+        let ctest = Path::new(r"\\?\D:\Program Files\CMake\bin\ctest.exe");
+        let unc_build = Path::new(r"\\?\UNC\server\share\build");
+        let ctest_args = ctest_argv(ctest, unc_build);
+        let ctest_strs: Vec<String> = ctest_args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            ctest_strs,
+            vec![
+                r"D:\Program Files\CMake\bin\ctest.exe",
+                "--test-dir",
+                r"\\server\share\build",
+                "--output-on-failure",
+            ]
+        );
+    }
 }

@@ -139,6 +139,7 @@ fn copy_user_app_tree(src: &Path, dst: &Path) -> Result<(), crate::LocalizedText
 }
 
 pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
+    let output = crate::target::strip_windows_verbatim_prefix(output);
     let output_name = output
         .file_name()
         .ok_or_else(|| crate::product_message!("backend.generation.output_name_required"))?;
@@ -444,9 +445,11 @@ impl StagedBuild {
                 Err(error) => return Err(error.to_string().into()),
             }
         }
-        let project = project
-            .canonicalize()
-            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+        let project = crate::target::strip_windows_verbatim_prefix(
+            &project
+                .canonicalize()
+                .map_err(|error| crate::LocalizedText::from(error.to_string()))?,
+        );
         let requested_parent = output
             .parent()
             .ok_or_else(|| crate::product_message!("backend.generation.build_parent_required"))?;
@@ -459,14 +462,16 @@ impl StagedBuild {
                 crate::product_message!("backend.generation.build_existing_parent_required")
             })?;
         }
-        let parent = existing
-            .canonicalize()
-            .map_err(|error| crate::LocalizedText::from(error.to_string()))?
-            .join(
-                requested_parent
-                    .strip_prefix(existing)
-                    .map_err(|error| crate::LocalizedText::from(error.to_string()))?,
-            );
+        let parent = crate::target::strip_windows_verbatim_prefix(
+            &existing
+                .canonicalize()
+                .map_err(|error| crate::LocalizedText::from(error.to_string()))?,
+        )
+        .join(
+            requested_parent
+                .strip_prefix(existing)
+                .map_err(|error| crate::LocalizedText::from(error.to_string()))?,
+        );
         let output =
             parent.join(output.file_name().ok_or_else(|| {
                 crate::product_message!("backend.generation.build_name_required")
@@ -569,5 +574,40 @@ mod localization_tests {
             }
             other => panic!("Expected a product envelope, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn staged_build_paths_omit_windows_verbatim_prefix_and_enforce_independence() {
+        use super::StagedBuild;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "autsaro-staged-build-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let project = root.join("code");
+        let output = root.join("build");
+        std::fs::create_dir_all(&project).unwrap();
+
+        let overlap = StagedBuild::new(&project, &project.join("nested-build")).err();
+        assert!(overlap.is_some());
+
+        let staged = StagedBuild::new(&project, &output).unwrap();
+        let staged_dir = staged.directory().to_string_lossy().into_owned();
+        assert!(
+            !staged_dir.starts_with(r"\\?\"),
+            "staged directory must not contain verbatim prefix: {staged_dir}"
+        );
+        std::fs::create_dir_all(staged.directory()).unwrap();
+        let committed = staged.commit().unwrap();
+        let committed_str = committed.to_string_lossy().into_owned();
+        assert!(
+            !committed_str.starts_with(r"\\?\"),
+            "committed output directory must not contain verbatim prefix: {committed_str}"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
