@@ -263,8 +263,13 @@ jobs:
               bundle['createUpdaterArtifacts'] = True
           # Windows MSI/WiX rejects non-numeric and >65535 pre-release identifiers;
           # nightly Windows releases ship the NSIS installer (also the OTA target).
+          # Update tauri.windows.conf.json as well because Tauri v2 merges it over tauri.conf.json.
           if channel == 'nightly' and os.environ.get('RUNNER_OS') == 'Windows':
               bundle['targets'] = ['nsis']
+              win_conf_path = Path('src-tauri/tauri.windows.conf.json')
+              win_conf = json.loads(win_conf_path.read_text(encoding='utf-8'))
+              win_conf.setdefault('bundle', {})['targets'] = ['nsis']
+              win_conf_path.write_text(json.dumps(win_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
           tauri_conf_path.write_text(json.dumps(tauri_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
           cargo_toml_path = Path('src-tauri/Cargo.toml')
