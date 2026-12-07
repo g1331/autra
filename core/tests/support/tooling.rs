@@ -115,11 +115,14 @@ fn find_build_tool(env_name: &str, executable: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn cmake_executable() -> PathBuf {
-    find_build_tool("CMAKE", "cmake").expect("cmake must be available on PATH or in Python venv")
+    let settings = execution_settings();
+    autosar_config_core::target::find_build_tool("CMAKE", "cmake", &settings)
+        .expect("cmake must be available on PATH, registry PATH, or standard install directory")
 }
 
 pub(crate) fn ninja_executable() -> Option<PathBuf> {
-    find_build_tool("NINJA", "ninja")
+    let settings = execution_settings();
+    autosar_config_core::target::find_build_tool("NINJA", "ninja", &settings)
 }
 
 pub(crate) fn nm_executable() -> PathBuf {

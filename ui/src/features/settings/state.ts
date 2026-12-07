@@ -20,11 +20,22 @@ export type SettingsState = {
   updateNotice: Notice;
 };
 
+export function normalizeToolDraft(tools?: ExecutionTools | null): ExecutionTools {
+  return {
+    compiler: tools?.compiler ?? '',
+    objdump: tools?.objdump ?? '',
+    git: tools?.git ?? '',
+    python: tools?.python ?? '',
+    cmake: tools?.cmake ?? '',
+    ninja: tools?.ninja ?? '',
+  };
+}
+
 export function initialSettingsState(): SettingsState {
   return {
     settingsOpen: false,
     settingsCategory: 'appearance',
-    toolDraft: { compiler: '', objdump: '', git: '', python: '' },
+    toolDraft: normalizeToolDraft(),
     toolErrors: {},
     settingsNotice: null,
     appearanceDraft: 'system',
