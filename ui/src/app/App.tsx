@@ -177,6 +177,7 @@ export default function App() {
     c.integrationPreview ||
     c.generationPreview ||
     c.projectPreview ||
+    c.dbcExportPreview ||
     c.applicationPreview ||
     c.handoffImportOpen,
   );

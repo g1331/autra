@@ -2,7 +2,12 @@ import { integrationPayload } from '../editing/signalSettings';
 import { composedMessage, message, translate } from '../../i18n';
 import type { Text } from '../../i18n';
 import { openNativeDialog } from '../../ipc/dialog';
-import type { IntegrationInspection, RecentProject, WorkspaceView } from '../../ipc/types';
+import type {
+  DbcChannelInput,
+  IntegrationInspection,
+  RecentProject,
+  WorkspaceView,
+} from '../../ipc/types';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
@@ -131,6 +136,209 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
   }
 
+  function defaultChannelName(filePath: string, used: Set<string>, index: number): string {
+    const fileName = filePath.split(/[\\/]/).pop() ?? '';
+    const stem = fileName
+      .replace(/\.dbc$/i, '')
+      .replace(/[^A-Za-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const base = stem || `Can${index}`;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate.toLowerCase())) {
+      candidate = `${base}_${suffix}`;
+      suffix += 1;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+  }
+
+  function buildDbcChannels(paths: string[], previous: DbcChannelInput[] = []): DbcChannelInput[] {
+    const previousByPath = new Map(previous.map((item) => [item.path, item.channelName]));
+    const used = new Set<string>();
+    return paths.map((path, index) => {
+      const existing = previousByPath.get(path)?.trim();
+      if (existing && !used.has(existing.toLowerCase())) {
+        used.add(existing.toLowerCase());
+        return { channelName: existing, path };
+      }
+      return { channelName: defaultChannelName(path, used, index), path };
+    });
+  }
+
+  async function inspectDbcImport(
+    overrideChannels?: DbcChannelInput[],
+    overrideEcuNode?: string | null,
+  ) {
+    const current = stateRef.current;
+    const channels = overrideChannels ?? current.dbcChannels;
+    if (!channels.length) {
+      patchState({ dbcInspection: null });
+      return;
+    }
+    const requestedEcu =
+      overrideEcuNode !== undefined ? overrideEcuNode : current.dbcEcuNode.trim() || null;
+    await run(
+      { kind: 'action', label: message('activity.inspectDbc') },
+      () => call('inspect_dbc_import', { channels, ecuNode: requestedEcu }),
+      (report) => {
+        const nextEcu =
+          report.selectedEcuNode ??
+          (overrideEcuNode === undefined && report.nodes.length === 1
+            ? report.nodes[0]
+            : current.dbcEcuNode);
+        patchState({
+          dbcInspection: report,
+          dbcEcuNode: nextEcu,
+          notice: null,
+        });
+        if (
+          overrideEcuNode === undefined &&
+          !requestedEcu &&
+          report.nodes.length === 1 &&
+          report.nodes[0]
+        ) {
+          void inspectDbcImport(channels, report.nodes[0]);
+        }
+      },
+    );
+  }
+
+  async function chooseDbcFiles() {
+    if (!native || busy) return;
+    try {
+      const paths = await openNativeDialog(
+        {
+          multiple: true,
+          filters: [{ name: 'CAN DBC', extensions: ['dbc'] }],
+          title: translate('workflow.dialog.chooseDbc'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
+      if (paths) {
+        const selected = Array.isArray(paths) ? paths : [paths];
+        const nextChannels = buildDbcChannels(selected, stateRef.current.dbcChannels);
+        patchState({
+          dbcChannels: nextChannels,
+          dbcPathText: selected.join('\n'),
+          dbcInspection: null,
+          dbcEcuNode: '',
+        });
+        await inspectDbcImport(nextChannels, null);
+      }
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('workflow.error.chooseFiles', { error: errorText(error) }),
+      });
+    }
+  }
+
+  function updateDbcChannelName(index: number, channelName: string) {
+    const nextChannels = stateRef.current.dbcChannels.map((item, i) =>
+      i === index ? { ...item, channelName } : item,
+    );
+    patchState({ dbcChannels: nextChannels, dbcInspection: null });
+  }
+
+  function removeDbcChannel(index: number) {
+    const nextChannels = stateRef.current.dbcChannels.filter((_, i) => i !== index);
+    patchState({
+      dbcChannels: nextChannels,
+      dbcPathText: nextChannels.map((item) => item.path).join('\n'),
+      dbcInspection: null,
+      ...(nextChannels.length === 0 ? { dbcEcuNode: '' } : {}),
+    });
+  }
+
+  function setDbcChannelsFromText(rawText: string) {
+    const paths = rawText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const nextChannels = buildDbcChannels(paths, stateRef.current.dbcChannels);
+    patchState({
+      dbcPathText: rawText,
+      dbcChannels: nextChannels,
+      dbcInspection: null,
+    });
+  }
+
+  async function selectDbcEcuNode(node: string) {
+    patchState({ dbcEcuNode: node });
+    if (stateRef.current.dbcChannels.length) {
+      await inspectDbcImport(stateRef.current.dbcChannels, node.trim() || null);
+    }
+  }
+
+  function previewDbcProject() {
+    void replaceProject(message('activity.importDbc'), async () => {
+      const current = stateRef.current;
+      const ecuNode = current.dbcEcuNode.trim();
+      if (
+        !current.dbcChannels.length ||
+        !ecuNode ||
+        !current.projectDirectory ||
+        !current.projectName.trim()
+      ) {
+        setNotice({ tone: 'error', text: message('workflow.dbc.requireInputs') });
+        return;
+      }
+      await run(
+        { kind: 'action', label: message('activity.previewDbcImport') },
+        () =>
+          call('preview_dbc_project_creation', {
+            request: {
+              directory: current.projectDirectory,
+              name: current.projectName.trim(),
+              ecuNode,
+              channels: current.dbcChannels,
+            },
+          }),
+        (dbcPreview) =>
+          patchState({
+            dbcInspection: dbcPreview.inspection,
+            dbcProjectPreview: dbcPreview,
+            projectPreview: dbcPreview.project,
+            projectPreviewKind: 'dbc',
+          }),
+      );
+    });
+  }
+
+  async function previewExportDbc() {
+    if (!stateRef.current.workspace) return;
+    await run(
+      { kind: 'action', label: message('activity.previewDbcExport') },
+      () => call('preview_export_dbc'),
+      (bundle) => patchState({ dbcExportPreview: bundle, notice: null }),
+    );
+  }
+
+  async function confirmExportDbc() {
+    const current = stateRef.current;
+    if (!current.dbcExportPreview) return;
+    const directory = current.dbcExportDirectory.trim();
+    if (!directory) {
+      setNotice({ tone: 'error', text: message('workflow.dbc.exportRequireDirectory') });
+      return;
+    }
+    await run(
+      { kind: 'action', label: message('activity.exportDbc') },
+      () => call('export_dbc_to_directory', { directory }),
+      (report) => {
+        patchState({ dbcExportPreview: null });
+        setNotice({
+          tone: 'success',
+          text: message('workflow.dbc.exported', {
+            count: report.files.length,
+            directory: report.directory,
+          }),
+        });
+      },
+    );
+  }
+
   /** The in-app dialog for a definition catalog; resolves with the user's decision. */
   function confirmCatalog(kind: 'accept' | 'remove', subject: string): Promise<boolean> {
     if (busy || integrationProcessing || catalogDecision.current) return Promise.resolve(false);
@@ -189,6 +397,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       preflight: null,
       memberProjectPath: null,
       integrationSavePending: false,
+      dbcExportPreview: null,
+      dbcProjectPreview: null,
     });
     setStages({ ...stageDefaults, save: importedSaveStage(view) });
     setGenerated(null);
@@ -249,6 +459,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         changes: [],
         sourceText: null,
         activeSourceId: null,
+        dbcChannels: [],
+        dbcPathText: '',
+        dbcEcuNode: '',
+        dbcInspection: null,
+        dbcProjectPreview: null,
+        dbcExportPreview: null,
+        dbcExportDirectory: '',
       });
       setIntegrationUnapplied(false);
       setSource(nextSource);
@@ -645,31 +862,37 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const current = stateRef.current;
     const preview = current.projectPreview;
     if (!preview) return;
+    const isDbc = current.projectPreviewKind === 'dbc';
+    const dbcPreview = current.dbcProjectPreview;
+    if (isDbc && !dbcPreview) return;
     await run(
       {
         kind: 'action',
-        label:
-          current.projectPreviewKind === 'create'
+        label: isDbc
+          ? message('activity.importDbc')
+          : current.projectPreviewKind === 'create'
             ? message('activity.createProject')
             : message('activity.saveAs'),
       },
       () =>
-        call(
-          current.projectPreviewKind === 'create'
-            ? 'create_project_previewed'
-            : 'save_as_project_previewed',
-          { preview },
-        ),
+        isDbc && dbcPreview
+          ? call('create_dbc_project_previewed', { preview: dbcPreview })
+          : call(
+              current.projectPreviewKind === 'create'
+                ? 'create_project_previewed'
+                : 'save_as_project_previewed',
+              { preview },
+            ),
       (view) => {
         const manifest = preview.files.find(
           (file) => file.path.split(/[\\/]/).pop() === 'workbench-project.json',
         );
-        patchState({ projectPreview: null });
+        patchState({ projectPreview: null, dbcProjectPreview: null });
         applyProject(view);
         setNotice({
           tone: 'success',
           text: message(
-            current.projectPreviewKind === 'create'
+            isDbc || current.projectPreviewKind === 'create'
               ? 'workflow.project.created'
               : 'workflow.project.savedAs',
             { name: view.name, directory: preview.directory },
@@ -710,6 +933,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     chooseDirectory,
     chooseBinary,
     chooseFiles,
+    chooseDbcFiles,
+    inspectDbcImport,
+    updateDbcChannelName,
+    removeDbcChannel,
+    setDbcChannelsFromText,
+    selectDbcEcuNode,
+    previewDbcProject,
+    previewExportDbc,
+    confirmExportDbc,
     resolveCatalogConfirmation,
     applyProject,
     openProjectEntry,

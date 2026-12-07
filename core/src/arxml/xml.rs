@@ -43,7 +43,7 @@ pub(super) fn path_of(node: Node<'_, '_>) -> String {
     format!("/{}", names.join("/"))
 }
 
-pub(super) fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     name.len() <= 128
         && name.bytes().next().is_some_and(|c| c.is_ascii_alphabetic())
         && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')

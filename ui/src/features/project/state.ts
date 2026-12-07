@@ -1,6 +1,13 @@
 import type { WorkspaceView } from '../../ipc/types';
 import type { CatalogConfirmation, DocumentTab, DraftGuard } from './projectTypes';
-import type { ProjectCreationPreview, ProjectProjection } from '../../ipc/types';
+import type {
+  DbcChannelInput,
+  DbcExportBundle,
+  DbcInspectionReport,
+  DbcProjectCreationPreview,
+  ProjectCreationPreview,
+  ProjectProjection,
+} from '../../ipc/types';
 import { fieldState } from './projectGroups';
 
 export type ProjectState = {
@@ -11,13 +18,20 @@ export type ProjectState = {
   memberProjectPath: string | null;
   /** Field states of the last clean projection, by field ID. */
   savedValues: Record<string, string> | null;
-  source: 'empty' | 'import' | 'save-as';
+  source: 'empty' | 'import' | 'dbc' | 'save-as';
   projectName: string;
   projectDirectory: string;
   importPaths: string[];
   importPathText: string;
+  dbcChannels: DbcChannelInput[];
+  dbcPathText: string;
+  dbcEcuNode: string;
+  dbcInspection: DbcInspectionReport | null;
+  dbcProjectPreview: DbcProjectCreationPreview | null;
+  dbcExportPreview: DbcExportBundle | null;
+  dbcExportDirectory: string;
   projectPreview: ProjectCreationPreview | null;
-  projectPreviewKind: 'create' | 'save-as';
+  projectPreviewKind: 'create' | 'save-as' | 'dbc';
   objectSelection: string[];
   activeObjectId: string | null;
   /** Parameter whose grid row has focus; the inspector describes it. */
@@ -44,6 +58,13 @@ export function initialProjectState(): ProjectState {
     projectDirectory: '',
     importPaths: [],
     importPathText: '',
+    dbcChannels: [],
+    dbcPathText: '',
+    dbcEcuNode: '',
+    dbcInspection: null,
+    dbcProjectPreview: null,
+    dbcExportPreview: null,
+    dbcExportDirectory: '',
     projectPreview: null,
     projectPreviewKind: 'create',
     objectSelection: [],

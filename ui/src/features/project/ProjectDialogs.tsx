@@ -1,8 +1,10 @@
+import { FolderOpen } from 'lucide-react';
 import type { useLocale } from '../../i18n';
 import { projectNeedsSave } from './state';
 import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { Dialog, TextSnapshot } from '../../shared/ui/Dialog';
+import { iconSize } from '../../shared/ui/icons';
 
 export function renderDraftGuard(
   c: Pick<
@@ -131,6 +133,7 @@ export function renderProjectPreview(
     | 'notice'
     | 'projectPreview'
     | 'projectPreviewKind'
+    | 'setDbcProjectPreview'
     | 'setProjectPreview'
   >,
   locale: ReturnType<typeof useLocale>,
@@ -142,25 +145,28 @@ export function renderProjectPreview(
   if (c.projectPreview) {
     const preview = c.projectPreview;
     const selected = preview.files.find((file) => file.path === projectFile) ?? preview.files[0];
+    const closePreview = () => {
+      c.setProjectPreview(null);
+      c.setDbcProjectPreview?.(null);
+    };
+    const isCreate = c.projectPreviewKind === 'create' || c.projectPreviewKind === 'dbc';
     return (
       <Dialog
         size="preview"
         {...busy}
         notice={c.notice}
         title={
-          c.projectPreviewKind === 'create'
-            ? t('workflow.project.createTitle')
-            : t('workflow.project.saveAsTitle')
+          c.projectPreviewKind === 'dbc'
+            ? t('workflow.project.dbcCreateTitle')
+            : c.projectPreviewKind === 'create'
+              ? t('workflow.project.createTitle')
+              : t('workflow.project.saveAsTitle')
         }
-        onClose={() => c.setProjectPreview(null)}
+        onClose={closePreview}
         footer={
           <>
             <span>{t('workflow.project.fileCount', { count: preview.files.length })}</span>
-            <button
-              type="button"
-              disabled={Boolean(c.busy)}
-              onClick={() => c.setProjectPreview(null)}
-            >
+            <button type="button" disabled={Boolean(c.busy)} onClick={closePreview}>
               {t('action.cancel')}
             </button>
             <button
@@ -169,9 +175,7 @@ export function renderProjectPreview(
               className="primary-button"
               onClick={() => void c.confirmProjectPreview()}
             >
-              {c.projectPreviewKind === 'create'
-                ? t('action.confirmCreate')
-                : t('action.confirmSave')}
+              {isCreate ? t('action.confirmCreate') : t('action.confirmSave')}
             </button>
           </>
         }
@@ -219,4 +223,119 @@ export function renderProjectPreview(
     );
   }
   return null;
+}
+
+export function renderDbcExportPreview(
+  c: Pick<
+    Workbench,
+    | 'busy'
+    | 'cancelOperation'
+    | 'chooseDirectory'
+    | 'confirmExportDbc'
+    | 'dbcExportDirectory'
+    | 'dbcExportPreview'
+    | 'native'
+    | 'notice'
+    | 'setDbcExportDirectory'
+    | 'setDbcExportPreview'
+  >,
+  locale: ReturnType<typeof useLocale>,
+  selectedChannel: string,
+  setSelectedChannel: (name: string) => void,
+) {
+  const { t } = locale;
+  if (!c.dbcExportPreview) return null;
+  const bundle = c.dbcExportPreview;
+  const selected =
+    bundle.channels.find((channel) => channel.channelName === selectedChannel) ??
+    bundle.channels[0];
+  return (
+    <Dialog
+      size="preview"
+      busy={c.busy}
+      onCancelBusy={c.cancelOperation}
+      notice={c.notice}
+      title={t('workflow.dbc.exportTitle')}
+      onClose={() => c.setDbcExportPreview(null)}
+      footer={
+        <>
+          <span>{t('workflow.dbc.exportChannelCount', { count: bundle.channels.length })}</span>
+          <button
+            type="button"
+            disabled={Boolean(c.busy)}
+            onClick={() => c.setDbcExportPreview(null)}
+          >
+            {t('action.cancel')}
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={Boolean(c.busy) || !c.dbcExportDirectory.trim()}
+            onClick={() => void c.confirmExportDbc()}
+          >
+            {t('action.confirmExport')}
+          </button>
+        </>
+      }
+    >
+      <p>{t('workflow.dbc.exportExplanation')}</p>
+      <div className="dbc-export-dir">
+        <label>
+          {t('workflow.dbc.exportDirectory')}
+          <div className="path-picker">
+            <input
+              value={displayPath(c.dbcExportDirectory)}
+              onChange={(event) => c.setDbcExportDirectory(event.target.value)}
+              aria-label={t('workflow.dbc.exportDirectory')}
+            />
+            <button
+              type="button"
+              onClick={() => void c.chooseDirectory(c.setDbcExportDirectory)}
+              disabled={!c.native || Boolean(c.busy)}
+            >
+              <FolderOpen size={iconSize.control} aria-hidden="true" />
+              {t('action.browse')}
+            </button>
+          </div>
+        </label>
+      </div>
+      <div className="preview-layout">
+        <nav aria-label={t('workflow.dbc.exportChannels')}>
+          {bundle.channels.map((channel) => (
+            <button
+              key={channel.channelName}
+              type="button"
+              className="ghost-button dbc-export-channel-btn"
+              aria-current={selected?.channelName === channel.channelName ? 'true' : undefined}
+              onClick={() => setSelectedChannel(channel.channelName)}
+            >
+              <span>
+                {channel.suggestedFileName}
+                {channel.fdEnabled ? ' (CAN FD)' : ''}
+              </span>
+              <small>
+                {t('workflow.dbc.exportChannelMeta', {
+                  frames: channel.frameCount,
+                  signals: channel.signalCount,
+                  bitrate: channel.nominalBitrate,
+                })}
+              </small>
+            </button>
+          ))}
+        </nav>
+        <section>
+          {selected ? (
+            <>
+              <h3>{selected.suggestedFileName}</h3>
+              <TextSnapshot
+                key={selected.channelName}
+                text={selected.contents}
+                label={t('workflow.dbc.exportSnapshot')}
+              />
+            </>
+          ) : null}
+        </section>
+      </div>
+    </Dialog>
+  );
 }

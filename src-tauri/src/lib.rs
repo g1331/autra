@@ -11,6 +11,11 @@ macro_rules! ipc_commands {
             configuration::open_member_project,
             configuration::preview_project_creation,
             configuration::create_project_previewed,
+            dbc::inspect_dbc_import,
+            dbc::preview_dbc_project_creation,
+            dbc::create_dbc_project_previewed,
+            dbc::preview_export_dbc,
+            dbc::export_dbc_to_directory,
             configuration::preview_save_as_project,
             configuration::save_as_project_previewed,
             configuration::preview_application_initialization,
@@ -49,6 +54,7 @@ macro_rules! ipc_commands {
 }
 
 mod configuration;
+mod dbc;
 mod delivery;
 mod editing;
 mod project;

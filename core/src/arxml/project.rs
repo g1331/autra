@@ -5,7 +5,7 @@ use std::io::Write;
 use std::sync::Arc;
 
 pub(crate) const PROJECT_FORMAT: u32 = 2;
-const MANIFEST: &str = "workbench-project.json";
+pub(crate) const MANIFEST: &str = "workbench-project.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -81,7 +81,7 @@ pub struct ProjectCreationPreview {
     pub accepted_extension_definitions: Vec<ExtensionDefinitionIdentity>,
 }
 
-pub(super) fn safe_path(
+pub(crate) fn safe_path(
     path: &Path,
     allow_missing_leaf: bool,
 ) -> Result<(), crate::message::LocalizedText> {
@@ -122,7 +122,7 @@ pub(super) fn safe_path(
     Ok(())
 }
 
-pub(super) fn read_bounded(path: &Path) -> Result<Vec<u8>, crate::message::LocalizedText> {
+pub(crate) fn read_bounded(path: &Path) -> Result<Vec<u8>, crate::message::LocalizedText> {
     use std::io::Read;
     safe_path(path, false)?;
     #[cfg(feature = "verification-metrics")]
@@ -175,7 +175,7 @@ pub(super) fn relative_path(value: &str) -> Result<&Path, crate::message::Locali
     Ok(path)
 }
 
-fn destination(directory: &Path) -> Result<PathBuf, crate::message::LocalizedText> {
+pub(crate) fn destination(directory: &Path) -> Result<PathBuf, crate::message::LocalizedText> {
     let selected = if directory.is_absolute() {
         directory.to_owned()
     } else {
@@ -209,7 +209,7 @@ fn destination(directory: &Path) -> Result<PathBuf, crate::message::LocalizedTex
     }
 }
 
-pub(super) fn render_manifest(
+pub(crate) fn render_manifest(
     manifest: &ProjectManifest,
 ) -> Result<String, crate::message::LocalizedText> {
     Ok(format!(
@@ -379,6 +379,54 @@ fn template_files(
         })
         .collect();
     Ok((profile, files, inputs))
+}
+
+pub(crate) fn build_and_validate_preview(
+    directory: &Path,
+    name: &str,
+    template_id: &str,
+    mut files: Vec<ProjectFilePreview>,
+    inputs: Vec<ProjectInput>,
+    profile: String,
+    fingerprint_salt: &str,
+) -> Result<ProjectCreationPreview, crate::message::LocalizedText> {
+    let directory = destination(directory)?;
+    let manifest = ProjectManifest {
+        format_version: PROJECT_FORMAT,
+        layers: None,
+        declared_release: "R24-11".into(),
+        profile_hint: profile,
+        inputs,
+        application_inputs: Vec::new(),
+        accepted_extension_definitions: Vec::new(),
+    };
+    files.push(ProjectFilePreview {
+        path: MANIFEST.into(),
+        contents: render_manifest(&manifest)?,
+    });
+    let catalog = Arc::new(crate::definitions::DefinitionCatalog::builtin()?);
+    let mut preview = ProjectCreationPreview {
+        revision: String::new(),
+        template_id: template_id.into(),
+        directory: directory.display().to_string(),
+        name: name.into(),
+        files,
+        accepted_extension_definitions: Vec::new(),
+    };
+    from_preview(&preview, catalog.clone(), true)?;
+    preview.revision = preview_revision(&preview, fingerprint_salt, &catalog)?;
+    Ok(preview)
+}
+
+pub(crate) fn publish_preview(
+    preview: &ProjectCreationPreview,
+) -> Result<Workspace, crate::message::LocalizedText> {
+    let workspace = from_preview(
+        preview,
+        Arc::new(crate::definitions::DefinitionCatalog::builtin()?),
+        true,
+    )?;
+    publish(preview, workspace)
 }
 
 fn preview_revision(

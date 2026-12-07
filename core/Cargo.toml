@@ -21,6 +21,7 @@ required-features = ["native-tests"]
 
 [dependencies]
 autosar-config-assets = { path = "../core-assets" }
+can-dbc = { version = "10.0.0", default-features = false, features = ["encodings"] }
 specta-typescript = { version = "=0.0.12", optional = true }
 specta = { version = "=2.0.0-rc.25", features = ["derive", "serde_json"], optional = true }
 libxml = { version = "0.3.21", optional = true }

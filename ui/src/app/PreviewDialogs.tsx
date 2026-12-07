@@ -5,6 +5,7 @@ import {
   renderDraftGuard,
   renderCatalogConfirmation,
   renderProjectPreview,
+  renderDbcExportPreview,
 } from '../features/project/ProjectDialogs';
 import { renderChangePreview } from '../features/editing/ChangePreviewDialog';
 import {
@@ -18,12 +19,14 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
   const locale = useLocale();
   const [projectFile, setProjectFile] = useState('');
   const [applicationFile, setApplicationFile] = useState('');
+  const [dbcChannel, setDbcChannel] = useState('');
   return (
     renderDraftGuard(c, locale) ??
     renderCatalogConfirmation(c, locale) ??
     renderChangePreview(c, locale) ??
     renderApplicationPreview(c, locale, applicationFile, setApplicationFile) ??
     renderProjectPreview(c, locale, projectFile, setProjectFile) ??
+    renderDbcExportPreview(c, locale, dbcChannel, setDbcChannel) ??
     renderSavePreview(c, locale) ??
     renderGenerationPreview(c, locale) ??
     renderHandoffImport(c, locale)

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Folder, FolderOpen, Settings } from 'lucide-react';
+import { Folder, FolderOpen, Settings, X } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import type { Workbench } from '../../app/useWorkbench';
@@ -62,6 +62,13 @@ export function SourceEntry({
       >
         {t('action.importArxml')}
       </button>
+      <button
+        type="button"
+        aria-pressed={c.source === 'dbc'}
+        onClick={() => c.openProjectEntry('dbc')}
+      >
+        {t('action.importDbc')}
+      </button>
       {c.workspace ? (
         <button type="button" aria-pressed={saveAs} onClick={() => c.openProjectEntry('save-as')}>
           {t('action.saveAs')}
@@ -78,9 +85,210 @@ export function SourceEntry({
     </div>
   );
 
+  const dbcInspection = c.dbcInspection;
+  const canPreviewDbc = Boolean(
+    !createReason &&
+    c.dbcChannels.length &&
+    c.dbcEcuNode.trim() &&
+    c.projectName.trim() &&
+    c.projectDirectory &&
+    dbcInspection?.canImport,
+  );
+
   const formContent = (
     <section className="start-form-section">
-      {c.source !== 'import' ? (
+      {c.source === 'dbc' ? (
+        <div className="form-fields">
+          <div className="import-queue-head">
+            <span className="import-queue-count">
+              {t('editor.dbc.channelCount', { count: c.dbcChannels.length })}
+            </span>
+            <button
+              type="button"
+              onClick={() => void c.chooseDbcFiles()}
+              disabled={Boolean(createReason)}
+            >
+              {t('action.chooseDbc')}
+            </button>
+          </div>
+          {c.dbcChannels.length ? (
+            <ul className="dbc-channel-list">
+              {c.dbcChannels.map((channel, index) => (
+                <li key={`${channel.path}:${index}`} className="dbc-channel-row">
+                  <input
+                    value={channel.channelName}
+                    aria-label={t('editor.dbc.channelName')}
+                    onChange={(event) => c.updateDbcChannelName(index, event.target.value)}
+                    autoComplete="off"
+                  />
+                  <span className="mono dbc-channel-path" title={displayPath(channel.path)}>
+                    {displayPath(channel.path)}
+                  </span>
+                  <button
+                    type="button"
+                    className="ghost-button icon-button"
+                    aria-label={t('editor.source.removeFile', {
+                      name: displayPath(channel.path),
+                    })}
+                    onClick={() => c.removeDbcChannel(index)}
+                  >
+                    <X size={iconSize.control} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="field-help">{t('editor.dbc.noFiles')}</p>
+          )}
+          <Disclosure label={t('editor.source.pastePaths')}>
+            <label>
+              {t('editor.dbc.pathLines')}
+              <textarea
+                value={c.dbcPathText
+                  .split(/(\r?\n)/)
+                  .map(displayPath)
+                  .join('')}
+                rows={4}
+                onChange={(event) => c.setDbcChannelsFromText(event.target.value)}
+              />
+            </label>
+          </Disclosure>
+          <div className="start-form-submit">
+            <button
+              type="button"
+              disabled={Boolean(createReason) || !c.dbcChannels.length}
+              onClick={() => void c.inspectDbcImport()}
+            >
+              {t('action.inspectDbc')}
+            </button>
+          </div>
+          {dbcInspection ? (
+            <div className="dbc-inspection-card">
+              <label>
+                {t('editor.dbc.ecuNode')}
+                <select
+                  value={c.dbcEcuNode}
+                  disabled={Boolean(c.busy)}
+                  onChange={(event) => void c.selectDbcEcuNode(event.target.value)}
+                >
+                  <option value="">{t('editor.dbc.selectEcuNode')}</option>
+                  {dbcInspection.nodes.map((node) => (
+                    <option key={node} value={node}>
+                      {node}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="dbc-summary-text">
+                {t('editor.dbc.summary', {
+                  channels: dbcInspection.channels.length,
+                  rxMessages: dbcInspection.rxMessages,
+                  txMessages: dbcInspection.txMessages,
+                  rxSignals: dbcInspection.rxSignals,
+                  txSignals: dbcInspection.txSignals,
+                  periodMs: dbcInspection.ecuTxPeriodMs,
+                })}
+              </p>
+              <div className="dbc-channel-badges">
+                {dbcInspection.channels.map((ch) => (
+                  <span key={ch.sourceId} className="dbc-channel-badge">
+                    <strong>{ch.channelName}</strong>
+                    {ch.fdEnabled ? <span className="dbc-fd-tag">CAN FD</span> : null}
+                    <span>
+                      {t('editor.dbc.channelMeta', {
+                        bitrate: ch.nominalBitrate,
+                        rx: ch.rxMessages,
+                        tx: ch.txMessages,
+                      })}
+                    </span>
+                  </span>
+                ))}
+              </div>
+              {dbcInspection.conflicts.length ? (
+                <div className="dbc-findings dbc-findings-error" role="alert">
+                  <h3>
+                    {t('editor.dbc.conflictsHeading', {
+                      count: dbcInspection.conflicts.length,
+                    })}
+                  </h3>
+                  <ul>
+                    {dbcInspection.conflicts.map((item, idx) => (
+                      <li key={`${item.code}:${item.channel}:${idx}`}>
+                        {[item.channel, item.messageName, item.signalName]
+                          .filter(Boolean)
+                          .join(' / ')}
+                        {item.channel || item.messageName || item.signalName ? ': ' : ''}
+                        {text(item.message)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {dbcInspection.unsupportedItems.length ? (
+                <div className="dbc-findings dbc-findings-warning">
+                  <h3>
+                    {t('editor.dbc.unsupportedHeading', {
+                      count: dbcInspection.unsupportedItems.length,
+                    })}
+                  </h3>
+                  <ul>
+                    {dbcInspection.unsupportedItems.map((item, idx) => (
+                      <li key={`${item.code}:${item.channel}:${idx}`}>
+                        {[item.channel, item.messageName, item.signalName]
+                          .filter(Boolean)
+                          .join(' / ')}
+                        {item.channel || item.messageName || item.signalName ? ': ' : ''}
+                        {text(item.message)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {dbcInspection.canImport ? (
+                <p className="field-help">{t('editor.dbc.readyHint')}</p>
+              ) : null}
+            </div>
+          ) : null}
+          <label>
+            {t('editor.source.name')}
+            <input
+              value={c.projectName}
+              onChange={(event) => c.setProjectName(event.target.value)}
+              autoComplete="off"
+            />
+          </label>
+          <label>
+            {t('editor.source.directory')}
+            <div className="path-picker">
+              <input
+                value={displayPath(c.projectDirectory)}
+                readOnly
+                aria-label={t('editor.source.directory')}
+              />
+              <button
+                type="button"
+                onClick={() => void c.chooseDirectory(c.setProjectDirectory)}
+                disabled={!c.native || Boolean(c.busy)}
+              >
+                <FolderOpen size={iconSize.control} aria-hidden="true" />
+                {t('action.browse')}
+              </button>
+            </div>
+          </label>
+          <div className="start-form-submit">
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => c.previewDbcProject()}
+              disabled={!canPreviewDbc}
+            >
+              {t('editor.source.previewFiles')}
+            </button>
+          </div>
+          {createReason ? <p className="field-help">{text(createReason)}</p> : null}
+          {notice}
+        </div>
+      ) : c.source !== 'import' ? (
         <div className="form-fields">
           {saveAs ? (
             <p className="field-help">
