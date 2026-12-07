@@ -249,9 +249,13 @@ jobs:
 
           version = os.environ['RELEASE_VERSION']
 
+          has_signing_key = bool(os.environ.get('TAURI_SIGNING_PRIVATE_KEY', '').strip())
+
           tauri_conf_path = Path('src-tauri/tauri.conf.json')
           tauri_conf = json.loads(tauri_conf_path.read_text(encoding='utf-8'))
           tauri_conf['version'] = version
+          if has_signing_key:
+              tauri_conf.setdefault('bundle', {})['createUpdaterArtifacts'] = True
           tauri_conf_path.write_text(json.dumps(tauri_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
           cargo_toml_path = Path('src-tauri/Cargo.toml')
@@ -266,11 +270,8 @@ jobs:
               raise SystemExit('Failed to update version in src-tauri/Cargo.toml')
           cargo_toml_path.write_text(updated_cargo, encoding='utf-8')
 
-          has_signing_key = bool(os.environ.get('TAURI_SIGNING_PRIVATE_KEY', '').strip())
-          tauri_args = '--config src-tauri/tauri.updater.conf.json' if has_signing_key else ''
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
               out.write(f"signed={'true' if has_signing_key else 'false'}\n")
-              out.write(f'tauri_args={tauri_args}\n')
       - run: npm ci --prefix ui
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
@@ -280,7 +281,6 @@ jobs:
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           tauriScript: npm run tauri --prefix ui --
-          args: ${{ steps.prepare-version.outputs.tauri_args }}
           uploadUpdaterJson: ${{ steps.prepare-version.outputs.signed }}
           uploadUpdaterSignatures: ${{ steps.prepare-version.outputs.signed }}
           updaterJsonPreferNsis: true
