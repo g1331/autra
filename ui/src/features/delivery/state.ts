@@ -7,6 +7,8 @@ import type {
   Issue,
   PreflightReport,
   SavePreview,
+  TestbenchSessionSnapshot,
+  UdsResponseView,
   VirtualResult,
 } from '../../ipc/types';
 import type { Stage, StageRecord } from './stages';
@@ -34,6 +36,12 @@ export type DeliveryState = {
   applicationPreview: ApplicationInitializationPreview | null;
   applicationWarnings: Text[];
   applicationRecoveryFiles: string[];
+  testbenchSnapshot: TestbenchSessionSnapshot | null;
+  testbenchBuildLog: string;
+  testbenchError: Text | null;
+  testbenchRejection: string | null;
+  testbenchUdsHistory: UdsResponseView[];
+  testbenchClearedBeforeId: number;
 };
 
 export function initialDeliveryState(): DeliveryState {
@@ -58,5 +66,11 @@ export function initialDeliveryState(): DeliveryState {
     applicationPreview: null,
     applicationWarnings: [],
     applicationRecoveryFiles: [],
+    testbenchSnapshot: null,
+    testbenchBuildLog: '',
+    testbenchError: null,
+    testbenchRejection: null,
+    testbenchUdsHistory: [],
+    testbenchClearedBeforeId: 0,
   };
 }

@@ -24,6 +24,7 @@ export function computePipelineStages(
     | 'projection'
     | 'integrationSavePending'
     | 'stages'
+    | 'testbenchSnapshot'
     | 'errorCount'
     | 'problemCount'
     | 'openDocument'
@@ -71,18 +72,24 @@ export function computePipelineStages(
 
   let runState: PipelineStageVisualState = 'pending';
   let runHint = 'shell.stage.pipelinePending';
-  if (c.stages.build.state === 'running' || c.stages.virtual.state === 'running') {
+  const tb = c.testbenchSnapshot;
+  const tbRunning = tb?.state === 'running';
+  const tbStale = tb?.freshness === 'stale' || (tb?.freshness === 'fresh' && dirty);
+  if (c.stages.build.state === 'running' || (tbRunning && !tbStale)) {
     runState = 'running';
     runHint = 'shell.stage.pipelineRunning';
   } else if (c.stages.build.state === 'failed' || c.stages.virtual.state === 'failed') {
     runState = 'blocked';
     runHint = 'shell.stage.pipelineBlocked';
-  } else if (c.stages.virtual.state === 'done' && !dirty) {
-    runState = 'ready';
-    runHint = 'shell.stage.pipelineReady';
-  } else if (c.stages.build.state === 'stale' || c.stages.virtual.state === 'stale') {
+  } else if (tbStale || c.stages.build.state === 'stale' || c.stages.virtual.state === 'stale') {
     runState = 'stale';
     runHint = 'shell.stage.pipelineStale';
+  } else if ((c.stages.virtual.state === 'done' || tb?.freshness === 'fresh') && !dirty) {
+    runState = 'ready';
+    runHint = 'shell.stage.pipelineReady';
+  } else if (c.stages.virtual.state === 'running') {
+    runState = 'running';
+    runHint = 'shell.stage.pipelineRunning';
   }
 
   return [
@@ -123,13 +130,7 @@ export function computePipelineStages(
       state: runState,
       statusHintKey: runHint,
       onActivate: () => {
-        if (c.stages.virtual.state === 'failed' || c.stages.virtual.state === 'done') {
-          c.setToolWindow('host');
-        } else if (c.stages.build.state === 'failed') {
-          c.setToolWindow('build');
-        } else {
-          c.openDocument({ kind: 'delivery' });
-        }
+        c.openDocument({ kind: 'testbench' });
       },
     },
   ];
@@ -145,15 +146,17 @@ export function StagePipeline({
   const { t } = useLocale();
   const items = computePipelineStages(c, onRunValidate);
   const activeId: PipelineStageId =
-    c.activeDocument.kind === 'delivery'
-      ? c.stages.generate.state === 'done'
-        ? 'run'
-        : 'generate'
-      : c.toolWindow === 'problems'
-        ? 'validate'
-        : c.toolWindow === 'host' || c.toolWindow === 'build'
+    c.activeDocument.kind === 'testbench'
+      ? 'run'
+      : c.activeDocument.kind === 'delivery'
+        ? c.stages.generate.state === 'done'
           ? 'run'
-          : 'configure';
+          : 'generate'
+        : c.toolWindow === 'problems'
+          ? 'validate'
+          : c.toolWindow === 'host' || c.toolWindow === 'build'
+            ? 'run'
+            : 'configure';
 
   return (
     <nav

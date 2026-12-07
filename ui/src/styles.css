@@ -24,4 +24,5 @@
 @import './features/views/ArchitectureCanvas.css';
 @import './features/views/CommunicationView.css';
 @import './features/views/DomainViews.css';
+@import './features/views/TestbenchView.css';
 @import './shared/ui/NoticeSummary.css';

@@ -607,6 +607,29 @@ impl UnixProcess {
         &self.stdout
     }
 
+    pub(super) fn stderr_path(&self) -> &std::path::Path {
+        &self.stderr
+    }
+
+    pub(super) fn is_running(&mut self) -> Result<bool, LocalizedText> {
+        if self.finished {
+            return Ok(false);
+        }
+        let response = self
+            .owner
+            .request(json!({"op": "closed", "scope": self.scope}))?;
+        match response["op"].as_str() {
+            Some("running") => Ok(true),
+            Some("closed") => {
+                self.finished = true;
+                Ok(false)
+            }
+            _ => Err(
+                crate::product_message!("backend.execution.unexpected_owner_status", "response" => response),
+            ),
+        }
+    }
+
     pub(super) fn close_stdin(&mut self) {
         if let Some(input) = &mut self.input {
             drop(input.file.take());

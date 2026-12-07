@@ -176,6 +176,34 @@ export const commands = {
     __TAURI_INVOKE<Reply<RunReport>>('verify_ecu', { fingerprint, outputDirectory }),
   preflightEcu: (fingerprint: string, handoff: boolean) =>
     __TAURI_INVOKE<Reply<PreflightReport>>('preflight_ecu', { fingerprint, handoff }),
+  testbenchStatus: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('testbench_status', { fingerprint }),
+  buildTestbenchEcu: (
+    fingerprint: string,
+    outputDirectory: string | null,
+    buildDirectory: string | null,
+  ) =>
+    __TAURI_INVOKE<Reply<TestbenchBuildReport>>('build_testbench_ecu', {
+      fingerprint,
+      outputDirectory,
+      buildDirectory,
+    }),
+  startVirtualEcu: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('start_virtual_ecu', { fingerprint }),
+  stopVirtualEcu: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('stop_virtual_ecu', { fingerprint }),
+  virtualEcuSendCan: (fingerprint: string, request: VirtualEcuCanRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_send_can', { fingerprint, request }),
+  virtualEcuSendUds: (fingerprint: string, request: VirtualEcuUdsRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_send_uds', { fingerprint, request }),
+  virtualEcuStep: (fingerprint: string, advanceMs: number) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_step', { fingerprint, advanceMs }),
+  virtualEcuSetMode: (fingerprint: string, channelId: number, mode: TestbenchChannelMode) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_set_mode', {
+      fingerprint,
+      channelId,
+      mode,
+    }),
   previewSaveProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<SavePreview>>('preview_save_project', { fingerprint }),
   saveProject: (fingerprint: string, revision: string) =>
@@ -668,6 +696,20 @@ export type DcmModeDefinition = {
   port: string;
   prototype: string;
   modes: string[];
+};
+
+export type DecodedSignalValue = {
+  signalId: string;
+  signalName: string;
+  frameId: string;
+  frameName: string;
+  channelId: number;
+  channelName: string;
+  direction: TestbenchDirection;
+  rawValue: number;
+  hexValue: string;
+  nativeType: string;
+  updatedEpochMs: number;
 };
 
 export type DefinitionDescriptor = {
@@ -1508,9 +1550,181 @@ export type SymbolContract = {
   consumers: string[];
 };
 
+export type TestbenchBuildReport = {
+  binaryPath: string;
+  sourceDirectory: string;
+  buildDirectory: string;
+  planFingerprint: string;
+  log: string;
+  snapshot: TestbenchSessionSnapshot;
+};
+
+export type TestbenchCatalog = {
+  profile: string;
+  defaultStepMs: number;
+  channels: TestbenchChannel[];
+  frames: TestbenchFrame[];
+  diagnostic: TestbenchDiagnosticInfo | null;
+};
+
+export type TestbenchChannel = {
+  controllerId: number;
+  name: string;
+  physicalChannel: string;
+  fdEnabled: boolean;
+  nominalBitrate: number;
+  dataBitrate: number | null;
+  brs: boolean;
+};
+
+export type TestbenchChannelMode = 'STARTED' | 'STOPPED' | 'OFFLINE' | 'BUS_OFF';
+
+export type TestbenchDiagnosticInfo = {
+  channelId: number;
+  channelName: string;
+  requestCanId: number;
+  requestExtended: boolean;
+  requestFd: boolean;
+  responseCanId: number;
+  responseExtended: boolean;
+  responseFd: boolean;
+  rxMaxDl: number;
+  txDl: number;
+  paddingByte: number;
+  p2Ms: number;
+  p2StarMs: number;
+  s3Ms: number;
+  nCrMs: number;
+  bufferBytes: number;
+  dids: TestbenchDid[];
+  supportedServices: number[];
+  plannedServices: number[];
+};
+
+export type TestbenchDid = {
+  did: number;
+  hex: string;
+  name: string;
+  builtIn: boolean;
+  sessions: number[];
+};
+
+export type TestbenchDirection = 'rx' | 'tx';
+
+export type TestbenchFrame = {
+  id: string;
+  name: string;
+  framePath: string;
+  canIfPdu: string;
+  channelId: number;
+  channelName: string;
+  direction: TestbenchDirection;
+  canId: number;
+  extended: boolean;
+  fd: boolean;
+  acceptsFd: boolean;
+  dlc: number;
+  pduLength: number;
+  frameOffset: number;
+  unusedByte: number;
+  periodMs: number | null;
+  gatewayTargetChannel: number | null;
+  gatewayTargetCanId: number | null;
+  signals: TestbenchSignal[];
+};
+
+export type TestbenchFreshness = 'not_built' | 'fresh' | 'stale';
+
+export type TestbenchSessionSnapshot = {
+  state: TestbenchSessionState;
+  freshness: TestbenchFreshness;
+  staleReason: TestbenchStaleReason | null;
+  binaryPath: string | null;
+  sourceDirectory: string | null;
+  buildDirectory: string | null;
+  epochMs: number;
+  activeSession: number;
+  catalog: TestbenchCatalog | null;
+  channelModes: { [key in number]: TestbenchChannelMode };
+  signals: DecodedSignalValue[];
+  traces: TestbenchTraceEntry[];
+  lastUds: UdsResponseView | null;
+  rawLogTail: string[];
+};
+
+export type TestbenchSessionState = 'stopped' | 'running';
+
+export type TestbenchSignal = {
+  id: string;
+  name: string;
+  comSignalPath: string;
+  framePath: string;
+  startBit: number;
+  bitLength: number;
+  bigEndian: boolean;
+  signed: boolean;
+  nativeType: string;
+  initialValue: number;
+  minValue: number;
+  maxValue: number;
+};
+
+export type TestbenchStaleReason =
+  'not_built' | 'unsaved_changes' | 'config_changed' | 'target_changed';
+
+export type TestbenchTraceEntry = {
+  id: number;
+  epochMs: number;
+  channelId: number | null;
+  channelName: string;
+  direction: string;
+  canId: number | null;
+  extended: boolean;
+  fd: boolean;
+  dlc: number;
+  payloadHex: string;
+  frameId: string | null;
+  frameName: string | null;
+  kind: TestbenchTraceKind;
+  summary: string;
+  signals: DecodedSignalValue[];
+};
+
+export type TestbenchTraceKind =
+  'can' | 'gateway' | 'uds_request' | 'uds_positive' | 'uds_negative' | 'system' | 'reject';
+
+export type TestbenchTurnResult = {
+  snapshot: TestbenchSessionSnapshot;
+  newTraces: TestbenchTraceEntry[];
+  udsResponse: UdsResponseView | null;
+  rejection: string | null;
+};
+
 export type TypedValue = {
   kind: ValueKind;
   lexeme: string;
+};
+
+export type UdsResponseStatus = 'positive' | 'negative' | 'suppressed' | 'no_response';
+
+export type UdsResponseView = {
+  requestHex: string;
+  responseHex: string | null;
+  status: UdsResponseStatus;
+  serviceId: number;
+  responseSid: number | null;
+  did: number | null;
+  didHex: string | null;
+  didDataHex: string | null;
+  didDecodedU32: number | null;
+  sessionId: number | null;
+  p2Ms: number | null;
+  p2StarMs: number | null;
+  nrcCode: number | null;
+  nrcName: string | null;
+  nrcDescriptionZh: string | null;
+  nrcDescriptionEn: string | null;
+  frameCount: number;
 };
 
 export type UpdateChannel = 'stable' | 'nightly';
@@ -1563,6 +1777,22 @@ export type VariantEditor = {
   baseDigest: string;
   groups: { [key in string]: VariantChoices };
   differences: VariantDifference[];
+};
+
+export type VirtualEcuCanRequest = {
+  channelId: number;
+  canId: number;
+  extended: boolean;
+  fd: boolean;
+  frameId: string | null;
+  signalValues: { [key in string]: number };
+  rawPayloadHex: string | null;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuUdsRequest = {
+  requestHex: string;
+  label: string | null;
 };
 
 export type WorkspaceView = WorkspaceView_Serialize | WorkspaceView_Deserialize;
@@ -1877,6 +2107,55 @@ export type CommandMap = {
       handoff: Parameters<typeof commands.preflightEcu>[1];
     };
     result: Awaited<ReturnType<typeof commands.preflightEcu>>;
+  };
+  testbench_status: {
+    args: { fingerprint: Parameters<typeof commands.testbenchStatus>[0] };
+    result: Awaited<ReturnType<typeof commands.testbenchStatus>>;
+  };
+  build_testbench_ecu: {
+    args: {
+      fingerprint: Parameters<typeof commands.buildTestbenchEcu>[0];
+      outputDirectory: Parameters<typeof commands.buildTestbenchEcu>[1];
+      buildDirectory: Parameters<typeof commands.buildTestbenchEcu>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.buildTestbenchEcu>>;
+  };
+  start_virtual_ecu: {
+    args: { fingerprint: Parameters<typeof commands.startVirtualEcu>[0] };
+    result: Awaited<ReturnType<typeof commands.startVirtualEcu>>;
+  };
+  stop_virtual_ecu: {
+    args: { fingerprint: Parameters<typeof commands.stopVirtualEcu>[0] };
+    result: Awaited<ReturnType<typeof commands.stopVirtualEcu>>;
+  };
+  virtual_ecu_send_can: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuSendCan>[0];
+      request: Parameters<typeof commands.virtualEcuSendCan>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuSendCan>>;
+  };
+  virtual_ecu_send_uds: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuSendUds>[0];
+      request: Parameters<typeof commands.virtualEcuSendUds>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuSendUds>>;
+  };
+  virtual_ecu_step: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuStep>[0];
+      advanceMs: Parameters<typeof commands.virtualEcuStep>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuStep>>;
+  };
+  virtual_ecu_set_mode: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuSetMode>[0];
+      channelId: Parameters<typeof commands.virtualEcuSetMode>[1];
+      mode: Parameters<typeof commands.virtualEcuSetMode>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuSetMode>>;
   };
   preview_save_project: {
     args: { fingerprint: Parameters<typeof commands.previewSaveProject>[0] };

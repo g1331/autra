@@ -406,6 +406,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       integrationSavePending: false,
       dbcExportPreview: null,
       dbcProjectPreview: null,
+      testbenchSnapshot: null,
+      testbenchBuildLog: '',
+      testbenchError: null,
+      testbenchRejection: null,
+      testbenchUdsHistory: [],
+      testbenchClearedBeforeId: 0,
     });
     setStages({ ...stageDefaults, save: importedSaveStage(view) });
     setGenerated(null);
@@ -442,6 +448,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         generated: null,
         built: null,
         virtualResult: null,
+        testbenchSnapshot: null,
+        testbenchBuildLog: '',
+        testbenchError: null,
+        testbenchRejection: null,
+        testbenchUdsHistory: [],
+        testbenchClearedBeforeId: 0,
         stages: { ...stageDefaults },
         operationIssues: [],
         integrationInspection: null,

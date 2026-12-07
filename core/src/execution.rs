@@ -345,6 +345,32 @@ impl OwnedProcess {
         }
     }
 
+    pub fn stderr_path(&self) -> &std::path::Path {
+        match &self.backend {
+            #[cfg(unix)]
+            Backend::Unix(process) => process.stderr_path(),
+            #[cfg(windows)]
+            Backend::Windows { stderr, .. } => stderr,
+        }
+    }
+
+    pub fn is_running(&mut self) -> Result<bool, LocalizedText> {
+        match &mut self.backend {
+            #[cfg(unix)]
+            Backend::Unix(process) => process.is_running(),
+            #[cfg(windows)]
+            Backend::Windows { tree, finished, .. } => {
+                if *finished {
+                    return Ok(false);
+                }
+                Ok(tree
+                    .try_wait()
+                    .map_err(|error| error.to_string())?
+                    .is_none())
+            }
+        }
+    }
+
     pub fn write_stdin(&mut self, bytes: &[u8]) -> Result<(), LocalizedText> {
         match &mut self.backend {
             #[cfg(unix)]

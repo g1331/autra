@@ -188,6 +188,15 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.openDocument({ kind: 'scheduling' }),
     },
     {
+      id: 'testbench',
+      group: 'documents',
+      label: message('shell.document.testbench'),
+      menu: 'view',
+      shortcut: 'Alt+5',
+      reason: workspaceReason,
+      run: () => c.openDocument({ kind: 'testbench' }),
+    },
+    {
       id: 'objects',
       group: 'documents',
       label: message('shell.document.configuration'),

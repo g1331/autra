@@ -32,6 +32,8 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
         generated: null,
         built: null,
         virtualResult: null,
+        testbenchError: null,
+        testbenchRejection: null,
         notice: null,
         stages: {
           ...stages,
