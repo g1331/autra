@@ -154,16 +154,18 @@ jobs:
           prerelease = os.environ['PRERELEASE'] == 'true'
 
           if channel == 'nightly':
-              existing = subprocess.run(
-                  ['gh', 'api', f'repos/{repo}/releases/tags/{tag}', '--jq', '.id'],
-                  capture_output=True,
-                  text=True,
-              )
-              if existing.returncode == 0 and existing.stdout.strip():
-                  subprocess.run(
-                      ['gh', 'api', '--method', 'DELETE', f"repos/{repo}/releases/{existing.stdout.strip()}"],
-                      check=True,
+              existing_releases = json.loads(
+                  subprocess.check_output(
+                      ['gh', 'api', f'repos/{repo}/releases?per_page=100'],
+                      text=True,
                   )
+              )
+              for rel in existing_releases:
+                  if rel.get('tag_name') == tag:
+                      subprocess.run(
+                          ['gh', 'api', '--method', 'DELETE', f"repos/{repo}/releases/{rel['id']}"],
+                          check=True,
+                      )
               ref_check = subprocess.run(
                   ['gh', 'api', f'repos/{repo}/git/ref/tags/{tag}'],
                   capture_output=True,
@@ -239,6 +241,7 @@ jobs:
       - id: prepare-version
         shell: python
         env:
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
@@ -247,6 +250,7 @@ jobs:
           import re
           from pathlib import Path
 
+          channel = os.environ['RELEASE_CHANNEL']
           version = os.environ['RELEASE_VERSION']
 
           has_signing_key = bool(os.environ.get('TAURI_SIGNING_PRIVATE_KEY', '').strip())
@@ -254,8 +258,13 @@ jobs:
           tauri_conf_path = Path('src-tauri/tauri.conf.json')
           tauri_conf = json.loads(tauri_conf_path.read_text(encoding='utf-8'))
           tauri_conf['version'] = version
+          bundle = tauri_conf.setdefault('bundle', {})
           if has_signing_key:
-              tauri_conf.setdefault('bundle', {})['createUpdaterArtifacts'] = True
+              bundle['createUpdaterArtifacts'] = True
+          # Windows MSI/WiX rejects non-numeric and >65535 pre-release identifiers;
+          # nightly Windows releases ship the NSIS installer (also the OTA target).
+          if channel == 'nightly' and os.environ.get('RUNNER_OS') == 'Windows':
+              bundle['targets'] = ['nsis']
           tauri_conf_path.write_text(json.dumps(tauri_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
           cargo_toml_path = Path('src-tauri/Cargo.toml')
