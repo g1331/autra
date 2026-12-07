@@ -325,7 +325,7 @@ export default function App() {
             )}
           </div>
           {c.workspace ? (
-            <div className="topbar-center">
+            <div className="topbar-center" data-tauri-drag-region>
               <StagePipeline controller={c} onRunValidate={() => dispatchCommand('validate')} />
             </div>
           ) : null}
@@ -333,8 +333,13 @@ export default function App() {
             <div className="context-toolbar" data-testid="context-toolbar" data-tauri-drag-region>
               {c.busy ? (
                 <>
-                  <span className="busy-indicator" aria-hidden="true" />
-                  <span role="status" id="operation-status" className="toolbar-busy-text">
+                  <span className="busy-indicator" aria-hidden="true" data-tauri-drag-region />
+                  <span
+                    role="status"
+                    id="operation-status"
+                    className="toolbar-busy-text"
+                    data-tauri-drag-region
+                  >
                     {busyStatus}
                   </span>
                   <button type="button" onClick={() => dispatchCommand('cancel')}>
@@ -409,6 +414,7 @@ export default function App() {
                 className="topbar-drawer-group"
                 role="group"
                 aria-label={t('shell.app.drawerControls')}
+                data-tauri-drag-region
               >
                 <Tooltip label={t('shell.app.references')}>
                   <button

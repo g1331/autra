@@ -63,8 +63,9 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
       className="breadcrumb-bar"
       aria-label={t('shell.app.breadcrumb')}
       data-testid="breadcrumb-bar"
+      data-tauri-drag-region
     >
-      <span className="toolbar-separator" aria-hidden="true" />
+      <span className="toolbar-separator" aria-hidden="true" data-tauri-drag-region />
       <button
         type="button"
         className="ghost-button project-chip"
@@ -85,7 +86,12 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
 
       {c.activeDocument.kind !== 'architecture' && c.activeDocument.kind !== 'project-entry' ? (
         <>
-          <ChevronRight size={iconSize.inline - 2} className="crumb-sep" aria-hidden="true" />
+          <ChevronRight
+            size={iconSize.inline - 2}
+            className="crumb-sep"
+            aria-hidden="true"
+            data-tauri-drag-region
+          />
           <button
             type="button"
             className="ghost-button crumb-btn"
@@ -101,7 +107,12 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
         <>
           {rootObject ? (
             <>
-              <ChevronRight size={iconSize.inline - 2} className="crumb-sep" aria-hidden="true" />
+              <ChevronRight
+                size={iconSize.inline - 2}
+                className="crumb-sep"
+                aria-hidden="true"
+                data-tauri-drag-region
+              />
               <button
                 type="button"
                 className="ghost-button crumb-btn"
@@ -114,7 +125,12 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
           ) : null}
           {hiddenMiddle.length > 0 ? (
             <>
-              <ChevronRight size={iconSize.inline - 2} className="crumb-sep" aria-hidden="true" />
+              <ChevronRight
+                size={iconSize.inline - 2}
+                className="crumb-sep"
+                aria-hidden="true"
+                data-tauri-drag-region
+              />
               <button
                 type="button"
                 className="ghost-button crumb-btn crumb-ellipsis"
@@ -125,16 +141,26 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
               </button>
             </>
           ) : null}
-          <ChevronRight size={iconSize.inline - 2} className="crumb-sep" aria-hidden="true" />
-          <span className="crumb-active" title={leafObject.path}>
-            <span>{moduleLabel(leafObject)}</span>
+          <ChevronRight
+            size={iconSize.inline - 2}
+            className="crumb-sep"
+            aria-hidden="true"
+            data-tauri-drag-region
+          />
+          <span className="crumb-active" title={leafObject.path} data-tauri-drag-region>
+            <span data-tauri-drag-region>{moduleLabel(leafObject)}</span>
           </span>
         </>
       ) : (
         <>
-          <ChevronRight size={iconSize.inline - 2} className="crumb-sep" aria-hidden="true" />
-          <span className="crumb-active" title={currentDocName}>
-            <span>{currentDocName}</span>
+          <ChevronRight
+            size={iconSize.inline - 2}
+            className="crumb-sep"
+            aria-hidden="true"
+            data-tauri-drag-region
+          />
+          <span className="crumb-active" title={currentDocName} data-tauri-drag-region>
+            <span data-tauri-drag-region>{currentDocName}</span>
           </span>
         </>
       )}

@@ -1,0 +1,312 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import App from '../src/app/App';
+import { BreadcrumbBar } from '../src/app/BreadcrumbBar';
+import { previewLanguage, translate } from '../src/i18n';
+import { initialState } from './support/workbench-state.mjs';
+
+const native = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  open: vi.fn(),
+  minimize: vi.fn().mockResolvedValue(undefined),
+  toggleMaximize: vi.fn().mockResolvedValue(undefined),
+  destroy: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+    minimize: native.minimize,
+    toggleMaximize: native.toggleMaximize,
+    destroy: native.destroy,
+  }),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: native.open, confirm: vi.fn() }));
+
+window.matchMedia ??= () => ({
+  matches: false,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+});
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  native.invoke.mockReset();
+  native.open.mockReset();
+  native.minimize.mockClear();
+  native.toggleMaximize.mockClear();
+  native.destroy.mockClear();
+  previewLanguage('system');
+});
+
+function expectNoDragInsideButtons(root) {
+  const buttons = root.querySelectorAll('button');
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const button of buttons) {
+    expect(button.hasAttribute('data-tauri-drag-region')).toBe(false);
+    expect(button.querySelector('[data-tauri-drag-region]')).toBeNull();
+  }
+}
+
+test('BreadcrumbBar marks blank/display nodes draggable while keeping all jump buttons clickable', () => {
+  previewLanguage('en');
+  const clearActiveObject = vi.fn();
+  const openDocument = vi.fn();
+  const selectObject = vi.fn();
+  const c = {
+    ...initialState(),
+    memberProjectPath: '/tmp/GatewayEcu/workbench-project.json',
+    workspace: { name: 'GatewayEcu', dirty: true },
+    activeDocument: { kind: 'configuration' },
+    activeObjectId: 'sig',
+    projection: {
+      objects: [
+        {
+          objectId: 'com',
+          parentId: null,
+          shortName: 'Com',
+          kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+          path: '/Ecuc/Com',
+        },
+        {
+          objectId: 'cfg',
+          parentId: 'com',
+          shortName: 'ComConfig',
+          kind: 'ECUC-CONTAINER-VALUE',
+          path: '/Ecuc/Com/ComConfig',
+        },
+        {
+          objectId: 'sig',
+          parentId: 'cfg',
+          shortName: 'VehicleSpeed',
+          kind: 'ECUC-CONTAINER-VALUE',
+          path: '/Ecuc/Com/ComConfig/VehicleSpeed',
+        },
+      ],
+      sources: [],
+    },
+    clearActiveObject,
+    openDocument,
+    selectObject,
+  };
+
+  const view = render(React.createElement(BreadcrumbBar, { controller: c }));
+  const nav = view.getByTestId('breadcrumb-bar');
+  expect(nav.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(nav.querySelector('.toolbar-separator').hasAttribute('data-tauri-drag-region')).toBe(true);
+
+  const seps = nav.querySelectorAll('.crumb-sep');
+  expect(seps.length).toBe(4);
+  for (const sep of seps) expect(sep.hasAttribute('data-tauri-drag-region')).toBe(true);
+
+  const active = nav.querySelector('.crumb-active');
+  expect(active.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(active.getAttribute('title')).toBe('/Ecuc/Com/ComConfig/VehicleSpeed');
+  expect(active.querySelector('span').hasAttribute('data-tauri-drag-region')).toBe(true);
+
+  expectNoDragInsideButtons(nav);
+
+  fireEvent.click(nav.querySelector('.project-chip'));
+  expect(clearActiveObject).toHaveBeenCalledOnce();
+
+  const crumbButtons = nav.querySelectorAll('.crumb-btn');
+  expect(crumbButtons.length).toBe(3);
+  fireEvent.click(crumbButtons[0]);
+  expect(openDocument).toHaveBeenCalledWith({ kind: 'architecture' });
+  fireEvent.click(crumbButtons[1]);
+  expect(selectObject).toHaveBeenCalledWith('com');
+  fireEvent.click(nav.querySelector('.crumb-ellipsis'));
+  expect(selectObject).toHaveBeenCalledWith('cfg');
+});
+
+test('BreadcrumbBar marks current document title draggable when no object is selected', () => {
+  previewLanguage('en');
+  const c = {
+    ...initialState(),
+    memberProjectPath: '/tmp/GatewayEcu/workbench-project.json',
+    workspace: { name: 'GatewayEcu', dirty: false },
+    activeDocument: { kind: 'architecture' },
+    activeObjectId: null,
+    projection: { objects: [], sources: [] },
+  };
+
+  const view = render(React.createElement(BreadcrumbBar, { controller: c }));
+  const nav = view.getByTestId('breadcrumb-bar');
+  expect(nav.hasAttribute('data-tauri-drag-region')).toBe(true);
+  const active = nav.querySelector('.crumb-active');
+  expect(active.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(active.getAttribute('title')).toBe(translate('shell.document.architecture'));
+  expect(active.querySelector('span').hasAttribute('data-tauri-drag-region')).toBe(true);
+  expectNoDragInsideButtons(nav);
+});
+
+test('opened project topbar exposes drag regions across all blank containers without breaking buttons', async () => {
+  localStorage.setItem('autra.language', 'en');
+  previewLanguage('en');
+  let opened = false;
+  const capabilities = () => ({
+    fingerprint: 'fp-drag',
+    target: 'linux-x64-controlled-v1',
+    targets: ['linux-x64-controlled-v1'],
+    nativeExecution: true,
+    hasWorkspace: opened,
+    settingsError: null,
+    executionTools: null,
+    configuredExecutionTools: null,
+    toolError: null,
+    environmentOverrides: [],
+    operation: null,
+    ruleSetIdentity: null,
+    ruleError: null,
+    ruleCoverage: [],
+    definitionFingerprint: 'definitions',
+    appearance: 'light',
+    language: 'en',
+    appVersion: '0.1.0',
+    updateChannel: 'stable',
+    updaterConfigured: false,
+    actions: ['open', 'create', 'edit', 'save'].map((action) => ({
+      action,
+      available: true,
+      reason: null,
+    })),
+    verificationMode: false,
+  });
+  const reply = (value) => ({ value, capabilities: capabilities(), inputFingerprint: 'fp-drag' });
+  native.open.mockResolvedValue(['/inputs/application.arxml']);
+  native.invoke.mockImplementation(async (command) => {
+    if (command === 'workbench_capabilities') return capabilities();
+    if (command === 'open_project') {
+      opened = true;
+      return reply({
+        integrationCandidate: true,
+        name: 'EchoEcu',
+        dirty: false,
+        files: [],
+        issues: [],
+      });
+    }
+    if (command === 'project_projection') {
+      return reply({
+        workspaceEpoch: 'epoch-1',
+        profile: 'singlecore-ecu-v1',
+        release: 'R24-11',
+        inputFingerprint: 'fp-drag',
+        definitionFingerprint: 'definitions',
+        projectPath: null,
+        dirty: false,
+        sources: [],
+        objects: [],
+        fields: [],
+        references: [],
+        diagnostics: [],
+        validation: [],
+        capabilities: [],
+        referenceCandidates: [],
+        instanceDefinitions: [],
+        extensionDefinitions: [],
+      });
+    }
+    if (command === 'inspect_integration') {
+      return reply({
+        profile: 'singlecore-ecu-v1',
+        diagnostics: [],
+        description: {
+          sources: [],
+          composition: { components: [] },
+          schedule: { entities: [] },
+          signals: [],
+        },
+      });
+    }
+    return reply(null);
+  });
+
+  const view = render(React.createElement(App));
+  await waitFor(() => expect(view.getByText(translate('action.importArxml'))).toBeTruthy());
+
+  fireEvent.click(view.getByText(translate('action.importArxml')).closest('button'));
+  await act(async () => {
+    fireEvent.click(view.getByText(translate('action.chooseArxml')).closest('button'));
+  });
+  await act(async () => {
+    fireEvent.click(view.getByText(translate('action.import')).closest('button'));
+  });
+
+  const header = view.container.querySelector('header.menubar');
+  await waitFor(() => expect(within(header).getByTestId('breadcrumb-bar')).toBeTruthy());
+
+  // Every blank/wrapper container in the opened-project topbar carries data-tauri-drag-region.
+  for (const selector of [
+    '.topbar-left',
+    '.menubar-logo',
+    '[data-testid="breadcrumb-bar"]',
+    '.toolbar-separator',
+    '.crumb-sep',
+    '.crumb-active',
+    '.crumb-active > span',
+    '.topbar-center',
+    '.topbar-right',
+    '[data-testid="context-toolbar"]',
+    '.topbar-drawer-group',
+  ]) {
+    const nodes = header.querySelectorAll(selector);
+    expect(nodes.length, `expected ${selector} in topbar`).toBeGreaterThan(0);
+    for (const node of nodes) {
+      expect(node.hasAttribute('data-tauri-drag-region'), `${selector} missing drag attr`).toBe(
+        true,
+      );
+    }
+  }
+  expect(header.hasAttribute('data-tauri-drag-region')).toBe(true);
+
+  // Interactive controls stay free of data-tauri-drag-region and remain clickable.
+  expectNoDragInsideButtons(header);
+
+  const referencesBtn = within(header)
+    .getByText(translate('shell.app.references'))
+    .closest('button');
+  expect(referencesBtn.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(referencesBtn);
+  expect(referencesBtn.getAttribute('aria-pressed')).toBe('true');
+
+  fireEvent.click(header.querySelector('.toolbar-search'));
+  const paletteDialog = document.querySelector('[role="dialog"]');
+  expect(paletteDialog).toBeTruthy();
+  fireEvent.keyDown(paletteDialog, { key: 'Escape' });
+
+  fireEvent.click(
+    header.querySelector(`button[aria-label="${translate('editor.window.minimize')}"]`),
+  );
+  expect(native.minimize).toHaveBeenCalledOnce();
+}, 10_000);
+
+test('Shell.css keeps decorative topbar separators transparent to hit-testing and spans full topbar height', () => {
+  const css = readFileSync('src/app/Shell.css', 'utf8');
+  const ruleBody = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+    expect(match, `missing CSS rule ${selector}`).not.toBeNull();
+    return match[1];
+  };
+
+  expect(ruleBody('.breadcrumb-bar')).toMatch(/flex:\s*1 1 auto;/);
+  expect(ruleBody('.breadcrumb-bar')).toMatch(/height:\s*100%;/);
+  expect(ruleBody('.topbar-center')).toMatch(/height:\s*100%;/);
+  expect(ruleBody('.menubar-menus')).not.toMatch(/height:\s*100%;/);
+  expect(ruleBody('.crumb-sep')).toMatch(/pointer-events:\s*none;/);
+  expect(ruleBody('.toolbar-separator')).toMatch(/pointer-events:\s*none;/);
+});
