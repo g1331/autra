@@ -106,6 +106,7 @@ check('themes-language-settings-and-shortcuts', async () => {
   await selectObject(maskField.objectId);
   const draftValue = '18446744073709551614';
   const draftSelector = `[data-field-id=${json(maskField.fieldId)}]`;
+  const originalDraftValue = await evaluate(`document.querySelector(${json(draftSelector)}).value`);
   await input(draftSelector, draftValue);
 
   await resize(1280, 800);
@@ -208,6 +209,11 @@ check('themes-language-settings-and-shortcuts', async () => {
   await until(`!document.querySelector('[role=dialog]')`, 'Chinese settings close');
   assert.equal((await capabilities()).fingerprint, beforeLangCaps.fingerprint);
   assert.equal(await evaluate(`document.querySelector(${json(draftSelector)}).value`), draftValue);
+  await click('还原更改');
+  await until(
+    `document.querySelector(${json(draftSelector)}).value === ${json(originalDraftValue)}`,
+    'unapplied draft reverted before next scenario',
+  );
   await resize(1480, 920);
 });
 

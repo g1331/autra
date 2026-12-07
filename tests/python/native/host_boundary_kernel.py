@@ -1,7 +1,6 @@
 """Real host C fault injection, without adding hooks to delivery code."""
 from __future__ import annotations
 
-import difflib
 import os
 import platform
 import shutil
@@ -61,37 +60,63 @@ class NativeKernelObjectTests(unittest.TestCase):
                                 r"(ELF OS entry is outside its code section|PE OS continuation must be local): Os_PortRestartLanding"):
                             os_suites.check_port_restart(directory)
 
-    def _windows_port_target(self, directory: Path, omitted_patch: str | None,
-                             scenario_symbol: str, declarations: str) -> Path:
+    def _windows_port_inputs(self, directory: Path, mutant_kind: str | None,
+                             scenario_symbol: str, declarations: str) -> tuple[Path, Path]:
         import os_suites
 
         target = directory / "target"
+        kernel = directory / "kernel"
         shutil.copytree(os_suites.TARGET, target)
-        if omitted_patch:
-            (target / "patches" / omitted_patch).unlink()
-            # The type-only tail also touches the guards removed by these mutants.
-            # Keep its independent kernel edits; mutate the original guard behavior.
-            tail = target / "patches/0027-port-diagnostic-types.patch"
-            common, separator, _ = tail.read_text(encoding="utf-8").partition("--- a/portable/MSVC-MingW/port.c\n")
-            self.assertTrue(separator, "Expected the reviewed Windows type-only patch section")
-            tail.write_text(common, encoding="utf-8")
+        shutil.copytree(os_suites.KERNEL, kernel)
+        port = kernel / "portable/MSVC-MingW/port.c"
+        port_text = port.read_text(encoding="utf-8")
         # Redirect only the adopted port, after real platform declarations.
         anchor = '#include "Os_Backend.h"\n'
-        before = ('/* Scheduler includes. */\n#include "FreeRTOS.h"\n#include "task.h"\n' + anchor +
-                  '\n#ifdef WIN32_LEAN_AND_MEAN\n    #include <winsock2.h>\n#else\n    #include <winsock.h>\n#endif\n')
-        after = before.replace(anchor, anchor + declarations)
-        name = "portable/MSVC-MingW/port.c"
-        (target / "patches/9999-test-native-port.patch").write_text("".join(difflib.unified_diff(
-            before.splitlines(True), after.splitlines(True),
-            fromfile="a/" + name, tofile="b/" + name,
-        )), encoding="utf-8")
+        self.assertEqual(port_text.count(anchor), 1)
+        port_text = port_text.replace(anchor, anchor + declarations, 1)
+        if mutant_kind == "handoff":
+            replacements = (
+                ("configASSERT( WaitForSingleObject( xObject, INFINITE ) == 0U );",
+                 "( void ) WaitForSingleObject( xObject, INFINITE );"),
+                ("configASSERT( ReleaseMutex( xMutex ) != 0 );",
+                 "( void ) ReleaseMutex( xMutex );"),
+                ("configASSERT( Os_HostSetEvent( xEvent ) != 0 );",
+                 "( void ) Os_HostSetEvent( xEvent );"),
+                ("configASSERT( ResetEvent( xEvent ) != 0 );",
+                 "( void ) ResetEvent( xEvent );"),
+                ("configASSERT( xWinApiResult == 0U );",
+                 "( void ) xWinApiResult;"),
+            )
+        elif mutant_kind == "thread-setup":
+            replacements = (
+                ("configASSERT( SetThreadAffinityMask( xThreadState.pvThread, 0x01 ) != 0U );",
+                 "( void ) SetThreadAffinityMask( xThreadState.pvThread, 0x01 );"),
+                ("configASSERT( SetThreadPriorityBoost( xThreadState.pvThread, 1 ) != 0 );",
+                 "( void ) SetThreadPriorityBoost( xThreadState.pvThread, 1 );"),
+                ("configASSERT( SetThreadPriority( xThreadState.pvThread, portTASK_THREAD_PRIORITY ) != 0 );",
+                 "( void ) SetThreadPriority( xThreadState.pvThread, portTASK_THREAD_PRIORITY );"),
+                ("        if( ( lSuccess == pdPASS ) &&\n"
+                 "            ( ( SetThreadPriorityBoost( pvHandle, 1 ) == 0 ) ||\n"
+                 "              ( SetThreadAffinityMask( pvHandle, 0x01 ) == 0U ) ) )\n"
+                 "        {\n"
+                 "            lSuccess = pdFAIL;\n"
+                 "        }",
+                 "        ( void ) SetThreadPriorityBoost( pvHandle, 1 );\n"
+                 "        ( void ) SetThreadAffinityMask( pvHandle, 0x01 );"),
+            )
+        else:
+            replacements = ()
+        for before, after in replacements:
+            self.assertEqual(port_text.count(before), 1, f"Missing expected Windows port guard: {before}")
+            port_text = port_text.replace(before, after, 1)
+        port.write_text(port_text, encoding="utf-8")
         fixture = target / "tests/lifecycle.c"
         text = fixture.read_text(encoding="utf-8")
         entry = "int main(int argc, char **argv)\n{"
         self.assertEqual(text.count(entry), 1)
         fixture.write_text(text.replace(entry, "extern const char *" + scenario_symbol + ";\n" + entry +
             '\n    ' + scenario_symbol + ' = argc == 2 ? argv[1] : "normal";'), encoding="utf-8")
-        return target
+        return target, kernel
 
     @unittest.skipUnless(os.name == "nt", "Windows native handoff failures")
     def test_windows_port_native_handoff_errors_stop_the_os(self):
@@ -100,8 +125,8 @@ class NativeKernelObjectTests(unittest.TestCase):
         for mutant in (False, True):
             with tempfile.TemporaryDirectory() as temporary, os_suites.host_target():
                 directory = Path(temporary)
-                target = self._windows_port_target(
-                    directory, "0019-windows-native-handoff-errors.patch" if mutant else None,
+                target, kernel = self._windows_port_inputs(
+                    directory, "handoff" if mutant else None,
                     "Os_HandoffScenario", (
                     "DWORD WINAPI Os_TestWaitForSingleObject(HANDLE, DWORD);\n"
                     "DWORD WINAPI Os_TestWaitForMultipleObjects(DWORD, const HANDLE *, BOOL, DWORD);\n"
@@ -116,7 +141,7 @@ class NativeKernelObjectTests(unittest.TestCase):
                 ))
                 with os_suites.native_session(directory, "windows-native-handoff"):
                     binary, _ = os_suites.build(
-                        directory, "lifecycle.c", target=target,
+                        directory, "lifecycle.c", target=target, kernel=kernel,
                         extra_sources=(ROOT / "tests/fixtures/os_windows_native_handoff.c",),
                     )
                     for scenario in ("normal", "timeout", "wait", "release", "signal", "reset", "wait-multiple", "abandoned"):
@@ -145,8 +170,8 @@ class NativeKernelObjectTests(unittest.TestCase):
         for mutant in (False, True):
             with tempfile.TemporaryDirectory() as temporary, os_suites.host_target():
                 directory = Path(temporary)
-                target = self._windows_port_target(
-                    directory, "0018-windows-thread-setup-errors.patch" if mutant else None,
+                target, kernel = self._windows_port_inputs(
+                    directory, "thread-setup" if mutant else None,
                     "Os_ThreadSetupScenario", (
                     "DWORD_PTR WINAPI Os_TestSetThreadAffinityMask(HANDLE, DWORD_PTR);\n"
                     "BOOL WINAPI Os_TestSetThreadPriorityBoost(HANDLE, BOOL);\n"
@@ -157,7 +182,7 @@ class NativeKernelObjectTests(unittest.TestCase):
                 ))
                 with os_suites.native_session(directory, "windows-thread-setup"):
                     binary, _ = os_suites.build(
-                        directory, "lifecycle.c", target=target,
+                        directory, "lifecycle.c", target=target, kernel=kernel,
                         extra_sources=(ROOT / "tests/fixtures/os_windows_thread_setup.c",),
                     )
                     for scenario in ("normal", "task-affinity", "task-boost", "task-priority",

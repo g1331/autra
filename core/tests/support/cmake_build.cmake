@@ -28,8 +28,19 @@ if(SANITIZE)
   list(APPEND link_flags "-fsanitize=${SANITIZE}")
 endif()
 if(COVERAGE)
+  file(MAKE_DIRECTORY "${BUILD}")
+  get_filename_component(tests_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+  set(gcov_exit_src "${tests_root}/fixtures/os/gcov_exit.c")
+  set(gcov_exit_obj "${BUILD}/gcov_exit.o")
+  execute_process(
+    COMMAND "${CC}" -std=c99 -O1 -c "${gcov_exit_src}" -o "${gcov_exit_obj}"
+    RESULT_VARIABLE gcov_rc
+  )
+  if(NOT gcov_rc EQUAL 0)
+    message(FATAL_ERROR "Failed to compile gcov_exit.c (${gcov_rc})")
+  endif()
   list(APPEND c_flags "--coverage" "-fprofile-update=atomic" "-fprofile-abs-path")
-  list(APPEND link_flags "--coverage")
+  list(APPEND link_flags "--coverage" "-Wl,--wrap=_exit" "${gcov_exit_obj}")
 endif()
 
 # Collect any extra flags appended after `--`.
