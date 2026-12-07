@@ -234,19 +234,14 @@ def sanitizer_flags() -> list[str]:
     return [f"-fsanitize={kinds}", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g"] if kinds else []
 
 
-def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...] = (),
-          target: Path | None = None,
-          extra_sources: tuple[Path, ...] = (),
-          host_failure_injection: bool = True,
-          link_flags: tuple[str, ...] = (),
-          kernel: Path | None = None) -> tuple[Path, dict]:
-    target = TARGET if target is None else target
-    if kernel is None:
-        verify_sources()
-    cc = compiler()
-    copied = KERNEL if kernel is None else kernel
-    linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
-    binary = directory / ("os_harness" if linux else "os_harness.exe")
+def _runtime_compile_inputs(
+    target: Path,
+    copied: Path,
+    linux: bool,
+    defines: tuple[str, ...],
+    host_failure_injection: bool,
+    harness: str,
+) -> tuple[list[str], list[Path]]:
     native_sources = (
         [
             target / "src/host/linux/Os_StackLinux.c",
@@ -261,71 +256,127 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
             copied / "portable/MSVC-MingW/port.c",
         ]
     )
-    command = [
-        cc,
+    flags = [
+        *sanitizer_flags(),
+        *(["-D" + value for value in defines]),
+        *(["-DOS_HOST_FAILURE_TESTS"] if host_failure_injection else []),
         "-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-fexceptions",
         *(["-pthread"] if linux else []),
         "-I", str(target),
         "-I", str(target / "include"),
         "-I", str(target / "src"), "-I", str(target / "src/host/common"),
-        *(
-            ["-I", str(target / ("src/host/linux" if linux else "src/host/windows"))]
-        ),
+        "-I", str(target / ("src/host/linux" if linux else "src/host/windows")),
         "-I", str(ROOT / "runtime/bsw/include"),
         "-I", str(ROOT / "runtime/host/include"),
         "-I", str(copied / "include"),
         "-I", str(copied / ("portable/ThirdParty/GCC/Posix" if linux else "portable/MSVC-MingW")),
-        str(target / "src/Os.c"),
-        str(target / "src/Os_Error.c"),
-        str(target / "src/Arti.c"),
-        str(target / "src/Os_Arti.c"),
-        str(target / "src/Os_ArtiServices.c"),
-        str(target / "src/Os_Interrupt.c"),
-        str(target / "src/Os_Event.c"),
-        str(target / "src/Os_IsrState.c"),
-        str(target / "src/Os_Lifecycle.c"),
-        str(target / "src/Os_Resource.c"),
-        str(target / "src/Os_TaskQueue.c"),
-        str(target / f"src/host/{'linux' if linux else 'windows'}/Os_PortRestart.c"),
-        str(target / "src/host/common/Os_HostIo.c"),
-        str(target / "src/Os_Vector.c"),
-        *(str(source) for source in native_sources),
-        str(target / "src/Os_Mailbox.c"),
-        str(target / "src/Os_Time.c"),
-        str(target / "src/Os_Schedule.c"),
-        str(ROOT / "core/tests/fixtures/os/os_no_consumer_hooks.c"),
+    ]
+    harness_defines = {
+        "native_stack.c": "-DOS_STACK_TESTS",
+        "activation.c": "-DOS_ACTIVATION_TESTS",
+        "finish_chain.c": "-DOS_FINISH_TESTS",
+        "resource_preemption.c": "-DOS_RESOURCE_TESTS",
+        "event_wakeup.c": "-DOS_EVENT_TESTS",
+        "controlled_time.c": "-DOS_TIME_TESTS",
+        "idle_state.c": "-DOS_IDLE_TESTS",
+    }
+    if harness in harness_defines:
+        flags.insert(0, harness_defines[harness])
+    runtime_sources = [
+        target / "src/Os.c",
+        target / "src/Os_Error.c",
+        target / "src/Arti.c",
+        target / "src/Os_Arti.c",
+        target / "src/Os_ArtiServices.c",
+        target / "src/Os_Interrupt.c",
+        target / "src/Os_Event.c",
+        target / "src/Os_IsrState.c",
+        target / "src/Os_Lifecycle.c",
+        target / "src/Os_Resource.c",
+        target / "src/Os_TaskQueue.c",
+        target / f"src/host/{'linux' if linux else 'windows'}/Os_PortRestart.c",
+        target / "src/host/common/Os_HostIo.c",
+        target / "src/Os_Vector.c",
+        *native_sources,
+        target / "src/Os_Mailbox.c",
+        target / "src/Os_Time.c",
+        target / "src/Os_Schedule.c",
+        ROOT / "core/tests/fixtures/os/os_no_consumer_hooks.c",
+        copied / "tasks.c",
+        copied / "list.c",
+        copied / "queue.c",
+    ]
+    return flags, runtime_sources
+
+
+def compile_runtime_objects(
+    directory: Path,
+    harness: str = "lifecycle.c",
+    defines: tuple[str, ...] = (),
+    target: Path | None = None,
+    host_failure_injection: bool = True,
+    kernel: Path | None = None,
+) -> tuple[Path, ...]:
+    """Compile the unchanged OS and FreeRTOS TUs once for multi-variant harnesses."""
+    target = TARGET if target is None else target
+    if kernel is None:
+        verify_sources()
+    cc = compiler()
+    copied = KERNEL if kernel is None else kernel
+    linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
+    flags, runtime_sources = _runtime_compile_inputs(
+        target, copied, linux, defines, host_failure_injection, harness,
+    )
+    coverage_flags = (
+        ["--coverage", "-fprofile-update=atomic", "-fprofile-abs-path"]
+        if linux and target == TARGET and os.environ.get("AUTOSAR_C_COVERAGE") == "1"
+        else []
+    )
+    directory.mkdir(parents=True, exist_ok=True)
+    command = [cc, *coverage_flags, *flags, "-c", *(str(source) for source in runtime_sources)]
+    compiled = run_native(command, cwd=directory, capture_output=True, text=True, check=False)
+    if compiled.returncode:
+        raise RuntimeError(f"OS C99 object build failed:\n{compiled.stdout}{compiled.stderr}")
+    return tuple(directory / f"{source.stem}.o" for source in runtime_sources)
+
+
+def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...] = (),
+          target: Path | None = None,
+          extra_sources: tuple[Path, ...] = (),
+          host_failure_injection: bool = True,
+          link_flags: tuple[str, ...] = (),
+          kernel: Path | None = None,
+          runtime_objects: tuple[Path, ...] | None = None) -> tuple[Path, dict]:
+    target = TARGET if target is None else target
+    if kernel is None:
+        verify_sources()
+    cc = compiler()
+    copied = KERNEL if kernel is None else kernel
+    linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
+    binary = directory / ("os_harness" if linux else "os_harness.exe")
+    flags, runtime_sources = _runtime_compile_inputs(
+        target, copied, linux, defines, host_failure_injection, harness,
+    )
+    runtime_inputs = (
+        [str(obj) for obj in runtime_objects]
+        if runtime_objects is not None
+        else [str(source) for source in runtime_sources]
+    )
+    command = [
+        cc,
+        *(str(source) for source in extra_sources),
+        *flags,
+        *runtime_inputs,
         str(target / "tests" / harness),
-        str(copied / "tasks.c"),
-        str(copied / "list.c"),
-        str(copied / "queue.c"),
         *link_flags,
         *(["-pthread"] if linux else ["-lwinmm"]),
         "-o", str(binary),
     ]
-    command[1:1] = ["-D" + value for value in defines]
-    command[1:1] = sanitizer_flags()
     if linux and target == TARGET and os.environ.get("AUTOSAR_C_COVERAGE") == "1":
         command[1:1] = ["--coverage", "-fprofile-update=atomic", "-fprofile-abs-path", "-Wl,--wrap=_exit",
                         str(ROOT / "core/tests/fixtures/os/gcov_exit.c")]
         if harness == "lifecycle.c":
             command.insert(1, "-DAUTOSAR_GCOV_DISABLED_FIRST_START")
-    if host_failure_injection:
-        command.insert(1, "-DOS_HOST_FAILURE_TESTS")
-    command[1:1] = [str(source) for source in extra_sources]
-    if harness == "native_stack.c":
-        command.insert(1, "-DOS_STACK_TESTS")
-    if harness == "activation.c":
-        command.insert(1, "-DOS_ACTIVATION_TESTS")
-    if harness == "finish_chain.c":
-        command.insert(1, "-DOS_FINISH_TESTS")
-    if harness == "resource_preemption.c":
-        command.insert(1, "-DOS_RESOURCE_TESTS")
-    if harness == "event_wakeup.c":
-        command.insert(1, "-DOS_EVENT_TESTS")
-    if harness == "controlled_time.c":
-        command.insert(1, "-DOS_TIME_TESTS")
-    if harness == "idle_state.c":
-        command.insert(1, "-DOS_IDLE_TESTS")
     compiled = run_native(command, capture_output=True, text=True, check=False)
     if compiled.returncode:
         raise RuntimeError(f"OS C99 build failed:\n{compiled.stdout}{compiled.stderr}")

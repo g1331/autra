@@ -135,6 +135,13 @@ def coverage_builds(scratch: Path) -> list[list[str]]:
     """Keep GCC's per-executable note sets separate during collection."""
     builds = defaultdict(list)
     for note in sorted(scratch.rglob("*.gcno")):
+        # Group CMake object-library/target notes under their build directory so
+        # one CMake build is collected in a single gcovr pass instead of per-TU.
+        if "CMakeFiles" in note.parts:
+            cmake_root = Path(*note.parts[:note.parts.index("CMakeFiles")])
+            data = note.with_suffix(".gcda")
+            builds[cmake_root].append(str(data if data.is_file() else note))
+            continue
         # GCC prefixes a linked executable's notes with its output name.
         # Prefer the longest prefix when one test produces multiple executables.
         names = note.stem.split("-")

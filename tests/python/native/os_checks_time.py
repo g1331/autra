@@ -221,6 +221,11 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
     original_header = header.read_text(encoding="utf-8")
     defines = (f"SERVICE_GET=OsService_{counter}_GetCounterValue",
                f"SERVICE_ELAPSED=OsService_{counter}_GetElapsedValue")
+    # OS and FreeRTOS TUs do not include Rte_Os.h; compile them once and link
+    # against each behavioral variant of counter_service.c + Rte_OsService.c.
+    runtime_objects = os_suites.compile_runtime_objects(
+        directory / "runtime-objects", "counter_service.c", defines, target,
+    )
     for name, text, client, exit_code in [
         ("actual", original, original_header, 0),
         ("wrong-binding", original,
@@ -236,7 +241,10 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
         stage = directory / name
         stage.mkdir()
         print(f"counter_service counter={counter} stage={name} build", flush=True)
-        binary, _ = os_suites.build(stage, "counter_service.c", defines, target, (source,))
+        binary, _ = os_suites.build(
+            stage, "counter_service.c", defines, target, (source,),
+            runtime_objects=runtime_objects,
+        )
         print(f"counter_service counter={counter} stage={name} run", flush=True)
         result = os_suites.execute(binary, name)
         os_suites.require(result["exit"] == exit_code and not result["stderr"], result)
