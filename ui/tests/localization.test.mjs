@@ -216,7 +216,7 @@ test('failed browser persistence retains saved preference and all project/result
   expect(current.call).not.toHaveBeenCalled();
 });
 
-test('settings page reports unreadable settings as an alert and retired archive paths as a notice', () => {
+test('settings page reports unreadable settings as an alert', () => {
   previewLanguage('en');
   const controller = {
     ...initialState(),
@@ -224,7 +224,6 @@ test('settings page reports unreadable settings as an alert and retired archive 
     native: true,
     capabilities: {
       settingsError: message('controller.error.capabilitiesNotReady'),
-      settingsNotice: message('controller.integration.validated'),
       environmentOverrides: [],
     },
   };
@@ -232,7 +231,6 @@ test('settings page reports unreadable settings as an alert and retired archive 
   expect(view.getByRole('alert').textContent).toBe(
     localize(message('controller.error.capabilitiesNotReady')),
   );
-  expect(view.getByText(localize(message('controller.integration.validated')))).toBeTruthy();
 });
 
 test('mandatory-entry shortfalls name the object, definition and counts in both languages', () => {

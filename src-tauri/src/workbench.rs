@@ -25,7 +25,6 @@ pub(super) struct Capabilities {
     pub native_execution: bool,
     pub has_workspace: bool,
     pub settings_error: Option<autosar_config_core::LocalizedText>,
-    pub settings_notice: Option<autosar_config_core::LocalizedText>,
     pub execution_tools: Option<ExecutionSettings>,
     pub configured_execution_tools: Option<ExecutionSettings>,
     pub tool_error: Option<autosar_config_core::LocalizedText>,
@@ -165,13 +164,6 @@ impl AppState {
             native_execution: session.target.is_native(),
             has_workspace: session.workspace.is_some(),
             settings_error: session.settings_error.clone(),
-            settings_notice: (session.settings.xsd_archive.is_some()
-                || session.settings.mod_archive.is_some())
-            .then(|| {
-                autosar_config_core::product_message!(
-                    "backend.workbench.retired_validation_archives_ignored"
-                )
-            }),
             execution_tools: session.tools.as_deref().cloned(),
             configured_execution_tools: session.settings.execution_tools.clone(),
             tool_error: session.tool_error.clone(),
@@ -711,7 +703,7 @@ mod language_tests {
     }
 
     #[test]
-    fn legacy_settings_follow_system_and_language_wire_values_are_explicit() {
+    fn settings_without_language_follow_system_and_language_wire_values_are_explicit() {
         let settings: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
         assert_eq!(settings.language, Language::System);
         for (wire, language) in [
@@ -769,7 +761,8 @@ mod language_tests {
     #[test]
     fn rejected_settings_preserve_bytes_and_session_for_both_presentation_saves() {
         for original in [
-            br#"{"xsdArchive":"configured-xsd.zip","modArchive":"configured-mod.zip","buildTarget":"windows-x64-controlled-v1","futureSetting":{"retain":true}}"#.as_slice(),
+            br#"{"buildTarget":"windows-x64-controlled-v1","futureSetting":{"retain":true}}"#
+                .as_slice(),
             b"{broken json".as_slice(),
         ] {
             for appearance in [false, true] {
@@ -965,19 +958,14 @@ mod language_tests {
     #[test]
     fn configuration_commit_retains_concurrent_presentation_saves() {
         let fixture = Fixture::new();
-        // Settings from the retired XSD/MOD validation mode still load.
         fs::write(
             fixture.settings(),
-            br#"{"xsdArchive":"configured-xsd.zip","modArchive":"configured-mod.zip","buildTarget":"windows-x64-controlled-v1","appearance":"dark","language":"zh-CN"}"#,
+            br#"{"buildTarget":"windows-x64-controlled-v1","appearance":"dark","language":"zh-CN"}"#,
         )
         .unwrap();
         let state = AppState::new(fixture.settings()).unwrap();
         let capabilities = state.capabilities().unwrap();
         assert!(capabilities.settings_error.is_none());
-        assert_eq!(
-            serde_json::to_value(capabilities.settings_notice).unwrap()["key"],
-            "backend.workbench.retired_validation_archives_ignored"
-        );
         let fingerprint = capabilities.fingerprint;
         let executable = std::env::current_exe().unwrap();
         let configured_tools = ExecutionSettings::new(
@@ -1030,9 +1018,6 @@ mod language_tests {
             persisted.build_target,
             Some(BuildTarget::WindowsX64ControlledV1)
         );
-        let saved = fs::read_to_string(fixture.settings()).unwrap();
-        assert!(!saved.contains("xsdArchive") && !saved.contains("modArchive"));
-        assert!(reply.capabilities.settings_notice.is_none());
         let restarted = AppState::new(fixture.settings())
             .unwrap()
             .capabilities()
@@ -1041,7 +1026,6 @@ mod language_tests {
         assert_eq!(serde_json::to_value(restarted.appearance).unwrap(), "light");
         assert_eq!(restarted.configured_execution_tools, Some(configured_tools));
         assert_eq!(restarted.target, BuildTarget::WindowsX64ControlledV1);
-        assert!(restarted.settings_notice.is_none());
     }
 
     #[test]

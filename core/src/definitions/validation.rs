@@ -1027,7 +1027,7 @@ fn mainline_constraints(
             .map(|(document, (file, _))| (file.to_str().unwrap_or("<non-UTF8-source>"), document)),
     );
     result.coverage.push(RuleCoverage {
-        rule_id: "native.definition.legacy-cross-module".into(),
+        rule_id: "native.definition.cross-module".into(),
         scope: ValidationScope::Definition,
         subjects: required,
         supported,

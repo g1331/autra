@@ -126,9 +126,7 @@ fn moved_handoff_reconstructs_every_user_source_and_exact_producer() {
     prepared.generate(&regenerated).unwrap();
     assert_eq!(packages::payload(&moved), packages::payload(&regenerated));
     let readme = std::fs::read_to_string(regenerated.join("README.md")).unwrap();
-    assert!(
-        !readme.contains("epic4-single-application-v1") && !readme.contains("src/Application.c")
-    );
+    assert!(!readme.contains("src/Application.c"));
     for slot in &slots {
         for identity in std::iter::once(&slot.component_path)
             .chain(std::iter::once(&slot.producer_slot))

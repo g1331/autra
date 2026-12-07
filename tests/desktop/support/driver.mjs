@@ -73,8 +73,6 @@ export const EXECUTION_VARIABLES = [
   'AUTOSAR_NM',
   'AUTOSAR_GIT',
   'AUTOSAR_PYTHON',
-  'AUTOSAR_XSD_ARCHIVE',
-  'AUTOSAR_MOD_ARCHIVE',
 ];
 const DEVELOPMENT_VARIABLES = [
   'VIRTUAL_ENV',
@@ -395,14 +393,6 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
   // The Windows shell roots every chooser at %USERPROFILE%\Desktop and reports
   // a missing one in an extra "location is unavailable" dialog.
   if (platform === 'windows') await mkdir(path.join(scratch, 'app-home', 'Desktop'));
-  // Settings written by the retired XSD/MOD validation mode must still load.
-  await writeFile(
-    path.join(scratch, 'app-config', 'settings.json'),
-    JSON.stringify({
-      xsdArchive: 'retired-xsd.zip',
-      modArchive: 'retired-mod.zip',
-    }),
-  );
   const environment = { ...process.env };
   for (const variable of Object.keys(environment))
     if (

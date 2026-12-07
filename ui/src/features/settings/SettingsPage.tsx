@@ -183,10 +183,6 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               {text(c.capabilities.settingsError)}
             </p>
           ) : null}
-          {c.capabilities?.settingsNotice ? (
-            <p className="warning-text">{text(c.capabilities.settingsNotice)}</p>
-          ) : null}
-
           <section hidden={category !== 'appearance'}>
             <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
             <KeyValueList>

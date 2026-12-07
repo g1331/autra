@@ -221,27 +221,18 @@ pub(super) fn render_manifest(
 pub(super) fn validate_manifest(
     manifest: &ProjectManifest,
 ) -> Result<(), crate::message::LocalizedText> {
-    // Refuse retired identities before any other check so the reason is the
-    // retirement itself; nothing is loaded or rewritten.
-    let retired = crate::integration::RETIRED_PROFILES
-        .into_iter()
-        .find(|profile| manifest.profile_hint == *profile)
-        .or_else(|| {
-            manifest
-                .application_inputs
-                .iter()
-                .find_map(|input| crate::integration::retired_profile_of_slot(&input.producer_slot))
-        });
-    if let Some(profile) = retired {
-        return Err(crate::product_message!(
-            "backend.arxml.project.retired_profile",
-            "profile" => profile
-        ));
-    }
     if manifest.format_version != PROJECT_FORMAT {
         return Err(crate::product_message!(
             "backend.arxml.project.format_version_unsupported",
             "version" => manifest.format_version
+        ));
+    }
+    if manifest.profile_hint != crate::integration::PROFILE
+        && manifest.profile_hint != "unrecognized"
+    {
+        return Err(crate::product_message!(
+            "backend.arxml.project.profile_unsupported",
+            "profile" => &manifest.profile_hint
         ));
     }
     if manifest.declared_release != "R24-11" || manifest.inputs.is_empty() {
@@ -268,7 +259,10 @@ pub(super) fn validate_manifest(
     let mut slots = BTreeSet::new();
     for input in &manifest.application_inputs {
         relative_path(&input.path)?;
-        if input.producer_slot.is_empty()
+        if input
+            .producer_slot
+            .strip_prefix(crate::integration::PROFILE)
+            .is_none_or(|rest| !rest.starts_with(':') || rest.len() <= 1)
             || !slots.insert(&input.producer_slot)
             || !paths.insert(input.path.to_ascii_lowercase())
         {

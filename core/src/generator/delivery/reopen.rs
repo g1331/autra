@@ -75,30 +75,6 @@ fn verify_members(
     Ok(())
 }
 
-fn check_retired_profile(
-    target_bytes: &[u8],
-    metadata: &HandoffMetadata,
-) -> Result<(), crate::LocalizedText> {
-    if let Ok(target) = serde_json::from_slice::<serde_json::Value>(target_bytes)
-        && target.get("profile").and_then(serde_json::Value::as_str) == Some("host")
-    {
-        return Err(crate::product_message!(
-            "backend.delivery.retired_profile",
-            "profile" => "host-can-v1"
-        ));
-    }
-    if matches!(
-        metadata.profile_id.as_str(),
-        "singlecore-multi-swc-v1" | "host-can-v1" | "epic4-single-application-v1"
-    ) {
-        return Err(crate::product_message!(
-            "backend.delivery.retired_profile",
-            "profile" => metadata.profile_id
-        ));
-    }
-    Ok(())
-}
-
 fn prepare_package(
     package: &Path,
     catalog: &DefinitionCatalog,
@@ -107,7 +83,6 @@ fn prepare_package(
     let target = read_source(&package.join("target.json"))?;
     let metadata = super::ownership::metadata_from_target(&target)?
         .ok_or_else(|| crate::product_message!("backend.delivery.native_identity_required"))?;
-    check_retired_profile(&target, &metadata)?;
     super::ownership::validate_metadata(&metadata)?;
     let handoff_bytes = read_source(&package.join(HANDOFF_PATH))?;
     let declared: HandoffMetadata = serde_json::from_slice(&handoff_bytes)
@@ -188,11 +163,12 @@ fn prepare_package(
 
 /// Refuses a package by its declared handoff format before reading anything else.
 pub fn require_current_format(package: &Path) -> Result<(), crate::LocalizedText> {
-    let path = [HANDOFF_PATH, "handoff.json"]
-        .map(|path| package.join(path))
-        .into_iter()
-        .find(|path| path.exists())
-        .ok_or_else(|| crate::product_message!("backend.delivery.explicit_handoff_required"))?;
+    let path = package.join(HANDOFF_PATH);
+    if !path.exists() {
+        return Err(crate::product_message!(
+            "backend.delivery.explicit_handoff_required"
+        ));
+    }
     let file = fs::symlink_metadata(&path)
         .map_err(|error| crate::LocalizedText::from(format!("{}: {error}", path.display())))?;
     if !file.is_file() || file.file_type().is_symlink() || file.len() > 50 * 1024 * 1024 {
@@ -206,16 +182,6 @@ pub fn require_current_format(package: &Path) -> Result<(), crate::LocalizedText
     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
     match metadata["format"].as_str() {
         Some(super::FORMAT) => Ok(()),
-        Some(
-            format @ ("autosar-ecu-handoff-v1"
-            | "autosar-host-handoff-v1"
-            | "autosar-workbench-handoff-v2"
-            | "autosar-workbench-handoff-v3"
-            | "autosar-workbench-handoff-v4"),
-        ) => Err(crate::product_message!(
-            "backend.project.retired_handoff_format",
-            "format" => format
-        )),
         _ => Err(crate::product_message!(
             "backend.project.handoff_format_unsupported"
         )),

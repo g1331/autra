@@ -35,8 +35,8 @@ impl RuntimeCatalog {
     }
 }
 
-/// The composition producer selects its actual R24-11 interfaces independently of
-/// the historical host ABI. Generated instance wrappers retain their real
+/// The composition producer selects its actual R24-11 interfaces from the
+/// active BSW catalog. Generated instance wrappers retain their real
 /// declaration/definition owners; immutable BSW bytes come from AssetInventory.
 pub(in crate::integration) fn bsw_catalog(
     graph: &Graph,

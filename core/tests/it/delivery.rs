@@ -903,10 +903,10 @@ fn message_key(error: &autosar_config_core::LocalizedText) -> &str {
 }
 
 #[test]
-fn retired_project_identities_are_refused_without_loading_or_rewriting() {
+fn unsupported_project_identities_are_refused_without_loading_or_rewriting() {
     let scratch = Scratch::new();
     let live = scratch.0.join("Live");
-    drop(standard_named(&live, "Retired"));
+    drop(standard_named(&live, "Unsupported"));
     let manifest_path = live.join("workbench-project.json");
     let current = fs::read(&manifest_path).unwrap();
     let current_value: serde_json::Value = serde_json::from_slice(&current).unwrap();
@@ -919,41 +919,38 @@ fn retired_project_identities_are_refused_without_loading_or_rewriting() {
         .unwrap()
         .to_owned();
     let instance = slot.split_once(':').unwrap().1.to_owned();
-    let mut cases = Vec::new();
-    for profile in [
-        "host-can-v1",
-        "epic4-win64-sr-cs-v1",
-        "singlecore-multi-swc-v1",
-    ] {
+    for profile in ["", "unknown-profile-v1"] {
         let mut value = current_value.clone();
         value["profileHint"] = profile.into();
-        cases.push((profile, value));
-    }
-    for (profile, retired_slot) in [
-        (
-            "epic4-win64-sr-cs-v1",
-            "epic4-single-application-v1".to_owned(),
-        ),
-        (
-            "singlecore-multi-swc-v1",
-            format!("singlecore-multi-swc-v1:{instance}"),
-        ),
-    ] {
-        let mut value = current_value.clone();
-        value["applicationInputs"][0]["producerSlot"] = retired_slot.into();
-        cases.push((profile, value));
-    }
-    for (profile, value) in cases {
         let bytes = serde_json::to_vec_pretty(&value).unwrap();
         fs::write(&manifest_path, &bytes).unwrap();
         let error = Workspace::open_project_manifest(&manifest_path, &scratch.0.join("cache"))
             .err()
             .unwrap();
-        assert_eq!(message_key(&error), "backend.arxml.project.retired_profile");
-        let autosar_config_core::LocalizedText::Message(message) = &error else {
-            unreachable!()
-        };
-        assert_eq!(message.params["profile"], profile);
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({
+                "key": "backend.arxml.project.profile_unsupported",
+                "params": {"profile": profile},
+            })
+        );
+        assert_eq!(fs::read(&manifest_path).unwrap(), bytes);
+    }
+    for invalid_slot in [
+        "foreign-slot".to_owned(),
+        format!("unknown-profile-v1:{instance}"),
+    ] {
+        let mut value = current_value.clone();
+        value["applicationInputs"][0]["producerSlot"] = invalid_slot.into();
+        let bytes = serde_json::to_vec_pretty(&value).unwrap();
+        fs::write(&manifest_path, &bytes).unwrap();
+        let error = Workspace::open_project_manifest(&manifest_path, &scratch.0.join("cache"))
+            .err()
+            .unwrap();
+        assert_eq!(
+            message_key(&error),
+            "backend.arxml.project.application_slot_or_path_invalid"
+        );
         assert_eq!(fs::read(&manifest_path).unwrap(), bytes);
     }
     for version in [0, 1, 3] {
@@ -978,7 +975,7 @@ fn retired_project_identities_are_refused_without_loading_or_rewriting() {
 }
 
 #[test]
-fn retired_delivery_profiles_are_refused_before_import() {
+fn unsupported_delivery_profiles_are_refused_before_import() {
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
     let output = scratch.0.join("package");
@@ -991,35 +988,30 @@ fn retired_delivery_profiles_are_refused_before_import() {
         } else {
             &mut value
         };
-        metadata["profileId"] = "singlecore-multi-swc-v1".into();
+        metadata["profileId"] = "unknown-profile-v1".into();
         fs::write(
             output.join(path),
             serde_json::to_vec_pretty(&value).unwrap(),
         )
         .unwrap();
     }
-    assert_retired_package(
-        &output,
-        &scratch.0.join("Receiver"),
-        "singlecore-multi-swc-v1",
-    );
+    assert_unsupported_package(&output, &scratch.0.join("Receiver"));
 
-    // A frame/signal host package is recognized by its target identity.
-    let output = scratch.0.join("host-package");
+    let output = scratch.0.join("non-ecu-package");
     prepare(&workspace, true).generate(&output).unwrap();
     let mut target: serde_json::Value =
         serde_json::from_slice(&fs::read(output.join("target.json")).unwrap()).unwrap();
-    target["profile"] = "host".into();
+    target["profile"] = "unknown".into();
     fs::write(
         output.join("target.json"),
         serde_json::to_vec_pretty(&target).unwrap(),
     )
     .unwrap();
-    assert_retired_package(&output, &scratch.0.join("HostReceiver"), "host-can-v1");
+    assert_unsupported_package(&output, &scratch.0.join("NonEcuReceiver"));
 }
 
 #[test]
-fn retired_and_unknown_handoff_formats_are_refused_by_identity_without_rewriting() {
+fn unsupported_handoff_formats_are_refused_by_identity_without_rewriting() {
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
     let refuse = |package: &Path, receiver: &Path| {
@@ -1036,40 +1028,19 @@ fn retired_and_unknown_handoff_formats_are_refused_by_identity_without_rewriting
         assert_eq!(package_tree(package), before);
         error
     };
-    // Current-layout packages declaring an earlier workbench format, and the
-    // retired root-level handoff.json layout of the host and single-component chains.
-    for (format, root_layout) in [
-        ("autosar-workbench-handoff-v2", false),
-        ("autosar-workbench-handoff-v3", false),
-        ("autosar-host-handoff-v1", true),
-        ("autosar-ecu-handoff-v1", true),
-    ] {
-        let package = scratch.0.join(format);
-        if root_layout {
-            fs::create_dir(&package).unwrap();
-            fs::write(package.join("files.list"), b"handoff.json\n").unwrap();
-            fs::write(
-                package.join("handoff.json"),
-                serde_json::to_vec(&serde_json::json!({"format": format})).unwrap(),
-            )
-            .unwrap();
-        } else {
-            prepare(&workspace, true).generate(&package).unwrap();
-            let path = package.join("meta/handoff.json");
-            let mut metadata: serde_json::Value =
-                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            metadata["format"] = format.into();
-            fs::write(&path, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
-        }
-        let error = refuse(&package, &scratch.0.join(format!("{format}-receiver")));
-        assert_eq!(
-            serde_json::to_value(&error).unwrap(),
-            serde_json::json!({
-                "key": "backend.project.retired_handoff_format",
-                "params": {"format": format},
-            })
-        );
-    }
+    let root_only = scratch.0.join("root-only");
+    fs::create_dir(&root_only).unwrap();
+    fs::write(
+        root_only.join("handoff.json"),
+        serde_json::to_vec(&serde_json::json!({"format": "unknown"})).unwrap(),
+    )
+    .unwrap();
+    let error = refuse(&root_only, &scratch.0.join("root-only-receiver"));
+    assert_eq!(
+        message_key(&error),
+        "backend.delivery.explicit_handoff_required"
+    );
+
     let package = scratch.0.join("unknown");
     prepare(&workspace, true).generate(&package).unwrap();
     let path = package.join("meta/handoff.json");
@@ -1084,16 +1055,15 @@ fn retired_and_unknown_handoff_formats_are_refused_by_identity_without_rewriting
     );
 }
 
-fn assert_retired_package(output: &Path, receiver: &Path, profile: &str) {
+fn assert_unsupported_package(output: &Path, receiver: &Path) {
     let before = payload(output);
     let error = delivery::open_handoff(output, receiver, &DefinitionCatalog::builtin().unwrap())
         .err()
         .unwrap();
-    assert_eq!(message_key(&error), "backend.delivery.retired_profile");
-    let autosar_config_core::LocalizedText::Message(message) = &error else {
-        unreachable!()
-    };
-    assert_eq!(message.params["profile"], profile);
+    assert_eq!(
+        message_key(&error),
+        "backend.delivery.native_identity_unsupported"
+    );
     assert!(!receiver.exists());
     assert_eq!(payload(output), before);
 }

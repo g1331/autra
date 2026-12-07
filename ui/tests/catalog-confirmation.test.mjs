@@ -23,7 +23,6 @@ const capabilities = {
   nativeExecution: true,
   hasWorkspace: true,
   settingsError: null,
-  settingsNotice: null,
   executionTools: null,
   configuredExecutionTools: null,
   toolError: null,

@@ -722,18 +722,15 @@ fn builtin_templates_are_previewed_portable_and_confirmation_rejects_tampering()
         assert_eq!(reopened.project_manifest().unwrap().inputs, manifest.inputs);
         assert!(Workspace::preview_project_creation(&moved, name, template).is_err());
     }
-    // Retired frame/signal templates are not offered under any name.
-    for template in ["can-empty-v1", "can-signals-v1"] {
-        let directory = scratch.0.join(template);
-        let error = Workspace::preview_project_creation(&directory, "Retired", template)
-            .err()
-            .unwrap();
-        assert_eq!(
-            serde_json::to_value(&error).unwrap()["key"],
-            "backend.arxml.project.unknown_template_id"
-        );
-        assert!(!directory.exists());
-    }
+    let directory = scratch.0.join("unknown-template");
+    let error = Workspace::preview_project_creation(&directory, "Unknown", "unknown-template")
+        .err()
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(&error).unwrap()["key"],
+        "backend.arxml.project.unknown_template_id"
+    );
+    assert!(!directory.exists());
 }
 
 #[test]

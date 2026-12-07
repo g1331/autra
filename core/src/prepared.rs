@@ -758,8 +758,7 @@ pub fn prepare_ecu_project_for_workspace(
                 path == source.logical_path() && bytes.as_slice() == source.bytes()
             })
         })
-        || plan.description().rule_set_identity.as_ref()
-            != Some(&native.resources.rule_set_identity)
+        || plan.description().rule_set_identity != native.resources.rule_set_identity
     {
         return Err(PlanDiagnostic::source_closure(crate::product_message!(
             "backend.prepared.plan_source_members_stale"

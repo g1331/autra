@@ -469,10 +469,7 @@ impl NativeInputs {
             return Err("Prepare a layered plan with its original workspace.".into());
         }
         let description = plan.description();
-        let identity = description
-            .rule_set_identity
-            .clone()
-            .ok_or_else(|| crate::product_message!("backend.delivery.legacy_plan_forbidden"))?;
+        let identity = description.rule_set_identity.clone();
         if identity != crate::rules::rule_set_identity()? {
             return Err(crate::product_message!(
                 "backend.delivery.plan_rule_identity_mismatch"

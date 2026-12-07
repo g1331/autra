@@ -37,7 +37,6 @@ function makeCapabilities(overrides = {}) {
     nativeExecution: true,
     hasWorkspace: false,
     settingsError: null,
-    settingsNotice: null,
     executionTools: null,
     configuredExecutionTools: null,
     toolError: null,

@@ -77,7 +77,7 @@ Current execution targets are controlled Windows/Linux host environments. Real M
 3. Review and confirm file differences before saving. Previewing does not write to disk. Reimport source files if they have been modified externally.
 4. Choose a directory outside the project for source delivery. Configure the target toolchain when you need a build or host verification. Keep build and source directories separate.
 
-Projects and deliveries created by earlier development versions with a retired profile are refused when opened and left unchanged; create the project again and import its ARXML files.
+Projects and deliveries in unsupported formats or profiles are refused when opened and left unchanged; create the project again and import its ARXML files.
 
 Unmodified source files retain their original bytes. Regeneration refreshes generator-owned directories while preserving user files under `app/`, keeps backups on atomic swap, and refuses unrelated directories. Application and source changes invalidate existing preflight, generation confirmation, and downstream results.
 

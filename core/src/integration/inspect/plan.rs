@@ -54,8 +54,7 @@ pub struct PlanDescription {
     pub symbols: Vec<SymbolContract>,
     pub runtime_sources: BTreeMap<String, String>,
     pub validation_dependencies: BTreeMap<String, String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rule_set_identity: Option<crate::project_model::RuleSetIdentity>,
+    pub rule_set_identity: crate::project_model::RuleSetIdentity,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub required_extension_definitions: Vec<crate::project_model::ExtensionDefinitionIdentity>,
 }
@@ -149,7 +148,7 @@ pub(in crate::integration) struct CompositionInputs {
 
 pub(in crate::integration) fn inspect_composition(
     graph: &super::graph::Graph,
-    definition_catalog: Option<&crate::definitions::DefinitionCatalog>,
+    definition_catalog: &crate::definitions::DefinitionCatalog,
 ) -> Result<CompositionInputs, Vec<PlanDiagnostic>> {
     let mut composition = super::composition::inspect(graph)?;
     let bindings: Vec<_> = composition
@@ -364,21 +363,7 @@ pub(in crate::integration) fn inspect_composition(
         &communication_runtime,
         diagnostic_transport.as_ref(),
     )?;
-    let configuration = match definition_catalog {
-        Some(catalog) => configuration::inspect_native(graph, catalog)?,
-        None => configuration::inspect_native(
-            graph,
-            &crate::definitions::DefinitionCatalog::builtin().map_err(|message| {
-                vec![PlanDiagnostic::dependency(
-                    "BUILTIN_DEFINITIONS",
-                    message,
-                    crate::product_message!(
-                        "backend.integration.mod.repair_installed_product_rule_inventory"
-                    ),
-                )]
-            })?,
-        )?,
-    };
+    let configuration = configuration::inspect_native(graph, definition_catalog)?;
     let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime);
     let mut symbols = catalog::inspect(graph, &selected_runtime)?;
     composition.bind_bsw(graph, &symbols, &selected_runtime)?;
@@ -710,7 +695,7 @@ fn assemble_composition(
         configuration,
         handles,
         symbols,
-    } = inspect_composition(&inspection.graph, inspection.definition_catalog.as_ref())?;
+    } = inspect_composition(&inspection.graph, &inspection.definition_catalog)?;
     let objects = inspection.objects();
     Ok(ValidatedIntegrationPlan {
         description: PlanDescription {
