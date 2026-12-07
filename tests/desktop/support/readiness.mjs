@@ -30,6 +30,51 @@ export function catalogResultReady(settings, count) {
     accept.getAttribute('aria-disabled') !== 'true',
   );
 }
+
+// Radix Select triggers are <button role="combobox">; cmdk search inputs are
+// <input role="combobox"> and must still use text entry instead of popover clicks.
+export function isSelectTrigger(node) {
+  return Boolean(node && node.tagName === 'BUTTON' && node.getAttribute('role') === 'combobox');
+}
+
+// Radix Popper mounts off-screen (translate(0, -200%)) for one frame before
+// positioning; require a viewport-positioned select listbox before clicking.
+export function findSelectOption(document, value) {
+  const win = document.defaultView ?? globalThis;
+  const viewWidth = win?.innerWidth ?? Infinity;
+  const viewHeight = win?.innerHeight ?? Infinity;
+  const listboxes = [...document.querySelectorAll('.select-content[role=listbox]')].filter(
+    (box) => {
+      if (!box.getClientRects().length || box.closest('[hidden]')) return false;
+      const rect = box.getBoundingClientRect();
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.top >= 0 &&
+        rect.left >= 0 &&
+        rect.bottom <= viewHeight &&
+        rect.right <= viewWidth
+      );
+    },
+  );
+  for (const listbox of listboxes) {
+    const match = [...listbox.querySelectorAll('[role=option]')].find(
+      (node) =>
+        node.getClientRects().length > 0 &&
+        !node.closest('[hidden]') &&
+        node.getAttribute('aria-disabled') !== 'true' &&
+        (node.getAttribute('data-select-option-value') === value ||
+          node.textContent.trim() === value),
+    );
+    if (match) return match;
+  }
+  return null;
+}
+
+export function selectPopoverOpen(document) {
+  return Boolean(document.querySelector('.select-content[role=listbox]'));
+}
+
 // Serialized into the WebView; keep synchronous predicates and their DOM
 // evidence in one turn, and preserve the existing await for async predicates.
 export async function sampleDomQuery(expression) {

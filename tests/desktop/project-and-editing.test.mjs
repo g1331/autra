@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { existing, explicit, json, openWorkbench } from './support/workbench.mjs';
+import { dialogNamed, existing, explicit, json, openWorkbench } from './support/workbench.mjs';
 
 const {
   check,
   evaluate,
   key,
+  pointer,
   until,
   invoke,
   projection,
+  click,
   input,
   refreshSurface,
+  sourceBytes,
+  unchanged,
   changeSet,
   valueChange,
   apply,
@@ -31,6 +35,36 @@ check('create-project-and-source-surface', async () => {
     await evaluate(`document.querySelector('[data-testid="workspace-name"]')?.textContent?.trim()`),
     'EditingJourney',
     'Toolbar displays the active project name',
+  );
+  assert.equal(
+    await evaluate(
+      `Boolean(document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="stage-pipeline"]') && !document.querySelector('[data-testid="auxiliary-drawer"]'))`,
+    ),
+    true,
+    'New centered dual-column shell landmarks are mounted with auxiliary drawer collapsed',
+  );
+
+  // Navigate from the living architecture overview into the communication bit-grid view and back.
+  await click('架构全景', "document.querySelector('.document-tabs')");
+  await until(
+    `Boolean(document.querySelector('[data-testid="architecture-canvas"] .mod-card[data-mod="Com"]'))`,
+    'living architecture Com card ready',
+  );
+  const comCard = await evaluate(`(() => {
+    const node = document.querySelector('[data-testid="architecture-canvas"] .mod-card[data-mod="Com"]');
+    node.scrollIntoView({block:'nearest',inline:'nearest'});
+    const box = node.getBoundingClientRect();
+    return {x:box.x+box.width/2,y:box.y+box.height/2};
+  })()`);
+  await pointer(comCard.x, comCard.y);
+  await until(
+    `Boolean(document.querySelector('[data-testid="communication-view"]') && document.querySelector('[data-testid="signal-bit-grid"]'))`,
+    'communication bit-grid view opened from architecture card',
+  );
+  await key('Escape');
+  await until(
+    `Boolean(document.querySelector('[data-testid="architecture-canvas"]'))`,
+    'Escape returns from domain view to architecture overview',
   );
   await sourceSurface(view);
 });
@@ -85,6 +119,39 @@ check('linked-grid-edits-and-rejection', async () => {
     committed.fields.map((field) => field.current),
   );
   await key('Escape');
+  await until(
+    `document.querySelector(${json(cell)})?.value === '0.020' && !document.querySelector('[data-parameter-row="${period.fieldId}"]')?.classList.contains('unapplied')`,
+    'rejected period draft reverted before save preview',
+  );
+
+  // Verify the Git Diff save preview dialog (unified, split, semantic summary) and confirmed save.
+  const beforeSaveBytes = await sourceBytes(committed);
+  await click('预览保存', "document.querySelector('.context-toolbar')");
+  await until(
+    `Boolean(${dialogNamed('保存配置')}) && Boolean(document.querySelector('[data-testid="git-diff-viewer"] .git-diff-table.is-unified .diff-add'))`,
+    'Git Diff save preview dialog ready with unified additions',
+  );
+  await unchanged(beforeSaveBytes);
+  await click('分栏对比', "document.querySelector('[role=dialog]')");
+  await until(
+    `Boolean(document.querySelector('[data-testid="git-diff-viewer"] .git-diff-table.is-split'))`,
+    'Git Diff split layout active',
+  );
+  await click('业务语义摘要', "document.querySelector('[role=dialog]')");
+  await until(
+    `Boolean(document.querySelector('[data-testid="git-diff-viewer"] .diff-summary-table tbody tr'))`,
+    'Git Diff semantic summary populated',
+  );
+  await click('确认保存', "document.querySelector('[role=dialog]')");
+  await until(
+    `!document.querySelector('[role=dialog]') && !(document.querySelector('.context-toolbar [role=status]'))`,
+    'save preview confirmed and closed',
+  );
+  await until(
+    `(async () => !(await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).operation)()`,
+    'save backend operation settled',
+  );
+  assert.equal((await projection()).dirty, false, 'Confirmed Git Diff save clears dirty flag');
 });
 
 check('batch-rejection-structure-and-persistence', async () => {

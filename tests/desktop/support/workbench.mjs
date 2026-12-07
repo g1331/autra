@@ -15,7 +15,13 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { launch } from './driver.mjs';
 import { createBuiltinInputs } from './inputs.mjs';
-import { sampleDomQuery, standardInspectionReady } from './readiness.mjs';
+import {
+  findSelectOption,
+  isSelectTrigger,
+  sampleDomQuery,
+  selectPopoverOpen,
+  standardInspectionReady,
+} from './readiness.mjs';
 
 export const explicit = (kind, lexeme) => ({
   state: 'explicit',
@@ -260,36 +266,39 @@ export async function openWorkbench(name, options) {
   }
   async function input(target, value) {
     const description = typeof target === 'string' ? target : target.field;
-    const isCombobox = await evaluate(`(() => {
-      const node = ${typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression};
+    const targetExpr =
+      typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression;
+    const isSelect = await evaluate(`(() => {
+      const node = ${targetExpr};
       if (!node || node.disabled || node.readOnly || !node.getClientRects().length) throw new Error('Actual input not editable: ' + ${json(description)});
-      return node.getAttribute('role') === 'combobox';
+      return (${isSelectTrigger.toString()})(node);
     })()`);
-    if (isCombobox) {
+    if (isSelect) {
       const triggerPoint = await evaluate(`(() => {
-        const node = ${typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression};
+        const node = ${targetExpr};
         node.scrollIntoView({block:'nearest',inline:'nearest'});
         const box = node.getBoundingClientRect();
         return {x:box.x+box.width/2,y:box.y+box.height/2};
       })()`);
       await pointer(triggerPoint.x, triggerPoint.y);
-      const optionExpr = `[...document.querySelectorAll('[role=option]')].filter(${visible}).find(node => node.getAttribute('data-select-option-value') === ${json(value)} || node.textContent.trim() === ${json(value)})`;
+      const optionExpr = `(${findSelectOption.toString()})(document, ${json(value)})`;
       await until(`Boolean(${optionExpr})`, `select option ready: ${value}`);
       const optionPoint = await evaluate(`(() => {
         const node = ${optionExpr};
+        if (!node) throw new Error('Actual select option missing: ' + ${json(value)});
         node.scrollIntoView({block:'nearest',inline:'nearest'});
         const box = node.getBoundingClientRect();
         return {x:box.x+box.width/2,y:box.y+box.height/2};
       })()`);
       await pointer(optionPoint.x, optionPoint.y);
       await until(
-        `!document.querySelector('[role=listbox]')`,
+        `!(${selectPopoverOpen.toString()})(document) && (${targetExpr})?.getAttribute('aria-expanded') !== 'true'`,
         `select popover closed after choosing ${value}`,
       );
       return;
     }
     await evaluate(`(() => {
-      const node = ${typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression};
+      const node = ${targetExpr};
       if (!node || node.disabled || node.readOnly || !node.getClientRects().length) throw new Error('Actual input not editable: ' + ${json(description)});
       node.focus();
       if (node.tagName === 'SELECT') { node.value = ${json(value)}; node.dispatchEvent(new Event('change', {bubbles: true})); }
@@ -319,7 +328,9 @@ export async function openWorkbench(name, options) {
     const option = `[...document.querySelectorAll('[role=dialog] [role=option]')].filter(${visible}).find(node => node.firstChild?.textContent.trim() === ${json(command)} && node.getAttribute('aria-disabled') !== 'true')`;
     await until(`Boolean(${option})`, `actual command ready: ${command}`);
     const point = await evaluate(`(() => {
-      const box = ${option}.getBoundingClientRect();
+      const node = ${option};
+      node.scrollIntoView({block:'nearest',inline:'nearest'});
+      const box = node.getBoundingClientRect();
       return {x:box.x+box.width/2,y:box.y+box.height/2};
     })()`);
     await pointer(point.x, point.y);
@@ -550,7 +561,7 @@ export async function openWorkbench(name, options) {
     assert.deepEqual(saved.applicationInputs, []);
     // A new project lands on architecture overview with the object tree grouped by category.
     await until(
-      `[...document.querySelectorAll('.document-tabs [role=tab][aria-selected=true]')].some(node => node.textContent.trim() === '架构全景')`,
+      `[...document.querySelectorAll('.document-tabs [role=tab][aria-selected=true]')].some(node => node.textContent.trim() === '架构全景') && Boolean(document.querySelector('[data-testid="architecture-canvas"]'))`,
       'architecture landing',
     );
     await until(
@@ -653,11 +664,15 @@ export async function openWorkbench(name, options) {
     })()`);
     await pointer(point.x, point.y);
     await until(
-      `document.querySelector('[data-object-title]')?.dataset.objectTitle === ${json(objectId)} || Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`,
+      `document.querySelector('[data-object-title]')?.dataset.objectTitle === ${json(objectId)} || [...document.querySelectorAll('[data-object-row]')].some(row => row.dataset.objectRow === ${json(objectId)} && row.getAttribute('aria-current') === 'true') || Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`,
       'object focus',
     );
     if (!(await evaluate(`Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`))) {
       await configurationView('容器');
+      await until(
+        `document.querySelector('[data-object-title]')?.dataset.objectTitle === ${json(objectId)}`,
+        'container view focused on object',
+      );
       await input(label('搜索工程树名称、路径、定义、值'), '');
     }
   }
