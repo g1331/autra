@@ -1,0 +1,667 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { ContextMenu } from 'radix-ui';
+import { useLocale } from '../../i18n';
+import type { Workbench } from '../../app/useWorkbench';
+import { groupedObjectTree } from '../project/projectGroups';
+import { useObjectMarks } from '../editing/ObjectMarks';
+import { workspaceTitle, targetLabel } from '../../shared/ui/labels';
+import { iconSize } from '../../shared/ui/icons';
+import { BatchBar } from '../editing/ObjectEditor';
+import {
+  buildArchitectureModel,
+  buildCommunicationModel,
+  buildDiagnosticsModel,
+  buildSchedulingModel,
+} from './model';
+import type { ArchModuleNode } from './model';
+
+type SvgConnector = { id: string; d: string };
+
+export function ArchitectureCanvas({ controller: c }: { controller: Workbench }) {
+  const { t } = useLocale();
+  const [hoveredMod, setHoveredMod] = useState<string | null>(null);
+  const [connectors, setConnectors] = useState<SvgConnector[]>([]);
+  const [svgSize, setSvgSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
+  const marks = useObjectMarks(c, tree);
+
+  const comm = useMemo(
+    () =>
+      buildCommunicationModel(
+        c.projection,
+        c.integrationInspection,
+        c.changes,
+        marks,
+        c.savedValues,
+      ),
+    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues],
+  );
+  const diag = useMemo(
+    () => buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes),
+    [c.projection, c.integrationInspection, c.changes],
+  );
+  const sched = useMemo(
+    () => buildSchedulingModel(c.projection, c.integrationInspection, c.changes, comm, diag),
+    [c.projection, c.integrationInspection, c.changes, comm, diag],
+  );
+  const arch = useMemo(
+    () =>
+      buildArchitectureModel(c.projection, tree, marks, c.integrationInspection, comm, diag, sched),
+    [c.projection, tree, marks, c.integrationInspection, comm, diag, sched],
+  );
+
+  const activePath = hoveredMod ? (arch.paths[hoveredMod] ?? null) : null;
+  const activeNodes = useMemo(() => new Set(activePath?.nodes ?? []), [activePath]);
+
+  const recomputeConnectors = useCallback(() => {
+    const wrap = canvasRef.current;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    setSvgSize({ width: rect.width, height: rect.height });
+    if (!activePath?.edges.length) {
+      setConnectors([]);
+      return;
+    }
+    const next: SvgConnector[] = [];
+    for (const [fromId, toId] of activePath.edges) {
+      const a = wrap.querySelector<HTMLElement>(`.mod-card[data-mod="${CSS.escape(fromId)}"]`);
+      const b = wrap.querySelector<HTMLElement>(`.mod-card[data-mod="${CSS.escape(toId)}"]`);
+      if (!a || !b) continue;
+      const ra = a.getBoundingClientRect();
+      const rb = b.getBoundingClientRect();
+      const sameRow = Math.abs(ra.top - rb.top) < Math.min(ra.height, rb.height) * 0.6;
+      let d: string;
+      if (sameRow) {
+        const leftToRight = ra.left <= rb.left;
+        const x1 = (leftToRight ? ra.right : ra.left) - rect.left;
+        const x2 = (leftToRight ? rb.left : rb.right) - rect.left;
+        const y1 = ra.top + ra.height / 2 - rect.top;
+        const y2 = rb.top + rb.height / 2 - rect.top;
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      } else {
+        const downward = ra.top < rb.top;
+        const x1 = ra.left + ra.width / 2 - rect.left;
+        const y1 = (downward ? ra.bottom : ra.top) - rect.top;
+        const x2 = rb.left + rb.width / 2 - rect.left;
+        const y2 = (downward ? rb.top : rb.bottom) - rect.top;
+        const midY = (y1 + y2) / 2;
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x1.toFixed(1)} ${midY.toFixed(1)} L ${x2.toFixed(1)} ${midY.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      }
+      next.push({ id: `${fromId}->${toId}`, d });
+    }
+    setConnectors(next);
+  }, [activePath]);
+
+  useLayoutEffect(() => {
+    recomputeConnectors();
+    const wrap = canvasRef.current;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => recomputeConnectors());
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, [recomputeConnectors]);
+
+  const openModuleInTree = (objectId: string | null) => {
+    c.setPlannedModuleHelp(null);
+    if (objectId) {
+      void c.selectObject(objectId);
+    } else {
+      c.openDocument({ kind: 'configuration' });
+    }
+  };
+
+  const openModuleReferences = (objectId: string | null) => {
+    c.setPlannedModuleHelp(null);
+    if (objectId) {
+      void c.selectObject(objectId);
+    }
+    c.setInspectorTab('references');
+    c.setInspectorVisible(true);
+  };
+
+  const openPlannedHelp = (name: string, descKey: string) => {
+    c.setPlannedModuleHelp({ name, description: t(descKey) });
+    c.setInspectorTab('help');
+    c.setInspectorVisible(true);
+  };
+
+  const activateModule = (mod: ArchModuleNode) => {
+    if (mod.targetView === 'planned') {
+      openPlannedHelp(mod.label, mod.plannedDescKey ?? 'editor.arch.planned.generic');
+      return;
+    }
+    c.setPlannedModuleHelp(null);
+    if (mod.targetView === 'communication') {
+      if (mod.targetChannel) c.setCommFocus({ channel: mod.targetChannel });
+      c.openDocument({ kind: 'communication' });
+    } else if (mod.targetView === 'diagnostics') {
+      c.openDocument({ kind: 'diagnostics' });
+    } else if (mod.targetView === 'scheduling') {
+      c.openDocument({ kind: 'scheduling' });
+    } else if (mod.targetView === 'delivery') {
+      c.openDocument({ kind: 'delivery' });
+    } else {
+      openModuleInTree(mod.objectId);
+    }
+  };
+
+  const hoverClass = (modId: string) => {
+    if (!activePath) return '';
+    if (hoveredMod === modId) return ' path-origin';
+    if (activeNodes.has(modId)) return ' path-active';
+    return '';
+  };
+
+  const renderStatus = (mod: ArchModuleNode) => {
+    if (mod.planned) return <span className="m2-tag">M2</span>;
+    if (mod.errors > 0) {
+      return (
+        <span className="status-pill-err">
+          {t('editor.arch.errorsShort', { count: mod.errors })}
+        </span>
+      );
+    }
+    if (mod.warnings > 0) {
+      return (
+        <span className="status-pill-warn">
+          {t('editor.arch.warningsShort', { count: mod.warnings })}
+        </span>
+      );
+    }
+    if (!mod.present && mod.id !== 'CDD') {
+      return <span className="status-dot muted" title={t('editor.arch.notConfigured')} />;
+    }
+    return <span className="status-dot" title={t('editor.arch.statusOk')} />;
+  };
+
+  const renderModuleCard = (
+    modId: string,
+    options?: { metricOverride?: string; wide?: boolean; flexFill?: boolean },
+  ) => {
+    const mod = arch.modules[modId];
+    if (!mod) return null;
+    const metric = options?.metricOverride ?? mod.metric;
+    const canHover = !mod.planned && Boolean(arch.paths[modId]);
+    const cardClass = [
+      'mod-card',
+      mod.planned ? 'planned' : '',
+      options?.wide ? 'wide-bar' : '',
+      options?.flexFill ? 'is-flex-fill' : '',
+      hoverClass(modId),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const button = (
+      <button
+        type="button"
+        className={cardClass}
+        data-mod={modId}
+        data-role={mod.planned ? undefined : mod.role}
+        onMouseEnter={canHover ? () => setHoveredMod(modId) : undefined}
+        onMouseLeave={canHover ? () => setHoveredMod(null) : undefined}
+        onFocus={canHover ? () => setHoveredMod(modId) : undefined}
+        onBlur={canHover ? () => setHoveredMod(null) : undefined}
+        onClick={() => activateModule(mod)}
+      >
+        {options?.wide ? (
+          <>
+            <div className="mod-wide-group">
+              <span className="mod-name" title={mod.label}>
+                {mod.label}
+              </span>
+              {metric ? (
+                <span className="mod-metric mono" title={metric}>
+                  {metric}
+                </span>
+              ) : null}
+            </div>
+            {renderStatus(mod)}
+          </>
+        ) : (
+          <>
+            <div className="mod-head">
+              <span className="mod-name" title={mod.label}>
+                {mod.label}
+              </span>
+              {renderStatus(mod)}
+            </div>
+            <div className="mod-metric mono" title={metric}>
+              {metric}
+            </div>
+          </>
+        )}
+      </button>
+    );
+
+    if (mod.planned) return button;
+
+    return (
+      <ContextMenu.Root key={modId}>
+        <ContextMenu.Trigger asChild>{button}</ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content className="menu-popup">
+            <ContextMenu.Item className="menu-item" onSelect={() => activateModule(mod)}>
+              <span>{t('editor.arch.openBusinessView')}</span>
+            </ContextMenu.Item>
+            <ContextMenu.Item className="menu-item" onSelect={() => openModuleInTree(mod.objectId)}>
+              <span>{t('editor.arch.openInEcucTree')}</span>
+            </ContextMenu.Item>
+            {mod.objectId ? (
+              <ContextMenu.Item
+                className="menu-item"
+                onSelect={() => openModuleReferences(mod.objectId)}
+              >
+                <span>{t('editor.arch.inspectReferences')}</span>
+              </ContextMenu.Item>
+            ) : null}
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+    );
+  };
+
+  if (!c.projection) {
+    return (
+      <div className="document-page stage-centered">
+        <p className="empty-state">{t('editor.tree.loading')}</p>
+      </div>
+    );
+  }
+
+  const projectName = workspaceTitle(c);
+  const canExportDbc = !c.disabled && Boolean(c.workspace);
+  const canImportDbc = !c.actionReason('create');
+  const hoveredSwc = arch.swcs.find((s) => s.id === hoveredMod);
+  const flowLabel = activePath
+    ? t(activePath.labelKey, { name: hoveredSwc?.name ?? hoveredMod ?? '' })
+    : t('editor.arch.flowHint');
+
+  const hostStatusText =
+    c.stages.virtual.state === 'done'
+      ? t('editor.arch.hostVerified')
+      : c.stages.build.state === 'done'
+        ? t('editor.arch.hostBuilt')
+        : c.stages.generate.state === 'done'
+          ? t('editor.arch.hostGenerated')
+          : t('editor.arch.hostReady');
+
+  return (
+    <div className="document-page stage-centered arch-stage" data-testid="architecture-canvas">
+      <header className="stage-header">
+        <div className="stage-title-group">
+          <h1>
+            <span className="stage-title-text" title={`${projectName} · ${t('editor.arch.title')}`}>
+              {projectName} · {t('editor.arch.title')}
+            </span>
+            <span className="role-tag mono">{c.projection.release}</span>
+          </h1>
+          <p className="stage-subtitle mono">
+            {t('editor.arch.summary', {
+              channels: arch.summary.channels,
+              frames: arch.summary.frames,
+              signals: arch.summary.signals,
+              dids: arch.summary.dids,
+              tasks: arch.summary.tasks,
+            })}
+          </p>
+        </div>
+        <div className="stage-actions">
+          <button type="button" disabled={!canImportDbc} onClick={() => c.openProjectEntry('dbc')}>
+            {t('action.importDbc')}
+          </button>
+          <button type="button" disabled={!canExportDbc} onClick={() => void c.previewExportDbc()}>
+            {t('action.exportDbc')}
+          </button>
+          <button type="button" onClick={() => c.openDocument({ kind: 'configuration' })}>
+            {t('editor.views.ecucTree')}
+          </button>
+        </div>
+      </header>
+
+      <div
+        className={`arch-flow-strip${activePath ? ' active' : ''}`}
+        data-testid="arch-flow-strip"
+      >
+        <div className="arch-flow-chain" title={flowLabel}>
+          <ArrowRight
+            size={iconSize.inline}
+            className={activePath ? 'arch-flow-icon is-active' : 'arch-flow-icon'}
+            aria-hidden="true"
+          />
+          <span className={activePath ? 'arch-flow-text is-active' : 'arch-flow-text'}>
+            {flowLabel}
+          </span>
+        </div>
+        <span className="arch-flow-legend mono">{t('editor.arch.legend')}</span>
+      </div>
+
+      <div
+        ref={canvasRef}
+        className={`arch-canvas-wrap${activePath ? ' has-hover' : ''}`}
+        data-testid="arch-canvas-wrap"
+      >
+        <svg
+          className="arch-svg-overlay"
+          viewBox={
+            svgSize.width > 0 && svgSize.height > 0
+              ? `0 0 ${svgSize.width} ${svgSize.height}`
+              : undefined
+          }
+          aria-hidden="true"
+        >
+          {connectors.map((conn) => (
+            <path
+              key={conn.id}
+              d={conn.d}
+              fill="none"
+              stroke="var(--primary)"
+              strokeWidth="2"
+              strokeOpacity="0.65"
+              strokeLinejoin="round"
+            />
+          ))}
+        </svg>
+
+        {/* LAYER 1: Application Layer (SWCs) */}
+        <section className="arch-layer" aria-label={t('editor.arch.layer.application')}>
+          <div className="layer-label">
+            <span className="layer-label-title">Application</span>
+            <span className="layer-label-sub">{t('editor.arch.layer.application')}</span>
+          </div>
+          <div
+            className="arch-row-cards"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, arch.swcs.length || 1))}, minmax(0, 1fr))`,
+            }}
+          >
+            {arch.swcs.length ? (
+              arch.swcs.map((swc) => (
+                <button
+                  key={swc.id}
+                  type="button"
+                  className={`mod-card${hoverClass(swc.id)}`}
+                  data-mod={swc.id}
+                  data-role="purple"
+                  onMouseEnter={() => setHoveredMod(swc.id)}
+                  onMouseLeave={() => setHoveredMod(null)}
+                  onFocus={() => setHoveredMod(swc.id)}
+                  onBlur={() => setHoveredMod(null)}
+                  onClick={() => {
+                    c.setPlannedModuleHelp(null);
+                    c.openDocument({ kind: 'scheduling' });
+                  }}
+                >
+                  <div className="mod-head">
+                    <span className="mod-name" title={swc.name}>
+                      {swc.name}
+                    </span>
+                    {swc.errors > 0 ? (
+                      <span className="status-pill-err">
+                        {t('editor.arch.errorsShort', { count: swc.errors })}
+                      </span>
+                    ) : (
+                      <span className="status-dot" title={t('editor.arch.statusOk')} />
+                    )}
+                  </div>
+                  <div
+                    className="mod-metric mono"
+                    title={
+                      swc.periodMs
+                        ? t('editor.arch.swcMetricPeriodic', {
+                            ports: swc.portCount,
+                            periodMs: swc.periodMs,
+                          })
+                        : t('editor.arch.swcMetricPorts', { ports: swc.portCount })
+                    }
+                  >
+                    {swc.periodMs
+                      ? t('editor.arch.swcMetricPeriodic', {
+                          ports: swc.portCount,
+                          periodMs: swc.periodMs,
+                        })
+                      : t('editor.arch.swcMetricPorts', { ports: swc.portCount })}
+                  </div>
+                </button>
+              ))
+            ) : (
+              <button
+                type="button"
+                className="mod-card planned"
+                onClick={() => c.openDocument({ kind: 'configuration' })}
+              >
+                <div className="mod-head">
+                  <span className="mod-name">{t('editor.arch.noSwc')}</span>
+                  <span className="m2-tag">{t('editor.common.readonly')}</span>
+                </div>
+                <div className="mod-metric">{t('editor.arch.noSwcHint')}</div>
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* LAYER 2: RTE + BSW Scheduler */}
+        <section className="arch-layer" aria-label={t('editor.arch.layer.rte')}>
+          <div className="layer-label">
+            <span className="layer-label-title">RTE</span>
+            <span className="layer-label-sub">{t('editor.arch.layer.rte')}</span>
+          </div>
+          <div>
+            <button
+              type="button"
+              className={`mod-card wide-bar${hoverClass('RTE')}`}
+              data-mod="RTE"
+              data-role="teal"
+              onMouseEnter={() => setHoveredMod('RTE')}
+              onMouseLeave={() => setHoveredMod(null)}
+              onFocus={() => setHoveredMod('RTE')}
+              onBlur={() => setHoveredMod(null)}
+              onClick={() => activateModule(arch.modules.RTE)}
+            >
+              <div className="mod-wide-group">
+                <span className="mod-name">RTE + BSW Scheduler</span>
+                <span className="role-tag role-teal">{t('editor.arch.rteTag')}</span>
+              </div>
+              <div className="mod-wide-right">
+                <span className="mod-metric mono" title={arch.modules.RTE.metric}>
+                  {t('editor.arch.rteMetric', {
+                    runnables: arch.summary.runnables || arch.summary.tasks,
+                    ports: arch.summary.ports,
+                    tasks: arch.summary.tasks,
+                  })}
+                </span>
+                {renderStatus(arch.modules.RTE)}
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* LAYER 3: Classic BSW Stack (System | Memory | Communication & Diag | I/O & CDD) */}
+        <section className="arch-layer" aria-label={t('editor.arch.layer.bsw')}>
+          <div className="layer-label">
+            <span className="layer-label-title">BSW Stack</span>
+            <span className="layer-label-sub">{t('editor.arch.layer.bsw')}</span>
+          </div>
+          <div className="bsw-grid">
+            {/* Col 1: System Services */}
+            <div className="bsw-column">
+              <div className="bsw-col-head">
+                <span className="bsw-col-title">System Services</span>
+                <span className="role-tag role-teal">{t('editor.arch.col.system')}</span>
+              </div>
+              {renderModuleCard('Os', {
+                metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
+              })}
+              {renderModuleCard('EcuM', {
+                metricOverride: t('editor.arch.ecumMetric'),
+              })}
+              {renderModuleCard('BswM', {
+                metricOverride: t('editor.arch.bswmMetric', {
+                  count: c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
+                }),
+              })}
+              {renderModuleCard('Det', {
+                metricOverride: t('editor.arch.detMetric'),
+              })}
+              {renderModuleCard('Dem', {
+                metricOverride: t('editor.arch.plannedShort.Dem'),
+              })}
+            </div>
+
+            {/* Col 2: Memory Services */}
+            <div className="bsw-column">
+              <div className="bsw-col-head">
+                <span className="bsw-col-title">Memory</span>
+                <span className="m2-tag">M2-A</span>
+              </div>
+              {renderModuleCard('NvM', {
+                metricOverride: t('editor.arch.plannedShort.NvM'),
+              })}
+              {renderModuleCard('MemIf', {
+                metricOverride: t('editor.arch.plannedShort.MemIf'),
+              })}
+              {renderModuleCard('Fls', {
+                metricOverride: t('editor.arch.plannedShort.Fls'),
+              })}
+            </div>
+
+            {/* Col 3: Communication & Diagnostics Stack */}
+            <div className="bsw-column">
+              <div className="bsw-col-head">
+                <span className="bsw-col-title">Communication &amp; Diagnostics</span>
+                <span className="role-tag role-blue">{t('editor.arch.col.comm')}</span>
+              </div>
+
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.services')}</div>
+              <div className="comm-subrow cols-3-main">
+                {renderModuleCard('Com', {
+                  metricOverride: t('editor.arch.comMetric', {
+                    frames: arch.summary.frames,
+                    signals: arch.summary.signals,
+                  }),
+                })}
+                {renderModuleCard('Dcm', {
+                  metricOverride: t('editor.arch.dcmMetric', { dids: arch.summary.dids }),
+                })}
+                {renderModuleCard('CanSM', {
+                  metricOverride: t('editor.arch.cansmMetric'),
+                })}
+              </div>
+              <div className="comm-subrow cols-2 comm-subrow-planned">
+                {renderModuleCard('ComM', {
+                  metricOverride: t('editor.arch.plannedShort.ComM'),
+                })}
+                {renderModuleCard('CanNm', {
+                  metricOverride: t('editor.arch.plannedShort.CanNm'),
+                })}
+              </div>
+
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.router')}</div>
+              <div className="comm-subrow cols-3">
+                {renderModuleCard('PduR', {
+                  metricOverride: t('editor.arch.pdurMetric', {
+                    routes: comm.routes.length,
+                    gateways: comm.gatewayCount,
+                  }),
+                })}
+                {renderModuleCard('CanTp')}
+                {renderModuleCard('LSduR', {
+                  metricOverride: t('editor.arch.plannedShort.LSduR'),
+                })}
+              </div>
+
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.abstraction')}</div>
+              <div className="comm-subrow cols-2">
+                {renderModuleCard('CanIf', {
+                  metricOverride: t('editor.arch.canifMetric', {
+                    channels: Math.max(1, arch.summary.channels),
+                    frames: arch.summary.frames,
+                  }),
+                })}
+                {renderModuleCard('CanTrcv', {
+                  metricOverride: t('editor.arch.cantrcvMetric'),
+                })}
+              </div>
+
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.mcal')}</div>
+              <div className="comm-subrow cols-1">
+                {renderModuleCard('Can', {
+                  wide: true,
+                  metricOverride: comm.channels.length
+                    ? t('editor.arch.canMetric', {
+                        count: comm.channels.length,
+                        detail: comm.channels
+                          .map(
+                            (ch) => `${ch.id} ${ch.fdEnabled ? 'FD' : 'Classic'} (${ch.maxDlc}B)`,
+                          )
+                          .join(' · '),
+                      })
+                    : t('editor.arch.canMetricEmpty'),
+                })}
+              </div>
+            </div>
+
+            {/* Col 4: I/O & Complex Drivers */}
+            <div className="bsw-column">
+              <div className="bsw-col-head">
+                <span className="bsw-col-title">I/O &amp; CDD</span>
+              </div>
+              {renderModuleCard('IoHwAb', {
+                flexFill: true,
+                metricOverride: t('editor.arch.plannedShort.IoHwAb'),
+              })}
+              {renderModuleCard('CDD', {
+                flexFill: true,
+                metricOverride: t('editor.arch.cddMetric'),
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* LAYER 4: Virtual Host Runtime Base */}
+        <section className="arch-layer" aria-label={t('editor.arch.layer.host')}>
+          <div className="layer-label">
+            <span className="layer-label-title">Virtual Host</span>
+            <span className="layer-label-sub">{t('editor.arch.layer.host')}</span>
+          </div>
+          <div>
+            <button
+              type="button"
+              className={`mod-card host-bar${hoverClass('VHOST')}`}
+              data-mod="VHOST"
+              onMouseEnter={() => setHoveredMod('VHOST')}
+              onMouseLeave={() => setHoveredMod(null)}
+              onFocus={() => setHoveredMod('VHOST')}
+              onBlur={() => setHoveredMod(null)}
+              onClick={() => {
+                c.setPlannedModuleHelp(null);
+                c.openDocument({ kind: 'delivery' });
+              }}
+            >
+              <div className="mod-wide-group">
+                <span className="mod-name">Virtual Host Runtime · C99 + FreeRTOS SC1</span>
+                <span className="role-tag mono">{targetLabel(c.buildTarget)}</span>
+              </div>
+              <div className="mod-wide-right">
+                <span className="mod-metric mono" title={hostStatusText}>
+                  {hostStatusText}
+                </span>
+                <span
+                  className={c.stages.virtual.state === 'done' ? 'status-dot' : 'status-dot muted'}
+                />
+              </div>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <BatchBar controller={c} />
+    </div>
+  );
+}

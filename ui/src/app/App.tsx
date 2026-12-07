@@ -3,17 +3,21 @@ import { displayPath } from '../pathDisplay';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
+  Activity,
   BookOpen,
   ChevronRight,
   CircleAlert,
+  Clock,
   Code2,
   FileDiff,
   FolderTree,
   Hammer,
   Layers,
+  LayoutGrid,
   Link2,
   ListChecks,
   MonitorPlay,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -33,6 +37,10 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { ProjectTree } from '../features/project/ProjectTree';
 import { ObjectInspector } from '../features/editing/ObjectEditor';
 import { ConfigurationDocument } from '../features/editing/ContainerView';
+import { ArchitectureCanvas } from '../features/views/ArchitectureCanvas';
+import { CommunicationView } from '../features/views/CommunicationView';
+import { DiagnosticsView } from '../features/views/DiagnosticsView';
+import { SchedulingView } from '../features/views/SchedulingView';
 import { PreviewDialogs } from './PreviewDialogs';
 import {
   CopyText,
@@ -63,6 +71,10 @@ import type { DocumentTab } from '../features/project/projectTypes';
 const editableFields =
   'textarea, select, [role="combobox"], [role="listbox"], [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
 const documentLabels = {
+  architecture: 'shell.document.architecture',
+  communication: 'shell.document.communication',
+  diagnostics: 'shell.document.diagnostics',
+  scheduling: 'shell.document.scheduling',
   configuration: 'shell.document.configuration',
   integration: 'shell.document.integration',
   delivery: 'shell.document.delivery',
@@ -204,10 +216,21 @@ export default function App() {
         c.setInspectorVisible(false);
         return;
       }
-      if (!c.toolWindow) return;
-      event.preventDefault();
-      c.setToolWindow(null);
-      toolOpener.current?.focus();
+      if (c.toolWindow) {
+        event.preventDefault();
+        c.setToolWindow(null);
+        toolOpener.current?.focus();
+        return;
+      }
+      if (
+        c.workspace &&
+        (c.activeDocument.kind === 'communication' ||
+          c.activeDocument.kind === 'diagnostics' ||
+          c.activeDocument.kind === 'scheduling')
+      ) {
+        event.preventDefault();
+        c.openDocument({ kind: 'architecture' });
+      }
       return;
     }
     if (modal) return;
@@ -222,9 +245,14 @@ export default function App() {
         dispatchCommand(event.code === 'KeyS' ? 'save' : 'open');
       }
     } else if (event.altKey && !event.ctrlKey && !event.metaKey) {
-      const id = ({ Digit1: 'tree', Digit4: 'build', Digit9: 'host' } as Record<string, string>)[
-        event.code
-      ];
+      const id = (
+        {
+          Digit0: 'architecture',
+          Digit1: 'tree',
+          Digit4: 'build',
+          Digit9: 'host',
+        } as Record<string, string>
+      )[event.code];
       if (id) {
         event.preventDefault();
         toolOpener.current =
@@ -434,6 +462,63 @@ export default function App() {
               className={`tool-rail${c.navExpanded ? ' is-expanded' : ''}`}
               aria-label={t('shell.app.rail')}
             >
+              <Tooltip label={t('shell.app.architectureShortcut')}>
+                <button
+                  type="button"
+                  className="ghost-button nav-rail-item"
+                  aria-label={c.navExpanded ? undefined : t('shell.app.architectureShortcut')}
+                  aria-pressed={activeDocument.kind === 'architecture'}
+                  onClick={() => c.openDocument({ kind: 'architecture' })}
+                >
+                  <LayoutGrid size={iconSize.rail} aria-hidden="true" />
+                  {c.navExpanded ? (
+                    <span className="nav-rail-label">{t('shell.document.architecture')}</span>
+                  ) : null}
+                </button>
+              </Tooltip>
+              <Tooltip label={t('shell.document.communication')}>
+                <button
+                  type="button"
+                  className="ghost-button nav-rail-item"
+                  aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
+                  aria-pressed={activeDocument.kind === 'communication'}
+                  onClick={() => c.openDocument({ kind: 'communication' })}
+                >
+                  <Network size={iconSize.rail} aria-hidden="true" />
+                  {c.navExpanded ? (
+                    <span className="nav-rail-label">{t('shell.document.communication')}</span>
+                  ) : null}
+                </button>
+              </Tooltip>
+              <Tooltip label={t('shell.document.diagnostics')}>
+                <button
+                  type="button"
+                  className="ghost-button nav-rail-item"
+                  aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
+                  aria-pressed={activeDocument.kind === 'diagnostics'}
+                  onClick={() => c.openDocument({ kind: 'diagnostics' })}
+                >
+                  <Activity size={iconSize.rail} aria-hidden="true" />
+                  {c.navExpanded ? (
+                    <span className="nav-rail-label">{t('shell.document.diagnostics')}</span>
+                  ) : null}
+                </button>
+              </Tooltip>
+              <Tooltip label={t('shell.document.scheduling')}>
+                <button
+                  type="button"
+                  className="ghost-button nav-rail-item"
+                  aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
+                  aria-pressed={activeDocument.kind === 'scheduling'}
+                  onClick={() => c.openDocument({ kind: 'scheduling' })}
+                >
+                  <Clock size={iconSize.rail} aria-hidden="true" />
+                  {c.navExpanded ? (
+                    <span className="nav-rail-label">{t('shell.document.scheduling')}</span>
+                  ) : null}
+                </button>
+              </Tooltip>
+              <span className="nav-rail-divider" aria-hidden="true" />
               <Tooltip label={t('shell.app.treeShortcut')}>
                 <button
                   type="button"
@@ -614,6 +699,16 @@ export default function App() {
                   className="document-content"
                   {...tabPanelProps('documents', tabKey(activeDocument))}
                 >
+                  {activeDocument.kind === 'architecture' ? (
+                    <ArchitectureCanvas controller={c} />
+                  ) : null}
+                  {activeDocument.kind === 'communication' ? (
+                    <CommunicationView controller={c} />
+                  ) : null}
+                  {activeDocument.kind === 'diagnostics' ? (
+                    <DiagnosticsView controller={c} />
+                  ) : null}
+                  {activeDocument.kind === 'scheduling' ? <SchedulingView controller={c} /> : null}
                   {activeDocument.kind === 'project-entry' ? (
                     <SourceEntry controller={c} logo={logo} />
                   ) : null}

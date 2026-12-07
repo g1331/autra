@@ -723,11 +723,15 @@ test('confirming application initialization makes ECU delivery available without
   expect(preview().reason).toBe('');
 });
 
-test('opening a standard ECU project lands on the configuration view with standard input one tab away', async () => {
+test('opening a standard ECU project lands on the architecture view with configuration and standard input one tab away', async () => {
   const consumer = await renderWorkbench(true);
   await importSources(consumer);
-  expect(consumer.current().activeDocument).toEqual({ kind: 'configuration' });
-  expect(consumer.current().tabs).toEqual([{ kind: 'configuration' }, { kind: 'integration' }]);
+  expect(consumer.current().activeDocument).toEqual({ kind: 'architecture' });
+  expect(consumer.current().tabs).toEqual([
+    { kind: 'architecture' },
+    { kind: 'configuration' },
+    { kind: 'integration' },
+  ]);
   // Reopening the sources from the standard input page keeps that page in view.
   await waitFor(() => expect(consumer.current().integrationInspection).not.toBeNull());
   await waitFor(() => expect(consumer.current().busy).toBeNull());

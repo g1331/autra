@@ -1,0 +1,644 @@
+/* Communication & Routing Matrix + 8/64-Byte Colored Signal Bit Grid */
+.comm-tab-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.comm-tab-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  min-width: 0;
+}
+.comm-tab-btn {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 7px 12px;
+  min-height: 32px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-tab-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.comm-tab-btn.active {
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+.comm-tab-name {
+  white-space: nowrap;
+}
+.comm-tab-meta {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.comm-channel-bitrate {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.comm-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.comm-search-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 28px;
+  width: 248px;
+  background: var(--input);
+  border: 1px solid var(--border-control);
+  border-radius: 5px;
+  color: var(--muted);
+}
+.comm-search-wrap:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-ring);
+}
+.comm-search-input {
+  border: 0;
+  padding: 0;
+  height: 100%;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text);
+  outline: none;
+  margin-top: 0;
+}
+.comm-search-input:focus {
+  border: 0;
+  outline: none;
+}
+.comm-filter-spacer {
+  flex: 1;
+}
+.seg-group {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.seg-btn {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.seg-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.seg-btn.active {
+  background: var(--selection);
+  color: var(--selection-text);
+  font-weight: 600;
+}
+
+.collapsed-frame-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  margin-bottom: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.collapsed-frame-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Engineering Data Table (Guaranteed Minimum Column Widths — Redline #3) */
+.eng-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: auto;
+  background: var(--canvas);
+}
+.comm-frame-table-wrap {
+  max-height: 204px;
+  margin-bottom: 12px;
+}
+.eng-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 780px;
+}
+.eng-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--secondary);
+  background: var(--surface);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.eng-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.eng-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.eng-table tbody tr {
+  cursor: pointer;
+}
+.eng-table tbody tr:hover {
+  background: var(--hover);
+}
+.eng-table tbody tr.selected {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.eng-table tbody tr.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+.eng-table tbody tr.row-error td:first-child {
+  box-shadow: inset 2px 0 0 var(--error);
+}
+.eng-table tbody tr.row-modified td:first-child {
+  box-shadow: inset 2px 0 0 var(--warning);
+}
+.empty-table-cell {
+  text-align: center;
+  color: var(--muted);
+  padding: 18px 10px;
+}
+.cell-strong {
+  font-weight: 600;
+}
+.cell-nowrap {
+  white-space: nowrap;
+}
+.cell-ellipsis {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Column minimum widths protecting values & selects from truncation */
+.col-frame-name {
+  min-width: 170px;
+}
+.col-can-id {
+  width: 118px;
+}
+.col-format {
+  width: 136px;
+}
+.col-dlc {
+  width: 96px;
+}
+.col-dir {
+  width: 68px;
+}
+.col-period {
+  width: 116px;
+}
+.col-count {
+  width: 68px;
+}
+.col-layout-status {
+  width: 96px;
+}
+
+.col-sig-name {
+  min-width: 185px;
+}
+.col-sig-bit {
+  width: 84px;
+}
+.col-sig-len {
+  width: 80px;
+}
+.col-sig-endian {
+  width: 144px;
+}
+.col-sig-type {
+  width: 120px;
+}
+.col-sig-init {
+  width: 84px;
+}
+.col-sig-scale {
+  width: 122px;
+}
+.col-sig-pos {
+  width: 106px;
+}
+.comm-select-dlc {
+  min-width: 78px;
+}
+.comm-select-endian {
+  min-width: 132px;
+}
+.comm-select-type {
+  min-width: 108px;
+}
+
+/* Inline Cell Inputs */
+.cell-input {
+  width: 100%;
+  min-width: 56px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text);
+}
+.cell-input:hover {
+  border-color: var(--border-control);
+  background: var(--input);
+}
+.cell-input:focus {
+  border-color: var(--primary);
+  background: var(--input);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--primary-ring);
+}
+.cell-input.is-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+}
+.cell-num {
+  width: 68px;
+  text-align: right;
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+}
+.cell-hex {
+  width: 102px;
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.dir-badge {
+  display: inline-block;
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--shell);
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dir-badge.tx {
+  color: var(--blue);
+}
+.dir-badge.rx {
+  color: var(--teal);
+}
+
+.comm-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.comm-subhead-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.comm-subhead-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.comm-locate-btn {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--primary);
+}
+.comm-gw-intro {
+  margin-bottom: 10px;
+}
+
+.sig-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sig-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+
+/* Signal 8-Color Calm Engineering Palette */
+.sig-palette-0 {
+  background: var(--sig-0-bg);
+  border-color: var(--sig-0-bd);
+  color: var(--sig-0-fg);
+}
+.sig-palette-1 {
+  background: var(--sig-1-bg);
+  border-color: var(--sig-1-bd);
+  color: var(--sig-1-fg);
+}
+.sig-palette-2 {
+  background: var(--sig-2-bg);
+  border-color: var(--sig-2-bd);
+  color: var(--sig-2-fg);
+}
+.sig-palette-3 {
+  background: var(--sig-3-bg);
+  border-color: var(--sig-3-bd);
+  color: var(--sig-3-fg);
+}
+.sig-palette-4 {
+  background: var(--sig-4-bg);
+  border-color: var(--sig-4-bd);
+  color: var(--sig-4-fg);
+}
+.sig-palette-5 {
+  background: var(--sig-5-bg);
+  border-color: var(--sig-5-bd);
+  color: var(--sig-5-fg);
+}
+.sig-palette-6 {
+  background: var(--sig-6-bg);
+  border-color: var(--sig-6-bd);
+  color: var(--sig-6-fg);
+}
+.sig-palette-7 {
+  background: var(--sig-7-bg);
+  border-color: var(--sig-7-bd);
+  color: var(--sig-7-fg);
+}
+
+/* 8 / 64-Byte Colored Signal Bit Grid */
+.bitgrid-section {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.bitgrid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+.bitgrid-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.bitgrid-title-icon {
+  color: var(--primary);
+}
+.bitgrid-meta {
+  font-weight: 400;
+  font-size: 11px;
+}
+.bitgrid-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.bitgrid-fold-toggle {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.bitgrid-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--error-bg);
+  color: var(--error);
+  border-bottom: 1px solid color-mix(in srgb, var(--error) 30%, transparent);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.bitgrid-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+  font-size: 11.5px;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.legend-item:hover:not(:disabled) {
+  background: var(--hover);
+}
+.legend-item.selected {
+  background: var(--selection);
+  border-color: var(--border-control);
+  font-weight: 600;
+}
+.legend-item.has-err {
+  color: var(--error);
+}
+
+.bitgrid-body {
+  padding: 10px 12px 12px;
+  background: var(--canvas);
+  overflow-x: auto;
+}
+.bitgrid-columns {
+  display: grid;
+  gap: 14px;
+}
+.bitgrid-columns.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bit-table {
+  width: 100%;
+  min-width: 440px;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+.bit-table th {
+  position: static;
+  background: transparent;
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  padding: 2px 0 4px;
+  border: 0;
+}
+.bit-table th.byte-col {
+  width: 44px;
+  text-align: right;
+  padding-right: 6px;
+}
+.bit-table td {
+  padding: 0;
+  border: 0;
+}
+.bit-table tbody tr:hover {
+  background: transparent;
+}
+.bit-byte-label {
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: 10.5px;
+  color: var(--secondary);
+  text-align: right;
+  padding-right: 6px !important;
+  white-space: nowrap;
+}
+.bit-cell {
+  width: 100%;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 2px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  gap: 2px;
+  justify-content: center;
+}
+.bitgrid-columns.cols-2 .bit-cell {
+  height: 22px;
+  min-height: 22px;
+  font-size: 9.5px;
+}
+.bit-cell:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.bit-cell.empty {
+  color: var(--muted);
+  opacity: 0.78;
+}
+.bit-cell.empty:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.bit-cell.sig-selected {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.bit-cell.overlap {
+  background: var(--hatch-err);
+  border: 1.5px solid var(--error);
+  color: var(--error);
+  font-weight: 600;
+}
+.bit-marker {
+  font-size: 8.5px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+.bit-dir {
+  font-size: 9px;
+  opacity: 0.78;
+}
+.bit-empty-fold-row td {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+.bit-empty-fold-btn {
+  width: 100%;
+  min-height: 26px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--secondary);
+  background: var(--surface);
+  border: 1px dashed var(--border-control);
+  border-radius: 3px;
+}
+.bit-empty-fold-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+@media (max-width: 1120px) {
+  .bitgrid-columns.cols-2 {
+    grid-template-columns: 1fr;
+  }
+}

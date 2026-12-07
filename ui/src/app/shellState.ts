@@ -6,6 +6,17 @@ export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
 
 export type InspectorTab = 'properties' | 'references' | 'changes' | 'help';
 
+export type PlannedModuleHelp = {
+  name: string;
+  description: string;
+};
+
+export type CommFocusRequest = {
+  channel?: string;
+  frameId?: string;
+  signalId?: string;
+};
+
 export type ShellState = {
   capabilities: WorkbenchCapabilities | null;
   operationGeneration: number;
@@ -17,6 +28,8 @@ export type ShellState = {
   navExpanded: boolean;
   inspectorVisible: boolean;
   inspectorTab: InspectorTab;
+  plannedModuleHelp: PlannedModuleHelp | null;
+  commFocus: CommFocusRequest | null;
   treeMode: 'objects' | 'files';
   treeFilter: string;
   treeRevealId: string | null;
@@ -46,6 +59,8 @@ export function initialShellState(): ShellState {
     navExpanded: initialNavExpanded(),
     inspectorVisible: false,
     inspectorTab: 'help',
+    plannedModuleHelp: null,
+    commFocus: null,
     treeMode: 'objects',
     treeFilter: '',
     treeRevealId: null,

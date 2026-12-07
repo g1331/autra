@@ -1,0 +1,1060 @@
+import { useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { ChevronDown, ChevronUp, Grid3x3, Search } from 'lucide-react';
+import { useLocale } from '../../i18n';
+import type { Workbench } from '../../app/useWorkbench';
+import { groupedObjectTree } from '../project/projectGroups';
+import { useObjectMarks } from '../editing/ObjectMarks';
+import { BatchBar } from '../editing/ObjectEditor';
+import { SelectField } from '../../shared/ui/SelectField';
+import { iconSize } from '../../shared/ui/icons';
+import { buildByteRows, findNextFreeStartBit, parseNonNegativeInt } from './bitLayout';
+import {
+  buildCommunicationModel,
+  channelBitrateSummary,
+  effectiveFieldLexeme,
+  findStagedChange,
+  stageFieldLexeme,
+} from './model';
+import type { CommFrameView, CommSignalView } from './model';
+
+const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
+const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
+
+function endianOptionLabel(lexeme: string): string {
+  const upper = lexeme.toUpperCase();
+  if (upper.includes('LITTLE') || upper.includes('INTEL')) return 'Intel (LE)';
+  if (upper.includes('BIG') || upper.includes('MOTOROLA')) return 'Motorola (BE)';
+  return lexeme;
+}
+
+function signalTypeOptionLabel(lexeme: string): string {
+  const map: Record<string, string> = {
+    BOOLEAN: 'Boolean',
+    UINT8: 'Uint8',
+    UINT16: 'Uint16',
+    UINT32: 'Uint32',
+    UINT64: 'Uint64',
+    SINT8: 'Sint8',
+    SINT16: 'Sint16',
+    SINT32: 'Sint32',
+    SINT64: 'Sint64',
+  };
+  return map[lexeme.toUpperCase()] ?? lexeme;
+}
+
+export function CommunicationView({ controller: c }: { controller: Workbench }) {
+  const { t } = useLocale();
+  const [channelTab, setChannelTab] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const [dirFilter, setDirFilter] = useState<'ALL' | 'TX' | 'RX'>('ALL');
+  const [framesCollapsed, setFramesCollapsed] = useState(false);
+  const [compactEmptyBytes, setCompactEmptyBytes] = useState(true);
+  const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
+  const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
+
+  const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
+  const marks = useObjectMarks(c, tree);
+  const comm = useMemo(
+    () =>
+      buildCommunicationModel(
+        c.projection,
+        c.integrationInspection,
+        c.changes,
+        marks,
+        c.savedValues,
+      ),
+    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues],
+  );
+
+  const requestedChannel = c.commFocus?.channel ?? channelTab;
+  const requestedFrameId = c.commFocus?.frameId ?? selectedFrameId;
+  const requestedSignalId = c.commFocus?.signalId ?? selectedSignalId;
+
+  const activeChannelTab =
+    requestedChannel === 'GW' || comm.channels.some((ch) => ch.id === requestedChannel)
+      ? requestedChannel
+      : (comm.channels[0]?.id ?? 'GW');
+
+  const activeChannel = comm.channels.find((ch) => ch.id === activeChannelTab) ?? null;
+
+  const filteredFrames = useMemo(() => {
+    if (activeChannelTab === 'GW') return [];
+    const q = search.trim().toLowerCase();
+    return comm.frames.filter((frame) => {
+      if (frame.channelId !== activeChannelTab) return false;
+      if (dirFilter !== 'ALL' && frame.direction !== dirFilter) return false;
+      if (!q) return true;
+      return (
+        frame.name.toLowerCase().includes(q) ||
+        frame.canIdDisplay.toLowerCase().includes(q) ||
+        frame.canIdRaw.toLowerCase().includes(q) ||
+        frame.signals.some((sig) => sig.name.toLowerCase().includes(q))
+      );
+    });
+  }, [comm.frames, activeChannelTab, dirFilter, search]);
+
+  const activeFrame: CommFrameView | null =
+    filteredFrames.find((f) => f.id === requestedFrameId) ?? filteredFrames[0] ?? null;
+
+  const activeSignal: CommSignalView | null = activeFrame
+    ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
+      activeFrame.signals[0] ??
+      null)
+    : null;
+
+  const chooseChannelTab = (tab: string) => {
+    if (c.commFocus) c.setCommFocus(null);
+    setChannelTab(tab);
+  };
+
+  const chooseFrame = (frame: CommFrameView) => {
+    if (c.commFocus) c.setCommFocus(null);
+    setSelectedFrameId(frame.id);
+    if (frame.signals.length && !frame.signals.some((s) => s.id === requestedSignalId)) {
+      setSelectedSignalId(frame.signals[0].id);
+    }
+  };
+
+  const chooseSignal = (signalId: string) => {
+    if (c.commFocus) c.setCommFocus(null);
+    setSelectedSignalId(signalId);
+  };
+
+  const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
+  const canExportDbc = !c.disabled && Boolean(c.workspace);
+
+  const jumpToEcucTree = () => {
+    const targetId =
+      activeSignal?.objectId ??
+      activeFrame?.comPduObjectId ??
+      activeFrame?.objectId ??
+      c.projection?.objects.find(
+        (obj) =>
+          obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES' &&
+          (obj.shortName === 'Com' || obj.definitionId?.endsWith('/Com')),
+      )?.objectId ??
+      null;
+    if (targetId) void c.selectObject(targetId);
+    else c.openDocument({ kind: 'configuration' });
+  };
+
+  const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
+    const staged = findStagedChange(c.changes, fieldId);
+    if (!staged || event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void c.applyField(fieldId);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      c.discardChanges(fieldId);
+    }
+  };
+
+  if (!c.projection) {
+    return (
+      <div className="document-page stage-centered">
+        <p className="empty-state">{t('editor.tree.loading')}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="document-page stage-centered comm-stage" data-testid="communication-view">
+      <header className="stage-header">
+        <div className="stage-title-group">
+          <h1>
+            <span className="stage-title-text">{t('editor.comm.title')}</span>
+            <span className="role-tag role-blue">Com · PduR · CanIf · Can</span>
+          </h1>
+          <p className="stage-subtitle">{t('editor.comm.subtitle')}</p>
+        </div>
+        <div className="stage-actions">
+          <button type="button" disabled={!canExportDbc} onClick={() => void c.previewExportDbc()}>
+            {t('editor.comm.exportChannelDbc')}
+          </button>
+          <button type="button" onClick={jumpToEcucTree}>
+            {t('editor.views.openInEcuc')}
+          </button>
+        </div>
+      </header>
+
+      {/* Channel Tabs + Gateway Tab */}
+      <div className="comm-tab-strip">
+        <div className="comm-tab-list" role="tablist" aria-label={t('editor.comm.channelTabs')}>
+          {comm.channels.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              role="tab"
+              aria-selected={activeChannelTab === ch.id}
+              className={`comm-tab-btn${activeChannelTab === ch.id ? ' active' : ''}`}
+              onClick={() => chooseChannelTab(ch.id)}
+            >
+              <span className="comm-tab-name">{ch.name}</span>
+              <span className="comm-tab-meta mono">
+                {ch.fdEnabled ? `FD ${ch.maxDlc}B` : `Classic ${ch.maxDlc}B`} · {ch.frameCount}
+              </span>
+              {ch.hasConflict ? (
+                <span className="status-pill-err">{t('editor.comm.conflictBadge')}</span>
+              ) : null}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeChannelTab === 'GW'}
+            className={`comm-tab-btn${activeChannelTab === 'GW' ? ' active' : ''}`}
+            onClick={() => chooseChannelTab('GW')}
+          >
+            <span className="comm-tab-name">{t('editor.comm.gatewayTab')}</span>
+            <span className="comm-tab-meta mono">
+              {comm.gatewayCount > 0
+                ? t('editor.comm.gatewayCount', { count: comm.gatewayCount })
+                : t('editor.comm.routeCount', { count: comm.routes.length })}
+            </span>
+          </button>
+        </div>
+        <span className="comm-channel-bitrate mono">
+          {activeChannel
+            ? channelBitrateSummary(activeChannel)
+            : comm.channels.map((ch) => ch.id).join(' ↔ ') || 'PduR'}
+        </span>
+      </div>
+
+      {activeChannelTab === 'GW' ? (
+        <section className="comm-gateway-section" aria-label={t('editor.comm.gatewayTab')}>
+          <p className="stage-subtitle comm-gw-intro">{t('editor.comm.gatewayHint')}</p>
+          {comm.routes.length ? (
+            <div className="eng-table-wrap">
+              <table className="eng-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('editor.comm.routePdu')}</th>
+                    <th scope="col">{t('editor.comm.routeSource')}</th>
+                    <th scope="col">{t('editor.comm.routeTarget')}</th>
+                    <th scope="col">{t('editor.comm.routeCanIds')}</th>
+                    <th scope="col">{t('editor.comm.routeMode')}</th>
+                    <th scope="col">{t('editor.comm.routeAction')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {comm.routes.map((route) => (
+                    <tr key={route.id}>
+                      <td className="mono cell-strong" title={route.path}>
+                        {route.pduName}
+                      </td>
+                      <td>
+                        <span className="role-tag role-blue">{route.sourceChannel}</span>
+                      </td>
+                      <td>
+                        <span className="role-tag role-teal">{route.targetChannel}</span>
+                      </td>
+                      <td className="mono secondary">
+                        {route.mode === 'gateway'
+                          ? `${route.sourceCanId} → ${route.targetCanId}${route.length ? ` (${route.length} B)` : ''}`
+                          : '—'}
+                      </td>
+                      <td>
+                        <span className="role-tag">
+                          {route.mode === 'gateway'
+                            ? t('editor.comm.modeGateway')
+                            : `${route.sourceModule} → ${route.destinationModule}`}
+                        </span>
+                      </td>
+                      <td>
+                        {route.objectId ? (
+                          <button
+                            type="button"
+                            className="ghost-button comm-locate-btn"
+                            onClick={() => void c.selectObject(route.objectId!)}
+                          >
+                            {t('action.locate')}
+                          </button>
+                        ) : (
+                          <span className="secondary">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="empty-state">{t('editor.comm.noRoutes')}</p>
+          )}
+        </section>
+      ) : (
+        <>
+          {/* Filter & Collapse Toolbar */}
+          <div className="comm-filter-bar">
+            <label className="comm-search-wrap">
+              <Search size={iconSize.inline} aria-hidden="true" />
+              <input
+                type="text"
+                className="comm-search-input"
+                aria-label={t('editor.comm.searchPlaceholder')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t('editor.comm.searchPlaceholder')}
+              />
+            </label>
+            <div className="seg-group" role="group" aria-label={t('editor.overview.direction')}>
+              {(['ALL', 'TX', 'RX'] as const).map((dir) => (
+                <button
+                  key={dir}
+                  type="button"
+                  className={`seg-btn${dirFilter === dir ? ' active' : ''}`}
+                  aria-pressed={dirFilter === dir}
+                  onClick={() => setDirFilter(dir)}
+                >
+                  {dir === 'ALL' ? t('editor.comm.allDirections') : dir}
+                </button>
+              ))}
+            </div>
+            <div className="comm-filter-spacer" />
+            <button
+              type="button"
+              onClick={() => setFramesCollapsed((prev) => !prev)}
+              data-testid="toggle-frame-list"
+            >
+              {framesCollapsed ? (
+                <>
+                  <ChevronDown size={iconSize.inline} aria-hidden="true" />
+                  {t('editor.comm.expandFrames')}
+                </>
+              ) : (
+                <>
+                  <ChevronUp size={iconSize.inline} aria-hidden="true" />
+                  {t('editor.comm.collapseFrames')}
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Upper Pane 1: Collapsible Compact Message Table */}
+          {framesCollapsed && activeFrame ? (
+            <div className="collapsed-frame-strip" data-testid="collapsed-frame-strip">
+              <div className="collapsed-frame-info">
+                <span className="secondary">{t('editor.comm.currentFrame')}</span>
+                <span className="mono cell-strong" title={activeFrame.name}>
+                  {activeFrame.name}
+                </span>
+                <span className="role-tag mono">
+                  {activeFrame.canIdDisplay} · {activeFrame.isFd ? 'FD' : 'Classic'}{' '}
+                  {activeFrame.dlc} B
+                </span>
+                <span className={`dir-badge ${activeFrame.direction.toLowerCase()}`}>
+                  {activeFrame.direction}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ghost-button comm-locate-btn"
+                onClick={() => setFramesCollapsed(false)}
+              >
+                {t('editor.comm.expandAllFrames', { count: filteredFrames.length })}
+              </button>
+            </div>
+          ) : (
+            <div className="eng-table-wrap comm-frame-table-wrap">
+              <table className="eng-table">
+                <thead>
+                  <tr>
+                    <th scope="col" className="col-frame-name">
+                      {t('editor.comm.frameName')}
+                    </th>
+                    <th scope="col" className="col-can-id">
+                      CAN ID
+                    </th>
+                    <th scope="col" className="col-format">
+                      {t('editor.comm.format')}
+                    </th>
+                    <th scope="col" className="col-dlc">
+                      DLC
+                    </th>
+                    <th scope="col" className="col-dir">
+                      {t('editor.overview.direction')}
+                    </th>
+                    <th scope="col" className="col-period">
+                      {t('editor.comm.periodTimeout')}
+                    </th>
+                    <th scope="col" className="col-count">
+                      {t('editor.comm.signalCount')}
+                    </th>
+                    <th scope="col" className="col-layout-status">
+                      {t('editor.comm.layoutStatus')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredFrames.length ? (
+                    filteredFrames.map((frame) => {
+                      const hasOverlap = frame.analysis.overlaps.length > 0;
+                      const hasOverflow = frame.analysis.overflows.length > 0;
+                      const hasErr = hasOverlap || hasOverflow || frame.ecucErrors > 0;
+                      const isSel = activeFrame?.id === frame.id;
+                      const canEditId = Boolean(frame.canIdField?.writable && !editBlocked);
+                      const canEditDlc = Boolean(frame.dlcField?.writable && !editBlocked);
+                      const dlcChoices = (frame.isFd
+                        ? FD_DLC_OPTIONS
+                        : CLASSIC_DLC_OPTIONS
+                      ).includes(frame.dlc)
+                        ? frame.isFd
+                          ? FD_DLC_OPTIONS
+                          : CLASSIC_DLC_OPTIONS
+                        : [...(frame.isFd ? FD_DLC_OPTIONS : CLASSIC_DLC_OPTIONS), frame.dlc].sort(
+                            (a, b) => a - b,
+                          );
+
+                      return (
+                        <tr
+                          key={frame.id}
+                          data-frame-row={frame.id}
+                          className={[
+                            isSel ? 'selected' : '',
+                            hasErr
+                              ? 'row-error'
+                              : frame.staged || frame.modified
+                                ? 'row-modified'
+                                : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          onClick={() => chooseFrame(frame)}
+                        >
+                          <td className="mono cell-strong" title={frame.name}>
+                            <span className="cell-ellipsis">{frame.name}</span>
+                          </td>
+                          <td onClick={(event) => event.stopPropagation()}>
+                            {canEditId && frame.canIdField ? (
+                              <input
+                                type="text"
+                                className="cell-input cell-hex"
+                                aria-label={`${frame.name} CAN ID`}
+                                value={effectiveFieldLexeme(frame.canIdField, c.changes)}
+                                readOnly={Boolean(c.busy)}
+                                onFocus={() => c.setActiveFieldId(frame.canIdField!.fieldId)}
+                                onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
+                                onChange={(event) =>
+                                  stageFieldLexeme(c, frame.canIdField!, event.target.value)
+                                }
+                              />
+                            ) : (
+                              <span className="mono">{frame.canIdDisplay}</span>
+                            )}
+                          </td>
+                          <td>
+                            <span className="role-tag mono">
+                              {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
+                            </span>
+                          </td>
+                          <td onClick={(event) => event.stopPropagation()}>
+                            {canEditDlc && frame.dlcField ? (
+                              <SelectField
+                                variant="cell"
+                                className="comm-select-dlc"
+                                ariaLabel={`${frame.name} DLC`}
+                                value={String(frame.dlc)}
+                                disabled={Boolean(c.busy)}
+                                onFocus={() => c.setActiveFieldId(frame.dlcField!.fieldId)}
+                                onKeyDown={handleFieldKeyDown(frame.dlcField.fieldId)}
+                                onValueChange={(next) => stageFieldLexeme(c, frame.dlcField!, next)}
+                                options={dlcChoices.map((bytes) => ({
+                                  value: String(bytes),
+                                  label: `${bytes} B`,
+                                }))}
+                              />
+                            ) : (
+                              <span className="mono">{frame.dlc} B</span>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`dir-badge ${frame.direction.toLowerCase()}`}>
+                              {frame.direction}
+                            </span>
+                          </td>
+                          <td className="mono secondary">{frame.periodText}</td>
+                          <td className="mono">{frame.signals.length}</td>
+                          <td>
+                            {hasOverlap ? (
+                              <span className="status-pill-err">
+                                {t('editor.comm.statusOverlap')}
+                              </span>
+                            ) : hasOverflow ? (
+                              <span className="status-pill-err">
+                                {t('editor.comm.statusOverflow')}
+                              </span>
+                            ) : frame.ecucErrors > 0 ? (
+                              <span className="status-pill-err">
+                                {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
+                              </span>
+                            ) : (
+                              <span className="secondary">{t('editor.comm.statusNormal')}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={8} className="empty-table-cell">
+                        {t('editor.comm.noFrames')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Upper Pane 2 + Lower Pane: Signals Table & 8/64-Byte Colored Bit Grid */}
+          {activeFrame ? (
+            <FrameSignalsAndBitGrid
+              controller={c}
+              frame={activeFrame}
+              selectedSignal={activeSignal}
+              onSelectSignal={chooseSignal}
+              compactEmptyBytes={compactEmptyBytes}
+              onToggleCompactEmpty={() => setCompactEmptyBytes((prev) => !prev)}
+              editBlocked={editBlocked}
+              handleFieldKeyDown={handleFieldKeyDown}
+            />
+          ) : null}
+        </>
+      )}
+
+      <BatchBar controller={c} />
+    </div>
+  );
+}
+
+function FrameSignalsAndBitGrid({
+  controller: c,
+  frame,
+  selectedSignal,
+  onSelectSignal,
+  compactEmptyBytes,
+  onToggleCompactEmpty,
+  editBlocked,
+  handleFieldKeyDown,
+}: {
+  controller: Workbench;
+  frame: CommFrameView;
+  selectedSignal: CommSignalView | null;
+  onSelectSignal: (signalId: string) => void;
+  compactEmptyBytes: boolean;
+  onToggleCompactEmpty: () => void;
+  editBlocked: boolean;
+  handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
+}) {
+  const { t } = useLocale();
+  const analysis = frame.analysis;
+
+  const overlapIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const ov of analysis.overlaps) {
+      for (const sig of ov.signals) ids.add(sig.id);
+    }
+    return ids;
+  }, [analysis.overlaps]);
+
+  const overflowIds = useMemo(
+    () => new Set(analysis.overflows.map((of) => of.signal.id)),
+    [analysis.overflows],
+  );
+
+  const canCompact = frame.dlc > 16 && analysis.emptyBytes.size >= 4;
+  const compactActive = canCompact && compactEmptyBytes;
+  const useTwoCols = frame.dlc > 16 && !compactActive;
+
+  const canMoveSelected = Boolean(selectedSignal?.startBitField?.writable && !editBlocked);
+
+  const moveSignalToBit = (signal: CommSignalView, absBit: number) => {
+    if (!signal.startBitField || !signal.startBitField.writable || editBlocked) return;
+    stageFieldLexeme(c, signal.startBitField, String(absBit));
+    onSelectSignal(signal.id);
+  };
+
+  const renderChunk = (startByte: number, endByte: number, foldEmpty: boolean) => {
+    const rows = buildByteRows(startByte, endByte, frame.dlc, analysis.emptyBytes, foldEmpty);
+    return (
+      <table className="bit-table">
+        <thead>
+          <tr>
+            <th scope="col" className="byte-col">
+              Byte
+            </th>
+            {([7, 6, 5, 4, 3, 2, 1, 0] as const).map((bit) => (
+              <th scope="col" key={bit}>
+                b{bit}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            if (row.kind === 'fold') {
+              return (
+                <tr
+                  key={`fold-${row.startByte}-${row.endByte}`}
+                  className="bit-empty-fold-row"
+                  data-testid="bit-empty-fold-row"
+                >
+                  <td colSpan={9}>
+                    <button
+                      type="button"
+                      className="bit-empty-fold-btn mono"
+                      onClick={onToggleCompactEmpty}
+                      title={t('editor.comm.expandAllBytes', { dlc: frame.dlc })}
+                    >
+                      {t(row.isTail ? 'editor.comm.emptyTailFold' : 'editor.comm.emptyRangeFold', {
+                        start: row.startByte,
+                        end: row.endByte,
+                        span: row.span,
+                        dlc: frame.dlc,
+                      })}
+                    </button>
+                  </td>
+                </tr>
+              );
+            }
+            const b = row.byteIndex;
+            return (
+              <tr key={`byte-${b}`}>
+                <td className="bit-byte-label">B{b}</td>
+                {([7, 6, 5, 4, 3, 2, 1, 0] as const).map((bit) => {
+                  const absBit = b * 8 + bit;
+                  const owners = analysis.bitMap.get(absBit) ?? [];
+                  if (owners.length === 0) {
+                    return (
+                      <td key={absBit} className="bit-td">
+                        <button
+                          type="button"
+                          className="bit-cell empty"
+                          data-bit-index={absBit}
+                          disabled={!canMoveSelected}
+                          title={
+                            canMoveSelected && selectedSignal
+                              ? t('editor.comm.emptyBitPlaceTitle', {
+                                  byte: b,
+                                  bit,
+                                  absBit,
+                                  signal: selectedSignal.name,
+                                })
+                              : t('editor.comm.emptyBitTitle', { byte: b, bit, absBit })
+                          }
+                          onClick={() => {
+                            if (selectedSignal) moveSignalToBit(selectedSignal, absBit);
+                          }}
+                        >
+                          {absBit}
+                        </button>
+                      </td>
+                    );
+                  }
+                  if (owners.length > 1) {
+                    const names = owners.map((o) => o.signal.name).join(' × ');
+                    return (
+                      <td key={absBit} className="bit-td">
+                        <button
+                          type="button"
+                          className="bit-cell overlap"
+                          data-bit-index={absBit}
+                          data-bit-overlap="true"
+                          title={t('editor.comm.overlapBitTitle', {
+                            byte: b,
+                            bit,
+                            absBit,
+                            names,
+                          })}
+                          onClick={() => onSelectSignal(owners[1].signal.id)}
+                        >
+                          ! {absBit}
+                        </button>
+                      </td>
+                    );
+                  }
+                  const owner = owners[0];
+                  const paletteIdx = owner.signalIndex % 8;
+                  const isSel = selectedSignal?.id === owner.signal.id;
+                  const marker = owner.meta.isMsb ? 'M' : owner.meta.isLsb ? 'L' : '';
+                  const dirChar = owner.signal.endian === 'Intel' ? '←' : '→';
+                  return (
+                    <td key={absBit} className="bit-td">
+                      <button
+                        type="button"
+                        className={`bit-cell sig-palette-${paletteIdx}${isSel ? ' sig-selected' : ''}`}
+                        data-bit-index={absBit}
+                        data-bit-signal={owner.signal.id}
+                        title={`${owner.signal.name} (${owner.signal.endian}, ${owner.signal.bitLength} bit) · Byte ${b} Bit ${bit} (#${absBit})${owner.meta.isMsb ? ' [MSB]' : ''}${owner.meta.isLsb ? ' [LSB]' : ''}`}
+                        onClick={() => onSelectSignal(owner.signal.id)}
+                      >
+                        <span>{absBit}</span>
+                        {marker ? (
+                          <span className="bit-marker">{marker}</span>
+                        ) : (
+                          <span className="bit-dir">{dirChar}</span>
+                        )}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    );
+  };
+
+  // First overlap conflict quick-fix computation
+  const primaryOverlap = analysis.overlaps[0] ?? null;
+  const primaryOverlapTarget = primaryOverlap
+    ? (frame.signals.find((s) => s.id === primaryOverlap.signals[1]?.id) ?? null)
+    : null;
+  const suggestedFreeBit =
+    primaryOverlapTarget && primaryOverlapTarget.startBitField?.writable && !editBlocked
+      ? findNextFreeStartBit(frame.dlc, frame.signals, primaryOverlapTarget.id)
+      : null;
+
+  return (
+    <>
+      {/* Selected Message Signals Table */}
+      <div className="comm-subhead">
+        <div className="comm-subhead-left">
+          <span className="mono cell-strong">{frame.name}</span>
+          <span className="role-tag mono">
+            {frame.canIdDisplay} · {frame.dlc} B
+          </span>
+          <span className="secondary">{t('editor.comm.signalsSubtitle')}</span>
+        </div>
+        {canMoveSelected ? (
+          <span className="comm-subhead-hint">{t('editor.comm.placeBitHint')}</span>
+        ) : null}
+      </div>
+
+      <div className="eng-table-wrap">
+        <table className="eng-table comm-signals-table">
+          <thead>
+            <tr>
+              <th scope="col" className="col-sig-name">
+                {t('editor.comm.signalName')}
+              </th>
+              <th scope="col" className="col-sig-bit">
+                {t('editor.comm.startBit')}
+              </th>
+              <th scope="col" className="col-sig-len">
+                {t('editor.comm.bitLength')}
+              </th>
+              <th scope="col" className="col-sig-endian">
+                {t('editor.comm.endianness')}
+              </th>
+              <th scope="col" className="col-sig-type">
+                {t('editor.comm.signalType')}
+              </th>
+              <th scope="col" className="col-sig-init">
+                {t('editor.comm.initValue')}
+              </th>
+              <th scope="col" className="col-sig-scale" title={t('editor.comm.scaleReadonlyHint')}>
+                {t('editor.comm.scaleUnit')}
+              </th>
+              <th scope="col" className="col-sig-pos">
+                {t('editor.comm.posStatus')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {frame.signals.length ? (
+              frame.signals.map((sig, idx) => {
+                const paletteIdx = idx % 8;
+                const isOverlap = overlapIds.has(sig.id);
+                const isOverflow = overflowIds.has(sig.id);
+                const isErr = isOverlap || isOverflow;
+                const isSel = selectedSignal?.id === sig.id;
+
+                const canEditStartBit = Boolean(sig.startBitField?.writable && !editBlocked);
+                const canEditBitLength = Boolean(sig.bitLengthField?.writable && !editBlocked);
+                const canEditEndian = Boolean(
+                  sig.endianField?.writable && sig.endianField.enumeration.length && !editBlocked,
+                );
+                const canEditType = Boolean(
+                  sig.signalTypeField?.writable &&
+                  sig.signalTypeField.enumeration.length &&
+                  !editBlocked,
+                );
+                const canEditInit = Boolean(sig.initValueField?.writable && !editBlocked);
+
+                return (
+                  <tr
+                    key={sig.id}
+                    data-signal-row={sig.id}
+                    className={[
+                      isSel ? 'selected' : '',
+                      isErr ? 'row-error' : sig.staged || sig.modified ? 'row-modified' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onClick={() => onSelectSignal(sig.id)}
+                  >
+                    <td title={sig.comSignalPath ?? sig.name}>
+                      <div className="sig-name-cell">
+                        <span
+                          className={`sig-swatch sig-palette-${paletteIdx}`}
+                          aria-hidden="true"
+                        />
+                        <span className="mono cell-ellipsis">{sig.name}</span>
+                      </div>
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canEditStartBit && sig.startBitField ? (
+                        <input
+                          type="number"
+                          min={0}
+                          max={frame.dlc * 8 - 1}
+                          className={`cell-input cell-num${isErr ? ' is-error' : ''}`}
+                          aria-label={`${sig.name} ${t('editor.comm.startBit')}`}
+                          data-field-id={sig.startBitField.fieldId}
+                          value={effectiveFieldLexeme(sig.startBitField, c.changes)}
+                          readOnly={Boolean(c.busy)}
+                          onFocus={() => {
+                            onSelectSignal(sig.id);
+                            c.setActiveFieldId(sig.startBitField!.fieldId);
+                          }}
+                          onKeyDown={handleFieldKeyDown(sig.startBitField.fieldId)}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            if (val === '' || parseNonNegativeInt(val) !== null) {
+                              stageFieldLexeme(c, sig.startBitField!, val);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <span className={`mono${isErr ? ' status-error' : ''}`}>
+                          {sig.startBit}
+                        </span>
+                      )}
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canEditBitLength && sig.bitLengthField ? (
+                        <input
+                          type="number"
+                          min={1}
+                          max={64}
+                          className={`cell-input cell-num${isOverflow ? ' is-error' : ''}`}
+                          aria-label={`${sig.name} ${t('editor.comm.bitLength')}`}
+                          data-field-id={sig.bitLengthField.fieldId}
+                          value={effectiveFieldLexeme(sig.bitLengthField, c.changes)}
+                          readOnly={Boolean(c.busy)}
+                          onFocus={() => {
+                            onSelectSignal(sig.id);
+                            c.setActiveFieldId(sig.bitLengthField!.fieldId);
+                          }}
+                          onKeyDown={handleFieldKeyDown(sig.bitLengthField.fieldId)}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            if (val === '' || parseNonNegativeInt(val) !== null) {
+                              stageFieldLexeme(c, sig.bitLengthField!, val);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <span className="mono">{sig.bitLength}</span>
+                      )}
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canEditEndian && sig.endianField ? (
+                        <SelectField
+                          variant="cell"
+                          className="comm-select-endian"
+                          ariaLabel={`${sig.name} ${t('editor.comm.endianness')}`}
+                          dataFieldId={sig.endianField.fieldId}
+                          value={effectiveFieldLexeme(sig.endianField, c.changes)}
+                          disabled={Boolean(c.busy)}
+                          onFocus={() => c.setActiveFieldId(sig.endianField!.fieldId)}
+                          onKeyDown={handleFieldKeyDown(sig.endianField.fieldId)}
+                          onValueChange={(next) => stageFieldLexeme(c, sig.endianField!, next)}
+                          options={sig.endianField.enumeration.map((choice) => ({
+                            value: choice,
+                            label: endianOptionLabel(choice),
+                          }))}
+                        />
+                      ) : (
+                        <span className="mono secondary">
+                          {sig.endian === 'Intel' ? 'Intel (LE)' : 'Motorola (BE)'}
+                        </span>
+                      )}
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canEditType && sig.signalTypeField ? (
+                        <SelectField
+                          variant="cell"
+                          className="comm-select-type"
+                          ariaLabel={`${sig.name} ${t('editor.comm.signalType')}`}
+                          dataFieldId={sig.signalTypeField.fieldId}
+                          value={effectiveFieldLexeme(sig.signalTypeField, c.changes)}
+                          disabled={Boolean(c.busy)}
+                          onFocus={() => c.setActiveFieldId(sig.signalTypeField!.fieldId)}
+                          onKeyDown={handleFieldKeyDown(sig.signalTypeField.fieldId)}
+                          onValueChange={(next) => stageFieldLexeme(c, sig.signalTypeField!, next)}
+                          options={sig.signalTypeField.enumeration.map((choice) => ({
+                            value: choice,
+                            label: signalTypeOptionLabel(choice),
+                          }))}
+                        />
+                      ) : (
+                        <span className="mono secondary">
+                          {signalTypeOptionLabel(sig.signalTypeLexeme)}
+                        </span>
+                      )}
+                    </td>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {canEditInit && sig.initValueField ? (
+                        <input
+                          type="text"
+                          className="cell-input cell-num"
+                          aria-label={`${sig.name} ${t('editor.comm.initValue')}`}
+                          data-field-id={sig.initValueField.fieldId}
+                          value={effectiveFieldLexeme(sig.initValueField, c.changes)}
+                          readOnly={Boolean(c.busy)}
+                          onFocus={() => c.setActiveFieldId(sig.initValueField!.fieldId)}
+                          onKeyDown={handleFieldKeyDown(sig.initValueField.fieldId)}
+                          onChange={(event) =>
+                            stageFieldLexeme(c, sig.initValueField!, event.target.value)
+                          }
+                        />
+                      ) : (
+                        <span className="mono">{sig.initValue}</span>
+                      )}
+                    </td>
+                    <td
+                      className="mono secondary cell-nowrap"
+                      title={t('editor.comm.scaleReadonlyHint')}
+                    >
+                      {sig.scaleText}
+                    </td>
+                    <td className="cell-nowrap">
+                      {isOverlap ? (
+                        <span className="status-pill-err">{t('editor.comm.statusOverlap')}</span>
+                      ) : isOverflow ? (
+                        <span className="status-pill-err">{t('editor.comm.statusOverflow')}</span>
+                      ) : (
+                        <span className="mono secondary">
+                          Byte {Math.floor(sig.startBit / 8)}.{sig.startBit % 8}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            ) : (
+              <tr>
+                <td colSpan={8} className="empty-table-cell">
+                  {t('editor.comm.noSignals')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Lower Pane: 8 / 64-Byte Colored Signal Bit Grid */}
+      <section
+        className="bitgrid-section"
+        data-testid="signal-bit-grid"
+        aria-label={t('editor.comm.bitGridTitle', { dlc: frame.dlc })}
+      >
+        <div className="bitgrid-header">
+          <div className="bitgrid-title">
+            <Grid3x3 size={iconSize.inline} className="bitgrid-title-icon" aria-hidden="true" />
+            <span>{t('editor.comm.bitGridTitle', { dlc: frame.dlc })}</span>
+            <span className="mono secondary bitgrid-meta">
+              ({frame.dlc * 8} bits · b7 MSB → b0 LSB)
+            </span>
+          </div>
+          <div className="bitgrid-controls">
+            <span className="mono secondary">L = LSB · M = MSB · ← Intel · → Motorola</span>
+            {canCompact ? (
+              <button
+                type="button"
+                className="bitgrid-fold-toggle"
+                data-testid="toggle-empty-bytes"
+                onClick={onToggleCompactEmpty}
+              >
+                {compactActive
+                  ? t('editor.comm.expandAllBytes', { dlc: frame.dlc })
+                  : t('editor.comm.foldEmptyBytes')}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {primaryOverlap ? (
+          <div className="bitgrid-alert" role="alert" data-testid="bitgrid-overlap-alert">
+            <span>
+              <strong>{t('editor.comm.overlapAlertTitle')}</strong>{' '}
+              <span className="mono">{primaryOverlap.signals.map((s) => s.name).join(' × ')}</span>{' '}
+              {t('editor.comm.overlapAlertDetail', { count: primaryOverlap.bits.length })}
+            </span>
+            {suggestedFreeBit !== null && primaryOverlapTarget ? (
+              <button
+                type="button"
+                className="danger-button"
+                onClick={() => moveSignalToBit(primaryOverlapTarget, suggestedFreeBit)}
+              >
+                {t('editor.comm.quickMoveBit', { bit: suggestedFreeBit })}
+              </button>
+            ) : null}
+          </div>
+        ) : analysis.overflows.length > 0 ? (
+          <div className="bitgrid-alert" role="alert" data-testid="bitgrid-overflow-alert">
+            <span>
+              <strong>{t('editor.comm.overflowAlertTitle')}</strong>{' '}
+              <span className="mono">{analysis.overflows[0].signal.name}</span>{' '}
+              {t('editor.comm.overflowAlertDetail', {
+                outCount: analysis.overflows[0].outCount,
+                dlc: frame.dlc,
+              })}
+            </span>
+          </div>
+        ) : null}
+
+        {frame.signals.length > 0 ? (
+          <div className="bitgrid-legend">
+            {frame.signals.map((sig, idx) => {
+              const paletteIdx = idx % 8;
+              const isSel = selectedSignal?.id === sig.id;
+              const isErr = overlapIds.has(sig.id) || overflowIds.has(sig.id);
+              return (
+                <button
+                  key={sig.id}
+                  type="button"
+                  className={`legend-item${isSel ? ' selected' : ''}${isErr ? ' has-err' : ''}`}
+                  onClick={() => onSelectSignal(sig.id)}
+                >
+                  <span className={`sig-swatch sig-palette-${paletteIdx}`} aria-hidden="true" />
+                  <span className="mono">{sig.name}</span>
+                  <span className="mono secondary">
+                    {sig.startBit}+{sig.bitLength}b {sig.endian === 'Intel' ? 'LE' : 'BE'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div className="bitgrid-body">
+          {useTwoCols ? (
+            <div className="bitgrid-columns cols-2">
+              {renderChunk(0, Math.ceil(frame.dlc / 2), false)}
+              {renderChunk(Math.ceil(frame.dlc / 2), frame.dlc, false)}
+            </div>
+          ) : (
+            <div className="bitgrid-columns">{renderChunk(0, frame.dlc, compactActive)}</div>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

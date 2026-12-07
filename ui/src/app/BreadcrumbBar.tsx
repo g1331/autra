@@ -9,6 +9,10 @@ import { moduleLabel } from '../features/project/projectGroups';
 import { iconSize } from '../shared/ui/icons';
 
 const documentLabels = {
+  architecture: 'shell.document.architecture',
+  communication: 'shell.document.communication',
+  diagnostics: 'shell.document.diagnostics',
+  scheduling: 'shell.document.scheduling',
   configuration: 'shell.document.configuration',
   integration: 'shell.document.integration',
   delivery: 'shell.document.delivery',
@@ -77,6 +81,20 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
           />
         ) : null}
       </button>
+
+      {c.activeDocument.kind !== 'architecture' && c.activeDocument.kind !== 'project-entry' ? (
+        <>
+          <ChevronRight size={iconSize.inline - 2} className="crumb-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className="ghost-button crumb-btn"
+            title={t('shell.app.architectureShortcut')}
+            onClick={() => c.openDocument({ kind: 'architecture' })}
+          >
+            <span>{t('shell.document.architecture')}</span>
+          </button>
+        </>
+      ) : null}
 
       {leafObject ? (
         <>

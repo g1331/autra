@@ -38,6 +38,39 @@
   --error-bg: #fdf0f0;
   --warning-bg: #fdf6e9;
   --success-bg: #edf7f1;
+  --primary-soft: rgba(39, 98, 217, 0.08);
+  --primary-ring: rgba(39, 98, 217, 0.24);
+  --sig-0-bg: rgba(219, 234, 254, 1);
+  --sig-0-bd: rgba(147, 197, 253, 1);
+  --sig-0-fg: rgba(30, 58, 138, 1);
+  --sig-1-bg: rgba(204, 251, 241, 1);
+  --sig-1-bd: rgba(94, 234, 212, 1);
+  --sig-1-fg: rgba(17, 94, 89, 1);
+  --sig-2-bg: rgba(237, 233, 254, 1);
+  --sig-2-bd: rgba(196, 181, 253, 1);
+  --sig-2-fg: rgba(76, 29, 149, 1);
+  --sig-3-bg: rgba(254, 243, 199, 1);
+  --sig-3-bd: rgba(252, 211, 77, 1);
+  --sig-3-fg: rgba(120, 53, 15, 1);
+  --sig-4-bg: rgba(224, 231, 255, 1);
+  --sig-4-bd: rgba(165, 180, 252, 1);
+  --sig-4-fg: rgba(49, 46, 129, 1);
+  --sig-5-bg: rgba(252, 231, 243, 1);
+  --sig-5-bd: rgba(249, 168, 212, 1);
+  --sig-5-fg: rgba(131, 24, 67, 1);
+  --sig-6-bg: rgba(220, 252, 231, 1);
+  --sig-6-bd: rgba(134, 239, 172, 1);
+  --sig-6-fg: rgba(20, 83, 45, 1);
+  --sig-7-bg: rgba(241, 245, 249, 1);
+  --sig-7-bd: rgba(203, 213, 225, 1);
+  --sig-7-fg: rgba(51, 65, 85, 1);
+  --hatch-err: repeating-linear-gradient(
+    -45deg,
+    rgba(199, 56, 56, 0.16),
+    rgba(199, 56, 56, 0.16) 4px,
+    rgba(199, 56, 56, 0.04) 4px,
+    rgba(199, 56, 56, 0.04) 8px
+  );
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b616e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   --tree-width: 244px;
@@ -74,6 +107,39 @@
   --error-bg: #2c1d1f;
   --warning-bg: #2b2419;
   --success-bg: #1a2922;
+  --primary-soft: rgba(59, 116, 232, 0.14);
+  --primary-ring: rgba(59, 116, 232, 0.34);
+  --sig-0-bg: rgba(59, 116, 232, 0.22);
+  --sig-0-bd: rgba(92, 146, 247, 0.5);
+  --sig-0-fg: rgba(191, 219, 254, 1);
+  --sig-1-bg: rgba(20, 148, 140, 0.22);
+  --sig-1-bd: rgba(86, 184, 196, 0.5);
+  --sig-1-fg: rgba(153, 246, 228, 1);
+  --sig-2-bg: rgba(139, 92, 246, 0.22);
+  --sig-2-bd: rgba(167, 139, 250, 0.5);
+  --sig-2-fg: rgba(221, 214, 254, 1);
+  --sig-3-bg: rgba(180, 120, 32, 0.22);
+  --sig-3-bd: rgba(212, 154, 58, 0.5);
+  --sig-3-fg: rgba(253, 230, 138, 1);
+  --sig-4-bg: rgba(99, 102, 241, 0.22);
+  --sig-4-bd: rgba(129, 140, 248, 0.5);
+  --sig-4-fg: rgba(199, 210, 254, 1);
+  --sig-5-bg: rgba(190, 75, 130, 0.22);
+  --sig-5-bd: rgba(244, 114, 182, 0.45);
+  --sig-5-fg: rgba(251, 207, 232, 1);
+  --sig-6-bg: rgba(42, 148, 96, 0.22);
+  --sig-6-bd: rgba(62, 168, 114, 0.48);
+  --sig-6-fg: rgba(187, 247, 208, 1);
+  --sig-7-bg: rgba(114, 119, 130, 0.2);
+  --sig-7-bd: rgba(146, 150, 160, 0.45);
+  --sig-7-fg: rgba(209, 213, 219, 1);
+  --hatch-err: repeating-linear-gradient(
+    -45deg,
+    rgba(224, 93, 93, 0.28),
+    rgba(224, 93, 93, 0.28) 4px,
+    rgba(224, 93, 93, 0.08) 4px,
+    rgba(224, 93, 93, 0.08) 8px
+  );
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239296a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 }

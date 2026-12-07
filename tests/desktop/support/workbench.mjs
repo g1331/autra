@@ -548,10 +548,10 @@ export async function openWorkbench(name, options) {
     const saved = JSON.parse(await readFile(manifest, 'utf8'));
     assert.deepEqual(saved.acceptedExtensionDefinitions, []);
     assert.deepEqual(saved.applicationInputs, []);
-    // A new project lands on configuration with the object tree grouped by category.
+    // A new project lands on architecture overview with the object tree grouped by category.
     await until(
-      `[...document.querySelectorAll('.document-tabs [role=tab][aria-selected=true]')].some(node => node.textContent.trim() === '配置对象')`,
-      'configuration landing',
+      `[...document.querySelectorAll('.document-tabs [role=tab][aria-selected=true]')].some(node => node.textContent.trim() === '架构全景')`,
+      'architecture landing',
     );
     await until(
       `Boolean(document.querySelector('[role=treeitem][aria-level="1"]'))`,

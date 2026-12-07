@@ -1,0 +1,280 @@
+/* Diagnostics & DID View + Components & OS Scheduling Overview */
+
+/* Key-Value Flat Engineering Strip */
+.kv-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.kv-cell {
+  background: var(--surface);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.kv-cell.is-staged {
+  box-shadow: inset 2px 0 0 var(--warning);
+}
+.kv-label {
+  font-size: 11px;
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kv-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.kv-readonly-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kv-hint {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* UDS Service Bar */
+.service-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.service-bar-label {
+  font-size: 11.5px;
+  color: var(--secondary);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.service-bar-sep {
+  color: var(--muted);
+  margin: 0 2px;
+}
+.svc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 3px;
+  font-size: 11.5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.svc-chip.planned {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+}
+
+/* DID Table Columns (Guaranteed Min Widths — Redline #3) */
+.col-did-hex {
+  width: 150px;
+}
+.col-did-name {
+  min-width: 170px;
+}
+.col-did-sessions {
+  min-width: 176px;
+}
+.col-did-signals {
+  min-width: 220px;
+}
+.col-did-len {
+  width: 100px;
+}
+.col-did-access {
+  width: 136px;
+}
+.col-did-action {
+  width: 78px;
+}
+.did-hex-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.did-bindings-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.did-binding-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.did-ref-select {
+  min-width: 136px;
+}
+.did-binding-chip {
+  height: 21px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+/* Honest M2 Extension Disclosure Box */
+.disclosure-box {
+  margin-top: 14px;
+  border: 1px dashed var(--border-control);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.disclosure-head {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--secondary);
+  text-align: left;
+}
+.disclosure-head:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.disclosure-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.disclosure-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--secondary);
+  line-height: 1.55;
+}
+
+/* Scheduling Controlled Boundary Notice */
+.scope-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--teal);
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+/* Visual SC1 Schedule Beat Ruler */
+.timeline-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-bottom: 14px;
+}
+.timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--secondary);
+  margin-bottom: 2px;
+}
+.tl-row {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+}
+.tl-track {
+  height: 14px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  position: relative;
+  overflow: hidden;
+}
+.tl-pulse {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  opacity: 0.78;
+}
+.tl-pulse.is-app {
+  background: var(--purple);
+}
+.tl-period {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sched-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.sched-table-gap {
+  margin-bottom: 16px;
+}
+.col-sched-task {
+  min-width: 180px;
+}
+.col-sched-period {
+  width: 138px;
+}
+.col-sched-prio {
+  width: 112px;
+}
+.col-sched-type {
+  width: 122px;
+}
+.col-swc-name {
+  min-width: 160px;
+}
+.col-port-name {
+  min-width: 150px;
+}
+.col-port-dir {
+  width: 92px;
+}
+.col-port-runnable {
+  min-width: 140px;
+}
+.col-port-jump {
+  width: 84px;
+}

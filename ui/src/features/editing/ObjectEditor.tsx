@@ -287,6 +287,30 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
     );
   }
 
+  if (activeTab === 'help' && c.plannedModuleHelp) {
+    return (
+      <div className="object-inspector">
+        <div className="inspector-head">
+          <div className="inspector-title">
+            <h2>{c.plannedModuleHelp.name}</h2>
+            <span className="mono inspector-kind">M2</span>
+          </div>
+          <span className="m2-tag">{t('editor.arch.plannedTag')}</span>
+        </div>
+        <p className="field-description">{c.plannedModuleHelp.description}</p>
+        <div className="inspector-actions">
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => c.setPlannedModuleHelp(null)}
+          >
+            {t('action.close')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="object-inspector">
       {object ? (
