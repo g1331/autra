@@ -331,7 +331,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - shell: python
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+      - name: Publish draft release
+        shell: python
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -355,3 +360,14 @@ jobs:
               text=True,
               check=True,
           )
+      - name: Normalize and validate latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: >-
+          python3 tools/python/src/autosar_tooling/release_updater.py
+          --repo "$GITHUB_REPOSITORY"
+          --release-id "$RELEASE_ID"
+          --tag "$RELEASE_TAG"
