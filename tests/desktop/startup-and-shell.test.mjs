@@ -72,6 +72,7 @@ check('startup-boundary-and-settings', async () => {
     `The frontend is packaged into the application: ${JSON.stringify(location)}`,
   );
   assert.equal(location.port, '');
+  const caps = await capabilities();
   assert.equal(caps.ruleError, null);
   assert(caps.ruleSetIdentity?.sha256 && caps.ruleCoverage.length > 0);
   assert.equal(caps.executionTools, null, 'Fresh settings do not pre-configure execution tools');
