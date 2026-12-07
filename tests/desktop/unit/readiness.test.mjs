@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   catalogResultReady,
+  findSelectOption,
+  isSelectTrigger,
   projectObjectsReady,
   sampleDomQuery,
+  selectPopoverOpen,
   standardInspectionReady,
 } from '../support/readiness.mjs';
 
@@ -101,4 +104,64 @@ test('sampleDomQuery evaluates sync and async predicates and snapshots DOM state
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
   }
+});
+
+test('isSelectTrigger distinguishes Radix Select buttons from cmdk combobox inputs', () => {
+  const makeNode = (tagName, role) => ({
+    tagName,
+    getAttribute: (name) => (name === 'role' ? role : null),
+  });
+  assert.equal(isSelectTrigger(null), false);
+  assert.equal(isSelectTrigger(makeNode('BUTTON', 'combobox')), true);
+  assert.equal(isSelectTrigger(makeNode('INPUT', 'combobox')), false);
+  assert.equal(isSelectTrigger(makeNode('INPUT', null)), false);
+  assert.equal(isSelectTrigger(makeNode('BUTTON', null)), false);
+  assert.equal(isSelectTrigger(makeNode('SELECT', null)), false);
+});
+
+test('findSelectOption requires a viewport-positioned Radix listbox and enabled matching option', () => {
+  const makeOption = ({ value, text, disabled = false, hidden = false, rects = [{}] }) => ({
+    textContent: text,
+    getClientRects: () => rects,
+    closest: (selector) => (selector === '[hidden]' && hidden ? {} : null),
+    getAttribute: (name) => {
+      if (name === 'data-select-option-value') return value;
+      if (name === 'aria-disabled') return disabled ? 'true' : null;
+      return null;
+    },
+  });
+  const makeListbox = (rect, options) => ({
+    getClientRects: () => [{}],
+    closest: () => null,
+    getBoundingClientRect: () => rect,
+    querySelectorAll: (selector) => (selector === '[role=option]' ? options : []),
+  });
+  const positionedRect = { top: 120, left: 200, bottom: 240, right: 360, width: 160, height: 120 };
+  const offscreenRect = { top: -240, left: 0, bottom: -120, right: 160, width: 160, height: 120 };
+
+  const darkOption = makeOption({ value: 'dark', text: '深色' });
+  const disabledOption = makeOption({ value: 'locked', text: '锁定', disabled: true });
+
+  const unpositionedDoc = {
+    defaultView: { innerWidth: 1280, innerHeight: 800 },
+    querySelectorAll: (selector) =>
+      selector === '.select-content[role=listbox]'
+        ? [makeListbox(offscreenRect, [darkOption])]
+        : [],
+  };
+  assert.equal(findSelectOption(unpositionedDoc, 'dark'), null);
+
+  const positionedDoc = {
+    defaultView: { innerWidth: 1280, innerHeight: 800 },
+    querySelector: (selector) => (selector === '.select-content[role=listbox]' ? {} : null),
+    querySelectorAll: (selector) =>
+      selector === '.select-content[role=listbox]'
+        ? [makeListbox(positionedRect, [darkOption, disabledOption])]
+        : [],
+  };
+  assert.equal(findSelectOption(positionedDoc, 'dark'), darkOption);
+  assert.equal(findSelectOption(positionedDoc, '深色'), darkOption);
+  assert.equal(findSelectOption(positionedDoc, 'locked'), null);
+  assert.equal(selectPopoverOpen(positionedDoc), true);
+  assert.equal(selectPopoverOpen(stubDocument()), false);
 });

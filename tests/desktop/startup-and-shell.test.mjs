@@ -79,21 +79,23 @@ check('startup-boundary-and-settings', async () => {
   assert(!(await evaluate(`Boolean(${dialogNamed('设置')})`)), 'No resource setup gate');
   assert.equal(
     await evaluate(
-      `Boolean(document.querySelector('[data-testid="app-shell"]') && document.querySelector('[data-testid="workbench-statusbar"]'))`,
+      `Boolean(document.querySelector('[data-testid="app-shell"]') && document.querySelector('[data-testid="workbench-statusbar"]') && document.querySelector('[data-testid="welcome-window"]'))`,
     ),
     true,
-    'Core shell landmarks are mounted on startup',
+    'Core shell and welcome window landmarks are mounted on startup',
   );
 });
 
 check('themes-language-settings-and-shortcuts', async () => {
   await importAuthoredInputs();
+  await until(
+    `Boolean(document.querySelector('[data-testid="context-toolbar"]') && document.querySelector('[data-testid="central-workspace"]') && document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="stage-pipeline"]') && document.querySelector('[data-testid="architecture-canvas"]'))`,
+    'new shell workspace and living architecture landmarks after import',
+  );
   assert.equal(
-    await evaluate(
-      `Boolean(document.querySelector('[data-testid="context-toolbar"]') && document.querySelector('[data-testid="central-workspace"]'))`,
-    ),
-    true,
-    'Workspace landmarks are mounted after import',
+    await evaluate(`Boolean(document.querySelector('[data-testid="auxiliary-drawer"]'))`),
+    false,
+    'Centered dual-column shell keeps auxiliary drawer collapsed by default',
   );
 
   const view = await projection();
