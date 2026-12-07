@@ -151,7 +151,7 @@ MR12 就近说明理由与风险控制；已有 API 文档时放在文档前，�
 Dir4.10仅限`.h`：范围写`@file`，MR12并入首个`/** @file ... */`。
 
 - 记录放在对应 `docs/standards/` 模块篇。类别内使用 [ADR 0025 格式](../adr/0025-misra-layered-scope.md#类别记录格式与引用)，其他使用 [ADR 0023 逐项格式](../adr/0023-autosar-required-conflict-disposition.md#逐项记录与复核)。授权、评估、复核分别写明；新例外由用户决定。
-- 只有具体记录满足原授权范围、规范允许条件与上述全部评估／复核前提后才在源码中加注释，注释中的规则编号与记录一致；Cppcheck 的原始诊断照常保留，注释不是 suppression。类别覆盖条件按 ADR 0025 核查，模式外位置照常整改；已有记录和原始诊断保持。
+- 只有具体记录满足原授权范围、规范允许条件与上述全部评估／复核前提后才在源码中加注释，注释中的规则编号与记录一致；单树 `c-check` 通过源码行内 `/* cppcheck-suppress misra-c2012-X.Y ; MR12 ... */` 声明合理偏离以保持 0 未豁免告警（见[生成 C 的静态检查](testing/generated-c.md)），并可通过 `--list-deviations` 汇总审阅。类别覆盖条件按 ADR 0025 核查，模式外位置照常整改。
 - 已批准的偏离：[PduR](../standards/pdur.md#misra-偏离) 的 Rule 8.7，[Com](../standards/com.md#misra-偏离) 的 Rule 8.7 与 2.5，[CanTp](../standards/cantp.md#misra-偏离) 的 Rule 8.7，[ComM](../standards/comm/README.md#misra-偏离) 的 Rule 8.7 与 2.5，[BswM](../standards/bswm/README.md#misra-偏离) 的 Rule 8.7 与 2.3。其余模块整改时补齐所需记录与注释。
 - ADR0023原授权下的具体有界冲突处置见[RTE无名role参数](../standards/rte/contracts.md#无名-role-参数的逐处核查)的Rule 8.2记录；它不改变其他源码点或221项人工评估的状态。
 
@@ -174,7 +174,7 @@ clang-tidy 的配置在仓库根目录 `.clang-tidy`，启用 `clang-analyzer-*`
 uv run --locked python -m autosar_tooling quality --scope runtime --c-samples build/c-analysis-samples
 ```
 
-结果按“检查＋文件＋源码行文本”与基线 `tools/python/src/autosar_tooling/clang_tidy_baseline.txt` 比较，同一行文本出现多次时按次数计。比较时只忽略词法确认的完整行尾 `/**< … */` 注释，补齐说明不产生新的代码诊断；代码、字符串、普通注释及出现次数仍逐项比较，原始输出保留完整源码行。代码移动不影响比较；新出现的结果和已经修好、但仍留在基线中的条目都会失败。修好后删除对应条目；新增代码诊断应修复源码，不通过增加基线条目消除失败。基线只覆盖 Linux 样本，必需 CI 在 Linux 的 `c-analysis-prepare` 中运行；Windows 样本会被拒绝。
+结果按“检查＋文件＋源码行文本”与基线 `tools/python/src/autosar_tooling/clang_tidy_baseline.txt` 比较，同一行文本出现多次时按次数计。比较时只忽略词法确认的完整行尾 `/**< … */` 注释，补齐说明不产生新的代码诊断；代码、字符串、普通注释及出现次数仍逐项比较，原始输出保留完整源码行。代码移动不影响比较；新出现的结果和已经修好、但仍留在基线中的条目都会失败。修好后删除对应条目；新增代码诊断应修复源码，不通过增加基线条目消除失败。基线只覆盖 Linux 样本，必需 CI 在 Linux 的 `c-native-linux` 中运行；Windows 样本会被拒绝。
 
 仅补注释或排版导致既有诊断换到另一源码行时，先核对同一文件、符号、规则及出现次数，并证明改动前后的 C 与预处理 token 一致；满足这些条件后只迁移该存量条目的源码行文本，在 PR 保留原始诊断和前后对应证据。诊断消失时删除条目，实际新增或代码行为变化不能按此迁移。
 

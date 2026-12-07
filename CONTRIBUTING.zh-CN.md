@@ -37,7 +37,7 @@ just --list
 
 - **C99 与运行时**：遵循 [C 编码规范](docs/development/c-coding-standard.md)；所有合理 MISRA 偏离通过源码行内 `/* cppcheck-suppress ... */` 声明；交付包统一使用 `CMakeLists.txt + Ninja + ctest`，并保持 `app/` 用户目录所有权隔离。
 - **双语消息边界（`core/src/messages.json`）**：仅用户可见的界面文案、操作反馈与配置校验／修复提示进入双语 `core/src/messages.json`。内部逻辑错误与底层系统错误直接传播原始错误，不新增冗余双语键。
-- **交付资产清单**：修改 `runtime/` 下随包交付的源文件后，运行 `uv run --locked python -m autosar_tooling assets update` 同步 [资产清单](docs/development/assets.md)。
+- **交付资产清单**：新增或调整 `runtime/` 下随包交付的源文件时，同步登记 `runtime/contracts/assets.json` 并运行 `uv run --locked python -m autosar_tooling assets check` 核验（详见[资产清单维护](docs/development/assets.md)）。
 
 ## 4. Pull Request 规范
 

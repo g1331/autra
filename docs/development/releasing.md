@@ -8,11 +8,15 @@
 
 ## CI 工作流
 
-所有工作流都在 GitHub 托管 runner 上运行，仓库不使用自托管 runner。基础 checks 工作流包含离线接收兼容性：`native-delivery` 在 Linux 与 Windows 上用 Python 3.11 运行全部四个移动后的生成包；Extended 在两平台运行完整版本与样本矩阵（见[测试说明](../development/testing/native.md)）。网络隔离下的安装与离线验收目前没有自动入口。
+所有工作流都在 GitHub 托管 runner 上运行，仓库不使用自托管 runner。工作流按反馈速度分层（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：
 
-官方对照工作流 acceptance 运行时从 autosar.org 下载官方档案并按 `core/resources/official.json` 的哈希校验，不属于必需检查；触发方式与失败的查看方法见[测试说明](../development/testing/official.md)。维护者需关注定时运行的失败通知。站点更换 TLS 证书链时，下载入口固定的中间证书指纹会失效：审阅新证书链后更新指纹，不能关闭证书校验。官方档案不能提交进仓库、作为 artifact 上传或输出到日志。
-
-原生 GUI 场景由 Development checks 按路径调用 desktop 工作流，每个平台构建一次，供两个场景分片使用，并纳入 `CI required`；Extended 不重复自动执行，手动入口保留。上传场景结果目录；它不覆盖安装包的安装与离线验收。bundles 工作流见下节。
+- **`Development checks`（`.github/workflows/checks.yml`）**：
+  - **PR 层**：按改动路径在纯 Linux（`ubuntu-24.04`）并行启动 `lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-native-linux` 作业，由 `CI required` 汇聚为唯一必需检查。其中 `c-native-linux` 覆盖 Clang 编译、`clang-tidy`、Cppcheck MISRA 单树 0 告警以及离线 `CMake + Ninja + CTest` 交付验证（见[原生测试](testing/native.md)与[生成 C 的静态检查](testing/generated-c.md)）。
+  - **`master` 合并后层**：在 `master` 推送时开启 `cancel-in-progress: true`，自动运行 Windows 原生测试（`native-windows`）、双平台原生 OS 套件（`native-os`）、Windows 桌面构建与测试（`desktop-windows`）以及双平台桌面端到端场景（调用 `.github/workflows/desktop.yml`）。桌面端到端不纳入 PR 必需检查 `CI required`，每个平台构建一次后执行全部核心旅程并上传 `desktop-<os>` 结果目录；它不覆盖安装包的安装与离线验收。
+- **`Extended checks`（`.github/workflows/extended.yml`）**：每日定时与手动触发，覆盖次要 Python／macOS 矩阵、Linux／Windows 四样本全量零 Python 离线 CMake 接收验证（`receiver`）、Bounded Fuzzing（`fuzz`），并调用官方对照与手动桌面验收。
+- **`Official archive comparison`（`.github/workflows/acceptance.yml`）**：由 `extended.yml` 调用或手动触发，运行时从 `autosar.org` 下载官方档案并按 `core/resources/official.json` 的哈希校验，不属于必需检查；触发方式与失败查看方法见[官方对照](testing/official.md)。维护者需关注定时运行的失败通知；站点更换 TLS 证书链时，审阅新证书链后更新固定中间证书指纹，不能关闭证书校验。官方档案严禁提交进仓库、作为 artifact 上传或输出到日志。
+- **`Coverage reports`（`.github/workflows/test-coverage.yml`）**：每日定时与手动触发，在 Linux 上生成覆盖率报告与架构图并发布至 GitHub Pages（见[覆盖率报告](testing/coverage.md)）。
+- **`Release desktop bundles`（`.github/workflows/release.yml`）**：统一负责 `stable` 与 `nightly` 双通道桌面安装包构建、GitHub Releases 发布与签名 OTA 更新（见下节）。网络隔离下的安装与离线验收目前没有自动入口。
 
 ## 发行版本与双通道自动更新
 
@@ -35,4 +39,4 @@
 
 项目原创代码与文档采用 [Apache-2.0](../../LICENSE)，分发时附带 [NOTICE](../../NOTICE)。生成源码工程和桌面包携带这些文件，Python 分发包在许可目录包含它们。发布前按 [许可说明](licensing.md) 核对实际打包的第三方素材、技能、依赖、内核及其原始声明。
 
-权利研究及待核事项见 docs/research/autosar-platform/open-source-rights.md。分发前需核对具体内容的授权与条款，官方规范档案不随源码包或安装包分发。
+历史权利调研记录保存在 Git 历史中。分发前需核对具体内容的授权与条款，官方规范档案不随源码包或安装包分发。

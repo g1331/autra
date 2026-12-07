@@ -55,7 +55,7 @@ cargo fuzz run cantp_receive ../build/fuzz-min ../build/fuzz-corpus/cantp_receiv
 
 ## CI
 
-必需检查的 `core` 任务运行上述重放测试和 fuzz crate 的 Clippy；原生与检测器任务运行 C 驱动重放。`Extended checks` 的 `fuzz` 任务按路径选择，每个目标一个作业：在 master 上按目标直接和间接输入选择，运行 900 秒。输入包括 `fuzz/`、ARXML 解析、定义、XML 路径与工程模型、CanTp／Dcm、导入与规则校验、生成器、内置模板、共享头、主机区、core 构建与构建依赖。失败按[CI 分层规则](README.md#ci-分层总览)处理。master 运行积累的语料按覆盖取最小集合后保存在 Actions 缓存，后续运行从中恢复；失败时上传 `fuzz/artifacts/<target>`。
+必需检查的 `rust-core` 任务运行上述重放测试和 fuzz crate 的 Clippy；`c-native-linux` 运行 C 驱动重放。`Extended checks`（`extended.yml`）在每日定时与手动触发时运行 `fuzz` 任务（每个目标一个作业，运行 900 秒；按工作流调用时则按改动路径选择）。输入包括 `fuzz/`、ARXML 解析、定义、XML 路径与工程模型、CanTp／Dcm、导入与规则校验、生成器、内置模板、共享头、主机区、core 构建与构建依赖。失败按[CI 分层规则](README.md#ci-分层总览)处理；失败时上传 `fuzz/artifacts/<target>`。
 
 ## 限制
 

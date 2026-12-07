@@ -8,12 +8,10 @@ Python 测试执行 Actions 的 Bash 脚本时，Windows 显式选择
 传给 Bash 的路径使用 `as_posix()` 并正确引用，用含空格的临时目录检查路径传递。
 失败断言附 shell 路径、返回码和 stdout／stderr，便于区分启动失败与脚本行为失败。
 
-## 崩溃转储
+## 崩溃转储（按需排障）
 
-Windows 的 `native`、`native-os` 和 `native-delivery` 作业在测试前配置
-[WER LocalDumps](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps)：
-完整转储写入 runner 临时目录的 `native-crash-dumps`，最多保留 3 份，作业失败或取消时上传，
-上传步骤限时 2 分钟并保留工件 14 天。退出回调崩溃的控制程序完整转储约 10 MB，采用 `DumpType=2` 保留异常 CONTEXT、
+按 [ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)，Windows WER LocalDumps 与 ETW 采集不再常驻 CI 作业；需要复现或排查 Windows 进程崩溃与句柄残留时，可按本节约定按需配置 [WER LocalDumps](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps) 与 `windows_etw` 工具：
+完整转储写入临时目录的 `native-crash-dumps`，最多保留 3 份。退出回调崩溃的控制程序完整转储约 10 MB，采用 `DumpType=2` 保留异常 CONTEXT、
 全部线程栈和进程内存。
 
 交付运行时保持原 `SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX` 策略。
@@ -48,16 +46,14 @@ supervisor 启动须收到期限内的认证就绪响应。Windows Job 归零与
 CPU 采样，随即释放观察句柄；写入失败不得阻断清理。`windows-job.jsonl` 随 owned capture
 保存阶段与完整结果；查询错误或截断标为不完整。
 
-Rust 外层与交付 Python 内层（含 Git patch check/apply、编译）使用 `windows-job-v2`
+Rust 外层与 Python 进程监督层使用 `windows-job-v2`
 记录：`assigned`、`root_exited`、`before_stop`、`stopped`、`result`。正常成功只暂存记录；
 非零退出、超时、成员回收或 OrphanedMembers 才写完整 `windows-job.jsonl`。
-必需 Windows native、native-os、native-delivery 作业通过
-`AUTOSAR_JOB_EVIDENCE_DIRECTORY` 另存失败记录，避免测试成功后删除主动反例现场。
-对应现有工件以 `always()` 上传，包含 `windows-job-evidence/job-evidence` 和 `etw`。
+按需排查时可通过设置 `AUTOSAR_JOB_EVIDENCE_DIRECTORY` 另存失败记录，避免测试成功后删除主动反例现场。
 
 ### 进程身份与退出时间线
 
-CI 在作业外使用系统自带 WPR 的最小 profile：`ProcessThread` 保存内核进程命令行，
+按需启用 ETW 排查时，可使用系统自带 WPR 的最小 profile：`ProcessThread` 保存内核进程命令行，
 `Microsoft-Windows-Kernel-Process` 的 `0x30` 保存进程／线程生命周期与创建／退出时间。
 采集不启用 CPU 栈采样或上下文切换，不修改注册表或持久设置。作业结束在 `always()`
 步骤停止会话，以 tracerpt 解码；保留 `process.etl`、`events.xml`、`summary.xml`、

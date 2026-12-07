@@ -14,9 +14,9 @@
 | 工作台 | Rust 由 `rust-toolchain.toml` 固定；npm／Cargo／uv 锁文件 |
 | C 分析 | Cppcheck 2.21.0 `--addon=misra --inline-suppr` 单树 0 未豁免告警，见 [测试说明](../development/testing/generated-c.md) |
 
-- 目标、工具链、内核、补丁和许可逐项固定版本与摘要，不在构建时取浮动版本。错误宿主或工具身份不符明确失败，不降级到其他编译器。
+- 目标、内核源码与许可均在仓库内固定版本与摘要，不在构建时拉取浮动版本。原生工具链从 `PATH` 自动发现并校验可用性与目标 ABI（不再锁死宿主机编译器二进制 SHA-256），错误宿主或工具不可用时明确失败。
 - **证据按层取得，不互相借用：**浏览器／mock、原生 Tauri／IPC、安装包、离线接收者、主机 ECU 行为、MCU 实时性／ISR／内存段各自取证；未运行记为未执行，失败记为失败。Windows 结果不代替 Linux，主机结果不代替 MCU。
-- macOS 原生构建、bundle 与 IPC 未验证。Windows MSI、Linux deb／AppImage 按各自平台配置，安装包验收独立于 build／test。
+- macOS 原生构建、bundle 与 IPC 未验证。Windows（`nsis` + `msi`，nightly 仅 `nsis`）与 Linux（`deb` + `AppImage`）由 `.github/workflows/release.yml` 统一构建发布，但网络隔离下的安装包验收独立于 build／test。
 - 首个硬件候选为 FRDM-A-S32K344，**尚非已验证目标**。供应商 RTD 所标 AUTOSAR 版次若不同于 R24-11，须显式检查 ECUC、配置结构、公开接口与生成物的转换边界；驱动许可与再分发条件单独记录。
 - AP（Adaptive Platform）只保留版次与平台边界，未取得真实 AP 工件与运行样本前不合并 CP／AP 模型。
 
@@ -31,11 +31,9 @@
 | 格式 | 载体 | 版本 |
 | --- | --- | --- |
 | `autosar-workbench-handoff` | 包内 `meta/handoff.json`、`target.json` 的 `nativeDelivery` | v5 |
-| 所有权台账 `formatVersion` | 包内 `meta/workbench-ownership.json` | 3 |
 | `autosar-ecu-integration`；计划描述 `formatVersion` | 包内 `meta/integration.json` | v3；3 |
 | `autosar-component-contract` | 组件契约包 `contract.json`、ECU 包 `meta/contract.json` | v2 |
-| `autosar-asset-inventory` | `runtime/contracts/assets.json` 及包内 `meta/assets.json` | v2 |
-| `autosar-workbench-build-tool-inventory` | 包内 `tools/build-tool-inventory.json` | v2 |
+| `autosar-asset-inventory` | 仓库 `runtime/contracts/assets.json` | v2 |
 | `autosar-build-target` | 包内 `target.json` | v4 |
 | `autosar-ecu-test-inputs` | 包内 `meta/verification-inputs.json` | v2 |
 | `autosar-os-generation-timing` | 包内 `meta/os-generation-timing.json` | v1 |
@@ -46,15 +44,11 @@
 
 ## HostBatch V2 记录与包身份
 
-[ADR 0028](../adr/0028-r11-communication-contract.md) 规定首个改变通信身份取值域的
-实施包同时迁移 HostBatch 输入输出、验证输入和包内 ecu-tool。HostBatchV2 在 BEGIN 前
-要求显式版本握手，帧包含 channel、STANDARD／EXTENDED、FD、裸 ID、字节 length 和 payload；
-OUT 保留 epoch／sequence／ticket／PDU，并记录完整线帧。当前接纳 channel 0 和 Classical CAN 帧。
-验证输入保存端点的方向、句柄、格式和物理通道路径，oracle 按完整输出集合和确认核对。
+[ADR 0028](../adr/0028-r11-communication-contract.md) 定义了 `HostBatchV2` 协议与包身份契约。`HostBatchV2` 在 `BEGIN` 前要求显式版本握手，帧包含 `channel`、`STANDARD`／`EXTENDED`、`fd`、裸 ID、字节长度和 payload；`OUT` 保留 `epoch`／`sequence`／`ticket`／`PDU`，并记录完整线帧。当前接纳配置范围内的多路 CAN 通道、11／29 位混合 ID 以及 Classical（`fd=0`，0–8 字节）与 CAN FD（`fd=1`，最高 64 字节）帧；验证输入（`meta/verification-inputs.json`）保存端点的方向、句柄、格式和物理通道路径，oracle 按完整输出集合和确认核对。
 客户端收到 `READY HostBatchV2` 后发送 `PROTOCOL HostBatchV2`，收到
 `PROTOCOL_OK HostBatchV2` 后用 `BEGIN <epoch>` 开始批次。例如
 `RX 0 EXTENDED 0 536870911 2 a1b2` 表示通道 0 上的两字节扩展帧，以 `COMMIT` 提交。
 ID 用十进制，数据用小写十六进制，零长度数据用 `-`。
 
-旧记录、旧包及只改版本字符串的伪新包由协议、真实结构、可信成员和 seal 检查明确拒绝，
-提示从原 ARXML 重新生成，原件保留。既有工具／资产清单格式维持，成员字节摘要随实际交付更新。
+旧记录、旧包及只改版本字符串的伪新包由协议、真实结构与目录所有权／交接身份检查明确拒绝，
+提示从原 ARXML 重新生成，原件保留。
