@@ -270,37 +270,6 @@ fn checked_project(
     Ok(target)
 }
 
-fn find_build_tool(
-    env_var: &str,
-    name: &str,
-    settings: &ExecutionSettings,
-) -> Result<PathBuf, crate::message::LocalizedText> {
-    if let Some(value) = std::env::var_os(env_var).filter(|v| !v.is_empty()) {
-        let path = PathBuf::from(value);
-        if path.is_file() {
-            return Ok(path);
-        }
-    }
-    if let Some(path) = crate::target::find_on_path(&[name]) {
-        return Ok(path);
-    }
-    let exe_name = if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    };
-    if let Some(parent) = settings.python.parent() {
-        let candidate = parent.join(&exe_name);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-    }
-    Err(crate::product_message!(
-        "backend.target.executable_environment",
-        "name" => env_var
-    ))
-}
-
 fn private_logs(private: &Path, name: &str) -> Result<PathBuf, crate::message::LocalizedText> {
     let logs = private.join(name);
     fs::create_dir_all(&logs).map_err(|error| error.to_string())?;
@@ -343,8 +312,8 @@ pub(crate) fn run_cmake_build(
     private: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
-    let cmake = find_build_tool("CMAKE", "cmake", settings)?;
-    let ninja = find_build_tool("NINJA", "ninja", settings).ok();
+    let cmake = crate::target::resolve_build_tool("CMAKE", "cmake", settings)?;
+    let ninja = crate::target::find_build_tool("NINJA", "ninja", settings);
     let logs = private_logs(private, "cmake-logs")?;
     let mut configure: Vec<OsString> = vec![
         cmake.as_os_str().into(),
@@ -394,7 +363,7 @@ pub(crate) fn run_ctest(
     private: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
-    let ctest = find_build_tool("CTEST", "ctest", settings)?;
+    let ctest = crate::target::resolve_build_tool("CTEST", "ctest", settings)?;
     let logs = private_logs(private, "ctest-logs")?;
     run_owned(
         vec![

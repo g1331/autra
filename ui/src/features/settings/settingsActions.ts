@@ -54,7 +54,16 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     running.current = true;
     setBusy(message('activity.saveTools'));
     try {
-      await call('configure_execution_tools', { tools: stateRef.current.toolDraft });
+      const draft = stateRef.current.toolDraft;
+      const tools: ExecutionTools = {
+        compiler: draft.compiler,
+        objdump: draft.objdump,
+        git: draft.git,
+        python: draft.python,
+        cmake: draft.cmake || null,
+        ninja: draft.ninja || null,
+      };
+      await call('configure_execution_tools', { tools });
       setGenerated(null);
       setBuilt(null);
       setVirtualResult(null);
@@ -73,7 +82,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
       const tool =
         isMessage(error) && error.key === 'backend.workbench.configured_tool_path_invalid'
           ? (Object.keys(draft) as (keyof ExecutionTools)[]).find(
-              (key) => draft[key] === error.params.path,
+              (key) => (draft[key] ?? '') === error.params.path,
             )
           : undefined;
       patchState({

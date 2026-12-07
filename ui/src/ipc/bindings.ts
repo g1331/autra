@@ -814,12 +814,14 @@ export type EventAssignment = {
   mask: number;
 };
 
-/**  External executable paths are resolved from explicit environment overrides or `PATH`. */
+/**  External executable paths are resolved from explicit configuration, environment overrides, or `PATH`. */
 export type ExecutionSettings = {
   compiler: string;
   objdump: string;
   git: string;
   python: string;
+  cmake?: string | null;
+  ninja?: string | null;
 };
 
 /**  One exported `.dbc` channel generated from the active AUTOSAR workspace. */

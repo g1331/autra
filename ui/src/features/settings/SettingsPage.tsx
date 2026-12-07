@@ -11,6 +11,7 @@ import { Tabs, tabPanelProps } from '../project/Tabs';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { iconSize } from '../../shared/ui/icons';
+import { normalizeToolDraft } from './state';
 
 type SettingsView = Workbench;
 
@@ -19,6 +20,8 @@ const toolLabels: { key: keyof ExecutionTools; label: string }[] = [
   { key: 'objdump', label: 'shell.settings.objdump' },
   { key: 'git', label: 'shell.settings.git' },
   { key: 'python', label: 'shell.settings.python' },
+  { key: 'cmake', label: 'shell.settings.cmake' },
+  { key: 'ninja', label: 'shell.settings.ninja' },
 ];
 
 export function SettingsPage({ controller: c }: { controller: SettingsView }) {
@@ -49,14 +52,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
     c.setAppearanceDraft(savedAppearance);
     c.setLanguageDraft(c.savedLanguage);
     c.setUpdateChannelDraft(c.capabilities?.updateChannel ?? 'stable');
-    c.setToolDraft(
-      c.capabilities?.configuredExecutionTools ?? {
-        compiler: '',
-        objdump: '',
-        git: '',
-        python: '',
-      },
-    );
+    c.setToolDraft(normalizeToolDraft(c.capabilities?.configuredExecutionTools));
     c.setSettingsNotice(null);
     c.setToolErrors({});
     c.setSettingsOpen(false);
@@ -372,7 +368,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                         id={`settings-tool-${key}`}
                         aria-label={t(label)}
                         className="mono"
-                        value={displayPath(c.toolDraft[key])}
+                        value={displayPath(c.toolDraft[key] ?? '')}
                         disabled={locked}
                         aria-invalid={Boolean(c.toolErrors[key])}
                         aria-describedby={c.toolErrors[key] ? `tool-error-${key}` : undefined}
@@ -412,7 +408,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                 <KeyValueRow key={key} label={t(label)}>
                   <span className="mono path-text">
                     {displayPath(
-                      c.capabilities?.executionTools?.[key] ?? t('shell.settings.noTool'),
+                      c.capabilities?.executionTools?.[key] || t('shell.settings.noTool'),
                     )}
                   </span>
                 </KeyValueRow>

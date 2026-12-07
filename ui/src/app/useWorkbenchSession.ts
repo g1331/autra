@@ -10,6 +10,7 @@ import type { WorkbenchCapabilities } from '../ipc/types';
 import type { Stage } from '../features/delivery/stages';
 import { errorText } from '../shared/ui/forms';
 import { useLanguagePreview } from '../features/settings/useLanguagePreview';
+import { normalizeToolDraft } from '../features/settings/state';
 import { useWindowTitle } from './useWindowTitle';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
@@ -64,12 +65,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
           languageDraft: capabilities.language ?? 'system',
           savedLanguage: capabilities.language ?? 'system',
           updateChannelDraft: capabilities.updateChannel ?? 'stable',
-          toolDraft: capabilities.configuredExecutionTools ?? {
-            compiler: '',
-            objdump: '',
-            git: '',
-            python: '',
-          },
+          toolDraft: normalizeToolDraft(capabilities.configuredExecutionTools),
         });
       })
       .catch((error) => {

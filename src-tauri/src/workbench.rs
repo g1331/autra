@@ -214,6 +214,8 @@ impl AppState {
                 "AUTOSAR_OBJDUMP",
                 "AUTOSAR_GIT",
                 "AUTOSAR_PYTHON",
+                "CMAKE",
+                "NINJA",
             ]
             .into_iter()
             .filter(|name| std::env::var_os(name).is_some())
@@ -659,9 +661,21 @@ impl AppState {
     pub fn configure_tools(
         &self,
         fingerprint: &str,
-        value: ExecutionSettings,
+        mut value: ExecutionSettings,
     ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
-        for path in [&value.compiler, &value.objdump, &value.git, &value.python] {
+        value.cmake = value.cmake.filter(|path| !path.as_os_str().is_empty());
+        value.ninja = value.ninja.filter(|path| !path.as_os_str().is_empty());
+        for path in [
+            Some(&value.compiler),
+            Some(&value.objdump),
+            Some(&value.git),
+            Some(&value.python),
+            value.cmake.as_ref(),
+            value.ninja.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
             if !path.as_os_str().is_empty() && (!path.is_absolute() || !path.is_file()) {
                 return Err(
                     autosar_config_core::product_message!("backend.workbench.configured_tool_path_invalid", "path" => path.display()),
@@ -681,6 +695,9 @@ impl AppState {
         let mut settings = {
             let session = self.session.lock();
             self.check(&session, fingerprint)?;
+            if let Some(error) = &session.settings_error {
+                return Err(error.clone());
+            }
             session.settings.clone()
         };
         update(&mut settings);
@@ -1181,5 +1198,133 @@ mod language_tests {
             restarted.capabilities().unwrap().update_channel,
             UpdateChannel::Nightly
         );
+    }
+
+    #[test]
+    fn legacy_settings_without_cmake_or_ninja_load_and_configure_tools_roundtrip() {
+        let fixture = Fixture::new();
+        let executable = std::env::current_exe().unwrap();
+        let legacy = serde_json::json!({
+            "executionTools": {
+                "compiler": executable,
+                "objdump": executable,
+                "git": executable,
+                "python": executable
+            }
+        });
+        fs::write(fixture.settings(), serde_json::to_vec(&legacy).unwrap()).unwrap();
+
+        let state = AppState::new(fixture.settings()).unwrap();
+        let capabilities = state.capabilities().unwrap();
+        assert!(capabilities.settings_error.is_none());
+        assert!(capabilities.tool_error.is_none());
+        let configured = capabilities.configured_execution_tools.unwrap();
+        assert_eq!(configured.cmake, None);
+        assert_eq!(configured.ninja, None);
+
+        let fake_cmake = fixture.0.join("cmake-stub");
+        let fake_ninja = fixture.0.join("ninja-stub");
+        fs::write(&fake_cmake, b"cmake").unwrap();
+        fs::write(&fake_ninja, b"ninja").unwrap();
+
+        let mut updated = configured.clone();
+        updated.cmake = Some(fake_cmake.clone());
+        updated.ninja = Some(fake_ninja.clone());
+        let reply = state
+            .configure_tools(&capabilities.fingerprint, updated.clone())
+            .unwrap();
+        assert_eq!(
+            reply.capabilities.configured_execution_tools,
+            Some(updated.clone())
+        );
+        assert_eq!(
+            reply
+                .capabilities
+                .execution_tools
+                .as_ref()
+                .and_then(|tools| tools.cmake.as_ref()),
+            Some(&fake_cmake)
+        );
+        assert_eq!(
+            reply
+                .capabilities
+                .execution_tools
+                .as_ref()
+                .and_then(|tools| tools.ninja.as_ref()),
+            Some(&fake_ninja)
+        );
+
+        let restarted = AppState::new(fixture.settings())
+            .unwrap()
+            .capabilities()
+            .unwrap();
+        assert_eq!(restarted.configured_execution_tools, Some(updated));
+        assert_eq!(
+            restarted
+                .execution_tools
+                .as_ref()
+                .and_then(|tools| tools.cmake.as_ref()),
+            Some(&fake_cmake)
+        );
+
+        let missing_cmake = fixture.0.join("missing-cmake");
+        let mut rejected = configured.clone();
+        rejected.cmake = Some(missing_cmake.clone());
+        let error = state
+            .configure_tools(&reply.capabilities.fingerprint, rejected)
+            .err()
+            .unwrap();
+        let wire = serde_json::to_value(error).unwrap();
+        assert_eq!(
+            wire["key"],
+            "backend.workbench.configured_tool_path_invalid"
+        );
+        assert_eq!(wire["params"]["path"], missing_cmake.display().to_string());
+
+        // Clearing cmake/ninja with empty paths normalizes to None without breaking persistence.
+        let mut cleared = configured;
+        cleared.cmake = Some(PathBuf::new());
+        cleared.ninja = Some(PathBuf::new());
+        let cleared_reply = state
+            .configure_tools(&reply.capabilities.fingerprint, cleared)
+            .unwrap();
+        assert_eq!(
+            cleared_reply
+                .capabilities
+                .configured_execution_tools
+                .as_ref()
+                .and_then(|tools| tools.cmake.as_ref()),
+            None
+        );
+        assert_eq!(
+            cleared_reply
+                .capabilities
+                .configured_execution_tools
+                .as_ref()
+                .and_then(|tools| tools.ninja.as_ref()),
+            None
+        );
+    }
+
+    #[test]
+    fn configure_tools_preserves_original_settings_file_when_unknown_fields_exist() {
+        let fixture = Fixture::new();
+        let original =
+            br#"{"buildTarget":"windows-x64-controlled-v1","futureSetting":{"retain":true}}"#;
+        fs::write(fixture.settings(), original).unwrap();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let capabilities = state.capabilities().unwrap();
+        let error = capabilities.settings_error.clone().unwrap();
+        let executable = std::env::current_exe().unwrap();
+        let tools = ExecutionSettings::new(
+            executable.clone(),
+            executable.clone(),
+            executable.clone(),
+            executable,
+        )
+        .unwrap();
+        let result = state.configure_tools(&capabilities.fingerprint, tools);
+        assert_eq!(result.err().unwrap(), error);
+        assert_eq!(fs::read(fixture.settings()).unwrap(), original);
     }
 }

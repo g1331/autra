@@ -567,6 +567,92 @@ test('the settings page marks the rejected tool and clears the mark when the pat
   expect(setToolErrors).toHaveBeenCalledWith({ compiler: undefined });
 });
 
+test('the settings tools tab renders and saves CMake and Ninja paths and displays effective paths', async () => {
+  previewLanguage('zh-CN');
+  const setToolDraft = vi.fn();
+  const controller = {
+    ...initialState(),
+    settingsOpen: true,
+    settingsCategory: 'tools',
+    native: true,
+    capabilities: {
+      environmentOverrides: ['CMAKE'],
+      executionTools: {
+        compiler: '/usr/bin/gcc',
+        objdump: '/usr/bin/objdump',
+        git: '/usr/bin/git',
+        python: '/usr/bin/python3',
+        cmake: 'D:\\Program Files\\CMake\\bin\\cmake.exe',
+        ninja: null,
+      },
+      configuredExecutionTools: {
+        compiler: '',
+        objdump: '',
+        git: '',
+        python: '',
+        cmake: 'D:\\Program Files\\CMake\\bin\\cmake.exe',
+        ninja: null,
+      },
+      toolError: null,
+    },
+    toolDraft: {
+      compiler: '',
+      objdump: '',
+      git: '',
+      python: '',
+      cmake: 'D:\\Program Files\\CMake\\bin\\cmake.exe',
+      ninja: '',
+    },
+    setToolDraft,
+    setToolErrors: vi.fn(),
+  };
+  const view = render(React.createElement(SettingsPage, { controller: withCommands(controller) }));
+  const dialog = view.getByRole('dialog');
+  const cmakeInput = within(dialog).getByLabelText(translate('shell.settings.cmake'));
+  const ninjaInput = within(dialog).getByLabelText(translate('shell.settings.ninja'));
+  expect(cmakeInput.value).toBe('D:\\Program Files\\CMake\\bin\\cmake.exe');
+  expect(ninjaInput.value).toBe('');
+  expect(dialog.textContent).toContain('D:\\Program Files\\CMake\\bin\\cmake.exe');
+  expect(dialog.textContent).toContain(translate('shell.settings.noTool'));
+
+  fireEvent.change(ninjaInput, { target: { value: 'D:\\Tools\\ninja.exe' } });
+  expect(setToolDraft).toHaveBeenCalledWith({
+    ...controller.toolDraft,
+    ninja: 'D:\\Tools\\ninja.exe',
+  });
+
+  const current = session({
+    toolDraft: {
+      compiler: '',
+      objdump: '',
+      git: '',
+      python: '',
+      cmake: 'D:\\Program Files\\CMake\\bin\\cmake.exe',
+      ninja: '',
+    },
+  });
+  current.call.mockResolvedValue(undefined);
+  await createSettingsActions(current, { invalidateOperation: vi.fn() }).configureTools();
+  expect(current.call).toHaveBeenCalledWith('configure_execution_tools', {
+    tools: {
+      compiler: '',
+      objdump: '',
+      git: '',
+      python: '',
+      cmake: 'D:\\Program Files\\CMake\\bin\\cmake.exe',
+      ninja: null,
+    },
+  });
+
+  current.call.mockRejectedValue(
+    message('backend.workbench.configured_tool_path_invalid', {
+      path: 'D:\\Program Files\\CMake\\bin\\cmake.exe',
+    }),
+  );
+  await createSettingsActions(current, { invalidateOperation: vi.fn() }).configureTools();
+  expect(Object.keys(current.stateRef.current.toolErrors)).toEqual(['cmake']);
+});
+
 test('dialogs report operation results inside the dialog with copyable detail', async () => {
   previewLanguage('en');
   const clipboard = vi.fn().mockResolvedValue(undefined);

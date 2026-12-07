@@ -137,11 +137,11 @@ pub(super) fn resolve_tools(
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .or_else(|| value.cloned())
+            .or_else(|| value.filter(|p| !p.as_os_str().is_empty()).cloned())
             .or_else(|| autosar_config_core::target::find_on_path(fallbacks))
             .ok_or(missing)
     };
-    let result = ExecutionSettings::new(
+    let base = ExecutionSettings::new(
         path(
             "AUTOSAR_CC",
             stored.map(|value| &value.compiler),
@@ -168,10 +168,10 @@ pub(super) fn resolve_tools(
         )?,
     )?;
     for (name, path) in [
-        ("compiler", &result.compiler),
-        ("objdump", &result.objdump),
-        ("git", &result.git),
-        ("python", &result.python),
+        ("compiler", &base.compiler),
+        ("objdump", &base.objdump),
+        ("git", &base.git),
+        ("python", &base.python),
     ] {
         if !path.is_file() {
             return Err(
@@ -179,7 +179,37 @@ pub(super) fn resolve_tools(
             );
         }
     }
-    Ok(result)
+    let optional_tool = |env_var: &str,
+                         tool_name: &str,
+                         configured: Option<&PathBuf>|
+     -> Result<Option<PathBuf>, autosar_config_core::LocalizedText> {
+        let explicit = std::env::var_os(env_var)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| configured.filter(|p| !p.as_os_str().is_empty()).cloned());
+        if let Some(path) = explicit {
+            if !path.is_file() {
+                return Err(
+                    autosar_config_core::product_message!("backend.workbench.tool_path_invalid", "name" => tool_name, "path" => path.display()),
+                );
+            }
+            return Ok(Some(path));
+        }
+        Ok(autosar_config_core::target::find_build_tool(
+            env_var, tool_name, &base,
+        ))
+    };
+    let cmake = optional_tool(
+        "CMAKE",
+        "cmake",
+        stored.and_then(|value| value.cmake.as_ref()),
+    )?;
+    let ninja = optional_tool(
+        "NINJA",
+        "ninja",
+        stored.and_then(|value| value.ninja.as_ref()),
+    )?;
+    base.with_build_tools(cmake, ninja)
 }
 
 pub(super) fn persist_settings(
