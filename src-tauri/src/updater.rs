@@ -88,7 +88,8 @@ fn windows_nsis_install_dir_arg(exe_path: &str) -> Option<String> {
         } else {
             parent.to_owned()
         }
-    } else if let Some(unc_rest) = raw_parent.trim_end_matches('\\').strip_prefix(r"\\") {
+    } else {
+        let unc_rest = raw_parent.trim_end_matches('\\').strip_prefix(r"\\")?;
         let mut segments = unc_rest.split('\\');
         let server = segments.next()?;
         let share = segments.next()?;
@@ -96,8 +97,6 @@ fn windows_nsis_install_dir_arg(exe_path: &str) -> Option<String> {
             return None;
         }
         format!(r"\\{unc_rest}")
-    } else {
-        return None;
     };
 
     // NSIS requires `/D=<dir>` to be the final argument with no enclosing quotes, even when `<dir>`
