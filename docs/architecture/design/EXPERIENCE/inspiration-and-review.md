@@ -10,6 +10,11 @@
 
 ## Prototype Coverage & Review Evidence
 
+### M1 交互评审原型与验收基线（Issue #726，2026-12-07）
+
+- 交互评审原型位于 [autra-m1-prototype.html](autra-m1-prototype.html)（单文件零外部依赖，可在浏览器直接打开体验炭黑钴蓝 / 瑞士纸白双主题、活体分层架构全景悬停链路高亮、通信矩阵与 8/64 字节位图联动、诊断 DID 清单、组件与调度、工作台内交互测试台、标准模块参数树双向同步、按需右侧辅助抽屉、Git Diff 保存差异预览及三入口 DBC 导入向导）。
+- 维护者评审阶段 A 原型后放行阶段 B，并锁定 6 项视觉与工程硬红线（全站禁用原生 `<select>` 统一走 `radix-ui` 封装、杜绝折行与值文本硬截断、GitHub/VS Code 风格 Git Diff 保存预览、64B CAN FD 首屏空白尾部折叠与上方报文列表折叠、前后端真实能力边界诚实标注、全站 flex/grid 项防越界/防压边框纪律），均已固化至 `DESIGN.zh-CN.md`、`components.md` 及本目录各规格篇，作为 `#727`、`#728`、`#729`、`#65` 实施门禁。
+
 ### 历史原型说明
 
 早期静态 HTML 原型与截图已随 [ADR 0034](../../../adr/0034-engineering-simplification-and-fast-ci.md) 移出主干（保留于 Git 历史），当前界面事实以实际 `ui/src/` 实现、[DESIGN.zh-CN.md](../../../../DESIGN.zh-CN.md) 与本交互规格为准。
