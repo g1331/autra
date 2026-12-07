@@ -43,7 +43,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3MTc3OTNDRjNDRDA1QjIKUldTeUJjM3pQSGtYZCt1U0NSaUQxRGZSd1ZMRnpXRkErYUtkZ0t0bnJuc2R2VEtJS1RPTUJvZUkK",
       "endpoints": [
         "https://github.com/g1331/autsaro/releases/latest/download/latest.json"
       ]
