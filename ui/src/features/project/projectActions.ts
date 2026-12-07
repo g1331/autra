@@ -356,12 +356,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     decide?.(accepted);
   }
 
-  /** Opening lands on configuration; reopening the same project keeps the standard input in view. */
+  /** Opening lands on architecture overview; reopening the same project keeps the active view. */
   function applyProject(view: WorkspaceView, reopened = false) {
-    const keepIntegration =
-      reopened &&
-      view.integrationCandidate &&
-      stateRef.current.activeDocument.kind === 'integration';
+    const previousKind = stateRef.current.activeDocument.kind;
+    const keepIntegration = reopened && view.integrationCandidate && previousKind === 'integration';
+    const keepConfiguration = reopened && previousKind === 'configuration';
     setIntegrationUnapplied(false);
     invalidateOperation();
     setIntegrationProcessing(false);
@@ -390,10 +389,18 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       changes: [],
       changePreview: null,
       preparedChangeSet: null,
+      plannedModuleHelp: null,
+      commFocus: null,
       tabs: view.integrationCandidate
-        ? [{ kind: 'configuration' }, { kind: 'integration' }]
-        : [{ kind: 'configuration' }],
-      activeDocument: { kind: keepIntegration ? 'integration' : 'configuration' },
+        ? [{ kind: 'architecture' }, { kind: 'configuration' }, { kind: 'integration' }]
+        : [{ kind: 'architecture' }, { kind: 'configuration' }],
+      activeDocument: {
+        kind: keepIntegration
+          ? 'integration'
+          : keepConfiguration
+            ? 'configuration'
+            : 'architecture',
+      },
       preflight: null,
       memberProjectPath: null,
       integrationSavePending: false,
@@ -530,10 +537,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         current.activeDocument.kind === tab.kind &&
         current.activeDocument.sourceId === tab.sourceId;
       const activeDocument = closingActive
-        ? (tabs[0] ?? { kind: 'configuration' as const })
+        ? (tabs[0] ?? { kind: 'architecture' as const })
         : current.activeDocument;
       patchState({
-        tabs: tabs.length ? tabs : [{ kind: 'configuration' }],
+        tabs: tabs.length ? tabs : [{ kind: 'architecture' }],
         activeDocument,
       });
       if (closingActive && activeDocument.kind === 'source' && activeDocument.sourceId)

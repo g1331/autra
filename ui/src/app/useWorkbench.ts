@@ -160,6 +160,8 @@ function useWorkbenchController() {
     },
     setInspectorVisible: field('inspectorVisible'),
     setInspectorTab: field('inspectorTab'),
+    setPlannedModuleHelp: field('plannedModuleHelp'),
+    setCommFocus: field('commFocus'),
     setActiveFieldId: field('activeFieldId'),
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),

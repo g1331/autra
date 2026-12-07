@@ -1,0 +1,301 @@
+export type SignalEndianness = 'Intel' | 'Motorola';
+
+export type BitSignalInput = {
+  id: string;
+  name: string;
+  startBit: number;
+  bitLength: number;
+  endian: SignalEndianness;
+};
+
+export type SignalBitCell = {
+  absBit: number;
+  byte: number;
+  bitInByte: number;
+  orderIndex: number;
+  isLsb: boolean;
+  isMsb: boolean;
+};
+
+export type BitOwner = {
+  signal: BitSignalInput;
+  signalIndex: number;
+  meta: SignalBitCell;
+};
+
+export type BitOverlap = {
+  signals: BitSignalInput[];
+  bits: number[];
+};
+
+export type BitOverflow = {
+  signal: BitSignalInput;
+  outCount: number;
+  maxBits: number;
+};
+
+export type FrameBitAnalysis = {
+  bitMap: Map<number, BitOwner[]>;
+  overlaps: BitOverlap[];
+  overflows: BitOverflow[];
+  maxBits: number;
+  emptyBytes: Set<number>;
+};
+
+export type ByteRenderRow =
+  | { kind: 'byte'; byteIndex: number }
+  | { kind: 'fold'; startByte: number; endByte: number; span: number; isTail: boolean };
+
+/**
+ * Computes occupied absolute bit indices for a CAN / CAN FD signal.
+ *
+ * - Intel (little-endian): startBit is LSB, increments +1 sequentially.
+ * - Motorola (DBC MSB-start sawtooth convention): startBit is MSB, decrements
+ *   within the byte from bit N down to 0, then continues at (byte + 1, bit 7).
+ */
+export function computeSignalBitIndices(signal: {
+  startBit: number;
+  bitLength: number;
+  endian: SignalEndianness;
+}): SignalBitCell[] {
+  const bits: SignalBitCell[] = [];
+  const length = Math.max(1, Math.min(64, Math.trunc(signal.bitLength) || 1));
+  const startBit =
+    Number.isFinite(signal.startBit) && signal.startBit >= 0 ? Math.trunc(signal.startBit) : 0;
+
+  if (signal.endian === 'Intel') {
+    for (let i = 0; i < length; i++) {
+      const absBit = startBit + i;
+      bits.push({
+        absBit,
+        byte: Math.floor(absBit / 8),
+        bitInByte: absBit % 8,
+        orderIndex: i,
+        isLsb: i === 0,
+        isMsb: i === length - 1,
+      });
+    }
+  } else {
+    let curByte = Math.floor(startBit / 8);
+    let curBit = startBit % 8;
+    for (let i = 0; i < length; i++) {
+      const absBit = curByte * 8 + curBit;
+      bits.push({
+        absBit,
+        byte: curByte,
+        bitInByte: curBit,
+        orderIndex: i,
+        isMsb: i === 0,
+        isLsb: i === length - 1,
+      });
+      if (curBit === 0) {
+        curByte += 1;
+        curBit = 7;
+      } else {
+        curBit -= 1;
+      }
+    }
+  }
+  return bits;
+}
+
+/**
+ * Analyzes all signals in a CAN / CAN FD frame against its byte length (DLC),
+ * producing exact per-bit ownership, overlapping pairs, out-of-bounds signals,
+ * and unoccupied bytes for 64-byte CAN FD empty-tail folding.
+ */
+export function analyzeFrameBitLayout(
+  dlcBytes: number,
+  signals: readonly BitSignalInput[],
+): FrameBitAnalysis {
+  const safeDlc = Math.max(1, Math.min(64, Math.trunc(dlcBytes) || 8));
+  const maxBits = safeDlc * 8;
+  const bitMap = new Map<number, BitOwner[]>();
+  const overlaps: BitOverlap[] = [];
+  const overflows: BitOverflow[] = [];
+
+  signals.forEach((signal, signalIndex) => {
+    const cells = computeSignalBitIndices(signal);
+    let outCount = 0;
+    for (const meta of cells) {
+      if (meta.absBit < 0 || meta.absBit >= maxBits) {
+        outCount += 1;
+      } else {
+        let list = bitMap.get(meta.absBit);
+        if (!list) {
+          list = [];
+          bitMap.set(meta.absBit, list);
+        }
+        list.push({ signal, signalIndex, meta });
+      }
+    }
+    if (outCount > 0) {
+      overflows.push({ signal, outCount, maxBits });
+    }
+  });
+
+  const pairMap = new Map<string, BitOverlap>();
+  for (const [absBit, owners] of bitMap.entries()) {
+    if (owners.length > 1) {
+      const key = owners
+        .map((owner) => owner.signal.id)
+        .sort()
+        .join('|');
+      let entry = pairMap.get(key);
+      if (!entry) {
+        entry = { signals: owners.map((owner) => owner.signal), bits: [] };
+        pairMap.set(key, entry);
+      }
+      entry.bits.push(absBit);
+    }
+  }
+  for (const overlap of pairMap.values()) {
+    overlap.bits.sort((a, b) => a - b);
+    overlaps.push(overlap);
+  }
+
+  const emptyBytes = new Set<number>();
+  for (let byteIndex = 0; byteIndex < safeDlc; byteIndex++) {
+    let empty = true;
+    for (let bit = 0; bit < 8; bit++) {
+      if ((bitMap.get(byteIndex * 8 + bit)?.length ?? 0) > 0) {
+        empty = false;
+        break;
+      }
+    }
+    if (empty) emptyBytes.add(byteIndex);
+  }
+
+  return { bitMap, overlaps, overflows, maxBits, emptyBytes };
+}
+
+/**
+ * Finds the next non-overlapping, in-bounds startBit for `targetSignalId`
+ * inside a frame of `dlcBytes`, starting from its current startBit.
+ */
+export function findNextFreeStartBit(
+  dlcBytes: number,
+  signals: readonly BitSignalInput[],
+  targetSignalId: string,
+): number | null {
+  const target = signals.find((signal) => signal.id === targetSignalId);
+  if (!target) return null;
+  const safeDlc = Math.max(1, Math.min(64, Math.trunc(dlcBytes) || 8));
+  const maxBits = safeDlc * 8;
+  const otherOccupied = new Set<number>();
+  for (const signal of signals) {
+    if (signal.id === targetSignalId) continue;
+    for (const cell of computeSignalBitIndices(signal)) {
+      otherOccupied.add(cell.absBit);
+    }
+  }
+  const startSearch = Math.max(0, Math.min(maxBits - 1, Math.trunc(target.startBit) || 0));
+  for (let offset = 0; offset < maxBits; offset++) {
+    const candidate = (startSearch + offset) % maxBits;
+    const cells = computeSignalBitIndices({ ...target, startBit: candidate });
+    if (
+      cells.every(
+        (cell) => cell.absBit >= 0 && cell.absBit < maxBits && !otherOccupied.has(cell.absBit),
+      )
+    ) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Builds byte rows for rendering a byte range `[startByte, endByte)`, optionally
+ * collapsing contiguous unoccupied runs of >= 2 bytes (including empty 64B tails).
+ */
+export function buildByteRows(
+  startByte: number,
+  endByte: number,
+  totalDlc: number,
+  emptyBytes: ReadonlySet<number>,
+  foldEmpty: boolean,
+): ByteRenderRow[] {
+  const rows: ByteRenderRow[] = [];
+  let cursor = startByte;
+  while (cursor < endByte) {
+    if (foldEmpty && emptyBytes.has(cursor)) {
+      let runEnd = cursor;
+      while (runEnd < endByte && emptyBytes.has(runEnd)) runEnd += 1;
+      const span = runEnd - cursor;
+      if (span >= 2) {
+        rows.push({
+          kind: 'fold',
+          startByte: cursor,
+          endByte: runEnd - 1,
+          span,
+          isTail: runEnd === totalDlc,
+        });
+        cursor = runEnd;
+        continue;
+      }
+    }
+    rows.push({ kind: 'byte', byteIndex: cursor });
+    cursor += 1;
+  }
+  return rows;
+}
+
+/** Formats a decimal or `0x` hexadecimal CAN ID / DID identifier consistently as uppercase hex. */
+export function formatHexIdentifier(
+  value: string | number | null | undefined,
+  minDigits = 3,
+): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return `0x${Math.trunc(value).toString(16).toUpperCase().padStart(minDigits, '0')}`;
+  }
+  const trimmed = String(value).trim();
+  if (/^0x[0-9a-f]+$/i.test(trimmed)) {
+    const hex = trimmed.slice(2).toUpperCase();
+    return `0x${hex.padStart(Math.max(minDigits, hex.length), '0')}`;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const hex = BigInt(trimmed).toString(16).toUpperCase();
+    return `0x${hex.padStart(Math.max(minDigits, hex.length), '0')}`;
+  }
+  return trimmed;
+}
+
+/** Parses decimal or `0x` hexadecimal input into a non-negative integer, or null if invalid. */
+export function parseNonNegativeInt(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^0x[0-9a-f]+$/i.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed.slice(2), 16);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed, 10);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
+/** Converts an ECUC ComSignalEndianness enum lexeme into Intel/Motorola. */
+export function endianFromLexeme(
+  lexeme: string | null | undefined,
+  fallbackBigEndian = false,
+): SignalEndianness {
+  if (!lexeme) return fallbackBigEndian ? 'Motorola' : 'Intel';
+  const upper = lexeme.toUpperCase();
+  if (
+    upper.includes('BIG') ||
+    upper.includes('MOTOROLA') ||
+    upper === 'MOST-SIGNIFICANT-BYTE-FIRST'
+  ) {
+    return 'Motorola';
+  }
+  if (
+    upper.includes('LITTLE') ||
+    upper.includes('INTEL') ||
+    upper === 'MOST-SIGNIFICANT-BYTE-LAST'
+  ) {
+    return 'Intel';
+  }
+  return fallbackBigEndian ? 'Motorola' : 'Intel';
+}
