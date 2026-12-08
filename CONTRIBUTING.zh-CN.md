@@ -16,7 +16,7 @@ just --list
 
 - **一 Issue 一 PR**：每个子任务由单个 PR 关闭。涉及多 PR 的主题先建父 Issue 并在顶部维护状态表，逐项拆分独立子 Issue；PR 正文写 `Closes #<子 Issue>` 与 `Refs #<父 Issue>`。
 - **分支命名**：使用语义化前缀（`feat/`、`fix/`、`refactor/`、`perf/`、`docs/`、`ci/`、`chore/`），不用代理工具名作分支前缀。
-- **Conventional Commits**：提交标题遵循 `<type>[(<scope>)]: <description>`（`feat`/`fix`/`docs`/`test`/`refactor`/`perf`/`build`/`ci`/`chore`）。提交信息中不写 `Closes #N`，关闭关键字统一放在 PR 正文。
+- **Conventional Commits**：提交标题遵循 `<type>[(<scope>)]: <description>`（`feat`/`fix`/`docs`/`test`/`refactor`/`perf`/`build`/`ci`/`chore`）。`<description>` 与 PR 标题统一使用简洁英文；PR 正文与 Issue 可使用中文。提交信息中不写 `Closes #N`，关闭关键字统一放在 PR 正文。
 - **规则文件独立提交**：修改 `AGENTS.md` 或 `CONTRIBUTING.zh-CN.md` 时单独成一次提交，并在 PR 正文列出。
 
 ## 3. 检查改动
