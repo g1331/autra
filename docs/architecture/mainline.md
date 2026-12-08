@@ -83,4 +83,4 @@ tools/python/src/  tests/python/  tests/desktop/
 
 ## CI 与源码门禁
 
-按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，PR 必需检查（`.github/workflows/checks.yml`）在纯 Linux 上按改动路径并行启动作业并汇聚为 `CI required`；其中 `c-native-linux` 直接消费 CMake 导出的 `compile_commands.json`，执行 Clang `-Werror`、`clang-tidy`、单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警检查与离线 CMake 交付验证（见[生成 C 的静态检查](../development/testing/generated-c.md)）。Windows 原生测试与双平台桌面 E2E 在 `master` 合并后执行；覆盖率、模糊测试、官方对照与扩展矩阵按每日定时与手动触发在 `extended.yml` 和 `test-coverage.yml` 运行。
+按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，PR 必需检查（`.github/workflows/checks.yml`）在纯 Linux 上按改动路径并行启动作业并汇聚为 `CI required`；其中 `c-analysis-linux` 直接消费 CMake 导出的 `compile_commands.json`，执行 Clang `-Werror`、`clang-tidy`、单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警检查与离线 CMake 交付验证（见[生成 C 的静态检查](../development/testing/generated-c.md)），`c-native-linux` 按 4 分片并行执行原生 C99 测试。Windows 原生测试与双平台桌面 E2E 在 `master` 合并后执行；覆盖率、模糊测试、官方对照与扩展矩阵按每日定时与手动触发在 `extended.yml` 和 `test-coverage.yml` 运行。

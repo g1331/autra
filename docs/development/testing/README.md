@@ -6,7 +6,7 @@
 
 | 触发时机 | Workflow | 覆盖范围 |
 | --- | --- | --- |
-| Pull Request | `checks.yml` | 纯 Linux 并行作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-native-linux`），按改动路径启动，涵盖质量、测试、Clippy、Clang、`clang-tidy`、Cppcheck MISRA 0 告警与 CMake 离线交付；统一汇聚为 `CI required` |
+| Pull Request | `checks.yml` | 纯 Linux 并行作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 分片矩阵），按改动路径启动，涵盖质量、测试、Clippy、Clang、`clang-tidy`、Cppcheck MISRA 0 告警与 CMake 离线交付；统一汇聚为 `CI required` |
 | `master` 推送 | `checks.yml`（调用 `desktop.yml`） | 开启 `cancel-in-progress: true`，运行 Windows 原生测试（`native-windows`）、双平台原生 OS 套件（`native-os`）、Windows 桌面构建与测试（`desktop-windows`）以及双平台桌面端到端场景（`desktop-scenarios`） |
 | 每日 Nightly / 手动 | `extended.yml`（调用 `acceptance.yml`）／`test-coverage.yml` | 次要 Python／macOS 矩阵、双平台四样本全量离线 CMake 接收验证（`receiver`）、Bounded Fuzzing（`fuzz`）、`official-oracles` 官方档案对照，以及 Linux 覆盖率采集与 GitHub Pages 发布 |
 

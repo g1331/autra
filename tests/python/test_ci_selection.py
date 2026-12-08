@@ -61,9 +61,28 @@ class CiSelectionTests(unittest.TestCase):
         ])
         self.assertTrue(selected["python"])
         self.assertTrue(selected["workflows"])
+        self.assertTrue(selected["c_native"])
         self.assertFalse(selected["core"])
         self.assertFalse(selected["ui"])
         self.assertFalse(selected["desktop"])
+
+    def test_checks_workflow_and_native_actions_enable_c_native(self):
+        for path in (
+            ".github/workflows/checks.yml",
+            ".github/actions/core-build-dependencies/action.yml",
+            ".github/actions/native-analysis-compiler/action.yml",
+            "tools/python/src/autosar_tooling/ci_native.py",
+        ):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["c_native"])
+        for path in (
+            ".github/workflows/labels.yml",
+            "tools/python/src/autosar_tooling/verify.py",
+        ):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertFalse(selected["c_native"])
 
     def test_lockfile_change_enables_dependency_checks(self):
         selected = select_changes([{"filename": "uv.lock", "status": "modified"}])

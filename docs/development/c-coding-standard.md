@@ -174,7 +174,7 @@ clang-tidy 的配置在仓库根目录 `.clang-tidy`，启用 `clang-analyzer-*`
 uv run --locked python -m autosar_tooling quality --scope runtime --c-samples build/c-analysis-samples
 ```
 
-结果按“检查＋文件＋源码行文本”与基线 `tools/python/src/autosar_tooling/clang_tidy_baseline.txt` 比较，同一行文本出现多次时按次数计。比较时只忽略词法确认的完整行尾 `/**< … */` 注释，补齐说明不产生新的代码诊断；代码、字符串、普通注释及出现次数仍逐项比较，原始输出保留完整源码行。代码移动不影响比较；新出现的结果和已经修好、但仍留在基线中的条目都会失败。修好后删除对应条目；新增代码诊断应修复源码，不通过增加基线条目消除失败。基线只覆盖 Linux 样本，必需 CI 在 Linux 的 `c-native-linux` 中运行；Windows 样本会被拒绝。
+结果按“检查＋文件＋源码行文本”与基线 `tools/python/src/autosar_tooling/clang_tidy_baseline.txt` 比较，同一行文本出现多次时按次数计。比较时只忽略词法确认的完整行尾 `/**< … */` 注释，补齐说明不产生新的代码诊断；代码、字符串、普通注释及出现次数仍逐项比较，原始输出保留完整源码行。代码移动不影响比较；新出现的结果和已经修好、但仍留在基线中的条目都会失败。修好后删除对应条目；新增代码诊断应修复源码，不通过增加基线条目消除失败。基线只覆盖 Linux 样本，必需 CI 在 Linux 的 `c-analysis-linux` 中运行；Windows 样本会被拒绝。
 
 仅补注释或排版导致既有诊断换到另一源码行时，先核对同一文件、符号、规则及出现次数，并证明改动前后的 C 与预处理 token 一致；满足这些条件后只迁移该存量条目的源码行文本，在 PR 保留原始诊断和前后对应证据。诊断消失时删除条目，实际新增或代码行为变化不能按此迁移。
 

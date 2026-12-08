@@ -236,12 +236,12 @@ jobs:
       - run: cargo build --locked -p autosar-config-desktop
       - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
 
-  c-native-linux:
-    name: Native C, Clang & clang-tidy (Linux)
+  c-analysis-linux:
+    name: 'C analysis: Clang, clang-tidy & MISRA (Linux)'
     needs: changes
     if: needs.changes.outputs.c_native == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,9 +250,6 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - uses: ./.github/actions/core-build-dependencies
-        with:
-          linux-packages: gdb
       - uses: ./.github/actions/native-analysis-compiler
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -260,8 +257,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: native-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: native-cargo-linux-
+          key: analysis-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: |
+            analysis-cargo-linux-
+            core-cargo-linux-
       - name: Select native contract tools
         shell: python
         run: | # zizmor: ignore[github-env]
@@ -299,30 +298,100 @@ jobs:
           mkdir -p build/c-analysis-tools
           cp build/cppcheck-build/bin/cppcheck build/c-analysis-tools/cppcheck
           cp -r build/cppcheck-source/addons build/cppcheck-source/cfg build/c-analysis-tools/
-      - name: Generate samples and run native Rust suites
+      - name: Generate C analysis samples
         env:
           AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-        run: |
-          mkdir -p "$RUNNER_TEMP/test-objects"
-          export AUTOSAR_TEST_OBJECTS="$RUNNER_TEMP/test-objects"
-          cargo test --locked -p autosar-config-core --test it -- c_analysis::
-          cargo test --locked -p autosar-config-core --features native-tests --lib --test native --no-fail-fast
+        run: cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
       - name: Generated C formatting, Clang build, clang-tidy, MISRA Cppcheck and CMake parity
         env:
           AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
           CPPCHECK: ${{ github.workspace }}/build/c-analysis-tools/cppcheck
-        run: |
-          uv run --locked python -B -m unittest discover -s tests/python/native -p test_generated_format.py
-          uv run --locked python -B -m unittest discover -s tests/python/native -p test_clang_build.py
-          uv run --locked python -m autosar_tooling quality --scope runtime --c-samples "$AUTOSAR_C_ANALYSIS_SAMPLES"
-          uv run --locked python -m autosar_tooling c-check --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES" --sarif build/cppcheck.sarif
-          uv run --locked python -B -m unittest discover -s tests/python/native -p test_c_analysis.py
-          uv run --locked python -B -m unittest discover -s tests/python/native -p test_cmake_build.py
-          uv run --locked python -B -m unittest discover -s tests/python/native -p test_offline_delivery.py
+        run: >-
+          uv run --locked python -m autosar_tooling.ci_native run-analysis
+          --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
+          --sarif build/cppcheck.sarif
+
+  c-native-linux:
+    name: Native C (Linux, ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.c_native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [contracts, protocol, projects, rest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: ./.github/actions/core-build-dependencies
+        if: matrix.shard != 'contracts'
+        with:
+          linux-packages: ${{ matrix.shard == 'protocol' && 'ccache gdb' || 'ccache' }}
+      - uses: ./.github/actions/native-analysis-compiler
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: native-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: native-cargo-linux-
+      - name: Cache ccache objects
+        if: matrix.shard != 'contracts'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ matrix.shard }}-${{ hashFiles('runtime/**', 'third_party/freertos/**', 'core/src/prepared.rs') }}
+          restore-keys: |
+            ccache-linux-${{ matrix.shard }}-
+            ccache-linux-
+      - name: Select native contract tools
+        shell: python
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: | # zizmor: ignore[github-env]
+          import os, shutil, subprocess, tempfile
+          from pathlib import Path
+          tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_NM': 'nm', 'AUTOSAR_GIT': 'git'}
+          python = subprocess.run(
+              ['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
+              check=True, capture_output=True, text=True,
+          ).stdout.strip()
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+              for variable, name in tools.items():
+                  output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
+              output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
+              if os.environ['SHARD'] != 'contracts':
+                  ccache = shutil.which('ccache')
+                  if not ccache:
+                      raise SystemExit('ccache is required for native C shards')
+                  output.write('CMAKE_C_COMPILER_LAUNCHER=' + str(Path(ccache).absolute()) + '\n')
+                  output.write('CCACHE_DIR=' + str(Path.home() / '.cache' / 'ccache') + '\n')
+                  output.write('CCACHE_BASEDIR=' + str(Path(tempfile.gettempdir()).resolve()) + '\n')
+                  output.write('CCACHE_NOHASHDIR=true\n')
+                  output.write('CCACHE_SLOPPINESS=file_macro,include_file_mtime,include_file_ctime\n')
+                  output.write('CCACHE_COMPILERCHECK=content\n')
+                  output.write('CCACHE_MAXSIZE=500M\n')
+      - name: Zero ccache statistics
+        if: matrix.shard != 'contracts'
+        run: ccache -z
+      - name: Run native Rust shard (${{ matrix.shard }})
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: uv run --locked python -m autosar_tooling.ci_native run-shard "$SHARD"
+      - name: Report ccache statistics
+        if: always() && matrix.shard != 'contracts'
+        run: ccache -s
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-native-linux]
+    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-analysis-linux, c-native-linux]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -346,6 +415,7 @@ jobs:
               'rust-core': 'core',
               'ui': 'ui',
               'desktop-linux': 'desktop',
+              'c-analysis-linux': 'c_native',
               'c-native-linux': 'c_native',
           }
           failed = {}
@@ -408,7 +478,6 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           import os, subprocess, sys
-          from pathlib import Path
 
           groups = {
               'protocol': ['integration::protocol::', 'integration::release_contracts::'],
@@ -431,10 +500,7 @@ jobs:
                   command.extend(['--skip', prefix])
           else:
               command.extend(groups[shard])
-          objects = Path(os.environ['RUNNER_TEMP']) / 'test-objects'
-          objects.mkdir(parents=True, exist_ok=True)
-          env = {**os.environ, 'AUTOSAR_TEST_OBJECTS': str(objects)}
-          sys.exit(subprocess.run(command, env=env).returncode)
+          sys.exit(subprocess.run(command).returncode)
 
   native-os:
     name: Native OS suites (${{ matrix.os }}, ${{ matrix.shard }})
