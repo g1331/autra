@@ -555,10 +555,12 @@ export async function openWorkbench(name, options) {
       `Boolean(document.querySelector('.document-tabs')) && !document.querySelector('[role=dialog]')`,
       'created workbench',
     );
-    const manifest = path.join(directory, 'workbench-project.json');
+    const manifest = path.join(directory, `${name}.autra`);
     const saved = JSON.parse(await readFile(manifest, 'utf8'));
+    assert.equal(saved.name, name);
     assert.deepEqual(saved.acceptedExtensionDefinitions, []);
     assert.deepEqual(saved.applicationInputs, []);
+    await access(path.join(directory, '.gitignore'));
     // A new project lands on architecture overview with the object tree grouped by category.
     await until(
       `[...document.querySelectorAll('.document-tabs [role=tab][aria-selected=true]')].some(node => node.textContent.trim() === '架构全景') && Boolean(document.querySelector('[data-testid="architecture-canvas"]'))`,

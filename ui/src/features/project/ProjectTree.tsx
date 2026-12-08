@@ -11,6 +11,7 @@ import {
   ChevronsDownUp,
   Clock,
   Cpu,
+  ExternalLink,
   FileCode2,
   FolderTree,
   GitBranch,
@@ -428,6 +429,19 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
         </strong>
         <div className="tree-header-actions">
+          {c.native && c.capabilities?.projectPaths?.projectRoot ? (
+            <Tooltip label={t('editor.tree.openProjectFolder')}>
+              <button
+                type="button"
+                className="icon-button"
+                data-testid="tree-open-project-folder"
+                aria-label={t('editor.tree.openProjectFolder')}
+                onClick={() => void c.openInFileManager(c.capabilities!.projectPaths!.projectRoot)}
+              >
+                <ExternalLink size={iconSize.inline} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          ) : null}
           {c.treeMode === 'objects' ? (
             <Tooltip label={t('shell.tree.collapseAll')}>
               <button
@@ -509,30 +523,47 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                 {objectRows}
               </div>
             ) : (
-              sources.map((source, index) => (
-                <button
-                  key={source.sourceId}
-                  type="button"
-                  role="treeitem"
-                  tabIndex={
-                    c.activeSourceId === source.sourceId || (!activeSourceInRows && index === 0)
-                      ? 0
-                      : -1
-                  }
-                  aria-level={1}
-                  aria-selected={c.activeSourceId === source.sourceId}
-                  className="tree-row ghost-button"
-                  onClick={() => void c.readSource(source.sourceId)}
-                >
-                  <FileCode2 size={iconSize.inline} aria-hidden="true" />
-                  <span className="tree-name" title={displayPath(source.path)}>
-                    {labelFromPath(source.path)}
-                  </span>
-                  <small>
-                    {source.readonly ? t('editor.common.readonly') : t('editor.tree.source')}
-                  </small>
-                </button>
-              ))
+              sources.map((source, index) => {
+                const fileName = labelFromPath(source.path);
+                return (
+                  <div key={source.sourceId} className="tree-file-entry">
+                    <button
+                      type="button"
+                      role="treeitem"
+                      tabIndex={
+                        c.activeSourceId === source.sourceId || (!activeSourceInRows && index === 0)
+                          ? 0
+                          : -1
+                      }
+                      aria-level={1}
+                      aria-selected={c.activeSourceId === source.sourceId}
+                      className="tree-row ghost-button"
+                      onClick={() => void c.readSource(source.sourceId)}
+                    >
+                      <FileCode2 size={iconSize.inline} aria-hidden="true" />
+                      <span className="tree-name" title={displayPath(source.path)}>
+                        {fileName}
+                      </span>
+                      <small>
+                        {source.readonly ? t('editor.common.readonly') : t('editor.tree.source')}
+                      </small>
+                    </button>
+                    {c.native ? (
+                      <Tooltip label={t('editor.tree.revealFile', { name: fileName })}>
+                        <button
+                          type="button"
+                          className="ghost-button icon-button tree-file-reveal"
+                          tabIndex={-1}
+                          aria-label={t('editor.tree.revealFile', { name: fileName })}
+                          onClick={() => void c.openInFileManager(source.path)}
+                        >
+                          <ExternalLink size={iconSize.inline - 1} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                    ) : null}
+                  </div>
+                );
+              })
             )}
             {!c.projection ? <p className="empty-state">{t('editor.tree.loading')}</p> : null}
           </div>

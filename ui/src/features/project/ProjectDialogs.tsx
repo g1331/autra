@@ -1,9 +1,10 @@
-import { FolderOpen } from 'lucide-react';
+import { ExternalLink, FolderOpen } from 'lucide-react';
 import type { useLocale } from '../../i18n';
 import { projectNeedsSave } from './state';
 import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { Dialog, TextSnapshot } from '../../shared/ui/Dialog';
+import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 
 export function renderDraftGuard(
@@ -230,12 +231,15 @@ export function renderDbcExportPreview(
     Workbench,
     | 'busy'
     | 'cancelOperation'
+    | 'capabilities'
     | 'chooseDirectory'
     | 'confirmExportDbc'
     | 'dbcExportDirectory'
     | 'dbcExportPreview'
     | 'native'
     | 'notice'
+    | 'openInFileManager'
+    | 'persistProjectPaths'
     | 'setDbcExportDirectory'
     | 'setDbcExportPreview'
   >,
@@ -286,16 +290,44 @@ export function renderDbcExportPreview(
             <input
               value={displayPath(c.dbcExportDirectory)}
               onChange={(event) => c.setDbcExportDirectory(event.target.value)}
+              onBlur={() =>
+                void c.persistProjectPaths?.({
+                  ecuOutputDirectory: null,
+                  buildDirectory: null,
+                  dbcExportDirectory: c.dbcExportDirectory,
+                })
+              }
               aria-label={t('workflow.dbc.exportDirectory')}
             />
             <button
               type="button"
-              onClick={() => void c.chooseDirectory(c.setDbcExportDirectory)}
+              onClick={() =>
+                void c.chooseDirectory((path) => {
+                  c.setDbcExportDirectory(path);
+                  void c.persistProjectPaths?.({
+                    ecuOutputDirectory: null,
+                    buildDirectory: null,
+                    dbcExportDirectory: path,
+                  });
+                }, c.dbcExportDirectory || c.capabilities?.projectPaths?.projectRoot)
+              }
               disabled={!c.native || Boolean(c.busy)}
             >
               <FolderOpen size={iconSize.control} aria-hidden="true" />
               {t('action.browse')}
             </button>
+            <Tooltip label={t('action.openInFileManager')}>
+              <button
+                type="button"
+                className="icon-button"
+                data-testid="dbc-export-open-dir"
+                aria-label={t('action.openInFileManager')}
+                disabled={!c.native || Boolean(c.busy) || !c.dbcExportDirectory.trim()}
+                onClick={() => void c.openInFileManager?.(c.dbcExportDirectory)}
+              >
+                <ExternalLink size={iconSize.control} aria-hidden="true" />
+              </button>
+            </Tooltip>
           </div>
         </label>
       </div>

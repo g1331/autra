@@ -28,6 +28,13 @@ macro_rules! ipc_commands {
             settings::configure_execution_tools,
             settings::select_build_target,
             settings::cancel_operation,
+            settings::configure_auto_reopen_last_project,
+            settings::remove_recent_project,
+            settings::prune_missing_recent_projects,
+            settings::update_project_preferences,
+            settings::reset_project_preferences,
+            desktop::open_in_file_manager,
+            desktop::take_pending_external_open,
             updater::configure_update_channel,
             updater::check_for_update,
             updater::install_update,
@@ -64,6 +71,7 @@ macro_rules! ipc_commands {
 mod configuration;
 mod dbc;
 mod delivery;
+mod desktop;
 mod editing;
 mod project;
 mod settings;
@@ -148,17 +156,35 @@ pub fn run() {
     verification::hand_webview2_to_driver(context.config_mut());
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(not(feature = "native-webdriver"))]
-    let builder = builder.plugin(
-        tauri_plugin_window_state::Builder::new()
-            .with_state_flags(
-                tauri_plugin_window_state::StateFlags::POSITION
-                    | tauri_plugin_window_state::StateFlags::SIZE
-                    | tauri_plugin_window_state::StateFlags::MAXIMIZED,
-            )
-            .build(),
-    );
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            use tauri::Emitter;
+            if let Some(request) =
+                desktop::parse_launch_request(&argv, Some(std::path::Path::new(&cwd)))
+            {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    state.set_pending_external_open(request.clone());
+                }
+                let _ = app.emit(desktop::EXTERNAL_OPEN_EVENT, &request);
+            }
+            for window in app.webview_windows().values() {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        );
     builder
         .setup(|app| {
             let config_dir = match std::env::var_os("AUTOSAR_CONFIG_DIR") {
@@ -182,6 +208,11 @@ pub fn run() {
                 updater::is_configured(app.config()),
             )
             .map_err(std::io::Error::other)?;
+            let argv: Vec<String> = std::env::args().collect();
+            let cwd = std::env::current_dir().ok();
+            if let Some(request) = desktop::parse_launch_request(&argv, cwd.as_deref()) {
+                state.set_pending_external_open(request);
+            }
             app.manage(state);
             // Reveal after window-state restore (or initial `center: true`) so the
             // window opens at its final coordinates without jumping.

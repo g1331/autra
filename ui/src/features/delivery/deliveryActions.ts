@@ -1,7 +1,12 @@
 import { composedMessage, message } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { Value } from '../../ipc';
-import type { IntegrationInspection, SavePreview, WorkspaceView } from '../../ipc/types';
+import type {
+  IntegrationInspection,
+  ProjectPreferencePatch,
+  SavePreview,
+  WorkspaceView,
+} from '../../ipc/types';
 
 type ProjectSaveOutcome = Value<'save_project'>;
 import type { Stage, StageState } from './stages';
@@ -275,7 +280,16 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     );
   }
 
-  function changeEcuOutput(path: string) {
+  async function persistProjectPaths(patch: ProjectPreferencePatch) {
+    if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
+    try {
+      await call('update_project_preferences', { patch });
+    } catch {
+      // Best-effort local preference persistence should never interrupt editing.
+    }
+  }
+
+  function changeEcuOutput(path: string, persist = false) {
     patchState({
       ecuOutputDirectory: path,
       generationPreview: null,
@@ -289,15 +303,56 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         virtual: stageDefaults.virtual,
       },
     });
+    if (persist) {
+      void persistProjectPaths({
+        ecuOutputDirectory: path,
+        buildDirectory: null,
+        dbcExportDirectory: null,
+      });
+    }
   }
 
-  function changeEcuBuildDirectory(path: string) {
+  function changeEcuBuildDirectory(path: string, persist = false) {
     patchState({
       buildDirectory: path,
       built: null,
       virtualResult: null,
       stages: { ...stages, build: stageDefaults.build, virtual: stageDefaults.virtual },
     });
+    if (persist) {
+      void persistProjectPaths({
+        ecuOutputDirectory: null,
+        buildDirectory: path,
+        dbcExportDirectory: null,
+      });
+    }
+  }
+
+  function restoreDeliveryDefaults() {
+    if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
+    void run(
+      { kind: 'action', label: message('activity.restoreProjectPaths') },
+      () => call('reset_project_preferences'),
+      () => {
+        const paths = session.capabilitiesRef.current?.projectPaths;
+        patchState({
+          ecuOutputDirectory: paths?.defaultEcuOutputDirectory ?? '',
+          buildDirectory: paths?.defaultBuildDirectory ?? '',
+          dbcExportDirectory: paths?.defaultDbcExportDirectory ?? '',
+          generationPreview: null,
+          generated: null,
+          built: null,
+          virtualResult: null,
+          stages: {
+            ...stateRef.current.stages,
+            generate: stageDefaults.generate,
+            build: stageDefaults.build,
+            virtual: stageDefaults.virtual,
+          },
+        });
+        setNotice({ tone: 'info', text: message('controller.delivery.defaultsRestored') });
+      },
+    );
   }
 
   function previewEcu() {
@@ -525,5 +580,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     verifyEcu,
     changeEcuOutput,
     changeEcuBuildDirectory,
+    persistProjectPaths,
+    restoreDeliveryDefaults,
   };
 }

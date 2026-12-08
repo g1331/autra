@@ -1,3 +1,4 @@
+use autosar_config_core::arxml::ProjectDeliveryDefaults;
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -56,6 +57,18 @@ pub(crate) enum RecentProjectKind {
     Arxml,
 }
 
+/// Persisted representation of a recent project entry in local `settings.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct StoredRecentProject {
+    pub name: String,
+    pub path: String,
+    pub kind: RecentProjectKind,
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
+/// Wire representation of a recent project entry with live path-existence status.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(specta::Type))]
@@ -65,11 +78,114 @@ pub(crate) struct RecentProject {
     pub kind: RecentProjectKind,
     #[serde(default)]
     pub paths: Vec<String>,
+    pub exists: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ProjectPreference {
+    pub project_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecu_output_directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dbc_export_directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_build_target: Option<BuildTarget>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct ProjectPreferencePatch {
+    #[serde(default)]
+    pub ecu_output_directory: Option<String>,
+    #[serde(default)]
+    pub build_directory: Option<String>,
+    #[serde(default)]
+    pub dbc_export_directory: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct DialogDirectories {
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub dbc: Option<String>,
+    #[serde(default)]
+    pub arxml: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DialogDirectoryKind {
+    Project,
+    Dbc,
+    Arxml,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct ResolvedProjectPaths {
+    pub project_root: String,
+    pub ecu_output_directory: String,
+    pub build_directory: String,
+    pub dbc_export_directory: String,
+    pub default_ecu_output_directory: String,
+    pub default_build_directory: String,
+    pub default_dbc_export_directory: String,
+    pub has_local_override: bool,
 }
 
 const MAX_RECENT_PROJECTS: usize = 8;
+pub(crate) const MAX_PROJECT_PREFERENCES: usize = 32;
 
-pub(super) fn push_recent(list: &mut Vec<RecentProject>, entry: RecentProject) {
+fn strip_windows_verbatim_string(value: String) -> String {
+    if let Some(rest) = value.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = value.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        value
+    }
+}
+
+pub(crate) fn display_path_string(path: &Path) -> String {
+    strip_windows_verbatim_string(path.to_string_lossy().into_owned())
+}
+
+pub(crate) fn canonical_project_key(root: &Path) -> String {
+    let resolved = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    display_path_string(&resolved)
+}
+
+pub(crate) fn recent_project_exists(entry: &StoredRecentProject) -> bool {
+    match entry.kind {
+        RecentProjectKind::Manifest => !entry.path.is_empty() && Path::new(&entry.path).exists(),
+        RecentProjectKind::Arxml => {
+            if !entry.paths.is_empty() {
+                entry.paths.iter().all(|path| Path::new(path).is_file())
+            } else {
+                !entry.path.is_empty() && Path::new(&entry.path).is_file()
+            }
+        }
+    }
+}
+
+pub(super) fn to_wire_recent(entry: &StoredRecentProject) -> RecentProject {
+    RecentProject {
+        name: entry.name.clone(),
+        path: entry.path.clone(),
+        kind: entry.kind,
+        paths: entry.paths.clone(),
+        exists: recent_project_exists(entry),
+    }
+}
+
+pub(super) fn push_recent(list: &mut Vec<StoredRecentProject>, entry: StoredRecentProject) {
     if entry.path.is_empty() && entry.paths.is_empty() {
         return;
     }
@@ -82,7 +198,154 @@ pub(super) fn push_recent(list: &mut Vec<RecentProject>, entry: RecentProject) {
     list.truncate(MAX_RECENT_PROJECTS);
 }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+pub(super) fn remove_recent(
+    list: &mut Vec<StoredRecentProject>,
+    kind: RecentProjectKind,
+    path: &str,
+    paths: &[String],
+) -> bool {
+    let before = list.len();
+    list.retain(|existing| {
+        !(existing.kind == kind && existing.path == path && existing.paths == paths)
+    });
+    list.len() != before
+}
+
+pub(super) fn prune_missing_recent(list: &mut Vec<StoredRecentProject>) -> usize {
+    let before = list.len();
+    list.retain(recent_project_exists);
+    before.saturating_sub(list.len())
+}
+
+pub(super) fn default_project_paths(
+    root: &Path,
+    delivery: Option<&ProjectDeliveryDefaults>,
+    target: BuildTarget,
+) -> (PathBuf, PathBuf, PathBuf) {
+    let output = delivery
+        .and_then(|d| d.output_dir.as_deref())
+        .map(|rel| root.join(rel))
+        .unwrap_or_else(|| root.join("generated"));
+    let build = delivery
+        .and_then(|d| d.build_dir.as_deref())
+        .map(|rel| root.join(rel))
+        .unwrap_or_else(|| root.join("build").join(target.spec().id));
+    let dbc = root.join("dbc");
+    (output, build, dbc)
+}
+
+pub(super) fn resolve_project_paths(
+    root: &Path,
+    delivery: Option<&ProjectDeliveryDefaults>,
+    target: BuildTarget,
+    preferences: &[ProjectPreference],
+) -> ResolvedProjectPaths {
+    let (default_output, default_build, default_dbc) =
+        default_project_paths(root, delivery, target);
+    let default_output_str = display_path_string(&default_output);
+    let default_build_str = display_path_string(&default_build);
+    let default_dbc_str = display_path_string(&default_dbc);
+    let key = canonical_project_key(root);
+    let local = preferences.iter().find(|entry| entry.project_key == key);
+    let ecu_output_directory = local
+        .and_then(|entry| entry.ecu_output_directory.as_deref())
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| default_output_str.clone());
+    let build_directory = local
+        .and_then(|entry| entry.build_directory.as_deref())
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| default_build_str.clone());
+    let dbc_export_directory = local
+        .and_then(|entry| entry.dbc_export_directory.as_deref())
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| default_dbc_str.clone());
+    let has_local_override = local.is_some_and(|entry| {
+        entry.ecu_output_directory.is_some()
+            || entry.build_directory.is_some()
+            || entry.dbc_export_directory.is_some()
+    });
+    ResolvedProjectPaths {
+        project_root: display_path_string(root),
+        ecu_output_directory,
+        build_directory,
+        dbc_export_directory,
+        default_ecu_output_directory: default_output_str,
+        default_build_directory: default_build_str,
+        default_dbc_export_directory: default_dbc_str,
+        has_local_override,
+    }
+}
+
+pub(super) fn normalize_directory_override(candidate: &str, default_path: &Path) -> Option<String> {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = display_path_string(Path::new(trimmed));
+    let default_str = display_path_string(default_path);
+    if normalized == default_str || Path::new(trimmed) == default_path {
+        None
+    } else {
+        Some(normalized)
+    }
+}
+
+pub(super) fn upsert_project_preference(
+    list: &mut Vec<ProjectPreference>,
+    project_key: String,
+    update: impl FnOnce(&mut ProjectPreference),
+) {
+    let mut entry =
+        if let Some(index) = list.iter().position(|item| item.project_key == project_key) {
+            list.remove(index)
+        } else {
+            ProjectPreference {
+                project_key,
+                ..Default::default()
+            }
+        };
+    update(&mut entry);
+    if entry.ecu_output_directory.is_none()
+        && entry.build_directory.is_none()
+        && entry.dbc_export_directory.is_none()
+        && entry.last_build_target.is_none()
+    {
+        return;
+    }
+    list.insert(0, entry);
+    list.truncate(MAX_PROJECT_PREFERENCES);
+}
+
+pub(super) fn set_dialog_directory(
+    dirs: &mut DialogDirectories,
+    kind: DialogDirectoryKind,
+    path: &Path,
+) {
+    let dir = if path.is_dir() {
+        Some(path)
+    } else {
+        path.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+    };
+    let Some(dir) = dir else {
+        return;
+    };
+    let value = Some(display_path_string(dir));
+    match kind {
+        DialogDirectoryKind::Project => dirs.project = value,
+        DialogDirectoryKind::Dbc => dirs.dbc = value,
+        DialogDirectoryKind::Arxml => dirs.arxml = value,
+    }
+}
+
+fn default_auto_reopen_last_project() -> bool {
+    true
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Settings {
     pub(super) execution_tools: Option<ExecutionSettings>,
@@ -93,8 +356,30 @@ pub(super) struct Settings {
     pub(super) language: Language,
     #[serde(default)]
     pub(super) update_channel: Option<UpdateChannel>,
+    #[serde(default = "default_auto_reopen_last_project")]
+    pub(super) auto_reopen_last_project: bool,
     #[serde(default)]
-    pub(super) recent_projects: Vec<RecentProject>,
+    pub(super) recent_projects: Vec<StoredRecentProject>,
+    #[serde(default)]
+    pub(super) project_preferences: Vec<ProjectPreference>,
+    #[serde(default)]
+    pub(super) dialog_directories: DialogDirectories,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            execution_tools: None,
+            build_target: None,
+            appearance: Appearance::default(),
+            language: Language::default(),
+            update_channel: None,
+            auto_reopen_last_project: true,
+            recent_projects: Vec::new(),
+            project_preferences: Vec::new(),
+            dialog_directories: DialogDirectories::default(),
+        }
+    }
 }
 
 pub(super) fn load_settings(
@@ -264,7 +549,7 @@ mod tests {
         for i in 0..10 {
             push_recent(
                 &mut list,
-                RecentProject {
+                StoredRecentProject {
                     name: format!("Proj{i}"),
                     path: format!("/p/{i}/workbench-project.json"),
                     kind: RecentProjectKind::Manifest,
@@ -276,7 +561,7 @@ mod tests {
         assert_eq!(list[0].name, "Proj9");
         push_recent(
             &mut list,
-            RecentProject {
+            StoredRecentProject {
                 name: "Proj5".into(),
                 path: "/p/5/workbench-project.json".into(),
                 kind: RecentProjectKind::Manifest,
@@ -286,5 +571,67 @@ mod tests {
         assert_eq!(list.len(), MAX_RECENT_PROJECTS);
         assert_eq!(list[0].name, "Proj5");
         assert_eq!(list.iter().filter(|e| e.name == "Proj5").count(), 1);
+    }
+
+    #[test]
+    fn project_preferences_lru_is_capped_and_priority_orders_local_manifest_convention() {
+        let mut prefs = Vec::new();
+        for i in 0..40 {
+            upsert_project_preference(&mut prefs, format!("/workspace/p{i}"), |entry| {
+                entry.ecu_output_directory = Some(format!("/out/{i}"));
+            });
+        }
+        assert_eq!(prefs.len(), MAX_PROJECT_PREFERENCES);
+        assert_eq!(prefs[0].project_key, "/workspace/p39");
+
+        // Priority: local memory > manifest delivery > convention default
+        let root = Path::new("/workspace/demo");
+        let target = BuildTarget::LinuxX64ControlledV1;
+        let convention = resolve_project_paths(root, None, target, &[]);
+        assert_eq!(
+            convention.ecu_output_directory,
+            display_path_string(&root.join("generated"))
+        );
+        assert_eq!(
+            convention.build_directory,
+            display_path_string(&root.join("build").join(target.spec().id))
+        );
+        assert!(!convention.has_local_override);
+
+        let manifest_delivery = ProjectDeliveryDefaults {
+            output_dir: Some("team-out".into()),
+            build_dir: Some("team-build".into()),
+        };
+        let from_manifest = resolve_project_paths(root, Some(&manifest_delivery), target, &[]);
+        assert_eq!(
+            from_manifest.ecu_output_directory,
+            display_path_string(&root.join("team-out"))
+        );
+        assert_eq!(
+            from_manifest.build_directory,
+            display_path_string(&root.join("team-build"))
+        );
+        assert!(!from_manifest.has_local_override);
+
+        let mut local_prefs = Vec::new();
+        upsert_project_preference(&mut local_prefs, canonical_project_key(root), |entry| {
+            entry.ecu_output_directory = Some("/custom/out".into());
+        });
+        let with_local =
+            resolve_project_paths(root, Some(&manifest_delivery), target, &local_prefs);
+        assert_eq!(with_local.ecu_output_directory, "/custom/out");
+        assert_eq!(
+            with_local.build_directory,
+            display_path_string(&root.join("team-build"))
+        );
+        assert!(with_local.has_local_override);
+    }
+
+    #[test]
+    fn settings_defaults_auto_reopen_enabled_and_backward_compatible_with_legacy_json() {
+        let parsed: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
+        assert!(parsed.auto_reopen_last_project);
+        assert!(parsed.project_preferences.is_empty());
+        assert_eq!(parsed.dialog_directories, DialogDirectories::default());
     }
 }

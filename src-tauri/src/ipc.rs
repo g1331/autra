@@ -1,6 +1,7 @@
 //! Test-only generation from the same command list used by the native handler.
 use crate::{
-    configuration, dbc, delivery, editing, project, settings, testbench, updater, verification,
+    configuration, dbc, delivery, desktop, editing, project, settings, testbench, updater,
+    verification,
 };
 use heck::ToLowerCamelCase;
 use std::path::Path;
@@ -60,6 +61,11 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("export type CommandMap = {"));
     assert!(generated.contains("verification_metrics:"));
     assert!(generated.contains("verification_owned_failure:"));
+    assert!(generated.contains("open_in_file_manager:"));
+    assert!(generated.contains("take_pending_external_open:"));
+    assert!(generated.contains("configure_auto_reopen_last_project:"));
+    assert!(generated.contains("update_project_preferences:"));
+    assert!(generated.contains("reset_project_preferences:"));
 }
 
 #[test]

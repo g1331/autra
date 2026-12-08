@@ -1,4 +1,7 @@
-use crate::workbench::{AppState, Operation, OperationKind, Reply, TestbenchArtifact};
+use crate::workbench::{
+    AppState, Operation, OperationKind, ProjectPreferencePatch, Reply, TestbenchArtifact,
+    display_path_string,
+};
 use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
@@ -90,9 +93,18 @@ pub(super) async fn generate_ecu_project(
             .stage_previewed(Path::new(&output_directory), &revision)
             .map_err(integration_failure)?;
         operation
-            .commit(|_| {
+            .commit(|session| {
                 operation.snapshot.workspace()?.verify_saved_sources()?;
-                staged.commit()
+                let report = staged.commit()?;
+                state.record_project_paths_locked(
+                    session,
+                    ProjectPreferencePatch {
+                        ecu_output_directory: Some(report.output_directory.clone()),
+                        ..Default::default()
+                    },
+                    None,
+                );
+                Ok(report)
             })
             .map_err(integration_failure)
     })
@@ -236,13 +248,22 @@ pub(super) async fn build_ecu(
         .map_err(integration_failure)?;
         current_ecu(&operation, source)?;
         operation
-            .commit(|_| {
+            .commit(|session| {
                 let workspace = operation.snapshot.workspace()?;
                 workspace.verify_saved_sources()?;
                 let binary = Path::new(&result.binary_path).file_name().ok_or(
                     autosar_config_core::product_message!("backend.delivery.binary_name_missing"),
                 )?;
                 let destination = staged.commit()?;
+                state.record_project_paths_locked(
+                    session,
+                    ProjectPreferencePatch {
+                        ecu_output_directory: Some(output_directory.clone()),
+                        build_directory: Some(display_path_string(&destination)),
+                        ..Default::default()
+                    },
+                    Some(operation.snapshot.target),
+                );
                 let built_binary = destination.join(binary);
                 if let Ok(ws_fp) = workspace.input_fingerprint()
                     && let Ok(plan_fp) = plan_build_fingerprint(

@@ -18,8 +18,13 @@ export type {
 } from './bindings';
 export type {
   Appearance,
+  DialogDirectories,
+  ExternalOpenKind,
+  ExternalOpenRequest,
+  ProjectPreferencePatch,
   RecentProject,
   RecentProjectKind,
+  ResolvedProjectPaths,
   UpdateChannel,
   UpdateCheckResult,
   RuleSetIdentity,

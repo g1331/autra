@@ -33,6 +33,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "ext": ["autra"],
+        "name": "Autra Project",
+        "description": "Autra AUTOSAR Classic Workbench Project",
+        "mimeType": "application/vnd.autra.project+json",
+        "role": "Editor"
+      }
+    ],
     "category": "DeveloperTool",
     "shortDescription": "Automotive base software and virtual ECU workbench",
     "longDescription": "Edit and validate R24-11 Classic configuration, deliver sealed Windows/Linux C99 projects, and run declared native-host checks. Official AUTOSAR resources and execution toolchains are supplied separately.",

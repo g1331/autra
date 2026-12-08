@@ -1,5 +1,5 @@
 use crate::background;
-use crate::workbench::{AppState, Capabilities, Reply};
+use crate::workbench::{AppState, Capabilities, ProjectPreferencePatch, RecentProjectKind, Reply};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use std::sync::Arc;
 use tauri::State;
@@ -48,4 +48,69 @@ pub(super) async fn cancel_operation(
     fingerprint: String,
 ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
     background(state, move |state| state.cancel(&fingerprint)).await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn configure_auto_reopen_last_project(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    enabled: bool,
+) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.configure_auto_reopen_last_project(&fingerprint, enabled)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn remove_recent_project(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    kind: RecentProjectKind,
+    path: String,
+    paths: Vec<String>,
+) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.remove_recent_project(&fingerprint, kind, path, paths)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn prune_missing_recent_projects(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<u32>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.prune_missing_recent_projects(&fingerprint)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn update_project_preferences(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    patch: ProjectPreferencePatch,
+) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.update_project_preferences(&fingerprint, patch)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn reset_project_preferences(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.reset_project_preferences(&fingerprint)
+    })
+    .await
 }

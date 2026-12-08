@@ -139,7 +139,15 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
         channels: channel_inputs,
     };
     let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
-    assert_eq!(preview.project.files.len(), 8);
+    assert_eq!(preview.project.files.len(), 9);
+    assert!(
+        preview
+            .project
+            .files
+            .iter()
+            .any(|f| f.path == "BodyEcuApp.autra")
+    );
+    assert!(preview.project.files.iter().any(|f| f.path == ".gitignore"));
     let extract_preview = preview
         .project
         .files
@@ -621,11 +629,8 @@ fn export_uses_live_autosar_model_as_single_source_of_truth() {
     fs::write(&extract_path, updated_xml).unwrap();
 
     // Reopen workspace from disk so live AUTOSAR model reflects the edit
-    let workspace = Workspace::open_project_manifest(
-        &project_dir.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let workspace =
+        Workspace::open_project_manifest(&project_dir, &scratch.0.join("cache")).unwrap();
     let bundle = workspace.export_dbc().unwrap();
     let reparsed = inspect_dbc_texts(
         &[DbcTextInput {

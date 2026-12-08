@@ -678,7 +678,9 @@ fn pipeline_variants(path: &Path) -> Workspace {
         migrations: Vec::new(),
     };
     let manifest = ProjectManifest {
+        schema: None,
         format_version: 2,
+        name: None,
         declared_release: "R24-11".into(),
         profile_hint: autosar_config_core::integration::PROFILE.into(),
         inputs: base_members
@@ -692,6 +694,8 @@ fn pipeline_variants(path: &Path) -> Workspace {
             .collect(),
         application_inputs: Vec::new(),
         accepted_extension_definitions: Vec::new(),
+        delivery: None,
+        extra: std::collections::BTreeMap::new(),
         layers: Some(ProjectLayers {
             base_reference: base.reference.clone(),
             base,

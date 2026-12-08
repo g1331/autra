@@ -10,6 +10,9 @@ import {
   useState,
 } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { listen } from '@tauri-apps/api/event';
+import { invoke } from '../ipc';
+import { classifyDroppedPaths, isExternalOpenRequest } from '../features/project/externalOpen';
 import {
   Activity,
   BookOpen,
@@ -129,6 +132,7 @@ export default function App() {
   const [paletteMode, setPaletteMode] = useState<PaletteMode | null>(null);
   const palette = paletteMode !== null;
   const [help, setHelp] = useState(false);
+  const [dragHovering, setDragHovering] = useState(false);
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
@@ -200,6 +204,101 @@ export default function App() {
     startupUpdateChecked.current = true;
     checkStartupUpdate();
   }, [c.native, c.capabilities]);
+  const startupLaunchHandled = useRef(false);
+  const handleStartupLaunch = useEffectEvent(async () => {
+    if (!c.native || !c.capabilities) return;
+    try {
+      const pending = await invoke('take_pending_external_open');
+      if (isExternalOpenRequest(pending)) {
+        await c.handleExternalOpen(pending);
+        return;
+      }
+    } catch {
+      // Ignore if pending launch check is unavailable in test mocks.
+    }
+    if (
+      c.capabilities.verificationMode ||
+      c.capabilities.autoReopenLastProject !== true ||
+      c.capabilities.hasWorkspace ||
+      c.workspace
+    ) {
+      return;
+    }
+    const latest = c.capabilities.recentProjects?.[0];
+    if (latest && latest.exists === true) {
+      await c.openRecentProject(latest);
+    }
+  });
+  useEffect(() => {
+    if (startupLaunchHandled.current || !c.native || !c.capabilities) return;
+    startupLaunchHandled.current = true;
+    void handleStartupLaunch();
+  }, [c.native, c.capabilities]);
+  const handleExternalOpenEvent = useEffectEvent(async (payload: unknown) => {
+    if (!isExternalOpenRequest(payload)) return;
+    try {
+      await invoke('take_pending_external_open');
+    } catch {
+      // Best-effort clear of queued launch request.
+    }
+    await c.handleExternalOpen(payload);
+  });
+  const handleNativeDrop = useEffectEvent((paths: string[]) => {
+    const request = classifyDroppedPaths(paths);
+    if (request) {
+      void c.handleExternalOpen(request);
+    } else if (paths.length) {
+      c.setNotice({
+        tone: 'warning',
+        text: message('shell.drop.unsupported'),
+      });
+    }
+  });
+  useEffect(() => {
+    if (!c.native) return;
+    let live = true;
+    let stopExternal: (() => void) | undefined;
+    let stopDragDrop: (() => void) | undefined;
+    try {
+      void Promise.resolve(
+        listen('autra://open-external', (event) => {
+          void handleExternalOpenEvent(event.payload);
+        }),
+      )
+        .then((unlisten) => {
+          if (live) stopExternal = unlisten;
+          else unlisten();
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore in mocked test environments without Tauri event bridge.
+    }
+    const win = getCurrentWindow();
+    if (typeof win.onDragDropEvent === 'function') {
+      void win
+        .onDragDropEvent((event) => {
+          const payload = event.payload;
+          if (payload.type === 'enter' || payload.type === 'over') {
+            setDragHovering(true);
+          } else if (payload.type === 'leave') {
+            setDragHovering(false);
+          } else if (payload.type === 'drop') {
+            setDragHovering(false);
+            handleNativeDrop(payload.paths ?? []);
+          }
+        })
+        .then((unlisten) => {
+          if (live) stopDragDrop = unlisten;
+          else unlisten();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      live = false;
+      stopExternal?.();
+      stopDragDrop?.();
+    };
+  }, [c.native]);
   const requestExit = async () => {
     await c.replaceProject(message('activity.exit'), () => getCurrentWindow().destroy());
   };
@@ -1259,6 +1358,15 @@ export default function App() {
             <p>{t('shell.help.application')}</p>
             <p>{t('shell.help.preflight')}</p>
           </Dialog>
+        ) : null}
+        {dragHovering ? (
+          <div className="drop-overlay" role="status" aria-live="polite" data-testid="drop-overlay">
+            <div className="drop-overlay-card">
+              <FolderTree size={28} aria-hidden="true" />
+              <strong>{t('shell.drop.title')}</strong>
+              <p>{t('shell.drop.subtitle')}</p>
+            </div>
+          </div>
         ) : null}
       </div>
     </WorkbenchStoreContext.Provider>

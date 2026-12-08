@@ -8,6 +8,7 @@ mod support;
 use support::*;
 use support::{mainline::*, os_variants::*, workspace::Scratch};
 
+mod autra_project;
 mod c_analysis;
 mod dbc;
 mod definitions;

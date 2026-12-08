@@ -1,0 +1,347 @@
+use crate::workbench::AppState;
+use autosar_config_core::arxml::{is_project_manifest_file_name, resolve_project_manifest_path};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use tauri::State;
+use tauri_plugin_opener::OpenerExt;
+
+#[cfg(not(feature = "native-webdriver"))]
+pub(crate) const EXTERNAL_OPEN_EVENT: &str = "autra://open-external";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) enum ExternalOpenKind {
+    Project,
+    Dbc,
+    Arxml,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct ExternalOpenRequest {
+    pub kind: ExternalOpenKind,
+    pub paths: Vec<String>,
+}
+
+fn extension_is_ascii_ignore_case(path: &Path, expected: &str) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(expected))
+}
+
+fn resolve_candidate_path(raw: &str, cwd: Option<&Path>) -> PathBuf {
+    let candidate = PathBuf::from(raw);
+    if candidate.is_absolute() {
+        candidate
+    } else if let Some(base) = cwd {
+        base.join(candidate)
+    } else {
+        candidate
+    }
+}
+
+/// Parses OS launch / second-instance CLI arguments into a structured open request.
+///
+/// Priority order: project manifest (`.autra`, `workbench-project.json`, or project directory)
+/// > `.dbc` files > `.arxml` files. Flags starting with `-` are ignored.
+pub(crate) fn parse_launch_request(
+    argv: &[String],
+    cwd: Option<&Path>,
+) -> Option<ExternalOpenRequest> {
+    let mut dbc_paths = Vec::new();
+    let mut arxml_paths = Vec::new();
+    for arg in argv.iter().skip(1) {
+        let trimmed = arg.trim();
+        if trimmed.is_empty() || trimmed.starts_with('-') {
+            continue;
+        }
+        let resolved = resolve_candidate_path(trimmed, cwd);
+        if resolved
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(is_project_manifest_file_name)
+        {
+            return Some(ExternalOpenRequest {
+                kind: ExternalOpenKind::Project,
+                paths: vec![resolved.to_string_lossy().into_owned()],
+            });
+        }
+        if resolved.is_dir()
+            && let Ok(manifest) = resolve_project_manifest_path(&resolved)
+        {
+            return Some(ExternalOpenRequest {
+                kind: ExternalOpenKind::Project,
+                paths: vec![manifest.to_string_lossy().into_owned()],
+            });
+        }
+        if extension_is_ascii_ignore_case(&resolved, "dbc") {
+            dbc_paths.push(resolved.to_string_lossy().into_owned());
+        } else if extension_is_ascii_ignore_case(&resolved, "arxml") {
+            arxml_paths.push(resolved.to_string_lossy().into_owned());
+        }
+    }
+    if !dbc_paths.is_empty() {
+        return Some(ExternalOpenRequest {
+            kind: ExternalOpenKind::Dbc,
+            paths: dbc_paths,
+        });
+    }
+    if !arxml_paths.is_empty() {
+        return Some(ExternalOpenRequest {
+            kind: ExternalOpenKind::Arxml,
+            paths: arxml_paths,
+        });
+    }
+    None
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum FileManagerAction {
+    OpenDirectory(PathBuf),
+    RevealFile(PathBuf),
+}
+
+fn looks_like_url(value: &str) -> bool {
+    if value.contains("://") {
+        return true;
+    }
+    if let Some((scheme, _)) = value.split_once(':') {
+        // Allow single-letter Windows drive prefixes (`C:\...`, `D:/...`), reject URL schemes.
+        if scheme.len() >= 2
+            && scheme
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn resolve_file_manager_target(
+    raw_path: &str,
+) -> Result<FileManagerAction, autosar_config_core::LocalizedText> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err(autosar_config_core::product_message!(
+            "backend.desktop.path_required"
+        ));
+    }
+    if looks_like_url(trimmed) {
+        return Err(autosar_config_core::product_message!(
+            "backend.desktop.unsafe_path",
+            "path" => trimmed
+        ));
+    }
+    let path = Path::new(trimmed);
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+    {
+        return Err(autosar_config_core::product_message!(
+            "backend.desktop.unsafe_path",
+            "path" => trimmed
+        ));
+    }
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(autosar_config_core::product_message!(
+                "backend.desktop.path_not_found",
+                "path" => trimmed
+            ));
+        }
+        Err(error) => {
+            return Err(autosar_config_core::product_message!(
+                "backend.desktop.open_file_manager_failed",
+                "error" => error
+            ));
+        }
+    };
+    if meta.file_type().is_symlink() {
+        return Err(autosar_config_core::product_message!(
+            "backend.desktop.unsafe_path",
+            "path" => trimmed
+        ));
+    }
+    if meta.is_dir() {
+        Ok(FileManagerAction::OpenDirectory(path.to_path_buf()))
+    } else if meta.is_file() {
+        Ok(FileManagerAction::RevealFile(path.to_path_buf()))
+    } else {
+        Err(autosar_config_core::product_message!(
+            "backend.desktop.unsafe_path",
+            "path" => trimmed
+        ))
+    }
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn open_in_file_manager(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<(), autosar_config_core::LocalizedText> {
+    let action = resolve_file_manager_target(&path)?;
+    match action {
+        FileManagerAction::OpenDirectory(dir) => app
+            .opener()
+            .open_path(dir.to_string_lossy(), None::<&str>)
+            .map_err(|error| {
+                autosar_config_core::product_message!(
+                    "backend.desktop.open_file_manager_failed",
+                    "error" => error
+                )
+            }),
+        FileManagerAction::RevealFile(file) => {
+            // Reveal the file inside its parent folder; never execute the file directly.
+            app.opener().reveal_item_in_dir(&file).map_err(|error| {
+                autosar_config_core::product_message!(
+                    "backend.desktop.open_file_manager_failed",
+                    "error" => error
+                )
+            })
+        }
+    }
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) fn take_pending_external_open(
+    state: State<'_, Arc<AppState>>,
+) -> Option<ExternalOpenRequest> {
+    state.take_pending_external_open()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "autra-desktop-test-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn key_of(error: &autosar_config_core::LocalizedText) -> String {
+        serde_json::to_value(error).unwrap()["key"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    #[test]
+    fn parse_launch_request_classifies_autra_legacy_dir_dbc_and_arxml() {
+        let temp = TempDir::new();
+        let autra_file = temp.0.join("Chassis.autra");
+        fs::write(&autra_file, "{}").unwrap();
+
+        let from_file = parse_launch_request(
+            &["autra".into(), "--verbose".into(), "Chassis.autra".into()],
+            Some(&temp.0),
+        )
+        .unwrap();
+        assert_eq!(from_file.kind, ExternalOpenKind::Project);
+        assert_eq!(
+            from_file.paths,
+            vec![autra_file.to_string_lossy().into_owned()]
+        );
+
+        let from_dir = parse_launch_request(
+            &["autra".into(), temp.0.to_string_lossy().into_owned()],
+            None,
+        )
+        .unwrap();
+        assert_eq!(from_dir.kind, ExternalOpenKind::Project);
+        assert_eq!(
+            from_dir.paths,
+            vec![autra_file.to_string_lossy().into_owned()]
+        );
+
+        let dbc = parse_launch_request(
+            &["autra".into(), "bus1.dbc".into(), "bus2.DBC".into()],
+            Some(&temp.0),
+        )
+        .unwrap();
+        assert_eq!(dbc.kind, ExternalOpenKind::Dbc);
+        assert_eq!(dbc.paths.len(), 2);
+
+        let arxml =
+            parse_launch_request(&["autra".into(), "ecuc.arxml".into()], Some(&temp.0)).unwrap();
+        assert_eq!(arxml.kind, ExternalOpenKind::Arxml);
+        assert_eq!(arxml.paths.len(), 1);
+
+        assert!(parse_launch_request(&["autra".into(), "--flag".into()], Some(&temp.0)).is_none());
+    }
+
+    #[test]
+    fn resolve_file_manager_target_allows_dirs_and_reveals_files_but_rejects_unsafe_inputs() {
+        let temp = TempDir::new();
+        let file = temp.0.join("ecu_host.exe");
+        fs::write(&file, b"binary").unwrap();
+
+        assert_eq!(
+            resolve_file_manager_target(&temp.0.to_string_lossy()).unwrap(),
+            FileManagerAction::OpenDirectory(temp.0.clone())
+        );
+        // Executable files are NEVER opened directly; they are only revealed in their folder.
+        assert_eq!(
+            resolve_file_manager_target(&file.to_string_lossy()).unwrap(),
+            FileManagerAction::RevealFile(file.clone())
+        );
+
+        assert_eq!(
+            key_of(&resolve_file_manager_target("   ").unwrap_err()),
+            "backend.desktop.path_required"
+        );
+        for unsafe_input in [
+            "https://example.com",
+            "file:///etc/passwd",
+            "mailto:dev@example.com",
+            "relative/path",
+            &format!("{}/../escape", temp.0.display()),
+        ] {
+            assert_eq!(
+                key_of(&resolve_file_manager_target(unsafe_input).unwrap_err()),
+                "backend.desktop.unsafe_path",
+                "expected unsafe rejection for {unsafe_input}"
+            );
+        }
+        assert_eq!(
+            key_of(
+                &resolve_file_manager_target(&temp.0.join("missing").to_string_lossy())
+                    .unwrap_err()
+            ),
+            "backend.desktop.path_not_found"
+        );
+
+        #[cfg(unix)]
+        {
+            let link = temp.0.join("link-to-file");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            assert_eq!(
+                key_of(&resolve_file_manager_target(&link.to_string_lossy()).unwrap_err()),
+                "backend.desktop.unsafe_path"
+            );
+        }
+    }
+}

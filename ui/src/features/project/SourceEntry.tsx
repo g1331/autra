@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import {
   CheckCircle2,
+  ExternalLink,
   FileCode2,
   Folder,
   FolderOpen,
@@ -15,6 +16,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import { NoticeBanner } from '../../shared/ui/Dialog';
 import { Disclosure, FileQueue } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
@@ -37,6 +39,8 @@ export function SourceEntry({
   const entryCommands = [commandById(c, 'member'), commandById(c, 'ecu-package')];
   const reasonId = reasonIdFor(entryCommands, reasonsId, text);
   const recentAll = c.capabilities?.recentProjects ?? [];
+  const hasMissingRecent = recentAll.some((entry) => entry.exists === false);
+  const projectDialogDefault = c.projectDirectory || c.capabilities?.dialogDirectories?.project;
   const query = recentFilter.trim().toLocaleLowerCase();
   const recent = recentAll.filter(
     (entry) =>
@@ -277,7 +281,7 @@ export function SourceEntry({
               />
               <button
                 type="button"
-                onClick={() => void c.chooseDirectory(c.setProjectDirectory)}
+                onClick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
                 disabled={!c.native || Boolean(c.busy)}
               >
                 <FolderOpen size={iconSize.control} aria-hidden="true" />
@@ -324,7 +328,7 @@ export function SourceEntry({
               />
               <button
                 type="button"
-                onClick={() => void c.chooseDirectory(c.setProjectDirectory)}
+                onClick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
                 disabled={!c.native || Boolean(c.busy)}
               >
                 <FolderOpen size={iconSize.control} aria-hidden="true" />
@@ -555,16 +559,36 @@ export function SourceEntry({
                 <div className="welcome-wizard-panel">{formContent}</div>
                 {recent.length ? (
                   <section className="welcome-recent">
-                    <h2 className="settings-section-title">{t('editor.source.recent')}</h2>
+                    <div className="welcome-recent-head">
+                      <h2 className="settings-section-title">{t('editor.source.recent')}</h2>
+                      {hasMissingRecent ? (
+                        <button
+                          type="button"
+                          className="ghost-button recent-prune-btn"
+                          data-testid="recent-prune-missing"
+                          disabled={!c.native || Boolean(c.busy)}
+                          onClick={() => void c.pruneMissingRecentProjects()}
+                        >
+                          {t('action.cleanMissingRecent')}
+                        </button>
+                      ) : null}
+                    </div>
                     <ul className="recent-list">
                       {recent.map((entry) => {
                         const paths = entry.paths ?? [];
+                        const missing = entry.exists === false;
+                        const targetPath = entry.path || paths[0] || '';
+                        const isAutra = entry.path.toLowerCase().endsWith('.autra');
                         return (
-                          <li key={`${entry.kind}:${entry.path}:${paths.join('|')}`}>
+                          <li
+                            key={`${entry.kind}:${entry.path}:${paths.join('|')}`}
+                            className={missing ? 'recent-item is-missing' : 'recent-item'}
+                          >
                             <button
                               type="button"
                               className="recent-row"
-                              disabled={Boolean(openReason)}
+                              disabled={Boolean(openReason) || missing}
+                              title={missing ? t('editor.source.missingHint') : undefined}
                               onClick={() => void c.openRecentProject(entry)}
                             >
                               <span className="recent-row-main">
@@ -573,12 +597,59 @@ export function SourceEntry({
                                   {displayPath(entry.path)}
                                 </small>
                               </span>
-                              <span className="recent-row-kind mono">
-                                {entry.kind === 'manifest'
-                                  ? 'PROJECT'
-                                  : `${paths.length || 1} ARXML`}
-                              </span>
+                              {missing ? (
+                                <span
+                                  className="recent-missing-badge"
+                                  data-testid="recent-missing-badge"
+                                >
+                                  {t('editor.source.missing')}
+                                </span>
+                              ) : (
+                                <span className="recent-row-kind mono">
+                                  {entry.kind === 'manifest'
+                                    ? isAutra
+                                      ? '.AUTRA'
+                                      : 'PROJECT'
+                                    : `${paths.length || 1} ARXML`}
+                                </span>
+                              )}
                             </button>
+                            <div className="recent-item-actions">
+                              <Tooltip
+                                label={t('editor.source.openContainingFolder', {
+                                  name: entry.name,
+                                })}
+                              >
+                                <button
+                                  type="button"
+                                  className="ghost-button icon-button recent-action-btn"
+                                  aria-label={t('editor.source.openContainingFolder', {
+                                    name: entry.name,
+                                  })}
+                                  disabled={!c.native || missing || !targetPath}
+                                  onClick={() => void c.openInFileManager(targetPath)}
+                                >
+                                  <ExternalLink size={iconSize.inline} aria-hidden="true" />
+                                </button>
+                              </Tooltip>
+                              <Tooltip
+                                label={t('editor.source.removeRecentEntry', {
+                                  name: entry.name,
+                                })}
+                              >
+                                <button
+                                  type="button"
+                                  className="ghost-button icon-button recent-action-btn"
+                                  aria-label={t('editor.source.removeRecentEntry', {
+                                    name: entry.name,
+                                  })}
+                                  disabled={!c.native || Boolean(c.busy)}
+                                  onClick={() => void c.removeRecentProject(entry)}
+                                >
+                                  <X size={iconSize.inline} aria-hidden="true" />
+                                </button>
+                              </Tooltip>
+                            </div>
                           </li>
                         );
                       })}

@@ -6,6 +6,139 @@ use std::sync::Arc;
 
 pub(crate) const PROJECT_FORMAT: u32 = 2;
 pub(crate) const MANIFEST: &str = "workbench-project.json";
+pub const AUTRA_EXTENSION: &str = "autra";
+pub const GITIGNORE_FILE: &str = ".gitignore";
+pub const DEFAULT_GITIGNORE: &str = "\
+# Autra build outputs and transient staging files
+build/
+.autosar-config-*
+*.autosar.bak
+*.autosar-config-*.tmp
+*.autosar-config-*.bak
+*.autosar-config-*.rollback
+";
+
+/// Derives the default `<ProjectName>.autra` filename for a project name.
+pub fn autra_manifest_file_name(name: &str) -> String {
+    let trimmed = name.trim();
+    let without_ext = trimmed
+        .rsplit_once('.')
+        .filter(|(_, ext)| {
+            ext.eq_ignore_ascii_case("arxml") || ext.eq_ignore_ascii_case(AUTRA_EXTENSION)
+        })
+        .map_or(trimmed, |(stem, _)| stem);
+    let mut stem = String::with_capacity(without_ext.len());
+    for ch in without_ext.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.') {
+            stem.push(ch);
+        } else if matches!(ch, ' ' | '/' | '\\') && !stem.ends_with('_') && !stem.is_empty() {
+            stem.push('_');
+        }
+    }
+    let stem = stem.trim_matches(['.', '_', ' ']);
+    let stem = if stem.is_empty() { "project" } else { stem };
+    format!("{stem}.{AUTRA_EXTENSION}")
+}
+
+/// Returns true when `name` is either `<Name>.autra` or legacy `workbench-project.json`.
+pub fn is_project_manifest_file_name(name: &str) -> bool {
+    if name == MANIFEST {
+        return true;
+    }
+    if name.starts_with('.') {
+        return false;
+    }
+    name.rsplit_once('.')
+        .is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case(AUTRA_EXTENSION))
+}
+
+/// Resolves an explicit `.autra` / `workbench-project.json` file or scans a project directory
+/// (preferring a unique `*.autra` manifest, falling back to `workbench-project.json`).
+pub fn resolve_project_manifest_path(
+    path: &Path,
+) -> Result<PathBuf, crate::message::LocalizedText> {
+    let selected = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| error.to_string())?
+            .join(path)
+    };
+    safe_path(&selected, false)?;
+    let metadata = fs::metadata(&selected).map_err(|error| error.to_string())?;
+    if metadata.is_dir() {
+        let mut autra_candidates = Vec::new();
+        for entry in fs::read_dir(&selected).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            if !entry
+                .file_type()
+                .map_err(|error| error.to_string())?
+                .is_file()
+            {
+                continue;
+            }
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if name != MANIFEST && is_project_manifest_file_name(&name) {
+                autra_candidates.push(entry.path());
+            }
+        }
+        autra_candidates.sort();
+        let resolved = match autra_candidates.len() {
+            1 => autra_candidates.remove(0),
+            0 => {
+                let legacy = selected.join(MANIFEST);
+                if legacy.is_file() {
+                    legacy
+                } else {
+                    return Err(crate::product_message!(
+                        "backend.arxml.project.invalid_manifest_file"
+                    ));
+                }
+            }
+            _ => {
+                return Err(crate::product_message!(
+                    "backend.arxml.project.multiple_autra_manifests",
+                    "path" => selected.display()
+                ));
+            }
+        };
+        safe_path(&resolved, false)?;
+        if fs::metadata(&resolved)
+            .map_err(|error| error.to_string())?
+            .len()
+            > 50 * 1024 * 1024
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.project.invalid_manifest_file"
+            ));
+        }
+        return Ok(resolved);
+    }
+    if !metadata.is_file()
+        || !selected
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(is_project_manifest_file_name)
+        || metadata.len() > 50 * 1024 * 1024
+    {
+        return Err(crate::product_message!(
+            "backend.arxml.project.invalid_manifest_file"
+        ));
+    }
+    Ok(selected)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ProjectDeliveryDefaults {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_dir: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -21,10 +154,16 @@ pub struct ApplicationInput {
     pub producer_slot: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// Forward-compatible within the same major `formatVersion`: unknown optional top-level
+/// fields from newer minor versions are preserved in `extra` instead of rejecting open.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectManifest {
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub format_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub declared_release: String,
     pub profile_hint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -32,6 +171,10 @@ pub struct ProjectManifest {
     pub inputs: Vec<ProjectInput>,
     pub application_inputs: Vec<ApplicationInput>,
     pub accepted_extension_definitions: Vec<ExtensionDefinitionIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<ProjectDeliveryDefaults>,
+    #[serde(flatten, default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +184,7 @@ pub struct GenerationInputSnapshot {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GenerationSnapshot {
     pub manifest: ProjectManifest,
     pub manifest_bytes: Vec<u8>,
@@ -288,6 +431,27 @@ pub(super) fn validate_manifest(
         }
         previous = Some(&identity.catalog_id);
     }
+    if let Some(delivery) = &manifest.delivery {
+        let output = delivery
+            .output_dir
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(relative_path)
+            .transpose()?;
+        let build = delivery
+            .build_dir
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(relative_path)
+            .transpose()?;
+        if let (Some(output), Some(build)) = (output, build)
+            && (output.starts_with(build) || build.starts_with(output))
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.project.delivery_paths_overlap"
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -392,17 +556,25 @@ pub(crate) fn build_and_validate_preview(
 ) -> Result<ProjectCreationPreview, crate::message::LocalizedText> {
     let directory = destination(directory)?;
     let manifest = ProjectManifest {
+        schema: None,
         format_version: PROJECT_FORMAT,
+        name: Some(name.into()),
         layers: None,
         declared_release: "R24-11".into(),
         profile_hint: profile,
         inputs,
         application_inputs: Vec::new(),
         accepted_extension_definitions: Vec::new(),
+        delivery: None,
+        extra: BTreeMap::new(),
     };
     files.push(ProjectFilePreview {
-        path: MANIFEST.into(),
+        path: autra_manifest_file_name(name),
         contents: render_manifest(&manifest)?,
+    });
+    files.push(ProjectFilePreview {
+        path: GITIGNORE_FILE.into(),
+        contents: DEFAULT_GITIGNORE.into(),
     });
     let catalog = Arc::new(crate::definitions::DefinitionCatalog::builtin()?);
     let mut preview = ProjectCreationPreview {
@@ -451,11 +623,18 @@ fn from_preview(
     require_definition: bool,
 ) -> Result<Workspace, crate::message::LocalizedText> {
     let root = PathBuf::from(&preview.directory);
-    let manifest_file = preview
+    let mut manifest_files = preview
         .files
         .iter()
-        .find(|file| file.path == MANIFEST)
+        .filter(|file| is_project_manifest_file_name(&file.path));
+    let manifest_file = manifest_files
+        .next()
         .ok_or_else(|| crate::product_message!("backend.arxml.project.preview_manifest_missing"))?;
+    if manifest_files.next().is_some() {
+        return Err(crate::product_message!(
+            "backend.arxml.project.invalid_manifest_file"
+        ));
+    }
     let manifest: ProjectManifest =
         serde_json::from_str(&manifest_file.contents).map_err(|error| error.to_string())?;
     validate_manifest(&manifest)?;
@@ -517,7 +696,7 @@ fn from_preview(
         next_identity: 0,
         revision: 0,
         project: Some(ProjectMembership {
-            path: root.join(MANIFEST),
+            path: root.join(&manifest_file.path),
             manifest,
             saved: manifest_file.contents.clone(),
             current: manifest_file.contents.clone(),
@@ -655,13 +834,17 @@ impl Workspace {
                 });
             }
             let manifest = ProjectManifest {
+                schema: None,
                 format_version: PROJECT_FORMAT,
+                name: Some(self.display_name()),
                 layers: None,
                 declared_release: "R24-11".into(),
                 profile_hint: self.snapshot.profile.clone(),
                 inputs,
                 application_inputs: Vec::new(),
                 accepted_extension_definitions: accepted,
+                delivery: None,
+                extra: BTreeMap::new(),
             };
             let bytes = render_manifest(&manifest)?.into_bytes();
             (manifest, bytes, None, None)
@@ -748,17 +931,25 @@ impl Workspace {
         let directory = destination(directory)?;
         let (profile, mut files, inputs) = template_files(name, template_id)?;
         let manifest = ProjectManifest {
+            schema: None,
             format_version: PROJECT_FORMAT,
+            name: Some(name.into()),
             layers: None,
             declared_release: "R24-11".into(),
             profile_hint: profile,
             inputs,
             application_inputs: Vec::new(),
             accepted_extension_definitions: Vec::new(),
+            delivery: None,
+            extra: BTreeMap::new(),
         };
         files.push(ProjectFilePreview {
-            path: MANIFEST.into(),
+            path: autra_manifest_file_name(name),
             contents: render_manifest(&manifest)?,
+        });
+        files.push(ProjectFilePreview {
+            path: GITIGNORE_FILE.into(),
+            contents: DEFAULT_GITIGNORE.into(),
         });
         let catalog = Arc::new(crate::definitions::DefinitionCatalog::builtin()?);
         let mut preview = ProjectCreationPreview {
@@ -863,30 +1054,68 @@ impl Workspace {
             }
         }
         let accepted = self.catalog.accepted_extensions();
-        let manifest = self
-            .project_manifest()
-            .filter(|manifest| manifest.layers.is_some())
-            .cloned()
-            .unwrap_or_else(|| ProjectManifest {
+        let copy_name = self.display_name();
+        let manifest = if let Some(existing) = self.project_manifest() {
+            if existing.layers.is_some() {
+                let mut cloned = existing.clone();
+                if cloned.name.is_none() {
+                    cloned.name = Some(copy_name.clone());
+                }
+                cloned
+            } else {
+                ProjectManifest {
+                    schema: existing.schema.clone(),
+                    format_version: PROJECT_FORMAT,
+                    name: existing.name.clone().or_else(|| Some(copy_name.clone())),
+                    layers: None,
+                    declared_release: "R24-11".into(),
+                    profile_hint: self.snapshot.profile.clone(),
+                    inputs,
+                    application_inputs,
+                    accepted_extension_definitions: accepted.clone(),
+                    delivery: existing.delivery.clone(),
+                    extra: existing.extra.clone(),
+                }
+            }
+        } else {
+            ProjectManifest {
+                schema: None,
                 format_version: PROJECT_FORMAT,
+                name: Some(copy_name.clone()),
                 layers: None,
                 declared_release: "R24-11".into(),
                 profile_hint: self.snapshot.profile.clone(),
                 inputs,
                 application_inputs,
                 accepted_extension_definitions: accepted.clone(),
-            });
+                delivery: None,
+                extra: BTreeMap::new(),
+            }
+        };
         validate_manifest(&manifest)?;
+        let manifest_name =
+            autra_manifest_file_name(manifest.name.as_deref().unwrap_or(&copy_name));
         files.push(ProjectFilePreview {
-            path: MANIFEST.into(),
+            path: manifest_name,
             contents: render_manifest(&manifest)?,
+        });
+        let gitignore_contents = self
+            .project_root()
+            .map(|root| root.join(GITIGNORE_FILE))
+            .filter(|path| path.is_file())
+            .and_then(|path| read_bounded(&path).ok())
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .unwrap_or_else(|| DEFAULT_GITIGNORE.to_owned());
+        files.push(ProjectFilePreview {
+            path: GITIGNORE_FILE.into(),
+            contents: gitignore_contents,
         });
         let mut preview = ProjectCreationPreview {
             revision: String::new(),
             template_id: "save-as-project".into(),
             directory: directory.display().to_string(),
             // The copy keeps the configuration and therefore its name.
-            name: self.display_name(),
+            name: copy_name,
             files,
             accepted_extension_definitions: accepted,
         };
@@ -957,24 +1186,7 @@ impl Workspace {
             crate::message::LocalizedText,
         >,
     ) -> Result<Self, crate::message::LocalizedText> {
-        let selected = if path.is_absolute() {
-            path.to_owned()
-        } else {
-            std::env::current_dir()
-                .map_err(|error| error.to_string())?
-                .join(path)
-        };
-        safe_path(&selected, false)?;
-        if selected.file_name().and_then(|name| name.to_str()) != Some(MANIFEST)
-            || fs::metadata(&selected)
-                .map_err(|error| error.to_string())?
-                .len()
-                > 50 * 1024 * 1024
-        {
-            return Err(crate::product_message!(
-                "backend.arxml.project.invalid_manifest_file"
-            ));
-        }
+        let selected = resolve_project_manifest_path(path)?;
         let path = fs::canonicalize(selected).map_err(|error| error.to_string())?;
         let root = path.parent().ok_or_else(|| {
             crate::product_message!("backend.arxml.project.manifest_root_missing")
@@ -1086,6 +1298,22 @@ impl Workspace {
 
     pub fn project_manifest(&self) -> Option<&ProjectManifest> {
         self.project.as_ref().map(|project| &project.manifest)
+    }
+
+    pub fn project_manifest_path(&self) -> Option<&Path> {
+        self.project.as_ref().map(|project| project.path.as_path())
+    }
+
+    pub fn project_root(&self) -> Option<&Path> {
+        self.project
+            .as_ref()
+            .and_then(|project| project.path.parent())
+    }
+
+    pub fn project_delivery_defaults(&self) -> Option<&ProjectDeliveryDefaults> {
+        self.project
+            .as_ref()
+            .and_then(|project| project.manifest.delivery.as_ref())
     }
 
     pub fn definition_catalog(&self) -> &crate::definitions::DefinitionCatalog {

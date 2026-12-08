@@ -1,13 +1,16 @@
 import { integrationPayload } from '../editing/signalSettings';
 import { composedMessage, message, translate } from '../../i18n';
 import type { Text } from '../../i18n';
+import { invoke } from '../../ipc';
 import { openNativeDialog } from '../../ipc/dialog';
 import type {
   DbcChannelInput,
+  ExternalOpenRequest,
   IntegrationInspection,
   RecentProject,
   WorkspaceView,
 } from '../../ipc/types';
+import { isProjectManifestPath } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
@@ -83,13 +86,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   const setProjectDirectory = session.field('projectDirectory');
   const setSettingsNotice = session.field('settingsNotice');
 
-  async function chooseDirectory(onChoose: (path: string) => void) {
+  async function chooseDirectory(onChoose: (path: string) => void, defaultPath?: string | null) {
     if (!native || busy) return;
     try {
       const path = await openNativeDialog(
         {
           directory: true,
           multiple: false,
+          ...(defaultPath ? { defaultPath } : {}),
           title: translate('workflow.dialog.chooseDirectory'),
         },
         Boolean(session.capabilitiesRef.current?.verificationMode),
@@ -125,9 +129,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function chooseFiles() {
     if (!native || busy) return;
     try {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.arxml ?? undefined;
       const paths = await openNativeDialog(
         {
           multiple: true,
+          ...(defaultPath ? { defaultPath } : {}),
           filters: [{ name: 'AUTOSAR ARXML', extensions: ['arxml'] }],
           title: translate('workflow.dialog.chooseArxml'),
         },
@@ -217,9 +223,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function chooseDbcFiles() {
     if (!native || busy) return;
     try {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.dbc ?? undefined;
       const paths = await openNativeDialog(
         {
           multiple: true,
+          ...(defaultPath ? { defaultPath } : {}),
           filters: [{ name: 'CAN DBC', extensions: ['dbc'] }],
           title: translate('workflow.dialog.chooseDbc'),
         },
@@ -377,6 +385,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const initialActiveDocument: DocumentTab = {
       kind: keepIntegration ? 'integration' : keepConfiguration ? 'configuration' : 'architecture',
     };
+    const resolvedPaths = session.capabilitiesRef.current?.projectPaths;
     patchState({
       integrationInspection: null,
       integrationIssues: [],
@@ -388,8 +397,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       integrationPreview: null,
       integrationPreviewPath: '',
       integrationNotice: message('controller.integration.notInspected'),
-      ecuOutputDirectory: '',
+      ecuOutputDirectory: resolvedPaths?.ecuOutputDirectory ?? '',
       ecuImportDirectory: '',
+      dbcExportDirectory: resolvedPaths?.dbcExportDirectory ?? '',
       generationKind: view.integrationCandidate ? 'handoff' : 'project',
       projection: null,
       applicationPreview: null,
@@ -430,7 +440,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     setBuilt(null);
     setVirtualResult(null);
     setOperationIssues([]);
-    setBuildDirectory('');
+    setBuildDirectory(resolvedPaths?.buildDirectory ?? '');
     acceptView(view);
     void refreshProjection();
   }
@@ -1023,7 +1033,105 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
+  async function openInFileManager(path: string) {
+    if (!native || !path.trim()) return;
+    try {
+      await invoke('open_in_file_manager', { path });
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', {
+          label: message('activity.openInFileManager'),
+          error: errorText(error),
+        }),
+        detail: errorText(error),
+      });
+    }
+  }
+
+  async function openMemberProjectPath(path: string) {
+    if (!path.trim()) return;
+    await replaceProject(message('activity.openProject'), async () => {
+      await run(
+        { kind: 'action', label: message('activity.openProject') },
+        () => call('open_member_project', { path }),
+        (view) => {
+          applyProject(view);
+          field('memberProjectPath')(path);
+        },
+      );
+    });
+  }
+
+  async function handleExternalOpen(request: ExternalOpenRequest) {
+    if (!request.paths.length) return;
+    if (request.kind === 'project') {
+      await openMemberProjectPath(request.paths[0]);
+      return;
+    }
+    if (request.kind === 'dbc') {
+      const nextChannels = buildDbcChannels(request.paths, []);
+      openProjectEntry('dbc');
+      patchState({
+        dbcChannels: nextChannels,
+        dbcPathText: request.paths.join('\n'),
+        dbcInspection: null,
+        dbcEcuNode: '',
+      });
+      await inspectDbcImport(nextChannels, null);
+      if (!stateRef.current.notice) {
+        setNotice({
+          tone: 'info',
+          text: message('shell.drop.dbcLoaded', { count: request.paths.length }),
+        });
+      }
+      return;
+    }
+    if (request.kind === 'arxml') {
+      openProjectEntry('import');
+      patchState({
+        importPaths: [...request.paths],
+        importPathText: request.paths.join('\n'),
+        notice: {
+          tone: 'info',
+          text: message('shell.drop.arxmlLoaded', { count: request.paths.length }),
+        },
+      });
+    }
+  }
+
+  async function removeRecentProject(entry: RecentProject) {
+    if (!native) return;
+    await run(
+      { kind: 'action', label: message('activity.removeRecent') },
+      () =>
+        call('remove_recent_project', {
+          kind: entry.kind,
+          path: entry.path,
+          paths: entry.paths ?? [],
+        }),
+      () => {},
+    );
+  }
+
+  async function pruneMissingRecentProjects() {
+    if (!native) return;
+    await run(
+      { kind: 'action', label: message('activity.pruneRecent') },
+      () => call('prune_missing_recent_projects'),
+      (removed) => {
+        if (removed > 0) {
+          setNotice({
+            tone: 'info',
+            text: message('controller.recent.pruned', { count: removed }),
+          });
+        }
+      },
+    );
+  }
+
   async function openRecentProject(entry: RecentProject) {
+    if (entry.exists === false) return;
     await replaceProject(message('activity.openProject'), async () => {
       if (entry.kind === 'manifest') {
         await run(
@@ -1049,10 +1157,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   async function openMemberProject() {
     await replaceProject(message('activity.openProject'), async () => {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.project ?? undefined;
       const path = await openNativeDialog(
         {
           multiple: false,
-          filters: [{ name: translate('workflow.dialog.projectFilter'), extensions: ['json'] }],
+          ...(defaultPath ? { defaultPath } : {}),
+          filters: [
+            { name: translate('workflow.dialog.projectFilter'), extensions: ['autra', 'json'] },
+          ],
           title: translate('workflow.dialog.chooseMemberProject'),
         },
         Boolean(session.capabilitiesRef.current?.verificationMode),
@@ -1113,9 +1225,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
               { preview },
             ),
       (view) => {
-        const manifest = preview.files.find(
-          (file) => file.path.split(/[\\/]/).pop() === 'workbench-project.json',
-        );
+        const manifest = preview.files.find((file) => isProjectManifestPath(file.path));
         patchState({ projectPreview: null, dbcProjectPreview: null });
         applyProject(view);
         setNotice({
@@ -1201,7 +1311,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     importDefinitionCatalog,
     removeDefinitionCatalog,
     openMemberProject,
+    openMemberProjectPath,
     openRecentProject,
+    removeRecentProject,
+    pruneMissingRecentProjects,
+    openInFileManager,
+    handleExternalOpen,
     previewSaveAs,
     confirmProjectPreview,
   };

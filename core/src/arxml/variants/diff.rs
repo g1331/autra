@@ -86,8 +86,15 @@ impl Workspace {
                 .or_default()
                 .1 = Some(source.bytes().to_owned());
         }
+        let manifest_name = self
+            .project
+            .as_ref()
+            .and_then(|project| project.path.file_name())
+            .and_then(|name| name.to_str())
+            .unwrap_or("workbench-project.json")
+            .to_owned();
         sources.insert(
-            "workbench-project.json".into(),
+            manifest_name,
             (
                 self.project
                     .as_ref()

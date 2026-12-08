@@ -1,6 +1,7 @@
 use crate::background;
 use crate::workbench::{
-    AppState, Appearance, OperationKind, RecentProject, RecentProjectKind, Reply,
+    AppState, Appearance, DialogDirectoryKind, OperationKind, RecentProjectKind, Reply,
+    StoredRecentProject, display_path_string,
 };
 use autosar_config_core::arxml::ProjectCreationPreview;
 use autosar_config_core::project_model::{
@@ -160,14 +161,27 @@ pub(crate) async fn open_member_project(
         let workspace =
             Workspace::open_project_manifest(Path::new(&path), &state.definition_cache_root()?)?;
         let view = workspace.view();
-        let recent = RecentProject {
+        let manifest_path = workspace
+            .project_manifest_path()
+            .map(display_path_string)
+            .unwrap_or_else(|| path.clone());
+        let root_path = workspace.project_root().map(Path::to_path_buf);
+        let recent = StoredRecentProject {
             name: view.name.clone(),
-            path: path.clone(),
+            path: manifest_path,
             kind: RecentProjectKind::Manifest,
             paths: Vec::new(),
         };
         operation.commit(move |session| {
             session.invalidate()?;
+            if let Some(root) = root_path.as_deref() {
+                state.restore_project_target_locked(session, root);
+                state.record_dialog_directory_locked(
+                    session,
+                    DialogDirectoryKind::Project,
+                    root.parent().unwrap_or(root),
+                );
+            }
             session.workspace = Some(Arc::new(workspace));
             state.record_recent_locked(session, recent);
             Ok(view)
@@ -214,14 +228,27 @@ pub(crate) async fn create_project_previewed(
         operation.commit(move |session| {
             let workspace = Workspace::create_project_previewed(&preview)?;
             let view = workspace.view();
-            let manifest = Path::new(&preview.directory).join("workbench-project.json");
+            let manifest = workspace
+                .project_manifest_path()
+                .map(display_path_string)
+                .unwrap_or_else(|| {
+                    display_path_string(&Path::new(&preview.directory).join(
+                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
+                    ))
+                });
+            let project_dir = Path::new(&preview.directory);
             session.invalidate()?;
             session.workspace = Some(Arc::new(workspace));
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Project,
+                project_dir.parent().unwrap_or(project_dir),
+            );
             state.record_recent_locked(
                 session,
-                RecentProject {
+                StoredRecentProject {
                     name: view.name.clone(),
-                    path: manifest.to_string_lossy().into_owned(),
+                    path: manifest,
                     kind: RecentProjectKind::Manifest,
                     paths: Vec::new(),
                 },
@@ -273,14 +300,27 @@ pub(crate) async fn save_as_project_previewed(
                 .workspace()?
                 .save_as_project_previewed(&preview)?;
             let view = workspace.view();
-            let manifest = Path::new(&preview.directory).join("workbench-project.json");
+            let manifest = workspace
+                .project_manifest_path()
+                .map(display_path_string)
+                .unwrap_or_else(|| {
+                    display_path_string(&Path::new(&preview.directory).join(
+                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
+                    ))
+                });
+            let project_dir = Path::new(&preview.directory);
             session.invalidate()?;
             session.workspace = Some(Arc::new(workspace));
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Project,
+                project_dir.parent().unwrap_or(project_dir),
+            );
             state.record_recent_locked(
                 session,
-                RecentProject {
+                StoredRecentProject {
                     name: view.name.clone(),
-                    path: manifest.to_string_lossy().into_owned(),
+                    path: manifest,
                     kind: RecentProjectKind::Manifest,
                     paths: Vec::new(),
                 },
