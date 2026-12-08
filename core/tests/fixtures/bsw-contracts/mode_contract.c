@@ -104,7 +104,8 @@ static const LSduR_RxRouteType ls_rx[] = {{21u, 31u, PduR_CanIfRxIndication}};
 static const LSduR_TxRouteType ls_tx[] = {
     {LSDUR_UP_PDUR, 41u, 51u, PduR_CanIfTxConfirmation, PduR_CanIfTriggerTransmit}};
 static const LSduR_PBConfigType ls = {29u, ls_rx, 1u, ls_tx, 1u};
-static const CanIf_RxPduConfigType canif_rx[] = {{0x123u, 21u, 4u, FALSE, 9u, 11u, 0u, 0u}};
+static const CanIf_RxPduConfigType canif_rx[] = {
+    {0x123u, 21u, 4u, FALSE, 9u, 11u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType canif_tx[] = {{0x456u, 51u, 4u, 9u, 17u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{9u, 7u}};
 static const CanIf_ConfigType canif = {canif_rx,

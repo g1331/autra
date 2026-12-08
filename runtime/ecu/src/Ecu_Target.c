@@ -124,6 +124,11 @@ int Ecu_TargetIsOwner(void)
         if (initialization_thread != 0u) {
             owned = (Os_HostThreadIdentity() == initialization_thread) ? 1 : 0;
         }
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+        if (owned == 0) {
+            owned = (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1) ? 1 : 0;
+        }
+#endif
     } else {
         if (Ecu_TargetState() == ECU_TARGET_READY) {
             owned = (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1) ? 1 : 0;
@@ -140,7 +145,14 @@ void Ecu_TargetAssertOwner(void)
 Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting)
 {
     const Os_HookPhaseType phase = Os_HookContext();
-    return (((starting == TRUE) && (phase == OS_HOOK_STARTUP)) ||
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+    const boolean at_startup = (phase == OS_HOOK_STARTUP) ||
+                               ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) &&
+                                (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
+#else
+    const boolean at_startup = phase == OS_HOOK_STARTUP;
+#endif
+    return (((starting == TRUE) && at_startup) ||
             ((starting == FALSE) && (phase == OS_HOOK_SHUTDOWN)))
                ? E_OK
                : E_NOT_OK;
@@ -223,11 +235,8 @@ static void stage(unsigned number)
     }
 }
 #endif
-#define OS_START_SEC_CODE
-#include "Os_MemMap.h"
-void StartupHook(void)
+static void bootstrap(void)
 {
-    initialization_thread = Os_HostThreadIdentity();
     if (Ecu_StackBootstrap(&bootstrap_reached) != E_OK) {
         fail();
         return;
@@ -235,6 +244,22 @@ void StartupHook(void)
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_READY);
 }
 
+static void prepare_startup(void)
+{
+    initialization_thread = Os_HostThreadIdentity();
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+    /* OS installs the alarms on return. The native producer still waits for READY. */
+    if (Ecu_StackPrepare(&bootstrap_reached) != E_OK) {
+        fail();
+    }
+#else
+    bootstrap();
+#endif
+}
+
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+void StartupHook(void) { prepare_startup(); }
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 
@@ -245,7 +270,10 @@ void ShutdownHook(StatusType Error)
 {
     Os_Atomic32Type state =
         (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
-    Ecu_StackRetire(bootstrap_reached);
+    if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK) {
+        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
+        Os_HostExit(E_OS_STATE);
+    }
     (void)Os_HostAtomicExchange(&lifecycle, state);
     Ecu_TargetTestShutdown(Error);
 }
@@ -258,7 +286,10 @@ void ShutdownHook(StatusType Error)
 {
     Os_Atomic32Type state =
         (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
-    Ecu_StackRetire(bootstrap_reached);
+    if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK) {
+        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
+        Os_HostExit(E_OS_STATE);
+    }
     (void)Os_HostAtomicExchange(&lifecycle, state);
 }
 #define OS_STOP_SEC_CODE
@@ -701,7 +732,7 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
      * alarm events precede delivery; refresh them before the cycle. */
     StatusType event_status = GetEvent(ECU_TARGET_TASK, &tick_events);
     if (event_status == E_OK) {
-        event_status = ClearEvent(tick_events & (ECU_TARGET_EVENT_WORK | ECU_TARGET_EVENT_APP));
+        event_status = ClearEvent(tick_events & ECU_TARGET_EVENT_PERIODIC);
     }
     if (event_status != E_OK) {
         fail();
@@ -729,7 +760,10 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
 }
 void Ecu_TargetTask(void)
 {
-    const EventMaskType mask = ECU_TARGET_EVENT_WORK | ECU_TARGET_EVENT_APP | ECU_TARGET_EVENT_IO;
+    const EventMaskType mask = ECU_TARGET_EVENT_PERIODIC | ECU_TARGET_EVENT_IO;
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+    bootstrap();
+#endif
     for (;;) {
         EventMaskType events;
         Os_InputRecordType record;

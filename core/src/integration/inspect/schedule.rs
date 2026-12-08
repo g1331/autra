@@ -36,6 +36,7 @@ impl ScheduledEntity {
 pub struct ScheduleContract {
     pub task: String,
     pub task_priority: u8,
+    pub input_event: String,
     pub counter: String,
     pub counter_maximum: u32,
     pub counter_ticks_per_base: u32,
@@ -198,7 +199,6 @@ pub(in crate::integration) fn inspect_events(
     };
     if value(graph, task, "OsTaskActivation", false) != Some("1")
         || value(graph, task, "OsTaskSchedule", false) != Some("FULL")
-        || values(graph, task, "OsTaskEventRef", true).len() != 3
         || graph
             .descendants(task, "ECUC-CONTAINER-VALUE")
             .into_iter()
@@ -236,9 +236,8 @@ pub(in crate::integration) fn inspect_events(
     {
         return Err(counter_profile(graph, counter));
     }
-    let task_events: BTreeSet<_> = values(graph, task, "OsTaskEventRef", true)
-        .into_iter()
-        .collect();
+    let event_refs = values(graph, task, "OsTaskEventRef", true);
+    let task_events: BTreeSet<_> = event_refs.iter().copied().collect();
     let task_autostart = graph
         .descendants(task, "ECUC-CONTAINER-VALUE")
         .into_iter()
@@ -278,7 +277,7 @@ pub(in crate::integration) fn inspect_events(
             crate::product_message!("backend.integration.schedule.default_app_mode_required"),
         ));
     }
-    if task_events.len() != 3 {
+    if task_events.len() != event_refs.len() {
         return Err(reject(
             graph,
             task,
@@ -820,6 +819,24 @@ pub(in crate::integration) fn inspect_events(
         .filter(|entity| entity.schedule_table.is_none())
         .map(|entity| entity.alarm.as_str())
         .collect();
+    let mapped_events: BTreeSet<_> = entities
+        .iter()
+        .map(|entity| entity.os_event.as_str())
+        .collect();
+    let mut input_events = task_events.difference(&mapped_events).copied();
+    let input_event = input_events.next().ok_or_else(task_profile)?;
+    if mapped_alarms.len() > 16
+        || mapped_tables.len() > 8
+        || !(3..=32).contains(&task_events.len())
+        || mapped_events.len() < 2
+        || input_events.next().is_some()
+        || !graph
+            .objects
+            .get(input_event)
+            .is_some_and(|index| definition_is(graph, *index, "OsEvent"))
+    {
+        return Err(task_profile());
+    }
     for (kind, used) in [
         ("OsAlarm", &mapped_alarms),
         ("OsEvent", &task_events),
@@ -864,23 +881,51 @@ pub(in crate::integration) fn inspect_events(
         .filter_map(|index| graph.text(index, "SHORT-NAME"))
         .map(|name| format!("ComM_MainFunction_{name}"))
         .collect();
-    let mut expected_order: Vec<_> = entities
-        .iter()
-        .take_while(|entity| comm_main.contains(&entity.symbol))
-        .map(|entity| entity.symbol.clone())
+    let modules: BTreeSet<_> = graph
+        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
+        .into_iter()
+        .filter_map(|index| graph.text(index, "DEFINITION-REF"))
+        .filter_map(|path| path.rsplit('/').next())
         .collect();
-    let all_comm_channels = expected_order.iter().collect::<BTreeSet<_>>().len() == comm_main.len();
-    expected_order.extend([
-        "Can_MainFunction_Wakeup".into(),
-        "CanTp_MainFunction".into(),
-        configured_symbol("ComMainFunctionRx", "Com_MainFunctionRx"),
-    ]);
-    expected_order.extend(
-        entities
-            .iter()
-            .filter(|entity| entity.application)
-            .map(|entity| entity.symbol.clone()),
-    );
+    let mut groups = vec![comm_main];
+    for (module, symbol) in [
+        ("Can", "Can_MainFunction_Wakeup"),
+        ("CanSM", "CanSM_MainFunction"),
+        ("CanNm", "CanNm_MainFunction"),
+        ("CanTp", "CanTp_MainFunction"),
+        ("Com", "Com_MainFunctionRx"),
+        ("", ""),
+        ("Com", "Com_MainFunctionTx"),
+        ("Dcm", "Dcm_MainFunction"),
+        ("Dem", "Dem_MainFunction"),
+        ("NvM", "NvM_MainFunction"),
+        ("Fee", "Fee_MainFunction"),
+        ("Can", "Can_MainFunction_Read"),
+        ("Can", "Can_MainFunction_Write"),
+        ("Can", "Can_MainFunction_Mode"),
+        ("Can", "Can_MainFunction_BusOff"),
+    ] {
+        if module.is_empty() {
+            groups.push(
+                entities
+                    .iter()
+                    .filter(|entity| entity.application)
+                    .map(|entity| entity.symbol.clone())
+                    .collect(),
+            );
+        } else if modules.contains(module)
+            && (!matches!(module, "Dem" | "CanSM" | "CanNm")
+                // These modules can have authoring configuration without a runtime integration.
+                || graph.objects.contains_key(&format!("/AUTOSAR_{module}/BswModuleEntrys/{symbol}")))
+        {
+            let symbol = match symbol {
+                "Com_MainFunctionRx" => configured_symbol("ComMainFunctionRx", symbol),
+                "Com_MainFunctionTx" => configured_symbol("ComMainFunctionTx", symbol),
+                _ => symbol.to_owned(),
+            };
+            groups.push(BTreeSet::from([symbol]));
+        }
+    }
     if entities
         .iter()
         .filter(|entity| entity.application)
@@ -898,24 +943,15 @@ pub(in crate::integration) fn inspect_events(
             ),
         ));
     }
-    expected_order.extend([
-        configured_symbol("ComMainFunctionTx", "Com_MainFunctionTx"),
-        "Dcm_MainFunction".into(),
-        "Can_MainFunction_Read".into(),
-        "Can_MainFunction_Write".into(),
-        "Can_MainFunction_Mode".into(),
-        "Can_MainFunction_BusOff".into(),
-    ]);
-    if !all_comm_channels
-        || entities
-            .iter()
-            .map(|entity| entity.symbol.as_str())
-            .collect::<Vec<_>>()
-            != expected_order
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-    {
+    let mut scheduled = entities.iter();
+    let in_group_order = groups.into_iter().all(|mut group| {
+        (0..group.len()).all(|_| {
+            scheduled
+                .next()
+                .is_some_and(|entity| group.remove(&entity.symbol))
+        })
+    });
+    if !in_group_order || scheduled.next().is_some() {
         return Err(reject(
             graph,
             behavior,
@@ -928,6 +964,7 @@ pub(in crate::integration) fn inspect_events(
     Ok(ScheduleContract {
         task: graph.elements[task].object.clone(),
         task_priority: priority,
+        input_event: input_event.into(),
         counter: graph.elements[counter].object.clone(),
         counter_maximum: maximum,
         counter_ticks_per_base,

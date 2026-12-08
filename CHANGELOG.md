@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate ECU packages and update direct `CanIf_RxPduConfigType` initializers to select `CANIF_UL_LSDUR`. The host persistence profile introduces the Fee and NvM SchM areas and an opt-in `ecu_host_batch --nv-store <dir>` image. HostBatchV2 framing stays compatible. (#773)
+
 - ECU packages now carry `autosar-ecu-integration-v4` metadata. Regenerate v3 packages from their original ARXML before building or verifying them in the workbench. You can still build the existing packages directly with CMake. (#792)
 
 - Regenerate ECU packages for PduR direct CAN I-PDU gateways. `PduR_RxRouteType` now selects either local delivery or a direct transmit callback and destination length. Update private initializers before rebuilding (#489)

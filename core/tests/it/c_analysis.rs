@@ -21,6 +21,7 @@ fn generated_c_analysis_samples() {
         ("user-application", "UINT16", "UINT16", 16),
         ("component-pipeline", "UINT8", "UINT32", 18),
         ("no-diagnostic", "UINT8", "UINT8", 17),
+        ("host-persistence", "UINT16", "UINT16", 16),
     ] {
         let mappings = std::fs::read_dir(output.join(sample).join("generated/include"))
             .unwrap()

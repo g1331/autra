@@ -963,10 +963,15 @@ mod delivery_path_tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 94);
+        assert_eq!(checked, 107);
         assert_eq!(seen, generated.keys().copied().collect());
         for original in &originals {
             for (delivered, source) in [
+                ("bsw/src/NvM.c", "runtime/bsw/src/NvM.c"),
+                (
+                    "integration/src/Fee_HostStorage.c",
+                    "runtime/host/src/Fee_HostStorage.c",
+                ),
                 (
                     "integration/include/Ecu_ComRejection.h",
                     "runtime/ecu/include/Ecu_ComRejection.h",

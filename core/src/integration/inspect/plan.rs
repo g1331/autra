@@ -40,6 +40,8 @@ pub struct PlanDescription {
     pub communication_runtime: Option<super::can_runtime::CommunicationRuntimeContract>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode_runtime: Option<super::mode::ModeRuntimeContract>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub persistence: Option<super::persistence::PersistenceContract>,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
     pub signals: Vec<SignalChannel>,
@@ -136,6 +138,7 @@ pub(in crate::integration) struct CompositionInputs {
     communication_runtime: super::can_runtime::CommunicationRuntimeContract,
     mode_runtime: super::mode::ModeRuntimeContract,
     composition: super::composition::CompositionContract,
+    persistence: Option<super::persistence::PersistenceContract>,
     schedule: ScheduleContract,
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
@@ -170,6 +173,7 @@ pub(in crate::integration) fn inspect_composition(
         .filter(|runnable| runnable.period_ms.is_none() && runnable.event.is_some())
         .map(|runnable| runnable.path.clone())
         .collect();
+    let persistence = super::persistence::inspect(graph)?;
     let mut schedule = schedule::inspect_events(graph, &bindings, &periodic, &servers)?;
     let signals: Vec<_> = composition
         .network_endpoints
@@ -601,6 +605,7 @@ pub(in crate::integration) fn inspect_composition(
         communication_runtime,
         mode_runtime,
         composition,
+        persistence,
         schedule,
         signals,
         diagnostic,
@@ -687,6 +692,7 @@ fn assemble_composition(
         communication_runtime,
         mode_runtime,
         composition,
+        persistence,
         schedule,
         signals,
         diagnostic,
@@ -708,6 +714,7 @@ fn assemble_composition(
             communication_runtime: Some(communication_runtime),
             mode_runtime: Some(mode_runtime),
             counter_service: super::os_service::contract(super::short_name(&schedule.counter)),
+            persistence,
             schedule,
             signals,
             diagnostic,

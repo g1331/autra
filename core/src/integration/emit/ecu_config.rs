@@ -6,6 +6,7 @@ mod diagnostic;
 mod headers;
 mod lifecycle;
 mod mode;
+mod persistence;
 
 use super::{PlanDiagnostic, ValidatedIntegrationPlan, outputs, symbolic_names};
 use crate::target::BuildTarget;
@@ -42,6 +43,7 @@ pub(in crate::integration) fn files(
     let os = emit_os_and_cfg_headers(description, communication, mode, &symbolic, &mut outputs)?;
     emit_schm_and_target_headers(description, composition, com, mode, &os, &mut outputs)?;
 
+    persistence::emit(description.persistence.as_ref(), &mut outputs)?;
     let mut config = init_runtime_config_and_can(description, composition, communication);
     let mut routing = build_signal_and_gateway_routes(description, com, &mut config)?;
     append_diagnostic_transport_config(

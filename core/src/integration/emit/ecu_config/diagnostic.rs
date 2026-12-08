@@ -43,7 +43,7 @@ pub(super) fn append_diagnostic_transport_config(
         let (rx_controller, hrh) = can_if_route(description, &tp.can_if_rx_pdu, true)?;
         let (tx_controller, hth) = can_if_route(description, &tp.can_if_tx_pdu, false)?;
         routing.receive.push(row(&format!(
-            "{}u, {can_rx}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u",
+            "{}u, {can_rx}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
             tp.encoded_request_id(),
             tp.rx_min_dl,
             if tp.request_accepts_fd {

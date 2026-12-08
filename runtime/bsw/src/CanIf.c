@@ -116,8 +116,8 @@ static CANIF_CODE boolean CanIf_ValidRx(const CanIf_ConfigType *config)
         const boolean fd_only = (route->can_id & CAN_ID_FD_FLAG) != 0u;
         const uint8 maximum =
             (fd_only || route->accepts_fd) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
-        valid = Can_IsValidId(route->can_id) && ((!fd_only) || (!route->accepts_fd)) &&
-                (route->minimum_length <= maximum) &&
+        valid = (route->upper_layer == CANIF_UL_LSDUR) && Can_IsValidId(route->can_id) &&
+                ((!fd_only) || (!route->accepts_fd)) && (route->minimum_length <= maximum) &&
                 CanIf_ValidMapping(
                     route->frame_offset, route->minimum_length, route->frame_length, maximum) &&
                 (CanIf_Controller(config, route->controller) < CANIF_CONTROLLER_CAPACITY);
@@ -637,6 +637,7 @@ CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId)
 CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
 {
     uint8 deliver = 0u;
+    CanIf_UpperLayerType upper_layer = CANIF_UL_LSDUR;
     uint8 invalid_length = 0u;
     PduIdType id = 0u;
     PduInfoType logical = {NULL_PTR, NULL_PTR, 0u};
@@ -660,6 +661,7 @@ CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType 
                     invalid_length = 1u;
                 } else {
                     id = route->pdu;
+                    upper_layer = route->upper_layer;
                     logical = *PduInfoPtr;
                     if (route->frame_length != 0u) {
                         logical.SduDataPtr = &PduInfoPtr->SduDataPtr[route->frame_offset];
@@ -676,7 +678,7 @@ CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType 
         (void)Det_ReportRuntimeError(
             CANIF_MODULE_ID, 0u, CANIF_SID_RX_INDICATION, CANIF_E_INVALID_DATA_LENGTH);
     }
-    if (deliver != 0u) {
+    if ((deliver != 0u) && (upper_layer == CANIF_UL_LSDUR)) {
         LSduR_CanIfRxIndication(id, &logical);
     }
 }

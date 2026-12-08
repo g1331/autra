@@ -29,9 +29,16 @@ fn render_stack_lifecycle_variant(
         text.push_str(&format!("    *reached = {number}u;\n"));
         text
     };
+    let entry = if description.persistence.is_some() {
+        "Ecu_StackPrepare"
+    } else {
+        "Ecu_StackBootstrap"
+    };
+    config.push_str(&format!(
+        "RTE_Ecu_CODE Std_ReturnType {entry}(uint8 *reached)\n{{\n"
+    ));
     config.push_str(
-        r#"RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
-{
+        r#"
     if ((reached == NULL_PTR) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK)) {
         return E_NOT_OK;
     }
@@ -53,6 +60,21 @@ fn render_stack_lifecycle_variant(
     Det_Start();
 "#,
     );
+    if description.persistence.is_some() {
+        config.push_str(
+            r#"    SchM_StartTiming();
+    return Ecu_SchMTimingActive() ? E_OK : E_NOT_OK;
+}
+RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
+{
+    if ((reached == NULL_PTR) || (*reached != 2u) ||
+        (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) || (Ecu_TargetIsOwner() == 0)) {
+        return E_NOT_OK;
+    }
+    EcuM_StartupTwo();
+"#,
+        );
+    }
     config.push_str(&stage(3));
     config.push_str("    Can_Init(Ecu_Policy.can_config);\n");
     config.push_str(&stage(4));
@@ -90,13 +112,15 @@ fn render_stack_lifecycle_variant(
         r#"    if ((Rte_Start() != E_OK) || (Ecu_StartCommunication() != E_OK)) {
         return E_NOT_OK;
     }
-    SchM_StartTiming();
-    return Ecu_SchMTimingActive() ? E_OK : E_NOT_OK;
-}
 "#,
     );
+    if description.persistence.is_none() {
+        config.push_str("    SchM_StartTiming();\n");
+    }
     config.push_str(
-        r#"RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
+        r#"    return Ecu_SchMTimingActive() ? E_OK : E_NOT_OK;
+}
+RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
 {
     if ((Ecu_TargetIsOwner() == 0) || (Ecu_SchMTimingActive() == FALSE)) {
         return E_NOT_OK;
@@ -133,12 +157,19 @@ fn render_stack_lifecycle_variant(
     config.push_str(
         r#"    return (Can_HostFlush() == ECU_OK) ? E_OK : E_NOT_OK;
 }
-RTE_Ecu_CODE void Ecu_StackRetire(uint8 reached)
+RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
 {
+    Std_ReturnType status = E_OK;
 "#,
     );
     // Det (2) and the routing tables (5) have no deinitialization service.
-    let mut retired = vec![(8, "(void)Rte_Stop();\n".to_owned())];
+    let mut rte_stop = "(void)Rte_Stop();\n".to_owned();
+    if description.persistence.is_some() {
+        rte_stop.push_str("        status = Ecu_HostGoDown(reason);\n");
+    } else {
+        config.push_str("    (void)reason;\n");
+    }
+    let mut retired = vec![(8, rte_stop)];
     if transport.is_some() {
         retired.push((7, "CanTp_Shutdown();\n".to_owned()));
     }
@@ -176,7 +207,7 @@ RTE_Ecu_CODE void Ecu_StackRetire(uint8 reached)
         }
         config.push_str(&format!("        {body}    }}\n"));
     }
-    config.push_str("}\n");
+    config.push_str("    return status;\n}\n");
     Ok(config)
 }
 
@@ -185,6 +216,9 @@ pub(super) fn append_stack_lifecycle(
     com: &com::ComRuntimeContract,
     config: &mut String,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    if description.persistence.is_some() {
+        config.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"NvM.h\"\n");
+    }
     for testing in [true, false] {
         config.push_str(if testing {
             "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)\n"

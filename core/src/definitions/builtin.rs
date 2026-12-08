@@ -220,6 +220,7 @@ pub(super) fn populate(
     let mut a = Author(catalog);
     for module in [
         "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Os", "PduR", "Rte", "Mcu", "Dem", "NvM",
+        "Fee",
     ] {
         a.container(module, 0, if module == "Can" { None } else { Some(1) })?;
     }
@@ -1535,8 +1536,13 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
         0,
         Some(1),
     )?;
+    let common = "NvM/NvMCommon";
+    a.container(common, 0, Some(1))?;
+    a.integers(common, "NvMCompiledConfigId", "0", U16, 1)?;
+    a.integers(common, "NvMDatasetSelectionBits", "0", "8", 1)?;
     let nv = "NvM/NvMBlockDescriptor";
     a.container(nv, 1, Some(65536))?;
+    a.field(nv, "AutraNvMRomDefaultHex", ValueKind::String, 0)?;
     a.integers(nv, "NvMBlockJobPriority", "0", U8, 1)?;
     a.integers(
         nv,
