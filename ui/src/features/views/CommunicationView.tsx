@@ -215,15 +215,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
     const staged = findStagedChange(c.changes, fieldId);
-    if (!staged || event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void c.applyField(fieldId);
-    } else if (event.key === 'Escape') {
+    const hasDraft = equivDrafts.has(fieldId);
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && (staged || hasDraft)) {
       event.preventDefault();
       event.stopPropagation();
       equivDrafts.clear(fieldId);
-      c.discardChanges(fieldId);
+      if (staged) c.discardChanges(fieldId);
+      return;
+    }
+    if (!staged) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void c.applyField(fieldId);
     }
   };
 

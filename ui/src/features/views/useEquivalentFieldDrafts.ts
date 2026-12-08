@@ -66,5 +66,7 @@ export function useEquivalentFieldDrafts() {
     stageFieldLexeme(controller, field, nextLexeme);
   };
 
-  return { displayValue, stage, clear };
+  const has = (fieldId: string): boolean => fieldId in drafts;
+
+  return { displayValue, stage, clear, has };
 }

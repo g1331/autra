@@ -145,6 +145,22 @@ test('formatChangeImpactValue renders human-readable values with zero raw JSON e
     text: '未显式设置',
     muted: true,
   });
+  expect(
+    formatChangeImpactValue(
+      JSON.stringify({
+        state: 'explicit',
+        rawPath: '',
+        dest: 'ECUC-CONTAINER-VALUE',
+        target: null,
+      }),
+      { fieldId: 'f-ref', kind: 'reference', defaultValue: null },
+      t,
+      { isFieldImpact: true },
+    ),
+  ).toMatchObject({
+    text: '空值 (ECUC-CONTAINER-VALUE)',
+    muted: true,
+  });
 
   previewLanguage('en');
   expect(formatChangeImpactValue(JSON.stringify({ state: 'absent' }), floatField, t)).toEqual({
@@ -639,6 +655,12 @@ test('ContainerView ignores equivalent float lexeme without snapping mid-typing'
     }),
   );
 
+  // Pressing Escape while holding an equivalent draft reverts immediately without staging.
+  fireEvent.change(input, { target: { value: '0.010' } });
+  expect(input.value).toBe('0.010');
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(input.value).toBe('0.01');
+
   // Returning to "0.010" and blurring displays canonical "0.01" with zero staged change.
   fireEvent.change(input, { target: { value: '0.010' } });
   expect(input.value).toBe('0.010');
@@ -728,6 +750,12 @@ test('DiagnosticsView preserves intermediate float text like "1." without snappi
       value: { state: 'explicit', value: { kind: 'float', lexeme: '1.5' } },
     }),
   );
+
+  // Pressing Escape while holding equivalent "1." immediately reverts to "1".
+  fireEvent.change(input, { target: { value: '1.' } });
+  expect(input.value).toBe('1.');
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(input.value).toBe('1');
 
   // Blurring while holding equivalent "1." restores committed display "1".
   fireEvent.change(input, { target: { value: '1.' } });

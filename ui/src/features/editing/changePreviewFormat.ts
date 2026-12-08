@@ -115,7 +115,9 @@ export function formatChangeImpactValue(
             const path = parsed.rawPath.trim();
             const dest = typeof parsed.dest === 'string' ? parsed.dest.trim() : '';
             if (!path) {
-              return formatAbsentValue(field, t);
+              const emptyLabel = t('workflow.batch.emptyValue');
+              const display = dest ? `${emptyLabel} (${dest})` : emptyLabel;
+              return { text: display, muted: true, title: display };
             }
             const display = dest ? `${path} (${dest})` : path;
             return { text: display, muted: false, title: display };

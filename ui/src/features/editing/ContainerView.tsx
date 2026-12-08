@@ -674,18 +674,26 @@ function ParameterRow({
       value: next,
     });
   const apply = () => void c.applyField(field.fieldId);
+  const hasEquivalentDraft =
+    !staged &&
+    equivalentDraft !== null &&
+    committedLexeme !== null &&
+    equivalentDraft.committed === committedLexeme;
   const keyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Enter during IME composition commits the candidate, not the value.
-    if (!staged || event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      apply();
-    } else if (event.key === 'Escape') {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && (staged || hasEquivalentDraft)) {
       // Escape reverts this cell only; it must not also close a tool window.
       event.preventDefault();
       event.stopPropagation();
       setEquivalentDraft(null);
-      c.discardChanges(field.fieldId);
+      if (staged) c.discardChanges(field.fieldId);
+      return;
+    }
+    if (!staged) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      apply();
     }
   };
   const control = {
