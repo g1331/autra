@@ -202,21 +202,32 @@ pub(super) fn current_ecu(
     Ok(plan)
 }
 
-/// Rebuilds the delivered closure through the same preparation entry point as
-/// generation, so native workspace members and plan-only projects both compare.
-fn expected_ecu_files(
+/// Rebuilds the delivery and checks the generated build inputs on disk.
+pub(super) fn expected_ecu_files(
     operation: &Operation,
     plan: &ValidatedIntegrationPlan,
     source: &Path,
 ) -> Result<Vec<(String, Vec<u8>)>, Vec<PlanDiagnostic>> {
-    Ok(prepare_ecu_for_operation(
+    let files = prepare_ecu_for_operation(
         operation,
         plan,
         source
             .join(autosar_config_core::generator::delivery::HANDOFF_PATH)
             .exists(),
     )?
-    .into_files())
+    .into_files();
+    for (path, bytes) in &files {
+        if (path == "CMakeLists.txt"
+            || path.starts_with("generated/include/")
+            || path.starts_with("generated/src/"))
+            && std::fs::read(source.join(path)).as_deref().ok() != Some(bytes.as_slice())
+        {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.saved_source_mismatch"
+            )));
+        }
+    }
+    Ok(files)
 }
 
 #[tauri::command]

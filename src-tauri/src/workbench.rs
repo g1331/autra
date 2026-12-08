@@ -1109,11 +1109,7 @@ mod language_tests {
         }
     }
 
-    #[test]
-    fn current_ecu_accepts_generated_v4_and_rejects_v3_before_plan_comparison() {
-        use autosar_config_core::integration::INTEGRATION_PATH;
-
-        let fixture = Fixture::new();
+    fn generated_ecu(fixture: &Fixture) -> (Operation, PathBuf) {
         let state = AppState::new(fixture.settings()).unwrap();
         let creation = Workspace::preview_project_creation(
             &fixture.0.join("Project"),
@@ -1140,6 +1136,15 @@ mod language_tests {
             .unwrap()
             .generate(&output)
             .unwrap();
+        (operation, output)
+    }
+
+    #[test]
+    fn current_ecu_accepts_generated_v4_and_rejects_v3_before_plan_comparison() {
+        use autosar_config_core::integration::INTEGRATION_PATH;
+
+        let fixture = Fixture::new();
+        let (operation, output) = generated_ecu(&fixture);
         assert!(crate::delivery::current_ecu(&operation, &output).is_ok());
 
         let metadata_path = output.join(INTEGRATION_PATH);
@@ -1157,6 +1162,28 @@ mod language_tests {
             autosar_config_core::product_message!(
                 "backend.integration.handoff.integration_format_unsupported"
             )
+        );
+    }
+
+    #[test]
+    fn expected_ecu_files_rejects_changed_generated_header_with_matching_plan() {
+        use std::io::Write;
+
+        let fixture = Fixture::new();
+        let (operation, output) = generated_ecu(&fixture);
+        let plan = crate::delivery::current_ecu(&operation, &output).unwrap();
+        assert!(crate::delivery::expected_ecu_files(&operation, &plan, &output).is_ok());
+        fs::OpenOptions::new()
+            .append(true)
+            .open(output.join("generated/include/Ecu_TargetConfig.h"))
+            .unwrap()
+            .write_all(b"\n/* changed generated header */\n")
+            .unwrap();
+        let plan = crate::delivery::current_ecu(&operation, &output).unwrap();
+        let issues = crate::delivery::expected_ecu_files(&operation, &plan, &output).unwrap_err();
+        assert_eq!(
+            issues[0].message,
+            autosar_config_core::product_message!("backend.delivery.saved_source_mismatch")
         );
     }
 

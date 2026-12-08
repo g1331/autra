@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- ECU packages now carry `autosar-ecu-integration-v4` metadata. Regenerate v3 packages from their original ARXML before building or verifying them in the workbench. You can still build the existing packages directly with CMake. (#792)
+
 - Regenerate ECU packages for PduR direct CAN I-PDU gateways. `PduR_RxRouteType` now selects either local delivery or a direct transmit callback and destination length. Update private initializers before rebuilding (#489)
 
 - CanTp supports FD segmentation, transport-layer padding and independent connections on configured CAN buses. Regenerate ECU packages and rebuild direct consumers of `CanTp_ConfigType` and `Dcm_ConfigType` with their connection tables. Existing diagnostic services use the connection that admitted the request (#487)
