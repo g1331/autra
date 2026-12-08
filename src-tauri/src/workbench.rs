@@ -1094,6 +1094,9 @@ mod language_tests {
                 NEXT.fetch_add(1, Ordering::Relaxed),
             ));
             fs::create_dir(&path).unwrap();
+            // Resolve symlinks and Windows 8.3 short paths (e.g. RUNNER~1 -> runneradmin)
+            // while stripping the verbatim `\\?\` prefix so fixture paths match display paths.
+            let path = PathBuf::from(display_path_string(&fs::canonicalize(&path).unwrap()));
             Self(path)
         }
         fn settings(&self) -> PathBuf {
