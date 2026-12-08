@@ -1,5 +1,6 @@
 import { useLocale } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
+import { clearPersistedPanelSize, writePersistedPanelSize } from '../../app/layoutPersistence';
 
 const panels = {
   tree: { variable: '--panel-tree-width', label: 'editor.resize.tree', minimum: 180, direction: 1 },
@@ -78,6 +79,7 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
     if (!current) return;
     const bounded = Math.max(current.minimum, Math.min(current.maximum, Math.round(size)));
     current.root.style.setProperty(spec.variable, `${bounded}px`);
+    writePersistedPanelSize(kind, bounded);
     setRange({ minimum: current.minimum, maximum: current.maximum, size: bounded });
   }
 
@@ -95,6 +97,7 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
   function reset() {
     const current = handle.current && geometry(handle.current, kind);
     current?.root.style.removeProperty(spec.variable);
+    clearPersistedPanelSize(kind);
   }
 
   useEffect(() => {

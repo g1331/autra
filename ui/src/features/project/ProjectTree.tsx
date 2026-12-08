@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsDownUp,
   Clock,
   Cpu,
   FileCode2,
@@ -121,14 +122,17 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       );
     }
     const parents = new Map<string, string>();
-    const link = (node: TreeNode) =>
+    const collapsibleKeys: string[] = [];
+    const link = (node: TreeNode) => {
+      if (node.children.length > 0) collapsibleKeys.push(node.key);
       node.children.forEach((child) => {
         parents.set(child.key, node.key);
         link(child);
       });
+    };
     tree.forEach(link);
     const byId = new Map(objects.map((object) => [object.objectId, object]));
-    return { tree, searchText, paths, parents, byId };
+    return { tree, searchText, paths, parents, collapsibleKeys, byId };
   }, [c.projection]);
   const marks = useObjectMarks(c, index.tree);
   const model = useMemo(() => {
@@ -171,6 +175,15 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     return { rows };
   }, [index, c.treeFilter, c.treeRevealId, collapsed]);
   const activeInRows = model.rows.some((row) => row.node.key === c.activeObjectId);
+  const canCollapseAll =
+    c.treeMode === 'objects' &&
+    !c.treeFilter.trim() &&
+    model.rows.some((row) => row.node.children.length > 0 && row.expanded);
+  function collapseAll() {
+    if (!canCollapseAll) return;
+    c.setTreeRevealId(null);
+    setCollapsed(new Set(index.collapsibleKeys));
+  }
   const scrollTop = Math.min(
     viewport.top,
     Math.max(0, model.rows.length * rowHeight - viewport.height),
@@ -414,16 +427,32 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
           {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
         </strong>
-        <Tooltip label={t('editor.tree.collapse')}>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t('editor.tree.collapse')}
-            onClick={() => c.setTreeVisible(false)}
-          >
-            <ChevronLeft size={iconSize.control} aria-hidden="true" />
-          </button>
-        </Tooltip>
+        <div className="tree-header-actions">
+          {c.treeMode === 'objects' ? (
+            <Tooltip label={t('shell.tree.collapseAll')}>
+              <button
+                type="button"
+                className="icon-button"
+                data-testid="tree-collapse-all"
+                aria-label={t('shell.tree.collapseAll')}
+                disabled={!canCollapseAll}
+                onClick={collapseAll}
+              >
+                <ChevronsDownUp size={iconSize.inline} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          ) : null}
+          <Tooltip label={t('editor.tree.collapse')}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t('editor.tree.collapse')}
+              onClick={() => c.setTreeVisible(false)}
+            >
+              <ChevronLeft size={iconSize.control} aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </div>
       </header>
       <div className="panel-tabs">
         <Tabs

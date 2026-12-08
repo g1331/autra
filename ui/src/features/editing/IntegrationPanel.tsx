@@ -130,6 +130,14 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
               {t('action.revert')}
             </button>
             <button
+              onClick={() => void controller.saveDirect?.()}
+              disabled={
+                locked || changed || (!workspace.dirty && !controller.integrationSavePending)
+              }
+            >
+              {t('action.save')}
+            </button>
+            <button
               onClick={showPreview}
               disabled={
                 locked || changed || (!workspace.dirty && !controller.integrationSavePending)
@@ -345,6 +353,17 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                   disabled={busy || locked || !changed}
                 >
                   {t('action.revert')}
+                </button>
+                <button
+                  onClick={() => void controller.saveDirect?.()}
+                  disabled={
+                    busy ||
+                    locked ||
+                    changed ||
+                    (!workspace.dirty && !controller.integrationSavePending)
+                  }
+                >
+                  {t('action.save')}
                 </button>
                 <button
                   onClick={showPreview}

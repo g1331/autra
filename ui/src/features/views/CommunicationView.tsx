@@ -164,7 +164,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   }, [comm.frames, activeChannelTab, dirFilter, search]);
 
   const activeFrame: CommFrameView | null =
-    filteredFrames.find((f) => f.id === requestedFrameId) ?? filteredFrames[0] ?? null;
+    filteredFrames.find((f) => f.id === requestedFrameId) ??
+    (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
+    filteredFrames[0] ??
+    null;
 
   const activeSignal: CommSignalView | null = activeFrame
     ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
@@ -365,7 +368,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 className="comm-search-input"
                 aria-label={t('editor.comm.searchPlaceholder')}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  if (c.commFocus) c.setCommFocus(null);
+                  setSearch(event.target.value);
+                }}
                 placeholder={t('editor.comm.searchPlaceholder')}
               />
             </label>
@@ -376,7 +382,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   type="button"
                   className={`seg-btn${dirFilter === dir ? ' active' : ''}`}
                   aria-pressed={dirFilter === dir}
-                  onClick={() => setDirFilter(dir)}
+                  onClick={() => {
+                    if (c.commFocus) c.setCommFocus(null);
+                    setDirFilter(dir);
+                  }}
                 >
                   {dir === 'ALL' ? t('editor.comm.allDirections') : dir}
                 </button>

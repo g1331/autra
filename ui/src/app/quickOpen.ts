@@ -1,0 +1,297 @@
+import type { Text } from '../i18n';
+import type { ConfigurationChange, IntegrationInspection, ProjectProjection } from '../ipc/types';
+import { displayPath } from '../pathDisplay';
+import { labelFromPath } from '../shared/ui/forms';
+import { objectRoleClass } from '../features/project/objectRole';
+import { moduleLabel, moduleName } from '../features/project/projectGroups';
+import type { ObjectMarks } from '../features/project/projectGroups';
+import { buildCommunicationModel } from '../features/views/model';
+import type { Command } from './commands';
+
+export type QuickOpenItem =
+  | {
+      kind: 'object';
+      id: string;
+      objectId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      roleClass: string;
+      searchText: string;
+    }
+  | {
+      kind: 'can-frame';
+      id: string;
+      channelId: string;
+      channelName: string;
+      frameId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      direction: 'TX' | 'RX';
+      searchText: string;
+    }
+  | {
+      kind: 'can-signal';
+      id: string;
+      channelId: string;
+      channelName: string;
+      frameId: string;
+      signalId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
+      kind: 'source';
+      id: string;
+      sourceId: string;
+      title: string;
+      subtitle: string;
+      readonly: boolean;
+      searchText: string;
+    };
+
+export type GroupedQuickOpenResults = {
+  can: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>[];
+  objects: Extract<QuickOpenItem, { kind: 'object' }>[];
+  sources: Extract<QuickOpenItem, { kind: 'source' }>[];
+};
+
+const emptyMarks: ReadonlyMap<string, ObjectMarks> = new Map();
+
+function isBoundary(source: string, index: number): boolean {
+  if (index <= 0) return true;
+  const prev = source[index - 1];
+  const cur = source[index];
+  if (prev === '/' || prev === '_' || prev === '-' || prev === '.' || prev === ' ' || prev === ':')
+    return true;
+  return prev >= 'a' && prev <= 'z' && cur >= 'A' && cur <= 'Z';
+}
+
+/**
+ * Computes a deterministic relevance score for a single lowercase query token against `rawTarget`.
+ * Returns `null` when the token does not match as a substring or ordered subsequence.
+ */
+export function fuzzyTokenScore(rawToken: string, rawTarget: string): number | null {
+  const token = rawToken.toLocaleLowerCase();
+  if (!token) return 0;
+  const target = rawTarget.toLocaleLowerCase();
+  if (!target) return null;
+
+  if (target === token) return 120;
+  if (target.startsWith(token)) return 96;
+
+  const subIndex = target.indexOf(token);
+  if (subIndex >= 0) {
+    return isBoundary(rawTarget, subIndex) ? 82 : 62;
+  }
+
+  // Ordered subsequence match with streak & word-boundary bonuses.
+  let qi = 0;
+  let score = 0;
+  let streak = 0;
+  let firstMatch = -1;
+  let lastMatch = -1;
+  for (let ti = 0; ti < target.length && qi < token.length; ti += 1) {
+    if (target[ti] === token[qi]) {
+      if (firstMatch < 0) firstMatch = ti;
+      lastMatch = ti;
+      streak += 1;
+      score += 6 + Math.min(streak * 3, 15) + (isBoundary(rawTarget, ti) ? 8 : 0);
+      qi += 1;
+    } else {
+      streak = 0;
+    }
+  }
+  if (qi < token.length) return null;
+  const spanPenalty = Math.max(0, lastMatch - firstMatch + 1 - token.length);
+  return Math.max(10, Math.min(56, Math.round(score / token.length) - Math.floor(spanPenalty / 6)));
+}
+
+/** Scores a multi-token query against an item's title and full search text. */
+export function fuzzyScore(query: string, title: string, searchText: string): number | null {
+  const tokens = query.trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return 0;
+
+  let total = 0;
+  for (const token of tokens) {
+    const titleHit = fuzzyTokenScore(token, title);
+    const fullHit = fuzzyTokenScore(token, searchText);
+    if (titleHit === null && fullHit === null) return null;
+    total += (titleHit ?? 0) * 2 + (fullHit ?? 0);
+  }
+  return total;
+}
+
+/** Builds searchable Quick Open entries for CAN frames/signals, ECUC objects, and source files. */
+export function buildQuickOpenItems(
+  projection: ProjectProjection | null,
+  inspection: IntegrationInspection | null,
+  changes: readonly ConfigurationChange[],
+  savedValues: Readonly<Record<string, string>> | null,
+): QuickOpenItem[] {
+  if (!projection) return [];
+  const items: QuickOpenItem[] = [];
+
+  // 1. CAN frames & signals (jump to CommunicationView with exact commFocus).
+  const comm = buildCommunicationModel(projection, inspection, changes, emptyMarks, savedValues);
+  const channelNames = new Map(comm.channels.map((ch) => [ch.id, ch.name]));
+  for (const frame of comm.frames) {
+    const channelName = channelNames.get(frame.channelId) ?? frame.channelId;
+    const hexBare = frame.canIdDisplay.replace(/^0x/i, '');
+    items.push({
+      kind: 'can-frame',
+      id: `can-frame:${frame.channelId}:${frame.id}`,
+      channelId: frame.channelId,
+      channelName,
+      frameId: frame.id,
+      title: frame.name,
+      subtitle: `${channelName} · ${frame.direction} · ${frame.isFd ? 'CAN FD' : 'CAN'} ${frame.dlc}B`,
+      badge: frame.canIdDisplay,
+      direction: frame.direction,
+      searchText: [
+        frame.name,
+        channelName,
+        frame.channelId,
+        frame.canIdDisplay,
+        hexBare,
+        frame.canIdRaw,
+        frame.direction,
+        frame.isFd ? 'CAN FD' : 'CAN Classic',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+    for (const signal of frame.signals) {
+      items.push({
+        kind: 'can-signal',
+        id: `can-signal:${frame.channelId}:${frame.id}:${signal.id}`,
+        channelId: frame.channelId,
+        channelName,
+        frameId: frame.id,
+        signalId: signal.id,
+        title: signal.name,
+        subtitle: `${channelName} · ${frame.name} · bit ${signal.startBit} (${signal.bitLength}b)`,
+        badge: frame.canIdDisplay,
+        searchText: [
+          signal.name,
+          frame.name,
+          channelName,
+          frame.channelId,
+          frame.canIdDisplay,
+          hexBare,
+          frame.canIdRaw,
+          signal.port ?? '',
+          signal.comSignalPath ?? '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    }
+  }
+
+  // 2. ECUC & AUTOSAR objects (skip AR-PACKAGE since grouped tree does not render packages).
+  for (const obj of projection.objects) {
+    if (obj.kind === 'AR-PACKAGE') continue;
+    const title = moduleLabel(obj);
+    const mod = moduleName(obj);
+    const badge = mod ?? (obj.kind === 'ECUC-CONTAINER-VALUE' ? 'ECUC' : obj.kind);
+    items.push({
+      kind: 'object',
+      id: `object:${obj.objectId}`,
+      objectId: obj.objectId,
+      title,
+      subtitle: obj.path,
+      badge,
+      roleClass: objectRoleClass(obj) ?? '',
+      searchText: [title, obj.shortName, mod ?? '', obj.path, obj.kind, obj.definitionId ?? '']
+        .filter(Boolean)
+        .join(' '),
+    });
+  }
+
+  // 3. Project ARXML/source files.
+  for (const src of projection.sources) {
+    const fileName = labelFromPath(src.path);
+    const cleanPath = displayPath(src.path);
+    items.push({
+      kind: 'source',
+      id: `source:${src.sourceId}`,
+      sourceId: src.sourceId,
+      title: fileName,
+      subtitle: cleanPath,
+      readonly: src.readonly,
+      searchText: [fileName, cleanPath, src.path].filter(Boolean).join(' '),
+    });
+  }
+
+  return items;
+}
+
+/** Filters and ranks Quick Open items into CAN, ECUC object, and source file groups. */
+export function filterQuickOpenItems(
+  items: readonly QuickOpenItem[],
+  query: string,
+  limitPerGroup = 18,
+): GroupedQuickOpenResults {
+  const canHits: {
+    item: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>;
+    score: number;
+  }[] = [];
+  const objectHits: { item: Extract<QuickOpenItem, { kind: 'object' }>; score: number }[] = [];
+  const sourceHits: { item: Extract<QuickOpenItem, { kind: 'source' }>; score: number }[] = [];
+
+  for (const item of items) {
+    const score = fuzzyScore(query, item.title, item.searchText);
+    if (score === null) continue;
+    if (item.kind === 'can-frame' || item.kind === 'can-signal') {
+      canHits.push({ item, score });
+    } else if (item.kind === 'object') {
+      objectHits.push({ item, score });
+    } else {
+      sourceHits.push({ item, score });
+    }
+  }
+
+  const byRank = <T extends QuickOpenItem>(
+    left: { item: T; score: number },
+    right: { item: T; score: number },
+  ) =>
+    right.score - left.score ||
+    left.item.title.length - right.item.title.length ||
+    left.item.title.localeCompare(right.item.title);
+
+  const hasQuery = query.trim().length > 0;
+  if (hasQuery) {
+    canHits.sort(byRank);
+    objectHits.sort(byRank);
+    sourceHits.sort(byRank);
+  }
+
+  return {
+    can: canHits.slice(0, limitPerGroup).map((hit) => hit.item),
+    objects: objectHits.slice(0, limitPerGroup).map((hit) => hit.item),
+    sources: sourceHits.slice(0, limitPerGroup).map((hit) => hit.item),
+  };
+}
+
+/** Filters workbench commands with the same fuzzy scorer (preserving order when empty). */
+export function filterCommands(
+  commands: readonly Command[],
+  query: string,
+  resolveText: (value: Text) => string,
+): Command[] {
+  const trimmed = query.trim();
+  if (!trimmed) return [...commands];
+  const scored: { command: Command; score: number; index: number }[] = [];
+  commands.forEach((command, index) => {
+    const label = resolveText(command.label);
+    const search = [label, command.shortcut ?? '', command.id].join(' ');
+    const score = fuzzyScore(trimmed, label, search);
+    if (score !== null) scored.push({ command, score, index });
+  });
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.map((entry) => entry.command);
+}

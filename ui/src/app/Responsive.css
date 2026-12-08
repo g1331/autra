@@ -150,7 +150,8 @@
 }
 @media (max-width: 1140px) {
   .menubar.is-busy .toolbar-action-validate,
-  .menubar.is-busy .toolbar-action-save {
+  .menubar.is-busy .toolbar-action-save,
+  .menubar.is-busy .toolbar-action-preview-save {
     display: none;
   }
   .menubar.is-busy .topbar-drawer-group {

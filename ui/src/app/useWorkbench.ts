@@ -22,6 +22,7 @@ import { createProjectProjection } from '../features/project/projection';
 import { createSettingsActions } from '../features/settings/settingsActions';
 import { workbenchCommands } from './commands';
 import { problemSummary } from './feedback';
+import { writePersistedTreeVisible } from './layoutPersistence';
 import { createOperationRunner } from './operationRunner';
 import { useWorkbenchSession } from './useWorkbenchSession';
 
@@ -50,6 +51,8 @@ function useWorkbenchController() {
       prepareChanges: batch.prepareChanges,
       previewIntegrationSave: () => delivery.previewIntegrationSave(),
       saveProject: () => delivery.saveProject(),
+      directSaveIntegration: () => delivery.directSaveIntegration(),
+      directSaveProject: () => delivery.directSaveProject(),
     });
   const unapplied = state.integrationUnapplied || state.changes.length > 0;
   const delivery = createDeliveryActions(session, {
@@ -165,7 +168,12 @@ function useWorkbenchController() {
     setDbcExportPreview: field('dbcExportPreview'),
     setDbcExportDirectory: field('dbcExportDirectory'),
     setToolWindow: field('toolWindow'),
-    setTreeVisible: field('treeVisible'),
+    setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.treeVisible) : next;
+      writePersistedTreeVisible(resolved);
+      field('treeVisible')(resolved);
+    },
     setNavExpanded: (next: boolean | ((previous: boolean) => boolean)) => {
       const resolved =
         typeof next === 'function' ? next(session.stateRef.current.navExpanded) : next;

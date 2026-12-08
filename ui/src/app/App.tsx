@@ -1,6 +1,14 @@
 import { message, useLocale } from '../i18n';
 import { displayPath } from '../pathDisplay';
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Activity,
@@ -14,6 +22,7 @@ import {
   Cpu,
   FileDiff,
   FolderTree,
+  GitCompareArrows,
   Hammer,
   Layers,
   LayoutGrid,
@@ -48,8 +57,11 @@ import { SchedulingView } from '../features/views/SchedulingView';
 import { TestbenchView } from '../features/views/TestbenchView';
 import { PreviewDialogs } from './PreviewDialogs';
 import { CopyText, Dialog, rememberDialogOpener, TextSnapshot } from '../shared/ui/Dialog';
+import { KeyValueList, KeyValueRow } from '../shared/ui/Primitives';
 import { WorkspaceNoticeToast } from './NoticeToast';
-import { CommandPalette } from './CommandPalette';
+import { CommandPalette, type PaletteMode } from './CommandPalette';
+import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
+import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
 import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
@@ -114,13 +126,27 @@ const documentLabels = {
 export default function App() {
   const { t, text } = useLocale();
   const c = useWorkbench();
-  const [palette, setPalette] = useState(false);
+  const [paletteMode, setPaletteMode] = useState<PaletteMode | null>(null);
+  const palette = paletteMode !== null;
   const [help, setHelp] = useState(false);
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
+  const shellRef = useRef<HTMLDivElement>(null);
   const toolOpener = useRef<HTMLElement | null>(null);
   const toolbarReasonId = useId();
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const savedTreeWidth = readPersistedTreeWidth(window.innerWidth);
+    if (savedTreeWidth !== null) {
+      shell.style.setProperty('--panel-tree-width', `${savedTreeWidth}px`);
+    }
+    const savedToolsHeight = readPersistedToolsHeight(window.innerHeight);
+    if (savedToolsHeight !== null) {
+      shell.style.setProperty('--panel-tools-height', `${savedToolsHeight}px`);
+    }
+  }, []);
   const preference = c.settingsOpen ? c.appearanceDraft : (c.capabilities?.appearance ?? 'system');
   const effectiveTheme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
   const logo = effectiveTheme === 'dark' ? '/logo-workbench-dark.png' : '/logo-workbench.png';
@@ -199,6 +225,15 @@ export default function App() {
   const commands: Command[] = [
     ...c.commands,
     {
+      id: 'quick-open',
+      group: 'navigation',
+      label: message('action.quickOpen'),
+      menu: 'view',
+      shortcut: 'Ctrl+P',
+      reason: '',
+      run: () => setPaletteMode('quick-open'),
+    },
+    {
       id: 'help',
       label: message('shell.command.help'),
       menu: 'help',
@@ -209,7 +244,7 @@ export default function App() {
   const command = (id: string) => commands.find((entry) => entry.id === id)!;
   const busyStatus = c.busy ? t('shell.busy', { operation: text(c.busy) }) : '';
   // While busy, the toolbar's own status already states the reason.
-  const toolbarCommands = ['save', 'validate']
+  const toolbarCommands = ['save', 'preview-save', 'validate']
     .map(command)
     .filter((entry) => text(entry.reason) !== busyStatus);
   const toolbarReason = reasonIdFor(toolbarCommands, toolbarReasonId, text);
@@ -217,8 +252,32 @@ export default function App() {
     const entry = commands.find((item) => item.id === id);
     if (!entry || entry.reason) return;
     rememberDialogOpener();
-    setPalette(false);
+    setPaletteMode(null);
     void entry.run();
+  };
+  const quickOpenItems = useMemo(
+    () =>
+      paletteMode === 'quick-open' && c.workspace
+        ? buildQuickOpenItems(c.projection, c.integrationInspection, c.changes, c.savedValues)
+        : [],
+    [paletteMode, c.workspace, c.projection, c.integrationInspection, c.changes, c.savedValues],
+  );
+  const handleQuickOpenSelect = (item: QuickOpenItem) => {
+    setPaletteMode(null);
+    if (item.kind === 'object') {
+      if (c.treeFilter) c.setTreeFilter('');
+      void c.selectObject(item.objectId);
+    } else if (item.kind === 'can-frame') {
+      c.focusCommunication({ channel: item.channelId, frameId: item.frameId });
+    } else if (item.kind === 'can-signal') {
+      c.focusCommunication({
+        channel: item.channelId,
+        frameId: item.frameId,
+        signalId: item.signalId,
+      });
+    } else if (item.kind === 'source') {
+      void c.readSource(item.sourceId);
+    }
   };
   // Preview dialogs show the current notice inside themselves (see PreviewDialogs).
   const previewOpen = Boolean(
@@ -237,20 +296,66 @@ export default function App() {
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
     const modal = c.settingsOpen || previewOpen || palette || help;
+    const inEditableField =
+      event.target instanceof Element && Boolean(event.target.closest(editableFields));
+
+    // Allow Ctrl+P / Ctrl+K to switch palette mode seamlessly while the palette itself is open.
+    if (palette && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      if (event.code === 'KeyP') {
+        event.preventDefault();
+        setPaletteMode('quick-open');
+        return;
+      }
+      if (event.code === 'KeyK') {
+        event.preventDefault();
+        setPaletteMode('commands');
+        return;
+      }
+    }
 
     // Suppress browser-shell leakage shortcuts before editableFields early return so
-    // WebView2 never reloads, prints, opens view-source, or pops Edge's native find bar.
+    // WebView2 never reloads, prints, opens view-source, closes the window, opens a new window,
+    // switches browser tabs, or pops Edge's native find bar.
     if (event.key === 'F5') {
       event.preventDefault();
       return;
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
-      if (event.code === 'KeyR' || event.code === 'KeyP') {
+      if (event.code === 'KeyR') {
         event.preventDefault();
+        return;
+      }
+      if (event.code === 'KeyP') {
+        event.preventDefault();
+        if (!modal && !inEditableField && !event.shiftKey) {
+          rememberDialogOpener();
+          setPaletteMode('quick-open');
+        }
         return;
       }
       if (!event.shiftKey && event.code === 'KeyU') {
         event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyW') {
+        event.preventDefault();
+        if (!modal && !inEditableField && c.workspace) {
+          dispatchCommand('close-tab');
+        }
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyN') {
+        event.preventDefault();
+        if (!modal && !inEditableField) {
+          dispatchCommand('new');
+        }
+        return;
+      }
+      if (event.code === 'Tab') {
+        event.preventDefault();
+        if (!modal && !inEditableField && c.workspace && c.tabs.length > 1) {
+          dispatchCommand(event.shiftKey ? 'previous-tab' : 'next-tab');
+        }
         return;
       }
       if (!event.shiftKey && event.code === 'KeyF') {
@@ -274,7 +379,7 @@ export default function App() {
     }
 
     // Keys typed into a field belong to the field, Escape included (open menus and dialogs handle their own).
-    if (event.target instanceof Element && event.target.closest(editableFields)) return;
+    if (inEditableField) return;
     if (event.key === 'Escape') {
       if (modal) return;
       if (c.inspectorVisible) {
@@ -302,14 +407,25 @@ export default function App() {
     }
     if (modal) return;
     // `code` is the physical key, so shortcuts also work with non-Latin keyboard layouts.
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
-      if (event.code === 'KeyK') {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      if (event.shiftKey) {
+        if (event.code === 'KeyS') {
+          event.preventDefault();
+          dispatchCommand('preview-save');
+        }
+      } else if (event.code === 'KeyK') {
         event.preventDefault();
         rememberDialogOpener();
-        setPalette(true);
-      } else if (event.code === 'KeyS' || event.code === 'KeyO') {
+        setPaletteMode('commands');
+      } else if (event.code === 'KeyS') {
         event.preventDefault();
-        dispatchCommand(event.code === 'KeyS' ? 'save' : 'open');
+        dispatchCommand('save');
+      } else if (event.code === 'KeyO') {
+        event.preventDefault();
+        dispatchCommand('open');
+      } else if (event.code === 'Comma') {
+        event.preventDefault();
+        dispatchCommand('settings');
       }
     } else if (event.altKey && !event.ctrlKey && !event.metaKey) {
       const id = (
@@ -397,7 +513,7 @@ export default function App() {
 
   return (
     <WorkbenchStoreContext.Provider value={c.store}>
-      <div className="app-shell" data-testid="app-shell">
+      <div className="app-shell" data-testid="app-shell" ref={shellRef}>
         <header className={`menubar${c.busy ? ' is-busy' : ''}`} data-tauri-drag-region>
           <div className="topbar-left" data-tauri-drag-region>
             <img
@@ -474,7 +590,7 @@ export default function App() {
                       </span>
                     </CommandButton>
                   </Tooltip>
-                  <Tooltip label={text(command('save').label)}>
+                  <Tooltip label={`${text(command('save').label)} (Ctrl+S)`}>
                     <CommandButton
                       command={command('save')}
                       run={() => dispatchCommand('save')}
@@ -493,6 +609,22 @@ export default function App() {
                       <span className="toolbar-action-label">{text(command('save').label)}</span>
                     </CommandButton>
                   </Tooltip>
+                  <Tooltip label={`${text(command('preview-save').label)} (Ctrl+Shift+S)`}>
+                    <CommandButton
+                      command={command('preview-save')}
+                      run={() => dispatchCommand('preview-save')}
+                      className="ghost-button icon-button toolbar-action toolbar-action-preview-save"
+                      data-testid="toolbar-preview-save"
+                      aria-label={text(command('preview-save').label)}
+                      reasonId={
+                        text(command('preview-save').reason) === busyStatus
+                          ? 'operation-status'
+                          : toolbarReason(command('preview-save'))
+                      }
+                    >
+                      <GitCompareArrows size={iconSize.inline} aria-hidden="true" />
+                    </CommandButton>
+                  </Tooltip>
                   <CommandReasons
                     commands={toolbarCommands}
                     id={toolbarReasonId}
@@ -500,13 +632,13 @@ export default function App() {
                   />
                 </>
               ) : null}
-              <Tooltip label={`${t('shell.app.searchPlaceholder')} (Ctrl+K)`}>
+              <Tooltip label={`${t('shell.app.searchPlaceholder')} (Ctrl+K / Ctrl+P)`}>
                 <button
                   type="button"
                   className="toolbar-search"
                   onClick={() => {
                     rememberDialogOpener();
-                    setPalette(true);
+                    setPaletteMode('commands');
                   }}
                 >
                   <Search size={iconSize.inline} aria-hidden="true" />
@@ -514,7 +646,7 @@ export default function App() {
                   <kbd>Ctrl+K</kbd>
                 </button>
               </Tooltip>
-              <Tooltip label={t('shell.settings.title')}>
+              <Tooltip label={`${t('shell.settings.title')} (Ctrl+,)`}>
                 <button
                   type="button"
                   className="icon-button"
@@ -1048,11 +1180,15 @@ export default function App() {
         ) : null}
         {c.settingsOpen ? <SettingsPage controller={c} /> : null}
         <PreviewDialogs controller={c} />
-        {palette ? (
+        {paletteMode ? (
           <CommandPalette
+            mode={paletteMode}
+            onModeChange={setPaletteMode}
             commands={commands}
+            quickOpenItems={quickOpenItems}
             onRun={dispatchCommand}
-            onClose={() => setPalette(false)}
+            onSelectItem={handleQuickOpenSelect}
+            onClose={() => setPaletteMode(null)}
           />
         ) : null}
         {help ? (
@@ -1080,6 +1216,39 @@ export default function App() {
               <strong>{t('shell.help.layoutTitle')}</strong>
               {t('shell.help.layout')}
             </p>
+            <h3>{t('shell.help.shortcuts')}</h3>
+            <KeyValueList>
+              <KeyValueRow label="Ctrl+P">
+                <span>{t('shell.help.shortcutQuickOpen')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+K">
+                <span>{t('shell.app.commandSearch')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+S">
+                <span>{t('action.save')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+Shift+S">
+                <span>{t('action.previewSave')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+N">
+                <span>{t('action.newProject')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+O">
+                <span>{t('action.importArxml')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+W">
+                <span>{t('action.closeTab')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+Tab / Ctrl+Shift+Tab">
+                <span>{t('shell.help.shortcutSwitchTabs')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+,">
+                <span>{t('action.settings')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Alt+← / Alt+→">
+                <span>{t('shell.help.shortcutHistory')}</span>
+              </KeyValueRow>
+            </KeyValueList>
             <h3>{t('shell.help.dependencies')}</h3>
             <p>{t('shell.help.dependencyText')}</p>
             <h3>{t('shell.help.support')}</h3>

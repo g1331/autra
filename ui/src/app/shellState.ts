@@ -5,6 +5,7 @@ import {
   emptyNavigationHistory,
   type NavigationHistory,
 } from '../features/project/navigationHistory';
+import { readPersistedTreeVisible } from './layoutPersistence';
 
 export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
 
@@ -60,7 +61,7 @@ export function initialShellState(): ShellState {
     notice: null,
     operationLog: [],
     toolWindow: null,
-    treeVisible: true,
+    treeVisible: readPersistedTreeVisible(),
     navExpanded: initialNavExpanded(),
     inspectorVisible: false,
     inspectorTab: 'help',
