@@ -2,6 +2,9 @@
 import React from 'react';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
+
 import {
   TestbenchView,
   isValidWireLength,
@@ -9,10 +12,13 @@ import {
   previewEncodedPayloadHex,
   signalByteIndices,
 } from '../src/features/views/TestbenchView';
+import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
+import { stageDefaults } from '../src/features/delivery/stages';
 import { createStageActions } from '../src/features/delivery/stageActions';
 import { createTestbenchActions } from '../src/features/delivery/testbenchActions';
-import { message } from '../src/i18n';
+import { message, previewLanguage, translate } from '../src/i18n';
 import { chooseSelectOption } from './support/select.mjs';
+import { withCommands } from './support/commands.mjs';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { computePipelineStages } from '../src/app/StagePipeline';
 import {
@@ -404,23 +410,35 @@ describe('Virtual ECU Testbench', () => {
       capabilitiesRef: { current: null },
     };
     const { markStage } = createStageActions(session);
-    const run = async (_op, job, onSuccess) => {
+    const run = vi.fn(async (_op, job, onSuccess) => {
       const res = await job();
       onSuccess(res);
-    };
-    const actions = createTestbenchActions(session, { run, markStage });
+    });
+    const actions = createTestbenchActions(session, { run });
 
     actions.buildTestbenchEcu();
-    await vi.waitFor(() => expect(state.built).not.toBeNull());
+    await vi.waitFor(() => expect(state.testbenchSnapshot).not.toBeNull());
 
-    // Must ignore non-empty Source Delivery paths and request an isolated managed work dir.
+    // Must ignore non-empty Source Delivery paths and request an isolated managed work dir,
+    // without passing a formal delivery stage key to the operation runner.
+    expect(run).toHaveBeenCalledWith(
+      { kind: 'action', label: message('activity.buildTestbench') },
+      expect.any(Function),
+      expect.any(Function),
+    );
     expect(call).toHaveBeenCalledWith('build_testbench_ecu', {
       outputDirectory: null,
       buildDirectory: null,
     });
-    // User delivery paths stay untouched; stale build errors are cleared.
+    // User delivery paths, formal build artifact, and formal stage pills stay untouched;
+    // testbench state updates and stale transient build errors are cleared.
     expect(state.ecuOutputDirectory).toBe('/user/delivery/src');
     expect(state.buildDirectory).toBe('/user/delivery/build-nonempty');
+    expect(state.built).toBeNull();
+    expect(state.stages.generate.state).toBe('stale');
+    expect(state.stages.build.state).toBe('failed');
+    expect(state.stages.virtual.state).toBe('stale');
+    expect(state.testbenchBuildLog).toBe('build ok');
     expect(state.integrationIssues).toEqual([]);
     expect(state.operationIssues).toEqual([]);
     expect(state.testbenchError).toBeNull();
@@ -431,6 +449,227 @@ describe('Virtual ECU Testbench', () => {
     markStage('virtual', 'done', message('workflow.stage.ecuVerified'));
     expect(state.integrationIssues).toEqual([]);
     expect(state.testbenchError).toBeNull();
+  });
+
+  test('P1-07: isolated testbench build/start/stop/refresh never mutates formal Source Delivery stages or built artifact', async () => {
+    previewLanguage('en');
+    try {
+      const freshStopped = runningSnapshot({
+        state: 'stopped',
+        freshness: 'fresh',
+        binaryPath: '/tmp/autra-testbench/build/ecu_host_batch',
+        sourceDirectory: '/tmp/autra-testbench/source',
+        buildDirectory: '/tmp/autra-testbench/build',
+      });
+      const freshRunning = runningSnapshot({
+        state: 'running',
+        freshness: 'fresh',
+        binaryPath: '/tmp/autra-testbench/build/ecu_host_batch',
+        sourceDirectory: '/tmp/autra-testbench/source',
+        buildDirectory: '/tmp/autra-testbench/build',
+      });
+
+      // Scenario A: after formal delivery, user edits & saves -> formal delivery stages are pending
+      // and generated/built/virtualResult are cleared. Running the full testbench lifecycle must
+      // keep formal delivery stages pending while StagePipeline run stage follows testbenchSnapshot.
+      const stateA = {
+        ...mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          ecuOutputDirectory: '/user/delivery/src',
+          buildDirectory: '/user/delivery/build',
+          stages: {
+            ...stageDefaults,
+            save: { state: 'done', detail: message('workflow.stage.projectSaved') },
+          },
+          generated: null,
+          built: null,
+          virtualResult: null,
+          testbenchSnapshot: null,
+          testbenchBuildLog: '',
+          testbenchError: 'previous sandbox error',
+          testbenchRejection: null,
+          testbenchUdsHistory: [],
+          testbenchClearedBeforeId: 0,
+        }),
+      };
+      const callA = vi.fn(async (cmd) => {
+        if (cmd === 'build_testbench_ecu') {
+          return {
+            binaryPath: freshStopped.binaryPath,
+            sourceDirectory: freshStopped.sourceDirectory,
+            buildDirectory: freshStopped.buildDirectory,
+            planFingerprint: 'fp-edited',
+            log: 'managed build ok',
+            snapshot: freshStopped,
+          };
+        }
+        if (cmd === 'start_virtual_ecu') return freshRunning;
+        if (cmd === 'testbench_status') return freshRunning;
+        if (cmd === 'stop_virtual_ecu') return freshStopped;
+        throw new Error(`Unexpected command: ${cmd}`);
+      });
+      const sessionA = {
+        state: stateA,
+        stateRef: { current: stateA },
+        patchState: (patch) => Object.assign(stateA, patch),
+        field: (key) => (next) => {
+          stateA[key] = typeof next === 'function' ? next(stateA[key]) : next;
+        },
+        call: callA,
+        capabilitiesRef: { current: stateA.capabilities },
+      };
+      const runA = vi.fn(async (_op, job, onSuccess) => {
+        const res = await job();
+        onSuccess(res);
+      });
+      const actionsA = createTestbenchActions(sessionA, { run: runA });
+
+      actionsA.buildTestbenchEcu();
+      await vi.waitFor(() => expect(stateA.testbenchSnapshot).toEqual(freshStopped));
+      expect(stateA.testbenchBuildLog).toBe('managed build ok');
+      expect(stateA.testbenchError).toBeNull();
+      expect(stateA.generated).toBeNull();
+      expect(stateA.built).toBeNull();
+      expect(stateA.virtualResult).toBeNull();
+      expect(stateA.stages.generate.state).toBe('pending');
+      expect(stateA.stages.build.state).toBe('pending');
+      expect(stateA.stages.virtual.state).toBe('pending');
+
+      let pipeline = computePipelineStages(stateA, vi.fn());
+      expect(pipeline.find((s) => s.id === 'generate')?.state).toBe('pending');
+      expect(pipeline.find((s) => s.id === 'run')).toMatchObject({
+        state: 'ready',
+        ecuRunning: false,
+      });
+
+      actionsA.startVirtualEcu();
+      await vi.waitFor(() => expect(stateA.testbenchSnapshot?.state).toBe('running'));
+      expect(stateA.stages.generate.state).toBe('pending');
+      expect(stateA.stages.build.state).toBe('pending');
+      expect(stateA.stages.virtual.state).toBe('pending');
+      expect(stateA.built).toBeNull();
+
+      pipeline = computePipelineStages(stateA, vi.fn());
+      expect(pipeline.find((s) => s.id === 'run')).toMatchObject({
+        state: 'running',
+        ecuRunning: true,
+      });
+
+      await actionsA.refreshTestbenchStatus();
+      expect(callA).toHaveBeenCalledWith('testbench_status');
+      expect(stateA.stages.generate.state).toBe('pending');
+      expect(stateA.stages.build.state).toBe('pending');
+      expect(stateA.stages.virtual.state).toBe('pending');
+      expect(stateA.built).toBeNull();
+
+      actionsA.stopVirtualEcu();
+      await vi.waitFor(() => expect(stateA.testbenchSnapshot?.state).toBe('stopped'));
+      expect(stateA.stages.generate.state).toBe('pending');
+      expect(stateA.stages.build.state).toBe('pending');
+      expect(stateA.stages.virtual.state).toBe('pending');
+      expect(stateA.built).toBeNull();
+
+      pipeline = computePipelineStages(stateA, vi.fn());
+      expect(pipeline.find((s) => s.id === 'generate')?.state).toBe('pending');
+      expect(pipeline.find((s) => s.id === 'run')).toMatchObject({
+        state: 'ready',
+        ecuRunning: false,
+      });
+
+      // Returning to Source Delivery shows honest Not run pills (never green Done) and consistent Build disablement.
+      const deliveryController = withCommands({
+        ...stateA,
+        native: true,
+        unapplied: false,
+        actionReason: () => '',
+      });
+      const deliveryView = render(
+        React.createElement(IntegrationDelivery, { controller: deliveryController, active: true }),
+      );
+      expect(
+        deliveryView.container.querySelector('[data-stage="Generate"]')?.textContent,
+      ).toContain(translate('shell.stage.pending'));
+      expect(deliveryView.container.querySelector('[data-stage="Build"]')?.textContent).toContain(
+        translate('shell.stage.pending'),
+      );
+      expect(
+        deliveryView.container.querySelector('[data-stage="Host verification"]')?.textContent,
+      ).toContain(translate('shell.stage.pending'));
+      expect(deliveryView.queryByTestId('delivery-open-testbench')).toBeNull();
+      const buildButton = deliveryView.getByRole('button', { name: translate('action.build') });
+      expect(buildButton.getAttribute('aria-disabled')).toBe('true');
+      expect(deliveryView.container.textContent).toContain(translate('shell.reason.generateFirst'));
+      deliveryView.unmount();
+
+      // Scenario B: formal delivery already has an outdated built artifact with stale stages ->
+      // managed testbench build/start/stop/refresh must preserve the formal artifact & stale stages
+      // (never flipping stale formal delivery to done or overwriting built with managed sandbox path).
+      const formalGenerated = { outputDirectory: '/user/delivery/src', files: ['Rte.c'] };
+      const formalBuilt = {
+        binaryPath: '/user/delivery/build/ecu_host_batch',
+        log: 'formal build log',
+      };
+      const formalVerified = { passed: true, log: 'formal verify log' };
+      const stateB = {
+        ...mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          ecuOutputDirectory: '/user/delivery/src',
+          buildDirectory: '/user/delivery/build',
+          stages: {
+            save: { state: 'done', detail: message('workflow.stage.projectSaved') },
+            validate: { state: 'stale', detail: message('controller.stage.editedValidate') },
+            generate: { state: 'stale', detail: message('controller.stage.editedGenerate') },
+            build: { state: 'stale', detail: message('controller.stage.editedBuild') },
+            virtual: { state: 'stale', detail: message('controller.stage.editedVirtual') },
+          },
+          generated: formalGenerated,
+          built: formalBuilt,
+          virtualResult: formalVerified,
+          testbenchSnapshot: null,
+          testbenchBuildLog: '',
+          testbenchError: null,
+          testbenchRejection: null,
+        }),
+      };
+      const sessionB = {
+        state: stateB,
+        stateRef: { current: stateB },
+        patchState: (patch) => Object.assign(stateB, patch),
+        field: (key) => (next) => {
+          stateB[key] = typeof next === 'function' ? next(stateB[key]) : next;
+        },
+        call: callA,
+        capabilitiesRef: { current: stateB.capabilities },
+      };
+      const actionsB = createTestbenchActions(sessionB, { run: runA });
+
+      actionsB.buildTestbenchEcu();
+      await vi.waitFor(() => expect(stateB.testbenchSnapshot).toEqual(freshStopped));
+      actionsB.startVirtualEcu();
+      await vi.waitFor(() => expect(stateB.testbenchSnapshot?.state).toBe('running'));
+      await actionsB.refreshTestbenchStatus();
+      actionsB.stopVirtualEcu();
+      await vi.waitFor(() => expect(stateB.testbenchSnapshot?.state).toBe('stopped'));
+
+      expect(stateB.generated).toBe(formalGenerated);
+      expect(stateB.built).toBe(formalBuilt);
+      expect(stateB.virtualResult).toBe(formalVerified);
+      expect(stateB.stages.generate.state).toBe('stale');
+      expect(stateB.stages.build.state).toBe('stale');
+      expect(stateB.stages.virtual.state).toBe('stale');
+
+      // StagePipeline run stage reflects the fresh managed testbench even while formal delivery is stale.
+      const pipelineB = computePipelineStages(stateB, vi.fn());
+      expect(pipelineB.find((s) => s.id === 'generate')?.state).toBe('stale');
+      expect(pipelineB.find((s) => s.id === 'run')).toMatchObject({
+        state: 'ready',
+        ecuRunning: false,
+      });
+    } finally {
+      previewLanguage('system');
+    }
   });
 
   test('P1-02 & P1-05: unified hex parser handles 64B ascending/repeated/compact payloads, rejects 65B inline without build failure banner', async () => {
