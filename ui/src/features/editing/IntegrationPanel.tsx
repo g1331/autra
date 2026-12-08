@@ -1,9 +1,19 @@
+import { useState } from 'react';
 import { VariantEditor } from './VariantEditor';
 import type { Workbench } from '../../app/useWorkbench';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { SelectField } from '../../shared/ui/SelectField';
 import { applicationPeriodMs } from './applicationPeriod';
+
+/**
+ * Matches `forms.ts#intInRange` decimal-only syntax so non-decimal text (e.g. `0x100`)
+ * that would fail submission is never silently treated as unchanged.
+ */
+function isEquivalentDecimalInt(input: string, baseline: number): boolean {
+  const trimmed = input.trim();
+  return /^\d+$/.test(trimmed) && BigInt(trimmed) === BigInt(baseline);
+}
 
 type IntegrationView = Workbench;
 
@@ -20,6 +30,17 @@ const roleNames: Record<string, string> = {
 
 export function IntegrationPanel({ controller }: { controller: IntegrationView }) {
   const { t, text } = useLocale();
+  const [numericSettingDrafts, setNumericSettingDrafts] = useState<
+    Record<string, { baseline: string; typed: string }>
+  >({});
+  const clearNumericSettingDraft = (key: string) => {
+    setNumericSettingDrafts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
   const {
     workspace,
     native,
@@ -58,8 +79,12 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
     onDraftChange(
       connections.length > 0 ||
         Object.keys(settings).length > 0 ||
-        periodText !== String(planned) ||
-        Boolean(plan?.signals.some((item) => numericIds[item.port] !== String(item.canId))),
+        (planned !== null ? !isEquivalentDecimalInt(periodText, planned) : periodText !== '') ||
+        Boolean(
+          plan?.signals.some(
+            (item) => !isEquivalentDecimalInt(numericIds[item.port] ?? '', item.canId),
+          ),
+        ),
     );
     setPreview(null);
   }
@@ -126,7 +151,13 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
             <button onClick={apply} disabled={locked || !changed}>
               {t('action.apply')}
             </button>
-            <button onClick={restoreIntegrationDraft} disabled={locked || !changed}>
+            <button
+              onClick={() => {
+                setNumericSettingDrafts({});
+                restoreIntegrationDraft();
+              }}
+              disabled={locked || !changed}
+            >
               {t('action.revert')}
             </button>
             <button
@@ -223,13 +254,41 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     pduLength: signal.pduLength,
                   };
                   return (Object.keys(values) as (keyof typeof values)[]).map((field) => {
+                    const settingKey = `${signal.port}::${field}`;
+                    const baselineText = String(values[field]);
+                    const committedDraft = controller.signalDrafts[signal.port]?.[field];
+                    const transient =
+                      committedDraft === undefined ? numericSettingDrafts[settingKey] : undefined;
                     const value =
-                      controller.signalDrafts[signal.port]?.[field] ?? String(values[field]);
+                      committedDraft ??
+                      (transient && transient.baseline === baselineText
+                        ? transient.typed
+                        : baselineText);
                     const update = (next: string) => {
                       const drafts = { ...controller.signalDrafts };
                       const row = { ...drafts[signal.port] };
-                      if (next === String(values[field])) delete row[field];
-                      else row[field] = next;
+                      const isNumericSetting =
+                        field === 'bitLength' ||
+                        field === 'startBit' ||
+                        field === 'frameLength' ||
+                        field === 'pduLength';
+                      const unchanged = isNumericSetting
+                        ? isEquivalentDecimalInt(next, Number(values[field]))
+                        : next === baselineText;
+                      if (unchanged) {
+                        delete row[field];
+                        if (isNumericSetting && next !== baselineText) {
+                          setNumericSettingDrafts((prev) => ({
+                            ...prev,
+                            [settingKey]: { baseline: baselineText, typed: next },
+                          }));
+                        } else {
+                          clearNumericSettingDraft(settingKey);
+                        }
+                      } else {
+                        clearNumericSettingDraft(settingKey);
+                        row[field] = next;
+                      }
                       if (Object.keys(row).length) drafts[signal.port] = row;
                       else delete drafts[signal.port];
                       controller.setSignalDrafts(drafts);
@@ -259,6 +318,18 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                             disabled={locked}
                             inputMode="numeric"
                             value={value}
+                            onBlur={() => clearNumericSettingDraft(settingKey)}
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === 'Escape' &&
+                                !event.nativeEvent.isComposing &&
+                                settingKey in numericSettingDrafts
+                              ) {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                clearNumericSettingDraft(settingKey);
+                              }
+                            }}
                             onChange={(event) => update(event.target.value)}
                           />
                         )}
@@ -349,7 +420,10 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                   {t('action.apply')}
                 </button>
                 <button
-                  onClick={() => restoreIntegrationDraft()}
+                  onClick={() => {
+                    setNumericSettingDrafts({});
+                    restoreIntegrationDraft();
+                  }}
                   disabled={busy || locked || !changed}
                 >
                   {t('action.revert')}

@@ -4,6 +4,7 @@ import { projectNeedsSave } from './state';
 import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { Dialog, TextSnapshot } from '../../shared/ui/Dialog';
+import { CopyInline, Disclosure } from '../../shared/ui/Primitives';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 
@@ -151,9 +152,12 @@ export function renderProjectPreview(
       c.setDbcProjectPreview?.(null);
     };
     const isCreate = c.projectPreviewKind === 'create' || c.projectPreviewKind === 'dbc';
+    const extensions = preview.acceptedExtensionDefinitions ?? [];
+    const projectTarget = `${preview.name} · ${displayPath(preview.directory)}`;
     return (
       <Dialog
         size="preview"
+        className="preview-split-dialog"
         {...busy}
         notice={c.notice}
         title={
@@ -181,10 +185,12 @@ export function renderProjectPreview(
           </>
         }
       >
-        <p className="mono path-text">
-          {preview.name} · {displayPath(preview.directory)}
-        </p>
-        <p>{t('workflow.project.previewExplanation')}</p>
+        <div className="preview-banner">
+          <span className="preview-banner-main mono" title={projectTarget}>
+            {projectTarget}
+          </span>
+          <p className="preview-banner-note">{t('workflow.project.previewExplanation')}</p>
+        </div>
         <div className="preview-layout">
           <nav aria-label={t('workflow.project.files')}>
             {preview.files.map((file) => (
@@ -201,25 +207,49 @@ export function renderProjectPreview(
           </nav>
           <section>
             {selected ? (
-              <>
-                <h3>{selected.path}</h3>
-                <TextSnapshot
-                  key={selected.path}
-                  text={selected.contents}
-                  label={t('workflow.project.snapshot')}
-                />
-              </>
+              <TextSnapshot
+                key={selected.path}
+                title={selected.path}
+                titleText={selected.path}
+                text={selected.contents}
+                label={t('workflow.project.snapshot')}
+              />
             ) : null}
           </section>
         </div>
-        <details>
-          <summary>
-            {t('workflow.project.extensionCount', {
-              count: preview.acceptedExtensionDefinitions.length,
+        <div className="preview-disclosure-footer">
+          <Disclosure
+            label={t('workflow.project.extensionCount', {
+              count: extensions.length,
             })}
-          </summary>
-          <pre>{JSON.stringify(preview.acceptedExtensionDefinitions, null, 2)}</pre>
-        </details>
+          >
+            {extensions.length ? (
+              <ul className="preview-ext-list">
+                {extensions.map((ext) => (
+                  <li
+                    key={`${ext.catalogId}:${ext.version}:${ext.sha256}`}
+                    className="preview-ext-item"
+                  >
+                    <div className="preview-ext-main">
+                      <span className="preview-ext-id mono" title={ext.catalogId}>
+                        {ext.catalogId}
+                      </span>
+                      <span className="preview-ext-meta">
+                        {t('workflow.project.extensionRelease', {
+                          version: ext.version,
+                          release: ext.release,
+                        })}
+                      </span>
+                    </div>
+                    <CopyInline value={ext.sha256} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="preview-ext-empty">{t('workflow.project.noExtensions')}</p>
+            )}
+          </Disclosure>
+        </div>
       </Dialog>
     );
   }
@@ -256,6 +286,7 @@ export function renderDbcExportPreview(
   return (
     <Dialog
       size="preview"
+      className="preview-split-dialog"
       busy={c.busy}
       onCancelBusy={c.cancelOperation}
       notice={c.notice}
@@ -282,7 +313,9 @@ export function renderDbcExportPreview(
         </>
       }
     >
-      <p>{t('workflow.dbc.exportExplanation')}</p>
+      <div className="preview-banner">
+        <p className="preview-banner-note">{t('workflow.dbc.exportExplanation')}</p>
+      </div>
       <div className="dbc-export-dir">
         <label>
           {t('workflow.dbc.exportDirectory')}
@@ -357,14 +390,13 @@ export function renderDbcExportPreview(
         </nav>
         <section>
           {selected ? (
-            <>
-              <h3>{selected.suggestedFileName}</h3>
-              <TextSnapshot
-                key={selected.channelName}
-                text={selected.contents}
-                label={t('workflow.dbc.exportSnapshot')}
-              />
-            </>
+            <TextSnapshot
+              key={selected.channelName}
+              title={selected.suggestedFileName}
+              titleText={selected.suggestedFileName}
+              text={selected.contents}
+              label={t('workflow.dbc.exportSnapshot')}
+            />
           ) : null}
         </section>
       </div>

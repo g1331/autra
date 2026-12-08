@@ -18,6 +18,7 @@ import {
   parseDbcSignalMetadataFromArxml,
   stageFieldLexeme,
 } from './model';
+import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import type { CommFrameView, CommSignalView, SignalScalingMeta } from './model';
 
 const dbcScalingCache = new Map<string, Map<string, SignalScalingMeta>>();
@@ -61,6 +62,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const [compactEmptyBytes, setCompactEmptyBytes] = useState(true);
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
+  const equivDrafts = useEquivalentFieldDrafts();
   const [loadedScaling, setLoadedScaling] = useState<
     Record<string, ReadonlyMap<string, SignalScalingMeta>>
   >({});
@@ -213,14 +215,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
     const staged = findStagedChange(c.changes, fieldId);
-    if (!staged || event.nativeEvent.isComposing) return;
+    const hasDraft = equivDrafts.has(fieldId);
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && (staged || hasDraft)) {
+      event.preventDefault();
+      event.stopPropagation();
+      equivDrafts.clear(fieldId);
+      if (staged) c.discardChanges(fieldId);
+      return;
+    }
+    if (!staged) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       void c.applyField(fieldId);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      c.discardChanges(fieldId);
     }
   };
 
@@ -511,12 +518,13 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                                 type="text"
                                 className="cell-input cell-hex"
                                 aria-label={`${frame.name} CAN ID`}
-                                value={effectiveFieldLexeme(frame.canIdField, c.changes)}
+                                value={equivDrafts.displayValue(frame.canIdField, c.changes)}
                                 readOnly={Boolean(c.busy)}
                                 onFocus={() => c.setActiveFieldId(frame.canIdField!.fieldId)}
+                                onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
                                 onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
                                 onChange={(event) =>
-                                  stageFieldLexeme(c, frame.canIdField!, event.target.value)
+                                  equivDrafts.stage(c, frame.canIdField!, event.target.value)
                                 }
                               />
                             ) : (
@@ -608,6 +616,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               onToggleCompactEmpty={() => setCompactEmptyBytes((prev) => !prev)}
               editBlocked={editBlocked}
               handleFieldKeyDown={handleFieldKeyDown}
+              equivDrafts={equivDrafts}
             />
           ) : null}
         </>
@@ -627,6 +636,7 @@ function FrameSignalsAndBitGrid({
   onToggleCompactEmpty,
   editBlocked,
   handleFieldKeyDown,
+  equivDrafts,
 }: {
   controller: Workbench;
   frame: CommFrameView;
@@ -636,6 +646,7 @@ function FrameSignalsAndBitGrid({
   onToggleCompactEmpty: () => void;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
+  equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
 }) {
   const { t } = useLocale();
   const analysis = frame.analysis;
@@ -912,17 +923,18 @@ function FrameSignalsAndBitGrid({
                           className={`cell-input cell-num${isErr ? ' is-error' : ''}`}
                           aria-label={`${sig.name} ${t('editor.comm.startBit')}`}
                           data-field-id={sig.startBitField.fieldId}
-                          value={effectiveFieldLexeme(sig.startBitField, c.changes)}
+                          value={equivDrafts.displayValue(sig.startBitField, c.changes)}
                           readOnly={Boolean(c.busy)}
                           onFocus={() => {
                             onSelectSignal(sig.id);
                             c.setActiveFieldId(sig.startBitField!.fieldId);
                           }}
+                          onBlur={() => equivDrafts.clear(sig.startBitField!.fieldId)}
                           onKeyDown={handleFieldKeyDown(sig.startBitField.fieldId)}
                           onChange={(event) => {
                             const val = event.target.value;
                             if (val === '' || parseNonNegativeInt(val) !== null) {
-                              stageFieldLexeme(c, sig.startBitField!, val);
+                              equivDrafts.stage(c, sig.startBitField!, val);
                             }
                           }}
                         />
@@ -941,17 +953,18 @@ function FrameSignalsAndBitGrid({
                           className={`cell-input cell-num${isOverflow ? ' is-error' : ''}`}
                           aria-label={`${sig.name} ${t('editor.comm.bitLength')}`}
                           data-field-id={sig.bitLengthField.fieldId}
-                          value={effectiveFieldLexeme(sig.bitLengthField, c.changes)}
+                          value={equivDrafts.displayValue(sig.bitLengthField, c.changes)}
                           readOnly={Boolean(c.busy)}
                           onFocus={() => {
                             onSelectSignal(sig.id);
                             c.setActiveFieldId(sig.bitLengthField!.fieldId);
                           }}
+                          onBlur={() => equivDrafts.clear(sig.bitLengthField!.fieldId)}
                           onKeyDown={handleFieldKeyDown(sig.bitLengthField.fieldId)}
                           onChange={(event) => {
                             const val = event.target.value;
                             if (val === '' || parseNonNegativeInt(val) !== null) {
-                              stageFieldLexeme(c, sig.bitLengthField!, val);
+                              equivDrafts.stage(c, sig.bitLengthField!, val);
                             }
                           }}
                         />
@@ -1012,12 +1025,13 @@ function FrameSignalsAndBitGrid({
                           className="cell-input cell-num"
                           aria-label={`${sig.name} ${t('editor.comm.initValue')}`}
                           data-field-id={sig.initValueField.fieldId}
-                          value={effectiveFieldLexeme(sig.initValueField, c.changes)}
+                          value={equivDrafts.displayValue(sig.initValueField, c.changes)}
                           readOnly={Boolean(c.busy)}
                           onFocus={() => c.setActiveFieldId(sig.initValueField!.fieldId)}
+                          onBlur={() => equivDrafts.clear(sig.initValueField!.fieldId)}
                           onKeyDown={handleFieldKeyDown(sig.initValueField.fieldId)}
                           onChange={(event) =>
-                            stageFieldLexeme(c, sig.initValueField!, event.target.value)
+                            equivDrafts.stage(c, sig.initValueField!, event.target.value)
                           }
                         />
                       ) : (

@@ -29,6 +29,7 @@ export function renderApplicationPreview(
     return (
       <Dialog
         size="preview"
+        className="preview-split-dialog"
         {...busy}
         notice={c.notice}
         title={t('workflow.application.title')}
@@ -50,34 +51,44 @@ export function renderApplicationPreview(
           </>
         }
       >
-        <p>{t('workflow.application.explanation')}</p>
-        {preview.slots.map((slot) => (
-          <dl key={slot.producerSlot}>
-            <dt>{t('workflow.application.slot')}</dt>
-            <dd className="mono path-text">{slot.producerSlot}</dd>
-            <dt>{t('workflow.application.component')}</dt>
-            <dd className="mono path-text">{slot.componentPath}</dd>
-            <dt>{t('workflow.application.sources')}</dt>
-            <dd>
-              {slot.sourcePaths.map((path) => (
-                <p key={path} className="mono path-text">
-                  {displayPath(path)}
-                </p>
+        <div className="preview-slots-panel">
+          <div className="preview-slots-head">
+            <p className="preview-banner-note">{t('workflow.application.explanation')}</p>
+            <div className="preview-banner-actions">
+              <CopyText text={JSON.stringify(preview.slots, null, 2)} label={t('action.copy')} />
+            </div>
+          </div>
+          {preview.slots.length ? (
+            <div className="preview-slots-list">
+              {preview.slots.map((slot) => (
+                <dl key={slot.producerSlot} className="preview-slot-dl">
+                  <dt>{t('workflow.application.slot')}</dt>
+                  <dd className="mono path-text">{slot.producerSlot}</dd>
+                  <dt>{t('workflow.application.component')}</dt>
+                  <dd className="mono path-text">{slot.componentPath}</dd>
+                  <dt>{t('workflow.application.sources')}</dt>
+                  <dd>
+                    {slot.sourcePaths.map((path) => (
+                      <p key={path} className="mono path-text">
+                        {displayPath(path)}
+                      </p>
+                    ))}
+                  </dd>
+                  <dt>{t('workflow.application.headers')}</dt>
+                  <dd>
+                    {slot.generatedHeaders.map((path) => (
+                      <p key={path} className="mono path-text">
+                        {path}
+                      </p>
+                    ))}
+                  </dd>
+                  <dt>{t('workflow.application.entries')}</dt>
+                  <dd className="mono path-text">{slot.entrySymbols.join('\n')}</dd>
+                </dl>
               ))}
-            </dd>
-            <dt>{t('workflow.application.headers')}</dt>
-            <dd>
-              {slot.generatedHeaders.map((path) => (
-                <p key={path} className="mono path-text">
-                  {path}
-                </p>
-              ))}
-            </dd>
-            <dt>{t('workflow.application.entries')}</dt>
-            <dd className="mono path-text">{slot.entrySymbols.join('\n')}</dd>
-          </dl>
-        ))}
-        <CopyText text={JSON.stringify(preview.slots, null, 2)} label={t('action.copy')} />
+            </div>
+          ) : null}
+        </div>
         <div className="preview-layout">
           <nav aria-label={t('workflow.application.seedFiles')}>
             {preview.files.map((file) => (
@@ -94,30 +105,29 @@ export function renderApplicationPreview(
           </nav>
           <section>
             {selected ? (
-              <>
-                <h3 className="mono path-text">{selected.path}</h3>
-                <TextSnapshot
-                  key={selected.path}
-                  text={selected.contents}
-                  label={t('workflow.application.seedSnapshot')}
-                />
-              </>
+              <TextSnapshot
+                key={selected.path}
+                title={selected.path}
+                titleText={selected.path}
+                text={selected.contents}
+                label={t('workflow.application.seedSnapshot')}
+              />
             ) : null}
           </section>
         </div>
-        <details>
+        <details className="preview-manifest-details">
           <summary>{t('workflow.application.manifestChanges')}</summary>
           <div className="preview-compare">
             <section>
-              <h3>{t('workflow.application.before')}</h3>
               <TextSnapshot
+                title={t('workflow.application.before')}
                 text={preview.manifestBefore}
                 label={t('workflow.application.manifestBefore')}
               />
             </section>
             <section>
-              <h3>{t('workflow.application.manifestAfter')}</h3>
               <TextSnapshot
+                title={t('workflow.application.manifestAfter')}
                 text={preview.manifestAfter}
                 label={t('workflow.application.manifestAfter')}
               />
@@ -161,6 +171,7 @@ export function renderSavePreview(
     return (
       <Dialog
         size="preview"
+        className="preview-split-dialog"
         {...busy}
         notice={c.notice}
         title={t('workflow.save.title')}
@@ -191,7 +202,9 @@ export function renderSavePreview(
           </>
         }
       >
-        <p>{t('workflow.save.explanation')}</p>
+        <div className="preview-banner">
+          <p className="preview-banner-note">{t('workflow.save.explanation')}</p>
+        </div>
         <GitDiffViewer
           files={save.files}
           selectedPath={selected?.path ?? ''}
@@ -228,9 +241,11 @@ export function renderGenerationPreview(
     const file =
       preview.files.find((item) => item.path === c.generationPreviewPath) ?? preview.files[0];
     const close = () => c.setGenerationPreview(null);
+    const outputDir = displayPath(preview.outputDirectory);
     return (
       <Dialog
         size="preview"
+        className="preview-split-dialog"
         {...busy}
         notice={c.notice}
         title={
@@ -244,7 +259,7 @@ export function renderGenerationPreview(
             <span>
               {t('workflow.generation.writeSummary', {
                 count: preview.files.length,
-                directory: displayPath(preview.outputDirectory),
+                directory: outputDir,
                 target: targetLabel(c.buildTarget),
               })}
             </span>
@@ -264,8 +279,12 @@ export function renderGenerationPreview(
           </>
         }
       >
-        <p className="mono path-text">{displayPath(preview.outputDirectory)}</p>
-        <p>{t('workflow.generation.explanation')}</p>
+        <div className="preview-banner">
+          <span className="preview-banner-main mono" title={outputDir}>
+            {outputDir}
+          </span>
+          <p className="preview-banner-note">{t('workflow.generation.explanation')}</p>
+        </div>
         <div className="preview-layout">
           <nav aria-label={t('workflow.generation.files')}>
             {preview.files.map((item) => (
@@ -287,56 +306,72 @@ export function renderGenerationPreview(
           <section>
             {file ? (
               <>
-                <h3 className="mono path-text">{file.path}</h3>
-                <dl>
-                  <dt>{t('workflow.generation.owner')}</dt>
-                  <dd>
-                    {file.owner
-                      ? ownerLabel(file.owner)
-                      : t('workflow.generation.backendUnavailable')}
-                  </dd>
-                  <dt>{t('workflow.generation.producer')}</dt>
-                  <dd className="mono path-text">
-                    {file.producerId ?? t('workflow.generation.backendUnavailable')}
-                  </dd>
-                  {file.snapshotOf ? (
-                    <>
-                      <dt>{t('workflow.generation.snapshotSource')}</dt>
-                      <dd className="mono path-text">{file.snapshotOf}</dd>
-                    </>
-                  ) : null}
-                </dl>
+                <div className="preview-file-meta">
+                  <span className="preview-file-meta-path mono" title={file.path}>
+                    {file.path}
+                  </span>
+                  <dl className="preview-file-meta-dl">
+                    <div className="preview-file-meta-item">
+                      <dt>{t('workflow.generation.owner')}</dt>
+                      <dd>
+                        {file.owner
+                          ? ownerLabel(file.owner)
+                          : t('workflow.generation.backendUnavailable')}
+                      </dd>
+                    </div>
+                    <div className="preview-file-meta-item">
+                      <dt>{t('workflow.generation.producer')}</dt>
+                      <dd className="mono">
+                        {file.producerId ?? t('workflow.generation.backendUnavailable')}
+                      </dd>
+                    </div>
+                    {file.snapshotOf ? (
+                      <div className="preview-file-meta-item">
+                        <dt>{t('workflow.generation.snapshotSource')}</dt>
+                        <dd className="mono">{file.snapshotOf}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </div>
                 <div className="preview-compare">
                   <div>
-                    <h3>{t('workflow.generation.before')}</h3>
                     {file.before !== null ? (
-                      <>
-                        <TextSnapshot
-                          key={file.path + ':before'}
-                          text={file.before}
-                          label={t('workflow.generation.snapshotBefore')}
-                        />
-                      </>
+                      <TextSnapshot
+                        key={file.path + ':before'}
+                        title={t('workflow.generation.before')}
+                        text={file.before}
+                        label={t('workflow.generation.snapshotBefore')}
+                      />
                     ) : (
-                      <p>{t('workflow.generation.newOrBinary')}</p>
+                      <section className="text-snapshot is-empty">
+                        <div className="snapshot-header">
+                          <span className="snapshot-title">{t('workflow.generation.before')}</span>
+                        </div>
+                        <p className="snapshot-empty-body">
+                          {t('workflow.generation.newOrBinary')}
+                        </p>
+                      </section>
                     )}
                   </div>
                   <div>
-                    <h3>{t('workflow.generation.after')}</h3>
                     {file.after !== null ? (
-                      <>
-                        <TextSnapshot
-                          key={file.path + ':after'}
-                          text={file.after}
-                          label={t('workflow.generation.snapshotAfter')}
-                        />
-                      </>
+                      <TextSnapshot
+                        key={file.path + ':after'}
+                        title={t('workflow.generation.after')}
+                        text={file.after}
+                        label={t('workflow.generation.snapshotAfter')}
+                      />
                     ) : (
-                      <p>
-                        {file.status === 'removed'
-                          ? t('workflow.generation.removed')
-                          : t('workflow.generation.binary')}
-                      </p>
+                      <section className="text-snapshot is-empty">
+                        <div className="snapshot-header">
+                          <span className="snapshot-title">{t('workflow.generation.after')}</span>
+                        </div>
+                        <p className="snapshot-empty-body">
+                          {file.status === 'removed'
+                            ? t('workflow.generation.removed')
+                            : t('workflow.generation.binary')}
+                        </p>
+                      </section>
                     )}
                   </div>
                 </div>

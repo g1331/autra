@@ -550,7 +550,7 @@
   color: var(--text);
 }
 .dbc-export-dir {
-  margin-bottom: 12px;
+  flex: none;
 }
 .dbc-export-channel-btn {
   display: flex;

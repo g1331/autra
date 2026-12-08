@@ -12,6 +12,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import { moduleLabel, moduleName } from '../project/projectGroups';
 import type { ObjectMarks, TreeNode } from '../project/projectGroups';
 import { parseCanIfIdType } from '../../shared/canIdType';
+import { areLexemesEquivalent } from '../editing/valueEquivalence';
 import {
   analyzeFrameBitLayout,
   endianFromLexeme,
@@ -157,8 +158,10 @@ export function stageFieldLexeme(
   nextLexeme: string,
 ) {
   if (controller.busy || !field.writable || !field.kind) return;
-  const committed = field.current.state === 'explicit' ? field.current.value.lexeme : null;
-  if (committed === nextLexeme) {
+  if (
+    field.current.state === 'explicit' &&
+    areLexemesEquivalent(field.kind, field.current.value.lexeme, nextLexeme)
+  ) {
     controller.discardChanges(field.fieldId);
     return;
   }

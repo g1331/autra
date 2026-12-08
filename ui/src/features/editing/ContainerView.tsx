@@ -13,6 +13,7 @@ import type {
   ValueState,
 } from '../../ipc/types';
 import { fieldName } from './batchEditing';
+import { areValueStatesEquivalent, parseIntegerLexeme } from './valueEquivalence';
 import { buildCanMatrix, buildStackNodes } from './canOverview';
 import { iconSize } from '../../shared/ui/icons';
 import { objectRoleClass } from '../project/objectRole';
@@ -35,10 +36,7 @@ type ConfigurationView = Workbench;
 
 /** Decimal or `0x` hexadecimal integer lexeme, as the backend accepts it; null otherwise. */
 export function parseInteger(lexeme: string): bigint | null {
-  const match = /^([+-]?)(0x[0-9a-f]+|\d+)$/i.exec(lexeme.trim());
-  if (!match) return null;
-  const magnitude = BigInt(match[2]);
-  return match[1] === '-' ? -magnitude : magnitude;
+  return parseIntegerLexeme(lexeme);
 }
 
 /** The other base of an integer lexeme: hexadecimal for decimal input and the reverse. */
@@ -608,11 +606,23 @@ function ParameterRow({
 }) {
   const { t, text } = useLocale();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [equivalentDraft, setEquivalentDraft] = useState<{
+    committed: string;
+    typed: string;
+  } | null>(null);
   const helpId = useId();
   const staged = stagedField(c.changes, field.fieldId);
   const value: ValueState = staged?.op === 'set-value' ? staged.value : field.current;
   const explicit = value.state === 'explicit';
   const lexeme = explicit ? value.value.lexeme : '';
+  const committedLexeme = field.current.state === 'explicit' ? field.current.value.lexeme : null;
+  const shownInputText =
+    !staged &&
+    equivalentDraft !== null &&
+    committedLexeme !== null &&
+    equivalentDraft.committed === committedLexeme
+      ? equivalentDraft.typed
+      : lexeme;
   const reference = staged?.op === 'set-reference' ? staged.value : field.reference;
   const diagnostics =
     c.projection?.diagnostics.filter((issue) => issue.fieldId === field.fieldId) ?? [];
@@ -635,7 +645,18 @@ function ParameterRow({
   const stage = (change: ConfigurationChange) => {
     if (!c.busy) c.stageChange(change);
   };
-  const stageValue = (next: ValueState) =>
+  const stageValue = (next: ValueState, typedText?: string) => {
+    if (c.busy) return;
+    if (areValueStatesEquivalent(field.kind, field.current, next)) {
+      if (typedText !== undefined && committedLexeme !== null && typedText !== committedLexeme) {
+        setEquivalentDraft({ committed: committedLexeme, typed: typedText });
+      } else {
+        setEquivalentDraft(null);
+      }
+      c.discardChanges(field.fieldId);
+      return;
+    }
+    setEquivalentDraft(null);
     stage({
       op: 'set-value',
       changeId: field.fieldId,
@@ -643,6 +664,7 @@ function ParameterRow({
       expected: field.current,
       value: next,
     });
+  };
   const stageReference = (next: ReferenceState) =>
     stage({
       op: 'set-reference',
@@ -652,17 +674,26 @@ function ParameterRow({
       value: next,
     });
   const apply = () => void c.applyField(field.fieldId);
+  const hasEquivalentDraft =
+    !staged &&
+    equivalentDraft !== null &&
+    committedLexeme !== null &&
+    equivalentDraft.committed === committedLexeme;
   const keyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Enter during IME composition commits the candidate, not the value.
-    if (!staged || event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      apply();
-    } else if (event.key === 'Escape') {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && (staged || hasEquivalentDraft)) {
       // Escape reverts this cell only; it must not also close a tool window.
       event.preventDefault();
       event.stopPropagation();
-      c.discardChanges(field.fieldId);
+      setEquivalentDraft(null);
+      if (staged) c.discardChanges(field.fieldId);
+      return;
+    }
+    if (!staged) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      apply();
     }
   };
   const control = {
@@ -767,16 +798,20 @@ function ParameterRow({
     cell = (
       <input
         {...control}
-        value={lexeme}
+        value={shownInputText}
         placeholder={
           explicit ? undefined : (field.defaultValue?.lexeme ?? t('editor.common.unset'))
         }
         readOnly={Boolean(c.busy)}
+        onBlur={() => setEquivalentDraft(null)}
         onChange={(event) =>
-          stageValue({
-            state: 'explicit',
-            value: { kind: field.kind!, lexeme: event.target.value },
-          })
+          stageValue(
+            {
+              state: 'explicit',
+              value: { kind: field.kind!, lexeme: event.target.value },
+            },
+            event.target.value,
+          )
         }
       />
     );
