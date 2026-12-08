@@ -264,6 +264,10 @@ check('owned-process-failure-and-cancel-fence', async () => {
     actualNotice.includes(' · Exited · 退出码 23 · 子进程已回收：false'),
     'The childless probe must retain its actual Exited/23 result',
   );
+  if (await evaluate(`Boolean(document.querySelector('.notice-toast-close'))`)) {
+    await click('关闭提示', "document.querySelector('.notice-toast')");
+    await until(`!document.querySelector('.notice-toast')`, 'notice toast dismissed');
+  }
   const actual = await capturedLogs(path.join(temporary, directories[0]));
   const lines = actual.text.replaceAll('\r\n', '\n').trimEnd().split('\n');
   assert.equal(lines.length, 20001);
