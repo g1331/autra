@@ -30,6 +30,27 @@ reviews:
     - "!**/*.zip"
     - "!fuzz/corpus/**"
     - "!fuzz/regressions/**"
+  path_instructions:
+    - path: "ui/src/**"
+      instructions: >-
+        禁止引入原生 HTML <select> 元素；所有下拉选择必须复用项目基于 Radix Primitives 封装的统一浮层组件
+        （参见 DESIGN.zh-CN.md 与 ADR 0019）。
+    - path: "runtime/bsw/**"
+      instructions: >-
+        禁止向标准 BSW 源码泄漏主机仿真适配头文件（如 windows.h、pthread.h、signal.h 或非受控主机私有头）
+        或直接调用动态内存分配（malloc、calloc、realloc、free）。
+    - path: "core/src/integration/**"
+      instructions: >-
+        禁止向生成标准配置与集成代码模板泄漏主机仿真适配头文件（如 windows.h、pthread.h、signal.h）
+        或直接调用动态内存分配（malloc、calloc、realloc、free）。
+    - path: "runtime/ecu/templates/**"
+      instructions: >-
+        禁止向生成标准 ECU 模板泄漏主机仿真适配头文件（如 windows.h、pthread.h、signal.h）
+        或直接调用动态内存分配（malloc、calloc、realloc、free）。
+    - path: "**/*"
+      instructions: >-
+        检查文档、测试、脚本与配置：禁止硬编码个人本机绝对路径（如 /home/<user>/...、/Users/<user>/...、
+        C:\Users\<user>\...）或明文 Token、API Key、密码等敏感凭据（通用占位符示例除外）。
   tools:
     # Existing GitHub Actions CI already enforces these checks with pinned versions and baselines.
     clippy:
@@ -48,21 +69,3 @@ reviews:
       enabled: false
     osvScanner:
       enabled: false
-  pre_merge_checks:
-    custom_checks:
-      - name: "禁止原生 <select> 下拉框"
-        mode: "warning"
-        instructions: >-
-          检查 React UI 改动（ui/src/**）：禁止引入原生 HTML <select> 元素；所有下拉选择必须复用项目基于
-          Radix Primitives 封装的统一浮层组件（参见 DESIGN.zh-CN.md 与 ADR 0019）。未改动 ui/src/** 时通过。
-      - name: "禁止 runtime/bsw 泄漏主机头或动态分配"
-        mode: "warning"
-        instructions: >-
-          检查 runtime/bsw/** 与生成标准配置模板（core/src/integration/**、runtime/ecu/templates/**）：
-          禁止包含主机仿真适配头文件（如 windows.h、pthread.h、signal.h、非受控主机私有头）或直接调用动态内存分配
-          （malloc、calloc、realloc、free）。未改动相关 C 源码或生成模板时通过。
-      - name: "禁止写入个人本机绝对路径或敏感凭据"
-        mode: "warning"
-        instructions: >-
-          检查所有改动的文档、测试、脚本与配置：禁止硬编码个人本机绝对路径（如 /home/<user>/...、/Users/<user>/...、
-          C:\Users\<user>\...）或明文 Token、API Key、密码等敏感凭据。通用占位符示例不构成违反。
