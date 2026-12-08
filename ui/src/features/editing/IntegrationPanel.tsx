@@ -4,7 +4,15 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { SelectField } from '../../shared/ui/SelectField';
 import { applicationPeriodMs } from './applicationPeriod';
-import { areLexemesEquivalent } from './valueEquivalence';
+
+/**
+ * Matches `forms.ts#intInRange` decimal-only syntax so non-decimal text (e.g. `0x100`)
+ * that would fail submission is never silently treated as unchanged.
+ */
+function isEquivalentDecimalInt(input: string, baseline: number): boolean {
+  const trimmed = input.trim();
+  return /^\d+$/.test(trimmed) && BigInt(trimmed) === BigInt(baseline);
+}
 
 type IntegrationView = Workbench;
 
@@ -59,13 +67,10 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
     onDraftChange(
       connections.length > 0 ||
         Object.keys(settings).length > 0 ||
-        (planned !== null
-          ? !areLexemesEquivalent('integer', periodText, String(planned))
-          : periodText !== '') ||
+        (planned !== null ? !isEquivalentDecimalInt(periodText, planned) : periodText !== '') ||
         Boolean(
           plan?.signals.some(
-            (item) =>
-              !areLexemesEquivalent('integer', numericIds[item.port] ?? '', String(item.canId)),
+            (item) => !isEquivalentDecimalInt(numericIds[item.port] ?? '', item.canId),
           ),
         ),
     );
@@ -242,7 +247,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                         field === 'frameLength' ||
                         field === 'pduLength';
                       const unchanged = isNumericSetting
-                        ? areLexemesEquivalent('integer', next, String(values[field]))
+                        ? isEquivalentDecimalInt(next, Number(values[field]))
                         : next === String(values[field]);
                       if (unchanged) delete row[field];
                       else row[field] = next;

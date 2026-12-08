@@ -10,6 +10,8 @@ import {
   areValueStatesEquivalent,
 } from '../src/features/editing/valueEquivalence';
 import { ContainerView } from '../src/features/editing/ContainerView';
+import { IntegrationPanel } from '../src/features/editing/IntegrationPanel';
+import { DiagnosticsView } from '../src/features/views/DiagnosticsView';
 import { SchedulingView } from '../src/features/views/SchedulingView';
 import { stageFieldLexeme } from '../src/features/views/model';
 import { initialState } from './support/workbench-state.mjs';
@@ -124,6 +126,24 @@ test('formatChangeImpactValue renders human-readable values with zero raw JSON e
   expect(formatChangeImpactValue('OldShortName', null, t)).toEqual({
     text: 'OldShortName',
     muted: false,
+  });
+  // Renaming an instance to valid shortName "null" must keep "null", while serialized null reference shows unset.
+  expect(formatChangeImpactValue('null', null, t, { isFieldImpact: false })).toEqual({
+    text: 'null',
+    muted: false,
+  });
+  expect(
+    formatChangeImpactValue(
+      'null',
+      { fieldId: 'f-ref', kind: 'reference', defaultValue: null },
+      t,
+      {
+        isFieldImpact: true,
+      },
+    ),
+  ).toEqual({
+    text: '未显式设置',
+    muted: true,
   });
 
   previewLanguage('en');
@@ -624,4 +644,156 @@ test('ContainerView ignores equivalent float lexeme without snapping mid-typing'
   expect(input.value).toBe('0.010');
   fireEvent.blur(input);
   expect(input.value).toBe('0.01');
+});
+
+test('DiagnosticsView preserves intermediate float text like "1." without snapping before "1.5"', () => {
+  previewLanguage('zh-CN');
+  const ncrField = {
+    fieldId: 'f-ncr',
+    objectId: 'o-cantp',
+    definitionId: '/AUTOSAR/EcucDefs/CanTp/CanTpNcr',
+    elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+    kind: 'float',
+    writable: true,
+    reason: null,
+    current: { state: 'explicit', value: { kind: 'float', lexeme: '1' } },
+    defaultValue: null,
+    defaultOrigin: null,
+    minimum: null,
+    maximum: null,
+    unit: 's',
+    lowerMultiplicity: 1,
+    upperMultiplicity: 1,
+    enumeration: [],
+    reference: null,
+    description: null,
+    linkedEdit: null,
+  };
+  const c = baseController({
+    projection: {
+      objects: [
+        {
+          objectId: 'o-cantp',
+          parentId: null,
+          sourceId: 's1',
+          kind: 'ECUC-CONTAINER-VALUE',
+          shortName: 'CanTpRxNSdu',
+          path: '/Ecuc/CanTp/CanTpConfig/CanTpChannel/CanTpRxNSdu',
+          definitionId: '/AUTOSAR/EcucDefs/CanTp/CanTpConfig/CanTpChannel/CanTpRxNSdu',
+          writable: true,
+          reason: null,
+        },
+      ],
+      fields: [ncrField],
+      references: [],
+      diagnostics: [],
+      referenceCandidates: [],
+      instanceDefinitions: [],
+    },
+    integrationInspection: {
+      profile: 'singlecore-ecu-v1',
+      diagnostics: [],
+      description: {
+        sources: [],
+        diagnosticTransport: {
+          rxId: 0x7e0,
+          txId: 0x7e8,
+          nCrMs: 1000,
+          stMinMs: 0,
+          blockSize: 8,
+        },
+        diagnostic: null,
+        signals: [],
+        composition: { components: [], networkEndpoints: [] },
+      },
+    },
+  });
+
+  const view = render(React.createElement(DiagnosticsView, { controller: c }));
+  const input = view.container.querySelector('[data-field-id="f-ncr"]');
+  expect(input).not.toBeNull();
+  expect(input.value).toBe('1');
+
+  // Typing "1." must NOT stage a dirty change, yet keeps "1." in the input so "1.5" can be typed.
+  fireEvent.change(input, { target: { value: '1.' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-ncr');
+  expect(input.value).toBe('1.');
+
+  fireEvent.change(input, { target: { value: '1.5' } });
+  expect(c.stageChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      op: 'set-value',
+      changeId: 'f-ncr',
+      value: { state: 'explicit', value: { kind: 'float', lexeme: '1.5' } },
+    }),
+  );
+
+  // Blurring while holding equivalent "1." restores committed display "1".
+  fireEvent.change(input, { target: { value: '1.' } });
+  expect(input.value).toBe('1.');
+  fireEvent.blur(input);
+  expect(input.value).toBe('1');
+});
+
+test('IntegrationPanel only clears dirty flag for decimal-equivalent integers accepted by intInRange', () => {
+  previewLanguage('zh-CN');
+  const setIntegrationIds = vi.fn();
+  const setIntegrationUnapplied = vi.fn();
+  const c = baseController({
+    workspace: { name: 'Demo', dirty: false },
+    native: true,
+    integrationIds: { '/App/Rx': '256' },
+    integrationPeriod: '10',
+    signalDrafts: {},
+    connectionDrafts: [],
+    integrationIssues: [],
+    integrationNotice: null,
+    integrationInspection: {
+      profile: 'singlecore-ecu-v1',
+      diagnostics: [],
+      description: {
+        sources: [],
+        schedule: { entities: [{ application: true, periodMs: 10 }] },
+        signals: [
+          {
+            port: '/App/Rx',
+            canId: 256,
+            receive: true,
+            extended: false,
+            fd: false,
+            acceptsFd: false,
+            bitLength: 8,
+            startBit: 0,
+            bigEndian: false,
+            dlc: 8,
+            pduLength: 8,
+          },
+        ],
+      },
+    },
+    setIntegrationIds,
+    setIntegrationPeriod: vi.fn(),
+    setIntegrationPreview: vi.fn(),
+    setIntegrationUnapplied,
+    setSignalDrafts: vi.fn(),
+    inspectIntegration: vi.fn(),
+    reopenIntegration: vi.fn(),
+    applyIntegration: vi.fn(),
+    previewIntegrationSave: vi.fn(),
+    restoreIntegrationDraft: vi.fn(),
+  });
+
+  const view = render(React.createElement(IntegrationPanel, { controller: c }));
+  const canIdInput = view.getByRole('textbox', {
+    name: `${translate('shell.integration.receiveId')} · /App/Rx`,
+  });
+
+  // Non-decimal "0x100" is rejected by intInRange, so it must stay marked dirty.
+  fireEvent.change(canIdInput, { target: { value: '0x100' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(true);
+
+  // Leading-zero decimal "0256" is accepted by intInRange and numerically equals 256: not dirty.
+  fireEvent.change(canIdInput, { target: { value: '0256' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
 });

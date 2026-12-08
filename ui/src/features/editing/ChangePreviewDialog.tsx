@@ -109,8 +109,9 @@ export function renderChangePreview(
             <tbody>
               {preview.impacts.map((impact, index) => {
                 const field = impact.fieldId ? fieldsById.get(impact.fieldId) : undefined;
-                const before = formatChangeImpactValue(impact.before, field, t);
-                const after = formatChangeImpactValue(impact.after, field, t);
+                const formatOptions = { isFieldImpact: impact.fieldId !== null };
+                const before = formatChangeImpactValue(impact.before, field, t, formatOptions);
+                const after = formatChangeImpactValue(impact.after, field, t, formatOptions);
                 const paramLabel = field ? fieldName(field) : null;
                 return (
                   <tr key={`${impact.changeId}-${index}`}>

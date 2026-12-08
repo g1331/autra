@@ -426,8 +426,8 @@
   margin-bottom: 8px;
 }
 .preview-manifest-details .preview-compare {
-  min-height: 180px;
-  max-height: 260px;
+  height: 260px;
+  grid-template-rows: minmax(0, 1fr);
 }
 /* Change preview table & technical fingerprints */
 .change-preview-dialog > .dialog-body {
@@ -526,5 +526,10 @@
   }
   .preview-compare {
     grid-template-columns: 1fr;
+  }
+  .preview-manifest-details .preview-compare {
+    height: auto;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(0, 200px);
   }
 }

@@ -65,6 +65,11 @@ function formatXmlFragment(raw: string): FormattedImpactValue | null {
   };
 }
 
+export type FormatImpactOptions = {
+  /** True when the impact targets a field (`impact.fieldId !== null`), false for instance operations. */
+  isFieldImpact?: boolean;
+};
+
 /**
  * Formats a `ChangeImpact.before` / `ChangeImpact.after` payload into concise human-readable text.
  * Never exposes serialized `ValueState` / `ReferenceState` JSON objects in the preview table.
@@ -73,13 +78,16 @@ export function formatChangeImpactValue(
   raw: string,
   field: FieldDescriptor | null | undefined,
   t: ImpactTranslate,
+  options?: FormatImpactOptions,
 ): FormattedImpactValue {
   if (raw === '') {
     return { text: '—', muted: true };
   }
 
   const trimmed = raw.trim();
-  if (trimmed === 'null') {
+  const expectsSerializedNullReference =
+    field?.kind === 'reference' || (field == null && Boolean(options?.isFieldImpact));
+  if (trimmed === 'null' && expectsSerializedNullReference) {
     return formatAbsentValue(field, t);
   }
 

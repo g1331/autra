@@ -8,16 +8,16 @@ import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import {
   buildDiagnosticsModel,
-  effectiveFieldLexeme,
   effectiveFieldReference,
   findStagedChange,
-  stageFieldLexeme,
   stageFieldReference,
 } from './model';
+import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 
 export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
   const [m2SlotOpen, setM2SlotOpen] = useState(false);
+  const equivDrafts = useEquivalentFieldDrafts();
 
   const diag = useMemo(
     () => buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes),
@@ -35,6 +35,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      equivDrafts.clear(fieldId);
       c.discardChanges(fieldId);
     }
   };
@@ -101,12 +102,13 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                           className={`cell-input ${param.isHex ? 'cell-hex' : 'cell-num'}`}
                           aria-label={t(param.labelKey)}
                           data-field-id={param.field.fieldId}
-                          value={effectiveFieldLexeme(param.field, c.changes)}
+                          value={equivDrafts.displayValue(param.field, c.changes)}
                           readOnly={Boolean(c.busy)}
                           onFocus={() => c.setActiveFieldId(param.field!.fieldId)}
+                          onBlur={() => equivDrafts.clear(param.field!.fieldId)}
                           onKeyDown={handleFieldKeyDown(param.field.fieldId)}
                           onChange={(event) =>
-                            stageFieldLexeme(c, param.field!, event.target.value)
+                            equivDrafts.stage(c, param.field!, event.target.value)
                           }
                         />
                         {param.isHex ? (
@@ -205,7 +207,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         <td onClick={(event) => event.stopPropagation()}>
                           {canEditId && did.didIdentifierField ? (
                             (() => {
-                              const rawLexeme = effectiveFieldLexeme(
+                              const rawLexeme = equivDrafts.displayValue(
                                 did.didIdentifierField,
                                 c.changes,
                               );
@@ -223,9 +225,12 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                     onFocus={() =>
                                       c.setActiveFieldId(did.didIdentifierField!.fieldId)
                                     }
+                                    onBlur={() =>
+                                      equivDrafts.clear(did.didIdentifierField!.fieldId)
+                                    }
                                     onKeyDown={handleFieldKeyDown(did.didIdentifierField.fieldId)}
                                     onChange={(event) =>
-                                      stageFieldLexeme(
+                                      equivDrafts.stage(
                                         c,
                                         did.didIdentifierField!,
                                         event.target.value,
