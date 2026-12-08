@@ -1,4 +1,4 @@
-"""Unit tests for Linux native sharding and parallel C analysis orchestration."""
+"""Unit tests for Linux native sharding and C analysis orchestration."""
 
 from __future__ import annotations
 
@@ -39,23 +39,27 @@ class CiNativeTests(unittest.TestCase):
         lib_shards = [
             shard
             for shard in ci_native.LINUX_SHARDS
-            if any("--lib" in cmd for _, cmd in ci_native.linux_shard_commands(shard))
+            if any(
+                label == "lib"
+                for label, _ in ci_native.linux_shard_commands(shard)
+            )
         ]
         self.assertEqual(lib_shards, [ci_native.LINUX_LIB_SHARD])
-        lib_cmd = next(
-            cmd
-            for _, cmd in ci_native.linux_shard_commands(ci_native.LINUX_LIB_SHARD)
-            if "--lib" in cmd
-        )
+        lib_plan = dict(ci_native.linux_shard_commands(ci_native.LINUX_LIB_SHARD))
+        self.assertIn("--no-run", lib_plan["build"])
+        self.assertIn("--lib", lib_plan["build"])
+        self.assertIn("--test", lib_plan["build"])
         # `--lib` must run unfiltered so every unit test in autosar-config-core is covered.
-        self.assertNotIn("--", lib_cmd)
-        self.assertIn("--features", lib_cmd)
-        self.assertIn("native-tests", lib_cmd)
+        self.assertNotIn("--", lib_plan["lib"])
+        self.assertIn("--features", lib_plan["lib"])
+        self.assertIn("native-tests", lib_plan["lib"])
 
         native_specs = {}
         for shard in ci_native.LINUX_SHARDS:
             native_cmds = [
-                cmd for _, cmd in ci_native.linux_shard_commands(shard) if "--test" in cmd
+                cmd
+                for label, cmd in ci_native.linux_shard_commands(shard)
+                if label.startswith("native:")
             ]
             self.assertEqual(len(native_cmds), 1, shard)
             native_specs[shard] = _parse_libtest_filters(native_cmds[0])
@@ -95,12 +99,12 @@ class CiNativeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ci_native.linux_shard_commands("nonexistent")
 
-    def test_run_linux_shard_runs_all_commands_even_after_first_failure(self):
+    def test_run_linux_shard_runs_native_even_after_lib_failure_but_stops_on_build_failure(self):
         seen: list[list[str]] = []
 
         def fake_run(cmd, **_kwargs):
             seen.append(cmd)
-            code = 101 if "--lib" in cmd else 0
+            code = 101 if "--lib" in cmd and "--no-run" not in cmd else 0
             return subprocess.CompletedProcess(cmd, code)
 
         buf = io.StringIO()
@@ -108,13 +112,26 @@ class CiNativeTests(unittest.TestCase):
             rc = ci_native.run_linux_shard(ci_native.LINUX_LIB_SHARD)
 
         self.assertEqual(rc, 101)
-        self.assertEqual(len(seen), 2)
-        self.assertIn("--lib", seen[0])
-        self.assertIn("--test", seen[1])
+        self.assertEqual(len(seen), 3)
+        self.assertIn("--no-run", seen[0])
+        self.assertIn("--lib", seen[1])
+        self.assertIn("--test", seen[2])
 
-    def test_analysis_lanes_include_all_seven_checks_without_duplicates(self):
-        lanes = ci_native.analysis_lanes("/tmp/samples", "build/cppcheck.sarif", python=sys.executable)
-        checks = [(name, cmd) for _, lane_checks in lanes for name, cmd in lane_checks]
+        seen.clear()
+
+        def fail_build(cmd, **_kwargs):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 101)
+
+        with mock.patch.object(ci_native.subprocess, "run", side_effect=fail_build), redirect_stdout(buf):
+            rc = ci_native.run_linux_shard(ci_native.LINUX_LIB_SHARD)
+
+        self.assertEqual(rc, 101)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("--no-run", seen[0])
+
+    def test_analysis_checks_include_all_seven_checks_without_duplicates(self):
+        checks = ci_native.analysis_checks("/tmp/samples", "build/cppcheck.sarif", python=sys.executable)
         names = [name for name, _ in checks]
         self.assertEqual(len(names), 7)
         self.assertEqual(len(set(names)), 7)
