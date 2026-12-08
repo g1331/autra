@@ -320,7 +320,9 @@ jobs:
           uploadUpdaterJson: ${{ steps.prepare-version.outputs.signed }}
           uploadUpdaterSignatures: ${{ steps.prepare-version.outputs.signed }}
           updaterJsonPreferNsis: true
-          uploadWorkflowArtifacts: true
+          # Bilingual WiX MSIs both upload directly via releaseId to GitHub Release;
+          # workflow artifacts would collide on the shared `windows-x64-msi` name (HTTP 409).
+          uploadWorkflowArtifacts: false
           retryAttempts: 3
   publish:
     name: Publish release

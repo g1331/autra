@@ -165,6 +165,109 @@ class ReleaseUpdaterRewriteTests(unittest.TestCase):
         )
         self.assertEqual(rewritten["platforms"]["windows-x86_64"]["signature"], "SIG-STABLE")
 
+    def test_supports_stable_bilingual_msi_nsis_and_linux_release_assets(self):
+        tag = "v0.1.0"
+        base = f"https://github.com/{REPO}/releases/download/{tag}"
+        asset_specs = [
+            (9001, "Autra_0.1.0_x64-setup.exe"),
+            (9002, "Autra_0.1.0_x64-setup.exe.sig"),
+            (9003, "Autra_0.1.0_x64_zh-CN.msi"),
+            (9004, "Autra_0.1.0_x64_zh-CN.msi.sig"),
+            (9005, "Autra_0.1.0_x64_en-US.msi"),
+            (9006, "Autra_0.1.0_x64_en-US.msi.sig"),
+            (9007, "Autra_0.1.0_amd64.AppImage"),
+            (9008, "Autra_0.1.0_amd64.AppImage.sig"),
+            (9009, "Autra_0.1.0_amd64.deb"),
+            (9010, "Autra_0.1.0_amd64.deb.sig"),
+            (9011, "latest.json"),
+        ]
+        assets = [
+            {
+                "id": asset_id,
+                "name": filename,
+                "url": f"https://api.github.com/repos/{REPO}/releases/assets/{asset_id}",
+                "browser_download_url": f"{base}/{filename}",
+            }
+            for asset_id, filename in asset_specs
+        ]
+        manifest = {
+            "version": "0.1.0",
+            "notes": "",
+            "pub_date": "2026-12-08T08:00:00Z",
+            "platforms": {
+                "windows-x86_64": {
+                    "signature": "SIG-WIN-NSIS",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/9001",
+                },
+                "windows-x86_64-nsis": {
+                    "signature": "SIG-WIN-NSIS",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/9001",
+                },
+                "windows-x86_64-msi": {
+                    "signature": "SIG-WIN-MSI-EN-US",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/9005",
+                },
+                "linux-x86_64": {
+                    "signature": "SIG-LINUX-APPIMAGE",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/9007",
+                },
+                "linux-x86_64-appimage": {
+                    "signature": "SIG-LINUX-APPIMAGE",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/9007",
+                },
+                "linux-x86_64-deb": {
+                    "signature": "SIG-LINUX-DEB",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/9009",
+                },
+            },
+        }
+
+        rewritten = rewrite_updater_manifest(manifest, assets, repo=REPO, tag=tag)
+
+        self.assertEqual(
+            rewritten["platforms"]["windows-x86_64"],
+            {"signature": "SIG-WIN-NSIS", "url": f"{base}/Autra_0.1.0_x64-setup.exe"},
+        )
+        self.assertEqual(
+            rewritten["platforms"]["windows-x86_64-nsis"],
+            {"signature": "SIG-WIN-NSIS", "url": f"{base}/Autra_0.1.0_x64-setup.exe"},
+        )
+        self.assertEqual(
+            rewritten["platforms"]["windows-x86_64-msi"],
+            {"signature": "SIG-WIN-MSI-EN-US", "url": f"{base}/Autra_0.1.0_x64_en-US.msi"},
+        )
+        self.assertEqual(
+            rewritten["platforms"]["linux-x86_64"],
+            {"signature": "SIG-LINUX-APPIMAGE", "url": f"{base}/Autra_0.1.0_amd64.AppImage"},
+        )
+        self.assertEqual(
+            rewritten["platforms"]["linux-x86_64-appimage"],
+            {"signature": "SIG-LINUX-APPIMAGE", "url": f"{base}/Autra_0.1.0_amd64.AppImage"},
+        )
+        self.assertEqual(
+            rewritten["platforms"]["linux-x86_64-deb"],
+            {"signature": "SIG-LINUX-DEB", "url": f"{base}/Autra_0.1.0_amd64.deb"},
+        )
+
+        # Also verify untagged fallback distinguishes zh-CN vs en-US MSI cleanly.
+        zh_msi_manifest = {
+            "version": "0.1.0",
+            "platforms": {
+                "windows-x86_64-msi": {
+                    "signature": "SIG-WIN-MSI-ZH-CN",
+                    "url": (
+                        f"https://github.com/{REPO}/releases/download/"
+                        "untagged-abcdef0123456789/Autra_0.1.0_x64_zh-CN.msi"
+                    ),
+                }
+            },
+        }
+        rewritten_zh = rewrite_updater_manifest(zh_msi_manifest, assets, repo=REPO, tag=tag)
+        self.assertEqual(
+            rewritten_zh["platforms"]["windows-x86_64-msi"],
+            {"signature": "SIG-WIN-MSI-ZH-CN", "url": f"{base}/Autra_0.1.0_x64_zh-CN.msi"},
+        )
+
     def test_raises_when_api_asset_id_is_missing_from_release(self):
         manifest = {
             "version": "0.1.1",
