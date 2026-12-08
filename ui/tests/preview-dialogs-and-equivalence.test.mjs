@@ -1,0 +1,627 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { previewLanguage, translate } from '../src/i18n';
+import { PreviewDialogs } from '../src/app/PreviewDialogs';
+import { formatChangeImpactValue } from '../src/features/editing/changePreviewFormat';
+import {
+  areLexemesEquivalent,
+  areValueStatesEquivalent,
+} from '../src/features/editing/valueEquivalence';
+import { ContainerView } from '../src/features/editing/ContainerView';
+import { SchedulingView } from '../src/features/views/SchedulingView';
+import { stageFieldLexeme } from '../src/features/views/model';
+import { initialState } from './support/workbench-state.mjs';
+import { withCommands } from './support/commands.mjs';
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
+
+afterEach(() => {
+  cleanup();
+  previewLanguage('system');
+});
+
+function baseController(overrides = {}) {
+  return {
+    ...initialState(),
+    changes: [],
+    fieldErrors: {},
+    savedValues: null,
+    objectSelection: [],
+    activeObjectId: null,
+    activeFieldId: null,
+    busy: null,
+    notice: null,
+    actionReason: () => '',
+    cancelOperation: vi.fn(),
+    resolveGuard: vi.fn(),
+    cancelChangePreview: vi.fn(),
+    applyChanges: vi.fn(),
+    applyField: vi.fn(),
+    stageChange: vi.fn(),
+    discardChanges: vi.fn(),
+    setActiveFieldId: vi.fn(),
+    selectObject: vi.fn(),
+    openDocument: vi.fn(),
+    setCommFocus: vi.fn(),
+    setProjectPreview: vi.fn(),
+    setDbcProjectPreview: vi.fn(),
+    confirmProjectPreview: vi.fn(),
+    setDbcExportPreview: vi.fn(),
+    setDbcExportDirectory: vi.fn(),
+    confirmExportDbc: vi.fn(),
+    setGenerationPreview: vi.fn(),
+    setGenerationPreviewPath: vi.fn(),
+    generateEcu: vi.fn(),
+    cancelSavePreview: vi.fn(),
+    confirmSave: vi.fn(),
+    setPreviewPath: vi.fn(),
+    setApplicationPreview: vi.fn(),
+    initializeApplicationPreviewed: vi.fn(),
+    ...overrides,
+  };
+}
+
+test('formatChangeImpactValue renders human-readable values with zero raw JSON exposure', () => {
+  previewLanguage('zh-CN');
+  const t = (key, params) => translate(key, params);
+  const floatField = {
+    fieldId: 'f-period',
+    defaultValue: { kind: 'float', lexeme: '0.01' },
+  };
+  const noDefaultField = {
+    fieldId: 'f-plain',
+    defaultValue: null,
+  };
+
+  expect(
+    formatChangeImpactValue(
+      JSON.stringify({ state: 'explicit', value: { kind: 'float', lexeme: '0.01' } }),
+      floatField,
+      t,
+    ),
+  ).toEqual({ text: '0.01', muted: false });
+
+  expect(formatChangeImpactValue(JSON.stringify({ state: 'absent' }), floatField, t)).toEqual({
+    text: '未显式设置（默认 0.01）',
+    muted: true,
+  });
+
+  expect(formatChangeImpactValue(JSON.stringify({ state: 'absent' }), noDefaultField, t)).toEqual({
+    text: '未显式设置',
+    muted: true,
+  });
+
+  expect(
+    formatChangeImpactValue(
+      JSON.stringify({
+        state: 'explicit',
+        rawPath: '/Ecuc/Com/ComConfig/ComSignal_Speed',
+        dest: 'ECUC-CONTAINER-VALUE',
+        target: { kind: 'existing', objectId: 'obj-1' },
+      }),
+      noDefaultField,
+      t,
+    ),
+  ).toMatchObject({
+    text: '/Ecuc/Com/ComConfig/ComSignal_Speed (ECUC-CONTAINER-VALUE)',
+    muted: false,
+  });
+
+  expect(
+    formatChangeImpactValue(
+      '<ECUC-CONTAINER-VALUE><SHORT-NAME>NewBuf</SHORT-NAME></ECUC-CONTAINER-VALUE>',
+      null,
+      t,
+    ),
+  ).toMatchObject({
+    text: 'NewBuf (ECUC-CONTAINER-VALUE)',
+    muted: false,
+  });
+
+  expect(formatChangeImpactValue('', null, t)).toEqual({ text: '—', muted: true });
+  expect(formatChangeImpactValue('OldShortName', null, t)).toEqual({
+    text: 'OldShortName',
+    muted: false,
+  });
+
+  previewLanguage('en');
+  expect(formatChangeImpactValue(JSON.stringify({ state: 'absent' }), floatField, t)).toEqual({
+    text: 'Not explicitly set (default 0.01)',
+    muted: true,
+  });
+});
+
+test('ChangePreviewDialog hides raw JSON and moves fingerprints/changeId into collapsed disclosure', () => {
+  previewLanguage('zh-CN');
+  const changeHash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  const inputFp = '111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000';
+  const defFp = 'ffff0000eeee1111dddd2222cccc3333bbbb4444aaaa55559999666688887777';
+  const rev = 'rev-abcdef1234567890';
+
+  const c = baseController({
+    projection: {
+      fields: [
+        {
+          fieldId: 'f-period',
+          objectId: 'o-1',
+          definitionId: 'TIMING-EVENT#PERIOD',
+          defaultValue: { kind: 'float', lexeme: '0.01' },
+        },
+        {
+          fieldId: 'f-ref',
+          objectId: 'o-2',
+          definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfTxPduRef',
+          defaultValue: null,
+        },
+      ],
+    },
+    preparedChangeSet: { changes: [] },
+    changePreview: {
+      inputFingerprint: inputFp,
+      definitionFingerprint: defFp,
+      changeRevision: rev,
+      diagnostics: [],
+      impacts: [
+        {
+          changeId: changeHash,
+          sourceId: 's-1',
+          objectId: 'o-1',
+          fieldId: 'f-period',
+          path: '/Application/BodyControl/InternalBehavior/TimingEvent_Main',
+          before: JSON.stringify({ state: 'absent' }),
+          after: JSON.stringify({ state: 'explicit', value: { kind: 'float', lexeme: '0.02' } }),
+          incoming: false,
+        },
+        {
+          changeId: changeHash,
+          sourceId: 's-1',
+          objectId: 'o-2',
+          fieldId: 'f-ref',
+          path: '/Ecuc/CanIf/CanIfInitCfg/TxPdu_0',
+          before: '/Old/Path',
+          after: '/New/Path',
+          incoming: true,
+        },
+      ],
+    },
+  });
+
+  const view = render(React.createElement(PreviewDialogs, { controller: c }));
+  const dialog = view.getByRole('dialog');
+  const table = dialog.querySelector('table.change-preview-table');
+  expect(table).not.toBeNull();
+
+  // Table displays human-readable values with zero raw JSON or 64-char hashes.
+  expect(table.textContent).toContain('未显式设置（默认 0.01）');
+  expect(table.textContent).toContain('0.02');
+  expect(table.textContent).not.toContain('"state"');
+  expect(table.textContent).not.toContain('"lexeme"');
+  expect(table.textContent).not.toContain(changeHash);
+
+  // Impact badges carry nowrap badge class.
+  const badges = [...table.querySelectorAll('.change-impact-badge')];
+  expect(badges.map((node) => node.textContent)).toEqual(['直接修改', '随引用更新']);
+
+  // Technical fingerprints disclosure is collapsed by default.
+  const fpBox = within(dialog).getByTestId('change-preview-fingerprints');
+  const trigger = within(fpBox).getByRole('button', {
+    name: translate('workflow.batch.technicalFingerprints'),
+  });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+  expect(panel.hidden).toBe(true);
+
+  // Expanding reveals inputFingerprint, definitionFingerprint, changeRevision, and changeId.
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  expect(panel.hidden).toBe(false);
+  expect(panel.querySelector(`[title="${inputFp}"]`)).not.toBeNull();
+  expect(panel.querySelector(`[title="${defFp}"]`)).not.toBeNull();
+  expect(panel.querySelector(`[title="${rev}"]`)).not.toBeNull();
+  expect(panel.querySelector(`[title="${changeHash}"]`)).not.toBeNull();
+});
+
+test('ProjectPreview uses full-width banner, single-row snapshot header, and readable extension list without JSON.stringify', () => {
+  previewLanguage('zh-CN');
+  const c = baseController({
+    projectPreviewKind: 'create',
+    projectPreview: {
+      name: 'DemoEcu',
+      directory: '/workspace/demo-ecu',
+      files: [
+        { path: 'extract.arxml', contents: '<AUTOSAR></AUTOSAR>' },
+        { path: 'project.autra', contents: '{"name":"DemoEcu"}' },
+      ],
+      acceptedExtensionDefinitions: [
+        {
+          catalogId: 'vendor.can.ext',
+          release: 'R24-11',
+          version: '1.2.0',
+          sha256: 'deadbeef0123456789abcdef0123456789abcdef0123456789abcdef01234567',
+        },
+      ],
+    },
+  });
+
+  const view = render(React.createElement(PreviewDialogs, { controller: c }));
+  const dialog = view.getByRole('dialog');
+  expect(dialog.classList.contains('preview-split-dialog')).toBe(true);
+  expect(dialog.querySelector('.preview-banner')).not.toBeNull();
+
+  // Single-row snapshot header contains both filename and Copy button.
+  const snapshotHeader = dialog.querySelector('.text-snapshot .snapshot-header');
+  expect(snapshotHeader).not.toBeNull();
+  expect(snapshotHeader.querySelector('.snapshot-title').textContent).toBe('extract.arxml');
+  expect(
+    within(snapshotHeader).getByRole('button', { name: translate('action.copy') }),
+  ).toBeTruthy();
+
+  // Accepted extensions render cleanly in a collapsed Disclosure, never raw JSON.stringify.
+  const extTrigger = within(dialog).getByRole('button', {
+    name: translate('workflow.project.extensionCount', { count: 1 }),
+  });
+  expect(extTrigger.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(extTrigger);
+  const extPanel = document.getElementById(extTrigger.getAttribute('aria-controls'));
+  expect(extPanel.textContent).toContain('vendor.can.ext');
+  expect(extPanel.textContent).toContain('1.2.0');
+  expect(extPanel.textContent).not.toContain('"catalogId"');
+  expect(extPanel.querySelector('pre')).toBeNull();
+});
+
+test('areLexemesEquivalent and areValueStatesEquivalent handle numeric equivalence without breaking validation or explicit/absent states', () => {
+  // Floats
+  expect(areLexemesEquivalent('float', '0.01', '0.010')).toBe(true);
+  expect(areLexemesEquivalent('float', '0.01', '1e-2')).toBe(true);
+  expect(areLexemesEquivalent('float', '0.01', '+0.0100')).toBe(true);
+  expect(areLexemesEquivalent('float', '1', '1.000')).toBe(true);
+  expect(areLexemesEquivalent('float', '0', '-0.0')).toBe(true);
+  expect(areLexemesEquivalent('float', '0.01', '0.020')).toBe(false);
+  expect(areLexemesEquivalent('float', '0.01', '')).toBe(false);
+  expect(areLexemesEquivalent('float', '0.01', 'NaN')).toBe(false);
+  expect(areLexemesEquivalent('float', '0.01', '10 ms')).toBe(false);
+
+  // Integers (decimal, hex, leading zeros, huge 64-bit)
+  expect(areLexemesEquivalent('integer', '256', '0x100')).toBe(true);
+  expect(areLexemesEquivalent('integer', '0xF190', '61840')).toBe(true);
+  expect(areLexemesEquivalent('integer', '8', '08')).toBe(true);
+  expect(areLexemesEquivalent('integer', '0', '-0')).toBe(true);
+  expect(areLexemesEquivalent('integer', '18446744073709551615', '0xFFFFFFFFFFFFFFFF')).toBe(true);
+  expect(areLexemesEquivalent('integer', '256', '0x101')).toBe(false);
+  expect(areLexemesEquivalent('integer', '256', 'invalid')).toBe(false);
+  expect(areLexemesEquivalent('integer', '256', '')).toBe(false);
+
+  // Explicit vs Absent must remain distinct
+  expect(
+    areValueStatesEquivalent(
+      'float',
+      { state: 'absent' },
+      { state: 'explicit', value: { kind: 'float', lexeme: '0.01' } },
+    ),
+  ).toBe(false);
+  expect(
+    areValueStatesEquivalent(
+      'float',
+      { state: 'explicit', value: { kind: 'float', lexeme: '0.01' } },
+      { state: 'absent' },
+    ),
+  ).toBe(false);
+  expect(
+    areValueStatesEquivalent(
+      'float',
+      { state: 'explicit', value: { kind: 'float', lexeme: '0.01' } },
+      { state: 'explicit', value: { kind: 'float', lexeme: '0.010' } },
+    ),
+  ).toBe(true);
+});
+
+test('SchedulingView editing equivalent period (10 ms vs 0.01) discards instead of creating a fake dirty change', () => {
+  previewLanguage('zh-CN');
+  const periodField = {
+    fieldId: 'f-app-period',
+    objectId: 'ev-app',
+    definitionId: 'TIMING-EVENT#PERIOD',
+    elementKind: 'PERIOD',
+    kind: 'float',
+    writable: true,
+    reason: null,
+    current: { state: 'explicit', value: { kind: 'float', lexeme: '0.01' } },
+    defaultValue: null,
+    defaultOrigin: null,
+    minimum: null,
+    maximum: null,
+    unit: 's',
+    lowerMultiplicity: 1,
+    upperMultiplicity: 1,
+    enumeration: [],
+    reference: null,
+    description: null,
+    linkedEdit: {
+      kind: 'application-com-period',
+      groupId: 'g',
+      operation: 'set-value',
+      locations: [],
+    },
+  };
+  const c = baseController({
+    projection: {
+      objects: [
+        {
+          objectId: 'ev-app',
+          parentId: null,
+          sourceId: 's1',
+          kind: 'TIMING-EVENT',
+          shortName: 'AppTimingEvent',
+          path: '/Application/Behavior/AppTimingEvent',
+          definitionId: 'TIMING-EVENT',
+          writable: true,
+          reason: null,
+        },
+      ],
+      fields: [periodField],
+      references: [],
+      diagnostics: [],
+      referenceCandidates: [],
+      instanceDefinitions: [],
+    },
+    integrationInspection: {
+      profile: 'singlecore-ecu-v1',
+      diagnostics: [],
+      description: {
+        sources: [],
+        schedule: {
+          task: '/Ecuc/Os/Task_Ecu',
+          taskPriority: 10,
+          entities: [
+            {
+              application: true,
+              periodMs: 10,
+              alarm: '/Ecuc/Os/Alarm_App',
+              symbol: 'App_Main',
+            },
+          ],
+        },
+        signals: [],
+        composition: { components: [], networkEndpoints: [] },
+      },
+    },
+  });
+
+  const view = render(React.createElement(SchedulingView, { controller: c }));
+  const input = view.container.querySelector('[data-field-id="f-app-period"]');
+  expect(input).not.toBeNull();
+  expect(input.value).toBe('10');
+
+  // Entering 10.0 ms produces "0.010", which is numerically equivalent to committed "0.01": must NOT stage.
+  fireEvent.change(input, { target: { value: '10.0' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-app-period');
+
+  // Entering 20 ms produces "0.020", a real change: must stage.
+  fireEvent.change(input, { target: { value: '20' } });
+  const staged = {
+    op: 'set-value',
+    changeId: 'f-app-period',
+    field: { kind: 'existing', fieldId: 'f-app-period' },
+    expected: periodField.current,
+    value: { state: 'explicit', value: { kind: 'float', lexeme: '0.020' } },
+  };
+  expect(c.stageChange).toHaveBeenCalledWith(staged);
+
+  // Reverting from staged 20 ms back to 10 ms discards instead of staging "0.010".
+  c.stageChange.mockClear();
+  c.discardChanges.mockClear();
+  view.rerender(
+    React.createElement(SchedulingView, {
+      controller: withCommands({ ...c, changes: [staged] }),
+    }),
+  );
+  const stagedInput = view.container.querySelector('[data-field-id="f-app-period"]');
+  expect(stagedInput.value).toBe('20');
+  fireEvent.change(stagedInput, { target: { value: '10' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-app-period');
+});
+
+test('all split preview dialogs (DBC export, generation, save, application) use unified header and split layout', () => {
+  previewLanguage('zh-CN');
+
+  // 1. DBC export preview
+  const dbcView = render(
+    React.createElement(PreviewDialogs, {
+      controller: baseController({
+        dbcExportDirectory: '/tmp/dbc',
+        dbcExportPreview: {
+          channels: [
+            {
+              channelName: 'CAN0',
+              suggestedFileName: 'can0.dbc',
+              fdEnabled: true,
+              frameCount: 2,
+              signalCount: 4,
+              nominalBitrate: 500000,
+              contents: 'VERSION ""\nBO_ 256 Frame: 8 ECU\n',
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  const dbcDialog = dbcView.getByRole('dialog');
+  expect(dbcDialog.classList.contains('preview-split-dialog')).toBe(true);
+  expect(dbcDialog.querySelector('.snapshot-header .snapshot-title').textContent).toBe('can0.dbc');
+  cleanup();
+
+  // 2. Generation preview
+  const genView = render(
+    React.createElement(PreviewDialogs, {
+      controller: baseController({
+        buildTarget: 'linux-x64-controlled-v1',
+        generationKind: 'ecu',
+        generationPreviewPath: 'src/Rte.c',
+        generationPreview: {
+          outputDirectory: '/tmp/out',
+          revision: 'rev-1',
+          files: [
+            {
+              path: 'src/Rte.c',
+              status: 'modified',
+              owner: 'generated',
+              producerId: 'rte-emitter',
+              snapshotOf: null,
+              before: '/* old */',
+              after: '/* new */',
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  const genDialog = genView.getByRole('dialog');
+  expect(genDialog.classList.contains('preview-split-dialog')).toBe(true);
+  expect(genDialog.querySelector('.preview-banner')).not.toBeNull();
+  expect(genDialog.querySelector('.preview-file-meta-path').textContent).toBe('src/Rte.c');
+  expect(genDialog.querySelectorAll('.preview-compare .snapshot-header')).toHaveLength(2);
+  cleanup();
+
+  // 3. Save preview
+  const saveView = render(
+    React.createElement(PreviewDialogs, {
+      controller: baseController({
+        previewPath: 'ecuc.arxml',
+        savePreview: {
+          revision: 'rev-save',
+          files: [{ path: 'ecuc.arxml', changed: true, before: '<A>1</A>', after: '<A>2</A>' }],
+        },
+      }),
+    }),
+  );
+  const saveDialog = saveView.getByRole('dialog');
+  expect(saveDialog.classList.contains('preview-split-dialog')).toBe(true);
+  expect(saveDialog.querySelector('.preview-banner')).not.toBeNull();
+  expect(saveDialog.querySelector('.git-diff-layout')).not.toBeNull();
+  cleanup();
+
+  // 4. Application initialization preview
+  const appView = render(
+    React.createElement(PreviewDialogs, {
+      controller: baseController({
+        applicationPreview: {
+          revision: 'rev-app',
+          slots: [
+            {
+              producerSlot: 'app',
+              componentPath: '/App/Main',
+              sourcePaths: ['app/Main.c'],
+              generatedHeaders: ['include/Rte_Main.h'],
+              entrySymbols: ['Main_Periodic'],
+            },
+          ],
+          files: [{ path: 'app/Main.c', contents: 'void Main_Periodic(void) {}\n' }],
+          manifestBefore: '{}',
+          manifestAfter: '{"files":["app/Main.c"]}',
+        },
+      }),
+    }),
+  );
+  const appDialog = appView.getByRole('dialog');
+  expect(appDialog.classList.contains('preview-split-dialog')).toBe(true);
+  expect(appDialog.querySelector('.preview-slots-panel')).not.toBeNull();
+  expect(appDialog.querySelector('.preview-layout .snapshot-title').textContent).toBe('app/Main.c');
+});
+
+test('stageFieldLexeme handles equivalent CAN IDs / bit sizes while staging real and invalid edits', () => {
+  const c = baseController();
+  const canIdField = {
+    fieldId: 'f-can-id',
+    kind: 'integer',
+    writable: true,
+    current: { state: 'explicit', value: { kind: 'integer', lexeme: '256' } },
+  };
+  stageFieldLexeme(c, canIdField, '0x100');
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-can-id');
+
+  stageFieldLexeme(c, canIdField, '0x101');
+  expect(c.stageChange).toHaveBeenCalledTimes(1);
+
+  stageFieldLexeme(c, canIdField, 'not-a-number');
+  expect(c.stageChange).toHaveBeenCalledTimes(2);
+});
+
+test('ContainerView ignores equivalent float lexeme without snapping mid-typing', () => {
+  previewLanguage('zh-CN');
+  const floatField = {
+    fieldId: 'f-float',
+    objectId: 'obj-1',
+    definitionId: '/AUTOSAR/EcucDefs/Com/ComTxModeTimePeriod',
+    elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+    kind: 'float',
+    writable: true,
+    reason: null,
+    current: { state: 'explicit', value: { kind: 'float', lexeme: '0.01' } },
+    defaultValue: { kind: 'float', lexeme: '0.01' },
+    defaultOrigin: null,
+    minimum: null,
+    maximum: null,
+    unit: 's',
+    lowerMultiplicity: 0,
+    upperMultiplicity: 1,
+    enumeration: [],
+    reference: null,
+    description: null,
+    linkedEdit: null,
+  };
+  const c = baseController({
+    activeObjectId: 'obj-1',
+    objectSelection: ['obj-1'],
+    projection: {
+      objects: [
+        {
+          objectId: 'obj-1',
+          parentId: null,
+          sourceId: 's1',
+          kind: 'ECUC-CONTAINER-VALUE',
+          shortName: 'ComTxMode',
+          path: '/Ecuc/Com/ComTxMode',
+          definitionId: '/AUTOSAR/EcucDefs/Com/ComTxMode',
+          writable: true,
+          reason: null,
+        },
+      ],
+      fields: [floatField],
+      references: [],
+      diagnostics: [],
+      referenceCandidates: [],
+      instanceDefinitions: [],
+    },
+  });
+
+  const view = render(React.createElement(ContainerView, { controller: c }));
+  const input = view.container.querySelector('[data-field-id="f-float"]');
+  expect(input.value).toBe('0.01');
+
+  // Typing "0.010" does not trigger dirty stageChange, yet preserves input text while focused.
+  fireEvent.change(input, { target: { value: '0.010' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-float');
+  expect(input.value).toBe('0.010');
+
+  // Continuing to "0.0105" stages the real non-equivalent change.
+  fireEvent.change(input, { target: { value: '0.0105' } });
+  expect(c.stageChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      op: 'set-value',
+      changeId: 'f-float',
+      value: { state: 'explicit', value: { kind: 'float', lexeme: '0.0105' } },
+    }),
+  );
+
+  // Returning to "0.010" and blurring displays canonical "0.01" with zero staged change.
+  fireEvent.change(input, { target: { value: '0.010' } });
+  expect(input.value).toBe('0.010');
+  fireEvent.blur(input);
+  expect(input.value).toBe('0.01');
+});

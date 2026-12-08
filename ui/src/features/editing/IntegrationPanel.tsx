@@ -4,6 +4,7 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { SelectField } from '../../shared/ui/SelectField';
 import { applicationPeriodMs } from './applicationPeriod';
+import { areLexemesEquivalent } from './valueEquivalence';
 
 type IntegrationView = Workbench;
 
@@ -58,8 +59,15 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
     onDraftChange(
       connections.length > 0 ||
         Object.keys(settings).length > 0 ||
-        periodText !== String(planned) ||
-        Boolean(plan?.signals.some((item) => numericIds[item.port] !== String(item.canId))),
+        (planned !== null
+          ? !areLexemesEquivalent('integer', periodText, String(planned))
+          : periodText !== '') ||
+        Boolean(
+          plan?.signals.some(
+            (item) =>
+              !areLexemesEquivalent('integer', numericIds[item.port] ?? '', String(item.canId)),
+          ),
+        ),
     );
     setPreview(null);
   }
@@ -228,7 +236,15 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     const update = (next: string) => {
                       const drafts = { ...controller.signalDrafts };
                       const row = { ...drafts[signal.port] };
-                      if (next === String(values[field])) delete row[field];
+                      const isNumericSetting =
+                        field === 'bitLength' ||
+                        field === 'startBit' ||
+                        field === 'frameLength' ||
+                        field === 'pduLength';
+                      const unchanged = isNumericSetting
+                        ? areLexemesEquivalent('integer', next, String(values[field]))
+                        : next === String(values[field]);
+                      if (unchanged) delete row[field];
                       else row[field] = next;
                       if (Object.keys(row).length) drafts[signal.port] = row;
                       else delete drafts[signal.port];

@@ -272,36 +272,56 @@ export function OwnedLog({ text, label }: { text: Text; label: Text }) {
   );
 }
 
-export function TextSnapshot({ text, label }: { text: string; label: Text }) {
+export function TextSnapshot({
+  text,
+  label,
+  title,
+  titleText,
+  className,
+}: {
+  text: string;
+  label: Text;
+  title?: ReactNode;
+  titleText?: string;
+  className?: string;
+}) {
   const { t, text: renderText } = useLocale();
   const [offset, setOffset] = useState(0);
   const pageSize = 40000;
   const start = Math.min(offset, Math.floor(Math.max(0, text.length - 1) / pageSize) * pageSize);
+  const resolvedTitleText = titleText ?? (typeof title === 'string' ? title : undefined);
   return (
-    <section className="text-snapshot">
-      <div className="log-header">
-        <CopyText text={text} />
-        {text.length > pageSize ? (
-          <div>
-            <button
-              type="button"
-              disabled={!start}
-              onClick={() => setOffset(Math.max(0, start - pageSize))}
-            >
-              {t('editor.dialog.previous')}
-            </button>
-            <button
-              type="button"
-              disabled={start + pageSize >= text.length}
-              onClick={() => setOffset(start + pageSize)}
-            >
-              {t('editor.dialog.next')}
-            </button>
-          </div>
+    <section className={['text-snapshot', className].filter(Boolean).join(' ')}>
+      <div className="snapshot-header">
+        {title ? (
+          <span className="snapshot-title mono" title={resolvedTitleText}>
+            {title}
+          </span>
         ) : null}
+        <div className="snapshot-actions">
+          {text.length > pageSize ? (
+            <div className="snapshot-pager">
+              <button
+                type="button"
+                disabled={!start}
+                onClick={() => setOffset(Math.max(0, start - pageSize))}
+              >
+                {t('editor.dialog.previous')}
+              </button>
+              <button
+                type="button"
+                disabled={start + pageSize >= text.length}
+                onClick={() => setOffset(start + pageSize)}
+              >
+                {t('editor.dialog.next')}
+              </button>
+            </div>
+          ) : null}
+          <CopyText text={text} />
+        </div>
       </div>
       {text.length > pageSize ? (
-        <p className="field-help">
+        <p className="field-help snapshot-segment-help">
           {t('editor.dialog.segmentHelp', {
             start: start + 1,
             end: Math.min(start + pageSize, text.length),

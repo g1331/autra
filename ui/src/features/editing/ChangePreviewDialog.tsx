@@ -1,7 +1,28 @@
+import { Fragment } from 'react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import type { FieldDescriptor } from '../../ipc/types';
 import { Dialog } from '../../shared/ui/Dialog';
+import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
 import { editorScopeKeys } from '../../i18n/editors';
+import { fieldName } from './batchEditing';
+import { formatChangeImpactValue } from './changePreviewFormat';
+
+/** Inserts line-break opportunities after `/` so long ARXML paths wrap cleanly without splitting identifiers mid-word. */
+function renderBreakablePath(value: string) {
+  if (!value.includes('/')) return value;
+  const parts = value.split('/');
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 ? (
+        <>
+          /<wbr />
+        </>
+      ) : null}
+      {part}
+    </Fragment>
+  ));
+}
 
 export function renderChangePreview(
   c: Pick<
@@ -13,22 +34,44 @@ export function renderChangePreview(
     | 'changePreview'
     | 'notice'
     | 'preparedChangeSet'
-  >,
+  > &
+    Partial<Pick<Workbench, 'projection'>>,
   locale: ReturnType<typeof useLocale>,
 ) {
   const { t, text } = locale;
   const busy = { busy: c.busy, onCancelBusy: c.cancelOperation };
-  if (c.changePreview)
+  if (c.changePreview) {
+    const preview = c.changePreview;
+    const fieldsById = new Map<string, FieldDescriptor>();
+    for (const field of c.projection?.fields ?? []) {
+      fieldsById.set(field.fieldId, field);
+    }
+
+    const changeIdEntries: { key: string; label: string; changeId: string }[] = [];
+    const seenChangeIds = new Set<string>();
+    for (const impact of preview.impacts) {
+      const dedupeKey = `${impact.path}::${impact.changeId}`;
+      if (seenChangeIds.has(dedupeKey)) continue;
+      seenChangeIds.add(dedupeKey);
+      const field = impact.fieldId ? fieldsById.get(impact.fieldId) : undefined;
+      changeIdEntries.push({
+        key: dedupeKey,
+        label: field ? `${impact.path} · ${fieldName(field)}` : impact.path,
+        changeId: impact.changeId,
+      });
+    }
+
     return (
       <Dialog
         notice={c.notice}
         size="preview"
+        className="change-preview-dialog"
         {...busy}
         title={t('workflow.batch.title')}
         onClose={() => c.cancelChangePreview()}
         footer={
           <>
-            <span>{t('workflow.batch.count', { count: c.changePreview.impacts.length })}</span>
+            <span>{t('workflow.batch.count', { count: preview.impacts.length })}</span>
             <button
               type="button"
               disabled={Boolean(c.busy)}
@@ -47,43 +90,72 @@ export function renderChangePreview(
           </>
         }
       >
-        <p className="mono path-text">
-          {t('workflow.batch.inputIdentity', { fingerprint: c.changePreview.inputFingerprint })}
-          <br />
-          {t('workflow.batch.definitionIdentity', {
-            fingerprint: c.changePreview.definitionFingerprint,
-          })}
-          <br />
-          {t('workflow.batch.confirmationIdentity', { revision: c.changePreview.changeRevision })}
-        </p>
         <div className="table-wrap">
-          <table>
+          <table className="change-preview-table">
+            <colgroup>
+              <col className="col-change-object" />
+              <col className="col-change-before" />
+              <col className="col-change-after" />
+              <col className="col-change-impact" />
+            </colgroup>
             <thead>
               <tr>
-                <th>{t('workflow.batch.objectChangeId')}</th>
-                <th>{t('workflow.batch.before')}</th>
-                <th>{t('workflow.batch.after')}</th>
-                <th>{t('workflow.batch.impact')}</th>
+                <th scope="col">{t('workflow.batch.objectChangeId')}</th>
+                <th scope="col">{t('workflow.batch.before')}</th>
+                <th scope="col">{t('workflow.batch.after')}</th>
+                <th scope="col">{t('workflow.batch.impact')}</th>
               </tr>
             </thead>
             <tbody>
-              {c.changePreview.impacts.map((impact, index) => (
-                <tr key={`${impact.changeId}-${index}`}>
-                  <td className="mono path-text">
-                    {impact.path}
-                    <small>{impact.changeId}</small>
-                  </td>
-                  <td className="mono">{impact.before}</td>
-                  <td className="mono">{impact.after}</td>
-                  <td>
-                    {impact.incoming ? t('workflow.batch.incoming') : t('workflow.batch.explicit')}
-                  </td>
-                </tr>
-              ))}
+              {preview.impacts.map((impact, index) => {
+                const field = impact.fieldId ? fieldsById.get(impact.fieldId) : undefined;
+                const before = formatChangeImpactValue(impact.before, field, t);
+                const after = formatChangeImpactValue(impact.after, field, t);
+                const paramLabel = field ? fieldName(field) : null;
+                return (
+                  <tr key={`${impact.changeId}-${index}`}>
+                    <td className="change-impact-object-cell">
+                      <span className="change-impact-path mono" title={impact.path}>
+                        {renderBreakablePath(impact.path)}
+                      </span>
+                      {paramLabel ? (
+                        <span className="change-impact-field" title={field?.definitionId}>
+                          {paramLabel}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td>
+                      <span
+                        className={`change-impact-value mono${before.muted ? ' is-muted' : ''}${before.text.includes('/') ? ' is-path' : ''}`}
+                        title={before.title ?? before.text}
+                      >
+                        {renderBreakablePath(before.text)}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={`change-impact-value mono${after.muted ? ' is-muted' : ''}${after.text.includes('/') ? ' is-path' : ''}`}
+                        title={after.title ?? after.text}
+                      >
+                        {renderBreakablePath(after.text)}
+                      </span>
+                    </td>
+                    <td className="change-impact-kind-cell">
+                      <span
+                        className={`role-tag change-impact-badge${impact.incoming ? ' is-incoming' : ''}`}
+                      >
+                        {impact.incoming
+                          ? t('workflow.batch.incoming')
+                          : t('workflow.batch.explicit')}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        {c.changePreview.diagnostics.map((issue, index) => (
+        {preview.diagnostics.map((issue, index) => (
           <p
             key={`${issue.code}-${index}`}
             className={issue.severity === 'error' ? 'error-text' : 'field-help'}
@@ -92,7 +164,37 @@ export function renderChangePreview(
             {text(issue.remedy)}
           </p>
         ))}
+        <div className="change-fingerprints" data-testid="change-preview-fingerprints">
+          <Disclosure label={t('workflow.batch.technicalFingerprints')}>
+            <KeyValueList>
+              <KeyValueRow label={t('workflow.batch.inputFingerprintLabel')}>
+                <CopyInline value={preview.inputFingerprint} />
+              </KeyValueRow>
+              <KeyValueRow label={t('workflow.batch.definitionFingerprintLabel')}>
+                <CopyInline value={preview.definitionFingerprint} />
+              </KeyValueRow>
+              <KeyValueRow label={t('workflow.batch.confirmationRevisionLabel')}>
+                <CopyInline value={preview.changeRevision} />
+              </KeyValueRow>
+            </KeyValueList>
+            {changeIdEntries.length ? (
+              <div className="change-fingerprint-ids">
+                <p className="change-fingerprint-ids-title">
+                  {t('workflow.batch.changeRecordIds')}
+                </p>
+                <KeyValueList>
+                  {changeIdEntries.map((entry) => (
+                    <KeyValueRow key={entry.key} label={entry.label}>
+                      <CopyInline value={entry.changeId} />
+                    </KeyValueRow>
+                  ))}
+                </KeyValueList>
+              </div>
+            ) : null}
+          </Disclosure>
+        </div>
       </Dialog>
     );
+  }
   return null;
 }
