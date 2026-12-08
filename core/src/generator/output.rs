@@ -3,6 +3,45 @@ use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+fn is_transient_fs_lock(error: &std::io::Error) -> bool {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        matches!(error.raw_os_error(), Some(5 | 32 | 145))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+fn retry_transient_fs<T>(mut op: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    const DELAYS_MS: [u64; 8] = [20, 40, 60, 80, 120, 160, 200, 250];
+    let mut attempt = 0usize;
+    loop {
+        match op() {
+            Ok(value) => return Ok(value),
+            Err(error) if is_transient_fs_lock(&error) && attempt < DELAYS_MS.len() => {
+                std::thread::sleep(Duration::from_millis(DELAYS_MS[attempt]));
+                attempt += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Removes a managed temporary directory with brief retries for transient
+/// Windows handle/indexer locks (`os error 5` / sharing violation).
+pub fn remove_dir_all_best_effort(path: &Path) {
+    let _ = retry_transient_fs(|| match fs::remove_dir_all(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    });
+}
 
 fn is_user_owned(path: &str) -> bool {
     path.starts_with("app/")
@@ -379,7 +418,7 @@ impl StagedGeneration {
         let backup = if existing {
             let backup_root = reserve_directory(parent, "backup", output_name)?;
             let preserved = backup_root.join(output_name);
-            fs::rename(output, &preserved).map_err(|e| {
+            retry_transient_fs(|| fs::rename(output, &preserved)).map_err(|e| {
                 crate::product_message!("backend.generation.previous_output_backup_failed", "path" => output.display(), "backup" => preserved.display(), "error" => e.to_string())
             })?;
             Some(preserved)
@@ -390,7 +429,7 @@ impl StagedGeneration {
             .stage
             .as_ref()
             .ok_or_else(|| crate::product_message!("backend.generation.confirmation_stale"))?;
-        if let Err(error) = fs::rename(stage, output) {
+        if let Err(error) = retry_transient_fs(|| fs::rename(stage, output)) {
             return Err(if let Some(path) = &backup {
                 crate::product_message!("backend.generation.output_install_failed_backup", "error" => error.to_string(), "path" => path.display())
             } else {
@@ -410,7 +449,7 @@ impl StagedGeneration {
 impl Drop for StagedGeneration {
     fn drop(&mut self) {
         if let Some(stage) = &self.stage {
-            let _ = fs::remove_dir_all(stage);
+            remove_dir_all_best_effort(stage);
         }
     }
 }
@@ -503,10 +542,10 @@ impl StagedBuild {
     pub fn commit(mut self) -> Result<PathBuf, crate::LocalizedText> {
         check_empty_build_output(&self.output)?;
         if self.output.exists() {
-            fs::remove_dir(&self.output)
+            retry_transient_fs(|| fs::remove_dir(&self.output))
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
         }
-        fs::rename(&self.directory, &self.output)
+        retry_transient_fs(|| fs::rename(&self.directory, &self.output))
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
         Ok(std::mem::take(&mut self.output))
     }
@@ -514,7 +553,7 @@ impl StagedBuild {
 
 impl Drop for StagedBuild {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
+        remove_dir_all_best_effort(&self.root);
     }
 }
 
@@ -608,6 +647,67 @@ mod localization_tests {
             "committed output directory must not contain verbatim prefix: {committed_str}"
         );
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn retry_transient_fs_recovers_from_permission_denied_and_stops_on_not_found() {
+        use super::retry_transient_fs;
+
+        let mut attempts = 0usize;
+        let result = retry_transient_fs(|| {
+            attempts += 1;
+            if attempts < 3 {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "transient access denied (os error 5)",
+                ))
+            } else {
+                Ok("committed")
+            }
+        });
+        assert_eq!(result.unwrap(), "committed");
+        assert_eq!(attempts, 3);
+
+        let mut non_transient_attempts = 0usize;
+        let err = retry_transient_fs::<()>(|| {
+            non_transient_attempts += 1;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "missing path",
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(non_transient_attempts, 1);
+    }
+
+    #[test]
+    fn staged_build_refuses_non_empty_output_directory() {
+        use super::StagedBuild;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "autsaro-staged-build-nonempty-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let project = root.join("code");
+        let output = root.join("build");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(&output).unwrap();
+        std::fs::write(output.join("existing.txt"), b"keep").unwrap();
+
+        let err = StagedBuild::new(&project, &output).err().unwrap();
+        assert_eq!(
+            serde_json::to_value(err).unwrap(),
+            serde_json::json!({
+                "key": "backend.generation.build_empty_output_required",
+                "params": {}
+            })
+        );
+        assert!(output.join("existing.txt").is_file());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -333,6 +333,30 @@ export const editorResources: {
     'editor.testbench.buildFailureTitle': '虚拟 ECU 构建或启动失败',
     'editor.testbench.buildFailureHint':
       '请核对下方原始输出与执行工具配置（CMake / Ninja / C 编译器），修复后重新构建。',
+    'editor.testbench.runtimeErrorTitle': '发帧参数或运行期请求错误',
+    'editor.testbench.runtimeErrorHint':
+      '虚拟 ECU 正在运行，无需修改执行工具配置；请按下方说明修正参数后重新发送。',
+    'editor.testbench.rawByteCounter': '{{count}} / {{max}} B',
+    'editor.testbench.rawPayloadInvalidHex':
+      '无效的十六进制片段「{{token}}」：每字节需为两位十六进制数（如 0A 或 0x0A），可用空格、逗号、冒号或连字符分隔。',
+    'editor.testbench.rawPayloadOddDigits':
+      '十六进制片段「{{token}}」位数为奇数：每字节需为两位十六进制数（例如将 F 写为 0F）。',
+    'editor.testbench.rawPayloadTooLongClassic':
+      '当前载荷为 {{count}} B，超过 Classical CAN 上限 8 B；请缩减至 0–8 B，或切换到 CAN FD（≤ 64 B）。',
+    'editor.testbench.rawPayloadTooLongFd':
+      '当前载荷为 {{count}} B，超过 CAN FD 上限 64 B；请删减至 64 B 以内（合法线帧长度：0–8, 12, 16, 20, 24, 32, 48, 64 B）。',
+    'editor.testbench.rawPayloadInvalidFdDlc':
+      '当前载荷为 {{count}} B，不符合 CAN FD 线帧长度约束；请调整为 0–8, 12, 16, 20, 24, 32, 48 或 64 B。',
+    'editor.testbench.rawCanIdInvalid':
+      'CAN ID 无效：标准帧范围为 0x000–0x7FF，扩展帧范围为 0x00000000–0x1FFFFFFF。',
+    'editor.testbench.rawChannelNoFd':
+      '目标通道 {{channel}} 仅配置了 Classical CAN（未启用 CAN FD 数据波特率），发送 CAN FD 帧将被控制器拒绝。',
+    'editor.testbench.previewByteCount': '共 {{count}} B',
+    'editor.testbench.previewExpand': '展开全部 {{count}} B',
+    'editor.testbench.previewCollapse': '收起预览',
+    'editor.testbench.copyHex': '复制 Hex',
+    'editor.testbench.copiedHex': '已复制',
+    'editor.testbench.previewSignalBytes': '高亮 {{signal}}（B{{range}}）',
     'editor.testbench.canPaneTitle': 'CAN 帧与信号激励',
     'editor.testbench.modeConfigured': '按配置帧',
     'editor.testbench.modeRaw': '自定义原始帧',
@@ -381,6 +405,13 @@ export const editorResources: {
     'editor.testbench.jumpBitGrid': '定位位图',
     'editor.testbench.emptyTraces':
       '暂无收发报文。启动虚拟 ECU 后发送 CAN 帧、步进时钟或执行 UDS 请求即可实时观测。',
+    'editor.testbench.emptyTracesStopped':
+      '虚拟 ECU 未启动，暂无报文记录。请先启动虚拟 ECU 后发送报文或步进时钟。',
+    'editor.testbench.emptyTracesRunning':
+      '虚拟 ECU 运行中，暂无收发报文。发送 CAN 帧、步进时钟或执行 UDS 请求即可实时观测。',
+    'editor.testbench.emptyTracesFiltered': '当前过滤条件（{{filter}}）下无匹配报文。',
+    'editor.testbench.resetFilter': '显示全部',
+    'editor.testbench.retainedTraceBadge': '已停机 · 保留上轮 {{count}} 条记录',
     'editor.testbench.colSignalName': '信号名',
     'editor.testbench.colFrameName': '所属帧',
     'editor.testbench.colValue': '当前值 (Dec / Hex)',
@@ -940,6 +971,30 @@ export const editorResources: {
     'editor.testbench.buildFailureTitle': 'Virtual ECU build or launch failed',
     'editor.testbench.buildFailureHint':
       'Inspect the raw output below and verify CMake, Ninja, and C compiler settings before retrying.',
+    'editor.testbench.runtimeErrorTitle': 'Frame parameter or runtime request error',
+    'editor.testbench.runtimeErrorHint':
+      'The virtual ECU session is running; no toolchain changes are needed. Fix the frame parameters below and resend.',
+    'editor.testbench.rawByteCounter': '{{count}} / {{max}} B',
+    'editor.testbench.rawPayloadInvalidHex':
+      'Invalid hex token "{{token}}": each byte must be 2 hex digits (e.g. 0A or 0x0A), separated by spaces, commas, colons, or hyphens.',
+    'editor.testbench.rawPayloadOddDigits':
+      'Hex token "{{token}}" has an odd number of digits: pad each byte to 2 hex digits (e.g. 0F).',
+    'editor.testbench.rawPayloadTooLongClassic':
+      'Payload is {{count}} B, exceeding the 8 B Classical CAN limit. Trim to 0–8 B or switch to CAN FD (≤ 64 B).',
+    'editor.testbench.rawPayloadTooLongFd':
+      'Payload is {{count}} B, exceeding the 64 B CAN FD limit. Trim to ≤ 64 B (valid wire lengths: 0–8, 12, 16, 20, 24, 32, 48, 64 B).',
+    'editor.testbench.rawPayloadInvalidFdDlc':
+      'Payload length {{count}} B is not a valid CAN FD wire length. Use 0–8, 12, 16, 20, 24, 32, 48, or 64 B.',
+    'editor.testbench.rawCanIdInvalid':
+      'Invalid CAN ID: standard frames use 0x000–0x7FF, extended frames use 0x00000000–0x1FFFFFFF.',
+    'editor.testbench.rawChannelNoFd':
+      'Target channel {{channel}} is configured for Classical CAN only (no CAN FD data bitrate); CAN FD frames will be rejected.',
+    'editor.testbench.previewByteCount': '{{count}} B total',
+    'editor.testbench.previewExpand': 'Expand all {{count}} B',
+    'editor.testbench.previewCollapse': 'Collapse',
+    'editor.testbench.copyHex': 'Copy hex',
+    'editor.testbench.copiedHex': 'Copied',
+    'editor.testbench.previewSignalBytes': 'Highlighting {{signal}} (B{{range}})',
     'editor.testbench.canPaneTitle': 'CAN Frame & Signal Stimulus',
     'editor.testbench.modeConfigured': 'Configured frame',
     'editor.testbench.modeRaw': 'Custom raw frame',
@@ -989,6 +1044,14 @@ export const editorResources: {
     'editor.testbench.jumpBitGrid': 'Bit grid',
     'editor.testbench.emptyTraces':
       'No frames captured yet. Start the virtual ECU and send a CAN frame, step time, or run a UDS request.',
+    'editor.testbench.emptyTracesStopped':
+      'Virtual ECU is stopped with no recorded traces. Start the virtual ECU, then send frames or step time.',
+    'editor.testbench.emptyTracesRunning':
+      'Virtual ECU is running with no frames captured yet. Send a CAN frame, step time, or run a UDS request.',
+    'editor.testbench.emptyTracesFiltered':
+      'No captured frames match the active filter ({{filter}}).',
+    'editor.testbench.resetFilter': 'Show all',
+    'editor.testbench.retainedTraceBadge': 'Stopped · {{count}} trace(s) retained',
     'editor.testbench.colSignalName': 'Signal',
     'editor.testbench.colFrameName': 'Frame',
     'editor.testbench.colValue': 'Value (Dec / Hex)',

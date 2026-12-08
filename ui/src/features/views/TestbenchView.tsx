@@ -1,11 +1,25 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Play, RefreshCw, Send, Square, StepForward, XCircle } from 'lucide-react';
-import { useLocale } from '../../i18n';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Play,
+  RefreshCw,
+  Send,
+  Square,
+  StepForward,
+  XCircle,
+} from 'lucide-react';
+import { isMessage, useLocale } from '../../i18n';
+import type { Text } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
   DecodedSignalValue,
   TestbenchChannelMode,
   TestbenchFrame,
+  TestbenchSignal,
   TestbenchTraceEntry,
   UdsResponseView,
 } from '../../ipc/types';
@@ -30,6 +44,74 @@ const CHANNEL_MODE_OPTIONS: { value: TestbenchChannelMode; label: string }[] = [
   { value: 'BUS_OFF', label: 'BUS_OFF' },
 ];
 
+const CAN_FD_WIRE_LENGTHS = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64]);
+
+const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
+  'backend.testbench.invalid_dlc',
+  'backend.testbench.invalid_hex',
+  'backend.testbench.invalid_can_id',
+  'backend.testbench.signal_out_of_range',
+  'backend.testbench.uds_empty',
+  'backend.testbench.uds_too_long',
+  'backend.testbench.diagnostic_unavailable',
+  'backend.testbench.frame_not_found',
+  'backend.testbench.process_exited',
+  'backend.testbench.response_timeout',
+]);
+
+export type ParsedHexPayload =
+  | { ok: true; bytes: number[]; hex: string }
+  | { ok: false; kind: 'invalid_token' | 'odd_digits'; token: string };
+
+/**
+ * Canonical hexadecimal payload parser matching Rust `parse_hex_bytes` in
+ * `core/src/integration/testbench.rs`. Drives live byte counts, validation,
+ * preview, and frame dispatch from one shared implementation.
+ */
+export function parseHexPayload(input: string): ParsedHexPayload {
+  const trimmed = input.trim();
+  if (!trimmed || trimmed === '-') {
+    return { ok: true, bytes: [], hex: '' };
+  }
+  const bytes: number[] = [];
+  for (const token of trimmed.split(/[\s,\-:;]+/)) {
+    if (!token) continue;
+    const hexPart = token.startsWith('0x') || token.startsWith('0X') ? token.slice(2) : token;
+    if (!hexPart || !/^[0-9a-fA-F]+$/.test(hexPart)) {
+      return { ok: false, kind: 'invalid_token', token };
+    }
+    if (hexPart.length % 2 !== 0) {
+      return { ok: false, kind: 'odd_digits', token };
+    }
+    for (let i = 0; i < hexPart.length; i += 2) {
+      bytes.push(Number.parseInt(hexPart.slice(i, i + 2), 16));
+    }
+  }
+  const hex = bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+  return { ok: true, bytes, hex };
+}
+
+export function isValidWireLength(fd: boolean, length: number): boolean {
+  if (length < 0) return false;
+  return fd ? CAN_FD_WIRE_LENGTHS.has(length) : length <= 8;
+}
+
+export function parseCanIdHex(raw: string, extended: boolean): number | null {
+  const trimmed = raw.trim();
+  const hexPart = trimmed.startsWith('0x') || trimmed.startsWith('0X') ? trimmed.slice(2) : trimmed;
+  if (!hexPart || !/^[0-9a-fA-F]+$/.test(hexPart)) return null;
+  const parsed = Number.parseInt(hexPart, 16);
+  const max = extended ? 0x1fffffff : 0x7ff;
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > max) return null;
+  return parsed;
+}
+
+export function isRuntimeTestbenchError(err: Text | null, isRunning: boolean): boolean {
+  if (!err) return false;
+  if (isMessage(err) && RUNTIME_TESTBENCH_ERROR_KEYS.has(err.key)) return true;
+  return isRunning;
+}
+
 function comBitPos(startBit: number, bigEndian: boolean, ordinal: number): number {
   return bigEndian ? ((startBit ^ 7) + ordinal) ^ 7 : startBit + ordinal;
 }
@@ -46,11 +128,25 @@ function roundUpWireLength(fd: boolean, length: number): number {
   return 64;
 }
 
-/** Client-side live preview matching `Com.c` and Rust `core::integration::testbench`. */
-export function previewEncodedPayloadHex(
+export function signalByteIndices(frame: TestbenchFrame, sig: TestbenchSignal): number[] {
+  const wireLen = roundUpWireLength(
+    frame.fd || frame.dlc > 8,
+    Math.max(frame.dlc, frame.frameOffset + frame.pduLength),
+  );
+  const width = Math.max(1, Math.min(32, sig.bitLength));
+  const indices = new Set<number>();
+  for (let ordinal = 0; ordinal < width; ordinal++) {
+    const pduBit = comBitPos(sig.startBit, sig.bigEndian, ordinal);
+    const byteOffset = frame.frameOffset + Math.floor(pduBit / 8);
+    if (byteOffset < wireLen) indices.add(byteOffset);
+  }
+  return Array.from(indices).sort((a, b) => a - b);
+}
+
+export function computeEncodedPayload(
   frame: TestbenchFrame,
   overrides: Record<string, number>,
-): string {
+): { bytes: number[]; hex: string } {
   const wireLen = roundUpWireLength(
     frame.fd || frame.dlc > 8,
     Math.max(frame.dlc, frame.frameOffset + frame.pduLength),
@@ -78,10 +174,26 @@ export function previewEncodedPayloadHex(
       }
     }
   }
-  if (!bytes.length) return '-';
-  return Array.from(bytes)
-    .map((b) => b.toString(16).toUpperCase().padStart(2, '0'))
-    .join(' ');
+  const list = Array.from(bytes);
+  const hex = list.length
+    ? list.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')
+    : '-';
+  return { bytes: list, hex };
+}
+
+/** Client-side live preview matching `Com.c` and Rust `core::integration::testbench`. */
+export function previewEncodedPayloadHex(
+  frame: TestbenchFrame,
+  overrides: Record<string, number>,
+): string {
+  return computeEncodedPayload(frame, overrides).hex;
+}
+
+function formatByteRange(indices: number[]): string {
+  if (!indices.length) return '';
+  const first = indices[0]!;
+  const last = indices[indices.length - 1]!;
+  return first === last ? `${first}` : `${first}–${last}`;
 }
 
 function formatCanIdLabel(canId: number, extended: boolean): string {
@@ -111,6 +223,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
   const [selectedFrameId, setSelectedFrameId] = useState<string>('');
   const [signalDrafts, setSignalDrafts] = useState<Record<string, number>>({});
+  const [activeSignalId, setActiveSignalId] = useState<string | null>(null);
+  const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
+  const [previewCopied, setPreviewCopied] = useState<boolean>(false);
   const [rawChannelId, setRawChannelId] = useState<string>('0');
   const [rawFormat, setRawFormat] = useState<'standard' | 'extended'>('standard');
   const [rawFd, setRawFd] = useState<'classic' | 'fd'>('classic');
@@ -155,18 +270,33 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const canInteract = isRunning && isFresh && !c.busy;
   const nativeBlocked = Boolean(c.executionReason) || !c.capabilities?.nativeExecution;
   const appNotInitialized = Boolean(c.workspace && !c.workspace.applicationInitialized);
+  // Configuration validation errors stay cleanly separated from transient build/tool failures
+  // so a failed build never mislabels itself as a validation error or locks out retry.
+  const configErrorCount = useMemo(() => {
+    const diagErrors = (c.diagnostics ?? []).filter((issue) => issue.severity === 'error').length;
+    const wsErrors = (c.issues ?? []).filter((issue) => issue.severity === 'error').length;
+    const planErrors = (c.integrationIssues ?? []).filter(
+      (issue) => issue.category !== 'tool',
+    ).length;
+    return diagErrors + wsErrors + planErrors;
+  }, [c.diagnostics, c.issues, c.integrationIssues]);
   const canBuild =
     !c.busy &&
     !effectiveUnsaved &&
     !nativeBlocked &&
     !appNotInitialized &&
-    c.errorCount === 0 &&
+    configErrorCount === 0 &&
     Boolean(c.workspace?.integrationCandidate);
   const canStart = !c.busy && isFresh && !isRunning && !nativeBlocked;
+  const runtimeErrorActive = isRuntimeTestbenchError(c.testbenchError, isRunning);
+
+  const unfilteredTraces = useMemo(
+    () => (snapshot?.traces ?? []).filter((tr) => tr.id > c.testbenchClearedBeforeId),
+    [snapshot?.traces, c.testbenchClearedBeforeId],
+  );
 
   const visibleTraces = useMemo(() => {
-    const all = (snapshot?.traces ?? []).filter((tr) => tr.id > c.testbenchClearedBeforeId);
-    const reversed = [...all].reverse();
+    const reversed = [...unfilteredTraces].reverse();
     return reversed.filter((tr) => {
       if (traceFilter === 'ALL') return true;
       if (traceFilter === 'UDS') {
@@ -177,14 +307,74 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       if (traceFilter === 'GW') return tr.kind === 'gateway';
       return tr.channelName === traceFilter;
     });
-  }, [snapshot?.traces, c.testbenchClearedBeforeId, traceFilter]);
+  }, [unfilteredTraces, traceFilter]);
 
   const signalRows: DecodedSignalValue[] = useMemo(() => snapshot?.signals ?? [], [snapshot]);
 
-  const encodedPreview = useMemo(() => {
-    if (!activeFrame) return '-';
-    return previewEncodedPayloadHex(activeFrame, signalDrafts);
+  const encodedPayload = useMemo(() => {
+    if (!activeFrame) return { bytes: [] as number[], hex: '-' };
+    return computeEncodedPayload(activeFrame, signalDrafts);
   }, [activeFrame, signalDrafts]);
+  const encodedPreview = encodedPayload.hex;
+
+  const activeSignal = useMemo(() => {
+    if (!activeFrame || !activeFrame.signals.length) return null;
+    if (activeSignalId) {
+      const matched = activeFrame.signals.find((sig) => sig.id === activeSignalId);
+      if (matched) return matched;
+    }
+    return activeFrame.signals.length === 1 ? activeFrame.signals[0]! : null;
+  }, [activeFrame, activeSignalId]);
+
+  const highlightedByteList = useMemo(() => {
+    if (!activeFrame || !activeSignal) return [];
+    return signalByteIndices(activeFrame, activeSignal);
+  }, [activeFrame, activeSignal]);
+
+  const highlightedByteSet = useMemo(() => new Set(highlightedByteList), [highlightedByteList]);
+
+  const rawMaxBytes = rawFd === 'fd' ? 64 : 8;
+  const parsedRawCanId = useMemo(
+    () => parseCanIdHex(rawCanIdText, rawFormat === 'extended'),
+    [rawCanIdText, rawFormat],
+  );
+  const parsedRawPayload = useMemo(() => parseHexPayload(rawPayloadText), [rawPayloadText]);
+  const rawPayloadError = useMemo(() => {
+    if (!parsedRawPayload.ok) {
+      return parsedRawPayload.kind === 'odd_digits'
+        ? t('editor.testbench.rawPayloadOddDigits', { token: parsedRawPayload.token })
+        : t('editor.testbench.rawPayloadInvalidHex', { token: parsedRawPayload.token });
+    }
+    const len = parsedRawPayload.bytes.length;
+    if (!isValidWireLength(rawFd === 'fd', len)) {
+      if (rawFd !== 'fd') {
+        return t('editor.testbench.rawPayloadTooLongClassic', { count: len });
+      }
+      if (len > 64) {
+        return t('editor.testbench.rawPayloadTooLongFd', { count: len });
+      }
+      return t('editor.testbench.rawPayloadInvalidFdDlc', { count: len });
+    }
+    return null;
+  }, [parsedRawPayload, rawFd, t]);
+
+  const selectedRawChannel = useMemo(
+    () => channels.find((ch) => String(ch.controllerId) === rawChannelId) ?? channels[0] ?? null,
+    [channels, rawChannelId],
+  );
+  const rawChannelNoFdWarning = Boolean(
+    rawFd === 'fd' && selectedRawChannel && !selectedRawChannel.fdEnabled,
+  );
+  const canSendRaw = canInteract && parsedRawCanId !== null && !rawPayloadError;
+
+  const handleCopyEncodedPreview = () => {
+    if (!encodedPayload.bytes.length) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(encodedPreview).catch(() => {});
+    }
+    setPreviewCopied(true);
+    window.setTimeout(() => setPreviewCopied(false), 1500);
+  };
 
   const resolveCommJump = (
     channelName: string,
@@ -234,17 +424,15 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   };
 
   const handleSendRawFrame = () => {
-    if (!canInteract) return;
-    const parsedId = Number.parseInt(rawCanIdText.trim(), 16);
-    if (!Number.isFinite(parsedId) || parsedId < 0) return;
+    if (!canSendRaw || parsedRawCanId === null || !parsedRawPayload.ok) return;
     c.sendVirtualEcuCan({
       channelId: Number(rawChannelId) || 0,
-      canId: parsedId,
+      canId: parsedRawCanId,
       extended: rawFormat === 'extended',
       fd: rawFd === 'fd',
       frameId: null,
       signalValues: {},
-      rawPayloadHex: rawPayloadText.trim(),
+      rawPayloadHex: parsedRawPayload.hex,
       advanceMs: catalog?.defaultStepMs ?? 10,
     });
   };
@@ -261,7 +449,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     ? 'is-stale'
     : isRunning
       ? 'is-running'
-      : c.testbenchError
+      : c.testbenchError && !runtimeErrorActive
         ? 'is-error'
         : '';
 
@@ -401,13 +589,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               {t('action.initializeApplication')}
             </button>
           ) : null}
-          {c.errorCount > 0 ? (
+          {configErrorCount > 0 ? (
             <button
               type="button"
               className="danger-button"
               onClick={() => c.setToolWindow('problems')}
             >
-              {t('editor.arch.errorsShort', { count: c.errorCount })}
+              {t('editor.arch.errorsShort', { count: configErrorCount })}
             </button>
           ) : null}
           {nativeBlocked ? (
@@ -438,28 +626,41 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       ) : null}
 
-      {c.errorCount > 0 ? (
-        <div className="tb-alert-box" role="alert">
+      {configErrorCount > 0 ? (
+        <div className="tb-alert-box" role="alert" data-testid="tb-blocking-errors">
           <p className="tb-alert-text">
-            {t('editor.testbench.blockingErrors', { count: c.errorCount })}
+            {t('editor.testbench.blockingErrors', { count: configErrorCount })}
           </p>
         </div>
       ) : null}
 
       {c.testbenchError ? (
-        <div className="tb-alert-box" role="alert" data-testid="tb-error-box">
-          <div className="tb-alert-head">
-            <span className="tb-alert-title">
-              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-              {t('editor.testbench.buildFailureTitle')}
-            </span>
-            <button type="button" onClick={() => c.setSettingsOpen(true)}>
-              {t('action.executionTools')}
-            </button>
+        runtimeErrorActive ? (
+          <div className="tb-alert-box is-warning" role="alert" data-testid="tb-runtime-error-box">
+            <div className="tb-alert-head">
+              <span className="tb-alert-title">
+                <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                {t('editor.testbench.runtimeErrorTitle')}
+              </span>
+            </div>
+            <p className="tb-alert-text">{text(c.testbenchError)}</p>
+            <p className="tb-alert-hint">{t('editor.testbench.runtimeErrorHint')}</p>
           </div>
-          <p className="tb-alert-text">{t('editor.testbench.buildFailureHint')}</p>
-          <OwnedLog text={text(c.testbenchError)} label={t('editor.dialog.details')} />
-        </div>
+        ) : (
+          <div className="tb-alert-box" role="alert" data-testid="tb-error-box">
+            <div className="tb-alert-head">
+              <span className="tb-alert-title">
+                <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                {t('editor.testbench.buildFailureTitle')}
+              </span>
+              <button type="button" onClick={() => c.setSettingsOpen(true)}>
+                {t('action.executionTools')}
+              </button>
+            </div>
+            <p className="tb-alert-text">{t('editor.testbench.buildFailureHint')}</p>
+            <OwnedLog text={text(c.testbenchError)} label={t('editor.dialog.details')} />
+          </div>
+        )
       ) : null}
 
       {c.testbenchRejection ? (
@@ -508,7 +709,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         className="tb-frame-select"
                         ariaLabel={t('editor.testbench.selectFrame')}
                         value={activeFrame.id}
-                        onValueChange={setSelectedFrameId}
+                        onValueChange={(nextId) => {
+                          setSelectedFrameId(nextId);
+                          setActiveSignalId(null);
+                          setPreviewExpanded(false);
+                        }}
                         options={rxFrames.map((frame) => ({
                           value: frame.id,
                           label: `[${frame.channelName}] ${frame.name} (${formatCanIdLabel(frame.canId, frame.extended)} · ${frame.dlc}B${frame.fd ? ' FD' : ''})`,
@@ -540,8 +745,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                             type: sig.nativeType,
                             bits: sig.bitLength,
                           });
+                          const isActiveSig = activeSignal?.id === sig.id;
                           return (
-                            <div key={sig.id} className="tb-signal-row" title={rangeTitle}>
+                            <div
+                              key={sig.id}
+                              className={`tb-signal-row${isActiveSig ? ' is-active' : ''}`}
+                              title={rangeTitle}
+                              onMouseEnter={() => setActiveSignalId(sig.id)}
+                            >
                               <span className="tb-signal-name mono" title={sig.name}>
                                 {sig.name}
                               </span>
@@ -552,8 +763,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 min={sig.minValue}
                                 max={sliderMax}
                                 value={Math.max(sig.minValue, Math.min(sliderMax, val))}
+                                onFocus={() => setActiveSignalId(sig.id)}
                                 onChange={(e) => {
                                   const next = Number(e.target.value);
+                                  setActiveSignalId(sig.id);
                                   setSignalDrafts((prev) => ({ ...prev, [sig.id]: next }));
                                 }}
                               />
@@ -564,8 +777,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 min={sig.minValue}
                                 max={sig.maxValue}
                                 value={val}
+                                onFocus={() => setActiveSignalId(sig.id)}
                                 onChange={(e) => {
                                   const next = Number(e.target.value);
+                                  setActiveSignalId(sig.id);
                                   if (Number.isFinite(next)) {
                                     setSignalDrafts((prev) => ({
                                       ...prev,
@@ -580,11 +795,139 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </div>
                     ) : null}
 
-                    <div className="tb-hex-preview mono">
-                      <span className="tb-field-label">{t('editor.testbench.encodedPreview')}</span>
-                      <span className="tb-hex-bytes" title={encodedPreview}>
-                        {encodedPreview}
-                      </span>
+                    <div className="tb-hex-preview mono" data-testid="tb-encoded-preview">
+                      <div className="tb-hex-preview-head">
+                        <div className="tb-hex-preview-meta">
+                          <span className="tb-field-label">
+                            {t('editor.testbench.encodedPreview')}
+                          </span>
+                          <span className="tb-byte-badge" data-testid="tb-preview-byte-count">
+                            {t('editor.testbench.previewByteCount', {
+                              count: encodedPayload.bytes.length,
+                            })}
+                          </span>
+                          {activeSignal && highlightedByteList.length > 0 ? (
+                            <span
+                              className="tb-signal-byte-tag"
+                              data-testid="tb-preview-signal-tag"
+                            >
+                              {t('editor.testbench.previewSignalBytes', {
+                                signal: activeSignal.name,
+                                range: formatByteRange(highlightedByteList),
+                              })}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="tb-hex-preview-actions">
+                          {encodedPayload.bytes.length > 8 ? (
+                            <button
+                              type="button"
+                              className="ghost-button tb-jump-btn"
+                              onClick={() => setPreviewExpanded((prev) => !prev)}
+                              data-testid="tb-preview-toggle"
+                            >
+                              {previewExpanded ? (
+                                <>
+                                  <ChevronUp size={iconSize.inline} aria-hidden="true" />
+                                  {t('editor.testbench.previewCollapse')}
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown size={iconSize.inline} aria-hidden="true" />
+                                  {t('editor.testbench.previewExpand', {
+                                    count: encodedPayload.bytes.length,
+                                  })}
+                                </>
+                              )}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="ghost-button tb-jump-btn"
+                            disabled={!encodedPayload.bytes.length}
+                            onClick={handleCopyEncodedPreview}
+                            data-testid="tb-preview-copy"
+                          >
+                            {previewCopied ? (
+                              <>
+                                <Check size={iconSize.inline} aria-hidden="true" />
+                                {t('editor.testbench.copiedHex')}
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={iconSize.inline} aria-hidden="true" />
+                                {t('editor.testbench.copyHex')}
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                      {encodedPayload.bytes.length === 0 ? (
+                        <span className="tb-hex-bytes">-</span>
+                      ) : previewExpanded && encodedPayload.bytes.length > 8 ? (
+                        <div className="tb-hex-grid" data-testid="tb-preview-expanded-grid">
+                          {Array.from(
+                            { length: Math.ceil(encodedPayload.bytes.length / 8) },
+                            (_, rowIdx) => {
+                              const rowStart = rowIdx * 8;
+                              const slice = encodedPayload.bytes.slice(rowStart, rowStart + 8);
+                              return (
+                                <div key={rowStart} className="tb-hex-grid-row">
+                                  <span className="tb-hex-row-offset">
+                                    {rowStart.toString(10).padStart(2, '0')}:
+                                  </span>
+                                  <div className="tb-hex-chip-group">
+                                    {slice.map((byteVal, colIdx) => {
+                                      const byteIdx = rowStart + colIdx;
+                                      const hexByte = byteVal
+                                        .toString(16)
+                                        .toUpperCase()
+                                        .padStart(2, '0');
+                                      const isHighlighted = highlightedByteSet.has(byteIdx);
+                                      return (
+                                        <span
+                                          key={byteIdx}
+                                          className={`tb-byte-chip${isHighlighted ? ' is-highlighted' : ''}`}
+                                          data-byte-index={byteIdx}
+                                          data-highlighted={isHighlighted ? 'true' : undefined}
+                                          title={`B${byteIdx}: 0x${hexByte}`}
+                                        >
+                                          {hexByte}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            },
+                          )}
+                        </div>
+                      ) : (
+                        <div className="tb-hex-chip-row" title={encodedPreview}>
+                          {encodedPayload.bytes
+                            .slice(0, encodedPayload.bytes.length > 16 ? 16 : undefined)
+                            .map((byteVal, byteIdx) => {
+                              const hexByte = byteVal.toString(16).toUpperCase().padStart(2, '0');
+                              const isHighlighted = highlightedByteSet.has(byteIdx);
+                              return (
+                                <span
+                                  key={byteIdx}
+                                  className={`tb-byte-chip${isHighlighted ? ' is-highlighted' : ''}`}
+                                  data-byte-index={byteIdx}
+                                  data-highlighted={isHighlighted ? 'true' : undefined}
+                                  title={`B${byteIdx}: 0x${hexByte}`}
+                                >
+                                  {hexByte}
+                                </span>
+                              );
+                            })}
+                          {encodedPayload.bytes.length > 16 ? (
+                            <span className="tb-byte-more">
+                              … +{encodedPayload.bytes.length - 16} B
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
                     </div>
 
                     <div className="tb-action-bar">
@@ -670,30 +1013,69 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </label>
                       <input
                         id="tb-raw-can-id"
-                        className="tb-raw-input mono"
+                        className={`tb-raw-input mono${parsedRawCanId === null ? ' is-invalid' : ''}`}
                         value={rawCanIdText}
                         onChange={(e) => setRawCanIdText(e.target.value)}
                       />
+                      {parsedRawCanId === null ? (
+                        <p className="tb-field-error" role="alert" data-testid="tb-raw-id-error">
+                          {t('editor.testbench.rawCanIdInvalid')}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="tb-raw-field tb-raw-field-full">
-                      <label className="tb-field-label" htmlFor="tb-raw-payload">
-                        {t('editor.testbench.rawPayload')}
-                      </label>
+                      <div className="tb-raw-label-row">
+                        <label className="tb-field-label" htmlFor="tb-raw-payload">
+                          {t('editor.testbench.rawPayload')}
+                        </label>
+                        <span
+                          className={`tb-byte-badge mono${rawPayloadError ? ' is-error' : ''}`}
+                          data-testid="tb-raw-byte-count"
+                        >
+                          {parsedRawPayload.ok
+                            ? t('editor.testbench.rawByteCounter', {
+                                count: parsedRawPayload.bytes.length,
+                                max: rawMaxBytes,
+                              })
+                            : `— / ${rawMaxBytes} B`}
+                        </span>
+                      </div>
                       <input
                         id="tb-raw-payload"
-                        className="tb-raw-input mono"
+                        className={`tb-raw-input mono${rawPayloadError ? ' is-invalid' : ''}`}
                         value={rawPayloadText}
                         placeholder={t('editor.testbench.rawPayloadPlaceholder')}
                         onChange={(e) => setRawPayloadText(e.target.value)}
                       />
+                      {rawPayloadError ? (
+                        <p
+                          className="tb-field-error"
+                          role="alert"
+                          data-testid="tb-raw-payload-error"
+                        >
+                          {rawPayloadError}
+                        </p>
+                      ) : null}
+                      {rawChannelNoFdWarning && selectedRawChannel ? (
+                        <p
+                          className="tb-field-warn"
+                          role="status"
+                          data-testid="tb-raw-channel-warn"
+                        >
+                          {t('editor.testbench.rawChannelNoFd', {
+                            channel: selectedRawChannel.name,
+                          })}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   <div className="tb-action-bar">
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={!canInteract}
+                      disabled={!canSendRaw}
                       onClick={handleSendRawFrame}
+                      data-testid="tb-send-raw-btn"
                     >
                       <Send size={iconSize.inline} aria-hidden="true" />
                       {t('editor.testbench.sendFrame')}
@@ -903,13 +1285,22 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </button>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    className="ghost-button tb-jump-btn"
-                    onClick={() => c.clearTestbenchTraces()}
-                  >
-                    {t('editor.testbench.clearTraces')}
-                  </button>
+                  <div className="tb-trace-toolbar-right">
+                    {!isRunning && unfilteredTraces.length > 0 ? (
+                      <span className="tb-retained-badge" data-testid="tb-retained-badge">
+                        {t('editor.testbench.retainedTraceBadge', {
+                          count: unfilteredTraces.length,
+                        })}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ghost-button tb-jump-btn"
+                      onClick={() => c.clearTestbenchTraces()}
+                    >
+                      {t('editor.testbench.clearTraces')}
+                    </button>
+                  </div>
                 </div>
                 <div className="tb-table-wrap" data-testid="tb-trace-list">
                   {visibleTraces.length > 0 ? (
@@ -955,7 +1346,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                   ? `${formatCanIdLabel(tr.canId, tr.extended)}${tr.fd ? ' FD' : ''}`
                                   : '—'}
                               </td>
-                              <td className="mono tb-col-dlc">{tr.canId != null ? tr.dlc : '—'}</td>
+                              <td className="mono tb-col-dlc">
+                                {tr.canId != null ? `${tr.dlc} B` : '—'}
+                              </td>
                               <td className="tb-col-payload">
                                 <div className="tb-payload-hex mono">{tr.payloadHex}</div>
                                 <div className="tb-payload-summary">{tr.summary}</div>
@@ -985,8 +1378,32 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         })}
                       </tbody>
                     </table>
+                  ) : unfilteredTraces.length > 0 ? (
+                    <div className="tb-empty" data-testid="tb-empty-filtered">
+                      <p>
+                        {t('editor.testbench.emptyTracesFiltered', {
+                          filter:
+                            filterChoices.find((choice) => choice.id === traceFilter)?.label ??
+                            traceFilter,
+                        })}
+                      </p>
+                      <button
+                        type="button"
+                        className="ghost-button tb-jump-btn"
+                        onClick={() => setTraceFilter('ALL')}
+                      >
+                        {t('editor.testbench.resetFilter')}
+                      </button>
+                    </div>
                   ) : (
-                    <p className="tb-empty">{t('editor.testbench.emptyTraces')}</p>
+                    <p
+                      className="tb-empty"
+                      data-testid={isRunning ? 'tb-empty-running' : 'tb-empty-stopped'}
+                    >
+                      {isRunning
+                        ? t('editor.testbench.emptyTracesRunning')
+                        : t('editor.testbench.emptyTracesStopped')}
+                    </p>
                   )}
                 </div>
               </>

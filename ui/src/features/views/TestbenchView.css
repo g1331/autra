@@ -125,6 +125,12 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.tb-alert-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
 
 /* Balanced Left/Right Split */
 .tb-split {
@@ -215,6 +221,11 @@
   align-items: center;
   font-size: 12px;
   min-width: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.tb-signal-row.is-active {
+  background: var(--surface);
 }
 .tb-signal-name {
   min-width: 0;
@@ -252,31 +263,143 @@
 .tb-raw-field-full {
   grid-column: 1 / -1;
 }
+.tb-raw-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .tb-raw-input {
   height: 28px;
   padding: 4px 8px;
   font-size: 12px;
   margin-top: 0;
 }
+.tb-raw-input.is-invalid {
+  border-color: var(--error);
+}
+.tb-byte-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tb-byte-badge.is-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+}
+.tb-field-error {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--error);
+  line-height: 1.45;
+}
+.tb-field-warn {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--warning);
+  line-height: 1.45;
+}
 
 /* Payload Preview Strip */
 .tb-hex-preview {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 9px;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px;
   border-radius: 5px;
   background: var(--input);
   border: 1px solid var(--line);
   font-size: 11.5px;
   min-width: 0;
 }
+.tb-hex-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tb-hex-preview-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tb-hex-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tb-signal-byte-tag {
+  font-size: 11px;
+  color: var(--primary);
+  background: var(--surface);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.tb-hex-chip-row,
+.tb-hex-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tb-hex-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tb-hex-grid-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-hex-row-offset {
+  color: var(--muted);
+  font-size: 10.5px;
+  min-width: 24px;
+  text-align: right;
+  user-select: none;
+}
+.tb-byte-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tb-byte-chip.is-highlighted {
+  border-color: var(--primary);
+  background: var(--hover);
+  color: var(--primary);
+  font-weight: 700;
+}
+.tb-byte-more {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .tb-hex-bytes {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--text);
 }
 .tb-gw-hint {
@@ -409,6 +532,21 @@
   border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
+.tb-trace-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tb-retained-badge {
+  font-size: 11px;
+  color: var(--secondary);
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
 .tb-table-wrap {
   max-height: 490px;
   overflow: auto;
@@ -463,7 +601,7 @@
   white-space: nowrap;
 }
 .tb-col-dlc {
-  width: 44px;
+  min-width: 54px;
   white-space: nowrap;
 }
 .tb-col-payload {
@@ -487,7 +625,10 @@
 .tb-payload-hex {
   font-size: 11.5px;
   color: var(--text);
-  word-break: break-all;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-height: 1.5;
+  user-select: text;
 }
 .tb-payload-summary {
   font-size: 11px;
@@ -568,6 +709,13 @@
   text-align: center;
   color: var(--muted);
   font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.tb-empty p {
+  margin: 0;
 }
 
 @container (max-width: 960px) {
