@@ -7,7 +7,7 @@ reviews:
   request_changes_workflow: false
   high_level_summary: true
   poem: false
-  sequence_diagrams: true
+  sequence_diagrams: false
   collapse_walkthrough: false
   auto_review:
     enabled: true
@@ -30,6 +30,9 @@ reviews:
     - "!**/*.zip"
     - "!fuzz/corpus/**"
     - "!fuzz/regressions/**"
+    - "!tests/**"
+    - "!core/tests/**"
+    - "!ui/tests/**"
   path_instructions:
     - path: "ui/src/**"
       instructions: >-
