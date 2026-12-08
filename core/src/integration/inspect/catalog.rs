@@ -209,13 +209,23 @@ pub(in crate::integration) fn bsw_catalog(
         "runtime/bsw/src/Com.c",
     );
     // Both scheduler headers are delivered as generated files.
-    for module in ["CanTp", "Dcm"] {
+    let memory_modules = ["Fee", "NvM"].into_iter().filter(|module| {
+        graph
+            .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
+            .into_iter()
+            .any(|index| super::schedule::definition_is(graph, index, module))
+    });
+    for module in ["CanTp", "Dcm"].into_iter().chain(memory_modules) {
         add(
             &format!("{module}_MainFunction"),
             module,
             "void",
             &[],
-            &format!("include/SchM_{module}.h"),
+            &if matches!(module, "Fee" | "NvM") {
+                format!("runtime/bsw/include/{module}.h")
+            } else {
+                format!("include/SchM_{module}.h")
+            },
             &format!("runtime/bsw/src/{module}.c"),
         );
     }
@@ -303,6 +313,10 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "Det" => Some(15),
         "CanIf" => Some(60),
         "CanTp" => Some(35),
+        "Crc" => Some(201),
+        "Fee" => Some(21),
+        "NvM" => Some(20),
+        "EcuM" => Some(10),
         "Com" => Some(50),
         "ComM" => Some(12),
         "Dcm" => Some(53),

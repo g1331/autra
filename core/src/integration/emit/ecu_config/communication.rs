@@ -399,7 +399,7 @@ pub(super) fn build_signal_and_gateway_routes(
         };
         if signal.receive {
             receive.push(row(&format!(
-                "{}u, {can_if}, {length}u, {}, {controller}, {hoh}, {offset}u, {frame_length}u",
+                "{}u, {can_if}, {length}u, {}, {controller}, {hoh}, {offset}u, {frame_length}u, CANIF_UL_LSDUR",
                 signal.encoded_id(),
                 if signal.accepts_fd { "TRUE" } else { "FALSE" }
             )));
@@ -435,7 +435,7 @@ pub(super) fn build_signal_and_gateway_routes(
         let ls_source = name("LSduR", "LSduRPathSourcePdu", &route.source);
         let ls_destination = name("LSduR", "LSduRPathDestPdu", &route.destination);
         receive.push(row(&format!(
-            "{}u, {rx_pdu}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u",
+            "{}u, {rx_pdu}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
             rx.can_id,
             rx.length,
             if rx.accepts_fd { "TRUE" } else { "FALSE" }

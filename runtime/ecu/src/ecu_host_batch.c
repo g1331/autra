@@ -1,5 +1,9 @@
 /** @file Host batch ECU executable speaking HostBatchV2 over standard streams. */
 #include "Ecu_HostBridge.h"
+#include "Ecu_TargetConfig.h"
+#include "Fee_HostStoreControl.h"
+#include <stdlib.h>
+#include <string.h>
 #include "Can_GeneralTypes.h"
 #include "Ecu_ComRejection.h"
 #include "Os_Host.h"
@@ -173,13 +177,28 @@ static Os_HostThreadResultType host_batch_control(void *argument)
     if (Ecu_ComDrainRejections(TRUE) == 0) {
         Ecu_TargetAbortNative(E_OS_STATE);
     }
+#if defined(FEE_HOST_STORAGE_TESTS) && (FEE_HOST_STORAGE_TESTS == STD_ON)
+    if (getenv("AUTRA_TEST_NV_STORE_POWER_LOSS") != NULL) {
+        ShutdownOS(E_OS_STATE);
+    }
+#endif
     ShutdownOS((batch.open == 0u) ? E_OK : E_OS_VALUE);
     return 0u;
 }
 
-int main(void)
+int main(int argc, char *argv[])
 {
     Os_HostHandleType thread;
+    if (argc != 1) {
+        if ((argc != 3) || (strcmp(argv[1], "--nv-store") != 0) || (argv[2][0] == '\0') ||
+            (ECU_TARGET_PERSISTENCE == STD_OFF)) {
+            static const char usage[] =
+                "usage: ecu_host_batch [--nv-store <dir>] (requires NvM/Fee configuration)\n";
+            (void)Os_HostWriteBytes(1, usage, sizeof(usage) - 1u);
+            return 2;
+        }
+        Fee_HostStoreDirectory(argv[2]);
+    }
     if (Ecu_TargetPrepare() != E_OK) {
         return 97;
     }

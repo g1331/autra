@@ -84,6 +84,7 @@ pub(in crate::integration) fn rte_sections(
     for scope in ["Com", "ComM", "Ecu"] {
         sections.push((scope.into(), "CODE"));
     }
+    sections.extend(persistence_sections().map(|(scope, section)| (scope.into(), section)));
     if plan.diagnostic_transport.is_some() {
         for scope in ["CanTp", "Dcm"] {
             sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
@@ -93,6 +94,21 @@ pub(in crate::integration) fn rte_sections(
     sections.sort();
     sections.dedup();
     Ok(sections)
+}
+
+/// BSW modules reuse the delivered mapping provider with their own section prefixes.
+pub(in crate::integration) fn persistence_sections()
+-> impl Iterator<Item = (&'static str, &'static str)> {
+    [
+        ("Crc", "CODE"),
+        ("Fee", "CODE"),
+        ("Fee", "VAR_CLEARED_UNSPECIFIED"),
+        ("NvM", "CODE"),
+        ("NvM", "VAR_CLEARED_UNSPECIFIED"),
+        ("NvM", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
+        ("EcuM", "CODE"),
+    ]
+    .into_iter()
 }
 
 /// `code_section` places every code segment in one executable section while

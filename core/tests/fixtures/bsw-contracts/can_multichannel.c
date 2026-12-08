@@ -132,7 +132,8 @@ static void configure(void)
         for (uint8 fd = 0u; fd < 2u; ++fd) {
             const PduIdType handle = abstract + (fd * CHANNELS);
             const uint32 id = (fd != 0u) ? (ID | CAN_ID_EXTENDED_FLAG | CAN_ID_FD_FLAG) : ID;
-            rx[handle] = (CanIf_RxPduConfigType){id, handle, 1u, FALSE, abstract, hrh, 0u, 0u};
+            rx[handle] = (CanIf_RxPduConfigType){
+                id, handle, 1u, FALSE, abstract, hrh, 0u, 0u, CANIF_UL_LSDUR};
             tx[handle] = (CanIf_TxPduConfigType){id, handle, 1u, abstract, hth, 0u, 0u};
             if (handle == 0u) {
                 rx[handle].frame_offset = 1u;

@@ -368,6 +368,7 @@ fn inspect_with_catalog(
 ) -> Result<Configuration, Vec<PlanDiagnostic>> {
     let mut allowed: BTreeSet<_> = SUPPORTED_PARAMETERS.split_whitespace().collect();
     allowed.extend(RUNTIME_PARAMETERS.split_ascii_whitespace());
+    allowed.extend("NvMCompiledConfigId NvMDatasetSelectionBits NvMNvramBlockIdentifier NvMNvBlockBaseNumber NvMNvBlockLength NvMNvBlockNum NvMNvramDeviceId NvMRomBlockNum NvMBlockUseCrc NvMBlockCrcType NvMBlockManagementType AutraNvMRomDefaultHex".split_ascii_whitespace());
     let mut allowed_references: BTreeSet<_> = SUPPORTED_REFERENCES.split_whitespace().collect();
     allowed_references.extend(RUNTIME_REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
@@ -466,6 +467,9 @@ fn inspect_with_catalog(
         }
         selected.push(found[0]);
     }
+    selected.extend(modules.iter().copied().filter(|index| {
+        definition_is(graph, *index, "NvM") || definition_is(graph, *index, "Fee")
+    }));
     // All configuration is generated before compilation; link-time and post-build
     // variants are not offered (e.g. SWS_CANIF_00378 applies to link time).
     if let Some(module) = selected.iter().copied().find(|module| {
@@ -618,7 +622,9 @@ fn inspect_with_catalog(
                     let text = graph
                         .text(*index, if reference { "VALUE-REF" } else { "VALUE" })
                         .unwrap_or("");
-                    if (!reference && !allowed.contains(name))
+                    if (!reference
+                        && !allowed.contains(name)
+                        && !super::persistence::inactive_parameter(definition, text))
                         || (reference && !allowed_references.contains(name))
                     {
                         if catalog.is_some_and(|catalog| {

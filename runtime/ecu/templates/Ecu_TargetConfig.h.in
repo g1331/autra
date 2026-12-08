@@ -17,7 +17,7 @@ OS_MEMMAP extern const Os_TargetConfigType Ecu_OsConfig;
  *
  * Preconditions: Trusted startup context; NULL or invalid lifecycle context preserves the ledger.
  *
- * Context: StartupHook, outside exclusive areas.
+ * Context: Trusted startup context, outside exclusive areas.
  *
  * Reentrancy: not reentrant.
  *
@@ -39,8 +39,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);
 RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
 /** Retire supported begun stages, newest first; Det and routing tables have no DeInit.
  * @param[in] reached Last stage begun by Bootstrap, 0..8; zero retires none.
- * @par Return
- * None.
+ * @param[in] reason Shutdown reason supplied by the OS.
+ * @return E_NOT_OK on persistence failure or E_OK otherwise.
  *
  * Preconditions: Trusted shutdown context after owner dispatch has stopped.
  *
@@ -50,9 +50,24 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Ecu_CODE void Ecu_StackRetire(uint8 reached);
+RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);
 #define RTE_Ecu_STOP_SEC_CODE
 #include "Rte_MemMap.h"
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+#define RTE_Ecu_START_SEC_CODE
+#include "Rte_MemMap.h"
+/** Prepare Det and SchM before OS releases the autostart ECU task.
+ * @param[in,out] reached Highest startup stage reached.
+ * @return E_OK once SchM has authorized OS timing, E_NOT_OK on startup failure.
+ * Preconditions: OS has started bootstrap and the startup ledger is available.
+ * Context: StartupHook, outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: No pointer is retained.
+ */
+RTE_Ecu_CODE Std_ReturnType Ecu_StackPrepare(uint8 *reached);
+#define RTE_Ecu_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Ecu_TargetConfig.h -> Rte_MemMap.h: missing AUTOSAR release"

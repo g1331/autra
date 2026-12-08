@@ -113,7 +113,10 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .unwrap()
     .generate(&output.join("no-diagnostic"))
     .unwrap();
-    assert_eq!(fs::read_dir(output).unwrap().count(), 4);
+    let plan = super::mainline::build(&super::persistence::sources()).unwrap();
+    let (package, _) = super::mainline::single_component_project_from(&scratch.0, target, &plan);
+    fs::rename(package, output.join("host-persistence")).unwrap();
+    assert_eq!(fs::read_dir(output).unwrap().count(), 5);
 }
 
 /// The fixture application sources for each component slot of `plan`.

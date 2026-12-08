@@ -29,6 +29,7 @@ int main(int argc, char **argv)
     if (argc != 2) {
         return 99;
     }
+    char *production_argv[] = {argv[0], NULL};
     if (strcmp(argv[1], "read-error") == 0) {
 #ifdef _WIN32
         if (!CloseHandle(GetStdHandle(STD_INPUT_HANDLE))) {
@@ -37,10 +38,10 @@ int main(int argc, char **argv)
 #endif
             return 98;
         }
-        return production_main();
+        return production_main(1, production_argv);
     }
     if (strcmp(argv[1], "read-eof") == 0) {
-        return production_main();
+        return production_main(1, production_argv);
     }
     if (strcmp(argv[1], "fields") == 0) {
         Ecu_HostBatch batch;

@@ -22,6 +22,8 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "ComM" => Some("COMM_STATE"),
         "Dcm" => Some("DCM_STATE"),
         "Det" => Some("DET_STATE"),
+        "Fee" => Some("FEE_STATE"),
+        "NvM" => Some("NVM_STATE"),
         "LSduR" => Some("LSDUR_STATE"),
         "PduR" => Some("PDUR_STATE"),
         "Ecu_HostBusSM" => Some("CAN_HOST_AREA_BUSSM"),
@@ -159,7 +161,7 @@ fn rte_symbol(name: &str, return_type: &str, args: &[(&str, &str, &str)]) -> Sym
 
 fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagnostic>> {
     for module in [
-        "BswM", "Can", "CanIf", "CanTp", "Com", "ComM", "Dcm", "Det", "LSduR", "PduR",
+        "BswM", "Can", "CanIf", "CanTp", "Com", "ComM", "Dcm", "Det", "LSduR", "PduR", "Fee", "NvM",
     ] {
         let path = format!("generated/include/SchM_{module}.h");
         let bytes = delivered
@@ -832,6 +834,11 @@ fn merge_delivered_header_contracts(
 ) -> Result<BTreeMap<String, String>, Vec<PlanDiagnostic>> {
     let mut public_contracts = BTreeMap::new();
     for (&path, bytes) in delivered {
+        if path == "bsw/include/Fee_HostStorage.h"
+            || (path == "bsw/include/EcuM.h" && !entries.contains_key("EcuM"))
+        {
+            continue;
+        }
         if !(path.starts_with("bsw/include/") && path.ends_with(".h"))
             && !matches!(
                 path,
@@ -875,6 +882,8 @@ fn merge_delivered_header_contracts(
                     } else {
                         "integration/src/Ecu_OsHooks.c".into()
                     }
+                } else if name == "EcuM_StartupTwo" {
+                    "generated/src/NvM_PBcfg.c".into()
                 } else if name == "Ecu_DetRuntimeCallout" {
                     "integration/src/Det_Callouts.c".into()
                 } else {
@@ -1084,6 +1093,7 @@ fn select_module_sources(
                             | "SchM_Diagnostic_Host.c"
                             | "SchM_CanIf_Host.c"
                             | "SchM_Mode_Host.c"
+                            | "SchM_Persistence_Host.c"
                             | "Ecu_RuntimeConfig.c"
                             | "Ecu_OsHooks.c"
                             | "Ecu_Target.c"
@@ -1111,11 +1121,15 @@ fn select_module_sources(
                     || *name == format!("{module}.c")
                     || *name == format!("{module}_PBcfg.c")
                     || *name == format!("{module}_Cfg.h")
-                    || (matches!(module, "CanIf" | "LSduR" | "PduR") && name == "Rte_MemMap.h")
+                    || (matches!(
+                        module,
+                        "CanIf" | "LSduR" | "PduR" | "Crc" | "Fee" | "NvM" | "EcuM"
+                    ) && name == "Rte_MemMap.h")
                     || *name == format!("{module}.h")
                     || (name.starts_with(&format!("{module}_")) && name.ends_with(".h"))
                     || name.starts_with(&format!("SchM_{module}_Host"))
                     || *name == format!("SchM_{module}.h")
+                    || (module == "EcuM" && name == "NvM_PBcfg.c")
                     || (matches!(module, "Com" | "ComM") && name == "Ecu_RuntimeConfig.c")
             }
         })
@@ -1523,6 +1537,14 @@ fn render_module_resource_consumption(
         Ok(format!(
             "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS>{prefixes}</SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
         ))
+    } else if matches!(module, "Crc" | "Fee" | "NvM" | "EcuM") {
+        let sections: String = super::memmap::persistence_sections()
+            .filter(|(scope, _)| *scope == module)
+            .map(|(_, section)| format!("<MEMORY-SECTION><SHORT-NAME>{module}_{section}</SHORT-NAME><PREFIX-REF DEST=\"SECTION-NAME-PREFIX\">/{package}/{module}HostImplementation/CodeMapping/RTE_{module}</PREFIX-REF><SYMBOL>{section}</SYMBOL></MEMORY-SECTION>"))
+            .collect();
+        Ok(format!(
+            "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS><SECTION-NAME-PREFIX><SHORT-NAME>RTE_{module}</SHORT-NAME><IMPLEMENTED-IN-REF DEST=\"DEPENDENCY-ON-ARTIFACT\">/{package}/{module}HostImplementation/required_Rte_MemMap_h</IMPLEMENTED-IN-REF></SECTION-NAME-PREFIX></SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
+        ))
     } else if matches!(module, "LSduR" | "PduR") {
         let prefix = module.to_ascii_uppercase();
         Ok(format!(
@@ -1728,6 +1750,7 @@ fn render_module_package(
     // A shared header needs a MEMMAP requiredArtifact, not just a generated-file reference.
     let mapping_owners = match module {
         "Arti" => vec!["Os"],
+        "Crc" | "Fee" | "NvM" | "EcuM" => vec!["Rte"],
         "LSduR" | "PduR" => vec![module, "Rte"],
         _ => Vec::new(),
     };
@@ -1809,6 +1832,9 @@ pub(in crate::integration) fn files(
     register_imported_can_and_com_contracts(&mut entries);
     register_imported_routing_and_tp_contracts(plan, &mut entries);
     register_dcm_and_rte_entries(plan, &mut entries)?;
+    if plan.persistence.is_some() {
+        entries.entry("EcuM".into()).or_default();
+    }
     let public_contracts = merge_delivered_header_contracts(delivered, &mut entries)?;
     let (types, mut elements) = render_native_base_types(plan, delivered, &entries)?;
     let mut docs = String::from(
@@ -1816,6 +1842,9 @@ pub(in crate::integration) fn files(
     );
     let modules: &[&str] = &[
         "Can",
+        "Crc",
+        "Fee",
+        "NvM",
         "Det",
         "CanIf",
         "PduR",
@@ -1834,7 +1863,11 @@ pub(in crate::integration) fn files(
     let mut selected_packages = String::new();
     let mut manuals = BTreeMap::new();
     let mut private_entries = String::new();
-    for &module in modules {
+    for module in modules
+        .iter()
+        .copied()
+        .chain(plan.persistence.as_ref().map(|_| "EcuM"))
+    {
         render_module_package(
             plan,
             module,
@@ -1885,6 +1918,8 @@ mod tests {
             ("Can", "CAN_STATE"),
             ("CanIf", "CANIF_STATE"),
             ("CanTp", "CANTP_STATE"),
+            ("Fee", "FEE_STATE"),
+            ("NvM", "NVM_STATE"),
             ("Com", "COM_STATE"),
             ("ComM", "COMM_STATE"),
             ("Dcm", "DCM_STATE"),

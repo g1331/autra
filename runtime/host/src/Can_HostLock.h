@@ -19,6 +19,8 @@ typedef enum {
     CAN_HOST_AREA_COMM,
     CAN_HOST_AREA_BSWM,
     CAN_HOST_AREA_BUSSM,
+    CAN_HOST_AREA_FEE,
+    CAN_HOST_AREA_NVM,
     CAN_HOST_AREA_COUNT
 } Can_HostAreaType;
 void Can_HostAreaEnter(Can_HostAreaType area);

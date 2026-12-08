@@ -368,6 +368,8 @@ pub(super) fn emit_schm_and_target_headers(
         ("Det", "DET"),
         ("PduR", "PDUR"),
         ("LSduR", "LSDUR"),
+        ("Fee", "FEE"),
+        ("NvM", "NVM"),
     ] {
         let main = match module {
             "CanTp" => code_prototypes(
@@ -424,7 +426,7 @@ pub(super) fn emit_schm_and_target_headers(
         ),
     )?;
     for module in [
-        "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "PduR", "LSduR",
+        "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "PduR", "LSduR", "Fee", "NvM",
     ] {
         outputs.emit(
             ECU,
@@ -446,12 +448,13 @@ pub(super) fn emit_schm_and_target_headers(
             ),
         )?;
     }
-    let app = description
+    let periodic_mask = description
         .schedule
         .entities
         .iter()
-        .find(|entity| entity.application)
-        .ok_or_else(failure)?;
+        .try_fold(0, |mask, entity| {
+            Ok::<_, Vec<PlanDiagnostic>>(mask | description.event_mask(&entity.os_event)?)
+        })?;
     let work = description
         .schedule
         .entities
@@ -460,11 +463,7 @@ pub(super) fn emit_schm_and_target_headers(
             !entity.application && entity.period_ms == description.schedule.counter_tick_ms
         })
         .ok_or_else(failure)?;
-    let io = description
-        .events
-        .iter()
-        .find(|event| event.path != app.os_event && event.path != work.os_event)
-        .ok_or_else(failure)?;
+    let io = description.event_mask(&description.schedule.input_event)?;
     let path = "include/Ecu_TargetConfig.h";
     let defines = c_layout::commented_defines(
         &[
@@ -493,21 +492,23 @@ pub(super) fn emit_schm_and_target_headers(
                 "ECU_TARGET_EVENT_WORK",
                 format!("{}u", description.event_mask(&work.os_event)?),
             ),
-            (
-                "ECU_TARGET_EVENT_APP",
-                format!("{}u", description.event_mask(&app.os_event)?),
-            ),
-            ("ECU_TARGET_EVENT_IO", format!("{}u", io.mask)),
+            ("ECU_TARGET_EVENT_PERIODIC", format!("{periodic_mask}u")),
+            ("ECU_TARGET_EVENT_IO", format!("{io}u")),
         ],
         "Validated target handle or limit.",
     );
+    let persistence = if description.persistence.is_some() {
+        "STD_ON"
+    } else {
+        "STD_OFF"
+    };
     let text = outputs::render(
         outputs.template(ECU, path)?,
         path,
         &[outputs::Edit::Once(
             "@DEFINES@",
             &format!(
-                "#include \"Os_Cfg.h\"\n{}{defines}",
+                "#include \"Os_Cfg.h\"\n{}#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n{defines}",
                 c_layout::release_check("Ecu_TargetConfig.h", "Os_Cfg.h", "OS")
             ),
         )],

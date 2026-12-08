@@ -9,6 +9,7 @@ pub(crate) mod mainline;
 pub(crate) mod multichannel;
 pub(crate) mod os_variants;
 pub(crate) mod packages;
+pub(crate) mod persistence;
 pub(crate) mod protocol_oracles;
 pub(crate) mod rule_inputs;
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]

@@ -4,6 +4,7 @@ use super::*;
 mod dispatch;
 mod generated_c;
 mod os;
+mod persistence;
 mod protocol;
 mod sealed_projects;
 mod sealed_sanitizers;

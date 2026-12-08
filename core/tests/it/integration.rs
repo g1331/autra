@@ -12,6 +12,7 @@ mod linked_edits;
 mod modes;
 mod os;
 mod os_configuration;
+mod persistence;
 mod rte;
 mod rte_vendor;
 mod scheduling;
