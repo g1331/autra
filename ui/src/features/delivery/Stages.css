@@ -41,11 +41,27 @@
   overflow-wrap: anywhere;
 }
 .stage.done .stage-pill {
-  color: var(--secondary);
+  color: var(--success);
+  font-weight: 500;
+}
+.stage.done .stage-pill svg {
+  color: var(--success);
+}
+.stage.running .stage-pill {
+  color: var(--primary);
+}
+.stage.running .stage-pill svg {
+  color: var(--primary);
 }
 .stage.failed .stage-pill {
   color: var(--error);
 }
+.stage.failed .stage-pill svg {
+  color: var(--error);
+}
 .stage.stale .stage-pill {
+  color: var(--warning);
+}
+.stage.stale .stage-pill svg {
   color: var(--warning);
 }

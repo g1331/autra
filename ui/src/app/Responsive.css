@@ -31,23 +31,101 @@
 :root[data-reduced-motion='true'] button {
   transition: none;
 }
+@media (max-width: 1560px) {
+  /* Keep File/Edit/View/Tools/Help, nav history, and breadcrumbs unclipped at 1440px in English. */
+  .drawer-toggle-label {
+    display: none;
+  }
+  .drawer-toggle-btn {
+    padding: 0 5px;
+  }
+}
+@media (max-width: 1460px) {
+  .toolbar-search-label,
+  .toolbar-search > kbd {
+    display: none;
+  }
+  .toolbar-search {
+    min-width: 26px;
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 1280px) {
+  /* Protect main stage width at narrow windows (e.g. 1080x720) when both tree and drawer open. */
+  .workspace-frame.is-islands > .inspector-pane {
+    position: absolute;
+    top: 0;
+    right: 6px;
+    bottom: 6px;
+    z-index: 15;
+    width: min(320px, calc(100% - 64px));
+    background: var(--overlay);
+    border-color: var(--border-control);
+    box-shadow: -8px 0 28px rgb(0 0 0 / 0.24);
+  }
+}
 @media (max-width: 1250px) {
   :root {
     --tree-width: 220px;
     --inspector-width: 288px;
+  }
+  .menubar {
+    gap: 4px;
+    padding-left: 8px;
+  }
+  .menubar-menus > button {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .project-chip {
+    max-width: 112px;
+    padding: 0 5px;
+  }
+  .crumb-btn {
+    max-width: 84px;
+    padding: 0 4px;
+  }
+  .crumb-active {
+    max-width: 120px;
+  }
+  .pipe-step {
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .toolbar-action-validate .toolbar-action-label {
+    display: none;
+  }
+  .toolbar-action-validate {
+    padding: 0 6px;
+  }
+  .menubar.is-busy .toolbar-action-label {
+    display: none;
+  }
+  .menubar.is-busy .toolbar-action,
+  .menubar.is-busy .toolbar-action-primary {
+    padding: 0 6px;
+  }
+  .menubar.is-busy .toolbar-busy-text {
+    max-width: 96px;
+  }
+  .menubar.is-busy .toolbar-reasons {
+    display: none;
+  }
+  .topbar-right {
+    gap: 4px;
+    padding-right: 4px;
+  }
+  .context-toolbar {
+    gap: 3px;
   }
   .tool-rail.is-expanded {
     width: 46px;
   }
   .tool-rail.is-expanded .nav-rail-label {
     display: none;
-  }
-  .drawer-toggle-label,
-  .toolbar-search-label {
-    display: none;
-  }
-  .toolbar-search {
-    min-width: auto;
   }
   .document-page,
   .source-document,
@@ -57,5 +135,25 @@
   th,
   td {
     padding: 9px 8px;
+  }
+}
+@media (max-width: 1180px) {
+  /* At minimum 1080px width, keep menus + nav history + clean drag space instead of crushed 1-char crumbs. */
+  .breadcrumb-bar .crumb-sep,
+  .breadcrumb-bar .crumb-btn,
+  .breadcrumb-bar .crumb-active {
+    display: none;
+  }
+  .menubar.is-busy .breadcrumb-bar .project-chip {
+    display: none;
+  }
+}
+@media (max-width: 1140px) {
+  .menubar.is-busy .toolbar-action-validate,
+  .menubar.is-busy .toolbar-action-save {
+    display: none;
+  }
+  .menubar.is-busy .topbar-drawer-group {
+    display: none;
   }
 }

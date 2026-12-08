@@ -138,6 +138,25 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: c.restoreAllDrafts,
     },
     {
+      id: 'navigate-back',
+      group: 'navigation',
+      label: message('action.navigateBack'),
+      menu: 'view',
+      shortcut: 'Alt+←',
+      reason: workspaceReason || (!c.canNavigateBack ? message('shell.reason.noBackHistory') : ''),
+      run: c.navigateBack,
+    },
+    {
+      id: 'navigate-forward',
+      group: 'navigation',
+      label: message('action.navigateForward'),
+      menu: 'view',
+      shortcut: 'Alt+→',
+      reason:
+        workspaceReason || (!c.canNavigateForward ? message('shell.reason.noForwardHistory') : ''),
+      run: c.navigateForward,
+    },
+    {
       id: 'tree',
       group: 'panels',
       label: message('shell.command.tree'),

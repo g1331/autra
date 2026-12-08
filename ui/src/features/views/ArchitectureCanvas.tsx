@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CircleCheck } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
@@ -179,7 +179,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     if (!mod.present && mod.id !== 'CDD') {
       return <span className="status-dot muted" title={t('editor.arch.notConfigured')} />;
     }
-    return <span className="status-dot" title={t('editor.arch.statusOk')} />;
+    return (
+      <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
+        <CircleCheck size={13} aria-hidden="true" />
+      </span>
+    );
   };
 
   const renderModuleCard = (
@@ -414,7 +418,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                         {t('editor.arch.errorsShort', { count: swc.errors })}
                       </span>
                     ) : (
-                      <span className="status-dot" title={t('editor.arch.statusOk')} />
+                      <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
+                        <CircleCheck size={13} aria-hidden="true" />
+                      </span>
                     )}
                   </div>
                   <div
@@ -659,13 +665,19 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 <span className="mod-metric mono" title={hostStatusText}>
                   {hostStatusText}
                 </span>
-                <span
-                  className={
-                    tb?.state === 'running' || c.stages.virtual.state === 'done'
-                      ? 'status-dot'
-                      : 'status-dot muted'
-                  }
-                />
+                {tb?.freshness === 'stale' ? (
+                  <span className="status-dot warning" title={hostStatusText} />
+                ) : tb?.state === 'running' ? (
+                  <span className="status-dot running" title={hostStatusText} />
+                ) : c.stages.virtual.state === 'done' ||
+                  c.stages.build.state === 'done' ||
+                  tb?.freshness === 'fresh' ? (
+                  <span className="status-icon-ok" title={hostStatusText}>
+                    <CircleCheck size={14} aria-hidden="true" />
+                  </span>
+                ) : (
+                  <span className="status-dot muted" title={hostStatusText} />
+                )}
               </div>
             </button>
           </div>

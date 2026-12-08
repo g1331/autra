@@ -292,6 +292,15 @@ export type CommChannelInfo = {
   controllerObjectId: string | null;
 };
 
+export type SignalScalingMeta = {
+  factor: string;
+  offset: string;
+  unit: string;
+  min?: string;
+  max?: string;
+  signalName?: string;
+};
+
 export type CommSignalView = BitSignalInput & {
   objectId: string | null;
   comSignalPath: string | null;
@@ -301,6 +310,7 @@ export type CommSignalView = BitSignalInput & {
   initValue: string;
   unit: string;
   scaleText: string;
+  scalingMeta: SignalScalingMeta | null;
   timeoutMs: number | null;
   startBitField: FieldDescriptor | null;
   bitLengthField: FieldDescriptor | null;
@@ -320,6 +330,7 @@ export type CommFrameView = {
   canIdRaw: string;
   idType: '11-bit' | '29-bit';
   isFd: boolean;
+  acceptsFd: boolean;
   dlc: number;
   direction: 'TX' | 'RX';
   periodText: string;
@@ -389,12 +400,178 @@ function formatSecondsOrMs(raw: string): string {
   return `${ms} ms`;
 }
 
+const GENERIC_PHYSICAL_CHANNEL_NAMES = new Set([
+  'channel',
+  'physicalchannel',
+  'canphysicalchannel',
+]);
+
+/** Derives a human-readable channel label from an AUTOSAR physical channel path. */
+export function physicalChannelDisplayName(
+  physicalChannel: string | null | undefined,
+  network: string | null | undefined,
+  fallback: string,
+): string {
+  const segments = (physicalChannel ?? '').split('/').filter(Boolean);
+  if (segments.length > 0) {
+    const tail = segments[segments.length - 1];
+    if (!GENERIC_PHYSICAL_CHANNEL_NAMES.has(tail.toLowerCase())) {
+      return tail;
+    }
+    if (segments.length >= 2) {
+      return segments[segments.length - 2];
+    }
+  }
+  const netTail = (network ?? '').split('/').filter(Boolean).at(-1);
+  return netTail || fallback;
+}
+
+/**
+ * Parses AUTOSAR CanIfRxPduCanIdType / CanIfTxPduCanIdType without mistaking
+ * `*_NO_FD_CAN` for CAN FD or conflating RX dual-accept policy with wire format.
+ */
+export function parseCanIfIdType(
+  rawLexeme: string | null | undefined,
+  isRx: boolean,
+  planSig?: { fd?: boolean; extended?: boolean; acceptsFd?: boolean },
+): { isFd: boolean; isExtended: boolean; acceptsFd: boolean } {
+  const lex = (rawLexeme ?? '').trim().toUpperCase();
+  if (lex) {
+    const isExtended = lex.includes('EXTENDED');
+    if (lex === 'STANDARD_FD_CAN' || lex === 'EXTENDED_FD_CAN') {
+      return { isFd: true, isExtended, acceptsFd: false };
+    }
+    if (lex === 'STANDARD_NO_FD_CAN' || lex === 'EXTENDED_NO_FD_CAN') {
+      return { isFd: false, isExtended, acceptsFd: false };
+    }
+    if (lex === 'STANDARD_CAN' || lex === 'EXTENDED_CAN') {
+      return { isFd: false, isExtended, acceptsFd: isRx };
+    }
+    const isFd = !lex.includes('NO_FD') && /(?:^|_)FD(?:_|$)/.test(lex);
+    return { isFd, isExtended, acceptsFd: false };
+  }
+  return {
+    isFd: Boolean(planSig?.fd),
+    isExtended: Boolean(planSig?.extended),
+    acceptsFd: Boolean(isRx && !planSig?.fd && planSig?.acceptsFd),
+  };
+}
+
+/** Formats read-only physical scaling metadata (e.g. `×0.125 + 0 km/h · raw`). */
+export function formatSignalScaling(
+  meta: SignalScalingMeta | null | undefined,
+  nativeType?: string,
+): string {
+  if (meta) {
+    const factor = meta.factor.trim() || '1';
+    const rawOffset = meta.offset.trim() || '0';
+    const offsetPart = rawOffset.startsWith('-') ? `- ${rawOffset.slice(1)}` : `+ ${rawOffset}`;
+    const unit = meta.unit.trim();
+    return `×${factor} ${offsetPart}${unit ? ` ${unit}` : ''} · raw`;
+  }
+  return nativeType ? `${nativeType} · raw` : '1 · raw';
+}
+
+/**
+ * Extracts DBC scaling metadata (`factor`, `offset`, `unit`, `min`, `max`) preserved in
+ * `<I-SIGNAL><ADMIN-DATA><SDGS><SDG GID="DbcSource">` from an ARXML extract document.
+ */
+export function parseDbcSignalMetadataFromArxml(xml: string): Map<string, SignalScalingMeta> {
+  const result = new Map<string, SignalScalingMeta>();
+  if (!xml || !xml.includes('DbcSource')) return result;
+  if (typeof DOMParser === 'undefined') return result;
+
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.querySelector('parsererror')) return result;
+
+    const iSignals = Array.from(doc.getElementsByTagName('I-SIGNAL'));
+    for (const signalEl of iSignals) {
+      let shortName = '';
+      for (const child of Array.from(signalEl.children)) {
+        if (child.localName === 'SHORT-NAME') {
+          shortName = child.textContent?.trim() ?? '';
+          break;
+        }
+      }
+      if (!shortName) continue;
+
+      const sdgs = Array.from(signalEl.getElementsByTagName('SDG'));
+      const dbcSdg = sdgs.find((el) => el.getAttribute('GID') === 'DbcSource');
+      if (!dbcSdg) continue;
+
+      const values = new Map<string, string>();
+      for (const sd of Array.from(dbcSdg.getElementsByTagName('SD'))) {
+        const gid = sd.getAttribute('GID');
+        if (gid) values.set(gid, (sd.textContent ?? '').trim());
+      }
+
+      if (!values.has('factor') && !values.has('offset') && !values.has('unit')) continue;
+      const meta: SignalScalingMeta = {
+        factor: values.get('factor') || '1',
+        offset: values.get('offset') || '0',
+        unit: values.get('unit') ?? '',
+        min: values.get('min'),
+        max: values.get('max'),
+        signalName: values.get('signalName'),
+      };
+
+      // Build full ARXML path by walking enclosing AR-PACKAGE short names.
+      const pkgParts: string[] = [];
+      let parent = signalEl.parentElement;
+      while (parent) {
+        if (parent.localName === 'AR-PACKAGE') {
+          const pkgName = Array.from(parent.children)
+            .find((el) => el.localName === 'SHORT-NAME')
+            ?.textContent?.trim();
+          if (pkgName) pkgParts.unshift(pkgName);
+        }
+        parent = parent.parentElement;
+      }
+      if (pkgParts.length) {
+        result.set(`/${pkgParts.join('/')}/${shortName}`, meta);
+      }
+      result.set(shortName, meta);
+      if (shortName.endsWith('Signal') && shortName.length > 6) {
+        result.set(shortName.slice(0, -6), meta);
+      }
+      if (meta.signalName && !result.has(meta.signalName)) {
+        result.set(meta.signalName, meta);
+      }
+    }
+  } catch {
+    // Malformed XML is ignored; the communication matrix still renders without scaling metadata.
+  }
+  return result;
+}
+
+function lookupSignalScaling(
+  scalingBySignal: ReadonlyMap<string, SignalScalingMeta> | null | undefined,
+  sigName: string,
+  planSig?: { signal?: string; comSignal?: string; systemSignal?: string },
+): SignalScalingMeta | null {
+  if (!scalingBySignal || scalingBySignal.size === 0) return null;
+  const candidates = [
+    planSig?.signal,
+    planSig?.signal?.split('/').at(-1),
+    planSig?.comSignal?.split('/').at(-1),
+    sigName,
+    `${sigName}Signal`,
+    sigName.endsWith('Signal') ? sigName.slice(0, -6) : undefined,
+  ];
+  for (const key of candidates) {
+    if (key && scalingBySignal.has(key)) return scalingBySignal.get(key)!;
+  }
+  return null;
+}
+
 export function buildCommunicationModel(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
   changes: readonly ConfigurationChange[],
   marks: ReadonlyMap<string, ObjectMarks>,
   savedValues: Readonly<Record<string, string>> | null,
+  scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
 ): CommunicationModel {
   if (!projection) {
     return {
@@ -412,6 +589,9 @@ export function buildCommunicationModel(
 
   // 1. Collect real CAN channels from integration runtime and/or ECUC CanController containers.
   const channelMap = new Map<string, CommChannelInfo>();
+  const channelIdByPhysicalPath = new Map<string, string>();
+  const channelNameByPhysicalPath = new Map<string, string>();
+  const tailOccurrences = new Map<string, string[]>();
   const runtimeChannels = plan?.communicationRuntime?.channels?.length
     ? plan.communicationRuntime.channels
     : plan?.communicationRuntime?.can
@@ -420,12 +600,14 @@ export function buildCommunicationModel(
 
   for (const ch of runtimeChannels) {
     const shortName =
-      ch.controller.split('/').at(-1) ?? ch.physicalChannel.split('/').at(-1) ?? ch.network;
+      ch.controller.split('/').at(-1) ??
+      physicalChannelDisplayName(ch.physicalChannel, ch.network, 'CAN0');
+    const displayName = physicalChannelDisplayName(ch.physicalChannel, ch.network, shortName);
     const ctrlObj = lookup.objectByPath.get(ch.controller);
     const fdEnabled = ch.dataBitrate !== null && ch.dataBitrate > 0;
     channelMap.set(shortName, {
       id: shortName,
-      name: ch.physicalChannel.split('/').at(-1) ?? shortName,
+      name: displayName,
       fdEnabled,
       nominalBitrate: ch.nominalBitrate || null,
       dataBitrate: ch.dataBitrate,
@@ -435,6 +617,16 @@ export function buildCommunicationModel(
       hasConflict: false,
       controllerObjectId: ctrlObj?.objectId ?? null,
     });
+    if (ch.physicalChannel) {
+      channelIdByPhysicalPath.set(ch.physicalChannel, shortName);
+      channelNameByPhysicalPath.set(ch.physicalChannel, displayName);
+      const tail = ch.physicalChannel.split('/').at(-1);
+      if (tail) {
+        let list = tailOccurrences.get(tail);
+        if (!list) tailOccurrences.set(tail, (list = []));
+        list.push(shortName);
+      }
+    }
   }
 
   for (const obj of projection.objects) {
@@ -475,7 +667,22 @@ export function buildCommunicationModel(
     }
   }
 
-  // Map port -> channel name from composition network endpoints when available.
+  const resolvePhysicalChannelId = (channelPath: string): string | null => {
+    const exact = channelIdByPhysicalPath.get(channelPath);
+    if (exact) return exact;
+    if (channelMap.has(channelPath)) return channelPath;
+    const tail = channelPath.split('/').at(-1);
+    if (tail) {
+      const matching = tailOccurrences.get(tail);
+      if (matching?.length === 1) return matching[0];
+      if (!GENERIC_PHYSICAL_CHANNEL_NAMES.has(tail.toLowerCase()) && channelMap.has(tail)) {
+        return tail;
+      }
+    }
+    return null;
+  };
+
+  // Map CanIf PDU path -> real channel ID from composition network endpoints when available.
   const channelByCanIfPdu = new Map<string, string>();
   const signalPlanByComSignal = new Map<string, NonNullable<typeof plan>['signals'][number]>();
   const signalPlanByCanIfPdu = new Map<string, NonNullable<typeof plan>['signals'][number][]>();
@@ -483,8 +690,10 @@ export function buildCommunicationModel(
   if (plan) {
     const endpointChannel = new Map<string, string>();
     for (const ep of plan.composition?.networkEndpoints ?? []) {
-      const chName = ep.channel.split('/').at(-1) ?? ep.channel;
-      endpointChannel.set(ep.transport.canIfPdu, chName);
+      const resolvedId =
+        resolvePhysicalChannelId(ep.channel) ??
+        physicalChannelDisplayName(ep.channel, ep.network, ep.channel);
+      endpointChannel.set(ep.transport.canIfPdu, resolvedId);
     }
     for (const sig of plan.signals) {
       signalPlanByComSignal.set(sig.comSignal, sig);
@@ -555,6 +764,7 @@ export function buildCommunicationModel(
         parsedTimeout <= 10 ? Math.round(parsedTimeout * 1000) : Math.round(parsedTimeout);
     }
 
+    const scalingMeta = lookupSignalScaling(scalingBySignal, sigObj.shortName, planSig);
     return {
       id: sigObj.objectId,
       objectId: sigObj.objectId,
@@ -567,8 +777,9 @@ export function buildCommunicationModel(
       signed,
       signalTypeLexeme: sigTypeLex || (planSig?.nativeType ?? (signed ? 'SINT32' : 'UINT32')),
       initValue: initLex || (planSig !== undefined ? String(planSig.initialValue) : '0'),
-      unit: startBitField?.unit ?? 'raw',
-      scaleText: planSig?.nativeType ? `${planSig.nativeType} · raw` : '1 · raw',
+      unit: scalingMeta?.unit || startBitField?.unit || 'raw',
+      scaleText: formatSignalScaling(scalingMeta, planSig?.nativeType),
+      scalingMeta,
       timeoutMs,
       startBitField,
       bitLengthField,
@@ -656,11 +867,8 @@ export function buildCommunicationModel(
     const planSigs = signalPlanByCanIfPdu.get(obj.path) ?? [];
     const primaryPlanSig = planSigs[0];
 
-    const idTypeLex = effectiveFieldLexeme(idTypeField, changes).toUpperCase();
-    const isFd = idTypeLex ? idTypeLex.includes('FD') : Boolean(primaryPlanSig?.fd);
-    const isExtended = idTypeLex
-      ? idTypeLex.includes('EXTENDED')
-      : Boolean(primaryPlanSig?.extended);
+    const idTypeLex = effectiveFieldLexeme(idTypeField, changes);
+    const { isFd, isExtended, acceptsFd } = parseCanIfIdType(idTypeLex, isRx, primaryPlanSig);
 
     const canIdRaw =
       effectiveFieldLexeme(canIdField, changes) ||
@@ -696,20 +904,23 @@ export function buildCommunicationModel(
         seenSigIds.add(sigObj.objectId);
         signals.push(buildSignalFromEcuc(sigObj, pSig));
       } else if (!sigObj) {
+        const pName = pSig.comSignal.split('/').at(-1) ?? pSig.port.split('/').at(-1) ?? pSig.port;
+        const scalingMeta = lookupSignalScaling(scalingBySignal, pName, pSig);
         signals.push({
           id: `plan:${pSig.port}`,
           objectId: null,
           comSignalPath: pSig.comSignal,
           port: pSig.port,
-          name: pSig.comSignal.split('/').at(-1) ?? pSig.port.split('/').at(-1) ?? pSig.port,
+          name: pName,
           startBit: pSig.startBit,
           bitLength: pSig.bitLength,
           endian: pSig.bigEndian ? 'Motorola' : 'Intel',
           signed: isSignedType('', pSig.nativeType),
           signalTypeLexeme: pSig.nativeType,
           initValue: String(pSig.initialValue),
-          unit: 'raw',
-          scaleText: `${pSig.nativeType} · raw`,
+          unit: scalingMeta?.unit || 'raw',
+          scaleText: formatSignalScaling(scalingMeta, pSig.nativeType),
+          scalingMeta,
           timeoutMs: pSig.deadlineMs,
           startBitField: null,
           bitLengthField: null,
@@ -762,6 +973,7 @@ export function buildCommunicationModel(
       canIdRaw,
       idType: isExtended ? '29-bit' : '11-bit',
       isFd,
+      acceptsFd,
       dlc,
       direction: isTx ? 'TX' : 'RX',
       periodText,
@@ -794,31 +1006,38 @@ export function buildCommunicationModel(
         (first.canIfPdu ? channelByCanIfPdu.get(first.canIfPdu) : undefined) ?? defaultChannelId,
         Boolean(first.fd),
       );
-      const signals: CommSignalView[] = list.map((sig) => ({
-        id: `plan:${sig.port}`,
-        objectId: sig.comSignal ? (lookup.objectByPath.get(sig.comSignal)?.objectId ?? null) : null,
-        comSignalPath: sig.comSignal ?? null,
-        port: sig.port ?? null,
-        name:
-          sig.comSignal?.split('/').at(-1) ?? sig.port?.split('/').at(-1) ?? sig.port ?? 'Signal',
-        startBit: sig.startBit ?? 0,
-        bitLength: sig.bitLength ?? 8,
-        endian: sig.bigEndian ? 'Motorola' : 'Intel',
-        signed: isSignedType('', sig.nativeType),
-        signalTypeLexeme: sig.nativeType ?? 'UINT32',
-        initValue: String(sig.initialValue ?? 0),
-        unit: 'raw',
-        scaleText: sig.nativeType ? `${sig.nativeType} · raw` : '1 · raw',
-        timeoutMs: sig.deadlineMs ?? null,
-        startBitField: null,
-        bitLengthField: null,
-        endianField: null,
-        signalTypeField: null,
-        initValueField: null,
-        timeoutField: null,
-        staged: false,
-        modified: false,
-      }));
+      const signals: CommSignalView[] = list.map((sig) => {
+        const sName =
+          sig.comSignal?.split('/').at(-1) ?? sig.port?.split('/').at(-1) ?? sig.port ?? 'Signal';
+        const scalingMeta = lookupSignalScaling(scalingBySignal, sName, sig);
+        return {
+          id: `plan:${sig.port}`,
+          objectId: sig.comSignal
+            ? (lookup.objectByPath.get(sig.comSignal)?.objectId ?? null)
+            : null,
+          comSignalPath: sig.comSignal ?? null,
+          port: sig.port ?? null,
+          name: sName,
+          startBit: sig.startBit ?? 0,
+          bitLength: sig.bitLength ?? 8,
+          endian: sig.bigEndian ? 'Motorola' : 'Intel',
+          signed: isSignedType('', sig.nativeType),
+          signalTypeLexeme: sig.nativeType ?? 'UINT32',
+          initValue: String(sig.initialValue ?? 0),
+          unit: scalingMeta?.unit || 'raw',
+          scaleText: formatSignalScaling(scalingMeta, sig.nativeType),
+          scalingMeta,
+          timeoutMs: sig.deadlineMs ?? null,
+          startBitField: null,
+          bitLengthField: null,
+          endianField: null,
+          signalTypeField: null,
+          initValueField: null,
+          timeoutField: null,
+          staged: false,
+          modified: false,
+        };
+      });
       const dlc = Math.max(1, Math.min(64, first.dlc || 8));
       const analysis = analyzeFrameBitLayout(dlc, signals);
       frames.push({
@@ -829,6 +1048,7 @@ export function buildCommunicationModel(
         canIdRaw: String(first.canId ?? ''),
         idType: first.extended ? '29-bit' : '11-bit',
         isFd: Boolean(first.fd),
+        acceptsFd: Boolean(first.receive && !first.fd && first.acceptsFd),
         dlc,
         direction: first.receive ? 'RX' : 'TX',
         periodText: first.transmitPeriodMs
@@ -882,10 +1102,20 @@ export function buildCommunicationModel(
           path: route.path,
           pduName: route.pdu.split('/').at(-1) ?? route.pdu,
           sourceChannel:
-            route.gateway.receive.channel.split('/').at(-1) ?? route.gateway.receive.channel,
+            channelNameByPhysicalPath.get(route.gateway.receive.channel) ??
+            physicalChannelDisplayName(
+              route.gateway.receive.channel,
+              null,
+              route.gateway.receive.channel,
+            ),
           sourceCanId: formatHexIdentifier(route.gateway.receive.canId),
           targetChannel:
-            route.gateway.transmit.channel.split('/').at(-1) ?? route.gateway.transmit.channel,
+            channelNameByPhysicalPath.get(route.gateway.transmit.channel) ??
+            physicalChannelDisplayName(
+              route.gateway.transmit.channel,
+              null,
+              route.gateway.transmit.channel,
+            ),
           targetCanId: formatHexIdentifier(route.gateway.transmit.canId),
           length: route.gateway.receive.length,
           mode: 'gateway',

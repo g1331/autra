@@ -14,6 +14,10 @@ import {
 import { deliveryPreviews } from '../features/delivery/previews';
 import { createStageActions } from '../features/delivery/stageActions';
 import { createProjectActions } from '../features/project/projectActions';
+import {
+  canNavigateBack as checkCanNavigateBack,
+  canNavigateForward as checkCanNavigateForward,
+} from '../features/project/navigationHistory';
 import { createProjectProjection } from '../features/project/projection';
 import { createSettingsActions } from '../features/settings/settingsActions';
 import { workbenchCommands } from './commands';
@@ -125,6 +129,11 @@ function useWorkbenchController() {
     ? (state.capabilities.toolError ?? '')
     : message('controller.execution.unsupported');
 
+  const canNavigateBack =
+    Boolean(state.workspace) && checkCanNavigateBack(state.navigationHistory, state.projection);
+  const canNavigateForward =
+    Boolean(state.workspace) && checkCanNavigateForward(state.navigationHistory, state.projection);
+
   return {
     store: session.store,
     ...state,
@@ -140,6 +149,8 @@ function useWorkbenchController() {
     disabled,
     executionReason,
     unapplied,
+    canNavigateBack,
+    canNavigateForward,
     actionReason,
     refreshProjection,
     verificationOwnedFailure,

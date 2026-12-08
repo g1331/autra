@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleCheck } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -138,15 +138,15 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
           <div className="service-bar" aria-label={t('editor.diag.servicesLabel')}>
             <span className="service-bar-label">{t('editor.diag.baselineServices')}</span>
             <span className="svc-chip mono">
-              <span className="status-dot" aria-hidden="true" />
+              <CircleCheck size={12} className="status-icon-ok" aria-hidden="true" />
               0x10 {t('editor.diag.svcSession')}
             </span>
             <span className="svc-chip mono">
-              <span className="status-dot" aria-hidden="true" />
+              <CircleCheck size={12} className="status-icon-ok" aria-hidden="true" />
               0x3E {t('editor.diag.svcTesterPresent')}
             </span>
             <span className="svc-chip mono">
-              <span className="status-dot" aria-hidden="true" />
+              <CircleCheck size={12} className="status-icon-ok" aria-hidden="true" />
               0x22 {t('editor.diag.svcReadDid')}
             </span>
             <span className="service-bar-sep" aria-hidden="true">

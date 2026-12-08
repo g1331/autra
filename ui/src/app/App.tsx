@@ -7,6 +7,8 @@ import {
   BookOpen,
   ChevronRight,
   CircleAlert,
+  CircleCheck,
+  CircleX,
   Clock,
   Code2,
   Cpu,
@@ -27,6 +29,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { projectNeedsSave } from '../features/project/state';
@@ -44,13 +47,8 @@ import { DiagnosticsView } from '../features/views/DiagnosticsView';
 import { SchedulingView } from '../features/views/SchedulingView';
 import { TestbenchView } from '../features/views/TestbenchView';
 import { PreviewDialogs } from './PreviewDialogs';
-import {
-  CopyText,
-  Dialog,
-  NoticeBanner,
-  rememberDialogOpener,
-  TextSnapshot,
-} from '../shared/ui/Dialog';
+import { CopyText, Dialog, rememberDialogOpener, TextSnapshot } from '../shared/ui/Dialog';
+import { WorkspaceNoticeToast } from './NoticeToast';
 import { CommandPalette } from './CommandPalette';
 import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
@@ -71,7 +69,36 @@ import type { DocumentTab } from '../features/project/projectTypes';
 
 // Fields whose keys belong to text entry; global shortcuts leave them alone.
 const editableFields =
-  'textarea, select, [role="combobox"], [role="listbox"], [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
+  'textarea, select, [role="combobox"], [role="listbox"], [contenteditable="true"], [contenteditable=""], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
+
+const textEntryContextSelector =
+  'textarea, [contenteditable="true"], [contenteditable=""], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
+
+/**
+ * Allows the native browser context menu only inside text inputs or when the user
+ * has an active text selection (so logs, diffs, and error details remain copyable).
+ */
+export function shouldAllowNativeContextMenu(
+  target: EventTarget | null,
+  selectionText: string,
+): boolean {
+  if (selectionText.trim().length > 0) return true;
+  if (target instanceof Element && target.closest(textEntryContextSelector)) return true;
+  return false;
+}
+
+function focusWorkbenchFilterInput(): boolean {
+  const selectors = ['.comm-search-input', '.tree-search input', '.problem-filters input'];
+  for (const selector of selectors) {
+    const input = document.querySelector<HTMLInputElement>(selector);
+    if (input && !input.disabled && input.offsetParent !== null) {
+      input.focus();
+      input.select();
+      return true;
+    }
+  }
+  return false;
+}
 const documentLabels = {
   architecture: 'shell.document.architecture',
   communication: 'shell.document.communication',
@@ -209,9 +236,45 @@ export default function App() {
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
+    const modal = c.settingsOpen || previewOpen || palette || help;
+
+    // Suppress browser-shell leakage shortcuts before editableFields early return so
+    // WebView2 never reloads, prints, opens view-source, or pops Edge's native find bar.
+    if (event.key === 'F5') {
+      event.preventDefault();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      if (event.code === 'KeyR' || event.code === 'KeyP') {
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyU') {
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyF') {
+        event.preventDefault();
+        if (!modal) focusWorkbenchFilterInput();
+        return;
+      }
+    }
+    if (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    ) {
+      event.preventDefault();
+      if (!modal && c.workspace) {
+        if (event.key === 'ArrowLeft') void c.navigateBack();
+        else void c.navigateForward();
+      }
+      return;
+    }
+
     // Keys typed into a field belong to the field, Escape included (open menus and dialogs handle their own).
     if (event.target instanceof Element && event.target.closest(editableFields)) return;
-    const modal = c.settingsOpen || previewOpen || palette || help;
     if (event.key === 'Escape') {
       if (modal) return;
       if (c.inspectorVisible) {
@@ -266,9 +329,48 @@ export default function App() {
       }
     }
   });
+  const handleMouseHistory = useEffectEvent((event: MouseEvent) => {
+    if (event.button !== 3 && event.button !== 4) return;
+    event.preventDefault();
+    if (event.type !== 'mouseup') return;
+    const modal = c.settingsOpen || previewOpen || palette || help;
+    if (modal || !c.workspace) return;
+    if (event.button === 3) void c.navigateBack();
+    else void c.navigateForward();
+  });
   useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      const selection = window.getSelection?.()?.toString() ?? '';
+      if (!shouldAllowNativeContextMenu(event.target, selection)) {
+        event.preventDefault();
+      }
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+    };
+    const onDrop = (event: DragEvent) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+    };
     window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
+    window.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    window.addEventListener('mousedown', handleMouseHistory);
+    window.addEventListener('mouseup', handleMouseHistory);
+    window.addEventListener('auxclick', handleMouseHistory);
+    return () => {
+      window.removeEventListener('keydown', shortcut);
+      window.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+      window.removeEventListener('mousedown', handleMouseHistory);
+      window.removeEventListener('mouseup', handleMouseHistory);
+      window.removeEventListener('auxclick', handleMouseHistory);
+    };
   }, []);
   const activeDocument = c.activeDocument;
   const source = c.projection?.sources.find((item) => item.sourceId === activeDocument.sourceId);
@@ -296,7 +398,7 @@ export default function App() {
   return (
     <WorkbenchStoreContext.Provider value={c.store}>
       <div className="app-shell" data-testid="app-shell">
-        <header className="menubar" data-tauri-drag-region>
+        <header className={`menubar${c.busy ? ' is-busy' : ''}`} data-tauri-drag-region>
           <div className="topbar-left" data-tauri-drag-region>
             <img
               src={logo}
@@ -304,6 +406,7 @@ export default function App() {
               height="20"
               alt={t('controller.app.title')}
               className="menubar-logo"
+              draggable={false}
               data-tauri-drag-region
             />
             <WorkbenchMenubar
@@ -338,47 +441,58 @@ export default function App() {
                     role="status"
                     id="operation-status"
                     className="toolbar-busy-text"
+                    title={busyStatus}
                     data-tauri-drag-region
                   >
                     {busyStatus}
                   </span>
-                  <button type="button" onClick={() => dispatchCommand('cancel')}>
+                  <button
+                    type="button"
+                    className="toolbar-cancel-btn"
+                    onClick={() => dispatchCommand('cancel')}
+                  >
                     {t('action.cancelOperation')}
                   </button>
                 </>
               ) : null}
               {c.workspace ? (
                 <>
-                  <CommandButton
-                    command={command('validate')}
-                    run={() => dispatchCommand('validate')}
-                    className="ghost-button toolbar-action"
-                    reasonId={
-                      text(command('validate').reason) === busyStatus
-                        ? 'operation-status'
-                        : toolbarReason(command('validate'))
-                    }
-                  >
-                    <ListChecks size={iconSize.inline} aria-hidden="true" />
-                    {text(command('validate').label)}
-                  </CommandButton>
-                  <CommandButton
-                    command={command('save')}
-                    run={() => dispatchCommand('save')}
-                    className={
-                      hasUnsavedOrDrafts
-                        ? 'primary-button toolbar-action-primary'
-                        : 'ghost-button toolbar-action'
-                    }
-                    reasonId={
-                      text(command('save').reason) === busyStatus
-                        ? 'operation-status'
-                        : toolbarReason(command('save'))
-                    }
-                  >
-                    <Save size={iconSize.inline} aria-hidden="true" />
-                    {text(command('save').label)}
-                  </CommandButton>
+                  <Tooltip label={text(command('validate').label)}>
+                    <CommandButton
+                      command={command('validate')}
+                      run={() => dispatchCommand('validate')}
+                      className="ghost-button toolbar-action toolbar-action-validate"
+                      reasonId={
+                        text(command('validate').reason) === busyStatus
+                          ? 'operation-status'
+                          : toolbarReason(command('validate'))
+                      }
+                    >
+                      <ListChecks size={iconSize.inline} aria-hidden="true" />
+                      <span className="toolbar-action-label">
+                        {text(command('validate').label)}
+                      </span>
+                    </CommandButton>
+                  </Tooltip>
+                  <Tooltip label={text(command('save').label)}>
+                    <CommandButton
+                      command={command('save')}
+                      run={() => dispatchCommand('save')}
+                      className={
+                        hasUnsavedOrDrafts
+                          ? 'primary-button toolbar-action-primary toolbar-action-save'
+                          : 'ghost-button toolbar-action toolbar-action-save'
+                      }
+                      reasonId={
+                        text(command('save').reason) === busyStatus
+                          ? 'operation-status'
+                          : toolbarReason(command('save'))
+                      }
+                    >
+                      <Save size={iconSize.inline} aria-hidden="true" />
+                      <span className="toolbar-action-label">{text(command('save').label)}</span>
+                    </CommandButton>
+                  </Tooltip>
                   <CommandReasons
                     commands={toolbarCommands}
                     id={toolbarReasonId}
@@ -386,18 +500,20 @@ export default function App() {
                   />
                 </>
               ) : null}
-              <button
-                type="button"
-                className="toolbar-search"
-                onClick={() => {
-                  rememberDialogOpener();
-                  setPalette(true);
-                }}
-              >
-                <Search size={iconSize.inline} aria-hidden="true" />
-                <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
-                <kbd>Ctrl+K</kbd>
-              </button>
+              <Tooltip label={`${t('shell.app.searchPlaceholder')} (Ctrl+K)`}>
+                <button
+                  type="button"
+                  className="toolbar-search"
+                  onClick={() => {
+                    rememberDialogOpener();
+                    setPalette(true);
+                  }}
+                >
+                  <Search size={iconSize.inline} aria-hidden="true" />
+                  <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
+                  <kbd>Ctrl+K</kbd>
+                </button>
+              </Tooltip>
               <Tooltip label={t('shell.settings.title')}>
                 <button
                   type="button"
@@ -702,13 +818,42 @@ export default function App() {
                       if (tab.kind === 'source' && tab.sourceId) void c.readSource(tab.sourceId);
                       else c.openDocument(tab);
                     }}
-                    items={c.tabs.map((tab) => ({
-                      key: tabKey(tab),
-                      label: tabLabel(tab),
-                      onClose: () => void c.closeDocument(tab),
-                      closeLabel: t('shell.app.closeTab', { tab: tabLabel(tab) }),
-                      closeIcon: <X size={iconSize.inline} aria-hidden="true" />,
-                    }))}
+                    items={c.tabs.map((tab, index) => {
+                      const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
+                      return {
+                        key: tabKey(tab),
+                        label: tabLabel(tab),
+                        onClose: () => void c.closeDocument(tab),
+                        closeLabel: t('shell.app.closeTab', { tab: tabLabel(tab) }),
+                        closeIcon: <X size={iconSize.inline} aria-hidden="true" />,
+                        contextMenuItems: [
+                          {
+                            key: 'close',
+                            label: t('action.close'),
+                            disabled: soleHomeTab,
+                            onSelect: () => void c.closeDocument(tab),
+                          },
+                          {
+                            key: 'close-others',
+                            label: t('shell.tabs.closeOthers'),
+                            disabled: c.tabs.length <= 1,
+                            onSelect: () => void c.closeOtherDocuments(tab),
+                          },
+                          {
+                            key: 'close-right',
+                            label: t('shell.tabs.closeToRight'),
+                            disabled: index >= c.tabs.length - 1,
+                            onSelect: () => void c.closeDocumentsToRight(tab),
+                          },
+                          {
+                            key: 'close-all',
+                            label: t('shell.tabs.closeAll'),
+                            disabled: soleHomeTab,
+                            onSelect: () => void c.closeAllDocuments(),
+                          },
+                        ],
+                      };
+                    })}
                   />
                   <Tooltip label={t('shell.app.openConfiguration')}>
                     <button
@@ -781,25 +926,6 @@ export default function App() {
             ) : (
               <SourceEntry controller={c} logo={logo} />
             )}
-            {c.notice && !previewOpen && !c.settingsOpen && !startSurface ? (
-              <NoticeBanner
-                notice={c.notice}
-                onDismiss={() => c.setNotice(null)}
-                onDetails={
-                  c.notice.rejected && c.rejection
-                    ? () => {
-                        c.setToolWindow('problems');
-                        requestAnimationFrame(() =>
-                          // preventScroll: focusing would also scroll the fixed shell.
-                          document
-                            .getElementById('rejection-details')
-                            ?.focus({ preventScroll: true }),
-                        );
-                      }
-                    : undefined
-                }
-              />
-            ) : null}
             {!c.native ? <p className="notice info">{t('shell.app.browser')}</p> : null}
             {c.capabilities?.ruleError ? (
               <p className="notice error" role="alert">
@@ -850,27 +976,47 @@ export default function App() {
               c.capabilities?.ruleSetIdentity?.release ??
               t('shell.app.rulesNotReady')}
           </span>
-          <span>
-            {c.unapplied
-              ? t('shell.app.unapplied')
-              : projectNeedsSave(c)
-                ? t('shell.app.unsaved')
-                : c.workspace
-                  ? t('shell.stage.saved')
-                  : t('shell.app.noProject')}
+          <span className="statusbar-item">
+            {c.unapplied ? (
+              <>
+                <TriangleAlert size={12} className="statusbar-icon is-warning" aria-hidden="true" />
+                <span>{t('shell.app.unapplied')}</span>
+              </>
+            ) : projectNeedsSave(c) ? (
+              <>
+                <TriangleAlert size={12} className="statusbar-icon is-warning" aria-hidden="true" />
+                <span>{t('shell.app.unsaved')}</span>
+              </>
+            ) : c.workspace ? (
+              <>
+                <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
+                <span>{t('shell.stage.saved')}</span>
+              </>
+            ) : (
+              <span>{t('shell.app.noProject')}</span>
+            )}
           </span>
           <span className="toolbar-spacer" />
           {c.workspace ? (
             <button
               type="button"
-              className="ghost-button"
+              className="ghost-button statusbar-status-btn"
               onClick={() => c.setToolWindow(c.busy ? 'log' : 'problems')}
             >
-              {c.busy
-                ? t('shell.busy', { operation: text(c.busy) })
-                : c.stages.validate.state === 'pending'
-                  ? t('shell.app.autoCheck', { count: c.errorCount })
-                  : text(c.stages.validate.detail)}
+              {c.busy ? (
+                <span className="busy-indicator" aria-hidden="true" />
+              ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
+                <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
+              ) : c.stages.validate.state === 'done' ? (
+                <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
+              ) : null}
+              <span>
+                {c.busy
+                  ? t('shell.busy', { operation: text(c.busy) })
+                  : c.stages.validate.state === 'pending'
+                    ? t('shell.app.autoCheck', { count: c.errorCount })
+                    : text(c.stages.validate.detail)}
+              </span>
             </button>
           ) : null}
           <span>
@@ -880,6 +1026,26 @@ export default function App() {
               : t('shell.app.noNativeExecution')}
           </span>
         </footer>
+        {c.notice && !previewOpen && !c.settingsOpen && !startSurface ? (
+          <WorkspaceNoticeToast
+            notice={c.notice}
+            hasProblems={c.problemCount > 0}
+            onDismiss={() => c.setNotice(null)}
+            onOpenProblems={() => c.setToolWindow('problems')}
+            onOpenLog={() => c.setToolWindow('log')}
+            onDetails={
+              c.notice.rejected && c.rejection
+                ? () => {
+                    c.setToolWindow('problems');
+                    requestAnimationFrame(() =>
+                      // preventScroll: focusing would also scroll the fixed shell.
+                      document.getElementById('rejection-details')?.focus({ preventScroll: true }),
+                    );
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         {c.settingsOpen ? <SettingsPage controller={c} /> : null}
         <PreviewDialogs controller={c} />
         {palette ? (

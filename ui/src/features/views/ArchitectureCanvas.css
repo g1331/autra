@@ -7,7 +7,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   margin-bottom: 14px;
   min-width: 0;
 }
@@ -363,7 +364,14 @@
   color: var(--muted);
 }
 
-/* Quiet status dot & strict nowrap pills */
+/* Quiet status dot, semantic check icon & strict nowrap pills */
+.status-icon-ok {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--success);
+  flex-shrink: 0;
+}
 .status-dot {
   width: 6px;
   height: 6px;
@@ -373,6 +381,13 @@
 }
 .status-dot.muted {
   background: var(--border-strong);
+}
+.status-dot.warning {
+  background: var(--warning);
+}
+.status-dot.running {
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-ring);
 }
 .status-pill-err {
   display: inline-flex;

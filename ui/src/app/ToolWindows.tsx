@@ -2,7 +2,16 @@ import { message, useLocale } from '../i18n';
 import { displayPath } from '../pathDisplay';
 import { editorScopeKeys, editorStatusKeys } from '../i18n/editors';
 import type { Message } from '../i18n';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  History,
+  LoaderCircle,
+  TriangleAlert,
+} from 'lucide-react';
 import type { Workbench } from './useWorkbench';
 import type { ToolWindow } from './shellState';
 import { ProblemsTable, RejectionDetails } from './Problems';
@@ -23,6 +32,53 @@ export const toolLabels: Record<ToolWindow, Message> = {
   host: message('editor.tools.tab.host'),
   log: message('editor.tools.tab.log'),
 };
+
+function ToolStatusIcon({ status }: { status: string }) {
+  if (status === 'done' || status === 'passed') {
+    return (
+      <CircleCheck
+        size={iconSize.inline}
+        className="tool-status-icon is-success"
+        aria-hidden="true"
+      />
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <CircleX size={iconSize.inline} className="tool-status-icon is-error" aria-hidden="true" />
+    );
+  }
+  if (status === 'running') {
+    return (
+      <LoaderCircle
+        size={iconSize.inline}
+        className="tool-status-icon is-running"
+        aria-hidden="true"
+      />
+    );
+  }
+  if (status === 'stale' || status === 'unsupported') {
+    return (
+      <TriangleAlert
+        size={iconSize.inline}
+        className="tool-status-icon is-warning"
+        aria-hidden="true"
+      />
+    );
+  }
+  if (status === 'not_run' || status === 'pending') {
+    return (
+      <CircleDashed
+        size={iconSize.inline}
+        className="tool-status-icon is-muted"
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <History size={iconSize.inline} className="tool-status-icon is-muted" aria-hidden="true" />
+  );
+}
 
 export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) {
   const { t, text } = useLocale();
@@ -52,6 +108,7 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                   <details key={scope.scope}>
                     <summary>
                       <ChevronRight size={iconSize.inline} aria-hidden="true" />
+                      <ToolStatusIcon status={scope.status} />
                       {t(editorScopeKeys[scope.scope])} · {t(editorStatusKeys[scope.status])}
                     </summary>
                     {scope.coverage.map((coverage) => (
@@ -75,9 +132,12 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
           ) : null}
           {c.toolWindow === 'generation' ? (
             <div>
-              <p role="status">
-                {t(editorStatusKeys[c.stages.generate.state])} ·{' '}
-                {displayPath(text(c.stages.generate.detail))}
+              <p role="status" className="tool-status-line">
+                <ToolStatusIcon status={c.stages.generate.state} />
+                <span>
+                  {t(editorStatusKeys[c.stages.generate.state])} ·{' '}
+                  {displayPath(text(c.stages.generate.detail))}
+                </span>
               </p>
               {c.generated ? (
                 <>
@@ -101,9 +161,12 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
           ) : null}
           {c.toolWindow === 'build' ? (
             <div>
-              <p role="status">
-                {t(editorStatusKeys[c.stages.build.state])} ·{' '}
-                {displayPath(text(c.stages.build.detail))}
+              <p role="status" className="tool-status-line">
+                <ToolStatusIcon status={c.stages.build.state} />
+                <span>
+                  {t(editorStatusKeys[c.stages.build.state])} ·{' '}
+                  {displayPath(text(c.stages.build.detail))}
+                </span>
               </p>
               <CommandActions
                 actions={[
@@ -132,8 +195,11 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
           ) : null}
           {c.toolWindow === 'host' ? (
             <div>
-              <p role="status">
-                {t(editorStatusKeys[c.stages.virtual.state])} · {text(c.stages.virtual.detail)}
+              <p role="status" className="tool-status-line">
+                <ToolStatusIcon status={c.stages.virtual.state} />
+                <span>
+                  {t(editorStatusKeys[c.stages.virtual.state])} · {text(c.stages.virtual.detail)}
+                </span>
               </p>
               <CommandActions actions={[{ command: commandById(c, 'verify-ecu') }]} />
               {c.virtualResult ? (
@@ -164,8 +230,11 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
               <p className="field-help">{t('editor.tools.sessionHelp')}</p>
               {c.operationLog.slice(-100).map((entry, index) => (
                 <details key={`${entry.command}-${index}`}>
-                  <summary>
-                    {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
+                  <summary className="tool-log-summary">
+                    <ToolStatusIcon status={entry.outcome} />
+                    <span>
+                      {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
+                    </span>
                   </summary>
                   <OwnedLog text={entry.detail} label={t('editor.dialog.details')} />
                 </details>

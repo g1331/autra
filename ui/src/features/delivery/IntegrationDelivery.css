@@ -32,3 +32,42 @@ label.checkbox-field > input[type='checkbox'] {
 .path-picker > button {
   flex: none;
 }
+.delivery-result-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-height: none;
+  margin-top: 8px;
+}
+.delivery-result-bar.success {
+  color: var(--success);
+  background: var(--success-bg);
+  border-color: color-mix(in srgb, var(--success) 32%, var(--line));
+}
+.delivery-result-bar.error {
+  border-color: color-mix(in srgb, var(--error) 36%, var(--line));
+}
+.delivery-result-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.delivery-result-icon {
+  flex: none;
+}
+.delivery-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.delivery-testbench-cta {
+  gap: 6px;
+}
