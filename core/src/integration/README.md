@@ -36,24 +36,31 @@ validation checks the input relationships; linking the ECU, SC1 and ARTI
 behavior, C quality and independent engineering handoff require separate
 checks.
 
+The plan's `runtimeSources` lists trusted BSW and host runtime asset paths
+and SHA-256 digests.
+
 ## Modules
 
-The crate splits integration into three subdirectories: `inspect/` (ARXML graph parsing and immutable plan building), `emit/` (C99/ARXML/package emitters), and `editor/` (interactive signal and connection editing).
+Integration uses `inspect/` for ARXML graph parsing and immutable plan building,
+`emit/` for C99, ARXML, and package generation, `editor/` for signal and
+connection editing, and `testbench/` for interactive virtual ECU sessions.
 
 | Module | Responsibility |
 | --- | --- |
 | `inspect/plan.rs` | `build_plan_native`, the validated plan and its `PlanDescription` |
 | `inspect/graph.rs`, `inspect/configuration.rs`, `inspect/native_configuration.rs` | Path graph of the inputs, ECUC values and descriptor-only physical parameters |
-| `inspect/component.rs`, `inspect/composition.rs` | Component contracts and the flat component composition (`CompositionContract`) |
+| `inspect/component.rs`, `inspect/composition.rs`, `inspect/composition/` | Component contracts, BSW targets, Dcm services, ports, connections, and symbol validation for the flat composition |
 | `inspect/signals.rs`, `inspect/com.rs`, `inspect/routing.rs`, `inspect/can_runtime.rs` | Port-to-signal mapping, COM groups and timebases, PduR/CanTp routes, CAN types and polling |
 | `inspect/diagnostic.rs`, `inspect/mode.rs`, `inspect/schedule.rs` | Dcm/CanTp contracts, ComM/BswM mode users, OS events and scheduled entities |
 | `inspect/catalog.rs`, `inspect/os_service.rs` | Selected BSW symbol catalog, runtime source identities, and OS counter service binding |
 | `emit/rte.rs`, `emit/c_layout.rs`, `emit/memmap.rs` | RTE producers, deterministic C99 layout helpers, and MemMap section tables |
-| `emit/ecu_config.rs`, `emit/artifacts.rs`, `emit/arti.rs` | Generated ECU configuration sources, `integration.json`, implementation and ARTI descriptions |
+| `emit/ecu_config.rs`, `emit/ecu_config/` | ECU headers, communication and diagnostic configuration, mode tables, and lifecycle generation |
+| `emit/artifacts.rs`, `emit/arti.rs` | Implementation and ARTI descriptions |
 | `emit/outputs.rs` | ECU output registry: one producer per path, single rendering of reserved runtime templates |
 | `emit/ecu.rs`, `emit/handoff.rs` | Delivered ECU project assembly, native build and verification of the sealed project |
 | `emit/contracts.rs` | Component contract kit for application compilation |
 | `editor/` (`edits.rs`, `connections.rs`, `signal.rs`) | Integration panel inspection, signal settings, and connection edits |
+| `testbench.rs`, `testbench/` | Frame catalog and codecs, ISO-TP and UDS, HostBatchV2 protocol, and virtual ECU session lifecycle |
 
 `PlanDiagnostic` distinguishes input errors, unsupported target choices, missing
 external dependencies and tool/source-inventory errors. It carries the logical

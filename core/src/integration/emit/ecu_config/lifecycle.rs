@@ -1,0 +1,338 @@
+use super::super::outputs::ECU;
+use super::super::{
+    PlanDescription, PlanDiagnostic, ValidatedIntegrationPlan, artifacts, c_layout, can_runtime,
+    com, composition, handoff, memmap, mode_binding, outputs,
+};
+use super::failure;
+use crate::target::BuildTarget;
+
+fn render_stack_lifecycle_variant(
+    description: &PlanDescription,
+    com: &com::ComRuntimeContract,
+    testing: bool,
+) -> Result<String, Vec<PlanDiagnostic>> {
+    let transport = &description.diagnostic_transport;
+    let mut config = String::new();
+    // Eight initialization stages; a test build can fail before each one, and
+    // retirement undoes only the stages that began, newest first.
+    let stage = |number: u8| {
+        let mut text = String::new();
+        if testing {
+            text.push_str(&format!(
+                r#"    if (Ecu_TargetTestFailStage({number}u) != 0) {{
+        return E_NOT_OK;
+    }}
+"#
+            ));
+        }
+        text.push_str(&format!("    *reached = {number}u;\n"));
+        text
+    };
+    config.push_str(
+        r#"RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
+{
+    if ((reached == NULL_PTR) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK)) {
+        return E_NOT_OK;
+    }
+    *reached = 0u;
+"#,
+    );
+    config.push_str(&stage(1));
+    config.push_str(
+        r#"    SchM_Init(&Ecu_SchMConfig);
+    SchM_Start();
+    if (Ecu_SchMReady() == FALSE) {
+        return E_NOT_OK;
+    }
+"#,
+    );
+    config.push_str(&stage(2));
+    config.push_str(
+        r#"    Det_Init(&det_config);
+    Det_Start();
+"#,
+    );
+    config.push_str(&stage(3));
+    config.push_str("    Can_Init(Ecu_Policy.can_config);\n");
+    config.push_str(&stage(4));
+    config.push_str(
+        r#"    CanIf_Init(&CanIf_Config);
+    Ecu_HostBusSM_Init(&bus_config);
+"#,
+    );
+    config.push_str(&stage(5));
+    config.push_str(
+        r#"    LSduR_Init(&LSduR_Config);
+    PduR_Init(&PduR_Config);
+"#,
+    );
+    config.push_str(&stage(6));
+    config.push_str(
+        r#"    Com_Init(&com_config);
+    Com_IpduGroupStart(com_config.receive_group, TRUE);
+    Com_EnableReceptionDM(com_config.receive_group);
+    ComM_Init(&comm_config);
+    BswM_Init(&bswm_config);
+"#,
+    );
+    // Stage 7 exists only with a diagnostic transport; the numbering stays fixed.
+    if transport.is_some() {
+        config.push_str(&stage(7));
+        config.push_str(
+            r#"    CanTp_Init(&tp_config);
+    Dcm_Init(&dcm_config);
+"#,
+        );
+    }
+    config.push_str(&stage(8));
+    config.push_str(
+        r#"    if ((Rte_Start() != E_OK) || (Ecu_StartCommunication() != E_OK)) {
+        return E_NOT_OK;
+    }
+    SchM_StartTiming();
+    return Ecu_SchMTimingActive() ? E_OK : E_NOT_OK;
+}
+"#,
+    );
+    config.push_str(
+        r#"RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
+{
+    if ((Ecu_TargetIsOwner() == 0) || (Ecu_SchMTimingActive() == FALSE)) {
+        return E_NOT_OK;
+    }
+    Ecu_HostBusSM_PublishPendingMode();
+"#,
+    );
+    let mut active_mask = None;
+    for entity in &description.schedule.entities {
+        let mask = description.event_mask(&entity.os_event)?;
+        if active_mask != Some(mask) {
+            if active_mask.is_some() {
+                config.push_str("    }\n");
+            }
+            config.push_str(&format!("    if ((events & {mask}u) != 0u) {{\n"));
+            active_mask = Some(mask);
+        }
+        config.push_str(&format!("        {}();\n", entity.symbol));
+        if !entity.application && entity.symbol == com.transmit_main.symbol {
+            // Flush remains unconditional and before the next scheduled entity.
+            config.push_str(
+                r#"    }
+    if (Can_HostFlush() != ECU_OK) {
+        return E_NOT_OK;
+    }
+"#,
+            );
+            active_mask = None;
+        }
+    }
+    if active_mask.is_some() {
+        config.push_str("    }\n");
+    }
+    config.push_str(
+        r#"    return (Can_HostFlush() == ECU_OK) ? E_OK : E_NOT_OK;
+}
+RTE_Ecu_CODE void Ecu_StackRetire(uint8 reached)
+{
+"#,
+    );
+    // Det (2) and the routing tables (5) have no deinitialization service.
+    let mut retired = vec![(8, "(void)Rte_Stop();\n".to_owned())];
+    if transport.is_some() {
+        retired.push((7, "CanTp_Shutdown();\n".to_owned()));
+    }
+    retired.push((
+        6,
+        r#"BswM_Deinit();
+        Com_DeInit();
+"#
+        .to_owned(),
+    ));
+    retired.push((
+        4,
+        r#"Ecu_HostBusSM_DeInit();
+        CanIf_DeInit();
+"#
+        .to_owned(),
+    ));
+    retired.push((
+        3,
+        r#"Can_MainFunction_BusOff();
+        for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
+            const Can_ControllerConfigType *controller = &Ecu_Policy.can_config->controllers[i];
+            (void)Can_SetControllerMode(controller->controller, CAN_CS_STOPPED);
+        }
+        Can_MainFunction_Mode();
+        Can_DeInit();
+"#
+        .to_owned(),
+    ));
+    retired.push((1, "SchM_Deinit();\n".to_owned()));
+    for (number, body) in retired {
+        config.push_str(&format!("    if (reached >= {number}u) {{\n"));
+        if testing {
+            config.push_str(&format!("        Ecu_TargetTestRetire({number}u);\n"));
+        }
+        config.push_str(&format!("        {body}    }}\n"));
+    }
+    config.push_str("}\n");
+    Ok(config)
+}
+
+pub(super) fn append_stack_lifecycle(
+    description: &PlanDescription,
+    com: &com::ComRuntimeContract,
+    config: &mut String,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    for testing in [true, false] {
+        config.push_str(if testing {
+            "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)\n"
+        } else {
+            "#else\n"
+        });
+        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+        config.push_str(&render_stack_lifecycle_variant(description, com, testing)?);
+        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+    }
+    config.push_str("#endif\n");
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn emit_schm_main_and_package_outputs(
+    plan: &ValidatedIntegrationPlan,
+    target: BuildTarget,
+    description: &PlanDescription,
+    composition: &composition::CompositionContract,
+    communication: &can_runtime::CommunicationRuntimeContract,
+    authentication_group: &str,
+    mut config: String,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<String, Vec<PlanDiagnostic>> {
+    if description.diagnostic_transport.is_some() {
+        let function = c_layout::short_function(
+            "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state)",
+            &format!("(void)SchM_Switch_Dcm_{authentication_group}(state);"),
+        );
+        config.push_str(&format!(
+            r#"{start_code}{function}
+{stop_code}"#,
+            start_code = c_layout::section("RTE_Dcm", "Rte", "CODE", true),
+            stop_code = c_layout::section("RTE_Dcm", "Rte", "CODE", false)
+        ));
+    }
+    config.push_str(&c_layout::release_check(
+        "Ecu_RuntimeConfig.c",
+        "Rte_MemMap.h",
+        "MEMMAP",
+    ));
+    outputs.emit(ECU, "src/Ecu_RuntimeConfig.c", config)?;
+    let mode_scope = memmap::dcm_scope(composition);
+    let path = "src/SchM_Main.c";
+    let lifecycle = outputs::render(
+        outputs.template(ECU, path)?,
+        path,
+        &[
+            outputs::Edit::Every("@PARTITION@", &communication.partition.id.to_string()),
+            outputs::Edit::Once(
+                "@MODES@",
+                &mode_binding::storage(composition, mode_scope, authentication_group),
+            ),
+            outputs::Edit::Once(
+                "@MODE_INCLUDES@",
+                &composition
+                    .mode_machines
+                    .iter()
+                    .map(|machine| &machine.module)
+                    .filter(|module| module.as_str() != "Dcm")
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .map(|module| format!("#include \"SchM_{module}.h\"\n"))
+                    .collect::<String>(),
+            ),
+            outputs::Edit::Once(
+                "@INIT_MODES@",
+                &composition
+                    .mode_machines
+                    .iter()
+                    .map(|machine| {
+                        format!(
+                            "    (void){}({}u);\n",
+                            machine.switch_symbol, machine.initial
+                        )
+                    })
+                    .collect::<String>(),
+            ),
+        ],
+    )?;
+    outputs.emit_rendered(ECU, path, lifecycle)?;
+    outputs.emit_verbatim(ECU)?;
+    // Only assets delivered byte-for-byte are original sources; templates an
+    // emitter extended are generated outputs.
+    let original_sources = outputs.original_assets();
+    outputs.emit(
+        ECU,
+        outputs::INTEGRATION_PATH,
+        format!(
+            "{:#}\n",
+            serde_json::json!({
+                "format": "autosar-ecu-integration-v3",
+                "plan": description,
+                "target": target.spec().id,
+                "owner": "single source-derived AUTOSTART extended task",
+                "originalBswSources": original_sources
+            })
+        ),
+    )?;
+    let verification = handoff::verification_files(plan).map_err(|_| failure())?;
+    let readme = format!(
+        r#"# ECU integration source project
+
+Target: `{}`. Caller application sources are sealed under `app/`; the source-derived component, communication and OS contracts are in `meta/integration.json`. Original MIT notices of the fixed FreeRTOS kernel remain in `kernel/LICENSE.md`; Autra runtime, tool and template code is licensed under Apache-2.0 (see LICENSE and NOTICE). User-provided configurations and application code retain their own licensing.
+
+## Independent native build
+
+{}
+`CMakeLists.txt` is the single standard build and test entry point. It compiles `bsw/`, `os/`, `kernel/`, `integration/`, `generated/`, and `app/` in parallel via an `OBJECT` library (`autsaro_ecu`), exports `compile_commands.json`, builds `ecu_host_batch` and `ecu_probe`, and registers `ecu_probe` under CTest (`ctest --test-dir <build> --output-on-failure`).
+
+COM lower refusals preserve Trigger returns, other PDUs and the next periodic execution without retries. Both native entries publish `COM_TX_REJECT pdu=<decimal> result=<decimal>` on stderr and terminate with `COM_TX_REJECT_END count=<delivered>`.
+
+## Layout
+
+The [module manuals](generated/descriptions/MODULES.md) describe delivered BSW interfaces, exclusive areas, scheduling, selected configuration and integration limits. The selected implementation description is [Host_Implementation.arxml](generated/descriptions/Host_Implementation.arxml); input BSW descriptions remain source provenance.
+
+`bsw/` holds the static BSW, `integration/` the host adapters and both mains, `os/` and `kernel/` the OS adaptation and patched FreeRTOS kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is user-owned and preserved when regenerating into this directory; `inputs/` holds the configuration snapshot and `meta/` holds package metadata.
+{}"#,
+        target.spec().id,
+        crate::generator::delivery::native_build_prerequisites(target),
+        if handoff::reference_shape(plan).is_some() {
+            r#"
+## Reference behaviour verification
+
+This configuration has one 32-bit CAN receive signal, one 32-bit CAN transmit signal and an application DID, so `meta/verification-inputs.json` records their configured endpoints. Run `ctest --test-dir <build> --output-on-failure` or drive `ecu_host_batch` with `PROTOCOL HostBatchV2` scripts.
+"#
+        } else if verification.is_empty() {
+            ""
+        } else {
+            r#"
+## Configured CAN endpoints
+
+`meta/verification-inputs.json` records each configured endpoint's channel, CAN ID, frame format and length. Use those values in HostBatchV2 scripts with expectations from the application under test. Each channel number maps to its full physical channel path in the same file.
+"#
+        }
+    );
+    outputs.emit_all("handoff-verification", verification)?;
+    let artifacts = artifacts::files(description, &outputs.contents())?;
+    outputs.emit_all("artifacts", artifacts)?;
+    // Not compiled: the create-only live seed, to compare entry points after a configuration change.
+    outputs.emit_all(
+        "templates",
+        plan.application_seed_files()?
+            .into_iter()
+            .map(|(path, bytes)| {
+                let name = path.trim_start_matches("application/");
+                (format!("generated/templates/{name}"), bytes)
+            }),
+    )?;
+    Ok(readme)
+}
