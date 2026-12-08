@@ -2,7 +2,7 @@
 
 ## 状态与背景
 
-已接受（2026-11-14，项目负责人决定），执行 [#501](https://github.com/g1331/autsaro/issues/501)。本决定部分取代 [ADR 0025](0025-misra-layered-scope.md) 对“自有主机平台适配”层的处置：该层不再是正常整改层，也不再引用主机类别记录。[ADR 0024](0024-bounded-linux-platform-retention.md) 改为历史记录。ADR 0023、0026 和 0027 的其余决定不变，不回退门（ADR 0027）对范围外位置的处理由本篇补充。
+已接受（2026-11-14，项目负责人决定），执行 [#501](https://github.com/g1331/autsaro/issues/501)。本决定部分取代 [ADR 0025](0025-misra-layered-scope.md) 对“自有主机平台适配”层的处置：该层不再是正常整改层，也不再引用主机类别记录。[ADR 0024](archive/0024-bounded-linux-platform-retention.md) 改为历史记录。ADR 0023、0026 和 0027 的其余决定不变，不回退门（ADR 0027）对范围外位置的处理由本篇补充。
 
 `SWS_BSW_00115`（R24-11 SWS BSW General，PDF 第 37 页，已对照原文）要求 C 写的 BSW 模块实现符合 MISRA C:2012，违反只限技术上合理的例外，并在源码中就近注释。项目负责人决定：Linux／Windows 主机适配是仿真设施，只在宿主机运行，不进入实机 ECU，不纳入 MISRA 合规范围。本篇把这个决定落成可机械判定的边界和处置，不再论证取舍。
 
@@ -92,7 +92,7 @@ Windows provider 的内部接缝，参数沿 Win32 创建语义；公开 OS ABI 
 | [主机动态设施 D4.12／R21.3／R22.1](../standards/os/native-facilities/storage-interrupts.md#主机动态设施类别偏离) | `Os_HostLinux.c::Os_HostCreateActor` 范围外，转历史。`Os_HostServices.c` 的两个 Spawn 和 `Os_Backend.c::Os_PortThread` 迁入 `host/common/` 及 Windows provider 后转历史；backend 内其余状态／控制操作仍在范围内 |
 | [同步嵌套 ISR R17.2](../standards/os/native-facilities/storage-interrupts.md#同步嵌套-isr-类别偏离) | 范围只有两个端口补丁（Linux `0001`、Windows `0012`），全部落在 `kernel/portable/`，整体转历史 |
 | [主机地址表示 R11.4／R11.5／R11.6](../standards/os/native-facilities/addresses.md#主机地址表示类别处置) | Linux 三处实例在 `os/src/host/linux/`，转历史。Windows 五处实例（`Os_Stack.c` 的 `Os_StackRecordBuffer`、`Os_StackRegister`、`Os_StackCheck`、`Os_StackObserve`，R11.4／R11.6）已迁入 `host/windows/`，转历史 |
-| [ADR 0024 三处 Linux 标准头](0024-bounded-linux-platform-retention.md)（R21.5／R21.10） | 三处都在 `os/src/host/linux/`，转历史 |
+| [ADR 0024 三处 Linux 标准头](archive/0024-bounded-linux-platform-retention.md)（R21.5／R21.10） | 三处都在 `os/src/host/linux/`，转历史 |
 | [SDK 类别](../standards/os/sdk.md#当前集成义务与类别处置)（#444，R5.5／R5.7／R7.1／R7.2／R7.3／R10.1） | 按位置：落在 `os/src/host/linux/`、`kernel/portable/`、`ecu_host_batch.c` 的实例转历史；`Os_Backend.c`、`Os_Stack.c`、`Os_Time.c` 中留在顶层的实例继续有效；迁入 host 目录的实例转历史 |
 | R15.5 的 [GRP](0025-misra-layered-scope.md#grp指南重分类计划) | 适用对象改为自有目标代码（含生成 C 和项目内核补丁）；范围外的主机层不再需要它 |
 | MemMap R20.1／R20.5 | 与主机无关，不变 |

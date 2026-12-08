@@ -87,8 +87,8 @@ Mandatory 偏离禁止登记。PR 阻断范围内未处置
 实扫。新 EXE 照常扫描与比较，逐位置需要已有精确绑定的处置须根据新扫描复核后才能登记。
 [镜像差异证据](https://github.com/g1331/autsaro/issues/606#issuecomment-7031484360)
 
-[ADR 0006](0006-builtin-rules-without-official-archives.md) 的规则与输入变化使相关确认失效
-原则沿用。[ADR 0025](0025-misra-layered-scope.md) 的作用域、GRP、正式批准和 Mandatory
+[ADR 0006](../0006-builtin-rules-without-official-archives.md) 的规则与输入变化使相关确认失效
+原则沿用。[ADR 0025](../0025-misra-layered-scope.md) 的作用域、GRP、正式批准和 Mandatory
 禁止偏离沿用。[ADR 0026](0026-project-source-acceptance-preserves-raw-analysis.md) 的原始
 诊断、退出码、`passed`、221 项评估和 `completeCompliance` 均保持原义。项目验收的启用阶段
 沿用 ADR 0027，[ADR 0032](0032-pr-checks-and-master-validation.md) 规定的扫描矩阵和聚合入口

@@ -96,7 +96,7 @@ Extended 结果，失败、取消或应执行而跳过时保存作业摘要并�
 
 ## 连续运行计数与验收
 
-[ADR 0031](0031-intermittent-failure-exit-policy.md) 的 30 次计数仍覆盖实际运行的 master
+[ADR 0031](../0031-intermittent-failure-exit-policy.md) 的 30 次计数仍覆盖实际运行的 master
 合并后作业，包括 #412、#414 所需的 Windows 取证。PR 只统计受影响测试实际执行的运行，
 移走的作业在 PR 中缺席不计数。既有合格运行保留，完整取消或未执行的作业不计数；核对
 同一 run 的全部 attempts，以同一失败或已纳入范围的取证夹具失败作为清零条件。

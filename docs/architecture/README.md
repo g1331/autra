@@ -69,17 +69,19 @@ flowchart LR
 
 R11 通信基线（[ADR 0028](../adr/0028-r11-communication-contract.md)）已在当前 `master` 落地：涵盖多通道 CAN、11／29 位混合 ID、Classical 与 CAN FD 数据通路（最高 64 字节填充）、8／16／32 位 Intel／Motorola 信号布局、跨通道直通 I-PDU 网关及 `HostBatchV2` 协议。实现边界分别见[运行时架构](runtime.md#当前支持剖面与边界)和[交付架构](targets-and-delivery.md#hostbatch-v2-记录与包身份)。
 
-多项目配置语义（[ADR 0029](../adr/0029-project-variant-contract.md)：基座引用、项目覆盖、功能变体与语义差异）已接入核心与工作台，后续持续扩展诊断（Dcm／Dem）、存储（NvM／Fee）、网络管理（Nm／CanNm／CanSM）与交互式主机仿真。
+多项目配置语义（[ADR 0029](../adr/0029-project-variant-contract.md)：基座引用、项目覆盖、功能变体与语义差异）与工作台内交互式虚拟 ECU 测试台（[#65](https://github.com/g1331/autra/issues/65)）已在 `v0.1.0` 落地；后续按[五阶段路线图](roadmap.md)依次推进实用级 UDS 诊断（`Dcm` / `Dem`）、掉电持久存储（`NvM` / `Fee`）、完整网络管理（`CanSM` / `CanNm` / `EcuM`）与桌面可视化仿真台架。
 
 ## 已知差距与未验证范围
 
-- 生成 C 与范围内部件在 PR CI 已实现单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)），但 221 项 MISRA 完整人工评估与正式符合性认证尚未完成（[ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md)）。
+- 生成 C 与范围内部件在 PR CI 已实现单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)），但单树静态检查不等同于 221 项 MISRA 完整人工评估或官方认证级符合性宣称（[ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md)）。
 - 各模块对 R24-11 SWS／ECUC／BSW General 的逐条全文审计未完成；已核定条款见[标准基线](../standards/README.md)。
-- 完整 Nm／CanNm／CanSM、同类型多实例、嵌套组合／delegation、不同周期／offset、队列／mode／异步 C/S 与 CAN FD 诊断未支持，未支持输入在生成前拒绝（多通道 CAN、11／29 位混合 ID 与 Classical／CAN FD 数据通路已支持）。
-- MCU、硬实时、真实 ISR／段放置、离线安装包验收、功能安全与认证均未验证，不由主机结果推定。
-- 工作台内交互式运行生成 ECU 的入口待基于主线重建（[#65](https://github.com/g1331/autra/issues/65)，背景见[已删除的平行实现](mainline.md#删除的平行实现已完成33)）。
+- 完整 Nm／CanNm／CanSM、Dem／NvM／Fee、同类型多实例、嵌套组合／delegation、不同周期／offset、队列／mode／异步 C/S 与 CAN FD 诊断尚未支持，未支持输入在生成前拒绝（多通道 CAN、11／29 位混合 ID 与 Classical／CAN FD 数据通路已支持）。
+- 桌面端与主机验证当前聚焦 Windows 与 Linux 双平台，暂不支持 macOS；MCU、硬实时、真实 ISR／段放置、功能安全与官方认证均未验证，不由主机结果推定。
+- 工作台内交互式虚拟 ECU 测试台（[#65](https://github.com/g1331/autra/issues/65)）已基于主线交付；场景录制重放、故障注入、信号波形与任务时间线等进阶可视化仿真台架能力规划在 `v0.3.0` 演进。
 
 ## ADR 索引
+
+### 现行有效
 
 | 编号 | 决定 | 状态 |
 | --- | --- | --- |
@@ -106,14 +108,19 @@ R11 通信基线（[ADR 0028](../adr/0028-r11-communication-contract.md)）已�
 | [0021](../adr/0021-incomplete-configuration-editing.md) | 自动补齐必需结构，允许不完整配置应用与保存 | 已接受 |
 | [0022](../adr/0022-reference-ecu-before-mcu.md) | 先扩大主机工程能力，再接入真实 MCU | 已接受，能力扩展待实施 |
 | [0023](../adr/0023-autosar-required-conflict-disposition.md) | AUTOSAR 必需契约冲突的有界处置 | 已有决定补记，具体裁决待逐项执行 |
-| [0024](../adr/0024-bounded-linux-platform-retention.md) | 受控 Linux 三处标准头违反的有界平台保留 | 项目取舍已接受，三处技术复核完成；已由 0030 转为历史记录 |
 | [0025](../adr/0025-misra-layered-scope.md) | MISRA 适用分层与类别偏离 | 已被 0030、0034 修订 |
-| [0026](../adr/0026-project-source-acceptance-preserves-raw-analysis.md) | 项目源码验收与原始分析分离 | 已被 0034 取代 |
-| [0027](../adr/0027-misra-compliance-track.md) | MISRA 合规线与不回退门 | 已被 0034 取代 |
 | [0028](../adr/0028-r11-communication-contract.md) | R11 通信身份、FD 剖面与主机记录契约 | 已接受 |
 | [0029](../adr/0029-project-variant-contract.md) | 工程基座、项目覆盖、功能变体与语义差异契约 | 已接受 |
 | [0030](../adr/0030-host-simulation-layer-outside-misra-scope.md) | 主机仿真层移出 MISRA 合规范围 | 已接受 |
 | [0031](../adr/0031-intermittent-failure-exit-policy.md) | 无法复现的间歇失败离开阶段出口清单的条件 | 已接受 |
-| [0032](../adr/0032-pr-checks-and-master-validation.md) | PR 必需检查与 master 合并后验证 | 已被 0034 取代 |
-| [0033](../adr/0033-c-diagnostic-fingerprints.md) | C 诊断指纹与处置登记 | 已被 0034 取代 |
 | [0034](../adr/0034-engineering-simplification-and-fast-ci.md) | 工程提效、高速 CI、CMake 交付与单树 MISRA 基线 | 已接受，已实施 |
+
+### 已归档（`docs/adr/archive/`）
+
+| 编号 | 决定 | 归档原因 |
+| --- | --- | --- |
+| [0024](../adr/archive/0024-bounded-linux-platform-retention.md) | 受控 Linux 三处标准头违反的有界平台保留 | 已由 0030 转为历史记录 |
+| [0026](../adr/archive/0026-project-source-acceptance-preserves-raw-analysis.md) | 项目源码验收与原始分析分离 | 已被 0034 取代 |
+| [0027](../adr/archive/0027-misra-compliance-track.md) | MISRA 合规线与不回退门 | 已被 0034 取代 |
+| [0032](../adr/archive/0032-pr-checks-and-master-validation.md) | PR 必需检查与 master 合并后验证 | 已被 0034 取代 |
+| [0033](../adr/archive/0033-c-diagnostic-fingerprints.md) | C 诊断指纹与处置登记 | 已被 0034 取代 |

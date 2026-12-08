@@ -77,7 +77,7 @@ SDK 的性能和 RPC 声明随 `windows.h` 导入。OS 的 `Os_Windows.h` 已把
 固定 Cppcheck 未报告这四组交叉实体。当前规则级 `retained` 格式要求每个保留实体
 关联原始诊断列号。Windows 集成整改或能核验漏报实体的正式记录完成前，整条 R5.6
 保持 `not_assessed`。诊断级指纹和程序报告按
-[ADR 0033](../../../adr/0033-c-diagnostic-fingerprints.md) 保留。
+[ADR 0033](../../../adr/archive/0033-c-diagnostic-fingerprints.md) 保留。
 
 将 `Com_Pack` 的局部名改为 `byte_index` 后，用同一 GCC 和 Cppcheck 本地双扫
 Linux standard-ecu。两侧均有 2724 条原始诊断，规则、位置和程序集合相同。

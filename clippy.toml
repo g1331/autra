@@ -1,0 +1,41 @@
+# Workspace-level Clippy guardrails for crates without a crate-local clippy.toml
+# (e.g. src-tauri, core-assets, and fuzz).
+# Note: core/ maintains its own core/clippy.toml for generator/integration emitter rules.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+doc-valid-idents = [
+    "..",
+    "AUTOSAR",
+    "ARXML",
+    "CanIf",
+    "CanTp",
+    "CanSM",
+    "CanNm",
+    "PduR",
+    "BswM",
+    "ComM",
+    "EcuM",
+    "NvM",
+    "MemMap",
+    "IoHwAb",
+    "FreeRTOS",
+    "HostBatch",
+    "HostBatchV2",
+    "GenData",
+    "WebView",
+    "WebDriver",
+]
+
+disallowed-methods = [
+    { path = "serde_json::from_reader", reason = "reads byte-by-byte without buffering; read bytes first and use serde_json::from_slice or serde_json::from_str" },
+    { path = "std::env::set_var", reason = "mutating process environment is unsound across concurrent threads; pass configuration explicitly" },
+    { path = "std::env::remove_var", reason = "mutating process environment is unsound across concurrent threads; pass configuration explicitly" },
+    { path = "std::mem::forget", reason = "leaks resources and bypasses RAII cleanup; use ManuallyDrop if intentional" },
+]
+
+disallowed-macros = [
+    { path = "std::dbg", reason = "temporary debug macro must not remain in committed code" },
+]
