@@ -9,7 +9,7 @@ use super::can_id;
 use super::{PlanDescription, SignalChannel};
 use crate::LocalizedText;
 use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec};
-use crate::generator::output::reserve_directory;
+use crate::generator::output::{remove_dir_all_best_effort, reserve_directory};
 use crate::target::strip_windows_verbatim_prefix;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -851,10 +851,8 @@ pub fn parse_hex_bytes(input: &str) -> Result<Vec<u8>, LocalizedText> {
     if trimmed.is_empty() || trimmed == "-" {
         return Ok(Vec::new());
     }
-    let mut cleaned = String::with_capacity(trimmed.len());
-    for token in
-        trimmed.split(|c: char| c.is_ascii_whitespace() || c == ',' || c == '-' || c == ':')
-    {
+    let mut out = Vec::with_capacity(trimmed.len() / 2);
+    for token in trimmed.split(|c: char| c.is_whitespace() || matches!(c, ',' | '-' | ':' | ';')) {
         if token.is_empty() {
             continue;
         }
@@ -862,29 +860,27 @@ pub fn parse_hex_bytes(input: &str) -> Result<Vec<u8>, LocalizedText> {
             .strip_prefix("0x")
             .or_else(|| token.strip_prefix("0X"))
             .unwrap_or(token);
-        if hex_part.is_empty() {
+        if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(crate::product_message!(
                 "backend.testbench.invalid_hex",
                 "detail" => token
             ));
         }
-        cleaned.push_str(hex_part);
-    }
-    if !cleaned.len().is_multiple_of(2) {
-        return Err(crate::product_message!(
-            "backend.testbench.invalid_hex",
-            "detail" => "odd number of hex digits"
-        ));
-    }
-    let bytes = cleaned.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.as_chunks::<2>().0 {
-        let s = std::str::from_utf8(pair).map_err(|error| {
-            crate::product_message!("backend.testbench.invalid_hex", "detail" => error.to_string())
-        })?;
-        let val = u8::from_str_radix(s, 16)
-            .map_err(|_| crate::product_message!("backend.testbench.invalid_hex", "detail" => s))?;
-        out.push(val);
+        if !hex_part.len().is_multiple_of(2) {
+            return Err(crate::product_message!(
+                "backend.testbench.invalid_hex",
+                "detail" => format!("{token} (odd number of hex digits)")
+            ));
+        }
+        for pair in hex_part.as_bytes().as_chunks::<2>().0 {
+            let s = std::str::from_utf8(pair).map_err(|error| {
+                crate::product_message!("backend.testbench.invalid_hex", "detail" => error.to_string())
+            })?;
+            let val = u8::from_str_radix(s, 16).map_err(
+                |_| crate::product_message!("backend.testbench.invalid_hex", "detail" => s),
+            )?;
+            out.push(val);
+        }
     }
     Ok(out)
 }
@@ -1928,7 +1924,13 @@ impl VirtualEcuSession {
             receipt,
             reject,
         } = self.execute_batch(next_epoch, &[cmd])?;
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let rejection = describe_mode_rejection(
+            &self.catalog,
+            channel_id,
+            mode,
+            receipt.as_ref(),
+            reject.as_ref(),
+        );
         let mut new_traces = Vec::new();
         if rejection.is_none() {
             self.channel_modes.insert(channel_id, mode);
@@ -2038,7 +2040,14 @@ impl VirtualEcuSession {
             receipt,
             reject,
         } = self.execute_batch(next_epoch, &[rx_line])?;
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let rejection = describe_can_rejection(
+            &self.catalog,
+            &self.channel_modes,
+            request,
+            payload.len(),
+            receipt.as_ref(),
+            reject.as_ref(),
+        );
 
         let mut new_traces = Vec::new();
         let rx_signals = target_frame
@@ -2148,7 +2157,12 @@ impl VirtualEcuSession {
             receipt,
             reject,
         } = self.execute_batch(first_epoch, &[first_rx])?;
-        if let Some(rej) = format_rejection(receipt.as_ref(), reject.as_ref()) {
+        if let Some(rej) = describe_uds_rejection(
+            &diag,
+            &self.channel_modes,
+            receipt.as_ref(),
+            reject.as_ref(),
+        ) {
             rejection = Some(rej);
         }
         new_traces.push(
@@ -2195,7 +2209,12 @@ impl VirtualEcuSession {
                     receipt: cf_receipt,
                     reject: cf_reject,
                 } = self.execute_batch(cf_epoch, &[cf_rx])?;
-                if let Some(rej) = format_rejection(cf_receipt.as_ref(), cf_reject.as_ref()) {
+                if let Some(rej) = describe_uds_rejection(
+                    &diag,
+                    &self.channel_modes,
+                    cf_receipt.as_ref(),
+                    cf_reject.as_ref(),
+                ) {
                     rejection = Some(rej);
                     break;
                 }
@@ -2288,7 +2307,12 @@ impl VirtualEcuSession {
                 receipt: step_receipt,
                 reject: step_reject,
             } = self.execute_batch(next_epoch, &cmds)?;
-            if let Some(rej) = format_rejection(step_receipt.as_ref(), step_reject.as_ref()) {
+            if let Some(rej) = describe_uds_rejection(
+                &diag,
+                &self.channel_modes,
+                step_receipt.as_ref(),
+                step_reject.as_ref(),
+            ) {
                 rejection = Some(rej);
                 break;
             }
@@ -2364,7 +2388,7 @@ impl VirtualEcuSession {
             let _ = self.process.cancel();
         }
         let _ = self.owner.cancel();
-        let _ = fs::remove_dir_all(&self.log_dir);
+        remove_dir_all_best_effort(&self.log_dir);
         Ok(())
     }
 }
@@ -2375,25 +2399,239 @@ impl Drop for VirtualEcuSession {
     }
 }
 
+fn os_status_name(status: u32) -> &'static str {
+    match status {
+        0 => "E_OK",
+        1 => "E_OS_ACCESS",
+        2 => "E_OS_CALLEVEL",
+        3 => "E_OS_ID",
+        4 => "E_OS_LIMIT",
+        5 => "E_OS_NOFUNC",
+        6 => "E_OS_RESOURCE",
+        7 => "E_OS_STATE",
+        8 => "E_OS_VALUE",
+        9 => "E_OS_DISABLEDINT",
+        10 => "E_OS_ILLEGAL_ADDRESS",
+        _ => "E_OS_UNKNOWN",
+    }
+}
+
+fn ecu_status_label(status: u32) -> &'static str {
+    match status {
+        0 => "OK",
+        1 => "ECU_ERR_CONFIG",
+        2 => "ECU_ERR_SIGNAL_ID",
+        3 => "ECU_ERR_SIGNAL_VALUE",
+        4 => "ECU_ERR_DIRECTION (frame direction mismatch)",
+        5 => "ECU_ERR_FRAME_ID (unknown or invalid CAN ID)",
+        6 => "ECU_ERR_FRAME_DLC (payload length mismatch)",
+        7 => "ECU_ERR_CONTROLLER (controller stopped / offline / bus-off)",
+        8 => "ECU_ERR_TIME (clock limit)",
+        9 => "ECU_ERR_TP_SEQUENCE (ISO-TP sequence error)",
+        10 => "ECU_ERR_TP_TIMEOUT (ISO-TP timeout)",
+        11 => "ECU_ERR_TP_LENGTH (ISO-TP payload length error)",
+        12 => "ECU_ERR_TP_FLOW (ISO-TP flow control error)",
+        13 => "ECU_ERR_TP_BUSY (ISO-TP channel busy)",
+        14 => "ECU_ERR_IO",
+        15 => "ECU_ERR_NVM",
+        16 => "ECU_ERR_CAN_BUSY (controller Tx queue full)",
+        _ => "ECU_ERR_INTERNAL",
+    }
+}
+
+fn format_can_id_short(can_id_val: u32, extended: bool) -> String {
+    if extended {
+        format!("0x{can_id_val:08X}")
+    } else {
+        format!("0x{can_id_val:03X}")
+    }
+}
+
 fn format_rejection(
     receipt: Option<&HostBatchReceipt>,
     reject: Option<&HostBatchReject>,
 ) -> Option<String> {
     if let Some(rej) = reject {
         return Some(format!(
-            "REJECT status={} (epoch={}, sequence={})",
-            rej.status, rej.epoch, rej.sequence
+            "REJECT {} (status={}, epoch={}, sequence={})",
+            os_status_name(rej.status),
+            rej.status,
+            rej.epoch,
+            rej.sequence
         ));
     }
     if let Some(rec) = receipt
         && !rec.ok
     {
+        let mut details = Vec::new();
+        if rec.input_status != 0 {
+            details.push(format!(
+                "input={} ({})",
+                rec.input_status,
+                ecu_status_label(rec.input_status)
+            ));
+        }
+        if rec.transport_status != 0 {
+            details.push(format!(
+                "transport={} ({})",
+                rec.transport_status,
+                ecu_status_label(rec.transport_status)
+            ));
+        }
+        let detail_text = if details.is_empty() {
+            os_status_name(rec.status).to_owned()
+        } else {
+            details.join(", ")
+        };
         return Some(format!(
-            "COMMIT_ERROR status={} input_status={} transport_status={} (epoch={})",
-            rec.status, rec.input_status, rec.transport_status, rec.epoch
+            "COMMIT_ERROR {} (status={}, epoch={})",
+            detail_text, rec.status, rec.epoch
         ));
     }
     None
+}
+
+pub(crate) fn describe_can_rejection(
+    catalog: &TestbenchCatalog,
+    channel_modes: &BTreeMap<u8, TestbenchChannelMode>,
+    request: &VirtualEcuCanRequest,
+    payload_len: usize,
+    receipt: Option<&HostBatchReceipt>,
+    reject: Option<&HostBatchReject>,
+) -> Option<String> {
+    let raw = format_rejection(receipt, reject)?;
+    let channel_name = catalog.channel_name(request.channel_id);
+    let id_label = format_can_id_short(request.can_id, request.extended);
+    let kind_label = if request.fd {
+        "CAN FD"
+    } else {
+        "Classical CAN"
+    };
+
+    let channel_info = catalog
+        .channels
+        .iter()
+        .find(|ch| ch.controller_id == request.channel_id);
+    let mode = channel_modes
+        .get(&request.channel_id)
+        .copied()
+        .unwrap_or(TestbenchChannelMode::Started);
+
+    let reason = if channel_info.is_none() {
+        let available: Vec<String> = catalog
+            .channels
+            .iter()
+            .map(|ch| format!("{} (id={})", ch.name, ch.controller_id))
+            .collect();
+        format!(
+            "Channel {channel_name} (controller {}) is not configured in this ECU (available: {}).",
+            request.channel_id,
+            available.join(", ")
+        )
+    } else if request.fd && !channel_info.is_some_and(|ch| ch.fd_enabled) {
+        format!(
+            "Channel {channel_name} is configured for Classical CAN only (no CAN FD data bitrate) and rejects CAN FD frame {id_label} ({payload_len} B). Switch to Classical CAN (<= 8 B) or target a CAN FD channel."
+        )
+    } else if mode != TestbenchChannelMode::Started {
+        format!(
+            "Channel {channel_name} controller is in {} mode and cannot accept Rx frame {id_label}. Switch {channel_name} back to STARTED first.",
+            mode.as_protocol_str()
+        )
+    } else {
+        let rx_match = catalog.find_frame_by_bus(
+            request.channel_id,
+            request.can_id,
+            request.extended,
+            TestbenchDirection::Rx,
+        );
+        let tx_match = catalog.find_frame_by_bus(
+            request.channel_id,
+            request.can_id,
+            request.extended,
+            TestbenchDirection::Tx,
+        );
+        if let Some(frame) = rx_match {
+            if request.fd && !frame.fd && !frame.accepts_fd {
+                format!(
+                    "Configured Rx frame {} ({id_label}) on {channel_name} only accepts Classical CAN, not CAN FD.",
+                    frame.name
+                )
+            } else if (!request.fd && payload_len != usize::from(frame.dlc))
+                || (request.fd && payload_len < usize::from(frame.dlc))
+            {
+                format!(
+                    "Configured Rx frame {} ({id_label}) on {channel_name} requires {} B payload, but received {payload_len} B.",
+                    frame.name, frame.dlc
+                )
+            } else {
+                format!(
+                    "Channel {channel_name} rejected {kind_label} frame {id_label} ({payload_len} B) for {}.",
+                    frame.name
+                )
+            }
+        } else if let Some(frame) = tx_match {
+            format!(
+                "CAN ID {id_label} on {channel_name} belongs to ECU Tx frame {} and cannot be injected as Rx.",
+                frame.name
+            )
+        } else if let Some(rec) = receipt
+            && rec.input_status != 0
+        {
+            format!(
+                "Channel {channel_name} rejected {kind_label} frame {id_label} ({payload_len} B): {}.",
+                ecu_status_label(rec.input_status)
+            )
+        } else {
+            format!(
+                "Channel {channel_name} rejected {kind_label} frame {id_label} ({payload_len} B): check channel capability, frame format, and payload DLC."
+            )
+        }
+    };
+
+    Some(format!("{reason} [{raw}]"))
+}
+
+fn describe_mode_rejection(
+    catalog: &TestbenchCatalog,
+    channel_id: u8,
+    mode: TestbenchChannelMode,
+    receipt: Option<&HostBatchReceipt>,
+    reject: Option<&HostBatchReject>,
+) -> Option<String> {
+    let raw = format_rejection(receipt, reject)?;
+    let channel_name = catalog.channel_name(channel_id);
+    Some(format!(
+        "Channel {channel_name} rejected controller mode change to {}. [{raw}]",
+        mode.as_protocol_str()
+    ))
+}
+
+fn describe_uds_rejection(
+    diag: &TestbenchDiagnosticInfo,
+    channel_modes: &BTreeMap<u8, TestbenchChannelMode>,
+    receipt: Option<&HostBatchReceipt>,
+    reject: Option<&HostBatchReject>,
+) -> Option<String> {
+    let raw = format_rejection(receipt, reject)?;
+    let mode = channel_modes
+        .get(&diag.channel_id)
+        .copied()
+        .unwrap_or(TestbenchChannelMode::Started);
+    let id_label = format_can_id_short(diag.request_can_id, diag.request_extended);
+    let reason = if mode != TestbenchChannelMode::Started {
+        format!(
+            "Diagnostic channel {} is in {} mode and rejected UDS request on {id_label}. Switch {} to STARTED first.",
+            diag.channel_name,
+            mode.as_protocol_str(),
+            diag.channel_name
+        )
+    } else {
+        format!(
+            "Diagnostic channel {} rejected UDS request on {id_label}.",
+            diag.channel_name
+        )
+    };
+    Some(format!("{reason} [{raw}]"))
 }
 
 #[cfg(test)]
@@ -2586,5 +2824,170 @@ mod tests {
         );
         let rej = parse_host_batch_line("REJECT status=8 epoch=10 sequence=17");
         assert!(matches!(rej, HostBatchLine::Reject(r) if r.status == 8 && r.epoch == 10));
+    }
+
+    #[test]
+    fn parse_hex_bytes_handles_64b_ascending_repeated_compact_and_65b_counterexample() {
+        let expected_64: Vec<u8> = (0u8..=0x3F).collect();
+        let spaced_64 = expected_64
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let compact_64 = expected_64
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect::<Vec<_>>()
+            .join("");
+        let repeated_aa = vec!["AA"; 64].join(" ");
+
+        let parsed_spaced = parse_hex_bytes(&spaced_64).unwrap();
+        let parsed_compact = parse_hex_bytes(&compact_64).unwrap();
+        let parsed_repeated = parse_hex_bytes(&repeated_aa).unwrap();
+
+        assert_eq!(parsed_spaced.len(), 64);
+        assert_eq!(parsed_spaced, expected_64);
+        assert_eq!(parsed_compact, parsed_spaced);
+        assert_eq!(parsed_repeated, vec![0xAA; 64]);
+        assert!(is_valid_wire_length(true, parsed_spaced.len()));
+
+        // Mixed separators including 0x prefixes, commas, colons, semicolons, and NBSP.
+        let mixed = "0x00, 0X01:02-03;04\u{00A0}05\t06\n07";
+        assert_eq!(
+            parse_hex_bytes(mixed).unwrap(),
+            vec![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]
+        );
+
+        // Real 65-byte counterexample (00..40) must parse as 65 bytes and fail FD wire length.
+        let spaced_65 = format!("{spaced_64} 40");
+        let parsed_65 = parse_hex_bytes(&spaced_65).unwrap();
+        assert_eq!(parsed_65.len(), 65);
+        assert!(!is_valid_wire_length(true, parsed_65.len()));
+
+        // Odd-nibble tokens must never silently merge across whitespace separators.
+        assert!(parse_hex_bytes("0 1").is_err());
+        assert!(parse_hex_bytes("00 1 02").is_err());
+        assert!(parse_hex_bytes("0x").is_err());
+        assert!(parse_hex_bytes("GG").is_err());
+    }
+
+    #[test]
+    fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
+        let mut rx_frame = sample_frame(false, false, 0, 32, 4);
+        rx_frame.channel_id = 1;
+        rx_frame.channel_name = "CAN1".into();
+        rx_frame.can_id = 0x320;
+        let mut tx_frame = sample_frame(false, false, 0, 32, 4);
+        tx_frame.id = "/CanIf/TxPdu".into();
+        tx_frame.name = "EgressTxFrame".into();
+        tx_frame.direction = TestbenchDirection::Tx;
+        tx_frame.channel_id = 0;
+        tx_frame.channel_name = "CAN0".into();
+        tx_frame.can_id = 0x321;
+
+        let catalog = TestbenchCatalog {
+            profile: "singlecore-ecu-v1".into(),
+            default_step_ms: 10,
+            channels: vec![
+                TestbenchChannel {
+                    controller_id: 0,
+                    name: "CAN0".into(),
+                    physical_channel: "/Cluster/CAN0".into(),
+                    fd_enabled: true,
+                    nominal_bitrate: 500_000,
+                    data_bitrate: Some(2_000_000),
+                    brs: true,
+                },
+                TestbenchChannel {
+                    controller_id: 1,
+                    name: "CAN1".into(),
+                    physical_channel: "/Cluster/CAN1".into(),
+                    fd_enabled: false,
+                    nominal_bitrate: 500_000,
+                    data_bitrate: None,
+                    brs: false,
+                },
+            ],
+            frames: vec![rx_frame, tx_frame],
+            diagnostic: None,
+        };
+        let reject = HostBatchReject {
+            status: 8,
+            epoch: 10,
+            sequence: 3,
+        };
+        let mut modes = BTreeMap::from([
+            (0u8, TestbenchChannelMode::Started),
+            (1u8, TestbenchChannelMode::Started),
+        ]);
+
+        // 1) CAN FD frame sent on Classical-only CAN1
+        let fd_on_classic = VirtualEcuCanRequest {
+            channel_id: 1,
+            can_id: 0x18FF_50E5,
+            extended: true,
+            fd: true,
+            frame_id: None,
+            signal_values: BTreeMap::new(),
+            raw_payload_hex: None,
+            advance_ms: None,
+        };
+        let msg = describe_can_rejection(&catalog, &modes, &fd_on_classic, 64, None, Some(&reject))
+            .unwrap();
+        assert!(msg.contains("CAN1"), "{msg}");
+        assert!(msg.contains("Classical CAN only"), "{msg}");
+        assert!(msg.contains("E_OS_VALUE"), "{msg}");
+
+        // 2) Injecting ECU Tx ID as Rx on CAN0
+        let tx_as_rx = VirtualEcuCanRequest {
+            channel_id: 0,
+            can_id: 0x321,
+            extended: false,
+            fd: false,
+            frame_id: None,
+            signal_values: BTreeMap::new(),
+            raw_payload_hex: None,
+            advance_ms: None,
+        };
+        let msg_tx =
+            describe_can_rejection(&catalog, &modes, &tx_as_rx, 4, None, Some(&reject)).unwrap();
+        assert!(msg_tx.contains("CAN0"), "{msg_tx}");
+        assert!(msg_tx.contains("EgressTxFrame"), "{msg_tx}");
+        assert!(msg_tx.contains("ECU Tx"), "{msg_tx}");
+
+        // 3) DLC mismatch against configured Rx frame on CAN1
+        let bad_dlc = VirtualEcuCanRequest {
+            channel_id: 1,
+            can_id: 0x320,
+            extended: false,
+            fd: false,
+            frame_id: None,
+            signal_values: BTreeMap::new(),
+            raw_payload_hex: None,
+            advance_ms: None,
+        };
+        let msg_dlc =
+            describe_can_rejection(&catalog, &modes, &bad_dlc, 8, None, Some(&reject)).unwrap();
+        assert!(msg_dlc.contains("CAN1"), "{msg_dlc}");
+        assert!(msg_dlc.contains("requires 4 B"), "{msg_dlc}");
+        assert!(msg_dlc.contains("received 8 B"), "{msg_dlc}");
+
+        // 4) Stopped controller mode
+        modes.insert(0, TestbenchChannelMode::Stopped);
+        let stopped_receipt = HostBatchReceipt {
+            ok: false,
+            batch: 2,
+            epoch: 20,
+            sequence: 5,
+            status: 8,
+            input_status: 7,
+            transport_status: 0,
+        };
+        let msg_mode =
+            describe_can_rejection(&catalog, &modes, &tx_as_rx, 4, Some(&stopped_receipt), None)
+                .unwrap();
+        assert!(msg_mode.contains("CAN0"), "{msg_mode}");
+        assert!(msg_mode.contains("STOPPED"), "{msg_mode}");
+        assert!(msg_mode.contains("ECU_ERR_CONTROLLER"), "{msg_mode}");
     }
 }

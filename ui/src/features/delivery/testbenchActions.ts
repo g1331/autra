@@ -62,17 +62,16 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function buildTestbenchEcu() {
-    const current = stateRef.current;
-    const outputDirectory = current.ecuOutputDirectory.trim() || null;
-    const buildDirectory = current.buildDirectory.trim() || null;
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.buildTestbench') },
       async () => {
         try {
+          // One-click testbench rebuild always runs in an isolated managed work directory
+          // so it never collides with or overwrites user delivery directories.
           return await call('build_testbench_ecu', {
-            outputDirectory,
-            buildDirectory,
+            outputDirectory: null,
+            buildDirectory: null,
           });
         } catch (error) {
           patchState({ testbenchError: errorText(error) });
@@ -85,6 +84,9 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchBuildLog: report.log,
           testbenchError: null,
           testbenchRejection: null,
+          integrationIssues: [],
+          integrationNotice: '',
+          operationIssues: [],
           built: { binaryPath: report.binaryPath, log: report.log },
         });
         markStage('generate', 'done', report.sourceDirectory);

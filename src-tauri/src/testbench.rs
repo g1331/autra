@@ -1,7 +1,7 @@
 use crate::delivery::{ecu_plan, prepare_ecu_for_operation};
 use crate::workbench::{AppState, OperationKind, Reply, TestbenchArtifact};
 use crate::{background, integration_background, integration_failure};
-use autosar_config_core::generator::StagedBuild;
+use autosar_config_core::generator::{StagedBuild, remove_dir_all_best_effort};
 use autosar_config_core::integration::testbench::{
     DecodedSignalValue, TestbenchBuildReport, TestbenchCatalog, TestbenchChannelMode,
     TestbenchFreshness, TestbenchSessionSnapshot, TestbenchSessionState, TestbenchStaleReason,
@@ -85,6 +85,7 @@ fn stopped_snapshot(
     artifact: Option<&TestbenchArtifact>,
     freshness: TestbenchFreshness,
     stale_reason: Option<TestbenchStaleReason>,
+    retained: Option<&TestbenchSessionSnapshot>,
 ) -> TestbenchSessionSnapshot {
     let catalog = ws
         .catalog
@@ -122,6 +123,36 @@ fn stopped_snapshot(
             }
         }
     }
+    let (epoch_ms, active_session, channel_modes, signals, traces, last_uds, raw_log_tail) =
+        if let Some(prev) = retained {
+            (
+                prev.epoch_ms,
+                prev.active_session,
+                if prev.channel_modes.is_empty() {
+                    channel_modes
+                } else {
+                    prev.channel_modes.clone()
+                },
+                if prev.signals.is_empty() {
+                    signals
+                } else {
+                    prev.signals.clone()
+                },
+                prev.traces.clone(),
+                prev.last_uds.clone(),
+                prev.raw_log_tail.clone(),
+            )
+        } else {
+            (
+                0,
+                0x01,
+                channel_modes,
+                signals,
+                Vec::new(),
+                None,
+                Vec::new(),
+            )
+        };
     TestbenchSessionSnapshot {
         state: TestbenchSessionState::Stopped,
         freshness,
@@ -129,14 +160,38 @@ fn stopped_snapshot(
         binary_path: artifact.map(|a| a.binary_path.display().to_string()),
         source_directory: artifact.map(|a| a.source_directory.display().to_string()),
         build_directory: artifact.map(|a| a.build_directory.display().to_string()),
-        epoch_ms: 0,
-        active_session: 0x01,
+        epoch_ms,
+        active_session,
         catalog,
         channel_modes,
         signals,
-        traces: Vec::new(),
-        last_uds: None,
-        raw_log_tail: Vec::new(),
+        traces,
+        last_uds,
+        raw_log_tail,
+    }
+}
+
+fn resolve_testbench_build_dirs(
+    output_directory: Option<&str>,
+    build_directory: Option<&str>,
+) -> Result<(Option<PathBuf>, PathBuf, PathBuf), Vec<PlanDiagnostic>> {
+    let custom_output = output_directory
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let custom_build = build_directory
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+
+    if let (Some(src), Some(bld)) = (custom_output, custom_build) {
+        Ok((None, src, bld))
+    } else {
+        let root = reserve_testbench_work_directory().map_err(integration_failure)?;
+        let src = root.join("source");
+        let bld = root.join("build");
+        std::fs::create_dir_all(&src).map_err(|error| integration_failure(error.to_string()))?;
+        Ok((Some(root), src, bld))
     }
 }
 
@@ -170,13 +225,10 @@ pub(super) async fn testbench_status(
         state.read_workspace_with_target(&fingerprint, |workspace, target| {
             let ws = inspect_workspace_freshness(workspace, target);
             let mut runtime = state.testbench_lock();
-            if let Some(session) = runtime.session.as_mut()
-                && !session.is_alive()
-            {
-                let _ = session.stop();
-                runtime.session = None;
-            }
             let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            if runtime.session.as_mut().is_some_and(|s| !s.is_alive()) {
+                runtime.stop_session_preserving_snapshot(freshness, stale_reason);
+            }
             if let Some(session) = runtime.session.as_ref() {
                 Ok(session.snapshot(freshness, stale_reason))
             } else {
@@ -185,6 +237,7 @@ pub(super) async fn testbench_status(
                     runtime.artifact.as_ref(),
                     freshness,
                     stale_reason,
+                    runtime.last_stopped.as_ref(),
                 ))
             }
         })
@@ -235,32 +288,12 @@ pub(super) async fn build_testbench_ecu(
         })?;
         let owner = operation.native_owner().map_err(integration_failure)?;
 
-        let custom_output = output_directory
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from);
-        let custom_build = build_directory
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from);
-
         let (managed_root, source_dir, target_build_dir) =
-            if let (Some(src), Some(bld)) = (custom_output, custom_build) {
-                (None, src, bld)
-            } else {
-                let root = reserve_testbench_work_directory().map_err(integration_failure)?;
-                let src = root.join("source");
-                let bld = root.join("build");
-                std::fs::create_dir_all(&src)
-                    .map_err(|error| integration_failure(error.to_string()))?;
-                (Some(root), src, bld)
-            };
+            resolve_testbench_build_dirs(output_directory.as_deref(), build_directory.as_deref())?;
 
         let cleanup_managed = |root: &Option<PathBuf>| {
             if let Some(dir) = root {
-                let _ = std::fs::remove_dir_all(dir);
+                remove_dir_all_best_effort(dir);
             }
         };
 
@@ -339,8 +372,13 @@ pub(super) async fn build_testbench_ecu(
             current_fingerprint: Some(plan_fp.clone()),
             catalog: Some(catalog),
         };
-        let snapshot =
-            stopped_snapshot(&ws_fresh, Some(&artifact), TestbenchFreshness::Fresh, None);
+        let snapshot = stopped_snapshot(
+            &ws_fresh,
+            Some(&artifact),
+            TestbenchFreshness::Fresh,
+            None,
+            None,
+        );
 
         operation
             .commit(|_| {
@@ -418,6 +456,7 @@ pub(super) async fn start_virtual_ecu(
 
         operation.commit(|_| {
             let mut runtime = state.testbench_lock();
+            runtime.last_stopped = None;
             runtime.session = Some(session);
             Ok(snap)
         })
@@ -435,15 +474,14 @@ pub(super) async fn stop_virtual_ecu(
         state.read_workspace_with_target(&fingerprint, |workspace, target| {
             let ws = inspect_workspace_freshness(workspace, target);
             let mut runtime = state.testbench_lock();
-            if let Some(mut old) = runtime.session.take() {
-                let _ = old.stop();
-            }
             let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            runtime.stop_session_preserving_snapshot(freshness, stale_reason);
             Ok(stopped_snapshot(
                 &ws,
                 runtime.artifact.as_ref(),
                 freshness,
                 stale_reason,
+                runtime.last_stopped.as_ref(),
             ))
         })
     })
@@ -654,9 +692,98 @@ mod tests {
         let mut runtime = TestbenchRuntime {
             session: None,
             artifact: Some(artifact),
+            last_stopped: None,
         };
         assert!(dir.exists());
         runtime.clear();
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn default_testbench_build_uses_isolated_managed_directory() {
+        let (root_a, src_a, bld_a) = resolve_testbench_build_dirs(None, None).unwrap();
+        let (root_b, src_b, bld_b) = resolve_testbench_build_dirs(Some(""), Some("  ")).unwrap();
+
+        let root_a = root_a.expect("first default rebuild must allocate managed root");
+        let root_b = root_b.expect("second default rebuild must allocate managed root");
+        assert_ne!(root_a, root_b);
+        assert_eq!(src_a, root_a.join("source"));
+        assert_eq!(bld_a, root_a.join("build"));
+        assert!(src_a.is_dir());
+        assert!(!bld_a.exists());
+        assert!(src_b.is_dir());
+        assert!(!bld_b.exists());
+
+        // Explicit custom directories are honored only when both are provided.
+        let (managed, custom_src, custom_bld) =
+            resolve_testbench_build_dirs(Some("/tmp/custom-src"), Some("/tmp/custom-bld")).unwrap();
+        assert!(managed.is_none());
+        assert_eq!(custom_src, PathBuf::from("/tmp/custom-src"));
+        assert_eq!(custom_bld, PathBuf::from("/tmp/custom-bld"));
+
+        remove_dir_all_best_effort(&root_a);
+        remove_dir_all_best_effort(&root_b);
+    }
+
+    #[test]
+    fn stopped_snapshot_retains_last_session_traces_and_reflects_updated_freshness() {
+        use autosar_config_core::integration::testbench::{
+            TestbenchTraceEntry, TestbenchTraceKind,
+        };
+
+        let ws = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: Some("fp-2".into()),
+            catalog: Some(dummy_catalog()),
+        };
+        let retained = TestbenchSessionSnapshot {
+            state: TestbenchSessionState::Stopped,
+            freshness: TestbenchFreshness::Fresh,
+            stale_reason: None,
+            binary_path: Some("/tmp/ecu".into()),
+            source_directory: Some("/tmp/src".into()),
+            build_directory: Some("/tmp/bld".into()),
+            epoch_ms: 40,
+            active_session: 0x03,
+            catalog: Some(dummy_catalog()),
+            channel_modes: BTreeMap::from([(0u8, TestbenchChannelMode::Started)]),
+            signals: Vec::new(),
+            traces: vec![TestbenchTraceEntry {
+                id: 7,
+                epoch_ms: 30,
+                channel_id: Some(0),
+                channel_name: "CAN0".into(),
+                direction: "Tx".into(),
+                can_id: Some(0x321),
+                extended: false,
+                fd: false,
+                dlc: 4,
+                payload_hex: "78 56 34 12".into(),
+                frame_id: Some("/CanIf/TxPdu".into()),
+                frame_name: Some("EgressTxFrame".into()),
+                kind: TestbenchTraceKind::Can,
+                summary: "EgressTxFrame: TxVal=305419896".into(),
+                signals: Vec::new(),
+            }],
+            last_uds: None,
+            raw_log_tail: vec!["<< COMMIT_OK".into()],
+        };
+
+        let snap = stopped_snapshot(
+            &ws,
+            None,
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::ConfigChanged),
+            Some(&retained),
+        );
+        assert_eq!(snap.state, TestbenchSessionState::Stopped);
+        assert_eq!(snap.freshness, TestbenchFreshness::Stale);
+        assert_eq!(snap.stale_reason, Some(TestbenchStaleReason::ConfigChanged));
+        assert_eq!(snap.epoch_ms, 40);
+        assert_eq!(snap.active_session, 0x03);
+        assert_eq!(snap.traces.len(), 1);
+        assert_eq!(snap.traces[0].payload_hex, "78 56 34 12");
+        assert_eq!(snap.raw_log_tail, vec!["<< COMMIT_OK".to_owned()]);
     }
 }

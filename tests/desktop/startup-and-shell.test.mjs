@@ -250,18 +250,24 @@ check('owned-process-failure-and-cancel-fence', async () => {
   const beforeDirs = new Set(await readdir(temporary));
   await menu('验证：受管长日志失败');
   await until(
-    `document.querySelector('.notice[role=alert]')?.textContent.includes('退出码 23') && !(document.querySelector('.context-toolbar [role=status]'))`,
+    `document.querySelector('.notice-toast[role=alert], .notice[role=alert]')?.textContent.includes('退出码 23') && !(document.querySelector('.context-toolbar [role=status]'))`,
     'genuine retained nonzero failure',
   );
   const directories = (await readdir(temporary)).filter(
     (name) => !beforeDirs.has(name) && name.startsWith('autosar-owned-verification-'),
   );
   assert.equal(directories.length, 1);
-  const actualNotice = await evaluate(`document.querySelector('.notice[role=alert]').textContent`);
+  const actualNotice = await evaluate(
+    `document.querySelector('.notice-toast[role=alert], .notice[role=alert]').textContent`,
+  );
   assert(
     actualNotice.includes(' · Exited · 退出码 23 · 子进程已回收：false'),
     'The childless probe must retain its actual Exited/23 result',
   );
+  if (await evaluate(`Boolean(document.querySelector('.notice-toast-close'))`)) {
+    await click('关闭提示', "document.querySelector('.notice-toast')");
+    await until(`!document.querySelector('.notice-toast')`, 'notice toast dismissed');
+  }
   const actual = await capturedLogs(path.join(temporary, directories[0]));
   const lines = actual.text.replaceAll('\r\n', '\n').trimEnd().split('\n');
   assert.equal(lines.length, 20001);

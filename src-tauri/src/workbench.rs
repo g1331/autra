@@ -6,7 +6,11 @@ pub(super) use settings::{Appearance, Language, RecentProject, RecentProjectKind
 
 use autosar_config_core::Workspace;
 use autosar_config_core::execution::ProcessOwner;
-use autosar_config_core::integration::testbench::{TestbenchCatalog, VirtualEcuSession};
+use autosar_config_core::generator::remove_dir_all_best_effort;
+use autosar_config_core::integration::testbench::{
+    TestbenchCatalog, TestbenchFreshness, TestbenchSessionSnapshot, TestbenchSessionState,
+    TestbenchStaleReason, VirtualEcuSession,
+};
 use autosar_config_core::project_model::{ActionCapability, RuleCoverage, RuleSetIdentity};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use operations::ActiveOperation;
@@ -29,7 +33,7 @@ pub(crate) struct TestbenchArtifact {
 impl Drop for TestbenchArtifact {
     fn drop(&mut self) {
         if let Some(root) = self.managed_root.take() {
-            let _ = std::fs::remove_dir_all(root);
+            remove_dir_all_best_effort(&root);
         }
     }
 }
@@ -38,6 +42,7 @@ impl Drop for TestbenchArtifact {
 pub(crate) struct TestbenchRuntime {
     pub session: Option<VirtualEcuSession>,
     pub artifact: Option<TestbenchArtifact>,
+    pub last_stopped: Option<TestbenchSessionSnapshot>,
 }
 
 impl TestbenchRuntime {
@@ -47,10 +52,24 @@ impl TestbenchRuntime {
         }
     }
 
+    pub fn stop_session_preserving_snapshot(
+        &mut self,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) {
+        if let Some(mut session) = self.session.take() {
+            let mut snapshot = session.snapshot(freshness, stale_reason);
+            snapshot.state = TestbenchSessionState::Stopped;
+            self.last_stopped = Some(snapshot);
+            let _ = session.stop();
+        }
+    }
+
     pub fn clear(&mut self) {
         // Stop the process before removing managed build directories.
         self.stop_session();
         self.artifact = None;
+        self.last_stopped = None;
     }
 }
 
@@ -390,6 +409,7 @@ impl AppState {
         let mut runtime = self.testbench.lock();
         runtime.stop_session();
         runtime.artifact = Some(artifact);
+        runtime.last_stopped = None;
     }
 
     fn configure_presentation(
