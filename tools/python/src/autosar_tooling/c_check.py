@@ -126,8 +126,11 @@ def analyze_project(
             "args": [f"--data-directory={misra.parent}", f"--source-root={project}"],
         }), encoding="utf-8")
         xml_out = scratch / "cppcheck.xml"
+        cppcheck_build = scratch / "cppcheck-build"
+        cppcheck_build.mkdir()
         cmd = [
-            str(binary), f"--project={filtered_db}", "--std=c99", f"--platform={target_platform}",
+            str(binary), f"--project={filtered_db}", f"--cppcheck-build-dir={cppcheck_build}",
+            "--std=c99", f"--platform={target_platform}",
             "--enable=warning,style,performance,portability", "--inline-suppr", "--error-exitcode=1",
             f"--addon={misra}", f"--addon={addon_cfg}",
             *(f"-i{project / prefix.rstrip('/')}" for prefix in EXCLUDED_PREFIXES),

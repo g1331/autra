@@ -31,7 +31,14 @@ C_NATIVE_PREFIXES = (
     "runtime/",
     "third_party/",
     "tests/python/native/",
+    ".github/actions/",
 )
+C_NATIVE_FILES = CORE_FILES | {
+    ".github/workflows/checks.yml",
+    "tools/python/src/autosar_tooling/ci_native.py",
+    "tools/python/src/autosar_tooling/c_check.py",
+    "tools/python/src/autosar_tooling/c_addon.py",
+}
 UI_PREFIXES = ("ui/",)
 UI_FILES = {".node-version"}
 DESKTOP_PREFIXES = ("ui/", "src-tauri/", "tests/desktop/")
@@ -130,7 +137,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
         path.startswith("core/src/ipc") for path in non_doc
     )
     core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
-    c_native = _matches(non_doc, C_NATIVE_PREFIXES, CORE_FILES)
+    c_native = _matches(non_doc, C_NATIVE_PREFIXES, C_NATIVE_FILES)
     python = _matches(non_doc, PYTHON_PREFIXES, PYTHON_FILES)
 
     # Unknown top-level code changes fall back safely to running core + python.

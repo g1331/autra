@@ -11,7 +11,7 @@
 所有工作流都在 GitHub 托管 runner 上运行，仓库不使用自托管 runner。工作流按反馈速度分层（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：
 
 - **`Development checks`（`.github/workflows/checks.yml`）**：
-  - **PR 层**：按改动路径在纯 Linux（`ubuntu-24.04`）并行启动 `lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-native-linux` 作业，由 `CI required` 汇聚为唯一必需检查。其中 `c-native-linux` 覆盖 Clang 编译、`clang-tidy`、Cppcheck MISRA 单树 0 告警以及离线 `CMake + Ninja + CTest` 交付验证（见[原生测试](testing/native.md)与[生成 C 的静态检查](testing/generated-c.md)）。
+  - **PR 层**：按改动路径在纯 Linux（`ubuntu-24.04`）并行启动 `lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux` 与分片并行的 `c-native-linux` 作业，由 `CI required` 汇聚为唯一必需检查。其中 `c-analysis-linux` 覆盖 Clang 编译、`clang-tidy`、Cppcheck MISRA 单树 0 告警以及离线 `CMake + Ninja + CTest` 交付验证，`c-native-linux` 按 4 分片并行运行原生 C99 套件（见[原生测试](testing/native.md)与[生成 C 的静态检查](testing/generated-c.md)）。
   - **`master` 合并后层**：在 `master` 推送时开启 `cancel-in-progress: true`，自动运行 Windows 原生测试（`native-windows`）、双平台原生 OS 套件（`native-os`）、Windows 桌面构建与测试（`desktop-windows`）以及双平台桌面端到端场景（调用 `.github/workflows/desktop.yml`）。桌面端到端不纳入 PR 必需检查 `CI required`，每个平台构建一次后执行全部核心旅程并上传 `desktop-<os>` 结果目录；它不覆盖安装包的安装与离线验收。
 - **`Extended checks`（`.github/workflows/extended.yml`）**：每日定时与手动触发，覆盖次要 Python／macOS 矩阵、Linux／Windows 四样本全量零 Python 离线 CMake 接收验证（`receiver`）、Bounded Fuzzing（`fuzz`），并调用官方对照与手动桌面验收。
 - **`Official archive comparison`（`.github/workflows/acceptance.yml`）**：由 `extended.yml` 调用或手动触发，运行时从 `autosar.org` 下载官方档案并按 `core/resources/official.json` 的哈希校验，不属于必需检查；触发方式与失败查看方法见[官方对照](testing/official.md)。维护者需关注定时运行的失败通知；站点更换 TLS 证书链时，审阅新证书链后更新固定中间证书指纹，不能关闭证书校验。官方档案严禁提交进仓库、作为 artifact 上传或输出到日志。

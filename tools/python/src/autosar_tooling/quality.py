@@ -427,6 +427,10 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
             name for name in (*target["sources"], *target["entries"].values())
             if not name.startswith(CLANG_TIDY_FOREIGN)
         ]
+        # Schedule the largest translation units first so the 4-worker pool avoids tail stalls.
+        units.sort(
+            key=lambda name: -(project / name).stat().st_size if (project / name).is_file() else 0
+        )
         database = [
             {
                 "directory": str(project),
