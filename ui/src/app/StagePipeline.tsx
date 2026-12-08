@@ -11,6 +11,7 @@ export type PipelineStageItem = {
   id: PipelineStageId;
   labelKey: string;
   state: PipelineStageVisualState;
+  ecuRunning?: boolean;
   badgeCount?: number;
   statusHintKey: string;
   onActivate: () => void;
@@ -75,7 +76,11 @@ export function computePipelineStages(
   const tb = c.testbenchSnapshot;
   const tbRunning = tb?.state === 'running';
   const tbStale = tb?.freshness === 'stale' || (tb?.freshness === 'fresh' && dirty);
-  if (c.stages.build.state === 'running' || (tbRunning && !tbStale)) {
+  const ecuLive = Boolean(tbRunning && !tbStale);
+  if (ecuLive) {
+    runState = 'running';
+    runHint = 'shell.stage.pipelineEcuRunning';
+  } else if (c.stages.build.state === 'running' || c.stages.virtual.state === 'running') {
     runState = 'running';
     runHint = 'shell.stage.pipelineRunning';
   } else if (c.stages.build.state === 'failed' || c.stages.virtual.state === 'failed') {
@@ -84,12 +89,14 @@ export function computePipelineStages(
   } else if (tbStale || c.stages.build.state === 'stale' || c.stages.virtual.state === 'stale') {
     runState = 'stale';
     runHint = 'shell.stage.pipelineStale';
-  } else if ((c.stages.virtual.state === 'done' || tb?.freshness === 'fresh') && !dirty) {
+  } else if (
+    (c.stages.virtual.state === 'done' ||
+      c.stages.build.state === 'done' ||
+      tb?.freshness === 'fresh') &&
+    !dirty
+  ) {
     runState = 'ready';
     runHint = 'shell.stage.pipelineReady';
-  } else if (c.stages.virtual.state === 'running') {
-    runState = 'running';
-    runHint = 'shell.stage.pipelineRunning';
   }
 
   return [
@@ -128,6 +135,7 @@ export function computePipelineStages(
       id: 'run',
       labelKey: 'shell.stage.run',
       state: runState,
+      ecuRunning: ecuLive,
       statusHintKey: runHint,
       onActivate: () => {
         c.openDocument({ kind: 'testbench' });
@@ -149,14 +157,14 @@ export function StagePipeline({
     c.activeDocument.kind === 'testbench'
       ? 'run'
       : c.activeDocument.kind === 'delivery'
-        ? c.stages.generate.state === 'done'
-          ? 'run'
-          : 'generate'
+        ? 'generate'
         : c.toolWindow === 'problems'
           ? 'validate'
-          : c.toolWindow === 'host' || c.toolWindow === 'build'
+          : c.toolWindow === 'host'
             ? 'run'
-            : 'configure';
+            : c.toolWindow === 'build' || c.toolWindow === 'generation'
+              ? 'generate'
+              : 'configure';
 
   return (
     <nav
@@ -178,9 +186,11 @@ export function StagePipeline({
             ) : null}
             <button
               type="button"
-              className={`pipe-step${activeId === item.id ? ' is-active' : ''}`}
+              className={`pipe-step${activeId === item.id ? ' is-active' : ''}${item.ecuRunning ? ' is-ecu-live' : ''}`}
+              aria-current={activeId === item.id ? 'page' : undefined}
               data-stage-id={item.id}
               data-stage-state={item.state}
+              data-ecu-running={item.ecuRunning ? 'true' : undefined}
               title={`${label} · ${hint}`}
               onClick={item.onActivate}
             >

@@ -1,7 +1,9 @@
 import {
+  ArrowRight,
   CircleCheck,
   CircleDashed,
   CircleX,
+  Cpu,
   FolderOpen,
   History,
   LoaderCircle,
@@ -108,6 +110,16 @@ export function IntegrationDelivery({
             : preview
               ? t('shell.delivery.previewed', { count: preview.files.length })
               : t('shell.delivery.directoryHint');
+  const buildOrVerifySucceeded =
+    !busy &&
+    !failed &&
+    Boolean(
+      verified?.passed ||
+      built ||
+      controller.stages.build.state === 'done' ||
+      controller.stages.virtual.state === 'done',
+    );
+  const guidanceSuccess = !busy && !failed && Boolean(verified?.passed || built || generated);
   const choose = (onChoose: (path: string) => void) => (
     <button type="button" disabled={busy || !native} onClick={() => void chooseDirectory(onChoose)}>
       <FolderOpen size={iconSize.control} aria-hidden="true" />
@@ -251,14 +263,41 @@ export function IntegrationDelivery({
           ]}
         />
       </section>
-      <div className={`page-guidance${failed ? ' error' : ''}`}>
-        <span role="status">{guidance}</span>
-        {!busy && !failed && (built || generated) ? (
-          <CopyText
-            text={displayPath(built ? built.binaryPath : generated!.outputDirectory)}
-            label={t('action.copyPath')}
-          />
-        ) : null}
+      <div
+        className={`page-guidance delivery-result-bar${failed ? ' error' : guidanceSuccess ? ' success' : ''}`}
+      >
+        <div className="delivery-result-copy">
+          {failed ? (
+            <CircleX size={iconSize.control} className="delivery-result-icon" aria-hidden="true" />
+          ) : guidanceSuccess ? (
+            <CircleCheck
+              size={iconSize.control}
+              className="delivery-result-icon"
+              aria-hidden="true"
+            />
+          ) : null}
+          <span role="status">{guidance}</span>
+        </div>
+        <div className="delivery-result-actions">
+          {!busy && !failed && (built || generated) ? (
+            <CopyText
+              text={displayPath(built ? built.binaryPath : generated!.outputDirectory)}
+              label={t('action.copyPath')}
+            />
+          ) : null}
+          {buildOrVerifySucceeded ? (
+            <button
+              type="button"
+              className="primary-button delivery-testbench-cta"
+              data-testid="delivery-open-testbench"
+              onClick={() => controller.openDocument({ kind: 'testbench' })}
+            >
+              <Cpu size={iconSize.inline} aria-hidden="true" />
+              <span>{t('action.openTestbench')}</span>
+              <ArrowRight size={iconSize.inline} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
       </div>
       {built && <OwnedLog text={built.log} label={t('shell.delivery.buildLog')} />}
       {verified && <OwnedLog text={verified.log} label={t('shell.delivery.behaviorLog')} />}

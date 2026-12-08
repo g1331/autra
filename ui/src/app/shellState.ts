@@ -1,6 +1,10 @@
 import type { Text } from '../i18n';
 import type { WorkbenchCapabilities } from '../ipc/types';
 import type { Notice } from '../shared/ui/forms';
+import {
+  emptyNavigationHistory,
+  type NavigationHistory,
+} from '../features/project/navigationHistory';
 
 export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
 
@@ -30,6 +34,7 @@ export type ShellState = {
   inspectorTab: InspectorTab;
   plannedModuleHelp: PlannedModuleHelp | null;
   commFocus: CommFocusRequest | null;
+  navigationHistory: NavigationHistory;
   treeMode: 'objects' | 'files';
   treeFilter: string;
   treeRevealId: string | null;
@@ -61,6 +66,7 @@ export function initialShellState(): ShellState {
     inspectorTab: 'help',
     plannedModuleHelp: null,
     commFocus: null,
+    navigationHistory: emptyNavigationHistory(),
     treeMode: 'objects',
     treeFilter: '',
     treeRevealId: null,

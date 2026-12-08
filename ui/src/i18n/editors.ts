@@ -252,9 +252,11 @@ export const editorResources: {
     'editor.comm.endianness': '字节序',
     'editor.comm.signalType': '符号类型',
     'editor.comm.initValue': '初始值',
-    'editor.comm.scaleUnit': '类型 / 单位 (只读)',
+    'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint':
-      '仅用于界面展示与 DBC 透传，当前 C99 运行时按整数原始位打包/解包',
+      '物理缩放系数、偏移与单位仅只读展示；工作台与交互测试台按原始整型值收发，导出 DBC 时完整保留换算元数据。',
+    'editor.comm.rxAcceptsFdHint':
+      '帧线格式为 Classical CAN；当前 CanIf 接收配置兼容接收同 ID 的 CAN FD 帧。',
     'editor.comm.posStatus': '位置 / 状态',
     'editor.comm.noSignals': '当前报文未绑定 ComSignal。',
     'editor.comm.bitGridTitle': '{{dlc}} 字节信号位图',
@@ -850,9 +852,11 @@ export const editorResources: {
     'editor.comm.endianness': 'Byte order',
     'editor.comm.signalType': 'Signal type',
     'editor.comm.initValue': 'Init value',
-    'editor.comm.scaleUnit': 'Type / Unit (RO)',
+    'editor.comm.scaleUnit': 'Scale / Unit (RO)',
     'editor.comm.scaleReadonlyHint':
-      'Display and DBC pass-through metadata only; C99 runtime packs/unpacks raw integer bits',
+      'Scale, offset, and unit are read-only metadata; workbench and testbench transmit raw integer values while DBC export preserves physical scaling.',
+    'editor.comm.rxAcceptsFdHint':
+      'Wire format is Classical CAN; this CanIf Rx handle also accepts CAN FD frames with the same ID.',
     'editor.comm.posStatus': 'Position / Status',
     'editor.comm.noSignals': 'No ComSignals are mapped to this frame.',
     'editor.comm.bitGridTitle': '{{dlc}}-byte signal bit grid',

@@ -1,4 +1,4 @@
-import { message, useLocale } from '../../i18n';
+import { isMessage, message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useId } from 'react';
 import { Download, Shield, Sun, Wrench } from 'lucide-react';
@@ -24,6 +24,15 @@ const toolLabels: { key: keyof ExecutionTools; label: string }[] = [
   { key: 'ninja', label: 'shell.settings.ninja' },
 ];
 
+const SETTINGS_BUSY_KEYS = new Set([
+  'activity.saveTools',
+  'activity.saveAppearance',
+  'activity.saveUpdateChannel',
+  'activity.acceptDefinitions',
+  'activity.removeDefinitions',
+  'activity.saveLanguage',
+]);
+
 export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const { t, text } = useLocale();
   const category = c.settingsCategory;
@@ -44,6 +53,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   )
     return null;
   const locked = Boolean(c.busy) || c.languageSaving || !c.native;
+  const isSettingsBusy =
+    c.languageSaving || (isMessage(c.busy) && SETTINGS_BUSY_KEYS.has(c.busy.key));
+  const externalBusy = Boolean(c.busy) && !isSettingsBusy;
   const savedAppearance = c.capabilities?.appearance ?? 'system';
   const appearanceChanged = c.appearanceDraft !== savedAppearance;
   const languageChanged = c.languageDraft !== c.savedLanguage;
@@ -76,20 +88,36 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const saveAppearanceDisabled =
     Boolean(c.busy) || c.languageSaving || (!c.native && !languageChanged);
 
+  const updateBlockedReason = !c.native
+    ? t('shell.reason.desktop')
+    : c.workspace
+      ? t('shell.settings.closeProjectToUpdate')
+      : Boolean(c.busy) || c.languageSaving
+        ? t('shell.settings.busyUpdateHint')
+        : '';
+  const updateActionDisabled =
+    Boolean(updateBlockedReason) || c.updateChecking || c.updateInstalling;
+
   return (
     <Dialog
       title={t('shell.settings.title')}
       className="settings-dialog"
-      busy={c.busy ?? (c.languageSaving ? message('activity.saveLanguage') : null)}
-      onCancelBusy={c.busy ? c.cancelOperation : undefined}
+      busy={isSettingsBusy ? (c.busy ?? message('activity.saveLanguage')) : null}
+      onCancelBusy={isSettingsBusy && c.busy ? c.cancelOperation : undefined}
       onClose={close}
       footer={
         <>
           <div className="settings-result">
-            {c.settingsNotice ? <NoticeBanner notice={c.settingsNotice} /> : null}
+            {c.settingsNotice ? (
+              <NoticeBanner notice={c.settingsNotice} />
+            ) : externalBusy && c.busy ? (
+              <span className="settings-busy-readonly" data-testid="settings-external-busy-hint">
+                {t('shell.settings.externalBusyHint', { operation: text(c.busy) })}
+              </span>
+            ) : null}
           </div>
-          <button type="button" onClick={close} disabled={Boolean(c.busy) || c.languageSaving}>
-            {isReadonlyTab ? t('action.close') : t('action.cancel')}
+          <button type="button" onClick={close} disabled={isSettingsBusy}>
+            {isReadonlyTab || externalBusy ? t('action.close') : t('action.cancel')}
           </button>
           {/* One primary per editable category: saving commits only the visible category. */}
           {category === 'appearance' ? (
@@ -436,27 +464,39 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             <h3 className="settings-section-title">{t('shell.settings.updates')}</h3>
             <KeyValueList>
               <KeyValueRow label={t('shell.settings.currentVersion')}>
-                <span className="mono settings-value-strong">
-                  {c.capabilities?.appVersion ?? '0.1.0'}
-                </span>
-                <button
-                  type="button"
-                  disabled={locked || c.updateChecking || c.updateInstalling}
-                  aria-busy={c.updateChecking}
-                  onClick={() => void c.checkForUpdate()}
-                >
-                  {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
-                </button>
-                {c.updateCheck?.available ? (
+                <div className="settings-update-controls">
+                  <span className="mono settings-value-strong">
+                    {c.capabilities?.appVersion ?? '0.1.0'}
+                  </span>
                   <button
                     type="button"
-                    disabled={locked || c.updateInstalling}
-                    aria-busy={c.updateInstalling}
-                    onClick={() => void c.installUpdate()}
+                    disabled={updateActionDisabled}
+                    aria-busy={c.updateChecking}
+                    aria-describedby={updateBlockedReason ? `${reasonsId}-update` : undefined}
+                    onClick={() => void c.checkForUpdate()}
                   >
-                    {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
+                    {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
                   </button>
-                ) : null}
+                  {c.updateCheck?.available ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(updateBlockedReason) || c.updateInstalling}
+                      aria-busy={c.updateInstalling}
+                      onClick={() => void c.installUpdate()}
+                    >
+                      {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
+                    </button>
+                  ) : null}
+                  {updateBlockedReason ? (
+                    <span
+                      id={`${reasonsId}-update`}
+                      className="settings-inline-reason"
+                      data-testid="update-disabled-reason"
+                    >
+                      {updateBlockedReason}
+                    </span>
+                  ) : null}
+                </div>
               </KeyValueRow>
               <KeyValueRow
                 label={t('shell.settings.updateChannel')}

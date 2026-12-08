@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronDown, ChevronUp, Grid3x3, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleCheck, Grid3x3, Info, Search } from 'lucide-react';
 import { useLocale } from '../../i18n';
+import { invoke } from '../../ipc';
 import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
@@ -14,9 +15,17 @@ import {
   channelBitrateSummary,
   effectiveFieldLexeme,
   findStagedChange,
+  parseDbcSignalMetadataFromArxml,
   stageFieldLexeme,
 } from './model';
-import type { CommFrameView, CommSignalView } from './model';
+import type { CommFrameView, CommSignalView, SignalScalingMeta } from './model';
+
+const dbcScalingCache = new Map<string, Map<string, SignalScalingMeta>>();
+
+function isCandidateExtractSource(path: string): boolean {
+  const lower = path.toLowerCase();
+  return lower.endsWith('.arxml') && (lower.includes('extract') || lower.includes('system'));
+}
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
@@ -52,6 +61,65 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const [compactEmptyBytes, setCompactEmptyBytes] = useState(true);
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
+  const [loadedScaling, setLoadedScaling] = useState<
+    Record<string, ReadonlyMap<string, SignalScalingMeta>>
+  >({});
+
+  const extractSources = useMemo(() => {
+    const sources = c.projection?.sources ?? [];
+    if (!sources.length) return [];
+    const candidates = sources.filter((src) => isCandidateExtractSource(src.path));
+    return candidates.length
+      ? candidates
+      : sources.filter((src) => src.path.toLowerCase().endsWith('.arxml')).slice(0, 4);
+  }, [c.projection?.sources]);
+
+  useEffect(() => {
+    const projection = c.projection;
+    if (!c.native || !projection || !extractSources.length) return;
+    const uncached = extractSources.filter(
+      (src) => !dbcScalingCache.has(`${src.sourceId}:${src.sha256}`),
+    );
+    if (!uncached.length) return;
+
+    let cancelled = false;
+    void (async () => {
+      const updates: Record<string, ReadonlyMap<string, SignalScalingMeta>> = {};
+      for (const src of uncached) {
+        const cacheKey = `${src.sourceId}:${src.sha256}`;
+        try {
+          const reply = await invoke('read_project_source', {
+            fingerprint: projection.inputFingerprint,
+            sourceId: src.sourceId,
+          });
+          if (cancelled) return;
+          const parsed = parseDbcSignalMetadataFromArxml(reply?.value ?? '');
+          dbcScalingCache.set(cacheKey, parsed);
+          updates[cacheKey] = parsed;
+        } catch {
+          // Silently skip unreadable sources; matrix stays fully functional with raw types.
+        }
+      }
+      if (!cancelled && Object.keys(updates).length) {
+        setLoadedScaling((prev) => ({ ...prev, ...updates }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [c.native, c.projection, extractSources]);
+
+  const scalingBySignal = useMemo(() => {
+    const merged = new Map<string, SignalScalingMeta>();
+    for (const src of extractSources) {
+      const cacheKey = `${src.sourceId}:${src.sha256}`;
+      const hit = loadedScaling[cacheKey] ?? dbcScalingCache.get(cacheKey);
+      if (!hit) continue;
+      for (const [key, value] of hit.entries()) merged.set(key, value);
+    }
+    return merged;
+  }, [extractSources, loadedScaling]);
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
@@ -63,8 +131,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         c.changes,
         marks,
         c.savedValues,
+        scalingBySignal,
       ),
-    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues],
+    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues, scalingBySignal],
   );
 
   const requestedChannel = c.commFocus?.channel ?? channelTab;
@@ -446,7 +515,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                             )}
                           </td>
                           <td>
-                            <span className="role-tag mono">
+                            <span
+                              className="role-tag mono"
+                              title={
+                                !frame.isFd && frame.acceptsFd
+                                  ? t('editor.comm.rxAcceptsFdHint')
+                                  : undefined
+                              }
+                            >
                               {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
                             </span>
                           </td>
@@ -491,7 +567,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                                 {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
                               </span>
                             ) : (
-                              <span className="secondary">{t('editor.comm.statusNormal')}</span>
+                              <span className="status-ok-inline">
+                                <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
+                                <span>{t('editor.comm.statusNormal')}</span>
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -570,6 +649,7 @@ function FrameSignalsAndBitGrid({
   const useTwoCols = frame.dlc > 16 && !compactActive;
 
   const canMoveSelected = Boolean(selectedSignal?.startBitField?.writable && !editBlocked);
+  const hasScalingMeta = frame.signals.some((sig) => Boolean(sig.scalingMeta));
 
   const moveSignalToBit = (signal: CommSignalView, absBit: number) => {
     if (!signal.startBitField || !signal.startBitField.writable || editBlocked) return;
@@ -734,6 +814,13 @@ function FrameSignalsAndBitGrid({
           <span className="comm-subhead-hint">{t('editor.comm.placeBitHint')}</span>
         ) : null}
       </div>
+
+      {hasScalingMeta ? (
+        <div className="comm-scale-note" data-testid="comm-scale-readonly-note">
+          <Info size={iconSize.inline - 1} aria-hidden="true" />
+          <span>{t('editor.comm.scaleReadonlyHint')}</span>
+        </div>
+      ) : null}
 
       <div className="eng-table-wrap">
         <table className="eng-table comm-signals-table">
@@ -930,7 +1017,16 @@ function FrameSignalsAndBitGrid({
                     </td>
                     <td
                       className="mono secondary cell-nowrap"
-                      title={t('editor.comm.scaleReadonlyHint')}
+                      data-signal-scale={sig.id}
+                      title={
+                        sig.scalingMeta
+                          ? `${sig.scaleText}${
+                              sig.scalingMeta.min || sig.scalingMeta.max
+                                ? ` [${sig.scalingMeta.min ?? '—'}..${sig.scalingMeta.max ?? '—'}]`
+                                : ''
+                            } — ${t('editor.comm.scaleReadonlyHint')}`
+                          : t('editor.comm.scaleReadonlyHint')
+                      }
                     >
                       {sig.scaleText}
                     </td>

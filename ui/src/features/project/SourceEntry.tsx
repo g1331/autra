@@ -126,7 +126,9 @@ export function SourceEntry({
               {c.dbcChannels.map((channel, index) => (
                 <li key={`${channel.path}:${index}`} className="dbc-channel-row">
                   <input
+                    className="dbc-channel-input"
                     value={channel.channelName}
+                    title={channel.channelName}
                     aria-label={t('editor.dbc.channelName')}
                     onChange={(event) => c.updateDbcChannelName(index, event.target.value)}
                     autoComplete="off"
@@ -136,7 +138,7 @@ export function SourceEntry({
                   </span>
                   <button
                     type="button"
-                    className="ghost-button icon-button"
+                    className="ghost-button icon-button dbc-channel-remove"
                     aria-label={t('editor.source.removeFile', {
                       name: displayPath(channel.path),
                     })}
@@ -199,10 +201,10 @@ export function SourceEntry({
               </p>
               <div className="dbc-channel-badges">
                 {dbcInspection.channels.map((ch) => (
-                  <span key={ch.sourceId} className="dbc-channel-badge">
-                    <strong>{ch.channelName}</strong>
+                  <span key={ch.sourceId} className="dbc-channel-badge" title={ch.channelName}>
+                    <strong className="dbc-channel-badge-name">{ch.channelName}</strong>
                     {ch.fdEnabled ? <span className="dbc-fd-tag">CAN FD</span> : null}
-                    <span>
+                    <span className="dbc-channel-badge-meta">
                       {t('editor.dbc.channelMeta', {
                         bitrate: ch.nominalBitrate,
                         rx: ch.rxMessages,
@@ -441,7 +443,7 @@ export function SourceEntry({
       <div className="welcome-window start-page" data-testid="welcome-window">
         <aside className="welcome-sidebar">
           <div className="welcome-brand">
-            <img src={logo} width="30" height="30" alt="" />
+            <img src={logo} width="30" height="30" alt="" draggable={false} />
             <div className="welcome-brand-copy">
               <strong>{t('controller.app.title')}</strong>
               <span className="mono">{c.capabilities?.appVersion ?? '0.1.0'}</span>
@@ -471,7 +473,14 @@ export function SourceEntry({
           <div className="welcome-scroll">
             <div className="welcome-center">
               <header className="welcome-hero">
-                <img src={logo} width="40" height="40" alt="" className="welcome-hero-logo" />
+                <img
+                  src={logo}
+                  width="40"
+                  height="40"
+                  alt=""
+                  className="welcome-hero-logo"
+                  draggable={false}
+                />
                 <div className="welcome-hero-copy">
                   <h1>{t('controller.app.title')}</h1>
                   <p>{t('editor.source.subtitle')}</p>

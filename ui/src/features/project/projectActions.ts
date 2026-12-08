@@ -18,6 +18,11 @@ import type { WorkbenchSession } from '../../app/session';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
 import { native } from '../../ipc/native';
+import {
+  emptyNavigationHistory,
+  findNavigationTarget,
+  pushNavigationHistory,
+} from './navigationHistory';
 
 interface Dependencies {
   invalidateOperation: () => void;
@@ -364,6 +369,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     setIntegrationUnapplied(false);
     invalidateOperation();
     setIntegrationProcessing(false);
+    const initialActiveDocument: DocumentTab = {
+      kind: keepIntegration ? 'integration' : keepConfiguration ? 'configuration' : 'architecture',
+    };
     patchState({
       integrationInspection: null,
       integrationIssues: [],
@@ -391,16 +399,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       preparedChangeSet: null,
       plannedModuleHelp: null,
       commFocus: null,
+      navigationHistory: pushNavigationHistory(emptyNavigationHistory(), {
+        document: initialActiveDocument,
+        activeObjectId: null,
+        commFocus: null,
+      }),
       tabs: view.integrationCandidate
         ? [{ kind: 'architecture' }, { kind: 'configuration' }, { kind: 'integration' }]
         : [{ kind: 'architecture' }, { kind: 'configuration' }],
-      activeDocument: {
-        kind: keepIntegration
-          ? 'integration'
-          : keepConfiguration
-            ? 'configuration'
-            : 'architecture',
-      },
+      activeDocument: initialActiveDocument,
       preflight: null,
       memberProjectPath: null,
       integrationSavePending: false,
@@ -478,6 +485,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         changes: [],
         sourceText: null,
         activeSourceId: null,
+        commFocus: null,
+        navigationHistory: emptyNavigationHistory(),
         dbcChannels: [],
         dbcPathText: '',
         dbcEcuNode: '',
@@ -530,34 +539,177 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
-  function openDocument(tab: DocumentTab) {
+  function sameTab(a: DocumentTab, b: DocumentTab) {
+    return a.kind === b.kind && a.sourceId === b.sourceId;
+  }
+
+  function openDocument(tab: DocumentTab, options?: { recordHistory?: boolean }) {
     const current = stateRef.current;
-    const same = (other: DocumentTab) => other.kind === tab.kind && other.sourceId === tab.sourceId;
+    const recordHistory = options?.recordHistory !== false && Boolean(current.workspace);
     patchState({
-      tabs: current.tabs.some(same) ? current.tabs : [...current.tabs, tab],
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
       activeDocument: tab,
+      ...(recordHistory
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: current.commFocus,
+            }),
+          }
+        : {}),
     });
+  }
+
+  async function closeTabsByPredicate(keep: (other: DocumentTab, index: number) => boolean) {
+    const before = stateRef.current;
+    const keptPreview = before.tabs.filter(keep);
+    const remainingPreview: DocumentTab[] = keptPreview.length
+      ? keptPreview
+      : [{ kind: 'architecture' }];
+    const wouldChange =
+      remainingPreview.length !== before.tabs.length ||
+      remainingPreview.some((tab, index) => !sameTab(tab, before.tabs[index]));
+    if (!wouldChange) return;
+
+    const closingActive = !remainingPreview.some((tab) => sameTab(tab, before.activeDocument));
+    const apply = async () => {
+      const current = stateRef.current;
+      const kept = current.tabs.filter(keep);
+      const nextTabs: DocumentTab[] = kept.length ? kept : [{ kind: 'architecture' }];
+      const activeStillOpen = nextTabs.some((tab) => sameTab(tab, current.activeDocument));
+      const activeDocument = activeStillOpen ? current.activeDocument : nextTabs[0];
+      patchState({
+        tabs: nextTabs,
+        activeDocument,
+        ...(!activeStillOpen && current.workspace
+          ? {
+              navigationHistory: pushNavigationHistory(current.navigationHistory, {
+                document: activeDocument,
+                activeObjectId: current.activeObjectId,
+                commFocus: current.commFocus,
+              }),
+            }
+          : {}),
+      });
+      if (!activeStillOpen && activeDocument.kind === 'source' && activeDocument.sourceId) {
+        await readSource(activeDocument.sourceId, { recordHistory: false });
+      }
+    };
+
+    if (closingActive) {
+      await guardContext(message('activity.closeDocument'), apply);
+    } else {
+      await apply();
+    }
   }
 
   async function closeDocument(tab: DocumentTab) {
     await guardContext(message('activity.closeDocument'), async () => {
       const current = stateRef.current;
-      const tabs = current.tabs.filter(
-        (other) => other.kind !== tab.kind || other.sourceId !== tab.sourceId,
-      );
-      const closingActive =
-        current.activeDocument.kind === tab.kind &&
-        current.activeDocument.sourceId === tab.sourceId;
-      const activeDocument = closingActive
-        ? (tabs[0] ?? { kind: 'architecture' as const })
+      const tabs = current.tabs.filter((other) => !sameTab(other, tab));
+      const closingActive = sameTab(current.activeDocument, tab);
+      const activeDocument: DocumentTab = closingActive
+        ? (tabs[0] ?? { kind: 'architecture' })
         : current.activeDocument;
       patchState({
         tabs: tabs.length ? tabs : [{ kind: 'architecture' }],
         activeDocument,
+        ...(closingActive && current.workspace
+          ? {
+              navigationHistory: pushNavigationHistory(current.navigationHistory, {
+                document: activeDocument,
+                activeObjectId: current.activeObjectId,
+                commFocus: current.commFocus,
+              }),
+            }
+          : {}),
       });
       if (closingActive && activeDocument.kind === 'source' && activeDocument.sourceId)
-        await readSource(activeDocument.sourceId);
+        await readSource(activeDocument.sourceId, { recordHistory: false });
     });
+  }
+
+  async function closeOtherDocuments(tab: DocumentTab) {
+    await closeTabsByPredicate((other) => sameTab(other, tab));
+  }
+
+  async function closeDocumentsToRight(tab: DocumentTab) {
+    const targetIndex = stateRef.current.tabs.findIndex((other) => sameTab(other, tab));
+    if (targetIndex < 0) return;
+    await closeTabsByPredicate((_, index) => index <= targetIndex);
+  }
+
+  async function closeAllDocuments() {
+    await closeTabsByPredicate(() => false);
+  }
+
+  async function navigateHistory(direction: -1 | 1) {
+    const initial = stateRef.current;
+    if (!initial.workspace) return;
+    const previewTarget = findNavigationTarget(
+      initial.navigationHistory,
+      direction,
+      initial.projection,
+    );
+    if (!previewTarget) return;
+
+    const activityKey = direction < 0 ? 'activity.navigateBack' : 'activity.navigateForward';
+    await guardContext(message(activityKey), async () => {
+      const current = stateRef.current;
+      const target = findNavigationTarget(current.navigationHistory, direction, current.projection);
+      if (!target) return;
+
+      const { entry, index } = target;
+      const nextHistory = { ...current.navigationHistory, index };
+      const nextTabs = current.tabs.some((other) => sameTab(other, entry.document))
+        ? current.tabs
+        : [...current.tabs, entry.document];
+
+      if (entry.document.kind === 'source' && entry.document.sourceId) {
+        patchState({
+          tabs: nextTabs,
+          navigationHistory: nextHistory,
+        });
+        await readSource(entry.document.sourceId, { recordHistory: false });
+        return;
+      }
+
+      if (entry.document.kind === 'configuration') {
+        const targetObject = entry.activeObjectId
+          ? current.projection?.objects.find((item) => item.objectId === entry.activeObjectId)
+          : null;
+        patchState({
+          tabs: nextTabs,
+          activeDocument: entry.document,
+          navigationHistory: nextHistory,
+          activeObjectId: targetObject ? targetObject.objectId : null,
+          activeFieldId: null,
+          activeSourceId: targetObject ? targetObject.sourceId : current.activeSourceId,
+          treeMode: 'objects',
+          treeRevealId: targetObject ? targetObject.objectId : null,
+          objectSelection: targetObject ? [targetObject.objectId] : [],
+        });
+        return;
+      }
+
+      patchState({
+        tabs: nextTabs,
+        activeDocument: entry.document,
+        navigationHistory: nextHistory,
+        ...(entry.document.kind === 'communication' ? { commFocus: entry.commFocus } : {}),
+      });
+    });
+  }
+
+  async function navigateBack() {
+    await navigateHistory(-1);
+  }
+
+  async function navigateForward() {
+    await navigateHistory(1);
   }
 
   function hasDrafts(current = stateRef.current) {
@@ -742,13 +894,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     openDocument({ kind: 'configuration' });
   }
 
-  async function readSource(sourceId: string) {
+  async function readSource(sourceId: string, options?: { recordHistory?: boolean }) {
     if (!native || running.current) return;
     const generation = epoch.current;
     running.current = true;
     setBusy(message('activity.readSource'));
     patchState({ activeSourceId: sourceId, sourceText: null, treeMode: 'files' });
-    openDocument({ kind: 'source', sourceId });
+    openDocument({ kind: 'source', sourceId }, options);
     try {
       const contents = await call('read_project_source', { sourceId });
       const current = stateRef.current;
@@ -977,6 +1129,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     importProject,
     openDocument,
     closeDocument,
+    closeOtherDocuments,
+    closeDocumentsToRight,
+    closeAllDocuments,
+    navigateBack,
+    navigateForward,
     discardDrafts,
     guardContext,
     replaceProject,

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
 import { useLocale } from '../i18n';
 import type { Workbench } from './useWorkbench';
 import { projectNeedsSave } from '../features/project/state';
@@ -7,6 +7,7 @@ import { labelFromPath } from '../shared/ui/forms';
 import { workspaceTitle } from '../shared/ui/labels';
 import { moduleLabel } from '../features/project/projectGroups';
 import { iconSize } from '../shared/ui/icons';
+import { Tooltip } from '../shared/ui/Tooltip';
 
 const documentLabels = {
   architecture: 'shell.document.architecture',
@@ -66,6 +67,32 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
       data-tauri-drag-region
     >
       <span className="toolbar-separator" aria-hidden="true" data-tauri-drag-region />
+      <div className="nav-history-group" role="group" aria-label={t('shell.app.navHistory')}>
+        <Tooltip label={t('shell.app.navBackShortcut')}>
+          <button
+            type="button"
+            className="ghost-button nav-history-btn"
+            data-testid="nav-back"
+            aria-label={t('shell.app.navBackShortcut')}
+            disabled={!c.canNavigateBack || Boolean(c.busy)}
+            onClick={() => void c.navigateBack?.()}
+          >
+            <ArrowLeft size={iconSize.inline} aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <Tooltip label={t('shell.app.navForwardShortcut')}>
+          <button
+            type="button"
+            className="ghost-button nav-history-btn"
+            data-testid="nav-forward"
+            aria-label={t('shell.app.navForwardShortcut')}
+            disabled={!c.canNavigateForward || Boolean(c.busy)}
+            onClick={() => void c.navigateForward?.()}
+          >
+            <ArrowRight size={iconSize.inline} aria-hidden="true" />
+          </button>
+        </Tooltip>
+      </div>
       <button
         type="button"
         className="ghost-button project-chip"

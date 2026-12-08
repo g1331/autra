@@ -1,5 +1,13 @@
+import { ContextMenu } from 'radix-ui';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Tooltip } from '../../shared/ui/Tooltip';
+
+export type TabContextMenuItem = {
+  key: string;
+  label: string;
+  disabled?: boolean;
+  onSelect: () => void;
+};
 
 export type TabItem<K extends string> = {
   key: K;
@@ -8,6 +16,8 @@ export type TabItem<K extends string> = {
   onClose?: () => void;
   closeLabel?: string;
   closeIcon?: ReactNode;
+  /** Optional IDE-style context menu items (Close, Close Others, Close to the Right, Close All). */
+  contextMenuItems?: TabContextMenuItem[];
 };
 
 export const tabId = (id: string, key: string) => `${id}-tab-${key}`;
@@ -84,8 +94,22 @@ export function Tabs<K extends string>({
     >
       {items.map((item) => {
         const active = item.key === selected;
-        return (
-          <span key={item.key} role="presentation" className={active ? 'active' : undefined}>
+        const tabChip = (
+          <span
+            key={item.key}
+            role="presentation"
+            className={active ? 'active' : undefined}
+            onMouseDown={(event) => {
+              // Prevent middle-click autoscroll indicator before auxclick closes the tab.
+              if (event.button === 1 && item.onClose) event.preventDefault();
+            }}
+            onAuxClick={(event) => {
+              if (event.button === 1 && item.onClose) {
+                event.preventDefault();
+                item.onClose();
+              }
+            }}
+          >
             <button
               type="button"
               role="tab"
@@ -113,6 +137,29 @@ export function Tabs<K extends string>({
               </Tooltip>
             ) : null}
           </span>
+        );
+        if (!item.contextMenuItems?.length) return tabChip;
+        return (
+          <ContextMenu.Root key={item.key}>
+            <ContextMenu.Trigger asChild>{tabChip}</ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content className="menu-popup" loop>
+                {item.contextMenuItems.map((entry) => (
+                  <ContextMenu.Item
+                    key={entry.key}
+                    className="menu-item"
+                    aria-disabled={entry.disabled ? true : undefined}
+                    onSelect={(event) => {
+                      if (entry.disabled) event.preventDefault();
+                      else entry.onSelect();
+                    }}
+                  >
+                    <span>{entry.label}</span>
+                  </ContextMenu.Item>
+                ))}
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
         );
       })}
     </div>

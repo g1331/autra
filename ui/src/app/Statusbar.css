@@ -27,3 +27,21 @@
   padding: 0 6px;
   color: var(--secondary);
 }
+.statusbar-item,
+.statusbar-status-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.statusbar-icon {
+  flex: none;
+}
+.statusbar-icon.is-success {
+  color: var(--success);
+}
+.statusbar-icon.is-warning {
+  color: var(--warning);
+}
+.statusbar-icon.is-error {
+  color: var(--error);
+}

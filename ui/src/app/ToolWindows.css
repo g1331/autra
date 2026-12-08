@@ -131,3 +131,31 @@ details + details {
 .validation-scopes details > p {
   margin: 2px 0 2px 18px;
 }
+.tool-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tool-log-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tool-status-icon {
+  flex: none;
+}
+.tool-status-icon.is-success {
+  color: var(--success);
+}
+.tool-status-icon.is-error {
+  color: var(--error);
+}
+.tool-status-icon.is-warning {
+  color: var(--warning);
+}
+.tool-status-icon.is-running {
+  color: var(--primary);
+}
+.tool-status-icon.is-muted {
+  color: var(--muted);
+}
