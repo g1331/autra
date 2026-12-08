@@ -263,6 +263,14 @@ export type ApplicationSlotDescriptor = {
   entrySymbols: string[];
 };
 
+export type Block = {
+  id: number;
+  slotA: number;
+  slotB: number | null;
+  crcBytes: number;
+  rom: number[];
+};
+
 export type BswTarget = {
   mapping: string;
   behavior: string;
@@ -1230,6 +1238,11 @@ export type PduRoute_Serialize = {
   gateway?: GatewayRoute | null;
 };
 
+export type PersistenceContract = {
+  configurationId: number;
+  blocks: Block[];
+};
+
 /**
  *  Serialized description of a W2 plan. Future definition owners remain
  *  explicit: this description is not evidence of a W3 runtime link.
@@ -1249,6 +1262,7 @@ export type PlanDescription_Deserialize = {
   comRuntime: ComRuntimeContract | null;
   communicationRuntime: CommunicationRuntimeContract | null;
   modeRuntime: ModeRuntimeContract | null;
+  persistence: PersistenceContract | null;
   schedule: ScheduleContract_Deserialize;
   counterService: Component;
   signals: SignalChannel[];
@@ -1278,6 +1292,7 @@ export type PlanDescription_Serialize = {
   comRuntime?: ComRuntimeContract | null;
   communicationRuntime?: CommunicationRuntimeContract | null;
   modeRuntime?: ModeRuntimeContract | null;
+  persistence?: PersistenceContract | null;
   schedule: ScheduleContract_Serialize;
   counterService: Component;
   signals: SignalChannel[];
@@ -1495,6 +1510,7 @@ export type ScheduleContract = ScheduleContract_Serialize | ScheduleContract_Des
 export type ScheduleContract_Deserialize = {
   task: string;
   taskPriority: number;
+  inputEvent: string;
   counter: string;
   counterMaximum: number;
   counterTicksPerBase: number;
@@ -1507,6 +1523,7 @@ export type ScheduleContract_Deserialize = {
 export type ScheduleContract_Serialize = {
   task: string;
   taskPriority: number;
+  inputEvent: string;
   counter: string;
   counterMaximum: number;
   counterTicksPerBase: number;

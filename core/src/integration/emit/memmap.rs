@@ -100,13 +100,13 @@ pub(in crate::integration) fn rte_sections(
 pub(in crate::integration) fn persistence_sections()
 -> impl Iterator<Item = (&'static str, &'static str)> {
     [
-        ("Crc", "CODE"),
-        ("Fee", "CODE"),
-        ("Fee", "VAR_CLEARED_UNSPECIFIED"),
-        ("NvM", "CODE"),
-        ("NvM", "VAR_CLEARED_UNSPECIFIED"),
-        ("NvM", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
-        ("EcuM", "CODE"),
+        ("CRC", "CODE"),
+        ("FEE", "CODE"),
+        ("FEE", "VAR_CLEARED_UNSPECIFIED"),
+        ("NVM", "CODE"),
+        ("NVM", "VAR_CLEARED_UNSPECIFIED"),
+        ("NVM", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
+        ("ECUM", "CODE"),
     ]
     .into_iter()
 }

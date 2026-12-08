@@ -30,11 +30,11 @@ pub(super) fn emit(
         let slot_length = length + usize::from(block.crc_bytes);
         max_slot = max_slot.max(slot_length);
         rom_data.push_str(&format!(
-            "static const RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 rom_{index}[{length}u] = {{ {} }};\n",
+            "static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 rom_{index}[{length}u] = {{ {} }};\n",
             bytes(&block.rom)
         ));
         ram_data.push_str(&format!(
-            "static RTE_NvM_VAR_CLEARED_UNSPECIFIED uint8 ram_{index}[{length}u];\n"
+            "static RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 ram_{index}[{length}u];\n"
         ));
         let second = block.slot_b.unwrap_or(0);
         descriptors.push_str(&format!(
@@ -53,12 +53,13 @@ pub(super) fn emit(
         }
         key.push(block.crc_bytes);
     }
-    let capacity = blocks.len().max(1);
+    let block_count = blocks.len();
+    let capacity = block_count.max(1);
     let header = format!(
         r#"#include "Std_Types.h"
 #include "NvM.h"
 #define NVM_RESULT_CAPACITY {capacity}u /**< Number of allocated per-block results. */
-#define NVM_SLOT_CAPACITY {max_slot}u /**< Maximum configured payload and CRC length. */
+#define NVM_BLOCK_COUNT {block_count}u /**< Number of configured block descriptors. */
 /** Generated permanent RAM and physical slot association for one NvM block. */
 typedef struct {{
     NvM_BlockIdType id; /**< Application block identifier. */
@@ -69,11 +70,12 @@ typedef struct {{
     uint8 *ram; /**< Permanent RAM for lifecycle reads and writes. */
     const uint8 *rom; /**< Configured defaults for recovery. */
 }} NvM_BlockType;
-#define RTE_NvM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#define RTE_NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
-extern RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
-extern RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 NvM_BlockCount;
-#define RTE_NvM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+extern RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
+/** Selected transfer workspace, generated to fit the largest Fee slot. */
+extern RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
+#define RTE_NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
 "#
     );
@@ -85,9 +87,9 @@ extern RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 NvM_BlockCount;
 
     let mut source = String::from("#include \"NvM_Cfg.h\"\n");
     let config_start =
-        c_layout::section("RTE_NvM", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
+        c_layout::section("RTE_NVM", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
     let config_stop =
-        c_layout::section("RTE_NvM", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
+        c_layout::section("RTE_NVM", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
     if let Some(config) = persistence {
         let blocks = config.blocks.len();
         let key_length = key.len();
@@ -101,26 +103,27 @@ extern RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 NvM_BlockCount;
 #include "Fee.h"
 #include "Fee_HostStoreControl.h"
 
-#define RTE_NvM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#define RTE_NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
-{ram_data}static RTE_NvM_VAR_CLEARED_UNSPECIFIED uint8 image[{offset}u];
-#define RTE_NvM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+{ram_data}static RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 image[{offset}u];
+static RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 transfer_buffer[{max_slot}u];
+#define RTE_NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
 
-{config_start}{rom_data}
-RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 NvM_BlockCount = {blocks}u;
-RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
+{config_start}RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;
+{rom_data}
+RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
 {descriptors}}};
 
-static const RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType slots[] = {{
+static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType slots[] = {{
 {slots}}};
-static const RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType fee = {{ slots, {count}u }};
-static const RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {key} }};
+static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType fee = {{ slots, {count}u }};
+static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {key} }};
 {config_stop}
 
-#define RTE_EcuM_START_SEC_CODE
+#define RTE_ECUM_START_SEC_CODE
 #include "Rte_MemMap.h"
-static RTE_EcuM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
+static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 {{
     Std_ReturnType status = E_NOT_OK;
     for (uint32 step = 0u; step < {budget}u; ++step) {{
@@ -134,7 +137,7 @@ static RTE_EcuM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
             status = (result == NVM_REQ_OK) ? E_OK : E_NOT_OK;
             if (reading && (status != E_OK)) {{
                 status = E_OK;
-                for (uint16 index = 0u; index < NvM_BlockCount; ++index) {{
+                for (uint16 index = 0u; index < {blocks}u; ++index) {{
                     if ((NvM_GetErrorStatus(NvM_Blocks[index].id, &result) != E_OK) ||
                         ((result != NVM_REQ_OK) && (result != NVM_REQ_RESTORED_DEFAULTS))) {{
                         status = E_NOT_OK;
@@ -148,7 +151,7 @@ static RTE_EcuM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
     return status;
 }}
 
-RTE_EcuM_CODE void EcuM_StartupTwo(void)
+RTE_ECUM_CODE void EcuM_StartupTwo(void)
 {{
     const uint32 layout = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
     Fee_HostStoreLoad(image, {offset}u, layout);
@@ -161,7 +164,7 @@ RTE_EcuM_CODE void EcuM_StartupTwo(void)
     /* Dem_Init belongs here after the NvM RAM blocks are restored. */
 }}
 
-RTE_EcuM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
+RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 {{
     Std_ReturnType status = E_OK;
     if (reason == E_OK) {{
@@ -174,12 +177,12 @@ RTE_EcuM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
     }}
     return status;
 }}
-#define RTE_EcuM_STOP_SEC_CODE
+#define RTE_ECUM_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 "#
         ));
     } else {
-        source.push_str(&format!("{config_start}RTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 NvM_BlockCount = 0u;\nRTE_NvM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{config_stop}"));
+        source.push_str(&format!("#define RTE_NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"Rte_MemMap.h\"\nstatic RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 transfer_buffer[{max_slot}u];\n#define RTE_NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"Rte_MemMap.h\"\n{config_start}RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;\nRTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{config_stop}"));
     }
     outputs.emit(ECU, "src/NvM_PBcfg.c", source)
 }

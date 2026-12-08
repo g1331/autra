@@ -16,7 +16,7 @@ typedef struct NvM_Config NvM_ConfigType;
 #define NVM_REQ_RESTORED_DEFAULTS                                                                  \
     ((NvM_RequestResultType)8u) /**< Recovered the RAM image from configured ROM data. */
 
-#define RTE_NvM_START_SEC_CODE
+#define RTE_NVM_START_SEC_CODE
 #include "Rte_MemMap.h"
 /** Initialize the request ledger.
  * @param[in] ConfigPtr NULL selector for the pre-compile configuration.
@@ -27,7 +27,7 @@ typedef struct NvM_Config NvM_ConfigType;
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_NvM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr);
+RTE_NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr);
 /** Queue restoration of configured permanent RAM blocks.
  * @par Return
  * None.
@@ -36,7 +36,7 @@ RTE_NvM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_NvM_CODE void NvM_ReadAll(void);
+RTE_NVM_CODE void NvM_ReadAll(void);
 /** Queue writes of configured permanent RAM blocks.
  * @par Return
  * None.
@@ -45,27 +45,27 @@ RTE_NvM_CODE void NvM_ReadAll(void);
  * Reentrancy: Non-reentrant.
  * Ownership: The RAM blocks stay stable until the write completes.
  */
-RTE_NvM_CODE void NvM_WriteAll(void);
+RTE_NVM_CODE void NvM_WriteAll(void);
 /** Read a block asynchronously. ROM restoration has its own completion result.
  * @param[in] BlockId Configured NvM identifier.
- * @param[out] NvM_DstPtr Destination of block length, or NULL for permanent RAM.
+ * @param[out] DstPtr Destination of block length, or NULL for permanent RAM.
  * @return E_OK when queued, E_NOT_OK on rejection.
  * Preconditions: Initialized NvM and valid destination.
  * Context: ECU or integration task.
  * Reentrancy: Concurrent submissions serialize through the NvM area.
  * Ownership: A supplied destination stays writable until completion.
  */
-RTE_NvM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *NvM_DstPtr);
+RTE_NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr);
 /** Stage a block asynchronously. The host publishes on graceful shutdown.
  * @param[in] BlockId Configured NvM identifier.
- * @param[in] NvM_SrcPtr Source of block length, or NULL for permanent RAM.
+ * @param[in] SrcPtr Source of block length, or NULL for permanent RAM.
  * @return E_OK when queued, E_NOT_OK on rejection.
  * Preconditions: Initialized NvM and valid source.
  * Context: ECU or integration task.
  * Reentrancy: Concurrent submissions serialize through the NvM area.
  * Ownership: A supplied source stays readable and stable until completion.
  */
-RTE_NvM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *NvM_SrcPtr);
+RTE_NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr);
 /** Observe the current block request result.
  * @param[in] BlockId Configured ID, or 0 for the multi-block result.
  * @param[out] RequestResultPtr Destination for the result.
@@ -75,7 +75,7 @@ RTE_NvM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *
  * Reentrancy: Concurrent observers serialize through the NvM area.
  * Ownership: No caller storage is retained.
  */
-RTE_NvM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
+RTE_NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
                                                NvM_RequestResultType *RequestResultPtr);
 /** Advance the selected request by one lower-layer operation.
  * @par Return
@@ -85,8 +85,8 @@ RTE_NvM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_NvM_CODE void NvM_MainFunction(void);
+RTE_NVM_CODE void NvM_MainFunction(void);
 
-#define RTE_NvM_STOP_SEC_CODE
+#define RTE_NVM_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif

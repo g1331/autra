@@ -17,7 +17,7 @@ typedef struct {
     uint16 count;                /**< Number of configured slots. */
 } Fee_ConfigType;
 
-#define RTE_Fee_START_SEC_CODE
+#define RTE_FEE_START_SEC_CODE
 #include "Rte_MemMap.h"
 
 /** Select the logical slot configuration.
@@ -29,7 +29,7 @@ typedef struct {
  * Reentrancy: Non-reentrant.
  * Ownership: Retains the configuration pointer.
  */
-RTE_Fee_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
+RTE_FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
 /** Queue a slice read.
  * @param[in] BlockNumber Configured logical block number.
  * @param[in] BlockOffset Offset inside the block.
@@ -41,7 +41,7 @@ RTE_Fee_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: The destination remains writable until completion.
  */
-RTE_Fee_CODE Std_ReturnType Fee_Read(uint16 BlockNumber,
+RTE_FEE_CODE Std_ReturnType Fee_Read(uint16 BlockNumber,
                                      uint16 BlockOffset,
                                      uint8 *DataBufferPtr,
                                      uint16 Length);
@@ -54,7 +54,7 @@ RTE_Fee_CODE Std_ReturnType Fee_Read(uint16 BlockNumber,
  * Reentrancy: Non-reentrant.
  * Ownership: The caller keeps the source stable until completion.
  */
-RTE_Fee_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr);
+RTE_FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr);
 /** Queue logical invalidation.
  * @param[in] BlockNumber Configured logical block number.
  * @return E_OK when queued, E_NOT_OK for an invalid block or occupied queue.
@@ -63,7 +63,7 @@ RTE_Fee_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBuffe
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_Fee_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
+RTE_FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
 /** Observe initialization and execution state.
  * @return MEMIF_UNINIT, MEMIF_IDLE or MEMIF_BUSY in this profile.
  * Preconditions: May be called before initialization.
@@ -71,7 +71,7 @@ RTE_Fee_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_Fee_CODE MemIf_StatusType Fee_GetStatus(void);
+RTE_FEE_CODE MemIf_StatusType Fee_GetStatus(void);
 /** Observe completion of the last accepted job.
  * @return The most recent job result, or MEMIF_JOB_FAILED while uninitialized.
  * Preconditions: May be called before initialization.
@@ -79,7 +79,7 @@ RTE_Fee_CODE MemIf_StatusType Fee_GetStatus(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_Fee_CODE MemIf_JobResultType Fee_GetJobResult(void);
+RTE_FEE_CODE MemIf_JobResultType Fee_GetJobResult(void);
 /** Advance one job through the host provider.
  * @par Return
  * None.
@@ -88,8 +88,8 @@ RTE_Fee_CODE MemIf_JobResultType Fee_GetJobResult(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_Fee_CODE void Fee_MainFunction(void);
+RTE_FEE_CODE void Fee_MainFunction(void);
 
-#define RTE_Fee_STOP_SEC_CODE
+#define RTE_FEE_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif

@@ -71,7 +71,12 @@ fn host_emulated_store_round_trips_and_recovers() {
             process.close_stdin();
             let result = process.wait().unwrap();
             assert_eq!(result.status, ProcessStatus::Exited, "{result:?}");
-            assert_eq!(result.success(), success, "{}", result.output_tail());
+            assert_eq!(
+                result.exit_code,
+                Some(if success { 0 } else { 7 }),
+                "{}",
+                result.output_tail()
+            );
             let errors = fs::read_to_string(result.stderr).unwrap();
             let text = fs::read_to_string(result.stdout).unwrap();
             assert!(

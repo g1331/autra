@@ -2,70 +2,70 @@
 #ifndef CRC_H
 #define CRC_H
 #include "Std_Types.h"
-#define RTE_Crc_START_SEC_CODE
+#define RTE_CRC_START_SEC_CODE
 #include "Rte_MemMap.h"
 
 /** Calculate SAE J1850 CRC8.
- * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
- * @param[in] Crc_Length Byte count. Zero performs no reads.
- * @param[in] Crc_StartValue8 Result returned for the previous segment on continuation.
- * @param[in] Crc_IsFirstCall TRUE uses the polynomial’s initial value.
+ * @param[in] DataPtr Read-only buffer of at least Length bytes.
+ * @param[in] Length Byte count. Zero performs no reads.
+ * @param[in] StartValue8 Result returned for the previous segment on continuation.
+ * @param[in] IsFirstCall TRUE uses the polynomial’s initial value.
  * @return CRC after applying the polynomial’s final XOR.
  * Preconditions: Nonempty data has a readable buffer.
  * Context: Any caller context.
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-RTE_Crc_CODE uint8 Crc_CalculateCRC8(const uint8 *Crc_DataPtr,
-                                     uint32 Crc_Length,
-                                     uint8 Crc_StartValue8,
-                                     boolean Crc_IsFirstCall);
+RTE_CRC_CODE uint8 Crc_CalculateCRC8(const uint8 *DataPtr,
+                                     uint32 Length,
+                                     uint8 StartValue8,
+                                     boolean IsFirstCall);
 /** Calculate CRC8 with polynomial 0x2F.
- * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
- * @param[in] Crc_Length Byte count. Zero performs no reads.
- * @param[in] Crc_StartValue8H2F Result returned for the previous segment on continuation.
- * @param[in] Crc_IsFirstCall TRUE uses the polynomial’s initial value.
+ * @param[in] DataPtr Read-only buffer of at least Length bytes.
+ * @param[in] Length Byte count. Zero performs no reads.
+ * @param[in] StartValue8H2F Result returned for the previous segment on continuation.
+ * @param[in] IsFirstCall TRUE uses the polynomial’s initial value.
  * @return CRC after applying the polynomial’s final XOR.
  * Preconditions: Nonempty data has a readable buffer.
  * Context: Any caller context.
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-RTE_Crc_CODE uint8 Crc_CalculateCRC8H2F(const uint8 *Crc_DataPtr,
-                                        uint32 Crc_Length,
-                                        uint8 Crc_StartValue8H2F,
-                                        boolean Crc_IsFirstCall);
+RTE_CRC_CODE uint8 Crc_CalculateCRC8H2F(const uint8 *DataPtr,
+                                        uint32 Length,
+                                        uint8 StartValue8H2F,
+                                        boolean IsFirstCall);
 /** Calculate CCITT-FALSE CRC16.
- * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
- * @param[in] Crc_Length Byte count. Zero performs no reads.
- * @param[in] Crc_StartValue16 Result returned for the previous segment on continuation.
- * @param[in] Crc_IsFirstCall TRUE uses the polynomial’s initial value.
+ * @param[in] DataPtr Read-only buffer of at least Length bytes.
+ * @param[in] Length Byte count. Zero performs no reads.
+ * @param[in] StartValue16 Result returned for the previous segment on continuation.
+ * @param[in] IsFirstCall TRUE uses the polynomial’s initial value.
  * @return CRC after applying the polynomial’s final XOR.
  * Preconditions: Nonempty data has a readable buffer.
  * Context: Any caller context.
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-RTE_Crc_CODE uint16 Crc_CalculateCRC16(const uint8 *Crc_DataPtr,
-                                       uint32 Crc_Length,
-                                       uint16 Crc_StartValue16,
-                                       boolean Crc_IsFirstCall);
+RTE_CRC_CODE uint16 Crc_CalculateCRC16(const uint8 *DataPtr,
+                                       uint32 Length,
+                                       uint16 StartValue16,
+                                       boolean IsFirstCall);
 /** Calculate IEEE 802.3 CRC32.
- * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
- * @param[in] Crc_Length Byte count. Zero performs no reads.
- * @param[in] Crc_StartValue32 Result returned for the previous segment on continuation.
- * @param[in] Crc_IsFirstCall TRUE uses the polynomial’s initial value.
+ * @param[in] DataPtr Read-only buffer of at least Length bytes.
+ * @param[in] Length Byte count. Zero performs no reads.
+ * @param[in] StartValue32 Result returned for the previous segment on continuation.
+ * @param[in] IsFirstCall TRUE uses the polynomial’s initial value.
  * @return CRC after applying the polynomial’s final XOR.
  * Preconditions: Nonempty data has a readable buffer.
  * Context: Any caller context.
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-RTE_Crc_CODE uint32 Crc_CalculateCRC32(const uint8 *Crc_DataPtr,
-                                       uint32 Crc_Length,
-                                       uint32 Crc_StartValue32,
-                                       boolean Crc_IsFirstCall);
+RTE_CRC_CODE uint32 Crc_CalculateCRC32(const uint8 *DataPtr,
+                                       uint32 Length,
+                                       uint32 StartValue32,
+                                       boolean IsFirstCall);
 
-#define RTE_Crc_STOP_SEC_CODE
+#define RTE_CRC_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif
