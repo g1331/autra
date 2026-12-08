@@ -233,6 +233,9 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir_all(&dir).unwrap();
+            let dir = PathBuf::from(crate::workbench::display_path_string(
+                &fs::canonicalize(&dir).unwrap(),
+            ));
             Self(dir)
         }
     }

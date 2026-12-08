@@ -9,7 +9,15 @@ use autosar_config_core::arxml::{
 };
 use autosar_config_core::generator::{BUILD_MARKER_FILE, StagedBuild};
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, SystemTime};
+
+fn assert_same_path(actual: &Path, expected: &Path) {
+    assert_eq!(
+        fs::canonicalize(actual).unwrap(),
+        fs::canonicalize(expected).unwrap()
+    );
+}
 
 fn message_key(error: &autosar_config_core::LocalizedText) -> String {
     serde_json::to_value(error).unwrap()["key"]
@@ -38,11 +46,8 @@ fn new_project_and_save_as_create_autra_manifest_and_gitignore() {
     let workspace = Workspace::create_project_previewed(&preview).unwrap();
     let manifest_path = dir.join(&manifest_name);
     assert!(manifest_path.is_file());
-    assert_eq!(
-        workspace.project_manifest_path().unwrap(),
-        manifest_path.as_path()
-    );
-    assert_eq!(workspace.project_root().unwrap(), dir.as_path());
+    assert_same_path(workspace.project_manifest_path().unwrap(), &manifest_path);
+    assert_same_path(workspace.project_root().unwrap(), &dir);
     assert_eq!(
         fs::read_to_string(dir.join(GITIGNORE_FILE)).unwrap(),
         DEFAULT_GITIGNORE
@@ -73,9 +78,9 @@ fn new_project_and_save_as_create_autra_manifest_and_gitignore() {
         .unwrap();
     assert!(migrated_dir.join(&manifest_name).is_file());
     assert!(migrated_dir.join(GITIGNORE_FILE).is_file());
-    assert_eq!(
+    assert_same_path(
         migrated.project_manifest_path().unwrap(),
-        migrated_dir.join(&manifest_name).as_path()
+        &migrated_dir.join(&manifest_name),
     );
 }
 
@@ -163,21 +168,15 @@ fn backward_compatibility_opens_legacy_manifest_and_directory_resolution_rules()
     let cache = scratch.0.join("cache");
     // 1. Opening legacy file explicitly works
     let from_file = Workspace::open_project_manifest(&legacy_path, &cache).unwrap();
-    assert_eq!(
-        from_file.project_manifest_path().unwrap(),
-        legacy_path.as_path()
-    );
+    assert_same_path(from_file.project_manifest_path().unwrap(), &legacy_path);
     // 2. Opening directory falls back to workbench-project.json
-    assert_eq!(resolve_project_manifest_path(&dir).unwrap(), legacy_path);
+    assert_same_path(&resolve_project_manifest_path(&dir).unwrap(), &legacy_path);
     let from_dir = Workspace::open_project_manifest(&dir, &cache).unwrap();
-    assert_eq!(
-        from_dir.project_manifest_path().unwrap(),
-        legacy_path.as_path()
-    );
+    assert_same_path(from_dir.project_manifest_path().unwrap(), &legacy_path);
 
     // 3. When a unique `.autra` exists alongside legacy `workbench-project.json`, directory prefers `.autra`
     fs::copy(&legacy_path, &autra_path).unwrap();
-    assert_eq!(resolve_project_manifest_path(&dir).unwrap(), autra_path);
+    assert_same_path(&resolve_project_manifest_path(&dir).unwrap(), &autra_path);
 
     // 4. When multiple `.autra` files exist in one directory, directory resolution refuses unambiguously
     fs::copy(&autra_path, dir.join("Second.autra")).unwrap();
@@ -244,7 +243,7 @@ fn staged_build_marks_autra_directory_reuses_cache_in_place_and_rejects_foreign_
     fs::write(staged1.directory().join("CMakeCache.txt"), b"cache=v1\n").unwrap();
     fs::write(staged1.directory().join("ecu.o"), b"obj-v1").unwrap();
     let committed = staged1.commit().unwrap();
-    assert_eq!(committed, build_dir);
+    assert_same_path(&committed, &build_dir);
     assert!(build_dir.join(BUILD_MARKER_FILE).is_file());
 
     // 2. Second build with the SAME source directory reuses existing build cache in-place
@@ -352,5 +351,5 @@ fn regeneration_preserves_unchanged_file_mtimes_and_converges_backups() {
     );
     let expected_backup = std::path::PathBuf::from(last_backup.unwrap());
     assert!(expected_backup.exists());
-    assert_eq!(expected_backup.parent().unwrap(), backups[0].as_path());
+    assert_same_path(expected_backup.parent().unwrap(), &backups[0]);
 }
