@@ -154,7 +154,12 @@ export function useWorkbenchSession(): WorkbenchSession & {
           const presentationOnly =
             command === 'configure_language' ||
             command === 'configure_appearance' ||
-            command === 'configure_update_channel';
+            command === 'configure_update_channel' ||
+            command === 'configure_auto_reopen_last_project' ||
+            command === 'remove_recent_project' ||
+            command === 'prune_missing_recent_projects' ||
+            command === 'update_project_preferences' ||
+            command === 'reset_project_preferences';
           patchState({
             capabilities: current,
             buildTarget: current.target,

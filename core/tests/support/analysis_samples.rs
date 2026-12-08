@@ -40,7 +40,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
             assert_ne!(original, changed);
             fs::write(application.disk_path, changed).unwrap();
             workspace = Workspace::open_project_manifest(
-                &live.join("workbench-project.json"),
+                &live.join("Application.autra"),
                 &scratch.0.join("cache"),
             )
             .unwrap();

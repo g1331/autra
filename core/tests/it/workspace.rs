@@ -110,11 +110,8 @@ fn builtin_batch_preserves_existing_definition_violations_but_rejects_changed_wi
         text.insert_str(offset, &addition);
     }
     fs::write(path, &text).unwrap();
-    let mut workspace = Workspace::open_project_manifest(
-        &directory.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let mut workspace =
+        Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
     let overlaps = |view: &ProjectProjection| {
         view.diagnostics
             .iter()
@@ -245,7 +242,7 @@ fn builtin_source_projection_owns_bytes_and_changes_epoch_on_reopen() {
     );
     assert!(workspace.source_text(&source.path).is_err());
     let reopened = Workspace::open_project_manifest(
-        &scratch.0.join("First/workbench-project.json"),
+        &scratch.0.join("First/First.autra"),
         &scratch.0.join("cache"),
     )
     .unwrap();
@@ -356,7 +353,7 @@ fn builtin_batch_is_atomic_stale_safe_and_preserves_untouched_bytes() {
     let save = workspace.preview_save().unwrap();
     workspace.save_previewed(&save.revision).unwrap();
     let reopened = Workspace::open_project_manifest(
-        &scratch.0.join("Batch/workbench-project.json"),
+        &scratch.0.join("Batch/Batch.autra"),
         &scratch.0.join("cache"),
     )
     .unwrap();
@@ -714,7 +711,7 @@ fn builtin_templates_are_previewed_portable_and_confirmation_rejects_tampering()
         let moved = scratch.0.join(format!("Moved{name}"));
         fs::rename(&directory, &moved).unwrap();
         let reopened = Workspace::open_project_manifest(
-            &moved.join("workbench-project.json"),
+            &moved.join(format!("{name}.autra")),
             &scratch.0.join("cache"),
         )
         .unwrap();
@@ -748,7 +745,7 @@ fn builtin_external_changes_and_manifest_escape_refuse_without_losing_owned_byte
         fs::read(&source.path).unwrap(),
         format!("{owned}\n<!-- external -->").as_bytes()
     );
-    let manifest_path = scratch.0.join("Safety/workbench-project.json");
+    let manifest_path = scratch.0.join("Safety/Safety.autra");
     let original_manifest = fs::read_to_string(&manifest_path).unwrap();
     let mut manifest: serde_json::Value = serde_json::from_str(&original_manifest).unwrap();
     manifest["inputs"][0]["path"] = "../Safety/Safety.arxml".into();
@@ -1013,7 +1010,8 @@ fn builtin_workspace_types_defaults_and_exact_catalog_acceptance_roundtrip() {
     }
     let save = workspace.preview_save().unwrap();
     workspace.save_previewed(&save.revision).unwrap();
-    let manifest_path = directory.join("workbench-project.json");
+    let manifest_path =
+        autosar_config_core::arxml::resolve_project_manifest_path(&directory).unwrap();
     let restored = Workspace::open_project_manifest(&manifest_path, &cache).unwrap();
     assert_eq!(
         projection(&restored).accepted_extension_definitions,
@@ -1114,11 +1112,9 @@ fn builtin_workspace_name_is_the_created_ecu_instance_and_issues_do_not_repeat_p
     let name = "Powertrain_Central_Gateway_ECU_Variant_Long_Name_2026";
     let created = signals(&scratch.0.join("Named"), name);
     assert_eq!(created.view().name, name);
-    let reopened = Workspace::open_project_manifest(
-        &scratch.0.join("Named/workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let reopened =
+        Workspace::open_project_manifest(&scratch.0.join("Named"), &scratch.0.join("cache"))
+            .unwrap();
     assert_eq!(reopened.view().name, name);
     let copy = reopened
         .preview_save_as_project(&scratch.0.join("Copy"))
@@ -1177,7 +1173,8 @@ fn builtin_cross_file_batch_keeps_members_and_untouched_original_bytes() {
     remainder.replace_range(range, "");
     fs::write(&ecuc, remainder).unwrap();
     fs::write(directory.join("canif.arxml"), part).unwrap();
-    let manifest_path = directory.join("workbench-project.json");
+    let manifest_path =
+        autosar_config_core::arxml::resolve_project_manifest_path(&directory).unwrap();
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
     manifest["inputs"]
@@ -1479,7 +1476,8 @@ fn builtin_application_initialization_is_reviewed_create_only_and_owns_real_live
     );
     assert_eq!(
         snapshot.manifest_bytes,
-        fs::read(directory.join("workbench-project.json")).unwrap()
+        fs::read(autosar_config_core::arxml::resolve_project_manifest_path(&directory).unwrap())
+            .unwrap()
     );
     let mut user_bytes = fs::read(&application).unwrap();
     user_bytes
@@ -1492,11 +1490,7 @@ fn builtin_application_initialization_is_reviewed_create_only_and_owns_real_live
             .is_err()
     );
     assert_eq!(fs::read(&application).unwrap(), user_bytes);
-    let restored = Workspace::open_project_manifest(
-        &directory.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let restored = Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
     let current = restored.generation_snapshot().unwrap();
     assert_eq!(current.applications[0].bytes, user_bytes);
     assert!(restored.preview_application_initialization().is_err());
@@ -1511,7 +1505,7 @@ fn builtin_application_initialization_refuses_a_late_user_path_without_touching_
             .unwrap();
     let mut workspace = Workspace::create_project_previewed(&creation).unwrap();
     let preview = workspace.preview_application_initialization().unwrap();
-    let manifest = directory.join("workbench-project.json");
+    let manifest = directory.join("ApplicationCollision.autra");
     let original_manifest = fs::read(&manifest).unwrap();
     let before = workspace.input_fingerprint().unwrap();
     assert_eq!(preview.slots.len(), 1);
@@ -1676,11 +1670,7 @@ fn builtin_live_application_reopens_generic_configuration_without_authorizing_ta
     workspace.save_previewed(&save.revision).unwrap();
     let expected = workspace.generation_snapshot().unwrap();
     assert_eq!(expected.applications[0].bytes, before.applications[0].bytes);
-    let reopened = Workspace::open_project_manifest(
-        &directory.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let reopened = Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
     let actual = reopened.generation_snapshot().unwrap();
     assert_eq!(actual.manifest, expected.manifest);
     assert_eq!(actual.manifest_bytes, expected.manifest_bytes);
@@ -1738,7 +1728,7 @@ fn builtin_live_application_reopen_refuses_membership_and_producer_drift() {
         .initialize_application_previewed(&initialization)
         .unwrap();
     let snapshot = workspace.generation_snapshot().unwrap();
-    let manifest_path = directory.join("workbench-project.json");
+    let manifest_path = directory.join("LiveOwnership.autra");
     let open = || Workspace::open_project_manifest(&manifest_path, &scratch.0.join("cache"));
     assert!(open().is_ok());
     let mut foreign_path = snapshot.manifest.clone();
@@ -1842,11 +1832,8 @@ fn builtin_remove_preserves_unsupported_subtrees_and_attributes_but_allows_known
         let mut raw = original.clone();
         raw.insert_str(node.range().end, &spare);
         fs::write(&source.path, &raw).unwrap();
-        let mut workspace = Workspace::open_project_manifest(
-            &directory.join("workbench-project.json"),
-            &scratch.0.join("cache"),
-        )
-        .unwrap();
+        let mut workspace =
+            Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
         let view = projection(&workspace);
         let ecuc = view
             .sources
@@ -2172,11 +2159,8 @@ fn incomplete_creation_save_reopen_repair_and_plan_recovery() {
     );
     let preview = workspace.preview_save().unwrap();
     workspace.save_previewed(&preview.revision).unwrap();
-    let mut reopened = Workspace::open_project_manifest(
-        &directory.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let mut reopened =
+        Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
     let view = projection(&reopened);
     let issue = view
         .diagnostics
@@ -2547,11 +2531,8 @@ fn integration_patch_refusals_preserve_source_and_workspace_bytes() {
             break;
         }
         assert!(changed, "{case}: target {target}");
-        let mut workspace = Workspace::open_project_manifest(
-            &directory.join("workbench-project.json"),
-            &scratch.0.join("cache"),
-        )
-        .unwrap();
+        let mut workspace =
+            Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
         assert!(
             workspace.inspect_integration().diagnostics.is_empty(),
             "{case}: {:?}",
@@ -2679,11 +2660,8 @@ fn integration_plan_refuses_missing_and_duplicate_patch_inputs_before_editing() 
         };
         text.replace_range(range, &replacement);
         fs::write(&source.path, &text).unwrap();
-        let mut workspace = Workspace::open_project_manifest(
-            &directory.join("workbench-project.json"),
-            &scratch.0.join("cache"),
-        )
-        .unwrap();
+        let mut workspace =
+            Workspace::open_project_manifest(&directory, &scratch.0.join("cache")).unwrap();
         let before = serde_json::to_value(projection(&workspace)).unwrap();
         let fingerprint = workspace.input_fingerprint().unwrap();
         let issues = workspace

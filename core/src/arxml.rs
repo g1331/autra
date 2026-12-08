@@ -24,8 +24,10 @@ mod xml;
 pub use application::{ApplicationInitializationOutcome, ApplicationInitializationPreview};
 
 pub use project::{
-    ApplicationInput, GenerationInputSnapshot, GenerationSnapshot, ProjectCreationPreview,
-    ProjectFilePreview, ProjectInput, ProjectManifest,
+    AUTRA_EXTENSION, ApplicationInput, DEFAULT_GITIGNORE, GITIGNORE_FILE, GenerationInputSnapshot,
+    GenerationSnapshot, ProjectCreationPreview, ProjectDeliveryDefaults, ProjectFilePreview,
+    ProjectInput, ProjectManifest, autra_manifest_file_name, is_project_manifest_file_name,
+    resolve_project_manifest_path,
 };
 pub(crate) use project::{
     build_and_validate_preview, publish_preview, read_bounded as read_bounded_file, safe_path,

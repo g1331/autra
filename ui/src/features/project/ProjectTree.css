@@ -125,6 +125,31 @@
   margin-left: auto;
   flex: none;
 }
+.tree-file-entry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.tree-file-entry > .tree-row {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.tree-file-reveal {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin-right: 4px;
+  padding: 0;
+  flex: none;
+  color: var(--muted);
+  opacity: 0.72;
+}
+.tree-file-entry:hover .tree-file-reveal,
+.tree-file-reveal:focus-visible {
+  opacity: 1;
+  color: var(--text);
+}
 .role-blue {
   color: var(--blue);
 }

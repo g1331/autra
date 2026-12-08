@@ -242,18 +242,46 @@
 .welcome-recent {
   min-width: 0;
 }
+.welcome-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.welcome-recent-head .settings-section-title {
+  margin: 0;
+}
+.recent-prune-btn {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--secondary);
+}
 .recent-list {
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
 }
+.recent-item {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+}
+.recent-item:hover {
+  background: var(--hover);
+}
+.recent-item.is-missing {
+  opacity: 0.72;
+}
 .recent-row {
-  width: 100%;
+  flex: 1;
   min-height: 44px;
   padding: 8px 6px;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
   justify-content: space-between;
@@ -262,7 +290,7 @@
   min-width: 0;
 }
 .recent-row:hover:not(:disabled) {
-  background: var(--hover);
+  background: transparent;
 }
 .recent-row-main {
   min-width: 0;
@@ -291,6 +319,33 @@
   color: var(--muted);
   flex: none;
   white-space: nowrap;
+}
+.recent-missing-badge {
+  flex: none;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line));
+  background: var(--warning-bg);
+  color: var(--warning);
+  white-space: nowrap;
+}
+.recent-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  flex: none;
+}
+.recent-action-btn {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: var(--muted);
+}
+.recent-action-btn:hover:not(:disabled) {
+  color: var(--text);
 }
 .welcome-boundary {
   padding-top: 14px;

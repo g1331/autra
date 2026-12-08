@@ -97,6 +97,9 @@ pub(crate) struct NativeGuard {
     pub resources: ResourceIdentities,
     pub sources: Vec<SourceGuard>,
     pub roots: Vec<PathBuf>,
+    /// Authoritative subdirectories strictly inside a project root (e.g. `application/` or
+    /// layered source subdirs) where generated output must never nest.
+    pub protected_trees: Vec<PathBuf>,
     pub catalog: DefinitionCatalog,
     pub revision_identity: String,
 }
@@ -122,9 +125,28 @@ impl NativeGuard {
         }
         if let Some(output) = output {
             let output = comparison_path(&super::output::output_path(output)?)?;
+            for source in &self.sources {
+                let source_path = comparison_path(&source.path)?;
+                if source_path == output
+                    || source_path.starts_with(&output)
+                    || output.starts_with(&source_path)
+                {
+                    return Err(crate::product_message!(
+                        "backend.delivery.output_source_overlap"
+                    ));
+                }
+            }
+            for tree in &self.protected_trees {
+                let tree = comparison_path(tree)?;
+                if output.starts_with(&tree) || tree.starts_with(&output) {
+                    return Err(crate::product_message!(
+                        "backend.delivery.output_source_overlap"
+                    ));
+                }
+            }
             for root in &self.roots {
                 let root = comparison_path(root)?;
-                if output.starts_with(&root) || root.starts_with(&output) {
+                if root.starts_with(&output) {
                     return Err(crate::product_message!(
                         "backend.delivery.output_source_overlap"
                     ));
@@ -400,8 +422,10 @@ impl NativeInputs {
         let mut configuration = Vec::new();
         let mut application = Vec::new();
         let mut roots = BTreeSet::new();
-        if let Some(root) = snapshot.project_root {
-            roots.insert(root);
+        let mut protected_trees = BTreeSet::new();
+        let project_root = snapshot.project_root.clone();
+        if let Some(root) = &project_root {
+            roots.insert(root.clone());
         }
         for (sources, target) in [
             (snapshot.inputs, &mut configuration),
@@ -414,7 +438,13 @@ impl NativeInputs {
                 identity.update((source.bytes.len() as u64).to_le_bytes());
                 identity.update(&source.bytes);
                 if let Some(parent) = source.disk_path.parent() {
-                    roots.insert(parent.to_owned());
+                    if let Some(root) = &project_root {
+                        if parent != root.as_path() && parent.starts_with(root) {
+                            protected_trees.insert(parent.to_owned());
+                        }
+                    } else {
+                        protected_trees.insert(parent.to_owned());
+                    }
                 }
                 guards.push(SourceGuard {
                     path: source.disk_path,
@@ -457,6 +487,7 @@ impl NativeInputs {
                 },
                 sources: guards,
                 roots: roots.into_iter().collect(),
+                protected_trees: protected_trees.into_iter().collect(),
                 catalog,
                 revision_identity: revision_source_identity,
             },
@@ -487,7 +518,9 @@ impl NativeInputs {
             .map(|source| (source.logical_path().to_owned(), source.bytes().to_vec()))
             .collect();
         let manifest = ProjectManifest {
+            schema: None,
             format_version: 2,
+            name: None,
             layers: None,
             declared_release: "R24-11".into(),
             profile_hint: description.profile.clone(),
@@ -501,6 +534,8 @@ impl NativeInputs {
                 .collect(),
             application_inputs: Vec::new(),
             accepted_extension_definitions: description.required_extension_definitions.clone(),
+            delivery: None,
+            extra: BTreeMap::new(),
         };
         let resources = ResourceIdentities {
             rule_set_identity: identity,
@@ -526,6 +561,7 @@ impl NativeInputs {
                 resources,
                 sources: Vec::new(),
                 roots: Vec::new(),
+                protected_trees: Vec::new(),
                 catalog,
                 revision_identity: preparation_identity,
             },
@@ -758,13 +794,17 @@ mod snapshot_identity_tests {
         NativeInputs {
             original_manifest: None,
             manifest: ProjectManifest {
+                schema: None,
                 format_version: 2,
+                name: None,
                 layers: None,
                 declared_release: "R24-11".into(),
                 profile_hint: crate::integration::PROFILE.into(),
                 inputs: Vec::new(),
                 application_inputs: Vec::new(),
                 accepted_extension_definitions: Vec::new(),
+                delivery: None,
+                extra: BTreeMap::new(),
             },
             configuration: vec![("extract.arxml".into(), b"configuration snapshot".to_vec())],
             application: vec![
@@ -788,6 +828,7 @@ mod snapshot_identity_tests {
                     sha256: digest(b"configuration snapshot"),
                 }],
                 roots: Vec::new(),
+                protected_trees: Vec::new(),
                 catalog: DefinitionCatalog::builtin().unwrap(),
                 revision_identity: "original disk identity".into(),
             },

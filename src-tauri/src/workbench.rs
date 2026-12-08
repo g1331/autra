@@ -2,8 +2,13 @@ mod operations;
 mod settings;
 
 pub(super) use operations::{Operation, OperationKind, OperationView, Snapshot};
-pub(super) use settings::{Appearance, Language, RecentProject, RecentProjectKind, UpdateChannel};
+pub(super) use settings::{
+    Appearance, DialogDirectories, DialogDirectoryKind, Language, ProjectPreferencePatch,
+    RecentProject, RecentProjectKind, ResolvedProjectPaths, StoredRecentProject, UpdateChannel,
+    display_path_string,
+};
 
+use crate::desktop::ExternalOpenRequest;
 use autosar_config_core::Workspace;
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::generator::remove_dir_all_best_effort;
@@ -16,8 +21,13 @@ use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use operations::ActiveOperation;
 use parking_lot::{Mutex, MutexGuard};
 use serde::Serialize;
-use settings::{Settings, load_settings, persist_settings, push_recent, resolve_tools};
-use std::path::PathBuf;
+use settings::{
+    Settings, canonical_project_key, default_project_paths, load_settings,
+    normalize_directory_override, persist_settings, prune_missing_recent, push_recent,
+    remove_recent, resolve_project_paths, resolve_tools, set_dialog_directory, to_wire_recent,
+    upsert_project_preference,
+};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub(crate) struct TestbenchArtifact {
@@ -99,6 +109,10 @@ pub(super) struct Capabilities {
     pub updater_configured: bool,
     pub actions: Vec<ActionCapability>,
     pub verification_mode: bool,
+    pub auto_reopen_last_project: bool,
+    pub has_pending_external_open: bool,
+    pub dialog_directories: DialogDirectories,
+    pub project_paths: Option<ResolvedProjectPaths>,
     pub recent_projects: Vec<RecentProject>,
 }
 
@@ -141,6 +155,7 @@ pub(super) struct AppState {
     // All edits and final commits share this gate. Rendering and native execution do not hold it.
     operation: Mutex<()>,
     testbench: Mutex<TestbenchRuntime>,
+    pending_external_open: Mutex<Option<ExternalOpenRequest>>,
     settings_file: PathBuf,
     instance: u64,
     rule_set_identity: Option<RuleSetIdentity>,
@@ -190,6 +205,7 @@ impl AppState {
             }),
             operation: Mutex::new(()),
             testbench: Mutex::new(TestbenchRuntime::default()),
+            pending_external_open: Mutex::new(None),
             settings_file,
             instance: autosar_config_core::execution::monotonic_ns()?,
             rule_set_identity,
@@ -257,7 +273,25 @@ impl AppState {
             updater_configured: self.updater_configured,
             actions: self.action_capabilities(session),
             verification_mode: cfg!(feature = "native-webdriver"),
-            recent_projects: session.settings.recent_projects.clone(),
+            auto_reopen_last_project: session.settings.auto_reopen_last_project,
+            has_pending_external_open: self.pending_external_open.lock().is_some(),
+            dialog_directories: session.settings.dialog_directories.clone(),
+            project_paths: session.workspace.as_deref().and_then(|workspace| {
+                workspace.project_root().map(|root| {
+                    resolve_project_paths(
+                        root,
+                        workspace.project_delivery_defaults(),
+                        session.target,
+                        &session.settings.project_preferences,
+                    )
+                })
+            }),
+            recent_projects: session
+                .settings
+                .recent_projects
+                .iter()
+                .map(to_wire_recent)
+                .collect(),
         }
     }
 
@@ -476,6 +510,168 @@ impl AppState {
         })
     }
 
+    pub fn configure_auto_reopen_last_project(
+        &self,
+        fingerprint: &str,
+        enabled: bool,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        self.configure_presentation(fingerprint, |settings| {
+            settings.auto_reopen_last_project = enabled
+        })
+    }
+
+    pub fn remove_recent_project(
+        &self,
+        fingerprint: &str,
+        kind: RecentProjectKind,
+        path: String,
+        paths: Vec<String>,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        self.configure_presentation(fingerprint, move |settings| {
+            let _ = remove_recent(&mut settings.recent_projects, kind, &path, &paths);
+        })
+    }
+
+    pub fn prune_missing_recent_projects(
+        &self,
+        fingerprint: &str,
+    ) -> Result<Reply<u32>, autosar_config_core::LocalizedText> {
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        if let Some(error) = &session.settings_error {
+            return Err(error.clone());
+        }
+        let mut settings = session.settings.clone();
+        let removed = prune_missing_recent(&mut settings.recent_projects);
+        if removed > 0 {
+            let bytes = persist_settings(
+                &self.settings_file,
+                &mut settings,
+                session.settings_bytes.as_deref(),
+                session.revision,
+            )?;
+            session.settings = settings;
+            session.settings_bytes = Some(bytes);
+            session.settings_error = None;
+        }
+        Ok(Reply {
+            value: u32::try_from(removed).unwrap_or(u32::MAX),
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub fn update_project_preferences(
+        &self,
+        fingerprint: &str,
+        patch: ProjectPreferencePatch,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        if let Some(error) = &session.settings_error {
+            return Err(error.clone());
+        }
+        let Some((root, delivery, target)) = session.workspace.as_deref().and_then(|ws| {
+            ws.project_root().map(|root| {
+                (
+                    root.to_path_buf(),
+                    ws.project_delivery_defaults().cloned(),
+                    session.target,
+                )
+            })
+        }) else {
+            return Ok(Reply {
+                value: (),
+                capabilities: self.capabilities_locked(&session),
+                input_fingerprint: fingerprint.into(),
+            });
+        };
+        let (default_output, default_build, default_dbc) =
+            default_project_paths(&root, delivery.as_ref(), target);
+        let key = canonical_project_key(&root);
+        let mut settings = session.settings.clone();
+        upsert_project_preference(&mut settings.project_preferences, key, |entry| {
+            if let Some(output) = patch.ecu_output_directory.as_deref() {
+                entry.ecu_output_directory = normalize_directory_override(output, &default_output);
+            }
+            if let Some(build) = patch.build_directory.as_deref() {
+                entry.build_directory = normalize_directory_override(build, &default_build);
+            }
+            if let Some(dbc) = patch.dbc_export_directory.as_deref() {
+                entry.dbc_export_directory = normalize_directory_override(dbc, &default_dbc);
+            }
+        });
+        let bytes = persist_settings(
+            &self.settings_file,
+            &mut settings,
+            session.settings_bytes.as_deref(),
+            session.revision,
+        )?;
+        session.settings = settings;
+        session.settings_bytes = Some(bytes);
+        session.settings_error = None;
+        Ok(Reply {
+            value: (),
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub fn reset_project_preferences(
+        &self,
+        fingerprint: &str,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        if let Some(error) = &session.settings_error {
+            return Err(error.clone());
+        }
+        let Some(root) = session
+            .workspace
+            .as_deref()
+            .and_then(Workspace::project_root)
+            .map(Path::to_path_buf)
+        else {
+            return Ok(Reply {
+                value: (),
+                capabilities: self.capabilities_locked(&session),
+                input_fingerprint: fingerprint.into(),
+            });
+        };
+        let key = canonical_project_key(&root);
+        let mut settings = session.settings.clone();
+        upsert_project_preference(&mut settings.project_preferences, key, |entry| {
+            entry.ecu_output_directory = None;
+            entry.build_directory = None;
+            entry.dbc_export_directory = None;
+        });
+        let bytes = persist_settings(
+            &self.settings_file,
+            &mut settings,
+            session.settings_bytes.as_deref(),
+            session.revision,
+        )?;
+        session.settings = settings;
+        session.settings_bytes = Some(bytes);
+        session.settings_error = None;
+        Ok(Reply {
+            value: (),
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub(crate) fn set_pending_external_open(&self, request: ExternalOpenRequest) {
+        *self.pending_external_open.lock() = Some(request);
+    }
+
+    pub(crate) fn take_pending_external_open(&self) -> Option<ExternalOpenRequest> {
+        self.pending_external_open.lock().take()
+    }
+
     pub fn capabilities(&self) -> Result<Capabilities, autosar_config_core::LocalizedText> {
         let session = self.session.lock();
         Ok(self.capabilities_locked(&session))
@@ -640,9 +836,7 @@ impl AppState {
         })
     }
 
-    pub(crate) fn record_recent_locked(&self, session: &mut Session, entry: RecentProject) {
-        let mut settings = session.settings.clone();
-        push_recent(&mut settings.recent_projects, entry);
+    fn save_local_settings_best_effort(&self, session: &mut Session, mut settings: Settings) {
         if session.settings_error.is_none()
             && let Ok(bytes) = persist_settings(
                 &self.settings_file,
@@ -654,6 +848,75 @@ impl AppState {
             session.settings_bytes = Some(bytes);
         }
         session.settings = settings;
+    }
+
+    pub(crate) fn record_recent_locked(&self, session: &mut Session, entry: StoredRecentProject) {
+        let mut settings = session.settings.clone();
+        push_recent(&mut settings.recent_projects, entry);
+        self.save_local_settings_best_effort(session, settings);
+    }
+
+    pub(crate) fn record_dialog_directory_locked(
+        &self,
+        session: &mut Session,
+        kind: DialogDirectoryKind,
+        path: &Path,
+    ) {
+        let mut settings = session.settings.clone();
+        set_dialog_directory(&mut settings.dialog_directories, kind, path);
+        self.save_local_settings_best_effort(session, settings);
+    }
+
+    pub(crate) fn record_project_paths_locked(
+        &self,
+        session: &mut Session,
+        patch: ProjectPreferencePatch,
+        target: Option<BuildTarget>,
+    ) {
+        let Some((root, delivery, active_target)) = session.workspace.as_deref().and_then(|ws| {
+            ws.project_root().map(|root| {
+                (
+                    root.to_path_buf(),
+                    ws.project_delivery_defaults().cloned(),
+                    session.target,
+                )
+            })
+        }) else {
+            return;
+        };
+        let effective_target = target.unwrap_or(active_target);
+        let (default_output, default_build, default_dbc) =
+            default_project_paths(&root, delivery.as_ref(), effective_target);
+        let key = canonical_project_key(&root);
+        let mut settings = session.settings.clone();
+        upsert_project_preference(&mut settings.project_preferences, key, |entry| {
+            if let Some(output) = patch.ecu_output_directory.as_deref() {
+                entry.ecu_output_directory = normalize_directory_override(output, &default_output);
+            }
+            if let Some(build) = patch.build_directory.as_deref() {
+                entry.build_directory = normalize_directory_override(build, &default_build);
+            }
+            if let Some(dbc) = patch.dbc_export_directory.as_deref() {
+                entry.dbc_export_directory = normalize_directory_override(dbc, &default_dbc);
+            }
+            if let Some(target) = target {
+                entry.last_build_target = Some(target);
+            }
+        });
+        self.save_local_settings_best_effort(session, settings);
+    }
+
+    pub(crate) fn restore_project_target_locked(&self, session: &mut Session, root: &Path) {
+        let key = canonical_project_key(root);
+        if let Some(saved_target) = session
+            .settings
+            .project_preferences
+            .iter()
+            .find(|entry| entry.project_key == key)
+            .and_then(|entry| entry.last_build_target)
+        {
+            session.target = saved_target;
+        }
     }
 
     pub fn close(
@@ -734,7 +997,11 @@ impl AppState {
         // Presentation saves do not advance the engineering fingerprint during validation.
         settings.language = session.settings.language;
         settings.appearance = session.settings.appearance;
+        settings.update_channel = session.settings.update_channel;
+        settings.auto_reopen_last_project = session.settings.auto_reopen_last_project;
         settings.recent_projects = session.settings.recent_projects.clone();
+        settings.project_preferences = session.settings.project_preferences.clone();
+        settings.dialog_directories = session.settings.dialog_directories.clone();
         let bytes = persist_settings(
             &self.settings_file,
             &mut settings,
@@ -780,6 +1047,16 @@ impl AppState {
         let mut session = self.session.lock();
         let mut settings = session.settings.clone();
         settings.build_target = Some(target);
+        if let Some(root) = session
+            .workspace
+            .as_deref()
+            .and_then(Workspace::project_root)
+        {
+            let key = canonical_project_key(root);
+            upsert_project_preference(&mut settings.project_preferences, key, |entry| {
+                entry.last_build_target = Some(target);
+            });
+        }
         let bytes = persist_settings(
             &self.settings_file,
             &mut settings,
@@ -1346,5 +1623,141 @@ mod language_tests {
         let result = state.configure_tools(&capabilities.fingerprint, tools);
         assert_eq!(result.err().unwrap(), error);
         assert_eq!(fs::read(fixture.settings()).unwrap(), original);
+    }
+
+    #[test]
+    fn recent_governance_project_preferences_and_auto_reopen_persist_and_survive_tool_saves() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let project_dir = fixture.0.join("GatewayProj");
+        let preview =
+            Workspace::preview_project_creation(&project_dir, "GatewayProj", "standard-ecu")
+                .unwrap();
+        let workspace = Arc::new(Workspace::create_project_previewed(&preview).unwrap());
+        let manifest_path = display_path_string(workspace.project_manifest_path().unwrap());
+        let missing_path = display_path_string(&fixture.0.join("MissingProj/MissingProj.autra"));
+
+        {
+            let mut session = state.session.lock();
+            session.workspace = Some(workspace);
+            state.record_recent_locked(
+                &mut session,
+                StoredRecentProject {
+                    name: "MissingProj".into(),
+                    path: missing_path.clone(),
+                    kind: RecentProjectKind::Manifest,
+                    paths: Vec::new(),
+                },
+            );
+            state.record_recent_locked(
+                &mut session,
+                StoredRecentProject {
+                    name: "GatewayProj".into(),
+                    path: manifest_path.clone(),
+                    kind: RecentProjectKind::Manifest,
+                    paths: Vec::new(),
+                },
+            );
+        }
+
+        let caps = state.capabilities().unwrap();
+        assert!(caps.auto_reopen_last_project);
+        assert_eq!(caps.recent_projects.len(), 2);
+        assert!(caps.recent_projects[0].exists);
+        assert!(!caps.recent_projects[1].exists);
+
+        // Default resolved paths use <projectRoot>/generated and <projectRoot>/build/<target>
+        let paths = caps.project_paths.as_ref().unwrap();
+        assert_eq!(
+            paths.ecu_output_directory,
+            display_path_string(&project_dir.join("generated"))
+        );
+        assert_eq!(
+            paths.build_directory,
+            display_path_string(&project_dir.join("build").join(caps.target.spec().id))
+        );
+        assert!(!paths.has_local_override);
+
+        // Save custom local overrides & disable auto-reopen
+        let custom_out = display_path_string(&fixture.0.join("custom-out"));
+        let custom_build = display_path_string(&fixture.0.join("custom-build"));
+        let reply = state
+            .update_project_preferences(
+                &caps.fingerprint,
+                ProjectPreferencePatch {
+                    ecu_output_directory: Some(custom_out.clone()),
+                    build_directory: Some(custom_build.clone()),
+                    dbc_export_directory: None,
+                },
+            )
+            .unwrap();
+        let updated_paths = reply.capabilities.project_paths.as_ref().unwrap();
+        assert_eq!(updated_paths.ecu_output_directory, custom_out);
+        assert_eq!(updated_paths.build_directory, custom_build);
+        assert!(updated_paths.has_local_override);
+
+        let reply = state
+            .configure_auto_reopen_last_project(&reply.capabilities.fingerprint, false)
+            .unwrap();
+        assert!(!reply.capabilities.auto_reopen_last_project);
+
+        // Saving execution tools must preserve auto_reopen, project_preferences, recent_projects
+        let executable = std::env::current_exe().unwrap();
+        let tools = ExecutionSettings::new(
+            executable.clone(),
+            executable.clone(),
+            executable.clone(),
+            executable,
+        )
+        .unwrap();
+        let tool_reply = state
+            .configure_tools(&reply.capabilities.fingerprint, tools)
+            .unwrap();
+        assert!(!tool_reply.capabilities.auto_reopen_last_project);
+        assert_eq!(
+            tool_reply
+                .capabilities
+                .project_paths
+                .as_ref()
+                .unwrap()
+                .ecu_output_directory,
+            custom_out
+        );
+
+        // Prune missing recent projects removes only the missing entry
+        let pruned = state
+            .prune_missing_recent_projects(&tool_reply.capabilities.fingerprint)
+            .unwrap();
+        assert_eq!(pruned.value, 1);
+        assert_eq!(pruned.capabilities.recent_projects.len(), 1);
+        assert_eq!(pruned.capabilities.recent_projects[0].path, manifest_path);
+
+        // Reset project preferences restores convention defaults
+        let reset = state
+            .reset_project_preferences(&pruned.capabilities.fingerprint)
+            .unwrap();
+        let reset_paths = reset.capabilities.project_paths.as_ref().unwrap();
+        assert!(!reset_paths.has_local_override);
+        assert_eq!(
+            reset_paths.ecu_output_directory,
+            display_path_string(&project_dir.join("generated"))
+        );
+
+        // Remove single recent entry
+        let removed = state
+            .remove_recent_project(
+                &reset.capabilities.fingerprint,
+                RecentProjectKind::Manifest,
+                manifest_path,
+                Vec::new(),
+            )
+            .unwrap();
+        assert!(removed.capabilities.recent_projects.is_empty());
+
+        // Reload from disk confirms persistence
+        let reloaded = AppState::new(fixture.settings()).unwrap();
+        let reloaded_caps = reloaded.capabilities().unwrap();
+        assert!(!reloaded_caps.auto_reopen_last_project);
+        assert!(reloaded_caps.recent_projects.is_empty());
     }
 }

@@ -24,10 +24,17 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
   const setStages = session.field('stages');
 
   async function changeTarget(target: BuildTarget) {
+    const previousDefaultBuild =
+      session.capabilitiesRef.current?.projectPaths?.defaultBuildDirectory ?? '';
+    const currentBuild = stateRef.current.buildDirectory;
     invalidateOperation();
     try {
       await call('select_build_target', { target });
+      const nextPaths = session.capabilitiesRef.current?.projectPaths;
+      const shouldSyncBuildDir =
+        Boolean(nextPaths) && (!currentBuild.trim() || currentBuild === previousDefaultBuild);
       patchState({
+        ...(shouldSyncBuildDir && nextPaths ? { buildDirectory: nextPaths.buildDirectory } : {}),
         generationPreview: null,
         generated: null,
         built: null,
@@ -221,12 +228,31 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     }
   }
 
+  async function configureAutoReopenLastProject(enabled: boolean) {
+    if (!native || running.current) return;
+    const generation = epoch.current;
+    running.current = true;
+    setBusy(message('activity.saveStartup'));
+    try {
+      await call('configure_auto_reopen_last_project', { enabled });
+      setSettingsNotice({ tone: 'success', text: message('controller.settings.startupSaved') });
+    } catch (error) {
+      setSettingsNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
   return {
     changeTarget,
     configureTools,
     configureAppearance,
     configureLanguage,
     configureUpdateChannel,
+    configureAutoReopenLastProject,
     checkForUpdate,
     installUpdate,
   };

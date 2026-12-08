@@ -378,7 +378,11 @@ impl Workspace {
                 let path = stage.join(format!("{index}.application"));
                 stage_file(&path, file.contents.as_bytes(), &mut staged)?;
             }
-            let staged_manifest = stage.join(MANIFEST);
+            let staged_manifest = stage.join(
+                manifest_path
+                    .file_name()
+                    .unwrap_or_else(|| std::ffi::OsStr::new(MANIFEST)),
+            );
             stage_file(
                 &staged_manifest,
                 expected.manifest_after.as_bytes(),
@@ -577,13 +581,17 @@ mod tests {
         }
         inputs.sort_by(|left, right| left.path.cmp(&right.path));
         let manifest = ProjectManifest {
+            schema: None,
             format_version: 2,
+            name: None,
             layers: None,
             declared_release: "R24-11".into(),
             profile_hint: crate::integration::PROFILE.into(),
             inputs,
             application_inputs: Vec::new(),
             accepted_extension_definitions: Vec::new(),
+            delivery: None,
+            extra: BTreeMap::new(),
         };
         let path = root.join(MANIFEST);
         fs::write(

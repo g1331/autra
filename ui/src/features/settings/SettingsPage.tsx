@@ -28,6 +28,7 @@ const SETTINGS_BUSY_KEYS = new Set([
   'activity.saveTools',
   'activity.saveAppearance',
   'activity.saveUpdateChannel',
+  'activity.saveStartup',
   'activity.acceptDefinitions',
   'activity.removeDefinitions',
   'activity.saveLanguage',
@@ -237,6 +238,27 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     { value: 'en', label: t('shell.settings.english') },
                   ]}
                 />
+              </KeyValueRow>
+            </KeyValueList>
+            <h3 className="settings-section-title settings-section-spaced">
+              {t('shell.settings.startup')}
+            </h3>
+            <KeyValueList>
+              <KeyValueRow
+                label={t('shell.settings.startupRestore')}
+                hint={t('shell.settings.autoReopenHelp')}
+              >
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={c.capabilities?.autoReopenLastProject ?? true}
+                    disabled={locked}
+                    onChange={(event) =>
+                      void c.configureAutoReopenLastProject(event.target.checked)
+                    }
+                  />
+                  {t('shell.settings.autoReopenLastProject')}
+                </label>
               </KeyValueRow>
             </KeyValueList>
           </section>

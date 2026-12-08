@@ -11,4 +11,7 @@
 pub mod delivery;
 pub(crate) mod output;
 
-pub use output::{StagedBuild, StagedGeneration, remove_dir_all_best_effort};
+pub use output::{
+    BUILD_MARKER_FILE, StagedBuild, StagedGeneration, remove_dir_all_best_effort,
+    write_build_marker,
+};

@@ -460,6 +460,7 @@ pub fn build_ecu_project(
             "backend.integration.handoff.declared_native_binary_missing"
         ));
     }
+    generator::write_build_marker(&output, &project)?;
     fs::remove_dir_all(capture).map_err(|error| error.to_string())?;
     Ok(BuildReport {
         binary_path: binary.display().to_string(),

@@ -4,12 +4,15 @@ import {
   CircleDashed,
   CircleX,
   Cpu,
+  ExternalLink,
   FolderOpen,
   History,
   LoaderCircle,
+  RotateCcw,
 } from 'lucide-react';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
 import { SelectField } from '../../shared/ui/SelectField';
+import { Tooltip } from '../../shared/ui/Tooltip';
 import { CommandActions } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { useLocale } from '../../i18n';
@@ -120,8 +123,19 @@ export function IntegrationDelivery({
       controller.stages.virtual.state === 'done',
     );
   const guidanceSuccess = !busy && !failed && Boolean(verified?.passed || built || generated);
-  const choose = (onChoose: (path: string) => void) => (
-    <button type="button" disabled={busy || !native} onClick={() => void chooseDirectory(onChoose)}>
+  const projectPaths = controller.capabilities?.projectPaths ?? null;
+  const canRestoreDefaults = Boolean(
+    projectPaths &&
+    (projectPaths.hasLocalOverride ||
+      output !== projectPaths.defaultEcuOutputDirectory ||
+      buildDirectory !== projectPaths.defaultBuildDirectory),
+  );
+  const choose = (onChoose: (path: string) => void, defaultPath?: string | null) => (
+    <button
+      type="button"
+      disabled={busy || !native}
+      onClick={() => void chooseDirectory(onChoose, defaultPath)}
+    >
       <FolderOpen size={iconSize.control} aria-hidden="true" />
       {t('action.browse')}
     </button>
@@ -134,6 +148,19 @@ export function IntegrationDelivery({
           <h2>{t('shell.delivery.title')}</h2>
           <p>{t('shell.delivery.description')}</p>
         </div>
+        {projectPaths ? (
+          <div className="section-actions">
+            <button
+              type="button"
+              disabled={busy || !native || !canRestoreDefaults}
+              data-testid="delivery-restore-defaults"
+              onClick={() => controller.restoreDeliveryDefaults?.()}
+            >
+              <RotateCcw size={iconSize.control} aria-hidden="true" />
+              {t('action.restoreDefaults')}
+            </button>
+          </div>
+        ) : null}
       </div>
       <ol className="stage-list">
         {stages.map(([name, state, label], index) => {
@@ -199,10 +226,32 @@ export function IntegrationDelivery({
                 value={displayPath(output)}
                 disabled={busy}
                 onChange={(e) => changeOutput(e.target.value)}
+                onBlur={() =>
+                  void controller.persistProjectPaths?.({
+                    ecuOutputDirectory: output,
+                    buildDirectory: null,
+                    dbcExportDirectory: null,
+                  })
+                }
               />
-              {choose(changeOutput)}
+              {choose((path) => changeOutput(path, true), output || projectPaths?.projectRoot)}
+              <Tooltip label={t('action.openInFileManager')}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  data-testid="delivery-open-output-dir"
+                  aria-label={t('action.openInFileManager')}
+                  disabled={busy || !native || !output.trim()}
+                  onClick={() => void controller.openInFileManager?.(output)}
+                >
+                  <ExternalLink size={iconSize.control} aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
           </label>
+          {projectPaths?.hasLocalOverride ? (
+            <p className="field-help">{t('shell.delivery.customPathHint')}</p>
+          ) : null}
           <label className="checkbox-field">
             <input
               type="checkbox"
@@ -238,8 +287,30 @@ export function IntegrationDelivery({
                 value={displayPath(buildDirectory)}
                 disabled={busy}
                 onChange={(e) => changeBuildDirectory(e.target.value)}
+                onBlur={() =>
+                  void controller.persistProjectPaths?.({
+                    ecuOutputDirectory: null,
+                    buildDirectory,
+                    dbcExportDirectory: null,
+                  })
+                }
               />
-              {choose(changeBuildDirectory)}
+              {choose(
+                (path) => changeBuildDirectory(path, true),
+                buildDirectory || projectPaths?.projectRoot,
+              )}
+              <Tooltip label={t('action.openInFileManager')}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  data-testid="delivery-open-build-dir"
+                  aria-label={t('action.openInFileManager')}
+                  disabled={busy || !native || !buildDirectory.trim()}
+                  onClick={() => void controller.openInFileManager?.(buildDirectory)}
+                >
+                  <ExternalLink size={iconSize.control} aria-hidden="true" />
+                </button>
+              </Tooltip>
             </div>
           </label>
         </div>
@@ -280,10 +351,25 @@ export function IntegrationDelivery({
         </div>
         <div className="delivery-result-actions">
           {!busy && !failed && (built || generated) ? (
-            <CopyText
-              text={displayPath(built ? built.binaryPath : generated!.outputDirectory)}
-              label={t('action.copyPath')}
-            />
+            <>
+              <button
+                type="button"
+                disabled={!native}
+                data-testid="delivery-result-open-fm"
+                onClick={() =>
+                  void controller.openInFileManager?.(
+                    built ? built.binaryPath : generated!.outputDirectory,
+                  )
+                }
+              >
+                <ExternalLink size={iconSize.control} aria-hidden="true" />
+                {t('action.openInFileManager')}
+              </button>
+              <CopyText
+                text={displayPath(built ? built.binaryPath : generated!.outputDirectory)}
+                label={t('action.copyPath')}
+              />
+            </>
           ) : null}
           {buildOrVerifySucceeded ? (
             <button

@@ -3,7 +3,19 @@ use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+
+pub const BUILD_MARKER_FILE: &str = ".autra-build.json";
+const BUILD_MARKER_FORMAT: u32 = 1;
+const BUILD_MARKER_TOOL: &str = "autra";
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BuildDirectoryMarker {
+    format_version: u32,
+    tool: String,
+    source_directory: String,
+}
 
 fn is_transient_fs_lock(error: &std::io::Error) -> bool {
     if error.kind() == std::io::ErrorKind::PermissionDenied {
@@ -41,6 +53,77 @@ pub fn remove_dir_all_best_effort(path: &Path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         other => other,
     });
+}
+
+fn remove_dir_contents_best_effort(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if is_reparse_point(&meta) || !meta.file_type().is_dir() {
+            let _ = retry_transient_fs(|| match fs::remove_file(&path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            });
+        } else {
+            remove_dir_all_best_effort(&path);
+        }
+    }
+}
+
+fn set_file_modified_best_effort(path: &Path, modified: SystemTime) {
+    if let Ok(file) = fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.set_modified(modified);
+    }
+}
+
+fn existing_unchanged_mtime(path: &Path, new_bytes: &[u8]) -> Option<SystemTime> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if is_reparse_point(&meta) || !meta.file_type().is_file() {
+        return None;
+    }
+    let existing = fs::read(path).ok()?;
+    if existing != new_bytes {
+        return None;
+    }
+    meta.modified().ok()
+}
+
+/// Removes older `.autosar-config-backup-*` containers for `output_name`, retaining at most
+/// the latest backup (`keep_backup_root`) for safe rollback without unbounded growth.
+fn prune_stale_generation_backups(
+    parent: &Path,
+    output_name: &OsStr,
+    keep_backup_root: Option<&Path>,
+) {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if keep_backup_root.is_some_and(|keep| keep == path) {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !name.starts_with(".autosar-config-backup-") {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if is_reparse_point(&meta) || !meta.file_type().is_dir() {
+            continue;
+        }
+        if path.join(output_name).is_dir() {
+            remove_dir_all_best_effort(&path);
+        }
+    }
 }
 
 fn is_user_owned(path: &str) -> bool {
@@ -170,8 +253,12 @@ fn copy_user_app_tree(src: &Path, dst: &Path) -> Result<(), crate::LocalizedText
         if meta.file_type().is_dir() {
             copy_user_app_tree(&path, &target)?;
         } else if meta.file_type().is_file() {
+            let modified = meta.modified().ok();
             fs::copy(&path, &target)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+            if let Some(mtime) = modified {
+                set_file_modified_best_effort(&target, mtime);
+            }
         }
     }
     Ok(())
@@ -373,8 +460,14 @@ impl StagedGeneration {
                 fs::create_dir_all(parent)
                     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
             }
-            fs::write(target, contents)
+            let preserved_mtime = existing_unchanged_mtime(&staged.output.join(name), contents);
+            fs::write(&target, contents)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+            // Preserve the original mtime for byte-identical files so CMake + Ninja
+            // reuse compiled object files on incremental regeneration.
+            if let Some(mtime) = preserved_mtime {
+                set_file_modified_best_effort(&target, mtime);
+            }
         }
         Ok(staged)
     }
@@ -415,15 +508,15 @@ impl StagedGeneration {
         if let Some(guard) = &self.guard {
             guard.verify(Some(output))?;
         }
-        let backup = if existing {
+        let (backup_root, backup) = if existing {
             let backup_root = reserve_directory(parent, "backup", output_name)?;
             let preserved = backup_root.join(output_name);
             retry_transient_fs(|| fs::rename(output, &preserved)).map_err(|e| {
                 crate::product_message!("backend.generation.previous_output_backup_failed", "path" => output.display(), "backup" => preserved.display(), "error" => e.to_string())
             })?;
-            Some(preserved)
+            (Some(backup_root), Some(preserved))
         } else {
-            None
+            (None, None)
         };
         let stage = self
             .stage
@@ -437,6 +530,7 @@ impl StagedGeneration {
             });
         }
         self.stage = None;
+        prune_stale_generation_backups(parent, output_name, backup_root.as_deref());
         Ok(GenerationReport {
             output_directory: output.display().to_string(),
             previous_output_directory: backup.map(|path| path.display().to_string()),
@@ -462,11 +556,96 @@ pub(crate) fn generate_prepared(
     StagedGeneration::new(files, output, expected_revision)?.commit()
 }
 
-/// Native build output remains private until a fingerprint-checked commit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StagedBuildOrigin {
+    Created,
+    ExistingEmpty,
+    ExistingAutra,
+}
+
+enum BuildOutputState {
+    Missing,
+    Empty,
+    AutraOwned(BuildDirectoryMarker),
+}
+
+/// Writes the `.autra-build.json` ownership marker inside a successful build directory
+/// so subsequent builds can safely reuse and incrementally rebuild in-place.
+pub fn write_build_marker(build_dir: &Path, source_dir: &Path) -> Result<(), crate::LocalizedText> {
+    let source = crate::target::strip_windows_verbatim_prefix(
+        &fs::canonicalize(source_dir).unwrap_or_else(|_| source_dir.to_path_buf()),
+    );
+    let marker = BuildDirectoryMarker {
+        format_version: BUILD_MARKER_FORMAT,
+        tool: BUILD_MARKER_TOOL.to_owned(),
+        source_directory: source.display().to_string(),
+    };
+    let mut bytes = serde_json::to_vec_pretty(&marker)
+        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    bytes.push(b'\n');
+    let marker_path = build_dir.join(BUILD_MARKER_FILE);
+    retry_transient_fs(|| fs::write(&marker_path, &bytes))
+        .map_err(|error| crate::LocalizedText::from(error.to_string()))
+}
+
+fn read_build_marker(dir: &Path) -> Result<Option<BuildDirectoryMarker>, crate::LocalizedText> {
+    let marker_path = dir.join(BUILD_MARKER_FILE);
+    let meta = match fs::symlink_metadata(&marker_path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.to_string().into()),
+    };
+    if is_reparse_point(&meta) || !meta.file_type().is_file() {
+        return Ok(None);
+    }
+    let bytes = match fs::read(&marker_path) {
+        Ok(bytes) => bytes,
+        Err(_) => return Ok(None),
+    };
+    let Ok(marker) = serde_json::from_slice::<BuildDirectoryMarker>(&bytes) else {
+        return Ok(None);
+    };
+    if marker.format_version == BUILD_MARKER_FORMAT && marker.tool == BUILD_MARKER_TOOL {
+        Ok(Some(marker))
+    } else {
+        Ok(None)
+    }
+}
+
+fn same_canonical_path(left: &Path, right: &Path) -> bool {
+    match (fs::canonicalize(left), fs::canonicalize(right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => left == right,
+    }
+}
+
+fn cmake_cache_compatible(build_dir: &Path, source_dir: &Path) -> bool {
+    let cache_path = build_dir.join("CMakeCache.txt");
+    let Ok(contents) = fs::read_to_string(&cache_path) else {
+        return true;
+    };
+    for line in contents.lines() {
+        if let Some(cached_build) = line.strip_prefix("CMAKE_CACHEFILE_DIR:INTERNAL=")
+            && !same_canonical_path(Path::new(cached_build), build_dir)
+        {
+            return false;
+        }
+        if let Some(cached_source) = line.strip_prefix("CMAKE_HOME_DIRECTORY:INTERNAL=")
+            && !same_canonical_path(Path::new(cached_source), source_dir)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// Native build output stays guarded against arbitrary non-empty directories while
+/// supporting safe in-place incremental reuse of Autra-marked build directories.
 pub struct StagedBuild {
-    root: PathBuf,
-    directory: PathBuf,
+    project: PathBuf,
     output: PathBuf,
+    origin: StagedBuildOrigin,
+    committed: bool,
 }
 
 impl StagedBuild {
@@ -520,44 +699,63 @@ impl StagedBuild {
                 "backend.generation.build_independent_output_required"
             ));
         }
-        check_empty_build_output(&output)?;
-        fs::create_dir_all(&parent)
-            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        let name = output
-            .file_name()
-            .ok_or_else(|| crate::product_message!("backend.generation.build_name_required"))?;
-        let root = reserve_directory(&parent, "build-stage", name)?;
-        let directory = root.join("build");
+        let state = check_build_output(&output)?;
+        let origin = match state {
+            BuildOutputState::Missing => {
+                fs::create_dir_all(&output)
+                    .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+                StagedBuildOrigin::Created
+            }
+            BuildOutputState::Empty => StagedBuildOrigin::ExistingEmpty,
+            BuildOutputState::AutraOwned(marker) => {
+                let reusable = same_canonical_path(Path::new(&marker.source_directory), &project)
+                    && cmake_cache_compatible(&output, &project);
+                if !reusable {
+                    remove_dir_contents_best_effort(&output);
+                }
+                StagedBuildOrigin::ExistingAutra
+            }
+        };
         Ok(Self {
-            root,
-            directory,
+            project,
             output,
+            origin,
+            committed: false,
         })
     }
 
     pub fn directory(&self) -> &Path {
-        &self.directory
+        &self.output
     }
 
     pub fn commit(mut self) -> Result<PathBuf, crate::LocalizedText> {
-        check_empty_build_output(&self.output)?;
-        if self.output.exists() {
-            retry_transient_fs(|| fs::remove_dir(&self.output))
-                .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        }
-        retry_transient_fs(|| fs::rename(&self.directory, &self.output))
+        let metadata = fs::symlink_metadata(&self.output)
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+        if is_reparse_point(&metadata) || !metadata.file_type().is_dir() {
+            return Err(crate::product_message!(
+                "backend.generation.build_plain_directory_required"
+            ));
+        }
+        write_build_marker(&self.output, &self.project)?;
+        self.committed = true;
         Ok(std::mem::take(&mut self.output))
     }
 }
 
 impl Drop for StagedBuild {
     fn drop(&mut self) {
-        remove_dir_all_best_effort(&self.root);
+        if self.committed || self.output.as_os_str().is_empty() {
+            return;
+        }
+        match self.origin {
+            StagedBuildOrigin::Created => remove_dir_all_best_effort(&self.output),
+            StagedBuildOrigin::ExistingEmpty => remove_dir_contents_best_effort(&self.output),
+            StagedBuildOrigin::ExistingAutra => {}
+        }
     }
 }
 
-fn check_empty_build_output(output: &Path) -> Result<(), crate::LocalizedText> {
+fn check_build_output(output: &Path) -> Result<BuildOutputState, crate::LocalizedText> {
     match fs::symlink_metadata(output) {
         Ok(metadata) if is_reparse_point(&metadata) || !metadata.file_type().is_dir() => Err(
             crate::product_message!("backend.generation.build_plain_directory_required"),
@@ -566,16 +764,20 @@ fn check_empty_build_output(output: &Path) -> Result<(), crate::LocalizedText> {
             if fs::read_dir(output)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?
                 .next()
-                .is_some()
+                .is_none()
             {
+                return Ok(BuildOutputState::Empty);
+            }
+            if let Some(marker) = read_build_marker(output)? {
+                check_no_links(output, output)?;
+                Ok(BuildOutputState::AutraOwned(marker))
+            } else {
                 Err(crate::product_message!(
                     "backend.generation.build_empty_output_required"
                 ))
-            } else {
-                Ok(())
             }
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BuildOutputState::Missing),
         Err(error) => Err(error.to_string().into()),
     }
 }

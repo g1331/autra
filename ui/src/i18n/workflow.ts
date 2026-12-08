@@ -73,8 +73,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dialog.chooseDbc': '选择 CAN DBC 文件',
     'workflow.dialog.chooseCatalog': '选择扩展 catalog.json',
     'workflow.dialog.catalogFilter': '定义目录',
-    'workflow.dialog.projectFilter': '工作台工程',
-    'workflow.dialog.chooseMemberProject': '选择 workbench-project.json',
+    'workflow.dialog.projectFilter': 'Autra 工程',
+    'workflow.dialog.chooseMemberProject':
+      '选择 Autra 工程文件（.autra 或 workbench-project.json）',
     'workflow.application.initialized':
       '用户应用已初始化：{{warnings}} 条警告，{{recoveryFiles}} 个恢复文件待处理。之前的生成、构建与验证结果已失效。',
     'workflow.confirm.acceptCatalog':
@@ -271,8 +272,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dialog.chooseDbc': 'Select CAN DBC files',
     'workflow.dialog.chooseCatalog': 'Select extension catalog.json',
     'workflow.dialog.catalogFilter': 'Definition catalog',
-    'workflow.dialog.projectFilter': 'Workbench project',
-    'workflow.dialog.chooseMemberProject': 'Select workbench-project.json',
+    'workflow.dialog.projectFilter': 'Autra project',
+    'workflow.dialog.chooseMemberProject':
+      'Select Autra project (.autra or workbench-project.json)',
     'workflow.application.initialized':
       'User application initialized: {{warnings}} warnings, {{recoveryFiles}} recovery files to resolve. Previous generation, build and verification results are no longer valid.',
     'workflow.confirm.acceptCatalog':

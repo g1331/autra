@@ -381,11 +381,8 @@ fn linked_grid_can_id_removal_preserves_incomplete_configuration_editing() {
         assert!(workspace.integration_plan().is_err());
         let save = workspace.preview_save().unwrap();
         workspace.save_previewed(&save.revision).unwrap();
-        let reopened = Workspace::open_project_manifest(
-            &project.join("workbench-project.json"),
-            &scratch.0.join("cache"),
-        )
-        .unwrap();
+        let reopened =
+            Workspace::open_project_manifest(&project, &scratch.0.join("cache")).unwrap();
         assert!(reopened.integration_plan().is_err());
         let explicit_count = |view: &ProjectProjection| {
             view.fields

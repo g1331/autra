@@ -211,10 +211,27 @@ fn builtin_generation_never_installs_inside_authoritative_source_tree() {
     let live = scratch.0.join("Live");
     let workspace = signals(&live);
     let before = workspace.generation_snapshot().unwrap();
+    for forbidden in [
+        live.clone(),
+        scratch.0.clone(),
+        live.join("application"),
+        live.join("application").join("generated"),
+    ] {
+        assert!(
+            prepare(&workspace, false).preview(&forbidden).is_err(),
+            "expected forbidden output path {} to fail preview",
+            forbidden.display()
+        );
+        assert!(
+            prepare(&workspace, false).generate(&forbidden).is_err(),
+            "expected forbidden output path {} to fail generate",
+            forbidden.display()
+        );
+    }
     let output = live.join("generated");
-    assert!(prepare(&workspace, false).preview(&output).is_err());
-    assert!(prepare(&workspace, false).generate(&output).is_err());
-    assert!(!output.exists());
+    prepare(&workspace, false).preview(&output).unwrap();
+    prepare(&workspace, false).generate(&output).unwrap();
+    assert!(output.join("CMakeLists.txt").is_file());
     for input in before.inputs {
         assert_eq!(fs::read(input.disk_path).unwrap(), input.bytes);
     }
@@ -325,11 +342,7 @@ fn builtin_ecu_handoff_preserves_user_algorithm_in_independent_reconstructed_pro
         .into_bytes();
     assert_ne!(changed, application.bytes);
     fs::write(&application.disk_path, &changed).unwrap();
-    let workspace = Workspace::open_project_manifest(
-        &live.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let workspace = Workspace::open_project_manifest(&live, &scratch.0.join("cache")).unwrap();
     let plan = workspace.saved_integration_plan().unwrap();
     let output = scratch.0.join("package");
     prepare_ecu_project_for_workspace(&workspace, &plan, tooling::native_target(), true)
@@ -454,8 +467,7 @@ fn edit_standard_configuration(root: &Path, edit: impl FnOnce(&str) -> String) -
     assert_ne!(changed, original);
     fs::write(&path, &changed).unwrap();
     drop(workspace);
-    Workspace::open_project_manifest(&root.join("workbench-project.json"), &root.join("cache"))
-        .unwrap()
+    Workspace::open_project_manifest(root, &root.join("cache")).unwrap()
 }
 
 fn assert_native_generation_rejected(workspace: &Workspace, output: &Path) {
@@ -679,11 +691,7 @@ fn reject_core_change_with_prior_output(edit: impl FnOnce(&str) -> String) {
     assert_ne!(changed, original);
     fs::write(&path, &changed).unwrap();
     drop(workspace);
-    let workspace = Workspace::open_project_manifest(
-        &root.join("workbench-project.json"),
-        &scratch.0.join("cache"),
-    )
-    .unwrap();
+    let workspace = Workspace::open_project_manifest(&root, &scratch.0.join("cache")).unwrap();
     assert_native_generation_rejected(&workspace, &output);
     assert_eq!(fs::read_to_string(path).unwrap(), changed);
 }
@@ -907,7 +915,7 @@ fn unsupported_project_identities_are_refused_without_loading_or_rewriting() {
     let scratch = Scratch::new();
     let live = scratch.0.join("Live");
     drop(standard_named(&live, "Unsupported"));
-    let manifest_path = live.join("workbench-project.json");
+    let manifest_path = live.join("Unsupported.autra");
     let current = fs::read(&manifest_path).unwrap();
     let current_value: serde_json::Value = serde_json::from_slice(&current).unwrap();
     assert_eq!(

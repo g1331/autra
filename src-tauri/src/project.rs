@@ -1,4 +1,7 @@
-use crate::workbench::{AppState, OperationKind, RecentProject, RecentProjectKind, Reply};
+use crate::workbench::{
+    AppState, DialogDirectoryKind, OperationKind, RecentProjectKind, Reply, StoredRecentProject,
+    display_path_string,
+};
 use crate::{SaveOutcome, background, commit_save};
 use autosar_config_core::{SavePreview, Workspace, WorkspaceView};
 use std::path::{Path, PathBuf};
@@ -57,7 +60,8 @@ pub(super) async fn open_project(
         let recent_paths = paths.clone();
         let workspace = Workspace::open(paths.into_iter().map(PathBuf::from).collect())?;
         let view = workspace.view();
-        let recent = RecentProject {
+        let first_arxml = recent_paths.first().cloned();
+        let recent = StoredRecentProject {
             name: view.name.clone(),
             path: recent_paths.first().cloned().unwrap_or_default(),
             kind: RecentProjectKind::Arxml,
@@ -66,6 +70,13 @@ pub(super) async fn open_project(
         operation.commit(move |session| {
             session.invalidate()?;
             session.workspace = Some(Arc::new(workspace));
+            if let Some(first) = first_arxml.as_deref() {
+                state.record_dialog_directory_locked(
+                    session,
+                    DialogDirectoryKind::Arxml,
+                    Path::new(first),
+                );
+            }
             state.record_recent_locked(session, recent);
             Ok(view)
         })
@@ -107,8 +118,29 @@ pub(super) async fn open_handoff_project(
                 catalog,
             )?;
             let view = imported.workspace.view();
+            let manifest = imported
+                .workspace
+                .project_manifest_path()
+                .map(display_path_string);
+            let destination_path = Path::new(destination);
             session.invalidate()?;
             session.workspace = Some(Arc::new(imported.workspace));
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Project,
+                destination_path.parent().unwrap_or(destination_path),
+            );
+            if let Some(manifest_path) = manifest {
+                state.record_recent_locked(
+                    session,
+                    StoredRecentProject {
+                        name: view.name.clone(),
+                        path: manifest_path,
+                        kind: RecentProjectKind::Manifest,
+                        paths: Vec::new(),
+                    },
+                );
+            }
             Ok(view)
         })
     })

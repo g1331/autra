@@ -105,6 +105,26 @@ export const commands = {
     __TAURI_INVOKE<Reply<null>>('select_build_target', { fingerprint, target }),
   cancelOperation: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('cancel_operation', { fingerprint }),
+  configureAutoReopenLastProject: (fingerprint: string, enabled: boolean) =>
+    __TAURI_INVOKE<Reply<null>>('configure_auto_reopen_last_project', { fingerprint, enabled }),
+  removeRecentProject: (
+    fingerprint: string,
+    kind: RecentProjectKind,
+    path: string,
+    paths: string[],
+  ) => __TAURI_INVOKE<Reply<null>>('remove_recent_project', { fingerprint, kind, path, paths }),
+  pruneMissingRecentProjects: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<number>>('prune_missing_recent_projects', { fingerprint }),
+  updateProjectPreferences: (fingerprint: string, patch: ProjectPreferencePatch) =>
+    __TAURI_INVOKE<Reply<null>>('update_project_preferences', { fingerprint, patch }),
+  resetProjectPreferences: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<null>>('reset_project_preferences', { fingerprint }),
+  openInFileManager: (path: string) => __TAURI_INVOKE<null>('open_in_file_manager', { path }),
+  takePendingExternalOpen: () =>
+    __TAURI_INVOKE<{
+      kind: ExternalOpenKind;
+      paths: string[];
+    } | null>('take_pending_external_open'),
   configureUpdateChannel: (fingerprint: string, channel: UpdateChannel) =>
     __TAURI_INVOKE<Reply<null>>('configure_update_channel', { fingerprint, channel }),
   checkForUpdate: (channel: 'stable' | 'nightly' | null) =>
@@ -324,6 +344,10 @@ export type Capabilities = {
   updaterConfigured: boolean;
   actions: ActionCapability[];
   verificationMode: boolean;
+  autoReopenLastProject: boolean;
+  hasPendingExternalOpen: boolean;
+  dialogDirectories: DialogDirectories;
+  projectPaths: ResolvedProjectPaths | null;
   recentProjects: RecentProject[];
 };
 
@@ -802,6 +826,12 @@ export type DiagnosticTransportContract = {
   maxDidToRead: number | null;
 };
 
+export type DialogDirectories = {
+  project?: string | null;
+  dbc?: string | null;
+  arxml?: string | null;
+};
+
 export type Endpoint = {
   instance: string;
   port: string;
@@ -848,6 +878,13 @@ export type ExtensionDefinitionView = {
   consumers: string[];
   available: boolean;
   reason: LocalizedText | null;
+};
+
+export type ExternalOpenKind = 'project' | 'dbc' | 'arxml';
+
+export type ExternalOpenRequest = {
+  kind: ExternalOpenKind;
+  paths: string[];
 };
 
 export type FieldDescriptor = {
@@ -1299,6 +1336,12 @@ export type ProjectFilePreview = {
   contents: string;
 };
 
+export type ProjectPreferencePatch = {
+  ecuOutputDirectory?: string | null;
+  buildDirectory?: string | null;
+  dbcExportDirectory?: string | null;
+};
+
 export type ProjectProjection = {
   workspaceEpoch: string;
   inputFingerprint: string;
@@ -1321,11 +1364,13 @@ export type ProjectProjection = {
   dirty: boolean;
 };
 
+/**  Wire representation of a recent project entry with live path-existence status. */
 export type RecentProject = {
   name: string;
   path: string;
   kind: RecentProjectKind;
   paths?: string[];
+  exists: boolean;
 };
 
 export type RecentProjectKind = 'manifest' | 'arxml';
@@ -1364,6 +1409,17 @@ export type Reply<T> = {
   value: T;
   capabilities: Capabilities;
   inputFingerprint: string;
+};
+
+export type ResolvedProjectPaths = {
+  projectRoot: string;
+  ecuOutputDirectory: string;
+  buildDirectory: string;
+  dbcExportDirectory: string;
+  defaultEcuOutputDirectory: string;
+  defaultBuildDirectory: string;
+  defaultDbcExportDirectory: string;
+  hasLocalOverride: boolean;
 };
 
 export type RteDataType = {
@@ -1995,6 +2051,45 @@ export type CommandMap = {
   cancel_operation: {
     args: { fingerprint: Parameters<typeof commands.cancelOperation>[0] };
     result: Awaited<ReturnType<typeof commands.cancelOperation>>;
+  };
+  configure_auto_reopen_last_project: {
+    args: {
+      fingerprint: Parameters<typeof commands.configureAutoReopenLastProject>[0];
+      enabled: Parameters<typeof commands.configureAutoReopenLastProject>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.configureAutoReopenLastProject>>;
+  };
+  remove_recent_project: {
+    args: {
+      fingerprint: Parameters<typeof commands.removeRecentProject>[0];
+      kind: Parameters<typeof commands.removeRecentProject>[1];
+      path: Parameters<typeof commands.removeRecentProject>[2];
+      paths: Parameters<typeof commands.removeRecentProject>[3];
+    };
+    result: Awaited<ReturnType<typeof commands.removeRecentProject>>;
+  };
+  prune_missing_recent_projects: {
+    args: { fingerprint: Parameters<typeof commands.pruneMissingRecentProjects>[0] };
+    result: Awaited<ReturnType<typeof commands.pruneMissingRecentProjects>>;
+  };
+  update_project_preferences: {
+    args: {
+      fingerprint: Parameters<typeof commands.updateProjectPreferences>[0];
+      patch: Parameters<typeof commands.updateProjectPreferences>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.updateProjectPreferences>>;
+  };
+  reset_project_preferences: {
+    args: { fingerprint: Parameters<typeof commands.resetProjectPreferences>[0] };
+    result: Awaited<ReturnType<typeof commands.resetProjectPreferences>>;
+  };
+  open_in_file_manager: {
+    args: { path: Parameters<typeof commands.openInFileManager>[0] };
+    result: Awaited<ReturnType<typeof commands.openInFileManager>>;
+  };
+  take_pending_external_open: {
+    args: Record<string, never>;
+    result: Awaited<ReturnType<typeof commands.takePendingExternalOpen>>;
   };
   configure_update_channel: {
     args: {
