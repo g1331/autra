@@ -1,7 +1,7 @@
 # 0034. 工程提效、高速 CI、CMake 交付与单树 MISRA 基线
 
 - 状态：已接受（实施中）
-- 取代／修订：取代 [0026](0026-project-source-acceptance-preserves-raw-analysis.md)、[0027](0027-misra-compliance-track.md)、[0032](0032-pr-checks-and-master-validation.md)、[0033](0033-c-diagnostic-fingerprints.md)；修订 [0004](0004-freertos-kernel-with-own-os-semantics.md)、[0016](0016-generated-project-layout-by-ownership.md)、[0025](0025-misra-layered-scope.md)
+- 取代／修订：取代 [0026](archive/0026-project-source-acceptance-preserves-raw-analysis.md)、[0027](archive/0027-misra-compliance-track.md)、[0032](archive/0032-pr-checks-and-master-validation.md)、[0033](archive/0033-c-diagnostic-fingerprints.md)；修订 [0004](0004-freertos-kernel-with-own-os-semantics.md)、[0016](0016-generated-project-layout-by-ownership.md)、[0025](0025-misra-layered-scope.md)
 
 ## 背景
 
