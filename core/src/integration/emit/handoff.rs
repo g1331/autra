@@ -1,6 +1,7 @@
 use super::ValidatedIntegrationPlan;
 use crate::execution::{ProcessOwner, ProcessSpec};
 use crate::generator;
+use crate::integration::{FORMAT_VERSION, INTEGRATION_FORMAT};
 use crate::target::{BuildTarget, ExecutionSettings, strip_windows_verbatim_prefix};
 use crate::{BuildReport, RunReport};
 use serde_json::{Value, json};
@@ -253,14 +254,17 @@ fn checked_project(
         &fs::read(project.join(super::outputs::INTEGRATION_PATH))
             .map_err(|error| error.to_string())?,
     )?;
+    if data["format"] != INTEGRATION_FORMAT || data["plan"]["formatVersion"] != FORMAT_VERSION {
+        return Err(crate::product_message!(
+            "backend.integration.handoff.integration_format_unsupported"
+        ));
+    }
     let selected = expected
         .iter()
         .find(|(path, _)| path == super::outputs::INTEGRATION_PATH)
         .map(|(_, bytes)| integration(bytes))
         .transpose()?;
-    if data["format"] != "autosar-ecu-integration-v3"
-        || selected.is_none_or(|selected| data["plan"]["profile"] != selected["plan"]["profile"])
-    {
+    if selected.is_none_or(|selected| data["plan"]["profile"] != selected["plan"]["profile"]) {
         return Err(crate::product_message!(
             "backend.integration.handoff.source_directory_integration_profile_mismatch"
         ));
@@ -677,6 +681,52 @@ pub fn verify_ecu_project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checked_project_accepts_v4_and_rejects_either_v3_identity() {
+        let project = generator::output::reserve_directory(
+            &std::env::temp_dir(),
+            "ecu-metadata-test",
+            OsStr::new("project"),
+        )
+        .unwrap();
+        let path = project.join(super::super::outputs::INTEGRATION_PATH);
+        fs::create_dir(path.parent().unwrap()).unwrap();
+        fs::write(project.join("CMakeLists.txt"), "").unwrap();
+        fs::write(project.join("target.json"), "").unwrap();
+        let target = BuildTarget::LinuxX64ControlledV1;
+        let mut metadata = json!({
+            "format": "autosar-ecu-integration-v4",
+            "plan": {"formatVersion": 4, "profile": "singlecore-ecu-v1"},
+            "target": target.spec().id,
+        });
+        let expected = [(
+            super::super::outputs::INTEGRATION_PATH.into(),
+            serde_json::to_vec(&metadata).unwrap(),
+        )];
+        fs::write(&path, &expected[0].1).unwrap();
+        let accepted = checked_project(&expected, &project);
+        let rejected = [
+            ("autosar-ecu-integration-v3", 4),
+            ("autosar-ecu-integration-v4", 3),
+        ]
+        .map(|(format, version)| {
+            metadata["format"] = json!(format);
+            metadata["plan"]["formatVersion"] = json!(version);
+            fs::write(&path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+            checked_project(&expected, &project)
+        });
+        generator::remove_dir_all_best_effort(&project);
+        assert_eq!(accepted.unwrap(), target);
+        for result in rejected {
+            assert_eq!(
+                result.unwrap_err(),
+                crate::product_message!(
+                    "backend.integration.handoff.integration_format_unsupported"
+                )
+            );
+        }
+    }
 
     #[test]
     fn cmake_and_ctest_arguments_strip_windows_verbatim_prefixes() {

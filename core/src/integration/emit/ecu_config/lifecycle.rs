@@ -4,6 +4,7 @@ use super::super::{
     com, composition, handoff, memmap, mode_binding, outputs,
 };
 use super::failure;
+use crate::integration::INTEGRATION_FORMAT;
 use crate::target::BuildTarget;
 
 fn render_stack_lifecycle_variant(
@@ -276,7 +277,7 @@ pub(super) fn emit_schm_main_and_package_outputs(
         format!(
             "{:#}\n",
             serde_json::json!({
-                "format": "autosar-ecu-integration-v3",
+                "format": INTEGRATION_FORMAT,
                 "plan": description,
                 "target": target.spec().id,
                 "owner": "single source-derived AUTOSTART extended task",

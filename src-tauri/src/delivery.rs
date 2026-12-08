@@ -6,7 +6,8 @@ use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
-    PlanDiagnostic, ValidatedIntegrationPlan, build_ecu_project, verify_ecu_project,
+    FORMAT_VERSION, INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan,
+    build_ecu_project, verify_ecu_project,
 };
 use autosar_config_core::target::BuildTarget;
 use autosar_config_core::{BuildReport, GenerationPreview, GenerationReport, RunReport};
@@ -179,12 +180,17 @@ pub(super) fn current_ecu(
     output: &Path,
 ) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
     check_target(output, operation.snapshot.target).map_err(integration_failure)?;
-    let plan = ecu_plan(operation)?;
     let data: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(output.join(autosar_config_core::integration::INTEGRATION_PATH))
+        &std::fs::read(output.join(INTEGRATION_PATH))
             .map_err(|error| integration_failure(error.to_string()))?,
     )
     .map_err(|error| integration_failure(error.to_string()))?;
+    if data["format"] != INTEGRATION_FORMAT || data["plan"]["formatVersion"] != FORMAT_VERSION {
+        return Err(integration_failure(autosar_config_core::product_message!(
+            "backend.integration.handoff.integration_format_unsupported"
+        )));
+    }
+    let plan = ecu_plan(operation)?;
     if data["plan"]
         != serde_json::to_value(plan.description())
             .map_err(|error| integration_failure(error.to_string()))?
