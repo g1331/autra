@@ -295,8 +295,13 @@ test.each(languages)(
     // Every toolbar command renders the label its menu entry uses.
     const toolbar = within(view.container.querySelector('.context-toolbar')).getAllByRole('button');
     expect(toolbar.map((button) => button.textContent)).toEqual(
-      expect.arrayContaining([translate('action.previewSave'), translate('action.validate')]),
+      expect.arrayContaining([translate('action.save'), translate('action.validate')]),
     );
+    expect(
+      within(view.container.querySelector('.context-toolbar')).getByRole('button', {
+        name: translate('action.previewSave'),
+      }),
+    ).toBeTruthy();
     const menuItems = [];
     for (const menu of ['file', 'edit', 'view', 'tools', 'help']) {
       menuItems.push(
@@ -335,6 +340,7 @@ test.each(languages)(
     const commands = within(palette)
       .getAllByRole('option')
       .map((option) => option.firstChild.textContent);
+    expect(commands).toContain(translate('action.save'));
     expect(commands).toContain(translate('action.previewSave'));
     // Commands without a menu entry (page-only actions) still read their action label.
     const actionLabels = Object.entries(actionResources[language])

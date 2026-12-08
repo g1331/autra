@@ -15,6 +15,7 @@ import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner'
 import type { DocumentTab } from './projectTypes';
 import { projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
+import type { CommFocusRequest } from '../../app/shellState';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
 import { native } from '../../ipc/native';
@@ -34,6 +35,8 @@ interface Dependencies {
   prepareChanges: () => Promise<void>;
   previewIntegrationSave: () => void;
   saveProject: () => void;
+  directSaveIntegration: () => Promise<void> | void;
+  directSaveProject: () => Promise<void> | void;
 }
 
 export function createProjectActions(session: WorkbenchSession, dependencies: Dependencies) {
@@ -47,6 +50,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     prepareChanges,
     previewIntegrationSave,
     saveProject,
+    directSaveIntegration,
+    directSaveProject,
   } = dependencies;
   const {
     stateRef,
@@ -646,6 +651,42 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     await closeTabsByPredicate(() => false);
   }
 
+  function focusCommunication(focus: CommFocusRequest) {
+    const current = stateRef.current;
+    const tab: DocumentTab = { kind: 'communication' };
+    patchState({
+      commFocus: focus,
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
+      activeDocument: tab,
+      ...(current.workspace
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: focus,
+            }),
+          }
+        : {}),
+    });
+  }
+
+  async function cycleDocumentTab(direction: 1 | -1) {
+    const current = stateRef.current;
+    if (!current.workspace || current.tabs.length <= 1) return;
+    const index = current.tabs.findIndex((tab) => sameTab(tab, current.activeDocument));
+    const nextIndex =
+      index < 0 ? 0 : (index + direction + current.tabs.length) % current.tabs.length;
+    const target = current.tabs[nextIndex];
+    if (!target) return;
+    if (target.kind === 'source' && target.sourceId) {
+      await readSource(target.sourceId);
+    } else {
+      openDocument(target);
+    }
+  }
+
   async function navigateHistory(direction: -1 | 1) {
     const initial = stateRef.current;
     if (!initial.workspace) return;
@@ -844,6 +885,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
     if (stateRef.current.workspace?.integrationCandidate) previewIntegrationSave();
     else saveProject();
+  }
+
+  async function saveDirect() {
+    if (hasDrafts()) {
+      await guardContext(message('activity.save'), saveDirect);
+      return;
+    }
+    if (stateRef.current.workspace?.integrationCandidate) await directSaveIntegration();
+    else await directSaveProject();
   }
 
   async function continueReplacement(saved: WorkspaceView, error: Text | null) {
@@ -1132,6 +1182,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     closeOtherDocuments,
     closeDocumentsToRight,
     closeAllDocuments,
+    focusCommunication,
+    cycleDocumentTab,
     navigateBack,
     navigateForward,
     discardDrafts,
@@ -1140,6 +1192,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     applyDrafts,
     resolveGuard,
     requestSave,
+    saveDirect,
     continueReplacement,
     cancelSavePreview,
     selectObject,

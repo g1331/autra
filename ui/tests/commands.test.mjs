@@ -28,6 +28,7 @@ const actions = [
   'importHandoff',
   'importHandoffDirectory',
   'requestSave',
+  'saveDirect',
   'startProject',
   'setSettingsOpen',
   'setSettingsCategory',
@@ -38,6 +39,8 @@ const actions = [
   'setInspectorTab',
   'openDocument',
   'closeDocument',
+  'focusCommunication',
+  'cycleDocumentTab',
   'readSource',
   'setToolWindow',
   'inspectIntegration',
@@ -256,6 +259,7 @@ test('global shortcuts leave text fields alone and use the physical key', () => 
     );
   expect(fireEvent.keyDown(field, { key: 'Escape', code: 'Escape' })).toBe(true);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(controller.saveDirect).not.toHaveBeenCalled();
   expect(controller.requestSave).not.toHaveBeenCalled();
   expect(controller.setToolWindow).not.toHaveBeenCalled();
 
@@ -263,6 +267,8 @@ test('global shortcuts leave text fields alone and use the physical key', () => 
   fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
   expect(controller.setToolWindow).toHaveBeenCalledWith(null);
   fireEvent.keyDown(document.body, { key: 'ы', code: 'KeyS', ctrlKey: true });
+  expect(controller.saveDirect).toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: 'Ы', code: 'KeyS', ctrlKey: true, shiftKey: true });
   expect(controller.requestSave).toHaveBeenCalled();
   fireEvent.keyDown(document.body, { key: 'л', code: 'KeyK', ctrlKey: true });
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();

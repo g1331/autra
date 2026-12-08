@@ -446,11 +446,26 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
           </p>
           {activeTab === 'help' ? (
             <KeyValueList className="inspector-meta">
+              <KeyValueRow label="Ctrl+P">
+                <span>{t('action.quickOpen')}</span>
+              </KeyValueRow>
               <KeyValueRow label="Ctrl+K">
                 <span>{t('shell.app.commandSearch')}</span>
               </KeyValueRow>
               <KeyValueRow label="Ctrl+S">
+                <span>{t('action.save')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+Shift+S">
                 <span>{t('action.previewSave')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+W">
+                <span>{t('action.closeTab')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+Tab">
+                <span>{t('action.nextTab')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+,">
+                <span>{t('action.settings')}</span>
               </KeyValueRow>
               <KeyValueRow label="Alt+1">
                 <span>{t('shell.command.tree')}</span>

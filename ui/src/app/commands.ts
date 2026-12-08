@@ -46,6 +46,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'open',
       label: message('action.newProject'),
       menu: 'file',
+      shortcut: 'Ctrl+N',
       reason: c.actionReason('create'),
       run: () => c.openProjectEntry('empty'),
     },
@@ -85,9 +86,18 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     {
       id: 'save',
       group: 'save',
-      label: message('action.previewSave'),
+      label: message('action.save'),
       menu: 'file',
       shortcut: 'Ctrl+S',
+      reason: workspaceReason,
+      run: c.saveDirect,
+    },
+    {
+      id: 'preview-save',
+      group: 'save',
+      label: message('action.previewSave'),
+      menu: 'file',
+      shortcut: 'Ctrl+Shift+S',
       reason: workspaceReason,
       run: c.requestSave,
     },
@@ -108,6 +118,19 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: c.previewExportDbc,
     },
     {
+      id: 'close-tab',
+      group: 'close',
+      label: message('action.closeTab'),
+      menu: 'file',
+      shortcut: 'Ctrl+W',
+      reason:
+        workspaceReason ||
+        ((c.tabs?.length ?? 0) <= 1 && c.activeDocument?.kind === 'architecture'
+          ? message('shell.reason.soleHomeTab')
+          : ''),
+      run: () => c.closeDocument(c.activeDocument),
+    },
+    {
       id: 'close',
       group: 'close',
       label: message('action.closeProject'),
@@ -120,6 +143,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'settings',
       label: message('action.settings'),
       menu: 'file',
+      shortcut: 'Ctrl+,',
       reason: '',
       run: () => c.setSettingsOpen(true),
     },
@@ -155,6 +179,26 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       reason:
         workspaceReason || (!c.canNavigateForward ? message('shell.reason.noForwardHistory') : ''),
       run: c.navigateForward,
+    },
+    {
+      id: 'next-tab',
+      group: 'navigation',
+      label: message('action.nextTab'),
+      menu: 'view',
+      shortcut: 'Ctrl+Tab',
+      reason:
+        workspaceReason || ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
+      run: () => c.cycleDocumentTab(1),
+    },
+    {
+      id: 'previous-tab',
+      group: 'navigation',
+      label: message('action.previousTab'),
+      menu: 'view',
+      shortcut: 'Ctrl+Shift+Tab',
+      reason:
+        workspaceReason || ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
+      run: () => c.cycleDocumentTab(-1),
     },
     {
       id: 'tree',

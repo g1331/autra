@@ -1,6 +1,9 @@
 import { composedMessage, message } from '../../i18n';
 import type { Text } from '../../i18n';
-import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
+import type { Value } from '../../ipc';
+import type { IntegrationInspection, SavePreview, WorkspaceView } from '../../ipc/types';
+
+type ProjectSaveOutcome = Value<'save_project'>;
 import type { Stage, StageState } from './stages';
 import { distinct } from '../../shared/ui/forms';
 import type { RunOperation } from '../../app/operationRunner';
@@ -57,6 +60,56 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   const setGenerationPreview = session.field('generationPreview');
   const setGenerationPreviewPath = session.field('generationPreviewPath');
 
+  function finishProjectSave(preview: SavePreview, result: ProjectSaveOutcome) {
+    acceptView(result.workspace);
+    if (result.error) {
+      markStage('save', 'failed', result.error);
+      setNotice({ tone: 'error', text: result.error });
+    } else if (result.workspace.dirty) {
+      markStage('save', 'failed', message('workflow.stage.backendUnsaved'));
+      setNotice({ tone: 'error', text: message('workflow.error.saveIncomplete') });
+    } else {
+      setStages({
+        ...stageDefaults,
+        save: { state: 'done', detail: message('workflow.stage.projectSaved') },
+      });
+      setNotice({
+        tone: 'success',
+        text: message('workflow.save.saved', {
+          count: preview.files.filter((file) => file.changed).length,
+        }),
+      });
+      setGenerated(null);
+      setBuilt(null);
+      setVirtualResult(null);
+    }
+    void continueReplacement(result.workspace, result.error);
+  }
+
+  function directSaveProject() {
+    const previousSaveStage = stateRef.current.stages.save;
+    return run(
+      { kind: 'action', label: message('activity.save') },
+      async () => {
+        const preview = await call('preview_save_project');
+        if (!preview.files.some((file) => file.changed) && !stateRef.current.savingForReplacement) {
+          return { preview, result: null as ProjectSaveOutcome | null };
+        }
+        const result = await call('save_project', { revision: preview.revision });
+        return { preview, result };
+      },
+      ({ preview, result }) => {
+        if (!result) {
+          markStage('save', previousSaveStage.state, previousSaveStage.detail);
+          setNotice({ tone: 'info', text: message('workflow.save.noChanges') });
+          return;
+        }
+        finishProjectSave(preview, result);
+      },
+      'save',
+    );
+  }
+
   function saveProject() {
     void run(
       { kind: 'savePreview', label: message('activity.previewSave') },
@@ -83,31 +136,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     void run(
       { kind: 'action', label: message('activity.save') },
       () => call('save_project', { revision: savePreview.revision }),
-      (result) => {
-        acceptView(result.workspace);
-        if (result.error) {
-          markStage('save', 'failed', result.error);
-          setNotice({ tone: 'error', text: result.error });
-        } else if (result.workspace.dirty) {
-          markStage('save', 'failed', message('workflow.stage.backendUnsaved'));
-          setNotice({ tone: 'error', text: message('workflow.error.saveIncomplete') });
-        } else {
-          setStages({
-            ...stageDefaults,
-            save: { state: 'done', detail: message('workflow.stage.projectSaved') },
-          });
-          setNotice({
-            tone: 'success',
-            text: message('workflow.save.saved', {
-              count: savePreview.files.filter((file) => file.changed).length,
-            }),
-          });
-          setGenerated(null);
-          setBuilt(null);
-          setVirtualResult(null);
-        }
-        void continueReplacement(result.workspace, result.error);
-      },
+      (result) => finishProjectSave(savePreview, result),
       'save',
     );
   }
@@ -150,6 +179,67 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     );
   }
 
+  function finishIntegrationSave(preview: SavePreview, result: ProjectSaveOutcome) {
+    acceptView(result.workspace);
+    patchState({
+      integrationPreview: null,
+      ...(!result.error && !result.workspace.dirty ? { integrationSavePending: false } : {}),
+      generated: null,
+      built: null,
+      virtualResult: null,
+      stages: {
+        ...stageDefaults,
+        save: {
+          state: result.error || result.workspace.dirty ? 'failed' : 'done',
+          detail:
+            result.error ??
+            (result.workspace.dirty
+              ? message('workflow.stage.projectUnsaved')
+              : message('workflow.stage.integrationSaved')),
+        },
+      },
+      integrationNotice: result.error ?? message('workflow.integration.savedNotGenerated'),
+    });
+    if (result.error) setNotice({ tone: 'error', text: result.error });
+    else if (!result.workspace.dirty)
+      setNotice({
+        tone: 'success',
+        text: message('workflow.save.saved', {
+          count: preview.files.filter((file) => file.changed).length,
+        }),
+      });
+    void continueReplacement(result.workspace, result.error);
+  }
+
+  function directSaveIntegration() {
+    const previousSaveStage = stateRef.current.stages.save;
+    return run(
+      { kind: 'action', label: message('activity.save') },
+      async () => {
+        const preview = await call('preview_integration_save');
+        if (
+          !preview.files.some((file) => file.changed) &&
+          !stateRef.current.savingForReplacement &&
+          !stateRef.current.integrationSavePending
+        ) {
+          return { preview, result: null as ProjectSaveOutcome | null };
+        }
+        const result = await call('save_integration', { revision: preview.revision });
+        return { preview, result };
+      },
+      ({ preview, result }) => {
+        if (!result) {
+          patchState({ integrationIssues: [] });
+          markStage('save', previousSaveStage.state, previousSaveStage.detail);
+          setNotice({ tone: 'info', text: message('workflow.save.noChanges') });
+          return;
+        }
+        finishIntegrationSave(preview, result);
+      },
+      'save',
+    );
+  }
+
   function previewIntegrationSave() {
     void run(
       { kind: 'savePreview', label: message('activity.previewSave') },
@@ -180,37 +270,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     void run(
       { kind: 'action', label: message('activity.save') },
       () => call('save_integration', { revision: preview.revision }),
-      (result) => {
-        acceptView(result.workspace);
-        patchState({
-          integrationPreview: null,
-          ...(!result.error && !result.workspace.dirty ? { integrationSavePending: false } : {}),
-          generated: null,
-          built: null,
-          virtualResult: null,
-          stages: {
-            ...stageDefaults,
-            save: {
-              state: result.error || result.workspace.dirty ? 'failed' : 'done',
-              detail:
-                result.error ??
-                (result.workspace.dirty
-                  ? message('workflow.stage.projectUnsaved')
-                  : message('workflow.stage.integrationSaved')),
-            },
-          },
-          integrationNotice: result.error ?? message('workflow.integration.savedNotGenerated'),
-        });
-        if (result.error) setNotice({ tone: 'error', text: result.error });
-        else if (!result.workspace.dirty)
-          setNotice({
-            tone: 'success',
-            text: message('workflow.save.saved', {
-              count: preview.files.filter((file) => file.changed).length,
-            }),
-          });
-        void continueReplacement(result.workspace, result.error);
-      },
+      (result) => finishIntegrationSave(preview, result),
       'save',
     );
   }
@@ -451,6 +511,8 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     confirmHandoffImport,
     previewApplicationInitialization,
     initializeApplicationPreviewed,
+    directSaveProject,
+    directSaveIntegration,
     saveProject,
     confirmSave,
     validateProject,

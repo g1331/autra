@@ -1,19 +1,39 @@
 /* The palette stays near the top, so filtering never moves the input. */
 .palette-backdrop {
   align-items: flex-start;
-  padding-top: 20vh;
+  padding-top: 16vh;
 }
 .workbench-dialog.command-palette {
-  width: min(560px, 96vw);
-  max-height: 60vh;
+  width: min(600px, 96vw);
+  max-height: 66vh;
 }
 .command-palette [cmdk-root] {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
+.palette-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 0;
+}
+.palette-mode-btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--secondary);
+}
+.palette-mode-btn kbd {
+  font-size: 10.5px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
 .command-palette .search-field {
-  margin: 10px;
+  margin: 8px 10px 10px;
 }
 .command-palette .search-field input {
   padding: 8px 0;
@@ -27,20 +47,63 @@
 .command-results [cmdk-list-sizer] {
   padding-top: 5px;
 }
+.command-results [cmdk-group-heading] {
+  padding: 6px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.command-results [cmdk-group] + [cmdk-group] {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
 .command-results [cmdk-item] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
+  row-gap: 2px;
   padding: 6px 10px;
   border-radius: 5px;
   cursor: pointer;
   min-width: 0;
 }
-.command-results [cmdk-item] > span {
+.command-results [cmdk-item] > span:first-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.palette-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.palette-item-sub {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.palette-item-meta {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .command-results [cmdk-item] kbd {
@@ -65,4 +128,11 @@
 }
 .command-results .empty-state {
   padding: 14px 10px;
+}
+.palette-footer {
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface);
 }

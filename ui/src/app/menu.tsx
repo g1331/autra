@@ -76,13 +76,14 @@ function MenuRows({ commands, run }: { commands: Command[]; run: (id: string) =>
         textValue={text(command.label)}
         aria-disabled={reason ? true : undefined}
         aria-describedby={reason ? reasonId(reason) : undefined}
+        aria-keyshortcuts={command.shortcut}
         onSelect={(event) => {
           if (reason) event.preventDefault();
           else run(command.id);
         }}
       >
         <span>{text(command.label)}</span>
-        <kbd>{command.shortcut}</kbd>
+        {command.shortcut ? <kbd aria-hidden="true">{command.shortcut}</kbd> : null}
       </Menubar.Item>,
     );
     if (reason && users(reason) === 1)

@@ -126,7 +126,7 @@ check('linked-grid-edits-and-rejection', async () => {
 
   // Verify the Git Diff save preview dialog (unified, split, semantic summary) and confirmed save.
   const beforeSaveBytes = await sourceBytes(committed);
-  await click('预览保存', "document.querySelector('.context-toolbar')");
+  await click('保存前预览差异', "document.querySelector('.context-toolbar')");
   await until(
     `Boolean(${dialogNamed('保存配置')}) && Boolean(document.querySelector('[data-testid="git-diff-viewer"] .git-diff-table.is-unified .diff-add'))`,
     'Git Diff save preview dialog ready with unified additions',
@@ -152,6 +152,39 @@ check('linked-grid-edits-and-rejection', async () => {
     'save backend operation settled',
   );
   assert.equal((await projection()).dirty, false, 'Confirmed Git Diff save clears dirty flag');
+  if (await evaluate(`Boolean(document.querySelector('.notice-toast-close'))`)) {
+    await click('关闭提示', "document.querySelector('.notice-toast')");
+    await until(`!document.querySelector('.notice-toast')`, 'previous save toast dismissed');
+  }
+
+  // Verify direct save from the primary toolbar Save button writes without opening a preview dialog.
+  const beforeDirectSaveBytes = await sourceBytes(committed);
+  await input(cell, '0.025');
+  await key('Enter');
+  await until(
+    `!document.querySelector(${json(cell)}).readOnly && !document.querySelector('[data-parameter-row="${period.fieldId}"]').classList.contains('unapplied')`,
+    'linked period edited before direct save',
+  );
+  assert.equal((await projection()).dirty, true, 'Edit marks workspace dirty before direct save');
+  await click('保存', "document.querySelector('.context-toolbar')");
+  await until(
+    `!document.querySelector('[role=dialog]') && Boolean(document.querySelector('[data-testid="workspace-notice-toast"][data-tone="success"]')) && !(document.querySelector('.context-toolbar [role=status]'))`,
+    'direct save completed with success toast and no confirmation modal',
+  );
+  await until(
+    `(async () => !(await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).operation)()`,
+    'direct save backend operation settled',
+  );
+  assert.equal((await projection()).dirty, false, 'Direct save clears dirty flag');
+  assert.notDeepEqual(
+    await sourceBytes(committed),
+    beforeDirectSaveBytes,
+    'Direct save persisted edited ARXML bytes to disk',
+  );
+  if (await evaluate(`Boolean(document.querySelector('.notice-toast-close'))`)) {
+    await click('关闭提示', "document.querySelector('.notice-toast')");
+    await until(`!document.querySelector('.notice-toast')`, 'direct save toast dismissed');
+  }
 });
 
 check('batch-rejection-structure-and-persistence', async () => {
@@ -162,11 +195,15 @@ check('batch-rejection-structure-and-persistence', async () => {
   // Atomic batch rejection & revision guard.
   await refuse(
     'prepare_configuration_change',
-    { changeSet: changeSet(view, [valueChange(id, '866'), valueChange(bitSize, '65')]) },
+    {
+      changeSet: changeSet(view, [valueChange(id, '866'), valueChange(bitSize, '65')]),
+    },
     'One invalid member rejects entire batch',
   );
   const good = changeSet(view, [valueChange(id, '866')]);
-  const preview = await invoke('prepare_configuration_change', { changeSet: good });
+  const preview = await invoke('prepare_configuration_change', {
+    changeSet: good,
+  });
   await refuse(
     'apply_configuration_change',
     {
