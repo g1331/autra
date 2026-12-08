@@ -6,7 +6,8 @@ use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
-    PlanDiagnostic, ValidatedIntegrationPlan, build_ecu_project, verify_ecu_project,
+    FORMAT_VERSION, INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan,
+    build_ecu_project, verify_ecu_project,
 };
 use autosar_config_core::target::BuildTarget;
 use autosar_config_core::{BuildReport, GenerationPreview, GenerationReport, RunReport};
@@ -179,12 +180,17 @@ pub(super) fn current_ecu(
     output: &Path,
 ) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
     check_target(output, operation.snapshot.target).map_err(integration_failure)?;
-    let plan = ecu_plan(operation)?;
     let data: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(output.join(autosar_config_core::integration::INTEGRATION_PATH))
+        &std::fs::read(output.join(INTEGRATION_PATH))
             .map_err(|error| integration_failure(error.to_string()))?,
     )
     .map_err(|error| integration_failure(error.to_string()))?;
+    if data["format"] != INTEGRATION_FORMAT || data["plan"]["formatVersion"] != FORMAT_VERSION {
+        return Err(integration_failure(autosar_config_core::product_message!(
+            "backend.integration.handoff.integration_format_unsupported"
+        )));
+    }
+    let plan = ecu_plan(operation)?;
     if data["plan"]
         != serde_json::to_value(plan.description())
             .map_err(|error| integration_failure(error.to_string()))?
@@ -196,21 +202,32 @@ pub(super) fn current_ecu(
     Ok(plan)
 }
 
-/// Rebuilds the delivered closure through the same preparation entry point as
-/// generation, so native workspace members and plan-only projects both compare.
-fn expected_ecu_files(
+/// Rebuilds the delivery and checks the generated build inputs on disk.
+pub(super) fn expected_ecu_files(
     operation: &Operation,
     plan: &ValidatedIntegrationPlan,
     source: &Path,
 ) -> Result<Vec<(String, Vec<u8>)>, Vec<PlanDiagnostic>> {
-    Ok(prepare_ecu_for_operation(
+    let files = prepare_ecu_for_operation(
         operation,
         plan,
         source
             .join(autosar_config_core::generator::delivery::HANDOFF_PATH)
             .exists(),
     )?
-    .into_files())
+    .into_files();
+    for (path, bytes) in &files {
+        if (path == "CMakeLists.txt"
+            || path.starts_with("generated/include/")
+            || path.starts_with("generated/src/"))
+            && std::fs::read(source.join(path)).as_deref().ok() != Some(bytes.as_slice())
+        {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.saved_source_mismatch"
+            )));
+        }
+    }
+    Ok(files)
 }
 
 #[tauri::command]

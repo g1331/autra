@@ -31,7 +31,7 @@
 | 格式 | 载体 | 版本 |
 | --- | --- | --- |
 | `autosar-workbench-handoff` | 包内 `meta/handoff.json`、`target.json` 的 `nativeDelivery` | v5 |
-| `autosar-ecu-integration`；计划描述 `formatVersion` | 包内 `meta/integration.json` | v3；3 |
+| `autosar-ecu-integration`；计划描述 `formatVersion` | 包内 `meta/integration.json` | v4；4 |
 | `autosar-component-contract` | 组件契约包 `contract.json`、ECU 包 `meta/contract.json` | v2 |
 | `autosar-asset-inventory` | 仓库 `runtime/contracts/assets.json` | v2 |
 | `autosar-build-target` | 包内 `target.json` | v4 |

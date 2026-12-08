@@ -1780,11 +1780,6 @@ fn selected_catalog_binds_standard_signatures_and_actual_periodic_producers() {
             .runtime_sources
             .contains_key("runtime/bsw/src/Com.c")
     );
-    assert!(
-        description
-            .runtime_sources
-            .contains_key("core/src/integration/emit/ecu_config.rs")
-    );
     for name in [
         "Com_MainFunctionRx_Rx",
         "Com_MainFunctionTx_Tx",
@@ -1884,12 +1879,6 @@ fn selected_catalog_binds_standard_signatures_and_actual_periodic_producers() {
         pdu_router.declaration_owner,
         "runtime/bsw/include/PduR_Com.h"
     );
-    for path in [
-        "core/src/integration/emit/ecu.rs",
-        "core/src/integration/emit/contracts.rs",
-    ] {
-        assert!(description.runtime_sources.contains_key(path));
-    }
     let mut sources = inputs();
     replace_all(
         &mut sources,

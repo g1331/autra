@@ -1,7 +1,6 @@
 use super::graph::Graph;
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -459,12 +458,8 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
     )
 }
 
-#[allow(
-    clippy::disallowed_macros,
-    reason = "identifies the generator's own sources, which are not delivered"
-)]
 pub(in crate::integration) fn runtime_source_identities() -> BTreeMap<String, String> {
-    let mut identities: BTreeMap<String, String> = crate::resources::AssetInventory::embedded()
+    crate::resources::AssetInventory::embedded()
         .entries()
         .iter()
         .filter(|asset| {
@@ -472,48 +467,7 @@ pub(in crate::integration) fn runtime_source_identities() -> BTreeMap<String, St
                 || asset.relative_path.starts_with("runtime/host/")
         })
         .map(|asset| (asset.relative_path.into(), asset.sha256.into()))
-        .collect();
-    for (path, bytes) in [
-        (
-            "core/src/integration/emit/ecu_config.rs",
-            include_bytes!("../emit/ecu_config.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/emit/rte.rs",
-            include_bytes!("../emit/rte.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/emit/artifacts.rs",
-            include_bytes!("../emit/artifacts.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/emit/ecu.rs",
-            include_bytes!("../emit/ecu.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/inspect/os_service.rs",
-            include_bytes!("os_service.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/inspect/composition.rs",
-            include_bytes!("composition.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/emit/contracts.rs",
-            include_bytes!("../emit/contracts.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/emit/arti.rs",
-            include_bytes!("../emit/arti.rs").as_slice(),
-        ),
-        (
-            "core/src/integration/emit/outputs.rs",
-            include_bytes!("../emit/outputs.rs").as_slice(),
-        ),
-    ] {
-        identities.insert(path.into(), hex::encode(Sha256::digest(bytes)));
-    }
-    identities
+        .collect()
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -1,0 +1,722 @@
+use super::super::c_layout::Item;
+use super::super::outputs::ECU;
+use super::super::symbolic_names::name;
+use super::super::{
+    PlanDescription, PlanDiagnostic, c_layout, can_runtime, com, composition, outputs, short_name,
+    signals, symbolic_names,
+};
+use super::configuration_data::{config_data, init_data, periods, row, values};
+use super::headers::header;
+
+fn configured_reference<'a>(
+    description: &'a PlanDescription,
+    path: &str,
+    name: &str,
+) -> Result<&'a str, Vec<PlanDiagnostic>> {
+    description
+        .configuration
+        .iter()
+        .find(|record| record.path == path)
+        .and_then(|record| {
+            record
+                .references
+                .iter()
+                .find(|(id, _)| short_name(id) == name)
+        })
+        .and_then(|(_, targets)| targets.first())
+        .map(String::as_str)
+        .ok_or_else(|| PlanDiagnostic::plan_premise(path))
+}
+
+pub(super) fn can_if_route(
+    description: &PlanDescription,
+    pdu: &str,
+    receive: bool,
+) -> Result<(String, String), Vec<PlanDiagnostic>> {
+    let (handle, controller_ref, object_ref) = if receive {
+        (
+            configured_reference(description, pdu, "CanIfRxPduHrhIdRef")?,
+            "CanIfHrhCanCtrlIdRef",
+            "CanIfHrhIdSymRef",
+        )
+    } else {
+        let buffer = configured_reference(description, pdu, "CanIfTxPduBufferRef")?;
+        (
+            configured_reference(description, buffer, "CanIfBufferHthRef")?,
+            "CanIfHthCanCtrlIdRef",
+            "CanIfHthIdSymRef",
+        )
+    };
+    Ok((
+        name(
+            "CanIf",
+            "CanIfCtrlCfg",
+            configured_reference(description, handle, controller_ref)?,
+        ),
+        name(
+            "Can",
+            "CanHardwareObject",
+            configured_reference(description, handle, object_ref)?,
+        ),
+    ))
+}
+
+pub(super) struct RoutingTables {
+    can_if_configuration: String,
+    ls_configuration: String,
+    pub(super) pd_configuration: String,
+    pub(super) receive: Vec<Item>,
+    pub(super) transmit: Vec<Item>,
+    pub(super) ls_rx: Vec<Item>,
+    pub(super) ls_tx: Vec<Item>,
+    pd_rx: Vec<Item>,
+    pub(super) pd_tx: Vec<Item>,
+    pub(super) tp_routes: Vec<Item>,
+}
+
+pub(super) fn init_runtime_config_and_can(
+    description: &PlanDescription,
+    composition: &composition::CompositionContract,
+    communication: &can_runtime::CommunicationRuntimeContract,
+) -> String {
+    let mut config = String::from(
+        r#"/** @file Source-derived immutable communication configurations and owner dispatch. */
+#define RTE_CORE
+#include "Ecu_TargetConfig.h"
+#include "Ecu_Target.h"
+#include "Ecu_Config.h"
+#include "Can_Host.h"
+#include "Can_Cfg.h"
+#include "Ecu_ProfileConfig.h"
+#include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "PduR_Cfg.h"
+#include "LSduR_Cfg.h"
+#include "Det.h"
+#include "Det_Externals.h"
+#include "CanTp.h"
+#include "Com.h"
+#include "Ecu_ComRejection.h"
+#include "Com_Internal.h"
+#include "Com_Cfg.h"
+#include "Rte_Cfg.h"
+#include "ComM_Cfg.h"
+#include "CanTp_Cfg.h"
+#include "Dcm_Cfg.h"
+#include "ComM.h"
+#include "ComM_BswM.h"
+#include "ComM_Internal.h"
+#include "BswM.h"
+#include "BswM_ComM.h"
+#include "Ecu_HostBusSM.h"
+#include "Dcm.h"
+#include "Dcm_ComM.h"
+#include "PduR.h"
+#include "PduR_Com.h"
+#include "PduR_CanIf.h"
+#include "LSduR.h"
+#include "LSduR_PduR.h"
+#include "Rte_Main.h"
+#include "Rte_Com.h"
+#include "SchM_Can.h"
+#include "SchM_CanTp.h"
+#include "SchM_Com.h"
+#include "SchM_ComM.h"
+#include "SchM_Dcm.h"
+"#,
+    );
+    for (header, prefix) in [
+        ("Can_Cfg.h", "CAN"),
+        ("CanIf.h", "CANIF"),
+        ("CanIf_Cfg.h", "CANIF"),
+        ("PduR_Cfg.h", "PDUR"),
+        ("LSduR_Cfg.h", "LSDUR"),
+        ("Det.h", "DET"),
+        ("Det_Externals.h", "DET"),
+        ("CanTp.h", "CANTP"),
+        ("Com.h", "COM"),
+        ("Com_Internal.h", "COM"),
+        ("Com_Cfg.h", "COM"),
+        ("ComM_Cfg.h", "COMM"),
+        ("CanTp_Cfg.h", "CANTP"),
+        ("Dcm_Cfg.h", "DCM"),
+        ("ComM.h", "COMM"),
+        ("ComM_BswM.h", "COMM"),
+        ("ComM_Internal.h", "COMM"),
+        ("BswM.h", "BSWM"),
+        ("BswM_ComM.h", "BSWM"),
+        ("Dcm.h", "DCM"),
+        ("Dcm_ComM.h", "DCM"),
+        ("PduR.h", "PDUR"),
+        ("PduR_Com.h", "PDUR"),
+        ("PduR_CanIf.h", "PDUR"),
+        ("LSduR.h", "LSDUR"),
+        ("LSduR_PduR.h", "LSDUR"),
+        ("Rte_Cfg.h", "RTE"),
+        ("Rte_Main.h", "RTE"),
+        ("Rte_Com.h", "RTE"),
+        ("SchM_Can.h", "RTE"),
+        ("SchM_CanTp.h", "RTE"),
+        ("SchM_Com.h", "RTE"),
+        ("SchM_ComM.h", "RTE"),
+        ("SchM_Dcm.h", "RTE"),
+    ] {
+        config.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            header,
+            prefix,
+        ));
+    }
+    if description.diagnostic_transport.is_some() {
+        config.push_str(
+            r#"#include "PduR_CanTp.h"
+#include "LSduR_CanTp.h"
+"#,
+        );
+        config.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            "PduR_CanTp.h",
+            "PDUR",
+        ));
+        config.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            "LSduR_CanTp.h",
+            "LSDUR",
+        ));
+    }
+    for component in &composition.components {
+        config.push_str(&format!(
+            "#include \"{}\"\n",
+            component.header.trim_start_matches("include/")
+        ));
+    }
+    config.push_str(&format!(
+        "{}{}\n{}",
+        c_layout::section("RTE_Ecu", "Rte", "CODE", true),
+        c_layout::signature(
+            "static RTE_Ecu_CODE Std_ReturnType",
+            "Ecu_BswMAction",
+            &[
+                "NetworkHandleType channel".into(),
+                "ComM_ModeType requested".into()
+            ],
+            ";",
+            true
+        ),
+        c_layout::section("RTE_Ecu", "Rte", "CODE", false)
+    ));
+    let controllers = communication
+        .channels
+        .iter()
+        .map(|channel| {
+            row(&format!(
+                "{}, {}, {}u, {}u, {}",
+                name("Can", "CanController", &channel.controller),
+                name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller),
+                channel.nominal_bitrate,
+                channel.data_bitrate.unwrap_or(0),
+                if channel.brs { "TRUE" } else { "FALSE" },
+            ))
+        })
+        .collect::<Vec<_>>();
+    config_data(
+        &mut config,
+        "Can",
+        "static const Can_ControllerConfigType can_controllers[]",
+        &controllers,
+    );
+    let hardware = communication
+        .hardware
+        .iter()
+        .map(|hoh| {
+            row(&format!(
+                "{}, {}, CAN_HOH_ID_{}, {}, {}u",
+                name("Can", "CanHardwareObject", &hoh.path),
+                name("Can", "CanController", &hoh.controller),
+                hoh.id_type,
+                if hoh.receive { "TRUE" } else { "FALSE" },
+                hoh.fd_padding,
+            ))
+        })
+        .collect::<Vec<_>>();
+    config_data(
+        &mut config,
+        "Can",
+        "static const Can_HohConfigType can_hardware[]",
+        &hardware,
+    );
+    config_data(
+        &mut config,
+        "Can",
+        "static const Can_ConfigType ecu_can_driver",
+        &values(&format!(
+            "NULL_PTR, 0u, 0u, FALSE, 0u, can_controllers, {}u, can_hardware, {}u",
+            controllers.len(),
+            hardware.len(),
+        )),
+    );
+    config_data(
+        &mut config,
+        "Ecu",
+        "const EcuPolicyConfig Ecu_Policy",
+        &values("ECU_TX_QUEUED, &ecu_can_driver, &Can_HostInjectChannel"),
+    );
+    config
+}
+
+pub(super) fn build_signal_and_gateway_routes(
+    description: &PlanDescription,
+    com: &com::ComRuntimeContract,
+    config: &mut String,
+) -> Result<RoutingTables, Vec<PlanDiagnostic>> {
+    let routing_headers = r#"#include "Com_Cfg.h"
+#include "CanIf_Cfg.h"
+#include "CanTp_Cfg.h"
+#include "Dcm_Cfg.h"
+#include "LSduR_Cfg.h"
+#include "PduR_Cfg.h"
+#include "Com.h"
+#include "Ecu_ComRejection.h"
+#include "Dcm.h"
+#include "CanTp.h"
+#include "PduR.h"
+#include "PduR_Com.h"
+#include "PduR_CanIf.h"
+#include "LSduR.h"
+#include "LSduR_PduR.h"
+"#;
+    let mut pd_configuration = format!(
+        r#"/** @file Source-derived selected PduR configuration. */
+#include "PduR_Cfg.h"
+{routing_headers}"#
+    );
+    let ls_configuration = format!(
+        r#"/** @file Source-derived selected LSduR configuration. */
+#include "LSduR_Cfg.h"
+{routing_headers}"#
+    );
+    let mut can_if_configuration = r#"/** @file Source-derived selected CanIf configuration. */
+#include "Can_Cfg.h"
+#include "CanIf_Cfg.h"
+#include "Ecu_HostBusSM.h"
+"#
+    .to_owned();
+    can_if_configuration.push_str(&c_layout::release_check(
+        "CanIf_PBcfg.c",
+        "Can_Cfg.h",
+        "CAN",
+    ));
+    for (header, prefix) in [
+        ("Com_Cfg.h", "COM"),
+        ("CanIf_Cfg.h", "CANIF"),
+        ("CanTp_Cfg.h", "CANTP"),
+        ("Dcm_Cfg.h", "DCM"),
+        ("LSduR_Cfg.h", "LSDUR"),
+        ("Com.h", "COM"),
+        ("Dcm.h", "DCM"),
+        ("CanTp.h", "CANTP"),
+        ("LSduR.h", "LSDUR"),
+        ("LSduR_PduR.h", "LSDUR"),
+    ] {
+        pd_configuration.push_str(&c_layout::release_check("PduR_PBcfg.c", header, prefix));
+    }
+    let mut receive = Vec::new();
+    let mut transmit = Vec::new();
+    let mut ls_rx = Vec::new();
+    let mut ls_tx = Vec::new();
+    let mut pd_rx = Vec::new();
+    let mut pd_tx = Vec::new();
+    let mut pdus = Vec::new();
+    let mut signal_rows = Vec::new();
+    for signal in signals::pdus(&description.signals) {
+        let route = description
+            .routes
+            .iter()
+            .find(|route| route.pdu == signal.global_pdu)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&signal.global_pdu))?;
+        // Tx IDs are passed to PduR_ComTransmit; Rx IDs are provided by COM.
+        let pdu = if signal.receive {
+            name("Com", "ComIPdu", &signal.com_pdu)
+        } else {
+            name("PduR", "PduRSrcPdu", &route.source)
+        };
+        let can_if = name(
+            "CanIf",
+            if signal.receive {
+                "CanIfRxPduCfg"
+            } else {
+                "CanIfTxPduCfg"
+            },
+            &signal.can_if_pdu,
+        );
+        let source = name("PduR", "PduRSrcPdu", &route.source);
+        let ls_source = name("LSduR", "LSduRPathSourcePdu", &route.source);
+        let first = signal_rows.len();
+        let mut seen = std::collections::BTreeSet::new();
+        for member in description.signals.iter().filter(|member| {
+            member.com_pdu == signal.com_pdu && seen.insert(member.com_signal.as_str())
+        }) {
+            let signal_id = name("Com", "ComSignal", &member.com_signal);
+            let reception = com
+                .receptions
+                .iter()
+                .find(|rx| rx.signal == member.com_signal);
+            let timeout = match reception {
+                Some(rx) => periods(
+                    rx.timeout_ms,
+                    com.receive_main.period_ms,
+                    &com.receive_main.path,
+                )?,
+                None => 0,
+            };
+            let callback = reception.map_or_else(
+                || "0u".into(),
+                |rx| name("Rte", "ComUserSignal", &rx.user_signal),
+            );
+            let initial = member.initial_value & ((1i64 << member.bit_length) - 1);
+            signal_rows.push(row(&format!(
+                "{signal_id}, COM_{}, {}u, {}u, {}, {initial}u, {timeout}u, {callback}",
+                member.native_type.to_ascii_uppercase(),
+                member.start_bit,
+                member.bit_length,
+                if member.big_endian { "TRUE" } else { "FALSE" },
+            )));
+        }
+        let count = signal_rows.len() - first;
+        pdus.push(row(&format!(
+            "{pdu}, {}, {}u, {}u, {first}u, {count}u",
+            if signal.receive { "TRUE" } else { "FALSE" },
+            signal.pdu_length,
+            signal.unused_byte
+        )));
+        let (controller, hoh) = can_if_route(description, &signal.can_if_pdu, signal.receive)?;
+        let length = signal.pdu_length;
+        let offset = signal.frame_offset;
+        let frame_length = if offset == 0 && length == signal.dlc {
+            0
+        } else {
+            signal.dlc
+        };
+        if signal.receive {
+            receive.push(row(&format!(
+                "{}u, {can_if}, {length}u, {}, {controller}, {hoh}, {offset}u, {frame_length}u",
+                signal.encoded_id(),
+                if signal.accepts_fd { "TRUE" } else { "FALSE" }
+            )));
+            ls_rx.push(row(&format!(
+                "{ls_source}, {source}, &PduR_CanIfRxIndication"
+            )));
+            pd_rx.push(row(&format!(
+                "{source}, {pdu}, &Com_RxIndication, NULL_PTR, 0u"
+            )));
+        } else {
+            transmit.push(row(&format!(
+                "{}u, {can_if}, {length}u, {controller}, {hoh}, {offset}u, {frame_length}u",
+                signal.encoded_id()
+            )));
+            ls_tx.push(row(&format!(
+                "LSDUR_UP_PDUR, {ls_source}, {can_if}, &PduR_CanIfTxConfirmation, &PduR_CanIfTriggerTransmit"
+            )));
+            pd_tx.push(row(&format!("PDUR_UP_COM, {source}, PDUR_LO_LSDUR, {ls_source}, &LSduR_PduRTransmit, &Com_TxConfirmation, &Com_TriggerTransmit")));
+        }
+    }
+    for route in &description.routes {
+        let Some(gateway) = &route.gateway else {
+            continue;
+        };
+        let rx = &gateway.receive;
+        let tx = &gateway.transmit;
+        let rx_pdu = name("CanIf", "CanIfRxPduCfg", &rx.can_if_pdu);
+        let tx_pdu = name("CanIf", "CanIfTxPduCfg", &tx.can_if_pdu);
+        let (rx_controller, hrh) = can_if_route(description, &rx.can_if_pdu, true)?;
+        let (tx_controller, hth) = can_if_route(description, &tx.can_if_pdu, false)?;
+        let pd_source = name("PduR", "PduRSrcPdu", &route.source);
+        let pd_destination = name("PduR", "PduRDestPdu", &route.destination);
+        let ls_source = name("LSduR", "LSduRPathSourcePdu", &route.source);
+        let ls_destination = name("LSduR", "LSduRPathDestPdu", &route.destination);
+        receive.push(row(&format!(
+            "{}u, {rx_pdu}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u",
+            rx.can_id,
+            rx.length,
+            if rx.accepts_fd { "TRUE" } else { "FALSE" }
+        )));
+        transmit.push(row(&format!(
+            "{}u, {tx_pdu}, {}u, {tx_controller}, {hth}, 0u, 0u",
+            tx.can_id, tx.length
+        )));
+        ls_rx.push(row(&format!(
+            "{ls_source}, {pd_source}, &PduR_CanIfRxIndication"
+        )));
+        ls_tx.push(row(&format!(
+            "LSDUR_UP_PDUR, {ls_destination}, {tx_pdu}, &PduR_CanIfTxConfirmation, NULL_PTR"
+        )));
+        pd_rx.push(row(&format!(
+            "{pd_source}, {pd_destination}, NULL_PTR, &LSduR_PduRTransmit, {}u",
+            tx.length
+        )));
+    }
+    config_data(
+        config,
+        "Com",
+        "static const Com_PduConfigType com_pdus[]",
+        &pdus,
+    );
+    config_data(
+        config,
+        "Com",
+        "static const Com_SignalConfigType com_signals[]",
+        &signal_rows,
+    );
+    init_data(
+        config,
+        "Com",
+        "static const Com_ConfigType com_config",
+        &values(&format!(
+            "com_pdus, {}u, com_signals, {}u, {}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection",
+            pdus.len(),
+            signal_rows.len(),
+            name("Com", "ComIPduGroup", &com.receive_group.path)
+        )),
+    );
+    Ok(RoutingTables {
+        can_if_configuration,
+        ls_configuration,
+        pd_configuration,
+        receive,
+        transmit,
+        ls_rx,
+        ls_tx,
+        pd_rx,
+        pd_tx,
+        tp_routes: Vec::new(),
+    })
+}
+
+pub(super) fn emit_post_build_modules(
+    description: &PlanDescription,
+    symbolic: &symbolic_names::Names,
+    routing: &mut RoutingTables,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    for (scope, name, ty, entries) in [
+        ("CanIf", "can_rx", "CanIf_RxPduConfigType", &routing.receive),
+        (
+            "CanIf",
+            "can_tx",
+            "CanIf_TxPduConfigType",
+            &routing.transmit,
+        ),
+        ("LSduR", "ls_rx", "LSduR_RxRouteType", &routing.ls_rx),
+        ("LSduR", "ls_tx", "LSduR_TxRouteType", &routing.ls_tx),
+        ("PduR", "pd_rx", "PduR_RxRouteType", &routing.pd_rx),
+        ("PduR", "pd_tx", "PduR_TxRouteType", &routing.pd_tx),
+    ] {
+        let owner = match scope {
+            "LSduR" => &mut routing.ls_configuration,
+            "PduR" => &mut routing.pd_configuration,
+            _ => &mut routing.can_if_configuration,
+        };
+        config_data(
+            owner,
+            scope,
+            &format!("static const {ty} {name}[]"),
+            entries,
+        );
+    }
+    let controllers = description
+        .configuration
+        .iter()
+        .filter(|record| short_name(&record.definition) == "CanIfCtrlCfg")
+        .map(|record| {
+            let driver = configured_reference(description, &record.path, "CanIfCtrlCanCtrlRef")?;
+            Ok(row(&format!(
+                "{}, {}",
+                name("CanIf", "CanIfCtrlCfg", &record.path),
+                name("Can", "CanController", driver)
+            )))
+        })
+        .collect::<Result<Vec<_>, Vec<PlanDiagnostic>>>()?;
+    config_data(
+        &mut routing.can_if_configuration,
+        "CanIf",
+        "static const CanIf_ControllerConfigType canif_bindings[]",
+        &controllers,
+    );
+    config_data(
+        &mut routing.can_if_configuration,
+        "CanIf",
+        "const CanIf_ConfigType CanIf_Config",
+        &values(&format!(
+            "can_rx, {}u, can_tx, {}u, &Ecu_HostBusSM_ControllerModeIndication, &Ecu_HostBusSM_ControllerBusOff, canif_bindings, {}u",
+            routing.receive.len(),
+            routing.transmit.len(),
+            controllers.len()
+        )),
+    );
+    config_data(
+        &mut routing.ls_configuration,
+        "LSduR",
+        "const LSduR_PBConfigType LSduR_Config",
+        &values(&format!(
+            "0u, ls_rx, {}u, ls_tx, {}u",
+            routing.ls_rx.len(),
+            routing.ls_tx.len()
+        )),
+    );
+    let configuration_id = "/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRConfigurationId";
+    let configuration_id = description
+        .configuration
+        .iter()
+        .find_map(|record| record.parameters.get(configuration_id))
+        .and_then(|values| values.first())
+        .ok_or_else(|| PlanDiagnostic::plan_premise(configuration_id))?;
+    config_data(
+        &mut routing.pd_configuration,
+        "PduR",
+        "const PduR_PBConfigType PduR_Config",
+        &values(&format!(
+            "{configuration_id}u, pd_rx, {}u, pd_tx, {}u, {}, {}u",
+            routing.pd_rx.len(),
+            routing.pd_tx.len(),
+            if description.diagnostic_transport.is_some() {
+                "tp_routes"
+            } else {
+                "NULL_PTR"
+            },
+            routing.tp_routes.len()
+        )),
+    );
+    // Post-build sets live in <Mip>_PBcfg.c (SWS_BSW_00015).
+    for (module, ty, source) in [
+        ("CanIf", "CanIf_ConfigType", &routing.can_if_configuration),
+        ("PduR", "PduR_PBConfigType", &routing.pd_configuration),
+        ("LSduR", "LSduR_PBConfigType", &routing.ls_configuration),
+    ] {
+        outputs.emit(
+            ECU,
+            format!("include/{module}_Cfg.h"),
+            header(
+                module,
+                &format!("{}_CFG_H", module.to_uppercase()),
+                &format!(
+                    "#include \"{module}.h\"\n{}{}extern const {ty} {module}_Config RTE_{module}_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}{}",
+                    if module == "LSduR" {
+                        format!(
+                            "/* ECUC_LSduR_00004: fixed derived pre-compile selection. */\n{}\n{}",
+                            c_layout::commented_defines(
+                                &[("LSDUR_VERSION_INFO_API", "STD_OFF")],
+                                "Version information API disabled.",
+                            ),
+                            c_layout::commented_defines(
+                                symbolic.headers.get(module).map(Vec::as_slice).unwrap_or_default(),
+                                "Generated handle.",
+                            )
+                        )
+                    } else {
+                        c_layout::required_defines(
+                            symbolic.headers.get(module).map(Vec::as_slice).unwrap_or_default(),
+                            "Generated handle.",
+                            "TPS_ECUC_02108",
+                        )
+                    },
+                    c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
+                    c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
+                    c_layout::release_check(&format!("{module}_Cfg.h"), "Rte_MemMap.h", "MEMMAP")
+                ),
+            ),
+        )?;
+        let source = if module == "LSduR" {
+            source.to_owned()
+        } else {
+            format!(
+                "{source}{}",
+                c_layout::release_check(&format!("{module}_PBcfg.c"), "Rte_MemMap.h", "MEMMAP")
+            )
+        };
+        outputs.emit(ECU, format!("src/{module}_PBcfg.c"), source)?;
+    }
+    Ok(())
+}
+
+pub(super) fn emit_host_frame_policy(
+    description: &PlanDescription,
+    composition: &composition::CompositionContract,
+    communication: &can_runtime::CommunicationRuntimeContract,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    let channel_name = |physical: &str| {
+        communication
+            .channels
+            .iter()
+            .find(|channel| channel.physical_channel == physical)
+            .map(|channel| name("Can", "CanController", &channel.controller))
+            .ok_or_else(|| PlanDiagnostic::plan_premise(physical))
+    };
+    let mut frame_policies = Vec::new();
+    for signal in signals::pdus(&description.signals) {
+        let endpoint = composition
+            .network_endpoints
+            .iter()
+            .find(|endpoint| endpoint.transport.can_if_pdu == signal.can_if_pdu)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&signal.can_if_pdu))?;
+        let channel = channel_name(&endpoint.channel)?;
+        frame_policies.push(row(&format!(
+            "{}u, {channel}, {}u, {}, {}, FALSE",
+            signal.encoded_id(),
+            signal.dlc,
+            if signal.receive { "TRUE" } else { "FALSE" },
+            if signal.accepts_fd { "TRUE" } else { "FALSE" },
+        )));
+    }
+    let mut frame_tx = std::collections::BTreeSet::new();
+    for tp in description
+        .diagnostic_transport
+        .iter()
+        .flat_map(|tp| tp.connections())
+    {
+        let channel = channel_name(&tp.physical_channel)?;
+        frame_policies.push(row(&format!(
+            "{}u, {channel}, {}u, TRUE, {}, {}",
+            tp.encoded_request_id(),
+            if tp.request_fd {
+                tp.rx_max_dl
+            } else {
+                tp.rx_min_dl
+            },
+            if tp.request_accepts_fd {
+                "TRUE"
+            } else {
+                "FALSE"
+            },
+            if tp.request_fd { "TRUE" } else { "FALSE" },
+        )));
+        if frame_tx.insert(&tp.can_if_tx_pdu) {
+            frame_policies.push(row(&format!(
+                "{}u, {channel}, {}u, FALSE, FALSE, FALSE",
+                tp.encoded_response_id(),
+                tp.tx_dl
+            )));
+        }
+    }
+    let host_policy = format!(
+        r#"/** @file Generated route policy private to the host batch target. */
+#ifndef ECU_HOST_FRAME_POLICY_H
+#define ECU_HOST_FRAME_POLICY_H
+
+{start}{policy} /**< Configured frame identities for host admission. */
+{stop}#endif
+"#,
+        start = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
+        policy = c_layout::initializer(
+            "static const Ecu_HostFramePolicyType frame_policies[]",
+            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            &frame_policies,
+        ),
+        stop = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
+    );
+    outputs.emit(
+        ECU,
+        "integration/include/Ecu_HostFramePolicy.h",
+        host_policy,
+    )
+}

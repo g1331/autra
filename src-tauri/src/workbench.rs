@@ -1109,6 +1109,84 @@ mod language_tests {
         }
     }
 
+    fn generated_ecu(fixture: &Fixture) -> (Operation, PathBuf) {
+        let state = AppState::new(fixture.settings()).unwrap();
+        let creation = Workspace::preview_project_creation(
+            &fixture.0.join("Project"),
+            "Project",
+            "standard-ecu",
+        )
+        .unwrap();
+        let mut workspace = Workspace::create_project_previewed(&creation).unwrap();
+        let initialization = workspace.preview_application_initialization().unwrap();
+        workspace
+            .initialize_application_previewed(&initialization)
+            .unwrap();
+        state.session.lock().workspace = Some(Arc::new(workspace));
+        let operation = state
+            .begin(
+                &state.capabilities().unwrap().fingerprint,
+                autosar_config_core::product_message!("backend.operation.validate"),
+                OperationKind::Read,
+            )
+            .unwrap();
+        let plan = crate::delivery::ecu_plan(&operation).unwrap();
+        let output = fixture.0.join("Delivery");
+        crate::delivery::prepare_ecu_for_operation(&operation, &plan, false)
+            .unwrap()
+            .generate(&output)
+            .unwrap();
+        (operation, output)
+    }
+
+    #[test]
+    fn current_ecu_accepts_generated_v4_and_rejects_v3_before_plan_comparison() {
+        use autosar_config_core::integration::INTEGRATION_PATH;
+
+        let fixture = Fixture::new();
+        let (operation, output) = generated_ecu(&fixture);
+        assert!(crate::delivery::current_ecu(&operation, &output).is_ok());
+
+        let metadata_path = output.join(INTEGRATION_PATH);
+        let mut metadata: serde_json::Value =
+            serde_json::from_slice(&fs::read(&metadata_path).unwrap()).unwrap();
+        assert_eq!(metadata["format"], "autosar-ecu-integration-v4");
+        assert_eq!(metadata["plan"]["formatVersion"], 4);
+        metadata["format"] = "autosar-ecu-integration-v3".into();
+        fs::write(&metadata_path, serde_json::to_vec(&metadata).unwrap()).unwrap();
+        let Err(issues) = crate::delivery::current_ecu(&operation, &output) else {
+            panic!("v3 metadata with a matching plan was accepted");
+        };
+        assert_eq!(
+            issues[0].message,
+            autosar_config_core::product_message!(
+                "backend.integration.handoff.integration_format_unsupported"
+            )
+        );
+    }
+
+    #[test]
+    fn expected_ecu_files_rejects_changed_generated_header_with_matching_plan() {
+        use std::io::Write;
+
+        let fixture = Fixture::new();
+        let (operation, output) = generated_ecu(&fixture);
+        let plan = crate::delivery::current_ecu(&operation, &output).unwrap();
+        assert!(crate::delivery::expected_ecu_files(&operation, &plan, &output).is_ok());
+        fs::OpenOptions::new()
+            .append(true)
+            .open(output.join("generated/include/Ecu_TargetConfig.h"))
+            .unwrap()
+            .write_all(b"\n/* changed generated header */\n")
+            .unwrap();
+        let plan = crate::delivery::current_ecu(&operation, &output).unwrap();
+        let issues = crate::delivery::expected_ecu_files(&operation, &plan, &output).unwrap_err();
+        assert_eq!(
+            issues[0].message,
+            autosar_config_core::product_message!("backend.delivery.saved_source_mismatch")
+        );
+    }
+
     #[test]
     fn settings_without_language_follow_system_and_language_wire_values_are_explicit() {
         let settings: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
