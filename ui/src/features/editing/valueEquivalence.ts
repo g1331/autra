@@ -1,23 +1,37 @@
 import type { ValueKind, ValueState } from '../../ipc/types';
 
-/** Parses a decimal or `0x` hexadecimal integer lexeme into an exact BigInt, or null if invalid. */
-export function parseIntegerLexeme(raw: string): bigint | null {
+type ParsedInteger = {
+  value: bigint;
+  radix: 10 | 16;
+};
+
+function parseIntegerWithRadix(raw: string): ParsedInteger | null {
   const match = /^([+-]?)(0x[0-9a-f]+|\d+)$/i.exec(raw.trim());
   if (!match) return null;
+  const radix: 10 | 16 = /^0x/i.test(match[2]) ? 16 : 10;
   const magnitude = BigInt(match[2]);
-  return match[1] === '-' ? -magnitude : magnitude;
+  return {
+    value: match[1] === '-' ? -magnitude : magnitude,
+    radix,
+  };
+}
+
+/** Parses a decimal or `0x` hexadecimal integer lexeme into an exact BigInt, or null if invalid. */
+export function parseIntegerLexeme(raw: string): bigint | null {
+  return parseIntegerWithRadix(raw)?.value ?? null;
 }
 
 type NormalizedDecimal = {
   neg: boolean;
   digits: bigint;
-  exp: number;
+  exp: bigint;
 };
 
 /**
  * Parses a finite decimal/scientific float lexeme into a canonical exact representation
  * `(neg, digits, exp)` where `value = (-1)^neg * digits * 10^exp` and `digits` has no
- * trailing decimal zeros. Returns null for empty, NaN, Infinity, or malformed inputs.
+ * trailing decimal zeros. Uses BigInt exponents so extreme scientific exponents stay exact.
+ * Returns null for empty, NaN, Infinity, or malformed inputs.
  */
 export function parseDecimalLexeme(raw: string): NormalizedDecimal | null {
   const match = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(raw.trim());
@@ -25,29 +39,30 @@ export function parseDecimalLexeme(raw: string): NormalizedDecimal | null {
   const neg = match[1] === '-';
   const intPart = match[2] ?? '';
   const fracPart = match[3] ?? match[4] ?? '';
-  const rawExp = match[5] ? Number.parseInt(match[5], 10) : 0;
-  if (!Number.isSafeInteger(rawExp)) return null;
+  const rawExp = match[5] ? BigInt(match[5]) : 0n;
   const combined = (intPart + fracPart).replace(/^0+/, '');
-  if (!combined) return { neg: false, digits: 0n, exp: 0 };
+  if (!combined) return { neg: false, digits: 0n, exp: 0n };
   const trimmedRight = combined.replace(/0+$/, '');
-  const trailingZeros = combined.length - trimmedRight.length;
+  const trailingZeros = BigInt(combined.length - trimmedRight.length);
   return {
     neg,
     digits: BigInt(trimmedRight),
-    exp: rawExp - fracPart.length + trailingZeros,
+    exp: rawExp - BigInt(fracPart.length) + trailingZeros,
   };
 }
 
 /**
  * Checks whether two field lexemes represent the same semantic value for `kind`.
+ * Integer comparison requires matching radix (decimal vs `0x` hex) so switching from
+ * hexadecimal to decimal (e.g. `0x0` -> `0` for decimal-only parameters) is preserved.
  * Invalid or unparseable lexemes only match when textually identical so validation still runs.
  */
 export function areLexemesEquivalent(kind: ValueKind, left: string, right: string): boolean {
   if (left === right) return true;
   if (kind === 'integer') {
-    const a = parseIntegerLexeme(left);
-    const b = parseIntegerLexeme(right);
-    return a !== null && b !== null && a === b;
+    const a = parseIntegerWithRadix(left);
+    const b = parseIntegerWithRadix(right);
+    return a !== null && b !== null && a.radix === b.radix && a.value === b.value;
   }
   if (kind === 'float') {
     const a = parseDecimalLexeme(left);

@@ -66,8 +66,10 @@ function formatXmlFragment(raw: string): FormattedImpactValue | null {
 }
 
 export type FormatImpactOptions = {
-  /** True when the impact targets a field (`impact.fieldId !== null`), false for instance operations. */
+  /** True when the impact targets a field (`impact.fieldId !== null` or resolved from preparedChangeSet). */
   isFieldImpact?: boolean;
+  /** Explicitly specifies whether the target field is a reference field when `field` descriptor is absent. */
+  isReferenceField?: boolean;
 };
 
 /**
@@ -86,7 +88,11 @@ export function formatChangeImpactValue(
 
   const trimmed = raw.trim();
   const expectsSerializedNullReference =
-    field?.kind === 'reference' || (field == null && Boolean(options?.isFieldImpact));
+    field?.kind === 'reference' ||
+    (field == null &&
+      (options?.isReferenceField !== undefined
+        ? options.isReferenceField
+        : Boolean(options?.isFieldImpact)));
   if (trimmed === 'null' && expectsSerializedNullReference) {
     return formatAbsentValue(field, t);
   }

@@ -16,6 +16,7 @@ import { SchedulingView } from '../src/features/views/SchedulingView';
 import { stageFieldLexeme } from '../src/features/views/model';
 import { initialState } from './support/workbench-state.mjs';
 import { withCommands } from './support/commands.mjs';
+import { workbenchStyles } from './support/workbench-styles.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
 
@@ -308,23 +309,29 @@ test('ProjectPreview uses full-width banner, single-row snapshot header, and rea
 });
 
 test('areLexemesEquivalent and areValueStatesEquivalent handle numeric equivalence without breaking validation or explicit/absent states', () => {
-  // Floats
+  // Floats (including BigInt extreme scientific exponents)
   expect(areLexemesEquivalent('float', '0.01', '0.010')).toBe(true);
   expect(areLexemesEquivalent('float', '0.01', '1e-2')).toBe(true);
   expect(areLexemesEquivalent('float', '0.01', '+0.0100')).toBe(true);
   expect(areLexemesEquivalent('float', '1', '1.000')).toBe(true);
   expect(areLexemesEquivalent('float', '0', '-0.0')).toBe(true);
+  expect(areLexemesEquivalent('float', '0.1e-9007199254740991', '0.01e-9007199254740991')).toBe(
+    false,
+  );
+  expect(areLexemesEquivalent('float', '0.1e-9007199254740991', '1e-9007199254740992')).toBe(true);
   expect(areLexemesEquivalent('float', '0.01', '0.020')).toBe(false);
   expect(areLexemesEquivalent('float', '0.01', '')).toBe(false);
   expect(areLexemesEquivalent('float', '0.01', 'NaN')).toBe(false);
   expect(areLexemesEquivalent('float', '0.01', '10 ms')).toBe(false);
 
-  // Integers (decimal, hex, leading zeros, huge 64-bit)
-  expect(areLexemesEquivalent('integer', '256', '0x100')).toBe(true);
-  expect(areLexemesEquivalent('integer', '0xF190', '61840')).toBe(true);
+  // Integers: same radix is equivalent; cross-radix (e.g. 0x0 -> 0) MUST stay distinct
+  expect(areLexemesEquivalent('integer', '0x0', '0')).toBe(false);
+  expect(areLexemesEquivalent('integer', '256', '0x100')).toBe(false);
+  expect(areLexemesEquivalent('integer', '0xF190', '61840')).toBe(false);
+  expect(areLexemesEquivalent('integer', '0x100', '0X0100')).toBe(true);
   expect(areLexemesEquivalent('integer', '8', '08')).toBe(true);
   expect(areLexemesEquivalent('integer', '0', '-0')).toBe(true);
-  expect(areLexemesEquivalent('integer', '18446744073709551615', '0xFFFFFFFFFFFFFFFF')).toBe(true);
+  expect(areLexemesEquivalent('integer', '0xFFFFFFFFFFFFFFFF', '0xffffffffffffffff')).toBe(true);
   expect(areLexemesEquivalent('integer', '256', '0x101')).toBe(false);
   expect(areLexemesEquivalent('integer', '256', 'invalid')).toBe(false);
   expect(areLexemesEquivalent('integer', '256', '')).toBe(false);
@@ -568,23 +575,108 @@ test('all split preview dialogs (DBC export, generation, save, application) use 
   expect(appDialog.querySelector('.preview-layout .snapshot-title').textContent).toBe('app/Main.c');
 });
 
-test('stageFieldLexeme handles equivalent CAN IDs / bit sizes while staging real and invalid edits', () => {
+test('stageFieldLexeme preserves cross-radix fixes (0x0 -> 0) while discarding same-radix equivalents', () => {
   const c = baseController();
-  const canIdField = {
-    fieldId: 'f-can-id',
+  const canIndexField = {
+    fieldId: 'f-can-index',
     kind: 'integer',
     writable: true,
-    current: { state: 'explicit', value: { kind: 'integer', lexeme: '256' } },
+    current: { state: 'explicit', value: { kind: 'integer', lexeme: '0x0' } },
   };
-  stageFieldLexeme(c, canIdField, '0x100');
-  expect(c.stageChange).not.toHaveBeenCalled();
-  expect(c.discardChanges).toHaveBeenCalledWith('f-can-id');
+  // Changing hex 0x0 to decimal 0 must stage a real draft so decimal-only backend params can be fixed.
+  stageFieldLexeme(c, canIndexField, '0');
+  expect(c.stageChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      op: 'set-value',
+      changeId: 'f-can-index',
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '0' } },
+    }),
+  );
 
-  stageFieldLexeme(c, canIdField, '0x101');
+  // Same-radix hex equivalent 0X00 discards instead of staging.
+  c.stageChange.mockClear();
+  stageFieldLexeme(c, canIndexField, '0X00');
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-can-index');
+
+  // Same-radix decimal equivalent 08 vs 8 discards; real and invalid edits stage.
+  const bitSizeField = {
+    fieldId: 'f-bit-size',
+    kind: 'integer',
+    writable: true,
+    current: { state: 'explicit', value: { kind: 'integer', lexeme: '8' } },
+  };
+  stageFieldLexeme(c, bitSizeField, '08');
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-bit-size');
+
+  stageFieldLexeme(c, bitSizeField, '16');
   expect(c.stageChange).toHaveBeenCalledTimes(1);
 
-  stageFieldLexeme(c, canIdField, 'not-a-number');
+  stageFieldLexeme(c, bitSizeField, 'not-a-number');
   expect(c.stageChange).toHaveBeenCalledTimes(2);
+});
+
+test('ChangePreviewDialog recovers newly created field name from preparedChangeSet when impact.fieldId is null', () => {
+  previewLanguage('zh-CN');
+  const newFieldChangeId = 'change-new-pdu-length';
+  const defId = '/AUTOSAR/EcucDefs/EcuC/EcucPduCollection/Pdu/PduLength';
+  const c = baseController({
+    projection: { fields: [] },
+    preparedChangeSet: {
+      workspaceEpoch: 'e1',
+      inputFingerprint: 'in',
+      definitionFingerprint: 'def',
+      changes: [
+        {
+          op: 'set-value',
+          changeId: newFieldChangeId,
+          field: {
+            kind: 'new',
+            object: { kind: 'created', changeId: 'change-new-pdu' },
+            definitionId: defId,
+            entryKey: 'entry-1',
+          },
+          expected: { state: 'absent' },
+          value: { state: 'explicit', value: { kind: 'integer', lexeme: '4' } },
+        },
+      ],
+    },
+    changePreview: {
+      inputFingerprint: '1111222233334444',
+      definitionFingerprint: '5555666677778888',
+      changeRevision: 'rev-new-field',
+      diagnostics: [],
+      impacts: [
+        {
+          changeId: newFieldChangeId,
+          sourceId: 's-1',
+          objectId: null,
+          fieldId: null,
+          path: '/Ecuc/EcuC/EcucPduCollection/NewPdu',
+          before: JSON.stringify({ state: 'absent' }),
+          after: JSON.stringify({ state: 'explicit', value: { kind: 'integer', lexeme: '4' } }),
+          incoming: false,
+        },
+      ],
+    },
+  });
+
+  const view = render(React.createElement(PreviewDialogs, { controller: c }));
+  const dialog = view.getByRole('dialog');
+  const fieldNode = dialog.querySelector('.change-impact-field');
+  expect(fieldNode).not.toBeNull();
+  expect(fieldNode.textContent).toBe('PduLength');
+  expect(fieldNode.getAttribute('title')).toBe(defId);
+  expect(dialog.querySelector('table.change-preview-table').textContent).toContain('4');
+
+  // Fingerprints disclosure also includes the recovered field name.
+  const trigger = within(dialog).getByRole('button', {
+    name: translate('workflow.batch.technicalFingerprints'),
+  });
+  fireEvent.click(trigger);
+  const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+  expect(panel.textContent).toContain('/Ecuc/EcuC/EcucPduCollection/NewPdu · PduLength');
 });
 
 test('ContainerView ignores equivalent float lexeme without snapping mid-typing', () => {
@@ -666,6 +758,68 @@ test('ContainerView ignores equivalent float lexeme without snapping mid-typing'
   expect(input.value).toBe('0.010');
   fireEvent.blur(input);
   expect(input.value).toBe('0.01');
+});
+
+test('ContainerView stages cross-radix integer edit 0x0 -> 0 so decimal-only parameters can be fixed', () => {
+  previewLanguage('zh-CN');
+  const canIndexField = {
+    fieldId: 'f-can-index',
+    objectId: 'obj-can',
+    definitionId: '/AUTOSAR/EcucDefs/Can/CanIndex',
+    elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+    kind: 'integer',
+    writable: true,
+    reason: null,
+    current: { state: 'explicit', value: { kind: 'integer', lexeme: '0x0' } },
+    defaultValue: null,
+    defaultOrigin: null,
+    minimum: '0',
+    maximum: '255',
+    unit: null,
+    lowerMultiplicity: 1,
+    upperMultiplicity: 1,
+    enumeration: [],
+    reference: null,
+    description: null,
+    linkedEdit: null,
+  };
+  const c = baseController({
+    activeObjectId: 'obj-can',
+    objectSelection: ['obj-can'],
+    projection: {
+      objects: [
+        {
+          objectId: 'obj-can',
+          parentId: null,
+          sourceId: 's1',
+          kind: 'ECUC-CONTAINER-VALUE',
+          shortName: 'CanGeneral',
+          path: '/Ecuc/Can/CanGeneral',
+          definitionId: '/AUTOSAR/EcucDefs/Can/CanGeneral',
+          writable: true,
+          reason: null,
+        },
+      ],
+      fields: [canIndexField],
+      references: [],
+      diagnostics: [],
+      referenceCandidates: [],
+      instanceDefinitions: [],
+    },
+  });
+
+  const view = render(React.createElement(ContainerView, { controller: c }));
+  const input = view.container.querySelector('[data-field-id="f-can-index"]');
+  expect(input.value).toBe('0x0');
+
+  fireEvent.change(input, { target: { value: '0' } });
+  expect(c.stageChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      op: 'set-value',
+      changeId: 'f-can-index',
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '0' } },
+    }),
+  );
 });
 
 test('DiagnosticsView preserves intermediate float text like "1." without snapping before "1.5"', () => {
@@ -824,4 +978,30 @@ test('IntegrationPanel only clears dirty flag for decimal-equivalent integers ac
   // Leading-zero decimal "0256" is accepted by intInRange and numerically equals 256: not dirty.
   fireEvent.change(canIdInput, { target: { value: '0256' } });
   expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
+
+  // Signal numeric setting (bitLength) preserves equivalent "08" while focused without dirtying, then normalizes on Escape/blur.
+  const bitLengthInput = view.getByRole('textbox', {
+    name: `${translate('shell.integration.bitLength')} · /App/Rx`,
+  });
+  expect(bitLengthInput.value).toBe('8');
+  fireEvent.change(bitLengthInput, { target: { value: '08' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
+  expect(bitLengthInput.value).toBe('08');
+
+  fireEvent.keyDown(bitLengthInput, { key: 'Escape' });
+  expect(bitLengthInput.value).toBe('8');
+
+  fireEvent.change(bitLengthInput, { target: { value: '08' } });
+  expect(bitLengthInput.value).toBe('08');
+  fireEvent.blur(bitLengthInput);
+  expect(bitLengthInput.value).toBe('8');
+});
+
+test('Dialog.css scopes TextSnapshot max-height: none to preview dialogs without removing source-document height cap', () => {
+  const css = workbenchStyles();
+  const baseBlock = css.match(/\.text-snapshot\s*>\s*pre\s*\{[^}]*\}/)?.[0] ?? '';
+  const previewBlock =
+    css.match(/\.workbench-dialog\.preview\s+\.text-snapshot\s*>\s*pre\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(baseBlock).not.toContain('max-height: none');
+  expect(previewBlock).toContain('max-height: none');
 });

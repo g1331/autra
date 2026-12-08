@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { VariantEditor } from './VariantEditor';
 import type { Workbench } from '../../app/useWorkbench';
 import { useLocale } from '../../i18n';
@@ -29,6 +30,17 @@ const roleNames: Record<string, string> = {
 
 export function IntegrationPanel({ controller }: { controller: IntegrationView }) {
   const { t, text } = useLocale();
+  const [numericSettingDrafts, setNumericSettingDrafts] = useState<
+    Record<string, { baseline: string; typed: string }>
+  >({});
+  const clearNumericSettingDraft = (key: string) => {
+    setNumericSettingDrafts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
   const {
     workspace,
     native,
@@ -139,7 +151,13 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
             <button onClick={apply} disabled={locked || !changed}>
               {t('action.apply')}
             </button>
-            <button onClick={restoreIntegrationDraft} disabled={locked || !changed}>
+            <button
+              onClick={() => {
+                setNumericSettingDrafts({});
+                restoreIntegrationDraft();
+              }}
+              disabled={locked || !changed}
+            >
               {t('action.revert')}
             </button>
             <button
@@ -236,8 +254,16 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     pduLength: signal.pduLength,
                   };
                   return (Object.keys(values) as (keyof typeof values)[]).map((field) => {
+                    const settingKey = `${signal.port}::${field}`;
+                    const baselineText = String(values[field]);
+                    const committedDraft = controller.signalDrafts[signal.port]?.[field];
+                    const transient =
+                      committedDraft === undefined ? numericSettingDrafts[settingKey] : undefined;
                     const value =
-                      controller.signalDrafts[signal.port]?.[field] ?? String(values[field]);
+                      committedDraft ??
+                      (transient && transient.baseline === baselineText
+                        ? transient.typed
+                        : baselineText);
                     const update = (next: string) => {
                       const drafts = { ...controller.signalDrafts };
                       const row = { ...drafts[signal.port] };
@@ -248,9 +274,21 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                         field === 'pduLength';
                       const unchanged = isNumericSetting
                         ? isEquivalentDecimalInt(next, Number(values[field]))
-                        : next === String(values[field]);
-                      if (unchanged) delete row[field];
-                      else row[field] = next;
+                        : next === baselineText;
+                      if (unchanged) {
+                        delete row[field];
+                        if (isNumericSetting && next !== baselineText) {
+                          setNumericSettingDrafts((prev) => ({
+                            ...prev,
+                            [settingKey]: { baseline: baselineText, typed: next },
+                          }));
+                        } else {
+                          clearNumericSettingDraft(settingKey);
+                        }
+                      } else {
+                        clearNumericSettingDraft(settingKey);
+                        row[field] = next;
+                      }
                       if (Object.keys(row).length) drafts[signal.port] = row;
                       else delete drafts[signal.port];
                       controller.setSignalDrafts(drafts);
@@ -280,6 +318,18 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                             disabled={locked}
                             inputMode="numeric"
                             value={value}
+                            onBlur={() => clearNumericSettingDraft(settingKey)}
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === 'Escape' &&
+                                !event.nativeEvent.isComposing &&
+                                settingKey in numericSettingDrafts
+                              ) {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                clearNumericSettingDraft(settingKey);
+                              }
+                            }}
                             onChange={(event) => update(event.target.value)}
                           />
                         )}
@@ -370,7 +420,10 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                   {t('action.apply')}
                 </button>
                 <button
-                  onClick={() => restoreIntegrationDraft()}
+                  onClick={() => {
+                    setNumericSettingDrafts({});
+                    restoreIntegrationDraft();
+                  }}
                   disabled={busy || locked || !changed}
                 >
                   {t('action.revert')}

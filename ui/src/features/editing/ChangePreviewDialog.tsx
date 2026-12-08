@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import type { FieldDescriptor } from '../../ipc/types';
+import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import { Dialog } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
 import { editorScopeKeys } from '../../i18n/editors';
@@ -46,6 +46,37 @@ export function renderChangePreview(
     for (const field of c.projection?.fields ?? []) {
       fieldsById.set(field.fieldId, field);
     }
+    const changesById = new Map<string, ConfigurationChange>();
+    for (const change of c.preparedChangeSet?.changes ?? []) {
+      changesById.set(change.changeId, change);
+    }
+
+    const resolveImpactMeta = (impact: (typeof preview.impacts)[number]) => {
+      const prepared = changesById.get(impact.changeId);
+      let field = impact.fieldId ? fieldsById.get(impact.fieldId) : undefined;
+      let paramDefinitionId: string | undefined = field?.definitionId;
+      let paramLabel: string | null = field ? fieldName(field) : null;
+      let isFieldImpact = impact.fieldId !== null;
+      let isReferenceField = field?.kind === 'reference';
+
+      if (!field && prepared && (prepared.op === 'set-value' || prepared.op === 'set-reference')) {
+        isFieldImpact = true;
+        isReferenceField = prepared.op === 'set-reference';
+        if (prepared.field.kind === 'new') {
+          paramDefinitionId = prepared.field.definitionId;
+          paramLabel = fieldName({ definitionId: prepared.field.definitionId });
+        } else {
+          field = fieldsById.get(prepared.field.fieldId);
+          if (field) {
+            paramDefinitionId = field.definitionId;
+            paramLabel = fieldName(field);
+            isReferenceField = field.kind === 'reference';
+          }
+        }
+      }
+
+      return { field, paramDefinitionId, paramLabel, isFieldImpact, isReferenceField };
+    };
 
     const changeIdEntries: { key: string; label: string; changeId: string }[] = [];
     const seenChangeIds = new Set<string>();
@@ -53,10 +84,10 @@ export function renderChangePreview(
       const dedupeKey = `${impact.path}::${impact.changeId}`;
       if (seenChangeIds.has(dedupeKey)) continue;
       seenChangeIds.add(dedupeKey);
-      const field = impact.fieldId ? fieldsById.get(impact.fieldId) : undefined;
+      const { paramLabel } = resolveImpactMeta(impact);
       changeIdEntries.push({
         key: dedupeKey,
-        label: field ? `${impact.path} · ${fieldName(field)}` : impact.path,
+        label: paramLabel ? `${impact.path} · ${paramLabel}` : impact.path,
         changeId: impact.changeId,
       });
     }
@@ -108,11 +139,11 @@ export function renderChangePreview(
             </thead>
             <tbody>
               {preview.impacts.map((impact, index) => {
-                const field = impact.fieldId ? fieldsById.get(impact.fieldId) : undefined;
-                const formatOptions = { isFieldImpact: impact.fieldId !== null };
+                const { field, paramDefinitionId, paramLabel, isFieldImpact, isReferenceField } =
+                  resolveImpactMeta(impact);
+                const formatOptions = { isFieldImpact, isReferenceField };
                 const before = formatChangeImpactValue(impact.before, field, t, formatOptions);
                 const after = formatChangeImpactValue(impact.after, field, t, formatOptions);
-                const paramLabel = field ? fieldName(field) : null;
                 return (
                   <tr key={`${impact.changeId}-${index}`}>
                     <td className="change-impact-object-cell">
@@ -120,7 +151,7 @@ export function renderChangePreview(
                         {renderBreakablePath(impact.path)}
                       </span>
                       {paramLabel ? (
-                        <span className="change-impact-field" title={field?.definitionId}>
+                        <span className="change-impact-field" title={paramDefinitionId}>
                           {paramLabel}
                         </span>
                       ) : null}
