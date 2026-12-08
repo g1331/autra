@@ -68,7 +68,7 @@ function useWorkbenchController() {
     replaceProject: project.replaceProject,
   });
   const settings = createSettingsActions(session, { invalidateOperation });
-  const testbench = createTestbenchActions(session, { run, markStage });
+  const testbench = createTestbenchActions(session, { run });
 
   useInspectIntegration(session, integration.inspectIntegration);
   useSyncTestbenchStatus(session, testbench.refreshTestbenchStatus);

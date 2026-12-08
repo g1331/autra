@@ -1,9 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { message } from '../../i18n';
-import type { Text } from '../../i18n';
 import type {
   TestbenchChannelMode,
-  TestbenchSessionSnapshot,
   VirtualEcuCanRequest,
   VirtualEcuUdsRequest,
 } from '../../ipc/types';
@@ -11,43 +9,14 @@ import type { RunOperation } from '../../app/operationRunner';
 import type { WorkbenchSession } from '../../app/session';
 import { errorText } from '../../shared/ui/forms';
 import { native } from '../../ipc/native';
-import type { Stage, StageState } from './stages';
 
 interface Dependencies {
   run: RunOperation;
-  markStage: (key: Stage, state: StageState, detail: Text) => void;
 }
 
 export function createTestbenchActions(session: WorkbenchSession, dependencies: Dependencies) {
-  const { run, markStage } = dependencies;
+  const { run } = dependencies;
   const { call, stateRef, patchState } = session;
-
-  function syncStagesFromSnapshot(snapshot: TestbenchSessionSnapshot) {
-    if (snapshot.state === 'running') {
-      markStage(
-        'virtual',
-        snapshot.freshness === 'stale' ? 'stale' : 'running',
-        snapshot.freshness === 'stale'
-          ? message('controller.stage.editedVirtual')
-          : message('activity.startVirtualEcu'),
-      );
-    } else if (snapshot.freshness === 'fresh' && snapshot.binaryPath) {
-      markStage('build', 'done', snapshot.binaryPath);
-      if (stateRef.current.stages.virtual.state === 'running') {
-        markStage('virtual', 'done', message('workflow.stage.ecuVerified'));
-      }
-    } else if (snapshot.freshness === 'stale') {
-      if (stateRef.current.stages.build.state === 'done') {
-        markStage('build', 'stale', message('controller.stage.editedBuild'));
-      }
-      if (
-        stateRef.current.stages.virtual.state === 'done' ||
-        stateRef.current.stages.virtual.state === 'running'
-      ) {
-        markStage('virtual', 'stale', message('controller.stage.editedVirtual'));
-      }
-    }
-  }
 
   async function refreshTestbenchStatus() {
     if (!native || !stateRef.current.workspace || !session.capabilitiesRef.current?.hasWorkspace)
@@ -55,7 +24,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     try {
       const snapshot = await call('testbench_status');
       patchState({ testbenchSnapshot: snapshot });
-      syncStagesFromSnapshot(snapshot);
     } catch {
       // Status refresh is opportunistic; explicit operations surface actionable errors.
     }
@@ -79,21 +47,28 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         }
       },
       (report) => {
+        const current = stateRef.current;
+        const currentIssues = current.integrationIssues ?? [];
+        const remainingConfigIssues = currentIssues.filter(
+          (issue) => issue.category !== 'tool' && issue.code !== 'UNSAVED_CHANGES',
+        );
+        // Isolated managed testbench builds own only testbench state and transient tool errors;
+        // formal Source Delivery artifacts (`generated`/`built`/`virtualResult`) and stage pills
+        // must remain strictly isolated until the user runs delivery on the formal paths.
         patchState({
           testbenchSnapshot: report.snapshot,
           testbenchBuildLog: report.log,
           testbenchError: null,
           testbenchRejection: null,
-          integrationIssues: [],
-          integrationNotice: '',
-          operationIssues: [],
-          built: { binaryPath: report.binaryPath, log: report.log },
+          ...(remainingConfigIssues.length !== currentIssues.length
+            ? {
+                integrationIssues: remainingConfigIssues,
+                ...(remainingConfigIssues.length === 0 ? { integrationNotice: '' } : {}),
+              }
+            : {}),
+          ...((current.operationIssues ?? []).length > 0 ? { operationIssues: [] } : {}),
         });
-        markStage('generate', 'done', report.sourceDirectory);
-        markStage('build', 'done', report.binaryPath);
-        markStage('virtual', 'pending', message('workflow.stage.buildNotVerified'));
       },
-      'build',
     );
   }
 
@@ -116,7 +91,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchRejection: null,
           testbenchClearedBeforeId: 0,
         });
-        markStage('virtual', 'running', message('activity.startVirtualEcu'));
       },
     );
   }
@@ -125,20 +99,20 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.stopVirtualEcu') },
-      () => call('stop_virtual_ecu'),
+      async () => {
+        try {
+          return await call('stop_virtual_ecu');
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
       (snapshot) => {
         patchState({
           testbenchSnapshot: snapshot,
           testbenchError: null,
           testbenchRejection: null,
         });
-        markStage(
-          'virtual',
-          snapshot.freshness === 'fresh' ? 'done' : 'stale',
-          snapshot.freshness === 'fresh'
-            ? message('workflow.stage.ecuVerified')
-            : message('controller.stage.editedVirtual'),
-        );
       },
     );
   }
@@ -161,7 +135,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchRejection: result.rejection,
           testbenchError: null,
         });
-        syncStagesFromSnapshot(result.snapshot);
       },
     );
   }
@@ -187,7 +160,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchError: null,
           testbenchUdsHistory: nextHistory,
         });
-        syncStagesFromSnapshot(result.snapshot);
       },
     );
   }
@@ -210,7 +182,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchRejection: result.rejection,
           testbenchError: null,
         });
-        syncStagesFromSnapshot(result.snapshot);
       },
     );
   }
@@ -233,7 +204,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchRejection: result.rejection,
           testbenchError: null,
         });
-        syncStagesFromSnapshot(result.snapshot);
       },
     );
   }
@@ -264,12 +234,20 @@ export function useSyncTestbenchStatus(
   const { workspace, activeDocument, capabilities } = session.state;
   const fingerprint = capabilities?.fingerprint ?? '';
   const dirty = workspace?.dirty ?? false;
-  const syncStatus = useEffectEvent(() => {
+  const syncOnTestbench = useEffectEvent(() => {
+    if (!native || !workspace) return;
+    void refreshTestbenchStatus();
+  });
+  const syncExistingSnapshot = useEffectEvent(() => {
+    if (!native || !workspace || activeDocument.kind === 'testbench') return;
+    if (!session.stateRef.current.testbenchSnapshot) return;
     void refreshTestbenchStatus();
   });
   useEffect(() => {
-    if (!native || !workspace) return;
     if (activeDocument.kind !== 'testbench') return;
-    syncStatus();
+    syncOnTestbench();
   }, [workspace, activeDocument.kind, fingerprint, dirty]);
+  useEffect(() => {
+    syncExistingSnapshot();
+  }, [workspace, fingerprint, dirty]);
 }

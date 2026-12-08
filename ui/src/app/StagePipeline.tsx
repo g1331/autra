@@ -76,6 +76,7 @@ export function computePipelineStages(
   const tb = c.testbenchSnapshot;
   const tbRunning = tb?.state === 'running';
   const tbStale = tb?.freshness === 'stale' || (tb?.freshness === 'fresh' && dirty);
+  const tbFresh = tb?.freshness === 'fresh' && !dirty;
   const ecuLive = Boolean(tbRunning && !tbStale);
   if (ecuLive) {
     runState = 'running';
@@ -83,18 +84,19 @@ export function computePipelineStages(
   } else if (c.stages.build.state === 'running' || c.stages.virtual.state === 'running') {
     runState = 'running';
     runHint = 'shell.stage.pipelineRunning';
+  } else if (tbStale) {
+    runState = 'stale';
+    runHint = 'shell.stage.pipelineStale';
+  } else if (tbFresh) {
+    runState = 'ready';
+    runHint = 'shell.stage.pipelineReady';
   } else if (c.stages.build.state === 'failed' || c.stages.virtual.state === 'failed') {
     runState = 'blocked';
     runHint = 'shell.stage.pipelineBlocked';
-  } else if (tbStale || c.stages.build.state === 'stale' || c.stages.virtual.state === 'stale') {
+  } else if (c.stages.build.state === 'stale' || c.stages.virtual.state === 'stale') {
     runState = 'stale';
     runHint = 'shell.stage.pipelineStale';
-  } else if (
-    (c.stages.virtual.state === 'done' ||
-      c.stages.build.state === 'done' ||
-      tb?.freshness === 'fresh') &&
-    !dirty
-  ) {
+  } else if ((c.stages.virtual.state === 'done' || c.stages.build.state === 'done') && !dirty) {
     runState = 'ready';
     runHint = 'shell.stage.pipelineReady';
   }

@@ -1,4 +1,5 @@
 import type { IntegrationInspection, ProjectProjection } from '../../ipc/types';
+import { parseCanIfIdType } from '../../shared/canIdType';
 import { applicationPeriodMs } from './applicationPeriod';
 import { moduleLabel, moduleName } from '../project/projectGroups';
 import type { ObjectMarks, TreeNode } from '../project/projectGroups';
@@ -95,6 +96,16 @@ export function buildCanMatrix(
     map.set(shortDef, value);
   }
 
+  const planSignalByCanIfPdu = new Map<
+    string,
+    NonNullable<IntegrationInspection['description']>['signals'][number]
+  >();
+  for (const sig of inspection?.description?.signals ?? []) {
+    if (!planSignalByCanIfPdu.has(sig.canIfPdu)) {
+      planSignalByCanIfPdu.set(sig.canIfPdu, sig);
+    }
+  }
+
   const rows: CanMatrixRow[] = [];
   for (const object of projection.objects) {
     const defTail = object.definitionId?.split('/').at(-1) ?? '';
@@ -102,18 +113,21 @@ export function buildCanMatrix(
     const isRx = defTail === 'CanIfRxPduCfg';
     if (!isTx && !isRx && object.kind !== 'CAN-FRAME-TRIGGERING') continue;
     const fields = fieldsByObject.get(object.objectId);
+    const planSignal = object.path ? planSignalByCanIfPdu.get(object.path) : undefined;
     const idLexeme =
       fields?.get('CanIfTxPduCanId') ??
       fields?.get('CanIfRxPduCanId') ??
       fields?.get('IDENTIFIER') ??
       null;
     const dlc =
+      fields?.get('CanIfTxPduDataLength') ??
+      fields?.get('CanIfRxPduDataLength') ??
       fields?.get('CanIfTxPduDlc') ??
       fields?.get('CanIfRxPduDlc') ??
       fields?.get('FRAME-LENGTH') ??
-      '';
+      (planSignal ? String(planSignal.dlc) : '');
     const idType = fields?.get('CanIfTxPduCanIdType') ?? fields?.get('CanIfRxPduCanIdType') ?? '';
-    const isFd = idType.includes('FD');
+    const { isFd } = parseCanIfIdType(idType, isRx, planSignal);
     const payload = dlc ? `${isFd ? 'FD · ' : ''}${dlc} B` : isFd ? 'CAN FD' : '—';
     const mark = marks.get(object.objectId);
     rows.push({
