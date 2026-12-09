@@ -30,7 +30,11 @@ pub(super) fn emit(
 #define DEM_CLIENT_ID {client_id}u /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK {status_mask}u /**< Supported primary memory UDS status bits. */
 
-typedef enum {{ DEM_DURING_SHUTDOWN, DEM_IMMEDIATE_AT_FIRST_OCCURRENCE }} Dem_StoragePolicyType;
+/** Select the NvM write trigger for a diagnostic event. */
+typedef enum {{
+    DEM_DURING_SHUTDOWN, /**< Save the event on graceful ECU shutdown. */
+    DEM_IMMEDIATE_AT_FIRST_OCCURRENCE /**< Queue a write at the first confirmed failure. */
+}} Dem_StoragePolicyType;
 
 /** Generated monitor settings with resolved cycle and enable-condition indices. */
 typedef struct {{
