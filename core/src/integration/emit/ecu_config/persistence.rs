@@ -30,11 +30,11 @@ pub(super) fn emit(
         let slot_length = length + usize::from(block.crc_bytes);
         max_slot = max_slot.max(slot_length);
         rom_data.push_str(&format!(
-            "static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 rom_{index}[{length}u] = {{ {} }};\n",
+            "static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 rom_{index}[{length}u] = {{ {} }};\n",
             bytes(&block.rom)
         ));
         ram_data.push_str(&format!(
-            "static RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 ram_{index}[{length}u];\n"
+            "static NVM_VAR_CLEARED uint8 ram_{index}[{length}u];\n"
         ));
         let second = block.slot_b.unwrap_or(0);
         descriptors.push_str(&format!(
@@ -70,15 +70,18 @@ typedef struct {{
     uint8 *ram; /**< Permanent RAM for lifecycle reads and writes. */
     const uint8 *rom; /**< Configured defaults for recovery. */
 }} NvM_BlockType;
-#define RTE_NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#include "Rte_MemMap.h"
-extern RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
+#define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "NvM_MemMap.h"
+extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
 /** Selected transfer workspace, generated to fit the largest Fee slot. */
-extern RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
-#define RTE_NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#include "Rte_MemMap.h"
+extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
+#define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "NvM_MemMap.h"
 "#
     );
+    let header = header
+        + &c_layout::release_check("NvM_Cfg.h", "NvM.h", "NVM")
+        + &c_layout::release_check("NvM_Cfg.h", "NvM_MemMap.h", "MEMMAP");
     outputs.emit(
         ECU,
         "include/NvM_Cfg.h",
@@ -86,10 +89,8 @@ extern RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer
     )?;
 
     let mut source = String::from("#include \"NvM_Cfg.h\"\n");
-    let config_start =
-        c_layout::section("RTE_NVM", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
-    let config_stop =
-        c_layout::section("RTE_NVM", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
+    let config_start = c_layout::section("NVM", "NvM", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
+    let config_stop = c_layout::section("NVM", "NvM", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
     if let Some(config) = persistence {
         let blocks = config.blocks.len();
         let key_length = key.len();
@@ -103,22 +104,22 @@ extern RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer
 #include "Fee.h"
 #include "Fee_HostStoreControl.h"
 
-#define RTE_NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
-#include "Rte_MemMap.h"
-{ram_data}static RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 image[{offset}u];
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 transfer_buffer[{max_slot}u];
-#define RTE_NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
-#include "Rte_MemMap.h"
+#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "NvM_MemMap.h"
+{ram_data}static NVM_VAR_CLEARED uint8 image[{offset}u];
+static NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
+#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "NvM_MemMap.h"
 
-{config_start}RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;
+{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;
 {rom_data}
-RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
+NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
 {descriptors}}};
 
-static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType slots[] = {{
+static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType slots[] = {{
 {slots}}};
-static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType fee = {{ slots, {count}u }};
-static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {key} }};
+static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType fee = {{ slots, {count}u }};
+static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {key} }};
 {config_stop}
 
 #define RTE_ECUM_START_SEC_CODE
@@ -182,7 +183,7 @@ RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 "#
         ));
     } else {
-        source.push_str(&format!("#define RTE_NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"Rte_MemMap.h\"\nstatic RTE_NVM_VAR_CLEARED_UNSPECIFIED uint8 transfer_buffer[{max_slot}u];\n#define RTE_NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"Rte_MemMap.h\"\n{config_start}RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;\nRTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{config_stop}"));
+        source.push_str(&format!("#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\nstatic NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];\n#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\n{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;\nNVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{config_stop}"));
     }
     outputs.emit(ECU, "src/NvM_PBcfg.c", source)
 }

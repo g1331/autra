@@ -6,7 +6,7 @@
 
 ## 已选配置与使用
 
-Det 接收 BSW 的开发错误和运行时错误。`Det_ReportRuntimeError` 把四个身份参数依次传给全部配置 callout，忽略其返回值并返回 `E_OK`；尚未初始化时直接返回 `E_OK`。`Det_ReportError` 调用开发 hooks 后停止执行，尚未初始化时直接停止；受控主机由私有 `Det_HostHalt` 使用平台进程停止，以退出码134终止 ECU，不经过 CRT 清理或用户 SIGABRT handler（平台拒绝停止的 trap 回退按失败退出处理）。每个线程有自己的开发报告递归边界，递归报告直接停止，不重复调用 hooks。
+Det 接收 BSW 的开发错误和运行时错误。`Det_ReportRuntimeError` 把四个身份参数依次传给全部配置 callout，忽略其返回值并返回 `E_OK`；尚未初始化时直接返回 `E_OK`。`Det_ReportError` 调用开发 hooks 后停止执行，尚未初始化时直接停止；受控主机由私有 `Det_PlatformHalt` 使用平台进程停止，以退出码134终止 ECU，不经过 CRT 清理或用户 SIGABRT handler（平台拒绝停止的 trap 回退按失败退出处理）。每个线程有自己的开发报告递归边界，递归报告直接停止，不重复调用 hooks。
 
 `Det_Init` 重置并选择不可变配置；NULL 表示空 hooks。并发 Init 不受支持，配置对象及 hook 数组须存活到使用它们的最后一次报告完成。运行时和开发报告在 `DET_STATE` 中只读取状态，随后在区外调用 hooks；报告可并发，运行时 callout 可再次报告。当前不记录日志，不提供读记录、故障注入或清空记录等标准外公开 API。`Det_Start` 存在；所选实现没有需要它启动的存储，因而无需额外动作。
 
@@ -28,14 +28,14 @@ MISRA C:2012 Rule 8.2 的 `Det_ValidHooks` 诊断是误报。定义的参数 `ho
 | 初始化、通知与停止 | `det_contract.c` 通过独立的标准函数指针调用 Init／Start／两个报告服务，核对空配置、重复初始化、原身份、先后顺序、全部 hooks、嵌套 runtime 报告、忽略错误返回及真实进程停止。条款由该测试中的 `Verifies:` 核算 |
 | 并发与区外调用 | `det_parallel.c` 的两个真实线程各完成 1000 次报告；callout 再进入 DET_STATE，证明通知不在区内。每线程观察计数独立，主线程未收到通知。条款由测试中的 `Verifies:` 核算 |
 | callout 契约 | 主线拒绝 DetErrorHook 非空列表，不生成没有绑定实现的开发 hook 原型。 不适用（配置：ECUC_Det_00005）：SWS_Det_00181；runtime callout 使用 uint16／uint8 和 Std_ReturnType，实际生成的声明与定义由 det_callout.c 编译、链接、运行核对。集成方应返回 E_OK，Det 不允许一个异常返回阻止后续通知 |
-| 附加功能 | 所选实现除了 hooks 后的停止策略，没有可选日志、错误恢复、DLT 或其他附加处理。已核对（Det.c 的两个报告函数、Det_HostHalt）：SWS_Det_00015 |
+| 附加功能 | 所选实现除了 hooks 后的停止策略，没有可选日志、错误恢复、DLT 或其他附加处理。已核对（Det.c 的两个报告函数、Det_PlatformHalt）：SWS_Det_00015 |
 | DLT 转发 | 生成前拒绝 DetForwardToDlt=true；false／省略时不导入也不调用 Dlt。 不适用（配置：ECUC_Det_00006=true）：SWS_Det_00034、SWS_Det_91002 |
 | 版本查询与空指针错误 | 生成前拒绝 DetVersionInfoApi=true；不提供 Det_GetVersionInfo，也不会产生它的 DET_E_PARAM_POINTER。 不适用（配置：ECUC_Det_00003=true）：SWS_Det_00011、SWS_Det_00052、SWS_Det_00301 |
 | 已废弃的 transient fault | 原文及 SpecificationsARXML 都将此服务与 callout 标为 obsolete，主线不提供已废弃接口。 不适用（归属：R24-11 规范维护者已废弃的 transient-fault 服务与 callout）：SWS_Det_01003、SWS_Det_00187 |
 
 ## 私有开发报告状态的映射
 
-`reporting_development`只由`Det_ReportError → Det_HostEnterDevelopmentReport`控制开发hooks的同线程递归边界。固定原件的`SWS_Det_00026`要求停止及防止递归，`00039`要求报告可重入；TLS是实现选择，不是SWS规定的设施。这个标记是已选择Det报告实现的数据，不能因其文件位于host目录或BSWMD过滤器漏列`Det_Host.c`就免除模块责任。
+`reporting_development`只由`Det_ReportError → Det_PlatformEnterDevelopmentReport`控制开发hooks的同线程递归边界。固定原件的`SWS_Det_00026`要求停止及防止递归，`00039`要求报告可重入；TLS是实现选择，不是SWS规定的设施。这个标记是已选择Det报告实现的数据，不能因其文件位于host目录或BSWMD过滤器漏列`Det_Host.c`就免除模块责任。
 
 旧函数内static TLS虽然具有进程／线程存储期，却没有独立数据映射；外层CODE属性只映射函数。`SWS_MemMap_00003／00018`要求代码及数据按实际类别映射，`00023`（固定MemoryMapping页37）的说明要求需专用映射的函数static移到文件作用域，不能在函数体插入映射include。现将同一个`static __thread boolean`放入完整`DET_START_SEC_VAR_CLEARED_8`／STOP对：受控ELF使用`.tbss.det`，PE使用`.tls$DET`，沿用现有受控TLS目标策略。隐式零初始化、线程独立、首次TRUE／以后FALSE、从不复位及最终退出134保持；不增加对象或运行时状态。
 
@@ -51,7 +51,7 @@ MISRA C:2012 Rule 8.2 的 `Det_ValidHooks` 诊断是误报。定义的参数 `ho
 | --- | --- |
 | `runtime/bsw/include/Det.h`，`#include "Det_MemMap.h"` 第1／2次，行28／80 | Det 配置类型之后的公共 Init、Start、ReportRuntimeError、ReportError 原型；对应 `DET_START_SEC_CODE`／STOP。00003 同时要求声明与定义映射，不能以 Det.c 的属性代替头的协议。 |
 | `runtime/bsw/src/Det.c`，同一指令第2–4次，行12／15／104 | 已发布配置指针的 cleared 段关闭，以及 hooks 校验、初始化与报告函数的 CODE 开闭。第一处 include 在本文件对象声明前，不列为 R20.1 违反。 |
-| `runtime/host/src/Det_Host.h`，同一指令第2次，行26 | 私有首次／重复报告入口与不可返回的停止函数原型；开始处在本文件声明前，只有关闭处列为 R20.1。host 路径不取消这个 Det 实现接缝的声明责任。 |
+| `runtime/bsw/src/Det_Platform.h`，同一指令第2次 | 私有首次／重复报告入口与不可返回的停止函数原型；开始处在本文件声明前，只有关闭处列为 R20.1。Det 在编译期采用这个平台接缝，主机实现由构建提供。 |
 | `runtime/host/src/Det_Host.c`，同一指令第2–8次，行21／24／35／39／48／51／58 | 同一线程标记的 VAR_CLEARED_8 关闭、报告入口 CODE 对及分别受 Windows／非 Windows 条件围住的完整停止函数 CODE 对。R20.1 按预处理前布局判断，未选平台分支的物理 include 也不能销项；TLS 开始处在本文件声明之前。 |
 | `runtime/ecu/include/Det_Externals.h` → `generated/include/Det_Externals.h`，同一指令第2次，行24；`runtime/ecu/src/Ecu_DetCallout.c` → `generated/src/Det_Callouts.c`，第2次，行18 | `Ecu_DetRuntimeCallout` 的原型和定义分别关闭其独立 `DET_*_ECU_DETRUNTIMECALLOUT_CODE`。定义经 Det 的 runtime hook 到 `Ecu_TargetReportTransportTimeout`，参数筛选无状态；00023 的 callout 说明及 BSW00135 要求独立 callout 类，不改成模块通用函数类。映射来自既有 outputs 资产／交付关联，不能把交付文件名当成 Rust emitter。 |
 

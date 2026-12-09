@@ -157,7 +157,7 @@ Dir4.10仅限`.h`：范围写`@file`，MR12并入首个`/** @file ... */`。
 
 ### BSW 分层与模块头文件
 
-`runtime/bsw/` 严禁新增 `#include "*Host*"` 平台耦合，且每个 BSW 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。存量历史项（`Can_Internal.h`、`Fee.c`、`Det.c` 的 Host 引用，以及 `Crc`、`Fee`、`NvM` 的独立头与 MemMap）由 `#799` / `#800` 收口，并由 `quality` 只减不增白名单守门。
+`runtime/bsw/` 严禁新增 `#include "*Host*"` 平台耦合，且每个 BSW 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。剩余历史 Host 引用（`Can_Internal.h`、`Fee.c`）由 `#800` 收口，并由 `quality` 只减不增白名单守门。
 
 ## 自动检查
 

@@ -1,0 +1,46 @@
+/** @file Flat controlled x64 mapping: code .text, cleared state .bss.
+ * Repeated inclusion consumes balanced module markers.
+ * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+ */
+#include "MemMap_Version.h"
+#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE)
+#error "Nested Fee memory section"
+#endif
+#define FEE_MEMMAP_VAR_ACTIVE
+#define FEE_VAR_CLEARED __attribute__((section(".bss")))
+#elif defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#ifndef FEE_MEMMAP_VAR_ACTIVE
+#error "Unmatched Fee cleared-variable section"
+#endif
+#undef FEE_MEMMAP_VAR_ACTIVE
+#undef FEE_VAR_CLEARED
+#elif defined(FEE_START_SEC_CODE)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef FEE_START_SEC_CODE
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE)
+#error "Nested Fee memory section"
+#endif
+#define FEE_MEMMAP_CODE_ACTIVE
+#define FEE_CODE __attribute__((section(".text")))
+#elif defined(FEE_STOP_SEC_CODE)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef FEE_STOP_SEC_CODE
+#ifndef FEE_MEMMAP_CODE_ACTIVE
+#error "Unmatched Fee code section"
+#endif
+#undef FEE_MEMMAP_CODE_ACTIVE
+#undef FEE_CODE
+#else
+#error "Fee_MemMap requires exactly one supported marker"
+#endif
+
+#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                              \
+    defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_START_SEC_CODE) ||                \
+    defined(FEE_STOP_SEC_CODE)
+#error "Fee_MemMap requires exactly one supported marker"
+#endif

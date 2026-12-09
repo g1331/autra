@@ -1,50 +1,62 @@
 /** @file Asynchronous single-device NvM using configured permanent RAM and ROM defaults. */
 #include "NvM.h"
 #include "Crc.h"
+#include "Det.h"
 #include "Fee.h"
 #include "NvM_Cfg.h"
 #include "SchM_NvM.h"
 
+#define NVM_API_GET_ERROR_STATUS 0x04u
+#define NVM_API_READ_BLOCK       0x06u
+#define NVM_API_WRITE_BLOCK      0x07u
+#define NVM_API_READ_ALL         0x0Cu
+#define NVM_API_WRITE_ALL        0x0Du
+
+#define NVM_E_PARAM_BLOCK_ID 0x0Au
+#define NVM_E_PARAM_DATA     0x0Eu
+#define NVM_E_UNINIT         0x14u
+#define NVM_E_BLOCK_PENDING  0x15u
+#define NVM_E_QUEUE_FULL     0xA0u
+
 typedef enum { NVM_NO_REQUEST, NVM_READ, NVM_WRITE } NvM_OperationType;
 typedef struct {
     NvM_OperationType operation;
-    uint16 index;
-    uint8 *destination;
-    const uint8 *source;
-    boolean multi_block;
-    boolean second;
-    boolean waiting;
+    uint16 index;        /**< Descriptor index while an operation is active. */
+    uint8 *destination;  /**< Temporary read buffer; NULL selects permanent RAM. */
+    const uint8 *source; /**< Temporary write buffer; NULL selects permanent RAM. */
+    boolean multi_block; /**< TRUE when completion advances to the next descriptor. */
+    boolean second;      /**< TRUE only when using the configured redundant copy. */
+    boolean waiting;     /**< TRUE after Fee accepted this copy; poll before advancing. */
 } NvM_JobType;
 
-#define RTE_NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#include "Rte_MemMap.h"
-static const RTE_NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint16 nvm_block_count =
+#define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "NvM_MemMap.h"
+static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint16 nvm_block_count =
     NVM_BLOCK_COUNT; /**< Number of configured block descriptors. */
-#define RTE_NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#include "Rte_MemMap.h"
+#define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "NvM_MemMap.h"
 
-#define RTE_NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
-#include "Rte_MemMap.h"
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED boolean
+#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "NvM_MemMap.h"
+static NVM_VAR_CLEARED boolean
     nvm_initialized; /**< Whether NvM_Init accepted the pre-compile selector. */
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED boolean
+static NVM_VAR_CLEARED boolean
     nvm_running; /**< One MainFunction owns the current step when TRUE. */
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED boolean
+static NVM_VAR_CLEARED boolean
     nvm_multi_failed; /**< Whether a block in the current multi-block request failed. */
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED NvM_OperationType
+static NVM_VAR_CLEARED NvM_OperationType
     nvm_multi; /**< Multi-block request queued behind the active job. */
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED NvM_JobType
-    nvm_job; /**< Job and progress owned by NVM_STATE. */
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED NvM_RequestResultType
+static NVM_VAR_CLEARED NvM_JobType nvm_job; /**< Job and progress owned by NVM_STATE. */
+static NVM_VAR_CLEARED NvM_RequestResultType
     nvm_multi_result; /**< Block 0 result of the last multi-block request. */
-static RTE_NVM_VAR_CLEARED_UNSPECIFIED NvM_RequestResultType
+static NVM_VAR_CLEARED NvM_RequestResultType
     nvm_result[NVM_RESULT_CAPACITY]; /**< Per-block asynchronous result table. */
-#define RTE_NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
-#include "Rte_MemMap.h"
+#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "NvM_MemMap.h"
 
-#define RTE_NVM_START_SEC_CODE
-#include "Rte_MemMap.h"
-static RTE_NVM_CODE uint16 NvM_Find(NvM_BlockIdType id)
+#define NVM_START_SEC_CODE
+#include "NvM_MemMap.h"
+static NVM_CODE uint16 NvM_Find(NvM_BlockIdType id)
 {
     uint16 index = 0u;
     while ((index != nvm_block_count) && (NvM_Blocks[index].id != id)) {
@@ -53,7 +65,7 @@ static RTE_NVM_CODE uint16 NvM_Find(NvM_BlockIdType id)
     return index;
 }
 
-RTE_NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr)
+NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr)
 {
     SchM_Enter_NvM_NVM_STATE();
     if (ConfigPtr == NULL_PTR) {
@@ -68,71 +80,93 @@ RTE_NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr)
     SchM_Exit_NvM_NVM_STATE();
 }
 
-static RTE_NVM_CODE void NvM_QueueAll(NvM_OperationType operation)
+static NVM_CODE void NvM_QueueAll(uint8 api, NvM_OperationType operation)
 {
     SchM_Enter_NvM_NVM_STATE();
-    if (nvm_initialized && (nvm_block_count != 0u) && (nvm_multi_result != NVM_REQ_PENDING)) {
+    const boolean initialized = nvm_initialized;
+    if (initialized && (nvm_block_count != 0u) && (nvm_multi_result != NVM_REQ_PENDING)) {
         nvm_multi_result = NVM_REQ_PENDING;
         nvm_multi_failed = FALSE;
         nvm_multi = operation;
     }
     SchM_Exit_NvM_NVM_STATE();
+    if (!initialized) {
+        (void)Det_ReportError(NVM_MODULE_ID, 0u, api, NVM_E_UNINIT);
+    }
 }
 
-RTE_NVM_CODE void NvM_ReadAll(void) { NvM_QueueAll(NVM_READ); }
+NVM_CODE void NvM_ReadAll(void) { NvM_QueueAll(NVM_API_READ_ALL, NVM_READ); }
 
-RTE_NVM_CODE void NvM_WriteAll(void) { NvM_QueueAll(NVM_WRITE); }
+NVM_CODE void NvM_WriteAll(void) { NvM_QueueAll(NVM_API_WRITE_ALL, NVM_WRITE); }
 
-static RTE_NVM_CODE Std_ReturnType NvM_Queue(NvM_BlockIdType id, NvM_JobType request)
+static NVM_CODE Std_ReturnType NvM_Queue(uint8 api, NvM_BlockIdType id, NvM_JobType request)
 {
     const uint16 index = NvM_Find(id);
     Std_ReturnType result = E_NOT_OK;
+    uint8 error = 0u;
     SchM_Enter_NvM_NVM_STATE();
-    if (nvm_initialized && (index != nvm_block_count) && (nvm_job.operation == NVM_NO_REQUEST) &&
-        (nvm_multi == NVM_NO_REQUEST)) {
+    if (!nvm_initialized) {
+        error = NVM_E_UNINIT;
+    } else if (index == nvm_block_count) {
+        error = NVM_E_PARAM_BLOCK_ID;
+    } else if (nvm_result[index] == NVM_REQ_PENDING) {
+        error = NVM_E_BLOCK_PENDING;
+    } else if ((nvm_job.operation != NVM_NO_REQUEST) || (nvm_multi != NVM_NO_REQUEST)) {
+        error = NVM_E_QUEUE_FULL;
+    } else {
         request.index = index;
         nvm_job = request;
         nvm_result[index] = NVM_REQ_PENDING;
         result = E_OK;
     }
     SchM_Exit_NvM_NVM_STATE();
+    if (error == NVM_E_QUEUE_FULL) {
+        (void)Det_ReportRuntimeError(NVM_MODULE_ID, 0u, api, error);
+    } else if (error != 0u) {
+        (void)Det_ReportError(NVM_MODULE_ID, 0u, api, error);
+    } else {
+        /* Accepted. */
+    }
     return result;
 }
 
-RTE_NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr)
+NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr)
 {
     const NvM_JobType request = {NVM_READ, 0u, DstPtr, NULL_PTR, FALSE, FALSE, FALSE};
-    return NvM_Queue(BlockId, request);
+    return NvM_Queue(NVM_API_READ_BLOCK, BlockId, request);
 }
 
-RTE_NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr)
+NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr)
 {
     const NvM_JobType request = {NVM_WRITE, 0u, NULL_PTR, SrcPtr, FALSE, FALSE, FALSE};
-    return NvM_Queue(BlockId, request);
+    return NvM_Queue(NVM_API_WRITE_BLOCK, BlockId, request);
 }
 
-RTE_NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
-                                               NvM_RequestResultType *RequestResultPtr)
+NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
+                                           NvM_RequestResultType *RequestResultPtr)
 {
     const uint16 index = NvM_Find(BlockId);
     Std_ReturnType result = E_NOT_OK;
+    uint8 error = 0u;
     SchM_Enter_NvM_NVM_STATE();
-    if (nvm_initialized && (RequestResultPtr != NULL_PTR)) {
-        if (BlockId == 0u) {
-            *RequestResultPtr = nvm_multi_result;
-            result = E_OK;
-        } else if (index != nvm_block_count) {
-            *RequestResultPtr = nvm_result[index];
-            result = E_OK;
-        } else {
-            /* Unconfigured block. */
-        }
+    if (!nvm_initialized) {
+        error = NVM_E_UNINIT;
+    } else if ((BlockId != 0u) && (index == nvm_block_count)) {
+        error = NVM_E_PARAM_BLOCK_ID;
+    } else if (RequestResultPtr == NULL_PTR) {
+        error = NVM_E_PARAM_DATA;
+    } else {
+        *RequestResultPtr = (BlockId == 0u) ? nvm_multi_result : nvm_result[index];
+        result = E_OK;
     }
     SchM_Exit_NvM_NVM_STATE();
+    if (error != 0u) {
+        (void)Det_ReportError(NVM_MODULE_ID, 0u, NVM_API_GET_ERROR_STATUS, error);
+    }
     return result;
 }
 
-static RTE_NVM_CODE uint32 NvM_Crc(const NvM_BlockType *block)
+static NVM_CODE uint32 NvM_Crc(const NvM_BlockType *block)
 {
     uint32 checksum;
     switch (block->crc_bytes) {
@@ -149,7 +183,7 @@ static RTE_NVM_CODE uint32 NvM_Crc(const NvM_BlockType *block)
     return checksum;
 }
 
-static RTE_NVM_CODE boolean NvM_Valid(const NvM_BlockType *block)
+static NVM_CODE boolean NvM_Valid(const NvM_BlockType *block)
 {
     uint32 stored = 0u;
     for (uint32 i = 0u; i < block->crc_bytes; ++i) {
@@ -158,7 +192,7 @@ static RTE_NVM_CODE boolean NvM_Valid(const NvM_BlockType *block)
     return stored == NvM_Crc(block);
 }
 
-static RTE_NVM_CODE Std_ReturnType NvM_Submit(const NvM_JobType *job, const NvM_BlockType *block)
+static NVM_CODE Std_ReturnType NvM_Submit(const NvM_JobType *job, const NvM_BlockType *block)
 {
     const uint16 slot = job->second ? block->slot_b : block->slot_a;
     Std_ReturnType result;
@@ -181,7 +215,7 @@ static RTE_NVM_CODE Std_ReturnType NvM_Submit(const NvM_JobType *job, const NvM_
     return result;
 }
 
-static RTE_NVM_CODE NvM_RequestResultType NvM_Advance(NvM_JobType *job)
+static NVM_CODE NvM_RequestResultType NvM_Advance(NvM_JobType *job)
 {
     const NvM_BlockType *block = &NvM_Blocks[job->index];
     NvM_RequestResultType result = NVM_REQ_PENDING;
@@ -230,7 +264,7 @@ static RTE_NVM_CODE NvM_RequestResultType NvM_Advance(NvM_JobType *job)
     return result;
 }
 
-static RTE_NVM_CODE NvM_JobType NvM_Claim(void)
+static NVM_CODE NvM_JobType NvM_Claim(void)
 {
     NvM_JobType job = {NVM_NO_REQUEST, 0u, NULL_PTR, NULL_PTR, FALSE, FALSE, FALSE};
     SchM_Enter_NvM_NVM_STATE();
@@ -249,7 +283,7 @@ static RTE_NVM_CODE NvM_JobType NvM_Claim(void)
     return job;
 }
 
-RTE_NVM_CODE void NvM_MainFunction(void)
+NVM_CODE void NvM_MainFunction(void)
 {
     NvM_JobType job = NvM_Claim();
     if (job.operation != NVM_NO_REQUEST) {
@@ -275,5 +309,54 @@ RTE_NVM_CODE void NvM_MainFunction(void)
         SchM_Exit_NvM_NVM_STATE();
     }
 }
-#define RTE_NVM_STOP_SEC_CODE
-#include "Rte_MemMap.h"
+#define NVM_STOP_SEC_CODE
+#include "NvM_MemMap.h"
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> NvM.h: missing AUTOSAR release"
+#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> NvM.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> NvM_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> NvM_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> Crc.h: missing AUTOSAR release"
+#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> Crc.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> Det.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> Det.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> Fee.h: missing AUTOSAR release"
+#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> Fee.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> NvM_Cfg.h: missing AUTOSAR release"
+#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> NvM_Cfg.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> SchM_NvM.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> SchM_NvM.h: incompatible AUTOSAR release"
+#endif

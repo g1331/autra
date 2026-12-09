@@ -47,75 +47,75 @@ def d(label: str, document: str) -> Module:
 GROUPS: list[tuple[str, list[Module]]] = [
     ("System Services", [
         d("Os", "OS"), d("BswM", "BSWModeManager"), d("Det", "DefaultErrorTracer"),
-        m("EcuM", "ECUStateManager", "R8", SUBSTITUTE), m("WdgM", "WatchdogManager", "R20"),
-        m("WdgIf", "WatchdogInterface", "R20"), m("FiM", "FunctionInhibitionManager", "R20"),
-        m("HwTm", "HWTestManager", "R20"), m("StbM", "SynchronizedTimeBaseManager", "R21"),
-        m("Tm", "TimeService", "R21"), m("IdsM", "IntrusionDetectionSystemManager", "R19"),
-        m("Firewall", "Firewall", "R19"), m("SwCluC", "SoftwareClusterConnection", "—")]),
+        m("EcuM", "ECUStateManager", "v0.2.0", SUBSTITUTE), m("WdgM", "WatchdogManager"),
+        m("WdgIf", "WatchdogInterface"), m("FiM", "FunctionInhibitionManager"),
+        m("HwTm", "HWTestManager"), m("StbM", "SynchronizedTimeBaseManager"),
+        m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
+        m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
     ("Diagnostics", [
-        d("Dcm", "DiagnosticCommunicationManager"), m("Dem", "DiagnosticEventManager", "R7"),
-        m("Dlt", "DiagnosticLogAndTrace", "R22"), m("Xcp", "XCP", "R22"),
-        m("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager", "R16")]),
+        d("Dcm", "DiagnosticCommunicationManager"), m("Dem", "DiagnosticEventManager", "v0.2.0"),
+        m("Dlt", "DiagnosticLogAndTrace"), m("Xcp", "XCP"),
+        m("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager")]),
     ("Memory", [
-        m("NvM", "NVRAMManager", "R7"), m("BulkNvM", "BulkNvDataManager", "R18"),
-        m("MemIf", "MemoryAbstractionInterface", "R7/R18"), m("MemAcc", "MemoryAccess", "R18"),
-        m("Fee", "FlashEEPROMEmulation", "R7/R18"), m("Ea", "EEPROMAbstraction", "R18")]),
+        d("NvM", "NVRAMManager"), m("BulkNvM", "BulkNvDataManager"),
+        m("MemIf", "MemoryAbstractionInterface"), m("MemAcc", "MemoryAccess"),
+        d("Fee", "FlashEEPROMEmulation"), m("Ea", "EEPROMAbstraction")]),
     ("Communication", [
         d("Com", "COM"), d("PduR", "PDURouter"), d("LSduR", "LSduRouter"), d("ComM", "COMManager"),
-        m("Nm", "NetworkManagementInterface", "R8"), m("IpduM", "IPDUMultiplexer", "R17"),
-        m("LdCom", "LargeDataCOM", "R17"), m("SecOC", "SecureOnboardCommunication", "R19"),
-        m("Mirror", "BusMirroring", "R22"), m("ComXf", "COMBasedTransformer", "R13"),
-        m("E2EXf", "E2ETransformer", "R13"), m("SomeIpXf", "SOMEIPTransformer", "R13")]),
+        m("Nm", "NetworkManagementInterface", "v0.2.0"), m("IpduM", "IPDUMultiplexer"),
+        m("LdCom", "LargeDataCOM"), m("SecOC", "SecureOnboardCommunication"),
+        m("Mirror", "BusMirroring"), m("ComXf", "COMBasedTransformer"),
+        m("E2EXf", "E2ETransformer"), m("SomeIpXf", "SOMEIPTransformer")]),
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
-        m("CanSM", "CANStateManager", "R8", SUBSTITUTE), m("CanNm", "CANNetworkManagement", "R8"),
-        m("CanTrcv", "CANTransceiverDriver", "R8"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
-        m("CanTSyn", "TimeSyncOverCAN", "R21"), m("J1939Tp", "SAEJ1939TransportLayer", "R16"),
-        m("J1939Nm", "SAEJ1939NetworkManagement", "R16"), m("J1939Rm", "SAEJ1939RequestManager", "R16"),
-        m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol", "R16"), m("TtcanIf", "TTCANInterface", "—")]),
+        m("CanSM", "CANStateManager", "v0.2.0", SUBSTITUTE), m("CanNm", "CANNetworkManagement", "v0.2.0"),
+        m("CanTrcv", "CANTransceiverDriver", "v0.2.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
+        m("CanTSyn", "TimeSyncOverCAN"), m("J1939Tp", "SAEJ1939TransportLayer"),
+        m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),
+        m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol"), m("TtcanIf", "TTCANInterface", "—")]),
     ("LIN", [
-        m("LinIf", "LINInterface", "R9/R14"), m("LinSM", "LINStateManager", "R9/R14"),
-        m("LinTrcv", "LINTransceiverDriver", "R14")]),
+        m("LinIf", "LINInterface", "v0.3.0"), m("LinSM", "LINStateManager", "v0.3.0"),
+        m("LinTrcv", "LINTransceiverDriver", "v0.3.0")]),
     ("FlexRay", [
-        m("FrIf", "FlexRayInterface", "R15"), m("FrSM", "FlexRayStateManager", "R15"),
-        m("FrNm", "FlexRayNetworkManagement", "R15"), m("FrTp", "FlexRayISOTransportLayer", "R15"),
-        m("FrArTp", "FlexRayARTransportLayer", "R15"), m("FrTrcv", "FlexRayTransceiverDriver", "R15"),
-        m("FrTSyn", "TimeSyncOverFlexRay", "R21")]),
+        m("FrIf", "FlexRayInterface"), m("FrSM", "FlexRayStateManager"),
+        m("FrNm", "FlexRayNetworkManagement"), m("FrTp", "FlexRayISOTransportLayer"),
+        m("FrArTp", "FlexRayARTransportLayer"), m("FrTrcv", "FlexRayTransceiverDriver"),
+        m("FrTSyn", "TimeSyncOverFlexRay")]),
     ("Ethernet", [
-        m("EthIf", "EthernetInterface", "R12"), m("EthSM", "EthernetStateManager", "R12"),
-        m("EthSwt", "EthernetSwitchDriver", "R12"), m("EthTrcv", "EthernetTransceiverDriver", "R12"),
-        m("TcpIp", "TcpIp", "R12"), m("SoAd", "SocketAdaptor", "R12"), m("DoIP", "DiagnosticOverIP", "R12"),
-        m("Sd", "ServiceDiscovery", "R13"), m("SomeIpTp", "SOMEIPTransportProtocol", "R13"),
-        m("UdpNm", "UDPNetworkManagement", "R12"), m("EthTSyn", "TimeSyncOverEthernet", "R21"),
-        m("MACsec", "MACsecKeyAgreement", "R19"), m("1722Tp", "IEEE1722TransportLayer", "R25"),
-        m("DDS", "DataDistributionService", "R25"),
-        m("WEthTrcv", "WirelessEthernetTransceiverDriver", "R28")]),
+        m("EthIf", "EthernetInterface"), m("EthSM", "EthernetStateManager"),
+        m("EthSwt", "EthernetSwitchDriver"), m("EthTrcv", "EthernetTransceiverDriver"),
+        m("TcpIp", "TcpIp"), m("SoAd", "SocketAdaptor"), m("DoIP", "DiagnosticOverIP"),
+        m("Sd", "ServiceDiscovery"), m("SomeIpTp", "SOMEIPTransportProtocol"),
+        m("UdpNm", "UDPNetworkManagement"), m("EthTSyn", "TimeSyncOverEthernet"),
+        m("MACsec", "MACsecKeyAgreement"), m("1722Tp", "IEEE1722TransportLayer"),
+        m("DDS", "DataDistributionService"),
+        m("WEthTrcv", "WirelessEthernetTransceiverDriver")]),
     ("Crypto", [
-        m("Csm", "CryptoServiceManager", "R19"), m("CryIf", "CryptoInterface", "R19"),
-        m("KeyM", "KeyManager", "R19")]),
+        m("Csm", "CryptoServiceManager"), m("CryIf", "CryptoInterface"),
+        m("KeyM", "KeyManager")]),
     ("V2X / Charging", [
-        m("V2xM", "V2XManagement", "R27"), m("V2xBtp", "V2XBasicTransport", "R27"),
-        m("V2xGn", "V2XGeoNetworking", "R27"), m("V2xFac", "V2XFacilities", "R27"),
-        m("V2xDm", "V2XDataManager", "R27"), m("CnV2xM", "ChineseV2XManagement", "R27"),
-        m("CnV2xMsg", "ChineseV2XMessage", "R27"), m("CnV2xNet", "ChineseV2XNetwork", "R27"),
-        m("CnV2xSec", "ChineseV2XSecurity", "R27"), m("ISO15118", "ISO15118Charging", "R26")]),
-    ("I/O", [m("IoHwAb", "IOHardwareAbstraction", "R9")]),
+        m("V2xM", "V2XManagement"), m("V2xBtp", "V2XBasicTransport"),
+        m("V2xGn", "V2XGeoNetworking"), m("V2xFac", "V2XFacilities"),
+        m("V2xDm", "V2XDataManager"), m("CnV2xM", "ChineseV2XManagement"),
+        m("CnV2xMsg", "ChineseV2XMessage"), m("CnV2xNet", "ChineseV2XNetwork"),
+        m("CnV2xSec", "ChineseV2XSecurity"), m("ISO15118", "ISO15118Charging")]),
+    ("I/O", [m("IoHwAb", "IOHardwareAbstraction", "v0.3.0")]),
     ("Libraries", [
-        m("Crc", "CRCLibrary", "R7"), m("E2E", "E2ELibrary", "R13"), m("Bfx", "BFXLibrary", "—"),
+        d("Crc", "CRCLibrary"), m("E2E", "E2ELibrary"), m("Bfx", "BFXLibrary", "—"),
         m("Efx", "EFXLibrary", "—"), m("Ifl", "IFLLibrary", "—"), m("Ifx", "IFXLibrary", "—"),
         m("Mfl", "MFLLibrary", "—"), m("Mfx", "MFXLibrary", "—"), m("Msfl", "MSFLibrary", "—"),
-        m("McLib", "BSWMulticoreLibrary", "R29")]),
+        m("McLib", "BSWMulticoreLibrary")]),
 ]
 MCAL = [
     d("Can", "CANDriver"), m("CanXL", "CANXLDriver", "—"), m("Ttcan", "TTCANDriver", "—"),
-    m("Lin", "LINDriver", "R14"), m("Fr", "FlexRayDriver", "R15"), m("Eth", "EthernetDriver", "R12"),
-    m("WEth", "WirelessEthernetDriver", "R28"), m("CV2x", "CellularV2XDriver", "R27"),
-    m("Crypto", "CryptoDriver", "R19"), m("Mcu", "MCUDriver", "R9"), m("Port", "PortDriver", "R9"),
-    m("Dio", "DIODriver", "R9"), m("Adc", "ADCDriver", "R9"), m("Gpt", "GPTDriver", "R9"),
-    m("Pwm", "PWMDriver", "R9"), m("Icu", "ICUDriver", "R9"), m("Ocu", "OCUDriver", "R9"),
-    m("Spi", "SPIHandlerDriver", "R9"), m("I2c", "I2CDriver", "R9"), m("Wdg", "WatchdogDriver", "R20"),
-    m("Fls", "FlashDriver", "R7/R18"), m("Eep", "EEPROMDriver", "R18"), m("Mem", "MemoryDriver", "R18"),
-    m("CorTst", "CoreTest", "R20"), m("FlsTst", "FlashTest", "R20"), m("RamTst", "RAMTest", "R20"),
+    m("Lin", "LINDriver", "v0.3.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
+    m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
+    m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v0.3.0"),
+    m("Dio", "DIODriver", "v0.3.0"), m("Adc", "ADCDriver", "v0.3.0"), m("Gpt", "GPTDriver", "v1.0.0"),
+    m("Pwm", "PWMDriver", "v0.3.0"), m("Icu", "ICUDriver", "v0.3.0"), m("Ocu", "OCUDriver", "v0.3.0"),
+    m("Spi", "SPIHandlerDriver", "v0.3.0"), m("I2c", "I2CDriver", "v0.3.0"), m("Wdg", "WatchdogDriver", "v1.0.0"),
+    m("Fls", "FlashDriver", "v1.0.0"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
+    m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
 ]
 # The project code that stands in for a standard module on the host targets.
 SUBSTITUTES = {"EcuM": "Ecu_Target", "CanSM": "Ecu_HostBusSM"}
@@ -124,7 +124,7 @@ RTE = d("RTE", "RTE")
 CROSS = [
     d("StdTypes", "StandardTypes"), d("PlatformTypes", "PlatformTypes"),
     d("ComStackTypes", "CommunicationStackTypes"), d("MemMap", "MemoryMapping"),
-    m("ARTI", "ARTI", "R22"), m("BSW General", "BSWGeneral", "per module"),
+    m("ARTI", "ARTI"), m("BSW General", "BSWGeneral", "per module"),
 ]
 BSW = [module for _, modules in GROUPS for module in modules] + MCAL
 TABLE = [*BSW, RTE, *CROSS]
@@ -229,7 +229,7 @@ class Canvas:
             if substitute:
                 note = f"host: {SUBSTITUTES[module.label]}" if module.label in SUBSTITUTES else module.note
             else:
-                note = "not on the roadmap" if module.note == "—" else f"planned ({module.note})"
+                note = "not on the roadmap" if module.note in ("", "—") else f"planned ({module.note})"
             self.text(x + 10, y + 25, module.label, 15, ink, "700" if substitute else "400")
             self.text(x + 10, y + 43, note, 11, ink)
         else:
@@ -244,7 +244,7 @@ class Canvas:
             self.text(x + 26, y + 4, LEGEND_TEXT[key], 12)
             x += 40 + 7 * len(LEGEND_TEXT[key])
         for label, status in (("host substitute", SUBSTITUTE), ("not provided", ABSENT)):
-            self.module(x + 10, y - 12, 120, Module(label, "", status, "Rn" if status == ABSENT else ""), False)
+            self.module(x + 10, y - 12, 120, Module(label, "", status), False)
             x += 140
         self.text(20, y + 30, note, 11.5, "#6b7280")
 
@@ -290,11 +290,11 @@ def full(tallies: dict[str, Tally]) -> str:
         row, col = divmod(index, per_row)
         canvas.module(28 + col * (column + 6), mcal + 28 + row * 42, column, item, False)
     canvas.panel(20, micro, width - 40, 42, fill="#eef0f3", stroke="#9aa3af")
-    canvas.text(width / 2, micro + 26, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in R10", 13, weight="700", anchor="middle")
+    canvas.text(width / 2, micro + 26, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in v1.0.0", 13, weight="700", anchor="middle")
     canvas.panel(20, cross, width - 40, 62, "Cross-cutting specifications")
     for index, item in enumerate(CROSS):
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
-    canvas.legend(cross + 92, f"Rn = roadmap stage that would take the module on (docs/architecture/roadmap.md); — = not on the roadmap. {DISCLAIMER}")
+    canvas.legend(cross + 92, f"Versions follow docs/architecture/roadmap.md. v0.4.0 covers tooling and CI. {DISCLAIMER}")
     return canvas.svg()
 
 
@@ -316,12 +316,13 @@ def focused(tallies: dict[str, Tally]) -> str:
     for label, x, y in (("Os", 36, 36), ("BswM", 184, 36), ("Det", 36, 104), ("EcuM", 184, 104), ("Dem", 36, 172)):
         place(label, x, top + y)
     canvas.panel(30, row2, 300, 92, "Microcontroller Drivers", fill="#ffffff")
-    canvas.module(46, row2 + 30, 268, Module("Mcu · Gpt · Wdg", "", ABSENT, "R10"), True)
+    canvas.module(46, row2 + 30, 268, Module("Mcu · Gpt · Wdg", "", ABSENT, "v1.0.0"), True)
     x = 352
-    canvas.panel(x, top, 164, row1 - top - 12, "Memory Services")
+    canvas.panel(x, top, 164, row1 - top - 12, "Memory Services & CRC")
     place("NvM", x + 16, top + 36)
+    place("Crc", x + 16, top + 104)
     canvas.panel(x, row1, 164, 92, "Memory HW Abstraction")
-    place("MemIf", x + 16, row1 + 30)
+    place("Fee", x + 16, row1 + 30)
     canvas.panel(x, row2, 164, 92, "Memory Drivers")
     place("Fls", x + 16, row2 + 30)
     x = 528
@@ -344,7 +345,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.panel(x, top, 138, bottom - top - 12, "Complex Drivers")
     canvas.module(x + 10, top + 36, 118, Module("HostBusSM", "", SUBSTITUTE, "CanSM substitute"), True)
     canvas.panel(20, bottom, width - 40, 50, fill="#eef0f3", stroke="#9aa3af")
-    canvas.text(width / 2, bottom + 30, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in R10", 15, weight="700", anchor="middle")
+    canvas.text(width / 2, bottom + 30, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in v1.0.0", 15, weight="700", anchor="middle")
     canvas.legend(
         bottom + 82,
         "Each ring spans every item of the module's R24-11 SWS; the number is the verified share. "

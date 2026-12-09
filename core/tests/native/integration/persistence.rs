@@ -3,6 +3,46 @@ use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::ffi::OsString;
 use std::{fs, path::Path, time::Duration};
 
+fn assert_persistence_rejections(project: &Path, build_dir: &Path, scratch: &Path) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/bsw-contracts/persistence_errors.c");
+    let build = tooling::run_public_command(
+        &mut tooling::ecu_production_build_command(project, build_dir, "probe", Some(&source)),
+        scratch,
+        "build-persistence-errors",
+        Duration::from_secs(120),
+    );
+    assert!(build.status.success(), "{build:?}");
+    let binary = tooling::native_binary(build_dir, "ecu_probe");
+    for (mode, report, code) in [
+        ("fee-uninit", "21/0/6/1", 134),
+        ("nvm-uninit", "20/0/12/20", 134),
+        ("fee-id", "21/0/7/2", 134),
+        ("fee-offset", "21/0/2/3", 134),
+        ("fee-length", "21/0/2/5", 134),
+        ("fee-zero", "21/0/2/5", 134),
+        ("fee-null", "21/0/3/4", 134),
+        ("nvm-id", "20/0/4/10", 134),
+        ("nvm-null", "20/0/4/14", 134),
+        ("nvm-pending", "20/0/7/21", 134),
+        ("fee-busy", "", 0),
+    ] {
+        let result = tooling::run_public_command(
+            std::process::Command::new(&binary).arg(mode),
+            scratch,
+            mode,
+            Duration::from_secs(30),
+        );
+        assert_eq!(result.status.code(), Some(code), "{mode}: {result:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout).trim(),
+            report,
+            "{mode}"
+        );
+        assert!(result.stderr.is_empty(), "{mode}: {result:?}");
+    }
+}
+
 #[test]
 fn host_emulated_store_round_trips_and_recovers() {
     let scratch = Scratch::new();
@@ -156,4 +196,5 @@ fn host_emulated_store_round_trips_and_recovers() {
         let errors = run(name, true, &[], "startup=8 read=8 value=1122", true);
         assert!(errors.contains(message), "{errors}");
     }
+    assert_persistence_rejections(&project, &build_dir, &scratch.0);
 }

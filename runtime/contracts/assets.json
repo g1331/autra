@@ -905,7 +905,7 @@
       "responsibility": "workbench"
     },
     {
-      "path": "runtime/host/src/Det_Host.h",
+      "path": "runtime/bsw/src/Det_Platform.h",
       "license": "Apache-2.0",
       "targets": [
         "windows-x64-controlled-v1",
@@ -914,7 +914,7 @@
       "profiles": [
         "ecu"
       ],
-      "role": "host",
+      "role": "bsw",
       "responsibility": "workbench"
     },
     {
@@ -2166,7 +2166,59 @@
       "responsibility": "workbench"
     },
     {
+      "path": "runtime/bsw/include/Crc_MemMap.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "profiles": [
+        "ecu"
+      ],
+      "role": "bsw",
+      "responsibility": "workbench"
+    },
+    {
+      "path": "runtime/bsw/include/Crc_Version.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "profiles": [
+        "ecu"
+      ],
+      "role": "bsw",
+      "responsibility": "workbench"
+    },
+    {
       "path": "runtime/bsw/include/Fee.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "profiles": [
+        "ecu"
+      ],
+      "role": "bsw",
+      "responsibility": "workbench"
+    },
+    {
+      "path": "runtime/bsw/include/Fee_MemMap.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "profiles": [
+        "ecu"
+      ],
+      "role": "bsw",
+      "responsibility": "workbench"
+    },
+    {
+      "path": "runtime/bsw/include/Fee_Version.h",
       "license": "Apache-2.0",
       "targets": [
         "windows-x64-controlled-v1",
@@ -2206,6 +2258,32 @@
     },
     {
       "path": "runtime/bsw/include/NvM.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "profiles": [
+        "ecu"
+      ],
+      "role": "bsw",
+      "responsibility": "workbench"
+    },
+    {
+      "path": "runtime/bsw/include/NvM_MemMap.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "profiles": [
+        "ecu"
+      ],
+      "role": "bsw",
+      "responsibility": "workbench"
+    },
+    {
+      "path": "runtime/bsw/include/NvM_Version.h",
       "license": "Apache-2.0",
       "targets": [
         "windows-x64-controlled-v1",

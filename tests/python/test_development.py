@@ -490,6 +490,21 @@ class CoverageTests(unittest.TestCase):
         ):
             coverage.check_table(official)
 
+    def test_readme_architecture_shows_delivered_persistence_stack(self):
+        modules = ("Crc", "Fee", "NvM", "ComM", "LSduR")
+        for label in modules:
+            self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
+        for render in (coverage.focused, coverage.full):
+            svg = render({module.document: coverage.Tally(1, 1, 0, 0) for module in coverage.TABLE if module.status == coverage.DELIVERED})
+            for label in modules:
+                self.assertIn(f">{label}</text>", svg)
+            self.assertNotRegex(svg, r"\bR\d{1,2}\b(?!-11)")
+            self.assertIn("v0.2.0", svg)
+            self.assertIn("v0.3.0", svg)
+            self.assertIn("v1.0.0", svg)
+            if render is coverage.focused:
+                self.assertRegex(svg, r">Mcu · Gpt · Wdg</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
+
     def test_tally_counts_verified_gaps_and_unreviewed_items(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -514,7 +529,7 @@ class CoverageTests(unittest.TestCase):
         for render in (coverage.focused, coverage.full):
             svg = render(tallies)
             ElementTree.fromstring(svg)
-            self.assertIn("Delivered: 11 of 123 BSW modules", svg)
+            self.assertIn("Delivered: 14 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):

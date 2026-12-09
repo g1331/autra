@@ -6,8 +6,8 @@
 
 | 分组 | 依据与处置 |
 | --- | --- |
-| 文件与前缀 | 标准模块缩写和实现前缀均为 Det；实现为 Det.c，公开头为 Det.h，主机接缝为 Det_Host.c／Det_Host.h；生成的 Det_Callouts.c 与 Det_Externals.h 提供已选通知，文件没有大小写歧义。已核对（这些源码与生成路径）[Det]：SWS_BSW_00101–00105、00170、00171 |
-| 实现源与包含 | Det.c 包含 Det.h、Det_Host.h、SchM_Det.h 和自身 MemMap；只调用不可变配置中的函数指针，不直接命名集成方函数；生成的 Ecu_RuntimeConfig.c 包含声明该指针目标的 Det_Externals.h，Det_Callouts.c 同时包含其声明头和 ECU 消费者头。模块不调用 Dem。已核对（Det.c、Det_Callouts.c、Ecu_RuntimeConfig.c）[Det]：SWS_BSW_00004–00008、00010、00060、00129–00131 |
+| 文件与前缀 | 标准模块缩写和实现前缀均为 Det；实现为 Det.c，公开头为 Det.h，平台契约为 Det_Platform.h，当前由 Det_Host.c 实现；生成的 Det_Callouts.c 与 Det_Externals.h 提供已选通知，文件没有大小写歧义。已核对（这些源码与生成路径）[Det]：SWS_BSW_00101–00105、00170、00171 |
+| 实现源与包含 | Det.c 包含 Det.h、Det_Platform.h、SchM_Det.h 和自身 MemMap；通知通过不可变配置中的函数指针调用，递归与停止通过链接时选择的平台实现完成；生成的 Ecu_RuntimeConfig.c 包含声明该指针目标的 Det_Externals.h，Det_Callouts.c 同时包含其声明头和 ECU 消费者头。模块不调用 Dem。已核对（Det.c、Det_Callouts.c、Ecu_RuntimeConfig.c）[Det]：SWS_BSW_00004–00008、00010、00060、00129–00131 |
 | 中断与硬件 | Det.c 不实现 ISR、interrupt frame、寄存器访问或 MCU 初始化，也不调用任何 OS 服务。主机停止策略与 TLS 在适配层中；当前主机报告来自任务或回调，不声明 MCU ISR 可用性。已核对（Det.c 的完整调用路径）[Det]：SWS_BSW_00003、00016–00019、00021、00041、00043、00065、00068、00119、00137、00167、00179、00181、00182、00188 |
 | 配置源 | 只接纳预编译变体，det_config 和有界 callout 表是生成源中的只读数据；Det SWS 没有 link-time／post-build 参数，也不支持 post-build variant。已核对（ECUC_Det_00001 与 Ecu_RuntimeConfig.c）[Det]：SWS_BSW_00013–00015、00056、00057、00063、00117、00158、00160、00184、00226–00228 |
 | 实现头 | Det.h 自包含，包含 Std_Types 并只公开配置类型和四个标准 API；没有主函数或 BSW C/S runnable 原型，私有主机头不被公开头间接包含。已核对（Det.h）[Det]：SWS_BSW_00020、00024、00048、00110、00210、00249 |
@@ -40,7 +40,7 @@
 
 ## Det 映射头的必需重复处理
 
-Det实现的CODE由`integration/src/Det_Host.h、integration/src/Det_Host.c、bsw/include/Det.h、bsw/src/Det.c`消费；ECU_DETRUNTIMECALLOUT_CODE由`generated/include/Det_Externals.h、generated/src/Det_Callouts.c`消费；VAR_CLEARED_8由`integration/src/Det_Host.c`消费；VAR_CLEARED_UNSPECIFIED由`bsw/src/Det.c`消费。这些具体请求与声明／定义的归属沿本模块及对应标准篇核查；不是仅凭头名推定角色。固定MemoryMapping00003／00011／00023（PDF36、41、37）要求完整开闭、撤销请求且不在函数体内包含头。整头guard会吞掉STOP／后续class，保留已处理关键词也违反00011；固定属性仍单独保护，每次检查嵌套／错配及请求／属性撤销。
+Det实现的CODE由`bsw/src/Det_Platform.h、integration/src/Det_Host.c、bsw/include/Det.h、bsw/src/Det.c`消费；ECU_DETRUNTIMECALLOUT_CODE由`generated/include/Det_Externals.h、generated/src/Det_Callouts.c`消费；VAR_CLEARED_8由`integration/src/Det_Host.c`消费；VAR_CLEARED_UNSPECIFIED由`bsw/src/Det.c`消费。这些具体请求与声明／定义的归属沿本模块及对应标准篇核查；不是仅凭头名推定角色。固定MemoryMapping00003／00011／00023（PDF36、41、37）要求完整开闭、撤销请求且不在函数体内包含头。整头guard会吞掉STOP／后续class，保留已处理关键词也违反00011；固定属性仍单独保护，每次检查嵌套／错配及请求／属性撤销。
 
 D4.10为Required（主文32–33／PDF40–41，TC2.2无映射例外），R20.5为Advisory（158／166）；AMD2追加C11不改变当前C99适用性。记录绑定cf5d6fa1的字面指令；本次仅增注释，全部C／预处理token保持。原3ea747fe..9204ed30的请求／头闭包复核及后续对应模块声明映射复核为技术依据；C／C++实际配对、消费、属性撤销和无效／多请求拒绝收据按原head保留。改变类别、前缀、目标、实体或条件须重评。
 

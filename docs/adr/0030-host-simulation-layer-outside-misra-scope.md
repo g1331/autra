@@ -37,7 +37,7 @@
 
 ### 三个真实例子
 
-**共用头文件：`Det_Host.h`。** `runtime/bsw/src/Det.c` 包含 `Det_Host.h`（位于 `runtime/host/src`）并调用其中声明的 `Det_HostHalt`。`Det.c` 是目标翻译单元，所以 `Det_Host.h` 在闭包里，留在范围内（规则 2）；`Det_Host.c` 是退出码 134 的主机实现，没有人包含它，范围外。目标构建需要给同一个声明提供自己的实现，这个接缝在范围内。同类的还有 `Can_Host.h`（经 `bsw/src/Can_Internal.h`、`ecu/src/Ecu_Execution.h` 被 `Can.c` 包含）和 `Ecu_Status.h`（被 `bsw/include/Can_CfgTypes.h` 包含）。
+**共用头文件：`Det_Platform.h`。** `runtime/bsw/src/Det.c` 包含 `Det_Platform.h`（位于 `runtime/bsw/src`）并调用其中声明的 `Det_PlatformHalt`。`Det.c` 是目标翻译单元，所以 `Det_Platform.h` 在闭包里，留在范围内（规则 2）；`Det_Host.c` 是退出码 134 的主机实现，没有人包含它，范围外。目标构建需要给同一个声明提供自己的实现，这个接缝在范围内。同类的还有 `Can_Host.h`（经 `bsw/src/Can_Internal.h`、`ecu/src/Ecu_Execution.h` 被 `Can.c` 包含）和 `Ecu_Status.h`（被 `bsw/include/Can_CfgTypes.h` 包含）。
 
 **host 专用的 SchM 实现：`SchM_CanIf_Host.c`。** 它实现 `SchM_Enter_*`／`SchM_Exit_*`，声明在 `bsw/include/SchM_Can.h` 等范围内头文件里，实现用主机互斥锁 `Can_HostLock`。它是 `runtime/host/src` 里的 `.c`，没有被任何文件包含，范围外；目标构建换成中断锁实现。`Can_HostLock.h` 则被生成的 `SchM_Main.c.in` 包含，留在范围内，`Can_HostLock.c` 范围外。`SchM_Diagnostic_Host.c`、`SchM_Mode_Host.c` 同理。
 

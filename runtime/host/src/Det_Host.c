@@ -1,5 +1,5 @@
 /** @file Controlled GCC x64 adapter; no automotive time or scheduling. */
-#include "Det_Host.h"
+#include "Det_Platform.h"
 #if defined(_WIN32)
 /* Import process primitives without unrelated RPC boolean declarations. */
 #include <processthreadsapi.h>
@@ -24,7 +24,7 @@ DET_VAR_CLEARED_8 static __thread boolean
 
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE boolean Det_HostEnterDevelopmentReport(void)
+DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)
 {
     boolean entered = FALSE;
     if (reporting_development == FALSE) {
@@ -39,7 +39,7 @@ DET_CODE boolean Det_HostEnterDevelopmentReport(void)
 #if defined(_WIN32)
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void Det_HostHalt(void)
+DET_CODE void Det_PlatformHalt(void)
 {
     /* Stop the entire ECU without CRT cleanup, locks or buffered output. */
     (void)TerminateProcess(GetCurrentProcess(), DET_HOST_FATAL_STATUS);
@@ -51,7 +51,7 @@ DET_CODE void Det_HostHalt(void)
 #else
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void Det_HostHalt(void)
+DET_CODE void Det_PlatformHalt(void)
 {
     /* Stop the entire ECU without CRT cleanup, locks or buffered output. */
     _exit(DET_HOST_FATAL_STATUS);
