@@ -126,8 +126,19 @@ static const BswM_ConfigType bswm = {user_channels, 1u, &Ecu_HostBusSM_ConfirmMo
 static uint8 authentication_mode = 255u;
 static void publish_authentication(uint8 state) { authentication_mode = state; }
 static const Dcm_ConnectionConfigType dcm_connection[] = {{17u, 18u, 7u, 81u}};
-static const Dcm_ConfigType dcm =
-    {dcm_connection, 1u, 0x1234u, read_did, 50u, 50u, 5000u, 20u, 256u, publish_authentication, 0u};
+static const Dcm_ConfigType dcm = {
+    dcm_connection,
+    1u,
+    0x1234u,
+    read_did,
+    50u,
+    50u,
+    5000u,
+    20u,
+    256u,
+    publish_authentication,
+    0u,
+    NULL_PTR};
 static const CanTp_ConnectionConfigType tp =
     {11u, 12u, 31u, 41u, 256u, 5u, 5u, 5u, 5u, 5u, 5u, 1u, 2u, 0u, 71u, 72u, 8u, 8u};
 static void receive(const uint8 bytes[8])

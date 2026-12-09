@@ -9,7 +9,7 @@ C/S 表内的写入、条件检查、缩放及异步操作逐项受配置约束�
 | 对象／条件 | 处置 |
 | --- | --- |
 | 周期诊断发送与确认 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_01092 |
-| SecurityAccess 与持久化 attempt counter | 不适用（配置：ECUC_Dcm_00759）：SWS_Dcm_00685、01028–01029、01041、01151–01153、01159、91003–91004 |
+| SecurityAccess 与持久化 attempt counter | 已核对（SecurityAccess C/S、Seed 和 Key 数组、GetSeed 和 CompareKey 的选用参数）：SWS_Dcm_00685、SWS_Dcm_01028、SWS_Dcm_01029、SWS_Dcm_01041、SWS_Dcm_01151；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_01152、SWS_Dcm_01153、SWS_Dcm_01159、SWS_Dcm_91003、SWS_Dcm_91004 |
 | Authentication、角色、白名单与异步加密 | 不适用（配置：ECUC_Dcm_01151）：SWS_Dcm_91068–91069、91072–91073、91076–91077 |
 | Secure coding 与 BndM | 不适用（配置：ECUC_Dcm_01245）：SWS_Dcm_91088 |
 | 制造商请求通知 | 不适用（配置：ECUC_Dcm_00681）：SWS_Dcm_01039 |
@@ -29,10 +29,10 @@ C/S 表内的写入、条件检查、缩放及异步操作逐项受配置约束�
 | ConditionCheckRead | 不适用（配置：ECUC_Dcm_00955）：SWS_Dcm_00797、91011 |
 | ReadScalingInformation | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00798、01017、91012、91093–91094 |
 | VehicleInformation | 不适用（配置：ECUC_Dcm_00630）：SWS_Dcm_00688、01013、01037、91014 |
-| RoutineControl | 不适用（配置：ECUC_Dcm_00640）：SWS_Dcm_00690、01018–01027、01040、01203–01204、91013、91016–91018、91040–91049、91052–91055、91105–91107、91119–91124 |
+| RoutineControl | 已核对（RoutineServices C/S、定长输入输出及 Start、Stop 和 RequestResults）：SWS_Dcm_00690、SWS_Dcm_01040、SWS_Dcm_01203、SWS_Dcm_01204、SWS_Dcm_91013；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_01018、SWS_Dcm_01019、SWS_Dcm_01020、SWS_Dcm_01021、SWS_Dcm_01022、SWS_Dcm_01023、SWS_Dcm_01024、SWS_Dcm_01025、SWS_Dcm_01026、SWS_Dcm_01027、SWS_Dcm_91016、SWS_Dcm_91017、SWS_Dcm_91018、SWS_Dcm_91040、SWS_Dcm_91041、SWS_Dcm_91042、SWS_Dcm_91043、SWS_Dcm_91044、SWS_Dcm_91045、SWS_Dcm_91046、SWS_Dcm_91047、SWS_Dcm_91048、SWS_Dcm_91049、SWS_Dcm_91052、SWS_Dcm_91053、SWS_Dcm_91054、SWS_Dcm_91055、SWS_Dcm_91105、SWS_Dcm_91106、SWS_Dcm_91107、SWS_Dcm_91119、SWS_Dcm_91120、SWS_Dcm_91121、SWS_Dcm_91122、SWS_Dcm_91123、SWS_Dcm_91124 |
 | OBD RequestControl | 不适用（配置：ECUC_Dcm_00637）：SWS_Dcm_00691、01014–01015、01038、01338 |
 | 请求 Indication／Confirmation 回调 | 不适用（配置：ECUC_Dcm_00681、ECUC_Dcm_00816）：SWS_Dcm_00694、01341–01342 |
-| DTC 服务、内存选择与 ControlDTCSetting | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_01270 |
+| DTC 服务、内存选择与 ControlDTCSetting | 其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_01270 |
 | CommunicationControl | 不适用（配置：ECUC_Dcm_00900）：SWS_Dcm_91025–91026、91036 |
 | 外置诊断服务函数 | 不适用（配置：ECUC_Dcm_00777）：SWS_Dcm_00763–00764 |
 | ReadData 异步／FNC proxy | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_91005–91006、91090–91091 |

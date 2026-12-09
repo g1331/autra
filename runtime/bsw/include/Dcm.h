@@ -19,6 +19,7 @@
 #error "Dcm.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 #include "Rte_Dcm_Type.h"
+#include "Dcm_DspTypes.h"
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
 /** SWS_Dcm_00989: one diagnostic payload byte. */
@@ -48,13 +49,6 @@ typedef struct {
     Dcm_IdContextType idContext;   /**< 0 for the selected single protocol context. */
     PduIdType dcmRxPduId;          /**< Receiving Dcm PDU ID. */
 } Dcm_MsgContextType;
-/** Adapter for the selected synchronous DataServices ReadData (SWS_Dcm_00793).
- * The four-byte output is call-local, and the function must finish synchronously.
- * The application supplies valid data (replacement values on failure); the adapter
- * may report an RTE infrastructure failure. Dcm then discards its partial output.
- * Dcm serializes these calls even if a callback restarts the module.
- */
-typedef Std_ReturnType (*Dcm_ReadDidType)(uint8 *data);
 /** Generated connection-specific SchM publisher; no authentication service is selected. */
 typedef void (*Ecu_DcmAuthenticationModeType)(uint8 state);
 /** One physical connection of the Dcm UDS protocol. */
@@ -78,14 +72,16 @@ typedef struct {
     uint16 p2_ms;         /**< Advertised P2, in ms (DcmDspSessionP2ServerMax). */
     uint32 p2_star_ms;    /**< Advertised P2*, in ms (DcmDspSessionP2StarServerMax). */
     uint32 s3_ticks;      /**< Positive idle session timeout, in main periods (S3Server). */
-    uint16 buffer_length; /**< Rx/Tx capacity, 8..256 bytes, representable by PduLengthType. */
+    uint16 buffer_length; /**< Rx/Tx capacity, representable by PduLengthType. */
     Ecu_DcmAuthenticationModeType authentication_mode; /**< Non-NULL mode publisher; state 0. */
-    uint16 max_did_to_read; /**< DcmDspMaxDidToRead; 0 means absent, with no count limit. */
+    uint16 max_did_to_read;       /**< DcmDspMaxDidToRead; 0 means absent, with no count limit. */
+    const Dcm_UdsConfigType *uds; /**< Optional extensions; NULL retains the read-only profile. */
 } Dcm_ConfigType;
 /** Initialize the connection, default session and deauthenticated mode (SWS_Dcm_00037).
  * @param[in] ConfigPtr Immutable selected configuration; NULL or an invalid configuration
- * leaves the module unchanged. Buffers must hold 8..256 bytes representable by PduLengthType,
- * timers must be positive, did must differ from F186, and authentication_mode must not be NULL.
+ * leaves the module unchanged. Buffers must hold 8 bytes through the generated capacity,
+ * representable by PduLengthType, timers must be positive, did must differ from F186, and
+ * authentication_mode must not be NULL.
  * @par Return
  * None.
  * Preconditions: the old transport lifetime is quiesced before restarting an accepted
@@ -97,8 +93,8 @@ typedef struct {
  * until any calls already using them have returned.
  */
 DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
-/** Read the locked security level; SecurityAccess is not selected (SWS_Dcm_00338).
- * @param[out] SecLevel Receives DCM_SEC_LEV_LOCKED when initialized and non-NULL.
+/** Read the active security level (SWS_Dcm_00338).
+ * @param[out] SecLevel Receives the active level when initialized and non-NULL.
  * @return E_OK, including before Init or for NULL (DevErrorDetect is false).
  * Preconditions: None; invalid calls preserve output.
  * Context: task or callback, including interrupt; not inside an exclusive area.

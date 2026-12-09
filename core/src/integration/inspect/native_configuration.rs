@@ -23,7 +23,7 @@ CanIfTriggerTransmitSupport CanIfTxOfflineActiveSupport CanIfVersionInfoApi
 CanIfWakeupSupport CanTpChangeParameterApi CanTpDevErrorDetect
 CanTpEnableSecurityEventReporting CanTpReadParameterApi CanTpVersionInfoApi
 ComEnableSecurityEventReporting ComEnableSignalGroupArrayApi ComVersionInfoApi
-DcmDspEnableObdMirror DcmDevErrorDetect DcmVersionInfoApi
+DcmDspEnableObdMirror DcmVersionInfoApi
 DcmEnableSecurityEventReporting DcmRespondAllRequest DcmPagedBufferEnabled
 DcmDslDiagRespOnSecondDeclinedRequest PduRDevErrorDetect PduRMetaDataSupport PduRVersionInfoApi
 PduRZeroCostOperation";
@@ -51,7 +51,6 @@ pub(in crate::integration) fn descriptor_only(
                 | "CanSupportTTCANRef"
                 | "CanIfCtrlDrvInitHohConfigRef"
                 | "CanIfCtrlDrvNameRef"
-                | "DcmDemClientRef"
         );
     }
     let Some(kind) = descriptor.kind else {

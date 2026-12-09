@@ -24,7 +24,7 @@ Dcm 使用自己的 `DCM_STATE`，跨模块调用与应用回调都在区外。�
 | 配置方式 | 使用 ECUC 工具生成可读配置源，只接纳 VARIANT-PRE-COMPILE，未选择的可选功能拒绝启用。已核对（配置模型）[Dcm]：SWS_BSW_00029、00116、00126、00157、00183、00237 |
 | 多分区 | 主线只允许一个分区；线程安全仍按模块协议验证，不由单 owner 假定替代。已核对（配置模型与源码）[Dcm]：SWS_BSW_00190–00192 |
 | 错误分类 | 原文表定义错误分类和类型描述格式；没有实现专有错误。已核对（原文与源码）[Dcm]：SWS_BSW_00073、00125、00144、00209 |
-| 开发错误开关 | DcmDevErrorDetect 默认且固定为 false；参数拒绝有源位置测试。已核对（配置模型）[Dcm]：SWS_BSW_00042；不适用（配置：ECUC_Dcm_00823=true）[Dcm]：SWS_BSW_00045、00049、00050、00201、00203、00212、00243、00255 |
+| 开发错误开关 | DcmDevErrorDetect 由配置选择，开启后 Dcm_Init 的无效配置通过标准 Det_ReportError 报告。已核对（配置生成及初始化路径）[Dcm]：SWS_BSW_00042、00045、00049、00050；其他入口的 DET 覆盖差距 #773[Dcm]：SWS_BSW_00201、00203、00212、00243、00255 |
 | 运行时错误 | Dcm 的接口 timeout／buffer-overflow 类别按其原文表核对。所选同步、静态长度接口不接纳 pending；正常 API 的容量拒绝返回规定的 BufReq／NRC，不伪装成异步 timeout；本模块未检测到需报告的运行时错误时不调用 Det。已核对（所选调用路径与原文条件）[Dcm]：SWS_BSW_00219、00222 |
 | 生产错误 | Dcm SWS §7.10.3／7.10.4 明确没有 production／extended production errors；没有 Dem event monitor。已核对（原文）[Dcm]：SWS_BSW_00046、00066、00143、00204–00208 |
 | 安全事件 | 开关位于 DcmGeneral，默认 false；主线拒绝启用及事件配置。已核对（配置模型）[Dcm]：SWS_BSW_00250；不适用（配置：ECUC_Dcm_01187=true）[Dcm]：SWS_BSW_00244、00251–00253、00258 |

@@ -10,6 +10,9 @@ fn diagnostic_public_length_boundaries_use_real_generated_types() {
         let mut sources = sources_without_application_did(true);
         parameter(&mut sources, "Pdus", "PduIdTypeEnum", "UINT8");
         parameter(&mut sources, "Pdus", "PduLengthTypeEnum", width);
+        // Compile each stand-alone Dcm probe with the emitted boundary capacity.
+        let capacity = if width == "UINT8" { 255 } else { 256 };
+        crate::support::mainline::diagnostic_buffer_capacity(&mut sources, capacity);
         let files =
             prepared_pipeline_files_for_target(&build(&sources).unwrap(), tooling::native_target());
         for (path, bytes) in files {
@@ -1016,7 +1019,12 @@ fn cantp_events_complete_once_while_another_context_waits_outside_the_area() {
 #[test]
 fn dcm_standard_consumer_executes_sessions_keepalive_and_response_failures() {
     let scratch = Scratch::new();
-    let executable = strict_consumer(&scratch.0, "Dcm", "dcm_contract.c", &[]);
+    let executable = strict_consumer(
+        &scratch.0,
+        "Dcm",
+        "dcm_contract.c",
+        &["-DDCM_DEM_SUPPORT=STD_ON"],
+    );
     let output = Command::new(executable).output().unwrap();
     assert!(output.status.success(), "{output:?}");
     assert!(
@@ -1119,7 +1127,7 @@ Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info) { (void)i
 static void authentication(uint8 value) { assert(value == 0u); }
 int main(void) {
     const Dcm_ConnectionConfigType connections[] = {{17u, 19u, 7u, 41u}};
-    const Dcm_ConfigType config = {connections, 1u, 0u, NULL_PTR, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
+    const Dcm_ConfigType config = {connections, 1u, 0u, NULL_PTR, 4u, 50u, 5000u, 5u, 64u, authentication, 0u, NULL_PTR};
     uint8 bytes[2] = {0x10u, 0x83u};
     PduInfoType info = {bytes, NULL_PTR, 2u};
     PduLengthType available;

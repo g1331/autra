@@ -1,0 +1,95 @@
+/** @file Dcm pre-compile DSP configuration tables and synchronous RTE adapters. */
+#ifndef DCM_DSPTYPES_H
+#define DCM_DSPTYPES_H
+#include "Dcm_Version.h"
+#include "Rte_Dcm_Type.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DCM_AR_RELEASE_MAJOR_VERSION) || !defined(DCM_AR_RELEASE_MINOR_VERSION)
+#error "Dcm_DspTypes.h -> Rte_Dcm_Type.h: missing AUTOSAR release"
+#elif (DCM_AR_RELEASE_MAJOR_VERSION != 4U) || (DCM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dcm_DspTypes.h -> Rte_Dcm_Type.h: incompatible AUTOSAR release"
+#endif
+
+/** Access masks use the configured UDS session number and AUTOSAR security level as bit positions.
+ * Zero permits every session or security level, respectively.
+ */
+typedef struct {
+    uint8 sessions;  /**< Accepted session bits. */
+    uint64 security; /**< Accepted security level bits. */
+} Dcm_AccessType;
+/** One enabled DSD row for an extended service; subfunction bits exclude SPRMIB. */
+typedef struct {
+    uint8 sid;             /**< Diagnostic service identifier. */
+    Dcm_AccessType access; /**< Session and security gates. */
+    uint64 subfunctions;   /**< Fixed subfunctions for 0x19, 0x31 and 0x85; 0 for other services. */
+} Dcm_ServiceConfigType;
+/** Write the configured bytes; the adapter may return an NRC on failure. */
+typedef Std_ReturnType (*Dcm_WriteDidType)(const uint8 *data, Dcm_NegativeResponseCodeType *error);
+/** Supply the configured seed bytes synchronously with OpStatus DCM_INITIAL. */
+typedef Std_ReturnType (
+    *Dcm_GetSeedType)(Dcm_OpStatusType status, uint8 *seed, Dcm_NegativeResponseCodeType *error);
+/** Validate the configured key bytes against the outstanding seed. */
+typedef Std_ReturnType (*Dcm_CompareKeyType)(
+    const uint8 *key,
+    Dcm_OpStatusType status,
+    Dcm_NegativeResponseCodeType *error);
+/** Execute one routine operation using its configured records. */
+typedef Std_ReturnType (*Dcm_RoutineOperationType)(
+    const uint8 *request,
+    uint8 *response,
+    Dcm_NegativeResponseCodeType *error);
+
+/** Fixed-length ReadData adapter; the caller provides the configured output size. */
+typedef Std_ReturnType (*Dcm_ReadDidType)(uint8 *data);
+/** Fixed-length readable DID and its DataServices adapter. */
+typedef struct {
+    uint16 id;            /**< Data identifier encoded by the service. */
+    uint16 length;        /**< Number of bytes returned by ReadData. */
+    Dcm_ReadDidType read; /**< Bound RTE ReadData adapter. */
+} Dcm_ReadDidConfigType;
+/** Fixed-length writable DID and its DataServices adapter. */
+typedef struct {
+    uint16 id;              /**< Identifier encoded by the service. */
+    uint16 length;          /**< Number of writable data bytes. */
+    Dcm_AccessType access;  /**< Session and security gates. */
+    Dcm_WriteDidType write; /**< Bound RTE WriteData adapter. */
+} Dcm_WriteDidConfigType;
+/** DcmDspSecurityRow; level N maps to RequestSeed 2*N-1 and SendKey 2*N. */
+typedef struct {
+    Dcm_SecLevelType level;     /**< Level that successful CompareKey activates. */
+    uint16 seed_length;         /**< Number of bytes returned by GetSeed. */
+    uint16 key_length;          /**< Number of bytes accepted by CompareKey. */
+    uint8 max_attempts;         /**< Invalid key threshold that starts the delay. */
+    uint32 delay_ticks;         /**< Delay in Dcm_MainFunction periods. */
+    boolean reset_attempts;     /**< Clear the failed key counter when the delay expires. */
+    Dcm_GetSeedType seed;       /**< Bound RTE GetSeed adapter. */
+    Dcm_CompareKeyType compare; /**< Bound RTE CompareKey adapter. */
+} Dcm_SecurityConfigType;
+/** Fixed request/response size for a supported RoutineServices operation. */
+typedef struct {
+    uint16 request_length;           /**< Required input bytes after the routine ID. */
+    uint16 response_length;          /**< Output bytes after the routine ID. */
+    Dcm_AccessType access;           /**< Session and security gates. */
+    Dcm_RoutineOperationType invoke; /**< NULL for an unsupported operation. */
+} Dcm_RoutineActionType;
+/** Routine and its Start, Stop and RequestResults actions, in subfunction order. */
+typedef struct {
+    uint16 id;                        /**< Identifier encoded by the service. */
+    Dcm_RoutineActionType actions[3]; /**< Start, Stop and RequestResults, respectively. */
+} Dcm_RoutineConfigType;
+/** Immutable optional static DSP tables. A zero count allows a NULL table. */
+typedef struct {
+    const Dcm_ServiceConfigType *services; /**< Enabled extension service rows. */
+    uint16 service_count;                  /**< Number of extension service rows. */
+    const Dcm_ReadDidConfigType *reads; /**< Readable data identifiers when using a read table. */
+    uint16 read_count; /**< Size of the read table. Zero selects the legacy read adapter. */
+    const Dcm_WriteDidConfigType *writes;   /**< Writable data identifier rows. */
+    uint16 write_count;                     /**< Number of writable data identifiers. */
+    const Dcm_SecurityConfigType *security; /**< Configured seed/key rows. */
+    uint16 security_count;                  /**< Number of seed/key rows. */
+    const Dcm_RoutineConfigType *routines;  /**< Configured routine rows. */
+    uint16 routine_count;                   /**< Number of routine rows. */
+    uint8 dem_client;                       /**< Client shared by configured DTC services. */
+    uint32 p2_star_ticks; /**< Positive P2* interval in Dcm_MainFunction periods. */
+} Dcm_UdsConfigType;
+#endif

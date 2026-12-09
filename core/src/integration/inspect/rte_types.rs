@@ -234,14 +234,25 @@ pub(in crate::integration) fn inspect(
             if emitter != "Rte_Dcm_Type.h"
                 || graph.text(datatype, "CATEGORY") != Some("VALUE")
                 || !valid_base
-                || !(matches!(symbol, "Dcm_SecLevelType" | "Dcm_SesCtrlType")
-                    || modes
-                        .iter()
-                        .any(|mode| symbol == format!("Rte_ModeType_{}", mode.group)))
+                || !(matches!(
+                    symbol,
+                    "Dcm_SecLevelType"
+                        | "Dcm_SesCtrlType"
+                        | "Dcm_OpStatusType"
+                        | "Dcm_NegativeResponseCodeType"
+                ) || modes
+                    .iter()
+                    .any(|mode| symbol == format!("Rte_ModeType_{}", mode.group)))
             {
                 return Err(invalid(datatype));
             }
-            if matches!(symbol, "Dcm_SecLevelType" | "Dcm_SesCtrlType") {
+            if matches!(
+                symbol,
+                "Dcm_SecLevelType"
+                    | "Dcm_SesCtrlType"
+                    | "Dcm_OpStatusType"
+                    | "Dcm_NegativeResponseCodeType"
+            ) {
                 insert(&mut primitives, datatype, symbol.into(), None)?;
             }
             continue;
@@ -251,7 +262,12 @@ pub(in crate::integration) fn inspect(
             || symbol.starts_with("SchM_")
             || matches!(
                 symbol,
-                "Dcm_SecLevelType" | "Dcm_SesCtrlType" | "ComM_ModeType" | "ComM_UserHandleType"
+                "Dcm_SecLevelType"
+                    | "Dcm_SesCtrlType"
+                    | "Dcm_OpStatusType"
+                    | "Dcm_NegativeResponseCodeType"
+                    | "ComM_ModeType"
+                    | "ComM_UserHandleType"
             )
         {
             return Err(invalid(datatype));
@@ -277,7 +293,7 @@ pub(in crate::integration) fn inspect(
             let length = graph
                 .text(*element, "ARRAY-SIZE")
                 .and_then(|size| size.parse::<u32>().ok())
-                .filter(|size| *size == 4);
+                .filter(|size| (1..=u32::from(u16::MAX)).contains(size));
             if graph.text(*element, "CATEGORY") != Some("TYPE_REFERENCE")
                 || graph.text(*element, "ARRAY-SIZE-SEMANTICS") != Some("FIXED-SIZE")
                 || length.is_none()

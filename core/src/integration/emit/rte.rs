@@ -104,12 +104,12 @@ pub(in crate::integration) fn files(
         source.push_str(&format!("#include \"{header}\"\n"));
     }
     source.push_str(&c_layout::release_check("Rte.c", "Com_Cfg.h", "COM"));
-    let diagnostic_types = description
-        .diagnostic
-        .as_ref()
-        .map(|diagnostic| composition.diagnostic_types(diagnostic))
-        .transpose()?;
-    if diagnostic_types.is_some() {
+    if composition.components.iter().any(|component| {
+        component
+            .runnables
+            .iter()
+            .any(|runnable| runnable.event.is_none())
+    }) {
         source.push_str("#include \"Rte_Dcm_Type.h\"\n");
         source.push_str(&c_layout::release_check("Rte.c", "Rte_Dcm_Type.h", "DCM"));
     }
@@ -435,7 +435,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     || composition
                         .array_types
                         .values()
-                        .any(|name| name == &argument.native_type)
+                        .any(|name| name == argument.native_type.trim_start_matches("const "))
                 {
                     source.push_str(&format!(
                         r#"    if ({} == NULL_PTR) {{
@@ -481,9 +481,6 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 .iter()
                 .find(|operation| operation.runnable == runnable.path)
                 .ok_or_else(|| PlanDiagnostic::plan_premise(&runnable.path))?;
-            if diagnostic_types.is_none() {
-                return Err(PlanDiagnostic::plan_premise(&runnable.path));
-            }
             // Same parameter type names as the component header declaration (MISRA 8.3).
             let arguments = operation
                 .arguments
