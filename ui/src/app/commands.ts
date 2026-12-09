@@ -22,15 +22,22 @@ export type Command = {
  * reason from here, so one action has one precondition wherever it is triggered.
  */
 export function workbenchCommands(c: WorkbenchController): Command[] {
-  const workspaceReason: Text = !c.workspace
+  const workspaceReadonlyReason: Text = !c.workspace
     ? message('shell.reason.noProject')
     : c.disabled
       ? c.busy
         ? composedMessage('shell.busy', { operation: c.busy })
-        : (c.capabilities?.ruleError ?? message('shell.reason.backend'))
+        : c.updateInstalling && c.native && c.capabilities && !c.capabilities.ruleError
+          ? ''
+          : (c.capabilities?.ruleError ?? message('shell.reason.backend'))
       : '';
+  const workspaceWriteReason: Text =
+    workspaceReadonlyReason ||
+    (c.updateInstalling
+      ? composedMessage('shell.busy', { operation: message('activity.installUpdate') })
+      : '');
   const sourceReason: Text =
-    workspaceReason ||
+    workspaceWriteReason ||
     (projectNeedsSave(c) ? message('shell.reason.save') : '') ||
     (c.unapplied ? message('shell.reason.draft') : '');
   // Delivery compiles the user application; the backend rejects it with APPLICATION_UNINITIALIZED.
@@ -89,7 +96,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('action.save'),
       menu: 'file',
       shortcut: 'Ctrl+S',
-      reason: workspaceReason,
+      reason: workspaceWriteReason,
       run: c.saveDirect,
     },
     {
@@ -98,7 +105,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('action.previewSave'),
       menu: 'file',
       shortcut: 'Ctrl+Shift+S',
-      reason: workspaceReason,
+      reason: workspaceWriteReason,
       run: c.requestSave,
     },
     {
@@ -106,7 +113,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'save',
       label: message('action.saveAs'),
       menu: 'file',
-      reason: workspaceReason || c.actionReason('save'),
+      reason: workspaceWriteReason || c.actionReason('save'),
       run: () => c.openProjectEntry('save-as'),
     },
     {
@@ -114,7 +121,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'save',
       label: message('action.exportDbc'),
       menu: 'file',
-      reason: workspaceReason,
+      reason: workspaceWriteReason,
       run: c.previewExportDbc,
     },
     {
@@ -124,7 +131,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'file',
       shortcut: 'Ctrl+W',
       reason:
-        workspaceReason ||
+        workspaceReadonlyReason ||
         ((c.tabs?.length ?? 0) <= 1 && c.activeDocument?.kind === 'architecture'
           ? message('shell.reason.soleHomeTab')
           : ''),
@@ -154,7 +161,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'edit',
       shortcut: 'Ctrl+Z',
       reason:
-        workspaceReason ||
+        workspaceWriteReason ||
         (c.unapplied ? message('shell.reason.draft') : '') ||
         (!c.canUndo ? message('shell.reason.noUndoHistory') : ''),
       run: c.undoWorkspace,
@@ -166,7 +173,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'edit',
       shortcut: 'Ctrl+Shift+Z',
       reason:
-        workspaceReason ||
+        workspaceWriteReason ||
         (c.unapplied ? message('shell.reason.draft') : '') ||
         (!c.canRedo ? message('shell.reason.noRedoHistory') : ''),
       run: c.redoWorkspace,
@@ -176,7 +183,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'drafts',
       label: message('action.apply'),
       menu: 'edit',
-      reason: workspaceReason || (!c.unapplied ? message('shell.reason.noChanges') : ''),
+      reason: workspaceWriteReason || (!c.unapplied ? message('shell.reason.noChanges') : ''),
       run: c.applyCurrentDrafts,
     },
     {
@@ -184,7 +191,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'drafts',
       label: message('action.revert'),
       menu: 'edit',
-      reason: workspaceReason || (!c.unapplied ? message('shell.reason.noChanges') : ''),
+      reason: workspaceWriteReason || (!c.unapplied ? message('shell.reason.noChanges') : ''),
       run: c.restoreAllDrafts,
     },
     {
@@ -193,7 +200,9 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('action.navigateBack'),
       menu: 'view',
       shortcut: 'Alt+←',
-      reason: workspaceReason || (!c.canNavigateBack ? message('shell.reason.noBackHistory') : ''),
+      reason:
+        workspaceReadonlyReason ||
+        (!c.canNavigateBack ? message('shell.reason.noBackHistory') : ''),
       run: c.navigateBack,
     },
     {
@@ -203,7 +212,8 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'view',
       shortcut: 'Alt+→',
       reason:
-        workspaceReason || (!c.canNavigateForward ? message('shell.reason.noForwardHistory') : ''),
+        workspaceReadonlyReason ||
+        (!c.canNavigateForward ? message('shell.reason.noForwardHistory') : ''),
       run: c.navigateForward,
     },
     {
@@ -213,7 +223,8 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'view',
       shortcut: 'Ctrl+Tab',
       reason:
-        workspaceReason || ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
+        workspaceReadonlyReason ||
+        ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
       run: () => c.cycleDocumentTab(1),
     },
     {
@@ -223,7 +234,8 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'view',
       shortcut: 'Ctrl+Shift+Tab',
       reason:
-        workspaceReason || ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
+        workspaceReadonlyReason ||
+        ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
       run: () => c.cycleDocumentTab(-1),
     },
     {
@@ -249,7 +261,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('shell.document.architecture'),
       menu: 'view',
       shortcut: 'Alt+0',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'architecture' }),
     },
     {
@@ -257,7 +269,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'documents',
       label: message('shell.document.communication'),
       menu: 'view',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'communication' }),
     },
     {
@@ -265,7 +277,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'documents',
       label: message('shell.document.diagnostics'),
       menu: 'view',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'diagnostics' }),
     },
     {
@@ -273,7 +285,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'documents',
       label: message('shell.document.scheduling'),
       menu: 'view',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'scheduling' }),
     },
     {
@@ -282,7 +294,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('shell.document.testbench'),
       menu: 'view',
       shortcut: 'Alt+5',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'testbench' }),
     },
     {
@@ -290,7 +302,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'documents',
       label: message('shell.document.configuration'),
       menu: 'view',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'configuration' }),
     },
     {
@@ -298,7 +310,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'documents',
       label: message('shell.document.integration'),
       menu: 'view',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'integration' }),
     },
     {
@@ -306,7 +318,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'documents',
       label: message('shell.document.delivery'),
       menu: 'view',
-      reason: workspaceReason,
+      reason: workspaceReadonlyReason,
       run: () => c.openDocument({ kind: 'delivery' }),
     },
     {
@@ -340,7 +352,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'check',
       label: message('action.validate'),
       menu: 'tools',
-      reason: workspaceReason,
+      reason: workspaceWriteReason,
       run: () =>
         c.guardContext(message('activity.validate'), () =>
           c.workspace?.integrationCandidate ? c.inspectIntegration() : c.validateProject(),
@@ -413,19 +425,19 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     {
       id: 'preview-changes',
       label: message('action.previewChanges'),
-      reason: workspaceReason || (!c.changes.length ? message('shell.reason.noChanges') : ''),
+      reason: workspaceWriteReason || (!c.changes.length ? message('shell.reason.noChanges') : ''),
       run: c.prepareChanges,
     },
     {
       id: 'discard-changes',
       label: message('action.revert'),
-      reason: workspaceReason || (!c.changes.length ? message('shell.reason.noChanges') : ''),
+      reason: workspaceWriteReason || (!c.changes.length ? message('shell.reason.noChanges') : ''),
       run: () => c.discardChanges(),
     },
     {
       id: 'accept-definitions',
       label: message('action.acceptDefinitions'),
-      reason: workspaceReason,
+      reason: workspaceWriteReason,
       run: c.importDefinitionCatalog,
     },
     {

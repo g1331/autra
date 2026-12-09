@@ -41,7 +41,12 @@ import {
 } from '../src/features/views/model';
 import { message, previewLanguage, translate } from '../src/i18n';
 import { withCommands } from './support/commands.mjs';
-import { initialState, mockCapabilities } from './support/workbench-state.mjs';
+import {
+  initialState,
+  mockCapabilities,
+  mockProjection,
+  mockWorkspace,
+} from './support/workbench-state.mjs';
 import { workbenchStyles } from './support/workbench-styles.mjs';
 
 const native = vi.hoisted(() => ({
@@ -998,20 +1003,31 @@ test('WorkspaceNoticeToast renders bottom-right IDE notification card with copy,
   expect(onDismiss).toHaveBeenCalledOnce();
 });
 
-test('P2-06 & P2-03: SettingsPage allows closing during external build, explains disabled updates when project is open, and widens sidebar without horizontal clipping', () => {
+test('P2-06 & P2-03: SettingsPage allows closing during external build, gates only update install when dirty or busy, and widens sidebar without horizontal clipping', () => {
   const settingsCss = readFileSync('src/features/settings/SettingsPage.css', 'utf8');
   expect(settingsCss).toMatch(/grid-template-columns:\s*232px\s+minmax\(0,\s*1fr\)/);
   expect(settingsCss).toMatch(/overflow-x:\s*hidden;/);
   expect(settingsCss).toMatch(/white-space:\s*normal;/);
 
   const setSettingsOpen = vi.fn();
+  const availableUpdate = {
+    configured: true,
+    channel: 'stable',
+    currentVersion: '0.1.0',
+    available: true,
+    version: '0.2.0',
+    notes: 'Release 0.2.0',
+    pubDate: null,
+  };
   const buildBusyController = withCommands({
     ...initialState(),
     settingsOpen: true,
     settingsCategory: 'updates',
     native: true,
-    workspace: { name: 'ActiveEcu', dirty: false },
+    workspace: mockWorkspace({ name: 'ActiveEcu', dirty: false }),
+    projection: mockProjection({ dirty: false }),
     busy: message('activity.build'),
+    updateCheck: availableUpdate,
     capabilities: mockCapabilities({ appVersion: '0.1.0' }),
     setSettingsOpen,
     setAppearanceDraft: vi.fn(),
@@ -1031,18 +1047,57 @@ test('P2-06 & P2-03: SettingsPage allows closing during external build, explains
   fireEvent.click(closeBtn);
   expect(setSettingsOpen).toHaveBeenCalledWith(false);
 
-  // Check for updates is disabled when a project is open, with explicit bilingual reason right beside it
-  const checkBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
-  expect(checkBtn.disabled).toBe(true);
+  // Read-only update check stays enabled during external build; only install is gated by busyUpdateHint
+  expect(view.getByRole('button', { name: translate('action.checkUpdates') }).disabled).toBe(false);
+  expect(view.getByRole('button', { name: translate('action.installUpdate') }).disabled).toBe(true);
   expect(view.getByTestId('update-disabled-reason').textContent).toBe(
-    translate('shell.settings.closeProjectToUpdate'),
+    translate('shell.settings.busyUpdateHint'),
+  );
+
+  // Clean open project with no background operation enables both Check and Install with no reason
+  view.rerender(
+    React.createElement(SettingsPage, {
+      controller: { ...buildBusyController, busy: null },
+    }),
+  );
+  expect(view.getByRole('button', { name: translate('action.checkUpdates') }).disabled).toBe(false);
+  expect(view.getByRole('button', { name: translate('action.installUpdate') }).disabled).toBe(
+    false,
+  );
+  expect(view.queryByTestId('update-disabled-reason')).toBeNull();
+
+  // Dirty open project keeps Check enabled and disables only Install with bilingual saveProjectToUpdate
+  const dirtyController = {
+    ...buildBusyController,
+    busy: null,
+    workspace: mockWorkspace({ name: 'ActiveEcu', dirty: true }),
+    projection: mockProjection({ dirty: true }),
+  };
+  view.rerender(React.createElement(SettingsPage, { controller: dirtyController }));
+  expect(view.getByRole('button', { name: translate('action.checkUpdates') }).disabled).toBe(false);
+  expect(view.getByRole('button', { name: translate('action.installUpdate') }).disabled).toBe(true);
+  expect(view.getByTestId('update-disabled-reason').textContent).toBe(
+    translate('shell.settings.saveProjectToUpdate'),
   );
 
   // Chinese copy check
   previewLanguage('zh-CN');
-  view.rerender(React.createElement(SettingsPage, { controller: buildBusyController }));
+  view.rerender(React.createElement(SettingsPage, { controller: dirtyController }));
   expect(view.getByTestId('update-disabled-reason').textContent).toBe(
-    '请先关闭当前工程后再检查更新',
+    '请先保存未保存更改后再安装更新',
+  );
+
+  // Non-desktop mode disables both Check and Install with desktop-required reason
+  previewLanguage('en');
+  view.rerender(
+    React.createElement(SettingsPage, {
+      controller: { ...buildBusyController, busy: null, native: false },
+    }),
+  );
+  expect(view.getByRole('button', { name: translate('action.checkUpdates') }).disabled).toBe(true);
+  expect(view.getByRole('button', { name: translate('action.installUpdate') }).disabled).toBe(true);
+  expect(view.getByTestId('update-disabled-reason').textContent).toBe(
+    translate('shell.reason.desktop'),
   );
 
   // Settings' own save operation still blocks closing

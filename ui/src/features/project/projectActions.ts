@@ -987,7 +987,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function importDefinitionCatalog() {
-    if (!native || running.current) return;
+    if (!native || running.current || stateRef.current.updateInstalling) return;
     try {
       const catalogPath = await openNativeDialog(
         {
@@ -997,8 +997,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         },
         Boolean(session.capabilitiesRef.current?.verificationMode),
       );
-      if (typeof catalogPath !== 'string') return;
+      if (typeof catalogPath !== 'string' || stateRef.current.updateInstalling) return;
       if (!(await confirmCatalog('accept', catalogPath))) return;
+      if (stateRef.current.updateInstalling) return;
       await guardContext(message('activity.acceptDefinitions'), () =>
         run(
           { kind: 'action', label: message('activity.acceptDefinitions') },
@@ -1019,7 +1020,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function removeDefinitionCatalog(catalogId: string) {
+    if (!native || running.current || stateRef.current.updateInstalling) return;
     if (!(await confirmCatalog('remove', catalogId))) return;
+    if (stateRef.current.updateInstalling) return;
     await guardContext(message('activity.removeDefinitions'), () =>
       run(
         { kind: 'action', label: message('activity.removeDefinitions') },

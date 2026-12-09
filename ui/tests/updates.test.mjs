@@ -26,9 +26,15 @@ import {
   RELEASES_PAGE_URL,
   UPDATE_PROGRESS_EVENT,
 } from '../src/features/settings/updateFormat';
-import { message, previewLanguage, translate } from '../src/i18n';
+import { composedMessage, message, previewLanguage, translate } from '../src/i18n';
 import { withCommands } from './support/commands.mjs';
-import { initialState, mockCapabilities, mockController } from './support/workbench-state.mjs';
+import {
+  initialState,
+  mockCapabilities,
+  mockController,
+  mockProjection,
+  mockWorkspace,
+} from './support/workbench-state.mjs';
 
 const native = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -871,4 +877,261 @@ test('statusbar polite live region announces phase transitions and failure after
     rejectInstall('disk full');
   });
   await waitFor(() => expect(liveRegion.textContent).toContain('disk full'));
+});
+
+test('SettingsPage allows update check with open projects and gates install only when unsaved, busy, or non-desktop', () => {
+  previewLanguage('en');
+  const checkForUpdate = vi.fn();
+  const installUpdate = vi.fn();
+  const availableCheck = {
+    configured: true,
+    channel: 'stable',
+    currentVersion: '0.1.0',
+    available: true,
+    version: '0.2.0',
+    notes: 'Release 0.2.0',
+    pubDate: null,
+  };
+
+  // 1. Clean open project (workspace != null, dirty: false): both check and install are enabled without hints.
+  const cleanCtrl = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: true,
+      workspace: mockWorkspace({ dirty: false }),
+      projection: mockProjection({ dirty: false }),
+      capabilities: makeCapabilities(),
+      updateCheck: availableCheck,
+      checkForUpdate,
+      installUpdate,
+    }),
+  );
+  const view = render(React.createElement(SettingsPage, { controller: cleanCtrl }));
+  const cleanCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
+  const cleanInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  expect(cleanCheckBtn.disabled).toBe(false);
+  expect(cleanInstallBtn.disabled).toBe(false);
+  expect(cleanCheckBtn.getAttribute('aria-describedby')).toBeNull();
+  expect(cleanInstallBtn.getAttribute('aria-describedby')).toBeNull();
+  expect(view.queryByTestId('update-disabled-reason')).toBeNull();
+  fireEvent.click(cleanCheckBtn);
+  fireEvent.click(cleanInstallBtn);
+  expect(checkForUpdate).toHaveBeenCalledTimes(1);
+  expect(installUpdate).toHaveBeenCalledTimes(1);
+
+  // 2. Dirty open project (workspace != null, dirty: true): check stays clickable; only install is disabled with unsaved hint.
+  const dirtyCtrl = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: true,
+      workspace: mockWorkspace({ dirty: true }),
+      projection: mockProjection({ dirty: true }),
+      capabilities: makeCapabilities(),
+      updateCheck: availableCheck,
+      checkForUpdate,
+      installUpdate,
+    }),
+  );
+  view.rerender(React.createElement(SettingsPage, { controller: dirtyCtrl }));
+  const dirtyCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
+  const dirtyInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  expect(dirtyCheckBtn.disabled).toBe(false);
+  expect(dirtyCheckBtn.getAttribute('aria-describedby')).toBeNull();
+  expect(dirtyInstallBtn.disabled).toBe(true);
+  const dirtyReason = view.getByTestId('update-disabled-reason');
+  expect(dirtyInstallBtn.getAttribute('aria-describedby')).toBe(dirtyReason.id);
+  expect(dirtyReason.textContent).toBe(translate('shell.settings.saveProjectToUpdate'));
+  fireEvent.click(dirtyCheckBtn);
+  expect(checkForUpdate).toHaveBeenCalledTimes(2);
+
+  // Chinese copy for dirty project install hint.
+  previewLanguage('zh-CN');
+  view.rerender(React.createElement(SettingsPage, { controller: dirtyCtrl }));
+  expect(view.getByTestId('update-disabled-reason').textContent).toBe(
+    '请先保存未保存更改后再安装更新',
+  );
+
+  // Dirty project with no available update yet: check stays enabled and no spurious install-blocked hint renders.
+  previewLanguage('en');
+  view.rerender(
+    React.createElement(SettingsPage, {
+      controller: withCommands(
+        mockController({
+          settingsOpen: true,
+          settingsCategory: 'updates',
+          native: true,
+          workspace: mockWorkspace({ dirty: true }),
+          projection: mockProjection({ dirty: true }),
+          capabilities: makeCapabilities(),
+          updateCheck: null,
+          checkForUpdate,
+          installUpdate,
+        }),
+      ),
+    }),
+  );
+  expect(view.getByRole('button', { name: translate('action.checkUpdates') }).disabled).toBe(false);
+  expect(view.queryByTestId('update-disabled-reason')).toBeNull();
+
+  // 3. Non-desktop mode (native: false): check and install are disabled with desktop-required hint.
+  const browserCtrl = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: false,
+      workspace: null,
+      projection: null,
+      capabilities: makeCapabilities(),
+      updateCheck: availableCheck,
+      checkForUpdate,
+      installUpdate,
+    }),
+  );
+  view.rerender(React.createElement(SettingsPage, { controller: browserCtrl }));
+  const browserCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
+  const browserInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  const browserReason = view.getByTestId('update-disabled-reason');
+  expect(browserCheckBtn.disabled).toBe(true);
+  expect(browserInstallBtn.disabled).toBe(true);
+  expect(browserCheckBtn.getAttribute('aria-describedby')).toBe(browserReason.id);
+  expect(browserInstallBtn.getAttribute('aria-describedby')).toBe(browserReason.id);
+  expect(browserReason.textContent).toBe(translate('shell.reason.desktop'));
+});
+
+test('installUpdate locks workspace edits while downloading and restores editing after failure or noUpdate', async () => {
+  const resolvers = [];
+  native.invoke.mockImplementation((command) => {
+    if (command === 'workbench_capabilities') {
+      return Promise.resolve(
+        makeCapabilities({
+          actions: [
+            ...makeCapabilities().actions,
+            { action: 'prepare-change', available: true, reason: null },
+          ],
+        }),
+      );
+    }
+    if (command === 'check_for_update') {
+      return Promise.resolve({
+        configured: true,
+        channel: 'stable',
+        currentVersion: '0.1.0',
+        available: true,
+        version: '0.2.0',
+        notes: 'Release 0.2.0',
+        pubDate: null,
+      });
+    }
+    if (command === 'install_update') {
+      return new Promise((resolve, reject) => {
+        resolvers.push({ resolve, reject });
+      });
+    }
+    return Promise.resolve(null);
+  });
+
+  let hook;
+  await act(async () => {
+    hook = renderHook(() => useWorkbench());
+  });
+  await act(async () => hook.result.current.checkForUpdate());
+  expect(hook.result.current.disabled).toBe(false);
+  expect(hook.result.current.actionReason('prepare-change')).toBe('');
+
+  const sampleChange = {
+    op: 'set-value',
+    changeId: 'field-1',
+    field: { kind: 'existing', fieldId: 'field-1' },
+    expected: { state: 'explicit', value: { kind: 'integer', lexeme: '1' } },
+    value: { state: 'explicit', value: { kind: 'integer', lexeme: '2' } },
+  };
+
+  // Start install -> edits must be blocked and direct stageChange ignored.
+  let firstInstall;
+  act(() => {
+    firstInstall = hook.result.current.installUpdate();
+  });
+  await waitFor(() => expect(hook.result.current.updateInstalling).toBe(true));
+  expect(hook.result.current.disabled).toBe(true);
+  expect(hook.result.current.actionReason('prepare-change')).toEqual(
+    composedMessage('controller.operation.busy', { label: message('activity.installUpdate') }),
+  );
+  act(() => hook.result.current.stageChange(sampleChange));
+  expect(hook.result.current.changes).toEqual([]);
+
+  // Removing a definition catalog is also blocked in action entry while updateInstalling is true.
+  await act(async () => {
+    await hook.result.current.removeDefinitionCatalog('acceptance-lab');
+  });
+  expect(hook.result.current.catalogConfirmation).toBeNull();
+  expect(native.invoke).not.toHaveBeenCalledWith('remove_definition_catalog', expect.anything());
+
+  // Failure restores editing cleanly.
+  await act(async () => {
+    resolvers[0].reject('network timeout');
+    await firstInstall;
+  });
+  expect(hook.result.current.updateInstalling).toBe(false);
+  expect(hook.result.current.disabled).toBe(false);
+  expect(hook.result.current.actionReason('prepare-change')).toBe('');
+
+  // Retry install returning noUpdate also locks during flight and restores editing afterward.
+  let secondInstall;
+  act(() => {
+    secondInstall = hook.result.current.installUpdate();
+  });
+  await waitFor(() => expect(hook.result.current.updateInstalling).toBe(true));
+  expect(hook.result.current.disabled).toBe(true);
+  await act(async () => {
+    resolvers[1].resolve('noUpdate');
+    await secondInstall;
+  });
+  expect(hook.result.current.updateInstalling).toBe(false);
+  expect(hook.result.current.disabled).toBe(false);
+  act(() => hook.result.current.stageChange(sampleChange));
+  expect(hook.result.current.changes).toEqual([sampleChange]);
+});
+
+test('SettingsPage disables Remove definition catalog button while updateInstalling and re-enables it afterward', () => {
+  previewLanguage('en');
+  const removeDefinitionCatalog = vi.fn();
+  const acceptedCatalog = {
+    catalogId: 'acceptance-lab',
+    release: 'R24-11',
+    version: '1.0.0',
+    sha256: 'abc123',
+  };
+  const makeDefCtrl = (updateInstalling) =>
+    withCommands(
+      mockController({
+        settingsOpen: true,
+        settingsCategory: 'definitions',
+        native: true,
+        disabled: updateInstalling,
+        updateInstalling,
+        workspace: mockWorkspace({ dirty: false }),
+        projection: mockProjection({
+          dirty: false,
+          acceptedExtensionDefinitions: [acceptedCatalog],
+        }),
+        capabilities: makeCapabilities(),
+        removeDefinitionCatalog,
+      }),
+    );
+
+  const view = render(React.createElement(SettingsPage, { controller: makeDefCtrl(true) }));
+  const removeBtn = view.getByRole('button', { name: translate('action.removeDefinitions') });
+  expect(removeBtn.disabled).toBe(true);
+  fireEvent.click(removeBtn);
+  expect(removeDefinitionCatalog).not.toHaveBeenCalled();
+
+  view.rerender(React.createElement(SettingsPage, { controller: makeDefCtrl(false) }));
+  const enabledRemoveBtn = view.getByRole('button', {
+    name: translate('action.removeDefinitions'),
+  });
+  expect(enabledRemoveBtn.disabled).toBe(false);
+  fireEvent.click(enabledRemoveBtn);
+  expect(removeDefinitionCatalog).toHaveBeenCalledWith('acceptance-lab');
 });
