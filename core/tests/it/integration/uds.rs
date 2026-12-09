@@ -47,7 +47,7 @@ fn uds_configuration_rejects_inconsistent_lengths_access_and_bindings() {
         rejected_at(&sources, code, "ecuc.arxml", path);
     }
     let mut sources = control;
-    crate::support::uds::set_capacity(&mut sources, 512);
+    crate::support::mainline::diagnostic_buffer_capacity(&mut sources, 512);
     let plan = build(&sources).unwrap();
     assert_eq!(
         plan.description()

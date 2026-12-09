@@ -10,6 +10,9 @@ fn diagnostic_public_length_boundaries_use_real_generated_types() {
         let mut sources = sources_without_application_did(true);
         parameter(&mut sources, "Pdus", "PduIdTypeEnum", "UINT8");
         parameter(&mut sources, "Pdus", "PduLengthTypeEnum", width);
+        // Compile each stand-alone Dcm probe with the emitted boundary capacity.
+        let capacity = if width == "UINT8" { 255 } else { 256 };
+        crate::support::mainline::diagnostic_buffer_capacity(&mut sources, capacity);
         let files =
             prepared_pipeline_files_for_target(&build(&sources).unwrap(), tooling::native_target());
         for (path, bytes) in files {

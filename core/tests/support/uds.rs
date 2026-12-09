@@ -662,13 +662,3 @@ pub(crate) fn application() -> autosar_config_core::ApplicationSource {
             .join("tests/fixtures/bsw-contracts/uds_application.c"),
     }
 }
-
-pub(crate) fn set_capacity(sources: &mut [InputSource], capacity: u16) {
-    let size = capacity.to_string();
-    for buffer in ["RxBuffer", "TxBuffer"] {
-        parameter(sources, buffer, "DcmDslBufferSize", &size);
-    }
-    for pdu in ["DiagRequestSdu", "DiagResponseSdu"] {
-        parameter(sources, pdu, "PduLength", &size);
-    }
-}

@@ -530,6 +530,16 @@ pub(crate) fn named(node: roxmltree::Node<'_, '_>, tag: &str, name: &str) -> boo
             .any(|child| child.tag_name().name() == "SHORT-NAME" && child.text() == Some(name))
 }
 
+pub(crate) fn diagnostic_buffer_capacity(sources: &mut [InputSource], capacity: u16) {
+    let size = capacity.to_string();
+    for buffer in ["RxBuffer", "TxBuffer"] {
+        parameter(sources, buffer, "DcmDslBufferSize", &size);
+    }
+    for pdu in ["DiagRequestSdu", "DiagResponseSdu"] {
+        parameter(sources, pdu, "PduLength", &size);
+    }
+}
+
 pub(crate) fn parameter(
     sources: &mut [InputSource],
     owner: &str,

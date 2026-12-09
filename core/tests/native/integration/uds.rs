@@ -291,7 +291,7 @@ fn uds_services_execute_over_generated_can_tp_and_survive_restart() {
 fn dtc_records_and_multi_did_reads_respect_the_configured_response_capacity() {
     let scratch = Scratch::new();
     let mut sources = crate::support::uds::sources();
-    crate::support::uds::set_capacity(&mut sources, 8);
+    crate::support::mainline::diagnostic_buffer_capacity(&mut sources, 8);
     let plan = build(&sources).unwrap();
     let binary = build_host_batch(&scratch.0, &plan);
     let store = scratch.0.join("store");
