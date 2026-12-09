@@ -39,6 +39,7 @@ check('startup-boundary-and-settings', async () => {
     await readFile(path.join(scratch, 'app-config', 'settings.json'), 'utf8'),
   );
   assert.equal(saved.language, 'zh-CN', 'Settings are saved to the private configuration');
+  assert.equal(saved.executionTools ?? null, null, 'Fresh settings do not store execution tools');
 
   const requests = (await readFile(path.join(scratch, 'webdriver.jsonl'), 'utf8'))
     .trim()
@@ -75,7 +76,11 @@ check('startup-boundary-and-settings', async () => {
   const caps = await capabilities();
   assert.equal(caps.ruleError, null);
   assert(caps.ruleSetIdentity?.sha256 && caps.ruleCoverage.length > 0);
-  assert.equal(caps.executionTools, null, 'Fresh settings do not pre-configure execution tools');
+  assert.equal(
+    caps.configuredExecutionTools,
+    null,
+    'Fresh settings do not pre-configure execution tools',
+  );
   assert(!(await evaluate(`Boolean(${dialogNamed('设置')})`)), 'No resource setup gate');
   assert.equal(
     await evaluate(
@@ -163,10 +168,16 @@ check('themes-language-settings-and-shortcuts', async () => {
     `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).appearance === 'light')()`,
     'category save',
   );
+  const afterCategorySave = await capabilities();
   assert.deepEqual(
-    (await capabilities()).executionTools,
+    afterCategorySave.configuredExecutionTools,
+    beforeCategorySave.configuredExecutionTools,
+    'Saving appearance must not persist another category draft',
+  );
+  assert.deepEqual(
+    afterCategorySave.executionTools,
     beforeCategorySave.executionTools,
-    'Saving appearance must not save another category draft',
+    'Saving appearance must not change effective execution tools',
   );
 
   // Language switch en <-> zh-CN preserves workspace revision, diagnostics and editor draft.
