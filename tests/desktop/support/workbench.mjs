@@ -691,7 +691,7 @@ export async function openWorkbench(name, options) {
     const source = view.sources[0];
     await click(
       path.basename(source.path),
-      "document.querySelector('[aria-label=" + json('工程树') + "]')",
+      "document.querySelector('aside[aria-label=" + json('工程树') + "]')",
     );
     await until(
       `Boolean(document.querySelector('[aria-label="完整源原文"]'))`,
@@ -722,7 +722,7 @@ export async function openWorkbench(name, options) {
       assert.notEqual(secondText, actual, 'Raw fallback requires two genuinely different sources');
       await click(
         path.basename(second.path),
-        "document.querySelector('[aria-label=" + json('工程树') + "]')",
+        "document.querySelector('aside[aria-label=" + json('工程树') + "]')",
       );
       await until(
         `document.querySelector('[aria-label="完整源原文"]')?.textContent === ${json(secondText.slice(0, 40000))}`,
@@ -738,7 +738,7 @@ export async function openWorkbench(name, options) {
     }
     await click(
       path.basename(source.path),
-      "document.querySelector('[aria-label=" + json('工程树') + "]')",
+      "document.querySelector('aside[aria-label=" + json('工程树') + "]')",
     );
     assert.equal(
       await evaluate(

@@ -3080,19 +3080,27 @@ export function buildNetworkManagementModel(
     if (comMTargetId) canNmByComMId.set(comMTargetId, view);
   }
 
-  // Pair each CAN channel in `comm.channels` with its ComMChannel + CanNm + CanSM views
-  const channels: CommNmChannelView[] = [];
-  const byChannelId: Record<string, CommNmChannelView> = {};
-  const matchedComMIds = new Set<string>();
-
-  comm.channels.forEach((commCh, idx) => {
-    let matchedComMId: string | null = null;
+  // Pair each CAN channel in `comm.channels` with its ComMChannel + CanNm + CanSM views.
+  // Collect explicit CanSMManagerNetwork / modeRuntime bindings first so an unbound earlier
+  // channel never steals an explicitly bound ComMChannel via positional index fallback.
+  const explicitMatchByChannelId = new Map<string, string>();
+  const reservedComMIds = new Set<string>(canControllerNameByComMId.keys());
+  for (const commCh of comm.channels) {
     for (const [comMId, ctrlName] of canControllerNameByComMId.entries()) {
       if (ctrlName === commCh.id || ctrlName === commCh.name) {
-        matchedComMId = comMId;
+        explicitMatchByChannelId.set(commCh.id, comMId);
+        reservedComMIds.add(comMId);
         break;
       }
     }
+  }
+
+  const channels: CommNmChannelView[] = [];
+  const byChannelId: Record<string, CommNmChannelView> = {};
+  const matchedComMIds = new Set<string>(reservedComMIds);
+
+  comm.channels.forEach((commCh, idx) => {
+    let matchedComMId: string | null = explicitMatchByChannelId.get(commCh.id) ?? null;
     if (!matchedComMId && comMChannels[idx] && !matchedComMIds.has(comMChannels[idx]!.objectId)) {
       matchedComMId = comMChannels[idx]!.objectId;
     }

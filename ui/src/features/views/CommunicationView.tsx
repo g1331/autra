@@ -218,21 +218,27 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   };
 
   const chooseChannelSubTab = (subTab: 'matrix' | 'nm') => {
-    if (c.commFocus) c.setCommFocus(null);
+    setChannelTab(activeChannelTab);
     setChannelSubTab(subTab);
+    if (c.commFocus) c.setCommFocus(null);
   };
 
   const chooseFrame = (frame: CommFrameView) => {
-    if (c.commFocus) c.setCommFocus(null);
+    setChannelTab(activeChannelTab);
+    setChannelSubTab(effectiveSubTab);
     setSelectedFrameId(frame.id);
     if (frame.signals.length && !frame.signals.some((s) => s.id === requestedSignalId)) {
       setSelectedSignalId(frame.signals[0].id);
     }
+    if (c.commFocus) c.setCommFocus(null);
   };
 
   const chooseSignal = (signalId: string) => {
-    if (c.commFocus) c.setCommFocus(null);
+    setChannelTab(activeChannelTab);
+    setChannelSubTab(effectiveSubTab);
+    if (activeFrame) setSelectedFrameId(activeFrame.id);
     setSelectedSignalId(signalId);
+    if (c.commFocus) c.setCommFocus(null);
   };
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;

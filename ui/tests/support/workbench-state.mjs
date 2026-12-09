@@ -134,6 +134,7 @@ export function mockController(overrides = {}) {
     closeDocumentsToRight: vi.fn(),
     closeAllDocuments: vi.fn(),
     focusCommunication: vi.fn(),
+    focusDiagnostics: vi.fn(),
     cycleDocumentTab: vi.fn(),
     navigateBack: vi.fn(),
     navigateForward: vi.fn(),

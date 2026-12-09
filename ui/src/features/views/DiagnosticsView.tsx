@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { AlertTriangle, CircleCheck } from 'lucide-react';
 import { useLocale } from '../../i18n';
@@ -30,10 +30,24 @@ function printableAsciiPreview(hex: string): string | null {
 
 export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
+  const viewRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<DiagFocusTab>(() => c.diagFocus?.tab ?? 'did');
   const [highlightBlockId, setHighlightBlockId] = useState<number | null>(
     () => c.diagFocus?.highlightBlockId ?? null,
   );
+  const [highlightDidId, setHighlightDidId] = useState<string | null>(
+    () => c.diagFocus?.didId ?? null,
+  );
+  const [highlightDemEventId, setHighlightDemEventId] = useState<string | null>(
+    () => c.diagFocus?.demEventId ?? null,
+  );
+  const [highlightRoutineId, setHighlightRoutineId] = useState<string | null>(
+    () => c.diagFocus?.routineId ?? null,
+  );
+  const [highlightSecurityRowId, setHighlightSecurityRowId] = useState<string | null>(
+    () => c.diagFocus?.securityRowId ?? null,
+  );
+  const [focusSeq, setFocusSeq] = useState(0);
   const [appliedFocus, setAppliedFocus] = useState(c.diagFocus);
   const equivDrafts = useEquivalentFieldDrafts();
 
@@ -42,6 +56,11 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     if (c.diagFocus) {
       setActiveTab(c.diagFocus.tab);
       setHighlightBlockId(c.diagFocus.highlightBlockId ?? null);
+      setHighlightDidId(c.diagFocus.didId ?? null);
+      setHighlightDemEventId(c.diagFocus.demEventId ?? null);
+      setHighlightRoutineId(c.diagFocus.routineId ?? null);
+      setHighlightSecurityRowId(c.diagFocus.securityRowId ?? null);
+      setFocusSeq((seq) => seq + 1);
     }
   }
 
@@ -56,6 +75,26 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   useEffect(() => {
     if (incomingFocus) clearDiagFocus(null);
   }, [incomingFocus, clearDiagFocus]);
+
+  useEffect(() => {
+    const highlighted = viewRef.current?.querySelector<HTMLElement>('.diag-row-highlight');
+    if (!highlighted) return;
+    const reducedMotion =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    highlighted.scrollIntoView?.({
+      block: 'nearest',
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    });
+  }, [
+    focusSeq,
+    activeTab,
+    highlightBlockId,
+    highlightDidId,
+    highlightDemEventId,
+    highlightRoutineId,
+    highlightSecurityRowId,
+  ]);
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
   const effectiveBufferBytes = diag.bufferBytes ?? 64;
@@ -92,6 +131,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const jumpToNvmBlock = (blockId: number | null) => {
     setActiveTab('nvm');
     setHighlightBlockId(blockId);
+    setHighlightDidId(null);
+    setHighlightDemEventId(null);
+    setHighlightRoutineId(null);
+    setHighlightSecurityRowId(null);
   };
 
   if (!c.projection) {
@@ -103,7 +146,11 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   }
 
   return (
-    <div className="document-page stage-wide diag-stage" data-testid="diagnostics-view">
+    <div
+      ref={viewRef}
+      className="document-page stage-wide diag-stage"
+      data-testid="diagnostics-view"
+    >
       <header className="stage-header">
         <div className="stage-title-group">
           <h1>
@@ -361,11 +408,20 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         ? t('editor.diag.securityLevelTag', { level: did.writeSecurityText })
                         : t('editor.diag.securityNoLock');
 
+                      const isHighlighted = highlightDidId !== null && did.id === highlightDidId;
                       return (
                         <tr
                           key={did.id}
                           data-did-row={did.id}
-                          className={did.staged ? 'row-modified' : undefined}
+                          data-highlighted={isHighlighted ? 'true' : undefined}
+                          className={
+                            [
+                              did.staged ? 'row-modified' : '',
+                              isHighlighted ? 'diag-row-highlight' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ') || undefined
+                          }
                         >
                           <td onClick={(event) => event.stopPropagation()}>
                             {canEditId && did.didIdentifierField ? (
@@ -631,112 +687,128 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   </thead>
                   <tbody>
                     {diag.securityRows.length ? (
-                      diag.securityRows.map((row) => (
-                        <tr key={row.id} className={row.staged ? 'row-modified' : undefined}>
-                          <td className="mono cell-strong cell-nowrap">
-                            L{row.level}{' '}
-                            <span className="secondary">
-                              ({row.seedSubFnHex}/{row.keySubFnHex})
-                            </span>
-                          </td>
-                          <td className="mono cell-strong" title={row.name}>
-                            <span className="cell-ellipsis">{row.name}</span>
-                          </td>
-                          <td className="mono cell-nowrap">
-                            {row.seedSizeField?.writable && !editBlocked ? (
-                              <div className="cell-inline-pair">
-                                <input
-                                  type="text"
-                                  className="cell-input cell-num cell-input-narrow"
-                                  aria-label={`${row.name} Seed Size`}
-                                  value={equivDrafts.displayValue(row.seedSizeField, c.changes)}
-                                  readOnly={Boolean(c.busy)}
-                                  onBlur={() => equivDrafts.clear(row.seedSizeField!.fieldId)}
-                                  onKeyDown={handleFieldKeyDown(row.seedSizeField.fieldId)}
-                                  onChange={(e) =>
-                                    equivDrafts.stage(c, row.seedSizeField!, e.target.value)
-                                  }
-                                />
-                                <span className="secondary">/</span>
-                                {row.keySizeField?.writable ? (
+                      diag.securityRows.map((row) => {
+                        const isHighlighted =
+                          highlightSecurityRowId !== null && row.id === highlightSecurityRowId;
+                        return (
+                          <tr
+                            key={row.id}
+                            data-security-row={row.id}
+                            data-highlighted={isHighlighted ? 'true' : undefined}
+                            className={
+                              [
+                                row.staged ? 'row-modified' : '',
+                                isHighlighted ? 'diag-row-highlight' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ') || undefined
+                            }
+                          >
+                            <td className="mono cell-strong cell-nowrap">
+                              L{row.level}{' '}
+                              <span className="secondary">
+                                ({row.seedSubFnHex}/{row.keySubFnHex})
+                              </span>
+                            </td>
+                            <td className="mono cell-strong" title={row.name}>
+                              <span className="cell-ellipsis">{row.name}</span>
+                            </td>
+                            <td className="mono cell-nowrap">
+                              {row.seedSizeField?.writable && !editBlocked ? (
+                                <div className="cell-inline-pair">
                                   <input
                                     type="text"
                                     className="cell-input cell-num cell-input-narrow"
-                                    aria-label={`${row.name} Key Size`}
-                                    value={equivDrafts.displayValue(row.keySizeField, c.changes)}
+                                    aria-label={`${row.name} Seed Size`}
+                                    value={equivDrafts.displayValue(row.seedSizeField, c.changes)}
                                     readOnly={Boolean(c.busy)}
-                                    onBlur={() => equivDrafts.clear(row.keySizeField!.fieldId)}
-                                    onKeyDown={handleFieldKeyDown(row.keySizeField.fieldId)}
+                                    onBlur={() => equivDrafts.clear(row.seedSizeField!.fieldId)}
+                                    onKeyDown={handleFieldKeyDown(row.seedSizeField.fieldId)}
                                     onChange={(e) =>
-                                      equivDrafts.stage(c, row.keySizeField!, e.target.value)
+                                      equivDrafts.stage(c, row.seedSizeField!, e.target.value)
+                                    }
+                                  />
+                                  <span className="secondary">/</span>
+                                  {row.keySizeField?.writable ? (
+                                    <input
+                                      type="text"
+                                      className="cell-input cell-num cell-input-narrow"
+                                      aria-label={`${row.name} Key Size`}
+                                      value={equivDrafts.displayValue(row.keySizeField, c.changes)}
+                                      readOnly={Boolean(c.busy)}
+                                      onBlur={() => equivDrafts.clear(row.keySizeField!.fieldId)}
+                                      onKeyDown={handleFieldKeyDown(row.keySizeField.fieldId)}
+                                      onChange={(e) =>
+                                        equivDrafts.stage(c, row.keySizeField!, e.target.value)
+                                      }
+                                    />
+                                  ) : (
+                                    <span>{row.keySize ?? '—'}</span>
+                                  )}
+                                  <span className="kv-hint">B</span>
+                                </div>
+                              ) : (
+                                `${row.seedSize ?? '—'} B / ${row.keySize ?? '—'} B`
+                              )}
+                            </td>
+                            <td className="mono cell-nowrap">
+                              {row.maxAttemptsField?.writable && !editBlocked ? (
+                                <input
+                                  type="text"
+                                  className="cell-input cell-num cell-input-narrow"
+                                  aria-label={`${row.name} Max Attempts`}
+                                  value={equivDrafts.displayValue(row.maxAttemptsField, c.changes)}
+                                  readOnly={Boolean(c.busy)}
+                                  onBlur={() => equivDrafts.clear(row.maxAttemptsField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(row.maxAttemptsField.fieldId)}
+                                  onChange={(e) =>
+                                    equivDrafts.stage(c, row.maxAttemptsField!, e.target.value)
+                                  }
+                                />
+                              ) : row.maxAttempts !== null ? (
+                                row.maxAttempts
+                              ) : (
+                                <span className="secondary">
+                                  {t('editor.diag.secAttemptDisabled')}
+                                </span>
+                              )}
+                            </td>
+                            <td className="mono cell-nowrap">
+                              <div className="cell-inline-pair">
+                                {row.delayField?.writable && !editBlocked ? (
+                                  <input
+                                    type="text"
+                                    className="cell-input cell-num cell-input-delay"
+                                    aria-label={`${row.name} Delay Time`}
+                                    value={equivDrafts.displayValue(row.delayField, c.changes)}
+                                    readOnly={Boolean(c.busy)}
+                                    onBlur={() => equivDrafts.clear(row.delayField!.fieldId)}
+                                    onKeyDown={handleFieldKeyDown(row.delayField.fieldId)}
+                                    onChange={(e) =>
+                                      equivDrafts.stage(c, row.delayField!, e.target.value)
                                     }
                                   />
                                 ) : (
-                                  <span>{row.keySize ?? '—'}</span>
+                                  <span>{row.delaySeconds}</span>
                                 )}
-                                <span className="kv-hint">B</span>
+                                <span className="secondary">s / {row.bootDelaySeconds} s</span>
                               </div>
-                            ) : (
-                              `${row.seedSize ?? '—'} B / ${row.keySize ?? '—'} B`
-                            )}
-                          </td>
-                          <td className="mono cell-nowrap">
-                            {row.maxAttemptsField?.writable && !editBlocked ? (
-                              <input
-                                type="text"
-                                className="cell-input cell-num cell-input-narrow"
-                                aria-label={`${row.name} Max Attempts`}
-                                value={equivDrafts.displayValue(row.maxAttemptsField, c.changes)}
-                                readOnly={Boolean(c.busy)}
-                                onBlur={() => equivDrafts.clear(row.maxAttemptsField!.fieldId)}
-                                onKeyDown={handleFieldKeyDown(row.maxAttemptsField.fieldId)}
-                                onChange={(e) =>
-                                  equivDrafts.stage(c, row.maxAttemptsField!, e.target.value)
-                                }
-                              />
-                            ) : row.maxAttempts !== null ? (
-                              row.maxAttempts
-                            ) : (
-                              <span className="secondary">
-                                {t('editor.diag.secAttemptDisabled')}
-                              </span>
-                            )}
-                          </td>
-                          <td className="mono cell-nowrap">
-                            <div className="cell-inline-pair">
-                              {row.delayField?.writable && !editBlocked ? (
-                                <input
-                                  type="text"
-                                  className="cell-input cell-num cell-input-delay"
-                                  aria-label={`${row.name} Delay Time`}
-                                  value={equivDrafts.displayValue(row.delayField, c.changes)}
-                                  readOnly={Boolean(c.busy)}
-                                  onBlur={() => equivDrafts.clear(row.delayField!.fieldId)}
-                                  onKeyDown={handleFieldKeyDown(row.delayField.fieldId)}
-                                  onChange={(e) =>
-                                    equivDrafts.stage(c, row.delayField!, e.target.value)
-                                  }
-                                />
-                              ) : (
-                                <span>{row.delaySeconds}</span>
-                              )}
-                              <span className="secondary">s / {row.bootDelaySeconds} s</span>
-                            </div>
-                          </td>
-                          <td className="mono secondary col-sec-port" title={row.callbackSummary}>
-                            <span className="cell-ellipsis">{row.callbackSummary}</span>
-                          </td>
-                          <td className="cell-nowrap">
-                            <button
-                              type="button"
-                              className="ghost-button comm-locate-btn"
-                              onClick={() => void c.selectObject(row.objectId)}
-                            >
-                              {t('action.locate')}
-                            </button>
-                          </td>
-                        </tr>
-                      ))
+                            </td>
+                            <td className="mono secondary col-sec-port" title={row.callbackSummary}>
+                              <span className="cell-ellipsis">{row.callbackSummary}</span>
+                            </td>
+                            <td className="cell-nowrap">
+                              <button
+                                type="button"
+                                className="ghost-button comm-locate-btn"
+                                onClick={() => void c.selectObject(row.objectId)}
+                              >
+                                {t('action.locate')}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     ) : (
                       <tr>
                         <td colSpan={7} className="empty-table-cell">
@@ -795,8 +867,22 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         const secDisplay = rtn.securityText
                           ? t('editor.diag.securityLevelTag', { level: rtn.securityText })
                           : t('editor.diag.securityNoLock');
+                        const isHighlighted =
+                          highlightRoutineId !== null && rtn.id === highlightRoutineId;
                         return (
-                          <tr key={rtn.id} className={rtn.staged ? 'row-modified' : undefined}>
+                          <tr
+                            key={rtn.id}
+                            data-routine-row={rtn.id}
+                            data-highlighted={isHighlighted ? 'true' : undefined}
+                            className={
+                              [
+                                rtn.staged ? 'row-modified' : '',
+                                isHighlighted ? 'diag-row-highlight' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ') || undefined
+                            }
+                          >
                             <td>
                               {rtn.identifierField?.writable && !editBlocked ? (
                                 <input
@@ -969,117 +1055,135 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                       </thead>
                       <tbody>
                         {diag.dem.events.length ? (
-                          diag.dem.events.map((ev) => (
-                            <tr key={ev.id} className={ev.staged ? 'row-modified' : undefined}>
-                              <td className="mono secondary cell-nowrap">
-                                {ev.eventId !== null ? `#${ev.eventId}` : '—'}
-                              </td>
-                              <td className="mono cell-strong" title={ev.name}>
-                                <span className="cell-ellipsis">{ev.name}</span>
-                              </td>
-                              <td>
-                                {ev.dtcField?.writable && !editBlocked ? (
-                                  <input
-                                    type="text"
-                                    className="cell-input cell-hex cell-input-hex"
-                                    aria-label={`${ev.name} DTC`}
-                                    data-field-id={ev.dtcField.fieldId}
-                                    value={equivDrafts.displayIdentifierValue(
-                                      ev.dtcField,
-                                      c.changes,
-                                      'hex',
-                                      6,
-                                    )}
-                                    readOnly={Boolean(c.busy)}
-                                    onBlur={() => equivDrafts.clear(ev.dtcField!.fieldId)}
-                                    onKeyDown={handleFieldKeyDown(ev.dtcField.fieldId)}
-                                    onChange={(e) =>
-                                      equivDrafts.stageIdentifier(
-                                        c,
-                                        ev.dtcField!,
-                                        e.target.value,
+                          diag.dem.events.map((ev) => {
+                            const isHighlighted =
+                              highlightDemEventId !== null && ev.id === highlightDemEventId;
+                            return (
+                              <tr
+                                key={ev.id}
+                                data-dem-event-row={ev.id}
+                                data-highlighted={isHighlighted ? 'true' : undefined}
+                                className={
+                                  [
+                                    ev.staged ? 'row-modified' : '',
+                                    isHighlighted ? 'diag-row-highlight' : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ') || undefined
+                                }
+                              >
+                                <td className="mono secondary cell-nowrap">
+                                  {ev.eventId !== null ? `#${ev.eventId}` : '—'}
+                                </td>
+                                <td className="mono cell-strong" title={ev.name}>
+                                  <span className="cell-ellipsis">{ev.name}</span>
+                                </td>
+                                <td>
+                                  {ev.dtcField?.writable && !editBlocked ? (
+                                    <input
+                                      type="text"
+                                      className="cell-input cell-hex cell-input-hex"
+                                      aria-label={`${ev.name} DTC`}
+                                      data-field-id={ev.dtcField.fieldId}
+                                      value={equivDrafts.displayIdentifierValue(
+                                        ev.dtcField,
+                                        c.changes,
+                                        'hex',
                                         6,
-                                        'dec',
-                                      )
-                                    }
-                                  />
-                                ) : (
-                                  <span className="mono cell-strong">{ev.dtcHex}</span>
-                                )}
-                              </td>
-                              <td>
-                                {ev.confirmationField?.writable && !editBlocked ? (
-                                  <input
-                                    type="text"
-                                    className="cell-input cell-num cell-input-narrow"
-                                    aria-label={`${ev.name} Confirmation`}
-                                    value={equivDrafts.displayValue(
-                                      ev.confirmationField,
-                                      c.changes,
-                                    )}
-                                    readOnly={Boolean(c.busy)}
-                                    onBlur={() => equivDrafts.clear(ev.confirmationField!.fieldId)}
-                                    onKeyDown={handleFieldKeyDown(ev.confirmationField.fieldId)}
-                                    onChange={(e) =>
-                                      equivDrafts.stage(c, ev.confirmationField!, e.target.value)
-                                    }
-                                  />
-                                ) : (
-                                  <span className="mono">{ev.confirmationThreshold}</span>
-                                )}
-                              </td>
-                              <td className="mono secondary cell-nowrap">
-                                {ev.debounceKind === 'monitor'
-                                  ? t('editor.diag.demMonitorInternal')
-                                  : ev.debounceSummary}
-                              </td>
-                              <td>
-                                {ev.storageStrategyField?.writable && !editBlocked ? (
-                                  <SelectField
-                                    variant="cell"
-                                    ariaLabel={`${ev.name} Storage Strategy`}
-                                    dataFieldId={ev.storageStrategyField.fieldId}
-                                    value={ev.storageStrategy || 'DURING_SHUTDOWN'}
-                                    disabled={Boolean(c.busy)}
-                                    onValueChange={(next) =>
-                                      stageFieldLexeme(c, ev.storageStrategyField!, next)
-                                    }
-                                    options={[
-                                      {
-                                        value: 'IMMEDIATE_AT_FIRST_OCCURRENCE',
-                                        label: t('editor.diag.demStorageImmediate'),
-                                      },
-                                      {
-                                        value: 'DURING_SHUTDOWN',
-                                        label: t('editor.diag.demStorageShutdown'),
-                                      },
-                                    ]}
-                                  />
-                                ) : ev.storageStrategy ? (
-                                  <span className="mono">
-                                    {ev.storageStrategy === 'IMMEDIATE_AT_FIRST_OCCURRENCE'
-                                      ? t('editor.diag.demStorageImmediate')
-                                      : t('editor.diag.demStorageShutdown')}
-                                  </span>
-                                ) : (
-                                  <span className="secondary">—</span>
-                                )}
-                              </td>
-                              <td className="mono secondary cell-nowrap">
-                                {ev.cycleLabel}
-                                {ev.conditionLabel ? ` · ${ev.conditionLabel}` : ''}
-                              </td>
-                              <td className="cell-nowrap">
-                                <button
-                                  type="button"
-                                  className="ghost-button comm-locate-btn"
-                                  onClick={() => void c.selectObject(ev.objectId)}
-                                >
-                                  {t('action.locate')}
-                                </button>
-                              </td>
-                            </tr>
-                          ))
+                                      )}
+                                      readOnly={Boolean(c.busy)}
+                                      onBlur={() => equivDrafts.clear(ev.dtcField!.fieldId)}
+                                      onKeyDown={handleFieldKeyDown(ev.dtcField.fieldId)}
+                                      onChange={(e) =>
+                                        equivDrafts.stageIdentifier(
+                                          c,
+                                          ev.dtcField!,
+                                          e.target.value,
+                                          6,
+                                          'dec',
+                                        )
+                                      }
+                                    />
+                                  ) : (
+                                    <span className="mono cell-strong">{ev.dtcHex}</span>
+                                  )}
+                                </td>
+                                <td>
+                                  {ev.confirmationField?.writable && !editBlocked ? (
+                                    <input
+                                      type="text"
+                                      className="cell-input cell-num cell-input-narrow"
+                                      aria-label={`${ev.name} Confirmation`}
+                                      value={equivDrafts.displayValue(
+                                        ev.confirmationField,
+                                        c.changes,
+                                      )}
+                                      readOnly={Boolean(c.busy)}
+                                      onBlur={() =>
+                                        equivDrafts.clear(ev.confirmationField!.fieldId)
+                                      }
+                                      onKeyDown={handleFieldKeyDown(ev.confirmationField.fieldId)}
+                                      onChange={(e) =>
+                                        equivDrafts.stage(c, ev.confirmationField!, e.target.value)
+                                      }
+                                    />
+                                  ) : (
+                                    <span className="mono">{ev.confirmationThreshold}</span>
+                                  )}
+                                </td>
+                                <td className="mono secondary cell-nowrap">
+                                  {ev.debounceKind === 'monitor'
+                                    ? t('editor.diag.demMonitorInternal')
+                                    : ev.debounceSummary}
+                                </td>
+                                <td>
+                                  {ev.storageStrategyField?.writable && !editBlocked ? (
+                                    <SelectField
+                                      variant="cell"
+                                      ariaLabel={`${ev.name} Storage Strategy`}
+                                      dataFieldId={ev.storageStrategyField.fieldId}
+                                      value={ev.storageStrategy || 'DURING_SHUTDOWN'}
+                                      disabled={Boolean(c.busy)}
+                                      onValueChange={(next) =>
+                                        stageFieldLexeme(c, ev.storageStrategyField!, next)
+                                      }
+                                      options={[
+                                        {
+                                          value: 'IMMEDIATE_AT_FIRST_OCCURRENCE',
+                                          label: t('editor.diag.demStorageImmediate'),
+                                        },
+                                        {
+                                          value: 'DURING_SHUTDOWN',
+                                          label: t('editor.diag.demStorageShutdown'),
+                                        },
+                                      ]}
+                                    />
+                                  ) : ev.storageStrategy ? (
+                                    <span className="mono">
+                                      {ev.storageStrategy === 'IMMEDIATE_AT_FIRST_OCCURRENCE'
+                                        ? t('editor.diag.demStorageImmediate')
+                                        : t('editor.diag.demStorageShutdown')}
+                                    </span>
+                                  ) : (
+                                    <span className="secondary">—</span>
+                                  )}
+                                </td>
+                                <td className="mono secondary cell-nowrap">
+                                  {ev.cycleLabel}
+                                  {ev.conditionLabel ? ` · ${ev.conditionLabel}` : ''}
+                                </td>
+                                <td className="cell-nowrap">
+                                  <button
+                                    type="button"
+                                    className="ghost-button comm-locate-btn"
+                                    onClick={() => void c.selectObject(ev.objectId)}
+                                  >
+                                    {t('action.locate')}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
                         ) : (
                           <tr>
                             <td colSpan={8} className="empty-table-cell">

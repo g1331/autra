@@ -62,9 +62,15 @@ check('create-project-and-source-surface', async () => {
     'communication bit-grid view opened from architecture card',
   );
   await key('Escape');
+  assert.equal(
+    await evaluate(`Boolean(document.querySelector('[data-testid="communication-view"]'))`),
+    true,
+    'Bare Escape keeps the active communication view open',
+  );
+  await click('架构全景', "document.querySelector('.document-tabs')");
   await until(
     `Boolean(document.querySelector('[data-testid="architecture-canvas"]'))`,
-    'Escape returns from domain view to architecture overview',
+    'document tab returns from domain view to architecture overview',
   );
   await sourceSurface(view);
 });

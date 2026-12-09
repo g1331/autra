@@ -41,15 +41,103 @@ GIT_REVERT = re.compile(
     r'^Revert "[^\n]+"\n\nThis reverts commit [0-9a-f]{40}'
     r'(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)'
 )
+GIT_SCISSORS = "# ------------------------ >8 ------------------------"
+TEXT_LEAK_EXEMPT = {
+    "tools/python/src/autosar_tooling/quality.py",
+    "tests/python/test_quality.py",
+}
+# Split literal tokens so this gate definition itself does not trip external text scanners.
+TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    # Reject personal Linux /home/<name>/ and macOS /Users/<name>/ home paths while allowing
+    # generic <user> placeholders and verified synthetic test fixture usernames (user, alice).
+    (
+        "host home path",
+        re.compile(r"(?<![A-Za-z0-9._-])/home/(?!(?:<[^>]+>|user|alice)/)[A-Za-z0-9._-]+/"),
+    ),
+    (
+        "host home path",
+        re.compile(r"(?<![A-Za-z0-9._-])/Users/(?!(?:<[^>]+>|user|alice|Shared)/)[A-Za-z0-9._-]+/"),
+    ),
+    ("local workspace path", re.compile(r"(?i:/\." + "orca/)")),
+    ("local workspace path", re.compile(r"(?i:/\." + "t3/)")),
+    # Reject personal Windows user profile paths (raw or JSON-escaped) while allowing generic
+    # <user> placeholders and the synthetic unit-test fixture username ("alice") in core/src/target.rs.
+    (
+        "Windows user profile path",
+        re.compile(r"(?i:C:(?:\\|/)+Users(?:\\|/)+(?![\\/]|(?:<[^>]+>|alice|user)(?:\\|/)))"),
+    ),
+    ("internal orchestration handle", re.compile(r"(?i:bot:" + "Nolan)")),
+    ("internal orchestration handle", re.compile(r"(?i:bot:" + "Mira)")),
+    ("internal orchestration session ID", re.compile(r"(?i:orca_" + "session_id:)")),
+    ("internal orchestration worker ID", re.compile(r"(?i:struct" + "worker_)")),
+)
+TEXT_LEAK_COMBINED = re.compile(
+    "|".join(f"(?:{pattern.pattern})" for _, pattern in TEXT_LEAK_RULES),
+)
+
+
+def strip_commit_msg_comments(message: str) -> str:
+    """Strip Git verbose diff (from the scissors line onward) and `#` comment lines."""
+    kept: list[str] = []
+    for line in message.splitlines():
+        if line == GIT_SCISSORS:
+            break
+        if line.startswith("#"):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def find_text_leaks(text: str) -> list[tuple[int, str]]:
+    """Return (1-based line number, rule label) pairs for forbidden host paths or internal handles."""
+    if not TEXT_LEAK_COMBINED.search(text):
+        return []
+    hits: list[tuple[int, str]] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not TEXT_LEAK_COMBINED.search(line):
+            continue
+        for label, pattern in TEXT_LEAK_RULES:
+            if pattern.search(line):
+                hits.append((number, label))
+    return hits
+
+
+def text_leak_errors(paths: list[Path] | None = None) -> list[str]:
+    """Scan tracked and non-ignored text files for forbidden host paths and internal handles."""
+    errors = []
+    for path in repository_paths() if paths is None else paths:
+        name = path.as_posix()
+        if name in TEXT_LEAK_EXEMPT:
+            continue
+        full = ROOT / path
+        if not full.is_file():
+            continue
+        data = full.read_bytes()
+        if b"\x00" in data[:8192]:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        for number, label in find_text_leaks(text):
+            errors.append(
+                f"{name}:{number}: forbidden {label} in tracked file; "
+                "remove personal host paths and internal orchestration handles"
+            )
+    return errors
 
 
 def commit_message_errors(message: str, identity: str, *, merge: bool = False) -> list[str]:
-    """Apply Conventional Commits title rules to a stored commit or a commit-msg file."""
-    if merge or GIT_REVERT.match(message):
-        return []
+    """Apply Conventional Commits title rules and text-leak checks to a stored commit or commit-msg file."""
     title = message.split("\n", 1)[0]
     prefix = f"commit {identity} ({title!r})"
-    errors = []
+    errors = [
+        f"{prefix}: line {number} contains forbidden {label}; "
+        "remove personal host paths and internal orchestration handles"
+        for number, label in find_text_leaks(message)
+    ]
+    if merge or GIT_REVERT.match(message):
+        return errors
     match = COMMIT_TITLE.fullmatch(title)
     if match is None:
         errors.append(
@@ -587,10 +675,12 @@ def check(
 
     documents = documentation.check(base, all_links=all_format)
     errors.extend(documents)
+    leaks = text_leak_errors()
+    errors.extend(leaks)
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
-        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
@@ -627,7 +717,9 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     if arguments.commit_msg:
         try:
-            message = arguments.commit_msg.read_text(encoding="utf-8")
+            message = strip_commit_msg_comments(
+                arguments.commit_msg.read_text(encoding="utf-8")
+            )
             merge_head = run(["git", "rev-parse", "--git-path", "MERGE_HEAD"])
             if merge_head.returncode:
                 raise RuntimeError(merge_head.stderr.strip())

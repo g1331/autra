@@ -48,6 +48,7 @@ const actions = [
   'openDocument',
   'closeDocument',
   'focusCommunication',
+  'focusDiagnostics',
   'cycleDocumentTab',
   'readSource',
   'setToolWindow',
@@ -261,30 +262,124 @@ test('an initialized application can be previewed', () => {
   expect(controller.previewEcu).toHaveBeenCalled();
 });
 
-test('global shortcuts leave text fields alone and use the physical key', () => {
-  workbench({ toolWindow: 'build' });
+test('global IDE shortcuts work inside text fields while preserving native text editing and physical keys', () => {
+  workbench({
+    toolWindow: 'build',
+    tabs: [{ kind: 'architecture' }, { kind: 'delivery' }],
+    activeDocument: { kind: 'delivery' },
+  });
   render(React.createElement(App));
   const field = page().getByLabelText(translate('shell.delivery.output'));
   act(() => field.focus());
-  for (const code of ['KeyK', 'KeyS', 'KeyO'])
-    expect(fireEvent.keyDown(field, { key: code.at(-1).toLowerCase(), code, ctrlKey: true })).toBe(
+
+  // Standard text-editing shortcuts, Ctrl+O, and Escape remain completely untouched inside inputs.
+  for (const init of [
+    { key: 'a', code: 'KeyA', ctrlKey: true },
+    { key: 'c', code: 'KeyC', ctrlKey: true },
+    { key: 'v', code: 'KeyV', ctrlKey: true },
+    { key: 'x', code: 'KeyX', ctrlKey: true },
+    { key: 'z', code: 'KeyZ', ctrlKey: true },
+    { key: 'y', code: 'KeyY', ctrlKey: true },
+    { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true },
+    { key: 'o', code: 'KeyO', ctrlKey: true },
+    { key: 'Backspace', code: 'Backspace' },
+    { key: 'Delete', code: 'Delete' },
+    { key: 'ArrowLeft', code: 'ArrowLeft' },
+    { key: 'Escape', code: 'Escape' },
+  ]) {
+    expect(fireEvent.keyDown(field, init), `expected native key ${JSON.stringify(init)}`).toBe(
       true,
     );
-  expect(fireEvent.keyDown(field, { key: 'Escape', code: 'Escape' })).toBe(true);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(controller.saveDirect).not.toHaveBeenCalled();
-  expect(controller.requestSave).not.toHaveBeenCalled();
+  }
+  expect(controller.undoWorkspace).not.toHaveBeenCalled();
+  expect(controller.redoWorkspace).not.toHaveBeenCalled();
+  expect(controller.openProjectEntry).not.toHaveBeenCalled();
   expect(controller.setToolWindow).not.toHaveBeenCalled();
+
+  // IME composing suppresses global shortcuts cleanly.
+  const composingSave = new KeyboardEvent('keydown', {
+    key: 's',
+    code: 'KeyS',
+    ctrlKey: true,
+    isComposing: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  field.dispatchEvent(composingSave);
+  expect(composingSave.defaultPrevented).toBe(false);
+  expect(controller.saveDirect).not.toHaveBeenCalled();
+
+  // Non-text IDE shortcuts (Ctrl+S, Ctrl+Shift+S, Ctrl+B, Ctrl+Tab, Ctrl+W, Ctrl+P, Ctrl+K, Ctrl+Shift+P)
+  // work seamlessly while focused inside an editable field, and Ctrl+S blurs to flush pending edits.
+  const onBlurSpy = vi.fn();
+  field.addEventListener('blur', onBlurSpy);
+  fireEvent.keyDown(field, { key: 'ы', code: 'KeyS', ctrlKey: true });
+  expect(onBlurSpy).toHaveBeenCalledTimes(1);
+  expect(controller.saveDirect).toHaveBeenCalledTimes(1);
+
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: 'Ы', code: 'KeyS', ctrlKey: true, shiftKey: true });
+  expect(controller.requestSave).toHaveBeenCalledTimes(1);
+
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: 'b', code: 'KeyB', ctrlKey: true });
+  expect(controller.setTreeVisible).toHaveBeenCalledTimes(1);
+
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: 'Tab', code: 'Tab', ctrlKey: true });
+  expect(controller.cycleDocumentTab).toHaveBeenCalledWith(1);
+  fireEvent.keyDown(field, { key: 'Tab', code: 'Tab', ctrlKey: true, shiftKey: true });
+  expect(controller.cycleDocumentTab).toHaveBeenCalledWith(-1);
+
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: 'w', code: 'KeyW', ctrlKey: true });
+  expect(controller.closeDocument).toHaveBeenCalledTimes(1);
+
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: 'p', code: 'KeyP', ctrlKey: true });
+  expect(document.querySelector('[data-testid="command-palette"]')?.dataset.paletteMode).toBe(
+    'quick-open',
+  );
+  fireEvent.keyDown(document.activeElement, {
+    key: 'P',
+    code: 'KeyP',
+    ctrlKey: true,
+    shiftKey: true,
+  });
+  expect(document.querySelector('[data-testid="command-palette"]')?.dataset.paletteMode).toBe(
+    'commands',
+  );
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  expect(document.querySelector('[data-testid="command-palette"]')).toBeNull();
+
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: 'л', code: 'KeyK', ctrlKey: true });
+  expect(document.querySelector('[data-testid="command-palette"]')?.dataset.paletteMode).toBe(
+    'commands',
+  );
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
 
   act(() => field.blur());
   fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
   expect(controller.setToolWindow).toHaveBeenCalledWith(null);
-  fireEvent.keyDown(document.body, { key: 'ы', code: 'KeyS', ctrlKey: true });
-  expect(controller.saveDirect).toHaveBeenCalled();
-  fireEvent.keyDown(document.body, { key: 'Ы', code: 'KeyS', ctrlKey: true, shiftKey: true });
-  expect(controller.requestSave).toHaveBeenCalled();
-  fireEvent.keyDown(document.body, { key: 'л', code: 'KeyK', ctrlKey: true });
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+});
+
+test('bare Escape never kicks the user off active main workbench tabs to architecture', () => {
+  for (const kind of ['communication', 'diagnostics', 'scheduling', 'testbench']) {
+    cleanup();
+    workbench({
+      inspectorVisible: false,
+      toolWindow: null,
+      tabs: [{ kind: 'architecture' }, { kind }],
+      activeDocument: { kind },
+    });
+    render(React.createElement(App));
+    fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
+    expect(
+      controller.openDocument,
+      `Escape on ${kind} must not jump to architecture`,
+    ).not.toHaveBeenCalled();
+  }
 });
 
 test('menus open with ↓, move with ←→, close with Tab, and focus unavailable items with their reason (I7)', async () => {

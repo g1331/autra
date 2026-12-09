@@ -38,6 +38,8 @@ just --list
 - **C99 与运行时**：遵循 [C 编码规范](docs/development/c-coding-standard.md)；所有合理 MISRA 偏离通过源码行内 `/* cppcheck-suppress ... */` 声明；交付包统一使用 `CMakeLists.txt + Ninja + ctest`，并保持 `app/` 用户目录所有权隔离。
 - **双语消息边界（`core/src/messages.json`）**：仅用户可见的界面文案、操作反馈与配置校验／修复提示进入双语 `core/src/messages.json`。内部逻辑错误与底层系统错误直接传播原始错误，不新增冗余双语键。
 - **交付资产清单**：新增或调整 `runtime/` 下随包交付的源文件时，同步登记 `runtime/contracts/assets.json` 并运行 `uv run --locked python -m autosar_tooling assets check` 核验（详见[资产清单维护](docs/development/assets.md)）。
+- **仓库文本与清单卫生**：严禁在跟踪文件或提交信息中写入本机个人绝对路径（如 `/home/<user>/...`、`C:\Users\<user>\...` 及本地工作区私有目录）或内部协作工具会话标识，由 `autosar_tooling quality` 自动拦截；不得入库未被任何构建、校验或运行时代码消费的自引用 JSON 清单文件。
+- **桌面后端锁序约定（`src-tauri/`）**：桌面端状态访问需要同时获取多把锁时，统一遵循固定的锁获取顺序，禁止反向加锁或跨异步等待点持锁，避免并发命令调用触发死锁。
 
 ## 4. Pull Request 规范
 

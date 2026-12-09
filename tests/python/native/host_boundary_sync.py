@@ -128,8 +128,11 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 if before is not None:
                     source = target / "src/host/linux/Os_HostLinux.c"
                     text = source.read_text(encoding="utf-8")
-                    self.assertEqual(text.count(before), 1)
-                    source.write_text(text.replace(before, after), encoding="utf-8")
+                    replacements = before if isinstance(before, tuple) else ((before, after),)
+                    for old, new in replacements:
+                        self.assertEqual(text.count(old), 1)
+                        text = text.replace(old, new)
+                    source.write_text(text, encoding="utf-8")
                 cases = {
                     "control": (("normal", 0, ""), ("observer", 0, ""),
                                 ("query-error", 1, "altstack_injected query\n"),
@@ -512,8 +515,11 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 if before is not None:
                     source = target / "src/host/linux/Os_HostLinux.c"
                     text = source.read_text(encoding="utf-8")
-                    self.assertEqual(text.count(before), 1)
-                    source.write_text(text.replace(before, after), encoding="utf-8")
+                    replacements = before if isinstance(before, tuple) else ((before, after),)
+                    for old, new in replacements:
+                        self.assertEqual(text.count(old), 1)
+                        text = text.replace(old, new)
+                    source.write_text(text, encoding="utf-8")
                 with os_suites.native_session(directory, "mutex-wakeup"):
                     binary, _ = os_suites.build(
                         directory, str(ROOT / "tests/fixtures/os_mutex_wakeup.c"), target=target,
@@ -890,8 +896,17 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 ),
                 (
                     "identity",
-                    "/* The actor owns its callback context and may already be running. */\n            ExitProcess(1u);",
-                    "return NULL;",
+                    (
+                        (
+                            "/* The actor owns its callback context and may already be running. */\n        ExitProcess(1u);",
+                            "return 0u;",
+                        ),
+                        (
+                            "*id = wait_actor_id(thread);",
+                            "*id = wait_actor_id(thread);\n        if (*id == 0u) {\n            return NULL;\n        }",
+                        ),
+                    ),
+                    None,
                     (
                         (
                             "identity-error",
@@ -958,8 +973,11 @@ class NativeFacilitySyncTests(unittest.TestCase):
                     shutil.copytree(os_suites.TARGET, target)
                     source = target / "src/host/linux/Os_HostLinux.c"
                     text = source.read_text(encoding="utf-8")
-                    self.assertEqual(text.count(before), 1)
-                    source.write_text(text.replace(before, after), encoding="utf-8")
+                    replacements = before if isinstance(before, tuple) else ((before, after),)
+                    for old, new in replacements:
+                        self.assertEqual(text.count(old), 1)
+                        text = text.replace(old, new)
+                    source.write_text(text, encoding="utf-8")
                     with os_suites.native_session(changed, "thread-lifecycle-mutation"):
                         binary, _ = os_suites.build(
                             changed,
