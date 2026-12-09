@@ -22,8 +22,12 @@
 
 工作台支持 `stable`（稳定版）和 `nightly`（每日构建）双发布通道，由 `.github/workflows/release.yml` 统一构建 Windows（`stable` 为 `nsis` + `msi`，`nightly` 因 MSI/WiX 版本号限制仅构建 `nsis`）与 Linux（`appimage` + `deb`）安装包并发布到 GitHub Releases：
 
-- **稳定版（`stable`）**：推送 `v*` 标签（如 `v0.2.0`）或手动触发 `channel=stable` 时构建并发布为正式 Release（`latest`），客户端默认检测 `releases/latest/download/latest.json`。
-- **每日构建（`nightly`）**：每天定时（UTC 00:23 / 北京时间 08:23）检查 `master` 是否前进，有新提交时自动生成 `<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>` 版本并滚动更新 `nightly` pre-release，客户端检测 `releases/download/nightly/latest.json`。
+- **稳定版（`stable`）**：推送 `v*.*.*` 标签（自动排除 `v*-nightly.*`）或手动触发 `channel=stable` 时构建并发布为正式 Release（`latest`），客户端默认检测 `releases/latest/download/latest.json`。
+- **每日构建（`nightly`）**：采用不可变版本化 Pre-release 与独立轻量 OTA 更新指针，由 `tools/python/src/autosar_tooling/release_channel.py` 与 `release_updater.py` 协同执行：
+  - **触发与去重**：每日早晚两次错峰巡检（`23 0,12 * * *`，UTC 00:23 / 12:23，北京时间 08:23 / 20:23）；定时触发前对比 `master` HEAD 与最近一个已发布（非 Draft）`v*-nightly.*` 对应的提交 SHA，无新提交时直接跳过（手动 `workflow_dispatch` 始终执行构建）。
+  - **不可变版本与增量变更日志**：每次构建生成独立版本 `<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>`、标签 `v<version>` 与标题 `Autra Nightly <version> (<short_sha>)`。`prepare` 阶段先创建 Draft Release 并以最近一个已发布 `v*-nightly.*`（若尚无则回退至最新已发布 `v*` 稳定版，绝不选用 `nightly` 指针）为基线调用 GitHub `releases/generate-notes` 生成增量 PR 变更清单；待 Linux 与 Windows 全部构建上传完成后再正式公开，避免构建期间出现 404 真空期。
+  - **固定 `nightly` OTA 更新指针**：保留固定 `nightly` Pre-release（标题 `Autra Nightly Update Feed`）作为轻量更新索引，绝不删除重建或强推 `nightly` 标签。本次不可变 Nightly 公开且 `latest.json` 校验所有平台下载链接均指向本次不可变标签后，将 `latest.json` 以 `--clobber` 同步至 `nightly` 指针、清理其上任意历史非 `latest.json` 资产并再次校验，确保已安装的 `v0.1.0` 及旧版客户端通过 `releases/download/nightly/latest.json` 无缝发现并下载最新不可变版本。
+  - **历史保留策略**：发布与指针更新成功后，按发布时间倒序仅扫描已发布的 `v*-nightly.*` Pre-release，默认保留最近 15 个版本，自动删除超出部分的旧 Nightly Release 及对应远程标签（绝不误删 `stable`、Draft 或 `nightly` 指针）。
 
 ### 启用应用内签名更新（一次性配置）
 

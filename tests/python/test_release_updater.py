@@ -15,6 +15,7 @@ from autosar_tooling.release_updater import (
     normalize_release_updater_manifest,
     rewrite_updater_manifest,
     validate_public_asset_url,
+    validate_updater_manifest,
 )
 
 REPO = "g1331/autra"
@@ -370,6 +371,36 @@ class ReleaseUpdaterRewriteTests(unittest.TestCase):
         page2 = [{"id": 2, "name": "b"}]
         self.assertEqual(flatten_assets([page1, page2]), [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}])
         self.assertEqual(flatten_assets(page1), [{"id": 1, "name": "a"}])
+
+    def test_validate_updater_manifest_accepts_immutable_tag_and_rejects_mismatched_tag(self):
+        immutable_tag = "v0.1.1-nightly.20261209.42"
+        base = f"https://github.com/{REPO}/releases/download/{immutable_tag}"
+        manifest = {
+            "version": "0.1.1-nightly.20261209.42",
+            "platforms": {
+                "windows-x86_64": {
+                    "signature": "SIG-WIN",
+                    "url": f"{base}/Autra_0.1.1-nightly.20261209.42_x64-setup.exe",
+                },
+                "linux-x86_64": {
+                    "signature": "SIG-LINUX",
+                    "url": f"{base}/Autra_0.1.1-nightly.20261209.42_amd64.AppImage",
+                },
+            },
+        }
+        validated = validate_updater_manifest(manifest, repo=REPO, tag=immutable_tag)
+        self.assertEqual(validated, manifest)
+
+        with self.assertRaises(ValueError):
+            validate_updater_manifest(manifest, repo=REPO, tag="nightly")
+
+        for bad_tag in ("untagged-abc", "v0.1.0/extra", "v0.1.0?q=1", "v0.1.0#frag", "../v0.1.0"):
+            with self.subTest(bad_tag=bad_tag), self.assertRaises(ValueError):
+                validate_public_asset_url(
+                    f"https://github.com/{REPO}/releases/download/{bad_tag}/app.exe",
+                    repo=REPO,
+                    tag=bad_tag,
+                )
 
 
 class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
