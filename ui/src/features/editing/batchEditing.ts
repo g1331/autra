@@ -5,6 +5,7 @@ import { errorText, headline } from '../../shared/ui/forms';
 import type { Notice } from '../../shared/ui/forms';
 import type { ChangeSet, ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import type { WorkbenchSession } from '../../app/session';
+import type { Stage, StageState } from '../delivery/stages';
 
 /** Display name of a field, as its inspector label shows it. */
 export function fieldName(field: Pick<FieldDescriptor, 'definitionId'>): string {
@@ -122,11 +123,12 @@ export function rejectedDiagnostics(error: unknown): RejectedDiagnostic[] {
 
 interface Dependencies {
   invalidateAfterEdit: () => void;
+  markStage: (key: Stage, state: StageState, detail: Text) => void;
   acceptIntegration: (report: IntegrationInspection) => void;
 }
 
 export function createBatchEditing(session: WorkbenchSession, dependencies: Dependencies) {
-  const { invalidateAfterEdit, acceptIntegration } = dependencies;
+  const { invalidateAfterEdit, markStage, acceptIntegration } = dependencies;
   const { stateRef, running, capabilitiesRef, epoch, call, patchState, changeConfirmation } =
     session;
   const setBusy = session.field('busy');
@@ -483,6 +485,178 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
       }
     }
   }
+  async function stepHistory(direction: 'undo' | 'redo'): Promise<boolean> {
+    const before = stateRef.current;
+    if (!before.workspace || running.current) return false;
+    if (before.changes.length > 0 || before.integrationUnapplied) {
+      setNotice({ tone: 'info', text: message('shell.reason.draft') });
+      return false;
+    }
+    const available =
+      direction === 'undo'
+        ? Boolean(capabilitiesRef.current?.canUndo)
+        : Boolean(capabilitiesRef.current?.canRedo);
+    if (!available) return false;
+    running.current = true;
+    const activityKey = direction === 'undo' ? 'activity.undo' : 'activity.redo';
+    patchState({
+      busy: message(activityKey),
+      notice: null,
+      fieldErrors: {},
+      rejection: null,
+    });
+    const generation = epoch.current;
+    try {
+      const result = await call(direction === 'undo' ? 'undo_workspace' : 'redo_workspace');
+      if (generation !== epoch.current) return false;
+      invalidateAfterEdit();
+      if (!result.workspace.dirty) {
+        markStage('save', 'done', message('workflow.stage.projectSaved'));
+      }
+      const objectIds = new Set(result.projection.objects.map((object) => object.objectId));
+      const fieldIds = new Set(result.projection.fields.map((field) => field.fieldId));
+      const sourceIds = new Set(result.projection.sources.map((source) => source.sourceId));
+      const previousById = new Map(
+        (before.projection?.objects ?? []).map((object) => [object.objectId, object]),
+      );
+      let nextActiveObjectId: string | null = null;
+      let cursor = before.activeObjectId;
+      const visited = new Set<string>();
+      while (cursor && !visited.has(cursor)) {
+        visited.add(cursor);
+        if (objectIds.has(cursor)) {
+          nextActiveObjectId = cursor;
+          break;
+        }
+        cursor = previousById.get(cursor)?.parentId ?? null;
+      }
+      const selectedIds = before.objectSelection.filter((id) => objectIds.has(id));
+      if (nextActiveObjectId && !selectedIds.includes(nextActiveObjectId)) {
+        selectedIds.push(nextActiveObjectId);
+      }
+      const nextActiveFieldId =
+        before.activeFieldId && fieldIds.has(before.activeFieldId) ? before.activeFieldId : null;
+      const nextActiveSourceId =
+        before.activeSourceId && sourceIds.has(before.activeSourceId)
+          ? before.activeSourceId
+          : null;
+      const filteredTabs = before.tabs.filter(
+        (tab) =>
+          tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId)),
+      );
+      const nextTabs = filteredTabs.length ? filteredTabs : [{ kind: 'architecture' as const }];
+      const activeStillOpen = nextTabs.some(
+        (tab) =>
+          tab.kind === before.activeDocument.kind &&
+          tab.sourceId === before.activeDocument.sourceId,
+      );
+      const nextActiveDocument = activeStillOpen ? before.activeDocument : nextTabs[0];
+      patchState({
+        workspace: result.workspace,
+        projection: result.projection,
+        memberProjectPath: result.projection.projectPath,
+        integrationSavePending: false,
+        savePreview: null,
+        generationPreview: null,
+        changePreview: null,
+        preparedChangeSet: null,
+        applicationPreview: null,
+        activeObjectId: nextActiveObjectId,
+        activeFieldId: nextActiveFieldId,
+        activeSourceId: nextActiveSourceId,
+        treeRevealId: nextActiveObjectId,
+        objectSelection: selectedIds,
+        tabs: nextTabs,
+        activeDocument: nextActiveDocument,
+        ...(nextActiveDocument.kind !== 'source' ? { sourceText: null } : {}),
+        integrationInspection: null,
+        integrationIssues: [],
+        integrationPreview: null,
+      });
+      if (nextActiveDocument.kind === 'source' && nextActiveDocument.sourceId) {
+        try {
+          const sourceText = await call('read_project_source', {
+            sourceId: nextActiveDocument.sourceId,
+          });
+          if (generation !== epoch.current) return false;
+          patchState({ sourceText, activeSourceId: nextActiveDocument.sourceId });
+        } catch (error) {
+          if (generation !== epoch.current) return false;
+          setNotice({
+            tone: 'error',
+            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+          });
+        }
+      }
+      if (result.workspace.integrationCandidate || before.integrationInspection) {
+        patchState({
+          integrationInspection: null,
+          integrationIssues: [],
+          integrationPreview: null,
+          integrationNotice: message('workflow.integration.rechecking'),
+        });
+        try {
+          const report = await call('inspect_integration');
+          if (generation !== epoch.current) return false;
+          acceptIntegration(report);
+          setIntegrationNotice(
+            report.description
+              ? message(
+                  result.workspace.dirty
+                    ? 'workflow.integration.recheckedUnsaved'
+                    : 'controller.integration.validated',
+                )
+              : message('controller.integration.failed'),
+          );
+        } catch (error) {
+          if (generation !== epoch.current) return false;
+          const text = errorText(error);
+          setIntegrationNotice(
+            composedMessage('workflow.error.integrationRecheckRequired', { error: text }),
+          );
+          setNotice({
+            tone: 'error',
+            text: composedMessage('workflow.error.batchRecheck', { error: text }),
+          });
+        }
+      }
+      if (!stateRef.current.notice) {
+        setNotice({
+          tone: 'success',
+          text: composedMessage(
+            direction === 'undo' ? 'workflow.history.undone' : 'workflow.history.redone',
+            { label: result.label },
+          ),
+        });
+      }
+      return true;
+    } catch (error) {
+      if (generation !== epoch.current) return false;
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', {
+          label: message(activityKey),
+          error: errorText(error),
+        }),
+        detail: errorText(error),
+      });
+      return false;
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  function undoWorkspace(): Promise<boolean> {
+    return stepHistory('undo');
+  }
+
+  function redoWorkspace(): Promise<boolean> {
+    return stepHistory('redo');
+  }
+
   return {
     stageChange,
     prepareChanges,
@@ -490,5 +664,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
     applyField,
     discardChanges,
     cancelChangePreview,
+    undoWorkspace,
+    redoWorkspace,
   };
 }

@@ -150,6 +150,10 @@ export const commands = {
     __TAURI_INVOKE<Reply<SavePreview>>('preview_integration_save', { fingerprint }),
   saveIntegration: (fingerprint: string, revision: string) =>
     __TAURI_INVOKE<Reply<SaveOutcome_Serialize>>('save_integration', { fingerprint, revision }),
+  undoWorkspace: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('undo_workspace', { fingerprint }),
+  redoWorkspace: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('redo_workspace', { fingerprint }),
   createProject: (fingerprint: string, directory: string, name: string) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('create_project', {
       fingerprint,
@@ -335,6 +339,10 @@ export type Capabilities = {
   targets: [BuildTarget, BuildTarget];
   nativeExecution: boolean;
   hasWorkspace: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: LocalizedText | null;
+  redoLabel: LocalizedText | null;
   settingsError: LocalizedText | null;
   executionTools: ExecutionSettings | null;
   configuredExecutionTools: ExecutionSettings | null;
@@ -986,6 +994,20 @@ export type HandleAssignment = {
   path: string;
   handle: number;
   cName: string;
+};
+
+export type HistoryOutcome = HistoryOutcome_Serialize | HistoryOutcome_Deserialize;
+
+export type HistoryOutcome_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  projection: ProjectProjection;
+  label: LocalizedText;
+};
+
+export type HistoryOutcome_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  projection: ProjectProjection;
+  label: LocalizedText;
 };
 
 export type InstanceDefinitionOption = {
@@ -2159,6 +2181,14 @@ export type CommandMap = {
       revision: Parameters<typeof commands.saveIntegration>[1];
     };
     result: Awaited<ReturnType<typeof commands.saveIntegration>>;
+  };
+  undo_workspace: {
+    args: { fingerprint: Parameters<typeof commands.undoWorkspace>[0] };
+    result: Awaited<ReturnType<typeof commands.undoWorkspace>>;
+  };
+  redo_workspace: {
+    args: { fingerprint: Parameters<typeof commands.redoWorkspace>[0] };
+    result: Awaited<ReturnType<typeof commands.redoWorkspace>>;
   };
   create_project: {
     args: {

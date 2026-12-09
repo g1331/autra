@@ -8,6 +8,8 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.save.noChanges': '没有需要写入的更改。',
     'workflow.batch.applied': '已应用 {{count}} 项更改；工程尚未保存。',
     'workflow.batch.fieldApplied': '已应用 {{field}}；工程尚未保存。',
+    'workflow.history.undone': '已撤销：{{label}}',
+    'workflow.history.redone': '已重做：{{label}}',
     'workflow.error.fieldRejected':
       '{{field}} 未应用，原配置保持：{{error, bare}}。修正后按 Enter 重新应用。',
     'workflow.error.batchFieldRejected':
@@ -208,6 +210,8 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.save.noChanges': 'There are no changes to write.',
     'workflow.batch.applied': 'Applied {{count}} changes; the project is not saved yet.',
     'workflow.batch.fieldApplied': 'Applied {{field}}; the project is not saved yet.',
+    'workflow.history.undone': 'Undid: {{label}}',
+    'workflow.history.redone': 'Redid: {{label}}',
     'workflow.error.fieldRejected':
       '{{field}} was not applied; the configuration is unchanged: {{error, bare}}. Correct it and press Enter to apply again.',
     'workflow.error.batchFieldRejected':

@@ -66,6 +66,8 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("configure_auto_reopen_last_project:"));
     assert!(generated.contains("update_project_preferences:"));
     assert!(generated.contains("reset_project_preferences:"));
+    assert!(generated.contains("undo_workspace:"));
+    assert!(generated.contains("redo_workspace:"));
 }
 
 #[test]

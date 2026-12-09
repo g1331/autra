@@ -148,7 +148,32 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.setSettingsOpen(true),
     },
     {
+      id: 'undo',
+      group: 'history',
+      label: message('action.undo'),
+      menu: 'edit',
+      shortcut: 'Ctrl+Z',
+      reason:
+        workspaceReason ||
+        (c.unapplied ? message('shell.reason.draft') : '') ||
+        (!c.canUndo ? message('shell.reason.noUndoHistory') : ''),
+      run: c.undoWorkspace,
+    },
+    {
+      id: 'redo',
+      group: 'history',
+      label: message('action.redo'),
+      menu: 'edit',
+      shortcut: 'Ctrl+Shift+Z',
+      reason:
+        workspaceReason ||
+        (c.unapplied ? message('shell.reason.draft') : '') ||
+        (!c.canRedo ? message('shell.reason.noRedoHistory') : ''),
+      run: c.redoWorkspace,
+    },
+    {
       id: 'apply',
+      group: 'drafts',
       label: message('action.apply'),
       menu: 'edit',
       reason: workspaceReason || (!c.unapplied ? message('shell.reason.noChanges') : ''),
@@ -156,6 +181,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     },
     {
       id: 'restore',
+      group: 'drafts',
       label: message('action.revert'),
       menu: 'edit',
       reason: workspaceReason || (!c.unapplied ? message('shell.reason.noChanges') : ''),

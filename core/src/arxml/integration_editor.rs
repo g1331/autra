@@ -364,6 +364,10 @@ impl Workspace {
             issues
         })?;
         candidate.revision += 1;
+        candidate.record_history_step(
+            self,
+            crate::product_message!("backend.operation.edit_integration"),
+        );
         let result = inspection(Ok(checked));
         *self = candidate;
         Ok(result)

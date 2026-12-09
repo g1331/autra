@@ -1,4 +1,4 @@
-use crate::workbench::{AppState, OperationKind, Reply};
+use crate::workbench::{AppState, HistoryOutcome, OperationKind, Reply};
 use crate::{SaveOutcome, background, commit_save, integration_background, integration_failure};
 use autosar_config_core::integration::{IntegrationEdit, IntegrationInspection, PlanDiagnostic};
 use autosar_config_core::{SavePreview, WorkspaceView};
@@ -150,4 +150,22 @@ pub(super) async fn save_integration(
             .map_err(integration_failure)
     })
     .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn undo_workspace(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
+    background(state, move |state| state.undo_workspace(&fingerprint)).await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn redo_workspace(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
+    background(state, move |state| state.redo_workspace(&fingerprint)).await
 }

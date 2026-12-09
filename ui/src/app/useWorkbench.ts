@@ -39,7 +39,7 @@ function useWorkbenchController() {
     markStage,
     run,
   });
-  const batch = createBatchEditing(session, { invalidateAfterEdit, acceptIntegration });
+  const batch = createBatchEditing(session, { invalidateAfterEdit, markStage, acceptIntegration });
   const { applyDrafts, discardDrafts, continueReplacement, applyProject, ...project } =
     createProjectActions(session, {
       invalidateOperation,
@@ -136,6 +136,10 @@ function useWorkbenchController() {
     Boolean(state.workspace) && checkCanNavigateBack(state.navigationHistory, state.projection);
   const canNavigateForward =
     Boolean(state.workspace) && checkCanNavigateForward(state.navigationHistory, state.projection);
+  const canUndo = Boolean(state.workspace && state.capabilities?.canUndo);
+  const canRedo = Boolean(state.workspace && state.capabilities?.canRedo);
+  const undoLabel = state.workspace ? (state.capabilities?.undoLabel ?? null) : null;
+  const redoLabel = state.workspace ? (state.capabilities?.redoLabel ?? null) : null;
 
   return {
     store: session.store,
@@ -154,6 +158,10 @@ function useWorkbenchController() {
     unapplied,
     canNavigateBack,
     canNavigateForward,
+    canUndo,
+    canRedo,
+    undoLabel,
+    redoLabel,
     actionReason,
     refreshProjection,
     verificationOwnedFailure,

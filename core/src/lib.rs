@@ -19,7 +19,7 @@ pub use arxml::Workspace;
 pub use message::LocalizedText;
 pub use model::{
     BuildReport, GenerationPreview, GenerationPreviewFile, GenerationReport, Issue, RunReport,
-    SavePreview, SavePreviewFile, WorkspaceView,
+    SavePreview, SavePreviewFile, WorkspaceHistoryState, WorkspaceView,
 };
 pub use prepared::{
     ApplicationSource, PreparedProject, prepare_ecu_project, prepare_ecu_project_with_applications,

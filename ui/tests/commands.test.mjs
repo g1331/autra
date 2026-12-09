@@ -34,6 +34,8 @@ const actions = [
   'setSettingsCategory',
   'applyCurrentDrafts',
   'restoreAllDrafts',
+  'undoWorkspace',
+  'redoWorkspace',
   'setTreeVisible',
   'setInspectorVisible',
   'setInspectorTab',
@@ -78,6 +80,10 @@ function workbench(overrides = {}) {
     native: true,
     disabled: false,
     unapplied: false,
+    canUndo: false,
+    canRedo: false,
+    undoLabel: null,
+    redoLabel: null,
     diagnostics: [],
     issues: [],
     problemCount: 0,
@@ -285,20 +291,23 @@ test('menus open with ↓, move with ←→, close with Tab, and focus unavailab
   fireEvent.keyDown(document.activeElement, { key: 'ArrowRight' });
   const menu = document.querySelector('[role="menu"]');
   expect(menu.getAttribute('aria-labelledby')).toBe(trigger('edit').id);
-  // Every Edit item is unavailable without drafts, yet ↓ moves focus onto them and their reason.
+  // Every Edit item is unavailable without history or drafts, yet ↓ moves focus onto them and their reason.
   fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
   const edit = within(menu);
-  const apply = edit.getByRole('menuitem', { name: translate('action.apply') });
-  expect(document.activeElement).toBe(apply);
-  expect(apply.getAttribute('aria-disabled')).toBe('true');
-  expect(describedText(apply)).toBe(translate('shell.reason.noChanges'));
-  fireEvent.keyDown(apply, { key: 'ArrowDown' });
+  const undo = edit.getByRole('menuitem', { name: translate('action.undo') });
+  expect(document.activeElement).toBe(undo);
+  expect(undo.getAttribute('aria-disabled')).toBe('true');
+  expect(describedText(undo)).toBe(translate('shell.reason.noUndoHistory'));
+  fireEvent.keyDown(undo, { key: 'ArrowDown' });
   // Radix moves roving focus on the next task.
   await act(() => new Promise((resolve) => setTimeout(resolve)));
-  expect(document.activeElement.textContent).toContain(translate('action.revert'));
+  expect(document.activeElement.textContent).toContain(translate('action.redo'));
   fireEvent.keyDown(document.activeElement, { key: 'Enter' });
-  expect(controller.restoreAllDrafts).not.toHaveBeenCalled();
+  expect(controller.redoWorkspace).not.toHaveBeenCalled();
   expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  const apply = edit.getByRole('menuitem', { name: translate('action.apply') });
+  expect(apply.getAttribute('aria-disabled')).toBe('true');
+  expect(describedText(apply)).toBe(translate('shell.reason.noChanges'));
   fireEvent.keyDown(document.activeElement, { key: 'Tab' });
   expect(document.querySelector('[role="menu"]')).toBeNull();
 
