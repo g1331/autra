@@ -45,3 +45,4 @@ fn input_sha256_preserves_lowercase_hex_and_leading_zero_bytes() {
         assert_eq!(source.sha256(), expected);
     }
 }
+mod uds;

@@ -28,6 +28,10 @@ pub(in crate::integration) fn reference_shape(
     plan: &ValidatedIntegrationPlan,
 ) -> Option<ReferenceShape<'_>> {
     let d = plan.description();
+    let uds = &d.diagnostic_transport.as_ref()?.uds;
+    if !uds.services.is_empty() || !matches!(uds.reads.as_slice(), [read] if read.length == 4) {
+        return None;
+    }
     let slots = plan.application_slot_descriptors().ok()?;
     let [slot] = slots.as_slice() else {
         return None;

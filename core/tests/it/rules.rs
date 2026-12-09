@@ -351,7 +351,7 @@ fn native_schema_rejects_linked_source_ancestors() {
 fn native_rule_identity_and_coverage_are_stable_and_complete() {
     let identity = rules::rule_set_identity().unwrap();
     assert_eq!(identity.release, "R24-11");
-    assert_eq!(identity.rules_version, "1.3.0");
+    assert_eq!(identity.rules_version, "1.4.0");
     assert_eq!(identity.sha256.len(), 64);
     assert_eq!(identity, rules::trusted_rule_set_identity());
 

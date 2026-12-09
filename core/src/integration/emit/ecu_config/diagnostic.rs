@@ -1,11 +1,11 @@
 use super::super::symbolic_names::name;
-use super::super::{PlanDescription, PlanDiagnostic, c_layout, composition, symbolic_names};
+use super::super::{PlanDescription, PlanDiagnostic, c_layout, symbolic_names};
 use super::communication::{RoutingTables, can_if_route};
 use super::configuration_data::{config_data, init_data, periods, row, values};
+use crate::integration::inspect::diagnostic::uds::{Access, UdsContract};
 
 pub(super) fn append_diagnostic_transport_config(
     description: &PlanDescription,
-    composition: &composition::CompositionContract,
     mode: &crate::integration::ModeRuntimeContract,
     symbolic: &symbolic_names::Names,
     routing: &mut RoutingTables,
@@ -111,17 +111,9 @@ pub(super) fn append_diagnostic_transport_config(
             "static const CanTp_ConfigType tp_config",
             &values(&format!("tp_connections, {}u", tp_connections.len())),
         );
-        let (did, read) = match &description.diagnostic {
-            Some(did) => {
-                let bridge = composition
-                    .components
-                    .iter()
-                    .flat_map(|component| &component.runnables)
-                    .find(|runnable| runnable.event.is_none())
-                    .ok_or_else(|| PlanDiagnostic::plan_premise(&did.client_port))?;
-                (did.did, format!("&{}", bridge.symbol))
-            }
-            None => (0, "NULL_PTR".to_string()),
+        let (did, read) = match tp.uds.reads.as_slice() {
+            [legacy] if legacy.length == 4 => (legacy.id, format!("&{}", legacy.symbol)),
+            _ => (0, "NULL_PTR".to_string()),
         };
         config.push_str(&format!(
             "{}{}\n{}",
@@ -141,12 +133,13 @@ pub(super) fn append_diagnostic_transport_config(
             "static const Dcm_ConnectionConfigType dcm_connections[]",
             &dcm_connections,
         );
+        let uds = append_uds(config, &tp.uds, period);
         init_data(
             config,
             "Dcm",
             "static const Dcm_ConfigType dcm_config",
             &values(&format!(
-                "dcm_connections, {}u, {did}u, {read}, {}u, {}u, {}u, {}u, {}u, &Ecu_DcmAuthenticationMode, {}u",
+                "dcm_connections, {}u, {did}u, {read}, {}u, {}u, {}u, {}u, {}u, &Ecu_DcmAuthenticationMode, {}u, {uds}",
                 dcm_connections.len(),
                 ticks(tp.p2_ms)?,
                 tp.p2_ms,
@@ -158,4 +151,161 @@ pub(super) fn append_diagnostic_transport_config(
         );
     }
     Ok(())
+}
+
+fn access(value: Access) -> String {
+    format!("{{{}u, {}ull}}", value.sessions, value.security)
+}
+
+fn append_uds(config: &mut String, uds: &UdsContract, period: u32) -> &'static str {
+    let table_reads = !matches!(
+        uds.reads.as_slice(),
+        [] | [crate::integration::inspect::diagnostic::uds::ReadDid { length: 4, .. }]
+    );
+    if uds.services.is_empty() && !table_reads {
+        return "NULL_PTR";
+    }
+    let mut routine_rows = Vec::new();
+    let mut adapters = String::new();
+    for routine in &uds.routines {
+        let mut entries = Vec::new();
+        for action in &routine.actions {
+            if let Some(action) = action {
+                let symbol = &action.invoke.symbol;
+                let adapter = format!("Ecu_DcmRoutine_{symbol}");
+                let signature = c_layout::signature(
+                    "static RTE_Dcm_CODE Std_ReturnType",
+                    &adapter,
+                    &[
+                        "const uint8 *request".into(),
+                        "uint8 *response".into(),
+                        "Dcm_NegativeResponseCodeType *error".into(),
+                    ],
+                    "",
+                    true,
+                );
+                adapters.push_str(&format!("{signature}\n{{\n"));
+                let mut arguments = Vec::new();
+                if action.request_length == 0 {
+                    adapters.push_str("    (void)request;\n");
+                } else {
+                    arguments.push("request".into());
+                }
+                arguments.push("DCM_INITIAL".into());
+                if action.response_length == 0 {
+                    adapters.push_str("    (void)response;\n");
+                } else {
+                    arguments.push("response".into());
+                }
+                arguments.push("error".into());
+                let call = c_layout::call("    ", &format!("return {symbol}"), &arguments, ";");
+                adapters.push_str(&format!("{call}\n}}\n"));
+                entries.push(format!(
+                    "{{{}u, {}u, {}, &{adapter}}}",
+                    action.request_length,
+                    action.response_length,
+                    access(action.access)
+                ));
+            } else {
+                entries.push("{0u, 0u, {0u, 0ull}, NULL_PTR}".into());
+            }
+        }
+        routine_rows.push(c_layout::Item::Row(vec![
+            format!("{}u", routine.id),
+            format!("{{{}}}", entries.join(", ")),
+        ]));
+    }
+    if !adapters.is_empty() {
+        config.push_str(&c_layout::section("RTE_Dcm", "Rte", "CODE", true));
+        config.push_str(&adapters);
+        config.push_str(&c_layout::section("RTE_Dcm", "Rte", "CODE", false));
+    }
+    let service_rows = uds
+        .services
+        .iter()
+        .map(|entry| {
+            c_layout::Item::Row(vec![
+                format!("{}u", entry.sid),
+                access(entry.access),
+                format!("{}ull", entry.subfunctions),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let read_rows = uds
+        .reads
+        .iter()
+        .filter(|_| table_reads)
+        .map(|entry| {
+            row(&format!(
+                "{}u, {}u, &{}",
+                entry.id, entry.length, entry.symbol
+            ))
+        })
+        .collect::<Vec<_>>();
+    let write_rows = uds
+        .writes
+        .iter()
+        .map(|entry| {
+            c_layout::Item::Row(vec![
+                format!("{}u", entry.id),
+                format!("{}u", entry.length),
+                access(entry.access),
+                format!("&{}", entry.write.symbol),
+            ])
+        })
+        .collect::<Vec<_>>();
+    let security_rows = uds
+        .security
+        .iter()
+        .map(|entry| {
+            row(&format!(
+                "{}u, {}u, {}u, {}u, {}u, {}, &{}, &{}",
+                entry.level,
+                entry.seed_length,
+                entry.key_length,
+                entry.max_attempts,
+                entry.delay_ms.div_ceil(period),
+                if entry.reset_attempts {
+                    "TRUE"
+                } else {
+                    "FALSE"
+                },
+                entry.seed.symbol,
+                entry.compare.symbol,
+            ))
+        })
+        .collect::<Vec<_>>();
+    let mut fields = Vec::new();
+    for (name, ty, entries) in [
+        ("dcm_services", "Dcm_ServiceConfigType", &service_rows),
+        ("dcm_reads", "Dcm_ReadDidConfigType", &read_rows),
+        ("dcm_writes", "Dcm_WriteDidConfigType", &write_rows),
+        ("dcm_security", "Dcm_SecurityConfigType", &security_rows),
+        ("dcm_routines", "Dcm_RoutineConfigType", &routine_rows),
+    ] {
+        let pointer = if entries.is_empty() {
+            "NULL_PTR"
+        } else {
+            config_data(
+                config,
+                "Dcm",
+                &format!("static const {ty} {name}[]"),
+                entries,
+            );
+            name
+        };
+        fields.push(c_layout::Item::Value(pointer.into()));
+        fields.push(c_layout::Item::Value(format!("{}u", entries.len())));
+    }
+    fields.push(c_layout::Item::Value(format!(
+        "{}u",
+        uds.dem_client.unwrap_or(0)
+    )));
+    config_data(
+        config,
+        "Dcm",
+        "static const Dcm_UdsConfigType dcm_uds",
+        &fields,
+    );
+    "&dcm_uds"
 }

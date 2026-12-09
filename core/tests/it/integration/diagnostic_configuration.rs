@@ -7,14 +7,6 @@ use super::*;
 fn dcm_features_outside_the_selection_are_refused_at_their_source() {
     let disabled = "TARGET_PARAMETER_UNSUPPORTED";
     for (owner, parameter_name, value, code, object) in [
-        // Rejects: ECUC_Dcm_00823
-        (
-            "General",
-            "DcmDevErrorDetect",
-            "true",
-            disabled,
-            "/Configuration/Dcm/General",
-        ),
         // Rejects: ECUC_Dcm_01187
         (
             "General",
@@ -299,14 +291,6 @@ fn dcm_optional_interfaces_require_an_explicitly_supported_configuration() {
             "DcmDspComControl",
             "",
         ),
-        // Rejects: ECUC_Dcm_01025
-        (
-            "Dsp",
-            "DcmConfigSet/DcmDsp",
-            "/Configuration/Dcm/Config/Dsp",
-            "DcmDspCommonAuthorization",
-            "",
-        ),
         // Rejects: ECUC_Dcm_01111
         (
             "Dsp",
@@ -361,14 +345,6 @@ fn dcm_optional_interfaces_require_an_explicitly_supported_configuration() {
             "DcmConfigSet/DcmDsp",
             "/Configuration/Dcm/Config/Dsp",
             "DcmDspRoe",
-            "",
-        ),
-        // Rejects: ECUC_Dcm_00640
-        (
-            "Dsp",
-            "DcmConfigSet/DcmDsp",
-            "/Configuration/Dcm/Config/Dsp",
-            "DcmDspRoutine",
             "",
         ),
         // Rejects: ECUC_Dcm_00630
@@ -731,16 +707,20 @@ fn dcm_access_filters_and_referenced_dids_are_refused_before_generation() {
             &format!("REFERENCE:{destination}"),
             "",
         );
-        if matches!(
-            parameter_name,
-            "DcmDsdSidTabSessionLevelRef" | "DcmDsdSidTabSecurityLevelRef"
-        ) {
+        if parameter_name == "DcmDsdSidTabSessionLevelRef" {
             rejected_at(
                 &sources,
-                "TARGET_PARAMETER_UNSUPPORTED",
+                "DIAGNOSTIC_SERVICE_CONFIGURATION",
                 "ecuc.arxml",
                 object,
             );
+        } else if parameter_name == "DcmDsdSidTabSecurityLevelRef" {
+            let errors = build(&sources)
+                .err()
+                .expect("session reference cannot target security");
+            assert!(errors.iter().any(
+                |error| error.code == "DIAGNOSTIC_IDENTIFIER" || error.code == "REFERENCE_TYPE"
+            ));
         } else {
             rejected_with(
                 &sources,
@@ -752,7 +732,7 @@ fn dcm_access_filters_and_referenced_dids_are_refused_before_generation() {
     }
 }
 
-/// A structurally complete SecurityAccess row cannot enable the removed security stack.
+/// A SecurityAccess row without a positive delay cannot enable a security level.
 /// Rejects: ECUC_Dcm_00759
 #[test]
 fn dcm_security_rows_with_all_mandatory_fields_are_rejected() {
@@ -763,6 +743,7 @@ fn dcm_security_rows_with_all_mandatory_fields_are_rejected() {
         ("DcmDspSecurityLevel", "INTEGER:1"),
         ("DcmDspSecuritySeedSize", "INTEGER:4"),
         ("DcmDspSecurityKeySize", "INTEGER:4"),
+        ("DcmDspSecurityNumAttDelay", "INTEGER:2"),
         ("DcmDspSecurityAttemptCounterEnabled", "BOOLEAN:false"),
         (
             "DcmDspSecurityUsePort",
@@ -782,7 +763,7 @@ fn dcm_security_rows_with_all_mandatory_fields_are_rejected() {
     }
     rejected_at(
         &sources,
-        "TARGET_PARAMETER_UNSUPPORTED",
+        "DIAGNOSTIC_SECURITY",
         "ecuc.arxml",
         "/Configuration/Dcm/Config/Dsp/Security/DcmDspSecurityRow",
     );

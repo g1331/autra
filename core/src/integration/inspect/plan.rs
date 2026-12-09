@@ -185,11 +185,13 @@ pub(in crate::integration) fn inspect_composition(
         .map(|endpoint| endpoint.transport.clone())
         .collect();
     super::signals::validate_layouts(graph, &signals)?;
-    let data = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .find(|index| schedule::definition_is(graph, *index, "DcmDspData"));
-    let diagnostic = if let Some(data) = data {
+    let mut diagnostic_transport =
+        diagnostic::inspect_transport(graph, graph.index(&composition.composition)?)?;
+    let mut uds_clients = diagnostic_transport
+        .uds
+        .bind(graph, &composition, dem.as_ref())?;
+    let mut diagnostic = None;
+    for (data, did) in diagnostic::uds::read_pairs(graph)? {
         let service_name = graph.text(data, "SHORT-NAME").unwrap_or("");
         let mut clients = Vec::new();
         for connection in composition
@@ -243,58 +245,81 @@ pub(in crate::integration) fn inspect_composition(
                     && operation.operation == client.provider.member
             })
             .ok_or_else(|| PlanDiagnostic::plan_premise(&client.provider.member))?;
+        let (checked, length) = diagnostic::inspect_service(
+            graph,
+            data,
+            did,
+            &client.requester.port,
+            &diagnostic_transport,
+        )?;
         if operation.arguments.len() != 1
             || operation.arguments[0].direction != "OUT"
-            || !composition
-                .array_types
-                .values()
-                .any(|native| native == &operation.arguments[0].native_type)
+            || !composition.types.iter().any(|kind| {
+                kind.symbol == operation.arguments[0].native_type
+                    && kind.array_length == Some(u32::from(length))
+            })
         {
             return Err(vec![graph.diagnostic(data, DiagnosticCategory::Input, "SERVICE_TYPE_CONFLICT", crate::product_message!("backend.integration.composition.contract_invalid", "code" => "SERVICE_TYPE_CONFLICT"), crate::product_message!("backend.integration.composition.repair_contract"))]);
         }
-        Some(diagnostic::inspect_service(
-            graph,
-            &component.component,
-            service_name,
-            &client.requester.port,
-        )?)
-    } else {
-        None
-    };
-    // Only the checked DCM requester may be called from BSW without an event.
+        let requester = composition
+            .components
+            .iter()
+            .find(|component| component.instance == client.requester.instance)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&client.requester.instance))?;
+        let runnable = requester
+            .runnables
+            .iter()
+            .find(|runnable| {
+                runnable.event.is_none()
+                    && requester.operations.iter().any(|operation| {
+                        operation.read
+                            && operation.port == client.requester.port
+                            && operation.operation == client.requester.member
+                            && operation.callers.as_slice() == [runnable.path.as_str()]
+                    })
+            })
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&client.requester.port))?;
+        uds_clients.insert(runnable.path.clone());
+        diagnostic_transport
+            .uds
+            .reads
+            .push(diagnostic::uds::ReadDid {
+                id: checked.did,
+                length,
+                symbol: runnable.symbol.clone(),
+            });
+        if diagnostic.is_none() {
+            diagnostic = Some(checked);
+        }
+    }
+    // Only checked Dcm requesters may be called from BSW without an event.
     for component in &composition.components {
         for runnable in component
             .runnables
             .iter()
             .filter(|runnable| runnable.event.is_none())
         {
-            if !diagnostic.as_ref().is_some_and(|diagnostic| {
-                component.operations.iter().any(|operation| {
-                    operation.read
-                        && operation.port == diagnostic.client_port
-                        && operation.callers == [runnable.path.clone()]
-                })
-            }) {
+            if !uds_clients.contains(&runnable.path) {
                 return Err(vec![graph.diagnostic(graph.index(&runnable.path)?, DiagnosticCategory::Input, "SERVICE_CLIENT_MISSING", crate::product_message!("backend.integration.composition.contract_invalid", "code" => "SERVICE_CLIENT_MISSING"), crate::product_message!("backend.integration.composition.repair_contract"))]);
             }
         }
     }
-    if let Some(diagnostic) = &diagnostic {
-        let service = composition
-            .components
+    let dcm_client = |component: &super::composition::Component| {
+        component
+            .runnables
             .iter()
-            .find(|component| {
-                component
-                    .operations
-                    .iter()
-                    .any(|operation| operation.read && operation.port == diagnostic.client_port)
-            })
-            .ok_or_else(|| PlanDiagnostic::plan_premise(&diagnostic.client_port))?;
+            .any(|runnable| uds_clients.contains(&runnable.path))
+    };
+    if let Some(service) = composition
+        .components
+        .iter()
+        .find(|component| dcm_client(component))
+    {
         if service.diagnostic_session_port.is_none()
             || service.diagnostic_mode_ports.len() != composition.dcm_modes.len()
             || composition.components.iter().any(|component| {
                 component.instance != service.instance
-                    && component.diagnostic_session_port.is_some()
+                    && (component.diagnostic_session_port.is_some() || dcm_client(component))
             })
         {
             return Err(vec![graph.diagnostic(graph.index(&service.component)?, DiagnosticCategory::Input, "SERVICE_TYPE_CONFLICT", crate::product_message!("backend.integration.composition.contract_invalid", "code" => "SERVICE_TYPE_CONFLICT"), crate::product_message!("backend.integration.composition.repair_contract"))]);
@@ -315,8 +340,6 @@ pub(in crate::integration) fn inspect_composition(
             crate::product_message!("backend.integration.composition.repair_contract"),
         )]);
     };
-    let diagnostic_transport =
-        diagnostic::inspect_transport(graph, graph.index(&composition.composition)?)?;
     let routed_transport = graph
         .of_kind("ECUC-CONTAINER-VALUE")
         .into_iter()
@@ -335,6 +358,9 @@ pub(in crate::integration) fn inspect_composition(
                     })
             })
         });
+    if !routed_transport && !diagnostic_transport.uds.services.is_empty() {
+        return Err(PlanDiagnostic::plan_premise(&composition.composition));
+    }
     let diagnostic_transport =
         (routed_transport || diagnostic.is_some()).then_some(diagnostic_transport);
     let routes = match &diagnostic_transport {

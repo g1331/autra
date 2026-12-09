@@ -72,7 +72,7 @@ fn native_type(
             leaf.symbol == checked.native_type
                 && leaf.native_type == "uint8"
                 && leaf.array_length.is_none()
-        }) || graph.text(argument, "DIRECTION") != Some("OUT")
+        }) || !matches!(graph.text(argument, "DIRECTION"), Some("OUT" | "IN"))
         {
             return Err(fail(graph, argument, "SERVICE_TYPE_CONFLICT"));
         }
@@ -485,11 +485,10 @@ fn inspect_client_server_port(
             let (native, identity) = native_type(graph, argument, behavior, arrays, rte_types)?;
             arguments.push(ContractArgument {
                 name: c_name(&name(graph, argument)),
-                native_type: if !arrays.values().any(|array| array == &native) && direction != "IN"
-                {
-                    format!("{native} *")
-                } else {
-                    native
+                native_type: match (arrays.values().any(|array| array == &native), direction) {
+                    (true, "IN") => format!("const {native}"),
+                    (false, "OUT" | "INOUT") => format!("{native} *"),
+                    _ => native,
                 },
                 direction: direction.into(),
             });

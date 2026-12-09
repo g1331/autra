@@ -40,7 +40,7 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[1], "condition") == 0) {
             (void)Dem_SetEnableCondition(99u, TRUE);
         } else {
-            (void)Dem_SelectDTC(0u, 0xFFFFFEu, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY);
+            (void)Dem_SelectDTC(0u, 0x1000000u, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY);
         }
     }
     return 2;

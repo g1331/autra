@@ -1033,13 +1033,14 @@ fn render_native_base_types(
             )
         {
             32
-        } else if plan
-            .composition
-            .as_ref()
-            .is_some_and(|composition| composition.array_types.values().any(|name| name == native))
-        {
-            // native_type validates a fixed four-byte UINT8 array in this profile.
-            32
+        } else if let Some(length) = plan.composition.as_ref().and_then(|composition| {
+            composition
+                .types
+                .iter()
+                .find(|kind| kind.symbol == native.trim_start_matches("const "))
+                .and_then(|kind| kind.array_length)
+        }) {
+            length * 8
         } else {
             return Err(super::ecu::reject(
                 crate::product_message!("backend.integration.artifacts.native_object_size_missing", "native" => native),

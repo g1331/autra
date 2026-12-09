@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate ECU packages and rebuild direct Dcm configuration consumers for the optional Dcm_ConfigType.uds member and generated diagnostic buffer capacity. Existing read-only configurations use NULL_PTR. HostBatchV2 and ECU integration v4 remain compatible. (#773)
+
 - Regenerate ECU packages and update direct `CanIf_RxPduConfigType` initializers to select `CANIF_UL_LSDUR`. The host persistence profile introduces the Fee and NvM SchM areas and an opt-in `ecu_host_batch --nv-store <dir>` image. HostBatchV2 framing stays compatible. (#773)
 
 - ECU packages now carry `autosar-ecu-integration-v4` metadata. Regenerate v3 packages from their original ARXML before building or verifying them in the workbench. You can still build the existing packages directly with CMake. (#792)
@@ -77,6 +79,8 @@
 - OS integration types now use `Os_<Name>Type`, configuration counts and ARTI schedule indices use `uint32`, and task names/trace bytes use `uint8`; rebuild configurations and direct consumers with the current headers. Shared Counter service types are defined once in `Rte_Type.h`, exposed via `Rte_Os_Type.h`; regenerate ECU deliveries, including the updated native-stack type references in two production patches (#339)
 
 ### Added
+
+- Generated ECUs can configure UDS WriteDataByIdentifier, SecurityAccess, RoutineControl, ReadDTCInformation, ClearDiagnosticInformation and ControlDTCSetting. Multiple fixed-length DIDs, seed/key and routines use synchronous RTE connections. DTC services use the Dem primary memory and preserve clear completion across host restarts. (#773)
 
 - ECU projects with Dem configuration can report diagnostic events through the RTE, query and clear DTCs through the Dem client API, and retain selected diagnostic status across host restarts. The existing HostBatchV2 and ECU integration v4 formats support this profile. (#773)
 

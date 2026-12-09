@@ -4,7 +4,9 @@ use super::schedule::{definition_is, value, values};
 use super::signals::check_trigger;
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(in crate::integration) mod uds;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +45,8 @@ pub struct DiagnosticContract {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DiagnosticTransportContract {
+    #[serde(skip)]
+    pub(in crate::integration) uds: uds::UdsContract,
     #[serde(skip)]
     pub(in crate::integration) physical_channel: String,
     #[serde(skip)]
@@ -474,22 +478,23 @@ fn can_link(
 
 pub(in crate::integration) fn inspect_service(
     graph: &Graph,
-    component_path: &str,
-    port_name: &str,
+    data: usize,
+    did: usize,
     client_port: &str,
-) -> Result<DiagnosticContract, Vec<PlanDiagnostic>> {
-    let context = graph.index(component_path)?;
-    let data = one(graph, context, "DcmDspData")?;
-    let did = one(graph, data, "DcmDspDid")?;
+    transport: &DiagnosticTransportContract,
+) -> Result<(DiagnosticContract, u16), Vec<PlanDiagnostic>> {
+    let data_length = value(graph, data, "DcmDspDataByteSize", false)
+        .and_then(crate::definitions::unsigned_integer)
+        .filter(|length| *length > 0 && *length <= transport.buffer_bytes - 3)
+        .and_then(|length| u16::try_from(length).ok());
     if value(graph, data, "DcmDspDataUsePort", false) != Some("USE_DATA_SYNCH_CLIENT_SERVER")
         || value(graph, data, "DcmDspDataType", false) != Some("UINT8_N")
-        || value(graph, data, "DcmDspDataByteSize", false) != Some("4")
+        || data_length.is_none()
         || value(graph, data, "DcmDspDataEndianness", false) != Some("OPAQUE")
         || !matches!(
             value(graph, data, "DcmDspDataConditionCheckReadFncUsed", false),
             Some("false" | "0")
         )
-        || graph.text(data, "SHORT-NAME") != Some(port_name)
     {
         return Err(reject(
             graph,
@@ -541,10 +546,7 @@ pub(in crate::integration) fn inspect_service(
     ) || graph
         .descendants(info, "ECUC-CONTAINER-VALUE")
         .into_iter()
-        .any(|index| {
-            definition_is(graph, index, "DcmDspDidWrite")
-                || definition_is(graph, index, "DcmDspDidControl")
-        })
+        .any(|index| definition_is(graph, index, "DcmDspDidControl"))
     {
         return Err(reject(
             graph,
@@ -553,7 +555,7 @@ pub(in crate::integration) fn inspect_service(
             crate::product_message!("backend.integration.diagnostic.did_operation_unsupported"),
         ));
     }
-    let read = one(graph, info, "DcmDspDidRead")?;
+    let read = child(graph, info, "DcmDspDidRead")?;
     let mut sessions = BTreeSet::new();
     let mut timing = None;
     for path in values(graph, read, "DcmDspDidReadSessionRef", true) {
@@ -606,7 +608,6 @@ pub(in crate::integration) fn inspect_service(
             ),
         ));
     }
-    let transport = inspect_transport(graph, context)?;
     if timing != Some((transport.p2_ms, transport.p2_star_ms)) {
         return Err(reject(
             graph,
@@ -617,34 +618,38 @@ pub(in crate::integration) fn inspect_service(
             ),
         ));
     }
-    Ok(DiagnosticContract {
-        data: graph.elements[data].object.clone(),
-        did_object: graph.elements[did].object.clone(),
-        did: did_id,
-        client_port: client_port.into(),
-        rx_sdu: transport.rx_sdu,
-        tx_sdu: transport.tx_sdu,
-        rx_npdu: transport.rx_npdu,
-        tx_npdu: transport.tx_npdu,
-        request_can_id: transport.request_can_id,
-        request_extended: transport.request_extended,
-        request_accepts_fd: transport.request_accepts_fd,
-        response_can_id: transport.response_can_id,
-        response_extended: transport.response_extended,
-        request_can_if_handle: transport.request_can_if_handle,
-        response_can_if_handle: transport.response_can_if_handle,
-        p2_ms: transport.p2_ms,
-        p2_star_ms: transport.p2_star_ms,
-        s3_ms: transport.s3_ms,
-        n_ar_ms: transport.n_ar_ms,
-        n_br_ms: transport.n_br_ms,
-        n_cr_ms: transport.n_cr_ms,
-        n_as_ms: transport.n_as_ms,
-        n_bs_ms: transport.n_bs_ms,
-        n_cs_ms: transport.n_cs_ms,
-        buffer_bytes: transport.buffer_bytes,
-        sessions: sessions.into_iter().collect(),
-    })
+    let data_length = data_length.ok_or_else(|| PlanDiagnostic::plan_premise(client_port))?;
+    Ok((
+        DiagnosticContract {
+            data: graph.elements[data].object.clone(),
+            did_object: graph.elements[did].object.clone(),
+            did: did_id,
+            client_port: client_port.into(),
+            rx_sdu: transport.rx_sdu.clone(),
+            tx_sdu: transport.tx_sdu.clone(),
+            rx_npdu: transport.rx_npdu.clone(),
+            tx_npdu: transport.tx_npdu.clone(),
+            request_can_id: transport.request_can_id,
+            request_extended: transport.request_extended,
+            request_accepts_fd: transport.request_accepts_fd,
+            response_can_id: transport.response_can_id,
+            response_extended: transport.response_extended,
+            request_can_if_handle: transport.request_can_if_handle,
+            response_can_if_handle: transport.response_can_if_handle,
+            p2_ms: transport.p2_ms,
+            p2_star_ms: transport.p2_star_ms,
+            s3_ms: transport.s3_ms,
+            n_ar_ms: transport.n_ar_ms,
+            n_br_ms: transport.n_br_ms,
+            n_cr_ms: transport.n_cr_ms,
+            n_as_ms: transport.n_as_ms,
+            n_bs_ms: transport.n_bs_ms,
+            n_cs_ms: transport.n_cs_ms,
+            buffer_bytes: transport.buffer_bytes,
+            sessions: sessions.into_iter().collect(),
+        },
+        data_length,
+    ))
 }
 
 /// Validate the selected transport even when there is no application read service.
@@ -744,7 +749,18 @@ pub(in crate::integration) fn inspect_transport(
         .into_iter()
         .filter(|index| definition_is(graph, *index, "DcmDsdService"))
         .collect();
-    let mut service_ids = BTreeSet::new();
+    let mut service_rows = BTreeMap::new();
+    let security_subfunctions = || {
+        uds::containers(graph, "DcmDspSecurityRow")
+            .into_iter()
+            .filter_map(|row| {
+                value(graph, row, "DcmDspSecurityLevel", false)
+                    .and_then(|value| value.parse::<u8>().ok())
+            })
+            .filter(|level| (1..=63).contains(level))
+            .flat_map(|level| [level * 2 - 1, level * 2])
+            .collect()
+    };
     for service in services {
         let id = value(graph, service, "DcmDsdSidTabServiceId", false)
             .and_then(|value| value.parse::<u8>().ok())
@@ -760,7 +776,10 @@ pub(in crate::integration) fn inspect_transport(
             })?;
         let expected_subfunctions = match id {
             0x10 => BTreeSet::from([1u8, 3u8]),
-            0x22 => BTreeSet::new(),
+            0x14 | 0x22 | 0x2e => BTreeSet::new(),
+            0x19 | 0x85 => BTreeSet::from([1u8, 2u8]),
+            0x27 => security_subfunctions(),
+            0x31 => BTreeSet::from([1u8, 2u8, 3u8]),
             0x3e => BTreeSet::from([0u8]),
             _ => {
                 return Err(reject(
@@ -808,15 +827,24 @@ pub(in crate::integration) fn inspect_transport(
                 ));
             }
         }
-        if !service_ids.insert(id)
-            || actual_subfunctions != expected_subfunctions
+        let subfunctions_valid = if id == 0x31 {
+            actual_subfunctions.contains(&1)
+                && actual_subfunctions.is_subset(&expected_subfunctions)
+        } else {
+            actual_subfunctions == expected_subfunctions
+        };
+        let has_subfunctions = !matches!(id, 0x14 | 0x22 | 0x2e);
+        if service_rows
+            .insert(id, (service, actual_subfunctions))
+            .is_some()
+            || !subfunctions_valid
             || !matches!(
                 value(graph, service, "DcmDsdServiceUsed", false),
                 Some("true" | "1")
             )
             || match value(graph, service, "DcmDsdSidTabSubfuncAvail", false) {
-                Some("true" | "1") => id == 0x22,
-                Some("false" | "0") => id != 0x22,
+                Some("true" | "1") => !has_subfunctions,
+                Some("false" | "0") => has_subfunctions,
                 _ => true,
             }
         {
@@ -830,7 +858,10 @@ pub(in crate::integration) fn inspect_transport(
             ));
         }
     }
-    if service_ids != BTreeSet::from([0x10u8, 0x22u8, 0x3eu8]) {
+    if [0x10, 0x22, 0x3e]
+        .iter()
+        .any(|sid| !service_rows.contains_key(sid))
+    {
         return Err(reject(
             graph,
             table,
@@ -947,6 +978,7 @@ pub(in crate::integration) fn inspect_transport(
         ));
     }
     let mut primary = connections.remove(0);
+    primary.uds = uds::inspect(graph, protocol, service_rows, primary.buffer_bytes)?;
     primary.additional_connections = connections;
     Ok(primary)
 }
@@ -972,28 +1004,56 @@ fn inspect_connection(
     }
     let rx_sdu = reference(graph, rx, "DcmDslProtocolRxPduRef")?;
     let tx_sdu = reference(graph, tx, "DcmDslProtocolTxPduRef")?;
-    for sdu in [rx_sdu, tx_sdu] {
-        if !definition_is(graph, sdu, "Pdu") || value(graph, sdu, "PduLength", false) != Some("64")
+    let rx_buffer = reference(graph, protocol, "DcmDslProtocolRxBufferRef")?;
+    let buffer_bytes = value(graph, rx_buffer, "DcmDslBufferSize", false)
+        .and_then(crate::definitions::unsigned_integer)
+        .filter(|size| (8..=u32::from(u16::MAX)).contains(size))
+        .ok_or_else(|| {
+            reject(
+                graph,
+                rx_buffer,
+                "LENGTH_CONFLICT",
+                crate::product_message!(
+                    "backend.integration.diagnostic.diagnostic_buffer_capacity_mismatch"
+                ),
+            )
+        })?;
+    let pdu_length =
+        |sdu| value(graph, sdu, "PduLength", false).and_then(crate::definitions::unsigned_integer);
+    let tx_buffer = reference(graph, protocol, "DcmDslProtocolTxBufferRef")?;
+    let tx_length = value(graph, tx_buffer, "DcmDslBufferSize", false)
+        .and_then(crate::definitions::unsigned_integer);
+    let width_overflow = buffer_bytes > u32::from(u8::MAX)
+        && uds::containers(graph, "EcucPduCollection")
+            .into_iter()
+            .any(|collection| {
+                value(graph, collection, "PduLengthTypeEnum", false) == Some("UINT8")
+            });
+    if tx_length != Some(buffer_bytes) || width_overflow {
+        let owner = if width_overflow
+            || (pdu_length(rx_sdu) == tx_length && pdu_length(tx_sdu) == tx_length)
         {
+            rx_buffer
+        } else {
+            tx_buffer
+        };
+        return Err(reject(
+            graph,
+            owner,
+            "LENGTH_CONFLICT",
+            crate::product_message!(
+                "backend.integration.diagnostic.diagnostic_buffer_capacity_mismatch"
+            ),
+        ));
+    }
+    for sdu in [rx_sdu, tx_sdu] {
+        if !definition_is(graph, sdu, "Pdu") || pdu_length(sdu) != Some(buffer_bytes) {
             return Err(reject(
                 graph,
                 sdu,
                 "LENGTH_CONFLICT",
                 crate::product_message!(
                     "backend.integration.diagnostic.diagnostic_nsdu_capacity_required"
-                ),
-            ));
-        }
-    }
-    for parameter in ["DcmDslProtocolRxBufferRef", "DcmDslProtocolTxBufferRef"] {
-        let buffer = reference(graph, protocol, parameter)?;
-        if value(graph, buffer, "DcmDslBufferSize", false) != Some("64") {
-            return Err(reject(
-                graph,
-                buffer,
-                "LENGTH_CONFLICT",
-                crate::product_message!(
-                    "backend.integration.diagnostic.diagnostic_buffer_capacity_mismatch"
                 ),
             ));
         }
@@ -1111,6 +1171,7 @@ fn inspect_connection(
         ));
     }
     Ok(DiagnosticTransportContract {
+        uds: uds::UdsContract::default(),
         dcm_connection: graph.elements[context].object.clone(),
         rx_transport: graph.elements[rx_transport].object.clone(),
         tx_transport: graph.elements[tx_transport].object.clone(),
@@ -1149,7 +1210,7 @@ fn inspect_connection(
         n_as_ms: transport_timer(graph, tx_transport, "CanTpNas")?,
         n_bs_ms: transport_timer(graph, tx_transport, "CanTpNbs")?,
         n_cs_ms: transport_timer(graph, tx_transport, "CanTpNcs")?,
-        buffer_bytes: 64,
+        buffer_bytes,
         receive_nsdu: identifier(graph, rx_transport, "CanTpRxNSduId")?,
         transmit_nsdu: identifier(graph, tx_transport, "CanTpTxNSduId")?,
         receive_npdu,

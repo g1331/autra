@@ -11,7 +11,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | 对象／条件 | 处置 |
 | --- | --- |
 | 未选择的 UDS／OBD 服务 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00004–00005、00008、00077、00135、00243–00249、00255–00260、00279、00284、00286–00287、00289、00293、00295、00330、00373、00376–00382、00386、00388–00389、00392–00414、00417–00423、00464–00470、00473、00488–00496、00499、00502–00505、00511–00512、00519、00562–00571、00574、00579–00581、00587–00590、00594、00621–00623、00628、00632、00639–00641、00643–00647、00680–00682、00684、00701、00703–00705、00707–00708、00718、00723–00726、00751–00753、00757–00759、00766、00783–00786、00818、00821–00823、00825–00826、00828–00829、00834、00837–00841、00852–00861、00866–00869、00894、00944、00947–00948、00956–00958、00966–00967、00972–00974、01043、01051–01053、01055–01057、01060–01061、01063、01067、01077–01083、01088、01090–01091、01129–01134、01139–01141、01158、01167、01169–01171、01173、01191–01193、01226–01230、01232–01233、01240、01252–01254、01263、01265、01268–01269、01273–01275、01277、01330–01334、01343–01346、01358–01364、01390、01392–01393、01399–01400、01402–01406、01408、01410、01417–01422、01433–01458、01496、01534、01545–01547、01554–01557、01564、01580–01586、01591–01598、01600–01601、01607–01612、01614–01620、01623–01632、01640、01642–01665、SWS_Dcm_CONSTR_06018、06030、06039、06045–06046、06048、06050–06051、06059–06060、06063–06066、06068–06069、06071–06073、06080–06082、06084–06086、06097、06099–06100、06104–06107 |
-| SecurityAccess 与持久化 attempt counter | 不适用（配置：ECUC_Dcm_00759）：SWS_Dcm_00252、00321、00323–00325、00659–00660、00862–00863、01150、01154–01156、01349–01357、01397、01599、SWS_Dcm_CONSTR_06074–06078 |
+| SecurityAccess 与持久化 attempt counter | 已核对（逐等级种子密钥顺序、门禁、尝试计数和延时）：SWS_Dcm_00252、SWS_Dcm_00321、SWS_Dcm_00323、SWS_Dcm_00324、SWS_Dcm_00659、SWS_Dcm_00660、SWS_Dcm_01349、SWS_Dcm_01397、SWS_Dcm_01599；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_00325、SWS_Dcm_00862、SWS_Dcm_00863、SWS_Dcm_01150、SWS_Dcm_01154、SWS_Dcm_01155、SWS_Dcm_01156、SWS_Dcm_01350、SWS_Dcm_01351、SWS_Dcm_01352、SWS_Dcm_01353、SWS_Dcm_01354、SWS_Dcm_01355、SWS_Dcm_01356、SWS_Dcm_01357、SWS_Dcm_CONSTR_06074、SWS_Dcm_CONSTR_06075、SWS_Dcm_CONSTR_06076、SWS_Dcm_CONSTR_06077、SWS_Dcm_CONSTR_06078 |
 | Authentication、角色、白名单与异步加密 | 不适用（配置：ECUC_Dcm_01151）：SWS_Dcm_01459–01473、01475–01476、01493、01503–01504、01506–01518、01521–01533、01536–01542、01544、01551、01559–01562、01565、01579、01588、01621、01681–01683、SWS_Dcm_CONSTR_06087–06088、06091–06096、06098 |
 | 周期诊断发送与确认 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00122–00123、00125–00126、00721–00722、00820、00843、01096–01099、01101、01103–01106、01111–01112、01115、01117–01118、01552–01553、01568–01578、01613 |
 | Generic connection 与 MetaData 寻址 | 不适用（配置：ECUC_Dcm_01081）：SWS_Dcm_00848–00849、01347–01348、01429、SWS_Dcm_CONSTR_06044 |
@@ -28,7 +28,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | DID range | 不适用（配置：ECUC_Dcm_00937）：SWS_Dcm_CONSTR_06020–06021 |
 | 非 OPAQUE 数据端序 | 不适用（配置：ECUC_Dcm_00986）：SWS_Dcm_00971 |
 | 其他元素宽度 | 不适用（配置：ECUC_Dcm_00985）：SWS_Dcm_CONSTR_06035–06036 |
-| Routine 信号 | 不适用（配置：ECUC_Dcm_00640）：SWS_Dcm_CONSTR_06008、06011 |
+| Routine 信号 | 已核对（定长 UINT8_N 参数的大小、位置和端序）：SWS_Dcm_CONSTR_06008、SWS_Dcm_CONSTR_06011 |
 | PID 信号 | 不适用（配置：ECUC_Dcm_00626）：SWS_Dcm_CONSTR_06012、06031、06040–06041 |
 | S/R 可变长度约束 | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_CONSTR_06026 |
 | 多客户端与协议资源 | 不适用（配置：ECUC_Dcm_00695、ECUC_Dcm_00705）：SWS_Dcm_01674–01675 |
@@ -36,7 +36,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | 周期发送 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_01072–01073 |
 | 无 Tx 的连接 | 不适用（配置：ECUC_Dcm_00711）：SWS_Dcm_01166 |
 | Paged buffer | 不适用（配置：ECUC_Dcm_00776）：SWS_Dcm_00028、01058、SWS_Dcm_CONSTR_06055 |
-| SecurityAccess 配置 | 不适用（配置：ECUC_Dcm_00759）：SWS_Dcm_CONSTR_06083、06101 |
+| SecurityAccess 配置 | 已核对（等级范围及过期尝试计数的选择）：SWS_Dcm_CONSTR_06083、SWS_Dcm_CONSTR_06101 |
 | Authentication 可选状态转换 | 不适用（配置：ECUC_Dcm_01151）：SWS_Dcm_01481–01489 |
 | S3 覆盖配置 | 不适用（配置：ECUC_Dcm_01240）：SWS_Dcm_01680 |
 | 异步 force response pending | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_01143 |
@@ -49,7 +49,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | ISO 消息接收 | 已核对（ISO14229-2 §7/8及图13；dcm_contract.c admission_and_copy／session_transport_boundaries）：SWS_Dcm_01671 |
 | ISO S3生命周期 | 已核对（ISO14229-2表6/10及图13；dcm_contract.c session_transport_boundaries）：SWS_Dcm_01668 |
 | ISO 会话连接归属 | 已核对（单物理连接配置拒绝及dcm_contract.c session_connection_identity，外来PDU不续期）：SWS_Dcm_01669 |
-| UDS 服务表（所选 0x10／0x22／0x3E 由各服务条目验证，其余 SID 生成前拒绝，由 R7 承接） | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00442、01641 |
+| UDS 服务表（基础服务与扩展服务按配置启用） | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00442、01641 |
 | 多协议优先级、抢占及跨协议并行 | 不适用（配置：ECUC_Dcm_00695）：SWS_Dcm_00015、00079、00460、00575–00576、00727、00729、01046–01047、01050、01367、01369–01372、01602–01605、SWS_Dcm_CONSTR_06102–06103 |
 | Types | 已核对（diagnostic.rs 只接纳 UINT8_N／OPAQUE；Dcm.c 原样透传数据字节）：SWS_Dcm_00969–00970 |
 | Data types constraints | 已核对（源码：diagnostic.rs 要求 UINT8_N 的 DcmDspDataByteSize 为 4，缺省即拒绝）：SWS_Dcm_CONSTR_06002 |
@@ -95,12 +95,12 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | OBD DID support info | 不适用（配置：ECUC_Dcm_01104）：SWS_Dcm_01382–01383 |
 | 非 OPAQUE 数据序列化 | 不适用（配置：ECUC_Dcm_00713、ECUC_Dcm_00986）：SWS_Dcm_01386 |
 | Error Classification | 已核对（源码：Dcm.c 不报告章节外的错误值）：SWS_Dcm_00044 |
-| Development Errors | 不适用（配置：ECUC_Dcm_00823）：SWS_Dcm_00040 |
+| Development Errors | 已核对（Dcm_Init 的初始化失败 DET 分类）：SWS_Dcm_00040 |
 | Runtime Errors | 不适用（配置：ECUC_Dcm_00735、ECUC_Dcm_00713、ECUC_Dcm_01245）：SWS_Dcm_01416 |
 | 无非易失数据服务 | 不适用（配置：ECUC_Dcm_00713、ECUC_Dcm_00971、ECUC_Dcm_01151、ECUC_Dcm_00759）：SWS_Dcm_00870、01048 |
 | 同步 ReadData 不接纳 pending | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_00024、00119、01567 |
-| 无 service／subservice session filter | 不适用（配置：ECUC_Dcm_00734、ECUC_Dcm_00804）：SWS_Dcm_00211、00616 |
-| 无 service／subservice security filter | 不适用（配置：ECUC_Dcm_00733、ECUC_Dcm_00812）：SWS_Dcm_00217、00617 |
+| service／subservice session filter | 已核对（选用的 DSD 服务会话门禁）：SWS_Dcm_00211；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_00616 |
+| service／subservice security filter | 已核对（选用的 DSD 服务安全等级门禁）：SWS_Dcm_00217；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_00617 |
 | 无 service／subservice mode rule | 不适用（配置：ECUC_Dcm_00918、ECUC_Dcm_00924）：SWS_Dcm_00773–00774 |
 | Not applicable requirements | 已核对（原始 SpecificationsARXML 中的 NA 条目；是规范本身的追溯表，不是本实现未核查条目的豁免）：SWS_Dcm_NA_00999 |
 
@@ -114,9 +114,9 @@ ISO14229-1 §7.5图5/6（印刷页20/21）、§9.2图7（37页）、§10.2图15�
 
 配置从`diagnostic.rs::inspect_transport/inspect_service`进入同一校验与生成计划，拒绝功能寻址、第二协议／连接、异步数据端口及未选SID；两会话使用同一P2/P2*，P2*须可按10ms编码。`schedule.rs`固定1ms counter，并在解析真实event／alarm或schedule-table映射后逐项要求Dcm／CanTp主函数的实际周期与counter一致；`diagnostic_timer_mains_cannot_drift_from_the_generated_timebase`将主函数与现有10ms alarm／event一致重映射，普通校验和计划均在BSW timing event源对象拒绝。`ecu_config.rs`生成Dcm配置和PduR TP路由。实际接缝为CanIf→LSduR→CanTp→PduR→Dcm，发送按反向路径调用下层。独立C consumer使用生成RTE类型头，封存HostBatch按公开CAN帧输入验证真实应用及网络闭包。
 
-- **请求顺序与消息。** 图5先检查SID；图6先检查最小两字节、子功能是否支持，再进入具体服务的精确长度检查。0x10／0x3E在私有请求副本中去除SPRMIB，正响应可以抑制，负响应必须发送。0x10响应携带P2的毫秒值和P2*的10ms值，正响应成功确认才发布会话；抑制时本地完成。重复请求当前会话仍成功并重启其计时；无SecurityAccess、RoE、周期诊断状态需要迁移。
+- **请求顺序与消息。** 图5先检查SID；图6先检查最小两字节、子功能是否支持，再进入具体服务的精确长度检查。0x10／0x3E在私有请求副本中去除SPRMIB，正响应可以抑制，负响应必须发送。0x10响应携带P2的毫秒值和P2*的10ms值，正响应成功确认才发布会话；抑制时本地完成。重复请求当前会话仍成功并重启其计时；SecurityAccess 状态和种子序列随会话重置。
 - **0x22。** §10.2表146／图15要求先验最小长度、偶数DID字节数与最大DID数，然后筛选支持DID并检查总响应容量，最后读取。未知DID跳过，已支持项保持输入顺序和重复次数；无支持项回0x31，容量不足回0x14，不调用应用。F186为当前会话，应用数据固定四字节；无可选安全／条件过滤。RTE失败按既有通用失败返回0x10并丢弃部分数据；它不能遮盖先发生的格式／容量拒绝。
 - **计时与消息边界。** ISO14229-2 §7/8及§9表3/4/6将StartOfReception映射到T_DataSOM.ind、TpRxIndication映射到T_Data.ind、PduR_DcmTransmit映射到T_Data.req、TpTxConfirmation映射到T_Data.conf。S3仅在空闲非默认会话递减，接收开始后暂停，最终响应确认（含失败）或抑制响应本地完成后重新装载；接收错误也重启而不执行请求。未知服务仍续期，外来PDU不能续期。§9.7表10要求发送错误后不重传，实际拒绝／确认失败均释放且不重试。
-- **P2与P2*。** §9.1.1 REQ5.4/5.6、§9.2及图13区分最终响应与扩展pending等待。本配置同步处理，不接纳OpStatus／DCM_E_PENDING；P2*按0x10广告，不启动异步pending计时器。P2从完整接收后起算，FullCom在最后允许主函数周期到达仍可发送，过期则丢弃未发答案并释放。函数周期和同步应用执行预算属于所选受控调度条件；逻辑周期验收不外推宿主硬实时或实机时延保证。
+- **P2与P2*。** §9.1.1 REQ5.4/5.6、§9.2及图13区分最终响应与扩展pending等待。同步应用调用在 DCM_INITIAL 内完成。0x14 的异步 Dem 清除通过单独的 P2* 周期发送 pending。P2从完整接收后起算，FullCom在最后允许主函数周期到达仍可发送，过期则丢弃未发答案并释放。函数周期和同步应用执行预算属于所选受控调度条件；逻辑周期验收不外推宿主硬实时或实机时延保证。
 
 `dcm_contract.c`覆盖容量不足与应用失败同时发生时的NRC优先级、零应用调用、精确容量、长度／最大DID数优先级、S3接收与确认等待暂停、两类传输失败后重启、未知服务／抑制TesterPresent续期、外来PDU、会话确认及P2门控边界。`diagnostics.rs`／`diagnostic_configuration.rs`保留相应配置拒绝，`integration::protocol`以封存ECU核对S3边界和物理帧。测试／变异及分析原始结果记录在PR；条款处置仅限上述选择，#58 的 221 项评估和 #59 身份检查保持各自出口。DCMServices 的接口与端口证据见 [interfaces.md](interfaces.md)。

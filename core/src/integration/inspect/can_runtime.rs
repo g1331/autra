@@ -661,10 +661,11 @@ pub(in crate::integration) fn profile_header(
     comm_channel_count: usize,
     comm_user_count: usize,
     can_if_counts: [usize; 3],
-    cantp_count: usize,
+    diagnostic: Option<&super::diagnostic::DiagnosticTransportContract>,
 ) -> (String, Vec<u8>) {
     let can = &communication.can;
-    let profile = super::c_layout::commented_defines(
+    let cantp_count = diagnostic.map_or(1, |tp| tp.connections().count());
+    let mut profile = super::c_layout::commented_defines(
         &[
             (
                 "CAN_CONTROLLER_CAPACITY",
@@ -717,6 +718,26 @@ pub(in crate::integration) fn profile_header(
         ],
         "CAN profile.",
     );
+    if let Some(tp) = diagnostic {
+        let mut dcm = vec![
+            ("DCM_BUFFER_CAPACITY", format!("{}u", tp.buffer_bytes)),
+            (
+                "DCM_SECURITY_CAPACITY",
+                format!("{}u", tp.uds.security.len().max(1)),
+            ),
+            (
+                "DCM_ROUTINE_CAPACITY",
+                format!("{}u", tp.uds.routines.len().max(1)),
+            ),
+        ];
+        if tp.uds.dem_client.is_some() {
+            dcm.push(("DCM_DEM_SUPPORT", "STD_ON".to_owned()));
+        }
+        if tp.uds.dev_error_detect {
+            dcm.push(("DCM_DEV_ERROR_DETECT", "STD_ON".to_owned()));
+        }
+        profile.push_str(&super::c_layout::commented_defines(&dcm, "Dcm profile."));
+    }
     (
         "include/Ecu_ProfileConfig.h".into(),
         format!(

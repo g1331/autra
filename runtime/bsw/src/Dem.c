@@ -512,8 +512,10 @@ Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOr
         } else if (DTCOrigin != DEM_DTC_ORIGIN_PRIMARY_MEMORY) {
             error = DEM_E_WRONG_CONFIGURATION;
             result = DEM_WRONG_DTCORIGIN;
-        } else if ((DTCFormat != DEM_DTC_FORMAT_UDS) || !Dem_KnownDtc(DTC)) {
+        } else if ((DTCFormat != DEM_DTC_FORMAT_UDS) || (DTC > DEM_DTC_GROUP_ALL_DTCS)) {
             error = DEM_E_PARAM_DATA;
+            result = DEM_WRONG_DTC;
+        } else if (!Dem_KnownDtc(DTC)) {
             result = DEM_WRONG_DTC;
         } else {
             dem_selected_dtc = DTC;

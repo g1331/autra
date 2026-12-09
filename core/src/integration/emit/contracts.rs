@@ -180,7 +180,7 @@ impl ValidatedIntegrationPlan {
         ));
         files.push(("README.md".into(), br#"# Component contracts
 
-Include the generated header for your component in each application translation unit. Standard component API macros select unique implementation symbols. Shared application types are declared in Rte_Type.h. Synchronous servers with no application errors return void; their RTE clients return Std_ReturnType. OUT and INOUT arguments require non-NULL writable caller-owned storage, and fixed byte arrays require four bytes.
+Include the generated header for your component in each application translation unit. Standard component API macros select unique implementation symbols. Shared application types are declared in Rte_Type.h. Synchronous servers with no application errors return void; their RTE clients return Std_ReturnType. OUT and INOUT arguments require non-NULL writable caller-owned storage. Fixed byte arrays use the configured length.
 
 This delivery contains component-level declarations and selected relationships from the validated source-derived plan, not the complete ECU plan. contract.json records component, endpoint, type, selected mapping/schedule, symbol ownership and validation-source identities. Runtime implementation and OS execution are separate stages. Local Read retains each receiver's initial value until publication; handleNeverReceived selects whether it reports RTE_E_NEVER_RECEIVED before that publication. Unconnected Read returns its initial value and RTE_E_UNCONNECTED; unconnected Write discards and succeeds; unconnected Call preserves OUT/INOUT and returns RTE_E_UNCONNECTED. Network Read retains initial/last values and reports reception/age status; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED. This contract kit contains declarations; generate the ECU project to obtain these runtime implementations. Keep user sources outside this generated directory.
 "#.to_vec()));
@@ -516,8 +516,8 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                         } else {
                             format!("@param[{}] {}", direction, argument.name)
                         },
-                        if composition.array_types.values().any(|native| native == &argument.native_type) {
-                            "Non-NULL caller-owned four-byte UINT8 array; borrowed for this call."
+                        if composition.array_types.values().any(|native| native == argument.native_type.trim_start_matches("const ")) {
+                            "Non-NULL caller-owned fixed UINT8 array; borrowed for this call."
                         } else if argument.native_type.contains('*') {
                             "Non-NULL caller storage for one referenced value; borrowed for this call."
                         } else {

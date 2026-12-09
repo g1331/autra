@@ -65,7 +65,7 @@ pub(in crate::integration) fn dcm_data_type_names(data: &str) -> [String; 3] {
 }
 
 impl CompositionContract {
-    /// Standard names for the implemented four-byte synchronous Dcm data interface.
+    /// Standard names for the primary fixed-length synchronous Dcm data interface.
     pub(in crate::integration) fn diagnostic_types(
         &self,
         diagnostic: &diagnostic::DiagnosticContract,
@@ -74,16 +74,19 @@ impl CompositionContract {
             .components
             .iter()
             .flat_map(|component| &component.operations)
-            .find(|operation| operation.port == diagnostic.client_port)
+            .find(|operation| {
+                operation.port == diagnostic.client_port
+                    && short_name(&operation.operation) == "ReadData"
+            })
             .and_then(|operation| operation.arguments.first())
             .map(|argument| argument.native_type.clone())
             .ok_or_else(|| PlanDiagnostic::plan_premise(&diagnostic.client_port))?;
         let mut parameter = native;
         let mut typedefs = String::new();
         for alias in dcm_data_type_names(&diagnostic.data) {
-            // Rte_Type.h already declares source array types, all checked as uint8[4].
+            // Rte_Type.h already declares source array types, checked against the configured data size.
             if !self.array_types.values().any(|native| native == &alias) {
-                typedefs.push_str(&format!("/** Alias of the selected four-byte synchronous diagnostic data element.\n * MR12 RULE 2.3 VIOLATION: the selected Dcm interface publishes each required array type name.\n */\ntypedef {parameter} {alias};\n"));
+                typedefs.push_str(&format!("/** Alias of the selected fixed-length synchronous diagnostic data element.\n * MR12 RULE 2.3 VIOLATION: the selected Dcm interface publishes each required array type name.\n */\ntypedef {parameter} {alias};\n"));
                 parameter = alias;
             }
         }

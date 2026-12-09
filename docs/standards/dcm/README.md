@@ -6,9 +6,20 @@
 
 ## 已选配置与行为
 
-主线提供一个物理 UDS-on-CAN 连接、默认／扩展会话、DiagnosticSessionControl（0x10）、ReadDataByIdentifier（0x22）与 TesterPresent（0x3E）。服务 0x10 的会话变更在正响应成功确认后发布；抑制正响应时在本地完成。F186 返回当前会话；应用 DID 可省略，存在时通过同步 C/S ReadData 读取四个 opaque 字节。P2 约束等待 FullCom 的时间，P2* 随会话响应广告，S3 控制空闲扩展会话恢复；这里没有异步应用处理或 response-pending 服务。
+主线默认启用 DiagnosticSessionControl（0x10）、ReadDataByIdentifier（0x22）和 TesterPresent（0x3E）。默认／扩展会话使用物理 UDS-on-CAN 连接。0x10 在正响应成功确认后发布会话，抑制正响应时在本地完成。F186 返回当前会话。应用数据经同步 DataServices ReadData 读取。
 
-Rx／Tx 使用 Dcm 自有缓冲区，传输拒绝与错误确认均结束当前请求且不重发。超长、格式错误、未知 DID 与应用／RTE 失败保留各自的错误语义。主线对未选服务返回 NRC 0x11，配置侧拒绝启用它们。#33／#124 已将写 DID、routine、DTC、SecurityAccess 与 Dem／NvM 交接 R7；这里不恢复旧链路。
+Dcm 按生成配置分配线性 Rx／Tx 和工作缓冲区。P2 约束等待 FullCom 的时间，P2* 约束 0x14 等待 Dem 确认 NvM 写入时的后续 pending 间隔。S3 使空闲扩展会话回到默认会话，并释放安全等级、使能 DTC 更新。传输失败后，已开始的 Dem 清除仍轮询到结束，释放 Dem 客户端供下一次请求使用。
+
+| 可选 SID | 当前实现 |
+| --- | --- |
+| 0x27 SecurityAccess | 安全等级 N 对应 2N−1 请求种子、2N 提交密钥。应用经 SecurityAccess C/S 提供 GetSeed 和 CompareKey。每个等级独立计数和计时，达到阈值回 0x36，延时内回 0x37。已解锁等级返回全零种子。会话变化和 S3 回锁，冷却计时继续。 |
+| 0x2E WriteDataByIdentifier | 以 DID 写入配置核对会话、安全等级及精确数据长度，并调用 DataServices WriteData。应用决定数据存储及是否与 NvM 结合。 |
+| 0x31 RoutineControl | 支持 Start、Stop 和 RequestResults，逐操作核对授权条件与定长的输入／输出记录。成功启动后可查询结果，成功停止后可查询最终结果。未启动时 Stop／RequestResults 回 0x24。 |
+| 0x19 ReadDTCInformation | 对 Dem 主存储按状态掩码计数和枚举，编码 availability mask、计数与 DTC 状态。列表超出线性缓冲区回 0x14。 |
+| 0x14 ClearDiagnosticInformation | 选择单个 UDS DTC 或 FFFFFF，等待 Dem 持久化提交。发送 0x78 后保留请求，最终发送 0x54，写入失败发送 0x72。 |
+| 0x85 ControlDTCSetting | 扩展会话中调用 Dem 关闭或打开 DTC 更新。切回默认会话或 S3 超时后恢复更新。 |
+
+其余 SID 仍按原有 DSD 路径处理。扩展配置、接口及行为的条款处置见[扩展服务](extended-services.md)。
 
 OBD mirror 为 false，且参考 ECU 的 DemOBDSupport 为 DEM_OBD_NO_OBD_SUPPORT。F4xx／F8xx 中每隔 0x20 的 availability DID 由 Dcm 返回已配置 DID 的位图，不调用应用；这些 DID 和 F186 不得被应用覆盖。普通 F4xx／F8xx 使用 UDS ReadData。F6xx 同样按 `SWS_Dcm_01197` 使用 UDS 接口；`SWS_Dcm_00482` 对 OBD $06 的要求须结合 no-OBD 配置与 `SWS_Dcm_91002` 中 Dem OBD 接口的可用条件阅读。生成前在 DemGeneral 拒绝三种 OBD-relevant ECU 声明；该选择不能依赖模板默认值。此结论只适用于 no-OBD、mirror=false。
 

@@ -1,0 +1,322 @@
+use super::*;
+use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
+use std::{ffi::OsString, fmt::Write, fs, path::Path, time::Duration};
+
+const REQUEST: u32 = 1792;
+const RESPONSE: &str = "id=1800";
+
+fn run(
+    scratch: &Path,
+    binary: &Path,
+    store: &Path,
+    name: &str,
+    power_loss: bool,
+    write_failure: bool,
+    batches: &[(u16, u32, &str)],
+) -> Vec<String> {
+    let mut input = String::from("PROTOCOL HostBatchV2\n");
+    let mut expected_commits = 0;
+    for (at, id, data) in batches {
+        writeln!(input, "BEGIN {at}").unwrap();
+        if !data.is_empty() {
+            writeln!(
+                input,
+                "RX 0 STANDARD 0 {id} {} {}",
+                data.len() / 2,
+                data.to_ascii_lowercase()
+            )
+            .unwrap();
+        }
+        input.push_str("COMMIT\n");
+        expected_commits += 1;
+    }
+    let logs = scratch.join(name);
+    fs::create_dir(&logs).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&logs, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let mut env = Vec::new();
+    if power_loss {
+        env.push(("AUTRA_TEST_NV_STORE_POWER_LOSS".into(), "1".into()));
+    }
+    if write_failure {
+        env.push(("AUTRA_TEST_NV_STORE_WRITE_FAILURE".into(), "1".into()));
+    }
+    let mut spec = ProcessSpec::for_duration(
+        vec![
+            binary.as_os_str().to_owned(),
+            OsString::from("--nv-store"),
+            store.as_os_str().to_owned(),
+        ],
+        store.to_owned(),
+        env.into_iter().collect(),
+        Duration::from_secs(30),
+        logs,
+    )
+    .unwrap();
+    spec.stdin_stream = true;
+    let owner = ProcessOwner::new().unwrap();
+    let mut process = owner.spawn(spec, None).unwrap();
+    process.write_stdin(input.as_bytes()).unwrap();
+    process.close_stdin();
+    let result = process.wait().unwrap();
+    assert_eq!(result.status, ProcessStatus::Exited, "{result:?}");
+    assert_eq!(
+        result.exit_code,
+        Some(if power_loss { 7 } else { 0 }),
+        "{name}: {}",
+        result.output_tail()
+    );
+    let output = fs::read_to_string(result.stdout).unwrap();
+    assert!(
+        output.starts_with("READY HostBatchV2\nPROTOCOL_OK HostBatchV2\n"),
+        "{output}"
+    );
+    let receipts: Vec<_> = output
+        .lines()
+        .filter(|line| line.starts_with("COMMIT_OK ") || line.starts_with("REJECT "))
+        .collect();
+    assert_eq!(receipts.len(), expected_commits, "{name}: {receipts:?}");
+    assert!(
+        receipts.iter().all(|line| line.starts_with("COMMIT_OK ")),
+        "{name}: {receipts:?}"
+    );
+    output
+        .lines()
+        .filter(|line| {
+            line.starts_with("OUT ") && line.split_whitespace().any(|field| field == RESPONSE)
+        })
+        .map(|line| {
+            line.split_whitespace()
+                .find_map(|field| field.strip_prefix("data="))
+                .unwrap()
+                .to_ascii_uppercase()
+        })
+        .collect()
+}
+
+fn build_host_batch(
+    root: &Path,
+    plan: &autosar_config_core::integration::ValidatedIntegrationPlan,
+) -> std::path::PathBuf {
+    let project = root.join("project");
+    autosar_config_core::prepare_ecu_project_with_applications(
+        plan,
+        tooling::native_target(),
+        &[crate::support::uds::application()],
+    )
+    .unwrap()
+    .generate(&project)
+    .unwrap();
+    let build_dir = root.join("build");
+    let output = tooling::run_public_command(
+        tooling::ecu_production_build_command(&project, &build_dir, "host-batch", None)
+            .env("CFLAGS", "-DFEE_HOST_STORAGE_TESTS=1"),
+        root,
+        "uds-build",
+        Duration::from_secs(120),
+    );
+    assert!(output.status.success(), "{output:?}");
+    tooling::native_binary(&build_dir, "ecu_host_batch")
+}
+
+#[test]
+fn uds_services_execute_over_generated_can_tp_and_survive_restart() {
+    let scratch = Scratch::new();
+    let plan = build(&crate::support::uds::sources()).unwrap();
+    let binary = build_host_batch(&scratch.0, &plan);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    let execute = |name, power, fail, batches: &[(u16, u32, &str)]| {
+        run(&scratch.0, &binary, &store, name, power, fail, batches)
+    };
+
+    let requests = [
+        ("072E123411223344", "037F2E3100000000"),
+        ("0210030000000000", "065003003201F400"),
+        ("072E123411223344", "037F2E3300000000"),
+        ("0131000000000000", "037F311300000000"),
+        ("042E123411000000", "037F2E3300000000"),
+        ("0219010000000000", "037F191300000000"),
+        ("0319030800000000", "037F191200000000"),
+        ("0314FFFF00000000", "037F141300000000"),
+        ("0385020100000000", "037F851300000000"),
+        ("0285030000000000", "037F851200000000"),
+        ("0227030000000000", "037F271200000000"),
+        ("032701FF00000000", "037F271300000000"),
+        ("062702ABCDEF0100", "037F272400000000"),
+        ("0227010000000000", "0667011020304000"),
+        ("0627020000000000", "037F273500000000"),
+        ("0227010000000000", "0667011020304000"),
+        ("0627020000000000", "037F273600000000"),
+        ("0227010000000000", "037F273700000000"),
+        ("062702ABCDEF0100", "037F273700000000"),
+    ];
+    let mut batches = requests
+        .iter()
+        .enumerate()
+        .map(|(i, (request, _))| (1 + i as u16 * 5, REQUEST, *request))
+        .collect::<Vec<_>>();
+    let resume = [
+        ("0227010000000000", "0667011020304000"),
+        ("062702ABCDEF0100", "0267020000000000"),
+        ("0227010000000000", "0667010000000000"),
+        ("042E123411000000", "037F2E1300000000"),
+        ("072E123411223344", "036E123400000000"),
+        ("0322123400000000", "0762123411223344"),
+        ("052E1235BEAF0000", "036E123500000000"),
+        ("0322123500000000", "05621235BEAF0000"),
+        ("0431020201000000", "037F312400000000"),
+        ("0431030201000000", "037F312400000000"),
+        ("0431040201000000", "037F311200000000"),
+        ("0431010201000000", "037F311300000000"),
+        ("0631010201CAFE00", "0471010201000000"),
+        ("0431020201000000", "0471020201000000"),
+        ("0431030201000000", "0671030201CAFE00"),
+        ("0210010000000000", "065001003201F400"),
+        ("0210030000000000", "065003003201F400"),
+        ("072E123455667788", "037F2E3300000000"),
+        ("0227010000000000", "0667011020304000"),
+        ("062702ABCDEF0100", "0267020000000000"),
+        ("0285020000000000", "02C5020000000000"),
+    ];
+    batches.extend(
+        resume
+            .iter()
+            .enumerate()
+            .map(|(i, (request, _))| (290 + i as u16 * 5, REQUEST, *request)),
+    );
+    batches.extend([
+        (397, 800, "01000000"), // Reporting while DTC setting is off is suppressed.
+        (410, REQUEST, "0319010800000000"),
+        (1000, 0, ""),
+        (2000, 0, ""),
+        (3000, 0, ""),
+        (4000, 0, ""),
+        (5000, 0, ""),
+        (5430, REQUEST, "0227010000000000"), // S3 returned to default.
+        (5440, REQUEST, "0285020000000000"),
+        (5450, 800, "02000000"),
+        (5480, REQUEST, "0319010800000000"),
+        (5490, REQUEST, "0210030000000000"),
+        (5500, REQUEST, "072E123455667788"),
+        (5510, REQUEST, "0285020000000000"),
+        (5520, REQUEST, "0285010000000000"),
+    ]);
+    let mut expected = requests
+        .iter()
+        .chain(resume.iter())
+        .map(|(_, response)| *response)
+        .collect::<Vec<_>>();
+    expected.extend([
+        "0659017F01000000",
+        "037F277F00000000",
+        "037F857F00000000",
+        "0659017F01000200",
+        "065003003201F400",
+        "037F2E3300000000",
+        "02C5020000000000",
+        "02C5010000000000",
+    ]);
+    assert_eq!(
+        execute("security-write-routine-report", false, false, &batches),
+        expected
+    );
+
+    assert_eq!(
+        execute(
+            "restore-and-clear-single",
+            true,
+            false,
+            &[
+                (1, REQUEST, "0319010800000000"),
+                (11, REQUEST, "0319020800000000"),
+                (12, REQUEST, "3000000000000000"),
+                (21, REQUEST, "0414FFFFFE000000"),
+                (31, REQUEST, "0414123456000000"),
+                (51, 0, ""),
+                (61, REQUEST, "0319020800000000"),
+            ]
+        ),
+        [
+            "0659017F01000200",
+            "100B59027F123456",
+            "216C6543216C0000",
+            "037F143100000000",
+            "037F147800000000",
+            "0154000000000000",
+            "0759027F6543216C",
+        ],
+    );
+    assert_eq!(
+        execute(
+            "restore-and-fail-clear",
+            true,
+            true,
+            &[
+                (1, REQUEST, "0319010800000000"),
+                (11, REQUEST, "0414FFFFFF000000"),
+                (51, 0, ""),
+            ]
+        ),
+        ["0659017F01000100", "037F147800000000", "037F147200000000"],
+    );
+    assert_eq!(
+        execute(
+            "restore-and-clear-all",
+            true,
+            false,
+            &[
+                (1, REQUEST, "0319010800000000"),
+                (11, REQUEST, "0414FFFFFF000000"),
+                (51, 0, ""),
+            ]
+        ),
+        ["0659017F01000100", "037F147800000000", "0154000000000000"],
+    );
+    assert_eq!(
+        execute(
+            "restart-after-clear",
+            true,
+            false,
+            &[(1, REQUEST, "0319020800000000")]
+        ),
+        ["0359027F00000000"],
+    );
+}
+
+#[test]
+fn dtc_records_and_multi_did_reads_respect_the_configured_response_capacity() {
+    let scratch = Scratch::new();
+    let mut sources = crate::support::uds::sources();
+    crate::support::uds::set_capacity(&mut sources, 8);
+    let plan = build(&sources).unwrap();
+    let binary = build_host_batch(&scratch.0, &plan);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    assert_eq!(
+        run(
+            &scratch.0,
+            &binary,
+            &store,
+            "overflow",
+            false,
+            false,
+            &[
+                (1, 800, "01000000"),
+                (31, REQUEST, "0319010800000000"),
+                (41, REQUEST, "0319020800000000"),
+                (51, REQUEST, "0522123412350000"),
+                (61, REQUEST, "0322123500000000"),
+            ]
+        ),
+        [
+            "0659017F01000200",
+            "037F191400000000",
+            "037F221400000000",
+            "0562123500000000"
+        ],
+    );
+}

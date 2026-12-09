@@ -1014,6 +1014,52 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     ] {
         a.field(&security, name, ValueKind::FunctionName, 0)?;
     }
+    let authorization = format!("{dsp}/DcmDspCommonAuthorization");
+    a.container(&authorization, 0, None)?;
+    a.reference(
+        &authorization,
+        "DcmDspCommonAuthorizationSessionRef",
+        &session,
+        0,
+        None,
+    )?;
+    a.reference(
+        &authorization,
+        "DcmDspCommonAuthorizationSecurityLevelRef",
+        &security,
+        0,
+        None,
+    )?;
+    let routine = format!("{dsp}/DcmDspRoutine");
+    a.container(&routine, 0, None)?;
+    a.integers(&routine, "DcmDspRoutineIdentifier", "0", U16, 1)?;
+    a.booleans(&routine, "DcmDspRoutineUsed DcmDspRoutineUsePort", 1)?;
+    for operation in ["StartRoutine", "StopRoutine", "RequestRoutineResults"] {
+        let action = format!("{routine}/DcmDsp{operation}");
+        a.container(&action, 0, Some(1))?;
+        a.reference(
+            &action,
+            &format!("DcmDsp{operation}CommonAuthorizationRef"),
+            &authorization,
+            0,
+            Some(1),
+        )?;
+        for direction in ["In", "Out"] {
+            let data = format!("{action}/DcmDsp{operation}{direction}");
+            let signal = format!("{data}/DcmDsp{operation}{direction}Signal");
+            a.container(&data, 0, Some(1))?;
+            a.container(&signal, 1, None)?;
+            a.integers(
+                &signal,
+                "DcmDspRoutineParameterSize DcmDspRoutineSignalPos",
+                "0",
+                U16,
+                1,
+            )?;
+            a.enumeration(&signal, "DcmDspRoutineSignalType", "UINT8_N", 1)?;
+            a.enumeration(&signal, "DcmDspRoutineSignalEndianness", "OPAQUE", 1)?;
+        }
+    }
     for name in [
         "DcmDspClearDTC",
         "DcmDspReadDTCInformation",

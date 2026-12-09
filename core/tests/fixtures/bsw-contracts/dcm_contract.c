@@ -75,8 +75,19 @@ static void authentication(uint8 value)
     ++authentication_calls;
 }
 static const Dcm_ConnectionConfigType config_connection[] = {{RX, TX, CHANNEL, ROUTER}};
-static const Dcm_ConfigType config =
-    {config_connection, 1u, APP_DID, read_did, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
+static const Dcm_ConfigType config = {
+    config_connection,
+    1u,
+    APP_DID,
+    read_did,
+    4u,
+    50u,
+    5000u,
+    5u,
+    64u,
+    authentication,
+    0u,
+    NULL_PTR};
 void ComM_DCM_ActiveDiagnostic(NetworkHandleType channel)
 {
     assert(channel == CHANNEL);

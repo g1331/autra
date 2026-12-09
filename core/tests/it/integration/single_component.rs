@@ -503,7 +503,7 @@ fn reference_shape_records_independent_verification_inputs() {
     let config =
         std::fs::read_to_string(project.join("generated/src/Ecu_RuntimeConfig.c")).unwrap();
     assert!(
-        config.contains("Ecu_DcmAuthenticationMode,\n    2u,\n};"),
+        config.contains("Ecu_DcmAuthenticationMode,\n    2u,\n    NULL_PTR,\n};"),
         "DcmDspMaxDidToRead"
     );
     assert!(config.contains("Det_Init(&det_config);"));

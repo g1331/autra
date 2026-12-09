@@ -54,14 +54,7 @@ pub(in crate::integration) fn files(
     )?;
     let mut config = init_runtime_config_and_can(description, composition, communication);
     let mut routing = build_signal_and_gateway_routes(description, com, &mut config)?;
-    append_diagnostic_transport_config(
-        description,
-        composition,
-        mode,
-        &symbolic,
-        &mut routing,
-        &mut config,
-    )?;
+    append_diagnostic_transport_config(description, mode, &symbolic, &mut routing, &mut config)?;
     emit_post_build_modules(description, &symbolic, &mut routing, &mut outputs)?;
     append_comm_and_bswm_tables(description, composition, com, mode, &mut config)?;
     append_bswm_action_and_startup(mode, &mut config)?;

@@ -23,27 +23,68 @@
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dcm.c -> SchM_Dcm.h: incompatible AUTOSAR release"
 #endif
-#define DCM_BUFFER_CAPACITY 256u
-#define DCM_SESSION_DID     0xf186u
-#define DCM_OBD_DATA        0xf400u
-#define DCM_OBD_INFO        0xf800u
-#define DCM_OBD_BLOCK       32u
-#define DCM_DID_FAMILY      0xff00u
-#define DCM_SID_SESSION     0x10u
-#define DCM_SID_READ        0x22u
-#define DCM_SID_TESTER      0x3eu
-#define DCM_NEGATIVE        0x7fu
-#define DCM_POSITIVE_READ   0x62u
-#define DCM_POSITIVE_DSC    0x50u
-#define DCM_POSITIVE_TP     0x7eu
-#define DCM_DID_DATA_LENGTH 4u
-#define DCM_SPRMIB          0x80u
-#define DCM_SUBFUNCTION     0x7fu
-#define DCM_NO_COM          0u
-#define DCM_SILENT_COM      1u
-#define DCM_FULL_COM        2u
-
 #include "Ecu_ProfileConfig.h"
+#ifndef DCM_DEM_SUPPORT
+#define DCM_DEM_SUPPORT STD_OFF
+#endif
+#ifndef DCM_DEV_ERROR_DETECT
+#define DCM_DEV_ERROR_DETECT STD_OFF
+#endif
+#if (DCM_DEM_SUPPORT == STD_ON)
+#include "Dem_Dcm.h"
+#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
+#error "Dcm.c -> Dem_Dcm.h: missing AUTOSAR release"
+#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dcm.c -> Dem_Dcm.h: incompatible AUTOSAR release"
+#endif
+#endif
+#if (DCM_DEV_ERROR_DETECT == STD_ON)
+#include "Det.h"
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "Dcm.c -> Det.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dcm.c -> Det.h: incompatible AUTOSAR release"
+#endif
+#define DCM_API_INIT      0x01u
+#define DCM_E_INIT_FAILED 0x08u
+#endif
+#ifndef DCM_BUFFER_CAPACITY
+#define DCM_BUFFER_CAPACITY 256u
+#endif
+#ifndef DCM_SECURITY_CAPACITY
+#define DCM_SECURITY_CAPACITY 1u
+#endif
+#ifndef DCM_ROUTINE_CAPACITY
+#define DCM_ROUTINE_CAPACITY 1u
+#endif
+#define DCM_SID_CLEAR          0x14u
+#define DCM_SID_READ_DTC       0x19u
+#define DCM_SID_SECURITY       0x27u
+#define DCM_SID_WRITE          0x2eu
+#define DCM_SID_ROUTINE        0x31u
+#define DCM_SID_DTC_SETTING    0x85u
+#define DCM_COMPARE_KEY_FAILED 11u
+#define DCM_RESPONSE_PENDING   0x78u
+#define DCM_NO_SECURITY_ROW    0xffu
+#define DCM_SESSION_DID        0xf186u
+#define DCM_OBD_DATA           0xf400u
+#define DCM_OBD_INFO           0xf800u
+#define DCM_OBD_BLOCK          32u
+#define DCM_DID_FAMILY         0xff00u
+#define DCM_SID_SESSION        0x10u
+#define DCM_SID_READ           0x22u
+#define DCM_SID_TESTER         0x3eu
+#define DCM_NEGATIVE           0x7fu
+#define DCM_POSITIVE_READ      0x62u
+#define DCM_POSITIVE_DSC       0x50u
+#define DCM_POSITIVE_TP        0x7eu
+#define DCM_DID_DATA_LENGTH    4u
+#define DCM_SPRMIB             0x80u
+#define DCM_SUBFUNCTION        0x7fu
+#define DCM_NO_COM             0u
+#define DCM_SILENT_COM         1u
+#define DCM_FULL_COM           2u
+
 #define DCM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dcm_MemMap.h"
 
@@ -53,7 +94,8 @@ typedef enum {
     DCM_REQUEST,
     DCM_PROCESSING,
     DCM_RESPONSE,
-    DCM_TRANSMITTING
+    DCM_TRANSMITTING,
+    DCM_PENDING_CLEAR
 } Dcm_StateType;
 typedef enum {
     DCM_PUBLISH_NONE,
@@ -61,6 +103,7 @@ typedef enum {
     DCM_PUBLISH_ACTIVE,
     DCM_PUBLISH_AUTHENTICATION,
     DCM_PUBLISH_SESSION,
+    DCM_PUBLISH_DTC_ENABLE,
     DCM_PUBLISH_SKIP
 } Dcm_PublicationKindType;
 typedef struct {
@@ -68,9 +111,15 @@ typedef struct {
     NetworkHandleType channel;
     Rte_ModeType_DcmDiagnosticSessionControl mode;
     Ecu_DcmAuthenticationModeType authentication;
+    uint8 dem_client;
 } Dcm_PublicationType;
-/* A synchronous ReadData writes only this executor's storage. Init may admit a new
- * request meanwhile, but cannot run another ReadData before this executor returns. */
+typedef enum { DCM_ROUTINE_IDLE, DCM_ROUTINE_RUNNING, DCM_ROUTINE_STOPPED } Dcm_RoutineStateType;
+typedef struct {
+    uint32 delay;   /**< MainFunction ticks before this level accepts a fresh request. */
+    uint8 attempts; /**< Consecutive invalid keys for this level. */
+} Dcm_AttemptType;
+/* External calls use executor-owned buffers. Neither Init nor TP callbacks use
+ * these buffers, and a reentrant MainFunction cannot acquire the executor. */
 typedef struct {
     const Dcm_ConfigType *configuration;
     uint32 generation;
@@ -79,11 +128,34 @@ typedef struct {
     Dcm_MsgContextType message;
     Dcm_SesCtrlType session;
     Dcm_SesCtrlType pending_session;
-    boolean cancelled;
+    boolean cancelled;       /**< Legacy read encountered an invalidated execution. */
+    uint32 session_revision; /**< Reject state updates overtaken by a session reset. */
+    Dcm_SecLevelType level;
+    uint8 seed_row;          /**< Index of a successful fresh seed, or DCM_NO_SECURITY_ROW. */
+    boolean polling_clear;   /**< Selection and first Dem_ClearDTC already happened. */
+    boolean pending_clear;   /**< Dem has yet to consume its durable result. */
+    boolean setting_changed; /**< A Dem setting call completed successfully. */
+    boolean setting_off;     /**< The new setting, valid when setting_changed is true. */
 } Dcm_WorkType;
 /* All fields below are protected by DCM_STATE. Init resets the connection, but
  * preserves in-flight executors and publishers: reentrant callbacks must not start
  * a second non-reentrant ReadData or publish an older mode after a newer one. */
+static Dcm_WorkType dcm_work DCM_VAR_CLEARED; /**< Only the MainFunction executor accesses it. */
+static Dcm_SecLevelType dcm_security DCM_VAR_CLEARED; /**< Active level of the connection owner. */
+static uint8 dcm_seed_row
+    DCM_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
+static Dcm_AttemptType
+    dcm_attempts[DCM_SECURITY_CAPACITY] DCM_VAR_CLEARED; /**< Per-level invalid keys and delay,
+                                                            retained across sessions. */
+static Dcm_RoutineStateType
+    dcm_routines[DCM_ROUTINE_CAPACITY] DCM_VAR_CLEARED; /**< Per-routine sequence state, reset with
+                                                           its session. */
+static boolean dcm_dtc_off
+    DCM_VAR_CLEARED; /**< Default session publication restores Dem reporting. */
+static boolean dcm_clear_pending
+    DCM_VAR_CLEARED; /**< Drain Dem's completion even after TP failure. */
+static boolean dcm_clear_silent DCM_VAR_CLEARED; /**< TP failure prevents further responses. */
+static uint32 dcm_clear_wait DCM_VAR_CLEARED;    /**< Ticks until the next NRC 0x78 is due. */
 static const Dcm_ConfigType *dcm_configuration
     DCM_VAR_CLEARED;                        /**< Selected immutable configuration. */
 static Dcm_StateType dcm_s DCM_VAR_CLEARED; /**< Current request phase; Init resets. */
@@ -148,10 +220,50 @@ static Dcm_ActorsType dcm_actors DCM_VAR_CLEARED; /**< DCM_STATE; preserved by I
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dcm.c -> Dcm_MemMap.h: incompatible AUTOSAR release"
 #endif
+#if (DCM_DEV_ERROR_DETECT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_ReportInitError(void)
+{
+    (void)Det_ReportError(DCM_MODULE_ID, 0u, DCM_API_INIT, DCM_E_INIT_FAILED);
+}
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#else
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_ReportInitError(void) {}
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#endif
+
+#if (DCM_DEM_SUPPORT == STD_ON)
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_RestoreDtcSetting(uint8 client) { (void)Dem_EnableDTCSetting(client); }
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#else
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_RestoreDtcSetting(uint8 client) { (void)client; }
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#endif
+
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_Lock(void)
+{
+    dcm_security = DCM_SEC_LEV_LOCKED;
+    dcm_seed_row = DCM_NO_SECURITY_ROW;
+    for (uint16 i = 0u; i < DCM_ROUTINE_CAPACITY; ++i) {
+        dcm_routines[i] = DCM_ROUTINE_IDLE;
+    }
+}
 static DCM_CODE void Dcm_SetSession(Dcm_SesCtrlType next)
 {
+    Dcm_Lock();
     dcm_ses = next;
     ++session_revision;
 }
@@ -175,7 +287,7 @@ static DCM_CODE const Dcm_ConnectionConfigType *Dcm_ActiveConnection(void)
 /* Called only while holding DCM_STATE; claims each effect before its external call. */
 static DCM_CODE Dcm_PublicationType Dcm_NextPublication(void)
 {
-    Dcm_PublicationType effect = {DCM_PUBLISH_NONE, 0u, 0u, NULL_PTR};
+    Dcm_PublicationType effect = {.kind = DCM_PUBLISH_NONE};
     if (pending_active > 0u) {
         --pending_active;
         effect.kind = DCM_PUBLISH_ACTIVE;
@@ -193,6 +305,10 @@ static DCM_CODE Dcm_PublicationType Dcm_NextPublication(void)
         effect.kind = DCM_PUBLISH_AUTHENTICATION;
         effect.authentication = dcm_configuration->authentication_mode;
         dcm_actors.published_initialization = initialization;
+    } else if ((dcm_ses == DCM_DEFAULT_SESSION) && (dcm_dtc_off == TRUE)) {
+        dcm_dtc_off = FALSE;
+        effect.kind = DCM_PUBLISH_DTC_ENABLE;
+        effect.dem_client = dcm_configuration->uds->dem_client;
     } else if (dcm_actors.published_session != session_revision) {
         effect.kind = DCM_PUBLISH_SESSION;
         effect.mode = (dcm_ses == DCM_DEFAULT_SESSION)
@@ -238,6 +354,9 @@ static DCM_CODE void Dcm_Publish(void)
                 /* The generated immediate switch serializes its own state in every context. */
                 (void)SchM_Switch_Dcm_DcmDiagnosticSessionControl(effect.mode);
                 break;
+            case DCM_PUBLISH_DTC_ENABLE:
+                Dcm_RestoreDtcSetting(effect.dem_client);
+                break;
             case DCM_PUBLISH_SKIP:
                 break;
             default:
@@ -252,6 +371,17 @@ static DCM_CODE boolean Dcm_IsAvailability(uint16 did)
     return (((did & DCM_DID_FAMILY) == DCM_OBD_DATA) || ((did & DCM_DID_FAMILY) == DCM_OBD_INFO)) &&
         ((did % DCM_OBD_BLOCK) == 0u);
 }
+static DCM_CODE boolean Dcm_ValidServiceTables(const Dcm_UdsConfigType *uds)
+{
+    return (uds == NULL_PTR) ||
+        (((uds->service_count == 0u) || (uds->services != NULL_PTR)) &&
+         ((uds->read_count == 0u) || (uds->reads != NULL_PTR)) &&
+         ((uds->write_count == 0u) || (uds->writes != NULL_PTR)) &&
+         ((uds->security_count == 0u) || (uds->security != NULL_PTR)) &&
+         ((uds->routine_count == 0u) || (uds->routines != NULL_PTR)) &&
+         (uds->security_count <= DCM_SECURITY_CAPACITY) &&
+         (uds->routine_count <= DCM_ROUTINE_CAPACITY));
+}
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr)
 {
@@ -262,7 +392,8 @@ DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr)
         (ConfigPtr->did != DCM_SESSION_DID) && (Dcm_IsAvailability(ConfigPtr->did) == FALSE) &&
         (ConfigPtr->authentication_mode != NULL_PTR) && (ConfigPtr->connections != NULL_PTR) &&
         (ConfigPtr->connection_count > 0u) &&
-        (ConfigPtr->connection_count <= CANTP_CONNECTION_CAPACITY)) {
+        (ConfigPtr->connection_count <= CANTP_CONNECTION_CAPACITY) &&
+        (Dcm_ValidServiceTables(ConfigPtr->uds) == TRUE)) {
         dcm_configuration = ConfigPtr;
         ++dcm_generation;
         ++initialization;
@@ -276,6 +407,13 @@ DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr)
             communication[i] = DCM_NO_COM;
         }
         Dcm_SetSession(DCM_DEFAULT_SESSION);
+        for (uint16 i = 0u; i < DCM_SECURITY_CAPACITY; ++i) {
+            dcm_attempts[i] = (Dcm_AttemptType){0u, 0u};
+        }
+        dcm_dtc_off = FALSE;
+        dcm_clear_pending = FALSE;
+        dcm_clear_silent = FALSE;
+        dcm_clear_wait = 0u;
         dcm_pending_session = 0u;
         session_change_cancelled = FALSE;
         s3_remaining = 0u;
@@ -288,23 +426,26 @@ DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr)
         if (dcm_lower == DCM_LOWER_AWAITING) {
             dcm_lower = DCM_LOWER_IDLE;
         }
+        SchM_Exit_Dcm_DCM_STATE();
+        Dcm_Publish();
+    } else {
+        SchM_Exit_Dcm_DCM_STATE();
+        Dcm_ReportInitError();
     }
-    SchM_Exit_Dcm_DCM_STATE();
-    Dcm_Publish();
 }
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
+ * error controls. */
 DCM_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel)
 {
     SchM_Enter_Dcm_DCM_STATE();
     if ((dcm_configuration != NULL_PTR) && (SecLevel != NULL_PTR)) {
-        *SecLevel = DCM_SEC_LEV_LOCKED;
+        *SecLevel = dcm_security;
     }
     SchM_Exit_Dcm_DCM_STATE();
     return E_OK;
 }
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
+ * error controls. */
 DCM_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -314,8 +455,8 @@ DCM_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType)
     SchM_Exit_Dcm_DCM_STATE();
     return E_OK;
 }
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
+ * error controls. */
 DCM_CODE Std_ReturnType Dcm_ResetToDefaultSession(void)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -332,8 +473,8 @@ DCM_CODE Std_ReturnType Dcm_ResetToDefaultSession(void)
     Dcm_Publish();
     return E_OK;
 }
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
+ * error controls. */
 DCM_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -381,6 +522,9 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
         if (TpSduLength > dcm_configuration->buffer_length) {
             result = BUFREQ_E_OVFL;
         } else {
+            if (active_connection != selected) {
+                Dcm_Lock();
+            }
             active_connection = selected;
             ++dcm_generation;
             request_length = TpSduLength;
@@ -458,45 +602,80 @@ static DCM_CODE boolean Dcm_Current(uint32 expected)
     SchM_Exit_Dcm_DCM_STATE();
     return current;
 }
-/* An availability DID exists only for a block leading to the configured data DID.
- * Its last bit advertises the next block; it never calls the application ReadData. */
-static DCM_CODE boolean Dcm_Available(const Dcm_WorkType *work, uint16 did)
+static DCM_CODE Dcm_ReadDidConfigType Dcm_ReadEntry(const Dcm_WorkType *work, uint16 did)
 {
-    return (Dcm_IsAvailability(did) == TRUE) && (work->configuration->read != NULL_PTR) &&
-        ((did & DCM_DID_FAMILY) == (work->configuration->did & DCM_DID_FAMILY)) &&
-        (work->configuration->did > did);
-}
-static DCM_CODE void Dcm_ReadAvailability(Dcm_WorkType *work, uint16 did, Dcm_MsgLenType offset)
-{
-    const Dcm_MsgLenType distance = (Dcm_MsgLenType)work->configuration->did - did;
-    const Dcm_MsgLenType bit = (distance > DCM_OBD_BLOCK) ? (DCM_OBD_BLOCK - 1u) : (distance - 1u);
-    PduLengthType i;
-    for (i = 0u; i < DCM_DID_DATA_LENGTH; ++i) {
-        work->message.resData[offset + 2u + i] = 0u;
+    const Dcm_UdsConfigType *uds = work->configuration->uds;
+    Dcm_ReadDidConfigType entry = {did, 0u, NULL_PTR};
+    if ((uds != NULL_PTR) && (uds->read_count > 0u)) {
+        for (uint16 i = 0u; (i < uds->read_count) && (entry.read == NULL_PTR); ++i) {
+            if (uds->reads[i].id == did) {
+                entry = uds->reads[i];
+            }
+        }
+    } else if ((work->configuration->did == did) && (work->configuration->read != NULL_PTR)) {
+        entry.length = DCM_DID_DATA_LENGTH;
+        entry.read = work->configuration->read;
+    } else {
+        /* Unsupported DIDs do not contribute to a multi-DID response. */
     }
-    work->message.resData[offset + 2u + (bit / 8u)] = (uint8)(0x80u >> (bit % 8u));
+    return entry;
+}
+/* Availability DIDs advertise the identifiers in their block. The last bit
+ * also advertises the next block when a later DID in the family exists. */
+static DCM_CODE uint32 Dcm_AvailabilityBit(uint16 block, uint16 did)
+{
+    uint32 result = 0u;
+    if (((did & DCM_DID_FAMILY) == (block & DCM_DID_FAMILY)) && (did > block)) {
+        const uint32 distance = (uint32)did - block;
+        const uint32 bit = (distance > DCM_OBD_BLOCK) ? (DCM_OBD_BLOCK - 1u) : (distance - 1u);
+        result = (uint32)0x80000000u >> bit;
+    }
+    return result;
+}
+static DCM_CODE uint32 Dcm_Availability(const Dcm_WorkType *work, uint16 did)
+{
+    uint32 mask = 0u;
+    if (Dcm_IsAvailability(did) == TRUE) {
+        const Dcm_UdsConfigType *uds = work->configuration->uds;
+        if ((uds != NULL_PTR) && (uds->read_count > 0u)) {
+            for (uint16 i = 0u; i < uds->read_count; ++i) {
+                mask |= Dcm_AvailabilityBit(did, uds->reads[i].id);
+            }
+        } else if (work->configuration->read != NULL_PTR) {
+            mask = Dcm_AvailabilityBit(did, work->configuration->did);
+        } else {
+            /* The profile has only the internal session DID. */
+        }
+    }
+    return mask;
 }
 static DCM_CODE void Dcm_ReadValue(Dcm_WorkType *work, uint16 did)
 {
-    const Dcm_MsgLenType size = (did == DCM_SESSION_DID) ? 3u : 6u;
     const Dcm_MsgLenType offset = work->message.resDataLen;
     if (Dcm_Current(work->generation) == FALSE) {
         work->cancelled = TRUE;
     } else {
+        uint8 *const data = &work->message.resData[offset + 2u];
+        const uint32 availability = Dcm_Availability(work, did);
         work->message.resData[offset] = (uint8)(did / 256u);
         work->message.resData[offset + 1u] = (uint8)(did % 256u);
         if (did == DCM_SESSION_DID) {
-            work->message.resData[offset + 2u] = work->session;
-            work->message.resDataLen += size;
-        } else if (Dcm_Available(work, did) == TRUE) {
-            Dcm_ReadAvailability(work, did, offset);
-            work->message.resDataLen += size;
-        } else if (work->configuration->read(&work->message.resData[offset + 2u]) == E_OK) {
-            work->message.resDataLen += size;
+            data[0] = work->session;
+            work->message.resDataLen += 3u;
+        } else if (availability != 0u) {
+            data[0] = (uint8)(availability >> 24u);
+            data[1] = (uint8)(availability >> 16u);
+            data[2] = (uint8)(availability >> 8u);
+            data[3] = (uint8)availability;
+            work->message.resDataLen += 6u;
         } else {
-            /* The application always supplies valid data; an RTE infrastructure
-             * failure may still reject its call (00686). Discard partial bytes. */
-            Dcm_Negative(work, DCM_E_GENERALREJECT);
+            const Dcm_ReadDidConfigType entry = Dcm_ReadEntry(work, did);
+            if ((entry.read != NULL_PTR) && (entry.read(data) == E_OK)) {
+                work->message.resDataLen += (Dcm_MsgLenType)entry.length + 2u;
+            } else {
+                /* Discard partial output on an application/RTE infrastructure failure. */
+                Dcm_Negative(work, DCM_E_GENERALREJECT);
+            }
         }
     }
 }
@@ -505,12 +684,13 @@ static DCM_CODE Dcm_MsgLenType Dcm_ReadSize(const Dcm_WorkType *work, uint16 did
     Dcm_MsgLenType size = 0u;
     if (did == DCM_SESSION_DID) {
         size = 3u;
-    } else if (
-        (Dcm_Available(work, did) == TRUE) ||
-        ((work->configuration->read != NULL_PTR) && (did == work->configuration->did))) {
+    } else if (Dcm_Availability(work, did) != 0u) {
         size = 6u;
     } else {
-        /* Unsupported DIDs do not contribute to a multi-DID response. */
+        const Dcm_ReadDidConfigType entry = Dcm_ReadEntry(work, did);
+        if (entry.read != NULL_PTR) {
+            size = (Dcm_MsgLenType)entry.length + 2u;
+        }
     }
     return size;
 }
@@ -570,7 +750,472 @@ static DCM_CODE void Dcm_SessionRequest(Dcm_WorkType *work)
         work->message.resDataLen = 5u;
     }
 }
-static DCM_CODE void Dcm_Process(Dcm_WorkType *work)
+static DCM_CODE uint16 Dcm_U16(const uint8 *bytes) { return ((uint16)bytes[0] * 256u) + bytes[1]; }
+static DCM_CODE void Dcm_Positive(Dcm_WorkType *work, Dcm_MsgLenType length)
+{
+    work->response[0] = work->request[0] + 0x40u;
+    work->message.resDataLen = length;
+}
+static DCM_CODE Dcm_NegativeResponseCodeType Dcm_Access(
+    const Dcm_WorkType *work,
+    const Dcm_AccessType *access,
+    Dcm_NegativeResponseCodeType session_error)
+{
+    Dcm_NegativeResponseCodeType result = 0u;
+    if ((access->sessions != 0u) && ((access->sessions & (1u << work->session)) == 0u)) {
+        result = session_error;
+    } else if (
+        (access->security != 0u) && ((access->security & ((uint64)1u << work->level)) == 0u)) {
+        result = DCM_E_SECURITYACCESSDENIED;
+    } else {
+        /* Open in this context. */
+    }
+    return result;
+}
+static DCM_CODE void Dcm_WriteData(Dcm_WorkType *work)
+{
+    const Dcm_UdsConfigType *uds = work->configuration->uds;
+    Dcm_MsgContextType *msg = &work->message;
+    Dcm_NegativeResponseCodeType error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+    if (msg->reqDataLen >= 2u) {
+        const uint16 did = Dcm_U16(msg->reqData);
+        const Dcm_WriteDidConfigType *entry = NULL_PTR;
+        for (uint16 i = 0u; (i < uds->write_count) && (entry == NULL_PTR); ++i) {
+            if (uds->writes[i].id == did) {
+                entry = &uds->writes[i];
+            }
+        }
+        error = DCM_E_REQUESTOUTOFRANGE;
+        if (entry != NULL_PTR) {
+            error = Dcm_Access(work, &entry->access, DCM_E_REQUESTOUTOFRANGE);
+            if ((error == 0u) && (msg->reqDataLen != ((Dcm_MsgLenType)entry->length + 2u))) {
+                error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+            }
+            if (error == 0u) {
+                error = DCM_E_GENERALPROGRAMMINGFAILURE;
+                if (entry->write(&msg->reqData[2], &error) == E_OK) {
+                    msg->resData[0] = msg->reqData[0];
+                    msg->resData[1] = msg->reqData[1];
+                    Dcm_Positive(work, 2u);
+                }
+            }
+        }
+    }
+    if (work->response[0] == 0u) {
+        Dcm_Negative(
+            work,
+            ((error == 0u) || (error == DCM_RESPONSE_PENDING)) ? DCM_E_GENERALPROGRAMMINGFAILURE
+                                                               : error);
+    }
+}
+/* Only DCM_STATE protects the attempts and seed sequence. Callback results from
+ * the same request may update attempts, but a session reset vetoes unlocking. */
+static DCM_CODE Dcm_NegativeResponseCodeType Dcm_KeyResult(
+    const Dcm_WorkType *work,
+    uint8 row,
+    Std_ReturnType status,
+    Dcm_NegativeResponseCodeType error)
+{
+    const Dcm_SecurityConfigType *entry = &work->configuration->uds->security[row];
+    Dcm_NegativeResponseCodeType result =
+        ((error == 0u) || (error == DCM_RESPONSE_PENDING)) ? DCM_E_CONDITIONSNOTCORRECT : error;
+    SchM_Enter_Dcm_DCM_STATE();
+    if (dcm_generation == work->generation) {
+        Dcm_AttemptType *attempt = &dcm_attempts[row];
+        if (status == E_OK) {
+            attempt->attempts = 0u;
+            if (session_revision == work->session_revision) {
+                dcm_security = entry->level;
+                result = 0u;
+            }
+        } else if (status == DCM_COMPARE_KEY_FAILED) {
+            if (attempt->attempts < entry->max_attempts) {
+                ++attempt->attempts;
+            }
+            if (attempt->attempts >= entry->max_attempts) {
+                attempt->delay = entry->delay_ticks;
+                result = DCM_E_EXCEEDNUMBEROFATTEMPTS;
+            } else {
+                result = DCM_E_INVALIDKEY;
+            }
+        } else {
+            /* Application failures use the configured error response. */
+        }
+    }
+    SchM_Exit_Dcm_DCM_STATE();
+    return result;
+}
+static DCM_CODE Dcm_NegativeResponseCodeType
+Dcm_SeedOrKey(Dcm_WorkType *work, uint8 row, boolean seed)
+{
+    const Dcm_SecurityConfigType *entry = &work->configuration->uds->security[row];
+    Dcm_MsgContextType *msg = &work->message;
+    Dcm_NegativeResponseCodeType error = DCM_E_CONDITIONSNOTCORRECT;
+    boolean allowed = FALSE;
+    boolean delayed = FALSE;
+    SchM_Enter_Dcm_DCM_STATE();
+    if ((dcm_generation == work->generation) && (session_revision == work->session_revision)) {
+        delayed = (dcm_attempts[row].delay != 0u);
+        dcm_seed_row = DCM_NO_SECURITY_ROW;
+        allowed = TRUE;
+    }
+    SchM_Exit_Dcm_DCM_STATE();
+    if (delayed == TRUE) {
+        error = DCM_E_REQUIREDTIMEDELAYNOTEXPIRED;
+    } else if (allowed == TRUE) {
+        if (seed == TRUE) {
+            if (work->level == entry->level) {
+                for (uint16 i = 0u; i < entry->seed_length; ++i) {
+                    msg->resData[(Dcm_MsgLenType)i + 1u] = 0u;
+                }
+                error = 0u;
+            } else if (entry->seed(DCM_INITIAL, &msg->resData[1], &error) == E_OK) {
+                error = DCM_E_CONDITIONSNOTCORRECT;
+                SchM_Enter_Dcm_DCM_STATE();
+                if ((dcm_generation == work->generation) &&
+                    (session_revision == work->session_revision)) {
+                    dcm_seed_row = row;
+                    error = 0u;
+                }
+                SchM_Exit_Dcm_DCM_STATE();
+            } else {
+                error = ((error == 0u) || (error == DCM_RESPONSE_PENDING))
+                    ? DCM_E_CONDITIONSNOTCORRECT
+                    : error;
+            }
+        } else if (work->seed_row != row) {
+            error = DCM_E_REQUESTSEQUENCEERROR;
+        } else {
+            const Std_ReturnType status = entry->compare(&msg->reqData[1], DCM_INITIAL, &error);
+            error = Dcm_KeyResult(work, row, status, error);
+        }
+    } else {
+        /* The request's session or module was reset before execution. */
+    }
+    return error;
+}
+static DCM_CODE void Dcm_SecurityAccess(Dcm_WorkType *work)
+{
+    const Dcm_UdsConfigType *uds = work->configuration->uds;
+    Dcm_MsgContextType *msg = &work->message;
+    const uint8 subfunction = msg->reqData[0];
+    const boolean seed = ((subfunction & 1u) != 0u);
+    const Dcm_SecLevelType level = (subfunction + 1u) / 2u;
+    uint8 row = DCM_NO_SECURITY_ROW;
+    for (uint8 i = 0u; (i < uds->security_count) && (row == DCM_NO_SECURITY_ROW); ++i) {
+        if (uds->security[i].level == level) {
+            row = i;
+        }
+    }
+    if (row == DCM_NO_SECURITY_ROW) {
+        Dcm_Negative(work, DCM_E_SUBFUNCTIONNOTSUPPORTED);
+    } else {
+        const Dcm_SecurityConfigType *entry = &uds->security[row];
+        const Dcm_MsgLenType key_bytes = (seed == TRUE) ? 0u : entry->key_length;
+        if (msg->reqDataLen != (key_bytes + 1u)) {
+            Dcm_Negative(work, DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT);
+        } else if (((Dcm_MsgLenType)entry->seed_length + 1u) > msg->resMaxDataLen) {
+            Dcm_Negative(work, DCM_E_RESPONSETOOLONG);
+        } else {
+            const Dcm_NegativeResponseCodeType error = Dcm_SeedOrKey(work, row, seed);
+            if (error == 0u) {
+                msg->resData[0] = subfunction;
+                Dcm_Positive(work, (seed == TRUE) ? ((Dcm_MsgLenType)entry->seed_length + 1u) : 1u);
+            } else {
+                Dcm_Negative(work, error);
+            }
+        }
+    }
+}
+static DCM_CODE Dcm_NegativeResponseCodeType
+Dcm_InvokeRoutine(Dcm_WorkType *work, uint16 row, uint8 subfunction)
+{
+    const Dcm_RoutineConfigType *routine = &work->configuration->uds->routines[row];
+    const Dcm_RoutineActionType *action = &routine->actions[subfunction - 1u];
+    Dcm_MsgContextType *msg = &work->message;
+    Dcm_NegativeResponseCodeType error = Dcm_Access(work, &action->access, DCM_E_REQUESTOUTOFRANGE);
+    Dcm_RoutineStateType state;
+    SchM_Enter_Dcm_DCM_STATE();
+    state = dcm_routines[row];
+    SchM_Exit_Dcm_DCM_STATE();
+    if (error != 0u) {
+        /* Preserve the access check's response. */
+    } else if (action->invoke == NULL_PTR) {
+        error = DCM_E_SUBFUNCTIONNOTSUPPORTED;
+    } else if (msg->reqDataLen != ((Dcm_MsgLenType)action->request_length + 3u)) {
+        error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+    } else if (((Dcm_MsgLenType)action->response_length + 3u) > msg->resMaxDataLen) {
+        error = DCM_E_RESPONSETOOLONG;
+    } else if (
+        ((subfunction == 2u) && (state != DCM_ROUTINE_RUNNING)) ||
+        ((subfunction == 3u) && (state == DCM_ROUTINE_IDLE))) {
+        error = DCM_E_REQUESTSEQUENCEERROR;
+    } else {
+        error = DCM_E_CONDITIONSNOTCORRECT;
+        if (action->invoke(&msg->reqData[3], &msg->resData[3], &error) == E_OK) {
+            error = DCM_E_CONDITIONSNOTCORRECT;
+            SchM_Enter_Dcm_DCM_STATE();
+            if ((dcm_generation == work->generation) &&
+                (session_revision == work->session_revision)) {
+                if (subfunction == 1u) {
+                    dcm_routines[row] = DCM_ROUTINE_RUNNING;
+                } else if (subfunction == 2u) {
+                    dcm_routines[row] = DCM_ROUTINE_STOPPED;
+                } else {
+                    /* Reporting results does not change execution state. */
+                }
+                error = 0u;
+            }
+            SchM_Exit_Dcm_DCM_STATE();
+        } else if ((error == 0u) || (error == DCM_RESPONSE_PENDING)) {
+            error = DCM_E_CONDITIONSNOTCORRECT;
+        } else {
+            /* Application supplies the reason for rejection. */
+        }
+    }
+    return error;
+}
+static DCM_CODE void Dcm_RoutineControl(Dcm_WorkType *work)
+{
+    const Dcm_UdsConfigType *uds = work->configuration->uds;
+    Dcm_MsgContextType *msg = &work->message;
+    Dcm_NegativeResponseCodeType error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+    if ((msg->reqData[0] < 1u) || (msg->reqData[0] > 3u)) {
+        error = DCM_E_SUBFUNCTIONNOTSUPPORTED;
+    } else if (msg->reqDataLen >= 3u) {
+        const uint16 id = Dcm_U16(&msg->reqData[1]);
+        uint16 row = uds->routine_count;
+        for (uint16 i = 0u; (i < uds->routine_count) && (row == uds->routine_count); ++i) {
+            if (uds->routines[i].id == id) {
+                row = i;
+            }
+        }
+        error = DCM_E_REQUESTOUTOFRANGE;
+        if (row < uds->routine_count) {
+            const uint8 subfunction = msg->reqData[0];
+            error = Dcm_InvokeRoutine(work, row, subfunction);
+            if (error == 0u) {
+                msg->resData[0] = subfunction;
+                msg->resData[1] = msg->reqData[1];
+                msg->resData[2] = msg->reqData[2];
+                Dcm_Positive(
+                    work,
+                    (Dcm_MsgLenType)uds->routines[row].actions[subfunction - 1u].response_length +
+                        3u);
+            }
+        }
+    }
+    if (error != 0u) {
+        Dcm_Negative(work, error);
+    }
+}
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+
+#if (DCM_DEM_SUPPORT == STD_ON)
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_ReadDtcRecords(Dcm_WorkType *work, uint8 client, uint16 count)
+{
+    Dcm_MsgContextType *msg = &work->message;
+    const Dcm_MsgLenType length = 2u + ((Dcm_MsgLenType)count * 4u);
+    if (length > msg->resMaxDataLen) {
+        Dcm_Negative(work, DCM_E_RESPONSETOOLONG);
+    } else {
+        Std_ReturnType status = E_OK;
+        for (Dcm_MsgLenType i = 2u; (i < length) && (status == E_OK); i += 4u) {
+            uint32 dtc;
+            uint8 record_status;
+            status = Dem_GetNextFilteredDTC(client, &dtc, &record_status);
+            if (status == E_OK) {
+                msg->resData[i] = (uint8)(dtc / 65536u);
+                msg->resData[i + 1u] = (uint8)((dtc / 256u) % 256u);
+                msg->resData[i + 2u] = (uint8)(dtc % 256u);
+                msg->resData[i + 3u] = record_status;
+            }
+        }
+        if (status == E_OK) {
+            Dcm_Positive(work, length);
+        } else {
+            Dcm_Negative(work, DCM_E_CONDITIONSNOTCORRECT);
+        }
+    }
+}
+static DCM_CODE void Dcm_ReadDtcInformation(Dcm_WorkType *work, uint8 client)
+{
+    Dcm_MsgContextType *msg = &work->message;
+    uint16 count = 0u;
+    Dem_UdsStatusByteType availability;
+    if (msg->reqDataLen != 2u) {
+        Dcm_Negative(work, DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT);
+    } else if (
+        Dem_GetDTCStatusAvailabilityMask(client, &availability, DEM_DTC_ORIGIN_PRIMARY_MEMORY) !=
+        E_OK) {
+        Dcm_Negative(work, DCM_E_CONDITIONSNOTCORRECT);
+    } else {
+        const uint8 mask = msg->reqData[1] & availability;
+        if ((mask != 0u) &&
+            ((Dem_SetDTCFilter(
+                  client,
+                  mask,
+                  DEM_DTC_FORMAT_UDS,
+                  DEM_DTC_ORIGIN_PRIMARY_MEMORY,
+                  FALSE,
+                  0u,
+                  FALSE) != E_OK) ||
+             (Dem_GetNumberOfFilteredDTC(client, &count) != E_OK))) {
+            Dcm_Negative(work, DCM_E_CONDITIONSNOTCORRECT);
+        } else {
+            msg->resData[0] = msg->reqData[0];
+            msg->resData[1] = availability;
+            if (msg->reqData[0] == 1u) {
+                msg->resData[2] = 1u; /* ISO 14229-1 DTCFormatIdentifier. */
+                msg->resData[3] = (uint8)(count / 256u);
+                msg->resData[4] = (uint8)(count % 256u);
+                Dcm_Positive(work, 5u);
+            } else {
+                Dcm_ReadDtcRecords(work, client, count);
+            }
+        }
+    }
+}
+static DCM_CODE void Dcm_ClearDtc(Dcm_WorkType *work, uint8 client)
+{
+    const Dcm_MsgContextType *msg = &work->message;
+    Dcm_NegativeResponseCodeType error = 0u;
+    if (work->polling_clear == FALSE) {
+        if (msg->reqDataLen != 3u) {
+            error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+        } else {
+            const uint32 dtc = ((uint32)msg->reqData[0] * 65536u) + Dcm_U16(&msg->reqData[1]);
+            const Std_ReturnType selection =
+                Dem_SelectDTC(client, dtc, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY);
+            if (selection != E_OK) {
+                error = (selection == DEM_WRONG_DTC) ? DCM_E_REQUESTOUTOFRANGE
+                                                     : DCM_E_GENERALPROGRAMMINGFAILURE;
+            }
+        }
+    }
+    if (error == 0u) {
+        const Std_ReturnType status = Dem_ClearDTC(client);
+        if (status == E_OK) {
+            Dcm_Positive(work, 0u);
+        } else if (status == DEM_PENDING) {
+            work->pending_clear = TRUE;
+            error = DCM_RESPONSE_PENDING;
+        } else {
+            error = DCM_E_GENERALPROGRAMMINGFAILURE;
+        }
+    }
+    if (error != 0u) {
+        Dcm_Negative(work, error);
+    }
+}
+static DCM_CODE void Dcm_DtcSetting(Dcm_WorkType *work, uint8 client)
+{
+    Dcm_MsgContextType *msg = &work->message;
+    if (msg->reqDataLen != 1u) {
+        Dcm_Negative(work, DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT);
+    } else {
+        const boolean off = (msg->reqData[0] == 2u);
+        const Std_ReturnType result =
+            (off == TRUE) ? Dem_DisableDTCSetting(client) : Dem_EnableDTCSetting(client);
+        if (result == E_OK) {
+            work->setting_changed = TRUE;
+            work->setting_off = off;
+            msg->resData[0] = msg->reqData[0];
+            Dcm_Positive(work, 1u);
+        } else {
+            Dcm_Negative(work, DCM_E_CONDITIONSNOTCORRECT);
+        }
+    }
+}
+static DCM_CODE void Dcm_DispatchDem(Dcm_WorkType *work)
+{
+    const uint8 client = work->configuration->uds->dem_client;
+    switch (work->request[0]) {
+        case DCM_SID_READ_DTC:
+            Dcm_ReadDtcInformation(work, client);
+            break;
+        case DCM_SID_CLEAR:
+            Dcm_ClearDtc(work, client);
+            break;
+        case DCM_SID_DTC_SETTING:
+            Dcm_DtcSetting(work, client);
+            break;
+        default:
+            Dcm_Negative(work, DCM_E_SERVICENOTSUPPORTED);
+            break;
+    }
+}
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#else
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_DispatchDem(Dcm_WorkType *work)
+{
+    Dcm_Negative(work, DCM_E_SERVICENOTSUPPORTED);
+}
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#endif
+
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE const Dcm_ServiceConfigType *Dcm_ExtendedService(const Dcm_WorkType *work)
+{
+    const Dcm_UdsConfigType *uds = work->configuration->uds;
+    const Dcm_ServiceConfigType *service = NULL_PTR;
+    if (uds != NULL_PTR) {
+        for (uint16 i = 0u; (i < uds->service_count) && (service == NULL_PTR); ++i) {
+            if (uds->services[i].sid == work->request[0]) {
+                service = &uds->services[i];
+            }
+        }
+    }
+    return service;
+}
+static DCM_CODE void Dcm_DispatchExtended(Dcm_WorkType *work, const Dcm_ServiceConfigType *service)
+{
+    const uint8 sid = service->sid;
+    const boolean has_subfunction = (sid != DCM_SID_WRITE) && (sid != DCM_SID_CLEAR);
+    Dcm_NegativeResponseCodeType error =
+        Dcm_Access(work, &service->access, DCM_E_SERVICENOTSUPPORTEDINACTIVESESSION);
+    if ((error == 0u) && (has_subfunction == TRUE)) {
+        if (work->message.reqDataLen == 0u) {
+            error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+        } else {
+            const uint8 sub = work->message.reqData[0] & DCM_SUBFUNCTION;
+            work->message.msgAddInfo.suppressPosResponse =
+                ((work->message.reqData[0] & DCM_SPRMIB) != 0u) ? 1u : 0u;
+            work->message.reqData[0] = sub;
+            if ((sid != DCM_SID_SECURITY) &&
+                ((sub >= 64u) || ((service->subfunctions & ((uint64)1u << sub)) == 0u))) {
+                error = DCM_E_SUBFUNCTIONNOTSUPPORTED;
+            }
+        }
+    }
+    if (error != 0u) {
+        Dcm_Negative(work, error);
+    } else {
+        switch (sid) {
+            case DCM_SID_WRITE:
+                Dcm_WriteData(work);
+                break;
+            case DCM_SID_SECURITY:
+                Dcm_SecurityAccess(work);
+                break;
+            case DCM_SID_ROUTINE:
+                Dcm_RoutineControl(work);
+                break;
+            default:
+                Dcm_DispatchDem(work);
+                break;
+        }
+    }
+}
+static DCM_CODE void Dcm_ProcessBase(Dcm_WorkType *work)
 {
     if (((work->request[0] == DCM_SID_SESSION) || (work->request[0] == DCM_SID_TESTER)) &&
         (work->message.reqDataLen >= 1u)) {
@@ -597,15 +1242,33 @@ static DCM_CODE void Dcm_Process(Dcm_WorkType *work)
     } else if (
         ((work->request[0] >= 0x40u) && (work->request[0] <= 0x7fu)) ||
         (work->request[0] >= 0xc0u)) {
-        /* SWS_Dcm_00084: the selected DcmRespondAllRequest is false. */
+        /* SWS_Dcm_00084: the selected DcmRespondAllRequest is
+         * false. */
     } else {
         Dcm_Negative(work, DCM_E_SERVICENOTSUPPORTED);
     }
 }
-/* Called inside DCM_STATE; the resulting payloads belong only to this executor. */
-static DCM_CODE void Dcm_PrepareWork(Dcm_WorkType *work)
+static DCM_CODE void Dcm_Process(Dcm_WorkType *work)
 {
+    const Dcm_ServiceConfigType *service = Dcm_ExtendedService(work);
+    if (work->polling_clear == TRUE) {
+        Dcm_DispatchDem(work);
+    } else if (service != NULL_PTR) {
+        Dcm_DispatchExtended(work, service);
+    } else {
+        Dcm_ProcessBase(work);
+    }
+}
+/* Called inside DCM_STATE; the resulting payloads belong only to
+ * this executor. */
+static DCM_CODE void Dcm_PrepareWork(void)
+{
+    Dcm_WorkType *const work = &dcm_work;
     PduLengthType i;
+    work->polling_clear = (dcm_s == DCM_PENDING_CLEAR);
+    work->pending_clear = FALSE;
+    work->setting_changed = FALSE;
+    work->setting_off = FALSE;
     dcm_s = DCM_PROCESSING;
     work->configuration = dcm_configuration;
     work->generation = dcm_generation;
@@ -620,52 +1283,100 @@ static DCM_CODE void Dcm_PrepareWork(Dcm_WorkType *work)
     work->message.dcmRxPduId = Dcm_ActiveConnection()->receive;
     work->response[0] = 0u;
     work->session = dcm_ses;
+    work->session_revision = session_revision;
+    work->level = dcm_security;
+    work->seed_row = dcm_seed_row;
     work->pending_session = 0u;
     work->cancelled = FALSE;
-    /* Snapshot the SID and subfunction byte explicitly. The length guards below
-     * decide whether that byte belongs to this request. Both source slots are static. */
+    /* Snapshot the SID and subfunction byte explicitly. The length
+     * guards below decide whether that byte belongs to this
+     * request. Both source slots are static. */
     work->request[0] = dcm_request[0];
     work->request[1] = dcm_request[1];
     for (i = 2u; i < request_length; ++i) {
         work->request[i] = dcm_request[i];
     }
 }
+/* Called inside DCM_STATE. A pending confirmation keeps the Rx request reserved. */
+static DCM_CODE void Dcm_SettleClear(void)
+{
+    const Dcm_WorkType *const work = &dcm_work;
+    dcm_clear_pending = work->pending_clear;
+    if (work->polling_clear == TRUE) {
+        if (dcm_clear_wait > 0u) {
+            --dcm_clear_wait;
+        }
+        if ((dcm_clear_silent == TRUE) || ((dcm_clear_pending == TRUE) && (dcm_clear_wait != 0u))) {
+            response_length = 0u;
+        }
+    }
+    if (dcm_clear_pending == TRUE) {
+        if (response_length > 0u) {
+            dcm_clear_wait = dcm_configuration->p2_star_ms;
+            p2_remaining = dcm_configuration->p2_ticks;
+        } else {
+            dcm_s = DCM_PENDING_CLEAR;
+        }
+    } else {
+        dcm_clear_silent = FALSE;
+    }
+}
+static DCM_CODE void Dcm_CompleteWork(void)
+{
+    const Dcm_WorkType *const work = &dcm_work;
+    SchM_Enter_Dcm_DCM_STATE();
+    if ((dcm_generation == work->generation) && (dcm_s == DCM_PROCESSING)) {
+        dcm_pending_session = (session_change_cancelled == TRUE) ? 0u : work->pending_session;
+        response_length = ((work->response[0] == 0u) ||
+                           ((work->message.msgAddInfo.suppressPosResponse == 1u) &&
+                            (work->response[0] != DCM_NEGATIVE)))
+            ? 0u
+            : (PduLengthType)(work->message.resDataLen + 1u);
+        if (work->setting_changed == TRUE) {
+            dcm_dtc_off = work->setting_off;
+        }
+        Dcm_SettleClear();
+        if (response_length > 0u) {
+            for (PduLengthType i = 0u; i < response_length; ++i) {
+                dcm_response[i] = work->response[i];
+            }
+            dcm_s = DCM_RESPONSE;
+            dcm_copied = 0u;
+            confirmed = 0u;
+        } else if (dcm_clear_pending == FALSE) {
+            if (dcm_pending_session != 0u) {
+                Dcm_SetSession(dcm_pending_session);
+            }
+            Dcm_Release();
+        } else {
+            /* The next main cycle polls the accepted asynchronous clear. */
+        }
+    }
+    SchM_Exit_Dcm_DCM_STATE();
+}
 static DCM_CODE void Dcm_ProcessRequest(void)
 {
-    Dcm_WorkType work;
     boolean process = FALSE;
     SchM_Enter_Dcm_DCM_STATE();
-    if (dcm_s == DCM_REQUEST) {
-        Dcm_PrepareWork(&work);
+    if ((dcm_s == DCM_REQUEST) || (dcm_s == DCM_PENDING_CLEAR)) {
+        Dcm_PrepareWork();
         process = TRUE;
     }
     SchM_Exit_Dcm_DCM_STATE();
     if (process == TRUE) {
-        Dcm_Process(&work);
-        SchM_Enter_Dcm_DCM_STATE();
-        if ((dcm_generation == work.generation) && (dcm_s == DCM_PROCESSING)) {
-            PduLengthType i;
-            dcm_pending_session = (session_change_cancelled == TRUE) ? 0u : work.pending_session;
-            response_length = ((work.response[0] == 0u) ||
-                               ((work.message.msgAddInfo.suppressPosResponse == 1u) &&
-                                (work.response[0] != DCM_NEGATIVE)))
-                ? 0u
-                : (PduLengthType)(work.message.resDataLen + 1u);
-            for (i = 0u; i < response_length; ++i) {
-                dcm_response[i] = work.response[i];
-            }
-            if (response_length == 0u) {
-                if (dcm_pending_session != 0u) {
-                    Dcm_SetSession(dcm_pending_session);
-                }
-                Dcm_Release();
-            } else {
-                dcm_s = DCM_RESPONSE;
-                dcm_copied = 0u;
-                confirmed = 0u;
-            }
-        }
-        SchM_Exit_Dcm_DCM_STATE();
+        Dcm_Process(&dcm_work);
+        Dcm_CompleteWork();
+    }
+}
+/* An admitted Dem clear survives a failed transport response. Poll
+ * it to completion so the Dem client can serve the next request. */
+static DCM_CODE void Dcm_FinishResponse(boolean success)
+{
+    if (dcm_clear_pending == TRUE) {
+        dcm_clear_silent = (success == FALSE);
+        dcm_s = DCM_PENDING_CLEAR;
+    } else {
+        Dcm_Release();
     }
 }
 static DCM_CODE void Dcm_TransmitResponse(void)
@@ -684,8 +1395,9 @@ static DCM_CODE void Dcm_TransmitResponse(void)
         send = TRUE;
     }
     SchM_Exit_Dcm_DCM_STATE();
-    /* The admission is committed above: a later mode change or Init only affects the next
-     * admission, and this call keeps its reserved TP identity until it is confirmed. */
+    /* The admission is committed above: a later mode change or Init
+     * only affects the next admission, and this call keeps its
+     * reserved TP identity until it is confirmed. */
     if (send == TRUE) {
         const Std_ReturnType result = PduR_DcmTransmit(id, &info);
         SchM_Enter_Dcm_DCM_STATE();
@@ -696,14 +1408,16 @@ static DCM_CODE void Dcm_TransmitResponse(void)
         } else {
             dcm_lower = DCM_LOWER_IDLE;
             if (dcm_s == DCM_TRANSMITTING) {
-                /* SWS_Dcm_00118: neither a refusal nor an error confirmation is retried. */
-                Dcm_Release();
+                /* SWS_Dcm_00118: neither a refusal nor an error
+                 * confirmation is retried. */
+                Dcm_FinishResponse(FALSE);
             }
         }
         SchM_Exit_Dcm_DCM_STATE();
     }
 }
-/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
+/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
+ * supported library service. */
 DCM_CODE void Dcm_MainFunction(void)
 {
     boolean owner = FALSE;
@@ -712,6 +1426,15 @@ DCM_CODE void Dcm_MainFunction(void)
         (dcm_publishing == FALSE)) {
         dcm_actors.executing = TRUE;
         owner = TRUE;
+        for (uint16 i = 0u; i < DCM_SECURITY_CAPACITY; ++i) {
+            if (dcm_attempts[i].delay > 0u) {
+                --dcm_attempts[i].delay;
+                if ((dcm_attempts[i].delay == 0u) &&
+                    (dcm_configuration->uds->security[i].reset_attempts == TRUE)) {
+                    dcm_attempts[i].attempts = 0u;
+                }
+            }
+        }
         if ((dcm_ses != DCM_DEFAULT_SESSION) && (dcm_s == DCM_IDLE) && (s3_remaining > 0u)) {
             --s3_remaining;
             if (s3_remaining == 0u) {
@@ -728,7 +1451,7 @@ DCM_CODE void Dcm_MainFunction(void)
         if ((dcm_s == DCM_RESPONSE) && (p2_remaining > 0u)) {
             --p2_remaining;
             if (p2_remaining == 0u) {
-                Dcm_Release();
+                Dcm_FinishResponse(FALSE);
             }
         }
         dcm_actors.executing = FALSE;
@@ -736,7 +1459,8 @@ DCM_CODE void Dcm_MainFunction(void)
         Dcm_Publish();
     }
 }
-/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
+/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
+ * supported library service. */
 DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
     PduIdType id,
     const PduInfoType *info,
@@ -763,7 +1487,8 @@ DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
             } else if (retry->TpDataState != TP_CONFPENDING) {
                 valid = FALSE;
             } else {
-                /* Pending data remains available for a bounded retry. */
+                /* Pending data remains available for a bounded
+                 * retry. */
             }
         } else {
             acknowledged = dcm_copied;
@@ -786,7 +1511,8 @@ DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
     SchM_Exit_Dcm_DCM_STATE();
     return result;
 }
-/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
+/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
+ * supported library service. */
 DCM_CODE void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -797,7 +1523,7 @@ DCM_CODE void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result)
             if ((result == E_OK) && (dcm_pending_session != 0u)) {
                 Dcm_SetSession(dcm_pending_session);
             }
-            Dcm_Release();
+            Dcm_FinishResponse(result == E_OK);
         }
     }
     SchM_Exit_Dcm_DCM_STATE();
@@ -817,14 +1543,17 @@ static DCM_CODE void Dcm_Mode(uint8 NetworkId, uint8 mode)
     }
     SchM_Exit_Dcm_DCM_STATE();
 }
-/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
+/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
+ * supported library service. */
 DCM_CODE void Dcm_ComM_NoComModeEntered(uint8 NetworkId) { Dcm_Mode(NetworkId, DCM_NO_COM); }
-/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
+/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
+ * supported library service. */
 DCM_CODE void Dcm_ComM_SilentComModeEntered(uint8 NetworkId)
 {
     Dcm_Mode(NetworkId, DCM_SILENT_COM);
 }
-/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
+/* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
+ * supported library service. */
 DCM_CODE void Dcm_ComM_FullComModeEntered(uint8 NetworkId) { Dcm_Mode(NetworkId, DCM_FULL_COM); }
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"

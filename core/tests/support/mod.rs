@@ -17,4 +17,5 @@ pub(crate) mod rule_inputs;
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
 pub(crate) mod sealed_builds;
 pub(crate) mod tooling;
+pub(crate) mod uds;
 pub(crate) mod workspace;
