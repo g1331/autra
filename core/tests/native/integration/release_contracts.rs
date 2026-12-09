@@ -635,6 +635,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                 "PduR",
                 "LSduR",
                 "Os",
+                "Ecu_HostBridge",
                 "Ecu_HostBusSM",
             ]
             .contains(&name)

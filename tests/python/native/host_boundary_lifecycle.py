@@ -290,11 +290,10 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                 )
                 # C and D are created first; hold the first Task before TLS publication.
                 replace_once(
-                    "    thread->exit_code = 0u;\n    status = pthread_attr_init(&attributes);",
-                    "    thread->exit_code = 0u;\n"
+                    "    if (launch_actor(thread, reserve) != 0) {",
                     "    if (++startup_created == 3u) {\n"
                     "        startup_actor = thread;\n    }\n"
-                    "    status = pthread_attr_init(&attributes);",
+                    "    if (launch_actor(thread, reserve) != 0) {",
                 )
                 replace_once(
                     "    current_thread = thread;\n    OS_LINUX_STACK_START",
