@@ -10,6 +10,11 @@ pub(super) use settings::{
 
 use crate::desktop::ExternalOpenRequest;
 use autosar_config_core::Workspace;
+use autosar_config_core::doctor::{
+    ToolchainDoctorReport, ToolchainSmokeReport, create_doctor_process_owner,
+    run_toolchain_doctor as core_run_toolchain_doctor,
+    run_toolchain_smoke as core_run_toolchain_smoke,
+};
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::generator::remove_dir_all_best_effort;
 use autosar_config_core::integration::testbench::{
@@ -17,7 +22,9 @@ use autosar_config_core::integration::testbench::{
     TestbenchStaleReason, VirtualEcuSession,
 };
 use autosar_config_core::project_model::{ActionCapability, RuleCoverage, RuleSetIdentity};
-use autosar_config_core::target::{BuildTarget, ExecutionSettings};
+use autosar_config_core::target::{
+    BuildTarget, ExecutionSettings, ToolPathOverrides, discover_toolchain,
+};
 use operations::ActiveOperation;
 use parking_lot::{Mutex, MutexGuard};
 use serde::Serialize;
@@ -168,6 +175,8 @@ pub(super) struct AppState {
     // All edits and final commits share this gate. Rendering and native execution do not hold it.
     operation: Mutex<()>,
     testbench: Mutex<TestbenchRuntime>,
+    doctor_owner: Mutex<Option<Arc<ProcessOwner>>>,
+    smoke_owner: Mutex<Option<Arc<ProcessOwner>>>,
     pending_external_open: Mutex<Option<ExternalOpenRequest>>,
     settings_file: PathBuf,
     instance: u64,
@@ -218,6 +227,8 @@ impl AppState {
             }),
             operation: Mutex::new(()),
             testbench: Mutex::new(TestbenchRuntime::default()),
+            doctor_owner: Mutex::new(None),
+            smoke_owner: Mutex::new(None),
             pending_external_open: Mutex::new(None),
             settings_file,
             instance: autosar_config_core::execution::monotonic_ns()?,
@@ -459,6 +470,106 @@ impl AppState {
 
     pub(crate) fn clear_testbench(&self) {
         self.testbench.lock().clear();
+    }
+
+    pub(crate) fn cancel_doctor_processes(&self) {
+        if let Some(owner) = self.doctor_owner.lock().take() {
+            let _ = owner.cancel();
+        }
+        if let Some(owner) = self.smoke_owner.lock().take() {
+            let _ = owner.cancel();
+        }
+    }
+
+    fn swap_owned_slot(slot: &Mutex<Option<Arc<ProcessOwner>>>, next: Option<Arc<ProcessOwner>>) {
+        let previous = {
+            let mut guard = slot.lock();
+            std::mem::replace(&mut *guard, next)
+        };
+        if let Some(old) = previous {
+            let _ = old.cancel();
+        }
+    }
+
+    fn clear_owned_slot(
+        slot: &Mutex<Option<Arc<ProcessOwner>>>,
+        current: &Option<Arc<ProcessOwner>>,
+    ) {
+        let Some(current) = current else {
+            return;
+        };
+        let mut guard = slot.lock();
+        if guard
+            .as_ref()
+            .is_some_and(|active| Arc::ptr_eq(active, current))
+        {
+            *guard = None;
+        }
+    }
+
+    pub fn run_toolchain_doctor(
+        &self,
+        overrides: Option<ToolPathOverrides>,
+    ) -> Result<ToolchainDoctorReport, autosar_config_core::LocalizedText> {
+        let using_draft_overrides = overrides.is_some();
+        let (target, effective_overrides) = {
+            let mut session = self.session.lock();
+            if !using_draft_overrides && session.active.is_none() {
+                match resolve_tools(&session.settings) {
+                    Ok(resolved) => {
+                        session.tools = Some(Arc::new(resolved));
+                        session.tool_error = None;
+                    }
+                    Err(error) => {
+                        session.tools = None;
+                        session.tool_error = Some(error);
+                    }
+                }
+            }
+            let effective = overrides.or_else(|| {
+                session
+                    .settings
+                    .execution_tools
+                    .as_ref()
+                    .map(ToolPathOverrides::from)
+            });
+            (session.target, effective)
+        };
+
+        let discovered = discover_toolchain(effective_overrides.as_ref());
+        let owner = create_doctor_process_owner(&discovered).ok().map(Arc::new);
+        Self::swap_owned_slot(&self.doctor_owner, owner.clone());
+        let report = core_run_toolchain_doctor(
+            target,
+            effective_overrides.as_ref(),
+            using_draft_overrides,
+            owner.as_deref(),
+        );
+        Self::clear_owned_slot(&self.doctor_owner, &owner);
+        Ok(report)
+    }
+
+    pub fn run_toolchain_smoke(
+        &self,
+        overrides: Option<ToolPathOverrides>,
+    ) -> Result<ToolchainSmokeReport, autosar_config_core::LocalizedText> {
+        let effective_overrides = {
+            let session = self.session.lock();
+            overrides.or_else(|| {
+                session
+                    .settings
+                    .execution_tools
+                    .as_ref()
+                    .map(ToolPathOverrides::from)
+            })
+        };
+
+        let discovered = discover_toolchain(effective_overrides.as_ref());
+        let owner = create_doctor_process_owner(&discovered).ok().map(Arc::new);
+        Self::swap_owned_slot(&self.smoke_owner, owner.clone());
+        let report = core_run_toolchain_smoke(effective_overrides.as_ref(), owner.as_deref());
+        Self::clear_owned_slot(&self.smoke_owner, &owner);
+        Ok(report)
     }
 
     pub(crate) fn set_testbench_artifact(&self, artifact: TestbenchArtifact) {
@@ -1998,5 +2109,48 @@ mod language_tests {
         assert!(!close_reply.capabilities.can_redo);
         assert!(close_reply.capabilities.undo_label.is_none());
         assert!(close_reply.capabilities.redo_label.is_none());
+    }
+
+    #[test]
+    fn toolchain_doctor_and_smoke_work_without_workspace_and_flag_broken_compiler_override() {
+        use autosar_config_core::doctor::{
+            ToolchainOverallStatus, ToolchainSmokeStage, ToolchainToolStatus,
+        };
+        use autosar_config_core::target::ExecutionToolKind;
+
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        assert!(!state.capabilities().unwrap().has_workspace);
+
+        let default_report = state.run_toolchain_doctor(None).unwrap();
+        assert!(!default_report.using_draft_overrides);
+        assert_eq!(default_report.tools.len(), 6);
+
+        let missing = fixture.0.join("missing-compiler");
+        let broken_overrides = ToolPathOverrides {
+            compiler: Some(missing.to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let broken_report = state
+            .run_toolchain_doctor(Some(broken_overrides.clone()))
+            .unwrap();
+        assert!(broken_report.using_draft_overrides);
+        assert_eq!(
+            broken_report.overall_status,
+            ToolchainOverallStatus::Blocked
+        );
+        let cc = broken_report
+            .tools
+            .iter()
+            .find(|tool| tool.id == ExecutionToolKind::Compiler)
+            .unwrap();
+        assert_eq!(cc.status, ToolchainToolStatus::Missing);
+        assert_eq!(cc.settings_field, "compiler");
+        assert!(cc.remedy.is_some());
+
+        let smoke = state.run_toolchain_smoke(Some(broken_overrides)).unwrap();
+        assert!(!smoke.passed);
+        assert_eq!(smoke.stage, ToolchainSmokeStage::Preflight);
+        assert!(!smoke.stderr_tail.is_empty());
     }
 }

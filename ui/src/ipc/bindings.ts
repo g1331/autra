@@ -119,6 +119,26 @@ export const commands = {
     __TAURI_INVOKE<Reply<null>>('update_project_preferences', { fingerprint, patch }),
   resetProjectPreferences: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('reset_project_preferences', { fingerprint }),
+  runToolchainDoctor: (
+    overrides: {
+      compiler?: string | null;
+      objdump?: string | null;
+      git?: string | null;
+      python?: string | null;
+      cmake?: string | null;
+      ninja?: string | null;
+    } | null,
+  ) => __TAURI_INVOKE<ToolchainDoctorReport>('run_toolchain_doctor', { overrides }),
+  runToolchainSmoke: (
+    overrides: {
+      compiler?: string | null;
+      objdump?: string | null;
+      git?: string | null;
+      python?: string | null;
+      cmake?: string | null;
+      ninja?: string | null;
+    } | null,
+  ) => __TAURI_INVOKE<ToolchainSmokeReport>('run_toolchain_smoke', { overrides }),
   openInFileManager: (path: string) => __TAURI_INVOKE<null>('open_in_file_manager', { path }),
   takePendingExternalOpen: () =>
     __TAURI_INVOKE<{
@@ -869,6 +889,9 @@ export type ExecutionSettings = {
   cmake?: string | null;
   ninja?: string | null;
 };
+
+/**  Logical native tool identifier shared across settings, discovery, and Toolchain Doctor. */
+export type ExecutionToolKind = 'compiler' | 'cmake' | 'ninja' | 'objdump' | 'git' | 'python';
 
 /**  One exported `.dbc` channel generated from the active AUTOSAR workspace. */
 export type ExportedDbcChannel = {
@@ -1797,6 +1820,68 @@ export type TestbenchTurnResult = {
   rejection: string | null;
 };
 
+/**  How a tool path was resolved by the shared discovery chain. */
+export type ToolDiscoverySource =
+  'auto_discovered' | 'custom_override' | 'environment_override' | 'not_found';
+
+/**  Optional per-tool path overrides (empty strings/paths are treated as unset / auto-detect). */
+export type ToolPathOverrides = {
+  compiler?: string | null;
+  objdump?: string | null;
+  git?: string | null;
+  python?: string | null;
+  cmake?: string | null;
+  ninja?: string | null;
+};
+
+/**  Full Toolchain Doctor diagnostic report. */
+export type ToolchainDoctorReport = {
+  overallStatus: ToolchainOverallStatus;
+  checkedAtMs: number;
+  durationMs: number;
+  target: BuildTarget;
+  nativeTargetSupported: boolean;
+  tools: ToolchainToolCheck[];
+  usingDraftOverrides: boolean;
+};
+
+/**  Overall health summary across the native toolchain. */
+export type ToolchainOverallStatus = 'ready' | 'warning' | 'blocked';
+
+/**  Result of the minimal C99 compile-and-run smoke test. */
+export type ToolchainSmokeReport = {
+  passed: boolean;
+  stage: ToolchainSmokeStage;
+  durationMs: number;
+  compilerPath: string | null;
+  cmakePath: string | null;
+  ninjaPath: string | null;
+  summary: LocalizedText;
+  stdoutTail: string;
+  stderrTail: string;
+};
+
+/**  Furthest stage reached during the minimal C99 compile smoke test. */
+export type ToolchainSmokeStage = 'preflight' | 'configure' | 'build' | 'execute' | 'passed';
+
+/**  Per-tool inspection record returned by Toolchain Doctor. */
+export type ToolchainToolCheck = {
+  id: ExecutionToolKind;
+  settingsField: string;
+  envVar: string;
+  required: boolean;
+  status: ToolchainToolStatus;
+  source: ToolDiscoverySource;
+  resolvedPath: string | null;
+  version: string | null;
+  rawVersionLine: string | null;
+  remedy: LocalizedText | null;
+  detail: string | null;
+};
+
+/**  Four-state health indicator for each checked tool. */
+export type ToolchainToolStatus = 'ok' | 'warning' | 'missing' | 'custom_override';
+
 export type TypedValue = {
   kind: ValueKind;
   lexeme: string;
@@ -2121,6 +2206,14 @@ export type CommandMap = {
   reset_project_preferences: {
     args: { fingerprint: Parameters<typeof commands.resetProjectPreferences>[0] };
     result: Awaited<ReturnType<typeof commands.resetProjectPreferences>>;
+  };
+  run_toolchain_doctor: {
+    args: { overrides: Parameters<typeof commands.runToolchainDoctor>[0] };
+    result: Awaited<ReturnType<typeof commands.runToolchainDoctor>>;
+  };
+  run_toolchain_smoke: {
+    args: { overrides: Parameters<typeof commands.runToolchainSmoke>[0] };
+    result: Awaited<ReturnType<typeof commands.runToolchainSmoke>>;
   };
   open_in_file_manager: {
     args: { path: Parameters<typeof commands.openInFileManager>[0] };

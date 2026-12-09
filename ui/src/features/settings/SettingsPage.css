@@ -149,3 +149,304 @@
   color: var(--secondary);
   line-height: 1.45;
 }
+.settings-tool-row.is-highlighted {
+  background: var(--selection);
+  border-radius: 4px;
+  padding-inline: 6px;
+  margin-inline: -6px;
+}
+
+/* Toolchain Doctor & 5s C99 Compile Smoke (flat hairline rows, zero nested cards) */
+.doctor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.doctor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.doctor-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.doctor-summary-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.doctor-duration {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.doctor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.doctor-actions button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doctor-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--border-strong);
+}
+.doctor-dot.is-ok {
+  background: var(--success);
+}
+.doctor-dot.is-custom_override {
+  background: var(--primary);
+}
+.doctor-dot.is-warning {
+  background: var(--warning);
+}
+.doctor-dot.is-missing,
+.doctor-dot.is-blocked {
+  background: var(--error);
+}
+.doctor-dot.is-checking {
+  background: var(--primary);
+  opacity: 0.7;
+}
+.doctor-draft-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--warning);
+  line-height: 1.45;
+}
+.doctor-tool-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.doctor-tool-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.doctor-tool-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.doctor-tool-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.doctor-tool-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doctor-tool-version {
+  font-size: 11.5px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doctor-tool-version.muted {
+  color: var(--muted);
+  font-family: inherit;
+}
+.doctor-status-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--secondary);
+}
+.doctor-status-badge.is-ok {
+  color: var(--success);
+}
+.doctor-status-badge.is-custom_override {
+  color: var(--primary);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.doctor-status-badge.is-warning {
+  color: var(--warning);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning);
+}
+.doctor-status-badge.is-missing {
+  color: var(--error);
+  background: var(--error-bg);
+  border: 1px solid var(--error);
+}
+.doctor-tool-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-left: 14px;
+  min-width: 0;
+}
+.doctor-tool-path {
+  font-size: 11px;
+  color: var(--secondary);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doctor-tool-source {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doctor-remedy-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  margin-left: 14px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--surface);
+  border-left: 2px solid var(--warning);
+  min-width: 0;
+}
+.doctor-tool-row.is-missing .doctor-remedy-row {
+  background: var(--error-bg);
+  border-left-color: var(--error);
+}
+.doctor-tool-row.is-warning .doctor-remedy-row {
+  background: var(--warning-bg);
+  border-left-color: var(--warning);
+}
+.doctor-remedy-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.doctor-remedy-text {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.doctor-remedy-detail {
+  margin: 0;
+  font-size: 11px;
+  color: var(--secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doctor-locate-btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doctor-smoke-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  min-width: 0;
+}
+.doctor-smoke-banner.is-running {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+}
+.doctor-smoke-banner.is-passed {
+  border-color: var(--success);
+  background: var(--success-bg);
+}
+.doctor-smoke-banner.is-failed {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.doctor-smoke-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.doctor-smoke-banner.is-passed .doctor-smoke-head svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+.doctor-smoke-banner.is-failed .doctor-smoke-head svg {
+  color: var(--error);
+  flex-shrink: 0;
+}
+.doctor-smoke-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.doctor-smoke-duration {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doctor-smoke-summary {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.doctor-smoke-meta {
+  margin: 0;
+  font-size: 11px;
+  color: var(--secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

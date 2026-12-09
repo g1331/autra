@@ -160,6 +160,8 @@ export function mockController(overrides = {}) {
     stepVirtualEcu: vi.fn(),
     setVirtualEcuChannelMode: vi.fn(),
     clearTestbenchTraces: vi.fn(),
+    runToolchainDoctor: vi.fn(),
+    runToolchainSmoke: vi.fn(),
     commands: [],
     errorCount: 0,
     warningCount: 0,

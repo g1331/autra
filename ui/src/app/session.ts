@@ -10,6 +10,8 @@ export interface WorkbenchSession {
   capabilitiesRef: RefObject<WorkbenchCapabilities | null>;
   epoch: RefObject<number>;
   running: RefObject<boolean>;
+  doctorSeq?: RefObject<number>;
+  smokeSeq?: RefObject<number>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;
   changeConfirmation: RefObject<((applied: boolean) => void) | null>;

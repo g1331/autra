@@ -1,6 +1,6 @@
 import { isMessage, message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Download, Shield, Sun, Wrench } from 'lucide-react';
 import type { Appearance, ExecutionTools, UpdateChannel } from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
@@ -12,6 +12,7 @@ import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { iconSize } from '../../shared/ui/icons';
 import { normalizeToolDraft } from './state';
+import { ToolchainDoctorPanel, buildDraftOverrides } from './ToolchainDoctorPanel';
 
 type SettingsView = Workbench;
 
@@ -39,7 +40,39 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const category = c.settingsCategory;
   const setCategory = c.setSettingsCategory;
   const reasonsId = useId();
+  const [highlightedTool, setHighlightedTool] = useState<keyof ExecutionTools | null>(null);
   const acceptDefinitions = commandById(c, 'accept-definitions');
+  const { settingsOpen, native, doctorReport, doctorChecking, runToolchainDoctor } = c;
+  const autoCheckedRef = useRef(false);
+
+  useEffect(() => {
+    if (!settingsOpen || category !== 'tools') {
+      autoCheckedRef.current = false;
+      return;
+    }
+    if (
+      native &&
+      !doctorReport &&
+      !doctorChecking &&
+      !autoCheckedRef.current &&
+      typeof runToolchainDoctor === 'function'
+    ) {
+      autoCheckedRef.current = true;
+      void runToolchainDoctor(null);
+    }
+  }, [settingsOpen, category, native, doctorReport, doctorChecking, runToolchainDoctor]);
+
+  const draftOverrides = buildDraftOverrides(c.toolDraft, c.capabilities?.configuredExecutionTools);
+
+  function locateToolField(field: keyof ExecutionTools) {
+    setHighlightedTool(field);
+    const input = document.getElementById(`settings-tool-${field}`);
+    if (input instanceof HTMLInputElement) {
+      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input.focus();
+      input.select();
+    }
+  }
   if (
     !c.settingsOpen ||
     c.guard ||
@@ -399,7 +432,16 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
           </section>
 
           <section hidden={category !== 'tools'}>
-            <h3 className="settings-section-title">{t('shell.settings.savedTools')}</h3>
+            <h3 className="settings-section-title">{t('shell.doctor.heading')}</h3>
+            <ToolchainDoctorPanel
+              controller={c}
+              draftOverrides={draftOverrides}
+              onLocateField={locateToolField}
+            />
+
+            <h3 className="settings-section-title settings-section-spaced">
+              {t('shell.settings.savedTools')}
+            </h3>
             <p className="field-help">{t('shell.settings.toolsHelp')}</p>
             {c.capabilities?.toolError ? (
               <p className="notice info">
@@ -408,7 +450,10 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             ) : null}
             <div className="settings-tools-form">
               {toolLabels.map(({ key, label }) => (
-                <div key={key} className="settings-tool-row">
+                <div
+                  key={key}
+                  className={`settings-tool-row${highlightedTool === key ? ' is-highlighted' : ''}`}
+                >
                   <label className="settings-tool-label" htmlFor={`settings-tool-${key}`}>
                     {t(label)}
                   </label>
@@ -422,6 +467,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                         disabled={locked}
                         aria-invalid={Boolean(c.toolErrors[key])}
                         aria-describedby={c.toolErrors[key] ? `tool-error-${key}` : undefined}
+                        onFocus={() => {
+                          if (highlightedTool === key) setHighlightedTool(null);
+                        }}
                         onChange={(event) => {
                           c.setToolDraft({ ...c.toolDraft, [key]: event.target.value });
                           if (c.toolErrors[key])
@@ -450,20 +498,24 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                 </div>
               ))}
             </div>
-            <h3 className="settings-section-title settings-section-spaced">
-              {t('shell.settings.effectiveTools')}
-            </h3>
-            <KeyValueList>
-              {toolLabels.map(({ key, label }) => (
-                <KeyValueRow key={key} label={t(label)}>
-                  <span className="mono path-text">
-                    {displayPath(
-                      c.capabilities?.executionTools?.[key] || t('shell.settings.noTool'),
-                    )}
-                  </span>
-                </KeyValueRow>
-              ))}
-            </KeyValueList>
+            {!c.doctorReport ? (
+              <>
+                <h3 className="settings-section-title settings-section-spaced">
+                  {t('shell.settings.effectiveTools')}
+                </h3>
+                <KeyValueList>
+                  {toolLabels.map(({ key, label }) => (
+                    <KeyValueRow key={key} label={t(label)}>
+                      <span className="mono path-text">
+                        {displayPath(
+                          c.capabilities?.executionTools?.[key] || t('shell.settings.noTool'),
+                        )}
+                      </span>
+                    </KeyValueRow>
+                  ))}
+                </KeyValueList>
+              </>
+            ) : null}
             <Disclosure
               label={t('shell.settings.environment')}
               meta={envOverrides.length ? String(envOverrides.length) : undefined}

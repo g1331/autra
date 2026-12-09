@@ -68,6 +68,8 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("reset_project_preferences:"));
     assert!(generated.contains("undo_workspace:"));
     assert!(generated.contains("redo_workspace:"));
+    assert!(generated.contains("run_toolchain_doctor:"));
+    assert!(generated.contains("run_toolchain_smoke:"));
 }
 
 #[test]

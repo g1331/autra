@@ -100,4 +100,13 @@ export type {
   TestbenchSessionSnapshot,
   TestbenchBuildReport,
   TestbenchTurnResult,
+  ExecutionToolKind,
+  ToolDiscoverySource,
+  ToolPathOverrides,
+  ToolchainDoctorReport,
+  ToolchainOverallStatus,
+  ToolchainSmokeReport,
+  ToolchainSmokeStage,
+  ToolchainToolCheck,
+  ToolchainToolStatus,
 } from './bindings';

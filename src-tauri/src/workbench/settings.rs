@@ -413,42 +413,29 @@ pub(super) fn load_settings(
 pub(super) fn resolve_tools(
     settings: &Settings,
 ) -> Result<ExecutionSettings, autosar_config_core::LocalizedText> {
-    let stored = settings.execution_tools.as_ref();
-    // Missing tools are named as the user configures them, not by environment variable.
-    let path = |name: &str,
-                value: Option<&PathBuf>,
-                fallbacks: &[&str],
-                missing: autosar_config_core::LocalizedText| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| value.filter(|p| !p.as_os_str().is_empty()).cloned())
-            .or_else(|| autosar_config_core::target::find_on_path(fallbacks))
-            .ok_or(missing)
-    };
+    let overrides = settings
+        .execution_tools
+        .as_ref()
+        .map(autosar_config_core::target::ToolPathOverrides::from);
+    let discovered = autosar_config_core::target::discover_toolchain(overrides.as_ref());
+    let require =
+        |entry: &autosar_config_core::target::ResolvedToolEntry,
+         missing: autosar_config_core::LocalizedText| { entry.path.clone().ok_or(missing) };
     let base = ExecutionSettings::new(
-        path(
-            "AUTOSAR_CC",
-            stored.map(|value| &value.compiler),
-            &["gcc"],
+        require(
+            &discovered.compiler,
             autosar_config_core::product_message!("backend.workbench.compiler_required"),
         )?,
-        path(
-            "AUTOSAR_OBJDUMP",
-            stored.map(|value| &value.objdump),
-            &["objdump"],
+        require(
+            &discovered.objdump,
             autosar_config_core::product_message!("backend.workbench.objdump_required"),
         )?,
-        path(
-            "AUTOSAR_GIT",
-            stored.map(|value| &value.git),
-            &["git"],
+        require(
+            &discovered.git,
             autosar_config_core::product_message!("backend.workbench.git_required"),
         )?,
-        path(
-            "AUTOSAR_PYTHON",
-            stored.map(|value| &value.python),
-            &["python3", "python"],
+        require(
+            &discovered.python,
             autosar_config_core::product_message!("backend.workbench.python_required"),
         )?,
     )?;
@@ -464,36 +451,21 @@ pub(super) fn resolve_tools(
             );
         }
     }
-    let optional_tool = |env_var: &str,
-                         tool_name: &str,
-                         configured: Option<&PathBuf>|
-     -> Result<Option<PathBuf>, autosar_config_core::LocalizedText> {
-        let explicit = std::env::var_os(env_var)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| configured.filter(|p| !p.as_os_str().is_empty()).cloned());
-        if let Some(path) = explicit {
-            if !path.is_file() {
-                return Err(
-                    autosar_config_core::product_message!("backend.workbench.tool_path_invalid", "name" => tool_name, "path" => path.display()),
-                );
-            }
-            return Ok(Some(path));
+    let optional_tool = |entry: &autosar_config_core::target::ResolvedToolEntry| -> Result<Option<PathBuf>, autosar_config_core::LocalizedText> {
+        let Some(path) = entry.path.as_ref() else {
+            return Ok(None);
+        };
+        if !entry.file_exists {
+            return Err(autosar_config_core::product_message!(
+                "backend.workbench.tool_path_invalid",
+                "name" => entry.kind.settings_field(),
+                "path" => path.display()
+            ));
         }
-        Ok(autosar_config_core::target::find_build_tool(
-            env_var, tool_name, &base,
-        ))
+        Ok(Some(path.clone()))
     };
-    let cmake = optional_tool(
-        "CMAKE",
-        "cmake",
-        stored.and_then(|value| value.cmake.as_ref()),
-    )?;
-    let ninja = optional_tool(
-        "NINJA",
-        "ninja",
-        stored.and_then(|value| value.ninja.as_ref()),
-    )?;
+    let cmake = optional_tool(&discovered.cmake)?;
+    let ninja = optional_tool(&discovered.ninja)?;
     base.with_build_tools(cmake, ninja)
 }
 

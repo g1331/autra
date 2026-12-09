@@ -1,6 +1,7 @@
 use crate::background;
 use crate::workbench::{AppState, Capabilities, ProjectPreferencePatch, RecentProjectKind, Reply};
-use autosar_config_core::target::{BuildTarget, ExecutionSettings};
+use autosar_config_core::doctor::{ToolchainDoctorReport, ToolchainSmokeReport};
+use autosar_config_core::target::{BuildTarget, ExecutionSettings, ToolPathOverrides};
 use std::sync::Arc;
 use tauri::State;
 
@@ -113,4 +114,22 @@ pub(super) async fn reset_project_preferences(
         state.reset_project_preferences(&fingerprint)
     })
     .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn run_toolchain_doctor(
+    state: State<'_, Arc<AppState>>,
+    overrides: Option<ToolPathOverrides>,
+) -> Result<ToolchainDoctorReport, autosar_config_core::LocalizedText> {
+    background(state, move |state| state.run_toolchain_doctor(overrides)).await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn run_toolchain_smoke(
+    state: State<'_, Arc<AppState>>,
+    overrides: Option<ToolPathOverrides>,
+) -> Result<ToolchainSmokeReport, autosar_config_core::LocalizedText> {
+    background(state, move |state| state.run_toolchain_smoke(overrides)).await
 }

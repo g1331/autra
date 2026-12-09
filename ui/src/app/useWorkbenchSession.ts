@@ -44,6 +44,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const epoch = useRef(0);
 
   const running = useRef(false);
+  const doctorSeq = useRef(0);
+  const smokeSeq = useRef(0);
 
   const pendingGuard = useRef<(() => void | Promise<void>) | null>(null);
   const pendingReplacement = useRef<(() => void | Promise<void>) | null>(null);
@@ -54,6 +56,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
     if (!native) return;
     let live = true;
     const operationEpoch = epoch;
+    const doctorSequence = doctorSeq;
+    const smokeSequence = smokeSeq;
     void invoke('workbench_capabilities')
       .then((capabilities) => {
         if (!live) return;
@@ -74,6 +78,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
     return () => {
       live = false;
       operationEpoch.current++;
+      doctorSequence.current++;
+      smokeSequence.current++;
     };
   }, [patchState]);
 
@@ -338,6 +344,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
     capabilitiesRef,
     epoch,
     running,
+    doctorSeq,
+    smokeSeq,
     pendingGuard,
     pendingReplacement,
     changeConfirmation,

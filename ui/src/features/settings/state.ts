@@ -1,6 +1,13 @@
 import { readLanguagePreference } from '../../i18n';
 import type { LanguagePreference, Text } from '../../i18n';
-import type { Appearance, ExecutionTools, UpdateChannel, UpdateCheckResult } from '../../ipc/types';
+import type {
+  Appearance,
+  ExecutionTools,
+  ToolchainDoctorReport,
+  ToolchainSmokeReport,
+  UpdateChannel,
+  UpdateCheckResult,
+} from '../../ipc/types';
 import type { Notice } from '../../shared/ui/forms';
 
 export type SettingsState = {
@@ -18,6 +25,12 @@ export type SettingsState = {
   updateChecking: boolean;
   updateInstalling: boolean;
   updateNotice: Notice;
+  doctorReport: ToolchainDoctorReport | null;
+  doctorChecking: boolean;
+  doctorError: Text | null;
+  smokeReport: ToolchainSmokeReport | null;
+  smokeRunning: boolean;
+  smokeError: Text | null;
 };
 
 export function normalizeToolDraft(tools?: ExecutionTools | null): ExecutionTools {
@@ -47,5 +60,11 @@ export function initialSettingsState(): SettingsState {
     updateChecking: false,
     updateInstalling: false,
     updateNotice: null,
+    doctorReport: null,
+    doctorChecking: false,
+    doctorError: null,
+    smokeReport: null,
+    smokeRunning: false,
+    smokeError: null,
   };
 }
