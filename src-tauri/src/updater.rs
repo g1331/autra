@@ -1,14 +1,224 @@
 use crate::background;
 use crate::workbench::{AppState, Reply, UpdateChannel};
+use parking_lot::Mutex;
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::{AppHandle, State};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
 pub(crate) const STABLE_ENDPOINT: &str =
     "https://github.com/g1331/autra/releases/latest/download/latest.json";
 pub(crate) const NIGHTLY_ENDPOINT: &str =
     "https://github.com/g1331/autra/releases/download/nightly/latest.json";
+pub(crate) const RELEASES_PAGE_URL: &str = "https://github.com/g1331/autra/releases";
+pub(crate) const UPDATE_PROGRESS_EVENT: &str = "autra://update-progress";
+
+const PROGRESS_THROTTLE_INTERVAL: Duration = Duration::from_millis(100);
+const RATE_SAMPLE_MIN_ELAPSED: Duration = Duration::from_millis(50);
+const RATE_SMOOTHING_ALPHA: f64 = 0.3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) enum UpdateInstallOutcome {
+    NoUpdate,
+    // Handed off to installer / app restart; `app.restart()` diverges at runtime,
+    // while keeping this variant explicitly models the non-NoUpdate contract in IPC types.
+    #[allow(dead_code)]
+    Restarting,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) enum UpdateProgressPhase {
+    Checking,
+    Downloading,
+    VerifyingAndInstalling,
+    Restarting,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct UpdateProgressEvent {
+    pub phase: UpdateProgressPhase,
+    pub version: Option<String>,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub bytes_per_second: Option<u64>,
+    pub error: Option<String>,
+}
+
+/// Computes an integer download percentage clamped to `0..=100`, returning `None` when
+/// total size is absent or zero so callers never produce `NaN`.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn progress_percent(downloaded_bytes: u64, total_bytes: Option<u64>) -> Option<u8> {
+    let total = total_bytes.filter(|&value| value > 0)?;
+    let clamped = downloaded_bytes.min(total) as u128;
+    let total_u128 = total as u128;
+    let rounded = (clamped * 100 + total_u128 / 2) / total_u128;
+    Some(rounded.min(100) as u8)
+}
+
+#[derive(Debug)]
+pub(crate) struct UpdateProgressTracker {
+    version: Option<String>,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
+    last_emit_at: Option<Instant>,
+    last_rate_at: Option<Instant>,
+    bytes_at_last_rate: u64,
+    smoothed_bps: Option<f64>,
+    throttle_interval: Duration,
+}
+
+impl UpdateProgressTracker {
+    pub(crate) fn new(throttle_interval: Duration) -> Self {
+        Self {
+            version: None,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            last_emit_at: None,
+            last_rate_at: None,
+            bytes_at_last_rate: 0,
+            smoothed_bps: None,
+            throttle_interval,
+        }
+    }
+
+    pub(crate) fn checking(&mut self) -> UpdateProgressEvent {
+        self.reset_transfer_state(None);
+        UpdateProgressEvent {
+            phase: UpdateProgressPhase::Checking,
+            version: None,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            bytes_per_second: None,
+            error: None,
+        }
+    }
+
+    pub(crate) fn start_download(&mut self, version: String, now: Instant) -> UpdateProgressEvent {
+        self.reset_transfer_state(Some(version));
+        self.last_rate_at = Some(now);
+        UpdateProgressEvent {
+            phase: UpdateProgressPhase::Downloading,
+            version: self.version.clone(),
+            downloaded_bytes: 0,
+            total_bytes: None,
+            bytes_per_second: None,
+            error: None,
+        }
+    }
+
+    pub(crate) fn on_chunk(
+        &mut self,
+        chunk_length: usize,
+        content_length: Option<u64>,
+        now: Instant,
+    ) -> Option<UpdateProgressEvent> {
+        self.downloaded_bytes = self.downloaded_bytes.saturating_add(chunk_length as u64);
+        if let Some(length) = content_length.filter(|&value| value > 0) {
+            self.total_bytes = Some(length);
+        }
+
+        let is_first_chunk = self.last_emit_at.is_none();
+        let is_complete = self
+            .total_bytes
+            .is_some_and(|total| self.downloaded_bytes >= total);
+        let window_elapsed = self.last_emit_at.is_none_or(|previous| {
+            now.saturating_duration_since(previous) >= self.throttle_interval
+        });
+
+        if !is_first_chunk && !is_complete && !window_elapsed {
+            return None;
+        }
+
+        if let Some(rate_at) = self.last_rate_at {
+            let rate_elapsed = now.saturating_duration_since(rate_at);
+            if rate_elapsed >= RATE_SAMPLE_MIN_ELAPSED
+                && self.downloaded_bytes > self.bytes_at_last_rate
+            {
+                let delta_bytes = (self.downloaded_bytes - self.bytes_at_last_rate) as f64;
+                let sample_bps = delta_bytes / rate_elapsed.as_secs_f64();
+                self.smoothed_bps = Some(match self.smoothed_bps {
+                    Some(previous) => {
+                        previous * (1.0 - RATE_SMOOTHING_ALPHA) + sample_bps * RATE_SMOOTHING_ALPHA
+                    }
+                    None => sample_bps,
+                });
+                self.last_rate_at = Some(now);
+                self.bytes_at_last_rate = self.downloaded_bytes;
+            }
+        } else {
+            self.last_rate_at = Some(now);
+            self.bytes_at_last_rate = self.downloaded_bytes;
+        }
+
+        self.last_emit_at = Some(now);
+        Some(UpdateProgressEvent {
+            phase: UpdateProgressPhase::Downloading,
+            version: self.version.clone(),
+            downloaded_bytes: self.downloaded_bytes,
+            total_bytes: self.total_bytes,
+            bytes_per_second: self
+                .smoothed_bps
+                .filter(|value| value.is_finite() && *value >= 1.0)
+                .map(|value| value.round() as u64),
+            error: None,
+        })
+    }
+
+    pub(crate) fn finish_download(&mut self) -> UpdateProgressEvent {
+        self.smoothed_bps = None;
+        UpdateProgressEvent {
+            phase: UpdateProgressPhase::VerifyingAndInstalling,
+            version: self.version.clone(),
+            downloaded_bytes: self.downloaded_bytes,
+            total_bytes: self.total_bytes,
+            bytes_per_second: None,
+            error: None,
+        }
+    }
+
+    pub(crate) fn restarting(&self) -> UpdateProgressEvent {
+        UpdateProgressEvent {
+            phase: UpdateProgressPhase::Restarting,
+            version: self.version.clone(),
+            downloaded_bytes: self.downloaded_bytes,
+            total_bytes: self.total_bytes,
+            bytes_per_second: None,
+            error: None,
+        }
+    }
+
+    pub(crate) fn failed(&mut self, error: impl Into<String>) -> UpdateProgressEvent {
+        let event = UpdateProgressEvent {
+            phase: UpdateProgressPhase::Failed,
+            version: self.version.clone(),
+            downloaded_bytes: self.downloaded_bytes,
+            total_bytes: self.total_bytes,
+            bytes_per_second: None,
+            error: Some(error.into()),
+        };
+        self.reset_transfer_state(None);
+        event
+    }
+
+    fn reset_transfer_state(&mut self, version: Option<String>) {
+        self.version = version;
+        self.downloaded_bytes = 0;
+        self.total_bytes = None;
+        self.last_emit_at = None;
+        self.last_rate_at = None;
+        self.bytes_at_last_rate = 0;
+        self.smoothed_bps = None;
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,16 +318,27 @@ fn build_updater(
     app: &AppHandle,
     channel: UpdateChannel,
     current_version: &str,
+    on_before_exit: Option<Arc<dyn Fn() + Send + Sync>>,
 ) -> Result<tauri_plugin_updater::Updater, autosar_config_core::LocalizedText> {
     let endpoint = tauri::Url::parse(endpoint_for(channel)).map_err(|error| error.to_string())?;
     let current_str = current_version.to_owned();
-    let builder = app
+    let mut builder = app
         .updater_builder()
         .endpoints(vec![endpoint])
         .map_err(|error| error.to_string())?
         .version_comparator(move |current, remote| {
             should_offer_update(&current_str, channel, &current, &remote.version)
         });
+    if let Some(callback) = on_before_exit {
+        // On Windows, `tauri-plugin-updater` launches the NSIS/MSI installer and calls
+        // `std::process::exit(0)` inside `download_and_install` without returning `Ok(())`.
+        // Emit the pre-exit progress event here while preserving Tauri's `cleanup_before_exit`.
+        let app_for_exit = app.clone();
+        builder = builder.on_before_exit(move || {
+            callback();
+            app_for_exit.cleanup_before_exit();
+        });
+    }
     #[cfg(windows)]
     let builder = if let Some(dir_arg) = std::env::current_exe()
         .ok()
@@ -166,7 +387,7 @@ pub(crate) async fn check_for_update(
             pub_date: None,
         });
     }
-    let updater = build_updater(&app, effective_channel, &current_version)?;
+    let updater = build_updater(&app, effective_channel, &current_version, None)?;
     let update = updater.check().await.map_err(|error| error.to_string())?;
     Ok(match update {
         Some(release) => UpdateCheckResult {
@@ -196,24 +417,105 @@ pub(crate) async fn install_update(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     channel: Option<UpdateChannel>,
-) -> Result<(), autosar_config_core::LocalizedText> {
+) -> Result<UpdateInstallOutcome, autosar_config_core::LocalizedText> {
+    let tracker = Arc::new(Mutex::new(UpdateProgressTracker::new(
+        PROGRESS_THROTTLE_INTERVAL,
+    )));
+    let emit_progress = |event: UpdateProgressEvent| {
+        let _ = app.emit(UPDATE_PROGRESS_EVENT, &event);
+    };
+    let fail = |message: String| -> autosar_config_core::LocalizedText {
+        let event = tracker.lock().failed(message.clone());
+        let _ = app.emit(UPDATE_PROGRESS_EVENT, &event);
+        message.into()
+    };
+
     let effective_channel = match channel {
         Some(value) => value,
-        None => state.update_channel()?,
+        None => match state.update_channel() {
+            Ok(value) => value,
+            Err(error) => {
+                emit_progress(tracker.lock().failed(error.to_string()));
+                return Err(error);
+            }
+        },
     };
     if !is_configured(app.config()) {
-        return Err("Updater signing key is not configured for this build.".into());
+        return Err(fail(
+            "Updater signing key is not configured for this build.".to_string(),
+        ));
     }
+    emit_progress(tracker.lock().checking());
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let updater = build_updater(&app, effective_channel, &current_version)?;
-    if let Some(update) = updater.check().await.map_err(|error| error.to_string())? {
-        update
-            .download_and_install(|_, _| {}, || {})
-            .await
-            .map_err(|error| error.to_string())?;
-        app.restart();
+    let exit_tracker = Arc::clone(&tracker);
+    let exit_app = app.clone();
+    let on_before_exit: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        let event = exit_tracker.lock().restarting();
+        let _ = exit_app.emit(UPDATE_PROGRESS_EVENT, &event);
+    });
+    let updater = match build_updater(
+        &app,
+        effective_channel,
+        &current_version,
+        Some(on_before_exit),
+    ) {
+        Ok(updater) => updater,
+        Err(error) => {
+            emit_progress(tracker.lock().failed(error.to_string()));
+            return Err(error);
+        }
+    };
+    let update = match updater.check().await {
+        Ok(update) => update,
+        Err(error) => return Err(fail(error.to_string())),
+    };
+    if let Some(update) = update {
+        let start_event = tracker
+            .lock()
+            .start_download(update.version.clone(), Instant::now());
+        emit_progress(start_event);
+
+        let chunk_tracker = Arc::clone(&tracker);
+        let chunk_app = app.clone();
+        let finish_tracker = Arc::clone(&tracker);
+        let finish_app = app.clone();
+        let install_result = update
+            .download_and_install(
+                move |chunk_length, content_length| {
+                    if let Some(event) =
+                        chunk_tracker
+                            .lock()
+                            .on_chunk(chunk_length, content_length, Instant::now())
+                    {
+                        let _ = chunk_app.emit(UPDATE_PROGRESS_EVENT, &event);
+                    }
+                },
+                move || {
+                    let event = finish_tracker.lock().finish_download();
+                    let _ = finish_app.emit(UPDATE_PROGRESS_EVENT, &event);
+                },
+            )
+            .await;
+
+        match install_result {
+            Ok(()) => {
+                emit_progress(tracker.lock().restarting());
+                app.restart();
+            }
+            Err(error) => return Err(fail(error.to_string())),
+        }
     }
-    Ok(())
+    Ok(UpdateInstallOutcome::NoUpdate)
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn open_releases_page(
+    app: AppHandle,
+) -> Result<(), autosar_config_core::LocalizedText> {
+    app.opener()
+        .open_url(RELEASES_PAGE_URL, None::<&str>)
+        .map_err(|error| error.to_string().into())
 }
 
 #[cfg(test)]
@@ -237,6 +539,179 @@ mod tests {
         assert!(NIGHTLY_ENDPOINT.starts_with("https://github.com/g1331/autra/"));
         assert!(tauri::Url::parse(STABLE_ENDPOINT).is_ok());
         assert!(tauri::Url::parse(NIGHTLY_ENDPOINT).is_ok());
+        assert!(RELEASES_PAGE_URL.starts_with("https://github.com/g1331/autra/releases"));
+        assert!(tauri::Url::parse(RELEASES_PAGE_URL).is_ok());
+    }
+
+    #[test]
+    fn progress_percent_handles_known_unknown_zero_and_overflow_sizes() {
+        assert_eq!(progress_percent(0, None), None);
+        assert_eq!(progress_percent(1024, None), None);
+        assert_eq!(progress_percent(1024, Some(0)), None);
+        assert_eq!(progress_percent(0, Some(1000)), Some(0));
+        assert_eq!(progress_percent(430, Some(1000)), Some(43));
+        assert_eq!(progress_percent(1000, Some(1000)), Some(100));
+        assert_eq!(progress_percent(1500, Some(1000)), Some(100));
+    }
+
+    #[test]
+    fn progress_tracker_accumulates_throttles_and_flushes_first_and_final_chunks() {
+        let base = Instant::now();
+        let mut tracker = UpdateProgressTracker::new(Duration::from_millis(100));
+
+        let checking = tracker.checking();
+        assert_eq!(checking.phase, UpdateProgressPhase::Checking);
+        assert_eq!(checking.downloaded_bytes, 0);
+        assert_eq!(checking.total_bytes, None);
+
+        let started = tracker.start_download("0.2.0".into(), base);
+        assert_eq!(started.phase, UpdateProgressPhase::Downloading);
+        assert_eq!(started.version.as_deref(), Some("0.2.0"));
+        assert_eq!(started.downloaded_bytes, 0);
+
+        // First chunk always emits immediately even right after download start.
+        let first = tracker
+            .on_chunk(100_000, Some(1_000_000), base + Duration::from_millis(10))
+            .expect("first chunk must emit immediately");
+        assert_eq!(first.downloaded_bytes, 100_000);
+        assert_eq!(first.total_bytes, Some(1_000_000));
+        assert_eq!(first.bytes_per_second, None);
+
+        // Intermediate chunk inside the 100ms throttle window accumulates without emitting.
+        assert!(
+            tracker
+                .on_chunk(200_000, Some(1_000_000), base + Duration::from_millis(60))
+                .is_none()
+        );
+
+        // Once the throttle window elapses, accumulated bytes and smoothed speed are pushed.
+        let mid = tracker
+            .on_chunk(200_000, Some(1_000_000), base + Duration::from_millis(120))
+            .expect("chunk after throttle window must emit");
+        assert_eq!(mid.downloaded_bytes, 500_000);
+        assert_eq!(mid.total_bytes, Some(1_000_000));
+        assert!(mid.bytes_per_second.is_some_and(|bps| bps > 0));
+
+        // Final chunk reaching total_bytes flushes immediately even inside the throttle window.
+        let done = tracker
+            .on_chunk(500_000, Some(1_000_000), base + Duration::from_millis(150))
+            .expect("final chunk reaching total must emit immediately");
+        assert_eq!(done.downloaded_bytes, 1_000_000);
+        assert_eq!(done.total_bytes, Some(1_000_000));
+
+        let verifying = tracker.finish_download();
+        assert_eq!(verifying.phase, UpdateProgressPhase::VerifyingAndInstalling);
+        assert_eq!(verifying.downloaded_bytes, 1_000_000);
+        assert_eq!(verifying.bytes_per_second, None);
+
+        let restarting = tracker.restarting();
+        assert_eq!(restarting.phase, UpdateProgressPhase::Restarting);
+        assert_eq!(restarting.version.as_deref(), Some("0.2.0"));
+    }
+
+    #[test]
+    fn progress_tracker_handles_unknown_total_bytes_and_smooths_rate() {
+        let base = Instant::now();
+        let mut tracker = UpdateProgressTracker::new(Duration::from_millis(100));
+        tracker.start_download("0.1.1-nightly.20261209.1".into(), base);
+
+        // First chunk after 200ms establishes an initial ~1 MB/s baseline (200_000 B / 0.2 s).
+        let first = tracker
+            .on_chunk(200_000, None, base + Duration::from_millis(200))
+            .expect("first chunk emits");
+        assert_eq!(first.total_bytes, None);
+        assert_eq!(first.downloaded_bytes, 200_000);
+        assert_eq!(first.bytes_per_second, Some(1_000_000));
+
+        // Zero content-length is treated as unknown, never stored as Some(0).
+        let burst = tracker
+            .on_chunk(1_000_000, Some(0), base + Duration::from_millis(400))
+            .expect("second window emits");
+        assert_eq!(burst.total_bytes, None);
+        assert_eq!(burst.downloaded_bytes, 1_200_000);
+        // Raw sample is 5_000_000 B/s; EMA (alpha=0.3) damps jump to ~2_200_000 B/s.
+        let bps = burst.bytes_per_second.expect("smoothed rate present");
+        assert!(
+            bps > 1_500_000 && bps < 3_000_000,
+            "unexpected smoothed bps: {bps}"
+        );
+    }
+
+    #[test]
+    fn progress_tracker_failure_reports_error_and_resets_for_retry() {
+        let base = Instant::now();
+        let mut tracker = UpdateProgressTracker::new(Duration::from_millis(100));
+        tracker.start_download("0.2.0".into(), base);
+        let _ = tracker.on_chunk(64_000, Some(512_000), base + Duration::from_millis(120));
+
+        let failed = tracker.failed("network timeout");
+        assert_eq!(failed.phase, UpdateProgressPhase::Failed);
+        assert_eq!(failed.version.as_deref(), Some("0.2.0"));
+        assert_eq!(failed.downloaded_bytes, 64_000);
+        assert_eq!(failed.total_bytes, Some(512_000));
+        assert_eq!(failed.bytes_per_second, None);
+        assert_eq!(failed.error.as_deref(), Some("network timeout"));
+
+        // Retry starts completely fresh without leaking previous bytes or rate.
+        let retry = tracker.start_download("0.2.0".into(), base + Duration::from_secs(2));
+        assert_eq!(retry.downloaded_bytes, 0);
+        assert_eq!(retry.total_bytes, None);
+        assert_eq!(retry.bytes_per_second, None);
+        assert_eq!(retry.error, None);
+    }
+
+    #[test]
+    fn update_progress_event_serializes_expected_camel_case_wire_contract() {
+        let payload = UpdateProgressEvent {
+            phase: UpdateProgressPhase::VerifyingAndInstalling,
+            version: Some("0.2.0".into()),
+            downloaded_bytes: 12_345,
+            total_bytes: Some(28_600),
+            bytes_per_second: Some(2_100),
+            error: None,
+        };
+        let value = serde_json::to_value(&payload).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "phase": "verifyingAndInstalling",
+                "version": "0.2.0",
+                "downloadedBytes": 12345,
+                "totalBytes": 28600,
+                "bytesPerSecond": 2100,
+                "error": null
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(UpdateInstallOutcome::NoUpdate).unwrap(),
+            serde_json::json!("noUpdate")
+        );
+        assert_eq!(
+            serde_json::to_value(UpdateInstallOutcome::Restarting).unwrap(),
+            serde_json::json!("restarting")
+        );
+    }
+
+    #[test]
+    fn windows_pre_exit_handoff_preserves_failure_recovery_path() {
+        let base = Instant::now();
+        let mut tracker = UpdateProgressTracker::new(Duration::from_millis(100));
+        tracker.start_download("0.2.0".into(), base);
+        let _ = tracker.on_chunk(512_000, Some(512_000), base + Duration::from_millis(100));
+        let verifying = tracker.finish_download();
+        assert_eq!(verifying.phase, UpdateProgressPhase::VerifyingAndInstalling);
+
+        // Pre-exit hook emits `restarting` before launching installer on Windows without
+        // mutating transfer state, so an installer launch failure still reports bytes and resets cleanly.
+        let pre_exit = tracker.restarting();
+        assert_eq!(pre_exit.phase, UpdateProgressPhase::Restarting);
+        assert_eq!(pre_exit.downloaded_bytes, 512_000);
+        assert_eq!(pre_exit.total_bytes, Some(512_000));
+
+        let launch_failed = tracker.failed("ShellExecuteW failed");
+        assert_eq!(launch_failed.phase, UpdateProgressPhase::Failed);
+        assert_eq!(launch_failed.downloaded_bytes, 512_000);
+        assert_eq!(launch_failed.error.as_deref(), Some("ShellExecuteW failed"));
     }
 
     #[test]

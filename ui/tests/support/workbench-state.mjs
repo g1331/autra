@@ -143,6 +143,7 @@ export function mockController(overrides = {}) {
     setPlannedModuleHelp: vi.fn(),
     requestSave: vi.fn(),
     configureAutoReopenLastProject: vi.fn(),
+    openReleasesPage: vi.fn(),
     openInFileManager: vi.fn(),
     openMemberProjectPath: vi.fn(),
     handleExternalOpen: vi.fn(),

@@ -45,3 +45,15 @@
 .statusbar-icon.is-error {
   color: var(--error);
 }
+.statusbar-icon.is-update {
+  color: var(--primary);
+}
+.statusbar-update-btn {
+  color: var(--blue);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.statusbar-update-btn:hover:not(:disabled) {
+  color: var(--primary-hover);
+}

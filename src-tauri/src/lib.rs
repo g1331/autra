@@ -40,6 +40,7 @@ macro_rules! ipc_commands {
             updater::configure_update_channel,
             updater::check_for_update,
             updater::install_update,
+            updater::open_releases_page,
             project::close_project,
             project::workspace_view,
             editing::inspect_integration,

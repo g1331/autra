@@ -23,6 +23,7 @@ import {
   Clock,
   Code2,
   Cpu,
+  Download,
   FileDiff,
   FolderTree,
   GitCompareArrows,
@@ -52,6 +53,7 @@ import { WorkbenchStoreContext } from './workbenchStore';
 import { IntegrationPanel } from '../features/editing/IntegrationPanel';
 import { IntegrationDelivery } from '../features/delivery/IntegrationDelivery';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { computeProgressPercent, updatePhaseLabelKey } from '../features/settings/updateFormat';
 import { ProjectTree } from '../features/project/ProjectTree';
 import { ObjectInspector } from '../features/editing/ObjectEditor';
 import { ConfigurationDocument } from '../features/editing/ContainerView';
@@ -672,6 +674,33 @@ export default function App() {
   const activeDrawerTab: Exclude<InspectorTab, 'properties'> =
     c.inspectorTab === 'properties' ? 'help' : c.inspectorTab;
   const hasUnsavedOrDrafts = c.unapplied || projectNeedsSave(c);
+  const availableUpdateVersion =
+    c.updateCheck?.available && c.updateCheck.version ? c.updateCheck.version : null;
+  const statusbarUpdatePercent =
+    c.updateProgress?.phase === 'downloading'
+      ? computeProgressPercent(c.updateProgress.downloadedBytes, c.updateProgress.totalBytes)
+      : null;
+  const statusbarUpdateLabel = c.updateInstalling
+    ? statusbarUpdatePercent !== null
+      ? t('shell.app.updateDownloadingShort', { percent: statusbarUpdatePercent })
+      : t('shell.app.updateInstallingShort')
+    : availableUpdateVersion
+      ? t('shell.app.updateAvailableShort', { version: availableUpdateVersion })
+      : '';
+  const updatePhase = c.updateProgress?.phase ?? null;
+  const updateStatusAnnouncement = useMemo(() => {
+    // Announce phase transitions, completion, and failures politely when Settings is closed,
+    // without putting 10 Hz byte/speed/percentage ticks into a live region.
+    if (c.settingsOpen) return '';
+    if (updatePhase) return t(updatePhaseLabelKey(updatePhase));
+    if (c.updateNotice?.tone === 'error' || c.updateNotice?.tone === 'success') {
+      return text(c.updateNotice.text);
+    }
+    return '';
+  }, [c.settingsOpen, updatePhase, c.updateNotice, t, text]);
+  const settingsTooltip = availableUpdateVersion
+    ? `${t('shell.settings.title')} (Ctrl+,) · ${t('shell.app.updateAvailableShort', { version: availableUpdateVersion })}`
+    : `${t('shell.settings.title')} (Ctrl+,)`;
   const copyPathWithFeedback = (value: string) => {
     const clipboard = navigator.clipboard;
     if (!clipboard?.writeText) {
@@ -866,14 +895,21 @@ export default function App() {
                   <kbd>Ctrl+K</kbd>
                 </button>
               </Tooltip>
-              <Tooltip label={`${t('shell.settings.title')} (Ctrl+,)`}>
+              <Tooltip label={settingsTooltip}>
                 <button
                   type="button"
-                  className="icon-button"
+                  className="icon-button toolbar-settings-btn"
                   aria-label={t('shell.settings.title')}
                   onClick={() => dispatchCommand('settings')}
                 >
                   <Settings size={iconSize.control} aria-hidden="true" />
+                  {availableUpdateVersion ? (
+                    <span
+                      className="settings-update-dot"
+                      data-testid="settings-update-dot"
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </button>
               </Tooltip>
             </div>
@@ -1427,6 +1463,36 @@ export default function App() {
                     : text(c.stages.validate.detail)}
               </span>
             </button>
+          ) : null}
+          <span
+            className="visually-hidden"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="statusbar-update-live"
+          >
+            {updateStatusAnnouncement}
+          </span>
+          {c.updateInstalling || availableUpdateVersion ? (
+            <Tooltip
+              label={t('shell.app.openUpdateSettingsHint', {
+                version: c.updateProgress?.version ?? availableUpdateVersion ?? '',
+              })}
+            >
+              <button
+                type="button"
+                className="ghost-button statusbar-status-btn statusbar-update-btn"
+                data-testid="statusbar-update-entry"
+                onClick={() => {
+                  rememberDialogOpener();
+                  c.setSettingsCategory('updates');
+                  c.setSettingsOpen(true);
+                }}
+              >
+                <Download size={12} className="statusbar-icon is-update" aria-hidden="true" />
+                <span>{statusbarUpdateLabel}</span>
+              </button>
+            </Tooltip>
           ) : null}
           <span>
             {targetLabel(c.buildTarget)} ·{' '}
