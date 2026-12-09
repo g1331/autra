@@ -222,6 +222,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.doctor.overallIdle': '尚未检测',
     'shell.doctor.checking': '正在检测工具链…',
     'shell.doctor.draftNotice': '当前基于未保存的草稿路径检测，保存后对构建生效。',
+    'shell.doctor.draftPendingNotice':
+      '工具路径草稿已修改，点击「重新检测」或「运行编译冒烟」可预览未保存路径。',
+    'shell.doctor.envOverrideRestartHint': '请修改或取消环境变量 {{env}} 并重启应用',
     'shell.doctor.status.ok': '正常',
     'shell.doctor.status.warning': '警告',
     'shell.doctor.status.missing': '缺失',
@@ -646,6 +649,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.doctor.overallIdle': 'Not checked',
     'shell.doctor.checking': 'Checking toolchain…',
     'shell.doctor.draftNotice': 'Checking unsaved draft paths; save to apply for builds.',
+    'shell.doctor.draftPendingNotice':
+      'Draft tool paths changed; click Re-check or Run compile smoke to test unsaved paths.',
+    'shell.doctor.envOverrideRestartHint': 'Update or unset {{env}} and restart the app',
     'shell.doctor.status.ok': 'OK',
     'shell.doctor.status.warning': 'Warning',
     'shell.doctor.status.missing': 'Missing',

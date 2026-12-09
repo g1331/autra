@@ -48,20 +48,26 @@ function overallLabelKey(status: ToolchainOverallStatus | null, checking: boolea
   return 'shell.doctor.overallIdle';
 }
 
+function nonEmptyOverrideValue(raw: string | null | undefined): string | null {
+  return raw && raw.trim().length > 0 ? raw : null;
+}
+
 export function buildDraftOverrides(
   draft: ExecutionTools,
   saved: ExecutionTools | null | undefined,
 ): ToolPathOverrides | null {
   const keys: (keyof ExecutionTools)[] = ['compiler', 'objdump', 'git', 'python', 'cmake', 'ninja'];
-  const changed = keys.some((key) => (draft[key] ?? '').trim() !== (saved?.[key] ?? '').trim());
+  const changed = keys.some(
+    (key) => nonEmptyOverrideValue(draft[key]) !== nonEmptyOverrideValue(saved?.[key]),
+  );
   if (!changed) return null;
   return {
-    compiler: draft.compiler.trim() || null,
-    objdump: draft.objdump.trim() || null,
-    git: draft.git.trim() || null,
-    python: draft.python.trim() || null,
-    cmake: draft.cmake?.trim() || null,
-    ninja: draft.ninja?.trim() || null,
+    compiler: nonEmptyOverrideValue(draft.compiler),
+    objdump: nonEmptyOverrideValue(draft.objdump),
+    git: nonEmptyOverrideValue(draft.git),
+    python: nonEmptyOverrideValue(draft.python),
+    cmake: nonEmptyOverrideValue(draft.cmake),
+    ninja: nonEmptyOverrideValue(draft.ninja),
   };
 }
 
@@ -77,10 +83,19 @@ export function ToolchainDoctorPanel({
   onLocateField,
 }: DoctorPanelProps) {
   const { t, text } = useLocale();
-  const report: ToolchainDoctorReport | null = c.doctorReport;
-  const smoke: ToolchainSmokeReport | null = c.smokeReport;
+  const usingDraft = draftOverrides !== null;
+  const report: ToolchainDoctorReport | null = usingDraft
+    ? (c.draftDoctorReport ?? c.doctorReport)
+    : c.doctorReport;
+  const doctorChecking = usingDraft ? Boolean(c.draftDoctorChecking) : c.doctorChecking;
+  const doctorError = usingDraft ? (c.draftDoctorError ?? null) : c.doctorError;
+  const smokeRunning = usingDraft ? Boolean(c.draftSmokeRunning) : c.smokeRunning;
+  const smokeError = usingDraft ? (c.draftSmokeError ?? null) : c.smokeError;
+  const smoke: ToolchainSmokeReport | null = usingDraft
+    ? (c.draftSmokeReport ?? (c.doctorReport?.usingDraftOverrides ? c.smokeReport : null))
+    : c.smokeReport;
   const overall = report?.overallStatus ?? null;
-  const overallTone = c.doctorChecking
+  const overallTone = doctorChecking
     ? 'is-checking'
     : overall === 'blocked'
       ? 'is-missing'
@@ -96,9 +111,9 @@ export function ToolchainDoctorPanel({
         <div className="doctor-summary-left">
           <span className={`doctor-dot ${overallTone}`} aria-hidden="true" />
           <span className="doctor-summary-title" data-testid="doctor-overall-status">
-            {t(overallLabelKey(overall, c.doctorChecking))}
+            {t(overallLabelKey(overall, doctorChecking))}
           </span>
-          {report && !c.doctorChecking ? (
+          {report && !doctorChecking ? (
             <span className="doctor-duration mono">
               {t('shell.doctor.checkedDuration', { ms: report.durationMs })}
             </span>
@@ -108,7 +123,7 @@ export function ToolchainDoctorPanel({
           <button
             type="button"
             disabled={!c.native}
-            aria-busy={c.doctorChecking}
+            aria-busy={doctorChecking}
             data-testid="doctor-recheck-btn"
             onClick={() => void c.runToolchainDoctor?.(draftOverrides)}
           >
@@ -117,8 +132,8 @@ export function ToolchainDoctorPanel({
           </button>
           <button
             type="button"
-            disabled={!c.native || c.smokeRunning}
-            aria-busy={c.smokeRunning}
+            disabled={!c.native || smokeRunning}
+            aria-busy={smokeRunning}
             data-testid="doctor-run-smoke-btn"
             onClick={() => void c.runToolchainSmoke?.(draftOverrides)}
           >
@@ -134,11 +149,15 @@ export function ToolchainDoctorPanel({
         <p className="doctor-draft-hint" data-testid="doctor-draft-notice">
           {t('shell.doctor.draftNotice')}
         </p>
+      ) : usingDraft ? (
+        <p className="doctor-draft-hint" data-testid="doctor-draft-pending-notice">
+          {t('shell.doctor.draftPendingNotice')}
+        </p>
       ) : null}
 
-      {c.doctorError ? (
+      {doctorError ? (
         <p className="error-text" role="alert" data-testid="doctor-error">
-          {text(c.doctorError)}
+          {text(doctorError)}
         </p>
       ) : null}
 
@@ -149,6 +168,7 @@ export function ToolchainDoctorPanel({
               ? displayPath(tool.resolvedPath)
               : t('shell.doctor.pathMissing');
             const isAbnormal = tool.status === 'warning' || tool.status === 'missing';
+            const isEnvOverride = tool.source === 'environment_override';
             return (
               <div
                 key={tool.id}
@@ -178,9 +198,7 @@ export function ToolchainDoctorPanel({
                   </span>
                 </div>
                 <div className="doctor-tool-meta">
-                  <span className="doctor-tool-path mono" title={pathText}>
-                    {pathText}
-                  </span>
+                  <span className="doctor-tool-path mono">{pathText}</span>
                   {!(tool.status === 'custom_override' && tool.source === 'custom_override') ? (
                     <span className="doctor-tool-source">{sourceLabel(tool, t)}</span>
                   ) : null}
@@ -189,20 +207,25 @@ export function ToolchainDoctorPanel({
                   <div className="doctor-remedy-row" data-testid={`doctor-remedy-${tool.id}`}>
                     <div className="doctor-remedy-copy">
                       <p className="doctor-remedy-text">{text(tool.remedy)}</p>
-                      {tool.detail ? (
-                        <p className="doctor-remedy-detail mono" title={tool.detail}>
-                          {tool.detail}
+                      {isEnvOverride ? (
+                        <p className="doctor-env-hint" data-testid={`doctor-env-hint-${tool.id}`}>
+                          {t('shell.doctor.envOverrideRestartHint', { env: tool.envVar })}
                         </p>
                       ) : null}
+                      {tool.detail ? (
+                        <p className="doctor-remedy-detail mono">{tool.detail}</p>
+                      ) : null}
                     </div>
-                    <button
-                      type="button"
-                      className="doctor-locate-btn"
-                      data-testid={`doctor-locate-${tool.id}`}
-                      onClick={() => onLocateField(tool.settingsField as keyof ExecutionTools)}
-                    >
-                      {t('action.locateToolSetting')}
-                    </button>
+                    {!isEnvOverride ? (
+                      <button
+                        type="button"
+                        className="doctor-locate-btn"
+                        data-testid={`doctor-locate-${tool.id}`}
+                        onClick={() => onLocateField(tool.settingsField as keyof ExecutionTools)}
+                      >
+                        {t('action.locateToolSetting')}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -211,7 +234,7 @@ export function ToolchainDoctorPanel({
         </div>
       ) : null}
 
-      {c.smokeRunning ? (
+      {smokeRunning ? (
         <div
           className="doctor-smoke-banner is-running"
           role="status"
@@ -220,7 +243,7 @@ export function ToolchainDoctorPanel({
           <span className="doctor-dot is-checking" aria-hidden="true" />
           <span>{t('shell.doctor.smokeRunning')}</span>
         </div>
-      ) : c.smokeError ? (
+      ) : smokeError ? (
         <div
           className="doctor-smoke-banner is-failed"
           role="alert"
@@ -230,7 +253,7 @@ export function ToolchainDoctorPanel({
             <XCircle size={iconSize.inline} aria-hidden="true" />
             <span className="doctor-smoke-title">{t('shell.doctor.smokeFailed')}</span>
           </div>
-          <p className="doctor-smoke-summary">{text(c.smokeError)}</p>
+          <p className="doctor-smoke-summary">{text(smokeError)}</p>
         </div>
       ) : smoke ? (
         <div
@@ -254,7 +277,7 @@ export function ToolchainDoctorPanel({
           </div>
           <p className="doctor-smoke-summary">{text(smoke.summary)}</p>
           {smoke.compilerPath ? (
-            <p className="doctor-smoke-meta mono" title={displayPath(smoke.compilerPath)}>
+            <p className="doctor-smoke-meta mono">
               {t('shell.doctor.smokeMeta', {
                 compiler: displayPath(smoke.compilerPath),
               })}
@@ -276,7 +299,8 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
   const { t, text } = useLocale();
   const [open, setOpen] = useState(false);
 
-  const report = c.doctorReport;
+  // Testbench always reflects saved-configuration diagnostics, never unsaved settings drafts.
+  const report = c.doctorReport?.usingDraftOverrides ? null : c.doctorReport;
   const smoke = c.smokeReport;
   const nativeBlocked = Boolean(c.executionReason) || !c.capabilities?.nativeExecution;
 
@@ -377,9 +401,7 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
                         {t(statusLabelKey(tool.status))}
                       </span>
                     </div>
-                    <span className="tb-doctor-popover-path mono" title={pathText}>
-                      {pathText}
-                    </span>
+                    <span className="tb-doctor-popover-path mono">{pathText}</span>
                     {tool.remedy ? (
                       <span className="tb-doctor-popover-remedy">{text(tool.remedy)}</span>
                     ) : null}
@@ -398,16 +420,26 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
               <span className="doctor-dot is-checking" aria-hidden="true" />
               <span>{t('shell.doctor.smokeRunning')}</span>
             </div>
+          ) : c.smokeError ? (
+            <div
+              className="tb-doctor-popover-smoke is-failed"
+              role="alert"
+              data-testid="tb-doctor-popover-smoke-error"
+            >
+              <XCircle size={iconSize.inline} aria-hidden="true" />
+              <span className="tb-doctor-popover-smoke-text">{text(c.smokeError)}</span>
+            </div>
           ) : smoke ? (
-            <div className={`tb-doctor-popover-smoke ${smoke.passed ? 'is-passed' : 'is-failed'}`}>
+            <div
+              className={`tb-doctor-popover-smoke ${smoke.passed ? 'is-passed' : 'is-failed'}`}
+              data-testid="tb-doctor-popover-smoke-result"
+            >
               {smoke.passed ? (
                 <CheckCircle2 size={iconSize.inline} aria-hidden="true" />
               ) : (
                 <XCircle size={iconSize.inline} aria-hidden="true" />
               )}
-              <span className="tb-doctor-popover-smoke-text" title={text(smoke.summary)}>
-                {text(smoke.summary)}
-              </span>
+              <span className="tb-doctor-popover-smoke-text">{text(smoke.summary)}</span>
             </div>
           ) : null}
 

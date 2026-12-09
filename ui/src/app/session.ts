@@ -8,10 +8,17 @@ export interface WorkbenchSession {
   state: Readonly<WorkbenchState>;
   stateRef: RefObject<WorkbenchState>;
   capabilitiesRef: RefObject<WorkbenchCapabilities | null>;
+  capabilitiesVersion?: RefObject<number>;
+  applyCapabilities?: (
+    capabilities: WorkbenchCapabilities,
+    options?: { expectedVersion?: number; patch?: Partial<WorkbenchState> },
+  ) => boolean;
   epoch: RefObject<number>;
   running: RefObject<boolean>;
   doctorSeq?: RefObject<number>;
   smokeSeq?: RefObject<number>;
+  draftDoctorSeq?: RefObject<number>;
+  draftSmokeSeq?: RefObject<number>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;
   changeConfirmation: RefObject<((applied: boolean) => void) | null>;

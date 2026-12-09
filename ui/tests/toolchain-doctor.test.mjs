@@ -359,4 +359,252 @@ describe('Toolchain Doctor & 5s C99 Compile Smoke', () => {
     expect(setSettingsCategory).toHaveBeenCalledWith('tools');
     expect(setSettingsOpen).toHaveBeenCalledWith(true);
   });
+
+  test('doctor capabilities refresh discards stale snapshot when capabilitiesVersion advances concurrently', async () => {
+    const state = initialState();
+    const stateRef = { current: state };
+    const newerCaps = mockCapabilities({
+      fingerprint: '1:5',
+      target: 'windows-x64-controlled-v1',
+    });
+    const staleCaps = mockCapabilities({
+      fingerprint: '1:2',
+      target: 'linux-x64-controlled-v1',
+    });
+    state.capabilities = staleCaps;
+    state.buildTarget = staleCaps.target;
+    const capabilitiesRef = { current: staleCaps };
+    const capabilitiesVersion = { current: 1 };
+    const session = {
+      state,
+      stateRef,
+      capabilitiesRef,
+      capabilitiesVersion,
+      applyCapabilities(next, options) {
+        if (
+          options?.expectedVersion !== undefined &&
+          capabilitiesVersion.current !== options.expectedVersion
+        ) {
+          return false;
+        }
+        capabilitiesVersion.current += 1;
+        capabilitiesRef.current = next;
+        Object.assign(state, { capabilities: next, buildTarget: next.target });
+        return true;
+      },
+      epoch: { current: 0 },
+      running: { current: false },
+      doctorSeq: { current: 0 },
+      smokeSeq: { current: 0 },
+      draftDoctorSeq: { current: 0 },
+      draftSmokeSeq: { current: 0 },
+      patchState(patch) {
+        Object.assign(state, patch);
+      },
+      field(key) {
+        return (value) => {
+          state[key] = typeof value === 'function' ? value(state[key]) : value;
+        };
+      },
+      call: vi.fn(),
+    };
+
+    let resolveCapabilities;
+    nativeMock.invoke.mockImplementation((command) => {
+      if (command === 'run_toolchain_doctor') {
+        return Promise.resolve(sampleDoctorReport({ overallStatus: 'ready' }));
+      }
+      if (command === 'workbench_capabilities') {
+        return new Promise((resolve) => {
+          resolveCapabilities = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    const actions = createSettingsActions(session, { invalidateOperation: vi.fn() });
+    const doctorPromise = actions.runToolchainDoctor(null);
+    await waitFor(() => expect(typeof resolveCapabilities).toBe('function'));
+
+    // Concurrent target switch commits newer capabilities before doctor's refresh returns.
+    session.applyCapabilities(newerCaps);
+    expect(state.capabilities.fingerprint).toBe('1:5');
+    expect(state.buildTarget).toBe('windows-x64-controlled-v1');
+
+    // Stale capabilities refresh resolves later and must be discarded.
+    resolveCapabilities(staleCaps);
+    await doctorPromise;
+    expect(state.capabilities.fingerprint).toBe('1:5');
+    expect(state.buildTarget).toBe('windows-x64-controlled-v1');
+    expect(capabilitiesRef.current.fingerprint).toBe('1:5');
+  });
+
+  test('draft diagnostics stay isolated from saved state and saving tools invalidates in-flight smoke', async () => {
+    const state = initialState();
+    const stateRef = { current: state };
+    const savedReport = sampleDoctorReport({ overallStatus: 'ready', usingDraftOverrides: false });
+    const draftReport = sampleDoctorReport({
+      overallStatus: 'blocked',
+      usingDraftOverrides: true,
+    });
+    state.doctorReport = savedReport;
+    state.toolDraft = {
+      compiler: '/opt/gcc-b',
+      objdump: '/usr/bin/objdump',
+      git: '/usr/bin/git',
+      python: '/usr/bin/python3',
+      cmake: '',
+      ninja: '',
+    };
+    const capabilitiesRef = { current: mockCapabilities() };
+    const session = {
+      state,
+      stateRef,
+      capabilitiesRef,
+      capabilitiesVersion: { current: 1 },
+      epoch: { current: 0 },
+      running: { current: false },
+      doctorSeq: { current: 0 },
+      smokeSeq: { current: 0 },
+      draftDoctorSeq: { current: 0 },
+      draftSmokeSeq: { current: 0 },
+      patchState(patch) {
+        Object.assign(state, patch);
+      },
+      field(key) {
+        return (value) => {
+          state[key] = typeof value === 'function' ? value(state[key]) : value;
+        };
+      },
+      call: vi.fn().mockResolvedValue(undefined),
+    };
+
+    let resolveInFlightSmoke;
+    nativeMock.invoke.mockImplementation((command, args) => {
+      if (command === 'run_toolchain_doctor') {
+        return Promise.resolve(args?.overrides ? draftReport : savedReport);
+      }
+      if (command === 'run_toolchain_smoke') {
+        return new Promise((resolve) => {
+          resolveInFlightSmoke = resolve;
+        });
+      }
+      if (command === 'workbench_capabilities') {
+        return Promise.resolve(mockCapabilities());
+      }
+      return Promise.resolve(null);
+    });
+
+    const actions = createSettingsActions(session, { invalidateOperation: vi.fn() });
+
+    // Draft check updates draftDoctorReport only and never mutates saved doctorReport.
+    await actions.runToolchainDoctor({
+      compiler: '/bad/draft-gcc',
+      objdump: null,
+      git: null,
+      python: null,
+      cmake: null,
+      ninja: null,
+    });
+    expect(state.draftDoctorReport).toBe(draftReport);
+    expect(state.doctorReport).toBe(savedReport);
+
+    // Cancel clears draft state without affecting saved doctorReport.
+    actions.resetDraftDiagnostics();
+    expect(state.draftDoctorReport).toBeNull();
+    expect(state.doctorReport).toBe(savedReport);
+
+    // Start an in-flight smoke on config A, then save config B before smoke returns.
+    const oldSmokePromise = actions.runToolchainSmoke(null);
+    expect(state.smokeRunning).toBe(true);
+    await actions.configureTools();
+    expect(state.smokeRunning).toBe(false);
+    expect(state.smokeReport).toBeNull();
+
+    // Old smoke response arrives after save and must be dropped.
+    resolveInFlightSmoke({
+      passed: false,
+      stage: 'build',
+      durationMs: 300,
+      compilerPath: '/opt/gcc-a',
+      cmakePath: '/usr/bin/cmake',
+      ninjaPath: null,
+      summary: message('backend.doctor.smoke_build_failed'),
+      stdoutTail: '',
+      stderrTail: 'stale config A error',
+    });
+    await oldSmokePromise;
+    expect(state.smokeReport).toBeNull();
+    expect(state.smokeRunning).toBe(false);
+  });
+
+  test('environment override faults instruct restarting app instead of locate button, and Testbench prioritizes smokeError over cached smoke', async () => {
+    previewLanguage('zh-CN');
+    const envBlocked = sampleDoctorReport({
+      overallStatus: 'blocked',
+      tools: sampleDoctorReport().tools.map((tool) =>
+        tool.id === 'compiler'
+          ? {
+              ...tool,
+              status: 'missing',
+              source: 'environment_override',
+              resolvedPath: '/env/missing-gcc',
+              version: null,
+              remedy: message('backend.doctor.remedy_env_override_not_found', {
+                env: 'AUTOSAR_CC',
+                tool: 'C Compiler (GCC / Clang)',
+                path: '/env/missing-gcc',
+              }),
+              detail: 'File not found: /env/missing-gcc',
+            }
+          : tool,
+      ),
+    });
+
+    const settingsController = withCommands(
+      mockController({
+        settingsOpen: true,
+        settingsCategory: 'tools',
+        capabilities: mockCapabilities({ configuredExecutionTools: null }),
+        doctorReport: envBlocked,
+      }),
+    );
+    const settingsRender = render(
+      React.createElement(SettingsPage, { controller: settingsController }),
+    );
+    expect(settingsRender.queryByTestId('doctor-locate-compiler')).toBeNull();
+    expect(settingsRender.getByTestId('doctor-env-hint-compiler').textContent).toContain(
+      'AUTOSAR_CC',
+    );
+    settingsRender.unmount();
+
+    const cachedPassedSmoke = {
+      passed: true,
+      stage: 'passed',
+      durationMs: 420,
+      compilerPath: '/usr/bin/gcc',
+      cmakePath: '/usr/bin/cmake',
+      ninjaPath: '/usr/bin/ninja',
+      summary: message('backend.doctor.smoke_passed', { durationMs: '420' }),
+      stdoutTail: 'AUTRA_TOOLCHAIN_SMOKE_OK',
+      stderrTail: '',
+    };
+    const tbController = mockController({
+      workspace: mockWorkspace({ dirty: false }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      doctorReport: sampleDoctorReport({ overallStatus: 'ready' }),
+      smokeReport: cachedPassedSmoke,
+      smokeError: 'IPC smoke invocation failed',
+    });
+    const tbRender = render(React.createElement(TestbenchView, { controller: tbController }));
+    await act(async () => {
+      fireEvent.click(tbRender.getByTestId('tb-doctor-chip'));
+    });
+    await waitFor(() => expect(tbRender.getByTestId('tb-doctor-popover')).toBeTruthy());
+    expect(tbRender.getByTestId('tb-doctor-popover-smoke-error').textContent).toContain(
+      'IPC smoke invocation failed',
+    );
+    expect(tbRender.queryByTestId('tb-doctor-popover-smoke-result')).toBeNull();
+  });
 });

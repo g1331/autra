@@ -31,6 +31,12 @@ export type SettingsState = {
   smokeReport: ToolchainSmokeReport | null;
   smokeRunning: boolean;
   smokeError: Text | null;
+  draftDoctorReport: ToolchainDoctorReport | null;
+  draftDoctorChecking: boolean;
+  draftDoctorError: Text | null;
+  draftSmokeReport: ToolchainSmokeReport | null;
+  draftSmokeRunning: boolean;
+  draftSmokeError: Text | null;
 };
 
 export function normalizeToolDraft(tools?: ExecutionTools | null): ExecutionTools {
@@ -66,5 +72,11 @@ export function initialSettingsState(): SettingsState {
     smokeReport: null,
     smokeRunning: false,
     smokeError: null,
+    draftDoctorReport: null,
+    draftDoctorChecking: false,
+    draftDoctorError: null,
+    draftSmokeReport: null,
+    draftSmokeRunning: false,
+    draftSmokeError: null,
   };
 }

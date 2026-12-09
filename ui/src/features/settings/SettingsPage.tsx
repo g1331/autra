@@ -101,6 +101,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
     c.setToolDraft(normalizeToolDraft(c.capabilities?.configuredExecutionTools));
     c.setSettingsNotice(null);
     c.setToolErrors({});
+    c.resetDraftDiagnostics?.();
     c.setSettingsOpen(false);
   }
 

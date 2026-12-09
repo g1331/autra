@@ -162,6 +162,7 @@ export function mockController(overrides = {}) {
     clearTestbenchTraces: vi.fn(),
     runToolchainDoctor: vi.fn(),
     runToolchainSmoke: vi.fn(),
+    resetDraftDiagnostics: vi.fn(),
     commands: [],
     errorCount: 0,
     warningCount: 0,

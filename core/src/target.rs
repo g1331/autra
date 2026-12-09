@@ -61,18 +61,32 @@ fn validate_normalized_path(name: &str, path: &Path) -> Result<(), crate::messag
     Ok(())
 }
 
+pub(crate) fn is_executable_file(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path)
+            .map(|meta| meta.is_file() && (meta.permissions().mode() & 0o111 != 0))
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
+}
+
 fn find_executable_in_dir(dir: &Path, names: &[&str], append_exe: bool) -> Option<PathBuf> {
     if !is_normalized_absolute(dir) {
         return None;
     }
     for name in names {
         let candidate = dir.join(name);
-        if candidate.is_file() {
+        if is_executable_file(&candidate) {
             return Some(candidate);
         }
         if append_exe && candidate.extension().is_none() {
             let with_exe = candidate.with_extension("exe");
-            if with_exe.is_file() {
+            if is_executable_file(&with_exe) {
                 return Some(with_exe);
             }
         }
@@ -473,9 +487,15 @@ impl DiscoveredToolchain {
 }
 
 fn non_empty_override(raw: Option<&str>) -> Option<PathBuf> {
-    raw.map(str::trim)
-        .filter(|value| !value.is_empty())
+    raw.filter(|value| !value.trim().is_empty())
         .map(PathBuf::from)
+}
+
+fn non_empty_env_value(value: &OsString) -> bool {
+    match value.to_str() {
+        Some(text) => !text.trim().is_empty(),
+        None => !value.is_empty(),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -493,7 +513,7 @@ where
     E: Fn(&str) -> Vec<PathBuf>,
 {
     let explicit = env_lookup(kind.env_var())
-        .filter(|value| !value.is_empty())
+        .filter(non_empty_env_value)
         .map(|value| {
             (
                 ToolDiscoverySource::EnvironmentOverride,
@@ -724,8 +744,16 @@ impl ExecutionSettings {
         Ok(self)
     }
 
-    pub fn from_environment() -> Result<Self, crate::message::LocalizedText> {
-        let discovered = discover_toolchain(None);
+    fn from_environment_with<F, E>(
+        env_lookup: F,
+        extra_dirs_for: E,
+        append_exe: bool,
+    ) -> Result<Self, crate::message::LocalizedText>
+    where
+        F: Fn(&str) -> Option<OsString>,
+        E: Fn(&str) -> Vec<PathBuf>,
+    {
+        let discovered = discover_toolchain_with(None, &env_lookup, &extra_dirs_for, append_exe);
         let require = |entry: &ResolvedToolEntry| {
             entry.path.clone().ok_or_else(|| {
                 crate::product_message!(
@@ -740,17 +768,35 @@ impl ExecutionSettings {
             require(&discovered.git)?,
             require(&discovered.python)?,
         )?;
-        let cmake = discovered
-            .cmake
-            .file_exists
-            .then_some(discovered.cmake.path)
-            .flatten();
-        let ninja = discovered
-            .ninja
-            .file_exists
-            .then_some(discovered.ninja.path)
-            .flatten();
+        // Preserve fallback auto-discovery compatibility for optional CMAKE / NINJA
+        // environment overrides pointing to invalid or missing paths, while
+        // `discover_toolchain` still surfaces those overrides for Doctor diagnostics.
+        let cmake = find_build_tool_with(
+            "CMAKE",
+            "cmake",
+            &base,
+            &env_lookup,
+            &extra_dirs_for("cmake"),
+            append_exe,
+        );
+        let ninja = find_build_tool_with(
+            "NINJA",
+            "ninja",
+            &base,
+            &env_lookup,
+            &extra_dirs_for("ninja"),
+            append_exe,
+        );
         base.with_build_tools(cmake, ninja)
+    }
+
+    pub fn from_environment() -> Result<Self, crate::message::LocalizedText> {
+        #[cfg(windows)]
+        let extra_dirs = |tool: &str| windows_discovery::extra_build_tool_dirs(tool);
+        #[cfg(not(windows))]
+        let extra_dirs = |_tool: &str| Vec::new();
+
+        Self::from_environment_with(|key| std::env::var_os(key), extra_dirs, cfg!(windows))
     }
 
     pub fn python_from_environment() -> Option<PathBuf> {
@@ -777,14 +823,14 @@ fn find_build_tool_with(
     };
     if let Some(path) = explicit
         && is_normalized_absolute(path)
-        && path.is_file()
+        && is_executable_file(path)
     {
         return Some(path.clone());
     }
 
-    if let Some(value) = env_lookup(env_var).filter(|value| !value.is_empty()) {
-        let path = PathBuf::from(value);
-        if is_normalized_absolute(&path) && path.is_file() {
+    if let Some(value) = env_lookup(env_var).filter(non_empty_env_value) {
+        let path = strip_windows_verbatim_prefix(&PathBuf::from(value));
+        if is_normalized_absolute(&path) && is_executable_file(&path) {
             return Some(path);
         }
     }
@@ -877,6 +923,23 @@ mod tests {
                 fs::create_dir_all(parent).unwrap();
             }
             fs::write(&path, b"stub").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            path
+        }
+
+        #[cfg(unix)]
+        fn create_non_executable_file(&self, rel: &str) -> PathBuf {
+            use std::os::unix::fs::PermissionsExt;
+            let path = self.0.join(rel);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(&path, b"not executable").unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
             path
         }
     }
@@ -1237,5 +1300,110 @@ mod tests {
             with_env.compiler.source,
             ToolDiscoverySource::EnvironmentOverride
         );
+    }
+
+    #[test]
+    fn overrides_preserve_trailing_spaces_while_whitespace_only_is_unset() {
+        let temp = TempDir::new("trailing-space");
+        let spaced_cc = temp.create_file("dir/gcc ");
+        let spaced_str = spaced_cc.to_string_lossy().into_owned();
+        let overrides = ToolPathOverrides {
+            compiler: Some(spaced_str.clone()),
+            cmake: Some("   \t ".into()),
+            ..Default::default()
+        };
+        let discovered = discover_toolchain_with(Some(&overrides), |_| None, |_| Vec::new(), false);
+        assert_eq!(discovered.compiler.path.as_ref(), Some(&spaced_cc));
+        assert_eq!(
+            discovered.compiler.source,
+            ToolDiscoverySource::CustomOverride
+        );
+        assert!(discovered.compiler.file_exists);
+        assert_eq!(discovered.cmake.path, None);
+        assert_eq!(discovered.cmake.source, ToolDiscoverySource::NotFound);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn auto_discovery_skips_non_executable_candidates_while_explicit_override_preserves_them() {
+        let temp = TempDir::new("skip-nonexec");
+        let bad_clang = temp.create_non_executable_file("first/clang");
+        let good_clang = temp.create_file("second/clang");
+        let path_val = std::env::join_paths([
+            bad_clang.parent().unwrap().to_path_buf(),
+            good_clang.parent().unwrap().to_path_buf(),
+        ])
+        .unwrap();
+        let env = HashMap::from([("PATH", path_val)]);
+
+        let auto =
+            discover_toolchain_with(None, |key| env.get(key).cloned(), |_| Vec::new(), false);
+        assert_eq!(auto.compiler.path.as_ref(), Some(&good_clang));
+        assert_eq!(auto.compiler.source, ToolDiscoverySource::AutoDiscovered);
+
+        let explicit = ToolPathOverrides {
+            compiler: Some(bad_clang.to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let with_override = discover_toolchain_with(
+            Some(&explicit),
+            |key| env.get(key).cloned(),
+            |_| Vec::new(),
+            false,
+        );
+        assert_eq!(with_override.compiler.path.as_ref(), Some(&bad_clang));
+        assert_eq!(
+            with_override.compiler.source,
+            ToolDiscoverySource::CustomOverride
+        );
+    }
+
+    #[test]
+    fn from_environment_falls_back_when_cmake_or_ninja_env_override_is_invalid() {
+        let temp = TempDir::new("env-fallback");
+        let gcc = temp.create_file("bin/gcc");
+        let objdump = temp.create_file("bin/objdump");
+        let git = temp.create_file("bin/git");
+        let python = temp.create_file("bin/python3");
+        let path_cmake = temp.create_file("bin/cmake");
+        let path_ninja = temp.create_file("bin/ninja");
+        let missing_cmake = temp.0.join("missing/cmake");
+        let missing_ninja = temp.0.join("missing/ninja");
+
+        let env = HashMap::from([
+            ("PATH", gcc.parent().unwrap().as_os_str().to_os_string()),
+            ("CMAKE", missing_cmake.as_os_str().to_os_string()),
+            ("NINJA", missing_ninja.as_os_str().to_os_string()),
+        ]);
+
+        // ExecutionSettings::from_environment falls back to PATH cmake/ninja.
+        let settings = ExecutionSettings::from_environment_with(
+            |key| env.get(key).cloned(),
+            |_| Vec::new(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(settings.compiler, gcc);
+        assert_eq!(settings.objdump, objdump);
+        assert_eq!(settings.git, git);
+        assert_eq!(settings.python, python);
+        assert_eq!(settings.cmake.as_ref(), Some(&path_cmake));
+        assert_eq!(settings.ninja.as_ref(), Some(&path_ninja));
+
+        // Meanwhile discover_toolchain still surfaces the invalid env overrides for Doctor.
+        let discovered =
+            discover_toolchain_with(None, |key| env.get(key).cloned(), |_| Vec::new(), false);
+        assert_eq!(discovered.cmake.path.as_ref(), Some(&missing_cmake));
+        assert_eq!(
+            discovered.cmake.source,
+            ToolDiscoverySource::EnvironmentOverride
+        );
+        assert!(!discovered.cmake.file_exists);
+        assert_eq!(discovered.ninja.path.as_ref(), Some(&missing_ninja));
+        assert_eq!(
+            discovered.ninja.source,
+            ToolDiscoverySource::EnvironmentOverride
+        );
+        assert!(!discovered.ninja.file_exists);
     }
 }

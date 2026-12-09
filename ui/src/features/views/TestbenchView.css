@@ -826,9 +826,10 @@
   color: var(--muted);
   padding-left: 13px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
 }
 .tb-doctor-popover-remedy {
   font-size: 11px;
@@ -863,9 +864,10 @@
 .tb-doctor-popover-smoke-text {
   color: var(--text);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
 }
 .tb-doctor-popover-actions {
   display: flex;

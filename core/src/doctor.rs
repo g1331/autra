@@ -10,20 +10,24 @@ use crate::generator::remove_dir_all_best_effort;
 use crate::integration::handoff::{cmake_build_argv, cmake_configure_argv};
 use crate::message::LocalizedText;
 use crate::target::{
-    BuildTarget, DiscoveredToolchain, ExecutionToolKind, ResolvedToolEntry, ToolDiscoverySource,
-    ToolPathOverrides, discover_toolchain, strip_windows_verbatim_prefix,
+    BuildTarget, DiscoveredToolchain, ExecutionSettings, ExecutionToolKind, ResolvedToolEntry,
+    ToolDiscoverySource, ToolPathOverrides, discover_toolchain, is_executable_file,
+    strip_windows_verbatim_prefix,
 };
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 const DEFAULT_SMOKE_TIMEOUT: Duration = Duration::from_secs(15);
+const VERSION_OUTPUT_LIMIT: usize = 16 * 1024;
 const OUTPUT_TAIL_LIMIT: usize = 4096;
 const SMOKE_MARKER: &str = "AUTRA_TOOLCHAIN_SMOKE_OK";
+const SMOKE_MSVC_MARKER: &str = "AUTRA_TOOLCHAIN_SMOKE_OK:MSVC";
 
 const SMOKE_C_SOURCE: &str = r#"#include <stdint.h>
 #include <stdio.h>
@@ -34,13 +38,20 @@ int main(void) {
     if (actual != expected) {
         return 1;
     }
+#if defined(_MSC_VER) && !defined(__clang__)
+    (void)puts("AUTRA_TOOLCHAIN_SMOKE_OK:MSVC");
+#else
     (void)puts("AUTRA_TOOLCHAIN_SMOKE_OK");
+#endif
     return 0;
 }
 "#;
 
 const SMOKE_CMAKELISTS: &str = r#"cmake_minimum_required(VERSION 3.20)
 project(autra_toolchain_smoke LANGUAGES C)
+if(AUTRA_DISALLOW_MSVC AND CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+    message(FATAL_ERROR "CMake selected MSVC via generator '${CMAKE_GENERATOR}' instead of the configured GCC/Clang compiler. Install or configure Ninja (or MinGW Makefiles) to use GCC/Clang on Windows.")
+endif()
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_executable(toolchain_smoke "${CMAKE_SOURCE_DIR}/smoke.c")
@@ -127,7 +138,18 @@ pub struct ToolchainSmokeReport {
     pub stderr_tail: String,
 }
 
-struct TempDirGuard(PathBuf);
+/// Optional pre-created process supervisor passed by desktop callers so startup errors
+/// are preserved without spawning a second Python supervisor.
+pub enum DoctorSupervisor<'a> {
+    Auto,
+    Ready(&'a ProcessOwner),
+    Failed(&'a str),
+}
+
+struct TempDirGuard {
+    path: PathBuf,
+    cleaned: bool,
+}
 
 impl TempDirGuard {
     fn create(prefix: &str) -> Result<Self, String> {
@@ -149,7 +171,10 @@ impl TempDirGuard {
                     }
                     let canonical = fs::canonicalize(&candidate).unwrap_or(candidate);
                     let normalized = strip_windows_verbatim_prefix(&canonical);
-                    return Ok(Self(normalized));
+                    return Ok(Self {
+                        path: normalized,
+                        cleaned: false,
+                    });
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(error) => return Err(error.to_string()),
@@ -159,13 +184,23 @@ impl TempDirGuard {
     }
 
     fn path(&self) -> &Path {
-        &self.0
+        &self.path
+    }
+
+    /// Attempt to remove the temporary directory and return whether it is actually gone.
+    fn cleanup(mut self) -> bool {
+        remove_dir_all_best_effort(&self.path);
+        self.cleaned = true;
+        !self.path.exists()
     }
 }
 
 impl Drop for TempDirGuard {
     fn drop(&mut self) {
-        remove_dir_all_best_effort(&self.0);
+        if !self.cleaned {
+            remove_dir_all_best_effort(&self.path);
+            self.cleaned = true;
+        }
     }
 }
 
@@ -176,18 +211,10 @@ struct ParsedVersion {
     flavor: Option<&'static str>,
 }
 
-fn is_executable_file(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::metadata(path)
-            .map(|meta| meta.is_file() && (meta.permissions().mode() & 0o111 != 0))
-            .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file()
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ProbeError {
+    Timeout(String),
+    LaunchOrExit(String),
 }
 
 fn now_unix_ms() -> u64 {
@@ -214,10 +241,44 @@ fn tail_string(raw: &str, limit: usize) -> String {
     trimmed[start..].to_owned()
 }
 
-fn read_tail(path: &Path) -> String {
-    let bytes = fs::read(path).unwrap_or_default();
-    let slice = &bytes[bytes.len().saturating_sub(OUTPUT_TAIL_LIMIT)..];
+fn read_head_bounded(path: &Path, limit: usize) -> String {
+    let Ok(file) = File::open(path) else {
+        return String::new();
+    };
+    let mut bytes = Vec::with_capacity(limit.min(4096));
+    let _ = file.take(limit as u64).read_to_end(&mut bytes);
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn read_tail_bounded(path: &Path, limit: usize) -> String {
+    let Ok(mut file) = File::open(path) else {
+        return String::new();
+    };
+    let len = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    let truncated = len > limit as u64;
+    if truncated && file.seek(SeekFrom::Start(len - limit as u64)).is_err() {
+        return String::new();
+    }
+    let mut bytes = Vec::with_capacity((len.min(limit as u64)) as usize);
+    if file.take(limit as u64).read_to_end(&mut bytes).is_err() {
+        return String::new();
+    }
+    let mut slice = bytes.as_slice();
+    if truncated {
+        // Drop any leading UTF-8 continuation bytes after seeking into the middle of a char.
+        while let Some(&first) = slice.first() {
+            if (first & 0b1100_0000) == 0b1000_0000 {
+                slice = &slice[1..];
+            } else {
+                break;
+            }
+        }
+    }
     String::from_utf8_lossy(slice).trim().to_owned()
+}
+
+fn read_tail(path: &Path) -> String {
+    read_tail_bounded(path, OUTPUT_TAIL_LIMIT)
 }
 
 fn first_non_empty_line(text: &str) -> Option<String> {
@@ -272,6 +333,31 @@ fn extract_version_tuple(text: &str) -> Option<(String, (u32, u32))> {
     None
 }
 
+fn is_bare_ninja_version_line(output: &str, first_line: &str) -> bool {
+    // Ninja `--version` emits a single bare version token like `1.12.1` or
+    // `1.12.1.git.kitware.jobserver-1` with no whitespace or tool-name prefix.
+    if output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .count()
+        != 1
+    {
+        return false;
+    }
+    if first_line.bytes().any(|b| b.is_ascii_whitespace()) {
+        return false;
+    }
+    let bytes = first_line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == 0 || i + 1 >= bytes.len() || bytes[i] != b'.' || !bytes[i + 1].is_ascii_digit() {
+        return false;
+    }
+    true
+}
+
 fn parse_tool_version(kind: ExecutionToolKind, output: &str) -> Option<ParsedVersion> {
     let first_line = first_non_empty_line(output)?;
     let lower_full = output.to_ascii_lowercase();
@@ -279,16 +365,21 @@ fn parse_tool_version(kind: ExecutionToolKind, output: &str) -> Option<ParsedVer
 
     match kind {
         ExecutionToolKind::Compiler => {
+            if lower_first.contains("objdump") || lower_first.contains("binutils") {
+                return None;
+            }
             let flavor = if lower_first.contains("clang") || lower_full.contains("clang version") {
                 Some("Clang")
             } else if lower_first.contains("gcc")
-                || lower_first.contains("cc ")
+                || lower_first.starts_with("cc ")
+                || lower_first.starts_with("cc.exe")
                 || lower_full.contains("free software foundation")
             {
                 Some("GCC")
             } else {
                 None
             };
+            let flavor_name = flavor?;
             // GCC often prints distro info in parentheses like `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`.
             // Prefer the trailing version after the last `)` when present.
             let candidate_text = first_line
@@ -298,24 +389,26 @@ fn parse_tool_version(kind: ExecutionToolKind, output: &str) -> Option<ParsedVer
                 .unwrap_or(&first_line);
             let (raw, semver) =
                 extract_version_tuple(candidate_text).or_else(|| extract_version_tuple(output))?;
-            let display = match flavor {
-                Some(name) => format!("{name} {raw}"),
-                None => raw,
-            };
             Some(ParsedVersion {
-                display,
+                display: format!("{flavor_name} {raw}"),
                 semver,
                 flavor,
             })
         }
         ExecutionToolKind::Objdump => {
-            let flavor = if lower_full.contains("llvm") {
+            if lower_first.contains("clang") {
+                return None;
+            }
+            let flavor = if lower_first.contains("llvm") || lower_full.contains("llvm version") {
                 Some("LLVM")
-            } else if lower_first.contains("gnu") {
+            } else if lower_first.contains("objdump")
+                || (lower_first.contains("gnu") && lower_full.contains("objdump"))
+            {
                 Some("GNU")
             } else {
                 None
             };
+            let flavor_name = flavor?;
             let candidate_text = first_line
                 .rsplit_once(')')
                 .map(|(_, trailing)| trailing)
@@ -323,22 +416,50 @@ fn parse_tool_version(kind: ExecutionToolKind, output: &str) -> Option<ParsedVer
                 .unwrap_or(output);
             let (raw, semver) =
                 extract_version_tuple(candidate_text).or_else(|| extract_version_tuple(output))?;
-            let display = match flavor {
-                Some(name) => format!("{name} {raw}"),
-                None => raw,
-            };
             Some(ParsedVersion {
-                display,
+                display: format!("{flavor_name} {raw}"),
                 semver,
                 flavor,
             })
         }
-        ExecutionToolKind::Cmake
-        | ExecutionToolKind::Ninja
-        | ExecutionToolKind::Git
-        | ExecutionToolKind::Python => {
-            let (raw, semver) =
-                extract_version_tuple(&first_line).or_else(|| extract_version_tuple(output))?;
+        ExecutionToolKind::Cmake => {
+            if !lower_first.contains("cmake") {
+                return None;
+            }
+            let (raw, semver) = extract_version_tuple(&first_line)?;
+            Some(ParsedVersion {
+                display: raw,
+                semver,
+                flavor: None,
+            })
+        }
+        ExecutionToolKind::Ninja => {
+            if !is_bare_ninja_version_line(output, &first_line) {
+                return None;
+            }
+            let (raw, semver) = extract_version_tuple(&first_line)?;
+            Some(ParsedVersion {
+                display: raw,
+                semver,
+                flavor: None,
+            })
+        }
+        ExecutionToolKind::Git => {
+            if !lower_first.starts_with("git version ") {
+                return None;
+            }
+            let (raw, semver) = extract_version_tuple(&first_line)?;
+            Some(ParsedVersion {
+                display: raw,
+                semver,
+                flavor: None,
+            })
+        }
+        ExecutionToolKind::Python => {
+            if !lower_first.starts_with("python ") {
+                return None;
+            }
+            let (raw, semver) = extract_version_tuple(&first_line)?;
             Some(ParsedVersion {
                 display: raw,
                 semver,
@@ -368,6 +489,35 @@ fn minimum_version_for(
     }
 }
 
+fn supervisor_python_display(discovered: &DiscoveredToolchain) -> String {
+    if discovered.python.file_exists
+        && let Some(python) = discovered.python.path.as_deref()
+        && is_executable_file(python)
+    {
+        return strip_windows_verbatim_prefix(python)
+            .to_string_lossy()
+            .into_owned();
+    }
+    if let Some(python) = ExecutionSettings::python_from_environment() {
+        return strip_windows_verbatim_prefix(&python)
+            .to_string_lossy()
+            .into_owned();
+    }
+    "python".into()
+}
+
+/// Format a diagnostic detail naming the exact Python executable used when starting
+/// the managed process supervisor fails.
+pub fn format_supervisor_startup_error(
+    discovered: &DiscoveredToolchain,
+    error: &LocalizedText,
+) -> String {
+    format!(
+        "Python supervisor ({}) failed to start: {error}",
+        supervisor_python_display(discovered)
+    )
+}
+
 /// Build a managed `ProcessOwner` using the discovered Python path when available.
 pub fn create_doctor_process_owner(
     discovered: &DiscoveredToolchain,
@@ -385,7 +535,7 @@ fn probe_version(
     path: &Path,
     logs: &Path,
     owner: &ProcessOwner,
-) -> Result<(String, Option<String>), String> {
+) -> Result<(String, Option<String>), ProbeError> {
     let mut spec = ProcessSpec::for_duration(
         vec![path.as_os_str().to_os_string(), OsString::from("--version")],
         logs.to_path_buf(),
@@ -393,13 +543,24 @@ fn probe_version(
         VERSION_PROBE_TIMEOUT,
         logs.to_path_buf(),
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| ProbeError::LaunchOrExit(error.to_string()))?;
     spec.completion = CompletionPolicy::CloseTreeOnExit;
 
-    let mut process = owner.spawn(spec, None).map_err(|error| error.to_string())?;
-    let result = process.wait().map_err(|error| error.to_string())?;
-    let stdout = fs::read_to_string(&result.stdout).unwrap_or_default();
-    let stderr = fs::read_to_string(&result.stderr).unwrap_or_default();
+    let mut process = owner.spawn(spec, None).map_err(|error| {
+        if matches!(
+            &error,
+            LocalizedText::Message(msg) if msg.key == "backend.execution.expired_before_launch"
+        ) {
+            ProbeError::Timeout(error.to_string())
+        } else {
+            ProbeError::LaunchOrExit(error.to_string())
+        }
+    })?;
+    let result = process
+        .wait()
+        .map_err(|error| ProbeError::LaunchOrExit(error.to_string()))?;
+    let stdout = read_head_bounded(&result.stdout, VERSION_OUTPUT_LIMIT);
+    let stderr = read_head_bounded(&result.stderr, VERSION_OUTPUT_LIMIT);
 
     if !result.success() {
         let combined = if !stderr.trim().is_empty() {
@@ -412,7 +573,10 @@ fn probe_version(
                 result.status, result.exit_code
             )
         };
-        return Err(combined);
+        if result.status == ProcessStatus::Timeout {
+            return Err(ProbeError::Timeout(combined));
+        }
+        return Err(ProbeError::LaunchOrExit(combined));
     }
 
     let combined = if stdout.trim().is_empty() {
@@ -424,10 +588,237 @@ fn probe_version(
     Ok((combined, first))
 }
 
+fn remedy_for_path_invalid(
+    source: ToolDiscoverySource,
+    env_var: &str,
+    tool_label: &str,
+    display_path: &str,
+) -> LocalizedText {
+    if source == ToolDiscoverySource::EnvironmentOverride {
+        crate::product_message!(
+            "backend.doctor.remedy_env_override_invalid",
+            "env" => env_var,
+            "tool" => tool_label,
+            "path" => display_path
+        )
+    } else {
+        crate::product_message!(
+            "backend.doctor.remedy_path_invalid",
+            "tool" => tool_label,
+            "path" => display_path
+        )
+    }
+}
+
+fn remedy_for_path_not_found(
+    source: ToolDiscoverySource,
+    env_var: &str,
+    tool_label: &str,
+    display_path: &str,
+) -> LocalizedText {
+    if source == ToolDiscoverySource::EnvironmentOverride {
+        crate::product_message!(
+            "backend.doctor.remedy_env_override_not_found",
+            "env" => env_var,
+            "tool" => tool_label,
+            "path" => display_path
+        )
+    } else {
+        crate::product_message!(
+            "backend.doctor.remedy_path_not_found",
+            "tool" => tool_label,
+            "path" => display_path
+        )
+    }
+}
+
+fn remedy_for_not_executable(
+    source: ToolDiscoverySource,
+    env_var: &str,
+    tool_label: &str,
+    display_path: &str,
+) -> LocalizedText {
+    if source == ToolDiscoverySource::EnvironmentOverride {
+        crate::product_message!(
+            "backend.doctor.remedy_env_override_not_executable",
+            "env" => env_var,
+            "tool" => tool_label,
+            "path" => display_path
+        )
+    } else {
+        crate::product_message!(
+            "backend.doctor.remedy_path_not_executable",
+            "tool" => tool_label,
+            "path" => display_path
+        )
+    }
+}
+
+fn remedy_for_version_unparsed(
+    source: ToolDiscoverySource,
+    env_var: &str,
+    tool_label: &str,
+) -> LocalizedText {
+    if source == ToolDiscoverySource::EnvironmentOverride {
+        crate::product_message!(
+            "backend.doctor.remedy_env_override_version_unparsed",
+            "env" => env_var,
+            "tool" => tool_label
+        )
+    } else {
+        crate::product_message!(
+            "backend.doctor.remedy_version_unparsed",
+            "tool" => tool_label
+        )
+    }
+}
+
+fn remedy_for_version_old(
+    source: ToolDiscoverySource,
+    env_var: &str,
+    tool_label: &str,
+    version: &str,
+    minimum: &str,
+) -> LocalizedText {
+    if source == ToolDiscoverySource::EnvironmentOverride {
+        crate::product_message!(
+            "backend.doctor.remedy_env_override_version_old",
+            "env" => env_var,
+            "tool" => tool_label,
+            "version" => version,
+            "minimum" => minimum
+        )
+    } else {
+        crate::product_message!(
+            "backend.doctor.remedy_version_old",
+            "tool" => tool_label,
+            "version" => version,
+            "minimum" => minimum
+        )
+    }
+}
+
+fn evaluate_probe_outcome(
+    entry: &ResolvedToolEntry,
+    resolved_path: Option<String>,
+    display_path: &str,
+    probe: Result<(String, Option<String>), ProbeError>,
+) -> ToolchainToolCheck {
+    let kind = entry.kind;
+    let tool_label = kind.display_name();
+    let settings_field = kind.settings_field().to_owned();
+    let env_var = kind.env_var().to_owned();
+    let required = kind.required();
+
+    match probe {
+        Err(ProbeError::Timeout(error_detail)) => ToolchainToolCheck {
+            id: kind,
+            settings_field,
+            env_var,
+            required,
+            status: ToolchainToolStatus::Warning,
+            source: entry.source,
+            resolved_path,
+            version: None,
+            raw_version_line: None,
+            remedy: Some(crate::product_message!(
+                "backend.doctor.remedy_probe_timeout",
+                "tool" => tool_label
+            )),
+            detail: Some(error_detail),
+        },
+        Err(ProbeError::LaunchOrExit(error_detail)) => ToolchainToolCheck {
+            id: kind,
+            settings_field,
+            env_var: env_var.clone(),
+            required,
+            status: ToolchainToolStatus::Missing,
+            source: entry.source,
+            resolved_path,
+            version: None,
+            raw_version_line: None,
+            remedy: Some(remedy_for_not_executable(
+                entry.source,
+                &env_var,
+                tool_label,
+                display_path,
+            )),
+            detail: Some(error_detail),
+        },
+        Ok((output, raw_line)) => match parse_tool_version(kind, &output) {
+            None => ToolchainToolCheck {
+                id: kind,
+                settings_field,
+                env_var: env_var.clone(),
+                required,
+                status: ToolchainToolStatus::Warning,
+                source: entry.source,
+                resolved_path,
+                version: None,
+                raw_version_line: raw_line,
+                remedy: Some(remedy_for_version_unparsed(
+                    entry.source,
+                    &env_var,
+                    tool_label,
+                )),
+                detail: None,
+            },
+            Some(parsed) => {
+                let (min_tuple, min_label) = minimum_version_for(kind, parsed.flavor);
+                if parsed.semver < min_tuple {
+                    ToolchainToolCheck {
+                        id: kind,
+                        settings_field,
+                        env_var: env_var.clone(),
+                        required,
+                        status: ToolchainToolStatus::Warning,
+                        source: entry.source,
+                        resolved_path,
+                        version: Some(parsed.display.clone()),
+                        raw_version_line: raw_line,
+                        remedy: Some(remedy_for_version_old(
+                            entry.source,
+                            &env_var,
+                            tool_label,
+                            &parsed.display,
+                            min_label,
+                        )),
+                        detail: None,
+                    }
+                } else {
+                    let status = match entry.source {
+                        ToolDiscoverySource::CustomOverride
+                        | ToolDiscoverySource::EnvironmentOverride => {
+                            ToolchainToolStatus::CustomOverride
+                        }
+                        ToolDiscoverySource::AutoDiscovered | ToolDiscoverySource::NotFound => {
+                            ToolchainToolStatus::Ok
+                        }
+                    };
+                    ToolchainToolCheck {
+                        id: kind,
+                        settings_field,
+                        env_var,
+                        required,
+                        status,
+                        source: entry.source,
+                        resolved_path,
+                        version: Some(parsed.display),
+                        raw_version_line: raw_line,
+                        remedy: None,
+                        detail: None,
+                    }
+                }
+            }
+        },
+    }
+}
+
 fn evaluate_tool(
     entry: &ResolvedToolEntry,
     logs: Option<&Path>,
     owner: Option<&ProcessOwner>,
+    supervisor_error: Option<&str>,
 ) -> ToolchainToolCheck {
     let kind = entry.kind;
     let tool_label = kind.display_name();
@@ -475,17 +866,18 @@ fn evaluate_tool(
         return ToolchainToolCheck {
             id: kind,
             settings_field,
-            env_var,
+            env_var: env_var.clone(),
             required,
             status: ToolchainToolStatus::Missing,
             source: entry.source,
             resolved_path,
             version: None,
             raw_version_line: None,
-            remedy: Some(crate::product_message!(
-                "backend.doctor.remedy_path_invalid",
-                "tool" => tool_label,
-                "path" => &display_path
+            remedy: Some(remedy_for_path_invalid(
+                entry.source,
+                &env_var,
+                tool_label,
+                &display_path,
             )),
             detail: Some(format!("Non-normalized or relative path: {display_path}")),
         };
@@ -496,17 +888,18 @@ fn evaluate_tool(
         return ToolchainToolCheck {
             id: kind,
             settings_field,
-            env_var,
+            env_var: env_var.clone(),
             required,
             status: ToolchainToolStatus::Missing,
             source: entry.source,
             resolved_path,
             version: None,
             raw_version_line: None,
-            remedy: Some(crate::product_message!(
-                "backend.doctor.remedy_path_not_found",
-                "tool" => tool_label,
-                "path" => &display_path
+            remedy: Some(remedy_for_path_not_found(
+                entry.source,
+                &env_var,
+                tool_label,
+                &display_path,
             )),
             detail: Some(format!("File not found: {display_path}")),
         };
@@ -517,17 +910,18 @@ fn evaluate_tool(
         return ToolchainToolCheck {
             id: kind,
             settings_field,
-            env_var,
+            env_var: env_var.clone(),
             required,
             status: ToolchainToolStatus::Missing,
             source: entry.source,
             resolved_path,
             version: None,
             raw_version_line: None,
-            remedy: Some(crate::product_message!(
-                "backend.doctor.remedy_path_not_executable",
-                "tool" => tool_label,
-                "path" => &display_path
+            remedy: Some(remedy_for_not_executable(
+                entry.source,
+                &env_var,
+                tool_label,
+                &display_path,
             )),
             detail: Some(format!("File is not executable: {display_path}")),
         };
@@ -546,112 +940,56 @@ fn evaluate_tool(
             version: None,
             raw_version_line: None,
             remedy: Some(crate::product_message!(
-                "backend.doctor.remedy_version_unparsed",
+                "backend.doctor.remedy_probe_not_run",
                 "tool" => tool_label
             )),
-            detail: Some("Managed process supervisor unavailable to probe version".into()),
+            detail: Some(
+                supervisor_error
+                    .unwrap_or("Managed process supervisor unavailable to probe version")
+                    .to_owned(),
+            ),
         };
     };
 
-    match probe_version(path, logs_dir, proc_owner) {
-        Err(error_detail) => ToolchainToolCheck {
-            id: kind,
-            settings_field,
-            env_var,
-            required,
-            status: ToolchainToolStatus::Missing,
-            source: entry.source,
-            resolved_path,
-            version: None,
-            raw_version_line: None,
-            remedy: Some(crate::product_message!(
-                "backend.doctor.remedy_path_not_executable",
-                "tool" => tool_label,
-                "path" => &display_path
-            )),
-            detail: Some(error_detail),
-        },
-        Ok((output, raw_line)) => match parse_tool_version(kind, &output) {
-            None => ToolchainToolCheck {
-                id: kind,
-                settings_field,
-                env_var,
-                required,
-                status: ToolchainToolStatus::Warning,
-                source: entry.source,
-                resolved_path,
-                version: None,
-                raw_version_line: raw_line,
-                remedy: Some(crate::product_message!(
-                    "backend.doctor.remedy_version_unparsed",
-                    "tool" => tool_label
-                )),
-                detail: None,
-            },
-            Some(parsed) => {
-                let (min_tuple, min_label) = minimum_version_for(kind, parsed.flavor);
-                if parsed.semver < min_tuple {
-                    ToolchainToolCheck {
-                        id: kind,
-                        settings_field,
-                        env_var,
-                        required,
-                        status: ToolchainToolStatus::Warning,
-                        source: entry.source,
-                        resolved_path,
-                        version: Some(parsed.display.clone()),
-                        raw_version_line: raw_line,
-                        remedy: Some(crate::product_message!(
-                            "backend.doctor.remedy_version_old",
-                            "tool" => tool_label,
-                            "version" => &parsed.display,
-                            "minimum" => min_label
-                        )),
-                        detail: None,
-                    }
-                } else {
-                    let status = match entry.source {
-                        ToolDiscoverySource::CustomOverride
-                        | ToolDiscoverySource::EnvironmentOverride => {
-                            ToolchainToolStatus::CustomOverride
-                        }
-                        ToolDiscoverySource::AutoDiscovered | ToolDiscoverySource::NotFound => {
-                            ToolchainToolStatus::Ok
-                        }
-                    };
-                    ToolchainToolCheck {
-                        id: kind,
-                        settings_field,
-                        env_var,
-                        required,
-                        status,
-                        source: entry.source,
-                        resolved_path,
-                        version: Some(parsed.display),
-                        raw_version_line: raw_line,
-                        remedy: None,
-                        detail: None,
-                    }
-                }
-            }
-        },
-    }
+    let probe = probe_version(path, logs_dir, proc_owner);
+    evaluate_probe_outcome(entry, resolved_path, &display_path, probe)
 }
 
 fn run_toolchain_doctor_with_discovered(
     target: BuildTarget,
     discovered: &DiscoveredToolchain,
     using_draft_overrides: bool,
-    external_owner: Option<&ProcessOwner>,
+    supervisor: DoctorSupervisor<'_>,
 ) -> ToolchainDoctorReport {
     let started = Instant::now();
-    let owned_fallback = if external_owner.is_none() {
-        create_doctor_process_owner(discovered).ok()
-    } else {
-        None
+    let mut owned_fallback = None;
+    let mut supervisor_error: Option<String> = None;
+    let active_owner = match supervisor {
+        DoctorSupervisor::Ready(owner) => Some(owner),
+        DoctorSupervisor::Failed(error) => {
+            supervisor_error = Some(error.to_owned());
+            None
+        }
+        DoctorSupervisor::Auto => match create_doctor_process_owner(discovered) {
+            Ok(owner) => {
+                owned_fallback = Some(owner);
+                owned_fallback.as_ref()
+            }
+            Err(error) => {
+                supervisor_error = Some(format_supervisor_startup_error(discovered, &error));
+                None
+            }
+        },
     };
-    let active_owner = external_owner.or(owned_fallback.as_ref());
-    let temp_logs = TempDirGuard::create("autra-doctor-probe").ok();
+    let temp_logs = match TempDirGuard::create("autra-doctor-probe") {
+        Ok(guard) => Some(guard),
+        Err(error) => {
+            if supervisor_error.is_none() {
+                supervisor_error = Some(format!("Failed to create probe log directory: {error}"));
+            }
+            None
+        }
+    };
 
     let tools: Vec<ToolchainToolCheck> = discovered
         .entries()
@@ -661,6 +999,7 @@ fn run_toolchain_doctor_with_discovered(
                 entry,
                 temp_logs.as_ref().map(TempDirGuard::path),
                 active_owner,
+                supervisor_error.as_deref(),
             )
         })
         .collect();
@@ -694,6 +1033,16 @@ fn run_toolchain_doctor_with_discovered(
     }
 }
 
+/// Inspect the local native toolchain with an explicit pre-created supervisor state.
+pub fn run_toolchain_doctor_with_supervisor(
+    target: BuildTarget,
+    discovered: &DiscoveredToolchain,
+    using_draft_overrides: bool,
+    supervisor: DoctorSupervisor<'_>,
+) -> ToolchainDoctorReport {
+    run_toolchain_doctor_with_discovered(target, discovered, using_draft_overrides, supervisor)
+}
+
 /// Inspect the local native toolchain using the single shared discovery chain.
 pub fn run_toolchain_doctor(
     target: BuildTarget,
@@ -702,7 +1051,11 @@ pub fn run_toolchain_doctor(
     external_owner: Option<&ProcessOwner>,
 ) -> ToolchainDoctorReport {
     let discovered = discover_toolchain(configured);
-    run_toolchain_doctor_with_discovered(target, &discovered, using_draft_overrides, external_owner)
+    let supervisor = match external_owner {
+        Some(owner) => DoctorSupervisor::Ready(owner),
+        None => DoctorSupervisor::Auto,
+    };
+    run_toolchain_doctor_with_discovered(target, &discovered, using_draft_overrides, supervisor)
 }
 
 fn run_smoke_step(
@@ -787,12 +1140,81 @@ fn smoke_binary_path(build_dir: &Path) -> PathBuf {
     }
 }
 
+fn compiler_disallows_msvc(compiler_path: &Path) -> bool {
+    let stem = compiler_path
+        .file_stem()
+        .or_else(|| compiler_path.file_name())
+        .and_then(|name| name.to_str())
+        .map(|name| name.to_ascii_lowercase())
+        .unwrap_or_default();
+    if stem.contains("clang-cl") {
+        return false;
+    }
+    stem.contains("gcc") || stem.contains("clang") || stem == "cc"
+}
+
+fn find_sibling_mingw_make(compiler_path: &Path) -> Option<PathBuf> {
+    let parent = compiler_path.parent()?;
+    for name in ["mingw32-make.exe", "mingw32-make"] {
+        let candidate = parent.join(name);
+        if is_executable_file(&candidate) {
+            return Some(strip_windows_verbatim_prefix(&candidate));
+        }
+    }
+    None
+}
+
+fn smoke_cmake_configure_argv(
+    cmake_path: &Path,
+    src_dir: &Path,
+    build_dir: &Path,
+    ninja_path: Option<&Path>,
+    compiler_path: &Path,
+    is_windows: bool,
+    mingw_make: Option<&Path>,
+) -> Vec<OsString> {
+    let mut argv = cmake_configure_argv(cmake_path, src_dir, build_dir, ninja_path, compiler_path);
+    let disallow_msvc = compiler_disallows_msvc(compiler_path);
+    if is_windows
+        && ninja_path.is_none()
+        && disallow_msvc
+        && let Some(make_path) = mingw_make
+    {
+        let make_path = strip_windows_verbatim_prefix(make_path);
+        argv.push("-G".into());
+        argv.push("MinGW Makefiles".into());
+        let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
+        make_arg.push(make_path.as_os_str());
+        argv.push(make_arg);
+    }
+    if disallow_msvc {
+        argv.push("-DAUTRA_DISALLOW_MSVC=ON".into());
+    }
+    argv
+}
+
+fn smoke_success_summary(duration_ms: u64, cleaned: bool, temp_dir: &Path) -> LocalizedText {
+    if cleaned {
+        crate::product_message!(
+            "backend.doctor.smoke_passed",
+            "durationMs" => duration_ms
+        )
+    } else {
+        crate::product_message!(
+            "backend.doctor.smoke_passed_cleanup_pending",
+            "durationMs" => duration_ms,
+            "path" => temp_dir.display().to_string()
+        )
+    }
+}
+
 fn run_toolchain_smoke_with_discovered(
     discovered: &DiscoveredToolchain,
-    external_owner: Option<&ProcessOwner>,
+    supervisor: DoctorSupervisor<'_>,
+    started: Instant,
     timeout: Duration,
 ) -> (ToolchainSmokeReport, Option<PathBuf>) {
-    let started = Instant::now();
+    let timeout_sec = timeout.as_secs().max(1);
 
     let compiler_display = discovered.compiler.path.as_deref().map(|p| {
         strip_windows_verbatim_prefix(p)
@@ -804,16 +1226,11 @@ fn run_toolchain_smoke_with_discovered(
             .to_string_lossy()
             .into_owned()
     });
-    let ninja_display = discovered
-        .ninja
-        .file_exists
-        .then_some(discovered.ninja.path.as_deref())
-        .flatten()
-        .map(|p| {
-            strip_windows_verbatim_prefix(p)
-                .to_string_lossy()
-                .into_owned()
-        });
+    let ninja_display = discovered.ninja.path.as_deref().map(|p| {
+        strip_windows_verbatim_prefix(p)
+            .to_string_lossy()
+            .into_owned()
+    });
 
     let fail_report = |stage: ToolchainSmokeStage,
                        summary: LocalizedText,
@@ -830,7 +1247,7 @@ fn run_toolchain_smoke_with_discovered(
         stderr_tail,
     };
 
-    // 1. Preflight compiler & cmake availability
+    // 1. Preflight compiler, cmake, and explicit ninja availability
     let Some(compiler_path) = discovered.compiler.path.as_deref() else {
         return (
             fail_report(
@@ -883,6 +1300,10 @@ fn run_toolchain_smoke_with_discovered(
         );
     }
 
+    let explicit_ninja = matches!(
+        discovered.ninja.source,
+        ToolDiscoverySource::CustomOverride | ToolDiscoverySource::EnvironmentOverride
+    );
     let ninja_path = if discovered.ninja.file_exists
         && discovered
             .ninja
@@ -891,39 +1312,102 @@ fn run_toolchain_smoke_with_discovered(
             .is_some_and(is_executable_file)
     {
         discovered.ninja.path.as_deref()
+    } else if explicit_ninja {
+        let broken_ninja = discovered
+            .ninja
+            .path
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "ninja".into());
+        return (
+            fail_report(
+                ToolchainSmokeStage::Preflight,
+                crate::product_message!("backend.doctor.smoke_ninja_unavailable"),
+                String::new(),
+                format!(
+                    "Configured Ninja path does not exist or is not executable: {broken_ninja}"
+                ),
+            ),
+            None,
+        );
     } else {
         None
     };
 
-    let owned_fallback = if external_owner.is_none() {
-        match create_doctor_process_owner(discovered) {
-            Ok(owner) => Some(owner),
+    // Establish the single end-to-end deadline budget covering supervisor startup and all stages.
+    let remaining_initial = timeout.saturating_sub(started.elapsed());
+    if remaining_initial.is_zero() {
+        return (
+            fail_report(
+                ToolchainSmokeStage::Preflight,
+                crate::product_message!("backend.doctor.smoke_timeout", "timeoutSec" => timeout_sec),
+                String::new(),
+                "Smoke test deadline expired before supervisor startup".into(),
+            ),
+            None,
+        );
+    }
+    let remaining_ns = u64::try_from(remaining_initial.as_nanos()).unwrap_or(u64::MAX);
+    let deadline_ns = match monotonic_ns() {
+        Ok(now) => now.saturating_add(remaining_ns),
+        Err(error) => {
+            return (
+                fail_report(
+                    ToolchainSmokeStage::Preflight,
+                    crate::product_message!("backend.doctor.smoke_configure_failed"),
+                    String::new(),
+                    error.to_string(),
+                ),
+                None,
+            );
+        }
+    };
+
+    let mut owned_fallback = None;
+    let owner = match supervisor {
+        DoctorSupervisor::Ready(owner) => owner,
+        DoctorSupervisor::Failed(detail) => {
+            return (
+                fail_report(
+                    ToolchainSmokeStage::Preflight,
+                    crate::product_message!("backend.doctor.smoke_configure_failed"),
+                    String::new(),
+                    detail.to_owned(),
+                ),
+                None,
+            );
+        }
+        DoctorSupervisor::Auto => match create_doctor_process_owner(discovered) {
+            Ok(created) => {
+                owned_fallback = Some(created);
+                owned_fallback.as_ref().expect("just set")
+            }
             Err(error) => {
                 return (
                     fail_report(
                         ToolchainSmokeStage::Preflight,
                         crate::product_message!("backend.doctor.smoke_configure_failed"),
                         String::new(),
-                        error.to_string(),
+                        format_supervisor_startup_error(discovered, &error),
                     ),
                     None,
                 );
             }
-        }
-    } else {
-        None
+        },
     };
-    let Some(owner) = external_owner.or(owned_fallback.as_ref()) else {
+
+    if monotonic_ns().is_ok_and(|now| deadline_ns <= now) {
+        drop(owned_fallback);
         return (
             fail_report(
                 ToolchainSmokeStage::Preflight,
-                crate::product_message!("backend.doctor.smoke_configure_failed"),
+                crate::product_message!("backend.doctor.smoke_timeout", "timeoutSec" => timeout_sec),
                 String::new(),
-                "ProcessOwner unavailable".into(),
+                "Smoke test deadline expired during supervisor startup".into(),
             ),
             None,
         );
-    };
+    }
 
     let temp_root = match TempDirGuard::create("autra-toolchain-smoke") {
         Ok(guard) => guard,
@@ -994,28 +1478,21 @@ fn run_toolchain_smoke_with_discovered(
         );
     }
 
-    let timeout_ns = u64::try_from(timeout.as_nanos()).unwrap_or(u64::MAX);
-    let deadline_ns = match monotonic_ns() {
-        Ok(now) => now.saturating_add(timeout_ns),
-        Err(error) => {
-            drop(owned_fallback);
-            drop(temp_root);
-            return (
-                fail_report(
-                    ToolchainSmokeStage::Preflight,
-                    crate::product_message!("backend.doctor.smoke_configure_failed"),
-                    String::new(),
-                    error.to_string(),
-                ),
-                Some(temp_path_record),
-            );
-        }
-    };
-    let timeout_sec = timeout.as_secs().max(1);
-
     // 2. CMake configure (reusing the exact same argv builder & `\\?\` stripping as ECU builds)
-    let configure_argv =
-        cmake_configure_argv(cmake_path, &src_dir, &build_dir, ninja_path, compiler_path);
+    let mingw_make = if cfg!(windows) && ninja_path.is_none() {
+        find_sibling_mingw_make(compiler_path)
+    } else {
+        None
+    };
+    let configure_argv = smoke_cmake_configure_argv(
+        cmake_path,
+        &src_dir,
+        &build_dir,
+        ninja_path,
+        compiler_path,
+        cfg!(windows),
+        mingw_make.as_deref(),
+    );
     if let Err((status, stdout, stderr)) =
         run_smoke_step(configure_argv, &src_dir, &logs_dir, deadline_ns, owner)
     {
@@ -1076,7 +1553,7 @@ fn run_toolchain_smoke_with_discovered(
 
     // Always tear down local ProcessOwner before cleaning the temp directory so Windows file handles close cleanly.
     drop(owned_fallback);
-    drop(temp_root);
+    let cleaned = temp_root.cleanup();
 
     match exec_result {
         Err((status, stdout, stderr)) => {
@@ -1091,6 +1568,20 @@ fn run_toolchain_smoke_with_discovered(
             )
         }
         Ok((stdout, stderr)) => {
+            if compiler_disallows_msvc(compiler_path) && stdout.contains(SMOKE_MSVC_MARKER) {
+                return (
+                    fail_report(
+                        ToolchainSmokeStage::Execute,
+                        crate::product_message!("backend.doctor.smoke_configure_failed"),
+                        stdout,
+                        format!(
+                            "Compiled binary was built with MSVC instead of configured compiler {}",
+                            compiler_path.display()
+                        ),
+                    ),
+                    Some(temp_path_record),
+                );
+            }
             if !stdout.contains(SMOKE_MARKER) {
                 return (
                     fail_report(
@@ -1107,6 +1598,7 @@ fn run_toolchain_smoke_with_discovered(
                 );
             }
             let duration_ms = elapsed_ms(started);
+            let summary = smoke_success_summary(duration_ms, cleaned, &temp_path_record);
             (
                 ToolchainSmokeReport {
                     passed: true,
@@ -1115,10 +1607,7 @@ fn run_toolchain_smoke_with_discovered(
                     compiler_path: compiler_display,
                     cmake_path: cmake_display,
                     ninja_path: ninja_display,
-                    summary: crate::product_message!(
-                        "backend.doctor.smoke_passed",
-                        "durationMs" => duration_ms
-                    ),
+                    summary,
                     stdout_tail: stdout,
                     stderr_tail: stderr,
                 },
@@ -1128,13 +1617,29 @@ fn run_toolchain_smoke_with_discovered(
     }
 }
 
+/// Run the minimal C99 compile-and-execute smoke test with an explicit pre-created supervisor
+/// and request start timestamp so the end-to-end timeout covers supervisor startup as well.
+pub fn run_toolchain_smoke_with_supervisor(
+    discovered: &DiscoveredToolchain,
+    supervisor: DoctorSupervisor<'_>,
+    started: Instant,
+) -> ToolchainSmokeReport {
+    run_toolchain_smoke_with_discovered(discovered, supervisor, started, DEFAULT_SMOKE_TIMEOUT).0
+}
+
+#[cfg(all(test, feature = "native-tests"))]
 fn run_toolchain_smoke_with_timeout(
     configured: Option<&ToolPathOverrides>,
     external_owner: Option<&ProcessOwner>,
     timeout: Duration,
 ) -> (ToolchainSmokeReport, Option<PathBuf>) {
+    let started = Instant::now();
     let discovered = discover_toolchain(configured);
-    run_toolchain_smoke_with_discovered(&discovered, external_owner, timeout)
+    let supervisor = match external_owner {
+        Some(owner) => DoctorSupervisor::Ready(owner),
+        None => DoctorSupervisor::Auto,
+    };
+    run_toolchain_smoke_with_discovered(&discovered, supervisor, started, timeout)
 }
 
 /// Run the minimal C99 compile-and-execute smoke test in an isolated temporary directory
@@ -1143,56 +1648,37 @@ pub fn run_toolchain_smoke(
     configured: Option<&ToolPathOverrides>,
     external_owner: Option<&ProcessOwner>,
 ) -> ToolchainSmokeReport {
-    run_toolchain_smoke_with_timeout(configured, external_owner, DEFAULT_SMOKE_TIMEOUT).0
+    let started = Instant::now();
+    let discovered = discover_toolchain(configured);
+    let supervisor = match external_owner {
+        Some(owner) => DoctorSupervisor::Ready(owner),
+        None => DoctorSupervisor::Auto,
+    };
+    run_toolchain_smoke_with_discovered(&discovered, supervisor, started, DEFAULT_SMOKE_TIMEOUT).0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::target::discover_toolchain_with;
 
-    /// Hermetic discovery for unit tests: ignores ambient `AUTOSAR_*` / `CMAKE` / `NINJA`
-    /// variables set by CI runners while keeping host `PATH` (plus any parent directory of
-    /// `AUTOSAR_CC` / `AUTOSAR_PYTHON` so compilers installed outside default PATH remain
-    /// auto-discoverable).
-    fn discover_hermetic(configured: Option<&ToolPathOverrides>) -> DiscoveredToolchain {
-        let mut path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|raw| std::env::split_paths(&raw).collect())
-            .unwrap_or_default();
-        for env_var in [
-            "AUTOSAR_CC",
-            "AUTOSAR_OBJDUMP",
-            "AUTOSAR_GIT",
-            "AUTOSAR_PYTHON",
-            "CMAKE",
-            "NINJA",
-        ] {
-            if let Some(val) = std::env::var_os(env_var).filter(|v| !v.is_empty())
-                && let Some(parent) = PathBuf::from(val).parent()
-            {
-                let parent = parent.to_path_buf();
-                if !path_dirs.contains(&parent) {
-                    path_dirs.push(parent);
-                }
-            }
+    fn synthetic_entry(
+        kind: ExecutionToolKind,
+        path: Option<PathBuf>,
+        source: ToolDiscoverySource,
+        file_exists: bool,
+        path_normalized: bool,
+    ) -> ResolvedToolEntry {
+        ResolvedToolEntry {
+            kind,
+            path,
+            source,
+            file_exists,
+            path_normalized,
         }
-        let joined_path = std::env::join_paths(&path_dirs).ok();
-        discover_toolchain_with(
-            configured,
-            |key| {
-                if key == "PATH" {
-                    joined_path.clone()
-                } else {
-                    None
-                }
-            },
-            |_| Vec::new(),
-            cfg!(windows),
-        )
     }
 
     #[test]
-    fn version_parser_handles_gcc_clang_cmake_ninja_objdump_git_python() {
+    fn version_parser_handles_valid_tools_and_rejects_mismatched_identities() {
         let gcc = parse_tool_version(
             ExecutionToolKind::Compiler,
             "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0\nCopyright (C) 2023 Free Software Foundation",
@@ -1255,7 +1741,327 @@ mod tests {
         assert_eq!(python.display, "3.12.3");
         assert_eq!(python.semver, (3, 12));
 
+        // Cross-tool spoofing must be rejected instead of silently parsed as a valid version.
+        assert!(parse_tool_version(ExecutionToolKind::Ninja, "git version 2.47.1").is_none());
+        assert!(parse_tool_version(ExecutionToolKind::Ninja, "1.12.1\nextra line").is_none());
+        assert!(parse_tool_version(ExecutionToolKind::Cmake, "git version 2.47.1").is_none());
+        assert!(parse_tool_version(ExecutionToolKind::Compiler, "cmake version 3.31.6").is_none());
+        assert!(
+            parse_tool_version(
+                ExecutionToolKind::Compiler,
+                "GNU objdump (GNU Binutils) 2.42"
+            )
+            .is_none()
+        );
+        assert!(
+            parse_tool_version(ExecutionToolKind::Objdump, "gcc (Ubuntu 13.3.0) 13.3.0").is_none()
+        );
+        assert!(parse_tool_version(ExecutionToolKind::Git, "Python 3.12.3").is_none());
+        assert!(parse_tool_version(ExecutionToolKind::Python, "git version 2.47.1").is_none());
         assert!(parse_tool_version(ExecutionToolKind::Cmake, "no version here").is_none());
+    }
+
+    #[test]
+    fn bounded_log_readers_truncate_large_files_safely_at_utf8_boundaries() {
+        let temp = TempDirGuard::create("autra-doctor-bounded").unwrap();
+        let log = temp.path().join("big.log");
+        let mut payload = "prefix-".repeat(2000);
+        payload.push_str("中文尾部标记-END");
+        fs::write(&log, &payload).unwrap();
+
+        let tail = read_tail_bounded(&log, 64);
+        assert!(tail.len() <= 64);
+        assert!(tail.ends_with("中文尾部标记-END"));
+        assert!(!tail.contains('\u{FFFD}'));
+
+        let head = read_head_bounded(&log, 32);
+        assert_eq!(head.len(), 32);
+        assert!(head.starts_with("prefix-"));
+    }
+
+    #[test]
+    fn supervisor_startup_failure_preserves_python_path_and_marks_probe_not_run() {
+        let temp = TempDirGuard::create("autra-doctor-supfail").unwrap();
+        let fake_tool = temp.path().join("fake-gcc");
+        fs::write(&fake_tool, b"stub").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&fake_tool, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let discovered = DiscoveredToolchain {
+            compiler: synthetic_entry(
+                ExecutionToolKind::Compiler,
+                Some(fake_tool.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            cmake: synthetic_entry(
+                ExecutionToolKind::Cmake,
+                Some(fake_tool.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            ninja: synthetic_entry(
+                ExecutionToolKind::Ninja,
+                None,
+                ToolDiscoverySource::NotFound,
+                false,
+                false,
+            ),
+            objdump: synthetic_entry(
+                ExecutionToolKind::Objdump,
+                Some(fake_tool.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            git: synthetic_entry(
+                ExecutionToolKind::Git,
+                Some(fake_tool.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            python: synthetic_entry(
+                ExecutionToolKind::Python,
+                Some(fake_tool.clone()),
+                ToolDiscoverySource::CustomOverride,
+                true,
+                true,
+            ),
+        };
+
+        let startup_detail = format_supervisor_startup_error(
+            &discovered,
+            &LocalizedText::from("spawn denied by sandbox"),
+        );
+        assert!(startup_detail.contains(&fake_tool.to_string_lossy().to_string()));
+        assert!(startup_detail.contains("spawn denied by sandbox"));
+
+        let report = run_toolchain_doctor_with_supervisor(
+            BuildTarget::LinuxX64ControlledV1,
+            &discovered,
+            false,
+            DoctorSupervisor::Failed(&startup_detail),
+        );
+        assert_eq!(report.overall_status, ToolchainOverallStatus::Warning);
+        let cc = report
+            .tools
+            .iter()
+            .find(|tool| tool.id == ExecutionToolKind::Compiler)
+            .unwrap();
+        assert_eq!(cc.status, ToolchainToolStatus::Warning);
+        let remedy_wire = serde_json::to_value(cc.remedy.as_ref().unwrap()).unwrap();
+        assert_eq!(remedy_wire["key"], "backend.doctor.remedy_probe_not_run");
+        assert!(
+            cc.detail
+                .as_deref()
+                .unwrap()
+                .contains("spawn denied by sandbox")
+        );
+    }
+
+    #[test]
+    fn probe_timeout_and_env_override_remedies_are_distinguished_from_settings_errors() {
+        let env_entry = synthetic_entry(
+            ExecutionToolKind::Compiler,
+            Some(PathBuf::from("/missing/env-gcc")),
+            ToolDiscoverySource::EnvironmentOverride,
+            false,
+            true,
+        );
+        let missing_check = evaluate_tool(&env_entry, None, None, None);
+        assert_eq!(missing_check.status, ToolchainToolStatus::Missing);
+        let missing_wire = serde_json::to_value(missing_check.remedy.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            missing_wire["key"],
+            "backend.doctor.remedy_env_override_not_found"
+        );
+        assert_eq!(missing_wire["params"]["env"], "AUTOSAR_CC");
+
+        let timeout_check = evaluate_probe_outcome(
+            &env_entry,
+            Some("/usr/bin/gcc".into()),
+            "/usr/bin/gcc",
+            Err(ProbeError::Timeout("status=Timeout".into())),
+        );
+        assert_eq!(timeout_check.status, ToolchainToolStatus::Warning);
+        let timeout_wire = serde_json::to_value(timeout_check.remedy.as_ref().unwrap()).unwrap();
+        assert_eq!(timeout_wire["key"], "backend.doctor.remedy_probe_timeout");
+
+        let launch_check = evaluate_probe_outcome(
+            &env_entry,
+            Some("/usr/bin/gcc".into()),
+            "/usr/bin/gcc",
+            Err(ProbeError::LaunchOrExit("permission denied".into())),
+        );
+        assert_eq!(launch_check.status, ToolchainToolStatus::Missing);
+        let launch_wire = serde_json::to_value(launch_check.remedy.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            launch_wire["key"],
+            "backend.doctor.remedy_env_override_not_executable"
+        );
+    }
+
+    #[test]
+    fn explicit_broken_ninja_fails_smoke_preflight_instead_of_falling_back_to_make() {
+        let temp = TempDirGuard::create("autra-doctor-broken-ninja").unwrap();
+        let fake_exec = temp.path().join("tool");
+        fs::write(&fake_exec, b"stub").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&fake_exec, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let missing_ninja = temp.path().join("missing-ninja");
+
+        let discovered = DiscoveredToolchain {
+            compiler: synthetic_entry(
+                ExecutionToolKind::Compiler,
+                Some(fake_exec.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            cmake: synthetic_entry(
+                ExecutionToolKind::Cmake,
+                Some(fake_exec.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            ninja: synthetic_entry(
+                ExecutionToolKind::Ninja,
+                Some(missing_ninja.clone()),
+                ToolDiscoverySource::CustomOverride,
+                false,
+                true,
+            ),
+            objdump: synthetic_entry(
+                ExecutionToolKind::Objdump,
+                Some(fake_exec.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            git: synthetic_entry(
+                ExecutionToolKind::Git,
+                Some(fake_exec.clone()),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+            python: synthetic_entry(
+                ExecutionToolKind::Python,
+                Some(fake_exec),
+                ToolDiscoverySource::AutoDiscovered,
+                true,
+                true,
+            ),
+        };
+
+        let report = run_toolchain_smoke_with_supervisor(
+            &discovered,
+            DoctorSupervisor::Failed("should not reach supervisor"),
+            Instant::now(),
+        );
+        assert!(!report.passed);
+        assert_eq!(report.stage, ToolchainSmokeStage::Preflight);
+        let summary_wire = serde_json::to_value(&report.summary).unwrap();
+        assert_eq!(
+            summary_wire["key"],
+            "backend.doctor.smoke_ninja_unavailable"
+        );
+        assert!(
+            report
+                .stderr_tail
+                .contains(&missing_ninja.to_string_lossy().to_string())
+        );
+    }
+
+    #[test]
+    fn windows_gcc_smoke_configure_guards_against_silent_msvc_fallback_and_uses_mingw_make() {
+        let cmake = Path::new(r"C:\Program Files\CMake\bin\cmake.exe");
+        let src = Path::new(r"C:\temp\src");
+        let build = Path::new(r"C:\temp\build");
+        let gcc = Path::new(r"C:\msys64\mingw64\bin\gcc.exe");
+        let mingw_make = Path::new(r"C:\msys64\mingw64\bin\mingw32-make.exe");
+
+        let with_make: Vec<String> =
+            smoke_cmake_configure_argv(cmake, src, build, None, gcc, true, Some(mingw_make))
+                .into_iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+        assert!(with_make.contains(&"MinGW Makefiles".to_string()));
+        assert!(with_make.contains(&format!("-DCMAKE_MAKE_PROGRAM={}", mingw_make.display())));
+        assert!(with_make.contains(&"-DAUTRA_DISALLOW_MSVC=ON".to_string()));
+
+        let without_make: Vec<String> =
+            smoke_cmake_configure_argv(cmake, src, build, None, gcc, true, None)
+                .into_iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+        assert!(!without_make.contains(&"MinGW Makefiles".to_string()));
+        assert!(without_make.contains(&"-DAUTRA_DISALLOW_MSVC=ON".to_string()));
+
+        // Honest cleanup summary distinguishes cleaned vs retained temp dir.
+        let cleaned = serde_json::to_value(smoke_success_summary(120, true, src)).unwrap();
+        assert_eq!(cleaned["key"], "backend.doctor.smoke_passed");
+        let retained = serde_json::to_value(smoke_success_summary(120, false, src)).unwrap();
+        assert_eq!(
+            retained["key"],
+            "backend.doctor.smoke_passed_cleanup_pending"
+        );
+        assert_eq!(retained["params"]["path"], src.display().to_string());
+    }
+}
+
+#[cfg(all(test, feature = "native-tests"))]
+mod native_tests {
+    use super::*;
+    use crate::target::discover_toolchain_with;
+
+    /// Hermetic discovery for native tests: ignores ambient `AUTOSAR_*` / `CMAKE` / `NINJA`
+    /// variables set by CI runners while keeping host `PATH` (plus any parent directory of
+    /// `AUTOSAR_*` / `CMAKE` / `NINJA` so tools installed outside default PATH remain
+    /// auto-discoverable).
+    fn discover_hermetic(configured: Option<&ToolPathOverrides>) -> DiscoveredToolchain {
+        let mut path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|raw| std::env::split_paths(&raw).collect())
+            .unwrap_or_default();
+        for env_var in [
+            "AUTOSAR_CC",
+            "AUTOSAR_OBJDUMP",
+            "AUTOSAR_GIT",
+            "AUTOSAR_PYTHON",
+            "CMAKE",
+            "NINJA",
+        ] {
+            if let Some(val) = std::env::var_os(env_var).filter(|v| !v.is_empty())
+                && let Some(parent) = PathBuf::from(val).parent()
+            {
+                let parent = parent.to_path_buf();
+                if !path_dirs.contains(&parent) {
+                    path_dirs.push(parent);
+                }
+            }
+        }
+        let joined_path = std::env::join_paths(&path_dirs).ok();
+        discover_toolchain_with(
+            configured,
+            |key| {
+                if key == "PATH" {
+                    joined_path.clone()
+                } else {
+                    None
+                }
+            },
+            |_| Vec::new(),
+            cfg!(windows),
+        )
     }
 
     #[test]
@@ -1271,7 +2077,7 @@ mod tests {
             BuildTarget::LinuxX64ControlledV1,
             &missing_discovered,
             true,
-            None,
+            DoctorSupervisor::Auto,
         );
         assert_eq!(report.overall_status, ToolchainOverallStatus::Blocked);
         assert!(report.using_draft_overrides);
@@ -1286,8 +2092,13 @@ mod tests {
         let remedy_wire = serde_json::to_value(cc.remedy.as_ref().unwrap()).unwrap();
         assert_eq!(remedy_wire["key"], "backend.doctor.remedy_path_not_found");
 
-        let smoke =
-            run_toolchain_smoke_with_discovered(&missing_discovered, None, DEFAULT_SMOKE_TIMEOUT).0;
+        let smoke = run_toolchain_smoke_with_discovered(
+            &missing_discovered,
+            DoctorSupervisor::Auto,
+            Instant::now(),
+            DEFAULT_SMOKE_TIMEOUT,
+        )
+        .0;
         assert!(!smoke.passed);
         assert_eq!(smoke.stage, ToolchainSmokeStage::Preflight);
         let summary_wire = serde_json::to_value(&smoke.summary).unwrap();
@@ -1315,7 +2126,7 @@ mod tests {
             BuildTarget::LinuxX64ControlledV1,
             &non_exec_discovered,
             true,
-            None,
+            DoctorSupervisor::Auto,
         );
         let cc_non_exec = non_exec_report
             .tools
@@ -1329,17 +2140,19 @@ mod tests {
             "backend.doctor.remedy_path_not_executable"
         );
 
-        let non_exec_smoke =
-            run_toolchain_smoke_with_discovered(&non_exec_discovered, None, DEFAULT_SMOKE_TIMEOUT)
-                .0;
+        let non_exec_smoke = run_toolchain_smoke_with_discovered(
+            &non_exec_discovered,
+            DoctorSupervisor::Auto,
+            Instant::now(),
+            DEFAULT_SMOKE_TIMEOUT,
+        )
+        .0;
         assert!(!non_exec_smoke.passed);
         assert!(!non_exec_smoke.stderr_tail.is_empty());
     }
 
     #[test]
     fn real_c99_compile_smoke_succeeds_fast_and_cleans_up_temp_directory() {
-        // Locate cmake/ninja in workspace .venv if not on system PATH so this test
-        // exercises the real CMake + Ninja + C99 compiler path on the dev host.
         let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let venv_bin = repo_root.join(".venv").join("bin");
         let venv_cmake = venv_bin.join("cmake");
@@ -1356,7 +2169,6 @@ mod tests {
 
         let discovered = discover_toolchain(Some(&overrides));
         if !discovered.compiler.file_exists || !discovered.cmake.file_exists {
-            // Host without native compiler/cmake skips real compilation test.
             return;
         }
 
@@ -1369,6 +2181,8 @@ mod tests {
         );
         assert_eq!(report.stage, ToolchainSmokeStage::Passed);
         assert!(report.stdout_tail.contains(SMOKE_MARKER));
+        let summary_wire = serde_json::to_value(&report.summary).unwrap();
+        assert_eq!(summary_wire["key"], "backend.doctor.smoke_passed");
         assert!(
             report.duration_ms
                 < u64::try_from(DEFAULT_SMOKE_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
@@ -1390,7 +2204,7 @@ mod tests {
             BuildTarget::LinuxX64ControlledV1,
             &auto_discovered,
             false,
-            None,
+            DoctorSupervisor::Auto,
         );
         assert!(!auto_report.using_draft_overrides);
         let cc = auto_report
@@ -1414,7 +2228,7 @@ mod tests {
             BuildTarget::LinuxX64ControlledV1,
             &override_discovered,
             true,
-            None,
+            DoctorSupervisor::Auto,
         );
         let cc_override = override_report
             .tools

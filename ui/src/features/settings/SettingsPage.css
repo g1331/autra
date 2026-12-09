@@ -310,7 +310,7 @@
 }
 .doctor-tool-meta {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   padding-left: 14px;
@@ -320,10 +320,11 @@
   font-size: 11px;
   color: var(--secondary);
   min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.4;
 }
 .doctor-tool-source {
   font-size: 11px;
@@ -370,9 +371,17 @@
   margin: 0;
   font-size: 11px;
   color: var(--secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.4;
+}
+.doctor-env-hint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--secondary);
+  line-height: 1.4;
+  overflow-wrap: break-word;
 }
 .doctor-locate-btn {
   height: 24px;
@@ -446,7 +455,8 @@
   margin: 0;
   font-size: 11px;
   color: var(--secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.4;
 }
