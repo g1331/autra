@@ -51,6 +51,8 @@ export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>>
       '发现工作台新版本 {{version}}，可在“设置 → 软件更新”中安装。',
     'controller.updates.checkFailed': '检查更新失败：{{error}}',
     'controller.updates.installFailed': '安装更新失败：{{error}}',
+    'controller.updates.openReleasesFailed': '无法打开历史版本发布页：{{error}}',
+    'controller.updates.unknownError': '未知错误',
   },
   en: {
     'controller.settings.toolsRejected': 'Execution tools not saved: the marked path is invalid.',
@@ -108,5 +110,7 @@ export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>>
       'Workbench update {{version}} is available in Settings → Software updates.',
     'controller.updates.checkFailed': 'Could not check for updates: {{error}}',
     'controller.updates.installFailed': 'Could not install update: {{error}}',
+    'controller.updates.openReleasesFailed': 'Could not open the releases page: {{error}}',
+    'controller.updates.unknownError': 'Unknown error',
   },
 };

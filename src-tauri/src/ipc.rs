@@ -45,6 +45,7 @@ impl LanguageExt for Bindings {
 fn export_bindings(path: &Path) {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(ipc_commands!(tauri_specta::collect_commands))
+        .typ::<updater::UpdateProgressEvent>()
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         // Preserve the existing serde_json number representation, including its JS precision limit.
         .dangerously_cast_bigints_to_number()
@@ -70,6 +71,9 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("redo_workspace:"));
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
+    assert!(generated.contains("open_releases_page:"));
+    assert!(generated.contains("export type UpdateProgressEvent ="));
+    assert!(generated.contains("export type UpdateProgressPhase ="));
 }
 
 #[test]

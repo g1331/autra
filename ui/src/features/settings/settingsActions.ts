@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { composedMessage, isMessage, message, persistLanguagePreference } from '../../i18n';
 import { invoke } from '../../ipc';
 import { native } from '../../ipc/native';
@@ -5,6 +6,7 @@ import type { BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/t
 import { errorText } from '../../shared/ui/forms';
 import type { WorkbenchSession } from '../../app/session';
 import { stageDefaults } from '../delivery/stages';
+import { isUpdateProgressEvent, RELEASES_PAGE_URL, UPDATE_PROGRESS_EVENT } from './updateFormat';
 
 interface Dependencies {
   invalidateOperation: () => void;
@@ -287,6 +289,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
       patchState({
         updateCheck:
           stateRef.current.updateCheck?.channel === channel ? stateRef.current.updateCheck : null,
+        updateProgress: null,
         updateNotice: null,
         settingsNotice: {
           tone: 'success',
@@ -307,7 +310,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     if (!native || stateRef.current.updateChecking || stateRef.current.updateInstalling) return;
     const silent = Boolean(options.silent);
     const channel = silent ? null : stateRef.current.updateChannelDraft;
-    if (!silent) patchState({ updateChecking: true, updateNotice: null });
+    if (!silent) patchState({ updateChecking: true, updateNotice: null, updateProgress: null });
     try {
       const result = await invoke('check_for_update', { channel });
       if (silent) {
@@ -350,15 +353,89 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
 
   async function installUpdate() {
     if (!native || stateRef.current.updateInstalling) return;
-    patchState({ updateInstalling: true, updateNotice: null });
+    const expectedVersion = stateRef.current.updateCheck?.version ?? null;
+    patchState({
+      updateInstalling: true,
+      updateNotice: null,
+      updateProgress: {
+        phase: 'checking',
+        version: expectedVersion,
+        downloadedBytes: 0,
+        totalBytes: null,
+        bytesPerSecond: null,
+        error: null,
+      },
+    });
+    let unlisten: (() => void) | undefined;
+    try {
+      const maybePromise = listen(UPDATE_PROGRESS_EVENT, (event) => {
+        if (!isUpdateProgressEvent(event.payload)) return;
+        const progress = event.payload;
+        if (progress.phase === 'failed') {
+          patchState({
+            updateInstalling: false,
+            updateProgress: null,
+            updateNotice: {
+              tone: 'error',
+              text: composedMessage('controller.updates.installFailed', {
+                error: progress.error || message('controller.updates.unknownError'),
+              }),
+            },
+          });
+          return;
+        }
+        patchState({ updateProgress: progress });
+      });
+      unlisten = await Promise.resolve(maybePromise);
+    } catch {
+      // Ignore in mocked test environments without a Tauri event bridge.
+    }
     try {
       await invoke('install_update', { channel: stateRef.current.updateChannelDraft });
+      if (stateRef.current.updateProgress?.phase !== 'restarting') {
+        patchState({
+          updateInstalling: false,
+          updateProgress: null,
+          updateNotice: {
+            tone: 'success',
+            text: message('controller.updates.upToDate', {
+              version: stateRef.current.capabilities?.appVersion ?? '0.1.0',
+            }),
+          },
+        });
+      }
     } catch (error) {
       patchState({
         updateInstalling: false,
+        updateProgress: null,
         updateNotice: {
           tone: 'error',
           text: composedMessage('controller.updates.installFailed', { error: errorText(error) }),
+        },
+      });
+    } finally {
+      try {
+        unlisten?.();
+      } catch {
+        // Ignore cleanup failures if the event bridge is mocked or closing.
+      }
+    }
+  }
+
+  async function openReleasesPage() {
+    if (!native) {
+      window.open(RELEASES_PAGE_URL, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      await invoke('open_releases_page');
+    } catch (error) {
+      patchState({
+        updateNotice: {
+          tone: 'error',
+          text: composedMessage('controller.updates.openReleasesFailed', {
+            error: errorText(error),
+          }),
         },
       });
     }
@@ -394,5 +471,6 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     runToolchainDoctor,
     runToolchainSmoke,
     resetDraftDiagnostics,
+    openReleasesPage,
   };
 }

@@ -7,6 +7,7 @@ import type {
   ToolchainSmokeReport,
   UpdateChannel,
   UpdateCheckResult,
+  UpdateProgressEvent,
 } from '../../ipc/types';
 import type { Notice } from '../../shared/ui/forms';
 
@@ -24,6 +25,7 @@ export type SettingsState = {
   updateCheck: UpdateCheckResult | null;
   updateChecking: boolean;
   updateInstalling: boolean;
+  updateProgress: UpdateProgressEvent | null;
   updateNotice: Notice;
   doctorReport: ToolchainDoctorReport | null;
   doctorChecking: boolean;
@@ -65,6 +67,7 @@ export function initialSettingsState(): SettingsState {
     updateCheck: null,
     updateChecking: false,
     updateInstalling: false,
+    updateProgress: null,
     updateNotice: null,
     doctorReport: null,
     doctorChecking: false,

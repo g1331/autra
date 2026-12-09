@@ -368,6 +368,20 @@
   background: var(--warning);
   flex: none;
 }
+.toolbar-settings-btn {
+  position: relative;
+}
+.settings-update-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 1.5px var(--shell);
+  pointer-events: none;
+}
 .titlebar-drag-region {
   flex: 1;
   align-self: stretch;

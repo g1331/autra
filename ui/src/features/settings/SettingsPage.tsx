@@ -1,8 +1,13 @@
 import { isMessage, message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { useEffect, useId, useRef, useState } from 'react';
-import { Download, Shield, Sun, Wrench } from 'lucide-react';
-import type { Appearance, ExecutionTools, UpdateChannel } from '../../ipc/types';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Download, ExternalLink, Shield, Sun, Wrench } from 'lucide-react';
+import type {
+  Appearance,
+  ExecutionTools,
+  UpdateChannel,
+  UpdateProgressEvent,
+} from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
 import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
@@ -13,6 +18,14 @@ import { commandById } from '../../app/commands';
 import { iconSize } from '../../shared/ui/icons';
 import { normalizeToolDraft } from './state';
 import { ToolchainDoctorPanel, buildDraftOverrides } from './ToolchainDoctorPanel';
+import {
+  computeProgressPercent,
+  formatReleaseDate,
+  formatUpdateTelemetry,
+  parseInlineSegments,
+  parseReleaseNotes,
+  updatePhaseLabelKey,
+} from './updateFormat';
 
 type SettingsView = Workbench;
 
@@ -35,8 +48,110 @@ const SETTINGS_BUSY_KEYS = new Set([
   'activity.saveLanguage',
 ]);
 
+function ReleaseNotesInline({ text }: { text: string }) {
+  return (
+    <>
+      {parseInlineSegments(text).map((segment, index) => {
+        if (segment.kind === 'code') return <code key={index}>{segment.text}</code>;
+        if (segment.kind === 'strong') return <strong key={index}>{segment.text}</strong>;
+        return <Fragment key={index}>{segment.text}</Fragment>;
+      })}
+    </>
+  );
+}
+
+function ReleaseNotesContent({ notes }: { notes: string }) {
+  const blocks = parseReleaseNotes(notes);
+  return (
+    <>
+      {blocks.map((block, index) => {
+        if (block.kind === 'heading') {
+          return (
+            <h5 key={index} className="release-notes-heading">
+              <ReleaseNotesInline text={block.text} />
+            </h5>
+          );
+        }
+        if (block.kind === 'list') {
+          return (
+            <ul key={index} className="release-notes-list">
+              {block.items.map((item, itemIndex) => (
+                <li key={itemIndex}>
+                  <ReleaseNotesInline text={item} />
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <p key={index} className="release-notes-paragraph">
+            {block.lines.map((line, lineIndex) => (
+              <Fragment key={lineIndex}>
+                {lineIndex > 0 ? <br /> : null}
+                <ReleaseNotesInline text={line} />
+              </Fragment>
+            ))}
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
+function UpdateProgressPanel({ progress }: { progress: UpdateProgressEvent }) {
+  const { t } = useLocale();
+  const phaseLabel = t(updatePhaseLabelKey(progress.phase));
+  const percent =
+    progress.phase === 'verifyingAndInstalling' || progress.phase === 'restarting'
+      ? 100
+      : progress.phase === 'downloading'
+        ? computeProgressPercent(progress.downloadedBytes, progress.totalBytes)
+        : null;
+  const telemetry = formatUpdateTelemetry(progress, t);
+  const determinate = percent !== null;
+
+  return (
+    <div
+      className="settings-update-progress"
+      data-testid="update-progress"
+      data-phase={progress.phase}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="update-progress-head">
+        <span className="update-progress-phase" data-testid="update-progress-phase">
+          {phaseLabel}
+        </span>
+        {determinate ? (
+          <span className="mono update-progress-percent" data-testid="update-progress-percent">
+            {percent}%
+          </span>
+        ) : null}
+      </div>
+      <div
+        className={`update-progress-track${determinate ? '' : ' is-indeterminate'}`}
+        role="progressbar"
+        aria-label={phaseLabel}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        {...(determinate ? { 'aria-valuenow': percent } : {})}
+      >
+        <div
+          className={`update-progress-fill${determinate ? '' : ' is-indeterminate'}`}
+          style={determinate ? { width: `${percent}%` } : undefined}
+        />
+      </div>
+      {telemetry ? (
+        <div className="mono update-progress-meta" data-testid="update-progress-telemetry">
+          {telemetry}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SettingsPage({ controller: c }: { controller: SettingsView }) {
-  const { t, text } = useLocale();
+  const { t, text, language } = useLocale();
   const category = c.settingsCategory;
   const setCategory = c.setSettingsCategory;
   const reasonsId = useId();
@@ -132,6 +247,20 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
         : '';
   const updateActionDisabled =
     Boolean(updateBlockedReason) || c.updateChecking || c.updateInstalling;
+  const formattedPubDate = formatReleaseDate(c.updateCheck?.pubDate, language);
+  const activeUpdateProgress: UpdateProgressEvent | null =
+    c.updateProgress && c.updateProgress.phase !== 'failed'
+      ? c.updateProgress
+      : c.updateInstalling
+        ? {
+            phase: 'checking',
+            version: c.updateCheck?.version ?? null,
+            downloadedBytes: 0,
+            totalBytes: null,
+            bytesPerSecond: null,
+            error: null,
+          }
+        : null;
 
   return (
     <Dialog
@@ -231,6 +360,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   <>
                     <Download size={iconSize.inline} aria-hidden="true" />
                     <span>{t('shell.settings.updates')}</span>
+                    {c.updateCheck?.available ? (
+                      <span className="settings-tab-dot" aria-hidden="true" />
+                    ) : null}
                   </>
                 ),
               },
@@ -591,15 +723,44 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               </KeyValueRow>
               {c.updateCheck?.available && c.updateCheck.version ? (
                 <KeyValueRow label={t('shell.settings.availableVersion')}>
-                  <span className="mono">{c.updateCheck.version}</span>
+                  <span className="mono settings-value-strong">{c.updateCheck.version}</span>
                 </KeyValueRow>
               ) : null}
-              {c.updateCheck?.available && c.updateCheck.notes ? (
-                <KeyValueRow label={t('shell.settings.releaseNotes')}>
-                  <span>{c.updateCheck.notes}</span>
+              {c.updateCheck?.available && formattedPubDate ? (
+                <KeyValueRow label={t('shell.settings.releaseDate')}>
+                  <span
+                    className="mono"
+                    data-testid="update-pub-date"
+                    title={c.updateCheck.pubDate ?? undefined}
+                  >
+                    {formattedPubDate}
+                  </span>
                 </KeyValueRow>
               ) : null}
+              <KeyValueRow
+                label={t('shell.settings.releaseHistory')}
+                hint={t('shell.settings.releaseHistoryHelp')}
+              >
+                <button
+                  type="button"
+                  className="ghost-button settings-releases-link"
+                  data-testid="open-releases-page"
+                  onClick={() => void c.openReleasesPage()}
+                >
+                  <span>{t('action.viewAllReleases')}</span>
+                  <ExternalLink size={iconSize.inline} aria-hidden="true" />
+                </button>
+              </KeyValueRow>
             </KeyValueList>
+            {activeUpdateProgress ? <UpdateProgressPanel progress={activeUpdateProgress} /> : null}
+            {c.updateCheck?.available && c.updateCheck.notes?.trim() ? (
+              <div className="settings-release-notes-section">
+                <h4 className="settings-sub-title">{t('shell.settings.releaseNotes')}</h4>
+                <div className="settings-release-notes" data-testid="update-release-notes">
+                  <ReleaseNotesContent notes={c.updateCheck.notes} />
+                </div>
+              </div>
+            ) : null}
             {c.updateNotice ? (
               <div className="settings-update-notice">
                 <NoticeBanner notice={c.updateNotice} />

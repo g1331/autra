@@ -28,6 +28,8 @@ export type {
   ResolvedProjectPaths,
   UpdateChannel,
   UpdateCheckResult,
+  UpdateProgressEvent,
+  UpdateProgressPhase,
   RuleSetIdentity,
   ValidationScope,
   ValidationStatus,

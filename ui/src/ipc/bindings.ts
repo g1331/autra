@@ -151,6 +151,7 @@ export const commands = {
     __TAURI_INVOKE<UpdateCheckResult>('check_for_update', { channel }),
   installUpdate: (channel: 'stable' | 'nightly' | null) =>
     __TAURI_INVOKE<null>('install_update', { channel }),
+  openReleasesPage: () => __TAURI_INVOKE<null>('open_releases_page'),
   closeProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('close_project', { fingerprint }),
   workspaceView: () => __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('workspace_view'),
@@ -1921,6 +1922,18 @@ export type UpdateCheckResult = {
   pubDate: string | null;
 };
 
+export type UpdateProgressEvent = {
+  phase: UpdateProgressPhase;
+  version: string | null;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  bytesPerSecond: number | null;
+  error: string | null;
+};
+
+export type UpdateProgressPhase =
+  'checking' | 'downloading' | 'verifyingAndInstalling' | 'restarting' | 'failed';
+
 export type ValidationScope = 'source-safety' | 'schema' | 'definition' | 'target-generation';
 
 export type ValidationStatus = 'passed' | 'failed' | 'unsupported' | 'not_run';
@@ -2237,6 +2250,10 @@ export type CommandMap = {
   install_update: {
     args: { channel: Parameters<typeof commands.installUpdate>[0] };
     result: Awaited<ReturnType<typeof commands.installUpdate>>;
+  };
+  open_releases_page: {
+    args: Record<string, never>;
+    result: Awaited<ReturnType<typeof commands.openReleasesPage>>;
   };
   close_project: {
     args: { fingerprint: Parameters<typeof commands.closeProject>[0] };
