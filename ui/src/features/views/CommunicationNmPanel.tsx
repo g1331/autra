@@ -2,10 +2,8 @@ import type { KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import type { CommNmChannelView, NetworkManagementModel } from './model';
-import { stageFieldLexeme } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 
 function formatPositionShort(pos: string): string {
@@ -51,24 +49,6 @@ export function CommunicationNmPanel({
       : channel?.nmVariant === 'PASSIVE'
         ? t('editor.comm.nm.variantPassive')
         : t('editor.comm.nm.variantNone');
-
-  const handleGlobalPassiveChange = (next: string) => {
-    if (c.busy || editBlocked) return;
-    const isPassive = next === 'true';
-    if (nm.globalPassiveField?.writable) {
-      stageFieldLexeme(c, nm.globalPassiveField, isPassive ? 'true' : 'false');
-    }
-    for (const field of nm.nmChannelPassiveFields) {
-      if (field.writable) {
-        stageFieldLexeme(c, field, isPassive ? 'true' : 'false');
-      }
-    }
-    for (const field of nm.commNmVariantFields) {
-      if (field.writable) {
-        stageFieldLexeme(c, field, isPassive ? 'PASSIVE' : 'FULL');
-      }
-    }
-  };
 
   const jumpToEcucObject = (objectId: string | null) => {
     if (objectId) void c.selectObject(objectId);
@@ -308,28 +288,29 @@ export function CommunicationNmPanel({
                     <tr>
                       <th scope="row">{t('editor.comm.nm.globalPassiveLabel')}</th>
                       <td>
-                        {nm.globalPassiveField?.writable && !editBlocked ? (
-                          <SelectField
-                            variant="cell"
-                            className="comm-nm-passive-select"
-                            ariaLabel={t('editor.comm.nm.globalPassiveLabel')}
-                            dataFieldId={nm.globalPassiveField.fieldId}
-                            value={passiveMode ? 'true' : 'false'}
-                            disabled={Boolean(c.busy)}
-                            onFocus={() => c.setActiveFieldId(nm.globalPassiveField!.fieldId)}
-                            onValueChange={handleGlobalPassiveChange}
-                            options={[
-                              { value: 'false', label: t('editor.comm.nm.passiveOptActive') },
-                              { value: 'true', label: t('editor.comm.nm.passiveOptPassive') },
-                            ]}
-                          />
-                        ) : (
-                          <span className="mono">
-                            {passiveMode
-                              ? t('editor.comm.nm.passiveOptPassive')
-                              : t('editor.comm.nm.passiveOptActive')}
-                          </span>
-                        )}
+                        <div className="comm-nm-passive-cell">
+                          <div className="comm-nm-passive-head">
+                            <span className="mono" data-testid="comm-nm-global-passive-value">
+                              {passiveMode
+                                ? t('editor.comm.nm.passiveModePassive')
+                                : t('editor.comm.nm.passiveModeActive')}
+                            </span>
+                            <button
+                              type="button"
+                              className="ghost-button comm-locate-btn"
+                              data-testid="comm-nm-global-passive-jump"
+                              onClick={() => jumpToEcucObject(nm.globalConfigObjectId)}
+                            >
+                              {t('editor.comm.nm.passiveAdjustInTree')}
+                            </button>
+                          </div>
+                          <p
+                            className="comm-nm-passive-note"
+                            data-testid="comm-nm-global-passive-note"
+                          >
+                            {t('editor.comm.nm.passiveModeNote')}
+                          </p>
+                        </div>
                       </td>
                     </tr>
                     <tr>

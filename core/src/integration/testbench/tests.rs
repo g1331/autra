@@ -1131,6 +1131,219 @@ for raw in sys.stdin:
         err.to_string().contains("exit code 3") || err.to_string().contains("退出"),
         "unexpected graceful shutdown error: {err}"
     );
+    assert!(
+        !bad_session
+            .snapshot(TestbenchFreshness::Fresh, None)
+            .nv_shutdown_committed,
+        "non-zero exit must never mark NV shutdown committed"
+    );
+
+    let _ = std::fs::remove_dir_all(&temp);
+}
+
+#[cfg(unix)]
+#[test]
+fn host_batch_v3_mixed_nm_rx_endpoints_and_honest_sleep_vs_nv_commit() {
+    use super::{
+        TestbenchFreshness, TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint,
+        VirtualEcuNmFrameRequest, VirtualEcuSession, VirtualEcuStartOptions,
+    };
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = std::env::temp_dir().join(format!("autra-tb-nm-mixed-rx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&temp);
+    std::fs::create_dir_all(&temp).unwrap();
+    let nv_dir = temp.join("nv-store");
+    std::fs::create_dir_all(&nv_dir).unwrap();
+    let rx_log = temp.join("rx_lines.txt");
+
+    let script_path = temp.join("mock_v3_ecu.sh");
+    let script = format!(
+        r#"#!/bin/sh
+RX_LOG="{rx_log}"
+echo "READY HostBatchV3"
+batch=0
+state=1
+while IFS= read -r line; do
+  case "$line" in
+    PROTOCOL*)
+      echo "PROTOCOL_OK HostBatchV3"
+      ;;
+    BEGIN*)
+      epoch=$(echo "$line" | awk '{{print $2}}')
+      batch=$((batch + 1))
+      ;;
+    RX*)
+      echo "$line" >> "$RX_LOG"
+      state=5
+      ;;
+    COMMIT)
+      if [ "$epoch" -ge 50 ]; then
+        state=1
+      fi
+      echo "NM_STATE epoch=$epoch batch=$batch channel=0 controller=0 comm_state=0 comm_mode=0 cansm=0 cannm=$state bor_count=0"
+      echo "COMMIT_OK epoch=$epoch batch=$batch"
+      ;;
+  esac
+done
+exit 0
+"#,
+        rx_log = rx_log.display(),
+    );
+    std::fs::write(&script_path, script).unwrap();
+    let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script_path, perms).unwrap();
+
+    let catalog = TestbenchCatalog {
+        profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV3".into(),
+        default_step_ms: 10,
+        channels: vec![TestbenchChannel {
+            controller_id: 0,
+            name: "CAN0".into(),
+            physical_channel: "/Cluster/CAN0".into(),
+            fd_enabled: false,
+            nominal_bitrate: 500_000,
+            data_bitrate: None,
+            brs: false,
+        }],
+        frames: Vec::new(),
+        diagnostic: None,
+        persistence_enabled: true,
+        network_management: Some(TestbenchNmCatalog {
+            supports_sustained_bus_off: true,
+            passive_mode: false,
+            channels: vec![TestbenchNmChannelCatalog {
+                comm_channel_id: 0,
+                controller_id: 0,
+                channel_name: "CAN0".into(),
+                comm_channel_name: "ComMChannel_0".into(),
+                bus_type: "COMM_BUS_TYPE_CAN".into(),
+                nm_variant: "FULL".into(),
+                passive_mode: false,
+                controllable_user: true,
+                can_nm_enabled: true,
+                tx_can_id: Some(0x501),
+                tx_extended: false,
+                rx_endpoints: vec![
+                    TestbenchNmRxEndpoint {
+                        can_id: 0x502,
+                        extended: false,
+                    },
+                    TestbenchNmRxEndpoint {
+                        can_id: 0x18FF_5009,
+                        extended: true,
+                    },
+                ],
+                pdu_length: 8,
+                node_id: 0x01,
+                nid_position: "CANNM_PDU_BYTE_0".into(),
+                cbv_position: "CANNM_PDU_BYTE_1".into(),
+                node_detection_enabled: true,
+                msg_cycle_ms: 200,
+                repeat_msg_ms: 400,
+                timeout_ms: 1000,
+                wait_bus_sleep_ms: 1500,
+                bor_time_l1_ms: 100,
+                bor_time_l2_ms: 1000,
+                bor_counter_l1_to_l2: 5,
+                bor_tx_ensured_ms: 2000,
+                dem_busoff_event_id: None,
+                dem_busoff_event_name: None,
+                dem_busoff_dtc_hex: None,
+            }],
+        }),
+    };
+
+    let mut session = VirtualEcuSession::start_with_options(
+        script_path,
+        temp.clone(),
+        temp.clone(),
+        "fp-mixed-rx".into(),
+        catalog,
+        None,
+        VirtualEcuStartOptions {
+            nv_store_dir: Some(nv_dir),
+            ..Default::default()
+        },
+    )
+    .expect("start mock HostBatchV3 session");
+
+    // 1. Extended endpoint (source node 0x09 -> 0x18FF5009) MUST transmit EXTENDED
+    let ext_turn = session
+        .inject_nm_frame(
+            &VirtualEcuNmFrameRequest {
+                channel_id: 0,
+                source_node_id: 0x09,
+                repeat_msg_request: true,
+                user_data_hex: None,
+                advance_ms: None,
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("inject extended NM Rx");
+    let ext_trace = ext_turn
+        .new_traces
+        .iter()
+        .find(|t| t.direction == "Rx")
+        .expect("extended Rx trace");
+    assert_eq!(ext_trace.can_id, Some(0x18FF_5009));
+    assert!(ext_trace.extended);
+
+    // 2. Standard endpoint (source node 0x02 -> 0x502) MUST transmit STANDARD
+    let std_turn = session
+        .inject_nm_frame(
+            &VirtualEcuNmFrameRequest {
+                channel_id: 0,
+                source_node_id: 0x02,
+                repeat_msg_request: false,
+                user_data_hex: None,
+                advance_ms: None,
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("inject standard NM Rx");
+    let std_trace = std_turn
+        .new_traces
+        .iter()
+        .find(|t| t.direction == "Rx")
+        .expect("standard Rx trace");
+    assert_eq!(std_trace.can_id, Some(0x502));
+    assert!(!std_trace.extended);
+
+    let wire = std::fs::read_to_string(&rx_log).unwrap();
+    assert!(
+        wire.contains("RX 0 EXTENDED 0 419385353 8 0901ffffffffffff"),
+        "expected EXTENDED wire line, got:\n{wire}"
+    );
+    assert!(
+        wire.contains("RX 0 STANDARD 0 1282 8 0200ffffffffffff"),
+        "expected STANDARD wire line, got:\n{wire}"
+    );
+
+    // 3. Transitioning into BusSleep while running sets all_channels_bus_sleep ONLY (NOT nv_shutdown_committed)
+    let sleep_turn = session
+        .step(60, TestbenchFreshness::Fresh, None)
+        .expect("step to BusSleep");
+    assert!(sleep_turn.snapshot.all_channels_bus_sleep);
+    assert!(!sleep_turn.snapshot.nv_shutdown_committed);
+
+    // 4. Verified clean shutdown with --nv-store confirms nv_shutdown_committed
+    session
+        .stop_gracefully_for_nv()
+        .expect("graceful shutdown should confirm NV commit");
+    let stopped_snap = session.snapshot(TestbenchFreshness::Fresh, None);
+    assert!(stopped_snap.nv_shutdown_committed);
+    assert!(
+        stopped_snap
+            .traces
+            .iter()
+            .any(|t| t.payload_hex == "NV_SHUTDOWN_COMMITTED"),
+        "expected verified NV shutdown commit SYS trace"
+    );
 
     let _ = std::fs::remove_dir_all(&temp);
 }

@@ -479,10 +479,27 @@
   background: transparent;
 }
 .comm-nm-sec-input {
-  width: 78px;
+  width: 72px;
+  text-align: left;
 }
-.comm-nm-passive-select {
-  min-width: 190px;
+.comm-nm-passive-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.comm-nm-passive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.comm-nm-passive-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 .comm-nm-summary {
   padding: 8px 10px;

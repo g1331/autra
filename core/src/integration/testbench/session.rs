@@ -131,7 +131,8 @@ pub struct VirtualEcuSession {
     security_attempts: BTreeMap<u8, (u8, u32)>,
     security_seeds: BTreeMap<u8, String>,
     dtc_setting_enabled: bool,
-    ecu_sleep_nv_flushed: bool,
+    all_channels_bus_sleep: bool,
+    nv_shutdown_committed: bool,
     channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     nm_channels: BTreeMap<u8, TestbenchNmChannelState>,
     signal_cache: BTreeMap<String, DecodedSignalValue>,
@@ -301,7 +302,8 @@ impl VirtualEcuSession {
             security_attempts: BTreeMap::new(),
             security_seeds: BTreeMap::new(),
             dtc_setting_enabled: true,
-            ecu_sleep_nv_flushed: false,
+            all_channels_bus_sleep: false,
+            nv_shutdown_committed: false,
             channel_modes,
             nm_channels,
             signal_cache,
@@ -794,13 +796,13 @@ impl VirtualEcuSession {
         }
 
         let now_all_sleep = self.all_can_nm_channels_asleep();
+        self.all_channels_bus_sleep = now_all_sleep;
         if !prev_all_sleep && now_all_sleep {
             let epoch = records.last().map_or(self.current_epoch, |r| r.epoch);
             let summary = if self.catalog.persistence_enabled {
-                self.ecu_sleep_nv_flushed = true;
-                "全通道进入 Bus-Sleep（优雅关机落盘就绪 → Dem_Shutdown + NvM_WriteAll）".to_owned()
+                "全通道已进入 Bus-Sleep 就绪态（执行温重启或正常停机时触发关机 NV 落盘）".to_owned()
             } else {
-                "全通道进入 Bus-Sleep".to_owned()
+                "全通道已进入 Bus-Sleep".to_owned()
             };
             new_entries.push(self.push_trace(TestbenchTraceEntry {
                 id: 0,
@@ -813,7 +815,7 @@ impl VirtualEcuSession {
                 fd: false,
                 dlc: 0,
                 payload_hex: if self.catalog.persistence_enabled {
-                    "SLEEP -> GoDown / NvM_WriteAll".into()
+                    "BUS_SLEEP_READY (NV on shutdown)".into()
                 } else {
                     "ALL_CHANNELS_BUS_SLEEP".into()
                 },
@@ -824,8 +826,6 @@ impl VirtualEcuSession {
                 summary,
                 signals: Vec::new(),
             }));
-        } else if !now_all_sleep {
-            self.ecu_sleep_nv_flushed = false;
         }
         new_entries
     }
@@ -1853,7 +1853,7 @@ impl VirtualEcuSession {
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
         let ch = self.resolve_nm_channel(request.channel_id)?;
-        if !ch.can_nm_enabled || ch.rx_can_ids.is_empty() || ch.pdu_length == 0 {
+        if !ch.can_nm_enabled || ch.rx_endpoints.is_empty() || ch.pdu_length == 0 {
             return Err(crate::product_message!(
                 "backend.testbench.nm_rx_unavailable"
             ));
@@ -1866,12 +1866,13 @@ impl VirtualEcuSession {
             ));
         }
 
-        let rx_can_id = ch
-            .rx_can_ids
+        let rx_endpoint = ch
+            .rx_endpoints
             .iter()
-            .copied()
-            .find(|&id| (id & 0x7F) == u32::from(request.source_node_id & 0x7F))
-            .unwrap_or(ch.rx_can_ids[0]);
+            .find(|ep| (ep.can_id & 0x7F) == u32::from(request.source_node_id & 0x7F))
+            .unwrap_or(&ch.rx_endpoints[0]);
+        let rx_can_id = rx_endpoint.can_id;
+        let rx_extended = rx_endpoint.extended;
         let mut payload = vec![0xFFu8; usize::from(ch.pdu_length)];
         if let Some(user_hex) = request
             .user_data_hex
@@ -1914,11 +1915,7 @@ impl VirtualEcuSession {
         let rx_line = format!(
             "RX {} {} 0 {} {} {}",
             ch.controller_id,
-            if ch.rx_extended {
-                "EXTENDED"
-            } else {
-                "STANDARD"
-            },
+            if rx_extended { "EXTENDED" } else { "STANDARD" },
             rx_can_id,
             payload.len(),
             format_hex_lower(&payload),
@@ -1944,7 +1941,7 @@ impl VirtualEcuSession {
             channel_name: ch.channel_name.clone(),
             direction: "Rx".into(),
             can_id: Some(rx_can_id),
-            extended: ch.rx_extended,
+            extended: rx_extended,
             fd: false,
             dlc: payload.len() as u8,
             payload_hex: format_hex_spaced(&payload),
@@ -2142,7 +2139,8 @@ impl VirtualEcuSession {
             dtc_setting_enabled: self.dtc_setting_enabled,
             nv_store_active: self.nv_store_dir.is_some() && self.catalog.persistence_enabled,
             nv_store_label: self.nv_store_dir.as_ref().map(|p| p.display().to_string()),
-            ecu_sleep_nv_flushed: self.ecu_sleep_nv_flushed,
+            all_channels_bus_sleep: self.all_channels_bus_sleep,
+            nv_shutdown_committed: self.nv_shutdown_committed,
             catalog: Some(self.catalog.clone()),
             channel_modes: self.channel_modes.clone(),
             nm_channels: self.nm_channels.values().cloned().collect(),
@@ -2171,6 +2169,28 @@ impl VirtualEcuSession {
         let outcome = if exited_before_deadline {
             match self.process.wait() {
                 Ok(res) if res.status == ProcessStatus::Exited && res.exit_code == Some(0) => {
+                    if self.nv_store_dir.is_some() && self.catalog.persistence_enabled {
+                        self.nv_shutdown_committed = true;
+                        let _ = self.push_trace(TestbenchTraceEntry {
+                            id: 0,
+                            epoch_ms: self.current_epoch,
+                            channel_id: None,
+                            channel_name: "EcuM".into(),
+                            direction: "SYS".into(),
+                            can_id: None,
+                            extended: false,
+                            fd: false,
+                            dlc: 0,
+                            payload_hex: "NV_SHUTDOWN_COMMITTED".into(),
+                            frame_id: None,
+                            frame_name: None,
+                            kind: TestbenchTraceKind::System,
+                            is_nm: self.catalog.network_management.is_some(),
+                            summary: "ECU 已正常关机并完成 NV 落盘（Dem_Shutdown + NvM_WriteAll）"
+                                .into(),
+                            signals: Vec::new(),
+                        });
+                    }
                     Ok(())
                 }
                 Ok(res) => {

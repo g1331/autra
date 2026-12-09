@@ -104,6 +104,7 @@ export type {
   TestbenchComMState,
   TestbenchCanSmState,
   TestbenchNmBusOffMode,
+  TestbenchNmRxEndpoint,
   TestbenchNmChannelCatalog,
   TestbenchNmCatalog,
   TestbenchNmChannelState,

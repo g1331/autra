@@ -2004,8 +2004,7 @@ export type TestbenchNmChannelCatalog = {
   canNmEnabled: boolean;
   txCanId: number | null;
   txExtended: boolean;
-  rxCanIds: number[];
-  rxExtended: boolean;
+  rxEndpoints: TestbenchNmRxEndpoint[];
   pduLength: number;
   nodeId: number;
   nidPosition: string;
@@ -2035,6 +2034,11 @@ export type TestbenchNmChannelState = {
   borCounter: number;
   localRequest: boolean;
   busOffSustained: boolean;
+};
+
+export type TestbenchNmRxEndpoint = {
+  canId: number;
+  extended: boolean;
 };
 
 export type TestbenchNmState =
@@ -2106,7 +2110,8 @@ export type TestbenchSessionSnapshot = {
   dtcSettingEnabled: boolean;
   nvStoreActive: boolean;
   nvStoreLabel: string | null;
-  ecuSleepNvFlushed: boolean;
+  allChannelsBusSleep: boolean;
+  nvShutdownCommitted: boolean;
   catalog: TestbenchCatalog | null;
   channelModes: { [key in number]: TestbenchChannelMode };
   nmChannels: TestbenchNmChannelState[];

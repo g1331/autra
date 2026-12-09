@@ -194,7 +194,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
 
   const renderStatus = (mod: ArchModuleNode) => {
     if (mod.planned) {
-      return mod.plannedTag ? <span className="m2-tag">{mod.plannedTag}</span> : null;
+      if (!mod.plannedTag) return null;
+      const badgeLabel =
+        mod.plannedTag === 'planned' ? t('editor.arch.plannedShortTag') : mod.plannedTag;
+      return <span className="m2-tag">{badgeLabel}</span>;
     }
     if (mod.errors > 0) {
       return (

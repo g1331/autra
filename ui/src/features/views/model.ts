@@ -2731,12 +2731,11 @@ export type NetworkManagementModel = {
   canSmCount: number;
   comMCount: number;
   canNmObjectId: string | null;
+  globalConfigObjectId: string | null;
   canSmObjectId: string | null;
   comMObjectId: string | null;
   globalPassiveMode: boolean;
   globalPassiveField: FieldDescriptor | null;
-  nmChannelPassiveFields: FieldDescriptor[];
-  commNmVariantFields: FieldDescriptor[];
   channels: CommNmChannelView[];
   byChannelId: Record<string, CommNmChannelView>;
 };
@@ -2772,12 +2771,11 @@ export function buildNetworkManagementModel(
       canSmCount: 0,
       comMCount: plan?.modeRuntime?.channels?.length ?? 0,
       canNmObjectId: null,
+      globalConfigObjectId: null,
       canSmObjectId: null,
       comMObjectId: null,
       globalPassiveMode: false,
       globalPassiveField: null,
-      nmChannelPassiveFields: [],
-      commNmVariantFields: [],
       channels: [],
       byChannelId: {},
     };
@@ -2818,17 +2816,9 @@ export function buildNetworkManagementModel(
     ? parseBoolLexeme(effectiveFieldLexeme(globalPassiveField, changes))
     : false;
 
-  const nmChannelPassiveFields: FieldDescriptor[] = [];
-  for (const obj of projection.objects) {
-    if (shortDefName(obj.definitionId) !== 'NmChannelConfig') continue;
-    const f = getField(lookup, obj.objectId, 'NmPassiveModeEnabled');
-    if (f) nmChannelPassiveFields.push(f);
-  }
-
   const comMChannels = projection.objects.filter(
     (obj) => shortDefName(obj.definitionId) === 'ComMChannel',
   );
-  const commNmVariantFields: FieldDescriptor[] = [];
   const comMInfoByObjId = new Map<
     string,
     {
@@ -2852,9 +2842,6 @@ export function buildNetworkManagementModel(
     const nmVariantLex = effectiveFieldLexeme(nmVariantField, changes).toUpperCase();
     const nmVariant =
       nmVariantLex === 'FULL' ? 'FULL' : nmVariantLex === 'PASSIVE' ? 'PASSIVE' : 'NONE';
-    if (nmVariantField && (nmVariant === 'FULL' || nmVariant === 'PASSIVE')) {
-      commNmVariantFields.push(nmVariantField);
-    }
     comMInfoByObjId.set(obj.objectId, { obj, channelId, busType, nmVariant });
   }
 
@@ -3141,12 +3128,12 @@ export function buildNetworkManagementModel(
     canSmCount,
     comMCount,
     canNmObjectId: canNmModule?.objectId ?? canNmChannels[0]?.objectId ?? null,
+    globalConfigObjectId:
+      globalConfigs[0]?.objectId ?? canNmModule?.objectId ?? canNmChannels[0]?.objectId ?? null,
     canSmObjectId: canSmModule?.objectId ?? canSmNetworks[0]?.objectId ?? null,
     comMObjectId: comMModule?.objectId ?? comMChannels[0]?.objectId ?? null,
     globalPassiveMode,
     globalPassiveField,
-    nmChannelPassiveFields,
-    commNmVariantFields,
     channels,
     byChannelId,
   };
@@ -3317,7 +3304,7 @@ export function buildArchitectureModel(
     const plannedTag = planned
       ? options?.plannedTag !== undefined
         ? options.plannedTag
-        : 'M2'
+        : 'planned'
       : null;
     return {
       id,
@@ -3423,12 +3410,12 @@ export function buildArchitectureModel(
     MemIf: makeModule('MemIf', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.MemIf',
-      plannedTag: null,
+      plannedTag: 'M5',
     }),
     Fls: makeModule('Fls', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.Fls',
-      plannedTag: null,
+      plannedTag: 'M5',
     }),
     Com: makeModule('Com', 'blue', `${comm.totalFrames} / ${comm.totalSignals}`, 'communication', {
       extraErrors: comm.totalBitIssues,
@@ -3493,6 +3480,7 @@ export function buildArchitectureModel(
     LSduR: makeModule('LSduR', 'blue', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.LSduR',
+      plannedTag: 'planned',
     }),
     CanIf: makeModule(
       'CanIf',
@@ -3507,6 +3495,7 @@ export function buildArchitectureModel(
     IoHwAb: makeModule('IoHwAb', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.IoHwAb',
+      plannedTag: 'M5',
     }),
     CDD: {
       id: 'CDD',

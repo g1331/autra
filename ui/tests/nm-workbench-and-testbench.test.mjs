@@ -19,7 +19,6 @@ import {
   buildNetworkManagementModel,
   buildSchedulingModel,
 } from '../src/features/views/model';
-import { chooseSelectOption } from './support/select.mjs';
 import {
   mockCapabilities,
   mockController,
@@ -531,8 +530,10 @@ function makeNmCatalog({
               canNmEnabled: true,
               txCanId: 0x501,
               txExtended: false,
-              rxCanIds: [0x502, 0x509],
-              rxExtended: false,
+              rxEndpoints: [
+                { canId: 0x502, extended: false },
+                { canId: 0x18ff5009, extended: true },
+              ],
               pduLength: 8,
               nodeId: 0x01,
               nidPosition: 'CANNM_PDU_BYTE_0',
@@ -562,8 +563,10 @@ function makeNmCatalog({
               canNmEnabled: true,
               txCanId: 0x502,
               txExtended: false,
-              rxCanIds: [0x501, 0x509],
-              rxExtended: false,
+              rxEndpoints: [
+                { canId: 0x501, extended: false },
+                { canId: 0x509, extended: false },
+              ],
               pduLength: 8,
               nodeId: 0x02,
               nidPosition: 'CANNM_PDU_BYTE_0',
@@ -592,7 +595,8 @@ function makeRunningSnapshot({
   catalog = makeNmCatalog({ protocolVersion }),
   nmChannels = [],
   traces = [],
-  ecuSleepNvFlushed = false,
+  allChannelsBusSleep = false,
+  nvShutdownCommitted = false,
 } = {}) {
   return {
     state: 'running',
@@ -612,7 +616,8 @@ function makeRunningSnapshot({
     dtcSettingEnabled: true,
     nvStoreActive: true,
     nvStoreLabel: 'nv-store',
-    ecuSleepNvFlushed,
+    allChannelsBusSleep,
+    nvShutdownCommitted,
     catalog,
     channelModes: { 0: 'started', 1: 'started' },
     nmChannels,
@@ -686,6 +691,12 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
       expect(card.className).not.toContain('is-planned');
       expect(card.textContent).not.toContain('M2');
     }
+    // Stale M2 badges and legend are completely retired across the entire canvas
+    expect(view.container.textContent).not.toContain('M2');
+    expect(view.container.querySelector('[data-mod="IoHwAb"]').textContent).toContain('M5');
+    expect(view.container.querySelector('[data-mod="MemIf"]').textContent).toContain('M5');
+    expect(view.container.querySelector('[data-mod="Fls"]').textContent).toContain('M5');
+    expect(view.container.querySelector('[data-mod="LSduR"]').textContent).toMatch(/规划|Planned/);
 
     // Hover CanNm -> direct CanNm -> CanIf -> Can -> VHOST, ZERO PduR / LSduR
     const canNmCard = view.container.querySelector('[data-mod="CanNm"]');
@@ -768,11 +779,12 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     );
   });
 
-  test('CE-4, CE-5, CE-6: Prepare Bus-Sleep wakeup, Ready Sleep RMR injection, and all-channel sleep NV flush badge without literal EcuM_GoDown API name', () => {
+  test('CE-4, CE-5, CE-6: Prepare Bus-Sleep wakeup, mixed Standard/Extended NM Rx preview, RMR injection, and honest sleep-ready vs verified NV shutdown commit badges', () => {
     const catalog = makeNmCatalog({ nodeDetectionEnabled: true, cbvPosition: 'CANNM_PDU_BYTE_1' });
     const snapshot = makeRunningSnapshot({
       catalog,
-      ecuSleepNvFlushed: true,
+      allChannelsBusSleep: true,
+      nvShutdownCommitted: false,
       nmChannels: [
         {
           commChannelId: 0,
@@ -800,10 +812,10 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
           extended: false,
           fd: false,
           dlc: 0,
-          payloadHex: '',
+          payloadHex: 'BUS_SLEEP_READY (NV on shutdown)',
           frameId: null,
           frameName: null,
-          summary: '全通道进入 Bus-Sleep，触发关机落盘 → Dem_Shutdown + NvM_WriteAll 完成',
+          summary: '全通道已进入 Bus-Sleep 就绪态（执行温重启或正常停机时触发关机 NV 落盘）',
           signals: [],
         },
       ],
@@ -815,14 +827,20 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
       testbenchSnapshot: snapshot,
     });
     const view = render(React.createElement(TestbenchView, { controller }));
-    expect(view.getByTestId('tb-status-sleep-nv')).toBeTruthy();
+    // Bus-Sleep readiness must NOT falsely claim NV shutdown has already committed
+    expect(view.getByTestId('tb-status-bus-sleep')).toBeTruthy();
+    expect(view.queryByTestId('tb-status-nv-committed')).toBeNull();
     expect(view.container.textContent).not.toContain('EcuM_GoDown');
 
-    // Toggle RMR checkbox and inject remote NM frame
+    // Default node 0x02 matches standard endpoint 0x502 (3-digit hex)
+    expect(view.getByTestId('tb-nm-inject-btn').textContent).toContain('0x502');
+
+    // Switching remote node to 0x09 matches extended endpoint 0x18FF5009 (8-digit hex)
     const rmr = view.getByTestId('tb-nm-rmr-checkbox');
     expect(rmr.disabled).toBe(false);
     fireEvent.click(rmr);
     fireEvent.change(view.getByTestId('tb-nm-source-node'), { target: { value: '0x09' } });
+    expect(view.getByTestId('tb-nm-inject-btn').textContent).toContain('0x18FF5009');
     fireEvent.click(view.getByTestId('tb-nm-inject-btn'));
     expect(controller.injectVirtualEcuNmFrame).toHaveBeenCalledWith({
       channelId: 0,
@@ -831,6 +849,22 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
       userDataHex: null,
       advanceMs: null,
     });
+
+    // Verified clean shutdown with --nv-store displays tb-status-nv-committed
+    cleanup();
+    const committedCtrl = mockController({
+      capabilities: mockCapabilities(),
+      workspace: mockWorkspace(),
+      projection: buildNmProjection(),
+      testbenchSnapshot: makeRunningSnapshot({
+        catalog,
+        allChannelsBusSleep: true,
+        nvShutdownCommitted: true,
+        nmChannels: snapshot.nmChannels,
+      }),
+    });
+    const committedView = render(React.createElement(TestbenchView, { controller: committedCtrl }));
+    expect(committedView.getByTestId('tb-status-nv-committed')).toBeTruthy();
 
     // When nodeDetectionEnabled is false, RMR checkbox is honestly disabled
     cleanup();
@@ -848,38 +882,25 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(noRmrView.getByTestId('tb-nm-rmr-checkbox').disabled).toBe(true);
   });
 
-  test('CE-7: passive mode gates local FULL_COM in Testbench and atomically updates CanNmGlobalConfig + Nm + ComM in CommunicationView', async () => {
+  test('CE-7: passive mode gates local FULL_COM in Testbench and renders honest read-only mode + ECUC tree jump in CommunicationView', () => {
     const passiveProj = buildNmProjection({ passiveMode: true });
+    const selectObject = vi.fn();
     const commCtrl = mockController({
       workspace: mockWorkspace(),
       projection: passiveProj,
       commFocus: { channel: 'CAN0', subTab: 'nm' },
+      selectObject,
       stageChange: vi.fn(),
     });
     const commView = render(React.createElement(CommunicationView, { controller: commCtrl }));
     expect(commView.getByTestId('comm-nm-tx-passive-hint')).toBeTruthy();
+    expect(commView.getByTestId('comm-nm-global-passive-value').textContent).toContain('PASSIVE');
+    expect(commView.getByTestId('comm-nm-global-passive-note')).toBeTruthy();
 
-    // Toggle global passive mode from passive -> active via Radix SelectField
-    const passiveTrigger = commView.container.querySelector('[data-field-id="f-cannm-passive"]');
-    chooseSelectOption(passiveTrigger, 'false');
-    expect(commCtrl.stageChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changeId: 'f-cannm-passive',
-        value: { state: 'explicit', value: { kind: 'boolean', lexeme: 'false' } },
-      }),
-    );
-    expect(commCtrl.stageChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changeId: 'f-nm0-passive',
-        value: { state: 'explicit', value: { kind: 'boolean', lexeme: 'false' } },
-      }),
-    );
-    expect(commCtrl.stageChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        changeId: 'f-comm0-var',
-        value: { state: 'explicit', value: { kind: 'enumeration', lexeme: 'FULL' } },
-      }),
-    );
+    // Honest jump button navigates directly to CanNmGlobalConfig instead of staging half-migrated edits
+    fireEvent.click(commView.getByTestId('comm-nm-global-passive-jump'));
+    expect(selectObject).toHaveBeenCalledWith('cannm-global');
+    expect(commCtrl.stageChange).not.toHaveBeenCalled();
 
     // TestbenchView disables local FULL_COM request in passive mode while allowing remote NM injection
     const passiveCatalog = makeNmCatalog({ passiveMode: true });

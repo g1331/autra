@@ -117,18 +117,20 @@ export function TestbenchNmConsole({
     activeChannel.nodeDetectionEnabled && activeChannel.cbvPosition !== 'CANNM_PDU_OFF';
   const rmrChecked = rmrSupported && Boolean(rmrByChannel[activeChannel.commChannelId]);
 
-  const targetRxCanId = useMemo(() => {
-    if (!activeChannel.rxCanIds.length) return null;
+  const targetRxEndpoint = useMemo(() => {
+    if (!activeChannel.rxEndpoints.length) return null;
     if (parsedRemoteNode !== null) {
-      const exact = activeChannel.rxCanIds.find((id) => (id & 0x7f) === (parsedRemoteNode & 0x7f));
+      const exact = activeChannel.rxEndpoints.find(
+        (ep) => (ep.canId & 0x7f) === (parsedRemoteNode & 0x7f),
+      );
       if (exact !== undefined) return exact;
     }
-    return activeChannel.rxCanIds[0]!;
-  }, [activeChannel.rxCanIds, parsedRemoteNode]);
+    return activeChannel.rxEndpoints[0]!;
+  }, [activeChannel.rxEndpoints, parsedRemoteNode]);
 
   const targetRxIdLabel =
-    targetRxCanId !== null
-      ? formatHexIdentifier(targetRxCanId, activeChannel.rxExtended ? 8 : 3)
+    targetRxEndpoint !== null
+      ? formatHexIdentifier(targetRxEndpoint.canId, targetRxEndpoint.extended ? 8 : 3)
       : '—';
 
   const localRequestDisabledReason = activeChannel.passiveMode
@@ -140,7 +142,7 @@ export function TestbenchNmConsole({
   const canInjectNm =
     canInteract &&
     activeChannel.canNmEnabled &&
-    targetRxCanId !== null &&
+    targetRxEndpoint !== null &&
     (activeChannel.nidPosition === 'CANNM_PDU_OFF' || parsedRemoteNode !== null);
 
   const l2Threshold = Math.max(1, activeChannel.borCounterL1ToL2);
@@ -348,7 +350,7 @@ export function TestbenchNmConsole({
           ) : null}
 
           {/* C. Remote NM Frame Injection */}
-          {activeChannel.canNmEnabled && activeChannel.rxCanIds.length > 0 ? (
+          {activeChannel.canNmEnabled && activeChannel.rxEndpoints.length > 0 ? (
             <div className="tb-nm-inject-row">
               <div className="tb-uds-inline">
                 <label className="tb-field-label" htmlFor="tb-nm-source-node-input">

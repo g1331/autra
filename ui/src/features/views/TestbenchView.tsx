@@ -764,9 +764,18 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   {nmBannerSummary.text}
                 </span>
               ) : null}
-              {snapshot?.ecuSleepNvFlushed ? (
-                <span className="tb-status-pill is-ok" data-testid="tb-status-sleep-nv">
-                  {t('editor.testbench.statusSleepNvReady')}
+              {snapshot?.allChannelsBusSleep ? (
+                <span
+                  className="tb-status-pill is-warn"
+                  title={t('editor.testbench.statusBusSleepReadyTitle')}
+                  data-testid="tb-status-bus-sleep"
+                >
+                  {t('editor.testbench.statusBusSleepReady')}
+                </span>
+              ) : null}
+              {snapshot?.nvShutdownCommitted ? (
+                <span className="tb-status-pill is-ok" data-testid="tb-status-nv-committed">
+                  {t('editor.testbench.statusNvShutdownCommitted')}
                 </span>
               ) : null}
             </div>

@@ -212,6 +212,14 @@ pub enum TestbenchNmBusOffMode {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchNmRxEndpoint {
+    pub can_id: u32,
+    pub extended: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchNmChannelCatalog {
     pub comm_channel_id: u8,
     pub controller_id: u8,
@@ -224,8 +232,7 @@ pub struct TestbenchNmChannelCatalog {
     pub can_nm_enabled: bool,
     pub tx_can_id: Option<u32>,
     pub tx_extended: bool,
-    pub rx_can_ids: Vec<u32>,
-    pub rx_extended: bool,
+    pub rx_endpoints: Vec<TestbenchNmRxEndpoint>,
     pub pdu_length: u8,
     pub node_id: u8,
     pub nid_position: String,
@@ -639,7 +646,8 @@ pub struct TestbenchSessionSnapshot {
     pub dtc_setting_enabled: bool,
     pub nv_store_active: bool,
     pub nv_store_label: Option<String>,
-    pub ecu_sleep_nv_flushed: bool,
+    pub all_channels_bus_sleep: bool,
+    pub nv_shutdown_committed: bool,
     pub catalog: Option<TestbenchCatalog>,
     pub channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     pub nm_channels: Vec<TestbenchNmChannelState>,

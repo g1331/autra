@@ -158,7 +158,8 @@ fn stopped_snapshot(
         active_session,
         channel_modes,
         nm_channels,
-        ecu_sleep_nv_flushed,
+        all_channels_bus_sleep,
+        nv_shutdown_committed,
         signals,
         traces,
         last_uds,
@@ -177,7 +178,8 @@ fn stopped_snapshot(
             } else {
                 prev.nm_channels.clone()
             },
-            prev.ecu_sleep_nv_flushed,
+            prev.all_channels_bus_sleep,
+            prev.nv_shutdown_committed,
             if prev.signals.is_empty() {
                 signals
             } else {
@@ -193,6 +195,7 @@ fn stopped_snapshot(
             0x01,
             channel_modes,
             nm_channels,
+            false,
             false,
             signals,
             Vec::new(),
@@ -222,7 +225,8 @@ fn stopped_snapshot(
         } else {
             None
         },
-        ecu_sleep_nv_flushed,
+        all_channels_bus_sleep,
+        nv_shutdown_committed,
         catalog,
         channel_modes,
         nm_channels,
@@ -1127,7 +1131,8 @@ mod tests {
             dtc_setting_enabled: true,
             nv_store_active: false,
             nv_store_label: None,
-            ecu_sleep_nv_flushed: false,
+            all_channels_bus_sleep: false,
+            nv_shutdown_committed: false,
             catalog: Some(dummy_catalog()),
             channel_modes: BTreeMap::from([(0u8, TestbenchChannelMode::Started)]),
             nm_channels: Vec::new(),

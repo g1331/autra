@@ -4,8 +4,8 @@ use super::uds::DCM_SESSION_DID;
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
     TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchNmCatalog,
-    TestbenchNmChannelCatalog, TestbenchRoutine, TestbenchRoutineSubfunction,
-    TestbenchSecurityLevel, TestbenchSignal,
+    TestbenchNmChannelCatalog, TestbenchNmRxEndpoint, TestbenchRoutine,
+    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -546,8 +546,7 @@ impl TestbenchCatalog {
                     can_nm_enabled,
                     tx_can_id,
                     tx_extended,
-                    rx_can_ids,
-                    rx_extended,
+                    rx_endpoints,
                     pdu_length,
                     node_id,
                     nid_position,
@@ -566,21 +565,19 @@ impl TestbenchCatalog {
                         .transmit
                         .as_ref()
                         .is_some_and(|ep| (ep.can_id & can_id::EXTENDED) != 0);
-                    let rx_can_ids = nm
+                    let rx_endpoints = nm
                         .receive
                         .iter()
-                        .map(|ep| ep.can_id & can_id::EXTENDED_MAX)
+                        .map(|ep| TestbenchNmRxEndpoint {
+                            can_id: ep.can_id & can_id::EXTENDED_MAX,
+                            extended: (ep.can_id & can_id::EXTENDED) != 0,
+                        })
                         .collect();
-                    let rx_extended = nm
-                        .receive
-                        .first()
-                        .is_some_and(|ep| (ep.can_id & can_id::EXTENDED) != 0);
                     (
                         true,
                         tx_can_id,
                         tx_extended,
-                        rx_can_ids,
-                        rx_extended,
+                        rx_endpoints,
                         nm.length,
                         nm.node_id,
                         nm.nid.to_owned(),
@@ -597,7 +594,6 @@ impl TestbenchCatalog {
                         None,
                         false,
                         Vec::new(),
-                        false,
                         0,
                         0,
                         "CANNM_PDU_OFF".to_owned(),
@@ -621,8 +617,7 @@ impl TestbenchCatalog {
                     can_nm_enabled,
                     tx_can_id,
                     tx_extended,
-                    rx_can_ids,
-                    rx_extended,
+                    rx_endpoints,
                     pdu_length,
                     node_id,
                     nid_position,

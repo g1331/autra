@@ -404,13 +404,17 @@ fn virtual_ecu_session_host_batch_v3_active_nm_and_bus_off_lifecycle() {
         sleep_turn.snapshot.nm_channels[0].nm_state,
         TestbenchNmState::BusSleep
     );
-    assert!(sleep_turn.snapshot.ecu_sleep_nv_flushed);
+    assert!(sleep_turn.snapshot.all_channels_bus_sleep);
+    assert!(
+        !sleep_turn.snapshot.nv_shutdown_committed,
+        "NV shutdown commit must remain false until process cleanly shuts down"
+    );
     assert!(
         sleep_turn
             .new_traces
             .iter()
             .any(|t| t.kind == TestbenchTraceKind::System && t.is_nm),
-        "expected SYS NM sleep transition trace"
+        "expected SYS NM sleep-ready transition trace"
     );
 
     // 4. Wake again, inject sustained Bus-Off (L1 -> L2), verify Dem DTC via UDS 19 02 FF, clear & recover
@@ -506,6 +510,12 @@ fn virtual_ecu_session_host_batch_v3_active_nm_and_bus_off_lifecycle() {
         .stop_gracefully_for_nv()
         .expect("graceful stop with NV flush");
     assert!(!session.is_alive());
+    assert!(
+        session
+            .snapshot(TestbenchFreshness::Fresh, None)
+            .nv_shutdown_committed,
+        "clean exit with --nv-store must confirm verified NV shutdown commit"
+    );
 
     // Restart with the same NV store and verify Dem Bus-Off ConfirmedDTC survived cold restart
     let mut restarted = VirtualEcuSession::start_with_options(
