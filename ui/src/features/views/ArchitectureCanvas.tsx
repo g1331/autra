@@ -63,7 +63,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     const wrap = canvasRef.current;
     if (!wrap) return;
     const rect = wrap.getBoundingClientRect();
-    setSvgSize({ width: rect.width, height: rect.height });
+    const width = Math.max(rect.width, wrap.scrollWidth);
+    const height = Math.max(rect.height, wrap.scrollHeight);
+    setSvgSize({ width, height });
     if (!activePath?.edges.length) {
       setConnectors([]);
       return;
@@ -98,6 +100,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     setConnectors(next);
   }, [activePath]);
 
+  const hasProjection = Boolean(c.projection);
+
   useLayoutEffect(() => {
     recomputeConnectors();
     const wrap = canvasRef.current;
@@ -113,7 +117,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       ro?.disconnect();
       window.removeEventListener('resize', recomputeConnectors);
     };
-  }, [recomputeConnectors]);
+  }, [recomputeConnectors, hasProjection]);
 
   const openModuleInTree = (objectId: string | null) => {
     c.setPlannedModuleHelp(null);
@@ -374,6 +378,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       >
         <svg
           className="arch-svg-overlay"
+          style={
+            svgSize.width > 0 && svgSize.height > 0
+              ? { width: `${svgSize.width}px`, height: `${svgSize.height}px` }
+              : undefined
+          }
           viewBox={
             svgSize.width > 0 && svgSize.height > 0
               ? `0 0 ${svgSize.width} ${svgSize.height}`

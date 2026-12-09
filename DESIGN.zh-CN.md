@@ -250,7 +250,7 @@ M1 基线采用**“左侧可折叠轻导航轨 + 中央宽阔主舞台 + 按需
   - **Tier B — `.stage-wide`（`--stage-width-wide: 1680px`，内距 `20px clamp(20px, 2vw, 32px)`）**：诊断配置表、组件与 OS 调度、集成与交付。让 6–8 列工程表在 1080p / 2K 下零横向滚动展开，同时控制左右眼动扫视距离；内部路径输入表单保持 `--stage-width-form: 720px` 上限。
   - **Tier C — `.stage-reading`（`--stage-width-reading: 1040px`，内层单列表单 `--stage-width-form: 720px`）**：起始页与设置偏好项，防止宽屏下把单行输入框与开关行拉成过长横条。
   - **Tier D — `.stage-full`（`max-width: none`）**：标准底层模块参数树（ECUC 专家通道）左树右表工作区，长段字段说明文字限制在 `max-width: 72ch`。
-- **架构全景容器查询与纵向弹性**：`.arch-stage` 声明 `container-type: inline-size; container-name: arch-stage` 与 `min-height: 100%`（配合外层 `.document-content { overflow: auto }` 保障 1080×720 / 1280×800 紧凑窗口平滑滚动、无裁切卡片）；`.arch-canvas-wrap` 采用 `flex: 1 1 auto; max-height: 1040px` 防超高分辨率屏幕纵向拉散，BSW Stack 四列比例为 `1.05fr 0.88fr 2.55fr 0.92fr`，并按容器宽度 + 视口高度三档（紧凑 `< 1360px` / 宽屏舒适 `≥ 1360px && h ≥ 840px` / 2K 舒展 `≥ 1800px && h ≥ 1040px`）自适应卡片密度与字号，宽屏展开左树或右抽屉时自动平滑降档。
+- **架构全景容器查询与纵向弹性**：`.arch-stage` 声明 `container-type: inline-size; container-name: arch-stage` 与 `min-height: 100%`（配合外层 `.document-content { overflow: auto }` 保障 1080×720 / 1280×800 紧凑窗口平滑滚动、无裁切卡片）；`.arch-canvas-wrap` 采用 `flex: 1 1 auto; min-height: min-content; max-height: 1040px` 防超高分辨率屏幕纵向拉散且不裁切超长画布与连线，BSW Stack 四列比例为 `1.05fr 0.88fr 2.55fr 0.92fr`，并按容器宽度 + 视口高度三档（紧凑 `< 1360px` / 宽屏舒适 `≥ 1360px && h ≥ 840px` / 2K 舒展 `≥ 1800px && h ≥ 1040px`）自适应卡片密度与字号，宽屏展开左树或右抽屉时自动平滑降档。
 - **对话框与间距**：面板内距引用 `spacing.panel`，控件间距引用 `spacing.gap`，编辑区和对话框内距引用各自 token。对话框宽度分三档且不超过 96vw：确认 480px，表单/向导 720px，Git Diff 保存预览与源码生成预览 960–1100px。
 - **防折行与防越界硬约束**：
   - 所有状态角标（如 `1 错误`）、角色标签、按钮、顶栏面包屑段与进度条项强制 `white-space: nowrap; flex-shrink: 0;`；窄屏下面包屑仅对中间/当前活动段优雅省略（`text-overflow: ellipsis` + hover 完整提示），严禁折成两行。
