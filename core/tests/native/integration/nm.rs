@@ -1,0 +1,312 @@
+//! Exercise configured CAN NM through generated host-batch programs.
+use super::*;
+use autosar_config_core::execution::{ProcessSpec, ProcessStatus};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+fn project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> PathBuf {
+    let sources = crate::support::nm::sources(channels, channels, passive, dem);
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let application = if dem {
+        let path = scratch.0.join("NmObserver.c");
+        fs::write(
+            &path,
+            r#"#include "Dem.h"
+#include "Rte_Ingress.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+#define Ingress_START_SEC_CODE
+#include "Ingress_MemMap.h"
+Ingress_CODE void Ingress_Periodic(void)
+{
+    uint8 status;
+    if (Dem_GetEventUdsStatus(1u, &status) != E_OK) {
+        abort();
+    }
+    (void)fprintf(stderr, "nm-dtc=%02x\n", (unsigned)status);
+}
+
+Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
+{
+    for (unsigned i = 0u; i < 4u; ++i) {
+        Data[i] = 0u;
+    }
+    return E_OK;
+}
+#define Ingress_STOP_SEC_CODE
+#include "Ingress_MemMap.h"
+"#,
+        )
+        .unwrap();
+        path
+    } else {
+        let path = scratch.0.join("NmApplication.c");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/component-pipeline/applications/Ingress.c");
+        let original = fs::read_to_string(fixture).unwrap();
+        fs::write(
+            &path,
+            original.replace("        (void)Rte_Write_Value_Value(value);\n", ""),
+        )
+        .unwrap();
+        path
+    };
+    let project = scratch.0.join("project");
+    autosar_config_core::prepare_ecu_project_with_applications(
+        &plan,
+        tooling::native_target(),
+        &[autosar_config_core::ApplicationSource {
+            component_instance: "/Application/Pipeline/IngressInstance".into(),
+            path: application,
+        }],
+    )
+    .unwrap()
+    .generate(&project)
+    .unwrap();
+    super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"))
+}
+
+fn run(
+    binary: &Path,
+    directory: &Path,
+    protocol: &str,
+    batches: &[(u64, &str)],
+    store: Option<&Path>,
+) -> (String, String) {
+    fs::create_dir(directory).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let mut args = vec![binary.as_os_str().to_owned()];
+    if let Some(store) = store {
+        args.extend(["--nv-store".into(), store.as_os_str().to_owned()]);
+    }
+    let mut spec = ProcessSpec::for_duration(
+        args,
+        directory.to_owned(),
+        Default::default(),
+        Duration::from_secs(30),
+        directory.to_owned(),
+    )
+    .unwrap();
+    spec.stdin_stream = true;
+    let mut input = format!("PROTOCOL {protocol}\n");
+    for (epoch, commands) in batches {
+        use std::fmt::Write;
+        write!(input, "BEGIN {epoch}\n{commands}COMMIT\n").unwrap();
+    }
+    let owner = tooling::execution_owner();
+    let mut process = owner.spawn(spec, None).unwrap();
+    process.write_stdin(input.as_bytes()).unwrap();
+    process.close_stdin();
+    let outcome = process.wait().unwrap();
+    assert_eq!(outcome.status, ProcessStatus::Exited, "{outcome:?}");
+    assert_eq!(outcome.exit_code, Some(0), "{}", outcome.output_tail());
+    let stdout = fs::read_to_string(outcome.stdout).unwrap();
+    assert!(
+        stdout.contains(&format!("PROTOCOL_OK {protocol}")),
+        "{stdout}"
+    );
+    (stdout, fs::read_to_string(outcome.stderr).unwrap())
+}
+
+fn state(output: &str, epoch: u64, channel: u8, name: &str) -> u8 {
+    let prefix = format!("NM_STATE epoch={epoch} ");
+    let channel = format!("channel={channel}");
+    let record = output
+        .lines()
+        .find(|line| {
+            line.starts_with(&prefix) && line.split_whitespace().any(|field| field == channel)
+        })
+        .unwrap_or_else(|| panic!("missing {prefix}{channel}:\n{output}"));
+    record
+        .split_whitespace()
+        .filter_map(|field| field.split_once('='))
+        .find(|(key, _)| *key == name)
+        .unwrap()
+        .1
+        .parse()
+        .unwrap()
+}
+
+fn nm_output_epochs(text: &str) -> Vec<u64> {
+    text.lines()
+        .filter(|line| {
+            line.starts_with("OUT ") && line.split_whitespace().any(|part| part == "id=1297")
+        })
+        .map(|line| {
+            line.split_whitespace()
+                .nth(1)
+                .unwrap()
+                .strip_prefix("epoch=")
+                .unwrap()
+                .parse()
+                .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn active_network_cycles_and_persists_bus_off_dtc() {
+    let scratch = Scratch::new();
+    let binary = project(&scratch, 1, false, true);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    let (trace, dtc) = run(
+        &binary,
+        &scratch.0.join("active"),
+        "HostBatchV3",
+        &[
+            (0, ""),
+            (1, "COMM 0 FULL\n"),
+            (5, ""),
+            (15, ""),
+            (16, "COMM 0 NO\n"),
+            (27, "RX 0 STANDARD 0 1296 4 0900ffff\n"),
+            (40, ""),
+            (41, "RX 0 STANDARD 0 1296 4 0901ffff\n"),
+            (70, ""),
+            (71, "RX 0 STANDARD 0 1296 4 0900ffff\n"),
+            (120, ""),
+            (121, "COMM 0 FULL\n"),
+            (145, ""),
+            (146, "MODE 0 BUS_OFF\n"),
+            (149, ""),
+            (150, ""),
+            (151, "MODE 0 BUS_OFF_HOLD\n"),
+            (161, ""),
+            (162, "MODE 0 BUS_OFF_CLEAR\n"),
+            (170, ""),
+            (180, ""),
+            (220, ""),
+            (221, "COMM 0 NO\n"),
+            (275, ""),
+        ],
+        Some(&store),
+    );
+    assert!(
+        !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
+        "{trace}"
+    );
+    for (epoch, expected) in [
+        (0, 1),
+        (5, 5),
+        (15, 4),
+        (16, 3),
+        (40, 3),
+        (41, 5),
+        (70, 2),
+        (71, 5),
+        (120, 1),
+    ] {
+        assert_eq!(
+            state(&trace, epoch, 0, "cannm"),
+            expected,
+            "epoch {epoch}\n{trace}"
+        );
+    }
+    assert_eq!(state(&trace, 70, 0, "comm_mode"), 1);
+    assert_eq!(state(&trace, 120, 0, "comm_mode"), 0);
+    assert_eq!(state(&trace, 149, 0, "bor_count"), 1);
+    assert_eq!(state(&trace, 149, 0, "cansm"), 3);
+    assert_eq!(state(&trace, 150, 0, "cansm"), 2);
+    assert!(state(&trace, 161, 0, "bor_count") >= 2);
+    assert_eq!(state(&trace, 170, 0, "comm_mode"), 1);
+    assert_eq!(state(&trace, 180, 0, "comm_mode"), 2);
+    assert_eq!(state(&trace, 220, 0, "bor_count"), 0);
+    let tx = nm_output_epochs(&trace);
+    assert!(tx.iter().any(|epoch| (5..=15).contains(epoch)), "{trace}");
+    assert!(
+        tx.iter().all(|epoch| !(151..=170).contains(epoch)),
+        "{trace}"
+    );
+    let statuses: Vec<_> = dtc
+        .lines()
+        .filter_map(|line| line.strip_prefix("nm-dtc="))
+        .map(|status| u8::from_str_radix(status, 16).unwrap())
+        .collect();
+    assert!(statuses.iter().any(|status| status & 0x09 == 0x09), "{dtc}");
+    assert_eq!(statuses.last().unwrap() & 0x09, 0x08, "{dtc}");
+    let (legacy, restart) = run(
+        &binary,
+        &scratch.0.join("restart"),
+        "HostBatchV2",
+        &[(50, "")],
+        Some(&store),
+    );
+    assert!(
+        !legacy.contains("NM_STATE") && legacy.contains("COMMIT_OK"),
+        "{legacy}"
+    );
+    let persisted = restart
+        .lines()
+        .find_map(|line| line.strip_prefix("nm-dtc="))
+        .unwrap();
+    assert_eq!(
+        u8::from_str_radix(persisted, 16).unwrap() & 0x08,
+        0x08,
+        "{restart}"
+    );
+}
+
+#[test]
+fn passive_network_wakes_from_a_remote_frame_without_nm_transmit() {
+    let scratch = Scratch::new();
+    let binary = project(&scratch, 1, true, false);
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("passive"),
+        "HostBatchV3",
+        &[
+            (0, ""),
+            (1, "RX 0 STANDARD 0 1296 4 0900ffff\n"),
+            (8, ""),
+            (19, ""),
+            (60, ""),
+        ],
+        None,
+    );
+    for (epoch, expected) in [(0, 1), (8, 5), (19, 3), (60, 1)] {
+        assert_eq!(state(&trace, epoch, 0, "cannm"), expected, "{trace}");
+    }
+    assert!(nm_output_epochs(&trace).is_empty(), "{trace}");
+}
+
+#[test]
+fn independent_channels_and_v3_rejection() {
+    let scratch = Scratch::new();
+    let binary = project(&scratch, 2, false, false);
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("multi"),
+        "HostBatchV3",
+        &[
+            (1, "COMM 0 FULL\nCOMM 1 FULL\n"),
+            (30, ""),
+            (31, "COMM 1 NO\n"),
+            (90, ""),
+            (91, "COMM 0 NO\nMODE 1 BUS_OFF_HOLD extra\n"),
+            (92, "COMM 256 FULL\n"),
+            (93, "COMM 99 FULL\n"),
+            (94, ""),
+        ],
+        None,
+    );
+    assert_eq!(state(&trace, 30, 0, "cannm"), 4, "{trace}");
+    assert_eq!(state(&trace, 30, 1, "cannm"), 4, "{trace}");
+    assert_eq!(state(&trace, 90, 0, "cannm"), 4, "{trace}");
+    assert_eq!(state(&trace, 90, 1, "cannm"), 1, "{trace}");
+    assert_eq!(state(&trace, 94, 0, "cannm"), 4, "{trace}");
+    assert!(
+        trace
+            .lines()
+            .filter(|line| line.starts_with("REJECT "))
+            .count()
+            >= 3,
+        "{trace}"
+    );
+}

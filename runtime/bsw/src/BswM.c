@@ -11,6 +11,9 @@
 #error "BswM.c -> SchM_BswM.h: incompatible AUTOSAR release"
 #endif
 #include "Ecu_ProfileConfig.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#include "BswM_CanSM.h"
+#endif
 #define BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
 /* All BSWM_STATE. Postponed inputs imply processing: an input received while an action
@@ -24,6 +27,7 @@ static const BswM_ConfigType *bswm_configuration BSWM_VAR_CLEARED; /**< NULL whe
 typedef struct {
     ComM_ModeType mode; /**< Latest indication for this port. */
     uint32 postponed;   /**< Inputs awaiting arbitration. */
+    uint8 cansm;        /**< Independent CanSM input, reset by Init. */
 } BswM_PortType;
 static BswM_PortType
     bswm_ports[COMM_CHANNEL_CAPACITY] BSWM_VAR_CLEARED; /**< Port states in configuration order;
@@ -44,13 +48,14 @@ static BSWM_CODE void BswM_ResetPorts(void)
     for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i) {
         bswm_ports[i].mode = COMM_NO_COMMUNICATION;
         bswm_ports[i].postponed = 0u;
+        bswm_ports[i].cansm = 0u;
     }
 }
 static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
         (config->channel_count != 0u) && (config->channel_count <= COMM_CHANNEL_CAPACITY) &&
-        (config->action != NULL_PTR);
+        ((config->action != NULL_PTR) || (ECU_CANSM_ENABLED == STD_ON));
     if (valid) {
         for (uint16 i = 0u; (i < config->channel_count) && valid; ++i) {
             for (uint16 j = 0u; (j < i) && valid; ++j) {
@@ -132,10 +137,12 @@ BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType Re
              ++i) {
             if (Network == bswm_configuration->channels[i]) {
                 bswm_ports[i].mode = RequestedMode;
-                ++bswm_ports[i].postponed;
-                if (!processing) {
-                    processing = (boolean)TRUE;
-                    owner = (boolean)TRUE;
+                if (bswm_configuration->action != NULL_PTR) {
+                    ++bswm_ports[i].postponed;
+                    if (!processing) {
+                        processing = (boolean)TRUE;
+                        owner = (boolean)TRUE;
+                    }
                 }
                 break;
             }
@@ -148,3 +155,47 @@ BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType Re
 }
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
+{
+    uint16 slot = COMM_CHANNEL_CAPACITY;
+    if (bswm_configuration != NULL_PTR) {
+        for (uint16 i = 0u; i < bswm_configuration->channel_count; ++i) {
+            if (network == bswm_configuration->channels[i]) {
+                slot = i;
+                break;
+            }
+        }
+    }
+    return slot;
+}
+
+BSWM_CODE void BswM_CanSM_CurrentState(
+    NetworkHandleType Network,
+    CanSM_BswMCurrentStateType CurrentState)
+{
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(Network);
+    if (slot < COMM_CHANNEL_CAPACITY) {
+        bswm_ports[slot].cansm = (uint8)CurrentState;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+}
+
+BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *state)
+{
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(network);
+    if ((slot < COMM_CHANNEL_CAPACITY) && (state != NULL_PTR)) {
+        *state = bswm_ports[slot].cansm;
+        result = E_OK;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    return result;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif

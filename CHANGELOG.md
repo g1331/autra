@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate ECU packages and rebuild direct ComM configuration consumers for the new NM variant and callback fields. CDD consumers use `COMM_NM_NONE` and `NULL_PTR`. CAN network management packages advertise HostBatchV3 and accept HostBatchV2 negotiation. ECU integration remains v4. (#774)
+
 - Regenerate ECU packages and rebuild direct Dcm configuration consumers for the optional Dcm_ConfigType.uds member and generated diagnostic buffer capacity. Existing read-only configurations use NULL_PTR. HostBatchV2 and ECU integration v4 remain compatible. (#773)
 
 - Regenerate ECU packages and update direct `CanIf_RxPduConfigType` initializers to select `CANIF_UL_LSDUR`. The host persistence profile introduces the Fee and NvM SchM areas and an opt-in `ecu_host_batch --nv-store <dir>` image. HostBatchV2 framing stays compatible. (#773)

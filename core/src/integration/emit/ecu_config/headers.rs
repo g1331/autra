@@ -310,6 +310,10 @@ pub(super) fn emit_os_and_cfg_headers(
         mode.users.len(),
         can_if_counts,
         description.diagnostic_transport.as_ref(),
+        [
+            !mode.network.can_sm.is_empty(),
+            !mode.network.can_nm.is_empty(),
+        ],
     );
     outputs.emit(ECU, path, bytes)?;
     for (module, definitions) in &symbolic.headers {

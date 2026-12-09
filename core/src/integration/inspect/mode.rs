@@ -1,6 +1,7 @@
-//! Source-backed CDD channels and immediate, static BswM user callouts.
+//! Source-backed CAN and CDD channels and immediate BswM arbitration.
 use super::component::milliseconds;
 use super::graph::Graph;
+use super::network_management::{self, NetworkManagement, NmVariant};
 use super::schedule::{ScheduleContract, definition_is, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
@@ -37,6 +38,10 @@ pub struct ModeChannel {
     pub main_symbol: String,
     pub period_ms: u32,
     pub input: String,
+    #[serde(skip)]
+    pub(in crate::integration) can_bus: bool,
+    #[serde(skip)]
+    pub(in crate::integration) nm_variant: NmVariant,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -51,8 +56,10 @@ pub struct ModeRuntimeContract {
     pub include: String,
     pub rules: Vec<ModeRule>,
     pub dcm_connections: BTreeMap<String, String>,
+    #[serde(skip)]
+    pub(in crate::integration) network: NetworkManagement,
 }
-fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
+pub(super) fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
     vec![graph.diagnostic(
         index,
         DiagnosticCategory::Input,
@@ -61,14 +68,14 @@ fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
         crate::product_message!("backend.integration.composition.repair_contract"),
     )]
 }
-fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
+pub(super) fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
     graph
         .of_kind("ECUC-CONTAINER-VALUE")
         .into_iter()
         .filter(|index| definition_is(graph, *index, kind))
         .collect()
 }
-fn one(graph: &Graph, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
+pub(super) fn one(graph: &Graph, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
     let found = containers(graph, kind);
     if found.len() == 1 {
         Ok(found[0])
@@ -80,7 +87,7 @@ fn one(graph: &Graph, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
         ))
     }
 }
-fn reference(
+pub(super) fn reference(
     graph: &Graph,
     index: usize,
     name: &str,
@@ -91,7 +98,7 @@ fn reference(
         .filter(|target| definition_is(graph, *target, kind))
         .ok_or_else(|| fail(graph, index, "MODE_REFERENCE"))
 }
-fn child(graph: &Graph, owner: usize, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
+pub(super) fn child(graph: &Graph, owner: usize, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
     let found: Vec<_> = containers(graph, kind)
         .into_iter()
         .filter(|index| graph.within(*index, owner))
@@ -124,6 +131,7 @@ pub(in crate::integration) fn inspect(
     schedule: &ScheduleContract,
     communication: &super::can_runtime::CommunicationRuntimeContract,
     transport: Option<&super::diagnostic::DiagnosticTransportContract>,
+    dem: Option<&super::dem::DemContract>,
 ) -> Result<ModeRuntimeContract, Vec<PlanDiagnostic>> {
     let general = one(graph, "ComMGeneral")?;
     disabled(
@@ -150,20 +158,24 @@ pub(in crate::integration) fn inspect(
     let mut channels = BTreeMap::new();
     let mut handles = BTreeSet::new();
     for channel in channel_objects {
-        if value(graph, channel, "ComMBusType", false) != Some("COMM_BUS_TYPE_CDD")
-            || value(graph, channel, "ComMCDDBusPrefix", false) != Some("Ecu_HostBusSM")
-        {
-            return Err(fail(graph, channel, "MODE_BUS_PROVIDER"));
-        }
+        let bus_prefix = value(graph, channel, "ComMCDDBusPrefix", false);
+        let can_bus = match value(graph, channel, "ComMBusType", false) {
+            Some("COMM_BUS_TYPE_CDD") if bus_prefix == Some("Ecu_HostBusSM") => false,
+            Some("COMM_BUS_TYPE_CAN") if bus_prefix.is_none() => true,
+            _ => return Err(fail(graph, channel, "MODE_BUS_PROVIDER")),
+        };
         disabled(
             graph,
             channel,
             "ComMFullCommRequestNotificationEnabled ComMNoCom ComMNoWakeup ComMNoWakeUpInhibitionNvmStorage",
         )?;
         let management = child(graph, channel, "ComMNetworkManagement")?;
-        if value(graph, management, "ComMNmVariant", false) != Some("NONE") {
-            return Err(fail(graph, management, "MODE_NM_VARIANT"));
-        }
+        let nm_variant = match value(graph, management, "ComMNmVariant", false) {
+            Some("NONE") => NmVariant::None,
+            Some("FULL") if can_bus => NmVariant::Full,
+            Some("PASSIVE") if can_bus => NmVariant::Passive,
+            _ => return Err(fail(graph, management, "MODE_NM_VARIANT")),
+        };
         let channel_handle = value(graph, channel, "ComMChannelId", false)
             .and_then(|text| text.parse::<u8>().ok())
             .ok_or_else(|| fail(graph, channel, "MODE_HANDLE"))?;
@@ -193,9 +205,16 @@ pub(in crate::integration) fn inspect(
                 main_symbol,
                 period_ms,
                 input: String::new(),
+                can_bus,
+                nm_variant,
             },
         );
     }
+    let can_sm =
+        network_management::inspect_can_sm(graph, schedule, &mut channels, communication, dem)?;
+    let (can_nm, passive) =
+        network_management::inspect_can_nm(graph, schedule, &channels, communication)?;
+    let cdd_count = channels.values().filter(|channel| !channel.can_bus).count();
     let configured_users = containers(graph, "ComMUser");
     if configured_users.is_empty() || configured_users.len() > usize::from(u16::MAX) {
         return Err(fail(graph, general, "MODE_USER_MAPPING"));
@@ -241,7 +260,7 @@ pub(in crate::integration) fn inspect(
     disabled(
         graph,
         bswm_general,
-        "BswMCanSMEnabled BswMDcmEnabled BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinSMEnabled BswMLinTPEnabled BswMNmEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
+        "BswMDcmEnabled BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinSMEnabled BswMLinTPEnabled BswMNmEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
     )?;
     if !matches!(
         value(graph, bswm_general, "BswMComMEnabled", false),
@@ -249,19 +268,47 @@ pub(in crate::integration) fn inspect(
     ) {
         return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
     }
-    let include = child(graph, bswm_general, "BswMUserIncludeFiles")?;
-    if values(graph, include, "BswMUserIncludeFile", false) != ["Ecu_HostBusSM.h"] {
-        return Err(fail(graph, include, "MODE_INCLUDE"));
+    if matches!(
+        value(graph, bswm_general, "BswMCanSMEnabled", false),
+        Some("true" | "1")
+    ) == can_sm.is_empty()
+    {
+        return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
+    }
+    let includes = containers(graph, "BswMUserIncludeFiles");
+    match includes.as_slice() {
+        [include]
+            if cdd_count != 0
+                && graph.within(*include, bswm_general)
+                && values(graph, *include, "BswMUserIncludeFile", false) == ["Ecu_HostBusSM.h"] => {
+        }
+        [] if cdd_count == 0 => {}
+        _ => return Err(fail(graph, bswm_general, "MODE_INCLUDE")),
     }
     let config = one(graph, "BswMConfig")?;
     let arbitration = child(graph, config, "BswMArbitration")?;
     let control = child(graph, config, "BswMModeControl")?;
     let mut inputs = BTreeMap::new();
+    let mut sm_inputs = BTreeSet::new();
     for input in containers(graph, "BswMModeRequestPort") {
         if !graph.within(input, arbitration)
             || value(graph, input, "BswMRequestProcessing", false) != Some("BSWM_IMMEDIATE")
         {
             return Err(fail(graph, input, "MODE_PROCESSING"));
+        }
+        if let Ok(indication) = child(graph, input, "BswMCanSMIndication") {
+            let channel = reference(graph, indication, "BswMCanSMChannelRef", "ComMChannel")?;
+            let initial = child(graph, input, "BswMModeInitValue")?;
+            if !channels
+                .get(&channel)
+                .is_some_and(|channel| channel.can_bus)
+                || !sm_inputs.insert(channel)
+                || value(graph, initial, "BswMBswModeInitValue", false)
+                    != Some("CANSM_BSWM_NO_COMMUNICATION")
+            {
+                return Err(fail(graph, indication, "MODE_REFERENCE"));
+            }
+            continue;
         }
         let indication = child(graph, input, "BswMComMIndication")?;
         let channel = reference(graph, indication, "BswMComMChannelRef", "ComMChannel")?;
@@ -276,7 +323,7 @@ pub(in crate::integration) fn inspect(
         }
         inputs.insert(input, channel);
     }
-    if inputs.len() != channels.len() {
+    if inputs.len() != channels.len() || sm_inputs.len() != can_sm.len() {
         return Err(fail(graph, arbitration, "MODE_REFERENCE"));
     }
     let mut rules = Vec::new();
@@ -320,6 +367,7 @@ pub(in crate::integration) fn inspect(
             .ok_or_else(|| fail(graph, condition, "MODE_REFERENCE"))?;
         let config = channels
             .get_mut(channel)
+            .filter(|channel| !channel.can_bus)
             .ok_or_else(|| fail(graph, condition, "MODE_REFERENCE"))?;
         let channel_handle = config.channel_handle;
         let expected = child(graph, condition, "BswMBswMode")?;
@@ -414,7 +462,7 @@ pub(in crate::integration) fn inspect(
             callout: text.into(),
         });
     }
-    if modes.len() != channels.len() * 3
+    if modes.len() != cdd_count * 3
         || containers(graph, "BswMModeCondition").len() != conditions.len()
         || containers(graph, "BswMLogicalExpression").len() != expressions.len()
         || containers(graph, "BswMActionList").len() != lists.len()
@@ -467,11 +515,26 @@ pub(in crate::integration) fn inspect(
     Ok(ModeRuntimeContract {
         channels,
         minimum_full_ms,
-        bus_prefix: "Ecu_HostBusSM".into(),
+        bus_prefix: if cdd_count == 0 {
+            "CanSM"
+        } else {
+            "Ecu_HostBusSM"
+        }
+        .into(),
         users,
         bswm_configuration: graph.elements[config].object.clone(),
-        include: "Ecu_HostBusSM.h".into(),
+        include: if cdd_count == 0 {
+            "CanSM.h"
+        } else {
+            "Ecu_HostBusSM.h"
+        }
+        .into(),
         rules,
         dcm_connections,
+        network: NetworkManagement {
+            can_sm,
+            can_nm,
+            passive,
+        },
     })
 }

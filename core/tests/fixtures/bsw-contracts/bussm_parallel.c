@@ -97,9 +97,15 @@ static const Ecu_HostBusSM_ConfigType bussm = {bus_channels, 1u};
 static const NetworkHandleType user_channels[] = {0u};
 static const ComM_UserModeConfigType users[] = {{1u, user_channels, 1u, NULL_PTR}};
 static const ComM_ChannelConfigType channels[] = {
-    {0u, 1u, entered_no, entered_silent, entered_full}};
-static const ComM_ConfigType comm =
-    {channels, 1u, users, 1u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
+    {0u, 1u, entered_no, entered_silent, entered_full, COMM_NM_NONE}};
+static const ComM_ConfigType comm = {
+    channels,
+    1u,
+    users,
+    1u,
+    Ecu_HostBusSM_RequestComMode,
+    Ecu_HostBusSM_GetCurrentComMode,
+    NULL_PTR};
 
 Std_ReturnType __real_CanIf_SetControllerMode(
     uint8 ControllerId,

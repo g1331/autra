@@ -29,6 +29,14 @@
 #error "CanIf.c -> SchM_CanIf.h: incompatible AUTOSAR release"
 #endif
 #include "Ecu_ProfileConfig.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
+#include "CanNm.h"
+#if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
+#error "CanIf.c -> CanNm.h: missing AUTOSAR release"
+#elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanIf.c -> CanNm.h: incompatible AUTOSAR release"
+#endif
+#endif
 #define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanIf_MemMap.h"
 /* CANIF_STATE protects every object below. Init and DeInit clear the configuration/controller state
@@ -114,7 +122,9 @@ static CANIF_CODE boolean CanIf_ValidRx(const CanIf_ConfigType *config)
         const boolean fd_only = (route->can_id & CAN_ID_FD_FLAG) != 0u;
         const uint8 maximum =
             (fd_only || route->accepts_fd) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
-        valid = (route->upper_layer == CANIF_UL_LSDUR) && Can_IsValidId(route->can_id) &&
+        const boolean upper_supported = (route->upper_layer == CANIF_UL_LSDUR) ||
+            ((ECU_CANNM_ENABLED == STD_ON) && (route->upper_layer == CANIF_UL_CANNM));
+        valid = upper_supported && Can_IsValidId(route->can_id) &&
             ((!fd_only) || (!route->accepts_fd)) && (route->minimum_length <= maximum) &&
             CanIf_ValidMapping(
                     route->frame_offset,
@@ -206,6 +216,56 @@ static CANIF_CODE void CanIf_CancelAccepted(uint8 controller, CanIf_ControllerSt
         }
     }
 }
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+static CANIF_CODE void CanIf_NotifyTx(PduIdType id, Std_ReturnType result)
+{
+    PduIdType confirmation;
+    if (CanNm_ConfirmationId(id, &confirmation)) {
+        CanNm_TxConfirmation(confirmation, result);
+    } else {
+        LSduR_CanIfTxConfirmation(id, result);
+    }
+}
+
+static CANIF_CODE void CanIf_NotifyRx(
+    CanIf_UpperLayerType upper,
+    PduIdType id,
+    const PduInfoType *pdu)
+{
+    if (upper == CANIF_UL_CANNM) {
+        CanNm_RxIndication(id, pdu);
+    } else {
+        LSduR_CanIfRxIndication(id, pdu);
+    }
+}
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#else
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+static CANIF_CODE void CanIf_NotifyTx(PduIdType id, Std_ReturnType result)
+{
+    LSduR_CanIfTxConfirmation(id, result);
+}
+
+static CANIF_CODE void CanIf_NotifyRx(
+    CanIf_UpperLayerType upper,
+    PduIdType id,
+    const PduInfoType *pdu)
+{
+    if (upper == CANIF_UL_LSDUR) {
+        LSduR_CanIfRxIndication(id, pdu);
+    }
+}
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
 /* Deliver owed E_NOT_OK results one claim at a time, outside the area. */
 static CANIF_CODE void CanIf_DeliverOwed(uint8 controller)
 {
@@ -230,7 +290,7 @@ static CANIF_CODE void CanIf_DeliverOwed(uint8 controller)
         }
         SchM_Exit_CanIf_CANIF_STATE();
         if (more != 0u) {
-            LSduR_CanIfTxConfirmation(id, E_NOT_OK);
+            CanIf_NotifyTx(id, E_NOT_OK);
         }
     }
 }
@@ -573,7 +633,7 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId)
     }
     SchM_Exit_CanIf_CANIF_STATE();
     if (deliver != 0u) {
-        LSduR_CanIfTxConfirmation(CanTxPduId, E_OK);
+        CanIf_NotifyTx(CanTxPduId, E_OK);
     }
 }
 CANIF_CODE void CanIf_ControllerModeIndication(
@@ -691,8 +751,8 @@ CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType 
             CANIF_SID_RX_INDICATION,
             CANIF_E_INVALID_DATA_LENGTH);
     }
-    if ((deliver != 0u) && (upper_layer == CANIF_UL_LSDUR)) {
-        LSduR_CanIfRxIndication(id, &logical);
+    if (deliver != 0u) {
+        CanIf_NotifyRx(upper_layer, id, &logical);
     }
 }
 #define CANIF_STOP_SEC_CODE

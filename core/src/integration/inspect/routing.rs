@@ -379,16 +379,17 @@ fn gateway_endpoint(
     let [can_if] = can_if_pdus.as_slice() else {
         return Err(invalid());
     };
-    gateway_can_if(graph, pdu_index, *can_if, receive, can_if_handle)
+    single_frame_endpoint(graph, pdu_index, *can_if, receive, can_if_handle, None)
         .map(|bus| (pdu.into(), route_handle, bus))
 }
 
-fn gateway_can_if(
+pub(super) fn single_frame_endpoint(
     graph: &Graph,
     pdu: usize,
     can_if: usize,
     receive: bool,
     handle: &str,
+    kind: Option<&str>,
 ) -> Result<GatewayEndpoint, Vec<PlanDiagnostic>> {
     let invalid = || unsupported(graph, can_if);
     let (id, dual) = can_id::pdu_id(graph, can_if, receive).ok_or_else(invalid)?;
@@ -417,6 +418,9 @@ fn gateway_can_if(
         ));
     }
     let mapped = graph.target(*mapping, "PDU-REF").ok_or_else(invalid)?;
+    if kind.is_some_and(|kind| graph.elements[mapped].tag != kind) {
+        return Err(invalid());
+    }
     let channel = super::signals::check_trigger(graph, *trigger, mapped, None, receive)?;
     let trigger_id = can_id::trigger_id(graph, *trigger)
         .filter(|trigger_id| can_id::accepts(id, dual, *trigger_id))

@@ -17,6 +17,8 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "BswM" => Some("BSWM_STATE"),
         "Can" => Some("CAN_STATE"),
         "CanIf" => Some("CANIF_STATE"),
+        "CanSM" => Some("CANSM_STATE"),
+        "CanNm" => Some("CANNM_STATE"),
         "CanTp" => Some("CANTP_STATE"),
         "Com" => Some("COM_STATE"),
         "ComM" => Some("COMM_STATE"),
@@ -166,7 +168,11 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
     ]
     .into_iter()
     .chain(delivered.contains_key("bsw/src/Dem.c").then_some("Dem"))
-    {
+    .chain(
+        ["CanSM", "CanNm"]
+            .into_iter()
+            .filter(|module| delivered.contains_key(format!("bsw/src/{module}.c").as_str())),
+    ) {
         let path = format!("generated/include/SchM_{module}.h");
         let bytes = delivered
             .get(path.as_str())
@@ -1131,6 +1137,7 @@ fn select_module_sources(
                     || *name == format!("{module}.h")
                     || (name.starts_with(&format!("{module}_")) && name.ends_with(".h"))
                     || name.starts_with(&format!("SchM_{module}_Host"))
+                    || (matches!(module, "CanSM" | "CanNm") && name == "SchM_Mode_Host.c")
                     || *name == format!("SchM_{module}.h")
                     || (module == "EcuM" && name == "NvM_PBcfg.c")
                     || (matches!(module, "Com" | "ComM") && name == "Ecu_RuntimeConfig.c")
@@ -1881,6 +1888,11 @@ pub(in crate::integration) fn files(
         .copied()
         .chain(plan.persistence.as_ref().map(|_| "EcuM"))
         .chain(plan.dem.as_ref().map(|_| "Dem"))
+        .chain(
+            ["CanSM", "CanNm", "Nm"]
+                .into_iter()
+                .filter(|module| delivered.contains_key(format!("bsw/src/{module}.c").as_str())),
+        )
     {
         render_module_package(
             plan,

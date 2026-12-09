@@ -42,9 +42,10 @@ typedef enum {
         2,           /**< Reserved standard value; SetPduMode rejects it in this profile. */
     CANIF_ONLINE = 3 /**< Transmit and receive are enabled. */
 } CanIf_PduModeType;
-/** Configured upper-layer destination for an Rx route. */
+/** Configured upper-layer destination for a CAN receive route. */
 typedef enum {
-    CANIF_UL_LSDUR /**< Forward the PDU to LSduR. */
+    CANIF_UL_LSDUR, /**< Forward the PDU to LSduR. */
+    CANIF_UL_CANNM  /**< Forward the PDU to CanNm. */
 } CanIf_UpperLayerType;
 /** One software-filter route, generated from CanIfRxPduCfg and its referenced PDU. */
 typedef struct {

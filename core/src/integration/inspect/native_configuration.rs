@@ -177,7 +177,7 @@ pub(in crate::integration) fn consumer_objects(
             .is_some_and(|definition| {
                 [
                     "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "EcuC", "Os",
-                    "PduR", "Rte",
+                    "PduR", "Rte", "CanSM", "CanNm", "Nm",
                 ]
                 .iter()
                 .any(|name| definition.strip_prefix("/AUTOSAR/EcucDefs/") == Some(*name))

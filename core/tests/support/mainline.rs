@@ -1738,11 +1738,10 @@ pub(crate) fn dcm_service_inputs() -> Vec<InputSource> {
     sources
 }
 
-/// Two ComM users with distinct handles and application request/mode clients.
-pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
-    let mut sources = inputs();
+/// Adds the second configured ComM user and its service, mode and scheduling producers.
+pub(crate) fn add_second_comm_user(sources: &mut [InputSource]) {
     xml_edit(
-        &mut sources,
+        sources,
         "ecuc.arxml",
         |node| named(node, "ECUC-CONTAINER-VALUE", "HostUser"),
         |text| {
@@ -1753,38 +1752,19 @@ pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
             )
         },
     );
-    xml_edit(
-        &mut sources,
-        "ecuc.arxml",
-        |node| {
-            named(node, "ECUC-CONTAINER-VALUE", "User")
-                && node
-                    .descendants()
-                    .any(|n| n.text() == Some("/Configuration/ComM/Config/HostUser"))
-        },
-        |text| {
-            format!(
-                "{text}{}",
-                text.replace("HostUser", "SecondUser").replace(
-                    "<SHORT-NAME>User</SHORT-NAME>",
-                    "<SHORT-NAME>Second</SHORT-NAME>"
-                )
-            )
-        },
-    );
     for (tag, name) in [
         ("P-PORT-PROTOTYPE", "UR_HostUser"),
         ("P-PORT-PROTOTYPE", "UM_HostUser"),
     ] {
         xml_edit(
-            &mut sources,
+            sources,
             "services.arxml",
             |node| named(node, tag, name),
             |text| format!("{text}{}", text.replace("HostUser", "SecondUser")),
         );
     }
     xml_edit(
-        &mut sources,
+        sources,
         "services.arxml",
         |node| {
             node.has_tag_name("PORT-API-OPTION")
@@ -1808,7 +1788,7 @@ pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
         "RequestComMode",
     ] {
         xml_edit(
-            &mut sources,
+            sources,
             "services.arxml",
             |node| {
                 named(
@@ -1828,7 +1808,7 @@ pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
             },
         );
         xml_edit(
-            &mut sources,
+            sources,
             "ecuc.arxml",
             |node| {
                 node.has_tag_name("ECUC-CONTAINER-VALUE")
@@ -1856,13 +1836,13 @@ pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
         );
     }
     xml_edit(
-        &mut sources,
+        sources,
         "bsw.arxml",
         |node| named(node, "MODE-DECLARATION-GROUP-PROTOTYPE", "UM_HostUser"),
         |text| format!("{text}{}", text.replace("HostUser", "SecondUser")),
     );
     xml_edit(
-        &mut sources,
+        sources,
         "bsw.arxml",
         |node| {
             node.has_tag_name("MODE-DECLARATION-GROUP-PROTOTYPE-REF-CONDITIONAL")
@@ -1873,7 +1853,7 @@ pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
         |text| format!("{text}{}", text.replace("HostUser", "SecondUser")),
     );
     xml_edit(
-        &mut sources,
+        sources,
         "services.arxml",
         |node| {
             node.has_tag_name("SWC-BSW-SYNCHRONIZED-MODE-GROUP-PROTOTYPE")
@@ -1882,6 +1862,31 @@ pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
                     .any(|n| n.text() == Some("/AUTOSAR_ComM/ComM/UM_HostUser"))
         },
         |text| format!("{text}{}", text.replace("HostUser", "SecondUser")),
+    );
+}
+
+/// Two ComM users with distinct handles and application request/mode clients.
+pub(crate) fn comm_service_inputs() -> Vec<InputSource> {
+    let mut sources = inputs();
+    add_second_comm_user(&mut sources);
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| {
+            named(node, "ECUC-CONTAINER-VALUE", "User")
+                && node
+                    .descendants()
+                    .any(|n| n.text() == Some("/Configuration/ComM/Config/HostUser"))
+        },
+        |text| {
+            format!(
+                "{text}{}",
+                text.replace("HostUser", "SecondUser").replace(
+                    "<SHORT-NAME>User</SHORT-NAME>",
+                    "<SHORT-NAME>Second</SHORT-NAME>"
+                )
+            )
+        },
     );
     for user in ["HostUser", "SecondUser"] {
         let mut calls = String::new();

@@ -66,12 +66,12 @@ static void check_current(ComM_UserHandleType user, ComM_ModeType expected)
 int main(void)
 {
     static const ComM_ChannelConfigType channels[] = {
-        {252u, 2u, NULL_PTR, NULL_PTR, NULL_PTR},
-        {89u, 3u, diagnostic_mode, diagnostic_mode, diagnostic_mode},
-        {4u, 4u, NULL_PTR, NULL_PTR, NULL_PTR},
-        {128u, 5u, NULL_PTR, NULL_PTR, NULL_PTR},
-        {7u, 6u, NULL_PTR, NULL_PTR, NULL_PTR},
-        {41u, 7u, NULL_PTR, NULL_PTR, NULL_PTR},
+        {252u, 2u, NULL_PTR, NULL_PTR, NULL_PTR, COMM_NM_NONE},
+        {89u, 3u, diagnostic_mode, diagnostic_mode, diagnostic_mode, COMM_NM_NONE},
+        {4u, 4u, NULL_PTR, NULL_PTR, NULL_PTR, COMM_NM_NONE},
+        {128u, 5u, NULL_PTR, NULL_PTR, NULL_PTR, COMM_NM_NONE},
+        {7u, 6u, NULL_PTR, NULL_PTR, NULL_PTR, COMM_NM_NONE},
+        {41u, 7u, NULL_PTR, NULL_PTR, NULL_PTR, COMM_NM_NONE},
     };
     static const NetworkHandleType a[] = {252u};
     static const NetworkHandleType b[] = {89u};
@@ -81,7 +81,8 @@ int main(void)
         {8u, b, 1u, middle},
         {17u, ab, 2u, both},
     };
-    static const ComM_ConfigType config = {channels, 6u, users, 3u, bus_request, bus_current};
+    static const ComM_ConfigType config =
+        {channels, 6u, users, 3u, bus_request, bus_current, NULL_PTR};
 
     ComM_Init(&config);
     for (uint16 i = 0u; i < config.channel_count; ++i) {

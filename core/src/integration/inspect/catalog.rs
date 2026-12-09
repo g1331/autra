@@ -218,7 +218,23 @@ pub(in crate::integration) fn bsw_catalog(
             .into_iter()
             .any(|index| super::schedule::definition_is(graph, index, module))
     });
-    for module in ["CanTp", "Dcm"].into_iter().chain(memory_modules) {
+    let network_modules = [
+        ("CanSM", !mode.network.can_sm.is_empty()),
+        ("CanNm", !mode.network.can_nm.is_empty()),
+        (
+            "BswM",
+            graph
+                .objects
+                .contains_key("/AUTOSAR_BswM/BswModuleEntrys/BswM_MainFunction"),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(module, selected)| selected.then_some(module));
+    for module in ["CanTp", "Dcm"]
+        .into_iter()
+        .chain(memory_modules)
+        .chain(network_modules)
+    {
         add(
             &format!("{module}_MainFunction"),
             module,
@@ -364,6 +380,9 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "Can" => Some(80),
         "Det" => Some(15),
         "CanIf" => Some(60),
+        "CanSM" => Some(140),
+        "CanNm" => Some(31),
+        "Nm" => Some(29),
         "CanTp" => Some(35),
         "Crc" => Some(201),
         "Fee" => Some(21),

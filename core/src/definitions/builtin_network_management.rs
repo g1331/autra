@@ -1,0 +1,110 @@
+//! AUTOSAR CP R24-11 ECUC vocabulary for the supported CAN network management configuration.
+
+use super::{Author, PDU, U8, U16};
+use crate::message::LocalizedText;
+
+const COMM: &str = "ComM/ComMConfigSet/ComMChannel";
+const DEM: &str = "Dem/DemConfigSet/DemEventParameter";
+
+pub(super) fn populate(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    can_sm(a)?;
+    can_nm(a)?;
+    nm(a)
+}
+
+fn can_sm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    a.container("CanSM", 0, Some(1))?;
+    let general = "CanSM/CanSMGeneral";
+    let configuration = "CanSM/CanSMConfiguration";
+    let network = "CanSM/CanSMConfiguration/CanSMManagerNetwork";
+    a.container(general, 1, Some(1))?;
+    a.container(configuration, 1, Some(1))?;
+    a.container(network, 1, None)?;
+    a.floats(general, "CanSMMainFunctionTimePeriod", None, 1)?;
+    a.integers(configuration, "CanSMModeRequestRepetitionMax", "0", U8, 0)?;
+    a.floats(configuration, "CanSMModeRequestRepetitionTime", None, 0)?;
+    a.booleans(general, "CanSMDevErrorDetect CanSMVersionInfoApi", 0)?;
+    a.integers(network, "CanSMBorCounterL1ToL2", "0", U8, 1)?;
+    a.floats(
+        network,
+        "CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured",
+        Some("65.535"),
+        1,
+    )?;
+    a.booleans(network, "CanSMBorTxConfirmationPolling", 1)?;
+    a.default(network, "CanSMBorTxConfirmationPolling", "false");
+    a.reference(network, "CanSMComMNetworkHandleRef", COMM, 1, Some(1))?;
+    let controller = format!("{network}/CanSMController");
+    a.container(&controller, 1, None)?;
+    a.reference(
+        &controller,
+        "CanSMControllerId",
+        "CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg",
+        1,
+        Some(1),
+    )?;
+    let events = format!("{network}/CanSMDemEventParameterRefs");
+    a.container(&events, 0, Some(1))?;
+    a.reference(&events, "CANSM_E_BUS_OFF", DEM, 0, Some(1))
+}
+
+fn can_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    a.container("CanNm", 0, Some(1))?;
+    let global = "CanNm/CanNmGlobalConfig";
+    let channel = "CanNm/CanNmGlobalConfig/CanNmChannelConfig";
+    a.container(global, 1, Some(1))?;
+    a.container(channel, 1, None)?;
+    a.floats(global, "CanNmMainFunctionPeriod", None, 1)?;
+    a.booleans(global, "CanNmPassiveModeEnabled", 1)?;
+    a.integers(channel, "CanNmImmediateNmTransmissions", "0", U8, 1)?;
+    a.integers(channel, "CanNmNodeId", "0", U8, 0)?;
+    a.floats(
+        channel,
+        "CanNmRepeatMessageTime CanNmTimeoutTime",
+        Some("65.535"),
+        1,
+    )?;
+    a.floats(
+        channel,
+        "CanNmWaitBusSleepTime CanNmImmediateNmCycleTime CanNmMsgTimeoutTime CanNmMsgCycleOffset CanNmMsgCycleTime",
+        Some("65.535"),
+        0,
+    )?;
+    a.booleans(channel, "CanNmNodeDetectionEnabled CanNmNodeIdEnabled", 1)?;
+    a.enumeration(
+        channel,
+        "CanNmPduNidPosition CanNmPduCbvPosition",
+        "CANNM_PDU_BYTE_0 CANNM_PDU_BYTE_1 CANNM_PDU_OFF",
+        1,
+    )?;
+    a.reference(channel, "CanNmComMNetworkHandleRef", COMM, 1, Some(1))?;
+    let receive = format!("{channel}/CanNmRxPdu");
+    let transmit = format!("{channel}/CanNmTxPdu");
+    a.container(&receive, 1, None)?;
+    a.container(&transmit, 0, Some(1))?;
+    a.integers(&receive, "CanNmRxPduId", "0", U16, 1)?;
+    a.integers(&transmit, "CanNmTxConfirmationPduId", "0", U16, 1)?;
+    a.reference(&receive, "CanNmRxPduRef", PDU, 1, Some(1))?;
+    a.reference(&transmit, "CanNmTxPduRef", PDU, 1, Some(1))
+}
+
+fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    a.container("Nm", 0, Some(1))?;
+    a.container("Nm/NmGlobalConfig", 0, Some(1))?;
+    let channel = "Nm/NmChannelConfig";
+    let bus_type = "Nm/NmChannelConfig/NmBusType";
+    let bus = "Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig";
+    a.container(channel, 1, None)?;
+    a.choice(bus_type, 1, Some(1))?;
+    a.container(bus, 0, Some(1))?;
+    a.enumeration(
+        bus,
+        "NmStandardBusType",
+        "NM_BUSNM_CANNM NM_BUSNM_FRNM NM_BUSNM_J1939NM NM_BUSNM_LOCALNM NM_BUSNM_UDPNM",
+        1,
+    )?;
+    a.reference(channel, "NmComMChannelRef", COMM, 1, Some(1))?;
+    a.booleans(channel, "NmPassiveModeEnabled NmChannelSleepMaster", 1)?;
+    a.default(channel, "NmChannelSleepMaster", "false");
+    Ok(())
+}

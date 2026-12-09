@@ -1,5 +1,5 @@
 /** @file
- * @brief HostBatchV2 bounded native staging; no automotive state access.
+ * @brief HostBatchV2 and HostBatchV3 staging; no automotive state access.
  */
 #ifndef ECU_HOST_BATCH_H
 #define ECU_HOST_BATCH_H
@@ -11,17 +11,24 @@
 #include <string.h>
 
 #define ECU_BATCH_PROTOCOL      "HostBatchV2"  /**< Exact protocol handshake token. */
+#define ECU_BATCH_PROTOCOL_NM   "HostBatchV3"  /**< Version providing NM controls and state. */
+#define ECU_BATCH_VERSION_2     2u             /**< Legacy frame and controller commands. */
+#define ECU_BATCH_VERSION_3     3u             /**< Adds channel and sustained bus-off controls. */
 #define ECU_BATCH_CAPACITY      256u           /**< Maximum staged input frames. */
 #define ECU_BATCH_MAX_SPAN      UINT64_C(1000) /**< Maximum batch time advance, ms. */
 #define ECU_BATCH_LINE_CAPACITY 160u           /**< Maximum command length in bytes. */
 
 /** Operation staged for the ECU owner. */
 typedef enum {
-    ECU_BATCH_FRAME = 0, /**< Receive a CAN frame. */
-    ECU_BATCH_STOPPED,   /**< Stop the selected driver controller. */
-    ECU_BATCH_OFFLINE,   /**< Disable the selected CanIf PDU channel. */
-    ECU_BATCH_BUS_OFF,   /**< Simulate a physical bus-off on the selected controller. */
-    ECU_BATCH_STARTED    /**< Explicitly restart the selected driver controller. */
+    ECU_BATCH_FRAME = 0,    /**< Receive a CAN frame. */
+    ECU_BATCH_STOPPED,      /**< Stop the selected driver controller. */
+    ECU_BATCH_OFFLINE,      /**< Disable the selected CanIf PDU channel. */
+    ECU_BATCH_BUS_OFF,      /**< Simulate a physical bus-off on the selected controller. */
+    ECU_BATCH_STARTED,      /**< Explicitly restart the selected driver controller. */
+    ECU_BATCH_COMM_FULL,    /**< Request Full Communication on the ComM channel. */
+    ECU_BATCH_COMM_NO,      /**< Release the host request on the ComM channel. */
+    ECU_BATCH_BUS_OFF_HOLD, /**< Reinject bus-off after each controller restart. */
+    ECU_BATCH_BUS_OFF_CLEAR /**< Permit the selected controller to recover. */
 } Ecu_BatchInputType;
 
 /** One copied CAN input or channel action staged before automotive admission. */
@@ -29,7 +36,7 @@ typedef struct {
     uint32_t id;             /**< Encoded CAN identifier. */
     uint8_t dlc;             /**< Payload length in bytes, 0..64. */
     uint8_t data[64];        /**< Copied payload; bytes beyond dlc are ignored. */
-    uint8_t channel;         /**< Configured host channel, using the driver identifier. */
+    uint8_t channel;         /**< Driver identifier, or ComM handle for COMM operations. */
     Ecu_BatchInputType kind; /**< Operation to run in the batch input phase. */
 } Ecu_BatchFrame;
 
@@ -38,8 +45,9 @@ typedef enum {
     ECU_BATCH_NEGOTIATE, /**< Accept the exact protocol version. */
     ECU_BATCH_BEGIN,     /**< Open a batch at an explicit logical epoch. */
     ECU_BATCH_RX,        /**< Append one copied input frame. */
-    ECU_BATCH_MODE,      /**< Append one channel mode change. */
-    ECU_BATCH_COMMIT     /**< Close staging and request whole-batch execution. */
+    ECU_BATCH_MODE,      /**< Append one controller mode change. */
+    ECU_BATCH_COMMIT,    /**< Close staging and request whole-batch execution. */
+    ECU_BATCH_COMM       /**< Append one ComM channel request or release. */
 } Ecu_BatchCommand;
 
 /** One native producer owns this staging state. Initialize before use.
@@ -53,7 +61,7 @@ typedef struct {
     uint64_t sequence;                /**< Last reserved input/output/receipt sequence. */
     uint64_t first_input_sequence;    /**< First reserved input sequence; zero for no inputs. */
     uint16_t count;                   /**< Staged frame count, 0..256. */
-    uint8_t negotiated;               /**< Nonzero after protocol negotiation. */
+    uint8_t negotiated;               /**< Exact version number, or zero before negotiation. */
     uint8_t open;                     /**< Nonzero between accepted BEGIN and COMMIT. */
     uint8_t rejected;                 /**< Nonzero rejects the open batch until COMMIT. */
     uint8_t executing;                /**< Nonzero after valid COMMIT until completion/refusal. */

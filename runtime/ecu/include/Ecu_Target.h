@@ -236,4 +236,25 @@ EcuStatus Ecu_TargetEnqueueTransmit(
  */
 void Ecu_TargetTask(void);
 
+/** Observable network state at a completed batch boundary. */
+typedef struct {
+    uint8_t network;    /**< ComM channel identifier. */
+    uint8_t controller; /**< Driver controller identifier. */
+    uint8_t comm_state; /**< ComM state and substate. */
+    uint8_t comm_mode;  /**< Last actual bus mode seen by ComM. */
+    uint8_t cansm;      /**< Latest CanSM state published to BswM. */
+    uint8_t cannm;      /**< Nm_StateType, or NM_STATE_UNINIT if unconfigured. */
+    uint8_t bor_count;  /**< Consecutive bus-off incidents. */
+} Ecu_HostNetworkStateType;
+/** Read one configured CAN network's state for HostBatchV3.
+ * @param[in] ordinal Zero-based position in the generated CAN network list.
+ * @param[out] state Caller storage, written only on success.
+ * @return E_OK, E_OS_NOFUNC at the end of the list, or E_OS_STATE on a failed read.
+ * Preconditions: Completed batch on an initialized target; state is non-NULL.
+ * Context: Native producer outside exclusive areas.
+ * Reentrancy: Sole native producer after the owner has reached quiescence.
+ * Ownership: Borrows state until return.
+ */
+StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state);
+
 #endif

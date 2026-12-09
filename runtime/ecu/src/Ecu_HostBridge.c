@@ -3,6 +3,7 @@
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ComRejection.h"
 #include "Ecu_Config.h"
+#include "Ecu_ProfileConfig.h"
 #include "Os_Host.h"
 
 typedef struct {
@@ -124,7 +125,8 @@ static StatusType admit_batch(const Ecu_HostBatch *batch)
          * tick completion, one Com output per tick, maximum configured transport
          * output per diagnostic input and any older transport tail, plus receipt.
          * Individual Win32/output tickets remain separate correlation identities. */
-        required = (uint64_t)batch->count + (UINT64_C(3) * span) +
+        const uint64_t transmit_budget = (ECU_CANSM_ENABLED == STD_ON) ? CANIF_TX_CAPACITY : 1u;
+        required = (uint64_t)batch->count + ((UINT64_C(2) + transmit_budget) * span) +
             ((uint64_t)diagnostic_inputs * transport_frames) + UINT64_C(1);
         if (span != UINT64_C(0)) {
             required += transport_frames;

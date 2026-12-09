@@ -40,7 +40,7 @@
 | 工程清单 `formatVersion` | 用户工程 `workbench-project.json` | 2 |
 | 扩展目录 `formatVersion` | 外部 `catalog.json` | 1 |
 | profile `singlecore-ecu-v1`；target `windows-x64-controlled-v1`、`linux-x64-controlled-v1` | 工程、设置、交付包 | v1 |
-| `HostBatchV2` | 主机批处理协议 | v2 |
+| `HostBatchV2`、`HostBatchV3` | 主机批处理协议 | v2、v3 |
 
 ## HostBatch V2 记录与包身份
 
@@ -49,6 +49,8 @@
 `PROTOCOL_OK HostBatchV2` 后用 `BEGIN <epoch>` 开始批次。例如
 `RX 0 EXTENDED 0 536870911 2 a1b2` 表示通道 0 上的两字节扩展帧，以 `COMMIT` 提交。
 ID 用十进制，数据用小写十六进制，零长度数据用 `-`。
+
+配置 CAN 通道的目标发布 `READY HostBatchV3`，接受 `PROTOCOL HostBatchV3` 和 `PROTOCOL HostBatchV2`。V3 保留 V2 帧格式，并在批次内接受 `COMM <ComMChannelId> FULL|NO` 和 `MODE <CanControllerId> BUS_OFF|BUS_OFF_HOLD|BUS_OFF_CLEAR`。`COMM` 使用配置中专属于该通道的 ComM 用户，`MODE` 使用驱动控制器 ID。每个 V3 成功批次在 `COMMIT_OK` 前为各 CAN 网络发布一行 `NM_STATE epoch=<n> batch=<n> channel=<id> controller=<id> comm_state=<n> comm_mode=<n> cansm=<n> cannm=<n> bor_count=<n>`。状态值使用 ComM、CanSM 和 Nm 类型的数值，CAN/NONE 通道的 `cannm` 为 `0`。V2 会话继续使用原有的回执和命令。
 
 旧记录、旧包及只改版本字符串的伪新包由协议、真实结构与目录所有权／交接身份检查明确拒绝，
 提示从原 ARXML 重新生成，原件保留。

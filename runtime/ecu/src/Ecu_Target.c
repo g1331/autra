@@ -20,6 +20,14 @@
 #include "PduR.h"
 #include "SchM_Can.h"
 #include "Rte_Main.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#include "BswM_CanSM.h"
+#include "CanSM.h"
+#include "ComM_Internal.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
+#include "Nm.h"
+#endif
+#endif
 #include <string.h>
 
 typedef struct {
@@ -360,6 +368,118 @@ typedef struct {
 } Ecu_HostFramePolicyType;
 #include "Ecu_HostFramePolicy.h"
 
+#if (ECU_CANSM_ENABLED == STD_ON)
+typedef struct {
+    NetworkHandleType network; /**< ComM channel. */
+    uint8_t driver;            /**< CAN controller used by native commands. */
+    uint8_t can_if;            /**< Abstract CanIf controller for status. */
+    ComM_UserHandleType user;  /**< Dedicated single-channel user, or COMM_NOT_USED_USER_ID. */
+    boolean nm;                /**< TRUE when Nm owns the network. */
+} Ecu_HostNetworkType;
+#if (ECU_CANNM_ENABLED == STD_ON)
+typedef struct {
+    uint32_t id;               /**< Encoded NM receive CAN identifier. */
+    uint8_t driver;            /**< Native driver controller owning the route. */
+    NetworkHandleType network; /**< Associated ComM network. */
+} Ecu_HostNmWakeType;
+#endif
+#include "Ecu_HostNetworkPolicy.h"
+
+static boolean bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Set only by the ECU owner. */
+
+static const Ecu_HostNetworkType *find_network(uint8_t handle, boolean by_controller)
+{
+    const Ecu_HostNetworkType *network = NULL_PTR;
+    for (size_t index = 0u; index < (sizeof(host_networks) / sizeof(host_networks[0])); ++index) {
+        const Ecu_HostNetworkType *candidate = &host_networks[index];
+        if (handle == (by_controller ? candidate->driver : candidate->network)) {
+            network = candidate;
+            break;
+        }
+    }
+    return network;
+}
+
+StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state)
+{
+    if (ordinal >= (sizeof(host_networks) / sizeof(host_networks[0]))) {
+        return E_OS_NOFUNC;
+    }
+    if (state == NULL_PTR) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    const Ecu_HostNetworkType *network = &host_networks[ordinal];
+    ComM_StateType comm_state;
+    ComM_ModeType comm_mode;
+    uint8 cansm;
+    uint8 bor_count;
+    uint8 nm_state = 0u;
+    if ((ComM_ReadNetwork(network->network, &comm_state, &comm_mode) != E_OK) ||
+        (BswM_GetCanSMState(network->network, &cansm) != E_OK) ||
+        (CanSM_GetBusOffCount(network->network, &bor_count) != E_OK)) {
+        return E_OS_STATE;
+    }
+#if (ECU_CANNM_ENABLED == STD_ON)
+    if (network->nm) {
+        Nm_StateType current;
+        Nm_ModeType mode;
+        if (Nm_GetState(network->network, &current, &mode) != E_OK) {
+            return E_OS_STATE;
+        }
+        nm_state = (uint8)current;
+    }
+#endif
+    *state = (Ecu_HostNetworkStateType){
+        network->network,
+        network->driver,
+        comm_state,
+        comm_mode,
+        cansm,
+        nm_state,
+        bor_count};
+    return E_OK;
+}
+
+#if (ECU_CANNM_ENABLED == STD_ON)
+static EcuStatus wake_nm_receiver(const Ecu_BatchFrame *frame)
+{
+    for (size_t i = 0u; i < (sizeof(host_nm_wake) / sizeof(host_nm_wake[0])); ++i) {
+        const Ecu_HostNmWakeType *route = &host_nm_wake[i];
+        if ((frame->channel == route->driver) && (frame->id == route->id)) {
+            const Ecu_HostNetworkType *network = find_network(route->network, FALSE);
+            Can_ControllerStateType mode;
+            if (CanIf_GetControllerMode(network->can_if, &mode) != E_OK) {
+                return ECU_ERR_CONTROLLER;
+            }
+            if ((mode != CAN_CS_STARTED) && !bus_off_hold[frame->channel]) {
+                /* Simulate the transceiver wake-up: the first NM frame is now
+                 * observable in receive-only mode. ComM owns the actual mode request. */
+                Can_HostSetControllerMode(frame->channel, CAN_STOPPED);
+                Can_MainFunction_Mode();
+                Can_HostSetControllerMode(frame->channel, CAN_STARTED);
+                Can_MainFunction_Mode();
+                if (CanIf_SetPduMode(network->can_if, CANIF_TX_OFFLINE) != E_OK) {
+                    return ECU_ERR_CONTROLLER;
+                }
+            }
+            break;
+        }
+    }
+    return ECU_OK;
+}
+#endif
+
+static boolean valid_network_command(const Ecu_BatchFrame *frame)
+{
+    if ((frame->kind == ECU_BATCH_COMM_FULL) || (frame->kind == ECU_BATCH_COMM_NO)) {
+        const Ecu_HostNetworkType *network = find_network(frame->channel, FALSE);
+        return (network != NULL_PTR) && (network->user != COMM_NOT_USED_USER_ID);
+    }
+    return ((frame->kind == ECU_BATCH_BUS_OFF_HOLD) || (frame->kind == ECU_BATCH_BUS_OFF_CLEAR)) &&
+        (find_network(frame->channel, TRUE) != NULL_PTR);
+}
+#endif
+
 static boolean host_can_if_controller(uint8 channel, uint8 *controller)
 {
     const uint16 index = channel;
@@ -413,9 +533,15 @@ StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrame *frames, uint16_t count
             if (host_frame_shape(frame->channel, frame->id, frame->dlc) == 0) {
                 return E_OS_VALUE;
             }
-        } else if (
-            (!host_can_if_controller(frame->channel, &controller)) ||
-            (frame->kind < ECU_BATCH_STOPPED) || (frame->kind > ECU_BATCH_STARTED)) {
+        } else if ((frame->kind >= ECU_BATCH_STOPPED) && (frame->kind <= ECU_BATCH_STARTED)) {
+            if (!host_can_if_controller(frame->channel, &controller)) {
+                return E_OS_VALUE;
+            }
+#if (ECU_CANSM_ENABLED == STD_ON)
+        } else if (valid_network_command(frame)) {
+            /* The immutable policy proved the selected controller or ComM user. */
+#endif
+        } else {
             return E_OS_VALUE;
         }
     }
@@ -639,6 +765,12 @@ static EcuStatus consume_batch_input(const Ecu_BatchFrame *frame)
     EcuStatus status = ECU_OK;
     switch (frame->kind) {
         case ECU_BATCH_FRAME:
+#if (ECU_CANNM_ENABLED == STD_ON)
+            status = wake_nm_receiver(frame);
+            if (status != ECU_OK) {
+                break;
+            }
+#endif
             status = Ecu_Policy.ingress(frame->channel, frame->id, frame->dlc, frame->data);
             Ecu_ComReceptionBeforeMain(batch_epoch > processed_epoch);
             Ecu_CanTpReceptionBeforeMain(batch_epoch > processed_epoch);
@@ -663,6 +795,25 @@ static EcuStatus consume_batch_input(const Ecu_BatchFrame *frame)
         case ECU_BATCH_STARTED:
             Can_HostSetControllerMode(frame->channel, CAN_STARTED);
             break;
+#if (ECU_CANSM_ENABLED == STD_ON)
+        case ECU_BATCH_COMM_FULL:
+        case ECU_BATCH_COMM_NO: {
+            const Ecu_HostNetworkType *network = find_network(frame->channel, FALSE);
+            const ComM_ModeType requested = (frame->kind == ECU_BATCH_COMM_FULL)
+                ? COMM_FULL_COMMUNICATION
+                : COMM_NO_COMMUNICATION;
+            if (ComM_RequestComMode(network->user, requested) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        }
+        case ECU_BATCH_BUS_OFF_HOLD:
+            bus_off_hold[frame->channel] = TRUE;
+            break;
+        case ECU_BATCH_BUS_OFF_CLEAR:
+            bus_off_hold[frame->channel] = FALSE;
+            break;
+#endif
         default:
             status = ECU_ERR_CONFIG;
             break;
@@ -749,6 +900,17 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
         fail();
     }
     epoch = delivered;
+#if (ECU_CANSM_ENABLED == STD_ON)
+    for (uint16_t i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
+        const Can_ControllerConfigType *controller = &Ecu_Policy.can_config->controllers[i];
+        Can_ControllerStateType mode;
+        if (bus_off_hold[i] && (CanIf_GetControllerMode(controller->can_if, &mode) == E_OK) &&
+            (mode == CAN_CS_STARTED)) {
+            Can_HostSetControllerMode(controller->controller, CAN_BUS_OFF);
+            Can_MainFunction_BusOff();
+        }
+    }
+#endif
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
     stage(9u);
 #endif

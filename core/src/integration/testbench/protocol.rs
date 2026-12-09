@@ -69,7 +69,7 @@ fn parse_kv_pairs(rest: &str) -> BTreeMap<&str, &str> {
 
 pub fn parse_host_batch_line(line: &str) -> HostBatchLine {
     let trimmed = line.trim();
-    if trimmed == "READY HostBatchV2" {
+    if matches!(trimmed, "READY HostBatchV2" | "READY HostBatchV3") {
         return HostBatchLine::Ready;
     }
     if trimmed == "PROTOCOL_OK HostBatchV2" {

@@ -397,6 +397,7 @@ pub(in crate::integration) fn inspect_composition(
         &schedule,
         &communication_runtime,
         diagnostic_transport.as_ref(),
+        dem.as_ref(),
     )?;
     let configuration = configuration::inspect_native(graph, definition_catalog)?;
     let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime);
@@ -596,10 +597,28 @@ pub(in crate::integration) fn inspect_composition(
                 )
             })
         });
+    let nm_endpoints = mode_runtime.network.can_nm.iter().flat_map(|nm| {
+        nm.receive
+            .iter()
+            .map(|route| (route, true))
+            .chain(nm.transmit.iter().map(|route| (route, false)))
+            .map(|(route, receive)| {
+                (
+                    route.can_if_pdu.as_str(),
+                    route.channel.as_str(),
+                    route.can_id,
+                    route.handle,
+                    receive,
+                    false,
+                    false,
+                )
+            })
+    });
     for (object, channel, id, handle, receive, dual, fd_trigger) in signal_endpoints
         .into_iter()
         .chain(diagnostic_endpoints)
         .chain(gateway_endpoints)
+        .chain(nm_endpoints)
     {
         let supports_fd = communication_runtime.channels.iter().any(|controller| {
             controller.physical_channel == channel && controller.data_bitrate.is_some()
@@ -632,7 +651,13 @@ pub(in crate::integration) fn inspect_composition(
             )]);
         }
     }
-    can_if_handle_sequence(graph, &signals, diagnostic_transport.as_ref(), &routes)?;
+    can_if_handle_sequence(
+        graph,
+        &signals,
+        diagnostic_transport.as_ref(),
+        &routes,
+        &mode_runtime,
+    )?;
     symbols.sort_by(|left, right| left.symbol.cmp(&right.symbol));
     Ok(CompositionInputs {
         com_runtime,
@@ -658,6 +683,7 @@ fn can_if_handle_sequence(
     signals: &[SignalChannel],
     transport: Option<&super::diagnostic::DiagnosticTransportContract>,
     routes: &[PduRoute],
+    mode: &super::mode::ModeRuntimeContract,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     for receive in [true, false] {
         let mut handles: Vec<(u16, &str)> = super::signals::pdus(signals)
@@ -683,6 +709,19 @@ fn can_if_handle_sequence(
                     };
                     (endpoint.handle, endpoint.can_if_pdu.as_str())
                 }),
+        );
+        handles.extend(
+            mode.network
+                .can_nm
+                .iter()
+                .flat_map(|nm| {
+                    if receive {
+                        nm.receive.as_slice()
+                    } else {
+                        nm.transmit.as_slice()
+                    }
+                })
+                .map(|endpoint| (endpoint.handle, endpoint.can_if_pdu.as_str())),
         );
         handles.sort_unstable();
         handles.dedup();

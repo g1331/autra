@@ -13,6 +13,8 @@ fn render_stack_lifecycle_variant(
     testing: bool,
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let transport = &description.diagnostic_transport;
+    let mode = description.ecu_mode()?;
+    let cdd = mode.channels.iter().any(|channel| !channel.can_bus);
     let mut config = String::new();
     // Eight initialization stages; a test build can fail before each one, and
     // retirement undoes only the stages that began, newest first.
@@ -78,11 +80,16 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     config.push_str(&stage(3));
     config.push_str("    Can_Init(Ecu_Policy.can_config);\n");
     config.push_str(&stage(4));
-    config.push_str(
-        r#"    CanIf_Init(&CanIf_Config);
-    Ecu_HostBusSM_Init(&bus_config);
-"#,
-    );
+    config.push_str("    CanIf_Init(&CanIf_Config);\n");
+    if cdd {
+        config.push_str("    Ecu_HostBusSM_Init(&bus_config);\n");
+    }
+    if !mode.network.can_sm.is_empty() {
+        config.push_str("    CanSM_Init(&CanSM_Config);\n");
+    }
+    if !mode.network.can_nm.is_empty() {
+        config.push_str("    Nm_Init(&Nm_Config);\n    CanNm_Init(&CanNm_Config);\n");
+    }
     config.push_str(&stage(5));
     config.push_str(
         r#"    LSduR_Init(&LSduR_Config);
@@ -125,9 +132,11 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     if ((Ecu_TargetIsOwner() == 0) || (Ecu_SchMTimingActive() == FALSE)) {
         return E_NOT_OK;
     }
-    Ecu_HostBusSM_PublishPendingMode();
 "#,
     );
+    if cdd {
+        config.push_str("    Ecu_HostBusSM_PublishPendingMode();\n");
+    }
     let mut active_mask = None;
     for entity in &description.schedule.entities {
         let mask = description.event_mask(&entity.os_event)?;
@@ -180,13 +189,12 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
 "#
         .to_owned(),
     ));
-    retired.push((
-        4,
-        r#"Ecu_HostBusSM_DeInit();
-        CanIf_DeInit();
-"#
-        .to_owned(),
-    ));
+    let retire_bus = if cdd {
+        "Ecu_HostBusSM_DeInit();\n        "
+    } else {
+        ""
+    };
+    retired.push((4, format!("{retire_bus}CanIf_DeInit();\n")));
     retired.push((
         3,
         r#"Can_MainFunction_BusOff();
@@ -308,20 +316,18 @@ pub(super) fn emit_schm_main_and_package_outputs(
     // Only assets delivered byte-for-byte are original sources; templates an
     // emitter extended are generated outputs.
     let original_sources = outputs.original_assets();
-    outputs.emit(
-        ECU,
-        outputs::INTEGRATION_PATH,
-        format!(
-            "{:#}\n",
-            serde_json::json!({
-                "format": INTEGRATION_FORMAT,
-                "plan": description,
-                "target": target.spec().id,
-                "owner": "single source-derived AUTOSTART extended task",
-                "originalBswSources": original_sources
-            })
-        ),
-    )?;
+    let mut metadata = serde_json::json!({
+        "format": INTEGRATION_FORMAT,
+        "plan": description,
+        "target": target.spec().id,
+        "owner": "single source-derived AUTOSTART extended task",
+        "originalBswSources": original_sources
+    });
+    let network = &description.ecu_mode()?.network;
+    if !network.can_sm.is_empty() {
+        metadata["networkManagement"] = serde_json::json!(network);
+    }
+    outputs.emit(ECU, outputs::INTEGRATION_PATH, format!("{metadata:#}\n"))?;
     let verification = handoff::verification_files(plan).map_err(|_| failure())?;
     let readme = format!(
         r#"# ECU integration source project

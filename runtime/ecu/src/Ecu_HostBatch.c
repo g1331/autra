@@ -97,7 +97,10 @@ static boolean decode_frame(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrame *
     return valid;
 }
 
-static boolean decode_mode(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrame *frame)
+static boolean decode_mode(
+    const Ecu_BatchTokenType tokens[7],
+    Ecu_BatchFrame *frame,
+    uint8_t version)
 {
     uint64_t channel;
     boolean valid = number(tokens[1], UINT8_MAX, &channel);
@@ -111,6 +114,29 @@ static boolean decode_mode(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrame *f
             frame->kind = ECU_BATCH_BUS_OFF;
         } else if (equals(tokens[2], "STARTED", 7u) != 0) {
             frame->kind = ECU_BATCH_STARTED;
+        } else if (
+            (version == ECU_BATCH_VERSION_3) && (equals(tokens[2], "BUS_OFF_HOLD", 12u) != 0)) {
+            frame->kind = ECU_BATCH_BUS_OFF_HOLD;
+        } else if (
+            (version == ECU_BATCH_VERSION_3) && (equals(tokens[2], "BUS_OFF_CLEAR", 13u) != 0)) {
+            frame->kind = ECU_BATCH_BUS_OFF_CLEAR;
+        } else {
+            valid = FALSE;
+        }
+    }
+    return valid;
+}
+
+static boolean decode_comm(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrame *frame)
+{
+    uint64_t channel;
+    boolean valid = number(tokens[1], UINT8_MAX, &channel);
+    if (valid) {
+        frame->channel = (uint8_t)channel;
+        if (equals(tokens[2], "FULL", 4u) != 0) {
+            frame->kind = ECU_BATCH_COMM_FULL;
+        } else if (equals(tokens[2], "NO", 2u) != 0) {
+            frame->kind = ECU_BATCH_COMM_NO;
         } else {
             valid = FALSE;
         }
@@ -220,9 +246,14 @@ static StatusType stage_input(
     } else if (batch->count >= ECU_BATCH_CAPACITY) {
         status = reject(batch, E_OS_LIMIT);
     } else {
-        const boolean valid = (kind == ECU_BATCH_RX)
-            ? ((count == 7u) && decode_frame(tokens, &frame))
-            : ((count == 3u) && decode_mode(tokens, &frame));
+        boolean valid;
+        if (kind == ECU_BATCH_RX) {
+            valid = (count == 7u) && decode_frame(tokens, &frame);
+        } else if (kind == ECU_BATCH_COMM) {
+            valid = (count == 3u) && decode_comm(tokens, &frame);
+        } else {
+            valid = (count == 3u) && decode_mode(tokens, &frame, batch->negotiated);
+        }
         if (valid) {
             batch->frames[batch->count] = frame;
             ++batch->count;
@@ -230,6 +261,30 @@ static StatusType stage_input(
             status = E_OK;
         } else {
             status = reject(batch, E_OS_VALUE);
+        }
+    }
+    return status;
+}
+
+static StatusType negotiate(
+    Ecu_HostBatch *batch,
+    unsigned count,
+    const Ecu_BatchTokenType tokens[7],
+    Ecu_BatchCommand *command)
+{
+    StatusType status = E_OS_VALUE;
+    if ((count == 2u) && (equals(tokens[0], "PROTOCOL", 8u) != 0)) {
+        if (equals(tokens[1], ECU_BATCH_PROTOCOL, sizeof(ECU_BATCH_PROTOCOL) - 1u) != 0) {
+            batch->negotiated = ECU_BATCH_VERSION_2;
+        } else if (
+            equals(tokens[1], ECU_BATCH_PROTOCOL_NM, sizeof(ECU_BATCH_PROTOCOL_NM) - 1u) != 0) {
+            batch->negotiated = ECU_BATCH_VERSION_3;
+        } else {
+            /* Unknown versions leave negotiation pending. */
+        }
+        if (batch->negotiated != 0u) {
+            *command = ECU_BATCH_NEGOTIATE;
+            status = E_OK;
         }
     }
     return status;
@@ -245,12 +300,7 @@ static StatusType dispatch_batch_command(
     if (count == 0u) {
         status = reject(batch, E_OS_VALUE);
     } else if (batch->negotiated == 0u) {
-        if ((count == 2u) && (equals(tokens[0], "PROTOCOL", 8u) != 0) &&
-            (equals(tokens[1], ECU_BATCH_PROTOCOL, sizeof(ECU_BATCH_PROTOCOL) - 1u) != 0)) {
-            batch->negotiated = 1u;
-            *command = ECU_BATCH_NEGOTIATE;
-            status = E_OK;
-        }
+        status = negotiate(batch, count, tokens, command);
     } else if (equals(tokens[0], "BEGIN", 5u) != 0) {
         status = begin_batch(batch, count, tokens, command);
     } else if (equals(tokens[0], "COMMIT", 6u) != 0) {
@@ -259,6 +309,8 @@ static StatusType dispatch_batch_command(
         status = stage_input(batch, count, tokens, ECU_BATCH_RX, command);
     } else if (equals(tokens[0], "MODE", 4u) != 0) {
         status = stage_input(batch, count, tokens, ECU_BATCH_MODE, command);
+    } else if ((batch->negotiated == ECU_BATCH_VERSION_3) && (equals(tokens[0], "COMM", 4u) != 0)) {
+        status = stage_input(batch, count, tokens, ECU_BATCH_COMM, command);
     } else {
         status = reject(batch, E_OS_VALUE);
     }

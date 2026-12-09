@@ -62,13 +62,13 @@ GROUPS: list[tuple[str, list[Module]]] = [
         d("Fee", "FlashEEPROMEmulation"), m("Ea", "EEPROMAbstraction")]),
     ("Communication", [
         d("Com", "COM"), d("PduR", "PDURouter"), d("LSduR", "LSduRouter"), d("ComM", "COMManager"),
-        m("Nm", "NetworkManagementInterface", "v0.2.0"), m("IpduM", "IPDUMultiplexer"),
+        d("Nm", "NetworkManagementInterface"), m("IpduM", "IPDUMultiplexer"),
         m("LdCom", "LargeDataCOM"), m("SecOC", "SecureOnboardCommunication"),
         m("Mirror", "BusMirroring"), m("ComXf", "COMBasedTransformer"),
         m("E2EXf", "E2ETransformer"), m("SomeIpXf", "SOMEIPTransformer")]),
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
-        m("CanSM", "CANStateManager", "v0.2.0", SUBSTITUTE), m("CanNm", "CANNetworkManagement", "v0.2.0"),
+        d("CanSM", "CANStateManager"), d("CanNm", "CANNetworkManagement"),
         m("CanTrcv", "CANTransceiverDriver", "v0.2.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
         m("CanTSyn", "TimeSyncOverCAN"), m("J1939Tp", "SAEJ1939TransportLayer"),
         m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),

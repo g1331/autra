@@ -160,12 +160,25 @@ impl EcuOutputs {
     pub(in crate::integration) fn new(
         target: BuildTarget,
         dem: bool,
+        can_sm: bool,
+        can_nm: bool,
     ) -> Result<Self, Vec<PlanDiagnostic>> {
         let mut outputs = Self {
             files: BTreeMap::new(),
             templates: BTreeMap::new(),
         };
+        let selected = |path: &str| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            (can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
+                && (can_nm
+                    || !(name.starts_with("CanNm")
+                        || name.starts_with("Nm")
+                        || name == "ComM_Nm.h"))
+        };
         for asset in crate::resources::AssetInventory::embedded().selected(target, "ecu") {
+            if !selected(asset.relative_path) {
+                continue;
+            }
             if !dem && asset.relative_path == "runtime/bsw/include/Dem_MemMap.h" {
                 continue;
             }
@@ -179,8 +192,16 @@ impl EcuOutputs {
         }
         let assets = super::ecu::source_assets(target).map_err(super::ecu::reject)?;
         for (path, asset) in assets {
+            if !selected(asset.relative_path) {
+                continue;
+            }
             if !dem
-                && (path.starts_with("bsw/include/Dem")
+                && ((path.starts_with("bsw/include/Dem")
+                    && !(can_sm
+                        && matches!(
+                            path.as_str(),
+                            "bsw/include/Dem_Types.h" | "bsw/include/Dem_Version.h"
+                        )))
                     || matches!(
                         path.as_str(),
                         "bsw/src/Dem.c" | "integration/src/SchM_Dem_Host.c"
@@ -421,7 +442,7 @@ mod tests {
     use super::*;
 
     fn outputs() -> EcuOutputs {
-        EcuOutputs::new(BuildTarget::LinuxX64ControlledV1, false).unwrap()
+        EcuOutputs::new(BuildTarget::LinuxX64ControlledV1, false, false, false).unwrap()
     }
 
     #[test]

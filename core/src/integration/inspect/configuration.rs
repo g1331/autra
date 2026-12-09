@@ -185,32 +185,56 @@ fn physical(graph: &Graph, context: usize) -> Result<(), Vec<PlanDiagnostic>> {
             ),
         ));
     }
-    // No CanSM: both controller notifications go to the host CDD BusSM by name
-    // (SWS_CANIF_00560, SWS_CANIF_00692).
     let dispatch = one(graph, driver, "CanIfDispatchCfg")?;
-    for (user, name, function) in [
+    let bus_types: BTreeSet<_> = super::mode::containers(graph, "ComMChannel")
+        .into_iter()
+        .filter_map(|channel| value(graph, channel, "ComMBusType", false))
+        .collect();
+    let dispatch_mode = if bus_types.contains("COMM_BUS_TYPE_CAN") {
+        if bus_types.contains("COMM_BUS_TYPE_CDD") {
+            "CDD"
+        } else {
+            "CAN_SM"
+        }
+    } else {
+        "CDD"
+    };
+    let prefix = if dispatch_mode == "CAN_SM" {
+        "CanSM"
+    } else if bus_types.contains("COMM_BUS_TYPE_CAN") {
+        "Ecu"
+    } else {
+        "Ecu_HostBusSM"
+    };
+    for (user, name, suffix) in [
         (
             "CanIfDispatchUserCtrlBusOffUL",
             "CanIfDispatchUserCtrlBusOffName",
-            "Ecu_HostBusSM_ControllerBusOff",
+            "ControllerBusOff",
         ),
         (
             "CanIfDispatchUserCtrlModeIndicationUL",
             "CanIfDispatchUserCtrlModeIndicationName",
-            "Ecu_HostBusSM_ControllerModeIndication",
+            "ControllerModeIndication",
         ),
     ] {
-        if value(graph, dispatch, user, false) != Some("CDD")
-            || value(graph, dispatch, name, false) != Some(function)
+        let function = format!("{prefix}_{suffix}");
+        let callback = value(graph, dispatch, name, false);
+        if value(graph, dispatch, user, false) != Some(dispatch_mode)
+            || (callback != Some(function.as_str())
+                && !(dispatch_mode == "CAN_SM" && callback.is_none()))
         {
-            return Err(reject(
-                graph,
-                dispatch,
-                "CANIF_DISPATCH",
+            let remedy = if bus_types.contains("COMM_BUS_TYPE_CAN") {
+                crate::product_message!(
+                    "backend.integration.configuration.canif_dispatch_mode_required",
+                    "setting" => user, "mode" => dispatch_mode, "callback" => function
+                )
+            } else {
                 crate::product_message!(
                     "backend.integration.configuration.canif_dispatch_host_cdd_required"
-                ),
-            ));
+                )
+            };
+            return Err(reject(graph, dispatch, "CANIF_DISPATCH", remedy));
         }
     }
     canif_hardware(graph, handles)
@@ -383,6 +407,8 @@ fn inspect_with_catalog(
     allowed_references.extend(RUNTIME_REFERENCES.split_ascii_whitespace());
     allowed.extend(super::dem::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
+    allowed.extend(super::network_management::PARAMETERS.split_ascii_whitespace());
+    allowed_references.extend(super::network_management::REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
     if let Some(module) = modules
         .iter()
@@ -482,6 +508,9 @@ fn inspect_with_catalog(
     selected.extend(modules.iter().copied().filter(|index| {
         definition_is(graph, *index, "NvM")
             || definition_is(graph, *index, "Fee")
+            || ["CanSM", "CanNm", "Nm"]
+                .iter()
+                .any(|module| definition_is(graph, *index, module))
             || (super::dem::configured(graph) && definition_is(graph, *index, "Dem"))
     }));
     // All configuration is generated before compilation; link-time and post-build
