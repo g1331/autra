@@ -75,6 +75,9 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
     assert!(generated.contains("restart_virtual_ecu:"));
+    assert!(generated.contains("virtual_ecu_set_comm_request:"));
+    assert!(generated.contains("virtual_ecu_inject_nm_frame:"));
+    assert!(generated.contains("virtual_ecu_inject_bus_off:"));
     assert!(generated.contains("open_releases_page:"));
     assert!(generated.contains("export type UpdateInstallOutcome ="));
     assert!(generated.contains("export type UpdateProgressEvent ="));

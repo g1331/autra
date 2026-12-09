@@ -70,6 +70,9 @@ macro_rules! ipc_commands {
             testbench::virtual_ecu_send_uds,
             testbench::virtual_ecu_step,
             testbench::virtual_ecu_set_mode,
+            testbench::virtual_ecu_set_comm_request,
+            testbench::virtual_ecu_inject_nm_frame,
+            testbench::virtual_ecu_inject_bus_off,
             project::preview_save_project,
             project::save_project,
             editing::validate_project

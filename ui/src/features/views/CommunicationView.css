@@ -395,6 +395,129 @@
   margin-bottom: 10px;
 }
 
+/* Channel Sub-Tab Switcher & Network Management Panel */
+.comm-subtab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.comm-subtab-badge {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.comm-nm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.comm-nm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1020px) {
+  .comm-nm-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.comm-nm-section {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.comm-nm-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.comm-nm-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.comm-nm-section-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.comm-nm-table {
+  min-width: 0;
+}
+.comm-nm-table th[scope='row'] {
+  position: static;
+  width: 48%;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--secondary);
+  background: transparent;
+  padding: 7px 10px;
+  white-space: normal;
+}
+.comm-nm-table td {
+  padding: 6px 10px;
+  vertical-align: middle;
+}
+.comm-nm-table tbody tr {
+  cursor: default;
+}
+.comm-nm-table tbody tr:hover {
+  background: transparent;
+}
+.comm-nm-sec-input {
+  width: 78px;
+}
+.comm-nm-passive-select {
+  min-width: 190px;
+}
+.comm-nm-summary {
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--secondary);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.comm-nm-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.comm-nm-warning > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.comm-nm-notice {
+  margin: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .sig-name-cell {
   display: flex;
   align-items: center;

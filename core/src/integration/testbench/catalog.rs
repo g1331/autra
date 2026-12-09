@@ -3,8 +3,9 @@ use super::codec::signal_value_bounds;
 use super::uds::DCM_SESSION_DID;
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
-    TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchRoutine,
-    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
+    TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchNmCatalog,
+    TestbenchNmChannelCatalog, TestbenchRoutine, TestbenchRoutineSubfunction,
+    TestbenchSecurityLevel, TestbenchSignal,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -485,13 +486,183 @@ impl TestbenchCatalog {
                 .clamp(1, 1000)
         };
 
+        let tick_ms = description.schedule.counter_tick_ms.max(1);
+        let network_management = description.mode_runtime.as_ref().and_then(|mode| {
+            if mode.network.can_sm.is_empty() {
+                return None;
+            }
+            let mut nm_channels = Vec::new();
+            for mode_ch in mode.channels.iter().filter(|ch| ch.can_bus) {
+                let Some(sm) = mode
+                    .network
+                    .can_sm
+                    .iter()
+                    .find(|sm| sm.network == mode_ch.channel)
+                else {
+                    continue;
+                };
+                let can_ch = description.communication_runtime.as_ref().and_then(|comm| {
+                    comm.channels
+                        .iter()
+                        .find(|c| c.can_if_controller == mode_ch.can_if_controller)
+                });
+                let controller_id = can_ch.map_or(0, |c| c.controller_id);
+                let channel_name = channels
+                    .iter()
+                    .find(|c| c.controller_id == controller_id)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| format!("CAN{controller_id}"));
+                let controllable_user = mode
+                    .users
+                    .iter()
+                    .any(|u| u.channels == [mode_ch.channel.as_str()]);
+                let can_nm = mode
+                    .network
+                    .can_nm
+                    .iter()
+                    .find(|nm| nm.channel == mode_ch.channel);
+                let dem_event = sm.dem.and_then(|event_id| {
+                    description
+                        .dem
+                        .as_ref()
+                        .and_then(|dem| dem.events.iter().find(|ev| ev.id == event_id))
+                });
+                let dem_busoff_event_name = dem_event.map(|ev| {
+                    if ev.name.is_empty() {
+                        format!("Event_{}", ev.id)
+                    } else {
+                        ev.name.clone()
+                    }
+                });
+                let dem_busoff_dtc_hex = dem_event
+                    .filter(|ev| ev.dtc != 0)
+                    .map(|ev| format!("0x{:06X}", ev.dtc));
+                let nm_variant = match mode_ch.nm_variant.c_name() {
+                    "COMM_NM_FULL" => "FULL",
+                    "COMM_NM_PASSIVE" => "PASSIVE",
+                    _ => "NONE",
+                };
+                let (
+                    can_nm_enabled,
+                    tx_can_id,
+                    tx_extended,
+                    rx_can_ids,
+                    rx_extended,
+                    pdu_length,
+                    node_id,
+                    nid_position,
+                    cbv_position,
+                    node_detection_enabled,
+                    msg_cycle_ms,
+                    repeat_msg_ms,
+                    timeout_ms,
+                    wait_bus_sleep_ms,
+                ) = if let Some(nm) = can_nm {
+                    let tx_can_id = nm
+                        .transmit
+                        .as_ref()
+                        .map(|ep| ep.can_id & can_id::EXTENDED_MAX);
+                    let tx_extended = nm
+                        .transmit
+                        .as_ref()
+                        .is_some_and(|ep| (ep.can_id & can_id::EXTENDED) != 0);
+                    let rx_can_ids = nm
+                        .receive
+                        .iter()
+                        .map(|ep| ep.can_id & can_id::EXTENDED_MAX)
+                        .collect();
+                    let rx_extended = nm
+                        .receive
+                        .first()
+                        .is_some_and(|ep| (ep.can_id & can_id::EXTENDED) != 0);
+                    (
+                        true,
+                        tx_can_id,
+                        tx_extended,
+                        rx_can_ids,
+                        rx_extended,
+                        nm.length,
+                        nm.node_id,
+                        nm.nid.to_owned(),
+                        nm.cbv.to_owned(),
+                        nm.node_detection,
+                        nm.cycle.saturating_mul(tick_ms),
+                        nm.repeat.saturating_mul(tick_ms),
+                        nm.timeout.saturating_mul(tick_ms),
+                        nm.wait_sleep.saturating_mul(tick_ms),
+                    )
+                } else {
+                    (
+                        false,
+                        None,
+                        false,
+                        Vec::new(),
+                        false,
+                        0,
+                        0,
+                        "CANNM_PDU_OFF".to_owned(),
+                        "CANNM_PDU_OFF".to_owned(),
+                        false,
+                        0,
+                        0,
+                        0,
+                        0,
+                    )
+                };
+                nm_channels.push(TestbenchNmChannelCatalog {
+                    comm_channel_id: mode_ch.channel_handle,
+                    controller_id,
+                    channel_name,
+                    comm_channel_name: short_name(&mode_ch.channel).to_owned(),
+                    bus_type: "COMM_BUS_TYPE_CAN".to_owned(),
+                    nm_variant: nm_variant.to_owned(),
+                    passive_mode: mode.network.passive,
+                    controllable_user,
+                    can_nm_enabled,
+                    tx_can_id,
+                    tx_extended,
+                    rx_can_ids,
+                    rx_extended,
+                    pdu_length,
+                    node_id,
+                    nid_position,
+                    cbv_position,
+                    node_detection_enabled,
+                    msg_cycle_ms,
+                    repeat_msg_ms,
+                    timeout_ms,
+                    wait_bus_sleep_ms,
+                    bor_time_l1_ms: sm.l1.saturating_mul(tick_ms),
+                    bor_time_l2_ms: sm.l2.saturating_mul(tick_ms),
+                    bor_counter_l1_to_l2: sm.threshold,
+                    bor_tx_ensured_ms: sm.tx_ensured.saturating_mul(tick_ms),
+                    dem_busoff_event_id: sm.dem,
+                    dem_busoff_event_name,
+                    dem_busoff_dtc_hex,
+                });
+            }
+            nm_channels.sort_by_key(|ch| ch.comm_channel_id);
+            (!nm_channels.is_empty()).then_some(TestbenchNmCatalog {
+                supports_sustained_bus_off: true,
+                passive_mode: mode.network.passive,
+                channels: nm_channels,
+            })
+        });
+        let protocol_version = if network_management.is_some() {
+            "HostBatchV3".to_owned()
+        } else {
+            "HostBatchV2".to_owned()
+        };
+
         Self {
             profile: description.profile.clone(),
+            protocol_version,
             default_step_ms,
             persistence_enabled,
             channels,
             frames,
             diagnostic,
+            network_management,
         }
     }
 

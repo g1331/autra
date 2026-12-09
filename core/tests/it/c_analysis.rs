@@ -39,6 +39,44 @@ fn nm_profiles_enforce_passive_mode_and_direct_routes() {
         ),
         "{issues:#?}"
     );
+    // ECUC_CanNm_00025: when CBV is OFF, enabled NID must sit at BYTE_0 (never BYTE_1).
+    let mut nid_byte0_cbv_off = nm::sources(1, 1, false, false);
+    mainline::parameter(
+        &mut nid_byte0_cbv_off,
+        "Channel0",
+        "CanNmNodeDetectionEnabled",
+        "false",
+    );
+    mainline::parameter(
+        &mut nid_byte0_cbv_off,
+        "Channel0",
+        "CanNmPduNidPosition",
+        "CANNM_PDU_BYTE_0",
+    );
+    mainline::parameter(
+        &mut nid_byte0_cbv_off,
+        "Channel0",
+        "CanNmPduCbvPosition",
+        "CANNM_PDU_OFF",
+    );
+    mainline::build(&nid_byte0_cbv_off)
+        .unwrap_or_else(|issues| panic!("BYTE_0 + CBV OFF should remain valid: {issues:#?}"));
+
+    let mut nid_byte1_cbv_off = nid_byte0_cbv_off;
+    mainline::parameter(
+        &mut nid_byte1_cbv_off,
+        "Channel0",
+        "CanNmPduNidPosition",
+        "CANNM_PDU_BYTE_1",
+    );
+    let issues = mainline::build(&nid_byte1_cbv_off)
+        .err()
+        .expect("NID at BYTE_1 with CBV OFF must be rejected");
+    assert!(
+        issues.iter().any(|issue| issue.code == "NM_CONFIGURATION"
+            && issue.object.as_deref() == Some("/Configuration/CanNm/Global/Channel0")),
+        "{issues:#?}"
+    );
 }
 
 #[test]

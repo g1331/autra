@@ -1131,9 +1131,14 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   fireEvent.click(view.container.querySelector('[data-mod="Com"]'));
   expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
-  // Clicking planned M2 module (CanNm) opens right help drawer instead of fake editor
+  // Clicking CanNm navigates directly to CommunicationView NM sub-tab
   fireEvent.click(view.container.querySelector('[data-mod="CanNm"]'));
-  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'CanNm' }));
+  expect(c.setCommFocus).toHaveBeenCalledWith({ subTab: 'nm' });
+  expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
+
+  // Clicking planned M2 module (IoHwAb) opens right help drawer instead of fake editor
+  fireEvent.click(view.container.querySelector('[data-mod="IoHwAb"]'));
+  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'IoHwAb' }));
   expect(c.setInspectorTab).toHaveBeenCalledWith('help');
   expect(c.setInspectorVisible).toHaveBeenCalledWith(true);
 

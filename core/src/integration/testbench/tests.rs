@@ -3,8 +3,8 @@ use super::codec::{
     signal_value_bounds,
 };
 use super::protocol::{
-    HostBatchLine, HostBatchOutRecord, HostBatchReceipt, HostBatchReject, describe_can_rejection,
-    parse_host_batch_line,
+    HostBatchLine, HostBatchNmStateRecord, HostBatchOutRecord, HostBatchProtocolVersion,
+    HostBatchReceipt, HostBatchReject, describe_can_rejection, parse_host_batch_line,
 };
 use super::uds::{
     encode_uds_isotp_frames, explain_nrc, parse_uds_response, parse_uds_response_with_context,
@@ -299,6 +299,39 @@ fn parses_host_batch_v2_lines() {
     assert!(matches!(commit, HostBatchLine::Commit(r) if r.ok && r.batch == 2 && r.epoch == 10));
     let rej = parse_host_batch_line("REJECT status=8 epoch=10 sequence=17");
     assert!(matches!(rej, HostBatchLine::Reject(r) if r.status == 8 && r.epoch == 10));
+
+    assert_eq!(
+        parse_host_batch_line("READY HostBatchV2"),
+        HostBatchLine::Ready(HostBatchProtocolVersion::V2)
+    );
+    assert_eq!(
+        parse_host_batch_line("READY HostBatchV3"),
+        HostBatchLine::Ready(HostBatchProtocolVersion::V3)
+    );
+    assert_eq!(
+        parse_host_batch_line("PROTOCOL_OK HostBatchV2"),
+        HostBatchLine::ProtocolOk(HostBatchProtocolVersion::V2)
+    );
+    assert_eq!(
+        parse_host_batch_line("PROTOCOL_OK HostBatchV3"),
+        HostBatchLine::ProtocolOk(HostBatchProtocolVersion::V3)
+    );
+    assert_eq!(
+        parse_host_batch_line(
+            "NM_STATE epoch=42 batch=5 channel=1 controller=0 comm_state=2 comm_mode=2 cansm=3 cannm=5 bor_count=3"
+        ),
+        HostBatchLine::NmState(HostBatchNmStateRecord {
+            epoch: 42,
+            batch: 5,
+            channel: 1,
+            controller: 0,
+            comm_state: 2,
+            comm_mode: 2,
+            cansm: 3,
+            cannm: 5,
+            bor_count: 3,
+        })
+    );
 }
 
 #[test]
@@ -362,6 +395,7 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
 
     let catalog = TestbenchCatalog {
         profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV2".into(),
         default_step_ms: 10,
         persistence_enabled: false,
         channels: vec![
@@ -386,6 +420,7 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
         ],
         frames: vec![rx_frame, tx_frame],
         diagnostic: None,
+        network_management: None,
     };
     let reject = HostBatchReject {
         status: 8,
@@ -569,6 +604,7 @@ for raw in sys.stdin:
 
     let make_catalog = |persistence_enabled: bool| TestbenchCatalog {
         profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV2".into(),
         default_step_ms: 10,
         channels: vec![TestbenchChannel {
             controller_id: 0,
@@ -615,6 +651,7 @@ for raw in sys.stdin:
             planned_services: Vec::new(),
         }),
         persistence_enabled,
+        network_management: None,
     };
 
     // Counterexample #1: persistence_enabled=false MUST NOT pass --nv-store even when nv_store_dir is Some
@@ -896,6 +933,7 @@ for raw in sys.stdin:
 
     let catalog = TestbenchCatalog {
         profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV2".into(),
         default_step_ms: 10,
         channels: vec![TestbenchChannel {
             controller_id: 0,
@@ -954,6 +992,7 @@ for raw in sys.stdin:
             planned_services: Vec::new(),
         }),
         persistence_enabled: true,
+        network_management: None,
     };
 
     let mut session = VirtualEcuSession::start_with_options(

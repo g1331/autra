@@ -19,12 +19,15 @@ import {
 import type { IdentifierRadix } from './bitLayout';
 import {
   buildCommunicationModel,
+  buildDiagnosticsModel,
+  buildNetworkManagementModel,
   channelBitrateSummary,
   effectiveFieldLexeme,
   findStagedChange,
   parseDbcSignalMetadataFromArxml,
   stageFieldLexeme,
 } from './model';
+import { CommunicationNmPanel } from './CommunicationNmPanel';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import type { CommFrameView, CommSignalView, SignalScalingMeta } from './model';
 
@@ -63,6 +66,10 @@ function signalTypeOptionLabel(lexeme: string): string {
 export function CommunicationView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
   const [channelTab, setChannelTab] = useState<string>('');
+  const [channelSubTab, setChannelSubTab] = useState<'matrix' | 'nm'>(
+    () => c.commFocus?.subTab ?? 'matrix',
+  );
+  const [appliedCommFocus, setAppliedCommFocus] = useState(c.commFocus);
   const [search, setSearch] = useState('');
   const [dirFilter, setDirFilter] = useState<'ALL' | 'TX' | 'RX'>('ALL');
   const [idRadix, setIdRadix] = useState<IdentifierRadix>('hex');
@@ -145,6 +152,23 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       ),
     [c.projection, c.integrationInspection, c.changes, marks, c.savedValues, scalingBySignal],
   );
+  const diag = useMemo(
+    () => buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes),
+    [c.projection, c.integrationInspection, c.changes],
+  );
+  const nm = useMemo(
+    () => buildNetworkManagementModel(c.projection, c.integrationInspection, c.changes, comm, diag),
+    [c.projection, c.integrationInspection, c.changes, comm, diag],
+  );
+
+  if (c.commFocus !== appliedCommFocus) {
+    setAppliedCommFocus(c.commFocus);
+    if (c.commFocus?.subTab) {
+      setChannelSubTab(c.commFocus.subTab);
+    } else if (c.commFocus?.frameId || c.commFocus?.signalId) {
+      setChannelSubTab('matrix');
+    }
+  }
 
   const requestedChannel = c.commFocus?.channel ?? channelTab;
   const requestedFrameId = c.commFocus?.frameId ?? selectedFrameId;
@@ -156,6 +180,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       : (comm.channels[0]?.id ?? 'GW');
 
   const activeChannel = comm.channels.find((ch) => ch.id === activeChannelTab) ?? null;
+  const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
+  const effectiveSubTab: 'matrix' | 'nm' = c.commFocus?.subTab ?? channelSubTab;
 
   const filteredFrames = useMemo(() => {
     if (activeChannelTab === 'GW') return [];
@@ -189,6 +215,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const chooseChannelTab = (tab: string) => {
     if (c.commFocus) c.setCommFocus(null);
     setChannelTab(tab);
+  };
+
+  const chooseChannelSubTab = (subTab: 'matrix' | 'nm') => {
+    if (c.commFocus) c.setCommFocus(null);
+    setChannelSubTab(subTab);
   };
 
   const chooseFrame = (frame: CommFrameView) => {
@@ -254,7 +285,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         <div className="stage-title-group">
           <h1>
             <span className="stage-title-text">{t('editor.comm.title')}</span>
-            <span className="role-tag role-blue">Com · PduR · CanIf · Can</span>
+            <span className="role-tag role-blue">
+              {nm.hasCanNm || nm.hasCanSm
+                ? 'Com · CanNm · CanSM · PduR · CanIf · Can'
+                : 'Com · PduR · CanIf · Can'}
+            </span>
           </h1>
           <p className="stage-subtitle">{t('editor.comm.subtitle')}</p>
         </div>
@@ -383,7 +418,58 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         </section>
       ) : (
         <>
-          {/* Filter & Collapse Toolbar */}
+          {/* Channel Sub-View Switcher: Signal Matrix | Network Management & Bus-Off */}
+          <div className="comm-subtab-row">
+            <div
+              className="seg-group"
+              role="tablist"
+              aria-label={t('editor.comm.nm.subTabAria')}
+              data-testid="comm-subtab-switcher"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveSubTab === 'matrix'}
+                className={`seg-btn${effectiveSubTab === 'matrix' ? ' active' : ''}`}
+                onClick={() => chooseChannelSubTab('matrix')}
+                data-testid="comm-subtab-matrix"
+              >
+                {t('editor.comm.nm.tabMatrix', { count: activeChannel?.frameCount ?? 0 })}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveSubTab === 'nm'}
+                className={`seg-btn${effectiveSubTab === 'nm' ? ' active' : ''}`}
+                onClick={() => chooseChannelSubTab('nm')}
+                data-testid="comm-subtab-nm"
+              >
+                <span>{t('editor.comm.nm.tabNm')}</span>
+                {activeChannelNm?.canNm || activeChannelNm?.canSm ? (
+                  <span className="comm-subtab-badge mono">
+                    {activeChannelNm?.canNm && activeChannelNm?.canSm
+                      ? 'CanNm · CanSM'
+                      : activeChannelNm?.canSm
+                        ? 'CanSM'
+                        : 'CanNm'}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          </div>
+
+          {effectiveSubTab === 'nm' ? (
+            <CommunicationNmPanel
+              controller={c}
+              nm={nm}
+              channel={activeChannelNm}
+              editBlocked={editBlocked}
+              handleFieldKeyDown={handleFieldKeyDown}
+              equivDrafts={equivDrafts}
+            />
+          ) : (
+            <>
+              {/* Filter & Collapse Toolbar */}
           <div className="comm-filter-bar">
             <label className="comm-search-wrap">
               <Search size={iconSize.inline} aria-hidden="true" />
@@ -686,6 +772,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               idRadix={idRadix}
             />
           ) : null}
+            </>
+          )}
         </>
       )}
 

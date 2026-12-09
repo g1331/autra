@@ -19,6 +19,7 @@ export type PlannedModuleHelp = {
 
 export type CommFocusRequest = {
   channel?: string;
+  subTab?: 'matrix' | 'nm';
   frameId?: string;
   signalId?: string;
 };

@@ -36,6 +36,7 @@ import { BatchBar } from '../editing/ObjectEditor';
 import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
 import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
+import { TestbenchNmConsole } from './TestbenchNmConsole';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
 
@@ -60,6 +61,13 @@ const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
   'backend.testbench.uds_too_long',
   'backend.testbench.graceful_shutdown_failed',
   'backend.testbench.diagnostic_unavailable',
+  'backend.testbench.nm_unavailable',
+  'backend.testbench.nm_channel_not_found',
+  'backend.testbench.nm_passive_no_request',
+  'backend.testbench.nm_no_dedicated_user',
+  'backend.testbench.nm_rx_unavailable',
+  'backend.testbench.nm_rmr_unsupported',
+  'backend.testbench.nm_sustained_bus_off_unsupported',
   'backend.testbench.frame_not_found',
   'backend.testbench.process_exited',
   'backend.testbench.response_timeout',
@@ -320,6 +328,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           tr.kind === 'uds_request' || tr.kind === 'uds_positive' || tr.kind === 'uds_negative'
         );
       }
+      if (traceFilter === 'NM') return Boolean(tr.isNm || tr.kind === 'nm');
       if (traceFilter === 'GW') return tr.kind === 'gateway';
       return tr.channelName === traceFilter;
     });
@@ -482,6 +491,27 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             : t('editor.testbench.bannerNotBuilt');
 
   const defaultStepMs = catalog?.defaultStepMs ?? 10;
+  const protocolVersion = snapshot?.protocolVersion || catalog?.protocolVersion || 'HostBatchV2';
+  const nmCatalog = catalog?.networkManagement ?? null;
+  const hasNmConsole = Boolean(nmCatalog && nmCatalog.channels.length > 0);
+  const nmChannelStates = useMemo(() => snapshot?.nmChannels ?? [], [snapshot?.nmChannels]);
+  const nmBannerSummary = useMemo(() => {
+    if (!hasNmConsole || !nmCatalog) return null;
+    let hasBusOff = false;
+    const parts = nmCatalog.channels.map((ch) => {
+      const st = nmChannelStates.find((s) => s.commChannelId === ch.commChannelId);
+      const nmLabel = st?.nmState ?? (ch.canNmEnabled ? 'BUS_SLEEP' : 'NONE');
+      const cansm = st?.cansmState ?? 'NO_COM';
+      const bor = st?.borCounter ?? 0;
+      if (cansm === 'BUS_OFF') {
+        hasBusOff = true;
+        const lvl = bor >= Math.max(1, ch.borCounterL1ToL2) ? 'L2' : 'L1';
+        return `${ch.channelName}: BUS-OFF ${lvl} (#${bor})`;
+      }
+      return `${ch.channelName}: ${nmLabel}`;
+    });
+    return { text: `NM ${parts.join(' · ')}`, hasBusOff };
+  }, [hasNmConsole, nmCatalog, nmChannelStates]);
   const diag = catalog?.diagnostic ?? null;
   const persistenceEnabled = Boolean(catalog?.persistenceEnabled);
   const activeSession = snapshot?.activeSession ?? 0x01;
@@ -512,10 +542,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     for (const ch of channels) {
       base.push({ id: ch.name, label: ch.name });
     }
+    if (hasNmConsole || unfilteredTraces.some((tr) => tr.isNm || tr.kind === 'nm')) {
+      base.push({ id: 'NM', label: t('editor.testbench.filterNm') });
+    }
     base.push({ id: 'UDS', label: t('editor.testbench.filterUds') });
     base.push({ id: 'GW', label: t('editor.testbench.filterGateway') });
     return base;
-  }, [channels, t]);
+  }, [channels, hasNmConsole, unfilteredTraces, t]);
 
   if (!c.workspace) {
     return (
@@ -531,9 +564,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         <div className="stage-title-group">
           <h1>
             <span className="stage-title-text">{t('editor.testbench.title')}</span>
-            <span className="role-tag role-teal">HostBatchV2 · C99 + FreeRTOS SC1</span>
+            <span className="role-tag role-teal mono" data-testid="tb-protocol-badge">
+              {protocolVersion} · C99 + FreeRTOS SC1
+            </span>
           </h1>
-          <p className="stage-subtitle">{t('editor.testbench.subtitle')}</p>
+          <p className="stage-subtitle">
+            {t('editor.testbench.subtitle', { protocol: protocolVersion })}
+          </p>
         </div>
         <div className="stage-actions">
           <TestbenchDoctorChip controller={c} />
@@ -717,6 +754,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   data-testid="tb-status-nv"
                 >
                   {t('editor.testbench.statusNvMounted')}
+                </span>
+              ) : null}
+              {nmBannerSummary ? (
+                <span
+                  className={`tb-status-pill${nmBannerSummary.hasBusOff ? ' is-err' : ''}`}
+                  data-testid="tb-status-nm-summary"
+                >
+                  {nmBannerSummary.text}
+                </span>
+              ) : null}
+              {snapshot?.ecuSleepNvFlushed ? (
+                <span className="tb-status-pill is-ok" data-testid="tb-status-sleep-nv">
+                  {t('editor.testbench.statusSleepNvReady')}
                 </span>
               ) : null}
             </div>
@@ -1272,7 +1322,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 {channels.length > 0 ? (
                   <div className="tb-channel-modes">
                     <span className="tb-field-label">
-                      {t('editor.testbench.channelModesTitle')}
+                      {t('editor.testbench.channelModesTitle', { protocol: protocolVersion })}
                     </span>
                     <div className="tb-channel-mode-list">
                       {channels.map((ch) => {
@@ -1304,6 +1354,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               </div>
             ) : null}
           </section>
+
+          {/* Collapsible Network Management & Bus-Off Console (HostBatchV3 / CanSM+CanNm only) */}
+          {hasNmConsole && nmCatalog ? (
+            <TestbenchNmConsole
+              nmCatalog={nmCatalog}
+              nmStates={nmChannelStates}
+              canInteract={canInteract}
+              onSetComMRequest={(req) => c.setVirtualEcuComMRequest(req)}
+              onInjectNmFrame={(req) => c.injectVirtualEcuNmFrame(req)}
+              onInjectBusOff={(req) => c.injectVirtualEcuBusOff(req)}
+              onStepMs={(ms) => c.stepVirtualEcu(ms)}
+            />
+          ) : null}
 
           {/* 5-Tab UDS Diagnostic Console */}
           <TestbenchUdsConsole
@@ -1402,11 +1465,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 ? 'tb-row-uds-neg'
                                 : tr.kind === 'reject'
                                   ? 'tb-row-reject'
-                                  : tr.kind === 'gateway'
-                                    ? 'tb-row-gw'
-                                    : tr.kind === 'system'
-                                      ? 'tb-row-sys'
-                                      : undefined;
+                                  : tr.kind === 'nm'
+                                    ? 'tb-row-nm'
+                                    : tr.kind === 'gateway'
+                                      ? 'tb-row-gw'
+                                      : tr.kind === 'system'
+                                        ? 'tb-row-sys'
+                                        : undefined;
                           const dirClass =
                             tr.direction === 'Tx'
                               ? 'tb-dir-tx'
@@ -1575,10 +1640,12 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 ) : null}
                 {snapshot?.rawLogTail.length ? (
                   <div>
-                    <p className="tb-field-label">{t('editor.testbench.hostLogSection')}</p>
+                    <p className="tb-field-label">
+                      {t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
+                    </p>
                     <OwnedLog
                       text={snapshot.rawLogTail.join('\n')}
-                      label={t('editor.testbench.hostLogSection')}
+                      label={t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
                     />
                   </div>
                 ) : null}

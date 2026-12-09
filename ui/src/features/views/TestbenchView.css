@@ -105,6 +105,10 @@
   color: var(--warning);
   font-weight: 600;
 }
+.tb-status-pill.is-err {
+  color: var(--error);
+  font-weight: 600;
+}
 .tb-meta-sep {
   color: var(--muted);
 }
@@ -876,7 +880,176 @@
   background: var(--error-bg);
 }
 .tb-trace-table tr.tb-row-gw {
-  box-shadow: inset 2px 0 0 var(--role-teal);
+  box-shadow: inset 2px 0 0 var(--teal);
+}
+.tb-trace-table tr.tb-row-nm {
+  box-shadow: inset 2px 0 0 var(--blue);
+  background: var(--primary-soft);
+}
+
+/* Network Management 5-State Stepper & Bus-Off Recovery Controls */
+.tb-nm-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+.tb-nm-step {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--input);
+  padding: 6px 5px;
+  text-align: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.tb-nm-step-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb-nm-step-sub {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb-nm-step.is-active.is-run {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.tb-nm-step.is-active.is-run .tb-nm-step-title {
+  color: var(--text);
+}
+.tb-nm-step.is-active.is-run .tb-nm-step-sub {
+  color: var(--blue);
+}
+.tb-nm-step.is-active.is-warn {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+.tb-nm-step.is-active.is-warn .tb-nm-step-title,
+.tb-nm-step.is-active.is-warn .tb-nm-step-sub {
+  color: var(--warning);
+}
+.tb-nm-step.is-active.is-sleep {
+  border-color: var(--border-strong);
+  background: var(--selection);
+}
+.tb-nm-step.is-active.is-sleep .tb-nm-step-title {
+  color: var(--selection-text);
+}
+.tb-nm-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  min-width: 0;
+}
+.tb-nm-metric-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tb-nm-metric-label {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tb-nm-metric-val {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb-nm-metric-val.is-err {
+  color: var(--error);
+}
+.tb-nm-metric-val.is-warn {
+  color: var(--warning);
+}
+.tb-nm-inject-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.tb-nm-node-input {
+  width: 68px;
+  height: 26px;
+  padding: 2px 7px;
+  font-size: 12px;
+  margin-top: 0;
+}
+.tb-nm-node-input.is-invalid {
+  border-color: var(--error);
+}
+.tb-check-inline.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tb-nm-bor-box {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tb-nm-bor-box.is-err {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.tb-nm-bor-box.is-warn {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+.tb-nm-bor-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.tb-nm-bor-spec {
+  font-size: 11px;
+}
+.tb-nm-bor-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.tb-nm-bor-badge.is-err {
+  color: var(--error);
+}
+.tb-nm-bor-badge.is-warn {
+  color: var(--warning);
+}
+@container (max-width: 560px) {
+  .tb-nm-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tb-nm-metrics {
+    grid-template-columns: 1fr;
+  }
 }
 .tb-col-epoch {
   width: 68px;
