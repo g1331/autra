@@ -39,24 +39,25 @@ static int dispatch_thread(void) { return pthread_equal(pthread_self(), dispatch
 enum { RX_NSDU = 4u, TX_NSDU = 6u, RX_NPDU = 2u, TX_NPDU = 3u, UPPER_RX = 21u, UPPER_TX = 23u };
 enum { N_AS = 5u, N_CS = 10u, PAD = 0xccu };
 enum { MAIN, RECEIVE_SF, RECEIVE_CF, TRANSMIT };
-static const CanTp_ConnectionConfigType config = {.receive = RX_NSDU,
-                                                  .transmit = TX_NSDU,
-                                                  .lower_receive = RX_NPDU,
-                                                  .lower_transmit = TX_NPDU,
-                                                  .maximum_length = 256u,
-                                                  .n_as = N_AS,
-                                                  .n_ar = 5u,
-                                                  .n_br = 5u,
-                                                  .n_bs = 10u,
-                                                  .n_cr = 10u,
-                                                  .n_cs = N_CS,
-                                                  .main_period_ms = 1u,
-                                                  .wait_frame_max = 0u,
-                                                  .padding = PAD,
-                                                  .upper_receive = UPPER_RX,
-                                                  .upper_transmit = UPPER_TX,
-                                                  .tx_dl = 8u,
-                                                  .rx_max_dl = 8u};
+static const CanTp_ConnectionConfigType config = {
+    .receive = RX_NSDU,
+    .transmit = TX_NSDU,
+    .lower_receive = RX_NPDU,
+    .lower_transmit = TX_NPDU,
+    .maximum_length = 256u,
+    .n_as = N_AS,
+    .n_ar = 5u,
+    .n_br = 5u,
+    .n_bs = 10u,
+    .n_cr = 10u,
+    .n_cs = N_CS,
+    .main_period_ms = 1u,
+    .wait_frame_max = 0u,
+    .padding = PAD,
+    .upper_receive = UPPER_RX,
+    .upper_transmit = UPPER_TX,
+    .tx_dl = 8u,
+    .rx_max_dl = 8u};
 /* Number of the dispatcher's CANTP_STATE exit to stop after; zero when disarmed. */
 static unsigned armed;
 static unsigned paused;
@@ -83,10 +84,11 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfo
     memcpy(sent[sent_count++], PduInfoPtr->SduDataPtr, 8u);
     return E_OK;
 }
-BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       const RetryInfoType *retry,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     assert(id == UPPER_TX && retry == NULL_PTR);
     memset(info->SduDataPtr, 0x5a, info->SduLength);
@@ -100,10 +102,11 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
     tx_result = result;
     ++tx_done;
 }
-BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
-                                             const PduInfoType *info,
-                                             PduLengthType length,
-                                             PduLengthType *available)
+BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available)
 {
     assert(id == UPPER_RX && info != NULL_PTR);
     (void)length;
@@ -112,9 +115,10 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     *available = 64u;
     return BUFREQ_OK;
 }
-BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyRxData(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType *available)
 {
     assert(id == UPPER_RX && received_length + info->SduLength <= 32u);
     memcpy(&received[received_length], info->SduDataPtr, info->SduLength);
@@ -132,10 +136,11 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     rx_result = result;
     ++rx_done;
 }
-Std_ReturnType Det_ReportRuntimeError(uint16_t ModuleId,
-                                      uint8_t InstanceId,
-                                      uint8_t ApiId,
-                                      uint8_t ErrorId)
+Std_ReturnType Det_ReportRuntimeError(
+    uint16_t ModuleId,
+    uint8_t InstanceId,
+    uint8_t ApiId,
+    uint8_t ErrorId)
 {
     assert(ModuleId == 35u && InstanceId == 0u);
     if (observe_queue == TRUE) {

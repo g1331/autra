@@ -535,9 +535,9 @@ OS_MEMMAP void Os_BackendSignalStackFault(char failed_role)
             Os_StackFatalExit();
         }
     }
-    if (Os_HostSetEvent((InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0)
-                            ? close_event
-                            : backup_event) == 0) {
+    if (Os_HostSetEvent(
+            (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event
+                                                                            : backup_event) == 0) {
         ExitProcess(E_OS_STACKFAULT);
     }
     (void)InterlockedExchange(&Os_Closing, 1);
@@ -583,9 +583,10 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error)
         }
         /* Wake control before publishing Os_Closing: a dispatch that stops this Task
          * after the publication never resumes it, so the wake-up would be lost. */
-        if (Os_HostSetEvent((InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0)
-                                ? close_event
-                                : backup_event) == 0) {
+        if (Os_HostSetEvent(
+                (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0)
+                    ? close_event
+                    : backup_event) == 0) {
             ExitProcess(E_OS_STATE);
         }
         (void)InterlockedExchange(&Os_Closing, 1);
@@ -599,10 +600,8 @@ OS_MEMMAP void Os_BackendAssert(const char *file, sint32 line)
     Os_BackendShutdown(E_OS_STATE);
 }
 
-OS_MEMMAP HANDLE Os_PortEvent(LPSECURITY_ATTRIBUTES attributes,
-                              BOOL manual,
-                              BOOL initial,
-                              LPCSTR name)
+OS_MEMMAP HANDLE
+Os_PortEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name)
 {
     HANDLE result;
     ++resource_calls;
@@ -631,12 +630,13 @@ OS_MEMMAP HANDLE Os_PortMutex(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCS
 #ifdef __linux__
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static HANDLE Os_PortThread(LPSECURITY_ATTRIBUTES attributes,
-                                      SIZE_T stack,
-                                      LPTHREAD_START_ROUTINE start,
-                                      LPVOID argument,
-                                      DWORD flags,
-                                      LPDWORD id)
+OS_MEMMAP static HANDLE Os_PortThread(
+    LPSECURITY_ATTRIBUTES attributes,
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id)
 {
     HANDLE result = NULL;
     if (attributes == NULL) {
@@ -673,9 +673,9 @@ OS_MEMMAP void Os_BackendStackFault(char failed_role)
             Os_StackFatalExit();
         }
     }
-    if (Os_HostSetEvent((InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0)
-                            ? close_event
-                            : backup_event) == 0) {
+    if (Os_HostSetEvent(
+            (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event
+                                                                            : backup_event) == 0) {
         ExitProcess(E_OS_STACKFAULT);
     }
     (void)InterlockedExchange(&Os_Closing, 1);
@@ -685,12 +685,13 @@ OS_MEMMAP void Os_BackendStackFault(char failed_role)
 
 /* MR12 DIR 4.12 VIOLATION: Win32 reserves the physical actor stack used by preemption and ARTI;
  * failed creation enters shutdown before the handle can be used. */
-OS_MEMMAP static HANDLE Os_PortThread(LPSECURITY_ATTRIBUTES attributes,
-                                      SIZE_T stack,
-                                      LPTHREAD_START_ROUTINE start,
-                                      LPVOID argument,
-                                      DWORD flags,
-                                      LPDWORD id)
+OS_MEMMAP static HANDLE Os_PortThread(
+    LPSECURITY_ATTRIBUTES attributes,
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id)
 {
     HANDLE result;
     ++resource_calls;
@@ -746,9 +747,8 @@ OS_MEMMAP static DWORD WINAPI native_task_start(void *argument)
     Os_BackendShutdown(E_OS_STATE);
 }
 
-OS_MEMMAP HANDLE Os_PortTaskThread(TaskFunction_t code,
-                                   void *argument,
-                                   const StackType_t *buffer_top)
+OS_MEMMAP HANDLE
+Os_PortTaskThread(TaskFunction_t code, void *argument, const StackType_t *buffer_top)
 {
     Os_NativeTaskStartType *start;
     HANDLE thread;
@@ -763,12 +763,13 @@ OS_MEMMAP HANDLE Os_PortTaskThread(TaskFunction_t code,
     start->role = (char)((code == &Os_BackendTaskEntry) ? 'T' : ((code == &bootstrap) ? 'B' : 'I'));
     start->registered = Os_PortEvent(NULL, 0, 0, NULL);
     start->gate = Os_PortEvent(NULL, 0, 0, NULL);
-    thread = Os_PortThread(NULL,
-                           Os_Config->host_stack_reserve,
-                           &native_task_start,
-                           start,
-                           STACK_SIZE_PARAM_IS_A_RESERVATION,
-                           NULL);
+    thread = Os_PortThread(
+        NULL,
+        Os_Config->host_stack_reserve,
+        &native_task_start,
+        start,
+        STACK_SIZE_PARAM_IS_A_RESERVATION,
+        NULL);
     task_threads[task_thread_count] = thread;
     ++task_thread_count;
     if (Os_HostSetEvent(start->gate) == 0) {
@@ -860,13 +861,14 @@ OS_MEMMAP static void bind_main_thread(void) {}
 
 OS_MEMMAP void Os_BackendSetDispatcher(void)
 {
-    if (DuplicateHandle(GetCurrentProcess(),
-                        GetCurrentThread(),
-                        GetCurrentProcess(),
-                        &main_thread,
-                        0u,
-                        0,
-                        DUPLICATE_SAME_ACCESS) == 0) {
+    if (DuplicateHandle(
+            GetCurrentProcess(),
+            GetCurrentThread(),
+            GetCurrentProcess(),
+            &main_thread,
+            0u,
+            0,
+            DUPLICATE_SAME_ACCESS) == 0) {
         Os_BackendShutdown(E_OS_STATE);
     }
     Os_StackInit();
@@ -880,13 +882,14 @@ OS_MEMMAP static void prepare_native_runtime(void) { Os_StackInit(); }
 
 OS_MEMMAP static void bind_main_thread(void)
 {
-    if (DuplicateHandle(GetCurrentProcess(),
-                        GetCurrentThread(),
-                        GetCurrentProcess(),
-                        &main_thread,
-                        0u,
-                        0,
-                        DUPLICATE_SAME_ACCESS) == 0) {
+    if (DuplicateHandle(
+            GetCurrentProcess(),
+            GetCurrentThread(),
+            GetCurrentProcess(),
+            &main_thread,
+            0u,
+            0,
+            DUPLICATE_SAME_ACCESS) == 0) {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
@@ -904,12 +907,13 @@ OS_MEMMAP static void start_controllers(void)
     controller_registered[1] = Os_PortEvent(NULL, 0, 0, NULL);
     control_thread =
         Os_PortThread(NULL, 262144u, &control_actor, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    backup_thread = Os_PortThread(NULL,
-                                  262144u,
-                                  &control_actor,
-                                  (void *)&backup_thread,
-                                  STACK_SIZE_PARAM_IS_A_RESERVATION,
-                                  NULL);
+    backup_thread = Os_PortThread(
+        NULL,
+        262144u,
+        &control_actor,
+        (void *)&backup_thread,
+        STACK_SIZE_PARAM_IS_A_RESERVATION,
+        NULL);
     if (WaitForMultipleObjects(2u, controller_registered, 1, 5000u) != (DWORD)WAIT_OBJECT_0) {
         Os_BackendShutdown(E_OS_STATE);
     }

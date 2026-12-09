@@ -182,9 +182,10 @@ static DCM_CODE Dcm_PublicationType Dcm_NextPublication(void)
         effect.channel = Dcm_ActiveConnection()->channel;
         dcm_actors.published_active = TRUE;
         dcm_actors.published_channel = effect.channel;
-    } else if ((dcm_actors.published_active == TRUE) &&
-               ((dcm_diagnostic == FALSE) ||
-                (dcm_actors.published_channel != Dcm_ActiveConnection()->channel))) {
+    } else if (
+        (dcm_actors.published_active == TRUE) &&
+        ((dcm_diagnostic == FALSE) ||
+         (dcm_actors.published_channel != Dcm_ActiveConnection()->channel))) {
         effect.kind = DCM_PUBLISH_INACTIVE;
         effect.channel = dcm_actors.published_channel;
         dcm_actors.published_active = FALSE;
@@ -195,8 +196,8 @@ static DCM_CODE Dcm_PublicationType Dcm_NextPublication(void)
     } else if (dcm_actors.published_session != session_revision) {
         effect.kind = DCM_PUBLISH_SESSION;
         effect.mode = (dcm_ses == DCM_DEFAULT_SESSION)
-                          ? RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION
-                          : RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION;
+            ? RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION
+            : RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION;
         dcm_actors.published_session = session_revision;
     } else if (dcm_actors.published_diagnostic != diagnostic_revision) {
         dcm_actors.published_diagnostic = diagnostic_revision;
@@ -249,7 +250,7 @@ static DCM_CODE void Dcm_Publish(void)
 static DCM_CODE boolean Dcm_IsAvailability(uint16 did)
 {
     return (((did & DCM_DID_FAMILY) == DCM_OBD_DATA) || ((did & DCM_DID_FAMILY) == DCM_OBD_INFO)) &&
-           ((did % DCM_OBD_BLOCK) == 0u);
+        ((did % DCM_OBD_BLOCK) == 0u);
 }
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr)
@@ -348,9 +349,8 @@ static DCM_CODE uint32 Dcm_ReceptionConnection(PduIdType id)
 {
     uint32 selected = CANTP_CONNECTION_CAPACITY;
     if ((dcm_configuration != NULL_PTR) && (dcm_s == DCM_IDLE)) {
-        for (uint32 i = 0u;
-             (i < CANTP_CONNECTION_CAPACITY) && (i < dcm_configuration->connection_count) &&
-             (selected == CANTP_CONNECTION_CAPACITY);
+        for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) &&
+             (i < dcm_configuration->connection_count) && (selected == CANTP_CONNECTION_CAPACITY);
              ++i) {
             if ((dcm_configuration->connections[i].receive == id) &&
                 (communication[i] != DCM_NO_COM) &&
@@ -364,10 +364,11 @@ static DCM_CODE uint32 Dcm_ReceptionConnection(PduIdType id)
     return selected;
 }
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE BufReq_ReturnType Dcm_StartOfReception(PduIdType id,
-                                                const PduInfoType *info,
-                                                PduLengthType TpSduLength,
-                                                PduLengthType *bufferSizePtr)
+DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType TpSduLength,
+    PduLengthType *bufferSizePtr)
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
     SchM_Enter_Dcm_DCM_STATE();
@@ -393,9 +394,8 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(PduIdType id,
     return result;
 }
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE BufReq_ReturnType Dcm_CopyRxData(PduIdType id,
-                                          const PduInfoType *info,
-                                          PduLengthType *bufferSizePtr)
+DCM_CODE BufReq_ReturnType
+Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr)
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
     SchM_Enter_Dcm_DCM_STATE();
@@ -463,8 +463,8 @@ static DCM_CODE boolean Dcm_Current(uint32 expected)
 static DCM_CODE boolean Dcm_Available(const Dcm_WorkType *work, uint16 did)
 {
     return (Dcm_IsAvailability(did) == TRUE) && (work->configuration->read != NULL_PTR) &&
-           ((did & DCM_DID_FAMILY) == (work->configuration->did & DCM_DID_FAMILY)) &&
-           (work->configuration->did > did);
+        ((did & DCM_DID_FAMILY) == (work->configuration->did & DCM_DID_FAMILY)) &&
+        (work->configuration->did > did);
 }
 static DCM_CODE void Dcm_ReadAvailability(Dcm_WorkType *work, uint16 did, Dcm_MsgLenType offset)
 {
@@ -505,8 +505,9 @@ static DCM_CODE Dcm_MsgLenType Dcm_ReadSize(const Dcm_WorkType *work, uint16 did
     Dcm_MsgLenType size = 0u;
     if (did == DCM_SESSION_DID) {
         size = 3u;
-    } else if ((Dcm_Available(work, did) == TRUE) ||
-               ((work->configuration->read != NULL_PTR) && (did == work->configuration->did))) {
+    } else if (
+        (Dcm_Available(work, did) == TRUE) ||
+        ((work->configuration->read != NULL_PTR) && (did == work->configuration->did))) {
         size = 6u;
     } else {
         /* Unsupported DIDs do not contribute to a multi-DID response. */
@@ -552,8 +553,9 @@ static DCM_CODE void Dcm_SessionRequest(Dcm_WorkType *work)
 {
     if (work->message.reqDataLen == 0u) {
         Dcm_Negative(work, DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT);
-    } else if ((work->message.reqData[0] != DCM_DEFAULT_SESSION) &&
-               (work->message.reqData[0] != DCM_EXTENDED_DIAGNOSTIC_SESSION)) {
+    } else if (
+        (work->message.reqData[0] != DCM_DEFAULT_SESSION) &&
+        (work->message.reqData[0] != DCM_EXTENDED_DIAGNOSTIC_SESSION)) {
         Dcm_Negative(work, DCM_E_SUBFUNCTIONNOTSUPPORTED);
     } else if (work->message.reqDataLen != 1u) {
         Dcm_Negative(work, DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT);
@@ -592,8 +594,9 @@ static DCM_CODE void Dcm_Process(Dcm_WorkType *work)
             work->message.resData[0] = 0u;
             work->message.resDataLen = 1u;
         }
-    } else if (((work->request[0] >= 0x40u) && (work->request[0] <= 0x7fu)) ||
-               (work->request[0] >= 0xc0u)) {
+    } else if (
+        ((work->request[0] >= 0x40u) && (work->request[0] <= 0x7fu)) ||
+        (work->request[0] >= 0xc0u)) {
         /* SWS_Dcm_00084: the selected DcmRespondAllRequest is false. */
     } else {
         Dcm_Negative(work, DCM_E_SERVICENOTSUPPORTED);
@@ -643,11 +646,11 @@ static DCM_CODE void Dcm_ProcessRequest(void)
         if ((dcm_generation == work.generation) && (dcm_s == DCM_PROCESSING)) {
             PduLengthType i;
             dcm_pending_session = (session_change_cancelled == TRUE) ? 0u : work.pending_session;
-            response_length =
-                ((work.response[0] == 0u) || ((work.message.msgAddInfo.suppressPosResponse == 1u) &&
-                                              (work.response[0] != DCM_NEGATIVE)))
-                    ? 0u
-                    : (PduLengthType)(work.message.resDataLen + 1u);
+            response_length = ((work.response[0] == 0u) ||
+                               ((work.message.msgAddInfo.suppressPosResponse == 1u) &&
+                                (work.response[0] != DCM_NEGATIVE)))
+                ? 0u
+                : (PduLengthType)(work.message.resDataLen + 1u);
             for (i = 0u; i < response_length; ++i) {
                 dcm_response[i] = work.response[i];
             }
@@ -734,10 +737,11 @@ DCM_CODE void Dcm_MainFunction(void)
     }
 }
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE BufReq_ReturnType Dcm_CopyTxData(PduIdType id,
-                                          const PduInfoType *info,
-                                          const RetryInfoType *retry,
-                                          PduLengthType *availableDataPtr)
+DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *availableDataPtr)
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
     SchM_Enter_Dcm_DCM_STATE();

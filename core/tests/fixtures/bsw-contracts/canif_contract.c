@@ -18,26 +18,27 @@
 static void (*const init)(const CanIf_ConfigType *) = CanIf_Init;
 static void (*const deinit)(void) = CanIf_DeInit;
 static Std_ReturnType (*const transmit)(PduIdType, const PduInfoType *) = CanIf_Transmit;
-static Std_ReturnType (*const set_controller)(uint8,
-                                              Can_ControllerStateType) = CanIf_SetControllerMode;
-static Std_ReturnType (*const get_controller)(uint8,
-                                              Can_ControllerStateType *) = CanIf_GetControllerMode;
-static Std_ReturnType (*const error_state)(uint8,
-                                           Can_ErrorStateType *) = CanIf_GetControllerErrorState;
+static Std_ReturnType (*const set_controller)(uint8, Can_ControllerStateType) =
+    CanIf_SetControllerMode;
+static Std_ReturnType (*const get_controller)(uint8, Can_ControllerStateType *) =
+    CanIf_GetControllerMode;
+static Std_ReturnType (*const error_state)(uint8, Can_ErrorStateType *) =
+    CanIf_GetControllerErrorState;
 static Std_ReturnType (*const rx_counter)(uint8, uint8 *) = CanIf_GetControllerRxErrorCounter;
 static Std_ReturnType (*const tx_counter)(uint8, uint8 *) = CanIf_GetControllerTxErrorCounter;
 static Std_ReturnType (*const set_pdu)(uint8, CanIf_PduModeType) = CanIf_SetPduMode;
 static Std_ReturnType (*const get_pdu)(uint8, CanIf_PduModeType *) = CanIf_GetPduMode;
 static void (*const rx_indication)(const Can_HwType *, const PduInfoType *) = CanIf_RxIndication;
 static void (*const tx_confirmation)(PduIdType) = CanIf_TxConfirmation;
-static void (*const mode_indication)(uint8,
-                                     Can_ControllerStateType) = CanIf_ControllerModeIndication;
+static void (*const mode_indication)(uint8, Can_ControllerStateType) =
+    CanIf_ControllerModeIndication;
 static void (*const bus_off_indication)(uint8) = CanIf_ControllerBusOff;
 /* Verifies: SWS_CANIF_00137 enumeration values. */
-typedef char pdu_mode_values[(CANIF_OFFLINE == 0 && CANIF_TX_OFFLINE == 1 &&
-                              CANIF_TX_OFFLINE_ACTIVE == 2 && CANIF_ONLINE == 3)
-                                 ? 1
-                                 : -1];
+typedef char pdu_mode_values
+    [(CANIF_OFFLINE == 0 && CANIF_TX_OFFLINE == 1 && CANIF_TX_OFFLINE_ACTIVE == 2 &&
+      CANIF_ONLINE == 3)
+         ? 1
+         : -1];
 
 const EcuPolicyConfig Ecu_Policy = {.tx_confirmation = ECU_TX_SYNCHRONOUS};
 static unsigned indications[2];
@@ -94,8 +95,9 @@ static void bus_off(uint8 id)
 static Std_ReturnType error(uint16 module, uint8 instance, uint8 api, uint8 code)
 {
     assert(module == 60u && instance == 0u && code < 100u);
-    assert((api == 0x49u && (code == 62u || code == 70u || code == 90u)) ||
-           (api == 0x14u && code == 61u));
+    assert(
+        (api == 0x49u && (code == 62u || code == 70u || code == 90u)) ||
+        (api == 0x14u && code == 61u));
     ++errors[code];
     return E_OK;
 }
@@ -104,8 +106,9 @@ static const Det_ConfigType det = {NULL_PTR, 0u, hooks, 1u};
 static const LSduR_RxRouteType ls_rx[] = {{0u, 10u, indicated}, {1u, 11u, indicated}};
 static const LSduR_TxRouteType ls_tx[] = {{LSDUR_UP_PDUR, 20u, 0u, confirmed, NULL_PTR}};
 static const LSduR_PBConfigType ls = {1u, ls_rx, 2u, ls_tx, 1u};
-static const CanIf_RxPduConfigType rx[] = {{0x100u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
-                                           {0x101u, 1u, 2u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
+static const CanIf_RxPduConfigType rx[] = {
+    {0x100u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
+    {0x101u, 1u, 2u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType tx[] = {{0x200u, 0u, 4u, 0u, 0u, 0u, 0u}};
 /* Verifies: SWS_CANIF_00144／00523: the set carries every L-PDU and the dispatch targets. */
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
@@ -114,8 +117,8 @@ static const CanIf_ConfigType canif = {rx, 2u, tx, 1u, mode, bus_off, canif_cont
 static const CanIf_RxPduConfigType ambiguous[] = {
     {0x100u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
     {0x100u, 1u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
-static const CanIf_ConfigType invalid = {
-    ambiguous, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u};
+static const CanIf_ConfigType invalid =
+    {ambiguous, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u};
 static const Can_ConfigType can = {.sink = sink};
 static uint8 payload[64] = {0x11u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u};
 
@@ -172,7 +175,8 @@ static void reject_configurations(void)
         {0x100u, 0u, 9u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
     };
     const CanIf_RxPduConfigType duplicate_rx[] = {
-        rx[0], {0x101u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
+        rx[0],
+        {0x101u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
     const CanIf_TxPduConfigType bad_tx[] = {
         {0x800u, 0u, 4u, 0u, 0u, 0u, 0u},
         {0x200u, 0u, 0u, 0u, 0u, 0u, 0u},
@@ -219,8 +223,9 @@ static void check_fd_policies(void)
     };
     static const Can_IdType formats[] = {0x123u, 0x40000123u, 0x80000123u, 0xc0000123u};
     CanIf_ConfigType config = canif;
-    CanIf_RxPduConfigType pair[2] = {{0x123u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
-                                     {0x40000123u, 1u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
+    CanIf_RxPduConfigType pair[2] = {
+        {0x123u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
+        {0x40000123u, 1u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
     CanIf_TxPduConfigType fd_tx = tx[0];
     config.receive = pair;
     config.transmit = &fd_tx;
@@ -283,8 +288,8 @@ static void check_fd_policies(void)
 int main(void)
 {
     /* R24-11 BSWGeneral Appendix A.2 and the module API tables, independent of runtime. */
-    assert(CANIF_MODULE_ID == 60u && CANIF_SID_TRANSMIT == 0x49u &&
-           CANIF_SID_RX_INDICATION == 0x14u);
+    assert(
+        CANIF_MODULE_ID == 60u && CANIF_SID_TRANSMIT == 0x49u && CANIF_SID_RX_INDICATION == 0x14u);
     CanIf_PduModeType pdu = CANIF_ONLINE;
     Can_ControllerStateType state = CAN_CS_UNINIT;
     Can_ErrorStateType error_status = CAN_ERRORSTATE_BUSOFF;

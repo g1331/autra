@@ -39,10 +39,10 @@ void Os_BackendBeforeSelect(const void *current, const void *next);
 #define INCLUDE_eTaskGetState                 1
 #define INCLUDE_xTaskGetHandle                1
 void Os_BackendAssert(const char *file, sint32 line) __attribute__((noreturn));
-#define configASSERT(x)                                                                            \
-    do {                                                                                           \
-        if (!(x)) {                                                                                \
-            Os_BackendAssert(__FILE__, __LINE__);                                                  \
-        }                                                                                          \
+#define configASSERT(x)                           \
+    do {                                          \
+        if (!(x)) {                               \
+            Os_BackendAssert(__FILE__, __LINE__); \
+        }                                         \
     } while (FALSE)
 #endif

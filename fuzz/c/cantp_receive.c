@@ -24,24 +24,25 @@ enum { RX_NSDU = 4u, TX_NSDU = 6u, RX_NPDU = 2u, TX_NPDU = 3u, UPPER_RX = 21u, U
 enum { SETTLE = 6000u, FREE_LIMIT = 4096u };
 
 /* Restored before each input, so that an input runs alone as it does when replayed. */
-static const CanTp_ConnectionConfigType defaults = {RX_NSDU,
-                                                    TX_NSDU,
-                                                    RX_NPDU,
-                                                    TX_NPDU,
-                                                    256u,
-                                                    2u,
-                                                    2u,
-                                                    2u,
-                                                    2u,
-                                                    2u,
-                                                    2u,
-                                                    1u,
-                                                    0u,
-                                                    0xccu,
-                                                    UPPER_RX,
-                                                    UPPER_TX,
-                                                    8u,
-                                                    8u};
+static const CanTp_ConnectionConfigType defaults = {
+    RX_NSDU,
+    TX_NSDU,
+    RX_NPDU,
+    TX_NPDU,
+    256u,
+    2u,
+    2u,
+    2u,
+    2u,
+    2u,
+    2u,
+    1u,
+    0u,
+    0xccu,
+    UPPER_RX,
+    UPPER_TX,
+    8u,
+    8u};
 static CanTp_ConnectionConfigType config;
 static const uint8 *input;
 static size_t input_size;
@@ -116,10 +117,11 @@ static void close_reception(void)
 
 /* An SF or FF opens a reception (SWS_CanTp_00079); a reception in progress has ended with
  * its indication first (SWS_CanTp_00057 table 1, 00084). */
-BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
-                                             const PduInfoType *info,
-                                             PduLengthType length,
-                                             PduLengthType *available)
+BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available)
 {
     outside();
     CHECK(running && id == UPPER_RX && !rx_open && length > 0u);
@@ -142,9 +144,10 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
 }
 /* Only an accepted reception copies, never beyond its length or the free buffer last
  * reported: CTS waits until the next block fits (SWS_CanTp_00080, 00222, 00224). */
-BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyRxData(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType *available)
 {
     outside();
     CHECK(running && id == UPPER_RX && rx_open && info != NULL_PTR && available != NULL_PTR);
@@ -174,10 +177,11 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     close_reception();
 }
 /* Each segment's data, within the accepted N-SDU (SWS_CanTp_00086, 00299). */
-BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       const RetryInfoType *retry,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     (void)retry;
     outside();
@@ -307,7 +311,7 @@ static boolean unrepresentable_first_frame(const uint8 *bytes, PduLengthType len
     boolean unrepresentable = FALSE;
     if ((length == 8u) && (bytes[0] == 0x10u) && (bytes[1] == 0x00u)) {
         const uint32 extended = ((uint32)bytes[2] << 24u) | ((uint32)bytes[3] << 16u) |
-                                ((uint32)bytes[4] << 8u) | (uint32)bytes[5];
+            ((uint32)bytes[4] << 8u) | (uint32)bytes[5];
         if ((extended > 4095u) && ((uint32)(PduLengthType)extended != extended)) {
             unrepresentable = TRUE;
         }
@@ -321,7 +325,7 @@ static void receive(PduIdType id, const uint8 *bytes, PduLengthType length, bool
     uint8 tag = 0u;
     const PduInfoType info = {frame, metadata ? &tag : NULL_PTR, length};
     const boolean replaces_overflow = running && !metadata && (id == RX_NPDU) && overflow_owed &&
-                                      unrepresentable_first_frame(bytes, length);
+        unrepresentable_first_frame(bytes, length);
     const unsigned com_before = rx_com_errors;
     const unsigned starts_before = overflow_starts;
     CHECK(frame != NULL_PTR);
@@ -343,8 +347,8 @@ static void tick(void)
     if (overflow_owed && (starts == overflow_starts)) {
         ++overflow_periods;
         /* The period in which N_Ar elapses may end the reception before the FC goes. */
-        overflow_idle = overflow_idle || ((overflow_periods < config.n_ar) &&
-                                          !(busy || frame_pending || (sent != frames_sent)));
+        overflow_idle = overflow_idle ||
+            ((overflow_periods < config.n_ar) && !(busy || frame_pending || (sent != frames_sent)));
         if (!overflow_idle && (overflow_periods >= config.n_ar)) {
             overflow_owed = FALSE;
         }
@@ -391,10 +395,10 @@ static void cancel(PduIdType id)
 }
 static void behave(uint8 value)
 {
-    static const BufReq_ReturnType starts[4] = {
-        BUFREQ_OK, BUFREQ_OK, BUFREQ_E_NOT_OK, BUFREQ_E_OVFL};
-    static const BufReq_ReturnType copies[4] = {
-        BUFREQ_OK, BUFREQ_OK, BUFREQ_E_BUSY, BUFREQ_E_NOT_OK};
+    static const BufReq_ReturnType starts[4] =
+        {BUFREQ_OK, BUFREQ_OK, BUFREQ_E_NOT_OK, BUFREQ_E_OVFL};
+    static const BufReq_ReturnType copies[4] =
+        {BUFREQ_OK, BUFREQ_OK, BUFREQ_E_BUSY, BUFREQ_E_NOT_OK};
     start_result = starts[value & 3u];
     copy_rx_result = ((value & 4u) != 0u) ? BUFREQ_E_NOT_OK : BUFREQ_OK;
     copy_tx_result = copies[(value >> 3u) & 3u];
@@ -422,10 +426,11 @@ static void operate(void)
                         return;
                     }
                 }
-                receive((value & 0x80u) != 0u ? (PduIdType)(RX_NPDU + 1u) : RX_NPDU,
-                        frame,
-                        length,
-                        (value & 0x40u) != 0u);
+                receive(
+                    (value & 0x80u) != 0u ? (PduIdType)(RX_NPDU + 1u) : RX_NPDU,
+                    frame,
+                    length,
+                    (value & 0x40u) != 0u);
                 break;
             }
             case 3u: {

@@ -12,15 +12,14 @@
 /* Verifies: SWS_Can_91003, SWS_Can_00039, SWS_Can_91020 */
 typedef char id_is_uint32[(sizeof(Can_IdType) == 4u) ? 1 : -1];
 typedef char handle_is_uint16[(sizeof(Can_HwHandleType) == 2u) ? 1 : -1];
-typedef char states_are_standard[((CAN_CS_UNINIT == 0) && (CAN_CS_STARTED == 1) &&
-                                  (CAN_CS_STOPPED == 2) && (CAN_CS_SLEEP == 3))
-                                     ? 1
-                                     : -1];
-typedef char
-    error_states_are_standard[((CAN_ERRORSTATE_ACTIVE == 0) && (CAN_ERRORSTATE_PASSIVE == 1) &&
-                               (CAN_ERRORSTATE_BUSOFF == 2))
-                                  ? 1
-                                  : -1];
+typedef char states_are_standard
+    [((CAN_CS_UNINIT == 0) && (CAN_CS_STARTED == 1) && (CAN_CS_STOPPED == 2) && (CAN_CS_SLEEP == 3))
+         ? 1
+         : -1];
+typedef char error_states_are_standard
+    [((CAN_ERRORSTATE_ACTIVE == 0) && (CAN_ERRORSTATE_PASSIVE == 1) && (CAN_ERRORSTATE_BUSOFF == 2))
+         ? 1
+         : -1];
 typedef char codes_are_standard[((CAN_BUSY == 2u) && (CAN_E_DATALOST == 1u)) ? 1 : -1];
 static unsigned frames;
 static uint32 frame_id;
@@ -51,8 +50,9 @@ static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
     return ECU_OK;
 }
 /* Verifies: SWS_Can_00234 */
-void __wrap_CanIf_ControllerModeIndication(uint8 ControllerId,
-                                           Can_ControllerStateType ControllerMode)
+void __wrap_CanIf_ControllerModeIndication(
+    uint8 ControllerId,
+    Can_ControllerStateType ControllerMode)
 {
     mode_controller = ControllerId;
     last_mode = ControllerMode;
@@ -198,11 +198,12 @@ int main(void)
     Std_ReturnType (*write)(Can_HwHandleType, const Can_PduType *) = Can_Write;
     /* Verifies: SWS_Can_00225, SWS_Can_00226, SWS_Can_00227, SWS_Can_00228 */
     /* Verifies: SWS_Can_00368 */
-    void (*main_functions[])(void) = {Can_MainFunction_Write,
-                                      Can_MainFunction_Read,
-                                      Can_MainFunction_BusOff,
-                                      Can_MainFunction_Wakeup,
-                                      Can_MainFunction_Mode};
+    void (*main_functions[])(void) = {
+        Can_MainFunction_Write,
+        Can_MainFunction_Read,
+        Can_MainFunction_BusOff,
+        Can_MainFunction_Wakeup,
+        Can_MainFunction_Mode};
     static const Det_ErrorHookType callouts[] = {report_runtime};
     static const Det_ConfigType det = {NULL_PTR, 0u, callouts, 1u};
     static const Can_ConfigType no_sink = {0};

@@ -36,9 +36,10 @@ static OS_HOST_THREAD_LOCAL unsigned native_calls;
 
 void StartupHook(void) {}
 void ShutdownHook(StatusType reason) { (void)reason; }
-int __real_Os_LinuxFutexWait(const volatile int32_t *address,
-                             int32_t expected,
-                             const struct timespec *duration);
+int __real_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *duration);
 void __real_Os_LinuxFutexWake(const volatile int32_t *address);
 int __real_pthread_kill(pthread_t thread, int signal_number);
 int __real_clock_gettime(clockid_t clock, struct timespec *value);
@@ -69,9 +70,10 @@ __attribute__((no_sanitize_thread)) void fixture_before_mutex_registration(
     }
 }
 
-__attribute__((no_sanitize_thread)) int __wrap_Os_LinuxFutexWait(const volatile int32_t *address,
-                                                                 int32_t expected,
-                                                                 const struct timespec *duration)
+__attribute__((no_sanitize_thread)) int __wrap_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *duration)
 {
     const int target_wait = waiting == 1 && (duration == NULL || duration->tv_sec > 0);
     unsigned call = 0u;
@@ -114,10 +116,11 @@ __attribute__((no_sanitize_thread)) int __wrap_poll(struct pollfd *fds, nfds_t c
     return __real_poll(fds, count, timeout);
 }
 
-__attribute__((no_sanitize_thread)) int __wrap___poll_chk(struct pollfd *fds,
-                                                          nfds_t count,
-                                                          int timeout,
-                                                          size_t bytes)
+__attribute__((no_sanitize_thread)) int __wrap___poll_chk(
+    struct pollfd *fds,
+    nfds_t count,
+    int timeout,
+    size_t bytes)
 {
     if (waiting == 2) {
         __atomic_store_n(&event_waiting, 1u, __ATOMIC_RELEASE);
@@ -128,11 +131,13 @@ __attribute__((no_sanitize_thread)) int __wrap___poll_chk(struct pollfd *fds,
 static int signal_pending(int signal_number)
 {
     char path[128];
-    require(snprintf(path,
-                     sizeof(path),
-                     "/proc/self/task/%lu/status",
-                     (unsigned long)__atomic_load_n(&actor_id, __ATOMIC_ACQUIRE)) > 0,
-            20);
+    require(
+        snprintf(
+            path,
+            sizeof(path),
+            "/proc/self/task/%lu/status",
+            (unsigned long)__atomic_load_n(&actor_id, __ATOMIC_ACQUIRE)) > 0,
+        20);
     FILE *file = fopen(path, "r");
     require(file != NULL, 21);
     char line[256];
@@ -200,11 +205,13 @@ int __wrap_clock_gettime(clockid_t clock, struct timespec *value)
 static int sleeping_on_mutex(void)
 {
     char path[128];
-    require(snprintf(path,
-                     sizeof(path),
-                     "/proc/self/task/%lu/syscall",
-                     (unsigned long)__atomic_load_n(&actor_id, __ATOMIC_ACQUIRE)) > 0,
-            26);
+    require(
+        snprintf(
+            path,
+            sizeof(path),
+            "/proc/self/task/%lu/syscall",
+            (unsigned long)__atomic_load_n(&actor_id, __ATOMIC_ACQUIRE)) > 0,
+        26);
     FILE *file = fopen(path, "r");
     require(file != NULL, 27);
     long number;
@@ -212,7 +219,7 @@ static int sleeping_on_mutex(void)
     const int fields = fscanf(file, "%ld %lx", &number, &address);
     require(fclose(file) == 0, 28);
     return fields == 2 && number == __NR_futex &&
-           address == (uintptr_t)__atomic_load_n(&wait_address, __ATOMIC_ACQUIRE);
+        address == (uintptr_t)__atomic_load_n(&wait_address, __ATOMIC_ACQUIRE);
 }
 
 static void await_flag(unsigned *flag)
@@ -235,10 +242,12 @@ static DWORD actor(void *argument)
     waiting = 1;
     const DWORD result =
         WaitForSingleObject(mutex, mode == ELAPSED || mode == SIGNAL_ERROR ? 2000u : INFINITE);
-    require(result == (mode == ELAPSED        ? WAIT_TIMEOUT
-                       : mode == SIGNAL_ERROR ? WAIT_FAILED
-                                              : WAIT_OBJECT_0),
-            62);
+    require(
+        result ==
+            (mode == ELAPSED            ? WAIT_TIMEOUT
+                 : mode == SIGNAL_ERROR ? WAIT_FAILED
+                                        : WAIT_OBJECT_0),
+        62);
     if (result == WAIT_OBJECT_0) {
         require(ReleaseMutex(mutex) != 0, 31);
     }
@@ -320,15 +329,15 @@ static void exercise(HANDLE thread)
 int main(int argc, char **argv)
 {
     require(argc == 2, 40);
-    mode = strcmp(argv[1], "before-register") == 0    ? BEFORE
-           : strcmp(argv[1], "before-wait") == 0      ? AFTER
-           : strcmp(argv[1], "during-wait") == 0      ? DURING
-           : strcmp(argv[1], "elapsed") == 0          ? ELAPSED
-           : strcmp(argv[1], "signal-error") == 0     ? SIGNAL_ERROR
-           : strcmp(argv[1], "stop") == 0             ? STOP
-           : strcmp(argv[1], "stop-before-wait") == 0 ? STOP_AFTER
-           : strcmp(argv[1], "stop-held") == 0        ? STOP_HELD
-                                                      : -1;
+    mode = strcmp(argv[1], "before-register") == 0 ? BEFORE
+        : strcmp(argv[1], "before-wait") == 0      ? AFTER
+        : strcmp(argv[1], "during-wait") == 0      ? DURING
+        : strcmp(argv[1], "elapsed") == 0          ? ELAPSED
+        : strcmp(argv[1], "signal-error") == 0     ? SIGNAL_ERROR
+        : strcmp(argv[1], "stop") == 0             ? STOP
+        : strcmp(argv[1], "stop-before-wait") == 0 ? STOP_AFTER
+        : strcmp(argv[1], "stop-held") == 0        ? STOP_HELD
+                                                   : -1;
     require(mode >= BEFORE && mode <= STOP_HELD, 46);
     Os_StackPrepare();
     mutex = CreateMutexA(NULL, 0, NULL);
@@ -341,9 +350,10 @@ int main(int argc, char **argv)
     require(WaitForSingleObject(mutex, 0u) == WAIT_OBJECT_0, 43);
     require(Os_HostSetEvent(start_event) != 0, 44);
     exercise(thread);
-    require(CloseHandle(thread) != 0 && CloseHandle(mutex) != 0 && CloseHandle(start_event) != 0 &&
-                CloseHandle(finish_event) != 0,
-            45);
+    require(
+        CloseHandle(thread) != 0 && CloseHandle(mutex) != 0 && CloseHandle(start_event) != 0 &&
+            CloseHandle(finish_event) != 0,
+        45);
     if (mode != STOP_HELD) {
         require(CloseHandle(held_mutex) != 0, 67);
     }

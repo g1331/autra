@@ -20,9 +20,10 @@ enum {
     OS_ATOMIC32_WIDTH = sizeof(
         char[(sizeof(Os_Atomic32Type) == sizeof(int32_t)) ? 1 : -1]), /**< Reject incompatible
                                                                          32-bit cell width. */
-    OS_ATOMIC32_ALIGN = sizeof(char[(__alignof__(Os_Atomic32Type) >= __alignof__(int32_t))
-                                        ? 1
-                                        : -1]), /**< Reject under-aligned 32-bit cells. */
+    OS_ATOMIC32_ALIGN = sizeof(
+        char[(__alignof__(Os_Atomic32Type) >= __alignof__(int32_t)) ? 1 : -1]), /**< Reject
+                                                                                   under-aligned
+                                                                                   32-bit cells. */
     OS_ATOMIC64_WIDTH =
         sizeof(char[(sizeof(Os_Atomic64Type) == 8u) ? 1 : -1]), /**< Reject incompatible 64-bit cell
                                                                    width. */

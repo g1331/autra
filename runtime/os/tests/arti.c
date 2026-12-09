@@ -60,8 +60,9 @@ static void observed_body(void)
         entry_thread[id] = thread;
         entry_stack[id] = stack;
     } else {
-        check(entry_sp[id] == sp && entry_ssp[id] == ssp && entry_thread[id] == thread &&
-              entry_stack[id] == stack);
+        check(
+            entry_sp[id] == sp && entry_ssp[id] == ssp && entry_thread[id] == thread &&
+            entry_stack[id] == stack);
     }
     ++body_observations[id];
 }
@@ -87,16 +88,18 @@ static void observed_hook(void)
     check(Os_ArtiTaskStacks[id]->sp < Os_ArtiTaskStacks[id]->high);
     check(Os_ArtiTaskContexts[id] != NULL && Os_ArtiNativeContextSize == sizeof(CONTEXT));
     const CONTEXT *saved = Os_ArtiTaskContexts[id];
-    check(saved->Rsp >= Os_ArtiTaskStacks[id]->committed_low &&
-          saved->Rsp < Os_ArtiTaskStacks[id]->high);
+    check(
+        saved->Rsp >= Os_ArtiTaskStacks[id]->committed_low &&
+        saved->Rsp < Os_ArtiTaskStacks[id]->high);
 #ifdef __linux__
     {
         const Os_NativeStackType *native = Os_ArtiTaskStacks[id];
         check(native->context_valid == 1u && native->altstack_size >= 65536u);
         check((native->altstack_low % __alignof__(long double)) == 0u);
         check(native->kernel_buffer_low < native->kernel_buffer_high);
-        check(native->kernel_buffer_high <= native->reserve_low ||
-              native->kernel_buffer_low >= native->high);
+        check(
+            native->kernel_buffer_high <= native->reserve_low ||
+            native->kernel_buffer_low >= native->high);
         check(saved->ContextFlags == CONTEXT_CONTROL);
         struct ucontext snapshot;
         memcpy(&snapshot, &saved->native, sizeof(snapshot));
@@ -124,8 +127,9 @@ void Os_ArtiTestShutdownObserved(void)
     const char *expected = "A0A2S0A1P0S1T1S0W0S2R0P2S0T0A1S1T1S2A0P2S0";
     if (strcmp(scenario, "self-chain") == 0 || strcmp(scenario, "queued") == 0) {
         expected = "A0A2S0T0A0S0T0S2";
-    } else if (strcmp(scenario, "shutdown") == 0 || strcmp(scenario, "noop-yield") == 0 ||
-               strcmp(scenario, "wait-satisfied") == 0) {
+    } else if (
+        strcmp(scenario, "shutdown") == 0 || strcmp(scenario, "noop-yield") == 0 ||
+        strcmp(scenario, "wait-satisfied") == 0) {
         expected = "A0A2S0";
     }
     arti_check(Arti_EventCount > 0 && Arti_EventCount <= (long)ARTI_EVENT_CAPACITY);
@@ -178,8 +182,9 @@ void Os_ArtiTestShutdownObserved(void)
         } else {
             arti_check(strcmp(event->class_name, "AR_CP_OS_SERVICECALLS") == 0);
             if (strcmp(event->event, "OsServiceCall_GetCounterValue_Return") == 0) {
-                arti_check(event->event_parameter == UINT32_MAX && event->status_valid == 1u &&
-                           event->service_status == 2u);
+                arti_check(
+                    event->event_parameter == UINT32_MAX && event->status_valid == 1u &&
+                    event->service_status == 2u);
                 ++rejected_getters;
             }
             if (strcmp(event->event, "OsServiceCall_GetCoreID_Start") == 0) {
@@ -198,8 +203,9 @@ void Os_ArtiTestShutdownObserved(void)
         }
     }
     arti_check(strcmp(observed, expected) == 0);
-    arti_check(startup_start == 1u && startup_return == 1u && shutdown_start == 1u &&
-               shutdown_return == 1u);
+    arti_check(
+        startup_start == 1u && startup_return == 1u && shutdown_start == 1u &&
+        shutdown_return == 1u);
     arti_check(pre_start == pre_return && post_start == post_return);
     if (configured) {
         unsigned pre_expected = 0u, post_expected = 0u;
@@ -218,11 +224,12 @@ void Os_ArtiTestShutdownObserved(void)
         arti_check(pre_start == 0u && post_start == 0u && rejected_getters == 0u);
         arti_check(core_start == 0u && core_return == 0u);
     }
-    printf("arti scenario=%s transitions=%s hooks=%u rejected_getters=%u dropped=0\n",
-           scenario,
-           observed,
-           pre_start + post_start + 2u,
-           rejected_getters);
+    printf(
+        "arti scenario=%s transitions=%s hooks=%u rejected_getters=%u dropped=0\n",
+        scenario,
+        observed,
+        pre_start + post_start + 2u,
+        rejected_getters);
     arti_check(fflush(stdout) == 0);
 }
 #ifdef _WIN32

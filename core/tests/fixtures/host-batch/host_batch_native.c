@@ -7,13 +7,15 @@ static Ecu_BatchFrame frames[256];
 static unsigned signal_outputs;
 static unsigned did_outputs;
 
-static void require(int accepted) {
+static void require(int accepted)
+{
     if (accepted == 0) {
         ShutdownOS(E_OS_STATE);
     }
 }
 
-static void outputs(void) {
+static void outputs(void)
+{
     Ecu_OutputRecord output;
     StatusType status = Ecu_TargetTakeOutput(&output);
     if (status == E_OK) {
@@ -24,11 +26,20 @@ static void outputs(void) {
             require((output.dlc == 4u) && (memcmp(output.data, expected, 4u) == 0));
             ++signal_outputs;
         } else {
-            require(printf("batch_did bytes=%02x%02x%02x%02x%02x%02x%02x%02x\n", output.data[0],
-                           output.data[1], output.data[2], output.data[3], output.data[4],
-                           output.data[5], output.data[6], output.data[7]) >= 0);
-            require((output.can_id == 0x708u) && (output.dlc == 8u) &&
-                    (memcmp(output.data, did, 8u) == 0));
+            require(
+                printf(
+                    "batch_did bytes=%02x%02x%02x%02x%02x%02x%02x%02x\n",
+                    output.data[0],
+                    output.data[1],
+                    output.data[2],
+                    output.data[3],
+                    output.data[4],
+                    output.data[5],
+                    output.data[6],
+                    output.data[7]) >= 0);
+            require(
+                (output.can_id == 0x708u) && (output.dlc == 8u) &&
+                (memcmp(output.data, did, 8u) == 0));
             ++did_outputs;
         }
         require(Ecu_TargetConfirmOutput(output.ticket, (PduIdType)7u) == E_OS_ID);
@@ -39,7 +50,8 @@ static void outputs(void) {
     }
 }
 
-static Ecu_BatchCompletion wait_batch(uint64_t ticket) {
+static Ecu_BatchCompletion wait_batch(uint64_t ticket)
+{
     Ecu_BatchCompletion result;
     uint64_t started = Os_HostMonotonicMs();
     for (;;) {
@@ -54,7 +66,8 @@ static Ecu_BatchCompletion wait_batch(uint64_t ticket) {
     }
 }
 
-static void tick(uint64_t at) {
+static void tick(uint64_t at)
+{
     Os_TickCompletionType complete;
     uint64_t ticket;
     uint64_t started = Os_HostMonotonicMs();
@@ -114,14 +127,16 @@ static Os_HostThreadResultType WINAPI control(void *argument)
         require(other != NULL);
         require(Os_HostWait(other, 5000u) != 0);
         require(Os_HostClose(other) != 0);
-        require((intruder_status[0] == E_OS_ACCESS) && (intruder_status[1] == E_OS_ACCESS) &&
-                (intruder_status[2] == E_OS_ACCESS) && (untouched == UINT64_C(42)));
+        require(
+            (intruder_status[0] == E_OS_ACCESS) && (intruder_status[1] == E_OS_ACCESS) &&
+            (intruder_status[2] == E_OS_ACCESS) && (untouched == UINT64_C(42)));
     }
     require(Ecu_TargetPostBatch(UINT64_C(0), NULL, 0u, &untouched) == E_OS_STATE);
     require(untouched == UINT64_C(42));
     complete = wait_batch(ticket);
-    require((complete.input_count == 256u) && (complete.epoch == UINT64_C(0)) &&
-            (complete.input_status == ECU_OK));
+    require(
+        (complete.input_count == 256u) && (complete.epoch == UINT64_C(0)) &&
+        (complete.input_status == ECU_OK));
     require(Ecu_TargetPostBatch(UINT64_C(0), NULL, 0u, &ticket) == E_OK);
     require(ticket == UINT64_C(2));
     complete = wait_batch(ticket);
@@ -135,8 +150,9 @@ static Os_HostThreadResultType WINAPI control(void *argument)
     require(Ecu_TargetBatchCompletion(ticket, &complete) == E_OS_NOFUNC);
     tick(UINT64_C(1));
     complete = wait_batch(ticket);
-    require((complete.input_count == 1u) && (complete.epoch == UINT64_C(1)) &&
-            (complete.input_status == ECU_OK));
+    require(
+        (complete.input_count == 1u) && (complete.epoch == UINT64_C(1)) &&
+        (complete.input_status == ECU_OK));
     for (index = 2u; index < 10u; ++index) {
         tick((uint64_t)index);
     }
@@ -165,8 +181,10 @@ static Os_HostThreadResultType WINAPI control(void *argument)
     complete = wait_batch(ticket);
     require(complete.input_status == ECU_OK);
     require((signal_outputs == 1u) && (did_outputs == 2u));
-    require(printf("native_batch capacity=256 refusal=257 same_epoch=0 future_requires_tick=pass "
-                   "confirmations=pass second_producer=refused\n") >= 0);
+    require(
+        printf(
+            "native_batch capacity=256 refusal=257 same_epoch=0 future_requires_tick=pass "
+            "confirmations=pass second_producer=refused\n") >= 0);
     if (fflush(stdout) != 0) {
         Os_HostExit(93u);
     }
@@ -174,7 +192,8 @@ static Os_HostThreadResultType WINAPI control(void *argument)
     return 0u;
 }
 
-int main(void) {
+int main(void)
+{
     Os_HostHandleType thread;
     require(Ecu_TargetPrepare() == E_OK);
     thread = Os_HostSpawnThread(control, NULL);

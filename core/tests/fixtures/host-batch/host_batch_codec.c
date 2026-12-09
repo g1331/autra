@@ -67,8 +67,9 @@ static void verify_v2_identity(void)
     assert(line("RX 0 STANDARD 0 2047 0 -") == E_OK);
     assert(line("RX 255 EXTENDED 0 536870911 1 af") == E_OK);
     assert(batch.frames[0].id == 0x7ffu && batch.frames[0].dlc == 0u);
-    assert(batch.frames[1].channel == UINT8_MAX && batch.frames[1].id == 0x9fffffffu &&
-           batch.frames[1].data[0] == 0xafu);
+    assert(
+        batch.frames[1].channel == UINT8_MAX && batch.frames[1].id == 0x9fffffffu &&
+        batch.frames[1].data[0] == 0xafu);
     static const char wire[] = "RX 0 EXTENDED 1 536870911 64 "
                                "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
                                "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
@@ -176,8 +177,9 @@ int main(void)
         Ecu_BatchCommand command = ECU_BATCH_RX;
         const char invalid[] = {'R', 'X', '\0'};
         assert(Ecu_HostBatchParse(&batch, invalid, sizeof(invalid), &command) == E_OS_VALUE);
-        assert(Ecu_HostBatchParse(&batch, "BEGIN 0", ECU_BATCH_LINE_CAPACITY + 1u, &command) ==
-               E_OS_VALUE);
+        assert(
+            Ecu_HostBatchParse(&batch, "BEGIN 0", ECU_BATCH_LINE_CAPACITY + 1u, &command) ==
+            E_OS_VALUE);
         assert(command == ECU_BATCH_RX);
     }
     Ecu_HostBatchInitialize(&batch);
@@ -187,6 +189,6 @@ int main(void)
     return (printf(
                 "host_batch_codec boundaries=256/257,1000/1001 numeric/sequence/recovery=pass\n") <
             0)
-               ? 93
-               : 0;
+        ? 93
+        : 0;
 }

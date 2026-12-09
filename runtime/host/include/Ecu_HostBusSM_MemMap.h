@@ -40,8 +40,8 @@
 #error "Ecu_HostBusSM_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(ECU_HOSTBUSSM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                    \
-    defined(ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) ||                                     \
+#if defined(ECU_HOSTBUSSM_START_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) ||  \
     defined(ECU_HOSTBUSSM_START_SEC_CODE) || defined(ECU_HOSTBUSSM_STOP_SEC_CODE)
 #error "Ecu_HostBusSM_MemMap requires exactly one supported marker"
 #endif

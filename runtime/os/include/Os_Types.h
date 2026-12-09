@@ -32,7 +32,7 @@ typedef TaskStateType *TaskStateRefType;
 typedef uint8 AppModeType;
 /** OSEK OS 2.2.3 13.7.3 default application mode, always valid for StartOS;
  * the generated configuration requires the OsAppMode of this name (ECUC_Os_00022). */
-#define OSDEFAULTAPPMODE                                                                           \
+#define OSDEFAULTAPPMODE \
     ((AppModeType)1u) /**< OSEK OS 2.2.3 13.7.3 and ECUC_Os_00022: valid default startup mode. */
 /** OSEK OS 2.2.3 13.4.1 external-resource identifier below OS_MAX_RESOURCES. */
 typedef uint8 ResourceType;
@@ -45,7 +45,7 @@ typedef uint8 AlarmType;
 /** SWS_Os_00782 logical ISR identifier; INVALID_ISR means no active Category 2 ISR. */
 typedef uint8 ISRType;
 #define INVALID_ISR ((ISRType)UINT8_MAX) /**< SWS_Os_00782: no active Category 2 ISR. */
-#define INVALID_TASK                                                                               \
+#define INVALID_TASK \
     ((TaskType)UINT8_MAX) /**< OSEK OS 2.2.3 13.2.3.5: no currently running Task. */
 /** SWS_Os_00789 unsigned physical conversion result; the conversion macro determines its unit. */
 typedef uint64 PhysicalTimeType;
@@ -54,7 +54,7 @@ typedef uint16 CoreIdType;
 #define OS_CORE_ID_0 0u /**< SWS_Os_00790: identity of this target only logical core. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define OS_CORE_ID_MASTER                                                                          \
+#define OS_CORE_ID_MASTER \
     OS_CORE_ID_0 /**< SWS_Os_00790: master core alias; this target uses core zero. */
 /** SWS_Os_00793 idle mode; only IDLE_NO_HALT is supported by the controlled host. */
 typedef uint8 IdleModeType;
@@ -75,7 +75,7 @@ typedef ScheduleTableStatusType *ScheduleTableStatusRefType;
 #define SCHEDULETABLE_RUNNING 3u /**< SWS_Os_00784: running unsynchronized table. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define SCHEDULETABLE_RUNNING_AND_SYNCHRONOUS                                                      \
+#define SCHEDULETABLE_RUNNING_AND_SYNCHRONOUS \
     4u /**< SWS_Os_00784: running synchronized table, not selected. */
 /* Automotive Counter values are independent of FreeRTOS's 32-bit tick ABI. */
 /** OSEK OS 2.2.3 13.6.1 Counter ticks; uint64 avoids coupling to the FreeRTOS 32-bit tick ABI. */
@@ -90,8 +90,8 @@ typedef struct {
 } AlarmBaseType;
 /** OSEK OS 2.2.3 13.6.1 pointer to caller-owned Alarm Counter property output. */
 typedef AlarmBaseType *AlarmBaseRefType;
-#define RES_SCHEDULER                                                                              \
-    7u /**< OSEK OS 2.2.3 13.4.4: scheduler resource, reserved when configured.                    \
+#define RES_SCHEDULER                                                           \
+    7u /**< OSEK OS 2.2.3 13.4.4: scheduler resource, reserved when configured. \
         */
 #define E_OK          0x00u /**< OSEK OS 2.2.3 13.1: successful service result. */
 #define E_OS_ACCESS   1u    /**< OSEK OS 2.2.3 13.1: object/service access not permitted. */
@@ -102,34 +102,34 @@ typedef AlarmBaseType *AlarmBaseRefType;
 #define E_OS_RESOURCE 6u /**< OSEK OS 2.2.3 13.1: caller still holds an external resource. */
 #define E_OS_STATE    7u /**< OSEK OS 2.2.3 13.1: incompatible object/system state. */
 #define E_OS_VALUE    8u /**< OSEK OS 2.2.3 13.1: argument outside the accepted range. */
-#define E_OS_DISABLEDINT                                                                           \
+#define E_OS_DISABLEDINT \
     9u /**< AUTOSAR OS 7.15: caller has disabled service access with interrupt masks. */
-#define E_OS_ILLEGAL_ADDRESS                                                                       \
+#define E_OS_ILLEGAL_ADDRESS \
     10u /**< SWS_Os_00051: invalid output storage; this host checks NULL pointers. */
-#define E_OS_MISSINGEND                                                                            \
-    11u /**< AUTOSAR OS 7.15: Task returned without TerminateTask/ChainTask.                       \
+#define E_OS_MISSINGEND                                                      \
+    11u /**< AUTOSAR OS 7.15: Task returned without TerminateTask/ChainTask. \
          */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_PROTECTION_MEMORY                                                                     \
+#define E_OS_PROTECTION_MEMORY \
     12u /**< AUTOSAR OS 7.15: memory protection failure; protection not selected. */
-#define E_OS_STACKFAULT                                                                            \
-    13u /**< AUTOSAR OS 7.15: native actor stack monitoring detected a fault.                      \
+#define E_OS_STACKFAULT                                                       \
+    13u /**< AUTOSAR OS 7.15: native actor stack monitoring detected a fault. \
          */
 /* R24-11 section 7.15 assigns numeric values to the implementation. These
  * public names do not select protection, spinlocks or multicore services. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_CORE                                                                                  \
-    14u /**< AUTOSAR OS 7.15: invalid core access; multicore services not selected.                \
+#define E_OS_CORE                                                                   \
+    14u /**< AUTOSAR OS 7.15: invalid core access; multicore services not selected. \
          */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_NESTING_DEADLOCK                                                                      \
+#define E_OS_NESTING_DEADLOCK \
     15u /**< AUTOSAR OS 7.15: spinlock nesting deadlock; spinlocks not selected. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_PROTECTION_LOCKED                                                                     \
+#define E_OS_PROTECTION_LOCKED \
     16u /**< AUTOSAR OS 7.15: protection lock-time failure; protection not selected. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
@@ -139,19 +139,19 @@ typedef AlarmBaseType *AlarmBaseRefType;
 #define E_OS_SERVICEID 18u /**< AUTOSAR OS 7.15: unsupported service identity. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_PROTECTION_EXCEPTION                                                                  \
+#define E_OS_PROTECTION_EXCEPTION \
     19u /**< AUTOSAR OS 7.15: protection exception; protection not selected. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_INTERFERENCE_DEADLOCK                                                                 \
+#define E_OS_INTERFERENCE_DEADLOCK \
     20u /**< AUTOSAR OS 7.15: interference deadlock; spinlocks not selected. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_PROTECTION_TIME                                                                       \
+#define E_OS_PROTECTION_TIME \
     21u /**< AUTOSAR OS 7.15: execution-time protection failure; protection not selected. */
 /* MR12 RULE 2.5 VIOLATION: published OS status and state constants retain their preprocessing
  * representation. */
-#define E_OS_PROTECTION_ARRIVAL                                                                    \
+#define E_OS_PROTECTION_ARRIVAL \
     22u /**< AUTOSAR OS 7.15: arrival-rate protection failure; protection not selected. */
 #define RUNNING   0u /**< OSEK OS 2.2.3 13.2.1: Task currently executing. */
 #define WAITING   1u /**< OSEK OS 2.2.3 13.2.1: Extended Task waiting for an event. */

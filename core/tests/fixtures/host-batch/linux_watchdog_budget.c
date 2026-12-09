@@ -73,7 +73,11 @@ static BUDGET_RECORD volatile BudgetThread *budget_thread(void)
 }
 
 static BUDGET_RECORD void budget_sample(
-    volatile BudgetThread *thread, uint64_t wall, uint64_t cpu, unsigned phase, unsigned entering)
+    volatile BudgetThread *thread,
+    uint64_t wall,
+    uint64_t cpu,
+    unsigned phase,
+    unsigned entering)
 {
     if (wall >= thread->next_sample_ns) {
         volatile BudgetSample *sample = &thread->samples[thread->sequence % BUDGET_SAMPLES];
@@ -159,14 +163,10 @@ static BUDGET_RECORD void budget_leave(BudgetSpan span, unsigned phase)
 }
 
 DWORD __real_WaitForMultipleObjects(DWORD count, const HANDLE *handles, BOOL all, DWORD timeout);
-BUDGET_RECORD DWORD __wrap_WaitForMultipleObjects(DWORD count,
-                                                  const HANDLE *handles,
-                                                  BOOL all,
-                                                  DWORD timeout);
-BUDGET_RECORD DWORD __wrap_WaitForMultipleObjects(DWORD count,
-                                                  const HANDLE *handles,
-                                                  BOOL all,
-                                                  DWORD timeout)
+BUDGET_RECORD DWORD
+__wrap_WaitForMultipleObjects(DWORD count, const HANDLE *handles, BOOL all, DWORD timeout);
+BUDGET_RECORD DWORD
+__wrap_WaitForMultipleObjects(DWORD count, const HANDLE *handles, BOOL all, DWORD timeout)
 {
     BudgetSpan span = budget_enter(BUDGET_WAIT);
     const DWORD result = __real_WaitForMultipleObjects(count, handles, all, timeout);

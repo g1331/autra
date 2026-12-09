@@ -27,9 +27,9 @@ static const char
     *store_directory;      /**< Borrowed process-lifetime directory or NULL for volatile storage. */
 static uint8 *store_image; /**< Generated process image selected by the startup task. */
 static uint32 store_size;  /**< Configured byte length of the process image. */
-static uint8 store_header[FEE_HEADER_BYTES] = {
-    'A', 'U', 'T', 'R', 'A', 'F', 'E', 'E', 1u}; /**< Magic, version and layout fingerprint
-                                                    serialized in little-endian order. */
+static uint8 store_header[FEE_HEADER_BYTES] =
+    {'A', 'U', 'T', 'R', 'A', 'F', 'E', 'E', 1u}; /**< Magic, version and layout fingerprint
+                                                     serialized in little-endian order. */
 static char store_path[4096]; /**< Resolved image path, set before processing jobs. */
 
 void Fee_HostStoreDirectory(const char *directory) { store_directory = directory; }
@@ -58,8 +58,9 @@ void Fee_HostStoreLoad(uint8 *image, uint32 size, uint32 layout)
         }
         FILE *file = fopen(store_path, "rb");
         if (file == NULL) {
-            report((errno == ENOENT) ? "no image; using ROM defaults"
-                                     : "image open failed; using ROM defaults");
+            report(
+                (errno == ENOENT) ? "no image; using ROM defaults"
+                                  : "image open failed; using ROM defaults");
             return;
         }
         const char *error = NULL;
@@ -71,8 +72,8 @@ void Fee_HostStoreLoad(uint8 *image, uint32 size, uint32 layout)
             error = "format version mismatch";
         } else if (memcmp(&header[12], &store_header[12], 4u) != 0) {
             error = "layout hash mismatch";
-        } else if ((fread(image, 1u, size, file) != size) || (fgetc(file) != EOF) ||
-                   (ferror(file) != 0)) {
+        } else if (
+            (fread(image, 1u, size, file) != size) || (fgetc(file) != EOF) || (ferror(file) != 0)) {
             error = "invalid image size or read failure";
         }
         if ((fclose(file) != 0) && (error == NULL)) {

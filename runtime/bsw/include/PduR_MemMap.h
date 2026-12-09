@@ -40,8 +40,8 @@
 #error "PduR_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(PDUR_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                             \
-    defined(PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(PDUR_START_SEC_CODE) ||              \
+#if defined(PDUR_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                \
+    defined(PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(PDUR_START_SEC_CODE) || \
     defined(PDUR_STOP_SEC_CODE)
 #error "PduR_MemMap requires exactly one supported marker"
 #endif

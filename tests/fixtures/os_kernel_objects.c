@@ -14,7 +14,10 @@ int8_t *Os_QueueTestPrevious(int8_t *head, int8_t *cursor, size_t size)
     const uintptr_t current = (uintptr_t)cursor;
     if ((current < begin) || ((current - begin) < size)) {
         (void)fprintf(
-            stderr, "QUEUE_BEFORE_HEAD size=%zu offset=%zu\n", size, (size_t)(current - begin));
+            stderr,
+            "QUEUE_BEFORE_HEAD size=%zu offset=%zu\n",
+            size,
+            (size_t)(current - begin));
         exit(78);
     }
     return cursor - size;
@@ -33,8 +36,8 @@ static int queue_state(QueueHandle_t queue, UBaseType_t used, UBaseType_t capaci
     return ((actual_used == used) && (actual_space == (capacity - used)) &&
             (actual_empty == ((used == 0u) ? pdTRUE : pdFALSE)) &&
             (actual_full == ((used == capacity) ? pdTRUE : pdFALSE)))
-               ? 1
-               : 0;
+        ? 1
+        : 0;
 }
 
 int main(void)
@@ -98,11 +101,12 @@ int main(void)
             return 8;
         }
         if ((front != second_value) || (back != first_value)) {
-            (void)fprintf(stderr,
-                          "QUEUE_FRONT_ORDER round=%u front=%u back=%u\n",
-                          round,
-                          (unsigned)front,
-                          (unsigned)back);
+            (void)fprintf(
+                stderr,
+                "QUEUE_FRONT_ORDER round=%u front=%u back=%u\n",
+                round,
+                (unsigned)front,
+                (unsigned)back);
             return 9;
         }
     }
@@ -140,7 +144,8 @@ int main(void)
         (list.uxNumberOfItems != 0u)) {
         return 7;
     }
-    puts("static task and queue types; task stack identity; bounded FIFO/front/overwrite/reset "
-         "observed");
+    puts(
+        "static task and queue types; task stack identity; bounded FIFO/front/overwrite/reset "
+        "observed");
     return 0;
 }

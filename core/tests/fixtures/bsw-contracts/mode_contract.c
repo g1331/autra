@@ -82,23 +82,25 @@ static Std_ReturnType error(uint16 module, uint8 instance, uint8 api, uint8 code
 static const Det_ErrorHookType error_hooks[] = {error};
 static const Det_ConfigType det = {NULL_PTR, 0u, error_hooks, 1u};
 static const Com_PduConfigType pdus[] = {{1u, TRUE, 4u, 0u, 0u, 1u}, {2u, FALSE, 4u, 0u, 1u, 1u}};
-static const Com_SignalConfigType signals[] = {{10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
-                                               {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 0u, 0u}};
+static const Com_SignalConfigType signals[] = {
+    {10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
+    {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 0u, 0u}};
 static void rejection(PduIdType id, Std_ReturnType result)
 {
     (void)id;
     (void)result;
 }
-static const Com_ConfigType com = {
-    pdus, 2u, signals, 2u, 0u, receive, timeout, PduR_ComTransmit, rejection};
+static const Com_ConfigType com =
+    {pdus, 2u, signals, 2u, 0u, receive, timeout, PduR_ComTransmit, rejection};
 static const PduR_RxRouteType pdur_rx[] = {{31u, 1u, Com_RxIndication, NULL_PTR, 0u}};
-static const PduR_TxRouteType pdur_tx[] = {{PDUR_UP_COM,
-                                            2u,
-                                            PDUR_LO_LSDUR,
-                                            41u,
-                                            LSduR_PduRTransmit,
-                                            Com_TxConfirmation,
-                                            Com_TriggerTransmit}};
+static const PduR_TxRouteType pdur_tx[] = {
+    {PDUR_UP_COM,
+     2u,
+     PDUR_LO_LSDUR,
+     41u,
+     LSduR_PduRTransmit,
+     Com_TxConfirmation,
+     Com_TriggerTransmit}};
 static const PduR_PBConfigType pdur = {23u, pdur_rx, 1u, pdur_tx, 1u, NULL_PTR, 0u};
 static const LSduR_RxRouteType ls_rx[] = {{21u, 31u, PduR_CanIfRxIndication}};
 static const LSduR_TxRouteType ls_tx[] = {
@@ -108,22 +110,24 @@ static const CanIf_RxPduConfigType canif_rx[] = {
     {0x123u, 21u, 4u, FALSE, 9u, 11u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType canif_tx[] = {{0x456u, 51u, 4u, 9u, 17u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{9u, 7u}};
-static const CanIf_ConfigType canif = {canif_rx,
-                                       1u,
-                                       canif_tx,
-                                       1u,
-                                       Ecu_HostBusSM_ControllerModeIndication,
-                                       Ecu_HostBusSM_ControllerBusOff,
-                                       canif_controllers,
-                                       1u};
+static const CanIf_ConfigType canif = {
+    canif_rx,
+    1u,
+    canif_tx,
+    1u,
+    Ecu_HostBusSM_ControllerModeIndication,
+    Ecu_HostBusSM_ControllerBusOff,
+    canif_controllers,
+    1u};
 static const Can_ConfigType can = {.sink = sink};
 static const NetworkHandleType user_channels[] = {7u};
-static const ComM_UserModeConfigType users[] = {{17u, user_channels, 1u, NULL_PTR},
-                                                {43u, user_channels, 1u, NULL_PTR}};
+static const ComM_UserModeConfigType users[] = {
+    {17u, user_channels, 1u, NULL_PTR},
+    {43u, user_channels, 1u, NULL_PTR}};
 static const ComM_ChannelConfigType channels[] = {
     {7u, 3u, no_entered, silent_entered, full_entered}};
-static const ComM_ConfigType comm = {
-    channels, 1u, users, 2u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
+static const ComM_ConfigType comm =
+    {channels, 1u, users, 2u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
 static const Ecu_HostBusSM_ChannelConfigType bus_channels[] = {{7u, 9u}};
 static const Ecu_HostBusSM_ConfigType cdd = {bus_channels, 1u};
 static const BswM_ConfigType bswm = {user_channels, 1u, action, NULL_PTR};
@@ -245,20 +249,23 @@ int main(void)
     assert(sizeof(ComM_ModeType) == 1u && sizeof(ComM_UserHandleType) == 2u);
     assert(sizeof(BswM_ModeType) == 2u && sizeof(BswM_UserType) == 2u);
     assert(sizeof(ComM_InhibitionStatusType) == 1u);
-    assert(COMM_E_MODE_LIMITATION == 2u && COMM_E_MULTIPLE_PNC_ASSIGNED == 3u &&
-           COMM_E_NO_PNC_ASSIGNED == 4u && COMM_E_LEARNING_ACTIVE == 5u);
-    assert(WakeupInhibitionActive_BflMask == 1u && WakeupInhibitionActive_BflPn == 0u &&
-           WakeupInhibitionActive_BflLn == 1u && LimitedToNoCom_BflMask == 2u &&
-           LimitedToNoCom_BflPn == 1u && LimitedToNoCom_BflLn == 1u);
+    assert(
+        COMM_E_MODE_LIMITATION == 2u && COMM_E_MULTIPLE_PNC_ASSIGNED == 3u &&
+        COMM_E_NO_PNC_ASSIGNED == 4u && COMM_E_LEARNING_ACTIVE == 5u);
+    assert(
+        WakeupInhibitionActive_BflMask == 1u && WakeupInhibitionActive_BflPn == 0u &&
+        WakeupInhibitionActive_BflLn == 1u && LimitedToNoCom_BflMask == 2u &&
+        LimitedToNoCom_BflPn == 1u && LimitedToNoCom_BflLn == 1u);
     assert(inhibition_status(7u, &inhibition) == E_NOT_OK && inhibition == 0xa5u);
     assert(classification(3u) == E_NOT_OK);
     assert(pnc_current(17u, &value) == E_NOT_OK && value == 99u);
     wake_up(7u);
     bswm_main();
     assert(actions == 0u);
-    assert(COMM_NO_COMMUNICATION == 0u && COMM_SILENT_COMMUNICATION == 1u &&
-           COMM_FULL_COMMUNICATION == 2u && COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST == 3u &&
-           COMM_SILENT_COM == 4u && COMM_NOT_USED_USER_ID == 65535u);
+    assert(
+        COMM_NO_COMMUNICATION == 0u && COMM_SILENT_COMMUNICATION == 1u &&
+        COMM_FULL_COMMUNICATION == 2u && COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST == 3u &&
+        COMM_SILENT_COM == 4u && COMM_NOT_USED_USER_ID == 65535u);
     assert(ComM_GetStatus(&status) == E_OK && status == COMM_UNINIT);
     assert(request(17u, COMM_FULL_COMMUNICATION) == E_NOT_OK);
     assert(ComM_GetCurrentComMode(17u, &value) == E_NOT_OK && value == 99u);
@@ -285,13 +292,15 @@ int main(void)
     assert(tx_counter(7u, &counter) == E_NOT_OK && counter == 0xa5u);
     assert(rx_counter(9u, NULL_PTR) == E_NOT_OK);
     assert(tx_counter(9u, NULL_PTR) == E_NOT_OK);
-    assert(Can_GetControllerMode(0u, &controller_state) == E_NOT_OK &&
-           controller_state == CAN_CS_SLEEP);
-    assert(Can_GetControllerMode(7u, &controller_state) == E_OK &&
-           controller_state == CAN_CS_STOPPED);
+    assert(
+        Can_GetControllerMode(0u, &controller_state) == E_NOT_OK &&
+        controller_state == CAN_CS_SLEEP);
+    assert(
+        Can_GetControllerMode(7u, &controller_state) == E_OK && controller_state == CAN_CS_STOPPED);
     assert(CanIf_GetControllerMode(7u, &controller_state) == E_NOT_OK);
-    assert(CanIf_GetControllerMode(9u, &controller_state) == E_OK &&
-           controller_state == CAN_CS_STOPPED);
+    assert(
+        CanIf_GetControllerMode(9u, &controller_state) == E_OK &&
+        controller_state == CAN_CS_STOPPED);
     assert(CanIf_GetPduMode(7u, &pdu_mode) == E_NOT_OK && pdu_mode == CANIF_ONLINE);
     assert(CanIf_GetPduMode(9u, &pdu_mode) == E_OK && pdu_mode == CANIF_OFFLINE);
     assert(canif_error(9u, &error_state) == E_OK && error_state == CAN_ERRORSTATE_ACTIVE);
@@ -374,9 +383,10 @@ int main(void)
     assert(request(43u, COMM_NO_COMMUNICATION) == E_OK);
     allowed(7u, FALSE); /* In FULL this cannot act as a stop command. */
     assert(ComM_RunChannel(7u) == COMM_FULL_COM_NETWORK_REQUESTED); /* tick 2 */
-    assert(ComM_RunChannel(7u) ==
-           COMM_FULL_COM_NETWORK_REQUESTED); /* tick 3, diagnosis still active */
-    inactive(99u);                           /* Unknown channel cannot release mapped diagnosis. */
+    assert(
+        ComM_RunChannel(7u) ==
+        COMM_FULL_COM_NETWORK_REQUESTED); /* tick 3, diagnosis still active */
+    inactive(99u);                        /* Unknown channel cannot release mapped diagnosis. */
     assert(ComM_RunChannel(7u) == COMM_FULL_COM_NETWORK_REQUESTED);
     inactive(7u);
     assert(ComM_RunChannel(7u) == COMM_FULL_COM_READY_SLEEP);
@@ -407,8 +417,9 @@ int main(void)
     for (i = 0u; i < 10u; ++i) {
         assert(ComM_RunChannel(7u) == COMM_FULL_COM_NETWORK_REQUESTED);
         current(COMM_NO_COMMUNICATION);
-        assert(Can_GetControllerErrorState(7u, &error_state) == E_OK &&
-               error_state == CAN_ERRORSTATE_BUSOFF);
+        assert(
+            Can_GetControllerErrorState(7u, &error_state) == E_OK &&
+            error_state == CAN_ERRORSTATE_BUSOFF);
         assert(indications[2] == saved);
         buffer(); /* lower loss never stops COM groups or buffered access */
     }

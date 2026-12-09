@@ -92,10 +92,11 @@ static inline void Ecu_HostBatchInitialize(Ecu_HostBatch *batch)
  * Reentrancy: Not reentrant for the same staging object; independent objects may run concurrently.
  * Ownership: Borrows line until return; copies accepted frames; writes command only on success.
  */
-StatusType Ecu_HostBatchParse(Ecu_HostBatch *batch,
-                              const char *line,
-                              size_t length,
-                              Ecu_BatchCommand *command);
+StatusType Ecu_HostBatchParse(
+    Ecu_HostBatch *batch,
+    const char *line,
+    size_t length,
+    Ecu_BatchCommand *command);
 /** Publish successful execution after a real complete/quiescent boundary.
  * @param[in,out] batch Executing single-producer staging.
  * @return E_OK or E_OS_STATE/ILLEGAL_ADDRESS; refuses a nonexecuting batch.

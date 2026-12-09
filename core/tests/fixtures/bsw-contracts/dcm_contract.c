@@ -75,8 +75,8 @@ static void authentication(uint8 value)
     ++authentication_calls;
 }
 static const Dcm_ConnectionConfigType config_connection[] = {{RX, TX, CHANNEL, ROUTER}};
-static const Dcm_ConfigType config = {
-    config_connection, 1u, APP_DID, read_did, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
+static const Dcm_ConfigType config =
+    {config_connection, 1u, APP_DID, read_did, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
 void ComM_DCM_ActiveDiagnostic(NetworkHandleType channel)
 {
     assert(channel == CHANNEL);
@@ -181,26 +181,27 @@ static void admission_and_copy(void)
 static void ordered_reads_and_limits(void)
 {
     const uint8 request[] = {0x22u, 0x12u, 0x34u, 0xabu, 0xcdu, 0xf1u, 0x86u, 0x12u, 0x34u};
-    const uint8 response[] = {0x62u,
-                              0x12u,
-                              0x34u,
-                              0x12u,
-                              0x34u,
-                              0x56u,
-                              0x78u,
-                              0xf1u,
-                              0x86u,
-                              1u,
-                              0x12u,
-                              0x34u,
-                              0x12u,
-                              0x34u,
-                              0x56u,
-                              0x78u};
+    const uint8 response[] = {
+        0x62u,
+        0x12u,
+        0x34u,
+        0x12u,
+        0x34u,
+        0x56u,
+        0x78u,
+        0xf1u,
+        0x86u,
+        1u,
+        0x12u,
+        0x34u,
+        0x12u,
+        0x34u,
+        0x56u,
+        0x78u};
     const uint8 only_unknown[] = {0x22u, 0xabu, 0xcdu};
     const uint8 reversed[] = {0x22u, 0xf1u, 0x86u, 0x12u, 0x34u};
-    const uint8 reverse_response[] = {
-        0x62u, 0xf1u, 0x86u, 1u, 0x12u, 0x34u, 0x12u, 0x34u, 0x56u, 0x78u};
+    const uint8 reverse_response[] =
+        {0x62u, 0xf1u, 0x86u, 1u, 0x12u, 0x34u, 0x12u, 0x34u, 0x56u, 0x78u};
     unsigned before = reads;
     exchange(request, sizeof(request));
     expect(response, sizeof(response));
@@ -559,19 +560,20 @@ static void obd_data_and_availability(void)
         Dcm_ComM_FullComModeEntered(CHANNEL);
         unsigned before = reads;
         const uint8 request[] = {0x22u, (uint8)(family / 256u), 0u, (uint8)(family / 256u), 0x20u};
-        const uint8 expected[] = {0x62u,
-                                  (uint8)(family / 256u),
-                                  0u,
-                                  0u,
-                                  0u,
-                                  0u,
-                                  1u,
-                                  (uint8)(family / 256u),
-                                  0x20u,
-                                  0x80u,
-                                  0u,
-                                  0u,
-                                  0u};
+        const uint8 expected[] = {
+            0x62u,
+            (uint8)(family / 256u),
+            0u,
+            0u,
+            0u,
+            0u,
+            1u,
+            (uint8)(family / 256u),
+            0x20u,
+            0x80u,
+            0u,
+            0u,
+            0u};
         exchange(request, sizeof(request));
         expect(expected, sizeof(expected));
         assert(reads == before);

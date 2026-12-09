@@ -6,7 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
-static void require_at(int accepted, unsigned line) {
+static void require_at(int accepted, unsigned line)
+{
     if (accepted == 0) {
         (void)fprintf(stderr, "ECU consumer assertion failed: line=%u\n", line);
         ShutdownOS(E_OS_STATE);
@@ -42,8 +43,8 @@ static Os_HostThreadResultType control(void *argument)
             require(Ecu_TargetPostFrame(step, 0x320u, 4u, signal, &ticket) == E_OK);
             {
                 uint64_t untouched = UINT64_C(42);
-                require(Ecu_TargetPostFrame(UINT64_C(0), 0x320u, 4u, signal, &untouched) ==
-                        E_OS_VALUE);
+                require(
+                    Ecu_TargetPostFrame(UINT64_C(0), 0x320u, 4u, signal, &untouched) == E_OS_VALUE);
                 require(untouched == UINT64_C(42));
             }
         } else if ((step == UINT64_C(2)) || (step == UINT64_C(11))) {
@@ -58,17 +59,23 @@ static Os_HostThreadResultType control(void *argument)
                 uint64_t untouched = UINT64_C(42);
                 require(Ecu_TargetPostFrame(step, 0x320u, 4u, signal, &untouched) == E_OS_STATE);
                 require(untouched == UINT64_C(42));
-                printf("independent_output epoch=%llu id=%u pdu=%u dlc=%u\n",
-                       (unsigned long long)output.epoch, output.can_id, output.pdu, output.dlc);
+                printf(
+                    "independent_output epoch=%llu id=%u pdu=%u dlc=%u\n",
+                    (unsigned long long)output.epoch,
+                    output.can_id,
+                    output.pdu,
+                    output.dlc);
                 if (output.can_id == 0x321u) {
-                    require((output.dlc == 4u) && (output.pdu == 0u) &&
-                            ((output.epoch == UINT64_C(10)) || (output.epoch == UINT64_C(20))) &&
-                            (memcmp(output.data, signal, 4u) == 0));
+                    require(
+                        (output.dlc == 4u) && (output.pdu == 0u) &&
+                        ((output.epoch == UINT64_C(10)) || (output.epoch == UINT64_C(20))) &&
+                        (memcmp(output.data, signal, 4u) == 0));
                     ++signal_outputs;
                 } else {
                     const uint8_t *expected = (diagnostic_outputs == 0u) ? initial : committed;
-                    require((output.can_id == 0x708u) && (output.dlc == 8u) && (output.pdu == 1u) &&
-                            (memcmp(output.data, expected, 8u) == 0));
+                    require(
+                        (output.can_id == 0x708u) && (output.dlc == 8u) && (output.pdu == 1u) &&
+                        (memcmp(output.data, expected, 8u) == 0));
                     ++diagnostic_outputs;
                 }
                 require(Ecu_TargetConfirmOutput(output.ticket, output.pdu) == E_OK);
@@ -93,7 +100,8 @@ static Os_HostThreadResultType control(void *argument)
     return 0u;
 }
 
-int main(void) {
+int main(void)
+{
     CounterType counter = UINT32_MAX;
     TimeInMicrosecondsType microseconds = UINT64_MAX;
     if (sizeof(counter) != 4u || sizeof(microseconds) != 8u || counter != UINT32_MAX ||

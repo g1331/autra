@@ -16,10 +16,8 @@
  * Reentrancy: Filtering is stateless; receipt publication uses the ECU owner.
  * Ownership: No parameter is retained.
  */
-DET_CALLOUT_CODE Std_ReturnType Ecu_DetRuntimeCallout(uint16 ModuleId,
-                                                      uint8 InstanceId,
-                                                      uint8 ApiId,
-                                                      uint8 ErrorId);
+DET_CALLOUT_CODE Std_ReturnType
+Ecu_DetRuntimeCallout(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
 #define DET_STOP_SEC_ECU_DETRUNTIMECALLOUT_CODE
 #include "Det_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

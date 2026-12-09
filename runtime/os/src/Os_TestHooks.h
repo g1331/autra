@@ -22,9 +22,9 @@ static inline void Os_HookObserveTickMasked(uint32 interrupt, sint32 allowed)
 static inline void Os_HookObserveReadyQuery(void) {}
 #endif
 
-#if (defined(OS_ACTIVATION_TESTS) && (OS_ACTIVATION_TESTS == STD_ON)) ||                           \
-    (defined(OS_FINISH_TESTS) && (OS_FINISH_TESTS == STD_ON)) ||                                   \
-    (defined(OS_RESOURCE_TESTS) && (OS_RESOURCE_TESTS == STD_ON)) ||                               \
+#if (defined(OS_ACTIVATION_TESTS) && (OS_ACTIVATION_TESTS == STD_ON)) || \
+    (defined(OS_FINISH_TESTS) && (OS_FINISH_TESTS == STD_ON)) ||         \
+    (defined(OS_RESOURCE_TESTS) && (OS_RESOURCE_TESTS == STD_ON)) ||     \
     (defined(OS_EVENT_TESTS) && (OS_EVENT_TESTS == STD_ON))
 static inline void Os_HookObserveTransition(void)
 {

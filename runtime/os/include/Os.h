@@ -66,8 +66,8 @@
  */
 /* cppcheck-suppress misra-c2012-20.10 ; MR12 RULE 20.10 VIOLATION: configured task or ISR
  * identifiers retain stable body symbols across translation units. */
-#define TASK(identifier)                                                                           \
-    OS_CODE void Os_TaskEntry_##identifier(void);                                                  \
+#define TASK(identifier)                          \
+    OS_CODE void Os_TaskEntry_##identifier(void); \
     OS_CODE void Os_TaskEntry_##identifier(void)
 /** Refer to the native body for a configured Task.
  * @param[in] identifier Same configured C identifier used by the entry body macro.
@@ -92,8 +92,8 @@
  */
 /* cppcheck-suppress misra-c2012-20.10 ; MR12 RULE 20.10 VIOLATION: configured task or ISR
  * identifiers retain stable body symbols across translation units. */
-#define ISR(identifier)                                                                            \
-    OS_CODE void Os_IsrEntry_##identifier(void);                                                   \
+#define ISR(identifier)                          \
+    OS_CODE void Os_IsrEntry_##identifier(void); \
     OS_CODE void Os_IsrEntry_##identifier(void)
 /* MR12 RULE 2.5 VIOLATION: the published ISR entry designator retains its configured body binding.
  */
@@ -118,8 +118,8 @@
  * Ownership: no runtime argument or storage transfer.
  */
 /* cppcheck-suppress misra-c2012-20.7 ; OSEK 13.6.5 macro parameter names a function declarator */
-#define ALARMCALLBACK(identifier)                                                                  \
-    OS_CODE void identifier(void);                                                                 \
+#define ALARMCALLBACK(identifier)  \
+    OS_CODE void identifier(void); \
     OS_CODE void identifier(void)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
@@ -336,7 +336,9 @@ OS_MEMMAP static inline ISRType GetISRID(void)
     if (service_scope != 0) {
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
         Os_ArtiService(
-            OSServiceId_GetISRID, (Os_ArtiAccessValid() != 0) ? (uint32)result : UINT32_MAX, 1);
+            OSServiceId_GetISRID,
+            (Os_ArtiAccessValid() != 0) ? (uint32)result : UINT32_MAX,
+            1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -425,8 +427,9 @@ OS_MEMMAP static inline StatusType ClearPendingInterrupt(ISRType ISRID)
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType StartScheduleTableRel(ScheduleTableType ScheduleTableID,
-                                                         TickType Offset)
+OS_MEMMAP static inline StatusType StartScheduleTableRel(
+    ScheduleTableType ScheduleTableID,
+    TickType Offset)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
     if (service_scope != 0) {
@@ -450,8 +453,9 @@ OS_MEMMAP static inline StatusType StartScheduleTableRel(ScheduleTableType Sched
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType StartScheduleTableAbs(ScheduleTableType ScheduleTableID,
-                                                         TickType Start)
+OS_MEMMAP static inline StatusType StartScheduleTableAbs(
+    ScheduleTableType ScheduleTableID,
+    TickType Start)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
     if (service_scope != 0) {
@@ -498,8 +502,8 @@ OS_MEMMAP static inline StatusType StopScheduleTable(ScheduleTableType ScheduleT
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP StatusType NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-                                       ScheduleTableType ScheduleTableID_To);
+OS_MEMMAP StatusType
+NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To);
 
 /** Copy the table's current state within the existing OS critical boundary.
  * @param[in] ScheduleTableID Configured table identifier.
@@ -510,8 +514,9 @@ OS_MEMMAP StatusType NextScheduleTable(ScheduleTableType ScheduleTableID_From,
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: caller retains output storage, borrowed until return and written only on success.
  */
-OS_MEMMAP static inline StatusType GetScheduleTableStatus(ScheduleTableType ScheduleTableID,
-                                                          ScheduleTableStatusRefType ScheduleStatus)
+OS_MEMMAP static inline StatusType GetScheduleTableStatus(
+    ScheduleTableType ScheduleTableID,
+    ScheduleTableStatusRefType ScheduleStatus)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
     if (service_scope != 0) {
@@ -521,9 +526,10 @@ OS_MEMMAP static inline StatusType GetScheduleTableStatus(ScheduleTableType Sche
         Os_Implementation_GetScheduleTableStatus(ScheduleTableID, ScheduleStatus);
     if (service_scope != 0) {
         Arti_CaptureServiceStatus((uint32)result);
-        Os_ArtiService(OSServiceId_GetScheduleTableStatus,
-                       (result == E_OK) ? (uint32)*ScheduleStatus : UINT32_MAX,
-                       1);
+        Os_ArtiService(
+            OSServiceId_GetScheduleTableStatus,
+            (result == E_OK) ? (uint32)*ScheduleStatus : UINT32_MAX,
+            1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -609,9 +615,10 @@ OS_MEMMAP static inline AppModeType GetActiveApplicationMode(void)
     const AppModeType result = Os_Implementation_GetActiveApplicationMode();
     if (service_scope != 0) {
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
-        Os_ArtiService(OSServiceId_GetActiveApplicationMode,
-                       (Os_ArtiAccessValid() != 0) ? (uint32)result : UINT32_MAX,
-                       1);
+        Os_ArtiService(
+            OSServiceId_GetActiveApplicationMode,
+            (Os_ArtiAccessValid() != 0) ? (uint32)result : UINT32_MAX,
+            1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -916,7 +923,9 @@ OS_MEMMAP static inline StatusType GetCounterValue(CounterType CounterID, TickRe
     if (service_scope != 0) {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(
-            OSServiceId_GetCounterValue, (result == E_OK) ? (uint32)*Value : UINT32_MAX, 1);
+            OSServiceId_GetCounterValue,
+            (result == E_OK) ? (uint32)*Value : UINT32_MAX,
+            1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -932,9 +941,10 @@ OS_MEMMAP static inline StatusType GetCounterValue(CounterType CounterID, TickRe
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: caller retains result storage; borrowed until return, updated only on success.
  */
-OS_MEMMAP static inline StatusType GetElapsedValue(CounterType CounterID,
-                                                   TickRefType Value,
-                                                   TickRefType ElapsedValue)
+OS_MEMMAP static inline StatusType GetElapsedValue(
+    CounterType CounterID,
+    TickRefType Value,
+    TickRefType ElapsedValue)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
     if (service_scope != 0) {
@@ -944,7 +954,9 @@ OS_MEMMAP static inline StatusType GetElapsedValue(CounterType CounterID,
     if (service_scope != 0) {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(
-            OSServiceId_GetElapsedValue, (result == E_OK) ? (uint32)*ElapsedValue : UINT32_MAX, 1);
+            OSServiceId_GetElapsedValue,
+            (result == E_OK) ? (uint32)*ElapsedValue : UINT32_MAX,
+            1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -1014,9 +1026,10 @@ OS_MEMMAP static inline StatusType GetAlarm(AlarmType AlarmID, TickRefType Tick)
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType SetRelAlarm(AlarmType AlarmID,
-                                               TickType Increment,
-                                               TickType Cycle)
+OS_MEMMAP static inline StatusType SetRelAlarm(
+    AlarmType AlarmID,
+    TickType Increment,
+    TickType Cycle)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
     if (service_scope != 0) {

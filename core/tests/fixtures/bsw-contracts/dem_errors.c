@@ -9,7 +9,11 @@
 static Std_ReturnType Development(uint16 module, uint8 instance, uint8 api, uint8 error)
 {
     (void)printf(
-        "%u/%u/%u/%u\n", (unsigned)module, (unsigned)instance, (unsigned)api, (unsigned)error);
+        "%u/%u/%u/%u\n",
+        (unsigned)module,
+        (unsigned)instance,
+        (unsigned)api,
+        (unsigned)error);
     assert(fflush(stdout) == 0);
     return E_OK;
 }

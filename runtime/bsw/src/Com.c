@@ -204,9 +204,8 @@ static COM_CODE sint32 Com_Signed(uint32 raw)
     return value;
 }
 
-static COM_CODE boolean Com_LoadSignal(const Com_SignalConfigType *signal,
-                                       const void *data,
-                                       uint32 *raw)
+static COM_CODE boolean
+Com_LoadSignal(const Com_SignalConfigType *signal, const void *data, uint32 *raw)
 {
     sint32 signed_value = 0;
     uint32 unsigned_value = 0u;
@@ -441,9 +440,9 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
             uint16 other;
             for (other = 0u; other <= pdu_index; ++other) {
                 const Com_PduConfigType *candidate = &config->pdus[other];
-                const uint16 candidate_end =
-                    (other == pdu_index) ? row
-                                         : (candidate->first_signal + candidate->signal_count);
+                const uint16 candidate_end = (other == pdu_index)
+                    ? row
+                    : (candidate->first_signal + candidate->signal_count);
                 if (candidate->receive) {
                     for (previous = candidate->first_signal; previous < candidate_end; ++previous) {
                         if (signal->callback_handle == config->signals[previous].callback_handle) {
@@ -471,8 +470,9 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
             if ((pdu->length == 0u) || (pdu->length > COM_PAYLOAD_CAPACITY) ||
                 (pdu->first_signal != next_signal) || (pdu->signal_count == 0u) ||
                 (pdu->signal_count > (config->signal_count - next_signal)) ||
-                (((pdu->receive) && ((config->receive_notification == NULL_PTR) ||
-                                     (config->timeout_notification == NULL_PTR))) ||
+                (((pdu->receive) &&
+                  ((config->receive_notification == NULL_PTR) ||
+                   (config->timeout_notification == NULL_PTR))) ||
                  ((!pdu->receive) &&
                   ((config->transmit == NULL_PTR) || (config->tx_rejection == NULL_PTR))))) {
                 status = E_NOT_OK;
@@ -539,9 +539,10 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
         result = E_NOT_OK;
         if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) &&
             (SignalDataPtr != NULL_PTR) && (!signal_receives[index])) {
-            if (Com_LoadSignal(&com_configuration->signals[index],
-                               SignalDataPtr,
-                               &signal_values[index]) == TRUE) {
+            if (Com_LoadSignal(
+                    &com_configuration->signals[index],
+                    SignalDataPtr,
+                    &signal_values[index]) == TRUE) {
                 result = E_OK;
             }
         }
@@ -559,7 +560,9 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
         if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) &&
             (SignalDataPtr != NULL_PTR) && (signal_receives[index])) {
             Com_StoreSignal(
-                &com_configuration->signals[index], signal_values[index], SignalDataPtr);
+                &com_configuration->signals[index],
+                signal_values[index],
+                SignalDataPtr);
             result = (receive_started == TRUE) ? E_OK : COM_SERVICE_NOT_AVAILABLE;
         }
     }
@@ -753,8 +756,9 @@ COM_CODE void Ecu_ComMainFunctionTx(void)
         Com_TransmitType transmit = NULL_PTR;
         Com_TxRejectionType observer = NULL_PTR;
         SchM_Enter_Com_COM_STATE();
-        more = ((index < COM_PDU_CAPACITY) && (com_configuration != NULL_PTR) &&
-                (index < com_configuration->pdu_count));
+        more =
+            ((index < COM_PDU_CAPACITY) && (com_configuration != NULL_PTR) &&
+             (index < com_configuration->pdu_count));
         if (more && !com_configuration->pdus[index].receive && !tx_mode_false[index]) {
             id = com_configuration->pdus[index].pdu;
             transmit = com_configuration->transmit;

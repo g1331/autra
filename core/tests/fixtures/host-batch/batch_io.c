@@ -70,9 +70,9 @@ int main(int argc, char **argv)
         batch.count = ECU_BATCH_CAPACITY;
         batch.transport_count = UINT16_MAX;
         return write_output(&output, &batch, E_OK, NULL) == 1 &&
-                       write_output(NULL, &batch, E_OK, NULL) == 1
-                   ? 0
-                   : 95;
+                write_output(NULL, &batch, E_OK, NULL) == 1
+            ? 0
+            : 95;
     }
     return 94;
 }

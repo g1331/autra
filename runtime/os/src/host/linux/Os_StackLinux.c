@@ -154,7 +154,11 @@ OS_MEMMAP static void fault_park_forever(void)
 }
 
 OS_MEMMAP static void publish_fault(
-    const Os_NativeStackType *record, DWORD signum, uintptr_t sp, uintptr_t address, char origin)
+    const Os_NativeStackType *record,
+    DWORD signum,
+    uintptr_t sp,
+    uintptr_t address,
+    char origin)
 {
     Os_StackFaultType *local;
     const unsigned index = Os_StackIndex(record);
@@ -251,10 +255,11 @@ OS_MEMMAP void Os_StackInit(void)
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static int registration_stack_range(char role,
-                                              uintptr_t *low,
-                                              uintptr_t *high,
-                                              size_t *guard)
+OS_MEMMAP static int registration_stack_range(
+    char role,
+    uintptr_t *low,
+    uintptr_t *high,
+    size_t *guard)
 {
     return (role == invalid_alt_role) ? 0 : Os_HostCurrentStackRange(low, high, guard);
 }
@@ -263,10 +268,11 @@ OS_MEMMAP static int registration_stack_range(char role,
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static int registration_stack_range(char role,
-                                              uintptr_t *low,
-                                              uintptr_t *high,
-                                              size_t *guard)
+OS_MEMMAP static int registration_stack_range(
+    char role,
+    uintptr_t *low,
+    uintptr_t *high,
+    size_t *guard)
 {
     (void)role;
     return Os_HostCurrentStackRange(low, high, guard);

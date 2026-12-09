@@ -42,10 +42,8 @@ FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: The destination remains writable until completion.
  */
-FEE_CODE Std_ReturnType Fee_Read(uint16 BlockNumber,
-                                 uint16 BlockOffset,
-                                 uint8 *DataBufferPtr,
-                                 uint16 Length);
+FEE_CODE Std_ReturnType
+Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
 /** Queue a full slot write.
  * @param[in] BlockNumber Configured logical block number.
  * @param[in] DataBufferPtr Source containing the full configured block.

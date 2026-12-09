@@ -43,10 +43,11 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
     return E_OK;
 }
 
-BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       const RetryInfoType *retry,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     const unsigned channel = id - 60u;
     assert(channel < 3u && retry == NULL_PTR);
@@ -66,10 +67,11 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
     sessions[channel].tx_result = result;
 }
 
-BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
-                                             const PduInfoType *info,
-                                             PduLengthType total,
-                                             PduLengthType *available)
+BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType total,
+    PduLengthType *available)
 {
     const unsigned channel = id - 50u;
     assert(channel < 3u && info->SduLength <= total);
@@ -79,9 +81,10 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     return BUFREQ_OK;
 }
 
-BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyRxData(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType *available)
 {
     const unsigned channel = id - 50u;
     assert(channel < 3u);

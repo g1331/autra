@@ -253,23 +253,25 @@ int main(void)
     ComM_CommunicationAllowed(7u, TRUE);
     /* Exit 1 records the request and claims FULL; exit 2 takes it for the call. */
     window(2u, REQUEST, restart_while_requesting);
-    assert(request_count == 3u && requested[1] == COMM_FULL_COMMUNICATION &&
-           requested[2] == COMM_NO_COMMUNICATION);
+    assert(
+        request_count == 3u && requested[1] == COMM_FULL_COMMUNICATION &&
+        requested[2] == COMM_NO_COMMUNICATION);
     assert(ComM_RunChannel(7u) == COMM_NO_COM_REQUEST_PENDING && request_count == 3u);
 
     /* Exit 1 claims the publisher; exit 2 takes FULL for BswM and Dcm. */
     window(2u, INDICATE, indicate_while_publishing);
-    assert(notify_count == 4u && notified[0] == COMM_FULL_COMMUNICATION &&
-           notified[1] == DCM + COMM_FULL_COMMUNICATION &&
-           notified[2] == COMM_SILENT_COMMUNICATION &&
-           notified[3] == DCM + COMM_SILENT_COMMUNICATION);
+    assert(
+        notify_count == 4u && notified[0] == COMM_FULL_COMMUNICATION &&
+        notified[1] == DCM + COMM_FULL_COMMUNICATION && notified[2] == COMM_SILENT_COMMUNICATION &&
+        notified[3] == DCM + COMM_SILENT_COMMUNICATION);
     /* A reentrant indication from BswM follows the one that caused it. */
     notify_count = 0u;
     reenter = TRUE;
     ComM_BusSM_ModeIndication(7u, COMM_FULL_COMMUNICATION);
-    assert(notify_count == 4u && notified[0] == COMM_FULL_COMMUNICATION &&
-           notified[1] == DCM + COMM_FULL_COMMUNICATION && notified[2] == COMM_NO_COMMUNICATION &&
-           notified[3] == DCM + COMM_NO_COMMUNICATION);
+    assert(
+        notify_count == 4u && notified[0] == COMM_FULL_COMMUNICATION &&
+        notified[1] == DCM + COMM_FULL_COMMUNICATION && notified[2] == COMM_NO_COMMUNICATION &&
+        notified[3] == DCM + COMM_NO_COMMUNICATION);
 
     /* Exit 1 found NO_PENDING_REQUEST; the bus query runs outside the area. */
     ComM_Init(&configuration);
@@ -283,14 +285,16 @@ int main(void)
     ComM_Init(&configuration);
     notify_count = 0u;
     window(2u, INDICATE, deinitialize_while_publishing);
-    assert(notify_count == 2u && notified[0] == COMM_FULL_COMMUNICATION &&
-           notified[1] == DCM + COMM_FULL_COMMUNICATION);
+    assert(
+        notify_count == 2u && notified[0] == COMM_FULL_COMMUNICATION &&
+        notified[1] == DCM + COMM_FULL_COMMUNICATION);
     ComM_Init(&configuration);
     notify_count = 0u;
     window(2u, INDICATE, restart_while_publishing);
-    assert(notify_count == 4u && notified[0] == COMM_FULL_COMMUNICATION &&
-           notified[1] == DCM + COMM_FULL_COMMUNICATION && notified[2] == COMM_NO_COMMUNICATION &&
-           notified[3] == DCM + COMM_NO_COMMUNICATION);
+    assert(
+        notify_count == 4u && notified[0] == COMM_FULL_COMMUNICATION &&
+        notified[1] == DCM + COMM_FULL_COMMUNICATION && notified[2] == COMM_NO_COMMUNICATION &&
+        notified[3] == DCM + COMM_NO_COMMUNICATION);
     ComM_CommunicationAllowed(7u, TRUE);
     before = request_count;
     window(2u, REQUEST, deinitialize_while_requesting);

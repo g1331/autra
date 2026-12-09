@@ -11,10 +11,10 @@
 #endif
 #include "ComStack_Types.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) ||                                             \
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "Dcm.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) ||                                             \
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dcm.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
@@ -148,10 +148,11 @@ DCM_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active);
  * Reentrancy: reentrant; at most one reservation succeeds.
  * Ownership: info is not retained; output changes only on success.
  */
-DCM_CODE BufReq_ReturnType Dcm_StartOfReception(PduIdType id,
-                                                const PduInfoType *info,
-                                                PduLengthType TpSduLength,
-                                                PduLengthType *bufferSizePtr);
+DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType TpSduLength,
+    PduLengthType *bufferSizePtr);
 /** Copy the next segment into the reserved Rx buffer (SWS_Dcm_00556).
  * @param[in] id The configured Dcm Rx ID.
  * @param[in] info Non-NULL; SduLength 0 queries capacity and allows NULL SduDataPtr.
@@ -164,9 +165,8 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(PduIdType id,
  * Reentrancy: reentrant; the TP orders segments belonging to the same reception.
  * Ownership: source bytes are copied before return; no pointer is retained.
  */
-DCM_CODE BufReq_ReturnType Dcm_CopyRxData(PduIdType id,
-                                          const PduInfoType *info,
-                                          PduLengthType *bufferSizePtr);
+DCM_CODE BufReq_ReturnType
+Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr);
 /** Complete the reserved Rx message (SWS_Dcm_00093).
  * @param[in] id The configured Dcm Rx ID; other IDs are ignored.
  * @param[in] result E_OK publishes a complete request; any other value discards it.
@@ -191,10 +191,11 @@ DCM_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result);
  * Reentrancy: reentrant; the TP orders copies for the same response.
  * Ownership: no pointer is retained; failed copies preserve data and size outputs.
  */
-DCM_CODE BufReq_ReturnType Dcm_CopyTxData(PduIdType id,
-                                          const PduInfoType *info,
-                                          const RetryInfoType *retry,
-                                          PduLengthType *availableDataPtr);
+DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *availableDataPtr);
 /** Complete the outstanding TP transmission exactly once (SWS_Dcm_00351).
  * @param[in] id The reserved Dcm confirmation ID; other IDs are ignored.
  * @param[in] result E_OK commits an uncancelled session change; other values discard it.

@@ -80,9 +80,9 @@ typedef struct {
 /* MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires file-static scope under SWS_MemMap_00023.
  */
 OS_MEMMAP static Os_OrderReferenceType
-    rebase_entries[OS_MAX_TASKS *
-                   (OS_MAX_ACTIVATIONS + 1u)]; /**< Persistent function-owned state; existing
-                                                  caller/port synchronization; no Init reset. */
+    rebase_entries[OS_MAX_TASKS * (OS_MAX_ACTIVATIONS + 1u)]; /**< Persistent function-owned state;
+                                                                 existing caller/port
+                                                                 synchronization; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
 
@@ -368,8 +368,9 @@ OS_MEMMAP void Os_BackendArtiObserveTasks(void)
             Os_ArtiTask(OS_ARTI_TASK_TERMINATE, Os_Config->tasks[i].id);
             previous[i] = SUSPENDED;
         } else if ((previous[i] == RUNNING) && (state != RUNNING)) {
-            Os_ArtiTask((state == WAITING) ? OS_ARTI_TASK_WAIT : OS_ARTI_TASK_PREEMPT,
-                        Os_Config->tasks[i].id);
+            Os_ArtiTask(
+                (state == WAITING) ? OS_ARTI_TASK_WAIT : OS_ARTI_TASK_PREEMPT,
+                Os_Config->tasks[i].id);
         } else {
             /* No outgoing task-state edge occurred. */
         }
@@ -390,9 +391,10 @@ OS_MEMMAP void Os_BackendArtiObserveTasks(void)
     }
 }
 
-OS_MEMMAP void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
-                                             StackType_t **ppxIdleTaskStackBuffer,
-                                             configSTACK_DEPTH_TYPE *puxIdleTaskStackSize)
+OS_MEMMAP void vApplicationGetIdleTaskMemory(
+    StaticTask_t **ppxIdleTaskTCBBuffer,
+    StackType_t **ppxIdleTaskStackBuffer,
+    configSTACK_DEPTH_TYPE *puxIdleTaskStackSize)
 {
     *ppxIdleTaskTCBBuffer = &task_memory[OS_MAX_TASKS + 1u];
     *ppxIdleTaskStackBuffer = task_buffers[OS_MAX_TASKS + 1u];
@@ -419,26 +421,29 @@ OS_MEMMAP void Os_BackendCreateTasks(AppModeType mode, TaskFunction_t bootstrap_
         if ((Os_Config->tasks[i].autostart_modes & mode) != 0u) {
             append_activation(i);
         }
-        task_handles[i] = xTaskCreateStatic(&Os_BackendTaskEntry,
-                                            (const char *)Os_Config->tasks[i].name,
-                                            512,
-                                            &task_memory[i],
-                                            Os_Config->tasks[i].priority,
-                                            task_buffers[i],
-                                            &task_memory[i]);
+        task_handles[i] = xTaskCreateStatic(
+            &Os_BackendTaskEntry,
+            (const char *)Os_Config->tasks[i].name,
+            512,
+            &task_memory[i],
+            Os_Config->tasks[i].priority,
+            task_buffers[i],
+            &task_memory[i]);
         configASSERT(task_handles[i] != NULL);
         vTaskOsSetReadySequence(
             task_handles[i],
             (activations[i].count == 0u) ? 0u : activations[i].requests[activations[i].head]);
         vTaskSuspend(task_handles[i]);
     }
-    configASSERT(xTaskCreateStatic(bootstrap_entry,
-                                   "Os_Bootstrap",
-                                   512,
-                                   NULL,
-                                   31,
-                                   task_buffers[OS_MAX_TASKS],
-                                   &task_memory[OS_MAX_TASKS]) != NULL);
+    configASSERT(
+        xTaskCreateStatic(
+            bootstrap_entry,
+            "Os_Bootstrap",
+            512,
+            NULL,
+            31,
+            task_buffers[OS_MAX_TASKS],
+            &task_memory[OS_MAX_TASKS]) != NULL);
 }
 
 OS_MEMMAP void Os_BackendResumeAutostartTasks(AppModeType mode)
@@ -547,10 +552,11 @@ OS_MEMMAP StatusType Os_BackendActivate(TaskType id)
     return E_OK;
 }
 
-OS_MEMMAP static StatusType complete_activation_check(uint32 index,
-                                                      uint32 target,
-                                                      sint32 chain,
-                                                      sint32 returned)
+OS_MEMMAP static StatusType complete_activation_check(
+    uint32 index,
+    uint32 target,
+    sint32 chain,
+    sint32 returned)
 {
     if ((Os_BackendHasOwnedResources(index) != 0) && (returned == 0)) {
         return E_OS_RESOURCE;
@@ -565,10 +571,11 @@ OS_MEMMAP static StatusType complete_activation_check(uint32 index,
     return E_OK;
 }
 
-OS_MEMMAP static void complete_activation_commit(uint32 index,
-                                                 TaskHandle_t current,
-                                                 uint32 target,
-                                                 sint32 chain)
+OS_MEMMAP static void complete_activation_commit(
+    uint32 index,
+    TaskHandle_t current,
+    uint32 target,
+    sint32 chain)
 {
     Os_ActivationQueueType *queue = &activations[index];
     if ((chain != 0) && (request_sequence == UINT64_MAX)) {
@@ -576,9 +583,10 @@ OS_MEMMAP static void complete_activation_commit(uint32 index,
     }
     if ((chain != 0) && (target != index)) {
         /* Keep the kernel query inside the assertion's evaluation boundary. */
-        configASSERT((activations[target].count != 0u)
-                         ? TRUE
-                         : (eTaskGetState(task_handles[target]) == eSuspended));
+        configASSERT(
+            (activations[target].count != 0u)
+                ? TRUE
+                : (eTaskGetState(task_handles[target]) == eSuspended));
     }
     /* PostTaskHook observes the outgoing activation while still RUNNING,
      * before changing its queue/state or releasing its internal resource. */
@@ -591,8 +599,9 @@ OS_MEMMAP static void complete_activation_commit(uint32 index,
     if (chain != 0) {
         append_activation(target);
         if (target != index) {
-            vTaskOsSetReadySequence(task_handles[target],
-                                    activations[target].requests[activations[target].head]);
+            vTaskOsSetReadySequence(
+                task_handles[target],
+                activations[target].requests[activations[target].head]);
             if (activations[target].count == 1u) {
                 vTaskResume(task_handles[target]);
             }

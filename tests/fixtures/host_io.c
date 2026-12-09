@@ -17,7 +17,11 @@ static const char *scenario;
 #ifdef _WIN32
 static unsigned calls;
 BOOL WINAPI HostIoWriteFile(
-    HANDLE handle, LPCVOID data, DWORD length, LPDWORD written, LPOVERLAPPED overlapped);
+    HANDLE handle,
+    LPCVOID data,
+    DWORD length,
+    LPDWORD written,
+    LPOVERLAPPED overlapped);
 BOOL WINAPI
 HostIoWriteFile(HANDLE handle, LPCVOID data, DWORD length, LPDWORD written, LPOVERLAPPED overlapped)
 {
@@ -227,8 +231,8 @@ int main(int argc, char **argv)
     errno = EIO;
 #endif
     count = Os_HostWriteBytes(0, "abcdef", 6u);
-    return count == ((strcmp(scenario, "zero") == 0 || strcmp(scenario, "partial-error") == 0) ? 0
-                                                                                               : 1)
-               ? 0
-               : 40;
+    return count ==
+            ((strcmp(scenario, "zero") == 0 || strcmp(scenario, "partial-error") == 0) ? 0 : 1)
+        ? 0
+        : 40;
 }

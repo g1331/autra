@@ -79,15 +79,16 @@ OS_MEMMAP sint32 Os_BackendInterruptMaySchedule(uint32 interrupt)
 {
     return ((interrupt < OS_MAX_INTERRUPTS) &&
             ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) == 0u))
-               ? 1
-               : 0;
+        ? 1
+        : 0;
 }
 
 OS_MEMMAP uint32 Os_BackendConfiguredInterrupt(void)
 {
     const uint32 interrupt = current_interrupt;
-    configASSERT((Os_Config != NULL) && (Os_Config->interrupts != NULL) &&
-                 (Os_Config->interrupts->entries != NULL) && (interrupt < OS_MAX_INTERRUPTS));
+    configASSERT(
+        (Os_Config != NULL) && (Os_Config->interrupts != NULL) &&
+        (Os_Config->interrupts->entries != NULL) && (interrupt < OS_MAX_INTERRUPTS));
     const Os_IsrEntryType entry = Os_Config->interrupts->entries[interrupt];
     configASSERT(entry != NULL);
     entry();
@@ -172,8 +173,8 @@ OS_MEMMAP sint32 Os_BackendInterruptEnabled(uint32 interrupt)
                 if ((interrupt < 32u) &&
                     ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u)) {
                     allowed = 1;
-                } else if ((LONG)Os_BackendInterruptPriority(interrupt) >
-                           Os_BackendInterruptCeiling()) {
+                } else if (
+                    (LONG)Os_BackendInterruptPriority(interrupt) > Os_BackendInterruptCeiling()) {
                     allowed = (Os_HookBlocksCategory2() == 0) ? 1 : 0;
                 } else {
                     /* A category-2 source at or below the current ceiling stays masked. */

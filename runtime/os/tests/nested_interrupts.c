@@ -267,39 +267,43 @@ void StartupHook(void)
 void ShutdownHook(StatusType error)
 {
     if (failure_invariant != NULL) {
-        fprintf(stderr,
-                "nested assertion failed: %s:%u invariant=%s reason=%u\n",
-                __FILE__,
-                failure_line,
-                failure_invariant,
-                (unsigned)error);
+        fprintf(
+            stderr,
+            "nested assertion failed: %s:%u invariant=%s reason=%u\n",
+            __FILE__,
+            failure_line,
+            failure_invariant,
+            (unsigned)error);
         const uintptr_t outer_address =
             (entry_depth > 0u && entry_depth <= 32u) ? stack_marks[entry_depth - 1u] : 0u;
-        fprintf(stderr,
-                "nested_entry thread=%lu owner_thread=%lu depth=%u native_sp=0x%" PRIxPTR
-                " outer_sp=0x%" PRIxPTR "\n",
-                (unsigned long)entry_thread,
-                (unsigned long)isr_thread,
-                entry_depth,
-                entry_address,
-                outer_address);
+        fprintf(
+            stderr,
+            "nested_entry thread=%lu owner_thread=%lu depth=%u native_sp=0x%" PRIxPTR
+            " outer_sp=0x%" PRIxPTR "\n",
+            (unsigned long)entry_thread,
+            (unsigned long)isr_thread,
+            entry_depth,
+            entry_address,
+            outer_address);
     }
-    printf("nested scenario=%s children=%u grandchildren=%u helpers=%u errors=%u depth=%u "
-           "maximum=%u trace=%s reason=%u\n",
-           scenario,
-           children,
-           grandchildren,
-           helpers,
-           errors,
-           depth,
-           maximum,
-           trace,
-           error);
+    printf(
+        "nested scenario=%s children=%u grandchildren=%u helpers=%u errors=%u depth=%u "
+        "maximum=%u trace=%s reason=%u\n",
+        scenario,
+        children,
+        grandchildren,
+        helpers,
+        errors,
+        depth,
+        maximum,
+        trace,
+        error);
     for (unsigned i = 0u; i < errors; ++i) {
-        printf("nested_error isr=%u status=%u service=%u\n",
-               error_isrs[i],
-               error_codes[i],
-               error_services[i]);
+        printf(
+            "nested_error isr=%u status=%u service=%u\n",
+            error_isrs[i],
+            error_codes[i],
+            error_services[i]);
     }
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
@@ -358,8 +362,8 @@ int main(int argc, char **argv)
         {2u, 15u, 0u, UINT32_C(1) << 4u, 0u, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    Os_TargetConfigType target = {
-        tasks, 2u, 262144u, resources, 3u, NULL, 0u, 0u, 0u, 0u, NULL, &hooks, &interrupts, 0u};
+    Os_TargetConfigType target =
+        {tasks, 2u, 262144u, resources, 3u, NULL, 0u, 0u, 0u, 0u, NULL, &hooks, &interrupts, 0u};
     if (is("equal") || is("lower")) {
         interrupts.priorities[6u] = is("equal") ? 3u : 2u;
     } else if (is("priority-order")) {
@@ -402,10 +406,11 @@ int main(int argc, char **argv)
             return 98;
         }
         const StatusType status = Os_TargetPrepare(&target);
-        printf("nested_rejection scenario=%s status=%u configured=%u\n",
-               scenario,
-               status,
-               Os_Config != NULL ? 1u : 0u);
+        printf(
+            "nested_rejection scenario=%s status=%u configured=%u\n",
+            scenario,
+            status,
+            Os_Config != NULL ? 1u : 0u);
         return status == E_OS_VALUE && Os_Config == NULL ? 0 : 98;
     }
     check(Os_TargetPrepare(&target) == E_OK);

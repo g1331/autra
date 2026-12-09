@@ -39,8 +39,8 @@
 #error "Fee_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                              \
-    defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_START_SEC_CODE) ||                \
+#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                               \
+    defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_START_SEC_CODE) || \
     defined(FEE_STOP_SEC_CODE)
 #error "Fee_MemMap requires exactly one supported marker"
 #endif

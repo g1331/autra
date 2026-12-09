@@ -11,9 +11,10 @@ static int publication_waiting;
 static int waiter_armed;
 static OS_HOST_THREAD_LOCAL int tick_waiter;
 
-StatusType __real_Os_TargetWaitTick(uint64 ticket,
-                                    uint32 timeout_ms,
-                                    Os_TickCompletionType *record);
+StatusType __real_Os_TargetWaitTick(
+    uint64 ticket,
+    uint32 timeout_ms,
+    Os_TickCompletionType *record);
 StatusType __real_Os_TargetNotifyNative(void);
 int __real_poll(struct pollfd *fds, nfds_t count, int timeout);
 int __real___poll_chk(struct pollfd *fds, nfds_t count, int timeout, size_t bytes);

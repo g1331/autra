@@ -27,7 +27,7 @@ static void reject(unsigned code, const char *reason)
 static int same_stack(const stack_t *left, const stack_t *right)
 {
     return (left->ss_sp == right->ss_sp) && (left->ss_size == right->ss_size) &&
-           (left->ss_flags == right->ss_flags);
+        (left->ss_flags == right->ss_flags);
 }
 
 int __real_Os_LinuxAltStack(const stack_t *stack, stack_t *previous);

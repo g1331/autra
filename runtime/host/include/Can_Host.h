@@ -54,9 +54,8 @@ CAN_CODE uint64 Can_HostTransmitTokenFor(uint8 controller);
  * Reentrancy: Reentrant for different controllers.
  * Ownership: Copies scalar identity into the controller's matching confirmation slot.
  */
-CAN_CODE Std_ReturnType Can_HostCompleteTransmitFor(uint8 controller,
-                                                    PduIdType handle,
-                                                    uint64 token);
+CAN_CODE Std_ReturnType
+Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token);
 
 /* Private driver operations used by the typed host forwarding definitions. */
 /** @brief Driver implementation: Change the virtual controller state.
@@ -88,10 +87,8 @@ CAN_CODE CanMode Can_InternalGetMode(void);
  * Reentrancy: Driver serializes admission; pending/in-flight frame returns ECU_ERR_CAN_BUSY.
  * Ownership: Copies payload; physical sink borrows the driver snapshot until its return.
  */
-CAN_CODE EcuStatus Can_InternalTransmitPdu(PduIdType pdu_id,
-                                           uint32 id,
-                                           uint8 dlc,
-                                           const uint8 *data);
+CAN_CODE EcuStatus
+Can_InternalTransmitPdu(PduIdType pdu_id, uint32 id, uint8 dlc, const uint8 *data);
 
 /** @brief Complete the pending host transmission through the configured output callback.
  * @return Host output status, or ECU_OK if no frame is pending.
@@ -153,10 +150,11 @@ CAN_CODE static inline CanMode Can_GetMode(void) { return Can_InternalGetMode();
  * Reentrancy: Driver serializes admission; pending/in-flight frame returns ECU_ERR_CAN_BUSY.
  * Ownership: Copies payload; physical sink borrows the driver snapshot until its return.
  */
-CAN_CODE static inline EcuStatus Can_TransmitPdu(PduIdType pdu_id,
-                                                 uint32_t id,
-                                                 uint8_t dlc,
-                                                 const uint8_t *data)
+CAN_CODE static inline EcuStatus Can_TransmitPdu(
+    PduIdType pdu_id,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t *data)
 {
     return Can_InternalTransmitPdu(pdu_id, id, dlc, data);
 }

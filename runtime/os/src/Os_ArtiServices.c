@@ -16,7 +16,9 @@ OS_MEMMAP boolean isOsStarted(void)
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
         const uint32 started = result ? 1u : 0u;
         Os_ArtiService(
-            OSServiceId_isOsStarted, (Os_ArtiAccessValid() != 0) ? started : UINT32_MAX, 1);
+            OSServiceId_isOsStarted,
+            (Os_ArtiAccessValid() != 0) ? started : UINT32_MAX,
+            1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -44,8 +46,8 @@ OS_MEMMAP StatusType TerminateTask(void)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-OS_MEMMAP StatusType NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-                                       ScheduleTableType ScheduleTableID_To)
+OS_MEMMAP StatusType
+NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To)
 {
     const sint32 trace = Os_ArtiServiceEnter();
     if (trace != 0) {

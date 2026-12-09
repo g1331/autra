@@ -3,10 +3,8 @@
 #include "Ecu_Target.h"
 #define DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE
 #include "Det_MemMap.h"
-DET_CALLOUT_CODE Std_ReturnType Ecu_DetRuntimeCallout(uint16 ModuleId,
-                                                      uint8 InstanceId,
-                                                      uint8 ApiId,
-                                                      uint8 ErrorId)
+DET_CALLOUT_CODE Std_ReturnType
+Ecu_DetRuntimeCallout(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     if ((ModuleId == 35u) && (ApiId == 0x06u) && ((ErrorId == 0xc0u) || (ErrorId == 0xd0u))) {

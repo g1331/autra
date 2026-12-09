@@ -40,8 +40,8 @@
 #error "LSduR_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(LSDUR_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                            \
-    defined(LSDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(LSDUR_START_SEC_CODE) ||            \
+#if defined(LSDUR_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                 \
+    defined(LSDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(LSDUR_START_SEC_CODE) || \
     defined(LSDUR_STOP_SEC_CODE)
 #error "LSduR_MemMap requires exactly one supported marker"
 #endif

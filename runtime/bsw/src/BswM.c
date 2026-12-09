@@ -48,9 +48,9 @@ static BSWM_CODE void BswM_ResetPorts(void)
 }
 static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
 {
-    boolean valid =
-        (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
-        (config->channel_count <= COMM_CHANNEL_CAPACITY) && (config->action != NULL_PTR);
+    boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
+        (config->channel_count != 0u) && (config->channel_count <= COMM_CHANNEL_CAPACITY) &&
+        (config->action != NULL_PTR);
     if (valid) {
         for (uint16 i = 0u; (i < config->channel_count) && valid; ++i) {
             for (uint16 j = 0u; (j < i) && valid; ++j) {

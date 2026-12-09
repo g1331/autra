@@ -12,10 +12,11 @@ static boolean test_observe_call Ingress_VAR_CLEARED_UNSPECIFIED;
 #include "Ingress_MemMap.h"
 Ingress_CODE void PipelineTest_Record(uint8 actor);
 Ingress_CODE void PipelineTest_CallContext(boolean entered);
-Ingress_CODE void PipelineTest_Result(uint32 value,
-                                      uint32 state,
-                                      uint32 local,
-                                      Std_ReturnType status);
+Ingress_CODE void PipelineTest_Result(
+    uint32 value,
+    uint32 state,
+    uint32 local,
+    Std_ReturnType status);
 Ingress_CODE void PipelineTest_Copy(uint32 result[10]);
 Ingress_CODE void PipelineTest_Record(uint8 actor)
 {
@@ -33,10 +34,11 @@ Ingress_CODE void PipelineTest_Record(uint8 actor)
     }
 }
 Ingress_CODE void PipelineTest_CallContext(boolean entered) { test_observe_call = entered; }
-Ingress_CODE void PipelineTest_Result(uint32 value,
-                                      uint32 state,
-                                      uint32 local,
-                                      Std_ReturnType status)
+Ingress_CODE void PipelineTest_Result(
+    uint32 value,
+    uint32 state,
+    uint32 local,
+    Std_ReturnType status)
 {
     test_counts[6] = value;
     test_counts[7] = state;

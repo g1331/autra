@@ -26,8 +26,8 @@ static Std_ReturnType read_did(uint8 *data);
 static void authentication(uint8 state);
 /* Restored before each input, so that an input runs alone as it does when replayed. */
 static const Dcm_ConnectionConfigType defaults_connection[] = {{RX, TX, CHANNEL, ROUTER}};
-static const Dcm_ConfigType defaults = {
-    defaults_connection, 1u, 0x1234u, read_did, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
+static const Dcm_ConfigType defaults =
+    {defaults_connection, 1u, 0x1234u, read_did, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
 static Dcm_ConfigType config;
 static const uint8 *input;
 static size_t input_size;
@@ -113,8 +113,9 @@ void ComM_DCM_InactiveDiagnostic(NetworkHandleType channel)
 Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
     Rte_ModeType_DcmDiagnosticSessionControl next)
 {
-    CHECK(next == RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION ||
-          next == RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION);
+    CHECK(
+        next == RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION ||
+        next == RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION);
     session_mode = next;
     return E_OK;
 }
@@ -126,7 +127,7 @@ static void check_response(void)
 {
     const uint8 sid = request[0];
     const boolean suppressed = ((sid == 0x10u) || (sid == 0x3eu)) && (request_length >= 2u) &&
-                               ((request[1] & 0x80u) != 0u);
+        ((request[1] & 0x80u) != 0u);
     if (response[0] == 0x7fu) {
         CHECK(tx_length == 3u && response[1] == sid && response[2] != 0u);
         CHECK(known_service(sid) || response[2] == 0x11u);
@@ -151,8 +152,9 @@ static BufReq_ReturnType copy(PduIdType id, PduLengthType length, const RetryInf
     if ((retry != NULL_PTR) && (retry->TpDataState == TP_DATARETRY)) {
         valid = (retry->TxTpDataCnt <= (PduLengthType)(tx_position - tx_confirmed));
         start = valid ? (PduLengthType)(tx_position - retry->TxTpDataCnt) : start;
-    } else if ((retry != NULL_PTR) && (retry->TpDataState != TP_DATACONF) &&
-               (retry->TpDataState != TP_CONFPENDING)) {
+    } else if (
+        (retry != NULL_PTR) && (retry->TpDataState != TP_DATACONF) &&
+        (retry->TpDataState != TP_CONFPENDING)) {
         valid = FALSE;
     } else {
         /* Copy at the current position. */
@@ -377,9 +379,10 @@ static void operate(void)
                 if (!take_bytes(bytes, info.SduLength)) {
                     return;
                 }
-                start(((value & 0x80u) != 0u) ? (PduIdType)(RX + 1u) : RX,
-                      length,
-                      ((low & 8u) != 0u) ? NULL_PTR : &info);
+                start(
+                    ((value & 0x80u) != 0u) ? (PduIdType)(RX + 1u) : RX,
+                    length,
+                    ((low & 8u) != 0u) ? NULL_PTR : &info);
                 break;
             }
             case 1u:
@@ -389,8 +392,9 @@ static void operate(void)
                 copy_rx(RX, bytes, value);
                 break;
             case 2u:
-                indicate(((value & 2u) != 0u) ? (PduIdType)(RX + 1u) : RX,
-                         ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
+                indicate(
+                    ((value & 2u) != 0u) ? (PduIdType)(RX + 1u) : RX,
+                    ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
                 break;
             case 3u: {
                 uint8 i;
@@ -408,18 +412,21 @@ static void operate(void)
                 }
                 retry.TpDataState = (TpDataStateType)((kind % 5u) - 1u);
                 retry.TxTpDataCnt = count;
-                (void)copy(((kind & 0x80u) != 0u) ? (PduIdType)(TX + 1u) : TX,
-                           value,
-                           ((kind % 5u) == 0u) ? NULL_PTR : &retry);
+                (void)copy(
+                    ((kind & 0x80u) != 0u) ? (PduIdType)(TX + 1u) : TX,
+                    value,
+                    ((kind % 5u) == 0u) ? NULL_PTR : &retry);
                 break;
             }
             case 5u:
-                confirm(((value & 2u) != 0u) ? (PduIdType)(TX + 1u) : TX,
-                        ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
+                confirm(
+                    ((value & 2u) != 0u) ? (PduIdType)(TX + 1u) : TX,
+                    ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
                 break;
             case 6u:
-                enter((uint8)(value % 3u),
-                      ((value & 0x80u) != 0u) ? (NetworkHandleType)(CHANNEL + 1u) : CHANNEL);
+                enter(
+                    (uint8)(value % 3u),
+                    ((value & 0x80u) != 0u) ? (NetworkHandleType)(CHANNEL + 1u) : CHANNEL);
                 break;
             case 7u:
                 if ((value & 1u) != 0u) {

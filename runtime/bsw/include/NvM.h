@@ -14,7 +14,7 @@ typedef struct NvM_Config NvM_ConfigType;
 #define NVM_REQ_OK      ((NvM_RequestResultType)0u) /**< Completed successfully. */
 #define NVM_REQ_NOT_OK  ((NvM_RequestResultType)1u) /**< Completed with a request failure. */
 #define NVM_REQ_PENDING ((NvM_RequestResultType)2u) /**< Waiting for asynchronous completion. */
-#define NVM_REQ_RESTORED_DEFAULTS                                                                  \
+#define NVM_REQ_RESTORED_DEFAULTS \
     ((NvM_RequestResultType)8u) /**< Recovered the RAM image from configured ROM data. */
 
 #define NVM_START_SEC_CODE
@@ -76,8 +76,8 @@ NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcP
  * Reentrancy: Concurrent observers serialize through the NvM area.
  * Ownership: No caller storage is retained.
  */
-NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
-                                           NvM_RequestResultType *RequestResultPtr);
+NVM_CODE Std_ReturnType
+NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr);
 /** Advance the selected request by one lower-layer operation.
  * @par Return
  * None.

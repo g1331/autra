@@ -67,11 +67,12 @@ void PostTaskHook(void) { task_hook('q'); }
 void StartupHook(void) { check(GetActiveApplicationMode() == 1u); }
 void ShutdownHook(StatusType error)
 {
-    printf("task_hooks scenario=%s configured=%u trace=%s reason=%u\n",
-           scenario,
-           configured ? 1u : 0u,
-           trace,
-           error);
+    printf(
+        "task_hooks scenario=%s configured=%u trace=%s reason=%u\n",
+        scenario,
+        configured ? 1u : 0u,
+        trace,
+        error);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -163,20 +164,21 @@ int main(int argc, char **argv)
     }
     const Os_InternalResourceConfigType resource = {1u, 20u};
     const Os_HookConfigType hooks = {NULL, &PreTaskHook, &PostTaskHook};
-    const Os_TargetConfigType target = {tasks,
-                                        3u,
-                                        262144u,
-                                        NULL,
-                                        0u,
-                                        internal ? &resource : NULL,
-                                        internal ? 1u : 0u,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        NULL,
-                                        configured ? &hooks : NULL,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        tasks,
+        3u,
+        262144u,
+        NULL,
+        0u,
+        internal ? &resource : NULL,
+        internal ? 1u : 0u,
+        0u,
+        0u,
+        0u,
+        NULL,
+        configured ? &hooks : NULL,
+        NULL,
+        0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

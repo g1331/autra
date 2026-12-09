@@ -45,12 +45,11 @@ static bool same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoTyp
 {
     unsigned i;
     bool same = (a->state == b->state) && (a->count == b->count) &&
-                (a->kernel_sequence == b->kernel_sequence) && (a->events == b->events) &&
-                (a->effective_priority == b->effective_priority) &&
-                (a->resource_count == b->resource_count) &&
-                (a->internal_held == b->internal_held) &&
-                (a->internal_ceiling == b->internal_ceiling) && (a->waiting == b->waiting) &&
-                (a->wait_mask == b->wait_mask);
+        (a->kernel_sequence == b->kernel_sequence) && (a->events == b->events) &&
+        (a->effective_priority == b->effective_priority) &&
+        (a->resource_count == b->resource_count) && (a->internal_held == b->internal_held) &&
+        (a->internal_ceiling == b->internal_ceiling) && (a->waiting == b->waiting) &&
+        (a->wait_mask == b->wait_mask);
     for (i = 0u; i < OS_MAX_ACTIVATIONS; ++i) {
         same = same && (a->requests[i] == b->requests[i]);
     }
@@ -107,11 +106,13 @@ void Os_TestObserve(void)
         eTaskState state = eTaskGetState(observed[i]);
         check(value.effective_priority == uxTaskPriorityGet(observed[i]));
         if (value.waiting != 0u) {
-            check((value.count == 1u) && (state == eSuspended) && (value.state == WAITING) &&
-                  (value.internal_held == 0u) && (value.kernel_sequence == 0u));
+            check(
+                (value.count == 1u) && (state == eSuspended) && (value.state == WAITING) &&
+                (value.internal_held == 0u) && (value.kernel_sequence == 0u));
         } else if (value.count == 0u) {
-            check((state == eSuspended) && (value.state == SUSPENDED) &&
-                  (value.internal_held == 0u) && (value.kernel_sequence == 0u));
+            check(
+                (state == eSuspended) && (value.state == SUSPENDED) &&
+                (value.internal_held == 0u) && (value.kernel_sequence == 0u));
         } else {
             check((state == eRunning) || (state == eReady));
             check(value.state == ((state == eRunning) ? RUNNING : READY));
@@ -131,8 +132,9 @@ static void finish(void)
 static void check_priority(uint8_t priority, unsigned depth, uint8_t held)
 {
     Os_ActivationInfoType value = info(0u);
-    check((value.effective_priority == priority) && (value.resource_count == depth) &&
-          (value.internal_held == held));
+    check(
+        (value.effective_priority == priority) && (value.resource_count == depth) &&
+        (value.internal_held == held));
 }
 static uint32_t interrupt(void)
 {
@@ -186,13 +188,14 @@ void StartupHook(void)
 void ShutdownHook(StatusType Error)
 {
     Os_TargetTrace('Z');
-    if (printf("resources h=%u b=%u irq=%d observer=%u rejected=%u error=%u\n",
-               h_entries,
-               b_entries,
-               (int)InterlockedCompareExchange(&irq_entries, 0, 0),
-               observations,
-               rejected,
-               Error) < 0) {
+    if (printf(
+            "resources h=%u b=%u irq=%d observer=%u rejected=%u error=%u\n",
+            h_entries,
+            b_entries,
+            (int)InterlockedCompareExchange(&irq_entries, 0, 0),
+            observations,
+            rejected,
+            Error) < 0) {
         ExitProcess(E_OS_STATE);
     }
     if (fflush(stdout) != 0) {
@@ -321,8 +324,9 @@ static void task_a(void)
         /* Resource 6 is LINKED to RES_SCHEDULER: one resource under two names. */
         check(GetResource(6u) == E_OK);
         check_priority(5u, 1u, 0u);
-        check((info(0u).resources[0] == RES_SCHEDULER) &&
-              (GetResource(RES_SCHEDULER) == E_OS_ACCESS));
+        check(
+            (info(0u).resources[0] == RES_SCHEDULER) &&
+            (GetResource(RES_SCHEDULER) == E_OS_ACCESS));
         check(ActivateTask(2u) == E_OK);
         check(h_entries == 0u);
         Os_TargetTrace('r');
@@ -364,8 +368,9 @@ static void task_b(void)
     Os_TargetTrace('B');
     if (strcmp(scenario, "wait") == 0) {
         Os_ActivationInfoType value = info(0u);
-        check((value.state == WAITING) && (value.waiting == 1u) && (value.internal_held == 0u) &&
-              (value.effective_priority == 2u));
+        check(
+            (value.state == WAITING) && (value.waiting == 1u) && (value.internal_held == 0u) &&
+            (value.effective_priority == 2u));
         check(SetEvent(0u, 1u) == E_OK);
     } else if (strcmp(scenario, "access") == 0) {
         refused(1u, E_OS_ACCESS);
@@ -381,8 +386,9 @@ static void task_h(void)
     Os_TargetTrace('H');
     if (strcmp(scenario, "oracle-resource") == 0) {
         Os_ActivationInfoType value = info(0u);
-        check((value.state == READY) && (value.effective_priority == 1u) &&
-              (value.resource_count == 0u));
+        check(
+            (value.state == READY) && (value.effective_priority == 1u) &&
+            (value.resource_count == 0u));
     }
     finish();
 }
@@ -397,8 +403,9 @@ static void task_d(void)
     } else {
         check((value.internal_held == 1u) && (value.effective_priority == 3u));
         value = info(3u);
-        check((value.internal_held == 1u) && (value.internal_ceiling == 5u) &&
-              (value.effective_priority == 5u));
+        check(
+            (value.internal_held == 1u) && (value.internal_ceiling == 5u) &&
+            (value.effective_priority == 5u));
     }
     finish();
 }
@@ -419,18 +426,19 @@ int main(int argc, char **argv)
         {3u, task_name_3, task_d, 5u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {4u, task_name_4, task_e, 2u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {5u, task_name_5, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
-    Os_ResourceConfigType resources[] = {{0u, 3u, 5u, 0u, 0u, 0u},
-                                         {1u, 4u, 5u, 0u, 0u, 0u},
-                                         {2u, 4u, 5u, 0u, 0u, 0u},
-                                         {3u, 2u, 2u, 0u, 0u, 0u},
-                                         {4u, 31u, 1u, 0x80000000u, 0u, 0u},
-                                         {5u, 31u, 0u, 0x80000000u, 0u, 0u},
-                                         {RES_SCHEDULER, 5u, 63u, 0u, 0u, 0u},
-                                         {6u, 5u, 1u, 0u, 1u, RES_SCHEDULER}};
+    Os_ResourceConfigType resources[] = {
+        {0u, 3u, 5u, 0u, 0u, 0u},
+        {1u, 4u, 5u, 0u, 0u, 0u},
+        {2u, 4u, 5u, 0u, 0u, 0u},
+        {3u, 2u, 2u, 0u, 0u, 0u},
+        {4u, 31u, 1u, 0x80000000u, 0u, 0u},
+        {5u, 31u, 0u, 0x80000000u, 0u, 0u},
+        {RES_SCHEDULER, 5u, 63u, 0u, 0u, 0u},
+        {6u, 5u, 1u, 0u, 1u, RES_SCHEDULER}};
     Os_InternalResourceConfigType internal[] = {{1u, 3u}, {2u, 5u}};
     Os_IsrConfigType isr_levels = {{0u}, NULL};
-    Os_TargetConfigType config = {
-        tasks, 6u, 262144u, resources, 7u, internal, 2u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    Os_TargetConfigType config =
+        {tasks, 6u, 262144u, resources, 7u, internal, 2u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
     StatusType prepared;
     scenario = (argc == 2) ? argv[1] : "non";
     if ((strcmp(scenario, "non") == 0) || (strcmp(scenario, "oracle-non") == 0)) {
@@ -528,8 +536,8 @@ int main(int argc, char **argv)
          (strcmp(scenario, "internal-resource") != 0))) {
         const StatusType expected = ((strcmp(scenario, "internal-duplicate") == 0) ||
                                      (strcmp(scenario, "internal-missing") == 0))
-                                        ? E_OS_ID
-                                        : E_OS_VALUE;
+            ? E_OS_ID
+            : E_OS_VALUE;
         if (printf("prepare=%u\n", prepared) < 0) {
             return 99;
         }

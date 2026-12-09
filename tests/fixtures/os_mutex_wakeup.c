@@ -30,9 +30,10 @@ static const volatile int32_t *wait_address;
 void StartupHook(void) {}
 void ShutdownHook(StatusType reason) { (void)reason; }
 int __real_pthread_mutex_trylock(pthread_mutex_t *mutex);
-int __real_Os_LinuxFutexWait(const volatile int32_t *address,
-                             int32_t expected,
-                             const struct timespec *interval);
+int __real_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *interval);
 void __real_Os_LinuxFutexWake(const volatile int32_t *address);
 
 static void require(int accepted, int code)
@@ -60,9 +61,10 @@ int __wrap_pthread_mutex_trylock(pthread_mutex_t *mutex)
     return result;
 }
 
-int __wrap_Os_LinuxFutexWait(const volatile int32_t *address,
-                             int32_t expected,
-                             const struct timespec *interval)
+int __wrap_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *interval)
 {
     sigset_t mask;
     require(pthread_sigmask(SIG_SETMASK, NULL, &mask) == 0, 14);
@@ -107,9 +109,9 @@ static void *waiter(void *argument)
 static int sleeping_on_mutex(void)
 {
     char path[96];
-    require(snprintf(path, sizeof(path), "/proc/self/task/%lu/syscall", (unsigned long)worker_id) >
-                0,
-            27);
+    require(
+        snprintf(path, sizeof(path), "/proc/self/task/%lu/syscall", (unsigned long)worker_id) > 0,
+        27);
     FILE *file = fopen(path, "r");
     require(file != NULL, 28);
     long number;

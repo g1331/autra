@@ -31,12 +31,15 @@ static unsigned handle_index(CbkHandleIdType handle)
 static void receive(CbkHandleIdType handle) { ++acknowledgments[handle_index(handle)]; }
 static void timeout(CbkHandleIdType handle) { ++timeouts[handle_index(handle)]; }
 static const Com_PduConfigType pdus[] = {
-    {0u, TRUE, 4u, 0u, 0u, 1u}, {1u, TRUE, 4u, 0u, 1u, 1u}, {2u, TRUE, 4u, 0u, 2u, 1u}};
-static const Com_SignalConfigType signals[] = {{10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
-                                               {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 50u, 43u},
-                                               {12u, COM_UINT32, 0u, 32u, FALSE, 1u, 0u, 59u}};
-static const Com_ConfigType configuration = {
-    pdus, 3u, signals, 3u, 0u, receive, timeout, NULL_PTR, NULL_PTR};
+    {0u, TRUE, 4u, 0u, 0u, 1u},
+    {1u, TRUE, 4u, 0u, 1u, 1u},
+    {2u, TRUE, 4u, 0u, 2u, 1u}};
+static const Com_SignalConfigType signals[] = {
+    {10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
+    {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 50u, 43u},
+    {12u, COM_UINT32, 0u, 32u, FALSE, 1u, 0u, 59u}};
+static const Com_ConfigType configuration =
+    {pdus, 3u, signals, 3u, 0u, receive, timeout, NULL_PTR, NULL_PTR};
 
 static Std_ReturnType unexpected_transmit(PduIdType id, const PduInfoType *info)
 {
@@ -65,9 +68,11 @@ static void reject_configurations(void)
 {
     const Com_PduConfigType duplicate_pdu[] = {pdus[0], {0u, TRUE, 4u, 0u, 1u, 1u}};
     const Com_SignalConfigType duplicate_signal[] = {
-        signals[0], {10u, COM_UINT32, 0u, 32u, FALSE, 9u, 50u, 43u}};
+        signals[0],
+        {10u, COM_UINT32, 0u, 32u, FALSE, 9u, 50u, 43u}};
     const Com_SignalConfigType duplicate_handle[] = {
-        signals[0], {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 50u, 17u}};
+        signals[0],
+        {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 50u, 17u}};
     const Com_PduConfigType tx_pdu[] = {{0u, FALSE, 4u, 0u, 0u, 1u}};
     const Com_ConfigType invalid[] = {
         {NULL_PTR, 3u, signals, 3u, 0u, receive, timeout, NULL_PTR, NULL_PTR},

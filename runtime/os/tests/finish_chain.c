@@ -25,9 +25,9 @@ static bool same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoTyp
 {
     unsigned i;
     bool same = (a->state == b->state) && (a->count == b->count) &&
-                (a->kernel_sequence == b->kernel_sequence) && (a->events == b->events) &&
-                (a->effective_priority == b->effective_priority) &&
-                (a->resource_count == b->resource_count);
+        (a->kernel_sequence == b->kernel_sequence) && (a->events == b->events) &&
+        (a->effective_priority == b->effective_priority) &&
+        (a->resource_count == b->resource_count);
     for (i = 0u; i < OS_MAX_ACTIVATIONS; ++i) {
         same = same && (a->requests[i] == b->requests[i]);
     }
@@ -51,15 +51,17 @@ void Os_TestObserve(void)
         Os_ActivationInfoType info;
         eTaskState actual = eTaskGetState(observed[i]);
         check(Os_TargetInspectActivation((TaskType)i, &info) == E_OK);
-        check(info.state ==
-              ((actual == eRunning) ? RUNNING : ((actual == eReady) ? READY : SUSPENDED)));
+        check(
+            info.state ==
+            ((actual == eRunning) ? RUNNING : ((actual == eReady) ? READY : SUSPENDED)));
         check((actual == eRunning) || (actual == eReady) || (actual == eSuspended));
         if (info.count == 0u) {
             check((actual == eSuspended) && (info.kernel_sequence == 0u));
         } else {
             check((actual == eRunning) || (actual == eReady));
-            check((info.requests[0] != 0u) &&
-                  (info.requests[0] == ullTaskOsReadySequence(observed[i])));
+            check(
+                (info.requests[0] != 0u) &&
+                (info.requests[0] == ullTaskOsReadySequence(observed[i])));
         }
         check(info.effective_priority == uxTaskPriorityGet(observed[i]));
     }
@@ -131,15 +133,16 @@ void StartupHook(void)
 void ShutdownHook(StatusType Error)
 {
     Os_TargetTrace('Z');
-    if (printf("finish a=%u b=%u h=%u d=%u e=%u observer=%u rejected=%u error=%u\n",
-               entries[1],
-               entries[2],
-               entries[3],
-               entries[4],
-               entries[5],
-               observations,
-               rejected,
-               Error) < 0) {
+    if (printf(
+            "finish a=%u b=%u h=%u d=%u e=%u observer=%u rejected=%u error=%u\n",
+            entries[1],
+            entries[2],
+            entries[3],
+            entries[4],
+            entries[5],
+            observations,
+            rejected,
+            Error) < 0) {
         ExitProcess(E_OS_STATE);
     }
     if (fflush(stdout) != 0) {
@@ -227,8 +230,9 @@ static void task_a(void)
     if (strcmp(scenario, "resource") == 0) {
         check(GetResource(0u) == E_OK);
         check(Os_TargetInspectActivation(1u, &info) == E_OK);
-        check((info.effective_priority == 5u) && (info.resource_count == 1u) &&
-              (info.resources[0] == 0u));
+        check(
+            (info.effective_priority == 5u) && (info.resource_count == 1u) &&
+            (info.resources[0] == 0u));
         reject_finish(2u, false, E_OS_RESOURCE);
         reject_finish(0u, true, E_OS_RESOURCE);
         check(ReleaseResource(0u) == E_OK);
@@ -318,8 +322,8 @@ int main(int argc, char **argv)
         {5u, task_name_5, task_e, 3u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {6u, task_name_6, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
     Os_ResourceConfigType resources[] = {{0u, 5u, 10u, 0u, 0u, 0u}, {1u, 5u, 10u, 0u, 0u, 0u}};
-    Os_TargetConfigType config = {
-        tasks, 7u, 262144u, resources, 1u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    Os_TargetConfigType config =
+        {tasks, 7u, 262144u, resources, 1u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
     StatusType prepared;
     scenario = (argc == 2) ? argv[1] : "terminate-pending";
     if (strcmp(scenario, "self") == 0) {

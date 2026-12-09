@@ -33,7 +33,9 @@ static TickType output_value =
 static TickType output_elapsed =
     UINT64_MAX; /**< Elapsed-ticks output sentinel; fixture-owned, no Init reset. */
 static AlarmBaseType output_base = {
-    61u, 62u, 63u}; /**< Alarm-base output sentinel; fixture-owned, no Init reset. */
+    61u,
+    62u,
+    63u}; /**< Alarm-base output sentinel; fixture-owned, no Init reset. */
 static ScheduleTableStatusType output_table =
     42u; /**< Schedule-table output sentinel; fixture-owned, no Init reset. */
 static void check(bool condition)
@@ -62,39 +64,44 @@ void ErrorHook(StatusType error)
         check(caller == 0u && GetTaskState(caller, &state) == E_OK && state == RUNNING);
         check(GetActiveApplicationMode() == 1u);
     }
-    check(GetISRID() == ((Os_StackCurrent()->role == 'S' && Os_BackendCurrentInterrupt() == 5u)
-                             ? 5u
-                             : INVALID_ISR));
+    check(
+        GetISRID() ==
+        ((Os_StackCurrent()->role == 'S' && Os_BackendCurrentInterrupt() == 5u) ? 5u
+                                                                                : INVALID_ISR));
     if (error == E_OS_NOFUNC) {
         check(service == 48u && OSError_DisableInterruptSource_ISRID() == 5u);
-        check(strcmp(scenario, "source-retain") == 0 || strcmp(scenario, "source-clear") == 0 ||
-              strcmp(scenario, "source-enable-clear") == 0 ||
-              strcmp(scenario, "source-global") == 0);
+        check(
+            strcmp(scenario, "source-retain") == 0 || strcmp(scenario, "source-clear") == 0 ||
+            strcmp(scenario, "source-enable-clear") == 0 || strcmp(scenario, "source-global") == 0);
     } else if (service == OSServiceId_ShutdownOS) {
         check(OSError_ShutdownOS_Error() == 8u);
     } else if (service == OSServiceId_StartOS) {
         check(OSError_StartOS_Mode() == 2u);
     } else if (service == OSServiceId_EnableInterruptSource) {
-        check(OSError_EnableInterruptSource_ISRID() == 99u ||
-              OSError_EnableInterruptSource_ISRID() == 4u ||
-              OSError_EnableInterruptSource_ISRID() == 6u);
+        check(
+            OSError_EnableInterruptSource_ISRID() == 99u ||
+            OSError_EnableInterruptSource_ISRID() == 4u ||
+            OSError_EnableInterruptSource_ISRID() == 6u);
         check(OSError_EnableInterruptSource_ClearPending() == TRUE);
     } else if (service == OSServiceId_DisableInterruptSource) {
-        check(OSError_DisableInterruptSource_ISRID() == 99u ||
-              OSError_DisableInterruptSource_ISRID() == 1u ||
-              OSError_DisableInterruptSource_ISRID() == 0u ||
-              OSError_DisableInterruptSource_ISRID() == 4u ||
-              OSError_DisableInterruptSource_ISRID() == 6u ||
-              OSError_DisableInterruptSource_ISRID() == 8u ||
-              OSError_DisableInterruptSource_ISRID() == 7u);
+        check(
+            OSError_DisableInterruptSource_ISRID() == 99u ||
+            OSError_DisableInterruptSource_ISRID() == 1u ||
+            OSError_DisableInterruptSource_ISRID() == 0u ||
+            OSError_DisableInterruptSource_ISRID() == 4u ||
+            OSError_DisableInterruptSource_ISRID() == 6u ||
+            OSError_DisableInterruptSource_ISRID() == 8u ||
+            OSError_DisableInterruptSource_ISRID() == 7u);
     } else if (service == OSServiceId_ClearPendingInterrupt) {
-        check(OSError_ClearPendingInterrupt_ISRID() == 99u ||
-              OSError_ClearPendingInterrupt_ISRID() == 1u ||
-              OSError_ClearPendingInterrupt_ISRID() == 4u ||
-              OSError_ClearPendingInterrupt_ISRID() == 7u);
+        check(
+            OSError_ClearPendingInterrupt_ISRID() == 99u ||
+            OSError_ClearPendingInterrupt_ISRID() == 1u ||
+            OSError_ClearPendingInterrupt_ISRID() == 4u ||
+            OSError_ClearPendingInterrupt_ISRID() == 7u);
     } else if (service == OSServiceId_ControlIdle) {
-        check(OSError_ControlIdle_CoreID() == UINT16_MAX &&
-              OSError_ControlIdle_IdleMode() == IDLE_NO_HALT);
+        check(
+            OSError_ControlIdle_CoreID() == UINT16_MAX &&
+            OSError_ControlIdle_IdleMode() == IDLE_NO_HALT);
     }
     statuses[errors] = error;
     services[errors] = service;
@@ -221,16 +228,17 @@ void ShutdownHook(StatusType error)
     EnableAllInterrupts();
     ResumeAllInterrupts();
     check(Os_InterruptDisabled() == 0);
-    printf("pairing scenario=%s startup=%u cat1=%u cat2=%u isr_task=%u errors=%u trace=%s "
-           "reason=%u\n",
-           scenario,
-           startup,
-           category1,
-           category2,
-           isr_task,
-           errors,
-           trace,
-           error);
+    printf(
+        "pairing scenario=%s startup=%u cat1=%u cat2=%u isr_task=%u errors=%u trace=%s "
+        "reason=%u\n",
+        scenario,
+        startup,
+        category1,
+        category2,
+        isr_task,
+        errors,
+        trace,
+        error);
     for (unsigned i = 0u; i < errors; ++i) {
         printf("mask_error status=%u service=%u actor=%c\n", statuses[i], services[i], actors[i]);
     }
@@ -294,11 +302,13 @@ static void refused_services(void)
     ShutdownOS(8u);
     StartOS(2u);
     check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == 9u && isOsStarted() == FALSE);
-    check(errors == 26u && output_task == 42u && output_state == 42u &&
-          output_event == UINT32_C(0xdead) && output_value == UINT64_MAX &&
-          output_elapsed == UINT64_MAX && output_table == 42u);
-    check(output_base.maxallowedvalue == 61u && output_base.ticksperbase == 62u &&
-          output_base.mincycle == 63u);
+    check(
+        errors == 26u && output_task == 42u && output_state == 42u &&
+        output_event == UINT32_C(0xdead) && output_value == UINT64_MAX &&
+        output_elapsed == UINT64_MAX && output_table == 42u);
+    check(
+        output_base.maxallowedvalue == 61u && output_base.ticksperbase == 62u &&
+        output_base.mincycle == 63u);
 }
 static void owner(void)
 {
@@ -417,10 +427,11 @@ static void monitor(void)
     TaskStateType state = 42u;
     check(strncmp(scenario, "missing-", 8u) == 0 && errors == 1u);
     check(category1 == 0u && category2 == 1u && isr_task == INVALID_TASK);
-    check(GetTaskID(&id) == E_OK && id == 1u && GetTaskState(0u, &state) == E_OK &&
-          state == SUSPENDED);
-    check(Os_InterruptDisabled() == 0 && Os_InterruptAllows(4u) != 0 &&
-          Os_InterruptAllows(5u) != 0);
+    check(
+        GetTaskID(&id) == E_OK && id == 1u && GetTaskState(0u, &state) == E_OK &&
+        state == SUSPENDED);
+    check(
+        Os_InterruptDisabled() == 0 && Os_InterruptAllows(4u) != 0 && Os_InterruptAllows(5u) != 0);
     record('M');
     ShutdownOS(E_OK);
 }
@@ -433,8 +444,8 @@ int main(int argc, char **argv)
         {1u, task_name_1, monitor, 5u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target = {
-        tasks, 2u, 262144u, NULL, 0u, NULL, 0u, UINT32_C(1) << 4u, 0u, 0u, NULL, &hooks, NULL, 0u};
+    const Os_TargetConfigType target =
+        {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, UINT32_C(1) << 4u, 0u, 0u, NULL, &hooks, NULL, 0u};
     check(Os_TargetPrepare(&target) == E_OK);
     /* All four services operate before startup, including unmatched restores. */
     DisableAllInterrupts();

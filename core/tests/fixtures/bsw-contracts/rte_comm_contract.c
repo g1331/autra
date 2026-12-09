@@ -15,11 +15,11 @@
 #include "Dcm_ComM.h"
 #include "comm-user-config.c"
 
-#define CHECK(condition)                                                                           \
-    do {                                                                                           \
-        if (!(condition)) {                                                                        \
-            return __LINE__;                                                                       \
-        }                                                                                          \
+#define CHECK(condition)     \
+    do {                     \
+        if (!(condition)) {  \
+            return __LINE__; \
+        }                    \
     } while (0)
 
 const Rte_CDS_ComMService *comm_instance_peer(void);

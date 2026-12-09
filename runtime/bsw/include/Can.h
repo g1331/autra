@@ -57,8 +57,8 @@ CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerSt
  * Reentrancy: reentrant.
  * Ownership: the output is written only on E_OK.
  */
-CAN_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller,
-                                              Can_ControllerStateType *ControllerModePtr);
+CAN_CODE Std_ReturnType
+Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
 /** Read the controller error state (SWS_Can_91008).
  * @param[in] ControllerId Driver controller identifier from CanControllerId.
  * @param[out] ErrorStatePtr Receives ACTIVE or BUSOFF; the virtual controller has no error-passive
@@ -69,8 +69,8 @@ CAN_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller,
  * Reentrancy: reentrant.
  * Ownership: the output is written only on E_OK.
  */
-CAN_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId,
-                                                    Can_ErrorStateType *ErrorStatePtr);
+CAN_CODE Std_ReturnType
+Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
 /** Query the Rx error counter, which the virtual controller does not have (SWS_Can_00511).
  * @param[in] ControllerId Driver controller identifier.
  * @param[out] RxErrorCounterPtr Unchanged.
@@ -80,8 +80,8 @@ CAN_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId,
  * Reentrancy: reentrant.
  * Ownership: the output is never written.
  */
-CAN_CODE Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId,
-                                                        uint8 *RxErrorCounterPtr);
+CAN_CODE Std_ReturnType
+Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
 /** Query the Tx error counter, which the virtual controller does not have (SWS_Can_00516).
  * @param[in] ControllerId Driver controller identifier.
  * @param[out] TxErrorCounterPtr Unchanged.
@@ -91,8 +91,8 @@ CAN_CODE Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId,
  * Reentrancy: reentrant.
  * Ownership: the output is never written.
  */
-CAN_CODE Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId,
-                                                        uint8 *TxErrorCounterPtr);
+CAN_CODE Std_ReturnType
+Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
 /** Count one nested disable of the controller interrupts; the polled controller uses none.
  * @param[in] Controller Driver controller identifier; other values are ignored.
  * @par Return

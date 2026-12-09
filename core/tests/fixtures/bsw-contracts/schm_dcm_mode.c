@@ -7,14 +7,16 @@
 
 static Rte_ModeType_DcmDiagnosticSessionControl diagnostic_session_mode;
 
-Std_ReturnType
-SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionControl mode) {
+Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
+    Rte_ModeType_DcmDiagnosticSessionControl mode)
+{
     Can_HostAreaEnter(CAN_HOST_AREA_SCHM_MODE);
     diagnostic_session_mode = mode;
     Can_HostAreaExit(CAN_HOST_AREA_SCHM_MODE);
     return E_OK;
 }
-Rte_ModeType_DcmDiagnosticSessionControl SchM_Mode_Dcm_DcmDiagnosticSessionControl(void) {
+Rte_ModeType_DcmDiagnosticSessionControl SchM_Mode_Dcm_DcmDiagnosticSessionControl(void)
+{
     Rte_ModeType_DcmDiagnosticSessionControl mode;
     Can_HostAreaEnter(CAN_HOST_AREA_SCHM_MODE);
     mode = diagnostic_session_mode;

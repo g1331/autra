@@ -79,12 +79,13 @@ OS_MEMMAP void Arti_Init(void)
     }
 }
 
-OS_MEMMAP void Arti_Record(const char *context,
-                           const char *class_name,
-                           const char *instance,
-                           const char *event,
-                           uint32_t instance_parameter,
-                           uint32_t event_parameter)
+OS_MEMMAP void Arti_Record(
+    const char *context,
+    const char *class_name,
+    const char *instance,
+    const char *event,
+    uint32_t instance_parameter,
+    uint32_t event_parameter)
 {
     /* Slot reservation never waits for an actor that may be preempted or have
      * a damaged native stack. Read the buffer only after OS shutdown/quiescence;

@@ -84,8 +84,9 @@ static Os_HostThreadResultType control(void *argument)
                 Os_HostSleepMs(1u);
             }
         } while (status == E_OS_NOFUNC);
-        require(output.epoch == epoch && output.can_id == 0x321u &&
-                output.dlc == payload_length(epoch));
+        require(
+            output.epoch == epoch && output.can_id == 0x321u &&
+            output.dlc == payload_length(epoch));
         for (unsigned i = 0u; i < 8u; ++i) {
             require(output.data[i] == ((i < output.dlc) ? (uint8_t)(i + 1u) : 0u));
         }
@@ -95,9 +96,10 @@ static Os_HostThreadResultType control(void *argument)
             Os_HostSleepMs(1u);
         }
         require(completion.epoch == epoch);
-        (void)printf("zero_dlc epoch=%llu length=%u confirmed=1\n",
-                     (unsigned long long)epoch,
-                     (unsigned)output.dlc);
+        (void)printf(
+            "zero_dlc epoch=%llu length=%u confirmed=1\n",
+            (unsigned long long)epoch,
+            (unsigned)output.dlc);
     }
     ShutdownOS(E_OK);
     return 0u;

@@ -21,7 +21,7 @@ typedef uint16 ComM_UserHandleType;
 #define COMM_SILENT_COMMUNICATION 1u /**< Receive only; transmission is disabled. */
 #define COMM_FULL_COMMUNICATION   2u /**< Receive and transmit are enabled. */
 /* MR12 RULE 2.5 VIOLATION: retain this numeric preprocessing interface when unused. */
-#define COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST                                                \
+#define COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST \
     3u /**< Internal full-communication wakeup mode; not selected here. */
 #define COMM_NOT_USED_USER_ID 65535u /**< Reserved value; never a generated user handle. */
 /* ComM_InhibitionStatusType bit fields (SWS_ComM_00669), named per
@@ -33,8 +33,8 @@ typedef uint16 ComM_UserHandleType;
 #define WakeupInhibitionActive_BflPn 0U /**< Zero-based inhibition bit position. */
 #endif                                  /* WakeupInhibitionActive_BflPn */
 #ifndef WakeupInhibitionActive_BflLn
-#define WakeupInhibitionActive_BflLn                                                               \
-    1U /**< Inhibition field width in bits.                                                        \
+#define WakeupInhibitionActive_BflLn        \
+    1U /**< Inhibition field width in bits. \
         */
 #endif /* WakeupInhibitionActive_BflLn */
 #ifndef LimitedToNoCom_BflMask

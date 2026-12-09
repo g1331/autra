@@ -11,10 +11,10 @@
 #endif
 #include "ComStack_Types.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) ||                                             \
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "PduR.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) ||                                             \
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
@@ -55,20 +55,21 @@ typedef void (*PduR_ConfirmationType)(PduIdType id, Std_ReturnType result);
 typedef Std_ReturnType (*PduR_TriggerType)(PduIdType id, PduInfoType *info);
 /** Upper TP admission callback; receives borrowed first-frame data and writes available capacity on
  * acceptance. */
-typedef BufReq_ReturnType (*PduR_StartType)(PduIdType id,
-                                            const PduInfoType *info,
-                                            PduLengthType length,
-                                            PduLengthType *available);
+typedef BufReq_ReturnType (*PduR_StartType)(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available);
 /** Upper TP copy callback; consumes borrowed segment data and writes remaining capacity. */
-typedef BufReq_ReturnType (*PduR_CopyRxType)(PduIdType id,
-                                             const PduInfoType *info,
-                                             PduLengthType *available);
+typedef BufReq_ReturnType (
+    *PduR_CopyRxType)(PduIdType id, const PduInfoType *info, PduLengthType *available);
 /** Upper TP fill callback; info and retry are inputs, destination bytes and available count are
  * outputs. */
-typedef BufReq_ReturnType (*PduR_CopyTxType)(PduIdType id,
-                                             const PduInfoType *info,
-                                             const RetryInfoType *retry,
-                                             PduLengthType *available);
+typedef BufReq_ReturnType (*PduR_CopyTxType)(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available);
 /** Implementation unbuffered CanTp/Dcm route, derived from PduR source/destination PDU references.
  * The two directions have independent handle namespaces; each callback is required. */
 typedef struct {

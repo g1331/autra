@@ -153,7 +153,11 @@ uint64_t Ecu_TargetNow(void);
  * Ownership: Copies payload into mailbox before acceptance; writes ticket only on success.
  */
 StatusType Ecu_TargetPostFrame(
-    uint64_t at, uint32_t id, uint8_t dlc, const uint8_t data[8], uint64_t *ticket);
+    uint64_t at,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t data[8],
+    uint64_t *ticket);
 /** Copy one complete batch before notifying the automotive owner.
  * @param[in] at Last completed logical epoch or its successor.
  * @param[in] frames Caller-owned frames; NULL allowed only for count zero.
@@ -165,10 +169,11 @@ StatusType Ecu_TargetPostFrame(
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies all frames before notification; writes ticket only on acceptance.
  */
-StatusType Ecu_TargetPostBatch(uint64_t at,
-                               const Ecu_BatchFrame *frames,
-                               uint16_t count,
-                               uint64_t *ticket);
+StatusType Ecu_TargetPostBatch(
+    uint64_t at,
+    const Ecu_BatchFrame *frames,
+    uint16_t count,
+    uint64_t *ticket);
 /** Read a completed batch after the owner is waiting with no pending IO.
  * @param[in] ticket Accepted batch identity.
  * @param[out] result Complete immutable record; unchanged until completion.
@@ -213,13 +218,14 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu);
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies payload and driver token before publication; no caller pointer retained.
  */
-EcuStatus Ecu_TargetEnqueueTransmit(uint8 controller,
-                                    PduIdType pdu,
-                                    uint32_t id,
-                                    uint8_t dlc,
-                                    const uint8_t *data,
-                                    boolean brs,
-                                    uint32 data_phase_bitrate);
+EcuStatus Ecu_TargetEnqueueTransmit(
+    uint8 controller,
+    PduIdType pdu,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t *data,
+    boolean brs,
+    uint32 data_phase_bitrate);
 /** Generated sole extended Task entry.
  * @par Return
  * None.

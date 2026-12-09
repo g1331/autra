@@ -40,8 +40,8 @@
 #error "Dcm_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(DCM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                              \
-    defined(DCM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DCM_START_SEC_CODE) ||                \
+#if defined(DCM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                               \
+    defined(DCM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DCM_START_SEC_CODE) || \
     defined(DCM_STOP_SEC_CODE)
 #error "Dcm_MemMap requires exactly one supported marker"
 #endif

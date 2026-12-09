@@ -11,7 +11,7 @@
 #endif
 #include <stddef.h>
 /** @brief Maximum number of retained events; overflow is explicitly counted. */
-#define ARTI_EVENT_CAPACITY                                                                        \
+#define ARTI_EVENT_CAPACITY \
     4096u /**< Maximum retained tool events; excess reservations are counted as dropped. */
 #include "Arti_Types.h"
 #include "Os_HostTypes.h"
@@ -124,7 +124,7 @@ OS_MEMMAP extern volatile Arti_Atomic32Type Arti_DevelopmentError;
 #define ARTI_STOPWATCH_FLAT 0x00u /**< SWS_Arti_91000: stopwatch evaluation ignores nesting. */
 /* MR12 RULE 2.5 VIOLATION: published ARTI selectors retain their recorder-facing numeric
  * representation. */
-#define ARTI_STOPWATCH_NESTED                                                                      \
+#define ARTI_STOPWATCH_NESTED \
     0x01u /**< SWS_Arti_91000: stopwatch evaluation accounts for nesting. */
 
 #define OS_START_SEC_CODE
@@ -179,12 +179,13 @@ OS_MEMMAP static inline void Arti_GetVersionInfo(Std_VersionInfoType *versioninf
  * explicitly counted. Ownership: retains literal string pointers for the tool buffer lifetime;
  * captured payloads are copied.
  */
-OS_MEMMAP void Arti_Record(const char *context,
-                           const char *class_name,
-                           const char *instance,
-                           const char *event,
-                           uint32_t instance_parameter,
-                           uint32_t event_parameter);
+OS_MEMMAP void Arti_Record(
+    const char *context,
+    const char *class_name,
+    const char *instance,
+    const char *event,
+    uint32_t instance_parameter,
+    uint32_t event_parameter);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 
@@ -206,6 +207,6 @@ OS_MEMMAP void Arti_Record(const char *context,
  */
 /* cppcheck-suppress misra-c2012-20.10 ; MR12 RULE 20.10 VIOLATION: trace emission retains class and
  * event name construction. */
-#define ARTI_TRACE(context, class_name, instance, instance_parameter, event, event_parameter)      \
+#define ARTI_TRACE(context, class_name, instance, instance_parameter, event, event_parameter) \
     Arti_Record(#context, #class_name, #instance, #event, (instance_parameter), (event_parameter))
 #endif

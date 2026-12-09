@@ -57,28 +57,30 @@ void StartupHook(void)
 }
 void ShutdownHook(StatusType Error)
 {
-    printf("capacity case=%s tasks=%zu active=%u priorities=%u resources=%u internal=2 alarms=1 "
-           "modes=%u queued=%u reason=%u\n",
-           scenario,
-           task_count,
-           initial_active,
-           highest_priority,
-           acquired_resources,
-           modes,
-           queued,
-           Error);
+    printf(
+        "capacity case=%s tasks=%zu active=%u priorities=%u resources=%u internal=2 alarms=1 "
+        "modes=%u queued=%u reason=%u\n",
+        scenario,
+        task_count,
+        initial_active,
+        highest_priority,
+        acquired_resources,
+        modes,
+        queued,
+        Error);
     for (unsigned i = 0u; i < observation_count; ++i) {
         const Observation *o = &observations[i];
-        printf("task id=%u entry=%u state=%u priority=%u internal=%u events_seen=%u "
-               "events_final=%u counter=%llu\n",
-               o->task,
-               o->entry,
-               o->state,
-               o->priority,
-               o->internal,
-               o->events,
-               o->final_events,
-               (unsigned long long)o->counter);
+        printf(
+            "task id=%u entry=%u state=%u priority=%u internal=%u events_seen=%u "
+            "events_final=%u counter=%llu\n",
+            o->task,
+            o->entry,
+            o->state,
+            o->priority,
+            o->internal,
+            o->events,
+            o->final_events,
+            (unsigned long long)o->counter);
     }
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
@@ -115,21 +117,25 @@ static void entry(void)
         }
     }
     check(GetCounterValue(0u, &counter) == E_OK);
-    check(Os_TargetInspectActivation(id, &info) == E_OK && info.state == RUNNING &&
-          info.events == 0u);
-    check(info.effective_priority ==
-          ((tasks[id].schedule == OS_SCHEDULE_NON) ? highest_priority : tasks[id].priority));
-    check(info.internal_held ==
-          ((tasks[id].internal_resource != 0u || tasks[id].schedule == OS_SCHEDULE_NON) ? 1u : 0u));
+    check(
+        Os_TargetInspectActivation(id, &info) == E_OK && info.state == RUNNING &&
+        info.events == 0u);
+    check(
+        info.effective_priority ==
+        ((tasks[id].schedule == OS_SCHEDULE_NON) ? highest_priority : tasks[id].priority));
+    check(
+        info.internal_held ==
+        ((tasks[id].internal_resource != 0u || tasks[id].schedule == OS_SCHEDULE_NON) ? 1u : 0u));
     check(observation_count < 32u);
-    observations[observation_count++] = (Observation){id,
-                                                      entries[id],
-                                                      info.state,
-                                                      info.effective_priority,
-                                                      info.internal_held,
-                                                      observed_events,
-                                                      info.events,
-                                                      counter};
+    observations[observation_count++] = (Observation){
+        id,
+        entries[id],
+        info.state,
+        info.effective_priority,
+        info.internal_held,
+        observed_events,
+        info.events,
+        counter};
     if (id != 0u) {
         (void)TerminateTask();
         ShutdownOS(E_OS_STATE);
@@ -138,8 +144,9 @@ static void entry(void)
         check(GetResource(resources[i].id) == E_OK);
         ++acquired_resources;
     }
-    check(Os_TargetInspectActivation(0u, &info) == E_OK && info.resource_count == resource_count &&
-          info.effective_priority == highest_priority);
+    check(
+        Os_TargetInspectActivation(0u, &info) == E_OK && info.resource_count == resource_count &&
+        info.effective_priority == highest_priority);
     for (size_t i = resource_count; i > 0u; --i) {
         check(ReleaseResource(resources[i - 1u].id) == E_OK);
     }
@@ -148,15 +155,17 @@ static void entry(void)
         TickType remaining = UINT64_MAX;
         uint64_t ticket = UINT64_MAX;
         uint64_t epoch = UINT64_MAX;
-        check(GetAlarmBase(0u, &base) == E_OK && base.maxallowedvalue == 31u &&
-              base.ticksperbase == 1u && base.mincycle == 1u);
+        check(
+            GetAlarmBase(0u, &base) == E_OK && base.maxallowedvalue == 31u &&
+            base.ticksperbase == 1u && base.mincycle == 1u);
         check(SetRelAlarm(0u, 1u, 0u) == E_OK);
         check(GetAlarm(0u, &remaining) == E_OK && remaining == 1u);
         check(IncrementCounter(0u) == E_OK);
         check(entries[1] == 2u);
         check(GetCounterValue(0u, &counter) == E_OK && counter == 1u);
-        check(Os_TargetCurrentTick(&ticket, &epoch) == E_OS_STATE && ticket == UINT64_MAX &&
-              epoch == UINT64_MAX);
+        check(
+            Os_TargetCurrentTick(&ticket, &epoch) == E_OS_STATE && ticket == UINT64_MAX &&
+            epoch == UINT64_MAX);
     }
     if (multiplicity) {
         check(GetResource(RES_SCHEDULER) == E_OK);
@@ -164,8 +173,9 @@ static void entry(void)
             check(ActivateTask(1u) == E_OK);
         }
         check(ActivateTask(1u) == E_OS_LIMIT);
-        check(Os_TargetInspectActivation(1u, &info) == E_OK && info.count == 3u &&
-              info.state == READY);
+        check(
+            Os_TargetInspectActivation(1u, &info) == E_OK && info.count == 3u &&
+            info.state == READY);
         queued = info.count;
         check(ActivateTask((TaskType)(task_count - 1u)) == E_OK);
         check(ReleaseResource(RES_SCHEDULER) == E_OK);
@@ -179,8 +189,8 @@ int main(int argc, char **argv)
     Os_CounterConfigType counters[2] = {{0u, 31u, 1u, 1u, 1u}, {1u, 31u, 1u, 1u, 0u}};
     Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
     Os_TimeConfigType time = {counters, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
-    Os_TargetConfigType target = {
-        tasks, 0u, 262144u, resources, 0u, internal, 2u, 0u, 0u, 0u, &time, NULL, NULL, 1u};
+    Os_TargetConfigType target =
+        {tasks, 0u, 262144u, resources, 0u, internal, 2u, 0u, 0u, 0u, &time, NULL, NULL, 1u};
     StatusType expected = E_OK;
     scenario = (argc == 2) ? argv[1] : "bcc1";
     extended = strncmp(scenario, "ecc", 3u) == 0;
@@ -193,15 +203,16 @@ int main(int argc, char **argv)
     target.task_count = task_count;
     target.resource_count = resource_count;
     for (size_t i = 0u; i < task_count; ++i) {
-        tasks[i] = (Os_TaskConfigType){(TaskType)i,
-                                       task_name_0,
-                                       entry,
-                                       (uint8_t)(i + 1u),
-                                       selected_mode,
-                                       extended ? OS_EXTENDED_TASK : OS_BASIC_TASK,
-                                       1u,
-                                       OS_SCHEDULE_FULL,
-                                       (i < 2u) ? (uint8_t)(i + 1u) : 0u};
+        tasks[i] = (Os_TaskConfigType){
+            (TaskType)i,
+            task_name_0,
+            entry,
+            (uint8_t)(i + 1u),
+            selected_mode,
+            extended ? OS_EXTENDED_TASK : OS_BASIC_TASK,
+            1u,
+            OS_SCHEDULE_FULL,
+            (i < 2u) ? (uint8_t)(i + 1u) : 0u};
     }
     if (multiplicity) {
         tasks[1].kind = OS_BASIC_TASK;
@@ -214,13 +225,13 @@ int main(int argc, char **argv)
     }
     for (size_t i = 0u; i < resource_count; ++i) {
         const bool scheduler = i == resource_count - 1u;
-        resources[i] =
-            (Os_ResourceConfigType){scheduler ? RES_SCHEDULER : (ResourceType)i,
-                                    scheduler ? highest_priority : 1u,
-                                    scheduler ? (uint16_t)((UINT32_C(1) << task_count) - 1u) : 1u,
-                                    0u,
-                                    0u,
-                                    0u};
+        resources[i] = (Os_ResourceConfigType){
+            scheduler ? RES_SCHEDULER : (ResourceType)i,
+            scheduler ? highest_priority : 1u,
+            scheduler ? (uint16_t)((UINT32_C(1) << task_count) - 1u) : 1u,
+            0u,
+            0u,
+            0u};
     }
     if (strcmp(scenario, "bad-manual-owner") == 0) {
         time.owner = 0u;

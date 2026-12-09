@@ -102,11 +102,12 @@ __attribute__((noinline)) static void entry(void *argument)
         initial_ssp = ssp;
     }
     if (((shadow_required != 0) && (ssp == 0u)) || (initial != sp) || (initial_ssp != ssp)) {
-        fprintf(stderr,
-                "stack initial=%lx actual=%lx count=%u\n",
-                (unsigned long)initial,
-                (unsigned long)sp,
-                count);
+        fprintf(
+            stderr,
+            "stack initial=%lx actual=%lx count=%u\n",
+            (unsigned long)initial,
+            (unsigned long)sp,
+            count);
         abort();
     }
     ++count;
@@ -134,9 +135,10 @@ __attribute__((noinline)) static void entry(void *argument)
             exit(85);
         }
 #endif
-        printf("restart iterations=%u stack=stable shadow_stack=stable ssp=%llu\n",
-               count,
-               (unsigned long long)initial_ssp);
+        printf(
+            "restart iterations=%u stack=stable shadow_stack=stable ssp=%llu\n",
+            count,
+            (unsigned long long)initial_ssp);
         exit(0);
     }
     nested(8u + count % 31u);

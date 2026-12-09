@@ -37,8 +37,9 @@ OS_MEMMAP static uint32 table_index(ScheduleTableType id)
     return OS_MAX_SCHEDULE_TABLES;
 }
 
-OS_MEMMAP static const Os_CounterConfigType *counter_config(const Os_TimeConfigType *timing,
-                                                            CounterType id)
+OS_MEMMAP static const Os_CounterConfigType *counter_config(
+    const Os_TimeConfigType *timing,
+    CounterType id)
 {
     const Os_CounterConfigType *result = NULL;
     for (uint32 i = 0u; i < timing->counter_count; ++i) {
@@ -50,8 +51,9 @@ OS_MEMMAP static const Os_CounterConfigType *counter_config(const Os_TimeConfigT
     return result;
 }
 
-OS_MEMMAP static sint32 valid_action(const Os_TargetConfigType *target,
-                                     const Os_ExpiryActionType *action)
+OS_MEMMAP static sint32 valid_action(
+    const Os_TargetConfigType *target,
+    const Os_ExpiryActionType *action)
 {
     for (uint32 i = 0u; i < target->task_count; ++i) {
         const Os_TaskConfigType *task = &target->tasks[i];
@@ -59,8 +61,8 @@ OS_MEMMAP static sint32 valid_action(const Os_TargetConfigType *target,
             return ((action->action == OS_ALARM_ACTIVATE) ||
                     ((action->action == OS_ALARM_EVENT) && (action->event != 0u) &&
                      (task->kind == OS_EXTENDED_TASK)))
-                       ? 1
-                       : 0;
+                ? 1
+                : 0;
         }
     }
     return 0;
@@ -175,8 +177,8 @@ OS_MEMMAP static void os_schedule_expiry(const Os_ExpiryPointType *point)
             const Os_ExpiryActionType *action = &point->actions[i];
             if ((uint32)action->action == pass) {
                 StatusType status = (pass == OS_ALARM_ACTIVATE)
-                                        ? ActivateTask(action->task)
-                                        : SetEvent(action->task, action->event);
+                    ? ActivateTask(action->task)
+                    : SetEvent(action->task, action->event);
                 Os_TimeReportAction(status);
             }
         }
@@ -225,8 +227,8 @@ OS_MEMMAP void Os_ScheduleIncrement(CounterType counter)
     for (uint32 i = 0u; i < timing->schedule_table_count; ++i) {
         running[i] = ((timing->schedule_tables[i].counter == counter) &&
                       (tables[i].status == SCHEDULETABLE_RUNNING))
-                         ? 1u
-                         : 0u;
+            ? 1u
+            : 0u;
     }
     for (uint32 i = 0u; i < timing->schedule_table_count; ++i) {
         if (running[i] != 0u) {
@@ -276,14 +278,16 @@ OS_MEMMAP static StatusType start_table(ScheduleTableType id, TickType value, si
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID,
-                                                                 TickType Offset)
+OS_MEMMAP static StatusType implementation_StartScheduleTableRel(
+    ScheduleTableType ScheduleTableID,
+    TickType Offset)
 {
     return start_table(ScheduleTableID, Offset, 0);
 }
 
-OS_MEMMAP static StatusType implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID,
-                                                                 TickType Start)
+OS_MEMMAP static StatusType implementation_StartScheduleTableAbs(
+    ScheduleTableType ScheduleTableID,
+    TickType Start)
 {
     return start_table(ScheduleTableID, Start, 1);
 }
@@ -320,8 +324,9 @@ OS_MEMMAP static StatusType implementation_StopScheduleTable(ScheduleTableType S
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-                                                             ScheduleTableType ScheduleTableID_To)
+OS_MEMMAP static StatusType implementation_NextScheduleTable(
+    ScheduleTableType ScheduleTableID_From,
+    ScheduleTableType ScheduleTableID_To)
 {
     uint32 from;
     uint32 to;
@@ -357,7 +362,8 @@ OS_MEMMAP static StatusType implementation_NextScheduleTable(ScheduleTableType S
 }
 
 OS_MEMMAP static StatusType implementation_GetScheduleTableStatus(
-    ScheduleTableType ScheduleTableID, ScheduleTableStatusRefType ScheduleStatus)
+    ScheduleTableType ScheduleTableID,
+    ScheduleTableStatusRefType ScheduleStatus)
 {
     uint32 index;
     StatusType status;
@@ -380,8 +386,8 @@ OS_MEMMAP static StatusType implementation_GetScheduleTableStatus(
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID,
-                                                             TickType Offset)
+OS_MEMMAP StatusType
+Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID, TickType Offset)
 {
     const Os_ErrorParametersType arguments = {
         .service_StartScheduleTableRel = {ScheduleTableID, Offset}};
@@ -398,8 +404,8 @@ OS_MEMMAP StatusType Os_Implementation_StartScheduleTableRel(ScheduleTableType S
     return Os_ErrorResult(OSServiceId_StartScheduleTableRel, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID,
-                                                             TickType Start)
+OS_MEMMAP StatusType
+Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickType Start)
 {
     const Os_ErrorParametersType arguments = {
         .service_StartScheduleTableAbs = {ScheduleTableID, Start}};
@@ -432,8 +438,9 @@ OS_MEMMAP StatusType Os_Implementation_StopScheduleTable(ScheduleTableType Sched
     return Os_ErrorResult(OSServiceId_StopScheduleTable, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-                                                         ScheduleTableType ScheduleTableID_To)
+OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(
+    ScheduleTableType ScheduleTableID_From,
+    ScheduleTableType ScheduleTableID_To)
 {
     const Os_ErrorParametersType arguments = {
         .service_NextScheduleTable = {ScheduleTableID_From, ScheduleTableID_To}};
@@ -451,7 +458,8 @@ OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(ScheduleTableType Sched
 }
 
 OS_MEMMAP StatusType Os_Implementation_GetScheduleTableStatus(
-    ScheduleTableType ScheduleTableID, ScheduleTableStatusRefType ScheduleStatus)
+    ScheduleTableType ScheduleTableID,
+    ScheduleTableStatusRefType ScheduleStatus)
 {
     const Os_ErrorParametersType arguments = {
         .service_GetScheduleTableStatus = {ScheduleTableID, ScheduleStatus}};

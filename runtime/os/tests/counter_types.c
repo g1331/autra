@@ -40,13 +40,14 @@ void ErrorHook(StatusType error)
 void StartupHook(void) {}
 void ShutdownHook(StatusType reason)
 {
-    printf("counter_types scenario=%s checks=%u errors=%u value=%llu other=%llu reason=%u\n",
-           scenario,
-           checks,
-           errors,
-           (unsigned long long)final_value,
-           (unsigned long long)other_value,
-           reason);
+    printf(
+        "counter_types scenario=%s checks=%u errors=%u value=%llu other=%llu reason=%u\n",
+        scenario,
+        checks,
+        errors,
+        (unsigned long long)final_value,
+        (unsigned long long)other_value,
+        reason);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -84,31 +85,32 @@ int main(int argc, char **argv)
 {
     check(argc == 2);
     scenario = argv[1];
-    const Os_TaskConfigType task = {
-        0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    const Os_TaskConfigType task =
+        {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
     Os_CounterConfigType counters[2] = {{0u, 31u, 1u, 1u, 1u}, {1u, 31u, 1u, 1u, 1u}};
     Os_AlarmConfigType alarm = {.id = 0u, .counter = 0u, .action = OS_ALARM_ACTIVATE, .task = 0u};
     const Os_ExpiryActionType action = {OS_ALARM_ACTIVATE, 0u, 0u};
     const Os_ExpiryPointType point = {2u, &action, 1u};
-    Os_ScheduleTableConfigType table = {
-        .id = 0u, .counter = 0u, .duration = 4u, .points = &point, .point_count = 1u};
-    Os_TimeConfigType time = {
-        .counters = counters, .counter_count = 2u, .system_counter = 0u, .owner = INVALID_TASK};
+    Os_ScheduleTableConfigType table =
+        {.id = 0u, .counter = 0u, .duration = 4u, .points = &point, .point_count = 1u};
+    Os_TimeConfigType time =
+        {.counters = counters, .counter_count = 2u, .system_counter = 0u, .owner = INVALID_TASK};
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target = {&task,
-                                        1u,
-                                        262144u,
-                                        NULL,
-                                        0u,
-                                        NULL,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        &time,
-                                        strcmp(scenario, "configured") == 0 ? &hooks : NULL,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        &task,
+        1u,
+        262144u,
+        NULL,
+        0u,
+        NULL,
+        0u,
+        0u,
+        0u,
+        0u,
+        &time,
+        strcmp(scenario, "configured") == 0 ? &hooks : NULL,
+        NULL,
+        0u};
     const char *suffix = strchr(scenario, '-');
     if (suffix != NULL) {
         uint32_t identifier;
@@ -145,10 +147,11 @@ int main(int argc, char **argv)
             return 98;
         }
         const StatusType status = Os_TargetPrepare(&target);
-        printf("counter_rejection scenario=%s status=%u configured=%u\n",
-               scenario,
-               status,
-               Os_Config != NULL ? 1u : 0u);
+        printf(
+            "counter_rejection scenario=%s status=%u configured=%u\n",
+            scenario,
+            status,
+            Os_Config != NULL ? 1u : 0u);
         return status == expected && Os_Config == NULL ? 0 : 98;
     }
     check(Os_TargetPrepare(&target) == E_OK);

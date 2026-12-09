@@ -66,8 +66,9 @@ int Ecu_TargetTestFailStage(unsigned stage)
         require(available == 99u);
     }
     if ((stage == 9u) && (Ecu_TargetNow() == 1u)) {
-        require(SchM_Mode_Dcm_DcmAuthenticationState_Physical() ==
-                RTE_MODE_DcmAuthenticationState_Physical_DCM_DEAUTHENTICATED);
+        require(
+            SchM_Mode_Dcm_DcmAuthenticationState_Physical() ==
+            RTE_MODE_DcmAuthenticationState_Physical_DCM_DEAUTHENTICATED);
     }
     if ((stage == 9u) && (Ecu_TargetNow() == 1u) && (epoch_zero == 0u)) {
         uint32 com_value = 99u;
@@ -154,14 +155,14 @@ int Ecu_TargetTestFailStage(unsigned stage)
         uint32 counts[10];
         const uint32 periods = (uint32)(Ecu_TargetNow() / 10u);
         PipelineTest_Copy(counts);
-        require((counts[0] == periods) && (counts[1] == periods) && (counts[2] == periods) &&
-                (counts[3] == periods));
+        require(
+            (counts[0] == periods) && (counts[1] == periods) && (counts[2] == periods) &&
+            (counts[3] == periods));
         require((counts[4] == 0u) && (counts[5] == 0u));
         if (periods != 0u) {
-            const uint32 result =
-                (controls != 0u)
-                    ? ((periods < 3u) ? 22u : ((periods < 5u) ? 43u : ((periods < 8u) ? 44u : 46u)))
-                    : ((canonical != 0u) ? 0x12345679u : ((Ecu_TargetNow() < 40u) ? 22u : 43u));
+            const uint32 result = (controls != 0u)
+                ? ((periods < 3u) ? 22u : ((periods < 5u) ? 43u : ((periods < 8u) ? 44u : 46u)))
+                : ((canonical != 0u) ? 0x12345679u : ((Ecu_TargetNow() < 40u) ? 22u : 43u));
             require((counts[6] == result) && (counts[7] == result) && (counts[8] == result));
             require(counts[9] == E_OK);
         }
@@ -206,19 +207,21 @@ static void report(const char *phase)
     require(printf("OBS %s %llu %u %u\n", phase, (unsigned long long)stamp, status, value) >= 0);
     require(fflush(stdout) == 0);
 }
-static void receive_result(uint64_t stamp,
-                           uint32 value,
-                           uint32 expected_value,
-                           Std_ReturnType expected_status)
+static void receive_result(
+    uint64_t stamp,
+    uint32 value,
+    uint32 expected_value,
+    Std_ReturnType expected_status)
 {
-    const uint8 data[8] = {(uint8)value,
-                           (uint8)(value >> 8u),
-                           (uint8)(value >> 16u),
-                           (uint8)(value >> 24u),
-                           0u,
-                           0u,
-                           0u,
-                           0u};
+    const uint8 data[8] = {
+        (uint8)value,
+        (uint8)(value >> 8u),
+        (uint8)(value >> 16u),
+        (uint8)(value >> 24u),
+        0u,
+        0u,
+        0u,
+        0u};
     uint64_t ticket;
     const uint64_t started = Os_HostMonotonicMs();
     unsigned received = 0u;
@@ -231,8 +234,8 @@ static void receive_result(uint64_t stamp,
         lock_snapshot();
         received = ((observed_receptions > previous) && (observed_epoch == stamp) &&
                     (observed_value == expected_value) && (observed_status == expected_status))
-                       ? 1u
-                       : 0u;
+            ? 1u
+            : 0u;
         unlock_snapshot();
         drain();
         require((Os_HostMonotonicMs() - started) < 5000u);
@@ -341,8 +344,7 @@ static Os_HostThreadResultType control(void *argument)
     if (epoch_zero != 0u) {
         receive(0u, 21u);
     }
-    for (step = 1u;
-         step <=
+    for (step = 1u; step <=
          ((epoch_zero != 0u) ? 30u : ((controls != 0u) ? 120u : ((canonical != 0u) ? 20u : 61u)));
          ++step) {
         uint64_t ticket;
@@ -391,9 +393,10 @@ static Os_HostThreadResultType control(void *argument)
 int main(int argc, char **argv)
 {
     Os_HostHandleType thread;
-    if ((argc != 2) || ((strcmp(argv[1], "before") != 0) && (strcmp(argv[1], "after") != 0) &&
-                        (strcmp(argv[1], "canonical") != 0) && (strcmp(argv[1], "controls") != 0) &&
-                        (strcmp(argv[1], "epoch0") != 0) && (strcmp(argv[1], "late") != 0))) {
+    if ((argc != 2) ||
+        ((strcmp(argv[1], "before") != 0) && (strcmp(argv[1], "after") != 0) &&
+         (strcmp(argv[1], "canonical") != 0) && (strcmp(argv[1], "controls") != 0) &&
+         (strcmp(argv[1], "epoch0") != 0) && (strcmp(argv[1], "late") != 0))) {
         return 98;
     }
     after_main = (strcmp(argv[1], "after") == 0) ? 1u : 0u;

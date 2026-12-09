@@ -122,18 +122,18 @@ static PDUR_CODE const PduR_TpRouteType *PduR_Transport(PduIdType id, boolean re
     }
     return result;
 }
-PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
-                                                       const PduInfoType *info,
-                                                       PduLengthType length,
-                                                       PduLengthType *available)
+PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
     return (route == NULL_PTR) ? BUFREQ_E_NOT_OK
                                : route->start(route->upper_rx, info, length, available);
 }
-PDUR_CODE BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id,
-                                                 const PduInfoType *info,
-                                                 PduLengthType *available)
+PDUR_CODE BufReq_ReturnType
+PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
     return (route == NULL_PTR) ? BUFREQ_E_NOT_OK : route->copy_rx(route->upper_rx, info, available);
@@ -145,10 +145,11 @@ PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
         route->receive(route->upper_rx, result);
     }
 }
-PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id,
-                                                 const PduInfoType *info,
-                                                 const RetryInfoType *retry,
-                                                 PduLengthType *available)
+PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
     return (route == NULL_PTR) ? BUFREQ_E_NOT_OK
@@ -192,9 +193,8 @@ PDUR_CODE void PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initi
     (void)id;
     (void)initialize;
 }
-static PDUR_CODE Std_ReturnType PduR_Transmit(PduR_UpperType module,
-                                              PduIdType id,
-                                              const PduInfoType *info)
+static PDUR_CODE Std_ReturnType
+PduR_Transmit(PduR_UpperType module, PduIdType id, const PduInfoType *info)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
     Std_ReturnType result = E_NOT_OK;

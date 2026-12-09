@@ -69,10 +69,9 @@ static bool same_info(const Os_ActivationInfoType *left, const Os_ActivationInfo
 {
     unsigned i;
     bool same = (left->state == right->state) && (left->count == right->count) &&
-                (left->kernel_sequence == right->kernel_sequence) &&
-                (left->events == right->events) &&
-                (left->effective_priority == right->effective_priority) &&
-                (left->resource_count == right->resource_count);
+        (left->kernel_sequence == right->kernel_sequence) && (left->events == right->events) &&
+        (left->effective_priority == right->effective_priority) &&
+        (left->resource_count == right->resource_count);
     for (i = 0u; i < OS_MAX_RESOURCES; ++i) {
         if (left->resources[i] != right->resources[i]) {
             same = false;
@@ -117,9 +116,9 @@ void Os_TestObserve(void)
         } else {
             unsigned j;
             check((actual == eReady) || (actual == eRunning));
-            check((info.requests[0] != 0u) &&
-                  (info.requests[0] == ullTaskOsReadySequence(handle)) &&
-                  (info.kernel_sequence == info.requests[0]));
+            check(
+                (info.requests[0] != 0u) && (info.requests[0] == ullTaskOsReadySequence(handle)) &&
+                (info.kernel_sequence == info.requests[0]));
             for (j = 1u; j < info.count; ++j) {
                 check(info.requests[j] > info.requests[j - 1u]);
             }
@@ -202,14 +201,15 @@ void ShutdownHook(StatusType Error)
             ExitProcess(E_OS_STATE);
         }
     }
-    if (printf("activation a=%u b=%u e=%u h=%u observer=%u rejected=%u error=%u\n",
-               a_entries,
-               b_entries,
-               e_entries,
-               h_entries,
-               observations,
-               rejected,
-               Error) < 0) {
+    if (printf(
+            "activation a=%u b=%u e=%u h=%u observer=%u rejected=%u error=%u\n",
+            a_entries,
+            b_entries,
+            e_entries,
+            h_entries,
+            observations,
+            rejected,
+            Error) < 0) {
         ExitProcess(E_OS_STATE);
     }
     if (fflush(stdout) != 0) {
@@ -383,8 +383,8 @@ int main(int argc, char **argv)
         {3u, task_name_3, task_h, 3u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {4u, task_name_4, task_e, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {5u, task_name_5, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
-    const Os_TargetConfigType config = {
-        tasks, 6u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    const Os_TargetConfigType config =
+        {tasks, 6u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
     StatusType prepared;
     scenario = (argc == 2) ? argv[1] : "aab";
     configuration = tasks;

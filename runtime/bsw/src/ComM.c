@@ -26,11 +26,11 @@
 #define COMM_C_AR_RELEASE_MAJOR_VERSION    4U
 #define COMM_C_AR_RELEASE_MINOR_VERSION    10U
 #define COMM_C_AR_RELEASE_REVISION_VERSION 0U
-#if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION) ||          \
+#if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION) || \
     !defined(COMM_AR_RELEASE_REVISION_VERSION)
 #error "ComM.c -> ComM.h: missing internal AUTOSAR release"
-#elif (COMM_AR_RELEASE_MAJOR_VERSION != COMM_C_AR_RELEASE_MAJOR_VERSION) ||                        \
-    (COMM_AR_RELEASE_MINOR_VERSION != COMM_C_AR_RELEASE_MINOR_VERSION) ||                          \
+#elif (COMM_AR_RELEASE_MAJOR_VERSION != COMM_C_AR_RELEASE_MAJOR_VERSION) || \
+    (COMM_AR_RELEASE_MINOR_VERSION != COMM_C_AR_RELEASE_MINOR_VERSION) ||   \
     (COMM_AR_RELEASE_REVISION_VERSION != COMM_C_AR_RELEASE_REVISION_VERSION)
 #error "ComM.c -> ComM.h: inconsistent internal AUTOSAR release"
 #endif
@@ -38,11 +38,11 @@
 #define COMM_C_SW_MAJOR_VERSION 0U
 #define COMM_C_SW_MINOR_VERSION 1U
 #define COMM_C_SW_PATCH_VERSION 0U
-#if !defined(COMM_SW_MAJOR_VERSION) || !defined(COMM_SW_MINOR_VERSION) ||                          \
+#if !defined(COMM_SW_MAJOR_VERSION) || !defined(COMM_SW_MINOR_VERSION) || \
     !defined(COMM_SW_PATCH_VERSION)
 #error "ComM.c -> ComM.h: missing internal software version"
-#elif (COMM_SW_MAJOR_VERSION != COMM_C_SW_MAJOR_VERSION) ||                                        \
-    (COMM_SW_MINOR_VERSION != COMM_C_SW_MINOR_VERSION) ||                                          \
+#elif (COMM_SW_MAJOR_VERSION != COMM_C_SW_MAJOR_VERSION) || \
+    (COMM_SW_MINOR_VERSION != COMM_C_SW_MINOR_VERSION) ||   \
     (COMM_SW_PATCH_VERSION != COMM_C_SW_PATCH_VERSION)
 #error "ComM.c -> ComM.h: inconsistent internal software version"
 #endif
@@ -132,8 +132,8 @@ static COMM_CODE boolean ComM_ValidUsers(const ComM_ConfigType *config)
     for (uint16 i = 0u; ((i < COMM_USER_CAPACITY) && (i < config->user_count)) && valid; ++i) {
         const ComM_UserModeConfigType *user = &config->users[i];
         valid = (user->user != COMM_NOT_USED_USER_ID) && (user->channels != NULL_PTR) &&
-                (user->channel_count > 0u) && (user->channel_count <= config->channel_count) &&
-                (ComM_User(config, user->user) == i);
+            (user->channel_count > 0u) && (user->channel_count <= config->channel_count) &&
+            (ComM_User(config, user->user) == i);
         for (uint16 j = 0u; (j < user->channel_count) && valid; ++j) {
             valid = ComM_Channel(config, user->channels[j]) < COMM_CHANNEL_CAPACITY;
             for (uint16 k = 0u; (k < j) && valid; ++k) {
@@ -145,17 +145,17 @@ static COMM_CODE boolean ComM_ValidUsers(const ComM_ConfigType *config)
 }
 static COMM_CODE boolean ComM_Valid(const ComM_ConfigType *config)
 {
-    boolean valid =
-        (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
-        (config->channel_count <= COMM_CHANNEL_CAPACITY) && (config->users != NULL_PTR) &&
-        (config->user_count > 0u) && (config->user_count <= COMM_USER_CAPACITY) &&
-        (config->request != NULL_PTR) && (config->current != NULL_PTR);
+    boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
+        (config->channel_count != 0u) && (config->channel_count <= COMM_CHANNEL_CAPACITY) &&
+        (config->users != NULL_PTR) && (config->user_count > 0u) &&
+        (config->user_count <= COMM_USER_CAPACITY) && (config->request != NULL_PTR) &&
+        (config->current != NULL_PTR);
     if (valid) {
         for (uint16 i = 0u; (i < config->channel_count) && valid; ++i) {
             const ComM_ChannelConfigType *channel = &config->channels[i];
             valid = ((channel->dcm_no == NULL_PTR) == (channel->dcm_silent == NULL_PTR)) &&
-                    ((channel->dcm_no == NULL_PTR) == (channel->dcm_full == NULL_PTR)) &&
-                    (ComM_Channel(config, channel->channel) == i);
+                ((channel->dcm_no == NULL_PTR) == (channel->dcm_full == NULL_PTR)) &&
+                (ComM_Channel(config, channel->channel) == i);
         }
         valid = valid && ComM_ValidUsers(config);
     }
@@ -182,8 +182,8 @@ static COMM_CODE void ComM_ClaimBus(ComM_ChannelStateType *state, ComM_ModeType 
 {
     state->target = target;
     state->phase = ((state->phase == COMM_BUS_CALLING) || (state->phase == COMM_BUS_CALLING_DUE))
-                       ? COMM_BUS_CALLING_DUE
-                       : COMM_BUS_DUE;
+        ? COMM_BUS_CALLING_DUE
+        : COMM_BUS_DUE;
 }
 static COMM_CODE void ComM_Evaluate(uint16 index)
 {
@@ -207,8 +207,9 @@ static COMM_CODE void ComM_Evaluate(uint16 index)
     } else if ((state->state == COMM_FULL_COM_READY_SLEEP) && demand) {
         state->state = COMM_FULL_COM_NETWORK_REQUESTED;
         state->minimum_remaining = config->minimum_full_ticks;
-    } else if ((state->state == COMM_FULL_COM_NETWORK_REQUESTED) &&
-               (state->minimum_remaining == 0u) && !demand) {
+    } else if (
+        (state->state == COMM_FULL_COM_NETWORK_REQUESTED) && (state->minimum_remaining == 0u) &&
+        !demand) {
         state->state = COMM_FULL_COM_READY_SLEEP;
     } else {
         /* NM NONE has no READY_SLEEP -> NO transition and no SILENT state. */
@@ -367,7 +368,7 @@ static COMM_CODE boolean ComM_AllBusesNoCom(const ComM_ConfigType *config)
     for (uint16 i = 0u; (i < config->channel_count) && idle; ++i) {
         ComM_ModeType mode = COMM_FULL_COMMUNICATION;
         idle = (config->current(config->channels[i].channel, &mode) == E_OK) &&
-               (mode == COMM_NO_COMMUNICATION);
+            (mode == COMM_NO_COMMUNICATION);
     }
     return idle;
 }
@@ -405,8 +406,8 @@ COMM_CODE Std_ReturnType ComM_GetStatus(ComM_InitStatusType *Status)
 }
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00619) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType ComM_GetInhibitionStatus(NetworkHandleType Channel,
-                                                  ComM_InhibitionStatusType *Status)
+COMM_CODE Std_ReturnType
+ComM_GetInhibitionStatus(NetworkHandleType Channel, ComM_InhibitionStatusType *Status)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_ComM_COMM_STATE();
