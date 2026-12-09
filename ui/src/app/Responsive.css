@@ -195,3 +195,27 @@
     display: none;
   }
 }
+@media (max-width: 960px) {
+  /* High-zoom desktop viewports (e.g. 1480x920 @ 175% -> ~845px CSS width): keep all 5 menus unclipped. */
+  .menubar {
+    gap: 2px;
+    padding-left: 6px;
+  }
+  .topbar-drag-spacer {
+    min-width: 2px;
+  }
+  .menubar-menus > button {
+    padding: 0 4px;
+  }
+  .pipe-step {
+    padding: 0 4px;
+    gap: 3px;
+  }
+  .window-control {
+    width: 34px;
+  }
+  .topbar-left .nav-history-group,
+  .topbar-left .breadcrumb-bar {
+    display: none;
+  }
+}

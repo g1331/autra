@@ -158,6 +158,22 @@ test('desktop capability declares core:webview:allow-set-webview-zoom', () => {
   expect(capability.permissions).toContain('core:webview:allow-set-webview-zoom');
 });
 
+test('app-shell and dialogs adapt height bounds to zoomed CSS viewports without clipping statusbar or footer', () => {
+  const shellCss = readFileSync('src/app/Shell.css', 'utf8');
+  const dialogCss = readFileSync('src/shared/ui/Dialog.css', 'utf8');
+
+  const appShellRule = shellCss.match(/\.app-shell\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(appShellRule).not.toMatch(/min-height:\s*560px\s*;/);
+  expect(appShellRule).toMatch(/min-height:\s*min\(560px,\s*100dvh\)/);
+  expect(appShellRule).toMatch(/min-width:\s*0/);
+
+  const toolRailRule = shellCss.match(/\.tool-rail\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(toolRailRule).toMatch(/overflow-y:\s*auto/);
+
+  expect(dialogCss).toMatch(/max-height:\s*min\(90dvh,\s*calc\(100dvh - 24px\)\)/);
+  expect(dialogCss).toMatch(/height:\s*min\(640px,\s*90dvh,\s*calc\(100dvh - 24px\)\)/);
+});
+
 test('non-Tauri runtime fails safe without invoking native setZoom while updating dataset', async () => {
   nativeMock.isTauri = false;
   await expect(applyUiZoom(135)).resolves.toBeUndefined();
@@ -323,7 +339,7 @@ test('shortcut matcher recognizes Ctrl/Cmd zoom combos and ignores plain keys or
   ).toBeNull();
 });
 
-test('shortcuts, View menu, and SettingsPage SelectField stay synchronized and ignore Ctrl+Wheel', async () => {
+test('keyboard shortcuts and View menu stay synchronized, respect input focus, and ignore Ctrl+Wheel', async () => {
   const view = render(React.createElement(App));
 
   await waitFor(() => {
@@ -412,6 +428,14 @@ test('shortcuts, View menu, and SettingsPage SelectField stay synchronized and i
   });
   expect(resetAt100.getAttribute('aria-disabled')).toBe('true');
   fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+});
+
+test('SettingsPage Radix SelectField synchronizes with shortcuts and View menu boundary states', async () => {
+  const view = render(React.createElement(App));
+
+  await waitFor(() => {
+    expect(nativeMock.setZoom).toHaveBeenCalledWith(1);
+  });
 
   // Open Settings -> Appearance and verify Radix SelectField (0 native <select>) with all 8 presets.
   fireEvent.click(
@@ -430,7 +454,7 @@ test('shortcuts, View menu, and SettingsPage SelectField stay synchronized and i
     translate('shell.settings.uiZoomDefault', { percent: 100 }),
   );
 
-  // Selecting 175% in Settings updates zoom immediately, persists, and disables Zoom In in View menu.
+  // Selecting 175% in Settings updates zoom immediately and persists across closing Settings.
   chooseSelectOption(zoomTrigger, '175');
   await waitFor(() => {
     expect(document.documentElement.dataset.uiZoom).toBe('175');
@@ -447,7 +471,6 @@ test('shortcuts, View menu, and SettingsPage SelectField stay synchronized and i
     expect(zoomTrigger.getAttribute('data-select-value')).toBe('150');
   });
 
-  // Selecting 175% again, closing Settings, and verifying persistence + View menu Zoom In disabled.
   chooseSelectOption(zoomTrigger, '175');
   await waitFor(() => {
     expect(document.documentElement.dataset.uiZoom).toBe('175');
@@ -456,7 +479,7 @@ test('shortcuts, View menu, and SettingsPage SelectField stay synchronized and i
   expect(document.documentElement.dataset.uiZoom).toBe('175');
   expect(localStorage.getItem(UI_ZOOM_STORAGE_KEY)).toBe('175');
 
-  viewMenu = openMenu(view, 'view');
+  let viewMenu = openMenu(view, 'view');
   expect(
     viewMenu
       .getByRole('menuitem', { name: translate('action.zoomIn') })
