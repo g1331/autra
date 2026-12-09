@@ -34,7 +34,7 @@ jobs:
       desktop: ${{ steps.detect.outputs.desktop }}
       c_native: ${{ steps.detect.outputs.c_native }}
       c_native_windows: >-
-        ${{ steps.detect.outputs.c_native == 'true' &&
+        ${{ steps.detect.outputs.c_native_windows == 'true' &&
             (github.event_name == 'pull_request' ||
              (github.event_name == 'push' && github.ref == 'refs/heads/master')) && 'true' || 'false' }}
       workflows: ${{ steps.detect.outputs.workflows }}
@@ -161,7 +161,6 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run --locked python -B -m unittest discover -s tests/python
-      - run: uv run --locked python -B -m unittest discover -s tests/python/process
 
   rust-core:
     name: Rust core tests & clippy (Linux)
@@ -441,7 +440,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [protocol, projects, integration, rest]
+        shard: >-
+          ${{ fromJSON(github.event_name == 'pull_request' &&
+              '["integration"]' ||
+              '["protocol", "projects", "integration", "rest"]') }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
     steps:
@@ -462,20 +464,40 @@ jobs:
             target
           key: native-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
           restore-keys: native-cargo-windows-
+      - name: Cache ccache objects
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-windows-${{ matrix.shard }}-${{ hashFiles('runtime/**', 'third_party/freertos/**', 'core/src/prepared.rs') }}
+          restore-keys: |
+            ccache-windows-${{ matrix.shard }}-
+            ccache-windows-
       - name: Select native contract tools
         shell: python
         run: | # zizmor: ignore[github-env]
-          import os, shutil, subprocess
+          import os, shutil, subprocess, tempfile
           from pathlib import Path
           tools = {'AUTOSAR_CC': 'gcc', 'AUTOSAR_OBJDUMP': 'objdump', 'AUTOSAR_NM': 'nm', 'AUTOSAR_GIT': 'git'}
           python = subprocess.run(
               ['uv', 'run', '--locked', 'python', '-c', 'import sys; print(sys.executable)'],
               check=True, capture_output=True, text=True,
           ).stdout.strip()
+          ccache = shutil.which('ccache')
+          if not ccache:
+              raise SystemExit('ccache is required for Windows native C shards')
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
               for variable, name in tools.items():
                   output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
+              output.write('CMAKE_C_COMPILER_LAUNCHER=' + Path(ccache).absolute().as_posix() + '\n')
+              output.write('CCACHE_DIR=' + str(Path.home() / '.cache' / 'ccache') + '\n')
+              output.write('CCACHE_BASEDIR=' + str(Path(tempfile.gettempdir()).resolve()) + '\n')
+              output.write('CCACHE_NOHASHDIR=true\n')
+              output.write('CCACHE_SLOPPINESS=file_macro,include_file_mtime,include_file_ctime\n')
+              output.write('CCACHE_COMPILERCHECK=content\n')
+              output.write('CCACHE_MAXSIZE=500M\n')
+      - name: Zero ccache statistics
+        run: ccache -z
       - name: Native Rust suites
         shell: python
         env:
@@ -505,6 +527,9 @@ jobs:
           else:
               command.extend(groups[shard])
           sys.exit(subprocess.run(command).returncode)
+      - name: Report ccache statistics
+        if: always()
+        run: ccache -s
 
   # Post-merge cross-platform verification on master (cancellable by newer master pushes).
   native-os:

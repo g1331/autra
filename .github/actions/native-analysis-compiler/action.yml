@@ -13,6 +13,7 @@ runs:
         install: >-
           mingw-w64-x86_64-gcc
           mingw-w64-x86_64-binutils
+          mingw-w64-x86_64-ccache
     - name: Select native GCC on Windows
       if: runner.os == 'Windows'
       shell: pwsh

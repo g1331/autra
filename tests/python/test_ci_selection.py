@@ -23,6 +23,9 @@ class CiSelectionTests(unittest.TestCase):
             {"filename": "README.md", "status": "modified"},
             {"filename": "docs/adr/0034-example.md", "status": "added"},
             {"filename": ".agents/skills/misra-c2012/SKILL.md", "status": "modified"},
+            {"filename": "runtime/AGENTS.md", "status": "modified"},
+            {"filename": "runtime/README.md", "status": "modified"},
+            {"filename": "ui/AGENTS.md", "status": "modified"},
         ])
         self.assertEqual(
             selected,
@@ -32,19 +35,56 @@ class CiSelectionTests(unittest.TestCase):
                 "ui": False,
                 "desktop": False,
                 "c_native": False,
+                "c_native_windows": False,
                 "workflows": False,
                 "dependencies": False,
             },
         )
         self.assertFalse(is_documentation("docs/official/sample.zip"))
+        self.assertFalse(is_documentation("docs/official/README.md"))
+        self.assertTrue(is_documentation("runtime/AGENTS.md"))
+        self.assertTrue(is_documentation("runtime/README.md"))
+        self.assertTrue(is_documentation("ui/AGENTS.md"))
 
     def test_runtime_c_change_runs_core_and_native_without_desktop_or_ui(self):
         selected = select_changes([{"filename": "runtime/bsw/src/Can.c", "status": "modified"}])
         self.assertTrue(selected["core"])
         self.assertTrue(selected["c_native"])
+        self.assertTrue(selected["c_native_windows"])
         self.assertFalse(selected["ui"])
         self.assertFalse(selected["desktop"])
         self.assertFalse(selected["python"])
+
+    def test_core_assets_and_narrow_windows_native_selection(self):
+        assets_selected = select_changes([{"filename": "core-assets/build.rs", "status": "modified"}])
+        self.assertTrue(assets_selected["core"])
+        self.assertTrue(assets_selected["c_native"])
+        self.assertTrue(assets_selected["c_native_windows"])
+
+        for path in (
+            "core/src/arxml/mod.rs",
+            "core/src/dbc/import.rs",
+            "core/src/model.rs",
+        ):
+            with self.subTest(non_windows_path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["core"])
+                self.assertTrue(selected["c_native"])
+                self.assertFalse(selected["c_native_windows"])
+
+        for path in (
+            "core/src/integration/emit/handoff.rs",
+            "core/src/generator/delivery.rs",
+            "core/src/prepared.rs",
+            "tests/python/native/test_os_suites.py",
+            ".github/actions/native-analysis-compiler/action.yml",
+            ".github/workflows/checks.yml",
+            "tools/python/src/autosar_tooling/ci_native.py",
+            "Cargo.lock",
+        ):
+            with self.subTest(windows_path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["c_native_windows"])
 
     def test_ui_change_runs_ui_and_desktop_without_core_or_native(self):
         selected = select_changes([{"filename": "ui/src/App.tsx", "status": "modified"}])
