@@ -88,6 +88,7 @@ export function mockProjection(overrides = {}) {
     validation: [],
     issues: [],
     capabilities: [],
+    extensionDefinitions: [],
     acceptedExtensionDefinitions: [],
     dirty: false,
     ...overrides,

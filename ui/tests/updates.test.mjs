@@ -28,7 +28,13 @@ import {
 } from '../src/features/settings/updateFormat';
 import { message, previewLanguage, translate } from '../src/i18n';
 import { withCommands } from './support/commands.mjs';
-import { initialState, mockCapabilities, mockController } from './support/workbench-state.mjs';
+import {
+  initialState,
+  mockCapabilities,
+  mockController,
+  mockProjection,
+  mockWorkspace,
+} from './support/workbench-state.mjs';
 
 const native = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -871,4 +877,125 @@ test('statusbar polite live region announces phase transitions and failure after
     rejectInstall('disk full');
   });
   await waitFor(() => expect(liveRegion.textContent).toContain('disk full'));
+});
+
+test('SettingsPage allows update check with open projects and gates install only when unsaved, busy, or non-desktop', () => {
+  previewLanguage('en');
+  const checkForUpdate = vi.fn();
+  const installUpdate = vi.fn();
+  const availableCheck = {
+    configured: true,
+    channel: 'stable',
+    currentVersion: '0.1.0',
+    available: true,
+    version: '0.2.0',
+    notes: 'Release 0.2.0',
+    pubDate: null,
+  };
+
+  // 1. Clean open project (workspace != null, dirty: false): both check and install are enabled without hints.
+  const cleanCtrl = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: true,
+      workspace: mockWorkspace({ dirty: false }),
+      projection: mockProjection({ dirty: false }),
+      capabilities: makeCapabilities(),
+      updateCheck: availableCheck,
+      checkForUpdate,
+      installUpdate,
+    }),
+  );
+  const view = render(React.createElement(SettingsPage, { controller: cleanCtrl }));
+  const cleanCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
+  const cleanInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  expect(cleanCheckBtn.disabled).toBe(false);
+  expect(cleanInstallBtn.disabled).toBe(false);
+  expect(cleanCheckBtn.getAttribute('aria-describedby')).toBeNull();
+  expect(cleanInstallBtn.getAttribute('aria-describedby')).toBeNull();
+  expect(view.queryByTestId('update-disabled-reason')).toBeNull();
+  fireEvent.click(cleanCheckBtn);
+  fireEvent.click(cleanInstallBtn);
+  expect(checkForUpdate).toHaveBeenCalledTimes(1);
+  expect(installUpdate).toHaveBeenCalledTimes(1);
+
+  // 2. Dirty open project (workspace != null, dirty: true): check stays clickable; only install is disabled with unsaved hint.
+  const dirtyCtrl = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: true,
+      workspace: mockWorkspace({ dirty: true }),
+      projection: mockProjection({ dirty: true }),
+      capabilities: makeCapabilities(),
+      updateCheck: availableCheck,
+      checkForUpdate,
+      installUpdate,
+    }),
+  );
+  view.rerender(React.createElement(SettingsPage, { controller: dirtyCtrl }));
+  const dirtyCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
+  const dirtyInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  expect(dirtyCheckBtn.disabled).toBe(false);
+  expect(dirtyCheckBtn.getAttribute('aria-describedby')).toBeNull();
+  expect(dirtyInstallBtn.disabled).toBe(true);
+  const dirtyReason = view.getByTestId('update-disabled-reason');
+  expect(dirtyInstallBtn.getAttribute('aria-describedby')).toBe(dirtyReason.id);
+  expect(dirtyReason.textContent).toBe(translate('shell.settings.saveProjectToUpdate'));
+  fireEvent.click(dirtyCheckBtn);
+  expect(checkForUpdate).toHaveBeenCalledTimes(2);
+
+  // Chinese copy for dirty project install hint.
+  previewLanguage('zh-CN');
+  view.rerender(React.createElement(SettingsPage, { controller: dirtyCtrl }));
+  expect(view.getByTestId('update-disabled-reason').textContent).toBe(
+    '请先保存未保存更改后再安装更新',
+  );
+
+  // Dirty project with no available update yet: check stays enabled and no spurious install-blocked hint renders.
+  previewLanguage('en');
+  view.rerender(
+    React.createElement(SettingsPage, {
+      controller: withCommands(
+        mockController({
+          settingsOpen: true,
+          settingsCategory: 'updates',
+          native: true,
+          workspace: mockWorkspace({ dirty: true }),
+          projection: mockProjection({ dirty: true }),
+          capabilities: makeCapabilities(),
+          updateCheck: null,
+          checkForUpdate,
+          installUpdate,
+        }),
+      ),
+    }),
+  );
+  expect(view.getByRole('button', { name: translate('action.checkUpdates') }).disabled).toBe(false);
+  expect(view.queryByTestId('update-disabled-reason')).toBeNull();
+
+  // 3. Non-desktop mode (native: false): check and install are disabled with desktop-required hint.
+  const browserCtrl = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: false,
+      workspace: null,
+      projection: null,
+      capabilities: makeCapabilities(),
+      updateCheck: availableCheck,
+      checkForUpdate,
+      installUpdate,
+    }),
+  );
+  view.rerender(React.createElement(SettingsPage, { controller: browserCtrl }));
+  const browserCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
+  const browserInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  const browserReason = view.getByTestId('update-disabled-reason');
+  expect(browserCheckBtn.disabled).toBe(true);
+  expect(browserInstallBtn.disabled).toBe(true);
+  expect(browserCheckBtn.getAttribute('aria-describedby')).toBe(browserReason.id);
+  expect(browserInstallBtn.getAttribute('aria-describedby')).toBe(browserReason.id);
+  expect(browserReason.textContent).toBe(translate('shell.reason.desktop'));
 });

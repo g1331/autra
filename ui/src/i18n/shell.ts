@@ -267,8 +267,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.settings.channelStable': '稳定版（Stable）',
     'shell.settings.channelNightly': '每日构建（Nightly）',
     'shell.settings.updatesHelp': '稳定版跟随正式标签发布；每日构建在主干更新后自动构建。',
-    'shell.settings.closeProjectToUpdate': '请先关闭当前工程后再检查更新',
-    'shell.settings.busyUpdateHint': '当前操作完成后即可检查更新',
+    'shell.settings.saveProjectToUpdate': '请先保存未保存更改后再安装更新',
+    'shell.settings.busyUpdateHint': '当前操作完成后即可安装更新',
     'shell.settings.externalBusyHint': '正在{{operation}}，当前设置为只读，可随时关闭此窗口。',
     'shell.settings.availableVersion': '可安装版本',
     'shell.settings.releaseDate': '发布时间',
@@ -715,9 +715,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.settings.channelNightly': 'Nightly',
     'shell.settings.updatesHelp':
       'Stable tracks tagged releases; Nightly tracks daily builds from master.',
-    'shell.settings.closeProjectToUpdate': 'Close the current project before checking for updates',
+    'shell.settings.saveProjectToUpdate': 'Save unsaved changes before installing the update',
     'shell.settings.busyUpdateHint':
-      'Wait for the current background operation to finish before checking for updates',
+      'Wait for the current background operation to finish before installing the update',
     'shell.settings.externalBusyHint':
       '{{operation}} is running in the background. Settings are read-only and can be closed anytime.',
     'shell.settings.availableVersion': 'Available version',

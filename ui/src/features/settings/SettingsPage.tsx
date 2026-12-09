@@ -13,6 +13,7 @@ import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Tabs, tabPanelProps } from '../project/Tabs';
+import { projectNeedsSave } from '../project/state';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { iconSize } from '../../shared/ui/icons';
@@ -241,15 +242,21 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const saveAppearanceDisabled =
     Boolean(c.busy) || c.languageSaving || (!c.native && !languageChanged);
 
-  const updateBlockedReason = !c.native
+  const hasUnsavedProjectChanges = Boolean(c.workspace && (c.unapplied || projectNeedsSave(c)));
+  const checkUpdateBlockedReason = !c.native ? t('shell.reason.desktop') : '';
+  const installUpdateBlockedReason = !c.native
     ? t('shell.reason.desktop')
-    : c.workspace
-      ? t('shell.settings.closeProjectToUpdate')
+    : hasUnsavedProjectChanges
+      ? t('shell.settings.saveProjectToUpdate')
       : Boolean(c.busy) || c.languageSaving
         ? t('shell.settings.busyUpdateHint')
         : '';
-  const updateActionDisabled =
-    Boolean(updateBlockedReason) || c.updateChecking || c.updateInstalling;
+  const visibleUpdateBlockedReason =
+    checkUpdateBlockedReason || (c.updateCheck?.available ? installUpdateBlockedReason : '');
+  const checkUpdateDisabled =
+    Boolean(checkUpdateBlockedReason) || c.updateChecking || c.updateInstalling;
+  const installUpdateDisabled =
+    Boolean(installUpdateBlockedReason) || c.updateChecking || c.updateInstalling;
   const formattedPubDate = formatReleaseDate(c.updateCheck?.pubDate, language);
   const activeUpdateProgress: UpdateProgressEvent | null =
     c.updateProgress && c.updateProgress.phase !== 'failed'
@@ -680,9 +687,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   </span>
                   <button
                     type="button"
-                    disabled={updateActionDisabled}
+                    disabled={checkUpdateDisabled}
                     aria-busy={c.updateChecking}
-                    aria-describedby={updateBlockedReason ? `${reasonsId}-update` : undefined}
+                    aria-describedby={checkUpdateBlockedReason ? `${reasonsId}-update` : undefined}
                     onClick={() => void c.checkForUpdate()}
                   >
                     {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
@@ -690,20 +697,23 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   {c.updateCheck?.available ? (
                     <button
                       type="button"
-                      disabled={Boolean(updateBlockedReason) || c.updateInstalling}
+                      disabled={installUpdateDisabled}
                       aria-busy={c.updateInstalling}
+                      aria-describedby={
+                        installUpdateBlockedReason ? `${reasonsId}-update` : undefined
+                      }
                       onClick={() => void c.installUpdate()}
                     >
                       {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
                     </button>
                   ) : null}
-                  {updateBlockedReason ? (
+                  {visibleUpdateBlockedReason ? (
                     <span
                       id={`${reasonsId}-update`}
                       className="settings-inline-reason"
                       data-testid="update-disabled-reason"
                     >
-                      {updateBlockedReason}
+                      {visibleUpdateBlockedReason}
                     </span>
                   ) : null}
                 </div>
