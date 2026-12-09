@@ -39,9 +39,13 @@
 ## Why Autra
 
 - **Living Layered Architecture Canvas** — Navigate an interactive `Application SWCs → RTE → BSW → Virtual Host Runtime` stack diagram with live signal-path illumination. Every visual workspace stays two-way synchronized with the underlying standard AUTOSAR ECUC/ARXML model as the single source of truth.
-- **DBC Import & Per-Channel Export** — Bridge existing vehicle communication matrices directly into Classic AUTOSAR: import multi-channel `.dbc` files with ECU node selection and conflict inspection, edit visually, and export clean per-channel `.dbc` files back out.
-- **8/64-Byte Visual Signal Bit Grid & Git-Style Diff Preview** — Inspect and edit Classical CAN and CAN FD (up to 64 B) layouts inline with real-time overlap/DLC detection, alongside dedicated Diagnostics and Scheduling views. Review a Git-style ARXML diff and semantic summary before writing a single byte to disk.
-- **Standalone C99/CMake Delivery & Interactive Virtual ECU Testbench** — Generate self-contained offline `CMakeLists.txt + Ninja + CTest` ECU packages (zero Python required) that preserve user application code under `app/`, then compile and run the virtual ECU (`HostBatchV2`) inside Autra to drive CAN/CAN FD signals and UDS diagnostics live.
+- **Lossless DBC Delta Diff, Merge & Per-Channel Export** — Import multi-channel `.dbc` matrices with ECU node selection and conflict inspection, review and merge incremental `.dbc` updates losslessly while preserving existing AUTOSAR settings, and export clean per-channel `.dbc` files back out.
+- **8/64-Byte Signal Bit Grid, Diagnostics & Step Undo/Redo** — Edit Classical CAN and CAN FD (up to 64 B) layouts inline with real-time overlap/DLC detection, manage DIDs, security access, `Dem` faults, and `NvM` blocks in a 4-tab Diagnostics view, step backward/forward with workspace Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and inspect a Git-style ARXML diff before writing to disk.
+- **Standalone C99/CMake Delivery & Toolchain Doctor** — Generate self-contained offline `CMakeLists.txt + Ninja + CTest` ECU packages (zero Python required) that preserve user application code under `app/`, and verify your local compiler, Ninja, and C99 smoke-build readiness with the one-click **Toolchain Doctor**.
+- **Deterministic Virtual ECU (Host SIL) — Real Runtime, Not a UI Mock**:
+  - **Real C99 BSW Stack + Real FreeRTOS SC1 Kernel** — Compiles and executes the actual generated C99 `Com / PduR / CanIf / CanTp / Dcm / Dem / NvM / Fee / Crc` stack and FreeRTOS tasks via `CMake + Ninja`, paired with native execution-stack guard and watermark monitoring.
+  - **Millisecond-Deterministic Logical Clock** — Completely decoupled from host OS wall-clock jitter so multi-frame ISO-TP transfers, `S3Server` session timeouts, `0x27` security lockouts/cooldowns, and debounce thresholds reproduce identically across machines and fast-forward multi-second windows in milliseconds.
+  - **Strict `SchM` Exclusive-Area Guard & Power-Cycle NV Persistence** — Detects cross-module calls while holding a lock and re-entrancy hazards directly on the host, while `host-emulated-nv-store` verifies `ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` warm restarts versus cold power-loss resets.
 
 ---
 
@@ -61,7 +65,7 @@ Multi-channel Classical CAN and CAN FD (up to 64 B) frame matrix with inline sig
 
 ### Interactive Virtual ECU & UDS Diagnostic Testbench
 
-Build and run the generated C99 + FreeRTOS SC1 virtual ECU directly inside the workbench. Stimulate configured signals with live encoded payload previews, step virtual time, inspect cross-channel gateway forwarding, switch controller modes, and send UDS `0x10` / `0x3E` / `0x22` requests with decoded positive and ISO 14229-1 negative responses.
+Build and run the generated C99 + FreeRTOS SC1 deterministic virtual ECU directly inside the workbench—executing the real compiled BSW stack under a millisecond-deterministic logical clock with strict `SchM` exclusive-area guards. Stimulate configured signals with live encoded payload previews, step or fast-forward virtual time, inspect cross-channel gateway forwarding, switch controller modes, drive the 5-tab UDS console (`0x10`, `0x3E`, `0x22`, `0x2E`, `0x27`, `0x31`, `0x19`, `0x14`, `0x85`) with ISO 14229-1 8-bit DTC status decoding, and test `host-emulated-nv-store` warm restarts versus cold power-loss resets.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
@@ -89,15 +93,15 @@ Prebuilt desktop installers require no Rust, Node, or Python installation (Windo
 
 | Channel | Platforms | Updates | Download |
 | --- | --- | --- | --- |
-| **Nightly** *(latest preview)* | Windows (`NSIS`), Linux (`AppImage` / `deb`) | Signed in-app OTA (`nightly` channel) | [Download Nightly](https://github.com/g1331/autra/releases/tag/nightly) |
-| **Releases** *(stable channel)* | Windows (`NSIS` / `MSI`), Linux (`AppImage` / `deb`) | Signed in-app OTA (`stable` channel) | [View Releases](https://github.com/g1331/autra/releases) |
+| **Nightly** *(latest preview)* | Windows (`NSIS`), Linux (`AppImage` / `deb`) | Versioned releases + signed in-app OTA with progress (`nightly` channel) | [Download Nightly](https://github.com/g1331/autra/releases/tag/nightly) |
+| **Releases** *(stable channel)* | Windows (`NSIS` / `MSI`), Linux (`AppImage` / `deb`) | Signed in-app OTA with progress (`stable` channel) | [View Releases](https://github.com/g1331/autra/releases) |
 
 ### 3-Minute End-to-End Loop
 
-1. **Create or Import** — Launch Autra and pick a built-in ECU template, import one or more `.dbc` matrices (selecting your ECU node), or open a multi-file `.arxml` project.
-2. **Configure Visually** — Explore the living architecture canvas, adjust CAN/CAN FD signal bit layouts, diagnostics, and OS scheduling inline, and confirm your changes in the Git-style save diff.
-3. **Generate & Build** — Deliver a standalone offline `C99 + CMake + Ninja + CTest` ECU project to an external directory; regeneration updates generator-owned files while preserving user code under `app/`.
-4. **Run & Diagnose** — Open **Interactive testbench**, build and start the virtual ECU, stimulate CAN/CAN FD signals, observe live bus traces and gateway forwarding, and verify UDS `0x10` / `0x3E` / `0x22` responses.
+1. **Create or Import** — Launch Autra and pick a built-in ECU template, import or delta-merge `.dbc` matrices (selecting your ECU node), or open a multi-file `.arxml` project.
+2. **Configure Visually** — Explore the living architecture canvas, edit CAN/CAN FD signal bit layouts, DID/Security/`Dem`/`NvM` parameters (4-tab Diagnostics view), and OS scheduling inline with `Ctrl+Z` / `Ctrl+Shift+Z` step Undo/Redo, then confirm changes in the Git-style save diff.
+3. **Verify Toolchain & Generate** — Run the one-click **Toolchain Doctor** to verify your local compiler, Ninja, and C99 smoke build, then deliver a standalone offline `C99 + CMake + Ninja + CTest` ECU project; regeneration updates generator-owned files while preserving user code under `app/`.
+4. **Run Deterministic SIL & Diagnose** — Open **Interactive testbench**, build and start the deterministic virtual ECU, stimulate CAN/CAN FD signals, fast-forward logical time, exercise UDS `0x10`–`0x85` diagnostics, and verify `Dem`/`NvM` warm-restart vs cold-reset persistence.
 
 ### Build from Source
 
@@ -119,23 +123,25 @@ npm run tauri --prefix ui -- build
 
 Autra follows a strict **"what you see is real, verified capability"** policy.
 
-### Verified M1 Scope (Classic AUTOSAR R24-11)
+### Verified Scope on `master` (Classic AUTOSAR R24-11)
 
 | Domain | Verified Capability |
 | --- | --- |
-| **Core Stack** | Original C99 Classic AUTOSAR R24-11 runtime: `Os` (customized FreeRTOS SC1 single-core), `Rte` / `SchM`, `Com`, `PduR`, `CanIf`, `CanTp`, `Dcm`, `EcuM`, `BswM`, `Det`, plus host `Can` driver |
+| **Core Stack** | Original C99 Classic AUTOSAR R24-11 runtime: `Os` (customized FreeRTOS SC1 single-core with execution-stack guard & watermark monitoring), `Rte` / `SchM` (strict exclusive-area violation guard), `Com`, `PduR`, `CanIf`, `CanTp`, `Dcm`, `Dem`, `NvM`, `Fee`, `Crc`, `EcuM`, `BswM`, `ComM`, `Det`, plus host `Can` driver |
 | **CAN & CAN FD** | Multi-channel host CAN, mixed 11-bit and 29-bit IDs, Classical CAN and CAN FD data paths (up to 64-byte padding), signed/unsigned 8/16/32-bit Intel & Motorola signal layouts, direct cross-channel `PduR` I-PDU gateway |
-| **DBC & ARXML** | Multi-file `.arxml` import, layered base/override/variant configurations, safe byte-preserving save with Git-style diff, `.dbc` multi-channel import (with ECU node selection & conflict checks) and per-channel `.dbc` export |
-| **Diagnostics (UDS / DoCAN)** | Bounded physical Classical DoCAN: `0x10` DiagnosticSessionControl, `0x3E` TesterPresent, and `0x22` ReadDataByIdentifier (up to 2 DIDs/request, including built-in `0xF186` and ISO 14229-1 NRCs) |
-| **Delivery & Virtual ECU** | Standalone offline `CMakeLists.txt + Ninja + CTest` C99 packages (zero Python required) + in-workbench interactive virtual ECU runtime (`HostBatchV2`) for live CAN stimulus and UDS testing |
-| **Workbench UX** | Graphite-cobalt dark & paper-white light themes, independent English / 简体中文 UI localization, centered dual-pane shell, living architecture canvas, and signed dual-channel OTA updates |
+| **DBC & ARXML** | Multi-file `.arxml` import, layered base/override/variant configurations, safe byte-preserving save with Git-style diff, lossless DBC Delta Diff & Merge (`#785`) and per-channel `.dbc` export, workspace step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`) |
+| **Diagnostics & Persistence** | Physical Classical DoCAN UDS (`0x10`, `0x3E`, `0x22`, `0x2E`, `0x27`, `0x31`, `0x19`, `0x14`, `0x85`) with ISO 14229-1 NRCs, `Dem` fault management with 8-bit DTC status decoding, `NvM / Fee / Crc` power-cycle persistence (`host-emulated-nv-store` `ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` warm restarts vs cold resets), 4-tab Diagnostics view & 5-tab Testbench UDS console |
+| **Deterministic Virtual ECU (Host SIL) & Delivery** | Standalone offline `CMakeLists.txt + Ninja + CTest` C99 packages (zero Python required) + in-workbench deterministic virtual ECU: real C99 BSW + FreeRTOS SC1 kernel, millisecond-deterministic logical clock (fast-forwarding multi-second windows cleanly), strict `SchM` exclusive-area violation guard, and power-cycle NV persistence |
+| **Workbench UX & Release** | Graphite-cobalt dark & paper-white light themes, independent English / 简体中文 UI localization, centered dual-pane shell, living architecture canvas, one-click Toolchain Doctor (`#786`), versioned Nightly / Stable releases, and signed in-app OTA updater with real-time progress |
 
-### Planned Roadmap (M2)
+### Calibrated Roadmap (M2–M5)
 
-| Track | Planned Scope *(not yet enabled in M1)* |
-| --- | --- |
-| **M2-A · Diagnostics & Storage** | Extended UDS services (`0x2E` WriteDataByIdentifier, `0x27` SecurityAccess, `0x31` RoutineControl, `0x19` ReadDTCInformation, `0x14` ClearDiagnosticInformation), `Dem` fault management, and `NvM` / `MemIf` / `Fls` non-volatile persistence |
-| **M2-B · Network Management** | Full AUTOSAR bus lifecycle and network management (`CanSM`, `ComM`, `CanNm`) |
+| Milestone | Status | Scope & Direction |
+| --- | --- | --- |
+| **M2 (`v0.2.0`)** | In Progress | **Already on `master`**: Extended UDS (`0x2E` / `0x27` / `0x31` / `0x19` / `0x14` / `0x85`), `Dem`/`NvM`/`Fee`/`Crc` persistence, 4-tab Diagnostics view & 5-tab UDS console, lossless DBC delta diff & merge, step Undo/Redo, Toolchain Doctor, versioned Nightly & real-time OTA progress.<br>**Remaining to close M2**: `CanSM / CanNm` network management & Bus-Off recovery (`#774`) and zeroing the `clang-tidy` exemption baseline (`#788`) |
+| **M3 (`v0.3.0`)** | Planned | **Production CAN Depth, Multi-Task Foundation, Open Virtual Bus & Bare-Metal Probe** *(deferring `LIN`, `IoHwAb`, and heavy waveform oscilloscopes)*: OS/concurrency hardening & C workflow tooling (`#349`, `#364`, `#559`, `#473`, `#530`, `#829`–`#832`), general multi-task SC1 OS (`#198`) & multi-component RTE (`#212`); deep CAN (`#821`: `ComSignalGroup`, `QueuedReceiverComSpec`, `DIRECT/MIXED` Tx, `E2E`, Rx Deadline -> `Dem`, `CanIf` Range/Mask & CDD pass-through, incremental DBC channel import); focused testbench + Linux `SocketCAN` & Windows `python-can` socket bridge (`#822`); `arm-none-eabi-gcc` + `QEMU Cortex-M`/`Renode` bare-metal probe & async virtual `Fls` (`#823`, `#800`) |
+| **M4 (`v0.4.0`)** | Planned | **Automotive Engineering Chain & External Vendor SDK Contract**: `autra-cli` headless validation/generation (`#770`), `Config-Only / GenData` delivery (`#771`), optional `app/` SWC unit-test scaffolding (`Mock_Rte` + `Unity` + `CTest`, `#828`), multi-source ARXML/DBC compatibility regressions & migration policy (`LIN`, `IoHwAb`, `ODX-D` `#787` scheduled by demand) |
+| **M5 (`v1.0.0`)** | Planned | **Real Automotive MCU Sign-Off & GA Release**: Physical-layer verification on real automotive MCU dev boards (CAN transceiver, hardware IRQ preemption, on-chip Data Flash, sleep/wake-up current) on top of the M3 bare-metal seam, plus signed Windows / Linux `v1.0.0` release |
 
 ### Requirement Accounting & Live Coverage
 
@@ -153,7 +159,7 @@ Each ring summarizes every item in the module's R24-11 SWS (verified, known gaps
 
 ### Boundaries & Independence Notice
 
-- **Host target scope**: Current execution targets are controlled Windows and Linux host environments. Real MCU execution, hard real-time guarantees, functional safety certification, and official AUTOSAR conformance certification are **not** provided; host CAN FD verification evidence does not extrapolate to real MCUs or CAN FD diagnostics. Native macOS virtual ECU builds and IPC have not been verified.
+- **Host deterministic SIL scope**: Current execution targets are controlled Windows and Linux host environments. Host deterministic SIL validates protocol behavior, state machines, and logical timing; it does **not** verify physical MCU electrical characteristics, interrupt latency, hard real-time guarantees, functional safety certification, or official AUTOSAR conformance certification, and host CAN FD verification evidence does not extrapolate to real MCUs or CAN FD diagnostics. Native macOS virtual ECU builds and IPC have not been verified.
 - **No bundled controlled archives or compilers**: Autra does **not** distribute official AUTOSAR XSD/MOD controlled archives or host C compilers. Everyday configuration, editing, and C99 source generation run offline without them; compiling and running virtual ECUs requires a user-supplied host toolchain (`CMake`, `Ninja`, and a C compiler).
 - **Trademarks**: Autra is an independent open-source project and does not use official AUTOSAR trademarks.
 - **Contributions**: Development is maintainer-led and unsolicited external pull requests are not accepted; bug reports and feature requests are welcome via GitHub Issues. Report security vulnerabilities via [SECURITY.md](SECURITY.md).
