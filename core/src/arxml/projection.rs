@@ -460,23 +460,7 @@ impl Workspace {
                         | "ECUC-TEXTUAL-PARAM-VALUE"
                         | "ECUC-REFERENCE-VALUE"
                 );
-                let product_reference = element == "SD"
-                    && matches!(
-                        node.attribute("GID"),
-                        Some("SystemPduRef" | "ComSignalRef" | "MonitorFrameRef" | "SessionRef")
-                    )
-                    && node.parent_element().is_some_and(|parent| {
-                        parent.tag_name().name() == "SDG"
-                            && matches!(
-                                parent.attribute("GID"),
-                                Some(
-                                    "AutosarWorkbenchGlobalPduV1"
-                                        | "AutosarWorkbenchDiagnostic"
-                                        | "AutosarWorkbenchDtc"
-                                        | "AutosarWorkbenchHostRestoreDidV1"
-                                )
-                            )
-                    });
+                let product_reference = is_product_sd_reference(node);
                 let is_reference = ((element.ends_with("-REF") || element.ends_with("-TREF"))
                     && !matches!(element, "DEFINITION-REF" | "VALUE-REF"))
                     || product_reference;
@@ -1364,4 +1348,28 @@ fn bind_diagnostic(
         witness.subjects.sort();
         witness.subjects.dedup();
     }
+}
+
+/// Recognizes workbench product `<SD GID="...">` elements inside known product `<SDG>` blocks
+/// that carry ARXML target paths (shared across projection, unresolved-reference validation,
+/// and DBC delta reference impact scanning).
+pub(crate) fn is_product_sd_reference(node: Node<'_, '_>) -> bool {
+    node.is_element()
+        && node.tag_name().name() == "SD"
+        && matches!(
+            node.attribute("GID"),
+            Some("SystemPduRef" | "ComSignalRef" | "MonitorFrameRef" | "SessionRef")
+        )
+        && node.parent_element().is_some_and(|parent| {
+            parent.tag_name().name() == "SDG"
+                && matches!(
+                    parent.attribute("GID"),
+                    Some(
+                        "AutosarWorkbenchGlobalPduV1"
+                            | "AutosarWorkbenchDiagnostic"
+                            | "AutosarWorkbenchDtc"
+                            | "AutosarWorkbenchHostRestoreDidV1"
+                    )
+                )
+        })
 }

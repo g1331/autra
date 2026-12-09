@@ -27,6 +27,8 @@ const actions = [
   'openMemberProject',
   'importHandoff',
   'importHandoffDirectory',
+  'previewExportDbc',
+  'openDbcDeltaUpdate',
   'requestSave',
   'saveDirect',
   'startProject',

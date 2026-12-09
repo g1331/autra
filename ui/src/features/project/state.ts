@@ -2,11 +2,13 @@ import type { WorkspaceView } from '../../ipc/types';
 import type { CatalogConfirmation, DocumentTab, DraftGuard } from './projectTypes';
 import type {
   DbcChannelInput,
+  DbcDeltaPreview,
   DbcExportBundle,
   DbcInspectionReport,
   DbcProjectCreationPreview,
   ProjectCreationPreview,
   ProjectProjection,
+  WorkspaceDbcChannelInfo,
 } from '../../ipc/types';
 import { fieldState } from './projectGroups';
 
@@ -30,6 +32,14 @@ export type ProjectState = {
   dbcProjectPreview: DbcProjectCreationPreview | null;
   dbcExportPreview: DbcExportBundle | null;
   dbcExportDirectory: string;
+  dbcDeltaOpen: boolean;
+  dbcDeltaChannels: WorkspaceDbcChannelInfo[];
+  dbcDeltaTargetChannel: string;
+  dbcDeltaPath: string;
+  dbcDeltaEcuNode: string;
+  dbcDeltaPreview: DbcDeltaPreview | null;
+  dbcDeltaPreviewInputs: { targetChannel: string; dbcPath: string; ecuNode: string } | null;
+  dbcDeltaDiffPath: string;
   projectPreview: ProjectCreationPreview | null;
   projectPreviewKind: 'create' | 'save-as' | 'dbc';
   objectSelection: string[];
@@ -65,6 +75,14 @@ export function initialProjectState(): ProjectState {
     dbcProjectPreview: null,
     dbcExportPreview: null,
     dbcExportDirectory: '',
+    dbcDeltaOpen: false,
+    dbcDeltaChannels: [],
+    dbcDeltaTargetChannel: '',
+    dbcDeltaPath: '',
+    dbcDeltaEcuNode: '',
+    dbcDeltaPreview: null,
+    dbcDeltaPreviewInputs: null,
+    dbcDeltaDiffPath: '',
     projectPreview: null,
     projectPreviewKind: 'create',
     objectSelection: [],

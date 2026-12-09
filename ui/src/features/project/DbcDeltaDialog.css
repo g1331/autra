@@ -1,0 +1,443 @@
+/* DBC Delta Update (Diff & Merge) modal styling — strictly uses Autra dual-theme tokens. */
+.dbc-delta-controls {
+  display: grid;
+  grid-template-columns: minmax(190px, 240px) minmax(240px, 1fr) minmax(210px, 280px);
+  gap: 10px 12px;
+  align-items: start;
+  flex: none;
+  min-width: 0;
+}
+.dbc-delta-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.dbc-delta-label {
+  display: block;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.dbc-delta-controls .select-trigger,
+.dbc-delta-controls .path-picker input,
+.dbc-delta-controls .path-picker button,
+.dbc-delta-ecu-row button {
+  height: 32px;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+.dbc-delta-controls .path-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 0;
+}
+.dbc-delta-controls .path-picker input {
+  flex: 1;
+  min-width: 0;
+}
+.dbc-delta-controls .path-picker button,
+.dbc-delta-ecu-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dbc-delta-ecu-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dbc-delta-ecu-row .select-trigger {
+  flex: 1;
+  min-width: 0;
+}
+.dbc-delta-empty-state {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 12.5px;
+  text-align: center;
+}
+.dbc-delta-empty-state p {
+  margin: 0;
+  max-width: 520px;
+}
+.dbc-delta-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.dbc-delta-blocking-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--error);
+  border-radius: 6px;
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 12px;
+  font-weight: 600;
+  flex: none;
+  min-width: 0;
+}
+.dbc-delta-blocking-banner svg {
+  flex-shrink: 0;
+}
+.dbc-delta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+  flex: none;
+  min-width: 0;
+}
+.dbc-delta-bar .view-toggle {
+  flex-shrink: 0;
+}
+.dbc-delta-stats {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  font-size: 11.5px;
+  margin-left: auto;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.dbc-delta-stats > * {
+  flex-shrink: 0;
+}
+.dbc-delta-stat-mod {
+  color: var(--warning);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dbc-delta-summary-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 2px;
+}
+.dbc-delta-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.dbc-delta-section h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.dbc-delta-section-error h3 {
+  color: var(--error);
+}
+.dbc-delta-ref-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.dbc-delta-ref-table th {
+  text-align: left;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.dbc-delta-ref-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.dbc-delta-ref-table tr:last-child td {
+  border-bottom: 0;
+}
+.dbc-delta-ref-cat {
+  width: 100px;
+  white-space: nowrap;
+}
+.dbc-delta-ref-cell {
+  max-width: 240px;
+}
+.dbc-delta-ref-cell > strong,
+.dbc-delta-ref-cell > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbc-delta-ref-reason {
+  color: var(--text);
+  line-height: 1.45;
+}
+.dbc-delta-finding-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.dbc-delta-section-error .dbc-delta-finding-list {
+  color: var(--error);
+}
+.dbc-delta-noop {
+  margin: 0;
+  padding: 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 12px;
+}
+.dbc-delta-msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.dbc-delta-msg-row {
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: var(--canvas);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.dbc-delta-msg-row.is-added {
+  border-left-color: var(--success);
+}
+.dbc-delta-msg-row.is-modified {
+  border-left-color: var(--warning);
+}
+.dbc-delta-msg-row.is-removed {
+  border-left-color: var(--error);
+}
+.dbc-delta-msg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dbc-delta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dbc-delta-badge.is-added {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.dbc-delta-badge.is-modified {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.dbc-delta-badge.is-removed {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.dbc-delta-msg-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.dbc-delta-msg-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dbc-delta-sig-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dbc-delta-sig-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.dbc-delta-sig-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+.dbc-delta-sig-tag {
+  width: 14px;
+  text-align: center;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.dbc-delta-sig-tag.is-added {
+  color: var(--success);
+}
+.dbc-delta-sig-tag.is-modified {
+  color: var(--warning);
+}
+.dbc-delta-sig-tag.is-removed {
+  color: var(--error);
+}
+.dbc-delta-sig-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.dbc-delta-sig-pos {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dbc-delta-field-diffs {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.dbc-delta-field-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  margin: 0;
+  line-height: 1.4;
+}
+.dbc-delta-field-name {
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.dbc-delta-val-del {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--error-bg);
+  color: var(--error);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbc-delta-val-add {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 600;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbc-delta-arrow {
+  color: var(--muted);
+}
+.dbc-delta-preserved {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dbc-delta-preserved-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.dbc-delta-preserved-head svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+.dbc-delta-preserved-dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  font-size: 11.5px;
+}
+.dbc-delta-preserved-dl dt {
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.dbc-delta-preserved-dl dd {
+  margin: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbc-delta-unsupported {
+  padding-top: 2px;
+}
+.dbc-delta-footer-err {
+  color: var(--error) !important;
+  font-weight: 600;
+}
+@media (max-width: 1120px) {
+  .dbc-delta-controls {
+    grid-template-columns: minmax(170px, 210px) minmax(200px, 1fr) minmax(190px, 240px);
+  }
+}

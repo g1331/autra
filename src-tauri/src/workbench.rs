@@ -305,7 +305,7 @@ impl AppState {
         }))
     }
 
-    fn fingerprint(&self, session: &Session) -> String {
+    pub(crate) fn fingerprint(&self, session: &Session) -> String {
         format!("{}:{}", self.instance, session.revision)
     }
 

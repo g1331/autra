@@ -4,8 +4,9 @@ use crate::workbench::{
     StoredRecentProject, display_path_string,
 };
 use autosar_config_core::dbc::{
-    DbcChannelInput, DbcExportBundle, DbcExportReport, DbcInspectionReport,
-    DbcProjectCreationPreview, DbcProjectCreationRequest, inspect_dbc_files,
+    DbcChannelInput, DbcDeltaApplyOutcome, DbcDeltaPreview, DbcDeltaRequest, DbcExportBundle,
+    DbcExportReport, DbcInspectionReport, DbcProjectCreationPreview, DbcProjectCreationRequest,
+    WorkspaceDbcChannelInfo, inspect_dbc_files,
 };
 use autosar_config_core::{Workspace, WorkspaceView};
 use std::path::Path;
@@ -156,4 +157,228 @@ pub(crate) async fn export_dbc_to_directory(
         })
     })
     .await
+}
+
+pub(crate) fn run_list_dbc_channels(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<Vec<WorkspaceDbcChannelInfo>>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.list_dbc_channels"),
+        OperationKind::Read,
+    )?;
+    let channels = operation.snapshot.workspace()?.list_dbc_channels()?;
+    operation.commit(|_| Ok(channels))
+}
+
+pub(crate) fn run_preview_dbc_delta_update(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    request: &DbcDeltaRequest,
+) -> Result<Reply<DbcDeltaPreview>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.preview_dbc_delta"),
+        OperationKind::Read,
+    )?;
+    let preview = operation
+        .snapshot
+        .workspace()?
+        .preview_dbc_delta_update(request)?;
+    let dbc_path = request.dbc_path.clone();
+    operation.commit(|session| {
+        if !dbc_path.trim().is_empty() {
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Dbc,
+                Path::new(&dbc_path),
+            );
+        }
+        Ok(preview)
+    })
+}
+
+pub(crate) fn run_apply_dbc_delta_update(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    request: &DbcDeltaRequest,
+    revision: &str,
+) -> Result<Reply<DbcDeltaApplyOutcome>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.apply_dbc_delta"),
+        OperationKind::Edit,
+    )?;
+    let mut workspace = operation.snapshot.workspace()?.clone();
+    let (stats, changed_files) = workspace.apply_dbc_delta_update(request, revision)?;
+    let view = workspace.view();
+    let ws_fingerprint = workspace.input_fingerprint()?;
+    let mut projection = workspace.project_projection(&ws_fingerprint)?;
+    let dbc_path = request.dbc_path.clone();
+    operation.commit(move |session| {
+        session.invalidate()?;
+        session.workspace = Some(Arc::new(workspace));
+        if !dbc_path.trim().is_empty() {
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Dbc,
+                Path::new(&dbc_path),
+            );
+        }
+        projection.input_fingerprint = state.fingerprint(session);
+        Ok(DbcDeltaApplyOutcome {
+            workspace: view,
+            projection,
+            stats,
+            changed_files,
+        })
+    })
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn list_dbc_channels(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<Vec<WorkspaceDbcChannelInfo>>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_list_dbc_channels(&state, &fingerprint)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn preview_dbc_delta_update(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: DbcDeltaRequest,
+) -> Result<Reply<DbcDeltaPreview>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_preview_dbc_delta_update(&state, &fingerprint, &request)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn apply_dbc_delta_update(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: DbcDeltaRequest,
+    revision: String,
+) -> Result<Reply<DbcDeltaApplyOutcome>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_apply_dbc_delta_update(&state, &fingerprint, &request, &revision)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn desktop_dbc_delta_apply_and_undo_redo_updates_capabilities_and_dirty_state() {
+        let root =
+            std::env::temp_dir().join(format!("autra-desktop-dbc-delta-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let dbc_v1 = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Sensor
+BO_ 256 SpeedMsg: 8 Sensor
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+BO_ 512 StatusMsg: 8 BodyEcu
+ SG_ State : 0|8@1+ (1,0) [0|255] "" Sensor
+"#;
+        let dbc_v2 = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Sensor
+BO_ 256 SpeedMsg: 8 Sensor
+ SG_ SpeedKph : 0|12@1+ (0.05,0) [0|200] "km/h" BodyEcu
+BO_ 512 StatusMsg: 8 BodyEcu
+ SG_ State : 0|8@1+ (1,0) [0|255] "" Sensor
+BO_ 288 BrakeMsg: 8 Sensor
+ SG_ BrakePct : 0|8@1+ (1,0) [0|100] "%" BodyEcu
+"#;
+        let v1_path = root.join("v1.dbc");
+        let v2_path = root.join("v2.dbc");
+        fs::write(&v1_path, dbc_v1).unwrap();
+        fs::write(&v2_path, dbc_v2).unwrap();
+
+        let project_dir = root.join("Project");
+        let create_preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+            directory: project_dir.to_string_lossy().into_owned(),
+            name: "DesktopDeltaEcu".into(),
+            ecu_node: "BodyEcu".into(),
+            channels: vec![DbcChannelInput {
+                channel_name: "MainCan".into(),
+                path: v1_path.to_string_lossy().into_owned(),
+            }],
+        })
+        .unwrap();
+        let workspace = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
+
+        let state = AppState::new(root.join("settings.json")).unwrap();
+        let fp0 = state.capabilities().unwrap().fingerprint;
+        let op = state
+            .begin(
+                &fp0,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        let opened = op.publish(workspace, true, ()).unwrap();
+        let fp1 = opened.capabilities.fingerprint;
+        assert!(!opened.capabilities.can_undo);
+
+        let ch_reply = run_list_dbc_channels(&state, &fp1).unwrap();
+        assert_eq!(ch_reply.value.len(), 1);
+        assert_eq!(ch_reply.value[0].channel_name, "MainCan");
+
+        let req = DbcDeltaRequest {
+            target_channel: ch_reply.value[0].cluster_path.clone(),
+            dbc_path: v2_path.to_string_lossy().into_owned(),
+            ecu_node: Some("BodyEcu".into()),
+        };
+        let preview_reply = run_preview_dbc_delta_update(&state, &fp1, &req).unwrap();
+        assert_eq!(
+            preview_reply.value.cluster_path,
+            ch_reply.value[0].cluster_path
+        );
+        assert!(preview_reply.value.can_apply);
+        assert_eq!(preview_reply.value.stats.added_messages, 1);
+        assert_eq!(preview_reply.value.stats.modified_messages, 1);
+
+        let apply_reply =
+            run_apply_dbc_delta_update(&state, &fp1, &req, &preview_reply.value.revision).unwrap();
+        assert!(apply_reply.value.workspace.dirty);
+        assert!(apply_reply.capabilities.can_undo);
+        assert!(!apply_reply.capabilities.can_redo);
+        assert_ne!(apply_reply.capabilities.fingerprint, fp1);
+        assert_eq!(
+            apply_reply.value.projection.input_fingerprint,
+            apply_reply.capabilities.fingerprint
+        );
+
+        let fp2 = apply_reply.capabilities.fingerprint;
+        let undo_reply = state.undo_workspace(&fp2).unwrap();
+        assert!(!undo_reply.value.workspace.dirty);
+        assert!(!undo_reply.capabilities.can_undo);
+        assert!(undo_reply.capabilities.can_redo);
+
+        let fp3 = undo_reply.capabilities.fingerprint;
+        let redo_reply = state.redo_workspace(&fp3).unwrap();
+        assert!(redo_reply.value.workspace.dirty);
+        assert!(redo_reply.capabilities.can_undo);
+        assert!(!redo_reply.capabilities.can_redo);
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

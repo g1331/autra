@@ -69,6 +69,9 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("reset_project_preferences:"));
     assert!(generated.contains("undo_workspace:"));
     assert!(generated.contains("redo_workspace:"));
+    assert!(generated.contains("list_dbc_channels:"));
+    assert!(generated.contains("preview_dbc_delta_update:"));
+    assert!(generated.contains("apply_dbc_delta_update:"));
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
     assert!(generated.contains("open_releases_page:"));

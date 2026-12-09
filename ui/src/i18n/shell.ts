@@ -83,6 +83,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.apply_configuration_change': '应用更改',
     'shell.ipc.undo_workspace': '撤销更改',
     'shell.ipc.redo_workspace': '重做更改',
+    'shell.ipc.list_dbc_channels': '读取 CAN 通道列表',
+    'shell.ipc.preview_dbc_delta_update': '预览 DBC 差量更新',
+    'shell.ipc.apply_dbc_delta_update': '应用 DBC 差量合并',
     'shell.delivery.directoryHint':
       '默认预填工程下的 generated 与 build 目录；构建仅覆盖空目录或既有 Autra 构建目录。',
     'shell.delivery.customPathHint': '已记住本机自定义目录（仅存于本机设置，不写入工程仓库）。',
@@ -523,6 +526,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.apply_configuration_change': 'Apply changes',
     'shell.ipc.undo_workspace': 'Undo',
     'shell.ipc.redo_workspace': 'Redo',
+    'shell.ipc.list_dbc_channels': 'List CAN channels',
+    'shell.ipc.preview_dbc_delta_update': 'Preview DBC delta update',
+    'shell.ipc.apply_dbc_delta_update': 'Apply DBC delta merge',
     'shell.delivery.directoryHint':
       'Defaults to generated and build folders under the project root; builds overwrite empty or existing Autra build directories only.',
     'shell.delivery.customPathHint':
