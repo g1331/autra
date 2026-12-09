@@ -38,7 +38,7 @@ typedef struct {
     uint8_t data[64];        /**< Copied payload; bytes beyond dlc are ignored. */
     uint8_t channel;         /**< Driver identifier, or ComM handle for COMM operations. */
     Ecu_BatchInputType kind; /**< Operation to run in the batch input phase. */
-} Ecu_BatchFrame;
+} Ecu_BatchFrameType;
 
 /** HostBatchV2 command accepted by the bounded ASCII codec. */
 typedef enum {
@@ -48,7 +48,7 @@ typedef enum {
     ECU_BATCH_MODE,      /**< Append one controller mode change. */
     ECU_BATCH_COMMIT,    /**< Close staging and request whole-batch execution. */
     ECU_BATCH_COMM       /**< Append one ComM channel request or release. */
-} Ecu_BatchCommand;
+} Ecu_BatchCommandType;
 
 /** One native producer owns this staging state. Initialize before use.
  * Completed epoch changes only through Ecu_HostBatchComplete after execution;
@@ -66,12 +66,12 @@ typedef struct {
     uint8_t rejected;                 /**< Nonzero rejects the open batch until COMMIT. */
     uint8_t executing;                /**< Nonzero after valid COMMIT until completion/refusal. */
     uint8_t input_sequences_reserved; /**< Nonzero when bridge reserved all input sequences. */
-    EcuStatus input_status;           /**< First actual input refusal, or ECU_OK. */
-    EcuStatus transport_status;       /**< First observed transport failure, or ECU_OK. */
+    Ecu_StatusType input_status;      /**< First actual input refusal, or ECU_OK. */
+    Ecu_StatusType transport_status;  /**< First observed transport failure, or ECU_OK. */
     uint64_t transport_epoch;         /**< Logical epoch of first transport failure, ms. */
     uint16_t transport_count; /**< Observed transport failure count; overflow closes target. */
-    Ecu_BatchFrame frames[ECU_BATCH_CAPACITY]; /**< Native-owned copied frame storage. */
-} Ecu_HostBatch;
+    Ecu_BatchFrameType frames[ECU_BATCH_CAPACITY]; /**< Native-owned copied frame storage. */
+} Ecu_HostBatchType;
 
 /** Initialize caller-owned native staging with epoch/id/sequence zero.
  * @param[out] batch Caller-owned staging; NULL is ignored.
@@ -82,7 +82,7 @@ typedef struct {
  * Reentrancy: Not concurrent with another operation on the same staging object.
  * Ownership: Writes the complete object during the call; retains no pointer.
  */
-static inline void Ecu_HostBatchInitialize(Ecu_HostBatch *batch)
+static inline void Ecu_HostBatchInitialize(Ecu_HostBatchType *batch)
 {
     if (batch != NULL) {
         (void)memset(batch, 0, sizeof(*batch));
@@ -101,10 +101,10 @@ static inline void Ecu_HostBatchInitialize(Ecu_HostBatch *batch)
  * Ownership: Borrows line until return; copies accepted frames; writes command only on success.
  */
 StatusType Ecu_HostBatchParse(
-    Ecu_HostBatch *batch,
+    Ecu_HostBatchType *batch,
     const char *line,
     size_t length,
-    Ecu_BatchCommand *command);
+    Ecu_BatchCommandType *command);
 /** Publish successful execution after a real complete/quiescent boundary.
  * @param[in,out] batch Executing single-producer staging.
  * @return E_OK or E_OS_STATE/ILLEGAL_ADDRESS; refuses a nonexecuting batch.
@@ -113,6 +113,6 @@ StatusType Ecu_HostBatchParse(
  * Reentrancy: Not reentrant for the same staging object.
  * Ownership: Updates completion epoch/identity/sequence on success; retains no pointer.
  */
-StatusType Ecu_HostBatchComplete(Ecu_HostBatch *batch);
+StatusType Ecu_HostBatchComplete(Ecu_HostBatchType *batch);
 
 #endif

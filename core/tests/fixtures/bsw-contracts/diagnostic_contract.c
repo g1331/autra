@@ -36,7 +36,7 @@ const EcuPolicyConfig Ecu_Policy = {
     .tx_confirmation = ECU_TX_SYNCHRONOUS,
 #endif
 };
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     assert(id == 0x708u && length == 8u && count < 128u);
 #if defined(CAN_DIAGNOSTIC_QUEUED)

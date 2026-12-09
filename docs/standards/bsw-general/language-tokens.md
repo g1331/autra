@@ -128,11 +128,11 @@ G=A\{Rte_OsService}；E={Det_Callouts,Ecu_Config,Ecu_Execution,R,Rte,SchM_Main,E
 | Ecu_HostBusSM_ConfigType：Ecu_HostBusSM.h | CanIf_PBcfg,R,Ecu_HostBusSM | D:Ecu_HostBusSM；O:R。 |
 | Os_TargetConfigType、Os_TaskConfigType、Os_ResourceConfigType、Os_InternalResourceConfigType、Os_IsrConfigType、Os_ActivationInfoType：Os_Target.h | G | TargetConfig在{Os,Backend,Error,Interrupt,Mailbox,Schedule,Time}读Os_Config成员，Windows另有P；Task在{Os,Backend,Schedule,Time}，Resource/InternalResource/Isr在{Os,Backend}。ActivationInfo仅Backend的*info=snapshot，Os.c只转交；R构造const配置，Target借用Ecu_OsConfig。Os即Os.c，其余简称省略Os_前缀。 |
 | Os_TimeConfigType、Os_CounterConfigType、Os_AlarmConfigType、Os_ExpiryActionType、Os_ExpiryPointType、Os_ScheduleTableConfigType、Os_TickCompletionType：Os_Time.h；Os_HookConfigType：Os_Hooks.h | G | Time/Counter在{Os_Time,Os_Schedule}读字段；Alarm在Time；ExpiryAction/Point/ScheduleTable在Schedule；Hook在{Backend,Error}。TickCompletion仅Time的*record=completion；Target.batch_time只转交，Target/Bridge/probe另有完整局部对象。R定义静态配置/到期点数组。 |
-| Ecu_HostBatch：Ecu_HostBatch.h | E∪{Ecu_HostBatch} | D:Ecu_HostBatch/Ecu_HostBridge/ecu_host_batch；其他TU见既有inline Initialize的memset/sizeof，不借它称运行时解引用。 |
-| Ecu_BatchFrame：Ecu_HostBatch.h；Ecu_OutputRecord/ProtocolRecord/BatchCompletion：Ecu_Target.h | Frame为E∪{Ecu_HostBatch}；其余E | Frame在HostBatch整元素赋值、HostBridge及Target字段/下标访问；Output在Target整写和host-batch字段读；Protocol/Completion在Target整写。O:HostBridge局部记录，Probe的output/tick存储；不把这些借用当本TU指针解引用。 |
+| Ecu_HostBatchType：Ecu_HostBatch.h | E∪{Ecu_HostBatch} | D:Ecu_HostBatch/Ecu_HostBridge/ecu_host_batch；其他TU见既有inline Initialize的memset/sizeof，不借它称运行时解引用。 |
+| Ecu_BatchFrameType：Ecu_HostBatch.h；Ecu_OutputRecordType／Ecu_ProtocolRecordType／Ecu_BatchCompletionType：Ecu_Target.h | Frame为E∪{Ecu_HostBatch}；其余E | Frame在HostBatch整元素赋值、HostBridge及Target字段/下标访问；Output在Target整写和host-batch字段读；Protocol/Completion在Target整写。O:HostBridge局部记录，Probe的output/tick存储；不把这些借用当本TU指针解引用。 |
 
 CanTp_TimerType/WorkType、Dcm_WorkType、Can_HostLockType分别仅在CanTp.c、Dcm.c、Can_HostLock.c定义并访问；
-Ecu_Input/OutputSlot/ProtocolSlot仅在Target，Ecu_HostWatch仅在Bridge，完整定义不向别的TU发布。
+Ecu_InputType／Ecu_OutputSlotType／Ecu_ProtocolSlotType仅在Target，Ecu_HostWatchType仅在Bridge，完整定义不向别的TU发布。
 PortTask仅Linux port.c、ThreadState_t仅Windows port.c：完整局部对象由字节复制与按值返回承载原生句柄，保持实现私有。
 Os_ActivationQueueType/Os_NativeTaskStartType、Os_CounterWorkType、Os_InterruptStateType的完整定义分别在Backend/Time/Interrupt；registered/gate两个HANDLE成员均已纳入，未遗漏逗号后的声明。
 Std_VersionInfoType定义在Std_Types.h；Arti.h已有inline GetVersionInfo在A∪{Arti}确实通过指针写字段，

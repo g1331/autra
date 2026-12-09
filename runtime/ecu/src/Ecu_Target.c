@@ -38,19 +38,19 @@ typedef struct {
     uint8_t kind;
     uint8_t dlc;
     uint8_t data[8];
-} Ecu_Input;
+} Ecu_InputType;
 /* C99 checked storage for one complete mailbox payload. */
-typedef Ecu_Input Ecu_MailboxInput[(sizeof(Ecu_Input) <= OS_INPUT_PAYLOAD) ? 1 : -1];
+typedef Ecu_InputType Ecu_MailboxInputType[(sizeof(Ecu_InputType) <= OS_INPUT_PAYLOAD) ? 1 : -1];
 typedef struct {
     volatile Os_Atomic32Type state;
-    Ecu_OutputRecord record;
+    Ecu_OutputRecordType record;
     uint64_t driver_token;
-} Ecu_OutputSlot;
+} Ecu_OutputSlotType;
 
 typedef struct {
     volatile Os_Atomic32Type state;
-    Ecu_ProtocolRecord record;
-} Ecu_ProtocolSlot;
+    Ecu_ProtocolRecordType record;
+} Ecu_ProtocolSlotType;
 
 /* Process-local target: zero-initialized once; Prepare never resets these queues.
  * Atomic lifecycle/native-owner and slot states publish cross-thread payloads.
@@ -71,9 +71,10 @@ static volatile Os_Atomic32Type
 static uint64_t batch_epoch;     /**< Published batch epoch, ms; protected by batch_state. */
 static uint16_t batch_count;     /**< Published frame count, 0..256; protected by batch_state. */
 static uint8_t batch_needs_tick; /**< Native-published tick flag; batch_state handoff. */
-static Ecu_BatchFrame batch_frames[ECU_BATCH_CAPACITY]; /**< Payload protected by batch_state. */
-static Ecu_BatchCompletion batch_completion;            /**< Result protected by batch_state. */
-static Os_HostThreadIdType initialization_thread;       /**< Startup writes once before READY. */
+static Ecu_BatchFrameType
+    batch_frames[ECU_BATCH_CAPACITY];             /**< Payload protected by batch_state. */
+static Ecu_BatchCompletionType batch_completion;  /**< Result protected by batch_state. */
+static Os_HostThreadIdType initialization_thread; /**< Startup writes once before READY. */
 static uint64_t epoch;           /**< Owner-only current logical epoch, ms; initially zero. */
 static uint64_t processed_tick;  /**< Owner-only last processed tick ticket; initially zero. */
 static uint64_t processed_epoch; /**< Owner-only last processed epoch, ms. */
@@ -81,8 +82,9 @@ static unsigned output_retire;   /**< Owner-only next retirement slot; initially
 static unsigned output_pending;  /**< Owner-only outstanding output count; initially zero. */
 /* Confirmations taken before their epoch's cycle, retired after it in order. */
 static unsigned output_deferred; /**< Owner-only confirmations deferred until cycle. */
-static Ecu_OutputSlot outputs[ECU_TARGET_OUTPUT_CAPACITY];             /**< Atomic output slots. */
-static Ecu_ProtocolSlot protocol_failures[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic failure slots. */
+static Ecu_OutputSlotType outputs[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic output slots. */
+static Ecu_ProtocolSlotType
+    protocol_failures[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic failure slots. */
 /* Highest generated bootstrap stage that began; retirement undoes only those. */
 static uint8 bootstrap_reached; /**< Startup writes; stopped-owner shutdown reads. */
 
@@ -94,11 +96,11 @@ static void fail(void)
 static Os_Atomic32Type load(volatile Os_Atomic32Type *value) { return Os_HostAtomicLoad(value); }
 
 /* Owner-only writer; a full queue closes the target instead of dropping a record. */
-static void record_protocol_failure(EcuStatus status)
+static void record_protocol_failure(Ecu_StatusType status)
 {
     static unsigned
         protocol_write; /**< Owner-only next failure publication slot; initially zero. */
-    Ecu_ProtocolSlot *slot = &protocol_failures[protocol_write];
+    Ecu_ProtocolSlotType *slot = &protocol_failures[protocol_write];
     if (load(&slot->state) != 0) {
         fail();
     }
@@ -199,12 +201,12 @@ static StatusType native_context(void)
     return status;
 }
 
-StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecord *record)
+StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record)
 {
     static unsigned
         protocol_read; /**< Native-only next failure consumption slot; initially zero. */
     StatusType status;
-    Ecu_ProtocolSlot *slot = &protocol_failures[protocol_read];
+    Ecu_ProtocolSlotType *slot = &protocol_failures[protocol_read];
     if (record == NULL) {
         return E_OS_ILLEGAL_ADDRESS;
     }
@@ -312,7 +314,7 @@ StatusType Ecu_TargetPostFrame(
     const uint8_t data[8],
     uint64_t *ticket)
 {
-    Ecu_Input input = {0};
+    Ecu_InputType input = {0};
     StatusType status;
     if ((data == NULL) || (ticket == NULL)) {
         return E_OS_ILLEGAL_ADDRESS;
@@ -454,7 +456,7 @@ StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *st
 }
 
 #if (ECU_CANNM_ENABLED == STD_ON)
-static EcuStatus wake_nm_receiver(const Ecu_BatchFrame *frame)
+static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
 {
     for (size_t i = 0u; i < (sizeof(host_nm_wake) / sizeof(host_nm_wake[0])); ++i) {
         const Ecu_HostNmWakeType *route = &host_nm_wake[i];
@@ -484,7 +486,7 @@ static EcuStatus wake_nm_receiver(const Ecu_BatchFrame *frame)
 }
 #endif
 
-static boolean valid_network_command(const Ecu_BatchFrame *frame)
+static boolean valid_network_command(const Ecu_BatchFrameType *frame)
 {
     if ((frame->kind == ECU_BATCH_COMM_FULL) || (frame->kind == ECU_BATCH_COMM_NO)) {
         const Ecu_HostNetworkType *network = find_network(frame->channel, FALSE);
@@ -494,10 +496,10 @@ static boolean valid_network_command(const Ecu_BatchFrame *frame)
         (find_network(frame->channel, TRUE) != NULL_PTR);
 }
 
-static EcuStatus host_set_bus_off_hold(uint8_t driver, boolean hold)
+static Ecu_StatusType host_set_bus_off_hold(uint8_t driver, boolean hold)
 {
     const uint16_t slot = host_controller_slot(driver);
-    EcuStatus status = ECU_ERR_CONTROLLER;
+    Ecu_StatusType status = ECU_ERR_CONTROLLER;
     if (slot < CAN_CONTROLLER_CAPACITY) {
         bus_off_hold[slot] = hold;
         status = ECU_OK;
@@ -543,7 +545,7 @@ static int host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
     return result;
 }
 
-StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrame *frames, uint16_t count)
+StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count)
 {
     uint16_t index;
     if ((frames == NULL) && (count != 0u)) {
@@ -553,7 +555,7 @@ StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrame *frames, uint16_t count
         return E_OS_LIMIT;
     }
     for (index = 0u; index < count; ++index) {
-        const Ecu_BatchFrame *frame = &frames[index];
+        const Ecu_BatchFrameType *frame = &frames[index];
         uint8 controller;
         if (frame->kind == ECU_BATCH_FRAME) {
             if (host_frame_shape(frame->channel, frame->id, frame->dlc) == 0) {
@@ -585,12 +587,12 @@ void Ecu_TargetAbortNative(StatusType reason)
 }
 StatusType Ecu_TargetPostBatch(
     uint64_t at,
-    const Ecu_BatchFrame *frames,
+    const Ecu_BatchFrameType *frames,
     uint16_t count,
     uint64_t *ticket)
 {
     Os_TickCompletionType completed;
-    Ecu_Input input = {0};
+    Ecu_InputType input = {0};
     uint64_t mailbox_ticket;
     StatusType status;
     if (ticket == NULL) {
@@ -638,7 +640,7 @@ StatusType Ecu_TargetPostBatch(
     }
     return status;
 }
-StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletion *result)
+StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result)
 {
     StatusType status;
     if (result == NULL) {
@@ -670,7 +672,7 @@ void Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType p
         }
     }
 }
-EcuStatus Ecu_TargetEnqueueTransmit(
+Ecu_StatusType Ecu_TargetEnqueueTransmit(
     uint8 controller,
     PduIdType pdu,
     uint32_t id,
@@ -682,7 +684,7 @@ EcuStatus Ecu_TargetEnqueueTransmit(
     static uint64_t
         next_output_ticket;       /**< Owner-only monotonic output identity; initially zero. */
     static unsigned output_write; /**< Owner-only next publication slot; initially zero. */
-    Ecu_OutputSlot *slot = &outputs[output_write];
+    Ecu_OutputSlotType *slot = &outputs[output_write];
     if (Ecu_TargetIsOwner() == 0) {
         return ECU_ERR_IO;
     }
@@ -721,11 +723,11 @@ EcuStatus Ecu_TargetEnqueueTransmit(
     (void)Os_TargetNotifyNative();
     return ECU_OK;
 }
-StatusType Ecu_TargetTakeOutput(Ecu_OutputRecord *record)
+StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record)
 {
     static unsigned output_read; /**< Native-only next take slot; initially zero. */
     StatusType status;
-    Ecu_OutputSlot *slot = &outputs[output_read];
+    Ecu_OutputSlotType *slot = &outputs[output_read];
     if (record == NULL) {
         return E_OS_ILLEGAL_ADDRESS;
     }
@@ -743,8 +745,8 @@ StatusType Ecu_TargetTakeOutput(Ecu_OutputRecord *record)
 StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
 {
     static unsigned output_confirm; /**< Native-only next confirmation slot; initially zero. */
-    Ecu_OutputSlot *slot = &outputs[output_confirm];
-    Ecu_Input input = {0};
+    Ecu_OutputSlotType *slot = &outputs[output_confirm];
+    Ecu_InputType input = {0};
     uint64_t mailbox_ticket;
     StatusType status = native_context();
     if (status != E_OK) {
@@ -772,7 +774,7 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
 /* Completes the oldest confirmed output; its ticket and PDU are already proven. */
 static void retire_output(void)
 {
-    Ecu_OutputSlot *slot = &outputs[output_retire];
+    Ecu_OutputSlotType *slot = &outputs[output_retire];
     const uint64_t driver_token = slot->driver_token;
     const PduIdType pdu = slot->record.pdu;
     const uint8 channel = slot->record.channel;
@@ -786,9 +788,9 @@ static void retire_output(void)
     }
     Can_MainFunction_Write();
 }
-static EcuStatus consume_batch_input(const Ecu_BatchFrame *frame)
+static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
 {
-    EcuStatus status = ECU_OK;
+    Ecu_StatusType status = ECU_OK;
     switch (frame->kind) {
         case ECU_BATCH_FRAME:
 #if (ECU_CANNM_ENABLED == STD_ON)
@@ -844,7 +846,7 @@ static EcuStatus consume_batch_input(const Ecu_BatchFrame *frame)
     }
     return status;
 }
-static void consume(const Ecu_Input *input)
+static void consume(const Ecu_InputType *input)
 {
     if (input->kind == 1u) {
         if ((input->epoch < epoch) || ((input->epoch - epoch) > UINT64_C(1))) {
@@ -864,7 +866,7 @@ static void consume(const Ecu_Input *input)
             fail();
         }
     } else if (input->kind == 2u) {
-        Ecu_OutputSlot *slot =
+        Ecu_OutputSlotType *slot =
             &outputs[(output_retire + output_deferred) % ECU_TARGET_OUTPUT_CAPACITY];
         if ((load(&slot->state) != 3) || (slot->record.ticket != input->output_ticket) ||
             (slot->record.pdu != input->pdu) || (output_deferred >= output_pending)) {
@@ -887,7 +889,7 @@ static void consume(const Ecu_Input *input)
         (void)Os_HostAtomicExchange(&batch_state, 3);
         epoch = batch_epoch;
         for (index = 0u; index < batch_count; ++index) {
-            const EcuStatus status = consume_batch_input(&batch_frames[index]);
+            const Ecu_StatusType status = consume_batch_input(&batch_frames[index]);
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
             stage(11u);
 #endif
@@ -978,7 +980,7 @@ void Ecu_TargetTask(void)
         status = Os_TargetCurrentTick(&ticket, &delivered);
         input_status = Os_TargetTakeInput(&record);
         while (input_status == E_OK) {
-            Ecu_MailboxInput input;
+            Ecu_MailboxInputType input;
             if (record.length != sizeof(input[0])) {
                 fail();
             }

@@ -33,7 +33,7 @@ OS_MEMMAP StatusType Os_ArtiAccessStatus(void) { return os_arti_access_status; }
 
 OS_MEMMAP Os_ArtiCallerType Os_ArtiCallerSave(void)
 {
-    const Arti_AddressCapture address = Arti_SaveAddressCapture();
+    const Arti_AddressCaptureType address = Arti_SaveAddressCapture();
     const Os_ArtiCallerType previous =
         {os_arti_internal_depth, os_arti_service_depth, os_arti_access_status, address};
     os_arti_internal_depth = 0u;

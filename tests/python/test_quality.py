@@ -440,51 +440,6 @@ class QualityTests(unittest.TestCase):
                 failing = [name for name in files if quality.file_header_errors(Path(name))]
         self.assertEqual(failing, ["runtime/missing.c", "runtime/named.c"])
 
-    def test_clang_tidy_comparison_counts_each_finding_against_the_baseline(self):
-        from collections import Counter
-
-        clone = ("bugprone-x", "runtime/a.c", "} else {")
-        size = ("readability-function-size", "runtime/a.c", "void f(void)")
-        fixed = ("bugprone-y", "runtime/b.c", "x = y;")
-        # A second identical line is a new finding; fixed baseline entries do not fail CI.
-        errors = quality.clang_tidy_comparison(
-            Counter({clone: 2, size: 1}), Counter({clone: 1, size: 1, fixed: 1})
-        )
-        self.assertEqual(
-            errors, ["runtime/a.c: new clang-tidy finding [bugprone-x]: } else {"]
-        )
-
-    def test_committed_clang_tidy_baseline_parses(self):
-        baseline = quality.read_clang_tidy_baseline()
-        self.assertTrue(baseline)
-        self.assertTrue(all(name.startswith(("runtime/", "generated/")) for _, name, _ in baseline))
-
-    def test_clang_tidy_trailing_documentation_preserves_code_and_counts(self):
-        from collections import Counter
-
-        def entry(text, count=1):
-            return Counter({("readability-identifier-naming", "runtime/os/include/Test.h", text): count})
-
-        original = entry("uint8 StandardName;")
-        documented = entry("uint8 StandardName; /**< Owned by the calling actor. */")
-        self.assertEqual(quality.clang_tidy_comparison(documented, original), [])
-        self.assertEqual(quality.clang_tidy_comparison(original, documented), [])
-        self.assertEqual(quality.clang_tidy_comparison(
-            entry("#define SetEvent Os_SetEvent /**< Standard service alias. */"),
-            entry("#define SetEvent Os_SetEvent"),
-        ), [])
-        self.assertTrue(quality.clang_tidy_comparison(
-            entry('#define TEXT "/**< changed literal */"'), entry('#define TEXT "original"'),
-        ))
-        for changed in (
-            entry("uint8 OtherName; /**< Owned by the calling actor. */"),
-            entry("uint8 StandardName; /* ordinary comment */"),
-            entry("uint8 StandardName; /**< Owned by the calling actor. */", 2),
-            entry('const char *name = "/**< changed literal */";'),
-            entry("uint8 /**< embedded documentation */ StandardName;"),
-        ):
-            self.assertTrue(quality.clang_tidy_comparison(changed, original))
-
     def test_diff_hunk_counts_added_lines(self):
         diff = "@@ -2,0 +3,2 @@\n+a\n+b\n@@ -8 +10,0 @@\n-old\n"
         lines = set()
@@ -507,8 +462,7 @@ if __name__ == "__main__":
 
 
 class ClangTidyReportTests(unittest.TestCase):
-    def test_optional_report_preserves_raw_existing_findings_and_failure(self):
-        import collections
+    def test_every_in_scope_finding_fails_and_raw_report_survives_failure(self):
         import os
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -520,10 +474,9 @@ class ClangTidyReportTests(unittest.TestCase):
             def analyze(project, tidy, *, report=None):
                 if report is not None:
                     report.append(raw)
-                return collections.Counter({('readability-test', 'runtime/test.h', 'int x;'): 1})
-            baseline = collections.Counter({('readability-test', 'runtime/test.h', 'int x;'): 1})
-            with patch.dict(os.environ, {'AUTOSAR_CLANG_TIDY_REPORT': str(destination)}), patch.object(quality.shutil, 'which', return_value='tidy'), patch.object(quality, 'clang_tidy_project', side_effect=analyze), patch.object(quality, 'read_clang_tidy_baseline', return_value=baseline):
-                self.assertEqual(quality.clang_tidy_errors(root), [])
+                return {quality.clang_tidy_message(raw)}
+            with patch.dict(os.environ, {'AUTOSAR_CLANG_TIDY_REPORT': str(destination)}), patch.object(quality.shutil, 'which', return_value='tidy'), patch.object(quality, 'clang_tidy_project', side_effect=analyze):
+                self.assertEqual(quality.clang_tidy_errors(root), [quality.clang_tidy_message(raw)])
                 self.assertEqual(json.loads(destination.read_text()), [raw])
             def fail(project, tidy, *, report=None):
                 report.append(raw)
@@ -532,7 +485,7 @@ class ClangTidyReportTests(unittest.TestCase):
                 quality.clang_tidy_errors(root)
             self.assertEqual(json.loads(destination.read_text()), [raw])
 
-    def test_raw_report_parser_includes_baseline_excluded_rules_and_sample(self):
+    def test_raw_report_keeps_generated_naming_and_gate_keeps_distinct_columns(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / 'sample'
             (project / 'kernel').mkdir(parents=True)
@@ -550,8 +503,10 @@ class ClangTidyReportTests(unittest.TestCase):
             report = []
             with patch.object(quality, 'run', return_value=subprocess.CompletedProcess(['tidy'], 0, output, '')):
                 findings = quality.clang_tidy_project(project, 'tidy', report=report)
-            self.assertEqual(list(findings), [('check-one', 'runtime/Test.c', 'int runtime;')])
-            self.assertEqual(findings[('check-one', 'runtime/Test.c', 'int runtime;')], 2)
+            self.assertEqual(findings, {
+                "runtime/Test.c:1:2: clang-tidy finding [check-one]: Runtime message",
+                "runtime/Test.c:1:3: clang-tidy finding [check-one]: Other column",
+            })
             self.assertEqual(report, [
                 {'rule': 'check-one', 'file': 'runtime/Test.c', 'line': 1, 'column': 2, 'message': 'Runtime message', 'sample': 'sample'},
                 {'rule': 'readability-identifier-naming', 'file': 'bsw/Test.h', 'line': 1, 'column': 1, 'message': 'Generated message', 'sample': 'sample'},

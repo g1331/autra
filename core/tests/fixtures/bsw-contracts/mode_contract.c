@@ -35,7 +35,7 @@ static unsigned action_depth;
 static boolean postpone;
 static Std_ReturnType action_result;
 const EcuPolicyConfig Ecu_Policy = {.tx_confirmation = ECU_TX_SYNCHRONOUS};
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     assert(id == 0x456u && length == 4u && data[0] == 42u && data[1] == 0u);
     ++frames;

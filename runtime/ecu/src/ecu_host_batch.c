@@ -39,7 +39,7 @@ static int read_byte(char *byte)
 #endif
 }
 
-static void receipt(Os_HostTextType *text, const Ecu_HostBatch *state, StatusType status)
+static void receipt(Os_HostTextType *text, const Ecu_HostBatchType *state, StatusType status)
 {
     Os_HostTextAppend(text, (status == E_OK) ? "COMMIT_OK" : "COMMIT_ERROR");
     Os_HostTextField(text, " batch=", state->batch_id);
@@ -55,7 +55,7 @@ static void receipt(Os_HostTextType *text, const Ecu_HostBatch *state, StatusTyp
 }
 
 #if (ECU_CANSM_ENABLED == STD_ON)
-static int write_network_states(const Ecu_HostBatch *batch)
+static int write_network_states(const Ecu_HostBatchType *batch)
 {
     for (uint16_t ordinal = 0u; ordinal < COMM_CHANNEL_CAPACITY; ++ordinal) {
         Ecu_HostNetworkStateType state;
@@ -87,8 +87,8 @@ static int write_network_states(const Ecu_HostBatch *batch)
 #endif
 
 static int write_output(
-    const Ecu_OutputRecord *output,
-    const Ecu_HostBatch *state,
+    const Ecu_OutputRecordType *output,
+    const Ecu_HostBatchType *state,
     StatusType status,
     void *context)
 {
@@ -132,7 +132,7 @@ static int write_output(
     return Os_HostTextWrite(&text);
 }
 
-static int write_rejection(const Ecu_HostBatch *state, StatusType status)
+static int write_rejection(const Ecu_HostBatchType *state, StatusType status)
 {
     char storage[128];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -178,7 +178,8 @@ static int read_line(char line[ECU_BATCH_LINE_CAPACITY], size_t *length)
 
 static Os_HostThreadResultType host_batch_control(void *argument)
 {
-    static Ecu_HostBatch batch; /**< Native control only; HostBatchInitialize zeros before use. */
+    static Ecu_HostBatchType
+        batch; /**< Native control only; HostBatchInitialize zeros before use. */
     uint64_t started = Os_HostMonotonicMs();
     char line[ECU_BATCH_LINE_CAPACITY];
     size_t length;
@@ -199,7 +200,7 @@ static Os_HostThreadResultType host_batch_control(void *argument)
         Ecu_TargetAbortNative(E_OS_STATE);
     }
     while (read_line(line, &length) != 0) {
-        Ecu_BatchCommand command;
+        Ecu_BatchCommandType command;
         StatusType status = Ecu_HostBatchParse(&batch, line, length, &command);
         if ((status == E_OK) && (command == ECU_BATCH_NEGOTIATE)) {
             const char *confirmation = (batch.negotiated == ECU_BATCH_VERSION_3)

@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static Ecu_BatchFrame frames[256];
+static Ecu_BatchFrameType frames[256];
 static unsigned signal_outputs;
 static unsigned did_outputs;
 
@@ -16,7 +16,7 @@ static void require(int accepted)
 
 static void outputs(void)
 {
-    Ecu_OutputRecord output;
+    Ecu_OutputRecordType output;
     StatusType status = Ecu_TargetTakeOutput(&output);
     if (status == E_OK) {
         static const uint8_t expected[4] = {0x78u, 0x56u, 0x34u, 0x12u};
@@ -50,9 +50,9 @@ static void outputs(void)
     }
 }
 
-static Ecu_BatchCompletion wait_batch(uint64_t ticket)
+static Ecu_BatchCompletionType wait_batch(uint64_t ticket)
 {
-    Ecu_BatchCompletion result;
+    Ecu_BatchCompletionType result;
     uint64_t started = Os_HostMonotonicMs();
     for (;;) {
         StatusType status;
@@ -89,8 +89,8 @@ static void tick(uint64_t at)
 static StatusType intruder_status[3];
 static Os_HostThreadResultType WINAPI intruder(void *argument)
 {
-    Ecu_OutputRecord output;
-    Ecu_BatchCompletion completion;
+    Ecu_OutputRecordType output;
+    Ecu_BatchCompletionType completion;
     uint64_t *untouched = (uint64_t *)argument;
     intruder_status[0] = Ecu_TargetPostBatch(UINT64_C(0), NULL, 0u, untouched);
     intruder_status[1] = Ecu_TargetTakeOutput(&output);
@@ -102,7 +102,7 @@ static Os_HostThreadResultType WINAPI control(void *argument)
 {
     uint64_t ticket;
     uint64_t untouched = UINT64_C(42);
-    Ecu_BatchCompletion complete;
+    Ecu_BatchCompletionType complete;
     unsigned index;
     uint64_t started = Os_HostMonotonicMs();
     (void)argument;

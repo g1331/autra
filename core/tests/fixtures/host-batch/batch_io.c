@@ -44,8 +44,8 @@ int main(int argc, char **argv)
         return production_main(1, production_argv);
     }
     if (strcmp(argv[1], "fields") == 0) {
-        Ecu_HostBatch batch;
-        Ecu_OutputRecord output = {0};
+        Ecu_HostBatchType batch;
+        Ecu_OutputRecordType output = {0};
         Ecu_HostBatchInitialize(&batch);
         output.dlc = 9u;
         if (write_output(&output, &batch, E_OK, NULL) != 0) {

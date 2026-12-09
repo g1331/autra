@@ -56,7 +56,7 @@ static void arti_failure(
     }
     /* Actors are stopped; an unpublished reservation has no readable payload. */
     for (long j = 0L; j < Arti_EventCount && j < (long)ARTI_EVENT_CAPACITY; ++j) {
-        const Arti_Event *event = &Arti_Events[j];
+        const Arti_EventType *event = &Arti_Events[j];
         fprintf(stderr, "arti_record index=%ld published=%ld", j, (long)event->published);
         if (event->published == 1L) {
             fprintf(
@@ -98,7 +98,7 @@ void Os_ArtiTestShutdownObserved(void)
     unsigned service_queries = 0u, hook_errors = 0u;
     long i;
     for (i = 0L; i < Arti_EventCount; ++i) {
-        const Arti_Event *event = &Arti_Events[i];
+        const Arti_EventType *event = &Arti_Events[i];
         arti_check(event->published == 1L && event->instance_parameter == 0u);
         arti_check(strcmp(event->instance, "Os") == 0);
         if (strcmp(event->class_name, "AR_CP_OS_CAT2ISR") == 0) {

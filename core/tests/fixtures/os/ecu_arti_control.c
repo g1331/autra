@@ -119,7 +119,7 @@ void Ecu_TargetTestShutdown(StatusType reason)
         Arti_EventCount > 0 && Arti_EventCount <= (long)ARTI_EVENT_CAPACITY &&
         Arti_EventsDropped == 0);
     for (long i = 0L; i < Arti_EventCount; ++i) {
-        const Arti_Event *event = &Arti_Events[i];
+        const Arti_EventType *event = &Arti_Events[i];
         arti_require(event->published == 1L);
         arti_require(strcmp(event->instance, expected_os) == 0 && event->instance_parameter == 0u);
         if (strcmp(event->event, "OsTask_Start") == 0) {

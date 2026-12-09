@@ -38,7 +38,7 @@ typedef struct {
     uint8_t status_valid; /**< Nonzero when service_status distinguishes a result from an error. */
     volatile Arti_Atomic32Type
         published; /**< Atomic publication flag, zero until all slot payload fields are written. */
-} Arti_Event;
+} Arti_EventType;
 /** Actor-local lossless native address and service-status side data for standard uint32 event
  * payloads. */
 typedef struct {
@@ -46,7 +46,7 @@ typedef struct {
     uint8_t valid;           /**< Nonzero when address is valid for the next recorded event. */
     uint32_t service_status; /**< Captured service result for the next recorded event. */
     uint8_t status_valid;    /**< Nonzero when service_status is meaningful. */
-} Arti_AddressCapture;
+} Arti_AddressCaptureType;
 /** @brief Lossless x64 side data for standard uint32 pointer payloads.
  * @param[in] address Native address bits captured without dereferencing the address.
  * @par Return
@@ -79,7 +79,7 @@ OS_MEMMAP void Arti_CaptureServiceStatus(uint32_t status);
  * Ownership: stores scalar address/status bits only; never dereferences or retains a pointed-to
  * object.
  */
-OS_MEMMAP Arti_AddressCapture Arti_SaveAddressCapture(void);
+OS_MEMMAP Arti_AddressCaptureType Arti_SaveAddressCapture(void);
 
 /** Restore the suspended logical caller address/status capture.
  * @param[in] capture Snapshot previously returned by Arti_SaveAddressCapture.
@@ -91,7 +91,7 @@ OS_MEMMAP Arti_AddressCapture Arti_SaveAddressCapture(void);
  * Ownership: stores scalar address/status bits only; never dereferences or retains a pointed-to
  * object.
  */
-OS_MEMMAP void Arti_RestoreAddressCapture(Arti_AddressCapture capture);
+OS_MEMMAP void Arti_RestoreAddressCapture(Arti_AddressCaptureType capture);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -102,7 +102,7 @@ OS_MEMMAP void Arti_RestoreAddressCapture(Arti_AddressCapture capture);
 #endif
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP extern Arti_Event Arti_Events[ARTI_EVENT_CAPACITY];
+OS_MEMMAP extern Arti_EventType Arti_Events[ARTI_EVENT_CAPACITY];
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 /* Native atomics require the host ABI's four-byte cell type. */

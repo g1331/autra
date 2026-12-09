@@ -71,7 +71,7 @@ static Os_HostThreadResultType control(void *argument)
     }
     for (uint64_t epoch = 1u; epoch <= 3u; ++epoch) {
         uint64_t ticket;
-        Ecu_OutputRecord output;
+        Ecu_OutputRecordType output;
         Os_TickCompletionType completion;
         StatusType status;
         started = Os_HostMonotonicMs();

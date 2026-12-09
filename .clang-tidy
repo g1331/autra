@@ -1,5 +1,5 @@
 # C coding standard checks (docs/development/c-coding-standard.md). The version is pinned in
-# pyproject.toml; `quality --c-samples` runs it over generated samples against a baseline.
+# pyproject.toml; `quality --c-samples` requires zero findings in scope.
 #
 # Disabled with reason:
 # - easily-swappable-parameters: standard AUTOSAR signatures fix parameter order.
@@ -27,12 +27,15 @@ CheckOptions:
   # and members, OS service and error macros, and FreeRTOS configuration names.
   readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
   # The configured RTE section prefix is case-sensitive (SWS_MemMap_00022).
-  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '((Rte|SchM)_|OSServiceId_|OSError_|Declare[A-Z]|config[A-Z]|INCLUDE_|trace[A-Z]).*|RTE_Rte_(START|STOP)_SEC_CODE|OSErrorGetServiceId|TotalNumberOfCores|_[A-Z]+_SOURCE'
+  # SetEvent is the public OS service name (OSEK/VDX OS 2.2.3 §13.5.3.1).
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '((Rte|SchM)_|OSServiceId_|OSError_|Declare[A-Z]|config[A-Z]|INCLUDE_|trace[A-Z]).*|RTE_Rte_(START|STOP)_SEC_CODE|OSErrorGetServiceId|TotalNumberOfCores|_[A-Z]+_SOURCE|SetEvent'
   readability-identifier-naming.EnumConstantCase: UPPER_CASE
   readability-identifier-naming.TypedefSuffix: Type
-  readability-identifier-naming.TypedefIgnoredRegexp: 'boolean|u?int(8|16|32|64)(_least)?|sint(8|16|32|64)(_least)?|float(32|64)|BOOL|DWORD|HANDLE|U?LONG|ULONG_PTR|SIZE_T|CONTEXT|LP[A-Z_]+'
+  # VoidPtr and ConstVoidPtr are public R24-11 types (SWS_Platform_91001/91002).
+  readability-identifier-naming.TypedefIgnoredRegexp: 'boolean|u?int(8|16|32|64)(_least)?|sint(8|16|32|64)(_least)?|float(32|64)|BOOL|DWORD|HANDLE|U?LONG|ULONG_PTR|SIZE_T|CONTEXT|LP[A-Z_]+|VoidPtr|ConstVoidPtr'
   readability-identifier-naming.FunctionCase: lower_case
-  readability-identifier-naming.FunctionIgnoredRegexp: '[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*'
+  # R24-11 SWS_Os_91034 specifies the isOsStarted spelling (draft API).
+  readability-identifier-naming.FunctionIgnoredRegexp: '[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*|isOsStarted'
   readability-identifier-naming.GlobalVariableCase: lower_case
   readability-identifier-naming.GlobalVariableIgnoredRegexp: '[A-Z][A-Za-z0-9]*_[A-Za-z0-9]+'
   readability-identifier-naming.GlobalConstantCase: lower_case
@@ -40,7 +43,8 @@ CheckOptions:
   readability-identifier-naming.LocalVariableCase: lower_case
   readability-identifier-naming.StaticVariableCase: lower_case
   readability-identifier-naming.ParameterCase: lower_case
-  readability-identifier-naming.ParameterIgnoredRegexp: '[A-Za-z][A-Za-z0-9]*'
+  # R24-11 SWS_Os_00191 spells the public NextScheduleTable parameters this way.
+  readability-identifier-naming.ParameterIgnoredRegexp: '[A-Za-z][A-Za-z0-9]*|ScheduleTableID_From|ScheduleTableID_To'
   readability-identifier-naming.MemberCase: lower_case
   readability-identifier-naming.MemberIgnoredRegexp: '[A-Za-z][A-Za-z0-9]*'
   readability-identifier-naming.StructCase: lower_case

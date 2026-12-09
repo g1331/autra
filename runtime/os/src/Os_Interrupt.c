@@ -243,7 +243,7 @@ OS_MEMMAP static StatusType source_control(ISRType interrupt, uint32 operation, 
 
 OS_MEMMAP StatusType Os_Implementation_DisableInterruptSource(ISRType ISRID)
 {
-    const Os_ErrorParametersType arguments = {.service_DisableInterruptSource = {ISRID}};
+    const Os_ErrorParametersType arguments = {.service_disable_interrupt_source = {ISRID}};
     const StatusType status = source_control(ISRID, 0u, FALSE);
     return (Os_HookContext() == OS_HOOK_ERROR)
         ? status
@@ -253,7 +253,7 @@ OS_MEMMAP StatusType Os_Implementation_DisableInterruptSource(ISRType ISRID)
 OS_MEMMAP StatusType Os_Implementation_EnableInterruptSource(ISRType ISRID, boolean ClearPending)
 {
     const Os_ErrorParametersType arguments = {
-        .service_EnableInterruptSource = {ISRID, ClearPending}};
+        .service_enable_interrupt_source = {ISRID, ClearPending}};
     const StatusType status = source_control(ISRID, 1u, ClearPending);
     return (Os_HookContext() == OS_HOOK_ERROR)
         ? status
@@ -262,7 +262,7 @@ OS_MEMMAP StatusType Os_Implementation_EnableInterruptSource(ISRType ISRID, bool
 
 OS_MEMMAP StatusType Os_Implementation_ClearPendingInterrupt(ISRType ISRID)
 {
-    const Os_ErrorParametersType arguments = {.service_ClearPendingInterrupt = {ISRID}};
+    const Os_ErrorParametersType arguments = {.service_clear_pending_interrupt = {ISRID}};
     const StatusType status = source_control(ISRID, 2u, FALSE);
     return (Os_HookContext() == OS_HOOK_ERROR)
         ? status

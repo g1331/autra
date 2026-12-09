@@ -21,7 +21,7 @@ static unsigned offline_errors;
 
 static uint8 abstract_for(uint8 channel) { return CHANNELS - 1u - channel; }
 
-EcuStatus Ecu_ExecutionTransmit(
+Ecu_StatusType Ecu_ExecutionTransmit(
     Can_TxSinkType sink,
     uint8 controller,
     PduIdType handle,
@@ -94,7 +94,7 @@ static void request(PduIdType handle, Std_ReturnType expected)
     const PduInfoType info = {&data, NULL_PTR, 1u};
     assert(CanIf_Transmit(handle, &info) == expected);
 }
-static void input(uint8 channel, boolean fd, EcuStatus expected)
+static void input(uint8 channel, boolean fd, Ecu_StatusType expected)
 {
     const uint8 data = abstract_for(channel) + (fd ? CHANNELS : 0u);
     const uint32 id = fd ? (ID | CAN_ID_EXTENDED_FLAG | CAN_ID_FD_FLAG) : ID;

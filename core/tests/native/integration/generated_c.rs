@@ -1536,7 +1536,7 @@ LSduR_PBConfigIdType (*routing_configuration)(void) = LSduR_GetConfigurationId;
 "#,
     );
     for (index, native) in [
-        "Arti_AddressCapture",
+        "Arti_AddressCaptureType",
         "AlarmBaseRefType",
         "TaskRefType",
         "Com_StatusType",

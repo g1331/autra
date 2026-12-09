@@ -191,7 +191,7 @@ fn can_declaration_views_and_memmap_enforce_the_public_boundary() {
 #include <stdint.h>
 typedef struct { PduIdType handle; uint8_t length; uint32_t id; uint8_t *data; } ExpectedPdu;
 typedef struct {
-    EcuStatus (*sink)(uint32_t, uint8_t, const uint8_t *);
+    Ecu_StatusType (*sink)(uint32_t, uint8_t, const uint8_t *);
     uint32_t nominal_bitrate;
     uint32_t data_bitrate;
     boolean brs;
@@ -245,9 +245,9 @@ Std_ReturnType (*write_frame)(uint16_t, const Can_PduType *) = Can_Write;
     {
         let source = temp.0.join(format!("view-{index}.c"));
         let host_bindings = if includes.contains("Can_Host.h") {
-            "void (*set_mode)(CanMode) = Can_SetMode;\n\
-             CanMode (*get_mode)(void) = Can_GetMode;\n\
-             EcuStatus (*transmit_pdu)(PduIdType, uint32_t, uint8_t, const uint8_t[8]) = Can_TransmitPdu;\n"
+            "void (*set_mode)(Can_HostModeType) = Can_SetMode;\n\
+             Can_HostModeType (*get_mode)(void) = Can_GetMode;\n\
+             Ecu_StatusType (*transmit_pdu)(PduIdType, uint32_t, uint8_t, const uint8_t[8]) = Can_TransmitPdu;\n"
         } else {
             ""
         };

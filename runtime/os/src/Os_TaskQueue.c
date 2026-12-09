@@ -674,7 +674,7 @@ OS_MEMMAP StatusType Os_BackendChain(TaskType id) { return complete_activation(i
 
 OS_MEMMAP static void Os_BackendMissingEnd(void)
 {
-    const Os_ErrorParametersType arguments = {.service_TerminateTask = {0u}};
+    const Os_ErrorParametersType arguments = {.service_terminate_task = {0u}};
     Os_StackCheck();
     /* Report before leaving RUNNING, while the application's leaked resource
      * state remains observable. Normal completion then cleans this activation. */

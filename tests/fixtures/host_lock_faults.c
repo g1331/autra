@@ -103,7 +103,7 @@ void CanIf_RxIndication(const Can_HwType *mailbox, const PduInfoType *info)
     (void)mailbox;
     (void)info;
 }
-static EcuStatus emit(uint32_t id, uint8_t dlc, const uint8_t data[8])
+static Ecu_StatusType emit(uint32_t id, uint8_t dlc, const uint8_t data[8])
 {
     (void)id;
     (void)dlc;

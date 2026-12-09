@@ -1028,7 +1028,7 @@ fn render_native_base_types(
         } else if underlying == "uint32"
             || matches!(
                 native.as_str(),
-                "EcuStatus"
+                "Ecu_StatusType"
                     | "uint32"
                     | "uint32_t"
                     | "CounterType"

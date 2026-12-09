@@ -142,10 +142,10 @@ OS_MEMMAP void Os_ArtiHook(Os_HookPhaseType hook, StatusType error, sint32 retur
 /** @brief Caller classification scopes; save/restore when entering logical actors. */
 /** Complete suspended logical caller classification and capture, for balanced save/restore. */
 typedef struct {
-    uint32 internal_depth;       /**< Nested internal-origin scopes to restore. */
-    uint32 service_depth;        /**< Nested service scopes to restore. */
-    StatusType access_status;    /**< Suspended caller access-guard result. */
-    Arti_AddressCapture address; /**< Suspended caller lossless address/status capture. */
+    uint32 internal_depth;           /**< Nested internal-origin scopes to restore. */
+    uint32 service_depth;            /**< Nested service scopes to restore. */
+    StatusType access_status;        /**< Suspended caller access-guard result. */
+    Arti_AddressCaptureType address; /**< Suspended caller lossless address/status capture. */
 } Os_ArtiCallerType;
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"

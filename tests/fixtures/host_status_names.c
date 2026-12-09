@@ -5,7 +5,7 @@
 
 int main(void)
 {
-    const EcuStatus statuses[] = {
+    const Ecu_StatusType statuses[] = {
         ECU_OK,
         ECU_ERR_CONFIG,
         ECU_ERR_SIGNAL_ID,
@@ -23,7 +23,7 @@ int main(void)
         ECU_ERR_IO,
         ECU_ERR_NVM,
         ECU_ERR_CAN_BUSY,
-        (EcuStatus)99};
+        (Ecu_StatusType)99};
     for (size_t i = 0u; i < sizeof(statuses) / sizeof(statuses[0]); ++i) {
         if (puts(Ecu_StatusName(statuses[i])) < 0) {
             return 1;

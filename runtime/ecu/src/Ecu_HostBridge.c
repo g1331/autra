@@ -1,4 +1,4 @@
-/** @file HostBatchV2 execution: admits a batch, drives ticks and writes the receipt. */
+/** @file HostBatchV2 and HostBatchV3 execution: admit, drive ticks and write the receipt. */
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ComRejection.h"
@@ -9,12 +9,15 @@
 typedef struct {
     Os_HostHandleType cancel;
     uint64_t started;
-} Ecu_HostWatch;
+} Ecu_HostWatchType;
 
-static Ecu_HostWatch
+static Ecu_HostWatchType
     host_watch; /**< Sole producer joins its observer before reuse; no Init reset. */
 
-static Os_HostThreadResultType watch(void *argument)
+#define ECU_HOSTBRIDGE_START_SEC_CODE
+#include "Ecu_HostBridge_MemMap.h"
+
+static ECU_HOSTBRIDGE_CODE Os_HostThreadResultType watch(void *argument)
 {
     uint64_t elapsed = Os_HostMonotonicMs() - host_watch.started;
     (void)argument;
@@ -27,28 +30,28 @@ static Os_HostThreadResultType watch(void *argument)
     return 0u;
 }
 
-static void bridge_require(boolean accepted)
+static ECU_HOSTBRIDGE_CODE void bridge_require(boolean accepted)
 {
     if (accepted == FALSE) {
         Ecu_TargetAbortNative(E_OS_STATE);
     }
 }
 
-static void sequence(Ecu_HostBatch *batch)
+static ECU_HOSTBRIDGE_CODE void sequence(Ecu_HostBatchType *batch)
 {
     bridge_require(batch->sequence != UINT64_MAX);
     ++batch->sequence;
 }
 
-static void pump(
-    Ecu_HostBatch *batch,
-    Ecu_HostSink sink,
+static ECU_HOSTBRIDGE_CODE void pump(
+    Ecu_HostBatchType *batch,
+    Ecu_HostSinkType sink,
     void *context,
-    const Ecu_HostWatch *control)
+    const Ecu_HostWatchType *control)
 {
     bridge_require(Ecu_ComDrainRejections(FALSE) != 0);
-    Ecu_OutputRecord output;
-    Ecu_ProtocolRecord failure;
+    Ecu_OutputRecordType output;
+    Ecu_ProtocolRecordType failure;
     StatusType status;
     bridge_require((Os_HostMonotonicMs() - control->started) < ECU_BATCH_WATCHDOG_MS);
     bridge_require(Ecu_TargetState() == ECU_TARGET_READY);
@@ -74,12 +77,12 @@ static void pump(
     }
 }
 
-static void tick(
-    Ecu_HostBatch *batch,
+static ECU_HOSTBRIDGE_CODE void tick(
+    Ecu_HostBatchType *batch,
     uint64_t at,
-    Ecu_HostSink sink,
+    Ecu_HostSinkType sink,
     void *context,
-    const Ecu_HostWatch *control)
+    const Ecu_HostWatchType *control)
 {
     uint64_t ticket;
     Os_TickCompletionType result;
@@ -99,7 +102,7 @@ static void tick(
 }
 
 /* Every check that must pass before any automotive state changes. */
-static StatusType admit_batch(const Ecu_HostBatch *batch)
+static ECU_HOSTBRIDGE_CODE StatusType admit_batch(const Ecu_HostBatchType *batch)
 {
     StatusType status;
     if ((batch->epoch < batch->completed_epoch) ||
@@ -138,34 +141,9 @@ static StatusType admit_batch(const Ecu_HostBatch *batch)
     return status;
 }
 
-/* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
-StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *context)
+static ECU_HOSTBRIDGE_CODE Os_HostHandleType start_watchdog(void)
 {
     Os_HostHandleType monitor;
-    Os_TickCompletionType previous;
-    Ecu_BatchCompletion completed;
-    uint64_t at;
-    uint64_t ticket;
-    StatusType status;
-    if ((batch == NULL) || (sink == NULL)) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    if (batch->executing == 0u) {
-        return E_OS_STATE;
-    }
-    status = admit_batch(batch);
-    if (status == E_OK) {
-        status = Os_TargetTickCompletion(batch->completed_epoch, &previous);
-    }
-    if (status != E_OK) {
-        /* Nothing ran: the bridge, not its caller, discards the staged commit. */
-        batch->executing = 0u;
-        batch->count = 0u;
-        return status;
-    }
-    batch->transport_status = ECU_OK;
-    batch->transport_epoch = UINT64_C(0);
-    batch->transport_count = 0u;
     host_watch.cancel = Os_HostOpenManualEvent();
     if (host_watch.cancel == NULL) {
         Ecu_TargetAbortNative(E_OS_STATE);
@@ -175,6 +153,26 @@ StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *c
     if (monitor == NULL) {
         Ecu_TargetAbortNative(E_OS_STATE);
     }
+    return monitor;
+}
+
+static ECU_HOSTBRIDGE_CODE void stop_watchdog(Os_HostHandleType monitor)
+{
+    bridge_require(Os_HostSetEvent(host_watch.cancel) != 0);
+    bridge_require(Os_HostWait(monitor, ECU_BATCH_WATCHDOG_MS) != 0);
+    bridge_require(Os_HostClose(monitor) != 0);
+    bridge_require(Os_HostClose(host_watch.cancel) != 0);
+}
+
+static ECU_HOSTBRIDGE_CODE void run_admitted_batch(
+    Ecu_HostBatchType *batch,
+    Ecu_HostSinkType sink,
+    void *context)
+{
+    Ecu_BatchCompletionType completed;
+    uint64_t at;
+    uint64_t ticket;
+    StatusType status;
     at = batch->completed_epoch;
     while ((batch->epoch - at) > UINT64_C(1)) {
         ++at;
@@ -206,9 +204,38 @@ StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *c
     bridge_require(Ecu_HostBatchComplete(batch) == E_OK);
     bridge_require((Os_HostMonotonicMs() - host_watch.started) < ECU_BATCH_WATCHDOG_MS);
     bridge_require(sink(NULL, batch, status, context) != 0);
-    bridge_require(Os_HostSetEvent(host_watch.cancel) != 0);
-    bridge_require(Os_HostWait(monitor, ECU_BATCH_WATCHDOG_MS) != 0);
-    bridge_require(Os_HostClose(monitor) != 0);
-    bridge_require(Os_HostClose(host_watch.cancel) != 0);
+}
+
+/* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
+ECU_HOSTBRIDGE_CODE StatusType
+Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context)
+{
+    Os_HostHandleType monitor;
+    Os_TickCompletionType previous;
+    StatusType status;
+    if ((batch == NULL) || (sink == NULL)) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    if (batch->executing == 0u) {
+        return E_OS_STATE;
+    }
+    status = admit_batch(batch);
+    if (status == E_OK) {
+        status = Os_TargetTickCompletion(batch->completed_epoch, &previous);
+    }
+    if (status != E_OK) {
+        /* Nothing ran: the bridge, not its caller, discards the staged commit. */
+        batch->executing = 0u;
+        batch->count = 0u;
+        return status;
+    }
+    batch->transport_status = ECU_OK;
+    batch->transport_epoch = UINT64_C(0);
+    batch->transport_count = 0u;
+    monitor = start_watchdog();
+    run_admitted_batch(batch, sink, context);
+    stop_watchdog(monitor);
     return E_OK;
 }
+#define ECU_HOSTBRIDGE_STOP_SEC_CODE
+#include "Ecu_HostBridge_MemMap.h"

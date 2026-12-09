@@ -20,7 +20,7 @@ R8.7为Advisory/System。宏／header inline或按程序裁剪是可行替代，
 
 38个既有纯包装已由 Os_ArtiServices.c 迁入 Os.h 的原 CODE 映射区间，保留具名参数和全部函数体操作；其中29个原表位置以实际源码整改承接，待本批统一验证。不再提供这些入口的原外部定义；函数指针调用仍可用，地址属于各调用TU，不承诺跨TU地址相等。Os_Service.h只归并38个头内入口需要的既有实现声明和6个trace声明，不新增转发函数、状态或使用点。标准允许形式与固定配置依据为OS §4.6.2、BSWGeneral §7.1.10。
 
-TerminateTask还读取原生栈角色和当前Task trace状态；引入完整栈布局会把FreeRTOS配置类型带入公开头，因此本批保留原外部实现。isOsStarted、NextScheduleTable也保留原名字、参数和命名基线；三项现按上述2026-10-30精确决定保留外部形式，不将头内迁移当作批准依据。错误、资源／上下文、嵌套、退出和trace控制沿现有实现，ErrorHook R18.6状态不变。
+TerminateTask还读取原生栈角色和当前Task trace状态；引入完整栈布局会把FreeRTOS配置类型带入公开头，因此本批保留原外部实现。isOsStarted、NextScheduleTable也保留规范规定的名字和参数；三项现按上述2026-10-30精确决定保留外部形式，不将头内迁移当作批准依据。错误、资源／上下文、嵌套、退出和trace控制沿现有实现，ErrorHook R18.6状态不变。
 
 正常MemoryMap消费者通过真正头内SetEvent及函数指针观察 enter、entry、implementation、capture、return、leave 顺序；六种删除反例须先编译成功，再由专用退出4拒绝。段属性删除反例及全START／STOP结构继续保留；局部函数使用既有local_names机制核对真实ELF／PE段绑定，不再用同名公开桩定义代替服务。
 

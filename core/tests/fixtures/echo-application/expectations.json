@@ -935,7 +935,7 @@
       ]
     },
     "CanIf_Transmit": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "frame_index",
@@ -960,7 +960,7 @@
       ]
     },
     "PduR_Transmit": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "frame_index",
@@ -985,7 +985,7 @@
       ]
     },
     "CanTp_AdvanceTime": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "now_ms",
@@ -1005,7 +1005,7 @@
       ]
     },
     "Com_SetSignal": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "id",
@@ -1020,7 +1020,7 @@
       ]
     },
     "Com_GetSignal": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "id",
@@ -1040,7 +1040,7 @@
       ]
     },
     "Com_AdvanceTime": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "now_ms",
@@ -1050,7 +1050,7 @@
       ]
     },
     "Com_TriggerTransmit": {
-      "return": "EcuStatus",
+      "return": "Ecu_StatusType",
       "arguments": [
         {
           "name": "frame_index",

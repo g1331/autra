@@ -68,7 +68,7 @@ pub(in crate::integration) fn native_bits(
         match current {
             // Actor-local ARTI record: x64 address, uint8 validity, uint32 status,
             // uint8 validity, with the controlled ABI's 8-byte struct alignment.
-            "Arti_AddressCapture" => return Some(192),
+            "Arti_AddressCaptureType" => return Some(192),
             "boolean" | "uint8" | "uint8_t" | "sint8" | "int8_t" | "char" | "unsigned char" => {
                 return Some(8);
             }

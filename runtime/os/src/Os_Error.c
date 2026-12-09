@@ -42,7 +42,7 @@ OS_MEMMAP static OS_THREAD_LOCAL sint32
 #define OS_START_SEC_CONST_64
 #include "Os_MemMap.h"
 OS_MEMMAP static const Os_ErrorParametersType empty_parameters = {
-    .service_TerminateTask = {0u}}; /**< C-initialized immutable empty snapshot; no Init writes. */
+    .service_terminate_task = {0u}}; /**< C-initialized immutable empty snapshot; no Init writes. */
 #define OS_STOP_SEC_CONST_64
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE

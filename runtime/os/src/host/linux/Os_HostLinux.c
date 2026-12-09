@@ -317,76 +317,41 @@ OS_MEMMAP static int block_actor_signals(HANDLE thread)
     return status;
 }
 
-/* MR12 DIR 4.12 VIOLATION: the guarded execution stack preserves preemption and ARTI identity;
- * native bootstrap/TLS remain provider-allocated, and creation failure rolls back the mapping.
- * MR12 RULE 21.3 VIOLATION: the selected Linux TLS provider allocates its DTV with calloc.
- * MR12 RULE 22.1 VIOLATION: provider caches and process-owned live actors retain their DTV. */
-OS_MEMMAP HANDLE Os_HostCreateActor(
-    SIZE_T stack,
-    LPTHREAD_START_ROUTINE start,
-    LPVOID argument,
-    DWORD flags,
-    LPDWORD id,
-    int register_host)
+OS_MEMMAP static int actor_stack_geometry(SIZE_T stack, size_t *stack_reserve, size_t *guard_size)
 {
-    HANDLE thread;
-    pthread_attr_t attributes;
     long page;
     size_t reserve;
-    int status;
-    if ((start == NULL) || ((flags & CREATE_SUSPENDED) != 0u) ||
-        ((flags & ~(STACK_SIZE_PARAM_IS_A_RESERVATION | CREATE_SUSPENDED)) != 0u)) {
-        return NULL;
-    }
     errno = 0;
     page = sysconf(_SC_PAGESIZE);
     if ((page <= 0) || (stack > (SIZE_MAX - (size_t)page))) {
-        return NULL;
+        return 0;
     }
     reserve = (stack == 0u) ? OS_HOST_DEFAULT_STACK : stack;
     errno = 0;
     const long minimum = sysconf(_SC_THREAD_STACK_MIN);
     if ((minimum <= 0) || (reserve < ((size_t)minimum + (size_t)page))) {
-        return NULL;
+        return 0;
     }
-    reserve = ((reserve + (size_t)page - 1u) / (size_t)page) * (size_t)page;
-    thread = reserve_handle(OS_HOST_THREAD);
-    if (thread == NULL) {
-        return NULL;
-    }
+    *stack_reserve = ((reserve + (size_t)page - 1u) / (size_t)page) * (size_t)page;
+    *guard_size = (size_t)page;
+    return 1;
+}
+
+OS_MEMMAP static void release_actor_stack(HANDLE thread, size_t reserve)
+{
     errno = 0;
-    const unsigned protection = (unsigned)PROT_READ | (unsigned)PROT_WRITE;
-    const unsigned mapping_flags = (unsigned)MAP_PRIVATE | (unsigned)MAP_ANONYMOUS;
-    /* MR12 RULE 11.5 VIOLATION: mmap returns page-aligned bytes within the reviewed mapping. */
-    thread->mapping = mmap(NULL, reserve, (int)protection, (int)mapping_flags, -1, 0);
-    if (thread->mapping == MAP_FAILED) {
-        thread->mapping = NULL;
-        (void)InterlockedExchange(&thread->reserved, 0);
-        return NULL;
+    /* Failed rollback must not discard ownership of a live mapping. */
+    if (munmap(thread->mapping, reserve) != 0) {
+        ExitProcess(1u);
     }
-    errno = 0;
-    if (mprotect(thread->mapping, (size_t)page, PROT_NONE) != 0) {
-        errno = 0;
-        /* Failed rollback must not discard ownership of a live mapping. */
-        if (munmap(thread->mapping, reserve) != 0) {
-            ExitProcess(1u);
-        }
-        thread->mapping = NULL;
-        (void)InterlockedExchange(&thread->reserved, 0);
-        return NULL;
-    }
-    thread->mapping_size = reserve;
-    thread->guard_size = (size_t)page;
-    thread->entry = start;
-    thread->argument = argument;
-    thread->register_host = register_host;
-    thread->thread_id = 0u;
-    thread->requested = 0;
-    thread->acknowledged = 0;
-    thread->resumed = 0;
-    thread->ended = 0;
-    thread->joined = 0;
-    thread->exit_code = 0u;
+    thread->mapping = NULL;
+    (void)InterlockedExchange(&thread->reserved, 0);
+}
+
+OS_MEMMAP static int launch_actor(HANDLE thread, size_t reserve)
+{
+    pthread_attr_t attributes;
+    int status;
     status = pthread_attr_init(&attributes);
     if (status == 0) {
         /* clone3 sizes the hardware shadow stack from this pthread reserve. */
@@ -404,30 +369,86 @@ OS_MEMMAP HANDLE Os_HostCreateActor(
         }
         (void)pthread_attr_destroy(&attributes);
     }
-    if (status != 0) {
-        errno = 0;
-        if (munmap(thread->mapping, reserve) != 0) {
-            ExitProcess(1u);
+    return status;
+}
+
+OS_MEMMAP static DWORD wait_actor_id(HANDLE thread)
+{
+    const uint64_t end = monotonic_ms() + 2000u;
+    while (GetThreadId(thread) == 0u) {
+        if (monotonic_ms() >= end) {
+            break;
         }
+        const struct timespec interval = {.tv_sec = 0, .tv_nsec = 1000000L};
+        errno = 0;
+        (void)nanosleep(&interval, NULL);
+    }
+    if (GetThreadId(thread) == 0u) {
+        /* The actor owns its callback context and may already be running. */
+        ExitProcess(1u);
+    }
+    return GetThreadId(thread);
+}
+
+/* MR12 DIR 4.12 VIOLATION: the guarded execution stack preserves preemption and ARTI identity;
+ * native bootstrap/TLS remain provider-allocated, and creation failure rolls back the mapping.
+ * MR12 RULE 21.3 VIOLATION: the selected Linux TLS provider allocates its DTV with calloc.
+ * MR12 RULE 22.1 VIOLATION: provider caches and process-owned live actors retain their DTV. */
+OS_MEMMAP HANDLE Os_HostCreateActor(
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id,
+    int register_host)
+{
+    HANDLE thread;
+    size_t reserve;
+    size_t guard_size;
+    if ((start == NULL) || ((flags & CREATE_SUSPENDED) != 0u) ||
+        ((flags & ~(STACK_SIZE_PARAM_IS_A_RESERVATION | CREATE_SUSPENDED)) != 0u)) {
+        return NULL;
+    }
+    if (actor_stack_geometry(stack, &reserve, &guard_size) == 0) {
+        return NULL;
+    }
+    thread = reserve_handle(OS_HOST_THREAD);
+    if (thread == NULL) {
+        return NULL;
+    }
+    errno = 0;
+    const unsigned protection = (unsigned)PROT_READ | (unsigned)PROT_WRITE;
+    const unsigned mapping_flags = (unsigned)MAP_PRIVATE | (unsigned)MAP_ANONYMOUS;
+    /* MR12 RULE 11.5 VIOLATION: mmap returns page-aligned bytes within the reviewed mapping. */
+    thread->mapping = mmap(NULL, reserve, (int)protection, (int)mapping_flags, -1, 0);
+    if (thread->mapping == MAP_FAILED) {
         thread->mapping = NULL;
         (void)InterlockedExchange(&thread->reserved, 0);
         return NULL;
     }
+    errno = 0;
+    if (mprotect(thread->mapping, guard_size, PROT_NONE) != 0) {
+        release_actor_stack(thread, reserve);
+        return NULL;
+    }
+    thread->mapping_size = reserve;
+    thread->guard_size = guard_size;
+    thread->entry = start;
+    thread->argument = argument;
+    thread->register_host = register_host;
+    thread->thread_id = 0u;
+    thread->requested = 0;
+    thread->acknowledged = 0;
+    thread->resumed = 0;
+    thread->ended = 0;
+    thread->joined = 0;
+    thread->exit_code = 0u;
+    if (launch_actor(thread, reserve) != 0) {
+        release_actor_stack(thread, reserve);
+        return NULL;
+    }
     if (id != NULL) {
-        const uint64_t end = monotonic_ms() + 2000u;
-        while (GetThreadId(thread) == 0u) {
-            if (monotonic_ms() >= end) {
-                break;
-            }
-            const struct timespec interval = {.tv_sec = 0, .tv_nsec = 1000000L};
-            errno = 0;
-            (void)nanosleep(&interval, NULL);
-        }
-        if (GetThreadId(thread) == 0u) {
-            /* The actor owns its callback context and may already be running. */
-            ExitProcess(1u);
-        }
-        *id = GetThreadId(thread);
+        *id = wait_actor_id(thread);
     }
     return thread;
 }

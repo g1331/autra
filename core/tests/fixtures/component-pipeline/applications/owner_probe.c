@@ -184,7 +184,7 @@ void Ecu_TargetTestRetire(unsigned stage) { (void)stage; }
 void Ecu_TargetTestShutdown(StatusType reason) { require(reason == E_OK); }
 static void drain(void)
 {
-    Ecu_OutputRecord output;
+    Ecu_OutputRecordType output;
     StatusType status = Ecu_TargetTakeOutput(&output);
     if (status == E_OK) {
         require(printf("TX %llu %u\n", (unsigned long long)output.epoch, output.can_id) >= 0);
@@ -263,7 +263,7 @@ static void diagnostic_request(uint64_t stamp)
         Os_HostSleepMs(1u);
     }
 }
-static void take_response(Ecu_OutputRecord *output, uint64_t stamp)
+static void take_response(Ecu_OutputRecordType *output, uint64_t stamp)
 {
     const uint8 expected[8] = {7u, 0x62u, 0x12u, 0x34u, 0u, 0u, 0u, 0u};
     const uint64_t started = Os_HostMonotonicMs();
@@ -277,7 +277,7 @@ static void take_response(Ecu_OutputRecord *output, uint64_t stamp)
     require(output->epoch == stamp && output->can_id == 1800u && output->dlc == 8u);
     require(memcmp(output->data, expected, sizeof(expected)) == 0);
 }
-static void complete_response(const Ecu_OutputRecord *output)
+static void complete_response(const Ecu_OutputRecordType *output)
 {
     unsigned i;
     require(printf("LATE %llu 1800 ", (unsigned long long)output->epoch) >= 0);
@@ -314,8 +314,8 @@ static Os_HostThreadResultType control(void *argument)
     if (late_transport != 0u) {
         uint64_t ticket = 0u;
         uint64_t refused = 99u;
-        Ecu_OutputRecord old;
-        Ecu_OutputRecord current;
+        Ecu_OutputRecordType old;
+        Ecu_OutputRecordType current;
         diagnostic_request(0u);
         require(Os_TargetAdvanceOneTick(1u, &ticket) == E_OK);
         take_response(&old, 1u);

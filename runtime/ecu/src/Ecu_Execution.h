@@ -3,7 +3,7 @@
 #define ECU_EXECUTION_H
 #include "Ecu_Config.h"
 #include "Can_Host.h"
-EcuStatus Ecu_ExecutionTransmit(
+Ecu_StatusType Ecu_ExecutionTransmit(
     Can_TxSinkType sink,
     uint8 controller,
     PduIdType handle,

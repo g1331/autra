@@ -102,7 +102,7 @@ static void confirmed(PduIdType id, Std_ReturnType result)
         ++failures[index];
     }
 }
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     unsigned index;
     CanIf_PduModeType mode = CANIF_OFFLINE;

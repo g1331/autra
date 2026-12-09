@@ -10,8 +10,8 @@
 
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP Arti_Event Arti_Events[ARTI_EVENT_CAPACITY]; /**< Reserved slots, atomically published;
-                                                Arti_Init clears flags. */
+OS_MEMMAP Arti_EventType Arti_Events[ARTI_EVENT_CAPACITY]; /**< Reserved slots, atomically
+                                                published; Arti_Init clears flags. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -34,7 +34,7 @@ OS_MEMMAP volatile Arti_Atomic32Type
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_64
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL Arti_AddressCapture
+OS_MEMMAP static OS_HOST_THREAD_LOCAL Arti_AddressCaptureType
     captured_address; /**< Actor TLS capture; Arti_Init clears calling-actor validity. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_64
 #include "Os_MemMap.h"
@@ -52,15 +52,15 @@ OS_MEMMAP void Arti_CaptureServiceStatus(uint32_t status)
     captured_address.status_valid = 1u;
 }
 
-OS_MEMMAP Arti_AddressCapture Arti_SaveAddressCapture(void)
+OS_MEMMAP Arti_AddressCaptureType Arti_SaveAddressCapture(void)
 {
-    const Arti_AddressCapture saved = captured_address;
+    const Arti_AddressCaptureType saved = captured_address;
     captured_address.valid = 0u;
     captured_address.status_valid = 0u;
     return saved;
 }
 
-OS_MEMMAP void Arti_RestoreAddressCapture(Arti_AddressCapture capture)
+OS_MEMMAP void Arti_RestoreAddressCapture(Arti_AddressCaptureType capture)
 {
     captured_address = capture;
 }

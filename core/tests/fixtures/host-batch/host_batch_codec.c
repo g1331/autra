@@ -3,11 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
-static Ecu_HostBatch batch;
+static Ecu_HostBatchType batch;
 
 static StatusType line(const char *text)
 {
-    Ecu_BatchCommand command = ECU_BATCH_RX;
+    Ecu_BatchCommandType command = ECU_BATCH_RX;
     StatusType status = Ecu_HostBatchParse(&batch, text, strlen(text), &command);
     if (status != E_OK) {
         assert(command == ECU_BATCH_RX);
@@ -17,7 +17,7 @@ static StatusType line(const char *text)
 
 static void reject_invalid_arguments(void)
 {
-    Ecu_BatchCommand command = ECU_BATCH_RX;
+    Ecu_BatchCommandType command = ECU_BATCH_RX;
     assert(line("BEGIN 3") == E_OK);
     assert(Ecu_HostBatchParse(NULL, "COMMIT", 6u, &command) == E_OS_ILLEGAL_ADDRESS);
     assert(Ecu_HostBatchParse(&batch, NULL, 6u, &command) == E_OS_ILLEGAL_ADDRESS);
@@ -31,7 +31,7 @@ static void reject_invalid_arguments(void)
 
 static void reject_line(const char *text, StatusType expected)
 {
-    Ecu_BatchCommand command = ECU_BATCH_BEGIN;
+    Ecu_BatchCommandType command = ECU_BATCH_BEGIN;
     assert(Ecu_HostBatchParse(&batch, text, strlen(text), &command) == expected);
     assert(command == ECU_BATCH_BEGIN);
 }
@@ -174,7 +174,7 @@ int main(void)
     assert(line("COMMIT") == E_OS_LIMIT);
     assert(batch.batch_id == UINT64_MAX);
     {
-        Ecu_BatchCommand command = ECU_BATCH_RX;
+        Ecu_BatchCommandType command = ECU_BATCH_RX;
         const char invalid[] = {'R', 'X', '\0'};
         assert(Ecu_HostBatchParse(&batch, invalid, sizeof(invalid), &command) == E_OS_VALUE);
         assert(
