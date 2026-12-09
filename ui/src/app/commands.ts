@@ -1,6 +1,15 @@
 import { composedMessage, message } from '../i18n';
 import type { Text } from '../i18n';
 import { projectNeedsSave } from '../features/project/state';
+import {
+  canResetZoom,
+  canZoomIn,
+  canZoomOut,
+  DEFAULT_UI_ZOOM_PERCENT,
+  MAX_UI_ZOOM_PERCENT,
+  MIN_UI_ZOOM_PERCENT,
+  sanitizeUiZoomPercent,
+} from './uiZoom';
 import type { WorkbenchController } from './useWorkbench';
 
 export type Command = {
@@ -47,6 +56,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     (!c.workspace?.integrationCandidate ? message('shell.reason.standard') : '') ||
     (!c.workspace?.applicationInitialized ? initializeReason : '');
   const toolReason = c.executionReason;
+  const uiZoom = sanitizeUiZoomPercent(c.uiZoom);
   const commands: Command[] = [
     {
       id: 'new',
@@ -245,6 +255,39 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
         workspaceReadonlyReason ||
         ((c.tabs?.length ?? 0) <= 1 ? message('shell.reason.singleTab') : ''),
       run: () => c.cycleDocumentTab(-1),
+    },
+    {
+      id: 'zoom-in',
+      group: 'zoom',
+      label: message('action.zoomIn'),
+      menu: 'view',
+      shortcut: 'Ctrl+=',
+      reason: canZoomIn(uiZoom)
+        ? ''
+        : message('shell.reason.maxZoom', { max: MAX_UI_ZOOM_PERCENT }),
+      run: () => c.zoomIn(),
+    },
+    {
+      id: 'zoom-out',
+      group: 'zoom',
+      label: message('action.zoomOut'),
+      menu: 'view',
+      shortcut: 'Ctrl+-',
+      reason: canZoomOut(uiZoom)
+        ? ''
+        : message('shell.reason.minZoom', { min: MIN_UI_ZOOM_PERCENT }),
+      run: () => c.zoomOut(),
+    },
+    {
+      id: 'zoom-reset',
+      group: 'zoom',
+      label: message('action.resetZoom', { percent: uiZoom }),
+      menu: 'view',
+      shortcut: 'Ctrl+0',
+      reason: canResetZoom(uiZoom)
+        ? ''
+        : message('shell.reason.defaultZoom', { percent: DEFAULT_UI_ZOOM_PERCENT }),
+      run: () => c.resetZoom(),
     },
     {
       id: 'tree',
