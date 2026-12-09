@@ -158,6 +158,33 @@ class CommitMessageTests(unittest.TestCase):
             with patch.object(quality, 'ROOT', root):
                 self.assertEqual(quality.main(['--commit-msg', str(message_file)]), 0)
 
+    def test_source_quality_runs_bsw_gates_for_all_scope(self):
+        import io
+        from contextlib import ExitStack, redirect_stdout
+
+        from autosar_tooling import c_standard, documentation
+
+        with ExitStack() as stack:
+            for name in (
+                'commit_range_errors', 'source_paths', 'scoped_paths',
+                'document_size_errors', 'paired_tool_errors',
+            ):
+                stack.enter_context(patch.object(quality, name, return_value=[]))
+            stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
+            stack.enter_context(patch.object(quality, 'renamed_sources', return_value={}))
+            stack.enter_context(patch.object(documentation, 'check', return_value=[]))
+            host = stack.enter_context(patch.object(
+                c_standard, 'bsw_host_include_errors', return_value=['host violation'],
+            ))
+            headers = stack.enter_context(patch.object(
+                c_standard, 'bsw_module_header_errors', return_value=['header violation'],
+            ))
+            with redirect_stdout(io.StringIO()):
+                errors = quality.check('base', scope='all')
+            self.assertEqual(errors, ['host violation', 'header violation'])
+            host.assert_called_once_with(quality.ROOT)
+            headers.assert_called_once_with(quality.ROOT)
+
 
 class QualityTests(unittest.TestCase):
     def test_command_failure_keeps_stage_command_raw_exit_and_both_streams(self):

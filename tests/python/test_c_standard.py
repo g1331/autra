@@ -848,6 +848,78 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             document.write_text(document.read_text().replace("Test_Run", "Test_Other"), encoding="utf-8")
             self.assertEqual({key[0] for key in c_standard.deviation_findings(root)}, {"deviation-unrecorded", "deviation-uncommented"})
 
+    def test_bsw_host_include_gate_allows_repository_and_comments_but_ratchets(self):
+        self.assertEqual(c_standard.bsw_host_include_errors(), [])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "runtime/bsw/src").mkdir(parents=True)
+            (root / "runtime/bsw/include").mkdir(parents=True)
+            det = root / "runtime/bsw/src/Det.c"
+            det.write_text('#include "Det.h"\n#include "Det_Host.h"\n', encoding="utf-8")
+            can = root / "runtime/bsw/src/Can.c"
+            can.write_text(
+                "/* Host simulation notes:\n"
+                ' * #include "Can_Host.h"\n'
+                " */\n"
+                '// #include "Other_Host.h"\n'
+                'const char *msg = "#include \\"String_Host.h\\"";\n'
+                '#include "Can.h"\n',
+                encoding="utf-8",
+            )
+            allowlist = {("runtime/bsw/src/Det.c", "Det_Host.h"): "#799"}
+            self.assertEqual(c_standard.bsw_host_include_errors(root, allowlist=allowlist), [])
+
+            header = root / "runtime/bsw/include/Com.h"
+            header.write_text('#  include /* c */ <host/Com_HostGlue.h>\n', encoding="utf-8")
+            errors = c_standard.bsw_host_include_errors(root, allowlist=allowlist)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("runtime/bsw/include/Com.h", errors[0])
+            self.assertIn("host/Com_HostGlue.h", errors[0])
+            header.unlink()
+
+            det.write_text('#include "Det.h"\n', encoding="utf-8")
+            stale = c_standard.bsw_host_include_errors(root, allowlist=allowlist)
+            self.assertEqual(len(stale), 1, stale)
+            self.assertIn("Det_Host.h", stale[0])
+            self.assertIn("#799", stale[0])
+
+    def test_bsw_module_header_gate_allows_repository_and_enforces_ratchet(self):
+        self.assertEqual(c_standard.bsw_module_header_errors(), [])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            src = root / "runtime/bsw/src"
+            inc = root / "runtime/bsw/include"
+            src.mkdir(parents=True)
+            inc.mkdir(parents=True)
+            (inc / "CanIf_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (inc / "CanIf_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (src / "CanIf.c").write_text(
+                '/* #include "Rte_MemMap.h" */\n#include "CanIf_MemMap.h"\n',
+                encoding="utf-8",
+            )
+            fee_c = src / "Fee.c"
+            fee_c.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
+            allowlist = {"Fee": "#799"}
+            self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist=allowlist), [])
+
+            new_mod = src / "NewMod.c"
+            new_mod.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
+            errors = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("runtime/bsw/src/NewMod.c", errors[0])
+            self.assertIn("NewMod_MemMap.h", errors[0])
+            self.assertIn("NewMod_Version.h", errors[0])
+            self.assertIn("Rte_MemMap.h", errors[0])
+            new_mod.unlink()
+
+            (inc / "Fee_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (inc / "Fee_Version.h").write_text("/* version */\n", encoding="utf-8")
+            fee_c.write_text('#include "Fee_MemMap.h"\n', encoding="utf-8")
+            stale = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
+            self.assertEqual(len(stale), 1, stale)
+            self.assertIn("Fee", stale[0])
+            self.assertIn("#799", stale[0])
+
 
 if __name__ == "__main__":
     unittest.main()

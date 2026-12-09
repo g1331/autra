@@ -225,6 +225,28 @@ def memory_mapping_undefs(source: str) -> dict[int, str]:
     return result
 
 
+def _strip_comments_and_splices(source: str) -> str:
+    """Remove line splices and C comments while preserving string/char literals."""
+    spliced = re.sub(r"\\\r?\n", "", source)
+    return re.sub(
+        r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|/\*.*?\*/|//[^\n]*',
+        lambda match: match[1] if match[1] is not None else " ",
+        spliced,
+        flags=re.DOTALL,
+    )
+
+
+def _included_headers(source: str) -> list[str]:
+    """Return literal #include header targets after stripping splices and comments."""
+    headers: list[str] = []
+    for token in lex(_strip_comments_and_splices(source)):
+        if token.text.lstrip().startswith("#"):
+            included = include_scope(token.text)
+            if included is not None:
+                headers.append(included[10:-1])
+    return headers
+
+
 def verify_memory_mapping_pattern(source: str) -> int:
     """Check the shared START/include/body/STOP/include protocol before class checks."""
     active = None
@@ -232,12 +254,7 @@ def verify_memory_mapping_pattern(source: str) -> int:
     header = None
     count = 0
     # C removes splices and replaces comments before recognizing preprocessing lines.
-    source = re.sub(r"\\\r?\n", "", source)
-    source = re.sub(
-        r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|/\*.*?\*/|//[^\n]*',
-        lambda match: match[1] if match[1] is not None else " ",
-        source, flags=re.DOTALL,
-    )
+    source = _strip_comments_and_splices(source)
     for token in lex(source):
         text = token.text.strip()
         included = include_scope(text)
@@ -866,3 +883,92 @@ def documentation_locations(output: str, project: Path, *, foreign_roots: tuple[
 
 def documentation_findings(output: str, project: Path, *, foreign_roots: tuple[Path, ...] = ()) -> collections.Counter[Key]:
     return collections.Counter(documentation_locations(output, project, foreign_roots=foreign_roots).values())
+
+
+BSW_HOST_INCLUDE_ALLOWLIST: dict[tuple[str, str], str] = {
+    ("runtime/bsw/src/Can_Internal.h", "Can_Host.h"): "#800",
+    ("runtime/bsw/src/Fee.c", "Fee_HostStorage.h"): "#800",
+    ("runtime/bsw/src/Det.c", "Det_Host.h"): "#799",
+}
+
+BSW_MEMMAP_VERSION_ALLOWLIST: dict[str, str] = {
+    "Crc": "#799",
+    "Fee": "#799",
+    "NvM": "#799",
+}
+
+
+def bsw_host_include_errors(
+    root: Path = ROOT,
+    *,
+    allowlist: dict[tuple[str, str], str] = BSW_HOST_INCLUDE_ALLOWLIST,
+) -> list[str]:
+    """Reject new *Host* includes in runtime/bsw/ and require removing resolved allowlist entries."""
+    bsw_dir = root / "runtime" / "bsw"
+    found: set[tuple[str, str]] = set()
+    errors: list[str] = []
+    if bsw_dir.is_dir():
+        for path in sorted(bsw_dir.rglob("*")):
+            if path.suffix not in {".c", ".h"} or not path.is_file():
+                continue
+            relative = path.relative_to(root).as_posix()
+            for header in _included_headers(path.read_text(encoding="utf-8")):
+                if "host" not in header.lower():
+                    continue
+                key = (relative, header)
+                if key not in found:
+                    found.add(key)
+                    if key not in allowlist:
+                        errors.append(
+                            f"{relative}: disallowed host include #include {header!r} in runtime/bsw/"
+                        )
+    for (relative, header), issue in sorted(allowlist.items()):
+        if (relative, header) not in found:
+            errors.append(
+                f"bsw_host_include_allowlist: {relative} no longer includes {header!r}; "
+                f"remove resolved entry ({issue}) from allowlist"
+            )
+    return errors
+
+
+def bsw_module_header_errors(
+    root: Path = ROOT,
+    *,
+    allowlist: dict[str, str] = BSW_MEMMAP_VERSION_ALLOWLIST,
+) -> list[str]:
+    """Require independent <Mip>_MemMap.h and <Mip>_Version.h for every runtime/bsw/src/*.c module."""
+    src_dir = root / "runtime" / "bsw" / "src"
+    include_dir = root / "runtime" / "bsw" / "include"
+    violating: set[str] = set()
+    errors: list[str] = []
+    if src_dir.is_dir():
+        for path in sorted(src_dir.glob("*.c")):
+            if not path.is_file():
+                continue
+            mip = path.stem
+            relative = path.relative_to(root).as_posix()
+            expected_memmap = f"{mip}_MemMap.h"
+            expected_version = f"{mip}_Version.h"
+            headers = set(_included_headers(path.read_text(encoding="utf-8")))
+            reasons: list[str] = []
+            if not (include_dir / expected_memmap).is_file():
+                reasons.append(f"missing runtime/bsw/include/{expected_memmap}")
+            if not (include_dir / expected_version).is_file():
+                reasons.append(f"missing runtime/bsw/include/{expected_version}")
+            if "Rte_MemMap.h" in headers:
+                reasons.append(f"borrows Rte_MemMap.h instead of {expected_memmap}")
+            elif expected_memmap not in headers:
+                reasons.append(f"does not include {expected_memmap}")
+            if reasons:
+                violating.add(mip)
+                if mip not in allowlist:
+                    errors.append(
+                        f"{relative}: BSW module {mip} violates MemMap/Version isolation ({'; '.join(reasons)})"
+                    )
+    for mip, issue in sorted(allowlist.items()):
+        if mip not in violating:
+            errors.append(
+                f"bsw_module_header_allowlist: {mip} now satisfies <Mip>_MemMap.h and <Mip>_Version.h "
+                f"requirements; remove resolved entry ({issue}) from allowlist"
+            )
+    return errors
