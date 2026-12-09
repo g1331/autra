@@ -790,6 +790,37 @@ export type DefinitionDescriptor = {
   reason: LocalizedText | null;
 };
 
+export type DemContract = {
+  blockId: number;
+  clientId: number;
+  statusMask: number;
+  cycles: number[];
+  conditions: DemEnableCondition[];
+  events: DemEvent[];
+};
+
+export type DemDebounce = {
+  passed: number;
+  failed: number;
+  increment: number;
+  decrement: number;
+};
+
+export type DemEnableCondition = {
+  id: number;
+  initial: boolean;
+};
+
+export type DemEvent = {
+  id: number;
+  dtc: number;
+  immediate: boolean;
+  confirmation: number;
+  cycle: number;
+  conditions: number[];
+  debounce: DemDebounce;
+};
+
 export type DiagnosticCategory = 'input' | 'unsupported' | 'dependency' | 'tool';
 
 export type DiagnosticContract = {
@@ -1308,6 +1339,7 @@ export type PlanDescription_Deserialize = {
   communicationRuntime: CommunicationRuntimeContract | null;
   modeRuntime: ModeRuntimeContract | null;
   persistence: PersistenceContract | null;
+  dem: DemContract | null;
   schedule: ScheduleContract_Deserialize;
   counterService: Component;
   signals: SignalChannel[];
@@ -1338,6 +1370,7 @@ export type PlanDescription_Serialize = {
   communicationRuntime?: CommunicationRuntimeContract | null;
   modeRuntime?: ModeRuntimeContract | null;
   persistence?: PersistenceContract | null;
+  dem?: DemContract | null;
   schedule: ScheduleContract_Serialize;
   counterService: Component;
   signals: SignalChannel[];

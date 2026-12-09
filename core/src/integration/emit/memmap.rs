@@ -107,6 +107,9 @@ pub(in crate::integration) fn persistence_sections()
         ("NVM", "VAR_CLEARED_UNSPECIFIED"),
         ("NVM", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
         ("ECUM", "CODE"),
+        ("DEM", "CODE"),
+        ("DEM", "VAR_CLEARED_UNSPECIFIED"),
+        ("DEM", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
     ]
     .into_iter()
 }

@@ -370,7 +370,10 @@ pub(super) fn emit_schm_and_target_headers(
         ("LSduR", "LSDUR"),
         ("Fee", "FEE"),
         ("NvM", "NVM"),
-    ] {
+    ]
+    .into_iter()
+    .chain(description.dem.as_ref().map(|_| ("Dem", "DEM")))
+    {
         let main = match module {
             "CanTp" => code_prototypes(
                 module,
@@ -427,7 +430,10 @@ pub(super) fn emit_schm_and_target_headers(
     )?;
     for module in [
         "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "PduR", "LSduR", "Fee", "NvM",
-    ] {
+    ]
+    .into_iter()
+    .chain(description.dem.as_ref().map(|_| "Dem"))
+    {
         outputs.emit(
             ECU,
             format!("include/SchM_{module}_Type.h"),

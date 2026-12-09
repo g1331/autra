@@ -8,6 +8,7 @@ pub(in crate::integration) mod comm_service;
 pub(in crate::integration) mod component;
 pub(in crate::integration) mod composition;
 pub(in crate::integration) mod configuration;
+pub(in crate::integration) mod dem;
 pub(in crate::integration) mod diagnostic;
 pub(in crate::integration) mod graph;
 pub(in crate::integration) mod mode;

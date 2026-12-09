@@ -1,10 +1,12 @@
 //! Emit block descriptors, ROM defaults and the host lifecycle that owns the image.
 use super::super::outputs::ECU;
 use super::super::{PlanDiagnostic, c_layout, outputs};
+use crate::integration::inspect::dem::DemContract;
 use crate::integration::inspect::persistence::PersistenceContract;
 
 pub(super) fn emit(
     persistence: Option<&PersistenceContract>,
+    dem: Option<&DemContract>,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let blocks = persistence.map_or(&[][..], |config| &config.blocks);
@@ -33,12 +35,17 @@ pub(super) fn emit(
             "static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 rom_{index}[{length}u] = {{ {} }};\n",
             bytes(&block.rom)
         ));
-        ram_data.push_str(&format!(
-            "static NVM_VAR_CLEARED uint8 ram_{index}[{length}u];\n"
-        ));
+        let ram = if dem.is_some_and(|dem| dem.block_id == block.id) {
+            "Dem_NvRam".to_owned()
+        } else {
+            ram_data.push_str(&format!(
+                "static NVM_VAR_CLEARED uint8 ram_{index}[{length}u];\n"
+            ));
+            format!("ram_{index}")
+        };
         let second = block.slot_b.unwrap_or(0);
         descriptors.push_str(&format!(
-            "    {{ {}u, {}u, {second}u, {length}u, {}u, ram_{index}, rom_{index} }},\n",
+            "    {{ {}u, {}u, {second}u, {length}u, {}u, {ram}, rom_{index} }},\n",
             block.id, block.slot_a, block.crc_bytes
         ));
         for number in [Some(block.slot_a), block.slot_b].into_iter().flatten() {
@@ -52,6 +59,14 @@ pub(super) fn emit(
             key.extend(value.to_le_bytes());
         }
         key.push(block.crc_bytes);
+    }
+    if let Some(dem) = dem {
+        key.extend(dem.block_id.to_le_bytes());
+        for event in &dem.events {
+            key.extend(event.id.to_le_bytes());
+            key.extend(event.dtc.to_le_bytes());
+            key.push(event.confirmation);
+        }
     }
     let block_count = blocks.len();
     let capacity = block_count.max(1);
@@ -96,6 +111,39 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
         let key_length = key.len();
         let key = bytes(&key);
         let budget = (blocks + 1) * 4 + 1;
+        let dem_header = dem.map_or("", |_| "#include \"Dem_Cfg.h\"\n");
+        let pre_init = dem.map_or("", |_| "    Dem_PreInit();\n");
+        let dem_init = dem.map_or("", |_| "    else {\n        Dem_Init(NULL_PTR);\n    }\n");
+        let dem_shutdown = dem.map_or("", |_| {
+            r#"        if (Ecu_DrainDemWrite() != E_OK) {
+            return E_NOT_OK;
+        }
+        Dem_Shutdown();
+"#
+        });
+        let dem_drain = dem.map_or(String::new(), |_| {
+            format!(
+                r#"static RTE_ECUM_CODE Std_ReturnType Ecu_DrainDemWrite(void)
+{{
+    Std_ReturnType status = E_NOT_OK;
+    for (uint32 step = 0u; step < {budget}u; ++step) {{
+        NvM_RequestResultType result;
+        if (NvM_GetErrorStatus(DEM_NVM_BLOCK_ID, &result) != E_OK) {{
+            break;
+        }}
+        if (result != NVM_REQ_PENDING) {{
+            status = E_OK;
+            break;
+        }}
+        NvM_MainFunction();
+        Fee_MainFunction();
+    }}
+    return status;
+}}
+
+"#
+            )
+        });
         source.push_str(&format!(
             r#"#include "Crc.h"
 #include "EcuM.h"
@@ -103,7 +151,7 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
 #include "Ecu_Target.h"
 #include "Fee.h"
 #include "Fee_HostStoreControl.h"
-
+{dem_header}
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 {ram_data}static NVM_VAR_CLEARED uint8 image[{offset}u];
@@ -152,9 +200,9 @@ static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
     return status;
 }}
 
-RTE_ECUM_CODE void EcuM_StartupTwo(void)
+{dem_drain}RTE_ECUM_CODE void EcuM_StartupTwo(void)
 {{
-    const uint32 layout = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
+{pre_init}    const uint32 layout = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
     Fee_HostStoreLoad(image, {offset}u, layout);
     Fee_Init(&fee);
     NvM_Init(NULL_PTR);
@@ -162,15 +210,13 @@ RTE_ECUM_CODE void EcuM_StartupTwo(void)
     if (Ecu_PollPersistence(TRUE) != E_OK) {{
         ShutdownOS(E_OS_STATE);
     }}
-    /* Dem_Init belongs here after the NvM RAM blocks are restored. */
-}}
+{dem_init}}}
 
 RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 {{
     Std_ReturnType status = E_OK;
     if (reason == E_OK) {{
-        /* Dem_Shutdown belongs here while the NvM RAM blocks are still writable. */
-        NvM_WriteAll();
+{dem_shutdown}        NvM_WriteAll();
         status = Ecu_PollPersistence(FALSE);
         if (status == E_OK) {{
             status = Fee_HostStoreCommit();

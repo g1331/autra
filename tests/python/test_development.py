@@ -491,7 +491,7 @@ class CoverageTests(unittest.TestCase):
             coverage.check_table(official)
 
     def test_readme_architecture_shows_delivered_persistence_stack(self):
-        modules = ("Crc", "Fee", "NvM", "ComM", "LSduR")
+        modules = ("Crc", "Fee", "NvM", "Dem", "ComM", "LSduR")
         for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
         for render in (coverage.focused, coverage.full):
@@ -529,7 +529,7 @@ class CoverageTests(unittest.TestCase):
         for render in (coverage.focused, coverage.full):
             svg = render(tallies)
             ElementTree.fromstring(svg)
-            self.assertIn("Delivered: 14 of 123 BSW modules", svg)
+        self.assertIn("Delivered: 15 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):

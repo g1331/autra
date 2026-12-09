@@ -2,6 +2,7 @@
 
 mod communication;
 mod configuration_data;
+mod dem;
 mod diagnostic;
 mod headers;
 mod lifecycle;
@@ -30,7 +31,7 @@ pub(in crate::integration) fn files(
     let communication = description.ecu_communication()?;
     let mode = description.ecu_mode()?;
     let symbolic = symbolic_names::Names::new(description)?;
-    let mut outputs = outputs::EcuOutputs::new(target)?;
+    let mut outputs = outputs::EcuOutputs::new(target, description.dem.is_some())?;
 
     emit_rte_and_dcm_headers(
         plan,
@@ -43,7 +44,14 @@ pub(in crate::integration) fn files(
     let os = emit_os_and_cfg_headers(description, communication, mode, &symbolic, &mut outputs)?;
     emit_schm_and_target_headers(description, composition, com, mode, &os, &mut outputs)?;
 
-    persistence::emit(description.persistence.as_ref(), &mut outputs)?;
+    if let Some(config) = &description.dem {
+        dem::emit(config, &mut outputs)?;
+    }
+    persistence::emit(
+        description.persistence.as_ref(),
+        description.dem.as_ref(),
+        &mut outputs,
+    )?;
     let mut config = init_runtime_config_and_can(description, composition, communication);
     let mut routing = build_signal_and_gateway_routes(description, com, &mut config)?;
     append_diagnostic_transport_config(

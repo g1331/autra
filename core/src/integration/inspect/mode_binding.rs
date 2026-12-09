@@ -688,7 +688,17 @@ pub(in crate::integration) fn validate_owners(
         }
         if !matches!(
             module.as_str(),
-            "Can" | "CanIf" | "CanTp" | "Com" | "ComM" | "BswM" | "Dcm" | "Det" | "PduR" | "LSduR"
+            "Can"
+                | "CanIf"
+                | "CanTp"
+                | "Com"
+                | "ComM"
+                | "BswM"
+                | "Dcm"
+                | "Dem"
+                | "Det"
+                | "PduR"
+                | "LSduR"
         ) {
             return Err(reject(graph, at, "MODE_API_UNSUPPORTED"));
         }

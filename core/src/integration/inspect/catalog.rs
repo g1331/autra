@@ -209,7 +209,10 @@ pub(in crate::integration) fn bsw_catalog(
         "runtime/bsw/src/Com.c",
     );
     // Both scheduler headers are delivered as generated files.
-    let memory_modules = ["Fee", "NvM"].into_iter().filter(|module| {
+    let memory_modules = ["Fee", "NvM", "Dem"].into_iter().filter(|module| {
+        if *module == "Dem" {
+            return super::dem::configured(graph);
+        }
         graph
             .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
             .into_iter()
@@ -221,13 +224,62 @@ pub(in crate::integration) fn bsw_catalog(
             module,
             "void",
             &[],
-            &if matches!(module, "Fee" | "NvM") {
+            &if matches!(module, "Fee" | "NvM" | "Dem") {
                 format!("runtime/bsw/include/{module}.h")
             } else {
                 format!("include/SchM_{module}.h")
             },
             &format!("runtime/bsw/src/{module}.c"),
         );
+    }
+    for (symbol, args) in [
+        (
+            "Dem_SetEventStatus",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("EventStatus", "Dem_EventStatusType", "IN"),
+            ],
+        ),
+        (
+            "Dem_GetEventUdsStatus",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("UdsStatusByte", "Dem_UdsStatusByteType *", "OUT"),
+            ],
+        ),
+        (
+            "Dem_RestartOperationCycle",
+            vec![("OperationCycleId", "uint8", "IN")],
+        ),
+        (
+            "Dem_SetOperationCycleState",
+            vec![
+                ("OperationCycleId", "uint8", "IN"),
+                ("CycleState", "Dem_OperationCycleStateType", "IN"),
+            ],
+        ),
+        (
+            "Dem_SetEnableCondition",
+            vec![
+                ("EnableConditionId", "uint8", "IN"),
+                ("ConditionFulfilled", "boolean", "IN"),
+            ],
+        ),
+    ] {
+        if super::dem::configured(graph)
+            && graph
+                .objects
+                .contains_key(&format!("/AUTOSAR_Dem/BswModuleEntrys/{symbol}"))
+        {
+            add(
+                symbol,
+                "Dem",
+                "Std_ReturnType",
+                &args,
+                "runtime/bsw/include/Dem.h",
+                "runtime/bsw/src/Dem.c",
+            );
+        }
     }
     for (symbol, module) in [
         (&com.receive_main.symbol, "Com"),
@@ -320,6 +372,7 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "Com" => Some(50),
         "ComM" => Some(12),
         "Dcm" => Some(53),
+        "Dem" => Some(54),
         "PduR" => Some(51),
         "Rte" => Some(2),
         "Os" => Some(1),
@@ -401,6 +454,11 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "ComM_GetMaxComMode"
                 | "ComM_EcuM_WakeUpIndication"
                 | "Dcm_GetSecurityLevel"
+                | "Dem_SetEventStatus"
+                | "Dem_GetEventUdsStatus"
+                | "Dem_RestartOperationCycle"
+                | "Dem_SetOperationCycleState"
+                | "Dem_SetEnableCondition"
                 | "Det_ReportError"
                 | "Det_ReportRuntimeError"
                 | "LSduR_GetConfigurationId"

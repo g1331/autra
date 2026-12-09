@@ -705,6 +705,24 @@ pub(in crate::integration) fn inspect_events(
                 })?;
             graph.text(entry, "SHORT-NAME").unwrap_or("").to_owned()
         };
+        if symbol == "Dem_MainFunction"
+            && graph
+                .of_kind("ECUC-CONTAINER-VALUE")
+                .into_iter()
+                .find(|index| definition_is(graph, *index, "DemGeneral"))
+                .and_then(|index| value(graph, index, "DemTaskTime", false))
+                .and_then(milliseconds)
+                != Some(period)
+        {
+            return Err(reject(
+                graph,
+                event,
+                "PERIOD_ALARM_CONFLICT",
+                crate::product_message!(
+                    "backend.integration.configuration.bsw_main_function_period_mismatch"
+                ),
+            ));
+        }
         if !application
             && matches!(symbol.as_str(), "Dcm_MainFunction" | "CanTp_MainFunction")
             && period != counter_tick_ms
@@ -913,10 +931,12 @@ pub(in crate::integration) fn inspect_events(
                     .map(|entity| entity.symbol.clone())
                     .collect(),
             );
-        } else if modules.contains(module)
-            && (!matches!(module, "Dem" | "CanSM" | "CanNm")
+        } else if (module == "Dem" && super::dem::configured(graph))
+            || (modules.contains(module)
+                && module != "Dem"
+                && (!matches!(module, "CanSM" | "CanNm")
                 // These modules can have authoring configuration without a runtime integration.
-                || graph.objects.contains_key(&format!("/AUTOSAR_{module}/BswModuleEntrys/{symbol}")))
+                || graph.objects.contains_key(&format!("/AUTOSAR_{module}/BswModuleEntrys/{symbol}"))))
         {
             let symbol = match symbol {
                 "Com_MainFunctionRx" => configured_symbol("ComMainFunctionRx", symbol),

@@ -157,12 +157,18 @@ pub(crate) struct EcuOutputs {
 impl EcuOutputs {
     /// Registers every asset selected for `target`, reserving template assets
     /// for their emitter.
-    pub(in crate::integration) fn new(target: BuildTarget) -> Result<Self, Vec<PlanDiagnostic>> {
+    pub(in crate::integration) fn new(
+        target: BuildTarget,
+        dem: bool,
+    ) -> Result<Self, Vec<PlanDiagnostic>> {
         let mut outputs = Self {
             files: BTreeMap::new(),
             templates: BTreeMap::new(),
         };
         for asset in crate::resources::AssetInventory::embedded().selected(target, "ecu") {
+            if !dem && asset.relative_path == "runtime/bsw/include/Dem_MemMap.h" {
+                continue;
+            }
             if let Some((producer, path)) = template_of(asset) {
                 let path = delivered(path);
                 if outputs.templates.contains_key(&path) {
@@ -173,6 +179,15 @@ impl EcuOutputs {
         }
         let assets = super::ecu::source_assets(target).map_err(super::ecu::reject)?;
         for (path, asset) in assets {
+            if !dem
+                && (path.starts_with("bsw/include/Dem")
+                    || matches!(
+                        path.as_str(),
+                        "bsw/src/Dem.c" | "integration/src/SchM_Dem_Host.c"
+                    ))
+            {
+                continue;
+            }
             outputs.register(path, Producer::Asset(asset), Cow::Borrowed(asset.bytes))?;
         }
         Ok(outputs)
@@ -406,7 +421,7 @@ mod tests {
     use super::*;
 
     fn outputs() -> EcuOutputs {
-        EcuOutputs::new(BuildTarget::LinuxX64ControlledV1).unwrap()
+        EcuOutputs::new(BuildTarget::LinuxX64ControlledV1, false).unwrap()
     }
 
     #[test]

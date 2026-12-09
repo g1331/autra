@@ -371,6 +371,8 @@ fn inspect_with_catalog(
     allowed.extend("NvMCompiledConfigId NvMDatasetSelectionBits NvMNvramBlockIdentifier NvMNvBlockBaseNumber NvMNvBlockLength NvMNvBlockNum NvMNvramDeviceId NvMRomBlockNum NvMBlockUseCrc NvMBlockCrcType NvMBlockManagementType AutraNvMRomDefaultHex".split_ascii_whitespace());
     let mut allowed_references: BTreeSet<_> = SUPPORTED_REFERENCES.split_whitespace().collect();
     allowed_references.extend(RUNTIME_REFERENCES.split_ascii_whitespace());
+    allowed.extend(super::dem::PARAMETERS.split_ascii_whitespace());
+    allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
     if let Some(module) = modules
         .iter()
@@ -468,7 +470,9 @@ fn inspect_with_catalog(
         selected.push(found[0]);
     }
     selected.extend(modules.iter().copied().filter(|index| {
-        definition_is(graph, *index, "NvM") || definition_is(graph, *index, "Fee")
+        definition_is(graph, *index, "NvM")
+            || definition_is(graph, *index, "Fee")
+            || (super::dem::configured(graph) && definition_is(graph, *index, "Dem"))
     }));
     // All configuration is generated before compilation; link-time and post-build
     // variants are not offered (e.g. SWS_CANIF_00378 applies to link time).

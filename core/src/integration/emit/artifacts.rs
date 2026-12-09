@@ -21,6 +21,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "Com" => Some("COM_STATE"),
         "ComM" => Some("COMM_STATE"),
         "Dcm" => Some("DCM_STATE"),
+        "Dem" => Some("DEM_STATE"),
         "Det" => Some("DET_STATE"),
         "Fee" => Some("FEE_STATE"),
         "NvM" => Some("NVM_STATE"),
@@ -162,7 +163,10 @@ fn rte_symbol(name: &str, return_type: &str, args: &[(&str, &str, &str)]) -> Sym
 fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagnostic>> {
     for module in [
         "BswM", "Can", "CanIf", "CanTp", "Com", "ComM", "Dcm", "Det", "LSduR", "PduR", "Fee", "NvM",
-    ] {
+    ]
+    .into_iter()
+    .chain(delivered.contains_key("bsw/src/Dem.c").then_some("Dem"))
+    {
         let path = format!("generated/include/SchM_{module}.h");
         let bytes = delivered
             .get(path.as_str())
@@ -1535,7 +1539,7 @@ fn render_module_resource_consumption(
         Ok(format!(
             "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS>{prefixes}</SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
         ))
-    } else if matches!(module, "Crc" | "Fee" | "NvM" | "EcuM") {
+    } else if matches!(module, "Crc" | "Fee" | "NvM" | "EcuM" | "Dem") {
         let scope = module.to_ascii_uppercase();
         let (prefix, header) = if module == "EcuM" {
             ("RTE_ECUM", "Rte")
@@ -1757,6 +1761,7 @@ fn render_module_package(
         "Crc" => vec!["Crc"],
         "Fee" => vec!["Fee", "Det"],
         "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
+        "Dem" => vec!["Dem", "Det", "NvM"],
         "EcuM" => vec!["Rte", "NvM"],
         "LSduR" | "PduR" => vec![module, "Rte"],
         _ => Vec::new(),
@@ -1874,6 +1879,7 @@ pub(in crate::integration) fn files(
         .iter()
         .copied()
         .chain(plan.persistence.as_ref().map(|_| "EcuM"))
+        .chain(plan.dem.as_ref().map(|_| "Dem"))
     {
         render_module_package(
             plan,
