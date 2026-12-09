@@ -235,6 +235,7 @@ function useWorkbenchController() {
     setInspectorTab: field('inspectorTab'),
     setPlannedModuleHelp: field('plannedModuleHelp'),
     setCommFocus: field('commFocus'),
+    setDiagFocus: field('diagFocus'),
     setActiveFieldId: field('activeFieldId'),
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),

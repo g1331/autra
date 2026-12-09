@@ -22,8 +22,13 @@ pub(crate) use protocol::describe_can_rejection;
 pub use protocol::{
     HostBatchLine, HostBatchOutRecord, HostBatchReceipt, HostBatchReject, parse_host_batch_line,
 };
-pub use session::{VirtualEcuSession, plan_build_fingerprint, reserve_testbench_work_directory};
-pub use uds::{encode_uds_isotp_frames, explain_nrc, parse_uds_response};
+pub use session::{
+    VirtualEcuSession, VirtualEcuStartOptions, plan_build_fingerprint,
+    reserve_testbench_work_directory,
+};
+pub use uds::{
+    encode_uds_isotp_frames, explain_nrc, parse_uds_response, parse_uds_response_with_context,
+};
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -139,7 +144,63 @@ pub struct TestbenchDid {
     pub hex: String,
     pub name: String,
     pub built_in: bool,
+    pub readable: bool,
+    pub writable: bool,
+    pub byte_length: Option<u16>,
     pub sessions: Vec<u8>,
+    pub write_sessions: Vec<u8>,
+    pub write_security_levels: Vec<u8>,
+    pub nvm_backed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchSecurityLevel {
+    pub level: u8,
+    pub name: String,
+    pub seed_size: u16,
+    pub key_size: u16,
+    pub max_attempts: Option<u8>,
+    pub delay_ms: u32,
+    pub boot_delay_ms: u32,
+    pub reset_attempts_on_timeout: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchRoutine {
+    pub routine_id: u16,
+    pub hex: String,
+    pub name: String,
+    pub supports_start: bool,
+    pub supports_stop: bool,
+    pub supports_results: bool,
+    pub start_request_bytes: u16,
+    pub stop_request_bytes: u16,
+    pub result_request_bytes: u16,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchDemEvent {
+    pub event_id: u16,
+    pub name: String,
+    pub dtc: u32,
+    pub dtc_hex: String,
+    pub immediate: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchDemInfo {
+    pub status_mask: u8,
+    pub events: Vec<TestbenchDemEvent>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +224,10 @@ pub struct TestbenchDiagnosticInfo {
     pub n_cr_ms: u32,
     pub buffer_bytes: u32,
     pub dids: Vec<TestbenchDid>,
+    pub security_levels: Vec<TestbenchSecurityLevel>,
+    pub routines: Vec<TestbenchRoutine>,
+    pub dem: Option<TestbenchDemInfo>,
+    pub persistence_enabled: bool,
     pub supported_services: Vec<u8>,
     pub planned_services: Vec<u8>,
 }
@@ -173,6 +238,7 @@ pub struct TestbenchDiagnosticInfo {
 pub struct TestbenchCatalog {
     pub profile: String,
     pub default_step_ms: u32,
+    pub persistence_enabled: bool,
     pub channels: Vec<TestbenchChannel>,
     pub frames: Vec<TestbenchFrame>,
     pub diagnostic: Option<TestbenchDiagnosticInfo>,
@@ -242,7 +308,18 @@ pub enum UdsResponseStatus {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchDtcRecord {
+    pub dtc: u32,
+    pub dtc_hex: String,
+    pub status_byte: u8,
+    pub event_name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct UdsResponseView {
+    pub epoch_ms: u64,
     pub request_hex: String,
     pub response_hex: Option<String>,
     pub status: UdsResponseStatus,
@@ -255,6 +332,17 @@ pub struct UdsResponseView {
     pub session_id: Option<u8>,
     pub p2_ms: Option<u16>,
     pub p2_star_ms: Option<u32>,
+    pub routine_id_hex: Option<String>,
+    pub routine_subfunction: Option<u8>,
+    pub routine_status_hex: Option<String>,
+    pub security_seed_hex: Option<String>,
+    pub security_unlocked_level: Option<u8>,
+    pub dtc_subfunction: Option<u8>,
+    pub dtc_status_availability_mask: Option<u8>,
+    pub dtc_count: Option<u16>,
+    pub dtc_records: Vec<TestbenchDtcRecord>,
+    pub dtc_setting_on: Option<bool>,
+    pub rcrrp_count: u32,
     pub nrc_code: Option<u8>,
     pub nrc_name: Option<String>,
     pub nrc_description_zh: Option<String>,
@@ -296,6 +384,13 @@ pub struct TestbenchSessionSnapshot {
     pub build_directory: Option<String>,
     pub epoch_ms: u64,
     pub active_session: u8,
+    pub s3_remaining_ms: Option<u32>,
+    pub active_security_level: u8,
+    pub security_attempt_count: u8,
+    pub security_delay_remaining_ms: u32,
+    pub dtc_setting_enabled: bool,
+    pub nv_store_active: bool,
+    pub nv_store_label: Option<String>,
     pub catalog: Option<TestbenchCatalog>,
     pub channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     pub signals: Vec<DecodedSignalValue>,

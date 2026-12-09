@@ -64,6 +64,7 @@ macro_rules! ipc_commands {
             testbench::testbench_status,
             testbench::build_testbench_ecu,
             testbench::start_virtual_ecu,
+            testbench::restart_virtual_ecu,
             testbench::stop_virtual_ecu,
             testbench::virtual_ecu_send_can,
             testbench::virtual_ecu_send_uds,

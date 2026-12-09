@@ -1055,6 +1055,7 @@ function makeRichController(overrides = {}) {
     setInspectorVisible: vi.fn(),
     setPlannedModuleHelp: vi.fn(),
     setCommFocus: vi.fn(),
+    setDiagFocus: vi.fn(),
     ...overrides,
   });
 }
@@ -1130,11 +1131,16 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   fireEvent.click(view.container.querySelector('[data-mod="Com"]'));
   expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
-  // Clicking planned M2 module (Dem) opens right help drawer instead of fake editor
-  fireEvent.click(view.container.querySelector('[data-mod="Dem"]'));
-  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'Dem' }));
+  // Clicking planned M2 module (CanNm) opens right help drawer instead of fake editor
+  fireEvent.click(view.container.querySelector('[data-mod="CanNm"]'));
+  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'CanNm' }));
   expect(c.setInspectorTab).toHaveBeenCalledWith('help');
   expect(c.setInspectorVisible).toHaveBeenCalledWith(true);
+
+  // Clicking Dem opens DiagnosticsView focused on the Dem sub-tab
+  fireEvent.click(view.container.querySelector('[data-mod="Dem"]'));
+  expect(c.setDiagFocus).toHaveBeenCalledWith({ tab: 'dem' });
+  expect(c.openDocument).toHaveBeenCalledWith({ kind: 'diagnostics' });
 });
 
 test('CommunicationView supports 64B empty-tail folding, collapsible frame table, overlap quick-fix, and shared ECUC staging', () => {
@@ -1202,12 +1208,18 @@ test('CommunicationView supports 64B empty-tail folding, collapsible frame table
   expect(view.container.textContent).toContain('0x120 → 0x120');
 });
 
-test('DiagnosticsView renders DoCAN summary, stages DID edits into shared changes, and shows honest M2-A slot', () => {
+test('DiagnosticsView renders DoCAN summary, stages DID edits into shared changes, and shows honest 9-service bar + 4 sub-tabs', () => {
   const c = makeRichController();
   const view = render(React.createElement(DiagnosticsView, { controller: c }));
 
   expect(view.getByTestId('diagnostics-view').textContent).toContain('0x720');
   expect(view.getByTestId('diagnostics-view').textContent).toContain('0x728');
+  expect(view.queryByTestId('diag-m2-slot')).toBeNull();
+  expect(view.getByTestId('diag-service-bar').textContent).not.toContain('M2-A');
+  expect(view.getByTestId('diag-tab-did')).toBeTruthy();
+  expect(view.getByTestId('diag-tab-security')).toBeTruthy();
+  expect(view.getByTestId('diag-tab-dem')).toBeTruthy();
+  expect(view.getByTestId('diag-tab-nvm')).toBeTruthy();
 
   const didInput = view.container.querySelector('[data-field-id="f-did-id"]');
   expect(didInput.value).toBe('0x0102');
@@ -1239,10 +1251,12 @@ test('DiagnosticsView renders DoCAN summary, stages DID edits into shared change
     }),
   );
 
-  // Expand M2-A extension disclosure
-  const slotToggle = within(view.getByTestId('diag-m2-slot')).getByRole('button');
-  fireEvent.click(slotToggle);
-  expect(view.getByTestId('diag-m2-slot').textContent).toContain('M2-A');
+  // Unconfigured Dem/NvM tabs render honest empty states with zero native selects
+  fireEvent.click(view.getByTestId('diag-tab-dem'));
+  expect(view.getByTestId('diag-dem-unconfigured')).toBeTruthy();
+  fireEvent.click(view.getByTestId('diag-tab-nvm'));
+  expect(view.getByTestId('diag-nvm-unconfigured')).toBeTruthy();
+  expect(view.container.querySelectorAll('select')).toHaveLength(0);
 });
 
 test('CommunicationView displays uppercase hex CAN IDs by default, supports HEX/DEC toggle, and accepts hex or decimal input with zero fake dirty', () => {

@@ -22,6 +22,13 @@ export type CommFocusRequest = {
   signalId?: string;
 };
 
+export type DiagFocusTab = 'did' | 'security' | 'dem' | 'nvm';
+
+export type DiagFocusRequest = {
+  tab: DiagFocusTab;
+  highlightBlockId?: number;
+};
+
 export type TreeRevealRequest = {
   kind: 'object' | 'source';
   id: string;
@@ -41,6 +48,7 @@ export type ShellState = {
   inspectorTab: InspectorTab;
   plannedModuleHelp: PlannedModuleHelp | null;
   commFocus: CommFocusRequest | null;
+  diagFocus: DiagFocusRequest | null;
   navigationHistory: NavigationHistory;
   treeMode: 'objects' | 'files';
   treeFilter: string;
@@ -74,6 +82,7 @@ export function initialShellState(): ShellState {
     inspectorTab: 'help',
     plannedModuleHelp: null,
     commFocus: null,
+    diagFocus: null,
     navigationHistory: emptyNavigationHistory(),
     treeMode: 'objects',
     treeFilter: '',

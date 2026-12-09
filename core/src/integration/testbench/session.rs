@@ -8,7 +8,8 @@ use super::protocol::{
     describe_uds_rejection, format_rejection, parse_host_batch_line,
 };
 use super::uds::{
-    IsoTpFrame, decode_isotp_frame, encode_uds_isotp_frames, pad_isotp_frame, parse_uds_response,
+    IsoTpFrame, decode_isotp_frame, encode_uds_isotp_frames, pad_isotp_frame,
+    parse_uds_response_with_context,
 };
 use super::{
     DecodedSignalValue, TestbenchCatalog, TestbenchChannelMode, TestbenchDirection,
@@ -67,11 +68,20 @@ struct BatchExecutionResult {
     reject: Option<HostBatchReject>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct VirtualEcuStartOptions {
+    pub nv_store_dir: Option<PathBuf>,
+    pub retained_traces: Vec<TestbenchTraceEntry>,
+    pub next_trace_id: u64,
+    pub startup_divider_summary: Option<String>,
+}
+
 /// Live managed `ecu_host_batch` process speaking `PROTOCOL HostBatchV2`.
 pub struct VirtualEcuSession {
     owner: ProcessOwner,
     process: OwnedProcess,
     log_dir: PathBuf,
+    nv_store_dir: Option<PathBuf>,
     stdout_offset: u64,
     pending_line: String,
     binary_path: PathBuf,
@@ -81,6 +91,10 @@ pub struct VirtualEcuSession {
     catalog: TestbenchCatalog,
     current_epoch: u64,
     active_session: u8,
+    s3_remaining_ms: Option<u32>,
+    active_security_level: u8,
+    security_attempts: BTreeMap<u8, (u8, u32)>,
+    dtc_setting_enabled: bool,
     channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     signal_cache: BTreeMap<String, DecodedSignalValue>,
     traces: VecDeque<TestbenchTraceEntry>,
@@ -100,6 +114,27 @@ impl VirtualEcuSession {
         catalog: TestbenchCatalog,
         python: Option<&Path>,
     ) -> Result<Self, LocalizedText> {
+        Self::start_with_options(
+            binary_path,
+            source_directory,
+            build_directory,
+            plan_fingerprint,
+            catalog,
+            python,
+            VirtualEcuStartOptions::default(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_with_options(
+        binary_path: PathBuf,
+        source_directory: PathBuf,
+        build_directory: PathBuf,
+        plan_fingerprint: String,
+        catalog: TestbenchCatalog,
+        python: Option<&Path>,
+        options: VirtualEcuStartOptions,
+    ) -> Result<Self, LocalizedText> {
         let binary_path = strip_windows_verbatim_prefix(&binary_path);
         let source_directory = strip_windows_verbatim_prefix(&source_directory);
         let build_directory = strip_windows_verbatim_prefix(&build_directory);
@@ -113,8 +148,21 @@ impl VirtualEcuSession {
             "autra-virtual-ecu",
             OsStr::new("session"),
         )?);
+        let nv_store_dir = if catalog.persistence_enabled {
+            options
+                .nv_store_dir
+                .map(|dir| strip_windows_verbatim_prefix(&dir))
+        } else {
+            None
+        };
+        let mut argv: Vec<std::ffi::OsString> = vec![binary_path.as_os_str().into()];
+        if let Some(dir) = &nv_store_dir {
+            fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+            argv.push("--nv-store".into());
+            argv.push(dir.as_os_str().into());
+        }
         let mut spec = ProcessSpec::for_duration(
-            vec![binary_path.as_os_str().into()],
+            argv,
             log_dir.clone(),
             Vec::new(),
             SESSION_LIFETIME,
@@ -157,10 +205,25 @@ impl VirtualEcuSession {
             }
         }
 
+        let mut traces = VecDeque::new();
+        let mut max_retained_id = 0u64;
+        for entry in options.retained_traces {
+            max_retained_id = max_retained_id.max(entry.id);
+            if traces.len() >= MAX_TRACES {
+                traces.pop_front();
+            }
+            traces.push_back(entry);
+        }
+        let next_trace_id = options
+            .next_trace_id
+            .max(max_retained_id.saturating_add(1))
+            .max(1);
+
         let mut session = Self {
             owner,
             process,
             log_dir,
+            nv_store_dir,
             stdout_offset: 0,
             pending_line: String::new(),
             binary_path,
@@ -170,12 +233,16 @@ impl VirtualEcuSession {
             catalog,
             current_epoch: 0,
             active_session: 0x01,
+            s3_remaining_ms: None,
+            active_security_level: 0,
+            security_attempts: BTreeMap::new(),
+            dtc_setting_enabled: true,
             channel_modes,
             signal_cache,
-            traces: VecDeque::new(),
+            traces,
             raw_log_tail: VecDeque::new(),
             last_uds: None,
-            next_trace_id: 1,
+            next_trace_id,
             stopped: false,
         };
 
@@ -202,6 +269,21 @@ impl VirtualEcuSession {
             ));
         }
 
+        let startup_summary = options.startup_divider_summary.unwrap_or_else(|| {
+            if session.nv_store_dir.is_some() {
+                format!(
+                    "ecu_host_batch started ({} channel(s), {} frame(s), --nv-store active)",
+                    session.catalog.channels.len(),
+                    session.catalog.frames.len()
+                )
+            } else {
+                format!(
+                    "ecu_host_batch started ({} channel(s), {} frame(s))",
+                    session.catalog.channels.len(),
+                    session.catalog.frames.len()
+                )
+            }
+        });
         session.push_trace(TestbenchTraceEntry {
             id: 0,
             epoch_ms: 0,
@@ -212,19 +294,27 @@ impl VirtualEcuSession {
             extended: false,
             fd: false,
             dlc: 0,
-            payload_hex: "PROTOCOL HostBatchV2 -> READY".into(),
+            payload_hex: if session.nv_store_dir.is_some() {
+                "PROTOCOL HostBatchV2 --nv-store -> READY".into()
+            } else {
+                "PROTOCOL HostBatchV2 -> READY".into()
+            },
             frame_id: None,
             frame_name: None,
             kind: TestbenchTraceKind::System,
-            summary: format!(
-                "ecu_host_batch started ({} channel(s), {} frame(s))",
-                session.catalog.channels.len(),
-                session.catalog.frames.len()
-            ),
+            summary: startup_summary,
             signals: Vec::new(),
         });
 
         Ok(session)
+    }
+
+    pub fn next_trace_id(&self) -> u64 {
+        self.next_trace_id
+    }
+
+    pub fn traces_vec(&self) -> Vec<TestbenchTraceEntry> {
+        self.traces.iter().cloned().collect()
     }
 
     pub fn plan_fingerprint(&self) -> &str {
@@ -453,16 +543,32 @@ impl VirtualEcuSession {
                 })
             });
             let (kind, summary) = if is_uds_rsp {
-                let is_neg =
-                    rec.data.len() >= 4 && (rec.data[0] & 0xF0) == 0 && rec.data[1] == 0x7F;
-                (
-                    if is_neg {
-                        TestbenchTraceKind::UdsNegative
-                    } else {
-                        TestbenchTraceKind::UdsPositive
-                    },
-                    format!("DoCAN response frame ({} B)", rec.data.len()),
-                )
+                let is_rcrrp = rec.data.len() >= 4
+                    && (rec.data[0] & 0xF0) == 0
+                    && rec.data[1] == 0x7F
+                    && rec.data[3] == 0x78;
+                let is_neg = !is_rcrrp
+                    && rec.data.len() >= 4
+                    && (rec.data[0] & 0xF0) == 0
+                    && rec.data[1] == 0x7F;
+                if is_rcrrp {
+                    (
+                        TestbenchTraceKind::UdsPositive,
+                        format!(
+                            "UDS NRC 0x78 (RCRRP): Response Pending for SID 0x{:02X}",
+                            rec.data[2]
+                        ),
+                    )
+                } else {
+                    (
+                        if is_neg {
+                            TestbenchTraceKind::UdsNegative
+                        } else {
+                            TestbenchTraceKind::UdsPositive
+                        },
+                        format!("DoCAN response frame ({} B)", rec.data.len()),
+                    )
+                }
             } else if is_gw {
                 (
                     TestbenchTraceKind::Gateway,
@@ -512,12 +618,85 @@ impl VirtualEcuSession {
         new_entries
     }
 
+    fn advance_diagnostic_timers(
+        &mut self,
+        delta_ms: u64,
+        tick_s3: bool,
+    ) -> Option<TestbenchTraceEntry> {
+        if delta_ms == 0 {
+            return None;
+        }
+        let delta = u32::try_from(delta_ms).unwrap_or(u32::MAX);
+        if let Some(diag) = &self.catalog.diagnostic {
+            for sec in &diag.security_levels {
+                if let Some((attempts, delay)) = self.security_attempts.get_mut(&sec.level)
+                    && *delay > 0
+                {
+                    *delay = delay.saturating_sub(delta);
+                    if *delay == 0 && sec.reset_attempts_on_timeout {
+                        *attempts = 0;
+                    }
+                }
+            }
+        }
+        if tick_s3 && let Some(rem) = self.s3_remaining_ms {
+            let next = rem.saturating_sub(delta);
+            if next == 0 {
+                let s3_total = self.catalog.diagnostic.as_ref().map_or(5000, |d| d.s3_ms);
+                self.active_session = 0x01;
+                self.s3_remaining_ms = None;
+                self.active_security_level = 0;
+                self.dtc_setting_enabled = true;
+                return Some(self.push_trace(TestbenchTraceEntry {
+                    id: 0,
+                    epoch_ms: self.current_epoch,
+                    channel_id: None,
+                    channel_name: "DCM".into(),
+                    direction: "SYS".into(),
+                    can_id: None,
+                    extended: false,
+                    fd: false,
+                    dlc: 0,
+                    payload_hex: format!("S3 TIMEOUT ({s3_total} ms)"),
+                    frame_id: None,
+                    frame_name: None,
+                    kind: TestbenchTraceKind::System,
+                    summary: format!(
+                        "S3 超时（{s3_total} ms），会话已回退 Default (0x01) 并自动回锁安全等级"
+                    ),
+                    signals: Vec::new(),
+                }));
+            }
+            self.s3_remaining_ms = Some(next);
+        }
+        None
+    }
+
+    fn primary_security_state(&self) -> (u8, u32) {
+        if let Some(diag) = &self.catalog.diagnostic {
+            for sec in &diag.security_levels {
+                if let Some(&(attempts, delay)) = self.security_attempts.get(&sec.level)
+                    && (delay > 0 || attempts > 0)
+                {
+                    return (attempts, delay);
+                }
+            }
+            if let Some(first) = diag.security_levels.first()
+                && let Some(&(attempts, delay)) = self.security_attempts.get(&first.level)
+            {
+                return (attempts, delay);
+            }
+        }
+        (0, 0)
+    }
+
     pub fn step(
         &mut self,
         advance_ms: u32,
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
+        let prev_epoch = self.current_epoch;
         let delta = u64::from(advance_ms.max(1));
         let next_epoch = self.current_epoch.saturating_add(delta);
         let BatchExecutionResult {
@@ -530,7 +709,12 @@ impl VirtualEcuSession {
             .diagnostic
             .as_ref()
             .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let new_traces = self.record_output_records(&outs, diag_rsp);
+        let mut new_traces = self.record_output_records(&outs, diag_rsp);
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
         let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
@@ -547,6 +731,7 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
+        let prev_epoch = self.current_epoch;
         let next_epoch = self.current_epoch.saturating_add(1);
         let cmd = format!("MODE {channel_id} {}", mode.as_protocol_str());
         let BatchExecutionResult {
@@ -587,6 +772,11 @@ impl VirtualEcuSession {
             }));
         }
         new_traces.extend(self.record_output_records(&outs, None));
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
@@ -643,6 +833,7 @@ impl VirtualEcuSession {
             Vec::new()
         };
 
+        let prev_epoch = self.current_epoch;
         let step = u64::from(
             request
                 .advance_ms
@@ -733,6 +924,11 @@ impl VirtualEcuSession {
             .as_ref()
             .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
 
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
@@ -766,6 +962,7 @@ impl VirtualEcuSession {
             diag.response_extended,
         ));
 
+        let uds_start_epoch = self.current_epoch;
         let mut new_traces = Vec::new();
         let mut collected_outs: Vec<HostBatchOutRecord> = Vec::new();
         let mut rejection: Option<String> = None;
@@ -852,18 +1049,26 @@ impl VirtualEcuSession {
             }
         }
 
-        // Reassemble UDS response (Single Frame or First + Consecutive Frames via automatic FC CTS).
+        // Reassemble UDS response (Single Frame or First + Consecutive Frames via automatic FC CTS),
+        // chaining across intermediate NRC 0x78 (ResponsePending / RCRRP) until final response arrives.
         let mut response_payload: Option<Vec<u8>> = None;
         let mut response_frame_count: u32 = 0;
+        let mut rcrrp_count: u32 = 0;
         let mut reassembly_expected: Option<usize> = None;
         let mut reassembly_buf: Vec<u8> = Vec::new();
         let mut fc_sent = false;
 
+        let is_rcrrp = |payload: &[u8]| -> bool {
+            payload.len() >= 3 && payload[0] == 0x7F && payload[2] == 0x78
+        };
+
         let process_outs = |records: &[HostBatchOutRecord],
                             response_payload: &mut Option<Vec<u8>>,
                             response_frame_count: &mut u32,
+                            rcrrp_count: &mut u32,
                             reassembly_expected: &mut Option<usize>,
-                            reassembly_buf: &mut Vec<u8>| {
+                            reassembly_buf: &mut Vec<u8>,
+                            fc_sent: &mut bool| {
             for rec in records {
                 if rec.channel != diag.channel_id
                     || rec.id != diag.response_can_id
@@ -876,8 +1081,16 @@ impl VirtualEcuSession {
                 };
                 match isotp {
                     IsoTpFrame::Single(data) => {
-                        *response_frame_count += 1;
-                        *response_payload = Some(data);
+                        if is_rcrrp(&data) {
+                            *rcrrp_count = rcrrp_count.saturating_add(1);
+                            *response_payload = None;
+                            *reassembly_expected = None;
+                            reassembly_buf.clear();
+                            *fc_sent = false;
+                        } else {
+                            *response_frame_count += 1;
+                            *response_payload = Some(data);
+                        }
                     }
                     IsoTpFrame::First { total_len, data } => {
                         *response_frame_count += 1;
@@ -908,13 +1121,18 @@ impl VirtualEcuSession {
             &collected_outs,
             &mut response_payload,
             &mut response_frame_count,
+            &mut rcrrp_count,
             &mut reassembly_expected,
             &mut reassembly_buf,
+            &mut fc_sent,
         );
         new_traces.extend(self.record_output_records(&collected_outs, diag_rsp_key));
 
         // Pump ECU epochs until complete UDS response arrives (or bounded ticks elapse).
-        let mut ticks_left = 12u32;
+        // When NRC 0x78 (RCRRP) is observed (e.g. asynchronous 0x14 ClearDTC with NvM/Fee),
+        // extend the polling window so the final 0x54 / 0x7F response is chained cleanly.
+        let mut ticks_left: u32 = if rcrrp_count > 0 { 250 } else { 24 };
+        let mut seen_rcrrp = rcrrp_count;
         while rejection.is_none() && response_payload.is_none() && ticks_left > 0 {
             ticks_left -= 1;
             let next_epoch = self.current_epoch.saturating_add(1);
@@ -950,19 +1168,90 @@ impl VirtualEcuSession {
                 &step_outs,
                 &mut response_payload,
                 &mut response_frame_count,
+                &mut rcrrp_count,
                 &mut reassembly_expected,
                 &mut reassembly_buf,
+                &mut fc_sent,
             );
+            if rcrrp_count > seen_rcrrp {
+                seen_rcrrp = rcrrp_count;
+                ticks_left = ticks_left.max(250);
+            }
+            if reassembly_expected.is_some() && response_payload.is_none() && ticks_left < 8 {
+                ticks_left = 16;
+            }
             new_traces.extend(self.record_output_records(&step_outs, diag_rsp_key));
         }
 
-        let uds_view = parse_uds_response(
+        // Advance security cooldown timers for the ticks elapsed during this UDS exchange.
+        let _ = self
+            .advance_diagnostic_timers(self.current_epoch.saturating_sub(uds_start_epoch), false);
+
+        let uds_view = parse_uds_response_with_context(
             &req_bytes,
             response_payload.as_deref(),
             response_frame_count,
+            self.current_epoch,
+            rcrrp_count,
+            diag.dem.as_ref(),
         );
-        if let Some(ses) = uds_view.session_id {
-            self.active_session = ses;
+
+        // Synchronize host-tracked diagnostic state with the real ECU UDS response.
+        if rejection.is_none() {
+            if let Some(ses) = uds_view.session_id {
+                let prev_session = self.active_session;
+                self.active_session = ses;
+                if ses == 0x01 {
+                    self.s3_remaining_ms = None;
+                    self.active_security_level = 0;
+                    self.dtc_setting_enabled = true;
+                } else {
+                    self.s3_remaining_ms = Some(diag.s3_ms);
+                    let is_session_switch = uds_view.response_sid == Some(0x50)
+                        || (uds_view.status == super::UdsResponseStatus::Suppressed
+                            && uds_view.service_id == 0x10);
+                    if is_session_switch && prev_session != ses {
+                        self.active_security_level = 0;
+                    }
+                }
+            } else if self.active_session != 0x01
+                && uds_view.status != super::UdsResponseStatus::NoResponse
+            {
+                // Any valid UDS exchange in a non-default session refreshes S3Server.
+                self.s3_remaining_ms = Some(diag.s3_ms);
+            }
+
+            if let Some(level) = uds_view.security_unlocked_level {
+                self.active_security_level = level;
+                self.security_attempts.insert(level, (0, 0));
+            }
+            if let Some(nrc) = uds_view.nrc_code
+                && uds_view.service_id == 0x27
+                && let Some(&sub) = req_bytes.get(1)
+            {
+                let sub_clean = sub & 0x7F;
+                let level = sub_clean.div_ceil(2);
+                let sec_cfg = diag.security_levels.iter().find(|s| s.level == level);
+                let max_att = sec_cfg.and_then(|s| s.max_attempts).unwrap_or(3);
+                let delay_ms = sec_cfg.map_or(10_000, |s| s.delay_ms);
+                let entry = self.security_attempts.entry(level).or_insert((0, 0));
+                match nrc {
+                    0x35 => {
+                        entry.0 = entry.0.saturating_add(1).min(max_att);
+                    }
+                    0x36 => {
+                        entry.0 = max_att;
+                        entry.1 = delay_ms;
+                    }
+                    0x37 if entry.1 == 0 => {
+                        entry.1 = delay_ms;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(dtc_on) = uds_view.dtc_setting_on {
+                self.dtc_setting_enabled = dtc_on;
+            }
         }
         self.last_uds = Some(uds_view.clone());
 
@@ -979,6 +1268,7 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> TestbenchSessionSnapshot {
+        let (security_attempt_count, security_delay_remaining_ms) = self.primary_security_state();
         TestbenchSessionSnapshot {
             state: if self.stopped {
                 TestbenchSessionState::Stopped
@@ -992,6 +1282,13 @@ impl VirtualEcuSession {
             build_directory: Some(self.build_directory.display().to_string()),
             epoch_ms: self.current_epoch,
             active_session: self.active_session,
+            s3_remaining_ms: self.s3_remaining_ms,
+            active_security_level: self.active_security_level,
+            security_attempt_count,
+            security_delay_remaining_ms,
+            dtc_setting_enabled: self.dtc_setting_enabled,
+            nv_store_active: self.nv_store_dir.is_some() && self.catalog.persistence_enabled,
+            nv_store_label: self.nv_store_dir.as_ref().map(|p| p.display().to_string()),
             catalog: Some(self.catalog.clone()),
             channel_modes: self.channel_modes.clone(),
             signals: self.signal_cache.values().cloned().collect(),
@@ -1007,7 +1304,7 @@ impl VirtualEcuSession {
         }
         self.stopped = true;
         self.process.close_stdin();
-        let deadline = Instant::now() + Duration::from_millis(1500);
+        let deadline = Instant::now() + Duration::from_millis(3000);
         while Instant::now() < deadline {
             if !self.process.is_running().unwrap_or(false) {
                 break;

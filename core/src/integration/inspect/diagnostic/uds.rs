@@ -49,6 +49,7 @@ pub(in crate::integration) struct Binding {
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct ReadDid {
     pub id: u16,
+    pub name: String,
     pub length: u16,
     pub symbol: String,
 }
@@ -83,6 +84,7 @@ pub(in crate::integration) fn read_pairs(
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct WriteDid {
     pub id: u16,
+    pub name: String,
     pub length: u16,
     pub access: Access,
     pub write: Binding,
@@ -91,6 +93,7 @@ pub(in crate::integration) struct WriteDid {
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct Security {
     pub level: u8,
+    pub name: String,
     pub seed_length: u16,
     pub key_length: u16,
     pub max_attempts: u8,
@@ -103,6 +106,7 @@ pub(in crate::integration) struct Security {
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct Routine {
     pub id: u16,
+    pub name: String,
     pub actions: [Option<RoutineAction>; 3],
 }
 
@@ -231,6 +235,7 @@ fn writes(graph: &Graph, capacity: u32) -> Result<Vec<WriteDid>, Vec<PlanDiagnos
         }
         result.push(WriteDid {
             id,
+            name: super::super::component::name(graph, did).to_owned(),
             length,
             access: access(
                 graph,
@@ -294,6 +299,7 @@ fn security(graph: &Graph, capacity: u32) -> Result<Vec<Security>, Vec<PlanDiagn
         }
         result.push(Security {
             level: level as u8,
+            name: super::super::component::name(graph, row).to_owned(),
             seed_length,
             key_length,
             max_attempts: max_attempts as u8,
@@ -430,7 +436,11 @@ fn routines(graph: &Graph, capacity: u32) -> Result<Vec<Routine>, Vec<PlanDiagno
         if actions[0].is_none() {
             return Err(invalid(graph, row, "DIAGNOSTIC_ROUTINE"));
         }
-        result.push(Routine { id, actions });
+        result.push(Routine {
+            id,
+            name: super::super::component::name(graph, row).to_owned(),
+            actions,
+        });
     }
     Ok(result)
 }

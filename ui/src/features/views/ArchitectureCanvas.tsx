@@ -141,6 +141,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       if (mod.targetChannel) c.setCommFocus({ channel: mod.targetChannel });
       c.openDocument({ kind: 'communication' });
     } else if (mod.targetView === 'diagnostics') {
+      c.setDiagFocus(mod.targetDiagTab ? { tab: mod.targetDiagTab } : null);
       c.openDocument({ kind: 'diagnostics' });
     } else if (mod.targetView === 'scheduling') {
       c.openDocument({ kind: 'scheduling' });
@@ -197,6 +198,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     const cardClass = [
       'mod-card',
       mod.planned ? 'planned' : '',
+      !mod.planned && !mod.present && mod.id !== 'CDD' ? 'is-unconfigured' : '',
       options?.wide ? 'wide-bar' : '',
       options?.flexFill ? 'is-flex-fill' : '',
       hoverClass(modId),
@@ -209,7 +211,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         type="button"
         className={cardClass}
         data-mod={modId}
-        data-role={mod.planned ? undefined : mod.role}
+        data-present={mod.present ? 'true' : 'false'}
+        data-role={mod.planned || (!mod.present && mod.id !== 'CDD') ? undefined : mod.role}
         onMouseEnter={canHover ? () => setHoveredMod(modId) : undefined}
         onMouseLeave={canHover ? () => setHoveredMod(null) : undefined}
         onFocus={canHover ? () => setHoveredMod(modId) : undefined}
@@ -318,6 +321,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               channels: arch.summary.channels,
               frames: arch.summary.frames,
               signals: arch.summary.signals,
+              services: arch.summary.udsServices,
               dids: arch.summary.dids,
               tasks: arch.summary.tasks,
             })}
@@ -523,7 +527,12 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 metricOverride: t('editor.arch.detMetric'),
               })}
               {renderModuleCard('Dem', {
-                metricOverride: t('editor.arch.plannedShort.Dem'),
+                metricOverride: arch.modules.Dem.present
+                  ? t('editor.arch.demMetric', {
+                      events: diag.dem.events.length,
+                      dtcs: diag.dem.dtcCount,
+                    })
+                  : t('editor.arch.notConfigured'),
               })}
             </div>
 
@@ -531,10 +540,25 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <div className="bsw-column">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Memory</span>
-                <span className="m2-tag">M2-A</span>
+                <span
+                  className={
+                    arch.modules.NvM.present || arch.modules.Fee.present
+                      ? 'role-tag role-teal'
+                      : 'role-tag'
+                  }
+                >
+                  {t('editor.arch.col.memory')}
+                </span>
               </div>
               {renderModuleCard('NvM', {
-                metricOverride: t('editor.arch.plannedShort.NvM'),
+                metricOverride: arch.modules.NvM.present
+                  ? t('editor.arch.nvmMetric', { blocks: diag.nvm.blocks.length })
+                  : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('Fee', {
+                metricOverride: arch.modules.Fee.present
+                  ? 'host_fee_image.bin'
+                  : t('editor.arch.notConfigured'),
               })}
               {renderModuleCard('MemIf', {
                 metricOverride: t('editor.arch.plannedShort.MemIf'),
@@ -560,7 +584,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   }),
                 })}
                 {renderModuleCard('Dcm', {
-                  metricOverride: t('editor.arch.dcmMetric', { dids: arch.summary.dids }),
+                  metricOverride: t('editor.arch.dcmMetric', {
+                    services: diag.enabledServiceCount,
+                    dids: arch.summary.dids,
+                  }),
                 })}
                 {renderModuleCard('CanSM', {
                   metricOverride: t('editor.arch.cansmMetric'),
@@ -568,7 +595,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               </div>
               <div className="comm-subrow cols-2 comm-subrow-planned">
                 {renderModuleCard('ComM', {
-                  metricOverride: t('editor.arch.plannedShort.ComM'),
+                  metricOverride: arch.modules.ComM.present
+                    ? arch.modules.ComM.metric
+                    : t('editor.arch.plannedShort.ComM'),
                 })}
                 {renderModuleCard('CanNm', {
                   metricOverride: t('editor.arch.plannedShort.CanNm'),

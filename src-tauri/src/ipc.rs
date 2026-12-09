@@ -74,6 +74,7 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("apply_dbc_delta_update:"));
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
+    assert!(generated.contains("restart_virtual_ecu:"));
     assert!(generated.contains("open_releases_page:"));
     assert!(generated.contains("export type UpdateInstallOutcome ="));
     assert!(generated.contains("export type UpdateProgressEvent ="));

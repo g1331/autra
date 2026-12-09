@@ -7,9 +7,11 @@ import {
   Copy,
   Play,
   RefreshCw,
+  RotateCcw,
   Send,
   Square,
   StepForward,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { isMessage, useLocale } from '../../i18n';
@@ -34,6 +36,8 @@ import { BatchBar } from '../editing/ObjectEditor';
 import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
 import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
+import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
+import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
 
 type MonitorTab = 'traces' | 'signals' | 'uds' | 'logs';
 type StimulusMode = 'configured' | 'raw';
@@ -212,15 +216,9 @@ function sessionLabel(
   });
 }
 
-function udsStatusLabel(status: UdsResponseView['status'], t: (key: string) => string): string {
-  if (status === 'positive') return t('editor.testbench.udsStatusPositive');
-  if (status === 'negative') return t('editor.testbench.udsStatusNegative');
-  if (status === 'suppressed') return t('editor.testbench.udsStatusSuppressed');
-  return t('editor.testbench.udsStatusNoResponse');
-}
-
 export function TestbenchView({ controller: c }: { controller: Workbench }) {
-  const { t, text, language } = useLocale();
+  const { t, text } = useLocale();
+  const [canCollapsed, setCanCollapsed] = useState<boolean>(false);
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
   const [selectedFrameId, setSelectedFrameId] = useState<string>('');
   const [signalDrafts, setSignalDrafts] = useState<Record<string, number>>({});
@@ -232,7 +230,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [rawFd, setRawFd] = useState<'classic' | 'fd'>('classic');
   const [rawCanIdText, setRawCanIdText] = useState<string>('0x320');
   const [rawPayloadText, setRawPayloadText] = useState<string>('78 56 34 12');
-  const [customUdsText, setCustomUdsText] = useState<string>('');
+  const [udsConsoleTab, setUdsConsoleTab] = useState<UdsConsoleTab>('session');
+  const [nvResetConfirmOpen, setNvResetConfirmOpen] = useState<boolean>(false);
   const [monitorTab, setMonitorTab] = useState<MonitorTab>('traces');
   const [traceFilter, setTraceFilter] = useState<string>('ALL');
 
@@ -483,6 +482,17 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   const defaultStepMs = catalog?.defaultStepMs ?? 10;
   const diag = catalog?.diagnostic ?? null;
+  const persistenceEnabled = Boolean(catalog?.persistenceEnabled);
+  const activeSession = snapshot?.activeSession ?? 0x01;
+  const s3RemainingMs = snapshot?.s3RemainingMs ?? null;
+  const activeSecurityLevel = snapshot?.activeSecurityLevel ?? 0;
+  const securityDelayRemainingMs = snapshot?.securityDelayRemainingMs ?? 0;
+  const securityAttemptCount = snapshot?.securityAttemptCount ?? 0;
+  const maxSecurityAttempts = diag?.securityLevels[0]?.maxAttempts ?? 3;
+  const dtcSettingEnabled = snapshot?.dtcSettingEnabled ?? true;
+  const nvStoreActive = Boolean(snapshot?.nvStoreActive);
+  const hasDem = Boolean(diag?.dem);
+  const hasSecurity = Boolean(diag && diag.securityLevels.length > 0);
   const udsHistory: UdsResponseView[] = c.testbenchUdsHistory.length
     ? c.testbenchUdsHistory
     : snapshot?.lastUds
@@ -543,6 +553,30 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               ? t('editor.testbench.stopAndRebuild')
               : t('action.rebuildTestbench')}
           </button>
+          {isRunning && isFresh ? (
+            <button
+              type="button"
+              disabled={Boolean(c.busy)}
+              onClick={() => c.restartVirtualEcu(true)}
+              data-testid="tb-restart-btn"
+            >
+              <RotateCcw size={iconSize.inline} aria-hidden="true" />
+              {persistenceEnabled
+                ? t('action.restartVirtualEcuKeepNv')
+                : t('action.restartVirtualEcu')}
+            </button>
+          ) : null}
+          {persistenceEnabled && (isRunning || isFresh || nvStoreActive) ? (
+            <button
+              type="button"
+              disabled={Boolean(c.busy)}
+              onClick={() => setNvResetConfirmOpen((prev) => !prev)}
+              data-testid="tb-reset-nv-btn"
+            >
+              <Trash2 size={iconSize.inline} aria-hidden="true" />
+              {t('action.resetNvStore')}
+            </button>
+          ) : null}
           {isRunning ? (
             <button
               type="button"
@@ -569,6 +603,39 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       </header>
 
+      {nvResetConfirmOpen ? (
+        <div
+          className="tb-confirm-strip"
+          role="alertdialog"
+          aria-label={t('action.resetNvStore')}
+          data-testid="tb-reset-nv-confirm-strip"
+        >
+          <span className="tb-confirm-text">{t('editor.testbench.nvResetConfirmText')}</span>
+          <div className="tb-uds-inline">
+            <button
+              type="button"
+              className="danger-button"
+              disabled={Boolean(c.busy)}
+              onClick={() => {
+                setNvResetConfirmOpen(false);
+                c.restartVirtualEcu(false);
+              }}
+              data-testid="tb-reset-nv-confirm"
+            >
+              {t('editor.testbench.nvResetConfirmBtn')}
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => setNvResetConfirmOpen(false)}
+              data-testid="tb-reset-nv-cancel"
+            >
+              {t('action.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Honest Freshness & Session Status Banner */}
       <section
         className={`tb-status-banner ${bannerToneClass}`}
@@ -581,13 +648,66 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             <span className="tb-status-title" title={bannerTitle}>
               {bannerTitle}
             </span>
-            <span className="tb-status-meta mono">
-              {t('editor.testbench.bannerMeta', {
-                target: targetLabel(c.buildTarget),
-                epochMs: snapshot?.epochMs ?? 0,
-                session: sessionLabel(snapshot?.activeSession ?? 0x01, t),
-              })}
-            </span>
+            <div className="tb-status-meta-row mono">
+              <span className="tb-status-meta">{targetLabel(c.buildTarget)}</span>
+              <span className="tb-status-pill" data-testid="tb-status-epoch">
+                {t('editor.testbench.statusEpoch', { ms: snapshot?.epochMs ?? 0 })}
+              </span>
+              <span className="tb-status-pill" data-testid="tb-status-session">
+                {t('editor.testbench.statusSession', {
+                  session: sessionLabel(activeSession, t),
+                })}
+              </span>
+              {activeSession !== 0x01 && s3RemainingMs != null ? (
+                <span
+                  className={`tb-status-pill${s3RemainingMs <= 1000 ? ' is-warn' : ''}`}
+                  data-testid="tb-status-s3"
+                >
+                  {t('editor.testbench.statusS3Remaining', { ms: s3RemainingMs })}
+                </span>
+              ) : null}
+              {hasSecurity || activeSecurityLevel > 0 || securityDelayRemainingMs > 0 ? (
+                <span
+                  className={`tb-status-pill${
+                    securityDelayRemainingMs > 0
+                      ? ' is-warn'
+                      : activeSecurityLevel > 0
+                        ? ' is-ok'
+                        : ''
+                  }`}
+                  data-testid="tb-status-security"
+                >
+                  {securityDelayRemainingMs > 0
+                    ? t('editor.testbench.statusSecCooldown', {
+                        ms: securityDelayRemainingMs,
+                        attempts: securityAttemptCount,
+                        max: maxSecurityAttempts,
+                      })
+                    : activeSecurityLevel > 0
+                      ? t('editor.testbench.statusSecUnlocked', { level: activeSecurityLevel })
+                      : t('editor.testbench.statusSecLocked')}
+                </span>
+              ) : null}
+              {hasDem || !dtcSettingEnabled ? (
+                <span
+                  className={`tb-status-pill${!dtcSettingEnabled ? ' is-warn' : ''}`}
+                  data-testid="tb-status-dtc-setting"
+                >
+                  {dtcSettingEnabled
+                    ? t('editor.testbench.statusDtcOn')
+                    : t('editor.testbench.statusDtcOff')}
+                </span>
+              ) : null}
+              {nvStoreActive ? (
+                <span
+                  className="tb-status-pill is-ok"
+                  title={snapshot?.nvStoreLabel ?? undefined}
+                  data-testid="tb-status-nv"
+                >
+                  {t('editor.testbench.statusNvMounted')}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
         <div className="tb-status-actions">
@@ -705,569 +825,485 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         <div className="tb-col">
           <section className="tb-pane" aria-label={t('editor.testbench.canPaneTitle')}>
             <div className="tb-pane-head">
-              <span className="tb-pane-title">{t('editor.testbench.canPaneTitle')}</span>
-              <div className="seg-group" role="tablist">
+              <div className="tb-uds-inline">
+                <span className="tb-pane-title">{t('editor.testbench.canPaneTitle')}</span>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={stimulusMode === 'configured'}
-                  className={`seg-btn${stimulusMode === 'configured' ? ' active' : ''}`}
-                  onClick={() => setStimulusMode('configured')}
+                  className="ghost-button tb-collapse-btn"
+                  aria-expanded={!canCollapsed}
+                  onClick={() => setCanCollapsed((prev) => !prev)}
+                  data-testid="tb-can-toggle"
                 >
-                  {t('editor.testbench.modeConfigured')}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={stimulusMode === 'raw'}
-                  className={`seg-btn${stimulusMode === 'raw' ? ' active' : ''}`}
-                  onClick={() => setStimulusMode('raw')}
-                >
-                  {t('editor.testbench.modeRaw')}
+                  {canCollapsed ? (
+                    <>
+                      <ChevronDown size={iconSize.inline} aria-hidden="true" />
+                      {t('editor.testbench.canExpand')}
+                    </>
+                  ) : (
+                    <>
+                      <ChevronUp size={iconSize.inline} aria-hidden="true" />
+                      {t('editor.testbench.canCollapse')}
+                    </>
+                  )}
                 </button>
               </div>
+              {!canCollapsed ? (
+                <div className="seg-group" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={stimulusMode === 'configured'}
+                    className={`seg-btn${stimulusMode === 'configured' ? ' active' : ''}`}
+                    onClick={() => setStimulusMode('configured')}
+                  >
+                    {t('editor.testbench.modeConfigured')}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={stimulusMode === 'raw'}
+                    className={`seg-btn${stimulusMode === 'raw' ? ' active' : ''}`}
+                    onClick={() => setStimulusMode('raw')}
+                  >
+                    {t('editor.testbench.modeRaw')}
+                  </button>
+                </div>
+              ) : null}
             </div>
 
-            <div className="tb-pane-body">
-              {stimulusMode === 'configured' ? (
-                activeFrame ? (
-                  <>
-                    <div className="tb-field-row">
-                      <span className="tb-field-label">{t('editor.testbench.selectFrame')}</span>
-                      <SelectField
-                        className="tb-frame-select"
-                        ariaLabel={t('editor.testbench.selectFrame')}
-                        value={activeFrame.id}
-                        onValueChange={(nextId) => {
-                          setSelectedFrameId(nextId);
-                          setActiveSignalId(null);
-                          setPreviewExpanded(false);
-                        }}
-                        options={rxFrames.map((frame) => ({
-                          value: frame.id,
-                          label: `[${frame.channelName}] ${frame.name} (${formatCanIdLabel(frame.canId, frame.extended)} · ${frame.dlc}B${frame.fd ? ' FD' : ''})`,
-                        }))}
-                      />
-                    </div>
-
-                    {activeFrame.gatewayTargetChannel != null &&
-                    activeFrame.gatewayTargetCanId != null ? (
-                      <div className="tb-gw-hint mono">
-                        {t('editor.testbench.gatewayForwardHint', {
-                          channel: activeFrame.gatewayTargetChannel,
-                          id: formatCanIdLabel(
-                            activeFrame.gatewayTargetCanId,
-                            activeFrame.extended,
-                          ),
-                        })}
+            {!canCollapsed ? (
+              <div className="tb-pane-body">
+                {stimulusMode === 'configured' ? (
+                  activeFrame ? (
+                    <>
+                      <div className="tb-field-row">
+                        <span className="tb-field-label">{t('editor.testbench.selectFrame')}</span>
+                        <SelectField
+                          className="tb-frame-select"
+                          ariaLabel={t('editor.testbench.selectFrame')}
+                          value={activeFrame.id}
+                          onValueChange={(nextId) => {
+                            setSelectedFrameId(nextId);
+                            setActiveSignalId(null);
+                            setPreviewExpanded(false);
+                          }}
+                          options={rxFrames.map((frame) => ({
+                            value: frame.id,
+                            label: `[${frame.channelName}] ${frame.name} (${formatCanIdLabel(frame.canId, frame.extended)} · ${frame.dlc}B${frame.fd ? ' FD' : ''})`,
+                          }))}
+                        />
                       </div>
-                    ) : null}
 
-                    {activeFrame.signals.length > 0 ? (
-                      <div className="tb-signal-list">
-                        {activeFrame.signals.map((sig) => {
-                          const val = signalDrafts[sig.id] ?? sig.initialValue;
-                          const sliderMax = Math.min(sig.maxValue, sig.minValue + 4095);
-                          const rangeTitle = t('editor.testbench.signalRangeHint', {
-                            min: sig.minValue,
-                            max: sig.maxValue,
-                            type: sig.nativeType,
-                            bits: sig.bitLength,
-                          });
-                          const isActiveSig = activeSignal?.id === sig.id;
-                          return (
-                            <div
-                              key={sig.id}
-                              className={`tb-signal-row${isActiveSig ? ' is-active' : ''}`}
-                              title={rangeTitle}
-                              onMouseEnter={() => setActiveSignalId(sig.id)}
-                            >
-                              <span className="tb-signal-name mono" title={sig.name}>
-                                {sig.name}
-                              </span>
-                              <input
-                                type="range"
-                                className="tb-signal-range"
-                                aria-label={sig.name}
-                                min={sig.minValue}
-                                max={sliderMax}
-                                value={Math.max(sig.minValue, Math.min(sliderMax, val))}
-                                onFocus={() => setActiveSignalId(sig.id)}
-                                onChange={(e) => {
-                                  const next = Number(e.target.value);
-                                  setActiveSignalId(sig.id);
-                                  setSignalDrafts((prev) => ({ ...prev, [sig.id]: next }));
-                                }}
-                              />
-                              <input
-                                type="number"
-                                className="tb-signal-input mono"
-                                aria-label={`${sig.name} value`}
-                                min={sig.minValue}
-                                max={sig.maxValue}
-                                value={val}
-                                onFocus={() => setActiveSignalId(sig.id)}
-                                onChange={(e) => {
-                                  const next = Number(e.target.value);
-                                  setActiveSignalId(sig.id);
-                                  if (Number.isFinite(next)) {
-                                    setSignalDrafts((prev) => ({
-                                      ...prev,
-                                      [sig.id]: Math.trunc(next),
-                                    }));
-                                  }
-                                }}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : null}
+                      {activeFrame.gatewayTargetChannel != null &&
+                      activeFrame.gatewayTargetCanId != null ? (
+                        <div className="tb-gw-hint mono">
+                          {t('editor.testbench.gatewayForwardHint', {
+                            channel: activeFrame.gatewayTargetChannel,
+                            id: formatCanIdLabel(
+                              activeFrame.gatewayTargetCanId,
+                              activeFrame.extended,
+                            ),
+                          })}
+                        </div>
+                      ) : null}
 
-                    <div className="tb-hex-preview mono" data-testid="tb-encoded-preview">
-                      <div className="tb-hex-preview-head">
-                        <div className="tb-hex-preview-meta">
-                          <span className="tb-field-label">
-                            {t('editor.testbench.encodedPreview')}
-                          </span>
-                          <span className="tb-byte-badge" data-testid="tb-preview-byte-count">
-                            {t('editor.testbench.previewByteCount', {
-                              count: encodedPayload.bytes.length,
-                            })}
-                          </span>
-                          {activeSignal && highlightedByteList.length > 0 ? (
-                            <span
-                              className="tb-signal-byte-tag"
-                              data-testid="tb-preview-signal-tag"
-                            >
-                              {t('editor.testbench.previewSignalBytes', {
-                                signal: activeSignal.name,
-                                range: formatByteRange(highlightedByteList),
+                      {activeFrame.signals.length > 0 ? (
+                        <div className="tb-signal-list">
+                          {activeFrame.signals.map((sig) => {
+                            const val = signalDrafts[sig.id] ?? sig.initialValue;
+                            const sliderMax = Math.min(sig.maxValue, sig.minValue + 4095);
+                            const rangeTitle = t('editor.testbench.signalRangeHint', {
+                              min: sig.minValue,
+                              max: sig.maxValue,
+                              type: sig.nativeType,
+                              bits: sig.bitLength,
+                            });
+                            const isActiveSig = activeSignal?.id === sig.id;
+                            return (
+                              <div
+                                key={sig.id}
+                                className={`tb-signal-row${isActiveSig ? ' is-active' : ''}`}
+                                title={rangeTitle}
+                                onMouseEnter={() => setActiveSignalId(sig.id)}
+                              >
+                                <span className="tb-signal-name mono" title={sig.name}>
+                                  {sig.name}
+                                </span>
+                                <input
+                                  type="range"
+                                  className="tb-signal-range"
+                                  aria-label={sig.name}
+                                  min={sig.minValue}
+                                  max={sliderMax}
+                                  value={Math.max(sig.minValue, Math.min(sliderMax, val))}
+                                  onFocus={() => setActiveSignalId(sig.id)}
+                                  onChange={(e) => {
+                                    const next = Number(e.target.value);
+                                    setActiveSignalId(sig.id);
+                                    setSignalDrafts((prev) => ({ ...prev, [sig.id]: next }));
+                                  }}
+                                />
+                                <input
+                                  type="number"
+                                  className="tb-signal-input mono"
+                                  aria-label={`${sig.name} value`}
+                                  min={sig.minValue}
+                                  max={sig.maxValue}
+                                  value={val}
+                                  onFocus={() => setActiveSignalId(sig.id)}
+                                  onChange={(e) => {
+                                    const next = Number(e.target.value);
+                                    setActiveSignalId(sig.id);
+                                    if (Number.isFinite(next)) {
+                                      setSignalDrafts((prev) => ({
+                                        ...prev,
+                                        [sig.id]: Math.trunc(next),
+                                      }));
+                                    }
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+
+                      <div className="tb-hex-preview mono" data-testid="tb-encoded-preview">
+                        <div className="tb-hex-preview-head">
+                          <div className="tb-hex-preview-meta">
+                            <span className="tb-field-label">
+                              {t('editor.testbench.encodedPreview')}
+                            </span>
+                            <span className="tb-byte-badge" data-testid="tb-preview-byte-count">
+                              {t('editor.testbench.previewByteCount', {
+                                count: encodedPayload.bytes.length,
                               })}
                             </span>
-                          ) : null}
-                        </div>
-                        <div className="tb-hex-preview-actions">
-                          {encodedPayload.bytes.length > 8 ? (
+                            {activeSignal && highlightedByteList.length > 0 ? (
+                              <span
+                                className="tb-signal-byte-tag"
+                                data-testid="tb-preview-signal-tag"
+                              >
+                                {t('editor.testbench.previewSignalBytes', {
+                                  signal: activeSignal.name,
+                                  range: formatByteRange(highlightedByteList),
+                                })}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="tb-hex-preview-actions">
+                            {encodedPayload.bytes.length > 8 ? (
+                              <button
+                                type="button"
+                                className="ghost-button tb-jump-btn"
+                                onClick={() => setPreviewExpanded((prev) => !prev)}
+                                data-testid="tb-preview-toggle"
+                              >
+                                {previewExpanded ? (
+                                  <>
+                                    <ChevronUp size={iconSize.inline} aria-hidden="true" />
+                                    {t('editor.testbench.previewCollapse')}
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown size={iconSize.inline} aria-hidden="true" />
+                                    {t('editor.testbench.previewExpand', {
+                                      count: encodedPayload.bytes.length,
+                                    })}
+                                  </>
+                                )}
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               className="ghost-button tb-jump-btn"
-                              onClick={() => setPreviewExpanded((prev) => !prev)}
-                              data-testid="tb-preview-toggle"
+                              disabled={!encodedPayload.bytes.length}
+                              onClick={handleCopyEncodedPreview}
+                              data-testid="tb-preview-copy"
                             >
-                              {previewExpanded ? (
+                              {previewCopied ? (
                                 <>
-                                  <ChevronUp size={iconSize.inline} aria-hidden="true" />
-                                  {t('editor.testbench.previewCollapse')}
+                                  <Check size={iconSize.inline} aria-hidden="true" />
+                                  {t('editor.testbench.copiedHex')}
                                 </>
                               ) : (
                                 <>
-                                  <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                                  {t('editor.testbench.previewExpand', {
-                                    count: encodedPayload.bytes.length,
-                                  })}
+                                  <Copy size={iconSize.inline} aria-hidden="true" />
+                                  {t('editor.testbench.copyHex')}
                                 </>
                               )}
                             </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="ghost-button tb-jump-btn"
-                            disabled={!encodedPayload.bytes.length}
-                            onClick={handleCopyEncodedPreview}
-                            data-testid="tb-preview-copy"
-                          >
-                            {previewCopied ? (
-                              <>
-                                <Check size={iconSize.inline} aria-hidden="true" />
-                                {t('editor.testbench.copiedHex')}
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={iconSize.inline} aria-hidden="true" />
-                                {t('editor.testbench.copyHex')}
-                              </>
-                            )}
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                      {encodedPayload.bytes.length === 0 ? (
-                        <span className="tb-hex-bytes">-</span>
-                      ) : previewExpanded && encodedPayload.bytes.length > 8 ? (
-                        <div className="tb-hex-grid" data-testid="tb-preview-expanded-grid">
-                          {Array.from(
-                            { length: Math.ceil(encodedPayload.bytes.length / 8) },
-                            (_, rowIdx) => {
-                              const rowStart = rowIdx * 8;
-                              const slice = encodedPayload.bytes.slice(rowStart, rowStart + 8);
-                              return (
-                                <div key={rowStart} className="tb-hex-grid-row">
-                                  <span className="tb-hex-row-offset">
-                                    {rowStart.toString(10).padStart(2, '0')}:
-                                  </span>
-                                  <div className="tb-hex-chip-group">
-                                    {slice.map((byteVal, colIdx) => {
-                                      const byteIdx = rowStart + colIdx;
-                                      const hexByte = byteVal
-                                        .toString(16)
-                                        .toUpperCase()
-                                        .padStart(2, '0');
-                                      const isHighlighted = highlightedByteSet.has(byteIdx);
-                                      return (
-                                        <span
-                                          key={byteIdx}
-                                          className={`tb-byte-chip${isHighlighted ? ' is-highlighted' : ''}`}
-                                          data-byte-index={byteIdx}
-                                          data-highlighted={isHighlighted ? 'true' : undefined}
-                                          title={`B${byteIdx}: 0x${hexByte}`}
-                                        >
-                                          {hexByte}
-                                        </span>
-                                      );
-                                    })}
+                        {encodedPayload.bytes.length === 0 ? (
+                          <span className="tb-hex-bytes">-</span>
+                        ) : previewExpanded && encodedPayload.bytes.length > 8 ? (
+                          <div className="tb-hex-grid" data-testid="tb-preview-expanded-grid">
+                            {Array.from(
+                              { length: Math.ceil(encodedPayload.bytes.length / 8) },
+                              (_, rowIdx) => {
+                                const rowStart = rowIdx * 8;
+                                const slice = encodedPayload.bytes.slice(rowStart, rowStart + 8);
+                                return (
+                                  <div key={rowStart} className="tb-hex-grid-row">
+                                    <span className="tb-hex-row-offset">
+                                      {rowStart.toString(10).padStart(2, '0')}:
+                                    </span>
+                                    <div className="tb-hex-chip-group">
+                                      {slice.map((byteVal, colIdx) => {
+                                        const byteIdx = rowStart + colIdx;
+                                        const hexByte = byteVal
+                                          .toString(16)
+                                          .toUpperCase()
+                                          .padStart(2, '0');
+                                        const isHighlighted = highlightedByteSet.has(byteIdx);
+                                        return (
+                                          <span
+                                            key={byteIdx}
+                                            className={`tb-byte-chip${isHighlighted ? ' is-highlighted' : ''}`}
+                                            data-byte-index={byteIdx}
+                                            data-highlighted={isHighlighted ? 'true' : undefined}
+                                            title={`B${byteIdx}: 0x${hexByte}`}
+                                          >
+                                            {hexByte}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
-                                </div>
-                              );
-                            },
-                          )}
-                        </div>
-                      ) : (
-                        <div className="tb-hex-chip-row" title={encodedPreview}>
-                          {encodedPayload.bytes
-                            .slice(0, encodedPayload.bytes.length > 16 ? 16 : undefined)
-                            .map((byteVal, byteIdx) => {
-                              const hexByte = byteVal.toString(16).toUpperCase().padStart(2, '0');
-                              const isHighlighted = highlightedByteSet.has(byteIdx);
-                              return (
-                                <span
-                                  key={byteIdx}
-                                  className={`tb-byte-chip${isHighlighted ? ' is-highlighted' : ''}`}
-                                  data-byte-index={byteIdx}
-                                  data-highlighted={isHighlighted ? 'true' : undefined}
-                                  title={`B${byteIdx}: 0x${hexByte}`}
-                                >
-                                  {hexByte}
-                                </span>
-                              );
-                            })}
-                          {encodedPayload.bytes.length > 16 ? (
-                            <span className="tb-byte-more">
-                              … +{encodedPayload.bytes.length - 16} B
-                            </span>
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
+                                );
+                              },
+                            )}
+                          </div>
+                        ) : (
+                          <div className="tb-hex-chip-row" title={encodedPreview}>
+                            {encodedPayload.bytes
+                              .slice(0, encodedPayload.bytes.length > 16 ? 16 : undefined)
+                              .map((byteVal, byteIdx) => {
+                                const hexByte = byteVal.toString(16).toUpperCase().padStart(2, '0');
+                                const isHighlighted = highlightedByteSet.has(byteIdx);
+                                return (
+                                  <span
+                                    key={byteIdx}
+                                    className={`tb-byte-chip${isHighlighted ? ' is-highlighted' : ''}`}
+                                    data-byte-index={byteIdx}
+                                    data-highlighted={isHighlighted ? 'true' : undefined}
+                                    title={`B${byteIdx}: 0x${hexByte}`}
+                                  >
+                                    {hexByte}
+                                  </span>
+                                );
+                              })}
+                            {encodedPayload.bytes.length > 16 ? (
+                              <span className="tb-byte-more">
+                                … +{encodedPayload.bytes.length - 16} B
+                              </span>
+                            ) : null}
+                          </div>
+                        )}
+                      </div>
 
+                      <div className="tb-action-bar">
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={!canInteract}
+                          onClick={handleSendConfiguredFrame}
+                          data-testid="tb-send-can-btn"
+                        >
+                          <Send size={iconSize.inline} aria-hidden="true" />
+                          {t('editor.testbench.sendFrame')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canInteract}
+                          onClick={() => c.stepVirtualEcu(defaultStepMs)}
+                          data-testid="tb-step-btn"
+                        >
+                          <StepForward size={iconSize.inline} aria-hidden="true" />
+                          {t('editor.testbench.stepBtn', { ms: defaultStepMs })}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canInteract}
+                          onClick={() => c.stepVirtualEcu(100)}
+                        >
+                          {t('editor.testbench.stepBtn', { ms: 100 })}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="field-help">{t('editor.testbench.noRxFrames')}</p>
+                  )
+                ) : (
+                  <>
+                    <div className="tb-raw-grid">
+                      <div className="tb-raw-field">
+                        <span className="tb-field-label">{t('editor.testbench.rawChannel')}</span>
+                        <SelectField
+                          className="tb-compact-select"
+                          ariaLabel={t('editor.testbench.rawChannel')}
+                          value={rawChannelId}
+                          onValueChange={setRawChannelId}
+                          options={(channels.length
+                            ? channels
+                            : [{ controllerId: 0, name: 'CAN0' }]
+                          ).map((ch) => ({
+                            value: String(ch.controllerId),
+                            label: ch.name,
+                          }))}
+                        />
+                      </div>
+                      <div className="tb-raw-field">
+                        <span className="tb-field-label">{t('editor.testbench.rawFormat')}</span>
+                        <SelectField
+                          className="tb-compact-select"
+                          ariaLabel={t('editor.testbench.rawFormat')}
+                          value={rawFormat}
+                          onValueChange={(next) => setRawFormat(next as 'standard' | 'extended')}
+                          options={[
+                            { value: 'standard', label: t('editor.testbench.formatStandard') },
+                            { value: 'extended', label: t('editor.testbench.formatExtended') },
+                          ]}
+                        />
+                      </div>
+                      <div className="tb-raw-field">
+                        <span className="tb-field-label">Classical / FD</span>
+                        <SelectField
+                          className="tb-compact-select"
+                          ariaLabel="Classical / CAN FD"
+                          value={rawFd}
+                          onValueChange={(next) => setRawFd(next as 'classic' | 'fd')}
+                          options={[
+                            { value: 'classic', label: t('editor.testbench.frameClassical') },
+                            { value: 'fd', label: t('editor.testbench.frameFd') },
+                          ]}
+                        />
+                      </div>
+                      <div className="tb-raw-field">
+                        <label className="tb-field-label" htmlFor="tb-raw-can-id">
+                          {t('editor.testbench.rawCanId')}
+                        </label>
+                        <input
+                          id="tb-raw-can-id"
+                          className={`tb-raw-input mono${parsedRawCanId === null ? ' is-invalid' : ''}`}
+                          value={rawCanIdText}
+                          onChange={(e) => setRawCanIdText(e.target.value)}
+                        />
+                        {parsedRawCanId === null ? (
+                          <p className="tb-field-error" role="alert" data-testid="tb-raw-id-error">
+                            {t('editor.testbench.rawCanIdInvalid')}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="tb-raw-field tb-raw-field-full">
+                        <div className="tb-raw-label-row">
+                          <label className="tb-field-label" htmlFor="tb-raw-payload">
+                            {t('editor.testbench.rawPayload')}
+                          </label>
+                          <span
+                            className={`tb-byte-badge mono${rawPayloadError ? ' is-error' : ''}`}
+                            data-testid="tb-raw-byte-count"
+                          >
+                            {parsedRawPayload.ok
+                              ? t('editor.testbench.rawByteCounter', {
+                                  count: parsedRawPayload.bytes.length,
+                                  max: rawMaxBytes,
+                                })
+                              : `— / ${rawMaxBytes} B`}
+                          </span>
+                        </div>
+                        <input
+                          id="tb-raw-payload"
+                          className={`tb-raw-input mono${rawPayloadError ? ' is-invalid' : ''}`}
+                          value={rawPayloadText}
+                          placeholder={t('editor.testbench.rawPayloadPlaceholder')}
+                          onChange={(e) => setRawPayloadText(e.target.value)}
+                        />
+                        {rawPayloadError ? (
+                          <p
+                            className="tb-field-error"
+                            role="alert"
+                            data-testid="tb-raw-payload-error"
+                          >
+                            {rawPayloadError}
+                          </p>
+                        ) : null}
+                        {rawChannelNoFdWarning && selectedRawChannel ? (
+                          <p
+                            className="tb-field-warn"
+                            role="status"
+                            data-testid="tb-raw-channel-warn"
+                          >
+                            {t('editor.testbench.rawChannelNoFd', {
+                              channel: selectedRawChannel.name,
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
                     <div className="tb-action-bar">
                       <button
                         type="button"
                         className="primary-button"
-                        disabled={!canInteract}
-                        onClick={handleSendConfiguredFrame}
-                        data-testid="tb-send-can-btn"
+                        disabled={!canSendRaw}
+                        onClick={handleSendRawFrame}
+                        data-testid="tb-send-raw-btn"
                       >
                         <Send size={iconSize.inline} aria-hidden="true" />
                         {t('editor.testbench.sendFrame')}
                       </button>
-                      <button
-                        type="button"
-                        disabled={!canInteract}
-                        onClick={() => c.stepVirtualEcu(defaultStepMs)}
-                        data-testid="tb-step-btn"
-                      >
-                        <StepForward size={iconSize.inline} aria-hidden="true" />
-                        {t('editor.testbench.stepBtn', { ms: defaultStepMs })}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canInteract}
-                        onClick={() => c.stepVirtualEcu(100)}
-                      >
-                        {t('editor.testbench.stepBtn', { ms: 100 })}
-                      </button>
                     </div>
                   </>
-                ) : (
-                  <p className="field-help">{t('editor.testbench.noRxFrames')}</p>
-                )
-              ) : (
-                <>
-                  <div className="tb-raw-grid">
-                    <div className="tb-raw-field">
-                      <span className="tb-field-label">{t('editor.testbench.rawChannel')}</span>
-                      <SelectField
-                        className="tb-compact-select"
-                        ariaLabel={t('editor.testbench.rawChannel')}
-                        value={rawChannelId}
-                        onValueChange={setRawChannelId}
-                        options={(channels.length
-                          ? channels
-                          : [{ controllerId: 0, name: 'CAN0' }]
-                        ).map((ch) => ({
-                          value: String(ch.controllerId),
-                          label: ch.name,
-                        }))}
-                      />
-                    </div>
-                    <div className="tb-raw-field">
-                      <span className="tb-field-label">{t('editor.testbench.rawFormat')}</span>
-                      <SelectField
-                        className="tb-compact-select"
-                        ariaLabel={t('editor.testbench.rawFormat')}
-                        value={rawFormat}
-                        onValueChange={(next) => setRawFormat(next as 'standard' | 'extended')}
-                        options={[
-                          { value: 'standard', label: t('editor.testbench.formatStandard') },
-                          { value: 'extended', label: t('editor.testbench.formatExtended') },
-                        ]}
-                      />
-                    </div>
-                    <div className="tb-raw-field">
-                      <span className="tb-field-label">Classical / FD</span>
-                      <SelectField
-                        className="tb-compact-select"
-                        ariaLabel="Classical / CAN FD"
-                        value={rawFd}
-                        onValueChange={(next) => setRawFd(next as 'classic' | 'fd')}
-                        options={[
-                          { value: 'classic', label: t('editor.testbench.frameClassical') },
-                          { value: 'fd', label: t('editor.testbench.frameFd') },
-                        ]}
-                      />
-                    </div>
-                    <div className="tb-raw-field">
-                      <label className="tb-field-label" htmlFor="tb-raw-can-id">
-                        {t('editor.testbench.rawCanId')}
-                      </label>
-                      <input
-                        id="tb-raw-can-id"
-                        className={`tb-raw-input mono${parsedRawCanId === null ? ' is-invalid' : ''}`}
-                        value={rawCanIdText}
-                        onChange={(e) => setRawCanIdText(e.target.value)}
-                      />
-                      {parsedRawCanId === null ? (
-                        <p className="tb-field-error" role="alert" data-testid="tb-raw-id-error">
-                          {t('editor.testbench.rawCanIdInvalid')}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="tb-raw-field tb-raw-field-full">
-                      <div className="tb-raw-label-row">
-                        <label className="tb-field-label" htmlFor="tb-raw-payload">
-                          {t('editor.testbench.rawPayload')}
-                        </label>
-                        <span
-                          className={`tb-byte-badge mono${rawPayloadError ? ' is-error' : ''}`}
-                          data-testid="tb-raw-byte-count"
-                        >
-                          {parsedRawPayload.ok
-                            ? t('editor.testbench.rawByteCounter', {
-                                count: parsedRawPayload.bytes.length,
-                                max: rawMaxBytes,
-                              })
-                            : `— / ${rawMaxBytes} B`}
-                        </span>
-                      </div>
-                      <input
-                        id="tb-raw-payload"
-                        className={`tb-raw-input mono${rawPayloadError ? ' is-invalid' : ''}`}
-                        value={rawPayloadText}
-                        placeholder={t('editor.testbench.rawPayloadPlaceholder')}
-                        onChange={(e) => setRawPayloadText(e.target.value)}
-                      />
-                      {rawPayloadError ? (
-                        <p
-                          className="tb-field-error"
-                          role="alert"
-                          data-testid="tb-raw-payload-error"
-                        >
-                          {rawPayloadError}
-                        </p>
-                      ) : null}
-                      {rawChannelNoFdWarning && selectedRawChannel ? (
-                        <p
-                          className="tb-field-warn"
-                          role="status"
-                          data-testid="tb-raw-channel-warn"
-                        >
-                          {t('editor.testbench.rawChannelNoFd', {
-                            channel: selectedRawChannel.name,
-                          })}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="tb-action-bar">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={!canSendRaw}
-                      onClick={handleSendRawFrame}
-                      data-testid="tb-send-raw-btn"
-                    >
-                      <Send size={iconSize.inline} aria-hidden="true" />
-                      {t('editor.testbench.sendFrame')}
-                    </button>
-                  </div>
-                </>
-              )}
+                )}
 
-              {channels.length > 0 ? (
-                <div className="tb-channel-modes">
-                  <span className="tb-field-label">{t('editor.testbench.channelModesTitle')}</span>
-                  <div className="tb-channel-mode-list">
-                    {channels.map((ch) => {
-                      const mode: TestbenchChannelMode =
-                        snapshot?.channelModes[ch.controllerId] ?? 'STARTED';
-                      return (
-                        <div key={ch.controllerId} className="tb-channel-mode-item mono">
-                          <span>{ch.name}</span>
-                          <SelectField
-                            variant="cell"
-                            className="tb-compact-select"
-                            ariaLabel={`${ch.name} mode`}
-                            value={mode}
-                            disabled={!canInteract}
-                            onValueChange={(next) =>
-                              c.setVirtualEcuChannelMode(
-                                ch.controllerId,
-                                next as TestbenchChannelMode,
-                              )
-                            }
-                            options={CHANNEL_MODE_OPTIONS}
-                          />
-                        </div>
-                      );
-                    })}
+                {channels.length > 0 ? (
+                  <div className="tb-channel-modes">
+                    <span className="tb-field-label">
+                      {t('editor.testbench.channelModesTitle')}
+                    </span>
+                    <div className="tb-channel-mode-list">
+                      {channels.map((ch) => {
+                        const mode: TestbenchChannelMode =
+                          snapshot?.channelModes[ch.controllerId] ?? 'STARTED';
+                        return (
+                          <div key={ch.controllerId} className="tb-channel-mode-item mono">
+                            <span>{ch.name}</span>
+                            <SelectField
+                              variant="cell"
+                              className="tb-compact-select"
+                              ariaLabel={`${ch.name} mode`}
+                              value={mode}
+                              disabled={!canInteract}
+                              onValueChange={(next) =>
+                                c.setVirtualEcuChannelMode(
+                                  ch.controllerId,
+                                  next as TestbenchChannelMode,
+                                )
+                              }
+                              options={CHANNEL_MODE_OPTIONS}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ) : null}
-            </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
 
-          {/* UDS Quick Diagnostic Panel */}
-          <section className="tb-pane" aria-label={t('editor.testbench.udsPaneTitle')}>
-            <div className="tb-pane-head">
-              <span className="tb-pane-title">{t('editor.testbench.udsPaneTitle')}</span>
-              {diag ? (
-                <span className="tb-pane-meta mono">
-                  {diag.channelName} · {formatCanIdLabel(diag.requestCanId, diag.requestExtended)} →{' '}
-                  {formatCanIdLabel(diag.responseCanId, diag.responseExtended)}
-                </span>
-              ) : null}
-            </div>
-            <div className="tb-pane-body">
-              {diag ? (
-                <>
-                  <div className="tb-uds-grid">
-                    <button
-                      type="button"
-                      className="tb-uds-btn"
-                      disabled={!canInteract}
-                      onClick={() => handleSendUds('10 01', 'Default Session')}
-                      data-testid="tb-uds-10-01"
-                    >
-                      <span className="tb-uds-btn-hex mono">10 01</span>
-                      <span className="tb-uds-btn-desc">
-                        {t('editor.testbench.udsDefaultSession')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-uds-btn"
-                      disabled={!canInteract}
-                      onClick={() => handleSendUds('10 03', 'Extended Session')}
-                      data-testid="tb-uds-10-03"
-                    >
-                      <span className="tb-uds-btn-hex mono">10 03</span>
-                      <span className="tb-uds-btn-desc">
-                        {t('editor.testbench.udsExtendedSession')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-uds-btn"
-                      disabled={!canInteract}
-                      onClick={() => handleSendUds('3E 00', 'TesterPresent')}
-                      data-testid="tb-uds-3e-00"
-                    >
-                      <span className="tb-uds-btn-hex mono">3E 00</span>
-                      <span className="tb-uds-btn-desc">
-                        {t('editor.testbench.udsTesterPresent')}
-                      </span>
-                    </button>
-                    {diag.dids.map((did) => {
-                      const hi = ((did.did >> 8) & 0xff)
-                        .toString(16)
-                        .toUpperCase()
-                        .padStart(2, '0');
-                      const lo = (did.did & 0xff).toString(16).toUpperCase().padStart(2, '0');
-                      const req = `22 ${hi} ${lo}`;
-                      return (
-                        <button
-                          key={did.did}
-                          type="button"
-                          className="tb-uds-btn"
-                          disabled={!canInteract}
-                          onClick={() => handleSendUds(req, `Read ${did.name}`)}
-                          data-testid={`tb-uds-22-${hi}${lo}`}
-                        >
-                          <span className="tb-uds-btn-hex mono">{req}</span>
-                          <span className="tb-uds-btn-desc" title={did.name}>
-                            {t('editor.testbench.udsReadDid', { name: did.name })}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="tb-uds-custom">
-                    <input
-                      type="text"
-                      className="mono"
-                      aria-label={t('editor.testbench.sendUds')}
-                      placeholder={t('editor.testbench.udsCustomPlaceholder')}
-                      value={customUdsText}
-                      onChange={(e) => setCustomUdsText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSendUds(customUdsText, 'Custom UDS');
-                      }}
-                      data-testid="tb-custom-uds-input"
-                    />
-                    <button
-                      type="button"
-                      disabled={!canInteract || !customUdsText.trim()}
-                      onClick={() => handleSendUds(customUdsText, 'Custom UDS')}
-                      data-testid="tb-custom-uds-send"
-                    >
-                      {t('editor.testbench.sendUds')}
-                    </button>
-                  </div>
-
-                  <div className="tb-planned-strip">
-                    <span className="tb-field-label">{t('editor.testbench.udsPlannedTitle')}</span>
-                    <div className="tb-planned-chips">
-                      <span className="svc-chip planned mono">
-                        0x2E {t('editor.diag.svcWriteDid')} · M2-A
-                      </span>
-                      <span className="svc-chip planned mono">
-                        0x27 {t('editor.diag.svcSecurity')} · M2-A
-                      </span>
-                      <span className="svc-chip planned mono">
-                        0x31 {t('editor.diag.svcRoutine')} · M2-A
-                      </span>
-                      <span className="svc-chip planned mono">
-                        0x19/0x14 {t('editor.diag.svcDtc')} · M2-A
-                      </span>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <p className="field-help">{t('editor.testbench.udsNotConfigured')}</p>
-              )}
-            </div>
-          </section>
+          {/* 5-Tab UDS Diagnostic Console */}
+          <TestbenchUdsConsole
+            diag={diag}
+            snapshot={snapshot}
+            udsHistory={udsHistory}
+            canInteract={canInteract}
+            activeTab={udsConsoleTab}
+            onTabChange={setUdsConsoleTab}
+            onSendUds={handleSendUds}
+            onStepMs={(ms) => c.stepVirtualEcu(ms)}
+          />
         </div>
 
         {/* RIGHT: Live Traces, Decoded Signals, UDS Detail, Raw Logs */}
@@ -1356,7 +1392,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                   ? 'tb-row-reject'
                                   : tr.kind === 'gateway'
                                     ? 'tb-row-gw'
-                                    : undefined;
+                                    : tr.kind === 'system'
+                                      ? 'tb-row-sys'
+                                      : undefined;
                           const dirClass =
                             tr.direction === 'Tx'
                               ? 'tb-dir-tx'
@@ -1502,62 +1540,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             ) : null}
 
             {monitorTab === 'uds' ? (
-              <div className="tb-uds-detail" data-testid="tb-uds-detail">
-                {udsHistory.length > 0 ? (
-                  udsHistory.map((item, idx) => (
-                    <div
-                      key={`${item.requestHex}-${idx}`}
-                      className={`tb-uds-card${item.status === 'positive' ? ' is-positive' : item.status === 'negative' ? ' is-negative' : ''}`}
-                    >
-                      <div className="tb-alert-head">
-                        <strong className="mono">{udsStatusLabel(item.status, t)}</strong>
-                        <span className="role-tag mono">
-                          SID 0x{item.serviceId.toString(16).toUpperCase().padStart(2, '0')}
-                          {item.nrcCode != null
-                            ? ` · NRC 0x${item.nrcCode.toString(16).toUpperCase().padStart(2, '0')}`
-                            : ''}
-                        </span>
-                      </div>
-                      <div className="tb-uds-kv">
-                        <span className="tb-uds-k">{t('editor.testbench.udsRequestBytes')}</span>
-                        <span className="tb-uds-v mono">{item.requestHex}</span>
-                        <span className="tb-uds-k">{t('editor.testbench.udsResponseBytes')}</span>
-                        <span className="tb-uds-v mono">{item.responseHex ?? '—'}</span>
-                        {item.didHex ? (
-                          <>
-                            <span className="tb-uds-k">{t('editor.testbench.udsDecodedDid')}</span>
-                            <span className="tb-uds-v mono">
-                              {item.didHex}: {item.didDataHex ?? '—'}
-                              {item.didDecodedU32 != null
-                                ? ` (uint32 = ${item.didDecodedU32} / 0x${item.didDecodedU32.toString(16).toUpperCase().padStart(8, '0')})`
-                                : ''}
-                            </span>
-                          </>
-                        ) : null}
-                        {item.p2Ms != null ? (
-                          <>
-                            <span className="tb-uds-k">{t('editor.testbench.udsTiming')}</span>
-                            <span className="tb-uds-v mono">
-                              P2 = {item.p2Ms} ms · P2* = {item.p2StarMs ?? 0} ms
-                            </span>
-                          </>
-                        ) : null}
-                        {item.nrcCode != null ? (
-                          <>
-                            <span className="tb-uds-k">{t('editor.testbench.udsNrcExplain')}</span>
-                            <span className="tb-uds-v">
-                              <span className="mono">{item.nrcName}</span> —{' '}
-                              {language === 'en' ? item.nrcDescriptionEn : item.nrcDescriptionZh}
-                            </span>
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="tb-empty">{t('editor.testbench.emptyUds')}</p>
-                )}
-              </div>
+              <TestbenchUdsMonitor
+                udsHistory={udsHistory}
+                bufferBytes={diag?.bufferBytes ?? 64}
+                canInteract={canInteract}
+                onSendUds={handleSendUds}
+                onStepMs={(ms) => c.stepVirtualEcu(ms)}
+                onSelectUdsTab={setUdsConsoleTab}
+              />
             ) : null}
 
             {monitorTab === 'logs' ? (

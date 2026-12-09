@@ -95,6 +95,28 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
+  function restartVirtualEcu(preserveNvStore: boolean) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.restartVirtualEcu') },
+      async () => {
+        try {
+          return await call('restart_virtual_ecu', { preserveNvStore });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (snapshot) => {
+        patchState({
+          testbenchSnapshot: snapshot,
+          testbenchError: null,
+          testbenchRejection: null,
+        });
+      },
+    );
+  }
+
   function stopVirtualEcu() {
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
@@ -218,6 +240,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     refreshTestbenchStatus,
     buildTestbenchEcu,
     startVirtualEcu,
+    restartVirtualEcu,
     stopVirtualEcu,
     sendVirtualEcuCan,
     sendVirtualEcuUds,
