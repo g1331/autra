@@ -346,12 +346,20 @@ class ReleaseUpdaterRewriteTests(unittest.TestCase):
     def test_validate_public_asset_url_rejects_invalid_urls(self):
         invalid_urls = [
             f"https://api.github.com/repos/{REPO}/releases/assets/123",
+            "https://evil.example/?x=api.github.com",
+            f"https://api.github.com.evil.example/{REPO}/releases/download/nightly/app.AppImage",
+            f"https://user:pass@github.com/{REPO}/releases/download/nightly/app.AppImage",
+            f"https://github.com:443/{REPO}/releases/download/nightly/app.AppImage",
+            f"http://github.com/{REPO}/releases/download/nightly/app.AppImage",
             f"https://github.com/{REPO}/releases/download/untagged-abc/app.AppImage",
             f"https://github.com/{REPO}/releases/download/v0.1.0/app.AppImage",
             "https://github.com/other/repo/releases/download/nightly/app.AppImage",
             f"https://github.com/{REPO}/releases/download/nightly/",
             f"https://github.com/{REPO}/releases/download/nightly/nested/app.AppImage",
             f"https://github.com/{REPO}/releases/download/nightly/app.AppImage?token=1",
+            f"https://github.com/{REPO}/releases/download/nightly/app.AppImage#frag",
+            f"https://github.com/{REPO}/releases/download/nightly/app.AppImage?",
+            f"https://github.com/{REPO}/releases/download/nightly/app.AppImage#",
         ]
         for url in invalid_urls:
             with self.subTest(url=url), self.assertRaises(ValueError):

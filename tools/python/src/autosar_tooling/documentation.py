@@ -94,37 +94,186 @@ def anchors(source: str) -> set[str]:
     return result
 
 
+_LINK_TOKEN_RE = re.compile(r"!?\[|<(?:a|img)\b", re.IGNORECASE)
+_HTML_ATTR_RE = re.compile(r"""\b(?:href|src)=["']([^"']+)["']""", re.IGNORECASE)
+_LINK_DEF_RE = re.compile(r"(?m)^ {0,3}\[([^\]\n]+)\]:\s*(<[^>\n]+>|\S+)")
+_MARKDOWN_ESCAPE_RE = re.compile(
+    r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]\^_`{|}~])"
+)
+
+
+def _line_brackets(
+    source: str, start: int, end: int
+) -> tuple[dict[int, int], int, int, int]:
+    """Pair balanced brackets and locate rightmost delimiters within one line."""
+    matching: dict[int, int] = {}
+    stack: list[int] = []
+    last_paren = -1
+    last_dquote = -1
+    last_squote = -1
+    for idx in range(start, end):
+        ch = source[idx]
+        if ch == "[":
+            stack.append(idx)
+        elif ch == "]" and stack:
+            matching[stack.pop()] = idx
+        elif ch == ")":
+            last_paren = idx
+        elif ch == '"':
+            last_dquote = idx
+        elif ch == "'":
+            last_squote = idx
+    return matching, last_paren, last_dquote, last_squote
+
+
+def _parse_inline_destination(
+    source: str,
+    paren_start: int,
+    line_end: int,
+    last_paren: int,
+    last_dquote: int,
+    last_squote: int,
+) -> tuple[str, int] | None:
+    """Parse ``(dest ["title"])`` linearly without regex backtracking."""
+    if paren_start >= last_paren:
+        return None
+    pos = paren_start + 1
+    while pos < line_end and source[pos] in " \t":
+        pos += 1
+    if pos >= line_end:
+        return None
+    if source[pos] == "<":
+        gt = source.find(">", pos + 1, line_end)
+        if gt == -1:
+            return None
+        target = source[pos : gt + 1]
+        pos = gt + 1
+    else:
+        dest_start = pos
+        while pos < line_end:
+            ch = source[pos]
+            if ch == "\\":
+                if pos + 1 >= line_end:
+                    return None
+                pos += 2
+            elif ch == "(":
+                inner = pos + 1
+                while inner < line_end and source[inner] not in "()":
+                    inner += 1
+                if inner >= line_end or source[inner] != ")":
+                    return None
+                pos = inner + 1
+            elif ch == ")" or ch.isspace():
+                break
+            else:
+                pos += 1
+        target = source[dest_start:pos]
+    ws_start = pos
+    while pos < line_end and source[pos] in " \t":
+        pos += 1
+    if pos > ws_start and pos < line_end and source[pos] in ('"', "'"):
+        quote = source[pos]
+        last_quote = last_dquote if quote == '"' else last_squote
+        if pos >= last_quote:
+            return None
+        quote_end = source.find(quote, pos + 1, line_end)
+        if quote_end == -1:
+            return None
+        pos = quote_end + 1
+        while pos < line_end and source[pos] in " \t":
+            pos += 1
+    if pos < line_end and source[pos] == ")":
+        return target, pos + 1
+    return None
+
+
 def links(source: str):
     source = prose(source)
     definitions = {}
-    definition = re.compile(r"(?m)^ {0,3}\[([^\]]+)\]:\s*(<[^>]+>|\S+)")
-    for match in definition.finditer(source):
+    for match in _LINK_DEF_RE.finditer(source):
         definitions[" ".join(match[1].lower().split())] = match[2].strip("<>")
-    pattern = re.compile(
-        r"""!?\[([^\]\n]*(?:\[[^\]\n]*\][^\]\n]*)*)\]\(\s*(<[^>]*>|(?:[^\s()\\]|\\.|\([^()]*\))*)(?:\s+["'][^\n]*?["'])?\s*\)"""
-        r"""|!?\[([^\]\n]+)\](?:\[([^\]\n]*)\])?"""
-        r"""|<(?:a|img)\b[^>]*?\b(?:href|src)=["']([^"']+)["']""",
-        re.IGNORECASE,
-    )
-    for match in pattern.finditer(source):
-        target = match[2] if match[2] is not None else match[5]
-        if target is None:
-            key = " ".join((match[4] or match[3]).lower().split())
-            target = definitions.get(key)
-            if target is None:
-                # A shortcut label can be ordinary prose; explicit references cannot.
-                if match[4] is not None:
-                    yield source.count("\n", 0, match.start()) + 1, None
-                continue
-        if match[5] is None:
-            # Markdown backslash escapes apply to ASCII punctuation, not HTML attributes.
-            target = re.sub(
-                r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]\^_`{|}~])", r"\1", target
+    has_bracket_def = any("[" in key for key in definitions)
+    last_gt = source.rfind(">")
+    n = len(source)
+    line_no = 1
+    line_cursor = 0
+    line_end = -1
+    matching: dict[int, int] = {}
+    last_paren = -1
+    last_dquote = -1
+    last_squote = -1
+    pos = 0
+
+    while pos < n:
+        match = _LINK_TOKEN_RE.search(source, pos)
+        if match is None:
+            break
+        start = match.start()
+        line_no += source.count("\n", line_cursor, start)
+        line_cursor = start
+
+        if match[0].startswith("<"):
+            if match.end() <= last_gt:
+                gt = source.find(">", match.end())
+                if gt != -1:
+                    attr = _HTML_ATTR_RE.search(source, match.end(), gt)
+                    if attr is not None:
+                        yield line_no, html.unescape(attr[1].strip("<>"))
+                        pos = gt + 1
+                        continue
+            pos = match.end()
+            continue
+
+        open_pos = match.end() - 1
+        if open_pos >= line_end:
+            line_start = source.rfind("\n", 0, open_pos) + 1
+            newline = source.find("\n", open_pos)
+            line_end = newline if newline != -1 else n
+            matching, last_paren, last_dquote, last_squote = _line_brackets(
+                source, line_start, line_end
             )
-        yield (
-            source.count("\n", 0, match.start()) + 1,
-            html.unescape(target.strip("<>")),
-        )
+
+        close_pos = matching.get(open_pos)
+        if close_pos is None:
+            pos = open_pos + 1
+            continue
+
+        if close_pos + 1 < line_end and source[close_pos + 1] == "(":
+            parsed = _parse_inline_destination(
+                source, close_pos + 1, line_end, last_paren, last_dquote, last_squote
+            )
+            if parsed is not None:
+                target, next_pos = parsed
+                target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
+                yield line_no, html.unescape(target.strip("<>"))
+                pos = next_pos
+                continue
+
+        label = source[open_pos + 1 : close_pos]
+        if label:
+            if close_pos + 1 < line_end and source[close_pos + 1] == "[":
+                ref_close = matching.get(close_pos + 1)
+                if ref_close is not None:
+                    ref = source[close_pos + 2 : ref_close]
+                    key = " ".join((ref or label).lower().split())
+                    target = definitions.get(key)
+                    if target is None:
+                        yield line_no, None
+                    else:
+                        target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
+                        yield line_no, html.unescape(target.strip("<>"))
+                    pos = ref_close + 1
+                    continue
+            if definitions and (has_bracket_def or "[" not in label):
+                key = " ".join(label.lower().split())
+                target = definitions.get(key)
+                if target is not None:
+                    target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
+                    yield line_no, html.unescape(target.strip("<>"))
+                    pos = close_pos + 1
+                    continue
+
+        pos = open_pos + 1
 
 
 def link_errors(root: Path, paths: list[Path]) -> list[str]:

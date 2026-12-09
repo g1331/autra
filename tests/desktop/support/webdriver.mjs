@@ -2,7 +2,7 @@ import { appendFile } from 'node:fs/promises';
 
 // Serialized into the page. The optional observer is diagnostic only; the
 // expression and native IPC still execute through the original transport.
-export function evaluateInPage(expression, id, done, endpoint) {
+export function evaluateInPage(expression, id, done, endpoint, fnArgs) {
   let sequence = 0;
   function observe(stage) {
     const sample = {
@@ -28,7 +28,10 @@ export function evaluateInPage(expression, id, done, endpoint) {
   }
   observe('entered');
   Promise.resolve()
-    .then(() => (0, eval)(expression))
+    .then(() => {
+      const value = (0, eval)(expression);
+      return Array.isArray(fnArgs) ? value(...fnArgs) : value;
+    })
     .then((value) => {
       observe('resolved');
       // Keep the complete result opaque to WebDriver's recursive JSON clone.

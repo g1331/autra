@@ -62,22 +62,23 @@ def validate_public_asset_url(
     label = f"Platform {platform!r}: " if platform is not None else ""
     if not isinstance(url, str) or not url:
         raise ValueError(f"{label}asset URL must be a non-empty string")
-    lowered = url.lower()
-    if "api.github.com" in lowered:
+    parsed = urllib.parse.urlsplit(url)
+    hostname = (parsed.hostname or "").lower()
+    if hostname == "api.github.com":
         raise ValueError(f"{label}asset URL must not reference api.github.com: {url!r}")
-    if "/untagged-" in lowered:
+    if parsed.scheme != "https" or parsed.netloc != "github.com":
+        raise ValueError(f"{label}asset URL must use https://github.com: {url!r}")
+    if parsed.query or parsed.fragment or url.endswith(("?", "#")):
+        raise ValueError(f"{label}asset URL must not contain query or fragment: {url!r}")
+    if "/untagged-" in parsed.path.lower():
         raise ValueError(f"{label}asset URL must not reference a draft untagged release: {url!r}")
     expected_prefix = f"https://github.com/{repo}/releases/download/{tag}/"
-    if not url.startswith(expected_prefix):
+    expected_path_prefix = f"/{repo}/releases/download/{tag}/"
+    if not parsed.path.startswith(expected_path_prefix):
         raise ValueError(
             f"{label}asset URL must start with {expected_prefix!r}, got {url!r}"
         )
-    parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != "https" or parsed.netloc != "github.com":
-        raise ValueError(f"{label}asset URL must use https://github.com: {url!r}")
-    if parsed.query or parsed.fragment:
-        raise ValueError(f"{label}asset URL must not contain query or fragment: {url!r}")
-    filename = url[len(expected_prefix):]
+    filename = parsed.path[len(expected_path_prefix):]
     if not filename or "/" in filename or filename in (".", ".."):
         raise ValueError(f"{label}asset URL must end with a single asset filename: {url!r}")
     return url

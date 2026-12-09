@@ -580,14 +580,15 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
     async refresh() {
       return client.refresh(route(''));
     },
-    async evaluate(expression) {
+    async evaluate(expression, fnArgs = null) {
       const id = ++nextEvaluation;
       const encoded = await client.request('POST', route('/execute/async'), {
-        script: `/*autosar-evaluation:${id}*/return (${evaluateInPage.toString()})(arguments[0], arguments[1], arguments[arguments.length - 1], arguments[2]);`,
+        script: `/*autosar-evaluation:${id}*/return (${evaluateInPage.toString()})(arguments[0], arguments[1], arguments[arguments.length - 1], arguments[2], arguments[3]);`,
         args: [
           evidence ? `/*autosar-evaluation:${id}*/\n${expression}` : expression,
           id,
           evidence?.endpoint,
+          fnArgs,
         ],
       });
       const result = JSON.parse(encoded);

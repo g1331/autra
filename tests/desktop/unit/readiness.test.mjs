@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   catalogResultReady,
+  findButton,
   findSelectOption,
   isSelectTrigger,
   projectObjectsReady,
@@ -96,6 +97,11 @@ test('sampleDomQuery evaluates sync and async predicates and snapshots DOM state
     assert.equal((await sampleDomQuery('document.querySelector("input")')).value, true);
     assert.equal((await sampleDomQuery('Promise.resolve(false)')).value, false);
     assert.equal((await sampleDomQuery('Promise.resolve(true)')).value, true);
+    assert.equal((await sampleDomQuery('(expected) => expected === "1104"', ['1104'])).value, true);
+    assert.equal(
+      (await sampleDomQuery('(expected) => expected === "1104"', ['9999'])).value,
+      false,
+    );
     await assert.rejects(
       sampleDomQuery('Promise.reject(new Error("query failed"))'),
       /query failed/,
@@ -164,4 +170,26 @@ test('findSelectOption requires a viewport-positioned Radix listbox and enabled 
   assert.equal(findSelectOption(positionedDoc, 'locked'), null);
   assert.equal(selectPopoverOpen(positionedDoc), true);
   assert.equal(selectPopoverOpen(stubDocument()), false);
+});
+
+test('findButton matches visible button label or aria-label without auxiliary kbd/small text', () => {
+  const makeButton = ({ text, ariaLabel = null, hidden = false, rects = [{}] }) => ({
+    getClientRects: () => rects,
+    closest: (selector) => (selector === '[hidden]' && hidden ? {} : null),
+    getAttribute: (name) => (name === 'aria-label' ? ariaLabel : null),
+    cloneNode: () => ({
+      textContent: text,
+      querySelectorAll: () => [],
+    }),
+  });
+  const saveButton = makeButton({ text: '保存', ariaLabel: '保存工程' });
+  const hiddenButton = makeButton({ text: '隐藏', hidden: true });
+  const root = {
+    querySelectorAll: (selector) => (selector === 'button' ? [hiddenButton, saveButton] : []),
+  };
+
+  assert.equal(findButton(null, '保存'), null);
+  assert.equal(findButton(root, '保存'), saveButton);
+  assert.equal(findButton(root, '保存工程'), saveButton);
+  assert.equal(findButton(root, '隐藏'), null);
 });

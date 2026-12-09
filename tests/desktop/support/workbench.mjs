@@ -16,6 +16,7 @@ import path from 'node:path';
 import { launch } from './driver.mjs';
 import { createBuiltinInputs } from './inputs.mjs';
 import {
+  findButton,
   findSelectOption,
   isSelectTrigger,
   sampleDomQuery,
@@ -120,7 +121,7 @@ export async function openWorkbench(name, options) {
     });
   }
   const visible = `node => node.getClientRects().length > 0 && !node.closest('[hidden]')`;
-  async function until(expression, description, timeout = 60000, probe = evaluate) {
+  async function until(expression, description, timeout = 60000, probe = evaluate, fnArgs = null) {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       const startedAt = Date.now();
@@ -131,7 +132,9 @@ export async function openWorkbench(name, options) {
         startedAt,
         pending: true,
       };
-      const sample = await probe(`(${sampleDomQuery.toString()})(${json(expression)})`);
+      const sample = Array.isArray(fnArgs)
+        ? await probe(`(${sampleDomQuery.toString()})`, [expression, fnArgs])
+        : await probe(`(${sampleDomQuery.toString()})(${json(expression)})`);
       lastQuery = {
         expression,
         description,
@@ -238,30 +241,31 @@ export async function openWorkbench(name, options) {
     return view;
   }
   async function click(text, scope = 'document') {
-    const buttonQuery = `(() => {
-      const root = ${scope};
-      if (!root) return null;
-      const nodes = [...root.querySelectorAll('button')].filter(${visible});
-      return nodes.find(node => {
-        const label = node.cloneNode(true);
-        label.querySelectorAll('small,kbd').forEach(extra => extra.remove());
-        return label.textContent.trim() === ${json(text)} || node.getAttribute('aria-label') === ${json(text)};
-      });
-    })()`;
     // Unavailable commands stay focusable with aria-disabled; they are not ready either.
-    const ready = (button) =>
-      `Boolean(${button} && !${button}.disabled && ${button}.getAttribute('aria-disabled') !== 'true')`;
     await until(
-      `(() => { const button = ${buttonQuery}; return ${ready('button')}; })()`,
+      `((find) => (targetText) => {
+        const button = find(${scope}, targetText);
+        return Boolean(
+          button && !button.disabled && button.getAttribute('aria-disabled') !== 'true',
+        );
+      })(${findButton.toString()})`,
       `actual button ready: ${text}`,
+      60000,
+      evaluate,
+      [text],
     );
-    const point = await evaluate(`(() => {
-      const button = ${buttonQuery};
-      if (!${ready('button')}) throw new Error('Actual button missing/disabled: ' + ${json(text)});
-      button.scrollIntoView({block:'nearest',inline:'nearest'});
-      const box = button.getBoundingClientRect();
-      return {x:box.x+box.width/2,y:box.y+box.height/2};
-    })()`);
+    const point = await evaluate(
+      `((find) => (targetText) => {
+        const button = find(${scope}, targetText);
+        if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') {
+          throw new Error('Actual button missing/disabled: ' + targetText);
+        }
+        button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const box = button.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      })(${findButton.toString()})`,
+      [text],
+    );
     await pointer(point.x, point.y);
   }
   async function input(target, value) {

@@ -3,6 +3,7 @@
 import json
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -129,6 +130,25 @@ class DocumentationTests(unittest.TestCase):
             list(docs.links(r'<a href="file\(v1\).md">literal</a>')),
             [(1, r"file\(v1\).md")],
         )
+
+    def test_links_handle_nested_brackets_and_adversarial_input_in_linear_time(self):
+        self.assertEqual(
+            list(docs.links("[outer [inner]](docs/page.md \"title\")\n[ok](a(1).md)\n")),
+            [(1, "docs/page.md"), (2, "a(1).md")],
+        )
+        adversarial_inputs = [
+            "[[a]" * 5000,
+            "[" * 5000 + "]" * 5000,
+            "[" * 5000 + "]" * 5000 + "(unclosed",
+            "[a](" * 5000,
+            "<a " * 5000,
+        ]
+        for payload in adversarial_inputs:
+            with self.subTest(prefix=payload[:16]):
+                started = time.perf_counter()
+                self.assertEqual(list(docs.links(payload)), [])
+                elapsed_ms = (time.perf_counter() - started) * 1000.0
+                self.assertLess(elapsed_ms, 500.0)
 
     def test_bilingual_only_public_root_pairs_and_all_change_kinds(self):
         english, chinese = Path("README.md"), Path("README.zh-CN.md")
