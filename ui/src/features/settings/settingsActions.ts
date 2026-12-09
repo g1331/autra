@@ -1,7 +1,7 @@
 import { composedMessage, isMessage, message, persistLanguagePreference } from '../../i18n';
 import { invoke } from '../../ipc';
 import { native } from '../../ipc/native';
-import type { BuildTarget, ExecutionTools } from '../../ipc/types';
+import type { BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/types';
 import { errorText } from '../../shared/ui/forms';
 import type { WorkbenchSession } from '../../app/session';
 import { stageDefaults } from '../delivery/stages';
@@ -22,6 +22,126 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
   const setVirtualResult = session.field('virtualResult');
   const setGenerationPreview = session.field('generationPreview');
   const setStages = session.field('stages');
+  const fallbackDoctorSeq = { current: 0 };
+  const fallbackSmokeSeq = { current: 0 };
+  const fallbackDraftDoctorSeq = { current: 0 };
+  const fallbackDraftSmokeSeq = { current: 0 };
+  const doctorSeq = session.doctorSeq ?? fallbackDoctorSeq;
+  const smokeSeq = session.smokeSeq ?? fallbackSmokeSeq;
+  const draftDoctorSeq = session.draftDoctorSeq ?? fallbackDraftDoctorSeq;
+  const draftSmokeSeq = session.draftSmokeSeq ?? fallbackDraftSmokeSeq;
+
+  function resetDraftDiagnostics() {
+    draftDoctorSeq.current++;
+    draftSmokeSeq.current++;
+    patchState({
+      draftDoctorReport: null,
+      draftDoctorChecking: false,
+      draftDoctorError: null,
+      draftSmokeReport: null,
+      draftSmokeRunning: false,
+      draftSmokeError: null,
+    });
+  }
+
+  async function runToolchainDoctor(overrides: ToolPathOverrides | null = null) {
+    if (!native) return;
+    const isDraft = overrides !== null;
+    if (isDraft) {
+      const seq = ++draftDoctorSeq.current;
+      patchState({ draftDoctorChecking: true, draftDoctorError: null });
+      try {
+        const report = await invoke('run_toolchain_doctor', { overrides });
+        if (seq !== draftDoctorSeq.current) return;
+        if (report && Array.isArray(report.tools)) {
+          patchState({
+            draftDoctorReport: report,
+            draftDoctorChecking: false,
+            draftDoctorError: null,
+          });
+        } else {
+          patchState({ draftDoctorChecking: false });
+        }
+      } catch (error) {
+        if (seq !== draftDoctorSeq.current) return;
+        patchState({ draftDoctorChecking: false, draftDoctorError: errorText(error) });
+      }
+      return;
+    }
+
+    const seq = ++doctorSeq.current;
+    patchState({ doctorChecking: true, doctorError: null });
+    try {
+      const report = await invoke('run_toolchain_doctor', { overrides: null });
+      if (seq !== doctorSeq.current) return;
+      if (report && Array.isArray(report.tools)) {
+        patchState({ doctorReport: report, doctorChecking: false, doctorError: null });
+      } else {
+        patchState({ doctorChecking: false });
+      }
+      const capVersion = session.capabilitiesVersion?.current;
+      const capEpoch = epoch.current;
+      try {
+        const refreshed = await invoke('workbench_capabilities');
+        if (seq !== doctorSeq.current || capEpoch !== epoch.current) return;
+        if (session.applyCapabilities) {
+          session.applyCapabilities(refreshed, { expectedVersion: capVersion });
+        } else if (
+          capVersion === undefined ||
+          capVersion === session.capabilitiesVersion?.current
+        ) {
+          if (session.capabilitiesRef) session.capabilitiesRef.current = refreshed;
+          patchState({ capabilities: refreshed, buildTarget: refreshed.target });
+        }
+      } catch {
+        // Non-fatal: doctor report already updated cleanly.
+      }
+    } catch (error) {
+      if (seq !== doctorSeq.current) return;
+      patchState({ doctorChecking: false, doctorError: errorText(error) });
+    }
+  }
+
+  async function runToolchainSmoke(overrides: ToolPathOverrides | null = null) {
+    if (!native) return;
+    const isDraft = overrides !== null;
+    if (isDraft) {
+      const seq = ++draftSmokeSeq.current;
+      patchState({ draftSmokeRunning: true, draftSmokeError: null });
+      try {
+        const report = await invoke('run_toolchain_smoke', { overrides });
+        if (seq !== draftSmokeSeq.current) return;
+        if (report && typeof report.passed === 'boolean') {
+          patchState({
+            draftSmokeReport: report,
+            draftSmokeRunning: false,
+            draftSmokeError: null,
+          });
+        } else {
+          patchState({ draftSmokeRunning: false });
+        }
+      } catch (error) {
+        if (seq !== draftSmokeSeq.current) return;
+        patchState({ draftSmokeRunning: false, draftSmokeError: errorText(error) });
+      }
+      return;
+    }
+
+    const seq = ++smokeSeq.current;
+    patchState({ smokeRunning: true, smokeError: null });
+    try {
+      const report = await invoke('run_toolchain_smoke', { overrides: null });
+      if (seq !== smokeSeq.current) return;
+      if (report && typeof report.passed === 'boolean') {
+        patchState({ smokeReport: report, smokeRunning: false, smokeError: null });
+      } else {
+        patchState({ smokeRunning: false });
+      }
+    } catch (error) {
+      if (seq !== smokeSeq.current) return;
+      patchState({ smokeRunning: false, smokeError: errorText(error) });
+    }
+  }
 
   async function changeTarget(target: BuildTarget) {
     const previousDefaultBuild =
@@ -82,7 +202,23 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
         build: stageDefaults.build,
         virtual: stageDefaults.virtual,
       }));
+      // Invalidate any in-flight smoke or draft diagnostics from the previous configuration.
+      smokeSeq.current++;
+      draftDoctorSeq.current++;
+      draftSmokeSeq.current++;
+      patchState({
+        smokeRunning: false,
+        smokeReport: null,
+        smokeError: null,
+        draftDoctorReport: null,
+        draftDoctorChecking: false,
+        draftDoctorError: null,
+        draftSmokeReport: null,
+        draftSmokeRunning: false,
+        draftSmokeError: null,
+      });
       setSettingsNotice({ tone: 'success', text: message('controller.settings.toolsSaved') });
+      void runToolchainDoctor(null);
     } catch (error) {
       // The backend names the rejected path; attach it to the field that holds it.
       const draft = stateRef.current.toolDraft;
@@ -255,5 +391,8 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     configureAutoReopenLastProject,
     checkForUpdate,
     installUpdate,
+    runToolchainDoctor,
+    runToolchainSmoke,
+    resetDraftDiagnostics,
   };
 }

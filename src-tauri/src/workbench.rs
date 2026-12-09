@@ -10,6 +10,11 @@ pub(super) use settings::{
 
 use crate::desktop::ExternalOpenRequest;
 use autosar_config_core::Workspace;
+use autosar_config_core::doctor::{
+    DoctorSupervisor, ToolchainDoctorReport, ToolchainSmokeReport, create_doctor_process_owner,
+    format_supervisor_startup_error, run_toolchain_doctor_with_supervisor,
+    run_toolchain_smoke_with_supervisor,
+};
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::generator::remove_dir_all_best_effort;
 use autosar_config_core::integration::testbench::{
@@ -17,7 +22,9 @@ use autosar_config_core::integration::testbench::{
     TestbenchStaleReason, VirtualEcuSession,
 };
 use autosar_config_core::project_model::{ActionCapability, RuleCoverage, RuleSetIdentity};
-use autosar_config_core::target::{BuildTarget, ExecutionSettings};
+use autosar_config_core::target::{
+    BuildTarget, ExecutionSettings, ToolPathOverrides, discover_toolchain,
+};
 use operations::ActiveOperation;
 use parking_lot::{Mutex, MutexGuard};
 use serde::Serialize;
@@ -29,6 +36,7 @@ use settings::{
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 pub(crate) struct TestbenchArtifact {
     pub binary_path: PathBuf,
@@ -163,11 +171,78 @@ impl Session {
     }
 }
 
+#[derive(Default)]
+struct OwnedProcessSlot {
+    generation: u64,
+    owner: Option<Arc<ProcessOwner>>,
+}
+
+impl OwnedProcessSlot {
+    fn reserve(slot: &Mutex<Self>) -> u64 {
+        let (generation, previous) = {
+            let mut guard = slot.lock();
+            guard.generation = guard.generation.wrapping_add(1);
+            (guard.generation, guard.owner.take())
+        };
+        if let Some(old) = previous {
+            let _ = old.cancel();
+        }
+        generation
+    }
+
+    fn is_current(slot: &Mutex<Self>, generation: u64) -> bool {
+        slot.lock().generation == generation
+    }
+
+    fn register(slot: &Mutex<Self>, generation: u64, owner: Arc<ProcessOwner>) -> bool {
+        let outcome = {
+            let mut guard = slot.lock();
+            if guard.generation != generation {
+                Err(owner)
+            } else {
+                Ok(guard.owner.replace(owner))
+            }
+        };
+        match outcome {
+            Ok(previous) => {
+                if let Some(old) = previous {
+                    let _ = old.cancel();
+                }
+                true
+            }
+            Err(stale_owner) => {
+                let _ = stale_owner.cancel();
+                false
+            }
+        }
+    }
+
+    fn clear(slot: &Mutex<Self>, generation: u64) {
+        let mut guard = slot.lock();
+        if guard.generation == generation {
+            guard.owner = None;
+        }
+    }
+
+    fn cancel_all(slot: &Mutex<Self>) {
+        let previous = {
+            let mut guard = slot.lock();
+            guard.generation = guard.generation.wrapping_add(1);
+            guard.owner.take()
+        };
+        if let Some(old) = previous {
+            let _ = old.cancel();
+        }
+    }
+}
+
 pub(super) struct AppState {
     session: Mutex<Session>,
     // All edits and final commits share this gate. Rendering and native execution do not hold it.
     operation: Mutex<()>,
     testbench: Mutex<TestbenchRuntime>,
+    doctor_owner: Mutex<OwnedProcessSlot>,
+    smoke_owner: Mutex<OwnedProcessSlot>,
     pending_external_open: Mutex<Option<ExternalOpenRequest>>,
     settings_file: PathBuf,
     instance: u64,
@@ -218,6 +293,8 @@ impl AppState {
             }),
             operation: Mutex::new(()),
             testbench: Mutex::new(TestbenchRuntime::default()),
+            doctor_owner: Mutex::new(OwnedProcessSlot::default()),
+            smoke_owner: Mutex::new(OwnedProcessSlot::default()),
             pending_external_open: Mutex::new(None),
             settings_file,
             instance: autosar_config_core::execution::monotonic_ns()?,
@@ -459,6 +536,128 @@ impl AppState {
 
     pub(crate) fn clear_testbench(&self) {
         self.testbench.lock().clear();
+    }
+
+    pub(crate) fn cancel_doctor_processes(&self) {
+        OwnedProcessSlot::cancel_all(&self.doctor_owner);
+        OwnedProcessSlot::cancel_all(&self.smoke_owner);
+    }
+
+    pub fn run_toolchain_doctor(
+        &self,
+        overrides: Option<ToolPathOverrides>,
+    ) -> Result<ToolchainDoctorReport, autosar_config_core::LocalizedText> {
+        let using_draft_overrides = overrides.is_some();
+        let generation = OwnedProcessSlot::reserve(&self.doctor_owner);
+        let (target, effective_overrides) = {
+            let mut session = self.session.lock();
+            if !using_draft_overrides && session.active.is_none() {
+                match resolve_tools(&session.settings) {
+                    Ok(resolved) => {
+                        session.tools = Some(Arc::new(resolved));
+                        session.tool_error = None;
+                    }
+                    Err(error) => {
+                        session.tools = None;
+                        session.tool_error = Some(error);
+                    }
+                }
+            }
+            let effective = overrides.or_else(|| {
+                session
+                    .settings
+                    .execution_tools
+                    .as_ref()
+                    .map(ToolPathOverrides::from)
+            });
+            (session.target, effective)
+        };
+
+        let discovered = discover_toolchain(effective_overrides.as_ref());
+        let report = match create_doctor_process_owner(&discovered) {
+            Ok(created) => {
+                let owner = Arc::new(created);
+                if !OwnedProcessSlot::register(&self.doctor_owner, generation, owner.clone()) {
+                    return Err(autosar_config_core::product_message!(
+                        "backend.workbench.operation_cancelled"
+                    ));
+                }
+                let report = run_toolchain_doctor_with_supervisor(
+                    target,
+                    &discovered,
+                    using_draft_overrides,
+                    DoctorSupervisor::Ready(owner.as_ref()),
+                );
+                OwnedProcessSlot::clear(&self.doctor_owner, generation);
+                report
+            }
+            Err(error) => {
+                if !OwnedProcessSlot::is_current(&self.doctor_owner, generation) {
+                    return Err(autosar_config_core::product_message!(
+                        "backend.workbench.operation_cancelled"
+                    ));
+                }
+                let detail = format_supervisor_startup_error(&discovered, &error);
+                run_toolchain_doctor_with_supervisor(
+                    target,
+                    &discovered,
+                    using_draft_overrides,
+                    DoctorSupervisor::Failed(&detail),
+                )
+            }
+        };
+        Ok(report)
+    }
+
+    pub fn run_toolchain_smoke(
+        &self,
+        overrides: Option<ToolPathOverrides>,
+    ) -> Result<ToolchainSmokeReport, autosar_config_core::LocalizedText> {
+        let started = Instant::now();
+        let generation = OwnedProcessSlot::reserve(&self.smoke_owner);
+        let effective_overrides = {
+            let session = self.session.lock();
+            overrides.or_else(|| {
+                session
+                    .settings
+                    .execution_tools
+                    .as_ref()
+                    .map(ToolPathOverrides::from)
+            })
+        };
+
+        let discovered = discover_toolchain(effective_overrides.as_ref());
+        let report = match create_doctor_process_owner(&discovered) {
+            Ok(created) => {
+                let owner = Arc::new(created);
+                if !OwnedProcessSlot::register(&self.smoke_owner, generation, owner.clone()) {
+                    return Err(autosar_config_core::product_message!(
+                        "backend.workbench.operation_cancelled"
+                    ));
+                }
+                let report = run_toolchain_smoke_with_supervisor(
+                    &discovered,
+                    DoctorSupervisor::Ready(owner.as_ref()),
+                    started,
+                );
+                OwnedProcessSlot::clear(&self.smoke_owner, generation);
+                report
+            }
+            Err(error) => {
+                if !OwnedProcessSlot::is_current(&self.smoke_owner, generation) {
+                    return Err(autosar_config_core::product_message!(
+                        "backend.workbench.operation_cancelled"
+                    ));
+                }
+                let detail = format_supervisor_startup_error(&discovered, &error);
+                run_toolchain_smoke_with_supervisor(
+                    &discovered,
+                    DoctorSupervisor::Failed(&detail),
+                    started,
+                )
+            }
+        };
+        Ok(report)
     }
 
     pub(crate) fn set_testbench_artifact(&self, artifact: TestbenchArtifact) {
@@ -1037,9 +1236,11 @@ impl AppState {
                 );
             }
         }
-        self.configure(fingerprint, move |settings| {
+        let reply = self.configure(fingerprint, move |settings| {
             settings.execution_tools = Some(value)
-        })
+        })?;
+        OwnedProcessSlot::cancel_all(&self.smoke_owner);
+        Ok(reply)
     }
 
     fn configure(
@@ -1998,5 +2199,100 @@ mod language_tests {
         assert!(!close_reply.capabilities.can_redo);
         assert!(close_reply.capabilities.undo_label.is_none());
         assert!(close_reply.capabilities.redo_label.is_none());
+    }
+
+    #[test]
+    fn toolchain_doctor_and_smoke_work_without_workspace_and_flag_broken_compiler_override() {
+        use autosar_config_core::doctor::{
+            ToolchainOverallStatus, ToolchainSmokeStage, ToolchainToolStatus,
+        };
+        use autosar_config_core::target::ExecutionToolKind;
+
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        assert!(!state.capabilities().unwrap().has_workspace);
+
+        let default_report = state.run_toolchain_doctor(None).unwrap();
+        assert!(!default_report.using_draft_overrides);
+        assert_eq!(default_report.tools.len(), 6);
+
+        let missing = fixture.0.join("missing-compiler");
+        let broken_overrides = ToolPathOverrides {
+            compiler: Some(missing.to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let broken_report = state
+            .run_toolchain_doctor(Some(broken_overrides.clone()))
+            .unwrap();
+        assert!(broken_report.using_draft_overrides);
+        if std::env::var_os("AUTOSAR_CC")
+            .filter(|v| !v.is_empty())
+            .is_none()
+        {
+            assert_eq!(
+                broken_report.overall_status,
+                ToolchainOverallStatus::Blocked
+            );
+            let cc = broken_report
+                .tools
+                .iter()
+                .find(|tool| tool.id == ExecutionToolKind::Compiler)
+                .unwrap();
+            assert_eq!(cc.status, ToolchainToolStatus::Missing);
+            assert_eq!(cc.settings_field, "compiler");
+            assert!(cc.remedy.is_some());
+
+            let smoke = state.run_toolchain_smoke(Some(broken_overrides)).unwrap();
+            assert!(!smoke.passed);
+            assert_eq!(smoke.stage, ToolchainSmokeStage::Preflight);
+            assert!(!smoke.stderr_tail.is_empty());
+        }
+    }
+
+    #[test]
+    fn owned_process_slot_rejects_stale_generation_without_cancelling_newer_request() {
+        let slot = Mutex::new(OwnedProcessSlot::default());
+        let gen_a = OwnedProcessSlot::reserve(&slot);
+        let gen_b = OwnedProcessSlot::reserve(&slot);
+        assert!(gen_b > gen_a);
+        assert!(!OwnedProcessSlot::is_current(&slot, gen_a));
+        assert!(OwnedProcessSlot::is_current(&slot, gen_b));
+
+        let discovered = discover_toolchain(None);
+        if let (Ok(owner_a), Ok(owner_b)) = (
+            create_doctor_process_owner(&discovered),
+            create_doctor_process_owner(&discovered),
+        ) {
+            let owner_a = Arc::new(owner_a);
+            let owner_b = Arc::new(owner_b);
+            assert!(OwnedProcessSlot::register(&slot, gen_b, owner_b.clone()));
+            // Stale request A finishes supervisor startup late and tries to register.
+            assert!(!OwnedProcessSlot::register(&slot, gen_a, owner_a));
+            // Active slot must still belong to newer request B.
+            {
+                let guard = slot.lock();
+                assert_eq!(guard.generation, gen_b);
+                assert!(
+                    guard
+                        .owner
+                        .as_ref()
+                        .is_some_and(|active| Arc::ptr_eq(active, &owner_b))
+                );
+            }
+            // Clearing stale generation A must not clear B.
+            OwnedProcessSlot::clear(&slot, gen_a);
+            assert!(slot.lock().owner.is_some());
+            OwnedProcessSlot::clear(&slot, gen_b);
+            assert!(slot.lock().owner.is_none());
+
+            // cancel_all invalidates any in-flight reserve before registration.
+            let gen_c = OwnedProcessSlot::reserve(&slot);
+            OwnedProcessSlot::cancel_all(&slot);
+            assert!(!OwnedProcessSlot::is_current(&slot, gen_c));
+            if let Ok(owner_c) = create_doctor_process_owner(&discovered) {
+                assert!(!OwnedProcessSlot::register(&slot, gen_c, Arc::new(owner_c)));
+            }
+            assert!(slot.lock().owner.is_none());
+        }
     }
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -33,6 +33,7 @@ import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
+import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
 
 type MonitorTab = 'traces' | 'signals' | 'uds' | 'logs';
 type StimulusMode = 'configured' | 'raw';
@@ -234,6 +235,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [customUdsText, setCustomUdsText] = useState<string>('');
   const [monitorTab, setMonitorTab] = useState<MonitorTab>('traces');
   const [traceFilter, setTraceFilter] = useState<string>('ALL');
+
+  const { native, doctorReport, doctorChecking, runToolchainDoctor } = c;
+  const autoCheckedRef = useRef(false);
+  useEffect(() => {
+    if (
+      native &&
+      !doctorReport &&
+      !doctorChecking &&
+      !autoCheckedRef.current &&
+      typeof runToolchainDoctor === 'function'
+    ) {
+      autoCheckedRef.current = true;
+      void runToolchainDoctor(null);
+    }
+  }, [native, doctorReport, doctorChecking, runToolchainDoctor]);
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
@@ -505,6 +521,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           <p className="stage-subtitle">{t('editor.testbench.subtitle')}</p>
         </div>
         <div className="stage-actions">
+          <TestbenchDoctorChip controller={c} />
           {c.busy ? (
             <button
               type="button"
@@ -599,7 +616,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             </button>
           ) : null}
           {nativeBlocked ? (
-            <button type="button" onClick={() => c.setSettingsOpen(true)}>
+            <button
+              type="button"
+              onClick={() => {
+                c.setSettingsCategory('tools');
+                c.setSettingsOpen(true);
+              }}
+            >
               {t('action.executionTools')}
             </button>
           ) : null}
@@ -653,7 +676,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.buildFailureTitle')}
               </span>
-              <button type="button" onClick={() => c.setSettingsOpen(true)}>
+              <button
+                type="button"
+                onClick={() => {
+                  c.setSettingsCategory('tools');
+                  c.setSettingsOpen(true);
+                }}
+              >
                 {t('action.executionTools')}
               </button>
             </div>

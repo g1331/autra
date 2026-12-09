@@ -719,6 +719,169 @@
   margin: 0;
 }
 
+/* Testbench Topbar Toolchain Doctor Chip & Popover */
+.tb-doctor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid var(--border-control);
+  background: var(--control);
+  color: var(--secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-doctor-chip:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.tb-doctor-chip.is-warning {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.tb-doctor-chip.is-blocked {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+  font-weight: 600;
+}
+.tb-doctor-popover {
+  z-index: 60;
+  width: min(410px, 92vw);
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--overlay);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text);
+}
+.tb-doctor-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.tb-doctor-popover-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.tb-doctor-popover-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.tb-doctor-popover-msg {
+  margin: 0;
+  font-size: 11.5px;
+}
+.tb-doctor-popover-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tb-doctor-popover-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.tb-doctor-popover-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tb-doctor-popover-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-doctor-popover-ver {
+  font-size: 11px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-doctor-popover-path {
+  font-size: 11px;
+  color: var(--muted);
+  padding-left: 13px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
+}
+.tb-doctor-popover-remedy {
+  font-size: 11px;
+  color: var(--error);
+  padding-left: 13px;
+  line-height: 1.4;
+}
+.tb-doctor-popover-smoke {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.tb-doctor-popover-smoke.is-passed {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+}
+.tb-doctor-popover-smoke.is-failed {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+}
+.tb-doctor-popover-smoke svg {
+  flex-shrink: 0;
+}
+.tb-doctor-popover-smoke-text {
+  color: var(--text);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
+}
+.tb-doctor-popover-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+.tb-doctor-popover-actions button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 @container (max-width: 960px) {
   .tb-split {
     grid-template-columns: 1fr;

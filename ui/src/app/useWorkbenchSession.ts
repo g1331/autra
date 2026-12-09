@@ -40,10 +40,53 @@ export function useWorkbenchSession(): WorkbenchSession & {
   useWindowTitle(patchState);
 
   const capabilitiesRef = useRef<WorkbenchCapabilities | null>(null);
+  const capabilitiesVersion = useRef(0);
 
   const epoch = useRef(0);
 
   const running = useRef(false);
+  const doctorSeq = useRef(0);
+  const smokeSeq = useRef(0);
+  const draftDoctorSeq = useRef(0);
+  const draftSmokeSeq = useRef(0);
+
+  const applyCapabilities = useCallback(
+    (
+      capabilities: WorkbenchCapabilities,
+      options?: { expectedVersion?: number; patch?: Partial<WorkbenchState> },
+    ) => {
+      if (
+        options?.expectedVersion !== undefined &&
+        capabilitiesVersion.current !== options.expectedVersion
+      ) {
+        return false;
+      }
+      const previous = capabilitiesRef.current;
+      if (options?.expectedVersion !== undefined && previous) {
+        const [prevInst, prevRevRaw] = previous.fingerprint.split(':');
+        const [nextInst, nextRevRaw] = capabilities.fingerprint.split(':');
+        const prevRev = Number(prevRevRaw);
+        const nextRev = Number(nextRevRaw);
+        if (
+          prevInst === nextInst &&
+          Number.isFinite(prevRev) &&
+          Number.isFinite(nextRev) &&
+          nextRev < prevRev
+        ) {
+          return false;
+        }
+      }
+      capabilitiesVersion.current++;
+      capabilitiesRef.current = capabilities;
+      patchState({
+        capabilities,
+        buildTarget: capabilities.target,
+        ...(options?.patch ?? {}),
+      });
+      return true;
+    },
+    [patchState],
+  );
 
   const pendingGuard = useRef<(() => void | Promise<void>) | null>(null);
   const pendingReplacement = useRef<(() => void | Promise<void>) | null>(null);
@@ -54,18 +97,23 @@ export function useWorkbenchSession(): WorkbenchSession & {
     if (!native) return;
     let live = true;
     const operationEpoch = epoch;
+    const doctorSequence = doctorSeq;
+    const smokeSequence = smokeSeq;
+    const draftDoctorSequence = draftDoctorSeq;
+    const draftSmokeSequence = draftSmokeSeq;
+    const expectedVersion = capabilitiesVersion.current;
     void invoke('workbench_capabilities')
       .then((capabilities) => {
         if (!live) return;
-        capabilitiesRef.current = capabilities;
-        patchState({
-          capabilities,
-          buildTarget: capabilities.target,
-          appearanceDraft: capabilities.appearance,
-          languageDraft: capabilities.language ?? 'system',
-          savedLanguage: capabilities.language ?? 'system',
-          updateChannelDraft: capabilities.updateChannel ?? 'stable',
-          toolDraft: normalizeToolDraft(capabilities.configuredExecutionTools),
+        applyCapabilities(capabilities, {
+          expectedVersion,
+          patch: {
+            appearanceDraft: capabilities.appearance,
+            languageDraft: capabilities.language ?? 'system',
+            savedLanguage: capabilities.language ?? 'system',
+            updateChannelDraft: capabilities.updateChannel ?? 'stable',
+            toolDraft: normalizeToolDraft(capabilities.configuredExecutionTools),
+          },
         });
       })
       .catch((error) => {
@@ -74,8 +122,12 @@ export function useWorkbenchSession(): WorkbenchSession & {
     return () => {
       live = false;
       operationEpoch.current++;
+      doctorSequence.current++;
+      smokeSequence.current++;
+      draftDoctorSequence.current++;
+      draftSmokeSequence.current++;
     };
-  }, [patchState]);
+  }, [applyCapabilities, patchState]);
 
   const resumeReplacement = useEffectEvent(async () => {
     if (!stateRef.current.replacementReady || stateRef.current.busy || running.current) return;
@@ -103,25 +155,24 @@ export function useWorkbenchSession(): WorkbenchSession & {
         throw new ProductError(message('controller.error.staleDelivery'));
       }
       const previous = capabilitiesRef.current;
-      capabilitiesRef.current = reply.capabilities;
-      patchState({
-        capabilities: reply.capabilities,
-        buildTarget: reply.capabilities.target,
-        changePreview:
-          previous?.fingerprint !== reply.capabilities.fingerprint ||
-          previous?.definitionFingerprint !== reply.capabilities.definitionFingerprint
-            ? null
-            : stateRef.current.changePreview,
-        preparedChangeSet:
-          previous?.fingerprint !== reply.capabilities.fingerprint ||
-          previous?.definitionFingerprint !== reply.capabilities.definitionFingerprint
-            ? null
-            : stateRef.current.preparedChangeSet,
-        applicationPreview:
-          previous?.fingerprint !== reply.capabilities.fingerprint ||
-          previous?.definitionFingerprint !== reply.capabilities.definitionFingerprint
-            ? null
-            : stateRef.current.applicationPreview,
+      applyCapabilities(reply.capabilities, {
+        patch: {
+          changePreview:
+            previous?.fingerprint !== reply.capabilities.fingerprint ||
+            previous?.definitionFingerprint !== reply.capabilities.definitionFingerprint
+              ? null
+              : stateRef.current.changePreview,
+          preparedChangeSet:
+            previous?.fingerprint !== reply.capabilities.fingerprint ||
+            previous?.definitionFingerprint !== reply.capabilities.definitionFingerprint
+              ? null
+              : stateRef.current.preparedChangeSet,
+          applicationPreview:
+            previous?.fingerprint !== reply.capabilities.fingerprint ||
+            previous?.definitionFingerprint !== reply.capabilities.definitionFingerprint
+              ? null
+              : stateRef.current.applicationPreview,
+        },
       });
       const value = typeof reply.value === 'object' && reply.value !== null ? reply.value : null;
       const detail: Text =
@@ -148,9 +199,9 @@ export function useWorkbenchSession(): WorkbenchSession & {
           { command, outcome: 'failed', detail: errorText(error) },
         ]);
       if (generation === epoch.current) {
+        const expectedVersion = capabilitiesVersion.current;
         const current = await invoke('workbench_capabilities');
         if (generation === epoch.current) {
-          capabilitiesRef.current = current;
           const presentationOnly =
             command === 'configure_language' ||
             command === 'configure_appearance' ||
@@ -160,12 +211,11 @@ export function useWorkbenchSession(): WorkbenchSession & {
             command === 'prune_missing_recent_projects' ||
             command === 'update_project_preferences' ||
             command === 'reset_project_preferences';
-          patchState({
-            capabilities: current,
-            buildTarget: current.target,
-            ...(presentationOnly
+          applyCapabilities(current, {
+            expectedVersion,
+            patch: presentationOnly
               ? {}
-              : { changePreview: null, preparedChangeSet: null, applicationPreview: null }),
+              : { changePreview: null, preparedChangeSet: null, applicationPreview: null },
           });
         }
       }
@@ -175,6 +225,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
 
   function invalidateOperation() {
     epoch.current++;
+    capabilitiesVersion.current++;
     running.current = false;
     changeConfirmation.current?.(false);
     changeConfirmation.current = null;
@@ -336,8 +387,14 @@ export function useWorkbenchSession(): WorkbenchSession & {
     state,
     stateRef,
     capabilitiesRef,
+    capabilitiesVersion,
+    applyCapabilities,
     epoch,
     running,
+    doctorSeq,
+    smokeSeq,
+    draftDoctorSeq,
+    draftSmokeSeq,
     pendingGuard,
     pendingReplacement,
     changeConfirmation,

@@ -308,7 +308,7 @@ fn run_owned(
     ))
 }
 
-fn cmake_configure_argv(
+pub(crate) fn cmake_configure_argv(
     cmake: &Path,
     project: &Path,
     build_dir: &Path,
@@ -341,7 +341,7 @@ fn cmake_configure_argv(
     configure
 }
 
-fn cmake_build_argv(cmake: &Path, build_dir: &Path, targets: &[&str]) -> Vec<OsString> {
+pub(crate) fn cmake_build_argv(cmake: &Path, build_dir: &Path, targets: &[&str]) -> Vec<OsString> {
     let cmake = strip_windows_verbatim_prefix(cmake);
     let build_dir = strip_windows_verbatim_prefix(build_dir);
     let mut build: Vec<OsString> = vec![

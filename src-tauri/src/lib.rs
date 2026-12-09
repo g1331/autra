@@ -33,6 +33,8 @@ macro_rules! ipc_commands {
             settings::prune_missing_recent_projects,
             settings::update_project_preferences,
             settings::reset_project_preferences,
+            settings::run_toolchain_doctor,
+            settings::run_toolchain_smoke,
             desktop::open_in_file_manager,
             desktop::take_pending_external_open,
             updater::configure_update_channel,
@@ -230,6 +232,7 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Exit)
                 && let Some(state) = app.try_state::<Arc<AppState>>()
             {
+                state.cancel_doctor_processes();
                 state.clear_testbench();
             }
         });
