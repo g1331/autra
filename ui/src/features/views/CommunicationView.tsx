@@ -233,11 +233,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       if (staged) c.discardChanges(fieldId);
       return;
     }
-    if (!staged) return;
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && (staged || hasDraft)) {
       event.preventDefault();
       equivDrafts.clear(fieldId);
-      void c.applyField(fieldId);
+      if (staged) void c.applyField(fieldId);
     }
   };
 

@@ -1211,12 +1211,31 @@ test('DiagnosticsView renders DoCAN summary, stages DID edits into shared change
 
   const didInput = view.container.querySelector('[data-field-id="f-did-id"]');
   expect(didInput.value).toBe('0x0102');
+  // Imported hex DID "0x0102" must be repairable to strict decimal "258" (Rust DcmDspDidIdentifier contract)
+  fireEvent.change(didInput, { target: { value: '258' } });
+  expect(c.stageChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      op: 'set-value',
+      changeId: 'f-did-id',
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '258' } },
+    }),
+  );
+  c.stageChange.mockClear();
+  fireEvent.change(didInput, { target: { value: '0x0103' } });
+  expect(c.stageChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      op: 'set-value',
+      changeId: 'f-did-id',
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '259' } },
+    }),
+  );
+  c.stageChange.mockClear();
   fireEvent.change(didInput, { target: { value: '0xF190' } });
   expect(c.stageChange).toHaveBeenCalledWith(
     expect.objectContaining({
       op: 'set-value',
       changeId: 'f-did-id',
-      value: { state: 'explicit', value: { kind: 'integer', lexeme: '0xF190' } },
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '61840' } },
     }),
   );
 
@@ -1273,6 +1292,14 @@ test('CommunicationView displays uppercase hex CAN IDs by default, supports HEX/
   fireEvent.change(stdInput, { target: { value: '0X0214' } });
   expect(c.stageChange).not.toHaveBeenCalled();
   expect(c.discardChanges).toHaveBeenCalledWith('f-body-id');
+  expect(stdInput.value).toBe('0X0214');
+  // Pressing Enter on an equivalent (unstaged) draft immediately normalizes display without applying
+  fireEvent.keyDown(stdInput, { key: 'Enter' });
+  expect(stdInput.value).toBe('0x214');
+  expect(c.applyField).not.toHaveBeenCalled();
+  expect(c.stageChange).not.toHaveBeenCalled();
+
+  fireEvent.change(stdInput, { target: { value: '0X0214' } });
   expect(stdInput.value).toBe('0X0214');
   fireEvent.blur(stdInput);
   expect(stdInput.value).toBe('0x214');
@@ -1418,17 +1445,22 @@ test('DiagnosticsView shows uppercase hex for decimal-stored UDS CAN IDs and DID
   expect(didInput.parentElement.querySelector('.kv-hint')).toBeNull();
 
   // Semantically equivalent inputs ("1792", "0X700", "61840", "0xf190") cause ZERO fake dirty
+  // and pressing Enter immediately normalizes display without calling applyField
   fireEvent.change(reqInput, { target: { value: '1792' } });
   expect(c.stageChange).not.toHaveBeenCalled();
   expect(c.discardChanges).toHaveBeenCalledWith('f-diag-rx-id');
-  fireEvent.blur(reqInput);
+  expect(reqInput.value).toBe('1792');
+  fireEvent.keyDown(reqInput, { key: 'Enter' });
   expect(reqInput.value).toBe('0x700');
+  expect(c.applyField).not.toHaveBeenCalled();
 
   fireEvent.change(didInput, { target: { value: '0xf190' } });
   expect(c.stageChange).not.toHaveBeenCalled();
   expect(c.discardChanges).toHaveBeenCalledWith('f-did-id');
-  fireEvent.blur(didInput);
+  expect(didInput.value).toBe('0xf190');
+  fireEvent.keyDown(didInput, { key: 'Enter' });
   expect(didInput.value).toBe('0xF190');
+  expect(c.applyField).not.toHaveBeenCalled();
 
   // Editing DID with hex "0x1234" stages decimal "4660" (matching Rust DcmDspDidIdentifier contract) and formats back to "0x1234" on blur
   fireEvent.change(didInput, { target: { value: '0x1234' } });

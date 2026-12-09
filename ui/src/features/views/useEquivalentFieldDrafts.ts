@@ -10,6 +10,8 @@ import { formatHexIdentifier, formatIdentifier } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
 import { effectiveFieldLexeme, findStagedChange, stageFieldLexeme } from './model';
 
+export type IdentifierPersistRadix = 'preserve' | 'dec';
+
 type EquivalentDraftEntry = {
   effective: string;
   typed: string;
@@ -93,10 +95,17 @@ export function useEquivalentFieldDrafts() {
     field: FieldDescriptor,
     nextRaw: string,
     minHexDigits = 3,
+    persistRadix: IdentifierPersistRadix = 'preserve',
   ) => {
     if (controller.busy || !field.writable || !field.kind) return;
     const committed = field.current.state === 'explicit' ? field.current.value.lexeme : null;
-    if (committed !== null && areIntegerLexemesNumericallyEquivalent(committed, nextRaw)) {
+    const committedSatisfiesPolicy =
+      committed !== null && (persistRadix === 'preserve' || /^\d+$/.test(committed.trim()));
+    if (
+      committed !== null &&
+      committedSatisfiesPolicy &&
+      areIntegerLexemesNumericallyEquivalent(committed, nextRaw)
+    ) {
       setDrafts((prev) => ({
         ...prev,
         [field.fieldId]: { effective: committed, typed: nextRaw },
@@ -108,7 +117,9 @@ export function useEquivalentFieldDrafts() {
     const parsed = parseIntegerLexeme(nextRaw);
     let stagedLexeme = nextRaw;
     if (parsed !== null && parsed >= 0n) {
-      if (committed !== null && /^0x/i.test(committed.trim())) {
+      if (persistRadix === 'dec') {
+        stagedLexeme = parsed.toString(10);
+      } else if (committed !== null && /^0x/i.test(committed.trim())) {
         stagedLexeme = formatHexIdentifier(parsed.toString(10), minHexDigits);
       } else {
         stagedLexeme = parsed.toString(10);
