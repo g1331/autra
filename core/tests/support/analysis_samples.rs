@@ -128,7 +128,10 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .unwrap()
     .generate(&output.join("host-uds"))
     .unwrap();
-    assert_eq!(fs::read_dir(output).unwrap().count(), 7);
+    let plan = super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap();
+    let (package, _) = super::mainline::single_component_project_from(&scratch.0, target, &plan);
+    fs::rename(package, output.join("host-nm")).unwrap();
+    assert_eq!(fs::read_dir(output).unwrap().count(), 8);
 }
 
 /// The fixture application sources for each component slot of `plan`.

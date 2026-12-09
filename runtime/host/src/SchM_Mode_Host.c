@@ -5,6 +5,13 @@
 #include "SchM_ComM.h"
 #include "SchM_BswM.h"
 #include "Can_HostLock.h"
+#include "Ecu_ProfileConfig.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#include "SchM_CanSM.h"
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON)
+#include "SchM_CanNm.h"
+#endif
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Enter_ComM_COMM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_COMM); }
@@ -13,6 +20,22 @@ RTE_Rte_CODE void SchM_Enter_BswM_BSWM_STATE(void) { Can_HostAreaEnter(CAN_HOST_
 RTE_Rte_CODE void SchM_Exit_BswM_BSWM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_BSWM); }
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#define RTE_Rte_START_SEC_CODE
+#include "Rte_MemMap.h"
+RTE_Rte_CODE void SchM_Enter_CanSM_CANSM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_CANSM); }
+RTE_Rte_CODE void SchM_Exit_CanSM_CANSM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_CANSM); }
+#define RTE_Rte_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON)
+#define RTE_Rte_START_SEC_CODE
+#include "Rte_MemMap.h"
+RTE_Rte_CODE void SchM_Enter_CanNm_CANNM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_CANNM); }
+RTE_Rte_CODE void SchM_Exit_CanNm_CANNM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_CANNM); }
+#define RTE_Rte_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "SchM_Mode_Host.c -> Rte_MemMap.h: missing AUTOSAR release"

@@ -16,7 +16,7 @@ pub enum CommunicationIntegerType {
     Uint32,
 }
 impl CommunicationIntegerType {
-    fn maximum(self) -> u32 {
+    pub(super) fn maximum(self) -> u32 {
         match self {
             Self::Uint8 => u32::from(u8::MAX),
             Self::Uint16 => u32::from(u16::MAX),
@@ -662,6 +662,7 @@ pub(in crate::integration) fn profile_header(
     comm_user_count: usize,
     can_if_counts: [usize; 3],
     diagnostic: Option<&super::diagnostic::DiagnosticTransportContract>,
+    network_management: [bool; 2],
 ) -> (String, Vec<u8>) {
     let can = &communication.can;
     let cantp_count = diagnostic.map_or(1, |tp| tp.connections().count());
@@ -677,6 +678,24 @@ pub(in crate::integration) fn profile_header(
             ),
             ("COMM_USER_CAPACITY", format!("{comm_user_count}u")),
             ("COMM_CHANNEL_CAPACITY", format!("{comm_channel_count}u")),
+            (
+                "ECU_CANSM_ENABLED",
+                if network_management[0] {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
+            (
+                "ECU_CANNM_ENABLED",
+                if network_management[1] {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
             (
                 "CANIF_CONTROLLER_CAPACITY",
                 format!("{}u", can_if_counts[0]),

@@ -15,6 +15,7 @@ pub(in crate::integration) mod mode;
 pub(in crate::integration) mod mode_binding;
 pub(in crate::integration) mod module_contracts;
 pub(in crate::integration) mod native_configuration;
+mod network_management;
 pub(in crate::integration) mod os_service;
 pub(in crate::integration) mod persistence;
 pub(in crate::integration) mod plan;

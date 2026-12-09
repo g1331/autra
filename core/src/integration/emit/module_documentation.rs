@@ -26,6 +26,18 @@ fn overview(module: &str) -> (&'static str, &'static str) {
             "CAN controller/PDU-mode management and configured CAN frame routing.",
             "Controller, HRH/HTH, buffer and PDU references must resolve to the same selected driver. CAN identifiers, direction and lengths must agree with the referenced PDU. Unsupported optional APIs remain disabled.",
         ),
+        "CanSM" => (
+            "Configured CAN controller modes and per-network bus-off recovery.",
+            "One CanIf controller per ComM CAN network; delays are integral scheduled periods. The optional Dem event uses counter-based debouncing. The host cannot validate physical transceivers or hardware timing.",
+        ),
+        "CanNm" => (
+            "Per-channel CAN network management with Classical CAN PDUs and direct CanIf dispatch.",
+            "Passive mode applies to the whole ECU. Active channels use configured periodic transmission; immediate transmission, partial networking and coordinated PNC shutdown are excluded.",
+        ),
+        "Nm" => (
+            "Channel dispatch between ComM and CanNm.",
+            "Each channel binds one CanNm provider through its matching ComM handle. CAN channels configured with NM variant NONE have no Nm entry.",
+        ),
         "CanTp" => (
             "Bounded ISO-TP reception, transmission, cancellation and transport timers.",
             "Normal-addressing physical Classical CAN transport with consistent N-SDU/N-PDU handles, padding and time bases. Buffers and timeout relationships are checked before generation; no CAN FD or dynamic connection allocation.",

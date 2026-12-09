@@ -1,6 +1,7 @@
-/** @file Host batch ECU executable speaking HostBatchV2 over standard streams. */
+/** @file Host batch ECU control and network observations over standard streams. */
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
+#include "Ecu_ProfileConfig.h"
 #include "Fee_HostStoreControl.h"
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +54,38 @@ static void receipt(Os_HostTextType *text, const Ecu_HostBatch *state, StatusTyp
     Os_HostTextField(text, " transport_count=", state->transport_count);
 }
 
+#if (ECU_CANSM_ENABLED == STD_ON)
+static int write_network_states(const Ecu_HostBatch *batch)
+{
+    for (uint16_t ordinal = 0u; ordinal < COMM_CHANNEL_CAPACITY; ++ordinal) {
+        Ecu_HostNetworkStateType state;
+        const StatusType status = Ecu_TargetNetworkState(ordinal, &state);
+        if (status == E_OS_NOFUNC) {
+            break;
+        }
+        if (status != E_OK) {
+            return 0;
+        }
+        char storage[256];
+        Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
+        Os_HostTextField(&text, "NM_STATE epoch=", batch->completed_epoch);
+        Os_HostTextField(&text, " batch=", batch->batch_id);
+        Os_HostTextField(&text, " channel=", state.network);
+        Os_HostTextField(&text, " controller=", state.controller);
+        Os_HostTextField(&text, " comm_state=", state.comm_state);
+        Os_HostTextField(&text, " comm_mode=", state.comm_mode);
+        Os_HostTextField(&text, " cansm=", state.cansm);
+        Os_HostTextField(&text, " cannm=", state.cannm);
+        Os_HostTextField(&text, " bor_count=", state.bor_count);
+        Os_HostTextByte(&text, '\n');
+        if (Os_HostTextWrite(&text) == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+#endif
+
 static int write_output(
     const Ecu_OutputRecord *output,
     const Ecu_HostBatch *state,
@@ -63,6 +96,12 @@ static int write_output(
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
     (void)context;
     if (output == NULL) {
+#if (ECU_CANSM_ENABLED == STD_ON)
+        if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) &&
+            (write_network_states(state) == 0)) {
+            return 0;
+        }
+#endif
         receipt(&text, state, status);
     } else if (
         (!Can_IsWireLength(output->can_id, output->dlc)) || (!Can_IsValidId(output->can_id))) {
@@ -151,18 +190,22 @@ static Os_HostThreadResultType host_batch_control(void *argument)
         Os_HostSleepMs(1u);
     }
     Ecu_HostBatchInitialize(&batch);
-    if (Os_HostWriteBytes(
-            0,
-            "READY " ECU_BATCH_PROTOCOL "\n",
-            sizeof("READY " ECU_BATCH_PROTOCOL "\n") - 1u) == 0) {
+#if (ECU_CANSM_ENABLED == STD_ON)
+    const char readiness[] = "READY " ECU_BATCH_PROTOCOL_NM "\n";
+#else
+    const char readiness[] = "READY " ECU_BATCH_PROTOCOL "\n";
+#endif
+    if (Os_HostWriteBytes(0, readiness, sizeof(readiness) - 1u) == 0) {
         Ecu_TargetAbortNative(E_OS_STATE);
     }
     while (read_line(line, &length) != 0) {
         Ecu_BatchCommand command;
         StatusType status = Ecu_HostBatchParse(&batch, line, length, &command);
         if ((status == E_OK) && (command == ECU_BATCH_NEGOTIATE)) {
-            const char confirmation[] = "PROTOCOL_OK " ECU_BATCH_PROTOCOL "\n";
-            if (Os_HostWriteBytes(0, confirmation, sizeof(confirmation) - 1u) == 0) {
+            const char *confirmation = (batch.negotiated == ECU_BATCH_VERSION_3)
+                ? "PROTOCOL_OK " ECU_BATCH_PROTOCOL_NM "\n"
+                : "PROTOCOL_OK " ECU_BATCH_PROTOCOL "\n";
+            if (Os_HostWriteBytes(0, confirmation, strlen(confirmation)) == 0) {
                 Ecu_TargetAbortNative(E_OS_STATE);
             }
         } else if ((status == E_OK) && (command == ECU_BATCH_COMMIT)) {

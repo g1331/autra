@@ -1,0 +1,127 @@
+/** @file CAN state management and network recovery configuration. */
+#ifndef CANSM_H
+#define CANSM_H
+#include "CanSM_Version.h"
+#include "CanIf.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(CANIF_AR_RELEASE_MAJOR_VERSION) || !defined(CANIF_AR_RELEASE_MINOR_VERSION)
+#error "CanSM.h -> CanIf.h: missing AUTOSAR release"
+#elif (CANIF_AR_RELEASE_MAJOR_VERSION != 4U) || (CANIF_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanSM.h -> CanIf.h: incompatible AUTOSAR release"
+#endif
+#include "Dem_Types.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
+#error "CanSM.h -> Dem_Types.h: missing AUTOSAR release"
+#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanSM.h -> Dem_Types.h: incompatible AUTOSAR release"
+#endif
+#include "Rte_ComM_Type.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "CanSM.h -> Rte_ComM_Type.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanSM.h -> Rte_ComM_Type.h: incompatible AUTOSAR release"
+#endif
+#define CANSM_START_SEC_CODE
+#include "CanSM_MemMap.h"
+/** CanSM bus state indication (SWS_CanSM_00598). */
+typedef enum {
+    CANSM_BSWM_NO_COMMUNICATION,     /**< Controller and data path unavailable. */
+    CANSM_BSWM_SILENT_COMMUNICATION, /**< Receive only. */
+    CANSM_BSWM_FULL_COMMUNICATION,   /**< Receive and transmit enabled. */
+    CANSM_BSWM_BUS_OFF,              /**< Controller undergoing bus-off recovery. */
+    CANSM_BSWM_CHANGE_BAUDRATE       /**< Reserved for baud-rate changes. */
+} CanSM_BswMCurrentStateType;
+/** Standard Dem event status provider when a monitored network is selected. */
+typedef Std_ReturnType (
+    *CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
+/** One CAN network with one CanIf controller. Timing is expressed in main periods. */
+typedef struct {
+    NetworkHandleType network;     /**< CanSMComMNetworkHandleRef handle. */
+    uint8 controller;              /**< CanSMControllerId, the abstract CanIf controller. */
+    uint8 l2_threshold;            /**< First consecutive bus-off count that selects L2. */
+    uint32 l1_time;                /**< CanSMBorTimeL1. */
+    uint32 l2_time;                /**< CanSMBorTimeL2. */
+    uint32 tx_ensured_time;        /**< CanSMBorTimeTxEnsured. */
+    Dem_EventIdType bus_off_event; /**< CANSM_E_BUS_OFF or 0 if unconfigured. */
+    CanSM_ReportEventType report;  /**< Dem_SetEventStatus when an event is configured. */
+} CanSM_NetworkType;
+/** Selected immutable network and time configuration. */
+typedef struct {
+    const CanSM_NetworkType *networks; /**< Distinct networks with one controller each. */
+    uint16 network_count;              /**< Number of configured networks. */
+} CanSM_ConfigType;
+/** Select the configuration and initialize networks to No Communication.
+ * @param[in] ConfigPtr Generated configuration.
+ * @par Return
+ * None.
+ * Preconditions: Static ECU startup.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: Retained for the initialized lifetime.
+ */
+CANSM_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
+/** Request a network mode for the next state machine step.
+ * @param[in] network Configured ComM channel handle.
+ * @param[in] comm_mode Requested NO, SILENT or FULL mode.
+ * @return E_OK if accepted, E_NOT_OK otherwise.
+ * Preconditions: Module initialized at startup.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode);
+/** Read the current indicated communication mode.
+ * @param[in] network Configured ComM channel handle.
+ * @param[out] comm_mode_ptr Current mode on success.
+ * @return E_OK if written, E_NOT_OK otherwise.
+ * Preconditions: Module initialized at startup.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE Std_ReturnType
+CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
+/** Record bus-off after CanIf has blocked transmission.
+ * @param[in] ControllerId Configured abstract CanIf controller.
+ * @par Return
+ * None.
+ * Preconditions: Module initialized at startup.
+ * Context: CanIf callback outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId);
+/** Record the current controller mode after a transition.
+ * @param[in] ControllerId Configured abstract CanIf controller.
+ * @param[in] ControllerMode Controller state indicated by CanIf.
+ * @par Return
+ * None.
+ * Preconditions: Module initialized at startup.
+ * Context: CanIf callback outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_ControllerModeIndication(
+    uint8 ControllerId,
+    Can_ControllerStateType ControllerMode);
+/** Read the count of consecutive bus-off incidents in the current recovery.
+ * @param[in] network Configured ComM channel handle.
+ * @param[out] count Saturating consecutive count, written on success.
+ * @return E_OK if written, E_NOT_OK otherwise.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: reentrant.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE Std_ReturnType CanSM_GetBusOffCount(NetworkHandleType network, uint8 *count);
+#define CANSM_STOP_SEC_CODE
+#include "CanSM_MemMap.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "CanSM.h -> CanSM_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanSM.h -> CanSM_MemMap.h: incompatible AUTOSAR release"
+#endif
+#endif

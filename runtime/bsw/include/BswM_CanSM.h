@@ -1,0 +1,46 @@
+/** @file BswM interface for CanSM mode indications. */
+#ifndef BSWM_CANSM_H
+#define BSWM_CANSM_H
+#include "BswM_Version.h"
+#include "BswM.h"
+#include "CanSM.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(CANSM_AR_RELEASE_MAJOR_VERSION) || !defined(CANSM_AR_RELEASE_MINOR_VERSION)
+#error "BswM_CanSM.h -> CanSM.h: missing AUTOSAR release"
+#elif (CANSM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANSM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM_CanSM.h -> CanSM.h: incompatible AUTOSAR release"
+#endif
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+/** Record the latest CanSM mode request port value.
+ * @param[in] Network Configured network handle.
+ * @param[in] CurrentState CanSM state to publish.
+ * @par Return
+ * None.
+ * Preconditions: Module initialized at startup.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+BSWM_CODE void BswM_CanSM_CurrentState(
+    NetworkHandleType Network,
+    CanSM_BswMCurrentStateType CurrentState);
+/** Read the current CanSM input port value.
+ * @param[in] network Configured network handle.
+ * @param[out] state Latest published state on success.
+ * @return E_OK if written, E_NOT_OK otherwise.
+ * Preconditions: Module initialized at startup.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *state);
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "BswM_CanSM.h -> BswM_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM_CanSM.h -> BswM_MemMap.h: incompatible AUTOSAR release"
+#endif
+#endif

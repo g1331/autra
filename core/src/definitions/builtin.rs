@@ -12,6 +12,8 @@ const U64: &str = "18446744073709551615";
 const PDU: &str = "EcuC/EcucConfigSet/EcucPduCollection/Pdu";
 
 struct Author<'a>(&'a mut DefinitionCatalog);
+#[path = "builtin_network_management.rs"]
+mod network_management;
 impl Author<'_> {
     fn container(
         &mut self,
@@ -226,6 +228,7 @@ pub(super) fn populate(
     }
     communication(&mut a)?;
     mode_management(&mut a)?;
+    network_management::populate(&mut a)?;
     diagnostic(&mut a)?;
     error_tracing(&mut a)?;
     operating_system(&mut a)?;
@@ -348,6 +351,9 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
     let indication = format!("{source}/BswMComMIndication");
     a.container(&indication, 0, Some(1))?;
     a.reference(&indication, "BswMComMChannelRef", channel, 1, Some(1))?;
+    let sm_indication = format!("{source}/BswMCanSMIndication");
+    a.container(&sm_indication, 0, Some(1))?;
+    a.reference(&sm_indication, "BswMCanSMChannelRef", channel, 1, Some(1))?;
     let initial = format!("{input}/BswMModeInitValue");
     a.container(&initial, 0, Some(1))?;
     a.field(&initial, "BswMBswModeInitValue", ValueKind::String, 0)?;

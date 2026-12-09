@@ -84,6 +84,14 @@ pub(in crate::integration) fn rte_sections(
     for scope in ["Com", "ComM", "Ecu"] {
         sections.push((scope.into(), "CODE"));
     }
+    let mode = plan.ecu_mode()?;
+    if !mode.network.can_sm.is_empty() {
+        sections.push(("CanSM".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+    }
+    if !mode.network.can_nm.is_empty() {
+        sections.push(("CanNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+    }
     sections.push(("ECUM".into(), "CODE"));
     if plan.diagnostic_transport.is_some() {
         for scope in ["CanTp", "Dcm"] {

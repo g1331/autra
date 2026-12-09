@@ -4,6 +4,7 @@ use super::*;
 mod dem;
 mod dispatch;
 mod generated_c;
+mod nm;
 mod os;
 mod persistence;
 mod protocol;

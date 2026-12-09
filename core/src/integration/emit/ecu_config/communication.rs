@@ -190,21 +190,27 @@ pub(super) fn init_runtime_config_and_can(
             component.header.trim_start_matches("include/")
         ));
     }
-    config.push_str(&format!(
-        "{}{}\n{}",
-        c_layout::section("RTE_Ecu", "Rte", "CODE", true),
-        c_layout::signature(
-            "static RTE_Ecu_CODE Std_ReturnType",
-            "Ecu_BswMAction",
-            &[
-                "NetworkHandleType channel".into(),
-                "ComM_ModeType requested".into()
-            ],
-            ";",
-            true
-        ),
-        c_layout::section("RTE_Ecu", "Rte", "CODE", false)
-    ));
+    if description
+        .mode_runtime
+        .as_ref()
+        .is_some_and(|mode| mode.channels.iter().any(|channel| !channel.can_bus))
+    {
+        config.push_str(&format!(
+            "{}{}\n{}",
+            c_layout::section("RTE_Ecu", "Rte", "CODE", true),
+            c_layout::signature(
+                "static RTE_Ecu_CODE Std_ReturnType",
+                "Ecu_BswMAction",
+                &[
+                    "NetworkHandleType channel".into(),
+                    "ComM_ModeType requested".into()
+                ],
+                ";",
+                true
+            ),
+            c_layout::section("RTE_Ecu", "Rte", "CODE", false)
+        ));
+    }
     let controllers = communication
         .channels
         .iter()
@@ -542,12 +548,74 @@ pub(super) fn emit_post_build_modules(
         "static const CanIf_ControllerConfigType canif_bindings[]",
         &controllers,
     );
+    let mode = description.ecu_mode()?;
+    let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
+    let callback_owner = match (has_cdd, mode.network.can_sm.is_empty()) {
+        (false, _) => "CanSM",
+        (true, true) => "Ecu_HostBusSM",
+        (true, false) => "Ecu",
+    };
+    if !mode.network.can_sm.is_empty() {
+        routing
+            .can_if_configuration
+            .push_str("#include \"CanSM.h\"\n");
+    }
+    if callback_owner == "Ecu" {
+        let ids = mode
+            .channels
+            .iter()
+            .filter(|channel| channel.can_bus)
+            .map(|channel| {
+                c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller))
+            })
+            .collect::<Vec<_>>();
+        config_data(
+            &mut routing.can_if_configuration,
+            "CanIf",
+            "static const uint8 cansm_controllers[]",
+            &ids,
+        );
+        routing
+            .can_if_configuration
+            .push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+        routing.can_if_configuration.push_str(r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
+{
+    boolean uses_cansm = FALSE;
+    for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {
+        if (cansm_controllers[i] == controller) {
+            uses_cansm = TRUE;
+            break;
+        }
+    }
+    return uses_cansm;
+}
+static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode)
+{
+    if (Ecu_UsesCanSM(controller)) {
+        CanSM_ControllerModeIndication(controller, mode);
+    } else {
+        Ecu_HostBusSM_ControllerModeIndication(controller, mode);
+    }
+}
+static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
+{
+    if (Ecu_UsesCanSM(controller)) {
+        CanSM_ControllerBusOff(controller);
+    } else {
+        Ecu_HostBusSM_ControllerBusOff(controller);
+    }
+}
+"#);
+        routing
+            .can_if_configuration
+            .push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+    }
     config_data(
         &mut routing.can_if_configuration,
         "CanIf",
         "const CanIf_ConfigType CanIf_Config",
         &values(&format!(
-            "can_rx, {}u, can_tx, {}u, &Ecu_HostBusSM_ControllerModeIndication, &Ecu_HostBusSM_ControllerBusOff, canif_bindings, {}u",
+            "can_rx, {}u, can_tx, {}u, &{callback_owner}_ControllerModeIndication, &{callback_owner}_ControllerBusOff, canif_bindings, {}u",
             routing.receive.len(),
             routing.transmit.len(),
             controllers.len()
@@ -697,6 +765,96 @@ pub(super) fn emit_host_frame_policy(
                 tp.tx_dl
             )));
         }
+    }
+    for nm in &description.ecu_mode()?.network.can_nm {
+        for (route, receive) in nm
+            .receive
+            .iter()
+            .map(|route| (route, "TRUE"))
+            .chain(nm.transmit.iter().map(|route| (route, "FALSE")))
+        {
+            let channel = channel_name(&route.channel)?;
+            frame_policies.push(row(&format!(
+                "{}u, {channel}, {}u, {receive}, FALSE, FALSE",
+                route.can_id, route.length,
+            )));
+        }
+    }
+    let mode = description.ecu_mode()?;
+    if !mode.network.can_sm.is_empty() {
+        let mut rows = Vec::new();
+        let mut nm_receive = Vec::new();
+        for channel in mode.channels.iter().filter(|channel| channel.can_bus) {
+            let driver = communication
+                .channels
+                .iter()
+                .find(|driver| driver.can_if_controller == channel.can_if_controller)
+                .ok_or_else(|| PlanDiagnostic::plan_premise(&channel.channel))?;
+            let user = mode
+                .users
+                .iter()
+                .find(|user| user.channels == [channel.channel.as_str()]);
+            let handle = name("ComM", "ComMChannel", &channel.channel);
+            let controlled = user.map_or_else(
+                || "COMM_NOT_USED_USER_ID".into(),
+                |user| name("ComM", "ComMUser", &user.path),
+            );
+            let provider = if channel.nm_variant.c_name() == "COMM_NM_NONE" {
+                "FALSE"
+            } else {
+                "TRUE"
+            };
+            rows.push(row(&format!(
+                "{handle}, {}, {}, {controlled}, {provider}",
+                name("Can", "CanController", &driver.controller),
+                name("CanIf", "CanIfCtrlCfg", &driver.can_if_controller),
+            )));
+            if let Some(nm) = mode
+                .network
+                .can_nm
+                .iter()
+                .find(|nm| nm.channel == channel.channel)
+            {
+                for route in &nm.receive {
+                    nm_receive.push(row(&format!(
+                        "{}u, {}, {handle}",
+                        route.can_id,
+                        name("Can", "CanController", &driver.controller)
+                    )));
+                }
+            }
+        }
+        let mut selected = String::from(
+            "/** @file Generated host network control and admission bindings. */\n#ifndef ECU_HOST_NETWORK_POLICY_H\n#define ECU_HOST_NETWORK_POLICY_H\n#include \"Can_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
+        );
+        selected.push_str(&c_layout::section(
+            "RTE_Ecu",
+            "Rte",
+            "CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            true,
+        ));
+        selected.push_str(&c_layout::initializer(
+            "static const Ecu_HostNetworkType host_networks[]",
+            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            &rows,
+        ));
+        selected.push_str(" /**< Each CAN channel binds its controller and host ComM user. */\n");
+        if !nm_receive.is_empty() {
+            selected.push_str(&c_layout::initializer(
+                "static const Ecu_HostNmWakeType host_nm_wake[]",
+                "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+                &nm_receive,
+            ));
+            selected.push_str(" /**< Only these admitted NM frames may wake a receiver. */\n");
+        }
+        selected.push_str(&c_layout::section(
+            "RTE_Ecu",
+            "Rte",
+            "CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            false,
+        ));
+        selected.push_str("#endif\n");
+        outputs.emit(ECU, "integration/include/Ecu_HostNetworkPolicy.h", selected)?;
     }
     let host_policy = format!(
         r#"/** @file Generated route policy private to the host batch target. */

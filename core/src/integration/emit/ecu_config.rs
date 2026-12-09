@@ -7,6 +7,7 @@ mod diagnostic;
 mod headers;
 mod lifecycle;
 mod mode;
+mod network_management;
 mod persistence;
 
 use super::{PlanDiagnostic, ValidatedIntegrationPlan, outputs, symbolic_names};
@@ -31,7 +32,12 @@ pub(in crate::integration) fn files(
     let communication = description.ecu_communication()?;
     let mode = description.ecu_mode()?;
     let symbolic = symbolic_names::Names::new(description)?;
-    let mut outputs = outputs::EcuOutputs::new(target, description.dem.is_some())?;
+    let mut outputs = outputs::EcuOutputs::new(
+        target,
+        description.dem.is_some(),
+        !mode.network.can_sm.is_empty(),
+        !mode.network.can_nm.is_empty(),
+    )?;
 
     emit_rte_and_dcm_headers(
         plan,
@@ -55,6 +61,7 @@ pub(in crate::integration) fn files(
     let mut config = init_runtime_config_and_can(description, composition, communication);
     let mut routing = build_signal_and_gateway_routes(description, com, &mut config)?;
     append_diagnostic_transport_config(description, mode, &symbolic, &mut routing, &mut config)?;
+    network_management::emit(description, mode, &mut routing, &mut config, &mut outputs)?;
     emit_post_build_modules(description, &symbolic, &mut routing, &mut outputs)?;
     append_comm_and_bswm_tables(description, composition, com, mode, &mut config)?;
     append_bswm_action_and_startup(mode, &mut config)?;

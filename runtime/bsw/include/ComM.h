@@ -1,6 +1,5 @@
-/** @file Single CDD channel ComM for NM variant NONE, without PNC, inhibition or NvM.
- * Configuration remains immutable for the initialized lifetime. All users map to
- * this channel; connected SW-C users receive their own RTE mode notification.
+/** @file ComM communication arbitration for configured CAN and CDD channels.
+ * Configuration remains immutable for the initialized lifetime.
  */
 #ifndef COMM_H
 #define COMM_H
@@ -36,9 +35,7 @@
 #define COMM_NO_COM_REQUEST_PENDING     1u /**< NO, waiting for CommunicationAllowed. */
 #define COMM_FULL_COM_NETWORK_REQUESTED 2u /**< FULL, requested or minimum duration running. */
 #define COMM_FULL_COM_READY_SLEEP       3u /**< FULL without demand; NM NONE stays here. */
-/* MR12 RULE 2.5 VIOLATION: standard state (SWS_ComM_00674) that NM NONE never enters; see
- * the ComM deviation record. */
-#define COMM_SILENT_COM 4u /**< SILENT; unused by NM NONE. */
+#define COMM_SILENT_COM                 4u /**< NM Prepare Bus-Sleep communication state. */
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 /** SWS_ComM_00668: initialization status reported by ComM_GetStatus. */
@@ -63,13 +60,28 @@ typedef struct {
     uint16 channel_count;              /**< Number of mapped channels, at least one. */
     ComM_UserModeType notify;          /**< RTE publisher for this user's UM port, or NULL. */
 } ComM_UserModeConfigType;
-/** One CDD channel with ComMNmVariant NONE. */
+/** Selected ECUC ComMNmVariant. */
+typedef enum {
+    COMM_NM_NONE,   /**< The channel has no network management provider. */
+    COMM_NM_FULL,   /**< A local communication request holds NM awake. */
+    COMM_NM_PASSIVE /**< The network can only be held awake by peers. */
+} ComM_NmVariantType;
+/** One Nm request function for a configured ComM network. */
+typedef Std_ReturnType (*ComM_NmRequestType)(NetworkHandleType NetworkHandle);
+/** Nm operations needed by the selected communication variants. */
+typedef struct {
+    ComM_NmRequestType start;   /**< Nm_PassiveStartUp. */
+    ComM_NmRequestType request; /**< Nm_NetworkRequest. */
+    ComM_NmRequestType release; /**< Nm_NetworkRelease. */
+} ComM_NmFunctionsType;
+/** One configured CDD or CAN channel. */
 typedef struct {
     NetworkHandleType channel;   /**< Channel handle (ComMChannelId). */
     uint32 minimum_full_ticks;   /**< ComMTMinFullComModeDuration, in main periods. */
     ComM_DcmModeType dcm_no;     /**< Dcm_ComM_NoComModeEntered or NULL. */
     ComM_DcmModeType dcm_silent; /**< Dcm_ComM_SilentComModeEntered or NULL. */
     ComM_DcmModeType dcm_full;   /**< Dcm_ComM_FullComModeEntered or NULL. */
+    ComM_NmVariantType nm;       /**< Selected ComMNmVariant. */
 } ComM_ChannelConfigType;
 /** Implementation-defined configuration (SWS_ComM_00162), emitted as immutable comm_config. */
 typedef struct {
@@ -79,6 +91,7 @@ typedef struct {
     uint16 user_count;                      /**< Number of distinct users. */
     ComM_BusRequestType request;            /**< CDD bus mode request (ComMCDDBusPrefix). */
     ComM_BusGetType current;                /**< CDD actual bus mode query (ComMCDDBusPrefix). */
+    const ComM_NmFunctionsType *nm;         /**< Required for FULL/PASSIVE channels. */
 } ComM_ConfigType;
 /** Start or restart every channel in COMM_NO_COM_NO_PENDING_REQUEST (SWS_ComM_00146).
  * Clears requests, Allowed and diagnostic demand, then requests NO from the bus

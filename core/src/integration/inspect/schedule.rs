@@ -910,6 +910,7 @@ pub(in crate::integration) fn inspect_events(
         ("Can", "Can_MainFunction_Wakeup"),
         ("CanSM", "CanSM_MainFunction"),
         ("CanNm", "CanNm_MainFunction"),
+        ("BswM", "BswM_MainFunction"),
         ("CanTp", "CanTp_MainFunction"),
         ("Com", "Com_MainFunctionRx"),
         ("", ""),
@@ -934,7 +935,7 @@ pub(in crate::integration) fn inspect_events(
         } else if (module == "Dem" && super::dem::configured(graph))
             || (modules.contains(module)
                 && module != "Dem"
-                && (!matches!(module, "CanSM" | "CanNm")
+                && (!matches!(module, "CanSM" | "CanNm" | "BswM")
                 // These modules can have authoring configuration without a runtime integration.
                 || graph.objects.contains_key(&format!("/AUTOSAR_{module}/BswModuleEntrys/{symbol}"))))
         {

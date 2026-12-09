@@ -117,9 +117,16 @@ static const ComM_ChannelConfigType channels[] = {
      3u,
      Dcm_ComM_NoComModeEntered,
      Dcm_ComM_SilentComModeEntered,
-     Dcm_ComM_FullComModeEntered}};
-static const ComM_ConfigType comm =
-    {channels, 1u, users, 1u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
+     Dcm_ComM_FullComModeEntered,
+     COMM_NM_NONE}};
+static const ComM_ConfigType comm = {
+    channels,
+    1u,
+    users,
+    1u,
+    Ecu_HostBusSM_RequestComMode,
+    Ecu_HostBusSM_GetCurrentComMode,
+    NULL_PTR};
 static const Ecu_HostBusSM_ChannelConfigType bus_channels[] = {{7u, 0u}};
 static const Ecu_HostBusSM_ConfigType cdd = {bus_channels, 1u};
 static const BswM_ConfigType bswm = {user_channels, 1u, &Ecu_HostBusSM_ConfirmMode, NULL_PTR};

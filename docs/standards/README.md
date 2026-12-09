@@ -69,7 +69,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md) | CAN 接口、驱动与传输层 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
-| [ComM](comm/README.md)、[CanSM](cansm.md)、[BswM](bswm/README.md) | 通信与模式管理 |
+| [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |
 | [Det](det.md) | 开发错误跟踪 |
 | [多组件剖面](multi-component-profile.md) | 主线剖面的首批支持配置与拒绝边界 |
 

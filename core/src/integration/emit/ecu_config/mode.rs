@@ -15,6 +15,7 @@ pub(super) fn append_comm_and_bswm_tables(
     let bus_rows = mode
         .channels
         .iter()
+        .filter(|channel| !channel.can_bus)
         .map(|channel| {
             row(&format!(
                 "{}, {}",
@@ -23,18 +24,20 @@ pub(super) fn append_comm_and_bswm_tables(
             ))
         })
         .collect::<Vec<_>>();
-    config_data(
-        config,
-        "Ecu_HostBusSM",
-        "static const Ecu_HostBusSM_ChannelConfigType bus_channels[]",
-        &bus_rows,
-    );
-    config_data(
-        config,
-        "Ecu_HostBusSM",
-        "static const Ecu_HostBusSM_ConfigType bus_config",
-        &values(&format!("bus_channels, {}u", bus_rows.len())),
-    );
+    if !bus_rows.is_empty() {
+        config_data(
+            config,
+            "Ecu_HostBusSM",
+            "static const Ecu_HostBusSM_ChannelConfigType bus_channels[]",
+            &bus_rows,
+        );
+        config_data(
+            config,
+            "Ecu_HostBusSM",
+            "static const Ecu_HostBusSM_ConfigType bus_config",
+            &values(&format!("bus_channels, {}u", bus_rows.len())),
+        );
+    }
     let mut user_modes = Vec::new();
     for user in &mode.users {
         let port = format!("UM_{}", short_name(&user.path));
@@ -95,7 +98,7 @@ pub(super) fn append_comm_and_bswm_tables(
         .iter()
         .map(|channel| {
             Ok(row(&format!(
-                "{}, {}u, {}",
+                "{}, {}u, {}, {}",
                 name("ComM", "ComMChannel", &channel.channel),
                 periods(mode.minimum_full_ms, channel.period_ms, &channel.main_symbol)?,
                 if description.diagnostic_transport.is_some()
@@ -108,6 +111,7 @@ pub(super) fn append_comm_and_bswm_tables(
                 } else {
                     "NULL_PTR, NULL_PTR, NULL_PTR"
                 },
+                channel.nm_variant.c_name(),
             )))
         })
         .collect::<Result<Vec<_>, Vec<PlanDiagnostic>>>()?;
@@ -117,12 +121,58 @@ pub(super) fn append_comm_and_bswm_tables(
         "static const ComM_ChannelConfigType comm_channel_config[]",
         &comm_rows,
     );
+    let bus = match (bus_rows.is_empty(), mode.network.can_sm.is_empty()) {
+        (true, _) => "&CanSM_RequestComMode, &CanSM_GetCurrentComMode",
+        (false, true) => "&Ecu_HostBusSM_RequestComMode, &Ecu_HostBusSM_GetCurrentComMode",
+        (false, false) => "&Ecu_RequestBusMode, &Ecu_GetBusMode",
+    };
+    if !bus_rows.is_empty() && !mode.network.can_sm.is_empty() {
+        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+        config.push_str(
+            r#"static RTE_Ecu_CODE boolean Ecu_UsesCdd(NetworkHandleType channel)
+{
+    boolean uses_cdd = FALSE;
+    for (uint16 i = 0u; i < bus_config.channel_count; ++i) {
+        if (bus_config.channels[i].channel == channel) {
+            uses_cdd = TRUE;
+            break;
+        }
+    }
+    return uses_cdd;
+}
+static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode)
+{
+    return Ecu_UsesCdd(channel) ? Ecu_HostBusSM_RequestComMode(channel, mode) :
+        CanSM_RequestComMode(channel, mode);
+}
+static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(
+    NetworkHandleType channel,
+    ComM_ModeType *mode)
+{
+    return Ecu_UsesCdd(channel) ? Ecu_HostBusSM_GetCurrentComMode(channel, mode) :
+        CanSM_GetCurrentComMode(channel, mode);
+}
+"#,
+        );
+        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+    }
+    let nm = if mode.network.can_nm.is_empty() {
+        "NULL_PTR"
+    } else {
+        config_data(
+            config,
+            "ComM",
+            "static const ComM_NmFunctionsType comm_nm",
+            &values("&Nm_PassiveStartUp, &Nm_NetworkRequest, &Nm_NetworkRelease"),
+        );
+        "&comm_nm"
+    };
     init_data(
         config,
         "ComM",
         "static const ComM_ConfigType comm_config",
         &values(&format!(
-            "comm_channel_config, {}u, comm_user_modes, {}u, &Ecu_HostBusSM_RequestComMode, &Ecu_HostBusSM_GetCurrentComMode",
+            "comm_channel_config, {}u, comm_user_modes, {}u, {bus}, {nm}",
             comm_rows.len(),
             mode.users.len(),
         )),
@@ -138,12 +188,17 @@ pub(super) fn append_comm_and_bswm_tables(
         "static const NetworkHandleType bswm_comm_channels[]",
         &bswm_channels,
     );
+    let bswm_actions = if bus_rows.is_empty() {
+        "NULL_PTR, NULL_PTR"
+    } else {
+        "&Ecu_BswMAction, &Ecu_HostBusSM_QueueModePublication"
+    };
     init_data(
         config,
         "BswM",
         "static const BswM_ConfigType bswm_config",
         &values(&format!(
-            "bswm_comm_channels, {}u, &Ecu_BswMAction, &Ecu_HostBusSM_QueueModePublication",
+            "bswm_comm_channels, {}u, {bswm_actions}",
             bswm_channels.len()
         )),
     );
@@ -202,7 +257,26 @@ pub(super) fn append_bswm_action_and_startup(
     config: &mut String,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
-    if mode.channels.len() == 1 {
+    let cdd: Vec<_> = mode
+        .channels
+        .iter()
+        .filter(|channel| !channel.can_bus)
+        .collect();
+    if cdd.is_empty() {
+        config.push_str(
+            r#"static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)
+{
+    for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i) {
+        ComM_CommunicationAllowed(bswm_comm_channels[i], TRUE);
+    }
+    return E_OK;
+}
+"#,
+        );
+        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+        return Ok(());
+    }
+    if cdd.len() == 1 && mode.network.can_sm.is_empty() {
         // The validated callout text contains the complete preconfigured arguments.
         config.push_str(&format!(
             r#"static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel,
@@ -214,7 +288,7 @@ pub(super) fn append_bswm_action_and_startup(
     }}
     switch (requested) {{
 "#,
-            name("ComM", "ComMChannel", &mode.channels[0].channel)
+            name("ComM", "ComMChannel", &cdd[0].channel)
         ));
         for rule in &mode.rules {
             config.push_str(&format!(
@@ -238,12 +312,12 @@ pub(super) fn append_bswm_action_and_startup(
             r#"static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel,
                                                   ComM_ModeType requested)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result = E_OK;
     switch (requested) {
         case COMM_NO_COMMUNICATION:
         case COMM_SILENT_COMMUNICATION:
         case COMM_FULL_COMMUNICATION:
-            for (uint16 index = 0u; index < COMM_CHANNEL_CAPACITY; ++index) {
+            for (uint16 index = 0u; index < bus_config.channel_count; ++index) {
                 if (bus_config.channels[index].channel == channel) {
                     result = Ecu_HostBusSM_ConfirmControllerMode(
                         channel, bus_config.channels[index].controller, requested);
@@ -261,7 +335,7 @@ pub(super) fn append_bswm_action_and_startup(
         );
     }
     let mut startup_users = std::collections::BTreeSet::new();
-    for channel in &mode.channels {
+    for channel in cdd {
         let user = mode
             .users
             .iter()
@@ -281,7 +355,7 @@ pub(super) fn append_bswm_action_and_startup(
     config.push_str(
         r#"    Std_ReturnType result = E_OK;
     for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i) {
-        ComM_CommunicationAllowed(bus_config.channels[i].channel, TRUE);
+        ComM_CommunicationAllowed(bswm_comm_channels[i], TRUE);
     }
     for (uint16 i = 0u;
          (i < (sizeof(starter_users) / sizeof(starter_users[0]))) && (result == E_OK);
@@ -289,11 +363,11 @@ pub(super) fn append_bswm_action_and_startup(
         result = ComM_RequestComMode(starter_users[i], COMM_FULL_COMMUNICATION);
     }
     if (result == E_OK) {
-        for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i) {
+        for (uint16 i = 0u; i < bus_config.channel_count; ++i) {
             (void)ComM_RunChannel(bus_config.channels[i].channel);
         }
         Can_MainFunction_Mode();
-        for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (result == E_OK); ++i) {
+        for (uint16 i = 0u; (i < bus_config.channel_count) && (result == E_OK); ++i) {
             Can_ControllerStateType actual = CAN_CS_UNINIT;
             result = CanIf_GetControllerMode(bus_config.channels[i].controller, &actual);
             if (actual != CAN_CS_STARTED) {

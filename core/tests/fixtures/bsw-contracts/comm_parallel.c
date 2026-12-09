@@ -108,8 +108,10 @@ void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMod
 }
 static const NetworkHandleType user_channels[] = {7u};
 static const ComM_UserModeConfigType users[] = {{17u, user_channels, 1u, NULL_PTR}};
-static const ComM_ChannelConfigType channels[] = {{7u, 2u, dcm_no, dcm_silent, dcm_full}};
-static const ComM_ConfigType configuration = {channels, 1u, users, 1u, bus_request, bus_current};
+static const ComM_ChannelConfigType channels[] = {
+    {7u, 2u, dcm_no, dcm_silent, dcm_full, COMM_NM_NONE}};
+static const ComM_ConfigType configuration =
+    {channels, 1u, users, 1u, bus_request, bus_current, NULL_PTR};
 
 void __real_SchM_Exit_ComM_COMM_STATE(void);
 void __wrap_SchM_Exit_ComM_COMM_STATE(void)

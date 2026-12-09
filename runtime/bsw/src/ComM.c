@@ -22,6 +22,9 @@
 #error "ComM.c -> SchM_ComM.h: incompatible AUTOSAR release"
 #endif
 #include "Ecu_ProfileConfig.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
+#include "ComM_Nm.h"
+#endif
 /* SWS_ComM_00418: source release is independent of the imported header producer. */
 #define COMM_C_AR_RELEASE_MAJOR_VERSION    4U
 #define COMM_C_AR_RELEASE_MINOR_VERSION    10U
@@ -58,17 +61,20 @@ typedef enum {
     COMM_BUS_CALLING,    /**< The target is on a caller's stack. */
     COMM_BUS_CALLING_DUE /**< On a caller's stack; a newer target follows it. */
 } ComM_BusPhaseType;
+typedef enum { COMM_NM_IDLE, COMM_NM_START, COMM_NM_KEEP_AWAKE, COMM_NM_RELEASE } ComM_NmActionType;
 /* Init resets each configured channel, preserving an in-flight call or publisher. */
 typedef struct {
-    ComM_StateType state;     /**< Figure 7.7 state. */
-    boolean allowed;          /**< CommunicationAllowed. */
-    boolean diagnostic;       /**< Active diagnostic demand. */
-    boolean wakeup;           /**< Wake-up until FULL. */
-    uint32 minimum_remaining; /**< Minimum FULL periods. */
-    ComM_ModeType target;     /**< Mode of the entered state. */
-    ComM_BusPhaseType phase;  /**< Ordered lower-layer request. */
-    ComM_ModeType indicated;  /**< Latest actual bus mode. */
-    ComM_ModeType published;  /**< Last actual mode claimed for publication. */
+    ComM_StateType state;        /**< Figure 7.7 state. */
+    boolean allowed;             /**< CommunicationAllowed. */
+    boolean diagnostic;          /**< Active diagnostic demand. */
+    boolean wakeup;              /**< Wake-up until FULL. */
+    uint32 minimum_remaining;    /**< Minimum FULL periods. */
+    ComM_ModeType target;        /**< Mode of the entered state. */
+    ComM_BusPhaseType phase;     /**< Ordered lower-layer request. */
+    ComM_ModeType indicated;     /**< Latest actual bus mode. */
+    ComM_ModeType published;     /**< Last actual mode claimed for publication. */
+    ComM_NmActionType nm_action; /**< Pending action owned by the channel main function. */
+    boolean nm_engaged;          /**< NM start claimed or Network Mode reported, until Bus-Sleep. */
 } ComM_ChannelStateType;
 static const ComM_ConfigType *comm_configuration COMM_VAR_CLEARED; /**< NULL when uninitialized. */
 static ComM_ChannelStateType
@@ -155,15 +161,17 @@ static COMM_CODE boolean ComM_Valid(const ComM_ConfigType *config)
             const ComM_ChannelConfigType *channel = &config->channels[i];
             valid = ((channel->dcm_no == NULL_PTR) == (channel->dcm_silent == NULL_PTR)) &&
                 ((channel->dcm_no == NULL_PTR) == (channel->dcm_full == NULL_PTR)) &&
-                (ComM_Channel(config, channel->channel) == i);
+                (ComM_Channel(config, channel->channel) == i) &&
+                ((channel->nm == COMM_NM_NONE) || (config->nm != NULL_PTR));
         }
         valid = valid && ComM_ValidUsers(config);
     }
     return valid;
 }
-static COMM_CODE boolean ComM_Demand(const ComM_ChannelStateType *state, NetworkHandleType channel)
+static COMM_CODE boolean
+ComM_LocalDemand(const ComM_ChannelStateType *state, NetworkHandleType channel)
 {
-    boolean demand = state->diagnostic || state->wakeup;
+    boolean demand = state->diagnostic;
     for (uint16 i = 0u;
          ((i < COMM_USER_CAPACITY) && (i < comm_configuration->user_count)) && !demand;
          ++i) {
@@ -185,11 +193,25 @@ static COMM_CODE void ComM_ClaimBus(ComM_ChannelStateType *state, ComM_ModeType 
         ? COMM_BUS_CALLING_DUE
         : COMM_BUS_DUE;
 }
-static COMM_CODE void ComM_Evaluate(uint16 index)
+
+static COMM_CODE void ComM_ReleaseNetwork(ComM_ChannelStateType *state)
 {
-    ComM_ChannelStateType *state = &comm_channels[index];
-    const ComM_ChannelConfigType *config = &comm_configuration->channels[index];
-    const boolean demand = ComM_Demand(state, config->channel);
+    if ((state->nm_action == COMM_NM_KEEP_AWAKE) && !state->nm_engaged) {
+        /* The user withdrew its request before CanNm was started. */
+        state->state = COMM_NO_COM_NO_PENDING_REQUEST;
+        state->nm_action = COMM_NM_IDLE;
+        ComM_ClaimBus(state, COMM_NO_COMMUNICATION);
+    } else {
+        state->nm_action = COMM_NM_RELEASE;
+    }
+}
+
+static COMM_CODE void ComM_EvaluateDemand(
+    ComM_ChannelStateType *state,
+    const ComM_ChannelConfigType *config,
+    boolean local)
+{
+    const boolean demand = local || state->wakeup;
     if ((state->state == COMM_NO_COM_NO_PENDING_REQUEST) && demand) {
         state->state = COMM_NO_COM_REQUEST_PENDING;
     }
@@ -199,6 +221,15 @@ static COMM_CODE void ComM_Evaluate(uint16 index)
         } else if (state->allowed) {
             state->state = COMM_FULL_COM_NETWORK_REQUESTED;
             state->minimum_remaining = config->minimum_full_ticks;
+            if (config->nm != COMM_NM_NONE) {
+                state->minimum_remaining = 0u;
+                if ((config->nm == COMM_NM_PASSIVE) || !local) {
+                    state->state = COMM_FULL_COM_READY_SLEEP;
+                    state->nm_action = COMM_NM_START;
+                } else {
+                    state->nm_action = COMM_NM_KEEP_AWAKE;
+                }
+            }
             state->wakeup = FALSE;
             ComM_ClaimBus(state, COMM_FULL_COMMUNICATION);
         } else {
@@ -207,12 +238,35 @@ static COMM_CODE void ComM_Evaluate(uint16 index)
     } else if ((state->state == COMM_FULL_COM_READY_SLEEP) && demand) {
         state->state = COMM_FULL_COM_NETWORK_REQUESTED;
         state->minimum_remaining = config->minimum_full_ticks;
+        if (config->nm == COMM_NM_FULL) {
+            state->minimum_remaining = 0u;
+            state->nm_action = COMM_NM_KEEP_AWAKE;
+        }
     } else if (
         (state->state == COMM_FULL_COM_NETWORK_REQUESTED) && (state->minimum_remaining == 0u) &&
         !demand) {
         state->state = COMM_FULL_COM_READY_SLEEP;
+        if (config->nm == COMM_NM_FULL) {
+            ComM_ReleaseNetwork(state);
+        }
     } else {
         /* NM NONE has no READY_SLEEP -> NO transition and no SILENT state. */
+    }
+}
+
+static COMM_CODE void ComM_Evaluate(uint16 index)
+{
+    ComM_ChannelStateType *state = &comm_channels[index];
+    const ComM_ChannelConfigType *config = &comm_configuration->channels[index];
+    const boolean local = ComM_LocalDemand(state, config->channel);
+    if ((config->nm == COMM_NM_FULL) && (state->state == COMM_SILENT_COM) && local) {
+        state->state = COMM_FULL_COM_NETWORK_REQUESTED;
+        state->nm_action = COMM_NM_KEEP_AWAKE;
+        ComM_ClaimBus(state, COMM_FULL_COMMUNICATION);
+    } else if ((config->nm != COMM_NM_PASSIVE) || state->wakeup) {
+        ComM_EvaluateDemand(state, config, local);
+    } else {
+        /* A passive channel starts only when the network signals a wake-up. */
     }
 }
 /* The claimant keeps its slot while the lower-layer call runs outside COMM_STATE. */
@@ -325,6 +379,8 @@ static COMM_CODE void ComM_ResetChannel(ComM_ChannelStateType *state)
     state->diagnostic = FALSE;
     state->wakeup = FALSE;
     state->minimum_remaining = 0u;
+    state->nm_action = COMM_NM_IDLE;
+    state->nm_engaged = FALSE;
     state->indicated = COMM_NO_COMMUNICATION;
     if (!comm_publication.publishing) {
         state->published = COMM_NO_COMMUNICATION;
@@ -595,9 +651,120 @@ COMM_CODE void ComM_BusSM_ModeIndication(NetworkHandleType Channel, ComM_ModeTyp
         ComM_Publish();
     }
 }
+#define COMM_STOP_SEC_CODE
+#include "ComM_MemMap.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#define COMM_START_SEC_CODE
+#include "ComM_MemMap.h"
+COMM_CODE Std_ReturnType
+ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType *indicated)
+{
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_ComM_COMM_STATE();
+    const uint16 index = ComM_Channel(comm_configuration, channel);
+    if ((index < COMM_CHANNEL_CAPACITY) && (state != NULL_PTR) && (indicated != NULL_PTR)) {
+        *state = comm_channels[index].state;
+        *indicated = comm_channels[index].indicated;
+        result = E_OK;
+    }
+    SchM_Exit_ComM_COMM_STATE();
+    return result;
+}
+#define COMM_STOP_SEC_CODE
+#include "ComM_MemMap.h"
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON)
+#define COMM_START_SEC_CODE
+#include "ComM_MemMap.h"
+COMM_CODE void ComM_Nm_NetworkStartIndication(NetworkHandleType Channel)
+{
+    SchM_Enter_ComM_COMM_STATE();
+    const uint16 index = ComM_Channel(comm_configuration, Channel);
+    if (index < COMM_CHANNEL_CAPACITY) {
+        ComM_ChannelStateType *state = &comm_channels[index];
+        if ((state->state == COMM_NO_COM_NO_PENDING_REQUEST) ||
+            (state->state == COMM_NO_COM_REQUEST_PENDING)) {
+            state->wakeup = TRUE;
+            ComM_Evaluate(index);
+        }
+    }
+    SchM_Exit_ComM_COMM_STATE();
+}
+
+static COMM_CODE void ComM_NmMode(NetworkHandleType channel, ComM_ModeType mode)
+{
+    SchM_Enter_ComM_COMM_STATE();
+    const uint16 index = ComM_Channel(comm_configuration, channel);
+    if (index < COMM_CHANNEL_CAPACITY) {
+        ComM_ChannelStateType *state = &comm_channels[index];
+        if (mode == COMM_FULL_COMMUNICATION) {
+            state->nm_engaged = TRUE;
+        }
+        if ((mode == COMM_FULL_COMMUNICATION) && (state->state == COMM_SILENT_COM)) {
+            state->state = COMM_FULL_COM_READY_SLEEP;
+            ComM_ClaimBus(state, mode);
+        } else if (
+            (mode == COMM_SILENT_COMMUNICATION) && (state->state == COMM_FULL_COM_READY_SLEEP)) {
+            state->state = COMM_SILENT_COM;
+            ComM_ClaimBus(state, mode);
+        } else if (mode == COMM_NO_COMMUNICATION) {
+            state->nm_engaged = FALSE;
+            state->nm_action = COMM_NM_IDLE;
+            state->state = COMM_NO_COM_NO_PENDING_REQUEST;
+            ComM_ClaimBus(state, mode);
+        } else {
+            /* Only NM-driven transitions can replace the claimed bus mode. */
+        }
+    }
+    SchM_Exit_ComM_COMM_STATE();
+    ComM_IssueBus(channel);
+}
+
+COMM_CODE void ComM_Nm_NetworkMode(NetworkHandleType Channel)
+{
+    ComM_NmMode(Channel, COMM_FULL_COMMUNICATION);
+}
+
+COMM_CODE void ComM_Nm_PrepareBusSleepMode(NetworkHandleType Channel)
+{
+    ComM_NmMode(Channel, COMM_SILENT_COMMUNICATION);
+}
+
+COMM_CODE void ComM_Nm_BusSleepMode(NetworkHandleType Channel)
+{
+    ComM_NmMode(Channel, COMM_NO_COMMUNICATION);
+}
+
+#define COMM_STOP_SEC_CODE
+#include "ComM_MemMap.h"
+#endif
+#define COMM_START_SEC_CODE
+#include "ComM_MemMap.h"
+
+static COMM_CODE ComM_NmRequestType
+ComM_NmOperation(const ComM_NmFunctionsType *nm, ComM_NmActionType action)
+{
+    ComM_NmRequestType operation = NULL_PTR;
+    switch (action) {
+        case COMM_NM_START:
+            operation = nm->start;
+            break;
+        case COMM_NM_KEEP_AWAKE:
+            operation = nm->request;
+            break;
+        case COMM_NM_RELEASE:
+            operation = nm->release;
+            break;
+        default:
+            break;
+    }
+    return operation;
+}
+
 COMM_CODE ComM_StateType ComM_RunChannel(NetworkHandleType Channel)
 {
     ComM_StateType result = COMM_NO_COM_NO_PENDING_REQUEST;
+    ComM_NmRequestType action = NULL_PTR;
     SchM_Enter_ComM_COMM_STATE();
     const uint16 index = ComM_Channel(comm_configuration, Channel);
     if (index < COMM_CHANNEL_CAPACITY) {
@@ -610,9 +777,21 @@ COMM_CODE ComM_StateType ComM_RunChannel(NetworkHandleType Channel)
             state->phase = COMM_BUS_DUE;
         }
         result = state->state;
+        if ((state->nm_action != COMM_NM_IDLE) &&
+            ((state->indicated == COMM_FULL_COMMUNICATION) ||
+             (state->nm_action == COMM_NM_RELEASE))) {
+            action = ComM_NmOperation(comm_configuration->nm, state->nm_action);
+            if (state->nm_action != COMM_NM_RELEASE) {
+                state->nm_engaged = TRUE;
+            }
+            state->nm_action = COMM_NM_IDLE;
+        }
     }
     SchM_Exit_ComM_COMM_STATE();
     ComM_IssueBus(Channel);
+    if (action != NULL_PTR) {
+        (void)action(Channel);
+    }
     return result;
 }
 #define COMM_STOP_SEC_CODE

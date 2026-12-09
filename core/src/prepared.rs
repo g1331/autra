@@ -963,10 +963,13 @@ mod delivery_path_tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 121);
+        assert_eq!(checked, 135);
         assert_eq!(seen, generated.keys().copied().collect());
         for original in &originals {
             for (delivered, source) in [
+                ("bsw/src/CanSM.c", "runtime/bsw/src/CanSM.c"),
+                ("bsw/src/CanNm.c", "runtime/bsw/src/CanNm.c"),
+                ("bsw/src/Nm.c", "runtime/bsw/src/Nm.c"),
                 ("bsw/src/NvM.c", "runtime/bsw/src/NvM.c"),
                 (
                     "integration/src/Fee_HostStorage.c",

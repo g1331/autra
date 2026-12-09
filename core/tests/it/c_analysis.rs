@@ -2,6 +2,86 @@
 
 use crate::support::{analysis_samples, mainline, workspace::Scratch};
 
+#[test]
+fn nm_profiles_enforce_passive_mode_and_direct_routes() {
+    use crate::support::nm;
+    for (channels, configured, passive) in
+        [(1, 0, false), (1, 1, true), (2, 1, false), (2, 2, false)]
+    {
+        mainline::build(&nm::sources(channels, configured, passive, false)).unwrap_or_else(
+            |issues| {
+                panic!(
+                    "channels={channels}, configured={configured}, passive={passive}: {issues:#?}"
+                )
+            },
+        );
+    }
+    let mut mismatch = nm::sources(1, 1, true, false);
+    mainline::parameter(&mut mismatch, "Channel0", "NmPassiveModeEnabled", "false");
+    let issues = mainline::build(&mismatch)
+        .err()
+        .expect("mixed passive mode was accepted");
+    assert!(
+        issues.iter().any(|issue| issue.code == "NM_CONFIGURATION"
+            && issue.object.as_deref() == Some("/Configuration/Nm/Channel0")),
+        "{issues:#?}"
+    );
+    let mut burst = nm::sources(1, 1, false, false);
+    // Rejects: ECUC_CanNm_00056
+    mainline::parameter(&mut burst, "Channel0", "CanNmImmediateNmTransmissions", "1");
+    let issues = mainline::build(&burst)
+        .err()
+        .expect("immediate NM burst was accepted");
+    assert!(
+        issues.iter().any(
+            |issue| issue.code == "NM_IMMEDIATE_TRANSMISSION_UNSUPPORTED"
+                && issue.object.as_deref() == Some("/Configuration/CanNm/Global/Channel0")
+        ),
+        "{issues:#?}"
+    );
+}
+
+#[test]
+fn nm_accepts_zero_cycle_offset_and_hex_integers() {
+    let scratch = Scratch::new();
+    let mut sources = crate::support::nm::sources(1, 1, false, false);
+    for (field, value) in [
+        ("CanNmMsgCycleOffset", "0"),
+        ("CanNmNodeId", "0x12"),
+        ("CanNmImmediateNmTransmissions", "0x0"),
+    ] {
+        mainline::parameter(&mut sources, "Channel0", field, value);
+    }
+    let plan = mainline::build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let (project, _) = mainline::single_component_project_from(
+        &scratch.0,
+        autosar_config_core::target::BuildTarget::LinuxX64ControlledV1,
+        &plan,
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(project.join("meta/integration.json")).unwrap())
+            .unwrap();
+    let channel = &metadata["networkManagement"]["canNm"][0];
+    assert_eq!(channel["offset"], 0);
+    assert_eq!(channel["nodeId"], 18);
+
+    for field in [
+        "CanNmMsgCycleTime",
+        "CanNmRepeatMessageTime",
+        "CanNmTimeoutTime",
+    ] {
+        let mut invalid = sources.clone();
+        mainline::parameter(&mut invalid, "Channel0", field, "0");
+        let issues = mainline::build(&invalid)
+            .err()
+            .expect("zero duration accepted");
+        assert!(
+            issues.iter().any(|issue| issue.code == "NM_TIMEBASE"),
+            "{issues:#?}"
+        );
+    }
+}
+
 /// Writes the samples to `AUTOSAR_C_ANALYSIS_SAMPLES` when set, for CI and
 /// `c-check`; otherwise to a scratch directory that is removed afterwards.
 #[test]
@@ -24,6 +104,7 @@ fn generated_c_analysis_samples() {
         ("host-persistence", "UINT16", "UINT16", 19),
         ("host-dem", "UINT16", "UINT16", 21),
         ("host-uds", "UINT16", "UINT16", 21),
+        ("host-nm", "UINT16", "UINT16", 24),
     ] {
         let mappings = std::fs::read_dir(output.join(sample).join("generated/include"))
             .unwrap()

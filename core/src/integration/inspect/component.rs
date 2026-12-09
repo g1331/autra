@@ -134,7 +134,7 @@ pub(in crate::integration) fn c_name(value: &str) -> String {
 }
 
 pub(crate) fn milliseconds(value: &str) -> Option<u32> {
-    decimal_thousandths(value)
+    decimal_thousandths(value).filter(|amount| *amount != 0)
 }
 
 pub(in crate::integration) fn decimal_thousandths(value: &str) -> Option<u32> {
@@ -164,7 +164,7 @@ pub(in crate::integration) fn decimal_thousandths(value: &str) -> Option<u32> {
         }
         amount /= divisor;
     }
-    u32::try_from(amount).ok().filter(|amount| *amount != 0)
+    u32::try_from(amount).ok()
 }
 
 pub(in crate::integration) fn implementation(
