@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Delivered C typedefs `CanMode`, `EcuStatus`, `Arti_AddressCapture` and `Arti_Event` are now `Can_HostModeType`, `Ecu_StatusType`, `Arti_AddressCaptureType` and `Arti_EventType`. Append `Type` to `Ecu_HostBatch`, `Ecu_BatchCommand`, `Ecu_BatchFrame`, `Ecu_OutputRecord`, `Ecu_ProtocolRecord`, `Ecu_BatchCompletion` and `Ecu_HostSink`. In `Os_ErrorParametersType`, use snake_case snapshot fields such as `service_activate_task` and the `source_table_id` and `successor_table_id` members of `service_next_schedule_table`. Update direct C consumers' declarations, designated initializers and member accesses before regenerating ECU packages and rebuilding. (#788)
+
 - Regenerate ECU packages and rebuild direct ComM configuration consumers for the new NM variant and callback fields. CDD consumers use `COMM_NM_NONE` and `NULL_PTR`. CAN network management packages advertise HostBatchV3 and accept HostBatchV2 negotiation. ECU integration remains v4. (#774)
 
 - Regenerate ECU packages and rebuild direct Dcm configuration consumers for the optional Dcm_ConfigType.uds member and generated diagnostic buffer capacity. Existing read-only configurations use NULL_PTR. HostBatchV2 and ECU integration v4 remain compatible. (#773)
