@@ -31,15 +31,6 @@
 :root[data-reduced-motion='true'] button {
   transition: none;
 }
-@media (max-width: 1560px) {
-  /* Keep File/Edit/View/Tools/Help, nav history, and breadcrumbs unclipped at 1440px in English. */
-  .drawer-toggle-label {
-    display: none;
-  }
-  .drawer-toggle-btn {
-    padding: 0 5px;
-  }
-}
 @media (max-width: 1460px) {
   .toolbar-search-label,
   .toolbar-search > kbd {
@@ -95,21 +86,8 @@
     gap: 4px;
     font-size: 11px;
   }
-  .toolbar-action-validate .toolbar-action-label {
-    display: none;
-  }
-  .toolbar-action-validate {
-    padding: 0 6px;
-  }
   .toolbar-action-history {
     width: 24px;
-  }
-  .menubar.is-busy .toolbar-action-label {
-    display: none;
-  }
-  .menubar.is-busy .toolbar-action,
-  .menubar.is-busy .toolbar-action-primary {
-    padding: 0 6px;
   }
   .menubar.is-busy .toolbar-busy-text {
     max-width: 96px;
@@ -153,7 +131,6 @@
 }
 @media (max-width: 1140px) {
   .menubar.is-busy .toolbar-history-group,
-  .menubar.is-busy .toolbar-action-validate,
   .menubar.is-busy .toolbar-action-save,
   .menubar.is-busy .toolbar-action-preview-save {
     display: none;

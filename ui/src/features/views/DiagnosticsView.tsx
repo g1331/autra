@@ -6,6 +6,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import { BatchBar } from '../editing/ObjectEditor';
 import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
+import { formatDecIdentifier } from './bitLayout';
 import {
   buildDiagnosticsModel,
   effectiveFieldReference,
@@ -40,6 +41,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     if (!staged) return;
     if (event.key === 'Enter') {
       event.preventDefault();
+      equivDrafts.clear(fieldId);
       void c.applyField(fieldId);
     }
   };
@@ -95,6 +97,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
           <section className="kv-strip" aria-label={t('editor.diag.connectionSummary')}>
             {diag.params.map((param) => {
               const editable = Boolean(param.field?.writable && !editBlocked);
+              const decHint = param.isHex ? formatDecIdentifier(param.rawValue) : '';
+              const hexTitle =
+                param.isHex && decHint && decHint !== '—' ? `DEC: ${decHint}` : undefined;
               return (
                 <div key={param.id} className={`kv-cell${param.staged ? ' is-staged' : ''}`}>
                   <span className="kv-label">{t(param.labelKey)}</span>
@@ -106,23 +111,38 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                           className={`cell-input ${param.isHex ? 'cell-hex' : 'cell-num'}`}
                           aria-label={t(param.labelKey)}
                           data-field-id={param.field.fieldId}
-                          value={equivDrafts.displayValue(param.field, c.changes)}
+                          title={hexTitle}
+                          value={
+                            param.isHex
+                              ? equivDrafts.displayIdentifierValue(
+                                  param.field,
+                                  c.changes,
+                                  'hex',
+                                  param.minHexDigits ?? 3,
+                                )
+                              : equivDrafts.displayValue(param.field, c.changes)
+                          }
                           readOnly={Boolean(c.busy)}
                           onFocus={() => c.setActiveFieldId(param.field!.fieldId)}
                           onBlur={() => equivDrafts.clear(param.field!.fieldId)}
                           onKeyDown={handleFieldKeyDown(param.field.fieldId)}
                           onChange={(event) =>
-                            equivDrafts.stage(c, param.field!, event.target.value)
+                            param.isHex
+                              ? equivDrafts.stageIdentifier(
+                                  c,
+                                  param.field!,
+                                  event.target.value,
+                                  param.minHexDigits ?? 3,
+                                )
+                              : equivDrafts.stage(c, param.field!, event.target.value)
                           }
                         />
-                        {param.isHex ? (
-                          <span className="mono kv-hint">{param.displayValue}</span>
-                        ) : param.unit ? (
+                        {!param.isHex && param.unit ? (
                           <span className="mono kv-hint">{param.unit}</span>
                         ) : null}
                       </>
                     ) : (
-                      <span className="mono kv-readonly-val" title={param.displayValue}>
+                      <span className="mono kv-readonly-val" title={hexTitle ?? param.displayValue}>
                         {param.displayValue}
                       </span>
                     )}
@@ -209,47 +229,46 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         className={did.staged ? 'row-modified' : undefined}
                       >
                         <td onClick={(event) => event.stopPropagation()}>
-                          {canEditId && did.didIdentifierField ? (
-                            (() => {
-                              const rawLexeme = equivDrafts.displayValue(
-                                did.didIdentifierField,
-                                c.changes,
-                              );
-                              const showHexHint =
-                                rawLexeme.trim().toLowerCase() !== did.hexDisplay.toLowerCase();
-                              return (
-                                <div className="did-hex-edit">
-                                  <input
-                                    type="text"
-                                    className="cell-input cell-hex"
-                                    aria-label={`${did.name} DID`}
-                                    data-field-id={did.didIdentifierField.fieldId}
-                                    value={rawLexeme}
-                                    readOnly={Boolean(c.busy)}
-                                    onFocus={() =>
-                                      c.setActiveFieldId(did.didIdentifierField!.fieldId)
-                                    }
-                                    onBlur={() =>
-                                      equivDrafts.clear(did.didIdentifierField!.fieldId)
-                                    }
-                                    onKeyDown={handleFieldKeyDown(did.didIdentifierField.fieldId)}
-                                    onChange={(event) =>
-                                      equivDrafts.stage(
-                                        c,
-                                        did.didIdentifierField!,
-                                        event.target.value,
-                                      )
-                                    }
-                                  />
-                                  {showHexHint ? (
-                                    <span className="mono kv-hint">{did.hexDisplay}</span>
-                                  ) : null}
-                                </div>
-                              );
-                            })()
-                          ) : (
-                            <span className="mono cell-strong">{did.hexDisplay}</span>
-                          )}
+                          {(() => {
+                            const decHint = formatDecIdentifier(did.rawIdentifier);
+                            const didTitle =
+                              decHint && decHint !== '—' ? `DEC: ${decHint}` : undefined;
+                            return canEditId && did.didIdentifierField ? (
+                              <div className="did-hex-edit">
+                                <input
+                                  type="text"
+                                  className="cell-input cell-hex"
+                                  aria-label={`${did.name} DID`}
+                                  data-field-id={did.didIdentifierField.fieldId}
+                                  title={didTitle}
+                                  value={equivDrafts.displayIdentifierValue(
+                                    did.didIdentifierField,
+                                    c.changes,
+                                    'hex',
+                                    4,
+                                  )}
+                                  readOnly={Boolean(c.busy)}
+                                  onFocus={() =>
+                                    c.setActiveFieldId(did.didIdentifierField!.fieldId)
+                                  }
+                                  onBlur={() => equivDrafts.clear(did.didIdentifierField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(did.didIdentifierField.fieldId)}
+                                  onChange={(event) =>
+                                    equivDrafts.stageIdentifier(
+                                      c,
+                                      did.didIdentifierField!,
+                                      event.target.value,
+                                      4,
+                                    )
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <span className="mono cell-strong" title={didTitle}>
+                                {did.hexDisplay}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="mono cell-strong" title={did.name}>
                           <span className="cell-ellipsis">{did.name}</span>

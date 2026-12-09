@@ -288,20 +288,23 @@ test.each(languages)(
     await act(async () => {
       fireEvent.click(view.getByRole('button', { name: translate('action.import') }));
     });
-    await waitFor(() =>
-      expect(view.getAllByRole('button', { name: translate('action.validate') })),
-    );
-
-    // Every toolbar command renders the label its menu entry uses.
-    const toolbar = within(view.container.querySelector('.context-toolbar')).getAllByRole('button');
-    expect(toolbar.map((button) => button.textContent)).toEqual(
-      expect.arrayContaining([translate('action.save'), translate('action.validate')]),
-    );
+    await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
     expect(
-      within(view.container.querySelector('.context-toolbar')).getByRole('button', {
-        name: translate('action.previewSave'),
+      within(view.getByTestId('stage-pipeline')).getByRole('button', {
+        name: translate('action.validate'),
       }),
     ).toBeTruthy();
+
+    // Every toolbar command uses the exact accessible name its menu entry uses;
+    // Validate lives in StagePipeline & Tools menu rather than duplicating in context-toolbar.
+    const toolbar = within(view.container.querySelector('.context-toolbar')).getAllByRole('button');
+    const toolbarNames = toolbar.map(
+      (button) => button.getAttribute('aria-label') || button.textContent,
+    );
+    expect(toolbarNames).not.toContain(translate('action.validate'));
+    expect(toolbarNames).toEqual(
+      expect.arrayContaining([translate('action.save'), translate('action.previewSave')]),
+    );
     const menuItems = [];
     for (const menu of ['file', 'edit', 'view', 'tools', 'help']) {
       menuItems.push(
@@ -311,9 +314,15 @@ test.each(languages)(
       );
       fireEvent.keyDown(view.getByRole('menu'), { key: 'Escape' });
     }
-    for (const button of toolbar)
-      if (!button.querySelector('kbd') && button.textContent)
-        expect(menuItems).toContain(button.textContent);
+    for (const button of toolbar) {
+      const label = button.getAttribute('aria-label') || button.textContent;
+      if (
+        !button.querySelector('kbd') &&
+        !button.classList.contains('toolbar-settings-btn') &&
+        label
+      )
+        expect(menuItems).toContain(label);
+    }
     for (const key of [
       'action.newProject',
       'action.importArxml',

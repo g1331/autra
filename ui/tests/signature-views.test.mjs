@@ -1153,16 +1153,26 @@ test('CommunicationView supports 64B empty-tail folding, collapsible frame table
   fireEvent.click(view.getByTestId('toggle-frame-list'));
 
   // Direct DBC export connects #727
-  fireEvent.click(view.getByRole('button', { name: translate('editor.comm.exportChannelDbc') }));
+  fireEvent.click(
+    within(view.container.querySelector('.stage-header')).getByRole('button', {
+      name: translate('editor.comm.exportChannelDbc'),
+    }),
+  );
   expect(c.previewExportDbc).toHaveBeenCalled();
 
   // Switch to CAN1 where Sig_HeadlightMode (8..15) and Sig_TurnSignal (14..17) overlap
-  fireEvent.click(view.getByRole('tab', { name: /CAN1/ }));
+  fireEvent.click(
+    within(view.container.querySelector('.comm-tab-list')).getByRole('tab', { name: /CAN1/ }),
+  );
   expect(view.getByTestId('bitgrid-overlap-alert')).toBeTruthy();
   expect(view.container.querySelectorAll('[data-bit-overlap="true"]')).toHaveLength(2);
 
   // Clicking one-click resolve stages ComBitPosition = 16 into shared c.changes
-  fireEvent.click(view.getByRole('button', { name: /Move to Bit 16/ }));
+  fireEvent.click(
+    within(view.getByTestId('bitgrid-overlap-alert')).getByRole('button', {
+      name: /Move to Bit 16/,
+    }),
+  );
   expect(c.stageChange).toHaveBeenCalledWith(
     expect.objectContaining({
       op: 'set-value',
@@ -1184,7 +1194,11 @@ test('CommunicationView supports 64B empty-tail folding, collapsible frame table
   );
 
   // Switch to Gateway tab
-  fireEvent.click(view.getByRole('tab', { name: new RegExp(translate('editor.comm.gatewayTab')) }));
+  fireEvent.click(
+    within(view.container.querySelector('.comm-tab-list')).getByRole('tab', {
+      name: new RegExp(translate('editor.comm.gatewayTab')),
+    }),
+  );
   expect(view.container.textContent).toContain('0x120 → 0x120');
 });
 
@@ -1210,6 +1224,229 @@ test('DiagnosticsView renders DoCAN summary, stages DID edits into shared change
   const slotToggle = within(view.getByTestId('diag-m2-slot')).getByRole('button');
   fireEvent.click(slotToggle);
   expect(view.getByTestId('diag-m2-slot').textContent).toContain('M2-A');
+});
+
+test('CommunicationView displays uppercase hex CAN IDs by default, supports HEX/DEC toggle, and accepts hex or decimal input with zero fake dirty', () => {
+  const c = makeRichController();
+  const view = render(React.createElement(CommunicationView, { controller: c }));
+
+  const radixGroup = view.getByTestId('can-id-radix-toggle');
+  const hexBtn = within(radixGroup).getByRole('button', { name: 'HEX' });
+  const decBtn = within(radixGroup).getByRole('button', { name: 'DEC' });
+  expect(hexBtn.getAttribute('aria-pressed')).toBe('true');
+  expect(decBtn.getAttribute('aria-pressed')).toBe('false');
+
+  // CAN0 has 29-bit extended frame 0x18FF50E5 (decimal 419385573)
+  const extInput = within(view.container.querySelector('.comm-frame-table-wrap')).getByRole(
+    'textbox',
+    { name: 'VCU_ChassisStatus CAN ID' },
+  );
+  expect(extInput.value).toBe('0x18FF50E5');
+  expect(extInput.getAttribute('title')).toBe('DEC: 419385573');
+
+  // Toggle to DEC without producing any dirty staged change
+  fireEvent.click(decBtn);
+  expect(decBtn.getAttribute('aria-pressed')).toBe('true');
+  expect(extInput.value).toBe('419385573');
+  expect(extInput.getAttribute('title')).toBe('HEX: 0x18FF50E5');
+  expect(c.stageChange).not.toHaveBeenCalled();
+
+  // Toggle back to HEX and switch to CAN1 where BCM_LightCtrl is stored as decimal "532" (0x214)
+  fireEvent.click(hexBtn);
+  fireEvent.click(
+    within(view.container.querySelector('.comm-tab-list')).getByRole('tab', { name: /CAN1/ }),
+  );
+  const stdInput = within(view.container.querySelector('.comm-frame-table-wrap')).getByRole(
+    'textbox',
+    { name: 'BCM_LightCtrl CAN ID' },
+  );
+  expect(stdInput.value).toBe('0x214');
+  expect(stdInput.getAttribute('title')).toBe('DEC: 532');
+
+  // Focusing and blurring without editing produces zero dirty changes
+  fireEvent.focus(stdInput);
+  fireEvent.blur(stdInput);
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(stdInput.value).toBe('0x214');
+
+  // Typing semantically equivalent hex or decimal ("0X0214", "532") produces ZERO fake dirty
+  fireEvent.change(stdInput, { target: { value: '0X0214' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-body-id');
+  expect(stdInput.value).toBe('0X0214');
+  fireEvent.blur(stdInput);
+  expect(stdInput.value).toBe('0x214');
+
+  c.discardChanges.mockClear();
+  fireEvent.change(stdInput, { target: { value: '532' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-body-id');
+  fireEvent.blur(stdInput);
+  expect(stdInput.value).toBe('0x214');
+
+  // Entering a new hex CAN ID ("0x700") stages canonical decimal "1792" (preserving decimal ARXML contract)
+  fireEvent.change(stdInput, { target: { value: '0x700' } });
+  const staged = {
+    op: 'set-value',
+    changeId: 'f-body-id',
+    field: { kind: 'existing', fieldId: 'f-body-id' },
+    expected: { state: 'explicit', value: { kind: 'integer', lexeme: '532' } },
+    value: { state: 'explicit', value: { kind: 'integer', lexeme: '1792' } },
+  };
+  expect(c.stageChange).toHaveBeenCalledWith(staged);
+
+  // Rerender with staged "1792": after blur it formats as "0x700" in HEX and "1792" in DEC
+  view.rerender(
+    React.createElement(CommunicationView, {
+      controller: { ...c, changes: [staged] },
+    }),
+  );
+  fireEvent.blur(stdInput);
+  expect(stdInput.value).toBe('0x700');
+  fireEvent.click(decBtn);
+  expect(stdInput.value).toBe('1792');
+
+  // Entering decimal "291" while in HEX mode preserves typed text until blur, then formats as "0x123"
+  fireEvent.click(hexBtn);
+  c.stageChange.mockClear();
+  fireEvent.change(stdInput, { target: { value: '291' } });
+  const staged291 = {
+    op: 'set-value',
+    changeId: 'f-body-id',
+    field: { kind: 'existing', fieldId: 'f-body-id' },
+    expected: { state: 'explicit', value: { kind: 'integer', lexeme: '532' } },
+    value: { state: 'explicit', value: { kind: 'integer', lexeme: '291' } },
+  };
+  expect(c.stageChange).toHaveBeenCalledWith(staged291);
+  view.rerender(
+    React.createElement(CommunicationView, {
+      controller: { ...c, changes: [staged291] },
+    }),
+  );
+  expect(stdInput.value).toBe('291');
+  fireEvent.blur(stdInput);
+  expect(stdInput.value).toBe('0x123');
+});
+
+test('DiagnosticsView shows uppercase hex for decimal-stored UDS CAN IDs and DIDs without duplicate gray hints and preserves zero fake dirty', () => {
+  const base = makeRichController();
+  const diagObjects = [
+    ...base.projection.objects,
+    {
+      objectId: 'canif-diag-rx',
+      parentId: 'mod-canif',
+      sourceId: 's1',
+      path: '/Config/CanIf/DiagRx',
+      shortName: 'DiagRx',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-diag-tx',
+      parentId: 'mod-canif',
+      sourceId: 's1',
+      path: '/Config/CanIf/DiagTx',
+      shortName: 'DiagTx',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg',
+      writable: true,
+      reason: null,
+    },
+  ];
+  const diagFields = [
+    ...base.projection.fields.map((field) =>
+      field.fieldId === 'f-did-id'
+        ? { ...field, current: { state: 'explicit', value: { kind: 'integer', lexeme: '61840' } } }
+        : field,
+    ),
+    makeField(
+      'f-diag-rx-ul',
+      'canif-diag-rx',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduUserRxIndicationUL',
+      'enumeration',
+      'CAN_TP',
+    ),
+    makeField(
+      'f-diag-rx-id',
+      'canif-diag-rx',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanId',
+      'integer',
+      '1792',
+    ),
+    makeField(
+      'f-diag-tx-ul',
+      'canif-diag-tx',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduUserTxConfirmationUL',
+      'enumeration',
+      'CAN_TP',
+    ),
+    makeField(
+      'f-diag-tx-id',
+      'canif-diag-tx',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduCanId',
+      'integer',
+      '1800',
+    ),
+  ];
+  const c = {
+    ...base,
+    projection: {
+      ...base.projection,
+      objects: diagObjects,
+      fields: diagFields,
+    },
+  };
+
+  const view = render(React.createElement(DiagnosticsView, { controller: c }));
+  const reqInput = view.container.querySelector('[data-field-id="f-diag-rx-id"]');
+  const respInput = view.container.querySelector('[data-field-id="f-diag-tx-id"]');
+  const didInput = view.container.querySelector('[data-field-id="f-did-id"]');
+
+  // Decimal ARXML values 1792 / 1800 / 61840 render directly as uppercase 0x700 / 0x708 / 0xF190
+  expect(reqInput.value).toBe('0x700');
+  expect(reqInput.getAttribute('title')).toBe('DEC: 1792');
+  expect(respInput.value).toBe('0x708');
+  expect(respInput.getAttribute('title')).toBe('DEC: 1800');
+  expect(didInput.value).toBe('0xF190');
+  expect(didInput.getAttribute('title')).toBe('DEC: 61840');
+
+  // No duplicate gray .kv-hint beside hex identifier inputs
+  expect(reqInput.parentElement.querySelector('.kv-hint')).toBeNull();
+  expect(respInput.parentElement.querySelector('.kv-hint')).toBeNull();
+  expect(didInput.parentElement.querySelector('.kv-hint')).toBeNull();
+
+  // Semantically equivalent inputs ("1792", "0X700", "61840", "0xf190") cause ZERO fake dirty
+  fireEvent.change(reqInput, { target: { value: '1792' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-diag-rx-id');
+  fireEvent.blur(reqInput);
+  expect(reqInput.value).toBe('0x700');
+
+  fireEvent.change(didInput, { target: { value: '0xf190' } });
+  expect(c.stageChange).not.toHaveBeenCalled();
+  expect(c.discardChanges).toHaveBeenCalledWith('f-did-id');
+  fireEvent.blur(didInput);
+  expect(didInput.value).toBe('0xF190');
+
+  // Editing DID with hex "0x1234" stages decimal "4660" (matching Rust DcmDspDidIdentifier contract) and formats back to "0x1234" on blur
+  fireEvent.change(didInput, { target: { value: '0x1234' } });
+  const stagedDid = {
+    op: 'set-value',
+    changeId: 'f-did-id',
+    field: { kind: 'existing', fieldId: 'f-did-id' },
+    expected: { state: 'explicit', value: { kind: 'integer', lexeme: '61840' } },
+    value: { state: 'explicit', value: { kind: 'integer', lexeme: '4660' } },
+  };
+  expect(c.stageChange).toHaveBeenCalledWith(stagedDid);
+  view.rerender(
+    React.createElement(DiagnosticsView, {
+      controller: { ...c, changes: [stagedDid] },
+    }),
+  );
+  fireEvent.blur(didInput);
+  expect(didInput.value).toBe('0x1234');
 });
 
 test('SchedulingView renders SC1 #198 boundary, stages application period, keeps priority read-only, and jumps from SWC port to CommView', () => {

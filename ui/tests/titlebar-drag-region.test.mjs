@@ -258,7 +258,9 @@ test('opened project topbar exposes drag regions across all blank containers wit
     '.crumb-sep',
     '.crumb-active',
     '.crumb-active > span',
+    '[data-testid="topbar-drag-spacer-left"]',
     '.topbar-center',
+    '[data-testid="topbar-drag-spacer-right"]',
     '.topbar-right',
     '[data-testid="context-toolbar"]',
     '.topbar-drawer-group',
@@ -273,12 +275,35 @@ test('opened project topbar exposes drag regions across all blank containers wit
   }
   expect(header.hasAttribute('data-tauri-drag-region')).toBe(true);
 
+  // Deduplicated topbar keeps Validate in StagePipeline (not duplicated in context-toolbar)
+  // and exposes accessible icon buttons for Save and right-side drawer toggles.
+  const contextToolbar = within(within(header).getByTestId('context-toolbar'));
+  expect(contextToolbar.queryByRole('button', { name: translate('action.validate') })).toBeNull();
+  expect(
+    within(header).getByTestId('stage-pipeline').querySelector('[data-stage-id="validate"]'),
+  ).toBeTruthy();
+  expect(contextToolbar.getByRole('button', { name: translate('action.save') })).toBeTruthy();
+  expect(
+    contextToolbar.getByRole('button', { name: translate('action.previewSave') }),
+  ).toBeTruthy();
+  expect(within(header).getByRole('button', { name: translate('shell.app.changes') })).toBeTruthy();
+  expect(
+    within(header).getByRole('button', { name: translate('shell.app.fieldHelp') }),
+  ).toBeTruthy();
+
   // Interactive controls stay free of data-tauri-drag-region and remain clickable.
   expectNoDragInsideButtons(header);
 
-  const referencesBtn = within(header)
-    .getByText(translate('shell.app.references'))
-    .closest('button');
+  // Tab bar right-side blank track supports window dragging without marking tabs or + button.
+  const tabBar = view.container.querySelector('.document-tabs');
+  expect(tabBar).toBeTruthy();
+  const dragTrack = within(tabBar).getByTestId('document-tabs-drag-track');
+  expect(dragTrack.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expectNoDragInsideButtons(tabBar);
+
+  const referencesBtn = within(header).getByRole('button', {
+    name: translate('shell.app.references'),
+  });
   expect(referencesBtn.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(referencesBtn);
   expect(referencesBtn.getAttribute('aria-pressed')).toBe('true');
@@ -305,8 +330,13 @@ test('Shell.css keeps decorative topbar separators transparent to hit-testing an
 
   expect(ruleBody('.breadcrumb-bar')).toMatch(/flex:\s*1 1 auto;/);
   expect(ruleBody('.breadcrumb-bar')).toMatch(/height:\s*100%;/);
+  expect(ruleBody('.topbar-drag-spacer')).toMatch(/flex:\s*1 1 16px;/);
+  expect(ruleBody('.topbar-drag-spacer')).toMatch(/height:\s*100%;/);
   expect(ruleBody('.topbar-center')).toMatch(/height:\s*100%;/);
   expect(ruleBody('.menubar-menus')).not.toMatch(/height:\s*100%;/);
   expect(ruleBody('.crumb-sep')).toMatch(/pointer-events:\s*none;/);
   expect(ruleBody('.toolbar-separator')).toMatch(/pointer-events:\s*none;/);
+
+  const workspaceCss = readFileSync('src/app/Workspace.css', 'utf8');
+  expect(workspaceCss).toMatch(/\.document-tabs-drag-track\s*\{[^}]*flex:\s*1 1 24px;/);
 });

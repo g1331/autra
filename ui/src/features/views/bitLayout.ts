@@ -240,25 +240,45 @@ export function buildByteRows(
   return rows;
 }
 
+export type IdentifierRadix = 'hex' | 'dec';
+
 /** Formats a decimal or `0x` hexadecimal CAN ID / DID identifier consistently as uppercase hex. */
 export function formatHexIdentifier(
   value: string | number | null | undefined,
   minDigits = 3,
 ): string {
   if (value === null || value === undefined || value === '') return '—';
-  if (typeof value === 'number' && Number.isFinite(value)) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
     return `0x${Math.trunc(value).toString(16).toUpperCase().padStart(minDigits, '0')}`;
   }
   const trimmed = String(value).trim();
-  if (/^0x[0-9a-f]+$/i.test(trimmed)) {
-    const hex = trimmed.slice(2).toUpperCase();
-    return `0x${hex.padStart(Math.max(minDigits, hex.length), '0')}`;
-  }
-  if (/^\d+$/.test(trimmed)) {
+  if (/^0x[0-9a-f]+$/i.test(trimmed) || /^\d+$/.test(trimmed)) {
     const hex = BigInt(trimmed).toString(16).toUpperCase();
-    return `0x${hex.padStart(Math.max(minDigits, hex.length), '0')}`;
+    return `0x${hex.padStart(minDigits, '0')}`;
   }
   return trimmed;
+}
+
+/** Formats a decimal or `0x` hexadecimal CAN ID / DID identifier consistently as base-10 decimal. */
+export function formatDecIdentifier(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return String(Math.trunc(value));
+  }
+  const trimmed = String(value).trim();
+  if (/^0x[0-9a-f]+$/i.test(trimmed) || /^\d+$/.test(trimmed)) {
+    return BigInt(trimmed).toString(10);
+  }
+  return trimmed;
+}
+
+/** Formats a CAN ID / DID identifier in the requested display radix (`hex` or `dec`). */
+export function formatIdentifier(
+  value: string | number | null | undefined,
+  radix: IdentifierRadix,
+  minHexDigits = 3,
+): string {
+  return radix === 'dec' ? formatDecIdentifier(value) : formatHexIdentifier(value, minHexDigits);
 }
 
 /** Parses decimal or `0x` hexadecimal input into a non-negative integer, or null if invalid. */

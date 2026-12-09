@@ -1188,6 +1188,7 @@ export type DiagnosticParamItem = {
   rawValue: string;
   unit?: string;
   isHex?: boolean;
+  minHexDigits?: number;
   field: FieldDescriptor | null;
   staged: boolean;
 };
@@ -1299,22 +1300,27 @@ export function buildDiagnosticsModel(
     diag?.bufferBytes ??
     null;
 
+  const reqMinHexDigits = transport?.requestExtended ? 8 : 3;
+  const respMinHexDigits = transport?.responseExtended ? 8 : 3;
+
   const params: DiagnosticParamItem[] = [
     {
       id: 'reqId',
       labelKey: 'editor.diag.reqId',
-      displayValue: reqRaw ? formatHexIdentifier(reqRaw, 3) : '—',
+      displayValue: reqRaw ? formatHexIdentifier(reqRaw, reqMinHexDigits) : '—',
       rawValue: reqRaw,
       isHex: true,
+      minHexDigits: reqMinHexDigits,
       field: reqIdField,
       staged: Boolean(reqIdField && findStagedChange(changes, reqIdField.fieldId)),
     },
     {
       id: 'respId',
       labelKey: 'editor.diag.respId',
-      displayValue: respRaw ? formatHexIdentifier(respRaw, 3) : '—',
+      displayValue: respRaw ? formatHexIdentifier(respRaw, respMinHexDigits) : '—',
       rawValue: respRaw,
       isHex: true,
+      minHexDigits: respMinHexDigits,
       field: respIdField,
       staged: Boolean(respIdField && findStagedChange(changes, respIdField.fieldId)),
     },

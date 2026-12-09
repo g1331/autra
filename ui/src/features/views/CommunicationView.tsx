@@ -9,7 +9,14 @@ import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
 import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
-import { buildByteRows, findNextFreeStartBit, parseNonNegativeInt } from './bitLayout';
+import {
+  buildByteRows,
+  findNextFreeStartBit,
+  formatDecIdentifier,
+  formatIdentifier,
+  parseNonNegativeInt,
+} from './bitLayout';
+import type { IdentifierRadix } from './bitLayout';
 import {
   buildCommunicationModel,
   channelBitrateSummary,
@@ -58,6 +65,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const [channelTab, setChannelTab] = useState<string>('');
   const [search, setSearch] = useState('');
   const [dirFilter, setDirFilter] = useState<'ALL' | 'TX' | 'RX'>('ALL');
+  const [idRadix, setIdRadix] = useState<IdentifierRadix>('hex');
   const [framesCollapsed, setFramesCollapsed] = useState(false);
   const [compactEmptyBytes, setCompactEmptyBytes] = useState(true);
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
@@ -160,6 +168,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         frame.name.toLowerCase().includes(q) ||
         frame.canIdDisplay.toLowerCase().includes(q) ||
         frame.canIdRaw.toLowerCase().includes(q) ||
+        formatDecIdentifier(frame.canIdRaw).toLowerCase().includes(q) ||
         frame.signals.some((sig) => sig.name.toLowerCase().includes(q))
       );
     });
@@ -227,6 +236,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     if (!staged) return;
     if (event.key === 'Enter') {
       event.preventDefault();
+      equivDrafts.clear(fieldId);
       void c.applyField(fieldId);
     }
   };
@@ -398,6 +408,24 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 </button>
               ))}
             </div>
+            <div
+              className="seg-group"
+              role="group"
+              aria-label={t('editor.comm.canIdFormat')}
+              data-testid="can-id-radix-toggle"
+            >
+              {(['hex', 'dec'] as const).map((radix) => (
+                <button
+                  key={radix}
+                  type="button"
+                  className={`seg-btn mono${idRadix === radix ? ' active' : ''}`}
+                  aria-pressed={idRadix === radix}
+                  onClick={() => setIdRadix(radix)}
+                >
+                  {radix.toUpperCase()}
+                </button>
+              ))}
+            </div>
             <div className="comm-filter-spacer" />
             <button
               type="button"
@@ -427,8 +455,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   {activeFrame.name}
                 </span>
                 <span className="role-tag mono">
-                  {activeFrame.canIdDisplay} · {activeFrame.isFd ? 'FD' : 'Classic'}{' '}
-                  {activeFrame.dlc} B
+                  {formatIdentifier(
+                    activeFrame.canIdRaw,
+                    idRadix,
+                    activeFrame.idType === '29-bit' ? 8 : 3,
+                  )}{' '}
+                  · {activeFrame.isFd ? 'FD' : 'Classic'} {activeFrame.dlc} B
                 </span>
                 <span className={`dir-badge ${activeFrame.direction.toLowerCase()}`}>
                   {activeFrame.direction}
@@ -513,23 +545,50 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                             <span className="cell-ellipsis">{frame.name}</span>
                           </td>
                           <td onClick={(event) => event.stopPropagation()}>
-                            {canEditId && frame.canIdField ? (
-                              <input
-                                type="text"
-                                className="cell-input cell-hex"
-                                aria-label={`${frame.name} CAN ID`}
-                                value={equivDrafts.displayValue(frame.canIdField, c.changes)}
-                                readOnly={Boolean(c.busy)}
-                                onFocus={() => c.setActiveFieldId(frame.canIdField!.fieldId)}
-                                onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
-                                onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
-                                onChange={(event) =>
-                                  equivDrafts.stage(c, frame.canIdField!, event.target.value)
-                                }
-                              />
-                            ) : (
-                              <span className="mono">{frame.canIdDisplay}</span>
-                            )}
+                            {(() => {
+                              const minHexDigits = frame.idType === '29-bit' ? 8 : 3;
+                              const altRadix: IdentifierRadix = idRadix === 'hex' ? 'dec' : 'hex';
+                              const altDisplay = formatIdentifier(
+                                frame.canIdRaw,
+                                altRadix,
+                                minHexDigits,
+                              );
+                              const radixTitle =
+                                altDisplay && altDisplay !== '—'
+                                  ? `${altRadix.toUpperCase()}: ${altDisplay}`
+                                  : undefined;
+                              return canEditId && frame.canIdField ? (
+                                <input
+                                  type="text"
+                                  className="cell-input cell-hex"
+                                  aria-label={`${frame.name} CAN ID`}
+                                  data-field-id={frame.canIdField.fieldId}
+                                  title={radixTitle}
+                                  value={equivDrafts.displayIdentifierValue(
+                                    frame.canIdField,
+                                    c.changes,
+                                    idRadix,
+                                    minHexDigits,
+                                  )}
+                                  readOnly={Boolean(c.busy)}
+                                  onFocus={() => c.setActiveFieldId(frame.canIdField!.fieldId)}
+                                  onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
+                                  onChange={(event) =>
+                                    equivDrafts.stageIdentifier(
+                                      c,
+                                      frame.canIdField!,
+                                      event.target.value,
+                                      minHexDigits,
+                                    )
+                                  }
+                                />
+                              ) : (
+                                <span className="mono" title={radixTitle}>
+                                  {formatIdentifier(frame.canIdRaw, idRadix, minHexDigits)}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td>
                             <span
@@ -617,6 +676,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               editBlocked={editBlocked}
               handleFieldKeyDown={handleFieldKeyDown}
               equivDrafts={equivDrafts}
+              idRadix={idRadix}
             />
           ) : null}
         </>
@@ -637,6 +697,7 @@ function FrameSignalsAndBitGrid({
   editBlocked,
   handleFieldKeyDown,
   equivDrafts,
+  idRadix,
 }: {
   controller: Workbench;
   frame: CommFrameView;
@@ -647,6 +708,7 @@ function FrameSignalsAndBitGrid({
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
+  idRadix: IdentifierRadix;
 }) {
   const { t } = useLocale();
   const analysis = frame.analysis;
@@ -826,7 +888,8 @@ function FrameSignalsAndBitGrid({
         <div className="comm-subhead-left">
           <span className="mono cell-strong">{frame.name}</span>
           <span className="role-tag mono">
-            {frame.canIdDisplay} · {frame.dlc} B
+            {formatIdentifier(frame.canIdRaw, idRadix, frame.idType === '29-bit' ? 8 : 3)} ·{' '}
+            {frame.dlc} B
           </span>
           <span className="secondary">{t('editor.comm.signalsSubtitle')}</span>
         </div>
