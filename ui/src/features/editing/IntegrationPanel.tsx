@@ -97,7 +97,10 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
     bigEndian: ['Intel', 'Motorola'],
   };
   return (
-    <div className="workflow-page integration-view" aria-label={t('shell.integration.workspace')}>
+    <div
+      className="workflow-page stage-wide integration-view"
+      aria-label={t('shell.integration.workspace')}
+    >
       <div className="section-header">
         <div>
           <p className="eyebrow">{t('shell.integration.eyebrow')}</p>

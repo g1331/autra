@@ -519,17 +519,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   if (!c.workspace) {
     return (
-      <div className="document-page stage-centered testbench-stage">
+      <div className="document-page stage-fluid testbench-stage">
         <p className="empty-state">{t('shell.reason.noProject')}</p>
       </div>
     );
   }
 
   return (
-    <div
-      className="document-page stage-centered testbench-stage"
-      data-testid="virtual-ecu-testbench"
-    >
+    <div className="document-page stage-fluid testbench-stage" data-testid="virtual-ecu-testbench">
       <header className="stage-header">
         <div className="stage-title-group">
           <h1>

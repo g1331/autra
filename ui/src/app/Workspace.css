@@ -73,9 +73,26 @@
 .source-document,
 .workflow-page {
   width: 100%;
-  max-width: 1220px;
   margin-inline: auto;
   padding: 20px 24px;
+}
+/* Site-wide 3+1 stage-width hierarchy (DESIGN.zh-CN.md) */
+.stage-fluid {
+  max-width: var(--stage-width-fluid);
+  margin-inline: auto;
+  padding: clamp(16px, 1.5vw, 26px) clamp(20px, 2.2vw, 36px);
+}
+.stage-wide {
+  max-width: var(--stage-width-wide);
+  margin-inline: auto;
+  padding: 20px clamp(20px, 2vw, 32px);
+}
+.stage-reading {
+  max-width: var(--stage-width-reading);
+  margin-inline: auto;
+}
+.stage-full {
+  max-width: none;
 }
 .document-heading,
 .section-header {

@@ -242,14 +242,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   if (!c.projection) {
     return (
-      <div className="document-page stage-centered">
+      <div className="document-page stage-fluid">
         <p className="empty-state">{t('editor.tree.loading')}</p>
       </div>
     );
   }
 
   return (
-    <div className="document-page stage-centered comm-stage" data-testid="communication-view">
+    <div className="document-page stage-fluid comm-stage" data-testid="communication-view">
       <header className="stage-header">
         <div className="stage-title-group">
           <h1>

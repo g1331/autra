@@ -82,7 +82,7 @@ export function ConfigurationDocument({ controller: c }: { controller: Configura
   const { t } = useLocale();
   const [view, setView] = useState<View>('container');
   return (
-    <div className="document-page configuration-document">
+    <div className="document-page stage-full configuration-document">
       <div className="document-heading">
         <Tabs<View>
           id="configuration-view"
