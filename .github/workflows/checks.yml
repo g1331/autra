@@ -1,7 +1,7 @@
 name: Development checks
-# Fast parallel Linux PR checks (ADR 0034). Cross-platform Windows and desktop E2E
-# run after merge on master; coverage, fuzzing, official oracles and extended matrices
-# run nightly in test-coverage.yml and extended.yml.
+# Parallel Linux PR checks and Windows Native C for selected changes. Native OS
+# and Windows desktop checks run after merge on master. Coverage, fuzzing,
+# official oracles and extended matrices run nightly.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -33,6 +33,10 @@ jobs:
       ui: ${{ steps.detect.outputs.ui }}
       desktop: ${{ steps.detect.outputs.desktop }}
       c_native: ${{ steps.detect.outputs.c_native }}
+      c_native_windows: >-
+        ${{ steps.detect.outputs.c_native == 'true' &&
+            (github.event_name == 'pull_request' ||
+             (github.event_name == 'push' && github.ref == 'refs/heads/master')) && 'true' || 'false' }}
       workflows: ${{ steps.detect.outputs.workflows }}
       dependencies: ${{ steps.detect.outputs.dependencies }}
     steps:
@@ -391,7 +395,7 @@ jobs:
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-analysis-linux, c-native-linux]
+    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-analysis-linux, c-native-linux, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -417,6 +421,7 @@ jobs:
               'desktop-linux': 'desktop',
               'c-analysis-linux': 'c_native',
               'c-native-linux': 'c_native',
+              'native-windows': 'c_native_windows',
           }
           failed = {}
           for name, result in results.items():
@@ -429,11 +434,10 @@ jobs:
           if failed:
               sys.exit('Required checks did not pass: ' + str(failed))
 
-  # Post-merge cross-platform verification on master (cancellable by newer master pushes).
   native-windows:
     name: Native C (Windows, ${{ matrix.shard }})
     needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: needs.changes.outputs.c_native_windows == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -502,6 +506,7 @@ jobs:
               command.extend(groups[shard])
           sys.exit(subprocess.run(command).returncode)
 
+  # Post-merge cross-platform verification on master (cancellable by newer master pushes).
   native-os:
     name: Native OS suites (${{ matrix.os }}, ${{ matrix.shard }})
     needs: changes

@@ -11,6 +11,8 @@
 #include <string.h>
 
 #ifdef _WIN32
+/* Exclude RPC headers that declare their own boolean type. */
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <io.h>
 #else
