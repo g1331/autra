@@ -950,6 +950,12 @@ def bsw_module_header_errors(
             expected_memmap = f"{mip}_MemMap.h"
             expected_version = f"{mip}_Version.h"
             headers = set(_included_headers(path.read_text(encoding="utf-8")))
+            public_header = include_dir / f"{mip}.h"
+            public_headers = (
+                set(_included_headers(public_header.read_text(encoding="utf-8")))
+                if public_header.is_file()
+                else set()
+            )
             reasons: list[str] = []
             if not (include_dir / expected_memmap).is_file():
                 reasons.append(f"missing runtime/bsw/include/{expected_memmap}")
@@ -959,6 +965,8 @@ def bsw_module_header_errors(
                 reasons.append(f"borrows Rte_MemMap.h instead of {expected_memmap}")
             elif expected_memmap not in headers:
                 reasons.append(f"does not include {expected_memmap}")
+            if expected_version not in headers and expected_version not in public_headers:
+                reasons.append(f"neither {mip}.c nor {mip}.h includes {expected_version}")
             if reasons:
                 violating.add(mip)
                 if mip not in allowlist:
