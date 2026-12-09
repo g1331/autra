@@ -19,7 +19,7 @@ mod project;
 mod projection;
 mod variants;
 
-pub use history::DEFAULT_HISTORY_CAPACITY;
+pub use history::{DEFAULT_HISTORY_CAPACITY, DEFAULT_HISTORY_MAX_BYTES};
 pub use variants::*;
 mod xml;
 

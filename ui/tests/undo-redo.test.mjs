@@ -448,3 +448,282 @@ test('unapplied drafts block undo/redo with a clear notice and never silently dr
   expect(result.current.changes).toHaveLength(1);
   expect(result.current.notice?.text).toEqual(message('shell.reason.draft'));
 });
+
+test('cancel racing an already-committed redo resyncs authoritative dirty workspace and projection', async () => {
+  let revision = 0;
+  let dirty = false;
+  let canUndo = false;
+  let canRedo = true;
+  const redoDeferred = Promise.withResolvers();
+  let viewCalls = 0;
+  let projectionCalls = 0;
+
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: `1:${revision}`,
+      hasWorkspace: true,
+      canUndo,
+      canRedo,
+      undoLabel: canUndo ? message('backend.operation.apply_configuration_change') : null,
+      redoLabel: canRedo ? message('backend.operation.apply_configuration_change') : null,
+      definitionFingerprint: 'defs-sha',
+      language: 'en',
+    });
+
+  const makeView = () => ({
+    integrationCandidate: false,
+    applicationInitialized: false,
+    name: 'RaceProj',
+    files: [{ path: '/proj/ecuc.arxml', readonly: true, retainedCount: 0 }],
+    issues: [],
+    dirty,
+  });
+
+  const makeProjection = () => ({
+    workspaceEpoch: 'epoch-race',
+    inputFingerprint: `1:${revision}`,
+    definitionFingerprint: 'defs-sha',
+    release: 'R24-11',
+    ruleSetIdentity: { release: 'R24-11', rulesVersion: '1', sha256: 'rules-sha' },
+    profile: 'singlecore-ecu-v1',
+    sources: [{ sourceId: 'src-ecuc', path: '/proj/ecuc.arxml', readonly: false, sha256: 'abc' }],
+    projectPath: '/proj/RaceProj.autra',
+    objects: [],
+    fields: [],
+    references: [],
+    referenceCandidates: [],
+    instanceDefinitions: [],
+    extensionDefinitions: [],
+    diagnostics: [],
+    validation: [],
+    capabilities: [],
+    acceptedExtensionDefinitions: [],
+    dirty,
+  });
+
+  native.invoke.mockImplementation(async (command, args) => {
+    const inputFingerprint = args?.fingerprint ?? `1:${revision}`;
+    if (command === 'workbench_capabilities') return caps();
+    if (command === 'open_project') {
+      revision += 1;
+      return { value: makeView(), capabilities: caps(), inputFingerprint };
+    }
+    if (command === 'project_projection') {
+      projectionCalls += 1;
+      return { value: makeProjection(), capabilities: caps(), inputFingerprint };
+    }
+    if (command === 'workspace_view') {
+      viewCalls += 1;
+      return { value: makeView(), capabilities: caps(), inputFingerprint };
+    }
+    if (command === 'redo_workspace') {
+      // Backend commits redo before cancel arrives, advancing revision and setting dirty=true
+      revision += 1;
+      dirty = true;
+      canUndo = true;
+      canRedo = false;
+      const reply = {
+        value: {
+          workspace: makeView(),
+          projection: makeProjection(),
+          label: message('backend.operation.apply_configuration_change'),
+        },
+        capabilities: caps(),
+        inputFingerprint,
+      };
+      return redoDeferred.promise.then(() => reply);
+    }
+    if (command === 'cancel_operation') {
+      // Backend rejects cancel because fingerprint changed when redo committed
+      throw message('backend.workbench.stale_delivery');
+    }
+    return { value: null, capabilities: caps(), inputFingerprint };
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+  act(() => {
+    result.current.setImportPaths(['/proj/ecuc.arxml']);
+  });
+  await act(async () => {
+    result.current.importProject();
+  });
+  await waitFor(() => expect(result.current.projection).not.toBeNull());
+  expect(result.current.workspace?.dirty).toBe(false);
+  expect(result.current.projection?.dirty).toBe(false);
+
+  const viewCallsBefore = viewCalls;
+  const projectionCallsBefore = projectionCalls;
+
+  // Start redo (commits on backend, reply still pending on frontend)
+  let redoPromise;
+  act(() => {
+    redoPromise = result.current.redoWorkspace();
+  });
+
+  // Cancel arrives and fails with stale fingerprint; frontend must resync authoritative dirty state
+  await act(async () => {
+    await result.current.cancelOperation();
+  });
+
+  // Settle the discarded late redo promise
+  await act(async () => {
+    redoDeferred.resolve();
+    await redoPromise;
+  });
+
+  expect(viewCalls).toBeGreaterThan(viewCallsBefore);
+  expect(projectionCalls).toBeGreaterThan(projectionCallsBefore);
+  expect(result.current.workspace?.dirty).toBe(true);
+  expect(result.current.projection?.dirty).toBe(true);
+  expect(result.current.stages.save.state).toBe('stale');
+  expect(result.current.canUndo).toBe(true);
+  expect(result.current.canRedo).toBe(false);
+});
+
+test('undo preserves tabs opened during in-flight request and clears stale sourceText on read failure', async () => {
+  let revision = 0;
+  let dirty = true;
+  let canUndo = true;
+  let canRedo = false;
+  const undoDeferred = Promise.withResolvers();
+  let failSourceRead = false;
+
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: `1:${revision}`,
+      hasWorkspace: true,
+      canUndo,
+      canRedo,
+      undoLabel: canUndo ? message('backend.operation.apply_configuration_change') : null,
+      redoLabel: canRedo ? message('backend.operation.apply_configuration_change') : null,
+      definitionFingerprint: 'defs-sha',
+      language: 'en',
+    });
+
+  const makeView = () => ({
+    integrationCandidate: false,
+    applicationInitialized: false,
+    name: 'TabSourceProj',
+    files: [{ path: '/proj/ecuc.arxml', readonly: true, retainedCount: 0 }],
+    issues: [],
+    dirty,
+  });
+
+  const makeProjection = () => ({
+    workspaceEpoch: 'epoch-tab',
+    inputFingerprint: `1:${revision}`,
+    definitionFingerprint: 'defs-sha',
+    release: 'R24-11',
+    ruleSetIdentity: { release: 'R24-11', rulesVersion: '1', sha256: 'rules-sha' },
+    profile: 'singlecore-ecu-v1',
+    sources: [{ sourceId: 'src-ecuc', path: '/proj/ecuc.arxml', readonly: false, sha256: 'abc' }],
+    projectPath: '/proj/TabSourceProj.autra',
+    objects: [],
+    fields: [],
+    references: [],
+    referenceCandidates: [],
+    instanceDefinitions: [],
+    extensionDefinitions: [],
+    diagnostics: [],
+    validation: [],
+    capabilities: [],
+    acceptedExtensionDefinitions: [],
+    dirty,
+  });
+
+  native.invoke.mockImplementation(async (command, args) => {
+    const inputFingerprint = args?.fingerprint ?? `1:${revision}`;
+    if (command === 'workbench_capabilities') return caps();
+    if (command === 'open_project') {
+      revision += 1;
+      return { value: makeView(), capabilities: caps(), inputFingerprint };
+    }
+    if (command === 'project_projection') {
+      return { value: makeProjection(), capabilities: caps(), inputFingerprint };
+    }
+    if (command === 'read_project_source') {
+      if (failSourceRead) throw new Error('disk read failed');
+      return { value: '<AUTOSAR>OLD_XML</AUTOSAR>', capabilities: caps(), inputFingerprint };
+    }
+    if (command === 'undo_workspace') {
+      return undoDeferred.promise.then(() => {
+        revision += 1;
+        dirty = false;
+        canUndo = false;
+        canRedo = true;
+        return {
+          value: {
+            workspace: makeView(),
+            projection: makeProjection(),
+            label: message('backend.operation.apply_configuration_change'),
+          },
+          capabilities: caps(),
+          inputFingerprint,
+        };
+      });
+    }
+    if (command === 'redo_workspace') {
+      revision += 1;
+      dirty = true;
+      canUndo = true;
+      canRedo = false;
+      return {
+        value: {
+          workspace: makeView(),
+          projection: makeProjection(),
+          label: message('backend.operation.apply_configuration_change'),
+        },
+        capabilities: caps(),
+        inputFingerprint,
+      };
+    }
+    return { value: null, capabilities: caps(), inputFingerprint };
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+  act(() => {
+    result.current.setImportPaths(['/proj/ecuc.arxml']);
+  });
+  await act(async () => {
+    result.current.importProject();
+  });
+  await waitFor(() => expect(result.current.projection).not.toBeNull());
+
+  // 1) Start undo; while pending, user opens and switches to Communication tab
+  let undoPromise;
+  act(() => {
+    undoPromise = result.current.undoWorkspace();
+  });
+  act(() => {
+    result.current.openDocument({ kind: 'communication' });
+  });
+  expect(result.current.activeDocument).toEqual({ kind: 'communication' });
+
+  await act(async () => {
+    undoDeferred.resolve();
+    await undoPromise;
+  });
+
+  // User's newly opened tab during pending undo must be preserved!
+  expect(result.current.tabs).toContainEqual({ kind: 'communication' });
+  expect(result.current.activeDocument).toEqual({ kind: 'communication' });
+
+  // 2) Open source tab with cached OLD_XML, then redo while read_project_source fails:
+  // stale OLD_XML must be cleared to null so the UI never displays pre-redo XML!
+  await act(async () => {
+    await result.current.readSource('src-ecuc');
+  });
+  expect(result.current.activeDocument).toEqual({ kind: 'source', sourceId: 'src-ecuc' });
+  expect(result.current.sourceText).toBe('<AUTOSAR>OLD_XML</AUTOSAR>');
+
+  failSourceRead = true;
+  await act(async () => {
+    await result.current.redoWorkspace();
+  });
+  expect(result.current.sourceText).toBeNull();
+  expect(result.current.notice?.tone).toBe('error');
+});

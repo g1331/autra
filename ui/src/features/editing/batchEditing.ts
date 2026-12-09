@@ -513,14 +513,18 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
       if (!result.workspace.dirty) {
         markStage('save', 'done', message('workflow.stage.projectSaved'));
       }
+      const current = stateRef.current;
       const objectIds = new Set(result.projection.objects.map((object) => object.objectId));
       const fieldIds = new Set(result.projection.fields.map((field) => field.fieldId));
       const sourceIds = new Set(result.projection.sources.map((source) => source.sourceId));
       const previousById = new Map(
-        (before.projection?.objects ?? []).map((object) => [object.objectId, object]),
+        (current.projection?.objects ?? before.projection?.objects ?? []).map((object) => [
+          object.objectId,
+          object,
+        ]),
       );
       let nextActiveObjectId: string | null = null;
-      let cursor = before.activeObjectId;
+      let cursor = current.activeObjectId;
       const visited = new Set<string>();
       while (cursor && !visited.has(cursor)) {
         visited.add(cursor);
@@ -530,27 +534,27 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         }
         cursor = previousById.get(cursor)?.parentId ?? null;
       }
-      const selectedIds = before.objectSelection.filter((id) => objectIds.has(id));
+      const selectedIds = current.objectSelection.filter((id) => objectIds.has(id));
       if (nextActiveObjectId && !selectedIds.includes(nextActiveObjectId)) {
         selectedIds.push(nextActiveObjectId);
       }
       const nextActiveFieldId =
-        before.activeFieldId && fieldIds.has(before.activeFieldId) ? before.activeFieldId : null;
+        current.activeFieldId && fieldIds.has(current.activeFieldId) ? current.activeFieldId : null;
       const nextActiveSourceId =
-        before.activeSourceId && sourceIds.has(before.activeSourceId)
-          ? before.activeSourceId
+        current.activeSourceId && sourceIds.has(current.activeSourceId)
+          ? current.activeSourceId
           : null;
-      const filteredTabs = before.tabs.filter(
+      const filteredTabs = current.tabs.filter(
         (tab) =>
           tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId)),
       );
       const nextTabs = filteredTabs.length ? filteredTabs : [{ kind: 'architecture' as const }];
       const activeStillOpen = nextTabs.some(
         (tab) =>
-          tab.kind === before.activeDocument.kind &&
-          tab.sourceId === before.activeDocument.sourceId,
+          tab.kind === current.activeDocument.kind &&
+          tab.sourceId === current.activeDocument.sourceId,
       );
-      const nextActiveDocument = activeStillOpen ? before.activeDocument : nextTabs[0];
+      const nextActiveDocument = activeStillOpen ? current.activeDocument : nextTabs[0];
       patchState({
         workspace: result.workspace,
         projection: result.projection,
@@ -568,7 +572,8 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         objectSelection: selectedIds,
         tabs: nextTabs,
         activeDocument: nextActiveDocument,
-        ...(nextActiveDocument.kind !== 'source' ? { sourceText: null } : {}),
+        // Always clear cached source XML before reloading so a read failure never leaves stale text.
+        sourceText: null,
         integrationInspection: null,
         integrationIssues: [],
         integrationPreview: null,
@@ -588,7 +593,11 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
           });
         }
       }
-      if (result.workspace.integrationCandidate || before.integrationInspection) {
+      if (
+        result.workspace.integrationCandidate ||
+        current.integrationInspection ||
+        before.integrationInspection
+      ) {
         patchState({
           integrationInspection: null,
           integrationIssues: [],

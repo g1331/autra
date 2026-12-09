@@ -1,11 +1,14 @@
 use super::*;
 use crate::model::WorkspaceHistoryState;
 use crate::project_model::ConfigurationDiagnostic;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 /// Default maximum number of undo steps retained per workspace session.
 pub const DEFAULT_HISTORY_CAPACITY: usize = 100;
+
+/// Default maximum total retained snapshot bytes across undo and redo stacks (64 MiB).
+pub const DEFAULT_HISTORY_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 struct ProjectHistoryState {
@@ -14,10 +17,20 @@ struct ProjectHistoryState {
     extension_diagnostics: Vec<ConfigurationDiagnostic>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ObjectPathMove {
+    source_id: String,
+    kind: String,
+    before_path: String,
+    before_ordinal: usize,
+    after_path: String,
+    after_ordinal: usize,
+}
+
 #[derive(Clone)]
 struct HistorySnapshot {
     file_texts: Vec<Arc<str>>,
-    project: Option<ProjectHistoryState>,
+    project: Option<Arc<ProjectHistoryState>>,
     catalog: Arc<crate::definitions::DefinitionCatalog>,
 }
 
@@ -25,28 +38,93 @@ struct HistorySnapshot {
 struct HistoryEntry {
     snapshot: Arc<HistorySnapshot>,
     label: crate::message::LocalizedText,
+    path_moves: Arc<Vec<ObjectPathMove>>,
 }
 
 #[derive(Clone)]
 pub(super) struct WorkspaceHistory {
     capacity: usize,
+    max_bytes: usize,
     undo_stack: VecDeque<HistoryEntry>,
     redo_stack: VecDeque<HistoryEntry>,
 }
 
 impl Default for WorkspaceHistory {
     fn default() -> Self {
-        Self::with_capacity(DEFAULT_HISTORY_CAPACITY)
+        Self::with_limits(DEFAULT_HISTORY_CAPACITY, DEFAULT_HISTORY_MAX_BYTES)
     }
 }
 
+fn same_diagnostics(left: &[ConfigurationDiagnostic], right: &[ConfigurationDiagnostic]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(a, b)| {
+            a.scope == b.scope
+                && a.rule_id == b.rule_id
+                && a.code == b.code
+                && a.message == b.message
+                && a.remedy == b.remedy
+                && a.file == b.file
+                && a.path == b.path
+        })
+}
+
+fn compute_path_moves(
+    before: &projection::SourceSnapshot,
+    after: &projection::SourceSnapshot,
+) -> Vec<ObjectPathMove> {
+    let mut moves = Vec::new();
+    for after_obj in &after.objects {
+        let Some(&before_index) = before.object_by_id.get(&after_obj.view.object_id) else {
+            continue;
+        };
+        let before_obj = &before.objects[before_index];
+        if before_obj.view.source_id == after_obj.view.source_id
+            && before_obj.view.kind == after_obj.view.kind
+            && (before_obj.view.path != after_obj.view.path
+                || before_obj.ordinal != after_obj.ordinal)
+        {
+            moves.push(ObjectPathMove {
+                source_id: after_obj.view.source_id.clone(),
+                kind: after_obj.view.kind.clone(),
+                before_path: before_obj.view.path.clone(),
+                before_ordinal: before_obj.ordinal,
+                after_path: after_obj.view.path.clone(),
+                after_ordinal: after_obj.ordinal,
+            });
+        }
+    }
+    moves
+}
+
 impl WorkspaceHistory {
-    fn with_capacity(capacity: usize) -> Self {
+    fn with_limits(capacity: usize, max_bytes: usize) -> Self {
         Self {
             capacity,
+            max_bytes,
             undo_stack: VecDeque::new(),
             redo_stack: VecDeque::new(),
         }
+    }
+
+    fn retained_bytes(&self) -> usize {
+        let mut seen_texts = BTreeSet::new();
+        let mut seen_projects = BTreeSet::new();
+        let mut total = 0usize;
+        for entry in self.undo_stack.iter().chain(self.redo_stack.iter()) {
+            for text in &entry.snapshot.file_texts {
+                let ptr = Arc::as_ptr(text) as *const () as usize;
+                if seen_texts.insert(ptr) {
+                    total = total.saturating_add(text.len());
+                }
+            }
+            if let Some(project) = &entry.snapshot.project {
+                let ptr = Arc::as_ptr(project) as usize;
+                if seen_projects.insert(ptr) {
+                    total = total.saturating_add(project.current.len());
+                }
+            }
+        }
+        total
     }
 
     fn trim(&mut self) {
@@ -56,27 +134,61 @@ impl WorkspaceHistory {
         while self.redo_stack.len() > self.capacity {
             self.redo_stack.pop_front();
         }
+        self.trim_bytes(true);
+    }
+
+    /// Evicts oldest history entries until total retained snapshot bytes fit within `max_bytes`.
+    /// When `prefer_undo_eviction` is true, trims oldest undo entries before redo entries;
+    /// otherwise trims oldest redo entries first (used during redo so recent undo steps survive).
+    fn trim_bytes(&mut self, prefer_undo_eviction: bool) {
+        while self.retained_bytes() > self.max_bytes {
+            let evicted = if prefer_undo_eviction {
+                self.undo_stack
+                    .pop_front()
+                    .or_else(|| self.redo_stack.pop_front())
+            } else {
+                self.redo_stack
+                    .pop_front()
+                    .or_else(|| self.undo_stack.pop_front())
+            };
+            if evicted.is_none() {
+                break;
+            }
+        }
     }
 
     fn push_undo(&mut self, entry: HistoryEntry) {
         self.redo_stack.clear();
-        if self.capacity == 0 {
+        if self.capacity == 0 || self.max_bytes == 0 {
             return;
         }
         while self.undo_stack.len() >= self.capacity {
             self.undo_stack.pop_front();
         }
         self.undo_stack.push_back(entry);
+        self.trim_bytes(true);
+    }
+
+    fn push_undo_preserving_redo(&mut self, entry: HistoryEntry) {
+        if self.capacity == 0 || self.max_bytes == 0 {
+            return;
+        }
+        while self.undo_stack.len() >= self.capacity {
+            self.undo_stack.pop_front();
+        }
+        self.undo_stack.push_back(entry);
+        self.trim_bytes(false);
     }
 
     fn push_redo(&mut self, entry: HistoryEntry) {
-        if self.capacity == 0 {
+        if self.capacity == 0 || self.max_bytes == 0 {
             return;
         }
         while self.redo_stack.len() >= self.capacity {
             self.redo_stack.pop_front();
         }
         self.redo_stack.push_back(entry);
+        self.trim_bytes(true);
     }
 
     fn clear(&mut self) {
@@ -129,6 +241,19 @@ impl Workspace {
         self.history.trim();
     }
 
+    pub fn history_max_bytes(&self) -> usize {
+        self.history.max_bytes
+    }
+
+    pub fn set_history_max_bytes(&mut self, max_bytes: usize) {
+        self.history.max_bytes = max_bytes;
+        self.history.trim();
+    }
+
+    pub fn history_retained_bytes(&self) -> usize {
+        self.history.retained_bytes()
+    }
+
     pub(super) fn clear_history(&mut self) {
         self.history.clear();
     }
@@ -152,10 +277,26 @@ impl Workspace {
                 }
             })
             .collect();
-        let project = self.project.as_ref().map(|membership| ProjectHistoryState {
-            manifest: membership.manifest.clone(),
-            current: membership.current.clone(),
-            extension_diagnostics: membership.extension_diagnostics.clone(),
+        let project = self.project.as_ref().map(|membership| {
+            if let Some(existing) = reference
+                .and_then(|snap| snap.project.as_ref())
+                .filter(|p| {
+                    p.current == membership.current
+                        && p.manifest == membership.manifest
+                        && same_diagnostics(
+                            &p.extension_diagnostics,
+                            &membership.extension_diagnostics,
+                        )
+                })
+            {
+                Arc::clone(existing)
+            } else {
+                Arc::new(ProjectHistoryState {
+                    manifest: membership.manifest.clone(),
+                    current: membership.current.clone(),
+                    extension_diagnostics: membership.extension_diagnostics.clone(),
+                })
+            }
         });
         Arc::new(HistorySnapshot {
             file_texts,
@@ -173,7 +314,12 @@ impl Workspace {
             return;
         }
         let snapshot = before.capture_history_snapshot(self.history.latest_snapshot());
-        self.history.push_undo(HistoryEntry { snapshot, label });
+        let path_moves = Arc::new(compute_path_moves(&before.snapshot, &self.snapshot));
+        self.history.push_undo(HistoryEntry {
+            snapshot,
+            label,
+            path_moves,
+        });
     }
 
     fn differs_from(&self, other: &Self) -> bool {
@@ -189,16 +335,72 @@ impl Workspace {
             return true;
         }
         match (&self.project, &other.project) {
-            (Some(left), Some(right)) if left.current != right.current => return true,
+            (Some(left), Some(right))
+                if left.current != right.current
+                    || !same_diagnostics(
+                        &left.extension_diagnostics,
+                        &right.extension_diagnostics,
+                    ) =>
+            {
+                return true;
+            }
             (Some(_), None) | (None, Some(_)) => return true,
             _ => {}
         }
-        self.catalog.accepted_extensions() != other.catalog.accepted_extensions()
+        !self.catalog.same_extension_state(&other.catalog)
+    }
+
+    fn rebind_moved_paths(&mut self, path_moves: &[ObjectPathMove], reverse: bool) {
+        if path_moves.is_empty() {
+            return;
+        }
+        let mapping: BTreeMap<(&str, &str, &str, usize), (&str, usize)> = path_moves
+            .iter()
+            .map(|mv| {
+                if reverse {
+                    (
+                        (
+                            mv.source_id.as_str(),
+                            mv.kind.as_str(),
+                            mv.after_path.as_str(),
+                            mv.after_ordinal,
+                        ),
+                        (mv.before_path.as_str(), mv.before_ordinal),
+                    )
+                } else {
+                    (
+                        (
+                            mv.source_id.as_str(),
+                            mv.kind.as_str(),
+                            mv.before_path.as_str(),
+                            mv.before_ordinal,
+                        ),
+                        (mv.after_path.as_str(), mv.after_ordinal),
+                    )
+                }
+            })
+            .collect();
+        // Only live objects in `self.snapshot` are rebound; deleted IDs are never re-introduced,
+        // and `self.next_identity` remains strictly monotonic.
+        let snapshot = Arc::make_mut(&mut self.snapshot);
+        for item in &mut snapshot.objects {
+            if let Some(&(target_path, target_ordinal)) = mapping.get(&(
+                item.view.source_id.as_str(),
+                item.view.kind.as_str(),
+                item.view.path.as_str(),
+                item.ordinal,
+            )) {
+                item.view.path = target_path.to_owned();
+                item.ordinal = target_ordinal;
+            }
+        }
     }
 
     fn restore_history_snapshot(
         &mut self,
         snapshot: &HistorySnapshot,
+        path_moves: &[ObjectPathMove],
+        reverse: bool,
     ) -> Result<(), crate::message::LocalizedText> {
         if snapshot.file_texts.len() != self.files.len() {
             return Err(
@@ -227,6 +429,7 @@ impl Workspace {
             }
         }
         self.catalog = Arc::clone(&snapshot.catalog);
+        self.rebind_moved_paths(path_moves, reverse);
         self.refresh()
     }
 
@@ -244,7 +447,7 @@ impl Workspace {
             .pop_back()
             .ok_or_else(|| crate::product_message!("backend.arxml.history.nothing_to_undo"))?;
         let current_snapshot = self.capture_history_snapshot(Some(entry.snapshot.as_ref()));
-        candidate.restore_history_snapshot(&entry.snapshot)?;
+        candidate.restore_history_snapshot(&entry.snapshot, &entry.path_moves, true)?;
         candidate.revision = self.revision.checked_add(1).ok_or_else(|| {
             crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
         })?;
@@ -252,6 +455,7 @@ impl Workspace {
         candidate.history.push_redo(HistoryEntry {
             snapshot: current_snapshot,
             label: entry.label,
+            path_moves: entry.path_moves,
         });
         *self = candidate;
         Ok(label)
@@ -271,20 +475,16 @@ impl Workspace {
             .pop_back()
             .ok_or_else(|| crate::product_message!("backend.arxml.history.nothing_to_redo"))?;
         let current_snapshot = self.capture_history_snapshot(Some(entry.snapshot.as_ref()));
-        candidate.restore_history_snapshot(&entry.snapshot)?;
+        candidate.restore_history_snapshot(&entry.snapshot, &entry.path_moves, false)?;
         candidate.revision = self.revision.checked_add(1).ok_or_else(|| {
             crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
         })?;
         let label = entry.label.clone();
-        if candidate.history.capacity > 0 {
-            while candidate.history.undo_stack.len() >= candidate.history.capacity {
-                candidate.history.undo_stack.pop_front();
-            }
-            candidate.history.undo_stack.push_back(HistoryEntry {
-                snapshot: current_snapshot,
-                label: entry.label,
-            });
-        }
+        candidate.history.push_undo_preserving_redo(HistoryEntry {
+            snapshot: current_snapshot,
+            label: entry.label,
+            path_moves: entry.path_moves,
+        });
         *self = candidate;
         Ok(label)
     }
@@ -785,5 +985,379 @@ mod tests {
         // History remains intact after refused undo
         assert!(workspace.can_undo());
         assert!(!workspace.can_redo());
+    }
+
+    fn apply_change_set(workspace: &mut Workspace, changes: Vec<ConfigurationChange>) {
+        let fingerprint = workspace.input_fingerprint().unwrap();
+        let projection = workspace.project_projection(&fingerprint).unwrap();
+        let change_set = ChangeSet {
+            workspace_epoch: projection.workspace_epoch,
+            input_fingerprint: fingerprint,
+            definition_fingerprint: projection.definition_fingerprint,
+            changes,
+        };
+        let preview = workspace.prepare_change(&change_set).unwrap();
+        workspace
+            .apply_change(&change_set, &preview.change_revision)
+            .unwrap();
+    }
+
+    fn author_extension_catalog(directory: &Path) -> PathBuf {
+        fs::create_dir_all(directory).unwrap();
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd">
+<AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Vendor</SHORT-NAME><ELEMENTS>
+<ECUC-MODULE-DEF><SHORT-NAME>Custom</SHORT-NAME><CONTAINERS>
+<ECUC-PARAM-CONF-CONTAINER-DEF><SHORT-NAME>Config</SHORT-NAME><LOWER-MULTIPLICITY>0</LOWER-MULTIPLICITY><UPPER-MULTIPLICITY>1</UPPER-MULTIPLICITY><PARAMETERS>
+<ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Counter</SHORT-NAME><LOWER-MULTIPLICITY>1</LOWER-MULTIPLICITY><MIN>0</MIN><MAX>100</MAX></ECUC-INTEGER-PARAM-DEF>
+</PARAMETERS></ECUC-PARAM-CONF-CONTAINER-DEF></CONTAINERS></ECUC-MODULE-DEF>
+</ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>
+"#;
+        fs::write(directory.join("custom.arxml"), xml).unwrap();
+        let inventory = serde_json::json!({
+            "formatVersion": 1,
+            "catalogId": "vendor-history-ext",
+            "release": "R24-11",
+            "version": "1.0.0",
+            "files": [{ "path": "custom.arxml", "sha256": hex::encode(Sha256::digest(xml.as_bytes())) }]
+        });
+        let path = directory.join("catalog.json");
+        fs::write(&path, serde_json::to_vec_pretty(&inventory).unwrap()).unwrap();
+        path
+    }
+
+    #[test]
+    fn linked_field_change_set_records_single_atomic_history_step() {
+        let scratch = Scratch::new("linked-atomic");
+        let (mut workspace, _manifest) = create_sample_workspace(&scratch);
+
+        let projection = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let container = projection
+            .objects
+            .iter()
+            .find(|object| object.short_name == "Alarm_App")
+            .expect("standard-ecu should contain writable Alarm_App container")
+            .clone();
+        let linked_field = projection
+            .fields
+            .iter()
+            .find(|field| {
+                field.definition.writable
+                    && field.linked_edit.is_some()
+                    && field.definition.definition_id.ends_with("/CanIfRxPduCanId")
+            })
+            .expect("expected writable linked CanIfRxPduCanId field");
+        let initial_value = match &linked_field.current {
+            ValueState::Explicit { value } => value.lexeme.clone(),
+            _ => panic!("expected explicit CanIfRxPduCanId value"),
+        };
+        let next_value = "0x450".to_owned();
+        assert_ne!(initial_value, next_value);
+
+        // Combine container rename + linked field edit in ONE ChangeSet
+        apply_change_set(
+            &mut workspace,
+            vec![
+                ConfigurationChange::RenameInstance {
+                    change_id: "mixed-rename".into(),
+                    object: ObjectRef::Existing {
+                        object_id: container.object_id.clone(),
+                    },
+                    expected_short_name: "Alarm_App".into(),
+                    short_name: "Alarm_AppRenamed".into(),
+                },
+                ConfigurationChange::SetValue {
+                    change_id: "mixed-linked".into(),
+                    field: FieldRef::Existing {
+                        field_id: linked_field.field_id.clone(),
+                    },
+                    expected: ValueState::Explicit {
+                        value: TypedValue {
+                            kind: ValueKind::Integer,
+                            lexeme: initial_value.clone(),
+                        },
+                    },
+                    value: ValueState::Explicit {
+                        value: TypedValue {
+                            kind: ValueKind::Integer,
+                            lexeme: next_value.clone(),
+                        },
+                    },
+                },
+            ],
+        );
+
+        // Must record EXACTLY 1 history step, never 2 (no intermediate state from edit_integration_fields)
+        assert_eq!(workspace.history_state().undo_depth, 1);
+        assert!(workspace.view().dirty);
+
+        // Single undo reverts BOTH the linked field and the rename, returning cleanly to saved baseline
+        workspace.undo().unwrap();
+        assert!(!workspace.can_undo());
+        assert!(!workspace.view().dirty);
+        assert_eq!(
+            current_field_lexeme(&workspace, &linked_field.field_id).as_deref(),
+            Some(initial_value.as_str())
+        );
+        let restored = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let restored_obj = restored
+            .objects
+            .iter()
+            .find(|object| object.short_name == "Alarm_App")
+            .expect("container name should be restored in the same single undo step");
+        assert_eq!(restored_obj.object_id, container.object_id);
+
+        // Single redo reapplies BOTH atomically
+        workspace.redo().unwrap();
+        assert_eq!(workspace.history_state().undo_depth, 1);
+        assert!(workspace.view().dirty);
+        assert_eq!(
+            current_field_lexeme(&workspace, &linked_field.field_id).as_deref(),
+            Some(next_value.as_str())
+        );
+        let redone = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let redone_obj = redone
+            .objects
+            .iter()
+            .find(|object| object.short_name == "Alarm_AppRenamed")
+            .expect("container rename should be redone in the same single redo step");
+        assert_eq!(redone_obj.object_id, container.object_id);
+    }
+
+    #[test]
+    fn rename_undo_redo_preserves_stable_ids_while_deleted_ids_are_never_reused() {
+        let scratch = Scratch::new("stable-ids");
+        let (mut workspace, _manifest) = create_sample_workspace(&scratch);
+
+        let projection = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let template = projection
+            .instance_definitions
+            .iter()
+            .find(|option| {
+                option.definition.writable
+                    && option.definition.element_kind == "ECUC-PARAM-CONF-CONTAINER-DEF"
+                    && option.definition.upper_multiplicity.is_none()
+                    && option.children.is_empty()
+                    && option
+                        .fields
+                        .iter()
+                        .all(|field| field.lower_multiplicity == 0 || field.default_value.is_some())
+            })
+            .expect("expected creatable unbounded container");
+        let parent_id = template.parent_id.clone();
+        let source_id = projection
+            .objects
+            .iter()
+            .find(|object| object.object_id == parent_id)
+            .unwrap()
+            .source_id
+            .clone();
+
+        apply_single_change(
+            &mut workspace,
+            ConfigurationChange::CreateInstance {
+                change_id: "create-id-check".into(),
+                parent: ObjectRef::Existing {
+                    object_id: parent_id,
+                },
+                source_id,
+                definition_id: template.definition.definition_id.clone(),
+                short_name: "StableOrig".into(),
+            },
+        );
+        let proj_before = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let orig_obj = proj_before
+            .objects
+            .iter()
+            .find(|object| object.short_name == "StableOrig")
+            .unwrap()
+            .clone();
+        let orig_fields: Vec<(String, String)> = proj_before
+            .fields
+            .iter()
+            .filter(|field| field.object_id == orig_obj.object_id)
+            .map(|field| {
+                (
+                    field.definition.definition_id.clone(),
+                    field.field_id.clone(),
+                )
+            })
+            .collect();
+
+        // Rename StableOrig -> StableRenamed
+        apply_single_change(
+            &mut workspace,
+            ConfigurationChange::RenameInstance {
+                change_id: "rename-id-check".into(),
+                object: ObjectRef::Existing {
+                    object_id: orig_obj.object_id.clone(),
+                },
+                expected_short_name: "StableOrig".into(),
+                short_name: "StableRenamed".into(),
+            },
+        );
+        let proj_renamed = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let renamed_obj = proj_renamed
+            .objects
+            .iter()
+            .find(|object| object.short_name == "StableRenamed")
+            .unwrap();
+        assert_eq!(renamed_obj.object_id, orig_obj.object_id);
+
+        // Undo rename: StableOrig MUST retain the exact same objectId and fieldIds!
+        workspace.undo().unwrap();
+        let proj_undone = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let undone_obj = proj_undone
+            .objects
+            .iter()
+            .find(|object| object.short_name == "StableOrig")
+            .unwrap();
+        assert_eq!(undone_obj.object_id, orig_obj.object_id);
+        let undone_fields: Vec<(String, String)> = proj_undone
+            .fields
+            .iter()
+            .filter(|field| field.object_id == undone_obj.object_id)
+            .map(|field| {
+                (
+                    field.definition.definition_id.clone(),
+                    field.field_id.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(undone_fields, orig_fields);
+
+        // Redo rename: StableRenamed MUST still retain the exact same objectId and fieldIds!
+        workspace.redo().unwrap();
+        let proj_redone = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let redone_obj = proj_redone
+            .objects
+            .iter()
+            .find(|object| object.short_name == "StableRenamed")
+            .unwrap();
+        assert_eq!(redone_obj.object_id, orig_obj.object_id);
+
+        // Delete the container, then undo deletion: deleted objectId must NOT be reused!
+        let deleted_id = redone_obj.object_id.clone();
+        apply_single_change(
+            &mut workspace,
+            ConfigurationChange::RemoveInstance {
+                change_id: "delete-id-check".into(),
+                object: ObjectRef::Existing {
+                    object_id: deleted_id.clone(),
+                },
+                expected_short_name: "StableRenamed".into(),
+            },
+        );
+        workspace.undo().unwrap();
+        let proj_after_undelete = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        let resurrected_obj = proj_after_undelete
+            .objects
+            .iter()
+            .find(|object| object.short_name == "StableRenamed")
+            .unwrap();
+        assert_ne!(resurrected_obj.object_id, deleted_id);
+    }
+
+    #[test]
+    fn byte_budget_evicts_oldest_snapshots_and_keeps_dirty_when_saved_baseline_evicted() {
+        let scratch = Scratch::new("byte-budget");
+        let (mut workspace, _manifest) = create_sample_workspace(&scratch);
+        let (field_id, _, initial) = find_writable_integer_field(&workspace);
+
+        // Measure 1 step's retained bytes (all files once + manifest once) and 2 steps' bytes
+        set_integer_field(&mut workspace, &field_id, initial, initial + 1);
+        let one_step_bytes = workspace.history_retained_bytes();
+        assert!(one_step_bytes > 0);
+        set_integer_field(&mut workspace, &field_id, initial + 1, initial + 2);
+        let two_step_bytes = workspace.history_retained_bytes();
+        assert!(two_step_bytes > one_step_bytes);
+
+        // Cap retained bytes to two_step_bytes while step capacity stays at default (100)
+        workspace.set_history_max_bytes(two_step_bytes);
+        assert_eq!(workspace.history_max_bytes(), two_step_bytes);
+
+        for offset in 2..6 {
+            set_integer_field(
+                &mut workspace,
+                &field_id,
+                initial + offset,
+                initial + offset + 1,
+            );
+            assert!(workspace.history_retained_bytes() <= two_step_bytes);
+        }
+
+        // Byte budget evicted older steps well before reaching the 100-step cap
+        assert!(workspace.history_state().undo_depth < 6);
+        assert!(workspace.can_undo());
+
+        // Undo every remaining retained step: initial saved baseline was evicted -> must stay dirty!
+        while workspace.can_undo() {
+            workspace.undo().unwrap();
+        }
+        assert!(!workspace.can_undo());
+        assert!(workspace.view().dirty);
+    }
+
+    #[test]
+    fn repairing_missing_extension_catalog_records_history_and_clears_redo_stack() {
+        let scratch = Scratch::new("missing-ext-repair");
+        let (mut workspace, manifest) = create_sample_workspace(&scratch);
+        let ext_path = author_extension_catalog(&scratch.0.join("ext-src"));
+        let populated_cache = scratch.0.join("cache-populated");
+        fs::create_dir(&populated_cache).unwrap();
+
+        // Accept extension catalog and save into manifest
+        workspace
+            .accept_definition_catalog(&ext_path, &populated_cache)
+            .unwrap();
+        workspace.save().unwrap();
+
+        // Reopen project with an empty cache so the accepted extension is missing
+        let empty_cache = scratch.0.join("cache-empty");
+        fs::create_dir(&empty_cache).unwrap();
+        let mut reopened = Workspace::open_project_manifest(&manifest, &empty_cache).unwrap();
+        assert!(reopened.definition_catalog().has_missing_extensions());
+
+        // Make an edit and undo it so redo stack is non-empty
+        let (field_id, _, initial) = find_writable_integer_field(&reopened);
+        set_integer_field(&mut reopened, &field_id, initial, initial + 1);
+        reopened.undo().unwrap();
+        assert!(!reopened.can_undo());
+        assert!(reopened.can_redo());
+
+        // Re-import the missing extension catalog (accepted identity unchanged, missing state cleared!)
+        reopened
+            .accept_definition_catalog(&ext_path, &empty_cache)
+            .unwrap();
+        assert!(!reopened.definition_catalog().has_missing_extensions());
+        // Must record a history step and truncate the stale redo stack!
+        assert!(reopened.can_undo());
+        assert!(!reopened.can_redo());
+
+        // Undo restores missing extension state; redo restores repaired state
+        reopened.undo().unwrap();
+        assert!(reopened.definition_catalog().has_missing_extensions());
+        assert!(reopened.can_redo());
+
+        reopened.redo().unwrap();
+        assert!(!reopened.definition_catalog().has_missing_extensions());
     }
 }
