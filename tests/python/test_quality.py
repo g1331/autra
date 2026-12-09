@@ -458,9 +458,12 @@ class QualityTests(unittest.TestCase):
 
     def test_text_leak_gate_blocks_host_paths_and_internal_handles_but_allows_placeholders(self):
         host_home = "/home/" + "ubuntu/project/file.txt"
+        dev_linux_home = "/home/" + "developer/work/repo"
+        dev_macos_home = "/Users/" + "developer/work/repo"
         orca_dir = "/tmp/." + "orca/state.json"
         t3_dir = "/var/." + "t3/cache.txt"
         win_private = r"C:\Users\dev" + r"\Documents\proj"
+        win_json_escaped = r'{"path":"C:\\Users\\bob\\project"}'
         handle_nolan = "ping " + "bot:" + "Nolan"
         handle_mira = "cc " + "bot:" + "Mira"
         session_id = "from " + "orca_" + "session_id:1234"
@@ -468,13 +471,16 @@ class QualityTests(unittest.TestCase):
 
         files = {
             "docs/clean.md": (
-                b"Use /home/<user>/project or C:\\Users\\<user>\\project as placeholders.\n"
-                b"Fixture path: C:\\Users\\alice\\AppData\\Local\n"
+                b"Use /home/<user>/project, /Users/<user>/project, or C:\\Users\\<user>\\project as placeholders.\n"
+                b"Fixture paths: /home/user/project/App.arxml and C:\\Users\\alice\\AppData\\Local\n"
+                b'Escaped fixture: {"path":"C:\\\\Users\\\\alice\\\\AppData\\\\Local"}\n'
+                b"API route: https://example.com/users/profile\n"
             ),
             "docs/leak_home.md": f"see {host_home}\n".encode(),
+            "docs/leak_dev_unix.md": f"{dev_linux_home}\n{dev_macos_home}\n".encode(),
             "docs/leak_orca.md": f"state at {orca_dir}\n".encode(),
             "docs/leak_t3.md": f"cache at {t3_dir}\n".encode(),
-            "docs/leak_win.md": f"path={win_private}\n".encode(),
+            "docs/leak_win.md": f"path={win_private}\n{win_json_escaped}\n".encode(),
             "docs/leak_bots.md": (
                 f"{handle_nolan}\n{handle_mira}\n{session_id}\n{worker_id}\n"
             ).encode(),
@@ -489,14 +495,44 @@ class QualityTests(unittest.TestCase):
                 (root / name).write_bytes(content)
             with patch.object(quality, "ROOT", root):
                 errors = quality.text_leak_errors([Path(name) for name in files])
-        self.assertEqual(len(errors), 8, errors)
+        self.assertEqual(len(errors), 11, errors)
         self.assertTrue(any(e.startswith("docs/leak_home.md:1:") for e in errors), errors)
+        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_dev_unix.md:")), 2, errors)
         self.assertTrue(any(e.startswith("docs/leak_orca.md:1:") for e in errors), errors)
         self.assertTrue(any(e.startswith("docs/leak_t3.md:1:") for e in errors), errors)
-        self.assertTrue(any(e.startswith("docs/leak_win.md:1:") for e in errors), errors)
+        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_win.md:")), 2, errors)
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_bots.md:")), 4, errors)
         self.assertFalse(any("clean.md" in e or "binary.bin" in e for e in errors), errors)
         self.assertFalse(any("quality.py" in e for e in errors), errors)
+
+    def test_commit_msg_hook_strips_verbose_diff_and_comments_without_hiding_body_leaks(self):
+        leaked_path = "/home/" + "developer/workspace"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+            msg_file = root / ".git/COMMIT_EDITMSG"
+            # Cleanup commit via `git commit -v`: leaked path appears only in deleted verbose diff
+            # after Git's scissors line and in a `#` comment line -> hook must allow it.
+            msg_file.write_text(
+                "chore: remove stray personal path\n\n"
+                f"# modified: {leaked_path}\n"
+                f"{quality.GIT_SCISSORS}\n"
+                "diff --git a/docs/a.md b/docs/a.md\n"
+                f"-{leaked_path}\n",
+                encoding="utf-8",
+            )
+            with patch.object(quality, "ROOT", root):
+                self.assertEqual(quality.main(["--commit-msg", str(msg_file)]), 0)
+
+            # Leaked path in actual commit body before scissors line must still fail the hook.
+            msg_file.write_text(
+                f"chore: update notes\n\nTested at {leaked_path}\n"
+                f"{quality.GIT_SCISSORS}\n"
+                "diff --git a/docs/a.md b/docs/a.md\n",
+                encoding="utf-8",
+            )
+            with patch.object(quality, "ROOT", root):
+                self.assertEqual(quality.main(["--commit-msg", str(msg_file)]), 1)
 
     def test_commit_message_errors_rejects_leaked_host_paths_and_internal_handles(self):
         leaked_path = "/home/" + "ubuntu/workspace"

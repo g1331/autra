@@ -47,6 +47,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const [highlightSecurityRowId, setHighlightSecurityRowId] = useState<string | null>(
     () => c.diagFocus?.securityRowId ?? null,
   );
+  const [focusSeq, setFocusSeq] = useState(0);
   const [appliedFocus, setAppliedFocus] = useState(c.diagFocus);
   const equivDrafts = useEquivalentFieldDrafts();
 
@@ -59,6 +60,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
       setHighlightDemEventId(c.diagFocus.demEventId ?? null);
       setHighlightRoutineId(c.diagFocus.routineId ?? null);
       setHighlightSecurityRowId(c.diagFocus.securityRowId ?? null);
+      setFocusSeq((seq) => seq + 1);
     }
   }
 
@@ -85,6 +87,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
       behavior: reducedMotion ? 'auto' : 'smooth',
     });
   }, [
+    focusSeq,
     activeTab,
     highlightBlockId,
     highlightDidId,

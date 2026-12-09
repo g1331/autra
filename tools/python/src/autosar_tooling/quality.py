@@ -41,30 +41,51 @@ GIT_REVERT = re.compile(
     r'^Revert "[^\n]+"\n\nThis reverts commit [0-9a-f]{40}'
     r'(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)'
 )
+GIT_SCISSORS = "# ------------------------ >8 ------------------------"
 TEXT_LEAK_EXEMPT = {
     "tools/python/src/autosar_tooling/quality.py",
     "tests/python/test_quality.py",
 }
 # Split literal tokens so this gate definition itself does not trip external text scanners.
 TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("host home path", re.compile("/home/" + "ubuntu/", re.IGNORECASE)),
-    ("local workspace path", re.compile(r"/\." + "orca/", re.IGNORECASE)),
-    ("local workspace path", re.compile(r"/\." + "t3/", re.IGNORECASE)),
-    # Reject personal Windows user profile paths while allowing generic <user> placeholders and
-    # the synthetic unit-test fixture username ("alice") in core/src/target.rs.
+    # Reject personal Linux /home/<name>/ and macOS /Users/<name>/ home paths while allowing
+    # generic <user> placeholders and verified synthetic test fixture usernames (user, alice).
+    (
+        "host home path",
+        re.compile(r"(?<![A-Za-z0-9._-])/home/(?!(?:<[^>]+>|user|alice)/)[A-Za-z0-9._-]+/"),
+    ),
+    (
+        "host home path",
+        re.compile(r"(?<![A-Za-z0-9._-])/Users/(?!(?:<[^>]+>|user|alice|Shared)/)[A-Za-z0-9._-]+/"),
+    ),
+    ("local workspace path", re.compile(r"(?i:/\." + "orca/)")),
+    ("local workspace path", re.compile(r"(?i:/\." + "t3/)")),
+    # Reject personal Windows user profile paths (raw or JSON-escaped) while allowing generic
+    # <user> placeholders and the synthetic unit-test fixture username ("alice") in core/src/target.rs.
     (
         "Windows user profile path",
-        re.compile(r"C:[/\\]Users[/\\](?!<[^>]+>|alice[/\\])", re.IGNORECASE),
+        re.compile(r"(?i:C:(?:\\|/)+Users(?:\\|/)+(?![\\/]|(?:<[^>]+>|alice|user)(?:\\|/)))"),
     ),
-    ("internal orchestration handle", re.compile("bot:" + "Nolan", re.IGNORECASE)),
-    ("internal orchestration handle", re.compile("bot:" + "Mira", re.IGNORECASE)),
-    ("internal orchestration session ID", re.compile("orca_" + "session_id:", re.IGNORECASE)),
-    ("internal orchestration worker ID", re.compile("struct" + "worker_", re.IGNORECASE)),
+    ("internal orchestration handle", re.compile(r"(?i:bot:" + "Nolan)")),
+    ("internal orchestration handle", re.compile(r"(?i:bot:" + "Mira)")),
+    ("internal orchestration session ID", re.compile(r"(?i:orca_" + "session_id:)")),
+    ("internal orchestration worker ID", re.compile(r"(?i:struct" + "worker_)")),
 )
 TEXT_LEAK_COMBINED = re.compile(
     "|".join(f"(?:{pattern.pattern})" for _, pattern in TEXT_LEAK_RULES),
-    re.IGNORECASE,
 )
+
+
+def strip_commit_msg_comments(message: str) -> str:
+    """Strip Git verbose diff (from the scissors line onward) and `#` comment lines."""
+    kept: list[str] = []
+    for line in message.splitlines():
+        if line == GIT_SCISSORS:
+            break
+        if line.startswith("#"):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def find_text_leaks(text: str) -> list[tuple[int, str]]:
@@ -696,7 +717,9 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     if arguments.commit_msg:
         try:
-            message = arguments.commit_msg.read_text(encoding="utf-8")
+            message = strip_commit_msg_comments(
+                arguments.commit_msg.read_text(encoding="utf-8")
+            )
             merge_head = run(["git", "rev-parse", "--git-path", "MERGE_HEAD"])
             if merge_head.returncode:
                 raise RuntimeError(merge_head.stderr.strip())

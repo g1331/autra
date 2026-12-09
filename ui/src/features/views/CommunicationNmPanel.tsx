@@ -494,17 +494,27 @@ export function CommunicationNmPanel({
 
               <div className="comm-nm-summary mono" data-testid="comm-cansm-ladder-summary">
                 {borThreshold > 1
-                  ? t('editor.comm.nm.borLadderSummary', {
-                      l1Count: borThreshold - 1,
-                      l1Ms: borL1Ms,
-                      l2Start: borThreshold,
-                      l2Ms: borL2Ms,
-                      ensuredMs: borEnsuredMs,
-                    })
-                  : t('editor.comm.nm.borLadderDirectL2', {
-                      l2Ms: borL2Ms,
-                      ensuredMs: borEnsuredMs,
-                    })}
+                  ? t(
+                      canSm.demEventName
+                        ? 'editor.comm.nm.borLadderSummary'
+                        : 'editor.comm.nm.borLadderSummaryNoDem',
+                      {
+                        l1Count: borThreshold - 1,
+                        l1Ms: borL1Ms,
+                        l2Start: borThreshold,
+                        l2Ms: borL2Ms,
+                        ensuredMs: borEnsuredMs,
+                      },
+                    )
+                  : t(
+                      canSm.demEventName
+                        ? 'editor.comm.nm.borLadderDirectL2'
+                        : 'editor.comm.nm.borLadderDirectL2NoDem',
+                      {
+                        l2Ms: borL2Ms,
+                        ensuredMs: borEnsuredMs,
+                      },
+                    )}
               </div>
             </div>
           ) : (

@@ -291,8 +291,12 @@ export const editorResources: {
     'editor.comm.nm.demUnbound': '未绑定 Dem 事件',
     'editor.comm.nm.borLadderSummary':
       '恢复阶梯：首次 Bus-Off 起即向 Dem 上报 PREFAILED（DTC 确认取决于 Dem 去抖/阈值）；前 {{l1Count}} 次按 L1 ({{l1Ms}} ms) 等待恢复，第 {{l2Start}} 次起恢复等待升级至 L2 ({{l2Ms}} ms)；稳定通信满 {{ensuredMs}} ms 后清零计数。',
+    'editor.comm.nm.borLadderSummaryNoDem':
+      '恢复阶梯：前 {{l1Count}} 次 Bus-Off 按 L1 ({{l1Ms}} ms) 等待恢复，第 {{l2Start}} 次起恢复等待升级至 L2 ({{l2Ms}} ms)；稳定通信满 {{ensuredMs}} ms 后清零计数（当前未绑定 Dem 事件，不向 Dem 上报）。',
     'editor.comm.nm.borLadderDirectL2':
       '恢复阶梯：首次 Bus-Off 起即向 Dem 上报 PREFAILED（DTC 确认取决于 Dem 去抖/阈值），恢复等待直接采用 L2 ({{l2Ms}} ms)；稳定通信满 {{ensuredMs}} ms 后清零计数。',
+    'editor.comm.nm.borLadderDirectL2NoDem':
+      '恢复阶梯：首次 Bus-Off 起恢复等待直接采用 L2 ({{l2Ms}} ms)；稳定通信满 {{ensuredMs}} ms 后清零计数（当前未绑定 Dem 事件，不向 Dem 上报）。',
     'editor.comm.nm.canSmCddNotice':
       '当前通道处于传统 CDD / Ecu_HostBusSM 基础通道模式，未配置标准 CanSM L1/L2 Bus-Off 恢复参数；可前往标准模块树添加 CanSM 模块。',
     'editor.comm.nm.viewInEcucTree': '在标准模块树中定位',
@@ -1221,8 +1225,12 @@ export const editorResources: {
     'editor.comm.nm.demUnbound': 'No Dem event bound',
     'editor.comm.nm.borLadderSummary':
       'Recovery ladder: Dem receives PREFAILED starting from the first Bus-Off (DTC confirmation depends on Dem debounce/threshold); first {{l1Count}} attempt(s) wait at L1 ({{l1Ms}} ms) and recovery wait escalates to L2 ({{l2Ms}} ms) from attempt #{{l2Start}}; counter resets after {{ensuredMs}} ms of healthy traffic.',
+    'editor.comm.nm.borLadderSummaryNoDem':
+      'Recovery ladder: first {{l1Count}} Bus-Off attempt(s) wait at L1 ({{l1Ms}} ms) and recovery wait escalates to L2 ({{l2Ms}} ms) from attempt #{{l2Start}}; counter resets after {{ensuredMs}} ms of healthy traffic (no Dem event bound, so Dem fault reporting is skipped).',
     'editor.comm.nm.borLadderDirectL2':
       'Recovery ladder: Dem receives PREFAILED starting from the first Bus-Off (DTC confirmation depends on Dem debounce/threshold) and recovery wait uses L2 ({{l2Ms}} ms) immediately; counter resets after {{ensuredMs}} ms of healthy traffic.',
+    'editor.comm.nm.borLadderDirectL2NoDem':
+      'Recovery ladder: recovery wait uses L2 ({{l2Ms}} ms) immediately on the first Bus-Off; counter resets after {{ensuredMs}} ms of healthy traffic (no Dem event bound, so Dem fault reporting is skipped).',
     'editor.comm.nm.canSmCddNotice':
       'This channel uses legacy CDD / Ecu_HostBusSM mode without CanSM L1/L2 Bus-Off recovery parameters. Add CanSM in the ECUC tree to configure structured recovery.',
     'editor.comm.nm.viewInEcucTree': 'Locate in ECUC Tree',

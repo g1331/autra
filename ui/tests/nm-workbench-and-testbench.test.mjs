@@ -1284,5 +1284,21 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     fireEvent.click(view.getByTestId('comm-subtab-nm'));
     const ladderSummary = view.getByTestId('comm-cansm-ladder-summary').textContent ?? '';
     expect(ladderSummary).toContain('PREFAILED');
+
+    // When no Dem event is bound on CanSM, ladder summary omits unconditional Dem PREFAILED reporting
+    cleanup();
+    const noDemView = render(
+      React.createElement(CommunicationView, {
+        controller: mockController({
+          workspace: mockWorkspace({ name: 'NoDemBor', integrationCandidate: true }),
+          capabilities: mockCapabilities({ language: 'zh-CN' }),
+          projection: buildNmProjection({ includeDem: false }),
+          commFocus: { channel: 'CAN0', subTab: 'nm' },
+        }),
+      }),
+    );
+    const noDemSummary = noDemView.getByTestId('comm-cansm-ladder-summary').textContent ?? '';
+    expect(noDemSummary).not.toContain('PREFAILED');
+    expect(noDemSummary).toMatch(/no Dem event bound|未绑定 Dem/);
   });
 });

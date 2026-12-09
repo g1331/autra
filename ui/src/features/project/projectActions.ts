@@ -833,6 +833,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
               document: tab,
               activeObjectId: current.activeObjectId,
               commFocus: current.commFocus,
+              ...(tab.kind === 'diagnostics'
+                ? { diagFocus: current.diagFocus ?? { tab: 'did' } }
+                : {}),
             }),
           }
         : {}),
@@ -1069,8 +1072,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeDocument: entry.document,
         navigationHistory: nextHistory,
         ...(entry.document.kind === 'communication' ? { commFocus: entry.commFocus } : {}),
-        ...(entry.document.kind === 'diagnostics' && entry.diagFocus
-          ? { diagFocus: entry.diagFocus }
+        ...(entry.document.kind === 'diagnostics'
+          ? { diagFocus: entry.diagFocus ? { ...entry.diagFocus } : { tab: 'did' } }
           : {}),
       });
     });

@@ -1067,6 +1067,66 @@ test('Ctrl+P Quick Open jumps to diagnostic DID, DTC/Dem event, 0x31 routine, an
   );
 }, 15_000);
 
+test('Repeated Quick Open selection re-scrolls the highlighted diagnostic row and Alt+Left restores default did tab from unfocused diagnostics history', async () => {
+  const { view } = await openMockApp();
+
+  // Open Diagnostics via the navigation rail (unfocused openDocument -> default did tab)
+  const diagNavBtn = view.container.querySelector(
+    `.tool-rail button[aria-label="${translate('shell.document.diagnostics')}"]`,
+  );
+  expect(diagNavBtn).toBeTruthy();
+  fireEvent.click(diagNavBtn);
+  await waitFor(() => expect(view.getByTestId('diag-panel-did')).toBeTruthy());
+
+  // Jump via Quick Open to Dem event 0xC07388
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const palette1 = await waitFor(() => view.getByTestId('command-palette'));
+  const input1 = palette1.querySelector('[role="combobox"]');
+  fireEvent.change(input1, { target: { value: 'c07388' } });
+  await waitFor(() => expect(findPaletteOption(palette1, /DemEvent_CanBusOff/)).toBeTruthy());
+  fireEvent.keyDown(input1, { key: 'Enter' });
+  await waitFor(() => expect(view.getByTestId('diag-panel-dem')).toBeTruthy());
+
+  const demRow = view.container.querySelector('[data-dem-event-row="dem-ev-busoff"]');
+  expect(demRow?.getAttribute('data-highlighted')).toBe('true');
+
+  // Re-select the exact same DTC via Quick Open -> scrollIntoView must fire again!
+  const scrollSpy = vi.fn();
+  demRow.scrollIntoView = scrollSpy;
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const palette2 = await waitFor(() => view.getByTestId('command-palette'));
+  const input2 = palette2.querySelector('[role="combobox"]');
+  fireEvent.change(input2, { target: { value: 'c07388' } });
+  await waitFor(() => expect(findPaletteOption(palette2, /DemEvent_CanBusOff/)).toBeTruthy());
+  fireEvent.keyDown(input2, { key: 'Enter' });
+  await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(1));
+
+  // Alt+Left back to the unfocused diagnostics history entry restores the default did tab
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+  await waitFor(() => expect(view.getByTestId('diag-panel-did')).toBeTruthy());
+
+  // Desktop sourceSurface selector: with collapsed left nav rail (`button[aria-label="Project tree"]`
+  // preceding `aside[aria-label="Project tree"]`), scoping to `aside[aria-label=...]` finds the
+  // Files tab source button cleanly.
+  const filesTab = [
+    ...view.container.querySelectorAll(
+      `[aria-label="${translate('editor.tree.views')}"] [role="tab"]`,
+    ),
+  ].find((node) => node.textContent?.trim() === translate('editor.tree.files'));
+  expect(filesTab).toBeTruthy();
+  fireEvent.click(filesTab);
+  const treeHeading = translate('editor.tree.heading');
+  const treeAside = view.container.querySelector(`aside[aria-label="${treeHeading}"]`);
+  expect(treeAside).toBeTruthy();
+  const findTreeButton = (root, target) =>
+    [...(root?.querySelectorAll('button') ?? [])].find((node) => {
+      const clone = node.cloneNode(true);
+      clone.querySelectorAll('small,kbd').forEach((extra) => extra.remove());
+      return clone.textContent.trim() === target || node.getAttribute('aria-label') === target;
+    }) ?? null;
+  expect(findTreeButton(treeAside, 'EcucValues.arxml')).toBeTruthy();
+}, 15_000);
+
 test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work via physical code and respect inputs/modals', async () => {
   const { view } = await openMockApp();
 
