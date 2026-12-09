@@ -52,11 +52,23 @@ jobs:
       release_name: ${{ steps.plan.outputs.release_name }}
       prerelease: ${{ steps.plan.outputs.prerelease }}
       previous_tag: ${{ steps.plan.outputs.previous_tag }}
+      heal_feed: ${{ steps.plan.outputs.heal_feed }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout target revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.revision || github.ref }}
+      - name: Checkout release tooling from workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .release-tooling
+          sparse-checkout: |
+            tools/python/src/autosar_tooling/release_channel.py
+            tools/python/src/autosar_tooling/release_updater.py
+          sparse-checkout-cone-mode: false
       - id: plan
         name: Plan release version and changelog baseline
         env:
@@ -67,7 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_channel.py plan
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py plan
           --repo "$GITHUB_REPOSITORY"
           --event "$EVENT_NAME"
           --ref-name "$REF_NAME"
@@ -89,7 +101,7 @@ jobs:
           PRERELEASE: ${{ steps.plan.outputs.prerelease }}
           PREVIOUS_TAG: ${{ steps.plan.outputs.previous_tag }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_channel.py create-draft
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py create-draft
           --repo "$GITHUB_REPOSITORY"
           --channel "$CHANNEL"
           --tag "$TAG"
@@ -99,6 +111,43 @@ jobs:
           --prerelease "$PRERELEASE"
           --previous-tag "$PREVIOUS_TAG"
           --github-output "$GITHUB_OUTPUT"
+      - name: Heal latest.json on existing nightly release
+        if: steps.plan.outputs.heal_feed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAL_RELEASE_ID: ${{ steps.plan.outputs.heal_release_id }}
+          HEAL_TAG: ${{ steps.plan.outputs.heal_tag }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_updater.py
+          --repo "$GITHUB_REPOSITORY"
+          --release-id "$HEAL_RELEASE_ID"
+          --tag "$HEAL_TAG"
+      - name: Heal nightly OTA feed pointer
+        if: steps.plan.outputs.heal_feed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAL_RELEASE_ID: ${{ steps.plan.outputs.heal_release_id }}
+          HEAL_TAG: ${{ steps.plan.outputs.heal_tag }}
+          HEAL_COMMIT_SHA: ${{ steps.plan.outputs.heal_commit_sha }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py sync-nightly-feed
+          --repo "$GITHUB_REPOSITORY"
+          --source-release-id "$HEAL_RELEASE_ID"
+          --source-tag "$HEAL_TAG"
+          --commit-sha "$HEAL_COMMIT_SHA"
+      - name: Prune old nightly releases after feed heal
+        if: steps.plan.outputs.heal_feed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAL_TAG: ${{ steps.plan.outputs.heal_tag }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py prune-nightlies
+          --repo "$GITHUB_REPOSITORY"
+          --keep 15
+          --protect-tag "$HEAL_TAG"
   build:
     name: Build (${{ matrix.os }})
     needs: prepare
@@ -218,10 +267,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout release tooling from workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.prepare.outputs.commit_sha }}
+          ref: ${{ github.sha }}
+          path: .release-tooling
+          sparse-checkout: |
+            tools/python/src/autosar_tooling/release_channel.py
+            tools/python/src/autosar_tooling/release_updater.py
+          sparse-checkout-cone-mode: false
       - name: Publish draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -229,7 +284,7 @@ jobs:
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_channel.py publish-draft
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py publish-draft
           --repo "$GITHUB_REPOSITORY"
           --release-id "$RELEASE_ID"
           --channel "$CHANNEL"
@@ -240,7 +295,7 @@ jobs:
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_updater.py
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_updater.py
           --repo "$GITHUB_REPOSITORY"
           --release-id "$RELEASE_ID"
           --tag "$RELEASE_TAG"
@@ -253,7 +308,7 @@ jobs:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           COMMIT_SHA: ${{ needs.prepare.outputs.commit_sha }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_channel.py sync-nightly-feed
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py sync-nightly-feed
           --repo "$GITHUB_REPOSITORY"
           --source-release-id "$RELEASE_ID"
           --source-tag "$RELEASE_TAG"
@@ -265,7 +320,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_channel.py prune-nightlies
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py prune-nightlies
           --repo "$GITHUB_REPOSITORY"
           --keep 15
           --protect-tag "$RELEASE_TAG"

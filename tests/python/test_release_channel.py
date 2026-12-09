@@ -17,13 +17,16 @@ from autosar_tooling.release_channel import (
     NIGHTLY_FEED_NAME,
     NIGHTLY_FEED_TAG,
     build_nightly_version,
+    check_nightly_feed_needs_heal,
     create_draft_release,
     ensure_nightly_feed_release,
+    extract_manifest_referenced_tags,
     format_nightly_release_body,
     is_immutable_nightly_tag,
     is_stable_release_tag,
     list_published_immutable_nightlies,
     plan_release,
+    plan_release_from_repo,
     prune_old_nightly_releases,
     publish_draft_release,
     resolve_release_commit_sha,
@@ -514,6 +517,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
     def test_sync_nightly_feed_uploads_cleans_legacy_assets_and_revalidates(self):
         source_tag = "v0.1.1-nightly.20261209.42"
         source_manifest = _valid_manifest(source_tag)
+        previous_manifest = _valid_manifest("v0.1.1-nightly.20261208.14", "0.1.1-nightly.20261208.14")
         feed_id = "473311177"
         source_id = "500001"
         events: list[str] = []
@@ -539,6 +543,9 @@ class NightlyFeedPointerTests(unittest.TestCase):
             if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
                 events.append("download-source-manifest")
                 return subprocess.CompletedProcess(cmd, 0, json.dumps(source_manifest), "")
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/1005"):
+                events.append("snapshot-existing-feed-manifest")
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(previous_manifest), "")
             if cmd[-1] == f"repos/{REPO}/releases?per_page=100":
                 events.append("fetch-releases")
                 feed = _make_release(
@@ -583,14 +590,240 @@ class NightlyFeedPointerTests(unittest.TestCase):
         )
         self.assertTrue(synced)
         self.assertEqual([a["name"] for a in feed_assets], ["latest.json"])
-        # Upload precedes legacy asset deletion so clients never see a broken manifest window.
-        self.assertLess(events.index("upload-feed-manifest"), events.index("delete-asset-1001"))
+        # Snapshot -> upload -> verify new manifest -> delete legacy assets -> verify clean asset list.
+        self.assertLess(events.index("snapshot-existing-feed-manifest"), events.index("upload-feed-manifest"))
+        self.assertLess(events.index("upload-feed-manifest"), events.index("verify-download-feed-manifest"))
+        self.assertLess(events.index("verify-download-feed-manifest"), events.index("delete-asset-1001"))
         self.assertIn("delete-asset-1001", events)
         self.assertIn("delete-asset-1002", events)
         self.assertIn("delete-asset-1003", events)
         self.assertIn("delete-asset-1004", events)
         self.assertNotIn("delete-asset-1005", events)
-        self.assertEqual(events[-1], "verify-download-feed-manifest")
+        self.assertEqual(events[-1], "fetch-feed-assets")
+
+    def test_sync_nightly_feed_restores_previous_manifest_on_upload_failure(self):
+        source_tag = "v0.1.1-nightly.20261209.42"
+        source_manifest = _valid_manifest(source_tag)
+        previous_manifest_raw = json.dumps(
+            _valid_manifest("v0.1.1-nightly.20261208.14", "0.1.1-nightly.20261208.14")
+        )
+        uploaded_payloads: list[tuple[str, str]] = []
+        upload_attempt = 0
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            nonlocal upload_attempt
+            if cmd[-1].endswith("/releases/500001/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(source_manifest), "")
+            if cmd[-1].endswith("/releases?per_page=100"):
+                feed = _make_release(
+                    release_id=473311177,
+                    tag_name=NIGHTLY_FEED_TAG,
+                    published_at="2026-12-08T06:21:53Z",
+                    prerelease=True,
+                    name=NIGHTLY_FEED_NAME,
+                    body=NIGHTLY_FEED_BODY,
+                )
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
+            if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 1005, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/1005"):
+                return subprocess.CompletedProcess(cmd, 0, previous_manifest_raw, "")
+            if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
+                upload_attempt += 1
+                path = Path(cmd[4])
+                uploaded_payloads.append((path.name, path.read_text(encoding="utf-8")))
+                if upload_attempt == 1:
+                    raise subprocess.CalledProcessError(
+                        1, cmd, output="", stderr="gh: HTTP 502 Bad Gateway after clobber delete"
+                    )
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            sync_nightly_update_feed(
+                REPO,
+                source_release_id="500001",
+                source_tag=source_tag,
+                commit_sha=SHA_HEAD,
+                runner=fake_runner,
+            )
+
+        self.assertEqual(upload_attempt, 2)
+        self.assertEqual(uploaded_payloads[0][0], "latest.json")
+        self.assertEqual(uploaded_payloads[1], ("latest.json", previous_manifest_raw))
+
+    def test_sync_nightly_feed_restores_previous_manifest_on_post_verification_failure(self):
+        source_tag = "v0.1.1-nightly.20261209.42"
+        source_manifest = _valid_manifest(source_tag)
+        previous_manifest_raw = json.dumps(
+            _valid_manifest("v0.1.1-nightly.20261208.14", "0.1.1-nightly.20261208.14")
+        )
+        uploaded_payloads: list[tuple[str, str]] = []
+        deleted_assets: list[str] = []
+        feed_fetch_count = 0
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            nonlocal feed_fetch_count
+            if cmd[-1].endswith("/releases/500001/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(source_manifest), "")
+            if cmd[-1].endswith("/releases?per_page=100"):
+                feed = _make_release(
+                    release_id=473311177,
+                    tag_name=NIGHTLY_FEED_TAG,
+                    published_at="2026-12-08T06:21:53Z",
+                    prerelease=True,
+                    name=NIGHTLY_FEED_NAME,
+                    body=NIGHTLY_FEED_BODY,
+                )
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
+            if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
+                feed_fetch_count += 1
+                if feed_fetch_count == 1:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        json.dumps([[
+                            {"id": 1001, "name": "legacy.exe"},
+                            {"id": 1005, "name": "latest.json"},
+                        ]]),
+                        "",
+                    )
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    json.dumps([[
+                        {"id": 1001, "name": "legacy.exe"},
+                        {"id": 3001, "name": "latest.json"},
+                    ]]),
+                    "",
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/1005"):
+                return subprocess.CompletedProcess(cmd, 0, previous_manifest_raw, "")
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/3001"):
+                # Corrupt/stale manifest read back after upload must trigger rollback.
+                return subprocess.CompletedProcess(cmd, 0, previous_manifest_raw, "")
+            if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
+                path = Path(cmd[4])
+                uploaded_payloads.append((path.name, path.read_text(encoding="utf-8")))
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            if cmd[:4] == ["gh", "api", "--method", "DELETE"]:
+                deleted_assets.append(cmd[4])
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with self.assertRaises(ValueError):
+            sync_nightly_update_feed(
+                REPO,
+                source_release_id="500001",
+                source_tag=source_tag,
+                commit_sha=SHA_HEAD,
+                runner=fake_runner,
+            )
+
+        # Legacy asset was never deleted before verification failed, and previous snapshot was restored.
+        self.assertEqual(deleted_assets, [])
+        self.assertEqual(len(uploaded_payloads), 2)
+        self.assertEqual(uploaded_payloads[1], ("latest.json", previous_manifest_raw))
+
+    def test_sync_nightly_feed_rollback_failure_does_not_mask_original_error(self):
+        source_tag = "v0.1.1-nightly.20261209.42"
+        source_manifest = _valid_manifest(source_tag)
+        previous_manifest_raw = json.dumps(
+            _valid_manifest("v0.1.1-nightly.20261208.14", "0.1.1-nightly.20261208.14")
+        )
+        upload_attempt = 0
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            nonlocal upload_attempt
+            if cmd[-1].endswith("/releases/500001/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(source_manifest), "")
+            if cmd[-1].endswith("/releases?per_page=100"):
+                feed = _make_release(
+                    release_id=473311177,
+                    tag_name=NIGHTLY_FEED_TAG,
+                    published_at="2026-12-08T06:21:53Z",
+                    prerelease=True,
+                    name=NIGHTLY_FEED_NAME,
+                    body=NIGHTLY_FEED_BODY,
+                )
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
+            if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 1005, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/1005"):
+                return subprocess.CompletedProcess(cmd, 0, previous_manifest_raw, "")
+            if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
+                upload_attempt += 1
+                if upload_attempt == 1:
+                    raise subprocess.CalledProcessError(1, cmd, output="", stderr="original upload error")
+                raise subprocess.CalledProcessError(1, cmd, output="", stderr="rollback error")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with self.assertRaises(subprocess.CalledProcessError) as ctx:
+            sync_nightly_update_feed(
+                REPO,
+                source_release_id="500001",
+                source_tag=source_tag,
+                commit_sha=SHA_HEAD,
+                runner=fake_runner,
+            )
+        self.assertEqual(upload_attempt, 2)
+        self.assertIn("original upload error", ctx.exception.stderr)
+
+    def test_sync_nightly_feed_upload_failure_without_existing_manifest_skips_rollback(self):
+        source_tag = "v0.1.1-nightly.20261209.42"
+        source_manifest = _valid_manifest(source_tag)
+        upload_attempt = 0
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            nonlocal upload_attempt
+            if cmd[-1].endswith("/releases/500001/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(source_manifest), "")
+            if cmd[-1].endswith("/releases?per_page=100"):
+                feed = _make_release(
+                    release_id=473311177,
+                    tag_name=NIGHTLY_FEED_TAG,
+                    published_at="2026-12-08T06:21:53Z",
+                    prerelease=True,
+                    name=NIGHTLY_FEED_NAME,
+                    body=NIGHTLY_FEED_BODY,
+                )
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
+            if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([[]]), "")
+            if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
+                upload_attempt += 1
+                raise subprocess.CalledProcessError(1, cmd, output="", stderr="upload failed")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            sync_nightly_update_feed(
+                REPO,
+                source_release_id="500001",
+                source_tag=source_tag,
+                commit_sha=SHA_HEAD,
+                runner=fake_runner,
+            )
+        self.assertEqual(upload_attempt, 1)
 
     def test_sync_nightly_feed_skips_unsigned_build_without_touching_pointer(self):
         commands: list[list[str]] = []
@@ -687,7 +920,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0, "", "")
             if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
                 feed_fetch_count += 1
-                if feed_fetch_count == 1:
+                if feed_fetch_count in (1, 2):
                     return subprocess.CompletedProcess(
                         cmd, 0, json.dumps([[{"id": 3001, "name": "latest.json"}]]), ""
                     )
@@ -782,13 +1015,38 @@ class NightlyRetentionPruningTests(unittest.TestCase):
         )
         self.assertEqual([r["tag_name"] for r in prunable], ["v0.1.1-nightly.20261202.2"])
 
+    def test_extract_manifest_referenced_tags_parses_urls_and_rejects_invalid_urls(self):
+        tag = "v0.1.1-nightly.20261201.1"
+        self.assertEqual(
+            extract_manifest_referenced_tags(_valid_manifest(tag), repo=REPO),
+            {tag},
+        )
+        for bad_url in (
+            f"https://api.github.com/repos/{REPO}/releases/assets/123",
+            "https://evil.example/g1331/autra/releases/download/v0.1.0/app.exe",
+            f"https://github.com/{REPO}/releases/download/v0.1.0/nested/app.exe",
+            f"https://github.com/{REPO}/releases/download/v0.1.0/app.exe?x=1",
+        ):
+            with self.subTest(bad_url=bad_url), self.assertRaises(ValueError):
+                extract_manifest_referenced_tags(
+                    {"platforms": {"linux-x86_64": {"url": bad_url}}},
+                    repo=REPO,
+                )
+
     def test_prune_deletes_excess_releases_and_tags_and_skips_404_idempotently(self):
         releases = self._build_mixed_releases(17)
+        feed_manifest = _valid_manifest("v0.1.1-nightly.20261217.17")
         deleted_endpoints: list[str] = []
 
         def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
-            if "--paginate" in cmd:
+            if cmd[-1] == f"repos/{REPO}/releases?per_page=100":
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([releases]), "")
+            if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 9001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/9001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(feed_manifest), "")
             if cmd[:4] == ["gh", "api", "--method", "DELETE"]:
                 endpoint = cmd[4]
                 deleted_endpoints.append(endpoint)
@@ -824,18 +1082,236 @@ class NightlyRetentionPruningTests(unittest.TestCase):
             ],
         )
 
-    def test_prune_propagates_non_404_api_errors(self):
+    def test_prune_protects_tag_currently_referenced_by_nightly_feed_across_unsigned_streak(self):
         releases = self._build_mixed_releases(16)
+        # Suppose builds #2..#16 were unsigned so the nightly OTA feed still points to #1.
+        feed_manifest = _valid_manifest("v0.1.1-nightly.20261201.1", "0.1.1-nightly.20261201.1")
+        deleted_endpoints: list[str] = []
 
         def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
-            if "--paginate" in cmd:
+            if cmd[-1] == f"repos/{REPO}/releases?per_page=100":
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([releases]), "")
+            if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 9001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/9001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(feed_manifest), "")
+            if cmd[:4] == ["gh", "api", "--method", "DELETE"]:
+                deleted_endpoints.append(cmd[4])
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        pruned = prune_old_nightly_releases(
+            REPO,
+            keep=15,
+            protect_tag="v0.1.1-nightly.20261216.16",
+            runner=fake_runner,
+        )
+        # Must protect both the current release (#16) and feed-referenced (#1), pruning #2 instead.
+        self.assertEqual(pruned, ["v0.1.1-nightly.20261202.2"])
+        self.assertEqual(
+            deleted_endpoints,
+            [
+                f"repos/{REPO}/releases/102",
+                f"repos/{REPO}/git/refs/tags/v0.1.1-nightly.20261202.2",
+            ],
+        )
+
+    def test_prune_skips_conservatively_when_nightly_feed_cannot_be_read_or_parsed(self):
+        releases = self._build_mixed_releases(17)
+
+        for failure_mode in ("api_error", "corrupt_json"):
+            deleted: list[str] = []
+
+            def fake_runner(
+                cmd: list[str],
+                *,
+                _mode: str = failure_mode,
+                _deleted: list[str] = deleted,
+                **_kwargs,
+            ) -> subprocess.CompletedProcess[str]:
+                if cmd[-1] == f"repos/{REPO}/releases?per_page=100":
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps([releases]), "")
+                if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
+                    if _mode == "api_error":
+                        raise subprocess.CalledProcessError(1, cmd, output="", stderr="HTTP 503")
+                    return subprocess.CompletedProcess(
+                        cmd, 0, json.dumps([[{"id": 9001, "name": "latest.json"}]]), ""
+                    )
+                if "Accept: application/octet-stream" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, "{not valid json", "")
+                if cmd[:4] == ["gh", "api", "--method", "DELETE"]:
+                    _deleted.append(cmd[4])
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                raise AssertionError(f"Unexpected command: {cmd}")
+
+            with self.subTest(failure_mode=failure_mode):
+                pruned = prune_old_nightly_releases(
+                    REPO,
+                    keep=15,
+                    protect_tag="v0.1.1-nightly.20261217.17",
+                    runner=fake_runner,
+                )
+                self.assertEqual(pruned, [])
+                self.assertEqual(deleted, [])
+
+    def test_prune_propagates_non_404_api_errors(self):
+        releases = self._build_mixed_releases(16)
+        feed_manifest = _valid_manifest("v0.1.1-nightly.20261216.16")
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            if cmd[-1] == f"repos/{REPO}/releases?per_page=100":
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([releases]), "")
+            if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 9001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/9001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(feed_manifest), "")
             raise subprocess.CalledProcessError(
                 1, cmd, output="", stderr="gh: Internal Server Error (HTTP 500)"
             )
 
         with self.assertRaises(subprocess.CalledProcessError):
             prune_old_nightly_releases(REPO, keep=15, runner=fake_runner)
+
+
+class ScheduledFeedSelfHealTests(unittest.TestCase):
+    def test_plan_emits_heal_feed_when_latest_nightly_matches_head_but_pointer_is_stale(self):
+        latest_tag = "v0.1.1-nightly.20261209.41"
+        stale_tag = "v0.1.1-nightly.20261208.40"
+        latest_nightly = _make_release(
+            release_id=200,
+            tag_name=latest_tag,
+            published_at="2026-12-09T00:23:00Z",
+            prerelease=True,
+            target_commitish=SHA_HEAD,
+        )
+        feed_release = _make_release(
+            release_id=3,
+            tag_name=NIGHTLY_FEED_TAG,
+            published_at="2026-12-08T06:00:00Z",
+            prerelease=True,
+            name=NIGHTLY_FEED_NAME,
+            body=NIGHTLY_FEED_BODY,
+        )
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            if cmd[-1] == f"repos/{REPO}/releases?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[latest_nightly, feed_release]]), ""
+                )
+            if cmd == ["gh", "api", f"repos/{REPO}/commits/{latest_tag}", "--jq", ".sha"]:
+                return subprocess.CompletedProcess(cmd, 0, f"{SHA_HEAD}\n", "")
+            if cmd[-1] == f"repos/{REPO}/releases/200/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(_valid_manifest(latest_tag)), "")
+            if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 3001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/3001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(_valid_manifest(stale_tag)), "")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        plan = plan_release_from_repo(
+            REPO,
+            event="schedule",
+            ref_name="master",
+            input_channel="",
+            run_number=42,
+            base_version="0.1.0",
+            commit_sha=SHA_HEAD,
+            now=datetime.datetime(2026, 12, 9, 12, 23, tzinfo=datetime.UTC),
+            runner=fake_runner,
+        )
+        self.assertEqual(plan["should_release"], "false")
+        self.assertEqual(plan["heal_feed"], "true")
+        self.assertEqual(plan["heal_release_id"], "200")
+        self.assertEqual(plan["heal_tag"], latest_tag)
+        self.assertEqual(plan["heal_commit_sha"], SHA_HEAD)
+
+    def test_check_nightly_feed_needs_heal_handles_unnormalized_source_healthy_and_unsigned(self):
+        latest_tag = "v0.1.1-nightly.20261209.41"
+        latest_nightly = _make_release(
+            release_id=200,
+            tag_name=latest_tag,
+            published_at="2026-12-09T00:23:00Z",
+            prerelease=True,
+        )
+        feed_release = _make_release(
+            release_id=3,
+            tag_name=NIGHTLY_FEED_TAG,
+            published_at="2026-12-08T06:00:00Z",
+            prerelease=True,
+            name=NIGHTLY_FEED_NAME,
+            body=NIGHTLY_FEED_BODY,
+        )
+        releases = [latest_nightly, feed_release]
+
+        # 1. Source manifest still has api.github.com URL (interrupted before release_updater.py).
+        unnormalized = {
+            "version": "0.1.1-nightly.20261209.41",
+            "platforms": {
+                "linux-x86_64": {
+                    "signature": "SIG",
+                    "url": f"https://api.github.com/repos/{REPO}/releases/assets/999",
+                }
+            },
+        }
+
+        def unnormalized_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            if cmd[-1] == f"repos/{REPO}/releases/200/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(unnormalized), "")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        self.assertTrue(
+            check_nightly_feed_needs_heal(
+                REPO, latest_nightly=latest_nightly, releases=releases, runner=unnormalized_runner
+            )
+        )
+
+        # 2. Both source and feed are healthy and identical -> no heal needed.
+        healthy = _valid_manifest(latest_tag)
+
+        def healthy_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            if cmd[-1] == f"repos/{REPO}/releases/200/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 3001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(healthy), "")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        self.assertFalse(
+            check_nightly_feed_needs_heal(
+                REPO, latest_nightly=latest_nightly, releases=releases, runner=healthy_runner
+            )
+        )
+
+        # 3. Unsigned nightly release (no latest.json) -> no heal needed.
+        def unsigned_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(
+                cmd, 0, json.dumps([[{"id": 2002, "name": "Autra.AppImage"}]]), ""
+            )
+
+        self.assertFalse(
+            check_nightly_feed_needs_heal(
+                REPO, latest_nightly=latest_nightly, releases=releases, runner=unsigned_runner
+            )
+        )
 
 
 class StandaloneCliAndWorkflowContractTests(unittest.TestCase):
@@ -872,10 +1348,33 @@ class StandaloneCliAndWorkflowContractTests(unittest.TestCase):
         self.assertIn("cron: '23 0,12 * * *'", workflow_text)
         self.assertNotIn("force=true", workflow_text)
         self.assertNotIn("git/refs/tags/", workflow_text)
-        self.assertIn("release_channel.py plan", workflow_text)
-        self.assertIn("release_channel.py create-draft", workflow_text)
-        self.assertIn("release_channel.py sync-nightly-feed", workflow_text)
-        self.assertIn("release_channel.py prune-nightlies", workflow_text)
+        # Workflow tooling must be loaded from workflow revision via sparse-checkout in both jobs.
+        self.assertEqual(workflow_text.count("path: .release-tooling"), 2)
+        self.assertEqual(workflow_text.count("ref: ${{ github.sha }}"), 2)
+        self.assertEqual(workflow_text.count("sparse-checkout-cone-mode: false"), 2)
+        self.assertIn(
+            "python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py plan",
+            workflow_text,
+        )
+        self.assertIn(
+            "python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py create-draft",
+            workflow_text,
+        )
+        self.assertIn(
+            "python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py sync-nightly-feed",
+            workflow_text,
+        )
+        self.assertIn(
+            "python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py prune-nightlies",
+            workflow_text,
+        )
+        self.assertIn(
+            "python3 .release-tooling/tools/python/src/autosar_tooling/release_updater.py",
+            workflow_text,
+        )
+        # Feed self-heal steps run in prepare without triggering build when schedule skips rebuild.
+        self.assertIn("if: steps.plan.outputs.heal_feed == 'true'", workflow_text)
+        self.assertIn("HEAL_RELEASE_ID: ${{ steps.plan.outputs.heal_release_id }}", workflow_text)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+import urllib.parse
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -220,35 +221,90 @@ def select_previous_tag(releases: Sequence[Mapping[str, Any]]) -> str | None:
     return None
 
 
+def _find_nightly_feed_release(
+    releases: Sequence[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    feed_matches = [
+        dict(rel)
+        for rel in releases
+        if isinstance(rel, Mapping) and rel.get("tag_name") == NIGHTLY_FEED_TAG
+    ]
+    published = next((rel for rel in feed_matches if not bool(rel.get("draft", False))), None)
+    if published is not None:
+        return published
+    return feed_matches[0] if feed_matches else None
+
+
+def extract_manifest_referenced_tags(
+    manifest: Mapping[str, Any],
+    *,
+    repo: str,
+) -> set[str]:
+    """Extract all GitHub Release tags referenced by ``platforms[*].url`` in ``latest.json``."""
+    _validate_repo(repo)
+    if not isinstance(manifest, Mapping):
+        raise TypeError("Updater manifest must be a JSON object")
+    platforms = manifest.get("platforms")
+    if not isinstance(platforms, Mapping) or not platforms:
+        raise ValueError("Updater manifest must contain a non-empty 'platforms' object")
+
+    prefix = f"/{repo}/releases/download/"
+    tags: set[str] = set()
+    for platform, entry in platforms.items():
+        if not isinstance(entry, Mapping):
+            raise TypeError(f"Platform {platform!r} entry must be a JSON object")
+        url = entry.get("url")
+        if not isinstance(url, str) or not url:
+            raise ValueError(f"Platform {platform!r} is missing a non-empty 'url' field")
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc != "github.com":
+            raise ValueError(f"Platform {platform!r} URL must use https://github.com: {url!r}")
+        if parsed.query or parsed.fragment or url.endswith(("?", "#")):
+            raise ValueError(
+                f"Platform {platform!r} URL must not contain query or fragment: {url!r}"
+            )
+        if not parsed.path.startswith(prefix):
+            raise ValueError(
+                f"Platform {platform!r} URL does not reference {repo} release downloads: {url!r}"
+            )
+        remainder = parsed.path[len(prefix):]
+        parts = remainder.split("/")
+        if len(parts) != 2 or not parts[0] or not parts[1] or parts[0] in (".", ".."):
+            raise ValueError(
+                f"Platform {platform!r} URL does not have '<tag>/<filename>' structure: {url!r}"
+            )
+        tags.add(parts[0])
+    return tags
+
+
 def select_nightlies_to_prune(
     releases: Sequence[Mapping[str, Any]],
     *,
     keep: int = DEFAULT_NIGHTLY_RETENTION,
     protect_tag: str | None = None,
+    protect_tags: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
-    """Return published immutable nightly releases beyond the newest ``keep`` entries."""
+    """Return published immutable nightly releases beyond ``keep``, preserving protected tags."""
     if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
         raise ValueError(f"Retention keep count must be an integer >= 1, got {keep!r}")
     if protect_tag is not None and protect_tag != "" and not is_immutable_nightly_tag(protect_tag):
         raise ValueError(f"Protected tag must be an immutable nightly tag, got {protect_tag!r}")
 
+    protected_set: set[str] = set()
+    if protect_tag:
+        protected_set.add(protect_tag)
+    for tag in protect_tags:
+        if is_immutable_nightly_tag(tag):
+            protected_set.add(tag)
+
     published = list_published_immutable_nightlies(releases)
     if len(published) <= keep:
         return []
 
-    kept = list(published[:keep])
-    prunable = list(published[keep:])
-    if protect_tag:
-        protected_index = next(
-            (idx for idx, rel in enumerate(prunable) if rel.get("tag_name") == protect_tag),
-            None,
-        )
-        if protected_index is not None:
-            protected = prunable.pop(protected_index)
-            demoted = kept.pop()
-            kept.append(protected)
-            prunable.insert(0, demoted)
-    return prunable
+    must_keep = [rel for rel in published if str(rel.get("tag_name")) in protected_set]
+    unprotected = [rel for rel in published if str(rel.get("tag_name")) not in protected_set]
+    unprotected_slots = max(0, keep - len(must_keep))
+    return unprotected[unprotected_slots:]
 
 
 def format_nightly_release_body(
@@ -284,12 +340,19 @@ def plan_release(
     commit_sha: str,
     releases: Sequence[Mapping[str, Any]] = (),
     latest_nightly_commit_sha: str | None = None,
+    heal_feed_target: Mapping[str, Any] | None = None,
     now: datetime.datetime | None = None,
 ) -> dict[str, str]:
-    """Determine channel, tag, version, release name, skip flag, and previous changelog tag."""
+    """Determine channel, tag, version, release name, skip/heal flags, and previous tag."""
     sha = _validate_commit_sha(commit_sha)
     short_sha = sha[:7]
     normalized_input_channel = (input_channel or "").strip()
+    no_heal = {
+        "heal_feed": "false",
+        "heal_release_id": "",
+        "heal_tag": "",
+        "heal_commit_sha": "",
+    }
 
     if event == "push":
         if not is_stable_release_tag(ref_name):
@@ -309,6 +372,7 @@ def plan_release(
             "release_name": f"Autra {tag}",
             "prerelease": "false",
             "previous_tag": "",
+            **no_heal,
         }
 
     if event == "workflow_dispatch" and normalized_input_channel == "stable":
@@ -326,6 +390,7 @@ def plan_release(
             "release_name": f"Autra {tag}",
             "prerelease": "false",
             "previous_tag": "",
+            **no_heal,
         }
 
     if event == "schedule" or (
@@ -338,6 +403,22 @@ def plan_release(
             latest_sha = _validate_commit_sha(latest_nightly_commit_sha)
             if latest_sha == sha:
                 should_release = False
+
+        heal_outputs = dict(no_heal)
+        if not should_release and heal_feed_target is not None:
+            heal_release_id = _validate_release_id(heal_feed_target["id"])
+            heal_tag = str(heal_feed_target["tag_name"])
+            if not is_immutable_nightly_tag(heal_tag):
+                raise ValueError(
+                    f"Heal feed target must use an immutable nightly tag, got {heal_tag!r}"
+                )
+            heal_outputs = {
+                "heal_feed": "true",
+                "heal_release_id": heal_release_id,
+                "heal_tag": heal_tag,
+                "heal_commit_sha": sha,
+            }
+
         return {
             "should_release": "true" if should_release else "false",
             "channel": "nightly",
@@ -348,6 +429,7 @@ def plan_release(
             "release_name": f"Autra Nightly {version} ({short_sha})",
             "prerelease": "true",
             "previous_tag": previous_tag,
+            **heal_outputs,
         }
 
     raise ValueError(
@@ -560,10 +642,7 @@ def ensure_nightly_feed_release(
     _validate_repo(repo)
     sha = _validate_commit_sha(commit_sha)
     releases = fetch_releases(repo, runner=runner)
-    feed_matches = [rel for rel in releases if rel.get("tag_name") == NIGHTLY_FEED_TAG]
-    existing = next((rel for rel in feed_matches if not bool(rel.get("draft", False))), None)
-    if existing is None and feed_matches:
-        existing = feed_matches[0]
+    existing = _find_nightly_feed_release(releases)
 
     if existing is not None:
         feed_id = _validate_release_id(existing["id"])
@@ -634,6 +713,78 @@ def delete_release_asset(
         raise
 
 
+def check_nightly_feed_needs_heal(
+    repo: str,
+    *,
+    latest_nightly: Mapping[str, Any],
+    releases: Sequence[Mapping[str, Any]],
+    runner: CommandRunner = subprocess.run,
+) -> bool:
+    """Return True if the latest published nightly has ``latest.json`` not yet synced to ``nightly``."""
+    _validate_repo(repo)
+    latest_id = _validate_release_id(latest_nightly["id"])
+    latest_tag = str(latest_nightly["tag_name"])
+    if not is_immutable_nightly_tag(latest_tag):
+        raise ValueError(f"Expected immutable nightly tag, got {latest_tag!r}")
+
+    source_assets = _release_updater.fetch_release_assets(repo, latest_id, runner=runner)
+    source_manifest_asset = next(
+        (asset for asset in source_assets if asset.get("name") == UPDATER_MANIFEST_NAME),
+        None,
+    )
+    if source_manifest_asset is None:
+        # Unsigned nightly release has no latest.json; nothing to heal.
+        return False
+
+    source_manifest_id = source_manifest_asset.get("id")
+    if source_manifest_id is None:
+        return True
+
+    source_raw = _release_updater.download_release_asset(repo, source_manifest_id, runner=runner)
+    try:
+        source_manifest = _release_updater.validate_updater_manifest(
+            json.loads(source_raw),
+            repo=repo,
+            tag=latest_tag,
+        )
+    except (TypeError, ValueError, json.JSONDecodeError):
+        # Source latest.json still needs normalization via release_updater.py.
+        return True
+
+    feed_release = _find_nightly_feed_release(releases)
+    if feed_release is None:
+        return True
+    if (
+        feed_release.get("name") != NIGHTLY_FEED_NAME
+        or (feed_release.get("body") or "") != NIGHTLY_FEED_BODY
+        or bool(feed_release.get("draft", False))
+        or not bool(feed_release.get("prerelease", False))
+    ):
+        return True
+
+    feed_id = _validate_release_id(feed_release["id"])
+    feed_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
+    feed_names = [str(asset.get("name") or "") for asset in feed_assets]
+    if feed_names != [UPDATER_MANIFEST_NAME]:
+        return True
+
+    feed_manifest_id = feed_assets[0].get("id")
+    if feed_manifest_id is None:
+        return True
+
+    feed_raw = _release_updater.download_release_asset(repo, feed_manifest_id, runner=runner)
+    try:
+        feed_manifest = _release_updater.validate_updater_manifest(
+            json.loads(feed_raw),
+            repo=repo,
+            tag=latest_tag,
+        )
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return True
+
+    return feed_manifest != source_manifest
+
+
 def sync_nightly_update_feed(
     repo: str,
     *,
@@ -644,10 +795,10 @@ def sync_nightly_update_feed(
 ) -> bool:
     """Sync validated ``latest.json`` from an immutable nightly release to the ``nightly`` feed.
 
-    Uploads the validated ``latest.json`` before deleting any legacy non-manifest
-    assets on ``nightly`` so clients never observe a broken manifest window during
-    migration or on transient upload failure, then re-verifies that ``nightly``
-    contains only ``latest.json`` with all URLs pointing strictly to ``source_tag``.
+    Snapshots any existing ``latest.json`` on ``nightly`` before uploading with
+    ``--clobber`` and verifies the newly uploaded manifest before removing legacy
+    non-manifest assets. If upload or verification fails, restores the previous
+    ``latest.json`` snapshot before re-raising so clients do not observe a 404.
     """
     _validate_repo(repo)
     src_id = _validate_release_id(source_release_id)
@@ -687,53 +838,97 @@ def sync_nightly_update_feed(
 
     feed_release = ensure_nightly_feed_release(repo, commit_sha=sha, runner=runner)
     feed_id = _validate_release_id(feed_release["id"])
+    existing_feed_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
 
     with tempfile.TemporaryDirectory(prefix="autra-nightly-feed-") as temp_dir:
-        manifest_path = Path(temp_dir) / UPDATER_MANIFEST_NAME
+        temp_root = Path(temp_dir)
+        backup_path: Path | None = None
+        existing_manifest_asset = next(
+            (asset for asset in existing_feed_assets if asset.get("name") == UPDATER_MANIFEST_NAME),
+            None,
+        )
+        if existing_manifest_asset is not None and existing_manifest_asset.get("id") is not None:
+            backup_raw = _release_updater.download_release_asset(
+                repo, existing_manifest_asset["id"], runner=runner
+            )
+            backup_dir = temp_root / "backup"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            backup_path = backup_dir / UPDATER_MANIFEST_NAME
+            backup_path.write_text(backup_raw, encoding="utf-8")
+
+        manifest_path = temp_root / UPDATER_MANIFEST_NAME
         manifest_path.write_text(
             json.dumps(validated_manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-        _release_updater.upload_release_asset(repo, NIGHTLY_FEED_TAG, manifest_path, runner=runner)
 
-    feed_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
-    removed_assets: list[str] = []
-    for asset in feed_assets:
-        name = str(asset.get("name") or "")
-        if name == UPDATER_MANIFEST_NAME:
-            continue
-        asset_id = asset.get("id")
-        if asset_id is None:
-            raise ValueError(f"Feed release {feed_id} asset {name!r} is missing an 'id' field")
-        if delete_release_asset(repo, asset_id, runner=runner):
-            removed_assets.append(name)
+        removed_assets: list[str] = []
+        try:
+            _release_updater.upload_release_asset(
+                repo, NIGHTLY_FEED_TAG, manifest_path, runner=runner
+            )
 
-    verified_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
-    verified_names = [str(asset.get("name") or "") for asset in verified_assets]
-    if verified_names != [UPDATER_MANIFEST_NAME]:
-        raise ValueError(
-            f"{NIGHTLY_FEED_TAG!r} OTA feed release must contain only [{UPDATER_MANIFEST_NAME!r}], "
-            f"found {verified_names!r}"
-        )
+            feed_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
+            uploaded_manifest_asset = next(
+                (asset for asset in feed_assets if asset.get("name") == UPDATER_MANIFEST_NAME),
+                None,
+            )
+            if uploaded_manifest_asset is None or uploaded_manifest_asset.get("id") is None:
+                raise ValueError(
+                    f"{NIGHTLY_FEED_TAG!r} OTA feed release is missing uploaded "
+                    f"{UPDATER_MANIFEST_NAME!r} after --clobber"
+                )
+            uploaded_raw = _release_updater.download_release_asset(
+                repo, uploaded_manifest_asset["id"], runner=runner
+            )
+            uploaded_manifest = _release_updater.validate_updater_manifest(
+                json.loads(uploaded_raw),
+                repo=repo,
+                tag=source_tag,
+            )
+            if uploaded_manifest != validated_manifest:
+                raise ValueError(
+                    f"Uploaded {NIGHTLY_FEED_TAG!r} {UPDATER_MANIFEST_NAME} does not match "
+                    f"the validated manifest from {source_tag}"
+                )
 
-    verified_manifest_id = verified_assets[0].get("id")
-    if verified_manifest_id is None:
-        raise ValueError(
-            f"Feed release {feed_id} {UPDATER_MANIFEST_NAME} asset is missing an 'id' field"
-        )
-    uploaded_raw = _release_updater.download_release_asset(
-        repo, verified_manifest_id, runner=runner
-    )
-    uploaded_manifest = _release_updater.validate_updater_manifest(
-        json.loads(uploaded_raw),
-        repo=repo,
-        tag=source_tag,
-    )
-    if uploaded_manifest != validated_manifest:
-        raise ValueError(
-            f"Uploaded {NIGHTLY_FEED_TAG!r} {UPDATER_MANIFEST_NAME} does not match "
-            f"the validated manifest from {source_tag}"
-        )
+            for asset in feed_assets:
+                name = str(asset.get("name") or "")
+                if name == UPDATER_MANIFEST_NAME:
+                    continue
+                asset_id = asset.get("id")
+                if asset_id is None:
+                    raise ValueError(
+                        f"Feed release {feed_id} asset {name!r} is missing an 'id' field"
+                    )
+                if delete_release_asset(repo, asset_id, runner=runner):
+                    removed_assets.append(name)
+
+            verified_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
+            verified_names = [str(asset.get("name") or "") for asset in verified_assets]
+            if verified_names != [UPDATER_MANIFEST_NAME]:
+                raise ValueError(
+                    f"{NIGHTLY_FEED_TAG!r} OTA feed release must contain only "
+                    f"[{UPDATER_MANIFEST_NAME!r}], found {verified_names!r}"
+                )
+        except Exception:
+            if backup_path is not None:
+                try:
+                    _release_updater.upload_release_asset(
+                        repo, NIGHTLY_FEED_TAG, backup_path, runner=runner
+                    )
+                    print(
+                        f"Restored previous {NIGHTLY_FEED_TAG!r} {UPDATER_MANIFEST_NAME} "
+                        "snapshot after sync failure.",
+                        file=sys.stderr,
+                    )
+                except (subprocess.CalledProcessError, ValueError, OSError) as rollback_error:
+                    print(
+                        f"Failed to restore previous {NIGHTLY_FEED_TAG!r} "
+                        f"{UPDATER_MANIFEST_NAME} snapshot: {rollback_error}",
+                        file=sys.stderr,
+                    )
+            raise
 
     if removed_assets:
         print(
@@ -747,6 +942,33 @@ def sync_nightly_update_feed(
     return True
 
 
+def _resolve_nightly_feed_protected_tags(
+    repo: str,
+    releases: Sequence[Mapping[str, Any]],
+    *,
+    runner: CommandRunner = subprocess.run,
+) -> set[str]:
+    """Read tags referenced by the current ``nightly`` OTA feed ``latest.json``."""
+    feed_release = _find_nightly_feed_release(releases)
+    if feed_release is None:
+        return set()
+    feed_id = _validate_release_id(feed_release["id"])
+    feed_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
+    manifest_asset = next(
+        (asset for asset in feed_assets if asset.get("name") == UPDATER_MANIFEST_NAME),
+        None,
+    )
+    if manifest_asset is None:
+        return set()
+    manifest_id = manifest_asset.get("id")
+    if manifest_id is None:
+        raise ValueError(
+            f"Feed release {feed_id} {UPDATER_MANIFEST_NAME} asset is missing an 'id' field"
+        )
+    raw = _release_updater.download_release_asset(repo, manifest_id, runner=runner)
+    return extract_manifest_referenced_tags(json.loads(raw), repo=repo)
+
+
 def prune_old_nightly_releases(
     repo: str,
     *,
@@ -754,10 +976,37 @@ def prune_old_nightly_releases(
     protect_tag: str | None = None,
     runner: CommandRunner = subprocess.run,
 ) -> list[str]:
-    """Delete published immutable nightly releases and remote Git tags beyond ``keep``."""
+    """Delete published immutable nightly releases and remote Git tags beyond ``keep``.
+
+    Always protects both ``protect_tag`` and any immutable nightly tags currently
+    referenced by the fixed ``nightly`` OTA feed ``latest.json``. If the existing
+    ``nightly`` feed cannot be read or parsed, skips pruning conservatively so an
+    actively referenced release is never deleted.
+    """
     _validate_repo(repo)
     releases = fetch_releases(repo, runner=runner)
-    to_prune = select_nightlies_to_prune(releases, keep=keep, protect_tag=protect_tag)
+    try:
+        feed_protected_tags = _resolve_nightly_feed_protected_tags(repo, releases, runner=runner)
+    except (
+        subprocess.CalledProcessError,
+        TypeError,
+        ValueError,
+        KeyError,
+        json.JSONDecodeError,
+    ) as error:
+        print(
+            f"Skipping nightly retention pruning because current {NIGHTLY_FEED_TAG!r} OTA feed "
+            f"could not be read or parsed: {error}",
+            file=sys.stderr,
+        )
+        return []
+
+    to_prune = select_nightlies_to_prune(
+        releases,
+        keep=keep,
+        protect_tag=protect_tag,
+        protect_tags=feed_protected_tags,
+    )
     pruned_tags: list[str] = []
 
     for release in to_prune:
@@ -817,6 +1066,58 @@ def _parse_bool_flag(raw: str) -> bool:
     raise ValueError(f"Expected 'true' or 'false', got {raw!r}")
 
 
+def plan_release_from_repo(
+    repo: str,
+    *,
+    event: str,
+    ref_name: str,
+    input_channel: str,
+    run_number: str | int,
+    base_version: str,
+    commit_sha: str,
+    now: datetime.datetime | None = None,
+    runner: CommandRunner = subprocess.run,
+) -> dict[str, str]:
+    """Plan release outputs using live GitHub Releases state, including feed-heal detection."""
+    sha = _validate_commit_sha(commit_sha)
+    is_nightly = event == "schedule" or (
+        event == "workflow_dispatch" and (input_channel or "").strip() in ("", "nightly")
+    )
+    releases: list[dict[str, Any]] = []
+    latest_nightly_sha: str | None = None
+    heal_feed_target: dict[str, Any] | None = None
+
+    if is_nightly:
+        releases = fetch_releases(repo, runner=runner)
+        if event == "schedule":
+            published_nightlies = list_published_immutable_nightlies(releases)
+            if published_nightlies:
+                latest_nightly = published_nightlies[0]
+                latest_nightly_sha = resolve_release_commit_sha(
+                    repo, latest_nightly, runner=runner
+                )
+                if latest_nightly_sha == sha and check_nightly_feed_needs_heal(
+                    repo,
+                    latest_nightly=latest_nightly,
+                    releases=releases,
+                    runner=runner,
+                ):
+                    heal_feed_target = latest_nightly
+
+    return plan_release(
+        event=event,
+        ref_name=ref_name,
+        input_channel=input_channel,
+        run_number=run_number,
+        base_version=base_version,
+        commit_sha=sha,
+        releases=releases,
+        latest_nightly_commit_sha=latest_nightly_sha,
+        heal_feed_target=heal_feed_target,
+        now=now,
+    )
+
+
 def _cmd_plan(args: argparse.Namespace) -> int:
     commit_sha = (
         _validate_commit_sha(args.commit_sha)
@@ -826,27 +1127,14 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     tauri_conf = json.loads(Path(args.tauri_conf).read_text(encoding="utf-8"))
     base_version = tauri_conf["version"]
 
-    is_nightly = args.event == "schedule" or (
-        args.event == "workflow_dispatch" and (args.input_channel or "").strip() in ("", "nightly")
-    )
-    releases: list[dict[str, Any]] = []
-    latest_nightly_sha: str | None = None
-    if is_nightly:
-        releases = fetch_releases(args.repo)
-        if args.event == "schedule":
-            published_nightlies = list_published_immutable_nightlies(releases)
-            if published_nightlies:
-                latest_nightly_sha = resolve_release_commit_sha(args.repo, published_nightlies[0])
-
-    plan = plan_release(
+    plan = plan_release_from_repo(
+        args.repo,
         event=args.event,
         ref_name=args.ref_name,
         input_channel=args.input_channel,
         run_number=args.run_number,
         base_version=base_version,
         commit_sha=commit_sha,
-        releases=releases,
-        latest_nightly_commit_sha=latest_nightly_sha,
     )
     if args.github_output:
         write_github_outputs(Path(args.github_output), plan)
