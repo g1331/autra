@@ -6,6 +6,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 fn project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> PathBuf {
+    let sources = generate_project(scratch, channels, passive, dem);
+    super::sealed_builds::host_batch(&sources, &scratch.0.join("host-batch"))
+}
+
+fn generate_project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> PathBuf {
     let sources = crate::support::nm::sources(channels, channels, passive, dem);
     let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
     let application = if dem {
@@ -65,7 +70,7 @@ Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueTyp
     .unwrap()
     .generate(&project)
     .unwrap();
-    super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"))
+    project
 }
 
 fn run(
@@ -148,6 +153,50 @@ fn nm_output_epochs(text: &str) -> Vec<u64> {
                 .unwrap()
         })
         .collect()
+}
+
+#[test]
+fn nonzero_driver_id_uses_the_only_controller_slot() {
+    let scratch = Scratch::new();
+    let project = generate_project(&scratch, 1, false, false);
+    // The ARXML profile requires dense controller IDs. Exercise the C boundary
+    // by changing the symbolic ID consumed by the driver and host route tables.
+    let config = project.join("generated/include/Can_Cfg.h");
+    let source = fs::read_to_string(&config).unwrap();
+    let changed = source.replace(
+        "#define CanConf_CanController_Controller 0u",
+        "#define CanConf_CanController_Controller 1u",
+    );
+    assert_ne!(source, changed);
+    fs::write(config, changed).unwrap();
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("sparse-controller"),
+        "HostBatchV3",
+        &[
+            (0, ""),
+            (1, "RX 1 STANDARD 0 1296 4 0900ffff\n"),
+            (8, ""),
+            (18, "COMM 0 FULL\n"),
+            (30, ""),
+            (31, "MODE 1 BUS_OFF_HOLD\n"),
+            (60, ""),
+            (61, "MODE 1 BUS_OFF_CLEAR\n"),
+            (120, ""),
+        ],
+        None,
+    );
+    assert!(
+        !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
+        "{trace}"
+    );
+    assert_eq!(state(&trace, 0, 0, "controller"), 1, "{trace}");
+    assert_eq!(state(&trace, 8, 0, "cannm"), 5, "{trace}");
+    assert_eq!(state(&trace, 30, 0, "comm_mode"), 2, "{trace}");
+    assert!(state(&trace, 60, 0, "bor_count") >= 2, "{trace}");
+    assert_eq!(state(&trace, 120, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 120, 0, "bor_count"), 0, "{trace}");
 }
 
 #[test]

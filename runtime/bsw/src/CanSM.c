@@ -48,6 +48,7 @@
 #define CANSM_SID_BUS_OFF        0x04u
 #define CANSM_SID_MAIN           0x05u
 #define CANSM_SID_INDICATION     0x07u
+#define CANSM_SID_GET_BOR_COUNT  0x80u /**< Project-specific recovery observation API. */
 #define CANSM_E_UNINIT           0x01u
 #define CANSM_E_PARAM_POINTER    0x02u
 #define CANSM_E_INVALID_NETWORK  0x03u
@@ -378,12 +379,15 @@ CANSM_CODE Std_ReturnType CanSM_GetBusOffCount(NetworkHandleType network, uint8 
     uint8 error = 0u;
     SchM_Enter_CanSM_CANSM_STATE();
     const uint16 slot = CanSM_Network(network, FALSE, &error);
-    if ((slot < CANSM_NETWORK_CAPACITY) && (count != NULL_PTR)) {
-        *count = sm_states[slot].bus_off_count;
-    } else {
-        error = CANSM_E_PARAM_POINTER;
+    if (slot < CANSM_NETWORK_CAPACITY) {
+        if (count != NULL_PTR) {
+            *count = sm_states[slot].bus_off_count;
+        } else {
+            error = CANSM_E_PARAM_POINTER;
+        }
     }
     SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_GET_BOR_COUNT, error);
     return (error == 0u) ? E_OK : E_NOT_OK;
 }
 #define CANSM_STOP_SEC_CODE

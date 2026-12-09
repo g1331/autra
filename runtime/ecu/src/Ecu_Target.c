@@ -368,6 +368,18 @@ typedef struct {
 } Ecu_HostFramePolicyType;
 #include "Ecu_HostFramePolicy.h"
 
+static uint16_t host_controller_slot(uint8_t driver)
+{
+    uint16_t slot = CAN_CONTROLLER_CAPACITY;
+    for (uint16_t i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
+        if (Ecu_Policy.can_config->controllers[i].controller == driver) {
+            slot = i;
+            break;
+        }
+    }
+    return slot;
+}
+
 #if (ECU_CANSM_ENABLED == STD_ON)
 typedef struct {
     NetworkHandleType network; /**< ComM channel. */
@@ -385,7 +397,8 @@ typedef struct {
 #endif
 #include "Ecu_HostNetworkPolicy.h"
 
-static boolean bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Set only by the ECU owner. */
+static boolean
+    bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Indexed by controller slot, written by ECU owner. */
 
 static const Ecu_HostNetworkType *find_network(uint8_t handle, boolean by_controller)
 {
@@ -447,11 +460,13 @@ static EcuStatus wake_nm_receiver(const Ecu_BatchFrame *frame)
         const Ecu_HostNmWakeType *route = &host_nm_wake[i];
         if ((frame->channel == route->driver) && (frame->id == route->id)) {
             const Ecu_HostNetworkType *network = find_network(route->network, FALSE);
+            const uint16_t slot = host_controller_slot(frame->channel);
             Can_ControllerStateType mode;
-            if (CanIf_GetControllerMode(network->can_if, &mode) != E_OK) {
+            if ((slot >= CAN_CONTROLLER_CAPACITY) ||
+                (CanIf_GetControllerMode(network->can_if, &mode) != E_OK)) {
                 return ECU_ERR_CONTROLLER;
             }
-            if ((mode != CAN_CS_STARTED) && !bus_off_hold[frame->channel]) {
+            if ((mode != CAN_CS_STARTED) && !bus_off_hold[slot]) {
                 /* Simulate the transceiver wake-up: the first NM frame is now
                  * observable in receive-only mode. ComM owns the actual mode request. */
                 Can_HostSetControllerMode(frame->channel, CAN_STOPPED);
@@ -478,14 +493,25 @@ static boolean valid_network_command(const Ecu_BatchFrame *frame)
     return ((frame->kind == ECU_BATCH_BUS_OFF_HOLD) || (frame->kind == ECU_BATCH_BUS_OFF_CLEAR)) &&
         (find_network(frame->channel, TRUE) != NULL_PTR);
 }
+
+static EcuStatus host_set_bus_off_hold(uint8_t driver, boolean hold)
+{
+    const uint16_t slot = host_controller_slot(driver);
+    EcuStatus status = ECU_ERR_CONTROLLER;
+    if (slot < CAN_CONTROLLER_CAPACITY) {
+        bus_off_hold[slot] = hold;
+        status = ECU_OK;
+    }
+    return status;
+}
 #endif
 
 static boolean host_can_if_controller(uint8 channel, uint8 *controller)
 {
-    const uint16 index = channel;
-    const boolean valid = (index < CAN_CONTROLLER_CAPACITY) && (controller != NULL_PTR);
+    const uint16_t slot = host_controller_slot(channel);
+    const boolean valid = (slot < CAN_CONTROLLER_CAPACITY) && (controller != NULL_PTR);
     if (valid) {
-        *controller = Ecu_Policy.can_config->controllers[index].can_if;
+        *controller = Ecu_Policy.can_config->controllers[slot].can_if;
     }
     return valid;
 }
@@ -493,10 +519,10 @@ static boolean host_can_if_controller(uint8 channel, uint8 *controller)
 static int host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
 {
     int result = 0;
-    const uint16 controller = channel;
+    const uint16_t slot = host_controller_slot(channel);
     const boolean fd = (id & CAN_ID_FD_FLAG) != 0u;
-    if ((controller < CAN_CONTROLLER_CAPACITY) && Can_IsValidId(id) && Can_IsWireLength(id, dlc) &&
-        ((!fd) || (Ecu_Policy.can_config->controllers[controller].data_bitrate != 0u))) {
+    if ((slot < CAN_CONTROLLER_CAPACITY) && Can_IsValidId(id) && Can_IsWireLength(id, dlc) &&
+        ((!fd) || (Ecu_Policy.can_config->controllers[slot].data_bitrate != 0u))) {
         result = 1;
         for (uint32 i = 0u; i < (sizeof(frame_policies) / sizeof(frame_policies[0])); ++i) {
             const Ecu_HostFramePolicyType *frame = &frame_policies[i];
@@ -808,10 +834,8 @@ static EcuStatus consume_batch_input(const Ecu_BatchFrame *frame)
             break;
         }
         case ECU_BATCH_BUS_OFF_HOLD:
-            bus_off_hold[frame->channel] = TRUE;
-            break;
         case ECU_BATCH_BUS_OFF_CLEAR:
-            bus_off_hold[frame->channel] = FALSE;
+            status = host_set_bus_off_hold(frame->channel, frame->kind == ECU_BATCH_BUS_OFF_HOLD);
             break;
 #endif
         default:
@@ -901,10 +925,10 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
     }
     epoch = delivered;
 #if (ECU_CANSM_ENABLED == STD_ON)
-    for (uint16_t i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
-        const Can_ControllerConfigType *controller = &Ecu_Policy.can_config->controllers[i];
+    for (uint16_t slot = 0u; slot < CAN_CONTROLLER_CAPACITY; ++slot) {
+        const Can_ControllerConfigType *controller = &Ecu_Policy.can_config->controllers[slot];
         Can_ControllerStateType mode;
-        if (bus_off_hold[i] && (CanIf_GetControllerMode(controller->can_if, &mode) == E_OK) &&
+        if (bus_off_hold[slot] && (CanIf_GetControllerMode(controller->can_if, &mode) == E_OK) &&
             (mode == CAN_CS_STARTED)) {
             Can_HostSetControllerMode(controller->controller, CAN_BUS_OFF);
             Can_MainFunction_BusOff();

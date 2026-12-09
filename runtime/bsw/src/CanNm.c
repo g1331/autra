@@ -120,9 +120,30 @@ static CANNM_CODE uint16 CanNm_Channel(NetworkHandleType channel, uint8 *error)
     return slot;
 }
 
+static CANNM_CODE boolean CanNm_ValidPosition(CanNm_PduPositionType position, uint8 length)
+{
+    return (position == CANNM_PDU_OFF) ||
+        (((position == CANNM_PDU_BYTE_0) || (position == CANNM_PDU_BYTE_1)) &&
+         ((uint8)position < length));
+}
+
+static CANNM_CODE boolean CanNm_ValidConfig(const CanNm_ConfigType *config)
+{
+    boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
+        (config->channel_count == CANNM_CHANNEL_CAPACITY) &&
+        ((config->receive_count == 0u) || (config->receive != NULL_PTR));
+    for (uint16 i = 0u; (i < CANNM_CHANNEL_CAPACITY) && valid; ++i) {
+        const CanNm_ChannelConfigType *channel = &config->channels[i];
+        valid = (channel->length != 0u) && (channel->length <= CANNM_PDU_CAPACITY) &&
+            CanNm_ValidPosition(channel->nid, channel->length) &&
+            CanNm_ValidPosition(channel->cbv, channel->length);
+    }
+    return valid;
+}
+
 CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
 {
-    if ((cannmConfigPtr == NULL_PTR) || (cannmConfigPtr->channel_count != CANNM_CHANNEL_CAPACITY)) {
+    if (!CanNm_ValidConfig(cannmConfigPtr)) {
         CanNm_Report(CANNM_SID_INIT, CANNM_E_INIT_FAILED);
     } else {
         SchM_Enter_CanNm_CANNM_STATE();
@@ -252,9 +273,11 @@ CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
         if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
             error = CANNM_E_PARAM_POINTER;
         } else if (PduInfoPtr->SduLength == config->length) {
+            const uint8 cbv = (uint8)config->cbv;
             state->rx_pending = TRUE;
-            if (config->node_detection &&
-                ((PduInfoPtr->SduDataPtr[config->cbv] & CANNM_REPEAT_BIT) != 0u)) {
+            if (config->node_detection && (config->cbv != CANNM_PDU_OFF) &&
+                (cbv < config->length) &&
+                ((PduInfoPtr->SduDataPtr[cbv] & CANNM_REPEAT_BIT) != 0u)) {
                 state->received_repeat = TRUE;
             }
         } else {
@@ -298,7 +321,7 @@ CANNM_CODE boolean CanNm_ConfirmationId(PduIdType id, PduIdType *confirmation)
 {
     boolean found = FALSE;
     SchM_Enter_CanNm_CANNM_STATE();
-    if ((cannm_config != NULL_PTR) && (!cannm_config->passive)) {
+    if ((confirmation != NULL_PTR) && (cannm_config != NULL_PTR) && (!cannm_config->passive)) {
         for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
             const CanNm_ChannelConfigType *channel = &cannm_config->channels[i];
             if (channel->transmit == id) {
