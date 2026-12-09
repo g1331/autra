@@ -72,7 +72,7 @@ import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
 import { SourceEntry } from '../features/project/SourceEntry';
-import { Tabs, tabPanelProps } from '../features/project/Tabs';
+import { Tabs, tabId, tabPanelProps } from '../features/project/Tabs';
 import { iconSize } from '../shared/ui/icons';
 import { labelFromPath } from '../shared/ui/forms';
 import { targetLabel } from '../shared/ui/labels';
@@ -148,7 +148,7 @@ const documentLabels = {
   'project-entry': 'shell.document.project-entry',
 };
 export default function App() {
-  const { t, text } = useLocale();
+  const { t, text, language } = useLocale();
   const c = useWorkbench();
   const [paletteMode, setPaletteMode] = useState<PaletteMode | null>(null);
   const palette = paletteMode !== null;
@@ -158,7 +158,78 @@ export default function App() {
     () => window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
   const shellRef = useRef<HTMLDivElement>(null);
+  const documentTabsRef = useRef<HTMLDivElement>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
   const toolOpener = useRef<HTMLElement | null>(null);
+  const [tabOverflow, setTabOverflow] = useState({ left: false, right: false });
+  const [inspectorPhase, setInspectorPhase] = useState<
+    'unmounted' | 'entering' | 'open' | 'closing'
+  >(() => (c.inspectorVisible ? 'open' : 'unmounted'));
+  if (c.inspectorVisible && inspectorPhase === 'unmounted') {
+    setInspectorPhase('entering');
+  } else if (c.inspectorVisible && inspectorPhase === 'closing') {
+    setInspectorPhase('open');
+  } else if (!c.inspectorVisible && (inspectorPhase === 'open' || inspectorPhase === 'entering')) {
+    setInspectorPhase('closing');
+  }
+  useEffect(() => {
+    if (inspectorPhase !== 'entering') return;
+    const node = inspectorRef.current;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasTransition =
+      !reduced &&
+      Boolean(
+        node &&
+        window
+          .getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((value) => Number.parseFloat(value) > 0),
+      );
+    if (!hasTransition) {
+      const timer = window.setTimeout(() => setInspectorPhase('open'), 0);
+      return () => window.clearTimeout(timer);
+    }
+    const raf = requestAnimationFrame(() => {
+      void node?.offsetWidth;
+      setInspectorPhase('open');
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [inspectorPhase]);
+  useEffect(() => {
+    if (inspectorPhase !== 'closing') return;
+    const node = inspectorRef.current;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasTransition =
+      !reduced &&
+      Boolean(
+        node &&
+        window
+          .getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((value) => Number.parseFloat(value) > 0),
+      );
+    const finish = () => setInspectorPhase('unmounted');
+    if (!hasTransition) {
+      const timer = window.setTimeout(finish, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target !== node) return;
+      if (event.propertyName === 'width' || event.propertyName === 'transform') {
+        finish();
+      }
+    };
+    node?.addEventListener('transitionend', onTransitionEnd);
+    const timer = window.setTimeout(finish, 180);
+    return () => {
+      node?.removeEventListener('transitionend', onTransitionEnd);
+      window.clearTimeout(timer);
+    };
+  }, [inspectorPhase]);
   const toolbarReasonId = useId();
   const historyReasonId = useId();
   useLayoutEffect(() => {
@@ -654,6 +725,51 @@ export default function App() {
   const activeDocument = c.activeDocument;
   const source = c.projection?.sources.find((item) => item.sourceId === activeDocument.sourceId);
   const tabKey = (tab: DocumentTab) => `${tab.kind}-${tab.sourceId ?? ''}`;
+  const activeTabKey = tabKey(activeDocument);
+  useEffect(() => {
+    const el = documentTabsRef.current;
+    if (!el || !c.workspace) return;
+    const syncOverflow = () => {
+      const left = el.scrollLeft > 0;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setTabOverflow((previous) =>
+        previous.left === left && previous.right === right ? previous : { left, right },
+      );
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        el.scrollLeft += event.deltaY;
+        syncOverflow();
+      }
+    };
+    syncOverflow();
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('scroll', syncOverflow, { passive: true });
+    const observer = new ResizeObserver(syncOverflow);
+    observer.observe(el);
+    const tablist = el.querySelector<HTMLElement>('[role="tablist"]');
+    if (tablist) observer.observe(tablist);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('scroll', syncOverflow);
+      observer.disconnect();
+    };
+  }, [c.workspace, c.tabs, language]);
+  useEffect(() => {
+    if (!c.workspace) return;
+    const activeTabEl = document.getElementById(tabId('documents', activeTabKey));
+    if (!activeTabEl) return;
+    const reducedMotion =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    activeTabEl.scrollIntoView?.({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      inline: 'nearest',
+      block: 'nearest',
+    });
+  }, [activeTabKey, c.workspace]);
   const tabLabel = (tab: DocumentTab) =>
     tab.kind === 'source'
       ? labelFromPath(
@@ -987,14 +1103,14 @@ export default function App() {
                 <button
                   type="button"
                   className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.app.architectureShortcut')}
+                  aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
                   aria-pressed={activeDocument.kind === 'architecture'}
                   onClick={() => c.openDocument({ kind: 'architecture' })}
                 >
                   <LayoutGrid size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.architecture')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.architecture')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('shell.document.communication')}>
@@ -1006,9 +1122,9 @@ export default function App() {
                   onClick={() => c.openDocument({ kind: 'communication' })}
                 >
                   <Network size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.communication')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.communication')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('shell.document.diagnostics')}>
@@ -1020,9 +1136,9 @@ export default function App() {
                   onClick={() => c.openDocument({ kind: 'diagnostics' })}
                 >
                   <Activity size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.diagnostics')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.diagnostics')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('shell.document.scheduling')}>
@@ -1034,9 +1150,9 @@ export default function App() {
                   onClick={() => c.openDocument({ kind: 'scheduling' })}
                 >
                   <Clock size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.scheduling')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.scheduling')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('shell.document.testbench')}>
@@ -1049,9 +1165,9 @@ export default function App() {
                   data-testid="nav-rail-testbench"
                 >
                   <Cpu size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.testbench')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.testbench')}
+                  </span>
                 </button>
               </Tooltip>
               <span className="nav-rail-divider" aria-hidden="true" />
@@ -1059,14 +1175,14 @@ export default function App() {
                 <button
                   type="button"
                   className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.app.treeShortcut')}
+                  aria-label={c.navExpanded ? undefined : t('shell.command.tree')}
                   aria-pressed={c.treeVisible}
                   onClick={() => dispatchCommand('tree')}
                 >
                   <FolderTree size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.command.tree')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.command.tree')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('shell.document.configuration')}>
@@ -1078,9 +1194,9 @@ export default function App() {
                   onClick={() => c.openDocument({ kind: 'configuration' })}
                 >
                   <Layers size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.configuration')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.configuration')}
+                  </span>
                 </button>
               </Tooltip>
               {c.workspace.integrationCandidate ? (
@@ -1093,9 +1209,9 @@ export default function App() {
                     onClick={() => c.openDocument({ kind: 'integration' })}
                   >
                     <SlidersHorizontal size={iconSize.rail} aria-hidden="true" />
-                    {c.navExpanded ? (
-                      <span className="nav-rail-label">{t('shell.document.integration')}</span>
-                    ) : null}
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.integration')}
+                    </span>
                   </button>
                 </Tooltip>
               ) : null}
@@ -1108,9 +1224,9 @@ export default function App() {
                   onClick={() => c.openDocument({ kind: 'delivery' })}
                 >
                   <Code2 size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.document.delivery')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.document.delivery')}
+                  </span>
                 </button>
               </Tooltip>
               <span className="nav-rail-divider" aria-hidden="true" />
@@ -1123,9 +1239,9 @@ export default function App() {
                   onClick={() => dispatchCommand('problems')}
                 >
                   <CircleAlert size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.app.problems')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('shell.app.problems')}
+                  </span>
                   {c.errorCount > 0 ? (
                     <span className="nav-rail-badge mono" aria-hidden="true">
                       {c.navExpanded ? c.errorCount : ''}
@@ -1137,28 +1253,28 @@ export default function App() {
                 <button
                   type="button"
                   className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.app.buildShortcut')}
+                  aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
                   aria-pressed={c.toolWindow === 'build'}
                   onClick={() => dispatchCommand('build')}
                 >
                   <Hammer size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('editor.tools.tab.build')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('editor.tools.tab.build')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('shell.app.hostShortcut')}>
                 <button
                   type="button"
                   className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.app.hostShortcut')}
+                  aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
                   aria-pressed={c.toolWindow === 'host'}
                   onClick={() => dispatchCommand('host')}
                 >
                   <MonitorPlay size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('editor.tools.tab.host')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('editor.tools.tab.host')}
+                  </span>
                 </button>
               </Tooltip>
               <Tooltip label={t('editor.tools.tab.log')}>
@@ -1170,9 +1286,9 @@ export default function App() {
                   onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
                 >
                   <ScrollText size={iconSize.rail} aria-hidden="true" />
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('editor.tools.tab.log')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t('editor.tools.tab.log')}
+                  </span>
                 </button>
               </Tooltip>
               <span className="nav-rail-spacer" />
@@ -1188,9 +1304,9 @@ export default function App() {
                   ) : (
                     <PanelLeftOpen size={iconSize.rail} aria-hidden="true" />
                   )}
-                  {c.navExpanded ? (
-                    <span className="nav-rail-label">{t('shell.app.collapseRail')}</span>
-                  ) : null}
+                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                    {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
+                  </span>
                 </button>
               </Tooltip>
             </nav>
@@ -1199,127 +1315,141 @@ export default function App() {
           <section className="central-workspace" data-testid="central-workspace">
             {c.workspace ? (
               <>
-                <div className="document-tabs">
-                  {/* Activation reads sources and runs draft guards, so arrows only move focus. */}
-                  <Tabs
-                    id="documents"
-                    manual
-                    label={t('shell.app.documents')}
-                    selected={tabKey(activeDocument)}
-                    onSelect={(key) => {
-                      const tab = c.tabs.find((item) => tabKey(item) === key);
-                      if (!tab) return;
-                      if (tab.kind === 'source' && tab.sourceId) void c.readSource(tab.sourceId);
-                      else c.openDocument(tab);
-                    }}
-                    items={c.tabs.map((tab, index) => {
-                      const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
-                      const tabSource =
-                        tab.kind === 'source'
-                          ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
-                          : undefined;
-                      const activeObject =
-                        tab.kind === 'configuration'
-                          ? c.projection?.objects.find((item) => item.objectId === c.activeObjectId)
-                          : undefined;
-                      const extraItems = tabSource
-                        ? [
-                            {
-                              key: 'copy-file-path',
-                              group: 'locate',
-                              label: t('shell.tabs.copyFilePath'),
-                              onSelect: () => copyPathWithFeedback(displayPath(tabSource.path)),
-                            },
-                            {
-                              key: 'reveal-in-tree',
-                              group: 'locate',
-                              label: t('shell.tabs.revealInTree'),
-                              onSelect: () => c.revealInProjectTree('source', tabSource.sourceId),
-                            },
-                            ...(c.native
-                              ? [
-                                  {
-                                    key: 'open-in-file-manager',
-                                    group: 'locate',
-                                    label: t('action.openInFileManager'),
-                                    onSelect: () => void c.openInFileManager(tabSource.path),
-                                  },
-                                ]
-                              : []),
-                          ]
-                        : activeObject
+                <div
+                  className={[
+                    'document-tabs-shell',
+                    tabOverflow.left ? 'has-overflow-left' : '',
+                    tabOverflow.right ? 'has-overflow-right' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <div className="document-tabs" ref={documentTabsRef}>
+                    {/* Activation reads sources and runs draft guards, so arrows only move focus. */}
+                    <Tabs
+                      id="documents"
+                      manual
+                      label={t('shell.app.documents')}
+                      selected={activeTabKey}
+                      onReorder={c.reorderDocumentTab}
+                      onSelect={(key) => {
+                        const tab = c.tabs.find((item) => tabKey(item) === key);
+                        if (!tab) return;
+                        if (tab.kind === 'source' && tab.sourceId) void c.readSource(tab.sourceId);
+                        else c.openDocument(tab);
+                      }}
+                      items={c.tabs.map((tab, index) => {
+                        const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
+                        const tabSource =
+                          tab.kind === 'source'
+                            ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
+                            : undefined;
+                        const activeObject =
+                          tab.kind === 'configuration'
+                            ? c.projection?.objects.find(
+                                (item) => item.objectId === c.activeObjectId,
+                              )
+                            : undefined;
+                        const extraItems = tabSource
                           ? [
                               {
-                                key: 'copy-object-path',
+                                key: 'copy-file-path',
                                 group: 'locate',
-                                label: t('shell.tabs.copyObjectPath'),
-                                onSelect: () => copyPathWithFeedback(activeObject.path),
+                                label: t('shell.tabs.copyFilePath'),
+                                onSelect: () => copyPathWithFeedback(displayPath(tabSource.path)),
                               },
                               {
                                 key: 'reveal-in-tree',
                                 group: 'locate',
                                 label: t('shell.tabs.revealInTree'),
-                                onSelect: () =>
-                                  c.revealInProjectTree('object', activeObject.objectId),
+                                onSelect: () => c.revealInProjectTree('source', tabSource.sourceId),
                               },
+                              ...(c.native
+                                ? [
+                                    {
+                                      key: 'open-in-file-manager',
+                                      group: 'locate',
+                                      label: t('action.openInFileManager'),
+                                      onSelect: () => void c.openInFileManager(tabSource.path),
+                                    },
+                                  ]
+                                : []),
                             ]
-                          : [];
-                      return {
-                        key: tabKey(tab),
-                        label: tabLabel(tab),
-                        onClose: () => void c.closeDocument(tab),
-                        closeLabel: t('shell.app.closeTab', { tab: tabLabel(tab) }),
-                        closeIcon: <X size={iconSize.inline} aria-hidden="true" />,
-                        contextMenuItems: [
-                          {
-                            key: 'close',
-                            group: 'close',
-                            label: t('action.close'),
-                            shortcut: 'Ctrl+W',
-                            disabled: soleHomeTab,
-                            onSelect: () => void c.closeDocument(tab),
-                          },
-                          {
-                            key: 'close-others',
-                            group: 'close',
-                            label: t('shell.tabs.closeOthers'),
-                            disabled: c.tabs.length <= 1,
-                            onSelect: () => void c.closeOtherDocuments(tab),
-                          },
-                          {
-                            key: 'close-right',
-                            group: 'close',
-                            label: t('shell.tabs.closeToRight'),
-                            disabled: index >= c.tabs.length - 1,
-                            onSelect: () => void c.closeDocumentsToRight(tab),
-                          },
-                          {
-                            key: 'close-all',
-                            group: 'close',
-                            label: t('shell.tabs.closeAll'),
-                            disabled: soleHomeTab,
-                            onSelect: () => void c.closeAllDocuments(),
-                          },
-                          ...extraItems,
-                        ],
-                      };
-                    })}
-                  />
-                  <Tooltip label={t('shell.app.openConfiguration')}>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('shell.app.openConfiguration')}
-                      onClick={() => c.openDocument({ kind: 'configuration' })}
-                    >
-                      <Plus size={iconSize.control} aria-hidden="true" />
-                    </button>
-                  </Tooltip>
-                  <div
-                    className="document-tabs-drag-track"
-                    data-testid="document-tabs-drag-track"
-                    data-tauri-drag-region
-                  />
+                          : activeObject
+                            ? [
+                                {
+                                  key: 'copy-object-path',
+                                  group: 'locate',
+                                  label: t('shell.tabs.copyObjectPath'),
+                                  onSelect: () => copyPathWithFeedback(activeObject.path),
+                                },
+                                {
+                                  key: 'reveal-in-tree',
+                                  group: 'locate',
+                                  label: t('shell.tabs.revealInTree'),
+                                  onSelect: () =>
+                                    c.revealInProjectTree('object', activeObject.objectId),
+                                },
+                              ]
+                            : [];
+                        return {
+                          key: tabKey(tab),
+                          label: tabLabel(tab),
+                          onClose: soleHomeTab ? undefined : () => void c.closeDocument(tab),
+                          closeDisabled: soleHomeTab,
+                          closeLabel: t('shell.app.closeTab', { tab: tabLabel(tab) }),
+                          closeIcon: <X size={iconSize.inline} aria-hidden="true" />,
+                          contextMenuItems: [
+                            {
+                              key: 'close',
+                              group: 'close',
+                              label: t('action.close'),
+                              shortcut: 'Ctrl+W',
+                              disabled: soleHomeTab,
+                              onSelect: () => void c.closeDocument(tab),
+                            },
+                            {
+                              key: 'close-others',
+                              group: 'close',
+                              label: t('shell.tabs.closeOthers'),
+                              disabled: c.tabs.length <= 1,
+                              onSelect: () => void c.closeOtherDocuments(tab),
+                            },
+                            {
+                              key: 'close-right',
+                              group: 'close',
+                              label: t('shell.tabs.closeToRight'),
+                              disabled: index >= c.tabs.length - 1,
+                              onSelect: () => void c.closeDocumentsToRight(tab),
+                            },
+                            {
+                              key: 'close-all',
+                              group: 'close',
+                              label: t('shell.tabs.closeAll'),
+                              disabled: soleHomeTab,
+                              onSelect: () => void c.closeAllDocuments(),
+                            },
+                            ...extraItems,
+                          ],
+                        };
+                      })}
+                    />
+                    <Tooltip label={t('shell.app.openConfiguration')}>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t('shell.app.openConfiguration')}
+                        onClick={() => c.openDocument({ kind: 'configuration' })}
+                      >
+                        <Plus size={iconSize.control} aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                    <div
+                      className="document-tabs-drag-track"
+                      data-testid="document-tabs-drag-track"
+                      data-tauri-drag-region
+                    />
+                  </div>
                 </div>
                 <div
                   className="document-content"
@@ -1389,38 +1519,43 @@ export default function App() {
             ) : null}
             {c.workspace ? <ToolWindows controller={c} /> : null}
           </section>
-          {c.workspace && c.inspectorVisible ? (
+          {c.workspace && inspectorPhase !== 'unmounted' ? (
             <aside
-              className="inspector-pane"
+              ref={inspectorRef}
+              className={`inspector-pane${inspectorPhase !== 'open' ? ' is-collapsed' : ''}`}
               data-testid="auxiliary-drawer"
               aria-label={t('shell.app.drawerControls')}
+              aria-hidden={!c.inspectorVisible || undefined}
+              inert={!c.inspectorVisible || undefined}
             >
-              <PanelResizeHandle kind="inspector" />
-              <div className="panel-tabs">
-                <Tabs
-                  id="inspector"
-                  label={t('shell.app.inspectorViews')}
-                  selected={activeDrawerTab}
-                  onSelect={c.setInspectorTab}
-                  items={[
-                    { key: 'references', label: t('shell.app.references') },
-                    { key: 'changes', label: t('shell.app.changes') },
-                    { key: 'help', label: t('shell.app.fieldHelp') },
-                  ]}
-                />
-                <Tooltip label={t('shell.app.collapseInspector')}>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t('shell.app.collapseInspector')}
-                    onClick={() => c.setInspectorVisible(false)}
-                  >
-                    <ChevronRight size={iconSize.control} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-              </div>
-              <div className="inspector-scroll" {...tabPanelProps('inspector', activeDrawerTab)}>
-                <ObjectInspector controller={c} />
+              {c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
+              <div className="inspector-pane-inner">
+                <div className="panel-tabs">
+                  <Tabs
+                    id="inspector"
+                    label={t('shell.app.inspectorViews')}
+                    selected={activeDrawerTab}
+                    onSelect={c.setInspectorTab}
+                    items={[
+                      { key: 'references', label: t('shell.app.references') },
+                      { key: 'changes', label: t('shell.app.changes') },
+                      { key: 'help', label: t('shell.app.fieldHelp') },
+                    ]}
+                  />
+                  <Tooltip label={t('shell.app.collapseInspector')}>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t('shell.app.collapseInspector')}
+                      onClick={() => c.setInspectorVisible(false)}
+                    >
+                      <ChevronRight size={iconSize.control} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+                <div className="inspector-scroll" {...tabPanelProps('inspector', activeDrawerTab)}>
+                  <ObjectInspector controller={c} />
+                </div>
               </div>
             </aside>
           ) : null}

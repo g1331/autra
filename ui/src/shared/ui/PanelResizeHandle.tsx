@@ -3,15 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { clearPersistedPanelSize, writePersistedPanelSize } from '../../app/layoutPersistence';
 
 const panels = {
-  tree: { variable: '--panel-tree-width', label: 'editor.resize.tree', minimum: 180, direction: 1 },
+  tree: {
+    variable: '--panel-tree-width',
+    maxVariable: '--panel-tree-max-width',
+    label: 'editor.resize.tree',
+    minimum: 180,
+    direction: 1,
+  },
   inspector: {
     variable: '--panel-inspector-width',
+    maxVariable: '--panel-inspector-max-width',
     label: 'editor.resize.inspector',
     minimum: 220,
     direction: -1,
   },
   tools: {
     variable: '--panel-tools-height',
+    maxVariable: '--panel-tools-max-height',
     label: 'editor.resize.tools',
     minimum: 100,
     direction: -1,
@@ -79,6 +87,7 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
     if (!current) return;
     const bounded = Math.max(current.minimum, Math.min(current.maximum, Math.round(size)));
     current.root.style.setProperty(spec.variable, `${bounded}px`);
+    current.root.style.setProperty(spec.maxVariable, `${current.maximum}px`);
     writePersistedPanelSize(kind, bounded);
     setRange({ minimum: current.minimum, maximum: current.maximum, size: bounded });
   }
@@ -112,6 +121,9 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
       const limit = kind === 'tools' ? 'maxHeight' : 'maxWidth';
       const maximum = `${current.maximum}px`;
       if (current.panel.style[limit] !== maximum) current.panel.style[limit] = maximum;
+      if (current.root.style.getPropertyValue(panels[kind].maxVariable) !== maximum) {
+        current.root.style.setProperty(panels[kind].maxVariable, maximum);
+      }
       const size = Math.round(
         current.panel.getBoundingClientRect()[kind === 'tools' ? 'height' : 'width'],
       );

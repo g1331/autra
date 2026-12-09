@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { message, useLocale } from '../i18n';
 import { displayPath } from '../pathDisplay';
 import { editorScopeKeys, editorStatusKeys } from '../i18n/editors';
@@ -82,170 +83,192 @@ function ToolStatusIcon({ status }: { status: string }) {
 
 export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) {
   const { t, text } = useLocale();
+  const [retainedWindow, setRetainedWindow] = useState<ToolWindow | null>(c.toolWindow);
+  if (c.toolWindow !== null && c.toolWindow !== retainedWindow) {
+    setRetainedWindow(c.toolWindow);
+  }
+  useEffect(() => {
+    if (c.toolWindow !== null || retainedWindow === null) return;
+    const reducedMotion =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setRetainedWindow(null), reducedMotion ? 0 : 180);
+    return () => window.clearTimeout(timer);
+  }, [c.toolWindow, retainedWindow]);
+  const visibleWindow = c.toolWindow ?? retainedWindow;
+  const open = c.toolWindow !== null;
   return (
     <section className="bottom-tools" aria-label={t('editor.tools.heading')}>
-      {c.toolWindow ? <PanelResizeHandle kind="tools" /> : null}
-      {c.toolWindow ? (
-        <div className="tool-content" role="region" aria-label={text(toolLabels[c.toolWindow])}>
-          <header>
-            <strong>{text(toolLabels[c.toolWindow])}</strong>
-            <div className="tool-header-actions">
-              {c.toolWindow === 'problems' ? <ProblemsValidateAction controller={c} /> : null}
-              <Tooltip label={t('editor.tools.collapse')}>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t('editor.tools.collapse')}
-                  onClick={() => c.setToolWindow(null)}
-                >
-                  <ChevronDown size={iconSize.control} aria-hidden="true" />
-                </button>
-              </Tooltip>
-            </div>
-          </header>
-          {c.toolWindow === 'problems' ? (
-            <div>
-              <div className="validation-scopes">
-                <p className="field-help">{t('editor.tools.automaticChecks')}</p>
-                {c.projection?.validation.map((scope) => (
-                  <details key={scope.scope}>
-                    <summary>
-                      <ChevronRight size={iconSize.inline} aria-hidden="true" />
-                      <ToolStatusIcon status={scope.status} />
-                      {t(editorScopeKeys[scope.scope])} · {t(editorStatusKeys[scope.status])}
+      {open ? <PanelResizeHandle kind="tools" /> : null}
+      <div
+        className={`tool-content${open ? '' : ' is-collapsed'}`}
+        role={open ? 'region' : undefined}
+        aria-label={visibleWindow ? text(toolLabels[visibleWindow]) : undefined}
+        aria-hidden={!open || undefined}
+        inert={!open || undefined}
+      >
+        {visibleWindow ? (
+          <>
+            <header>
+              <strong>{text(toolLabels[visibleWindow])}</strong>
+              <div className="tool-header-actions">
+                {visibleWindow === 'problems' ? <ProblemsValidateAction controller={c} /> : null}
+                <Tooltip label={t('editor.tools.collapse')}>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t('editor.tools.collapse')}
+                    onClick={() => c.setToolWindow(null)}
+                  >
+                    <ChevronDown size={iconSize.control} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              </div>
+            </header>
+            {visibleWindow === 'problems' ? (
+              <div>
+                <div className="validation-scopes">
+                  <p className="field-help">{t('editor.tools.automaticChecks')}</p>
+                  {c.projection?.validation.map((scope) => (
+                    <details key={scope.scope}>
+                      <summary>
+                        <ChevronRight size={iconSize.inline} aria-hidden="true" />
+                        <ToolStatusIcon status={scope.status} />
+                        {t(editorScopeKeys[scope.scope])} · {t(editorStatusKeys[scope.status])}
+                      </summary>
+                      {scope.coverage.map((coverage) => (
+                        <p key={coverage.ruleId}>
+                          {coverage.ruleId} ·{' '}
+                          {coverage.supported
+                            ? t('editor.tools.supported')
+                            : t('editor.tools.unsupported')}{' '}
+                          · {text(coverage.reason ?? '')}
+                        </p>
+                      ))}
+                    </details>
+                  ))}
+                </div>
+                <RejectionDetails controller={c} />
+                <ProblemsTable controller={c} />
+                {!c.problemCount ? (
+                  <p className="empty-state">{t('editor.tools.noProblems')}</p>
+                ) : null}
+              </div>
+            ) : null}
+            {visibleWindow === 'generation' ? (
+              <div>
+                <p role="status" className="tool-status-line">
+                  <ToolStatusIcon status={c.stages.generate.state} />
+                  <span>
+                    {t(editorStatusKeys[c.stages.generate.state])} ·{' '}
+                    {displayPath(text(c.stages.generate.detail))}
+                  </span>
+                </p>
+                {c.generated ? (
+                  <>
+                    <p className="mono path-text">{displayPath(c.generated.outputDirectory)}</p>
+                    <CopyText
+                      text={displayPath(c.generated.outputDirectory)}
+                      label={t('action.copyPath')}
+                    />
+                    <ul>
+                      {c.generated.files.map((file) => (
+                        <li key={file} className="mono">
+                          {file}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p>{t('editor.tools.noGeneration')}</p>
+                )}
+              </div>
+            ) : null}
+            {visibleWindow === 'build' ? (
+              <div>
+                <p role="status" className="tool-status-line">
+                  <ToolStatusIcon status={c.stages.build.state} />
+                  <span>
+                    {t(editorStatusKeys[c.stages.build.state])} ·{' '}
+                    {displayPath(text(c.stages.build.detail))}
+                  </span>
+                </p>
+                <CommandActions
+                  actions={[
+                    ...(c.workspace?.integrationCandidate
+                      ? [{ command: commandById(c, 'preflight') }]
+                      : []),
+                    { command: commandById(c, 'build-ecu') },
+                  ]}
+                />
+                {c.preflight ? (
+                  <OwnedLog
+                    text={c.preflight.logs.map(text).join('\n')}
+                    label={t('editor.tools.preflightLabel', {
+                      status: t(editorStatusKeys[c.preflight.status]),
+                    })}
+                  />
+                ) : null}
+                {c.built ? (
+                  <>
+                    <p className="mono path-text">{displayPath(c.built.binaryPath)}</p>
+                    <CopyText text={displayPath(c.built.binaryPath)} label={t('action.copyPath')} />
+                    <OwnedLog text={c.built.log} label={t('shell.delivery.buildLog')} />
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {visibleWindow === 'host' ? (
+              <div>
+                <p role="status" className="tool-status-line">
+                  <ToolStatusIcon status={c.stages.virtual.state} />
+                  <span>
+                    {t(editorStatusKeys[c.stages.virtual.state])} · {text(c.stages.virtual.detail)}
+                  </span>
+                </p>
+                <CommandActions actions={[{ command: commandById(c, 'verify-ecu') }]} />
+                {c.virtualResult ? (
+                  <OwnedLog
+                    text={c.virtualResult.log}
+                    label={
+                      c.virtualResult.passed
+                        ? t('editor.tools.hostPassed')
+                        : t('editor.tools.hostFailed')
+                    }
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            {visibleWindow === 'log' ? (
+              <div>
+                <CopyText
+                  text={() =>
+                    c.operationLog
+                      .map(
+                        (entry) =>
+                          `${commandLabel(entry.command)} (${entry.command}) · ${t(editorStatusKeys[entry.outcome])}\n${text(entry.detail)}`,
+                      )
+                      .join('\n\n')
+                  }
+                  label={t('action.copyLog')}
+                />
+                <p className="field-help">{t('editor.tools.sessionHelp')}</p>
+                {c.operationLog.slice(-100).map((entry, index) => (
+                  <details key={`${entry.command}-${index}`}>
+                    <summary className="tool-log-summary">
+                      <ToolStatusIcon status={entry.outcome} />
+                      <span>
+                        {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
+                      </span>
                     </summary>
-                    {scope.coverage.map((coverage) => (
-                      <p key={coverage.ruleId}>
-                        {coverage.ruleId} ·{' '}
-                        {coverage.supported
-                          ? t('editor.tools.supported')
-                          : t('editor.tools.unsupported')}{' '}
-                        · {text(coverage.reason ?? '')}
-                      </p>
-                    ))}
+                    <OwnedLog text={entry.detail} label={t('editor.dialog.details')} />
                   </details>
                 ))}
               </div>
-              <RejectionDetails controller={c} />
-              <ProblemsTable controller={c} />
-              {!c.problemCount ? (
-                <p className="empty-state">{t('editor.tools.noProblems')}</p>
-              ) : null}
-            </div>
-          ) : null}
-          {c.toolWindow === 'generation' ? (
-            <div>
-              <p role="status" className="tool-status-line">
-                <ToolStatusIcon status={c.stages.generate.state} />
-                <span>
-                  {t(editorStatusKeys[c.stages.generate.state])} ·{' '}
-                  {displayPath(text(c.stages.generate.detail))}
-                </span>
-              </p>
-              {c.generated ? (
-                <>
-                  <p className="mono path-text">{displayPath(c.generated.outputDirectory)}</p>
-                  <CopyText
-                    text={displayPath(c.generated.outputDirectory)}
-                    label={t('action.copyPath')}
-                  />
-                  <ul>
-                    {c.generated.files.map((file) => (
-                      <li key={file} className="mono">
-                        {file}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p>{t('editor.tools.noGeneration')}</p>
-              )}
-            </div>
-          ) : null}
-          {c.toolWindow === 'build' ? (
-            <div>
-              <p role="status" className="tool-status-line">
-                <ToolStatusIcon status={c.stages.build.state} />
-                <span>
-                  {t(editorStatusKeys[c.stages.build.state])} ·{' '}
-                  {displayPath(text(c.stages.build.detail))}
-                </span>
-              </p>
-              <CommandActions
-                actions={[
-                  ...(c.workspace?.integrationCandidate
-                    ? [{ command: commandById(c, 'preflight') }]
-                    : []),
-                  { command: commandById(c, 'build-ecu') },
-                ]}
-              />
-              {c.preflight ? (
-                <OwnedLog
-                  text={c.preflight.logs.map(text).join('\n')}
-                  label={t('editor.tools.preflightLabel', {
-                    status: t(editorStatusKeys[c.preflight.status]),
-                  })}
-                />
-              ) : null}
-              {c.built ? (
-                <>
-                  <p className="mono path-text">{displayPath(c.built.binaryPath)}</p>
-                  <CopyText text={displayPath(c.built.binaryPath)} label={t('action.copyPath')} />
-                  <OwnedLog text={c.built.log} label={t('shell.delivery.buildLog')} />
-                </>
-              ) : null}
-            </div>
-          ) : null}
-          {c.toolWindow === 'host' ? (
-            <div>
-              <p role="status" className="tool-status-line">
-                <ToolStatusIcon status={c.stages.virtual.state} />
-                <span>
-                  {t(editorStatusKeys[c.stages.virtual.state])} · {text(c.stages.virtual.detail)}
-                </span>
-              </p>
-              <CommandActions actions={[{ command: commandById(c, 'verify-ecu') }]} />
-              {c.virtualResult ? (
-                <OwnedLog
-                  text={c.virtualResult.log}
-                  label={
-                    c.virtualResult.passed
-                      ? t('editor.tools.hostPassed')
-                      : t('editor.tools.hostFailed')
-                  }
-                />
-              ) : null}
-            </div>
-          ) : null}
-          {c.toolWindow === 'log' ? (
-            <div>
-              <CopyText
-                text={() =>
-                  c.operationLog
-                    .map(
-                      (entry) =>
-                        `${commandLabel(entry.command)} (${entry.command}) · ${t(editorStatusKeys[entry.outcome])}\n${text(entry.detail)}`,
-                    )
-                    .join('\n\n')
-                }
-                label={t('action.copyLog')}
-              />
-              <p className="field-help">{t('editor.tools.sessionHelp')}</p>
-              {c.operationLog.slice(-100).map((entry, index) => (
-                <details key={`${entry.command}-${index}`}>
-                  <summary className="tool-log-summary">
-                    <ToolStatusIcon status={entry.outcome} />
-                    <span>
-                      {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
-                    </span>
-                  </summary>
-                  <OwnedLog text={entry.detail} label={t('editor.dialog.details')} />
-                </details>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+            ) : null}
+          </>
+        ) : null}
+      </div>
       <nav className="tool-tabs" aria-label={t('editor.tools.bottom')}>
         {(Object.keys(toolLabels) as ToolWindow[]).map((key) => (
           <button

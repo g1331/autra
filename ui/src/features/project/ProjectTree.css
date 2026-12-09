@@ -9,8 +9,35 @@
   border-radius: 8px;
   overflow: hidden;
   min-height: 0;
+  opacity: 1;
+  margin-left: 0;
+  transition:
+    width var(--motion-panel) var(--motion-ease-out),
+    opacity var(--motion-overlay) var(--motion-ease-out),
+    border-width var(--motion-panel) var(--motion-ease-out),
+    margin-left var(--motion-panel) var(--motion-ease-out);
 }
-.project-tree > header {
+.project-tree.is-collapsed {
+  width: 0;
+  opacity: 0;
+  border-width: 0;
+  margin-left: -6px;
+  pointer-events: none;
+  transition:
+    width var(--motion-panel) var(--motion-ease-exit),
+    opacity var(--motion-panel) var(--motion-ease-exit),
+    border-width var(--motion-panel) var(--motion-ease-exit),
+    margin-left var(--motion-panel) var(--motion-ease-exit);
+}
+.project-tree-inner {
+  width: min(var(--panel-tree-width, var(--tree-width)), var(--panel-tree-max-width, 600px));
+  flex: none;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.project-tree-inner > header {
   min-height: 34px;
   padding: 4px 10px;
   display: flex;
@@ -18,7 +45,7 @@
   gap: 5px;
   border-bottom: 1px solid var(--line);
 }
-.project-tree > header > strong {
+.project-tree-inner > header > strong {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -38,7 +65,7 @@
   min-height: 34px;
   border-bottom: 1px solid var(--line);
 }
-.inspector-pane > .panel-tabs {
+.inspector-pane-inner > .panel-tabs {
   min-height: 39px;
   padding-right: 6px;
 }

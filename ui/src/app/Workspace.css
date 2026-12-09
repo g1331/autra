@@ -11,24 +11,84 @@
   border-radius: 8px;
   overflow: hidden;
 }
+.document-tabs-shell {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.document-tabs-shell::before,
+.document-tabs-shell::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity var(--motion-instant) var(--motion-ease-out);
+}
+.document-tabs-shell::before {
+  left: 0;
+  background: linear-gradient(to right, var(--surface), transparent);
+}
+.document-tabs-shell::after {
+  right: 0;
+  background: linear-gradient(to left, var(--surface), transparent);
+}
+.document-tabs-shell.has-overflow-left::before {
+  opacity: 1;
+}
+.document-tabs-shell.has-overflow-right::after {
+  opacity: 1;
+}
 .document-tabs {
   display: flex;
   align-items: stretch;
   flex: none;
   min-height: 34px;
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.document-tabs::-webkit-scrollbar {
+  height: 0;
+  display: none;
 }
 .document-tabs > [role='tablist'] {
   display: flex;
   flex: none;
+  position: relative;
+}
+.document-tabs > [role='tablist'].is-tab-dragging {
+  user-select: none;
+  cursor: grabbing;
 }
 .document-tabs [role='presentation'] {
+  position: relative;
   display: flex;
   align-items: center;
   border-right: 1px solid var(--line);
   flex: none;
+}
+.document-tabs [role='presentation'].is-reorderable {
+  touch-action: pan-y;
+}
+.document-tabs > [role='tablist'].is-tab-dragging [role='presentation']:not(.is-dragging) {
+  transition: transform var(--motion-reorder) var(--motion-ease-out);
+}
+.document-tabs [role='presentation'].is-dragging {
+  z-index: 5;
+  background: var(--overlay);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.16);
+  cursor: grabbing;
+  transition: none;
+}
+.document-tabs [role='presentation'].is-dragging [role='tab'] {
+  cursor: grabbing;
 }
 .document-tabs [role='tab'] {
   border-radius: 0;

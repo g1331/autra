@@ -94,6 +94,23 @@ label > .select-trigger {
   border: 1px solid var(--border-control);
   border-radius: 6px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  transform-origin: var(--radix-select-content-transform-origin, top center);
+}
+.select-content[data-side='top'] {
+  --overlay-shift: 3px;
+}
+.select-content[data-side='bottom'] {
+  --overlay-shift: -3px;
+}
+.select-content[data-side='left'],
+.select-content[data-side='right'] {
+  --overlay-shift: 0px;
+}
+.select-content[data-state='open'] {
+  animation: autra-overlay-in var(--motion-overlay) var(--motion-ease-out);
+}
+.select-content[data-state='closed'] {
+  animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
 }
 :root[data-theme='dark'] .select-content {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.36);
