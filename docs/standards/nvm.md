@@ -19,8 +19,9 @@
 
 本阶段省略数据集与索引 API、块保护与 RAM 状态 API、版本查询、取消／擦除／失效、RestoreBlockDefaults、PRAM 专用服务、ValidateAll、FirstInitAll 及底层完成回调。省略优先级队列、重试、显式同步、MemIf 广播和 Dem 事件。当前 ReadAll 遍历所有受支持块，WriteAll 写回永久 RAM，使用镜像布局标识代替标准保留配置块。推进 #773 的诊断存储集成时须核对 Dem 事件、请求队列与生命周期，真实 Flash 验收随目标平台进行。
 
+## MISRA 记录
+
 | 规则 | 适用位置 | 理由与控制 | 依据 |
 | --- | --- | --- | --- |
 | MISRA C:2012 Rule 2.5 | `runtime/bsw/include/NvM_Version.h` 中 `NVM_AR_RELEASE_REVISION_VERSION`、`NVM_SW_MAJOR_VERSION`、`NVM_SW_MINOR_VERSION`、`NVM_SW_PATCH_VERSION` | 发布固定版本身份。所选配置省略版本查询。依据为 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
-
 | MISRA C:2012 Directive 4.10 | `runtime/bsw/include/NvM_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 需要逐次处理同一头的 START／STOP。 仅接收 NvM 的段请求，拒绝嵌套、错配与未知请求。 | 维护者 原用户决定，ADR 0023 |

@@ -244,7 +244,7 @@ class Canvas:
             self.text(x + 26, y + 4, LEGEND_TEXT[key], 12)
             x += 40 + 7 * len(LEGEND_TEXT[key])
         for label, status in (("host substitute", SUBSTITUTE), ("not provided", ABSENT)):
-            self.module(x + 10, y - 12, 120, Module(label, "", status, "v1.0.0" if status == ABSENT else ""), False)
+            self.module(x + 10, y - 12, 120, Module(label, "", status), False)
             x += 140
         self.text(20, y + 30, note, 11.5, "#6b7280")
 
@@ -294,7 +294,7 @@ def full(tallies: dict[str, Tally]) -> str:
     canvas.panel(20, cross, width - 40, 62, "Cross-cutting specifications")
     for index, item in enumerate(CROSS):
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
-    canvas.legend(cross + 92, f"Version labels follow docs/architecture/roadmap.md; no label means no scheduled milestone. {DISCLAIMER}")
+    canvas.legend(cross + 92, f"Versions follow docs/architecture/roadmap.md. v0.4.0 covers tooling and CI. {DISCLAIMER}")
     return canvas.svg()
 
 

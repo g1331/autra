@@ -3,54 +3,17 @@ use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::ffi::OsString;
 use std::{fs, path::Path, time::Duration};
 
-#[test]
-fn persistence_rejections_report_the_r24_11_error_identity() {
-    let scratch = Scratch::new();
-    let plan = build(&crate::support::persistence::sources()).unwrap();
-    let files = prepared_pipeline_files_for_target(&plan, tooling::native_target());
-    for (name, contents) in files {
-        let path = scratch.0.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, contents).unwrap();
-    }
-    let target: serde_json::Value =
-        serde_json::from_slice(&fs::read(scratch.0.join("target.json")).unwrap()).unwrap();
-    let binary = tooling::native_binary(&scratch.0, "persistence-errors");
-    let mut cc = tooling::c_compiler();
-    cc.current_dir(&scratch.0).arg("-Werror");
-    for flag in target["compilerFlags"].as_array().unwrap() {
-        cc.arg(flag.as_str().unwrap());
-    }
-    for include in target["includePaths"].as_array().unwrap() {
-        cc.arg("-I").arg(include.as_str().unwrap());
-    }
-    if cfg!(target_os = "linux") {
-        cc.arg("-pthread");
-    }
-    cc.args([
-        "bsw/src/Crc.c",
-        "bsw/src/Fee.c",
-        "bsw/src/NvM.c",
-        "bsw/src/Det.c",
-        "integration/src/Det_Host.c",
-        "integration/src/Fee_HostStorage.c",
-        "integration/src/SchM_Persistence_Host.c",
-        "integration/src/SchM_CanIf_Host.c",
-        "integration/src/Can_HostLock.c",
-    ])
-    .arg(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/bsw-contracts/persistence_errors.c"),
-    )
-    .arg("-o")
-    .arg(&binary);
+fn assert_persistence_rejections(project: &Path, build_dir: &Path, scratch: &Path) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/bsw-contracts/persistence_errors.c");
     let build = tooling::run_public_command(
-        &mut cc,
-        &scratch.0,
-        "compile-persistence-errors",
-        Duration::from_secs(30),
+        &mut tooling::ecu_production_build_command(project, build_dir, "probe", Some(&source)),
+        scratch,
+        "build-persistence-errors",
+        Duration::from_secs(120),
     );
     assert!(build.status.success(), "{build:?}");
+    let binary = tooling::native_binary(build_dir, "ecu_probe");
     for (mode, report, code) in [
         ("fee-uninit", "21/0/6/1", 134),
         ("nvm-uninit", "20/0/12/20", 134),
@@ -66,7 +29,7 @@ fn persistence_rejections_report_the_r24_11_error_identity() {
     ] {
         let result = tooling::run_public_command(
             std::process::Command::new(&binary).arg(mode),
-            &scratch.0,
+            scratch,
             mode,
             Duration::from_secs(30),
         );
@@ -233,4 +196,5 @@ fn host_emulated_store_round_trips_and_recovers() {
         let errors = run(name, true, &[], "startup=8 read=8 value=1122", true);
         assert!(errors.contains(message), "{errors}");
     }
+    assert_persistence_rejections(&project, &build_dir, &scratch.0);
 }

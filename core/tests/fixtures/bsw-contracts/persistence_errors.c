@@ -4,16 +4,10 @@
  */
 #include "Det.h"
 #include "Fee.h"
-#include "NvM_Cfg.h"
+#include "NvM.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-
-static uint8 ram[4];
-static uint8 transfer[5];
-static const uint8 rom[4] = {0u};
-const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{2u, 1u, 2u, 4u, 1u, ram, rom}};
-uint8 *const NvM_TransferBuffer = transfer;
 
 static const Fee_BlockType slots[] = {{1u, 0u, 5u}, {2u, 6u, 5u}};
 static const Fee_ConfigType fee_config = {slots, 2u};

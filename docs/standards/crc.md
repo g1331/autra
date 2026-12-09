@@ -20,8 +20,9 @@
 
 本阶段省略 `Crc_GetVersionInfo`、`Crc_CalculateCRC16ARC`、`Crc_CalculateCRC32P4`、`Crc_CalculateCRC32P76`、`Crc_CalculateCRC64` 及查表／硬件后端。扩展时按所需算法核对 §7 与 §8 的配置、固定向量和分段计算。版本 API 启用前须确定正式供应方身份（#59）。
 
+## MISRA 记录
+
 | 规则 | 适用位置 | 理由与控制 | 依据 |
 | --- | --- | --- | --- |
 | MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Crc_Version.h` 中 `CRC_MODULE_ID`、`CRC_AR_RELEASE_REVISION_VERSION`、`CRC_SW_MAJOR_VERSION`、`CRC_SW_MINOR_VERSION`、`CRC_SW_PATCH_VERSION` | 发布固定模块与版本身份。所选计算 API 无需读取这些宏。依据为 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
-
 | MISRA C:2012 Directive 4.10 | `runtime/bsw/include/Crc_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 需要逐次处理同一头的 START／STOP。 仅接收 Crc 的段请求，拒绝嵌套、错配与未知请求。 | 维护者 原用户决定，ADR 0023 |

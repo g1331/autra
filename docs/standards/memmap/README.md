@@ -36,6 +36,14 @@
 
 映射协议、producer、段类别、目标工具链／链接布局或来源责任变化时重评；新增位置必须通过模式检查，模式外错误照常修复。既有原始诊断照常可见，实际源码注释由后续自有／生成代码整改沿 C 编码规范添加。本记录不覆盖 D4.10 或其他规则。
 
+### Crc、Fee、NvM 请求位置
+
+| 规则 | 适用位置 | 控制 | 授权 |
+| --- | --- | --- | --- |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Crc_MemMap.h` 中 `#undef CRC_START_SEC_CODE`、`#undef CRC_STOP_SEC_CODE` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Fee_MemMap.h` 中 `#undef FEE_START_SEC_CODE`、`#undef FEE_STOP_SEC_CODE`、`#undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/NvM_MemMap.h` 中 `#undef NVM_START_SEC_CODE`、`#undef NVM_STOP_SEC_CODE`、`#undef NVM_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED`、`#undef NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
+
 ## D4.10 可重入头的正式记录
 
 本记录按 AMD2.4／AMD2.5 修订后的 §6.2.2 及 MISRA Compliance:2020 第 4 节接续既有逐处技术评估。基线为 `c3bff230`，语言 C99，目标为 `linux-x64-controlled-v1`／`windows-x64-controlled-v1`，配置为正常四 profile 的 HostBatch／probe。指定技术权威的同意沿 [2026-10-17 的决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641)及 ADR 0023 的条件授权；项目实现者于 2026-11-07 逐项评估。原文及修改后源码闭包的独立复核、实际平台验收共同确定本次已闭合实例，精确 head、完成状态、发现与处置集中在实施 PR。
@@ -128,11 +136,3 @@ R20.9（Required，印刷161／PDF169）的原文示例明确允许defined(B)与
 `0d627485`的四个漏报位置仍按旧字节保留：Os_Host.h:59、Os_PortRestart.h:16、Os_Schedule.c:6、Os_Vector.h:17。其typedef属于普通C内容，固定addon的语义tokenlist不能代替预处理前判断。后续[类型归属整改](https://github.com/g1331/autra/pull/371#issuecomment-6433452771)将native ABI别名与PC／向量类型放入Os_HostTypes.h／Os_PortTypes.h，两个类型头均在typedef前完成include且无MemMap；原服务／向量声明仍在原映射对。Schedule直接使用既有ARTI状态类型。这是消除实际前置构造，不新增保留；私有别名／文件划分不称为SWS强制，旧计数不改成新head结果。
 
 其余类型前缀及C++链接包装的首次位置另见[类型前缀与首次映射请求](../types/declarations.md#类型前缀与首次映射请求)，不与实体后的STOP包含共用不可兼得结论。
-
-### Crc、Fee、NvM 请求位置
-
-| 规则 | 适用位置 | 控制 | 授权 |
-| --- | --- | --- | --- |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Crc_MemMap.h` 中 `#undef CRC_START_SEC_CODE`、`#undef CRC_STOP_SEC_CODE` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Fee_MemMap.h` 中 `#undef FEE_START_SEC_CODE`、`#undef FEE_STOP_SEC_CODE`、`#undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/NvM_MemMap.h` 中 `#undef NVM_START_SEC_CODE`、`#undef NVM_STOP_SEC_CODE`、`#undef NVM_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED`、`#undef NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |

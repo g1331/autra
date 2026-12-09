@@ -19,8 +19,9 @@ Fee 只接纳一个异步作业。主机提供者操作已装载的镜像，逻�
 
 本阶段省略 `Fee_Cancel`、`Fee_EraseImmediateBlock`、`Fee_GetVersionInfo` 和 `Fee_JobEndNotification`。作业由轮询完成。历史接口 `Fee_SetMode` 与 `Fee_JobErrorNotification` 未交付，R24-11 的 Fee API 表已移除这两个入口。#800 承接剩余的 Fee 主机包含边界。
 
+## MISRA 记录
+
 | 规则 | 适用位置 | 理由与控制 | 依据 |
 | --- | --- | --- | --- |
 | MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Fee_Version.h` 中 `FEE_AR_RELEASE_REVISION_VERSION`、`FEE_SW_MAJOR_VERSION`、`FEE_SW_MINOR_VERSION`、`FEE_SW_PATCH_VERSION` | 发布固定版本身份。所选配置省略版本查询。依据为 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
-
 | MISRA C:2012 Directive 4.10 | `runtime/bsw/include/Fee_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 需要逐次处理同一头的 START／STOP。 仅接收 Fee 的段请求，拒绝嵌套、错配与未知请求。 | 维护者 原用户决定，ADR 0023 |
