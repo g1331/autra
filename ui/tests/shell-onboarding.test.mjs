@@ -236,46 +236,126 @@ test('deriveProblemGuidance reports impact, range hint, and safe default fix', (
   expect(guidance.defaultFixValue).toEqual({ kind: 'integer', lexeme: '0' });
 });
 
-test('Three-entry welcome page presents DBC, Template, ARXML entries, recent list, and M1 scope', () => {
+test('Three-entry welcome page deduplicates hero branding, shows Get Started heading, recent list, and updated scope', () => {
+  for (const [language, expectedHeading, expectedDelivered, expectedBoundary] of [
+    [
+      'zh-CN',
+      '开始使用',
+      ['0x10–0x85', 'Dem', 'NvM/Fee/Crc', 'FreeRTOS SC1', 'SchM', 'CMake + Ninja + CTest'],
+      ['Host SIL', 'CanSM/CanNm', 'LIN'],
+    ],
+    [
+      'en',
+      'Get Started',
+      ['0x10–0x85', 'Dem', 'NvM/Fee/Crc', 'FreeRTOS SC1', 'SchM', 'CMake + Ninja + CTest'],
+      ['Host deterministic SIL', 'CanSM/CanNm', 'LIN'],
+    ],
+  ]) {
+    previewLanguage(language);
+    const c = withCommands({
+      ...initialState(),
+      workspace: null,
+      native: true,
+      capabilities: {
+        appVersion: '0.2.0',
+        ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
+        ruleError: null,
+        recentProjects: [
+          {
+            kind: 'manifest',
+            name: 'DemoEcu',
+            path: '/tmp/DemoEcu/workbench-project.json',
+            paths: [],
+          },
+        ],
+        actions: ['open', 'create', 'edit', 'save'].map((action) => ({
+          action,
+          available: true,
+          reason: null,
+        })),
+      },
+      actionReason: () => '',
+      openProjectEntry: vi.fn(),
+      openRecentProject: vi.fn(),
+    });
+    const view = render(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
+    const cards = view.container.querySelectorAll('.entry-card');
+    expect(cards).toHaveLength(3);
+
+    // Sidebar keeps the single authoritative brand identity; hero switches to task heading without duplicate logo.
+    const brand = view.container.querySelector('.welcome-brand');
+    expect(brand.textContent).toContain('Autra');
+    expect(brand.querySelector('img')).not.toBeNull();
+
+    const hero = view.container.querySelector('.welcome-hero');
+    expect(hero.querySelector('img')).toBeNull();
+    expect(hero.querySelector('h1').textContent).toBe(expectedHeading);
+    expect(hero.querySelector('.welcome-rules-badge').textContent).toContain('R24-11');
+
+    expect(
+      within(view.container).getByRole('button', { name: translate('action.importDbc') }),
+    ).toBeTruthy();
+    expect(
+      within(view.container).getByRole('button', { name: translate('action.newProject') }),
+    ).toBeTruthy();
+    expect(
+      within(view.container).getByRole('button', { name: translate('action.importArxml') }),
+    ).toBeTruthy();
+    expect(view.container.textContent).toContain('DemoEcu');
+
+    const boundary = view.container.querySelector('.welcome-boundary');
+    expect(boundary.textContent).toContain(translate('editor.source.boundaryTitle'));
+    expect(boundary.textContent).not.toContain('（M1）');
+    expect(boundary.textContent).not.toContain('(M1)');
+    for (const token of expectedDelivered) expect(boundary.textContent).toContain(token);
+    for (const token of expectedBoundary) expect(boundary.textContent).toContain(token);
+    cleanup();
+  }
+});
+
+test('Welcome screen unavailable entry actions preserve aria-describedby and eliminate native list bullets', () => {
   previewLanguage('zh-CN');
+  const reason = translate('controller.capability.missingAction');
   const c = withCommands({
     ...initialState(),
     workspace: null,
     native: true,
     capabilities: {
-      appVersion: '0.1.0',
+      appVersion: '0.2.0',
       ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
       ruleError: null,
-      recentProjects: [
-        {
-          kind: 'manifest',
-          name: 'DemoEcu',
-          path: '/tmp/DemoEcu/workbench-project.json',
-          paths: [],
-        },
-      ],
-      actions: ['open', 'create', 'edit', 'save'].map((action) => ({
-        action,
-        available: true,
-        reason: null,
-      })),
+      recentProjects: [],
+      actions: [{ action: 'create', available: true, reason: null }],
     },
-    actionReason: () => '',
+    actionReason: (action) => (action === 'open' ? reason : ''),
     openProjectEntry: vi.fn(),
     openRecentProject: vi.fn(),
   });
   const view = render(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
-  const cards = view.container.querySelectorAll('.entry-card');
-  expect(cards).toHaveLength(3);
-  expect(
-    within(view.container).getByRole('button', { name: translate('action.importDbc') }),
-  ).toBeTruthy();
-  expect(
-    within(view.container).getByRole('button', { name: translate('action.newProject') }),
-  ).toBeTruthy();
-  expect(
-    within(view.container).getByRole('button', { name: translate('action.importArxml') }),
-  ).toBeTruthy();
-  expect(view.container.textContent).toContain('DemoEcu');
-  expect(view.container.textContent).toContain(translate('editor.source.boundaryTitle'));
+  const openBtn = within(view.container).getByRole('button', {
+    name: translate('action.openProject'),
+  });
+  const handoffBtn = within(view.container).getByRole('button', {
+    name: translate('action.importHandoff'),
+  });
+  expect(openBtn.getAttribute('aria-disabled')).toBe('true');
+  expect(handoffBtn.getAttribute('aria-disabled')).toBe('true');
+
+  const reasonsList = view.container.querySelector('ul.welcome-reasons');
+  expect(reasonsList).not.toBeNull();
+  expect(reasonsList.classList.contains('command-reasons')).toBe(true);
+  expect(reasonsList.closest('.welcome-secondary-actions')).not.toBeNull();
+
+  const openReasonId = openBtn.getAttribute('aria-describedby');
+  const handoffReasonId = handoffBtn.getAttribute('aria-describedby');
+  expect(openReasonId).toBeTruthy();
+  expect(handoffReasonId).toBe(openReasonId);
+  expect(document.getElementById(openReasonId)?.textContent).toBe(reason);
+
+  const sourceCss = readFileSync('src/features/project/SourceEntry.css', 'utf8');
+  const welcomeReasonsRule = sourceCss.match(/\.welcome-reasons\s*\{([^}]*)\}/);
+  expect(welcomeReasonsRule).not.toBeNull();
+  expect(welcomeReasonsRule[1]).toMatch(/list-style:\s*none;/);
+  expect(welcomeReasonsRule[1]).toMatch(/margin:\s*0;/);
+  expect(welcomeReasonsRule[1]).toMatch(/padding:\s*0;/);
 });

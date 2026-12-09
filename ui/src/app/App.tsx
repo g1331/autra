@@ -754,9 +754,7 @@ export default function App() {
                 <strong className="workspace-name visually-hidden" data-testid="workspace-name">
                   {t('shell.app.noProject')}
                 </strong>
-                <div className="titlebar-drag-region" data-tauri-drag-region>
-                  <span className="app-title">{t('controller.app.title')}</span>
-                </div>
+                <div className="titlebar-drag-region" data-tauri-drag-region />
               </>
             )}
           </div>

@@ -238,6 +238,15 @@ test('opened project topbar exposes drag regions across all blank containers wit
   const view = render(React.createElement(App));
   await waitFor(() => expect(view.getByText(translate('action.importArxml'))).toBeTruthy());
 
+  // Welcome screen titlebar keeps leftmost app icon and wide drag region without repeating brand text.
+  const welcomeHeader = view.container.querySelector('header.menubar');
+  expect(welcomeHeader.querySelector('.menubar-logo')).not.toBeNull();
+  const welcomeDrag = welcomeHeader.querySelector('.titlebar-drag-region');
+  expect(welcomeDrag).not.toBeNull();
+  expect(welcomeDrag.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(welcomeHeader.querySelector('.app-title')).toBeNull();
+  expect(welcomeDrag.textContent.trim()).toBe('');
+
   fireEvent.click(view.getByText(translate('action.importArxml')).closest('button'));
   await act(async () => {
     fireEvent.click(view.getByText(translate('action.chooseArxml')).closest('button'));

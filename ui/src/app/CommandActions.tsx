@@ -46,7 +46,7 @@ export function CommandButton({
 export function CommandReasons({
   commands,
   id,
-  className = 'command-reasons',
+  className,
 }: {
   commands: Command[];
   id: string;
@@ -55,8 +55,13 @@ export function CommandReasons({
   const { text } = useLocale();
   const reasons = distinctReasons(commands, text);
   if (!reasons.length) return null;
+  const classes = className
+    ? className.split(/\s+/).includes('command-reasons')
+      ? className
+      : `command-reasons ${className}`
+    : 'command-reasons';
   return (
-    <ul className={className}>
+    <ul className={classes}>
       {reasons.map(({ reason, remedy }, index) => (
         <li key={reason}>
           <Info size={iconSize.inline} aria-hidden="true" />
