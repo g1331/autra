@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { composedMessage, message, ProductError } from '../i18n';
 import type { Text } from '../i18n';
@@ -12,6 +12,7 @@ import { errorText } from '../shared/ui/forms';
 import { useLanguagePreview } from '../features/settings/useLanguagePreview';
 import { normalizeToolDraft } from '../features/settings/state';
 import { useWindowTitle } from './useWindowTitle';
+import { applyUiZoom } from './uiZoom';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
 import type { WorkbenchSession } from './session';
@@ -38,6 +39,9 @@ export function useWorkbenchSession(): WorkbenchSession & {
 
   useLanguagePreview(state.languageDraft);
   useWindowTitle(patchState);
+  useLayoutEffect(() => {
+    void applyUiZoom(state.uiZoom);
+  }, [state.uiZoom]);
 
   const capabilitiesRef = useRef<WorkbenchCapabilities | null>(null);
   const capabilitiesVersion = useRef(0);

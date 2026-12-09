@@ -16,6 +16,7 @@ import { Tabs, tabPanelProps } from '../project/Tabs';
 import { projectNeedsSave } from '../project/state';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
+import { DEFAULT_UI_ZOOM_PERCENT, sanitizeUiZoomPercent, UI_ZOOM_PRESETS } from '../../app/uiZoom';
 import { iconSize } from '../../shared/ui/icons';
 import { normalizeToolDraft } from './state';
 import { ToolchainDoctorPanel, buildDraftOverrides } from './ToolchainDoctorPanel';
@@ -413,6 +414,21 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     { value: 'zh-CN', label: t('shell.settings.chinese') },
                     { value: 'en', label: t('shell.settings.english') },
                   ]}
+                />
+              </KeyValueRow>
+              <KeyValueRow label={t('shell.settings.uiZoom')} hint={t('shell.settings.uiZoomHelp')}>
+                <SelectField
+                  name="uiZoom"
+                  ariaLabel={t('shell.settings.uiZoom')}
+                  value={String(sanitizeUiZoomPercent(c.uiZoom))}
+                  onValueChange={(next) => c.setUiZoom?.(sanitizeUiZoomPercent(next))}
+                  options={UI_ZOOM_PRESETS.map((percent) => ({
+                    value: String(percent),
+                    label:
+                      percent === DEFAULT_UI_ZOOM_PERCENT
+                        ? t('shell.settings.uiZoomDefault', { percent })
+                        : `${percent}%`,
+                  }))}
                 />
               </KeyValueRow>
             </KeyValueList>
