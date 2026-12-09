@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime
+import io
 import json
 import os
 import subprocess
@@ -10,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from autosar_tooling.release_channel import (
     DEFAULT_NIGHTLY_RETENTION,
@@ -19,12 +22,14 @@ from autosar_tooling.release_channel import (
     build_nightly_version,
     check_nightly_feed_needs_heal,
     create_draft_release,
+    detect_newer_nightly_feed_target,
     ensure_nightly_feed_release,
     extract_manifest_referenced_tags,
     format_nightly_release_body,
     is_immutable_nightly_tag,
     is_stable_release_tag,
     list_published_immutable_nightlies,
+    parse_immutable_nightly_tag,
     plan_release,
     plan_release_from_repo,
     prune_old_nightly_releases,
@@ -34,6 +39,9 @@ from autosar_tooling.release_channel import (
     select_previous_tag,
     sync_nightly_update_feed,
     write_github_outputs,
+)
+from autosar_tooling.release_channel import (
+    main as release_channel_main,
 )
 
 REPO = "g1331/autra"
@@ -133,6 +141,26 @@ class TagAndVersionTests(unittest.TestCase):
         self.assertFalse(is_stable_release_tag("v0.1.1-nightly.20261209.42"))
         self.assertFalse(is_stable_release_tag("v0.1.1-nightly.custom"))
         self.assertFalse(is_stable_release_tag("0.1.0"))
+
+    def test_parse_immutable_nightly_tag_orders_semver_date_and_numeric_run_number(self):
+        self.assertEqual(
+            parse_immutable_nightly_tag("v0.1.1-nightly.20261209.42"),
+            (0, 1, 1, 20261209, 42),
+        )
+        self.assertIsNone(parse_immutable_nightly_tag("nightly"))
+        self.assertIsNone(parse_immutable_nightly_tag("v0.1.0"))
+        self.assertLess(
+            parse_immutable_nightly_tag("v0.1.1-nightly.20261209.99"),
+            parse_immutable_nightly_tag("v0.1.1-nightly.20261209.100"),
+        )
+        self.assertLess(
+            parse_immutable_nightly_tag("v0.1.1-nightly.20261209.999"),
+            parse_immutable_nightly_tag("v0.1.1-nightly.20261210.1"),
+        )
+        self.assertLess(
+            parse_immutable_nightly_tag("v0.1.1-nightly.20261231.999"),
+            parse_immutable_nightly_tag("v0.2.0-nightly.20261201.1"),
+        )
 
 
 class ReleasePlanningAndSelectionTests(unittest.TestCase):
@@ -947,6 +975,158 @@ class NightlyFeedPointerTests(unittest.TestCase):
                 runner=fake_runner,
             )
 
+    def test_detect_newer_nightly_feed_target_compares_versions_and_pub_date_fallback(self):
+        source_tag = "v0.1.1-nightly.20261209.99"
+        source_manifest = _valid_manifest(source_tag, "0.1.1-nightly.20261209.99")
+
+        # Newer numeric run number, newer date, and newer SemVer all block downgrade.
+        for newer_tag in (
+            "v0.1.1-nightly.20261209.100",
+            "v0.1.1-nightly.20261210.1",
+            "v0.2.0-nightly.20261201.1",
+        ):
+            with self.subTest(newer_tag=newer_tag):
+                existing = _valid_manifest(newer_tag, newer_tag.removeprefix("v"))
+                self.assertEqual(
+                    detect_newer_nightly_feed_target(
+                        json.dumps(existing),
+                        repo=REPO,
+                        source_tag=source_tag,
+                        source_manifest=source_manifest,
+                    ),
+                    newer_tag,
+                )
+
+        # Older or equal version permits update/idempotent re-sync.
+        for allowed_tag in ("v0.1.1-nightly.20261209.98", source_tag):
+            with self.subTest(allowed_tag=allowed_tag):
+                existing = _valid_manifest(allowed_tag, allowed_tag.removeprefix("v"))
+                self.assertIsNone(
+                    detect_newer_nightly_feed_target(
+                        json.dumps(existing),
+                        repo=REPO,
+                        source_tag=source_tag,
+                        source_manifest=source_manifest,
+                    )
+                )
+
+        # Legacy pointer URL with newer immutable version still blocks downgrade.
+        legacy_newer = _valid_manifest(NIGHTLY_FEED_TAG, "0.1.1-nightly.20261210.1")
+        self.assertEqual(
+            detect_newer_nightly_feed_target(
+                json.dumps(legacy_newer),
+                repo=REPO,
+                source_tag=source_tag,
+                source_manifest=source_manifest,
+            ),
+            "v0.1.1-nightly.20261210.1",
+        )
+
+        # Fallback to pub_date when existing manifest has no parseable immutable nightly version.
+        custom_newer = {
+            "version": "nightly-custom",
+            "pub_date": "2026-12-10T00:00:00Z",
+            "platforms": {},
+        }
+        self.assertEqual(
+            detect_newer_nightly_feed_target(
+                json.dumps(custom_newer),
+                repo=REPO,
+                source_tag=source_tag,
+                source_manifest=source_manifest,
+            ),
+            "pub_date=2026-12-10T00:00:00Z",
+        )
+
+        # Corrupt JSON is treated as repairable, not newer.
+        self.assertIsNone(
+            detect_newer_nightly_feed_target(
+                "{corrupt",
+                repo=REPO,
+                source_tag=source_tag,
+                source_manifest=source_manifest,
+            )
+        )
+
+    def test_sync_nightly_feed_skips_when_existing_pointer_is_newer(self):
+        older_tag = "v0.1.1-nightly.20261209.42"
+        newer_tag = "v0.1.1-nightly.20261210.50"
+        older_manifest = _valid_manifest(older_tag, "0.1.1-nightly.20261209.42")
+        newer_manifest = _valid_manifest(newer_tag, "0.1.1-nightly.20261210.50")
+        mutating_commands: list[list[str]] = []
+
+        def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
+            if cmd[-1].endswith("/releases/500001/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(older_manifest), "")
+            if cmd[-1].endswith("/releases?per_page=100"):
+                # Even if feed metadata differs from this older job's copy, must not PATCH.
+                feed = _make_release(
+                    release_id=473311177,
+                    tag_name=NIGHTLY_FEED_TAG,
+                    published_at="2026-12-10T00:23:00Z",
+                    prerelease=True,
+                    name=NIGHTLY_FEED_NAME,
+                    body="Newer feed body from a newer workflow revision",
+                )
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
+            if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    json.dumps([[{"id": 1005, "name": "latest.json"}]]),
+                    "",
+                )
+            if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/1005"):
+                return subprocess.CompletedProcess(cmd, 0, json.dumps(newer_manifest), "")
+            mutating_commands.append(cmd)
+            raise AssertionError(f"Must not mutate feed when pointer is newer: {cmd}")
+
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            synced = sync_nightly_update_feed(
+                REPO,
+                source_release_id="500001",
+                source_tag=older_tag,
+                commit_sha=SHA_HEAD,
+                runner=fake_runner,
+            )
+
+        self.assertFalse(synced)
+        self.assertEqual(mutating_commands, [])
+        self.assertIn("Skipping 'nightly' OTA feed update", stdout.getvalue())
+        self.assertIn(newer_tag, stdout.getvalue())
+        self.assertIn(older_tag, stdout.getvalue())
+
+    def test_sync_nightly_feed_cli_writes_github_output_and_exits_zero_on_skip(self):
+        for synced, expected_output in ((True, "updated=true\n"), (False, "updated=false\n")):
+            with self.subTest(synced=synced), tempfile.TemporaryDirectory() as temp_dir:
+                output_file = Path(temp_dir) / "github_output.txt"
+                with mock.patch(
+                    "autosar_tooling.release_channel.sync_nightly_update_feed",
+                    return_value=synced,
+                ):
+                    rc = release_channel_main(
+                        [
+                            "sync-nightly-feed",
+                            "--repo",
+                            REPO,
+                            "--source-release-id",
+                            "500001",
+                            "--source-tag",
+                            "v0.1.1-nightly.20261209.42",
+                            "--commit-sha",
+                            SHA_HEAD,
+                            "--github-output",
+                            str(output_file),
+                        ]
+                    )
+                self.assertEqual(rc, 0)
+                self.assertEqual(output_file.read_text(encoding="utf-8"), expected_output)
+
 
 class NightlyRetentionPruningTests(unittest.TestCase):
     def _build_mixed_releases(self, nightly_count: int) -> list[dict]:
@@ -1375,6 +1555,15 @@ class StandaloneCliAndWorkflowContractTests(unittest.TestCase):
         # Feed self-heal steps run in prepare without triggering build when schedule skips rebuild.
         self.assertIn("if: steps.plan.outputs.heal_feed == 'true'", workflow_text)
         self.assertIn("HEAL_RELEASE_ID: ${{ steps.plan.outputs.heal_release_id }}", workflow_text)
+        # Retention pruning runs only when sync-nightly-feed actually refreshed the pointer.
+        self.assertIn(
+            "if: steps.plan.outputs.heal_feed == 'true' && steps.heal-feed.outputs.updated == 'true'",
+            workflow_text,
+        )
+        self.assertIn(
+            "if: needs.prepare.outputs.channel == 'nightly' && steps.sync-feed.outputs.updated == 'true'",
+            workflow_text,
+        )
 
 
 if __name__ == "__main__":

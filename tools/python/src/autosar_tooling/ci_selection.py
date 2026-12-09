@@ -47,6 +47,7 @@ C_NATIVE_WINDOWS_PREFIXES = (
     "core/src/integration/",
     "core/src/generator/",
     "core/src/execution/",
+    "core/tests/fixtures/",
     "core/tests/native/",
     "core/tests/support/",
     "tests/python/native/",

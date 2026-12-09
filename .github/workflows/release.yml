@@ -123,7 +123,8 @@ jobs:
           --repo "$GITHUB_REPOSITORY"
           --release-id "$HEAL_RELEASE_ID"
           --tag "$HEAL_TAG"
-      - name: Heal nightly OTA feed pointer
+      - id: heal-feed
+        name: Heal nightly OTA feed pointer
         if: steps.plan.outputs.heal_feed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,8 +138,9 @@ jobs:
           --source-release-id "$HEAL_RELEASE_ID"
           --source-tag "$HEAL_TAG"
           --commit-sha "$HEAL_COMMIT_SHA"
+          --github-output "$GITHUB_OUTPUT"
       - name: Prune old nightly releases after feed heal
-        if: steps.plan.outputs.heal_feed == 'true'
+        if: steps.plan.outputs.heal_feed == 'true' && steps.heal-feed.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -299,7 +301,8 @@ jobs:
           --repo "$GITHUB_REPOSITORY"
           --release-id "$RELEASE_ID"
           --tag "$RELEASE_TAG"
-      - name: Update nightly OTA feed pointer
+      - id: sync-feed
+        name: Update nightly OTA feed pointer
         if: needs.prepare.outputs.channel == 'nightly'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -313,8 +316,9 @@ jobs:
           --source-release-id "$RELEASE_ID"
           --source-tag "$RELEASE_TAG"
           --commit-sha "$COMMIT_SHA"
+          --github-output "$GITHUB_OUTPUT"
       - name: Prune old nightly releases
-        if: needs.prepare.outputs.channel == 'nightly'
+        if: needs.prepare.outputs.channel == 'nightly' && steps.sync-feed.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
