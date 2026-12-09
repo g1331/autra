@@ -485,13 +485,18 @@ jobs:
           ccache = shutil.which('ccache')
           if not ccache:
               raise SystemExit('ccache is required for Windows native C shards')
+          temp_dir = Path(tempfile.gettempdir()).resolve()
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
               for variable, name in tools.items():
                   output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
               output.write('CMAKE_C_COMPILER_LAUNCHER=' + Path(ccache).absolute().as_posix() + '\n')
               output.write('CCACHE_DIR=' + str(Path.home() / '.cache' / 'ccache') + '\n')
-              output.write('CCACHE_BASEDIR=' + str(Path(tempfile.gettempdir()).resolve()) + '\n')
+              # Normalize TEMP/TMP to the resolved long path so Rust std::env::temp_dir(),
+              # CMake/Ninja CWD, and CCACHE_BASEDIR never disagree on 8.3 short names (RUNNER~1).
+              output.write('TEMP=' + str(temp_dir) + '\n')
+              output.write('TMP=' + str(temp_dir) + '\n')
+              output.write('CCACHE_BASEDIR=' + str(temp_dir) + '\n')
               output.write('CCACHE_NOHASHDIR=true\n')
               output.write('CCACHE_SLOPPINESS=file_macro,include_file_mtime,include_file_ctime\n')
               output.write('CCACHE_COMPILERCHECK=content\n')

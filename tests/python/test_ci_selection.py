@@ -85,6 +85,7 @@ class CiSelectionTests(unittest.TestCase):
             "core/src/integration/emit/handoff.rs",
             "core/src/generator/delivery.rs",
             "core/src/prepared.rs",
+            "core/tests/fixtures/bsw-contracts/generated_bswm_failure.c",
             "core/tests/native/main.rs",
             "core/tests/support/tooling.rs",
             "tests/python/native/test_os_suites.py",

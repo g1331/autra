@@ -50,7 +50,7 @@ NIGHTLY_FEED_BODY = (
 )
 DEFAULT_NIGHTLY_RETENTION = 15
 
-IMMUTABLE_NIGHTLY_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+-nightly\.\d{8}\.\d+$")
+IMMUTABLE_NIGHTLY_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)-nightly\.(\d{8})\.(\d+)$")
 STABLE_BASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:$|[+-])")
 STABLE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -77,9 +77,90 @@ def _validate_commit_sha(commit_sha: str) -> str:
     return commit_sha.strip().lower()
 
 
+def parse_immutable_nightly_tag(tag: Any) -> tuple[int, int, int, int, int] | None:
+    """Parse ``vX.Y.Z-nightly.YYYYMMDD.N`` into ``(major, minor, patch, yyyymmdd, run_number)``."""
+    if not isinstance(tag, str):
+        return None
+    match = IMMUTABLE_NIGHTLY_TAG_RE.fullmatch(tag)
+    if match is None:
+        return None
+    major, minor, patch, date_stamp, run_number = (int(part) for part in match.groups())
+    return (major, minor, patch, date_stamp, run_number)
+
+
 def is_immutable_nightly_tag(tag: Any) -> bool:
     """Return True only for immutable versioned nightly tags ``vX.Y.Z-nightly.YYYYMMDD.N``."""
-    return isinstance(tag, str) and IMMUTABLE_NIGHTLY_TAG_RE.fullmatch(tag) is not None
+    return parse_immutable_nightly_tag(tag) is not None
+
+
+def detect_newer_nightly_feed_target(
+    existing_manifest_raw: str,
+    *,
+    repo: str,
+    source_tag: str,
+    source_manifest: Mapping[str, Any] | None = None,
+) -> str | None:
+    """Return a descriptor if ``existing_manifest_raw`` points to a newer nightly than ``source_tag``.
+
+    Compares parsed immutable nightly versions ``vX.Y.Z-nightly.YYYYMMDD.N`` extracted
+    from ``platforms[*].url`` and ``version`` (SemVer -> UTC date -> numeric run number).
+    Falls back to ``pub_date`` comparison only when no immutable nightly version can be
+    parsed from the existing manifest. Returns ``None`` when the existing manifest is
+    older, equal, or unparseable.
+    """
+    source_key = parse_immutable_nightly_tag(source_tag)
+    if source_key is None:
+        raise ValueError(
+            f"Nightly update feed source tag must be an immutable nightly tag, got {source_tag!r}"
+        )
+
+    try:
+        existing_manifest = json.loads(existing_manifest_raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(existing_manifest, Mapping):
+        return None
+
+    candidate_tags: list[str] = []
+    try:
+        referenced = extract_manifest_referenced_tags(existing_manifest, repo=repo)
+    except (TypeError, ValueError):
+        referenced = set()
+    for tag in sorted(referenced):
+        if parse_immutable_nightly_tag(tag) is not None:
+            candidate_tags.append(tag)
+
+    raw_version = existing_manifest.get("version")
+    if isinstance(raw_version, str):
+        normalized = raw_version.strip()
+        version_tag = normalized if normalized.startswith("v") else f"v{normalized}"
+        if parse_immutable_nightly_tag(version_tag) is not None:
+            candidate_tags.append(version_tag)
+
+    if candidate_tags:
+        newest_tag = max(
+            candidate_tags,
+            key=lambda tag: parse_immutable_nightly_tag(tag) or (-1, -1, -1, -1, -1),
+        )
+        newest_key = parse_immutable_nightly_tag(newest_tag)
+        if newest_key is not None and newest_key > source_key:
+            return newest_tag
+        return None
+
+    existing_pub_date = _parse_iso_timestamp(existing_manifest.get("pub_date"))
+    source_pub_date = (
+        _parse_iso_timestamp(source_manifest.get("pub_date"))
+        if isinstance(source_manifest, Mapping)
+        else _EPOCH_MIN
+    )
+    if (
+        existing_pub_date > _EPOCH_MIN
+        and source_pub_date > _EPOCH_MIN
+        and existing_pub_date > source_pub_date
+    ):
+        return f"pub_date={existing_manifest.get('pub_date')}"
+
+    return None
 
 
 def is_stable_release_tag(tag: Any) -> bool:
@@ -636,13 +717,16 @@ def ensure_nightly_feed_release(
     repo: str,
     *,
     commit_sha: str,
+    releases: Sequence[Mapping[str, Any]] | None = None,
     runner: CommandRunner = subprocess.run,
 ) -> dict[str, Any]:
     """Ensure the fixed ``nightly`` OTA feed pre-release exists without deleting or re-tagging it."""
     _validate_repo(repo)
     sha = _validate_commit_sha(commit_sha)
-    releases = fetch_releases(repo, runner=runner)
-    existing = _find_nightly_feed_release(releases)
+    release_list = (
+        list(releases) if releases is not None else fetch_releases(repo, runner=runner)
+    )
+    existing = _find_nightly_feed_release(release_list)
 
     if existing is not None:
         feed_id = _validate_release_id(existing["id"])
@@ -836,13 +920,16 @@ def sync_nightly_update_feed(
         tag=source_tag,
     )
 
-    feed_release = ensure_nightly_feed_release(repo, commit_sha=sha, runner=runner)
-    feed_id = _validate_release_id(feed_release["id"])
-    existing_feed_assets = _release_updater.fetch_release_assets(repo, feed_id, runner=runner)
+    releases = fetch_releases(repo, runner=runner)
+    existing_feed_release = _find_nightly_feed_release(releases)
+    existing_feed_assets: list[dict[str, Any]] = []
+    backup_raw: str | None = None
 
-    with tempfile.TemporaryDirectory(prefix="autra-nightly-feed-") as temp_dir:
-        temp_root = Path(temp_dir)
-        backup_path: Path | None = None
+    if existing_feed_release is not None:
+        existing_feed_id = _validate_release_id(existing_feed_release["id"])
+        existing_feed_assets = _release_updater.fetch_release_assets(
+            repo, existing_feed_id, runner=runner
+        )
         existing_manifest_asset = next(
             (asset for asset in existing_feed_assets if asset.get("name") == UPDATER_MANIFEST_NAME),
             None,
@@ -851,6 +938,28 @@ def sync_nightly_update_feed(
             backup_raw = _release_updater.download_release_asset(
                 repo, existing_manifest_asset["id"], runner=runner
             )
+            newer_target = detect_newer_nightly_feed_target(
+                backup_raw,
+                repo=repo,
+                source_tag=source_tag,
+                source_manifest=validated_manifest,
+            )
+            if newer_target is not None:
+                print(
+                    f"Skipping {NIGHTLY_FEED_TAG!r} OTA feed update: current pointer already "
+                    f"references newer nightly {newer_target} (candidate {source_tag} is older)."
+                )
+                return False
+
+    feed_release = ensure_nightly_feed_release(
+        repo, commit_sha=sha, releases=releases, runner=runner
+    )
+    feed_id = _validate_release_id(feed_release["id"])
+
+    with tempfile.TemporaryDirectory(prefix="autra-nightly-feed-") as temp_dir:
+        temp_root = Path(temp_dir)
+        backup_path: Path | None = None
+        if backup_raw is not None:
             backup_dir = temp_root / "backup"
             backup_dir.mkdir(parents=True, exist_ok=True)
             backup_path = backup_dir / UPDATER_MANIFEST_NAME
@@ -1170,12 +1279,17 @@ def _cmd_publish_draft(args: argparse.Namespace) -> int:
 
 
 def _cmd_sync_nightly_feed(args: argparse.Namespace) -> int:
-    sync_nightly_update_feed(
+    updated = sync_nightly_update_feed(
         args.repo,
         source_release_id=args.source_release_id,
         source_tag=args.source_tag,
         commit_sha=args.commit_sha,
     )
+    if args.github_output:
+        write_github_outputs(
+            Path(args.github_output),
+            {"updated": "true" if updated else "false"},
+        )
     return 0
 
 
@@ -1231,6 +1345,7 @@ def build_parser() -> argparse.ArgumentParser:
     feed_parser.add_argument("--source-release-id", required=True)
     feed_parser.add_argument("--source-tag", required=True)
     feed_parser.add_argument("--commit-sha", required=True)
+    feed_parser.add_argument("--github-output", default="")
     feed_parser.set_defaults(handler=_cmd_sync_nightly_feed)
 
     prune_parser = subparsers.add_parser(
