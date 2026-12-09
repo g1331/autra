@@ -1,7 +1,16 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ContextMenu } from 'radix-ui';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type {
+  CSSProperties,
+  KeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from 'react';
 import { Tooltip } from '../../shared/ui/Tooltip';
+
+const DRAG_THRESHOLD_PX = 6;
+const AUTO_SCROLL_EDGE_PX = 28;
+const AUTO_SCROLL_MAX_STEP_PX = 12;
 
 export type TabContextMenuItem = {
   key: string;
@@ -17,10 +26,41 @@ export type TabItem<K extends string> = {
   label: ReactNode;
   /** Pointer close button beside the tab, out of the tab order; Delete closes from the keyboard. */
   onClose?: () => void;
+  /** Disables close button, middle-click close, and Delete close when true. */
+  closeDisabled?: boolean;
   closeLabel?: string;
   closeIcon?: ReactNode;
   /** Optional IDE-style context menu items (Close, Close Others, Close to the Right, Close All). */
   contextMenuItems?: TabContextMenuItem[];
+};
+
+type TabRect = {
+  left: number;
+  width: number;
+  center: number;
+};
+
+type DragSession = {
+  pointerId: number;
+  originIndex: number;
+  targetIndex: number;
+  startX: number;
+  lastClientX: number;
+  startScrollLeft: number;
+  scrollContainer: HTMLElement | null;
+  captureElement: HTMLElement;
+  active: boolean;
+  rects: TabRect[];
+  minTranslateX: number;
+  maxTranslateX: number;
+  autoScrollRaf: number;
+};
+
+type DragVisual = {
+  originIndex: number;
+  targetIndex: number;
+  deltaX: number;
+  originWidth: number;
 };
 
 export const tabId = (id: string, key: string) => `${id}-tab-${key}`;
@@ -35,6 +75,26 @@ export function tabPanelProps(id: string, selected: string) {
   } as const;
 }
 
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function findHorizontalScroller(element: HTMLElement | null): HTMLElement | null {
+  let current = element?.parentElement ?? null;
+  while (current) {
+    const style = window.getComputedStyle(current);
+    if (
+      current.classList.contains('document-tabs') ||
+      style.overflowX === 'auto' ||
+      style.overflowX === 'scroll'
+    ) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
 /**
  * WAI-ARIA tab list with one tab stop, arrow keys, Home and End. Selection
  * follows focus unless `manual`, where Enter or Space activates the tab; use
@@ -46,6 +106,7 @@ export function Tabs<K extends string>({
   items,
   selected,
   onSelect,
+  onReorder,
   orientation = 'horizontal',
   manual = false,
   className,
@@ -55,19 +116,246 @@ export function Tabs<K extends string>({
   items: TabItem<K>[];
   selected: K;
   onSelect: (key: K) => void;
+  /** Enables pointer-captured horizontal drag-to-reorder when provided. */
+  onReorder?: (fromIndex: number, toIndex: number) => void;
   orientation?: 'horizontal' | 'vertical';
   manual?: boolean;
   className?: string;
 }) {
   const [previous, next] =
     orientation === 'vertical' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const chipRefs = useRef<Map<K, HTMLSpanElement>>(new Map());
+  const dragRef = useRef<DragSession | null>(null);
+  const onReorderRef = useRef(onReorder);
+  const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
+  const cleanupListenersRef = useRef<(() => void) | null>(null);
+  const [dragVisual, setDragVisual] = useState<DragVisual | null>(null);
+
+  useEffect(() => {
+    onReorderRef.current = onReorder;
+  }, [onReorder]);
+
+  useEffect(() => {
+    return () => {
+      cleanupListenersRef.current?.();
+      cleanupListenersRef.current = null;
+      const active = dragRef.current;
+      if (active) {
+        cancelAnimationFrame(active.autoScrollRaf);
+        if (active.captureElement.hasPointerCapture?.(active.pointerId)) {
+          active.captureElement.releasePointerCapture?.(active.pointerId);
+        }
+        dragRef.current = null;
+      }
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  function updateDragPosition(session: DragSession, clientX: number) {
+    session.lastClientX = clientX;
+    const scrollDelta = session.scrollContainer
+      ? session.scrollContainer.scrollLeft - session.startScrollLeft
+      : 0;
+    const rawDelta = clientX - session.startX + scrollDelta;
+    const clampedDelta = clamp(rawDelta, session.minTranslateX, session.maxTranslateX);
+    const originRect = session.rects[session.originIndex];
+    const draggedLeft = originRect.left + clampedDelta;
+    const draggedRight = draggedLeft + originRect.width;
+
+    let nextTarget = session.originIndex;
+    if (clampedDelta > 0) {
+      for (let index = session.originIndex + 1; index < session.rects.length; index += 1) {
+        if (draggedRight >= session.rects[index].center) nextTarget = index;
+        else break;
+      }
+    } else if (clampedDelta < 0) {
+      for (let index = session.originIndex - 1; index >= 0; index -= 1) {
+        if (draggedLeft <= session.rects[index].center) nextTarget = index;
+        else break;
+      }
+    }
+
+    session.targetIndex = nextTarget;
+    setDragVisual({
+      originIndex: session.originIndex,
+      targetIndex: nextTarget,
+      deltaX: clampedDelta,
+      originWidth: originRect.width,
+    });
+  }
+
+  function finishDrag(commit: boolean) {
+    const session = dragRef.current;
+    if (!session) return;
+    dragRef.current = null;
+    cancelAnimationFrame(session.autoScrollRaf);
+    cleanupListenersRef.current?.();
+    cleanupListenersRef.current = null;
+    if (session.captureElement.hasPointerCapture?.(session.pointerId)) {
+      session.captureElement.releasePointerCapture?.(session.pointerId);
+    }
+
+    const wasActive = session.active;
+    const fromIndex = session.originIndex;
+    const toIndex = session.targetIndex;
+
+    if (wasActive) {
+      suppressClickRef.current = true;
+      if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false;
+        suppressTimerRef.current = null;
+      }, 0);
+    }
+
+    setDragVisual(null);
+    if (commit && wasActive && fromIndex !== toIndex) {
+      onReorderRef.current?.(fromIndex, toIndex);
+    }
+  }
+
+  function startAutoScrollLoop(session: DragSession) {
+    const step = () => {
+      if (dragRef.current !== session || !session.active) return;
+      const scroller = session.scrollContainer;
+      if (scroller && scroller.scrollWidth > scroller.clientWidth) {
+        const bounds = scroller.getBoundingClientRect();
+        let delta = 0;
+        if (session.lastClientX < bounds.left + AUTO_SCROLL_EDGE_PX) {
+          const ratio = clamp(
+            (bounds.left + AUTO_SCROLL_EDGE_PX - session.lastClientX) / AUTO_SCROLL_EDGE_PX,
+            0,
+            1,
+          );
+          delta = -Math.ceil(ratio * AUTO_SCROLL_MAX_STEP_PX);
+        } else if (session.lastClientX > bounds.right - AUTO_SCROLL_EDGE_PX) {
+          const ratio = clamp(
+            (session.lastClientX - (bounds.right - AUTO_SCROLL_EDGE_PX)) / AUTO_SCROLL_EDGE_PX,
+            0,
+            1,
+          );
+          delta = Math.ceil(ratio * AUTO_SCROLL_MAX_STEP_PX);
+        }
+        if (delta !== 0) {
+          const previousScroll = scroller.scrollLeft;
+          scroller.scrollLeft = clamp(
+            previousScroll + delta,
+            0,
+            scroller.scrollWidth - scroller.clientWidth,
+          );
+          if (scroller.scrollLeft !== previousScroll) {
+            updateDragPosition(session, session.lastClientX);
+          }
+        }
+      }
+      session.autoScrollRaf = requestAnimationFrame(step);
+    };
+    session.autoScrollRaf = requestAnimationFrame(step);
+  }
+
+  function handleChipPointerDown(index: number, event: ReactPointerEvent<HTMLSpanElement>) {
+    if (!onReorder || orientation !== 'horizontal' || items.length <= 1) return;
+    if (event.button !== 0 || !event.isPrimary) return;
+    if ((event.target as Element | null)?.closest('.tab-close')) return;
+
+    const scrollContainer = findHorizontalScroller(tablistRef.current);
+    const containerLeft = scrollContainer?.getBoundingClientRect().left ?? 0;
+    const startScrollLeft = scrollContainer?.scrollLeft ?? 0;
+
+    const rects: TabRect[] = items.map((entry) => {
+      const node = chipRefs.current.get(entry.key);
+      const rect = node?.getBoundingClientRect();
+      const left = rect ? rect.left - containerLeft + startScrollLeft : 0;
+      const width = rect?.width ?? 0;
+      return { left, width, center: left + width / 2 };
+    });
+
+    const originRect = rects[index];
+    const firstRect = rects[0];
+    const lastRect = rects[rects.length - 1];
+    if (!originRect || !firstRect || !lastRect) return;
+
+    const minTranslateX = firstRect.left - originRect.left;
+    const maxTranslateX = lastRect.left + lastRect.width - (originRect.left + originRect.width);
+
+    const session: DragSession = {
+      pointerId: event.pointerId,
+      originIndex: index,
+      targetIndex: index,
+      startX: event.clientX,
+      lastClientX: event.clientX,
+      startScrollLeft,
+      scrollContainer,
+      captureElement: event.currentTarget,
+      active: false,
+      rects,
+      minTranslateX,
+      maxTranslateX,
+      autoScrollRaf: 0,
+    };
+
+    dragRef.current = session;
+
+    const onWindowPointerMove = (moveEvent: PointerEvent) => {
+      const current = dragRef.current;
+      if (!current || current.pointerId !== moveEvent.pointerId) return;
+      if (!current.active) {
+        if (Math.abs(moveEvent.clientX - current.startX) < DRAG_THRESHOLD_PX) return;
+        current.active = true;
+        try {
+          current.captureElement.setPointerCapture?.(moveEvent.pointerId);
+        } catch {
+          // Ignore synthetic PointerEvents without an active pointer in test environments.
+        }
+        startAutoScrollLoop(current);
+      }
+      moveEvent.preventDefault();
+      updateDragPosition(current, moveEvent.clientX);
+    };
+
+    const onWindowPointerUp = (upEvent: PointerEvent) => {
+      if (dragRef.current?.pointerId !== upEvent.pointerId) return;
+      finishDrag(true);
+    };
+
+    const onWindowPointerCancel = (cancelEvent: PointerEvent) => {
+      if (dragRef.current?.pointerId !== cancelEvent.pointerId) return;
+      finishDrag(false);
+    };
+
+    const onWindowKeyDown = (keyEvent: globalThis.KeyboardEvent) => {
+      if (keyEvent.key !== 'Escape' || !dragRef.current) return;
+      if (dragRef.current.active) {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+      }
+      finishDrag(false);
+    };
+
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('keydown', onWindowKeyDown, { capture: true });
+    cleanupListenersRef.current = () => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      window.removeEventListener('keydown', onWindowKeyDown, { capture: true });
+    };
+  }
+
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
     const tabs = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
     );
     const index = tabs.indexOf(event.target as HTMLButtonElement);
     if (index < 0) return;
-    if (event.key === 'Delete' && items[index].onClose) {
+    if (event.key === 'Delete' && items[index].onClose && !items[index].closeDisabled) {
       event.preventDefault();
       items[index].onClose();
       return;
@@ -87,29 +375,80 @@ export function Tabs<K extends string>({
     tabs[target].focus();
     if (!manual) onSelect(items[target].key);
   }
+
+  const draggable = Boolean(onReorder) && orientation === 'horizontal' && items.length > 1;
+  const tablistClass = [className, dragVisual ? 'is-tab-dragging' : ''].filter(Boolean).join(' ');
+
   return (
     <div
+      ref={tablistRef}
       role="tablist"
       aria-label={label}
       aria-orientation={orientation}
-      className={className}
+      className={tablistClass || undefined}
       onKeyDown={keyDown}
+      onClickCapture={(event) => {
+        if (!suppressClickRef.current) return;
+        suppressClickRef.current = false;
+        if (suppressTimerRef.current !== null) {
+          window.clearTimeout(suppressTimerRef.current);
+          suppressTimerRef.current = null;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
-      {items.map((item) => {
+      {items.map((item, index) => {
         const active = item.key === selected;
+        const closable = Boolean(item.onClose) && !item.closeDisabled;
+        const isDragged = dragVisual?.originIndex === index;
+        let shiftX = 0;
+        if (dragVisual && !isDragged) {
+          if (
+            dragVisual.originIndex < dragVisual.targetIndex &&
+            index > dragVisual.originIndex &&
+            index <= dragVisual.targetIndex
+          ) {
+            shiftX = -dragVisual.originWidth;
+          } else if (
+            dragVisual.originIndex > dragVisual.targetIndex &&
+            index >= dragVisual.targetIndex &&
+            index < dragVisual.originIndex
+          ) {
+            shiftX = dragVisual.originWidth;
+          }
+        }
+        const chipStyle: CSSProperties | undefined = dragVisual
+          ? {
+              transform: `translate3d(${isDragged ? dragVisual.deltaX : shiftX}px, 0, 0)`,
+            }
+          : undefined;
+        const chipClass = [
+          active ? 'active' : '',
+          draggable ? 'is-reorderable' : '',
+          isDragged ? 'is-dragging' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
         const tabChip = (
           <span
             key={item.key}
+            ref={(node) => {
+              if (node) chipRefs.current.set(item.key, node);
+              else chipRefs.current.delete(item.key);
+            }}
             role="presentation"
-            className={active ? 'active' : undefined}
+            className={chipClass || undefined}
+            style={chipStyle}
+            onPointerDown={(event) => handleChipPointerDown(index, event)}
             onMouseDown={(event) => {
               // Prevent middle-click autoscroll indicator before auxclick closes the tab.
-              if (event.button === 1 && item.onClose) event.preventDefault();
+              if (event.button === 1 && closable) event.preventDefault();
             }}
             onAuxClick={(event) => {
-              if (event.button === 1 && item.onClose) {
+              if (event.button === 1 && closable) {
                 event.preventDefault();
-                item.onClose();
+                item.onClose?.();
               }
             }}
           >
@@ -120,7 +459,7 @@ export function Tabs<K extends string>({
               id={tabId(id, item.key)}
               aria-selected={active}
               aria-controls={tabPanelId(id)}
-              aria-keyshortcuts={item.onClose ? 'Delete' : undefined}
+              aria-keyshortcuts={closable ? 'Delete' : undefined}
               tabIndex={active ? 0 : -1}
               onClick={() => onSelect(item.key)}
             >
@@ -132,8 +471,9 @@ export function Tabs<K extends string>({
                   type="button"
                   className="icon-button tab-close"
                   tabIndex={-1}
+                  disabled={item.closeDisabled}
                   aria-label={item.closeLabel}
-                  onClick={item.onClose}
+                  onClick={closable ? item.onClose : undefined}
                 >
                   {item.closeIcon}
                 </button>

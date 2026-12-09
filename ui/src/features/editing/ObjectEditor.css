@@ -41,6 +41,7 @@
   background: var(--surface);
   border-top: 1px solid var(--line);
   margin-top: 14px;
+  animation: autra-float-in var(--motion-reorder) var(--motion-ease-out);
 }
 .batch-bar > span {
   flex: 1 1 160px;
@@ -85,8 +86,36 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
+  opacity: 1;
+  margin-right: 0;
+  transition:
+    width var(--motion-panel) var(--motion-ease-out),
+    opacity var(--motion-overlay) var(--motion-ease-out),
+    border-width var(--motion-panel) var(--motion-ease-out),
+    margin-right var(--motion-panel) var(--motion-ease-out);
+}
+.inspector-pane.is-collapsed {
+  width: 0;
+  opacity: 0;
+  border-width: 0;
+  margin-right: -6px;
+  pointer-events: none;
+  transition:
+    width var(--motion-panel) var(--motion-ease-exit),
+    opacity var(--motion-panel) var(--motion-ease-exit),
+    border-width var(--motion-panel) var(--motion-ease-exit),
+    margin-right var(--motion-panel) var(--motion-ease-exit);
+}
+.inspector-pane-inner {
+  width: var(--panel-inspector-width, 320px);
+  flex: none;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .inspector-scroll {
+  flex: 1;
   overflow: auto;
   scrollbar-gutter: stable;
   min-height: 0;

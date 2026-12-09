@@ -37,6 +37,28 @@
   overflow: auto;
   scrollbar-gutter: stable;
   padding: 0 12px 12px;
+  opacity: 1;
+  transition:
+    height var(--motion-panel) var(--motion-ease-out),
+    min-height var(--motion-panel) var(--motion-ease-out),
+    padding-bottom var(--motion-panel) var(--motion-ease-out),
+    opacity var(--motion-overlay) var(--motion-ease-out);
+}
+.tool-content.is-collapsed {
+  height: 0;
+  min-height: 0;
+  padding-bottom: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    height var(--motion-panel) var(--motion-ease-exit),
+    min-height var(--motion-panel) var(--motion-ease-exit),
+    padding-bottom var(--motion-panel) var(--motion-ease-exit),
+    opacity var(--motion-panel) var(--motion-ease-exit);
+}
+.tool-content > div {
+  min-height: calc(var(--panel-tools-height, 230px) - 46px);
 }
 .panel-resize-handle {
   position: absolute;
@@ -58,10 +80,10 @@
   cursor: col-resize;
 }
 .panel-resize-tree {
-  right: -3px;
+  right: 0;
 }
 .panel-resize-inspector {
-  left: -3px;
+  left: 0;
 }
 .panel-resize-tools {
   top: -3px;
@@ -81,6 +103,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  min-height: 34px;
   padding: 5px 0;
   background: var(--surface);
   z-index: 1;

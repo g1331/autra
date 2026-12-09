@@ -853,10 +853,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const closingActive = !remainingPreview.some((tab) => sameTab(tab, before.activeDocument));
     const apply = async () => {
       const current = stateRef.current;
+      const activeIndex = current.tabs.findIndex((tab) => sameTab(tab, current.activeDocument));
       const kept = current.tabs.filter(keep);
       const nextTabs: DocumentTab[] = kept.length ? kept : [{ kind: 'architecture' }];
       const activeStillOpen = nextTabs.some((tab) => sameTab(tab, current.activeDocument));
-      const activeDocument = activeStillOpen ? current.activeDocument : nextTabs[0];
+      const fallbackIndex = activeIndex >= 0 ? Math.min(activeIndex, nextTabs.length - 1) : 0;
+      const activeDocument = activeStillOpen
+        ? current.activeDocument
+        : (nextTabs[fallbackIndex] ?? nextTabs[0]);
       patchState({
         tabs: nextTabs,
         activeDocument,
@@ -883,12 +887,24 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function closeDocument(tab: DocumentTab) {
+    const before = stateRef.current;
+    if (
+      before.tabs.length <= 1 &&
+      before.tabs[0]?.kind === 'architecture' &&
+      sameTab(before.tabs[0], tab)
+    ) {
+      return;
+    }
     await guardContext(message('activity.closeDocument'), async () => {
       const current = stateRef.current;
-      const tabs = current.tabs.filter((other) => !sameTab(other, tab));
+      const closingIndex = current.tabs.findIndex((other) => sameTab(other, tab));
+      if (closingIndex < 0) return;
+      if (current.tabs.length <= 1 && tab.kind === 'architecture') return;
+      const tabs = current.tabs.filter((_, index) => index !== closingIndex);
       const closingActive = sameTab(current.activeDocument, tab);
+      // Prefer right neighbor when closing the active tab, falling back to left neighbor at the end.
       const activeDocument: DocumentTab = closingActive
-        ? (tabs[0] ?? { kind: 'architecture' })
+        ? (tabs[closingIndex] ?? tabs[closingIndex - 1] ?? { kind: 'architecture' })
         : current.activeDocument;
       patchState({
         tabs: tabs.length ? tabs : [{ kind: 'architecture' }],
@@ -906,6 +922,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       if (closingActive && activeDocument.kind === 'source' && activeDocument.sourceId)
         await readSource(activeDocument.sourceId, { recordHistory: false });
     });
+  }
+
+  function reorderDocumentTab(fromIndex: number, toIndex: number) {
+    const current = stateRef.current;
+    const count = current.tabs.length;
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= count ||
+      toIndex >= count
+    ) {
+      return;
+    }
+    const nextTabs = [...current.tabs];
+    const [moved] = nextTabs.splice(fromIndex, 1);
+    if (!moved) return;
+    nextTabs.splice(toIndex, 0, moved);
+    patchState({ tabs: nextTabs });
   }
 
   async function closeOtherDocuments(tab: DocumentTab) {
@@ -1558,6 +1593,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     importProject,
     openDocument,
     closeDocument,
+    reorderDocumentTab,
     closeOtherDocuments,
     closeDocumentsToRight,
     closeAllDocuments,

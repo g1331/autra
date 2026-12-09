@@ -125,6 +125,7 @@ export function mockController(overrides = {}) {
     setObjectFilter: vi.fn(),
     openDocument: vi.fn(),
     closeDocument: vi.fn(),
+    reorderDocumentTab: vi.fn(),
     closeOtherDocuments: vi.fn(),
     closeDocumentsToRight: vi.fn(),
     closeAllDocuments: vi.fn(),

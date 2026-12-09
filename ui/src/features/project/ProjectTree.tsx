@@ -441,9 +441,15 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     }
   }
   return (
-    <aside className="project-tree" aria-label={t('editor.tree.heading')} hidden={!c.treeVisible}>
-      <PanelResizeHandle kind="tree" />
-      <header>
+    <aside
+      className={`project-tree${c.treeVisible ? '' : ' is-collapsed'}`}
+      aria-label={t('editor.tree.heading')}
+      aria-hidden={!c.treeVisible || undefined}
+      inert={!c.treeVisible || undefined}
+    >
+      {c.treeVisible ? <PanelResizeHandle kind="tree" /> : null}
+      <div className="project-tree-inner">
+        <header>
         <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
           {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
         </strong>
@@ -610,6 +616,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           </button>
         </p>
       ) : null}
+      </div>
     </aside>
   );
 }
