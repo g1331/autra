@@ -3,6 +3,7 @@ use super::*;
 
 mod communication;
 mod contracts;
+mod dem;
 mod descriptions;
 mod det;
 mod diagnostic_configuration;

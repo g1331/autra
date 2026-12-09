@@ -44,6 +44,7 @@ flowchart LR
 | Dcm | 会话、request／response buffer、诊断 admission |
 | ComM／BswM／Det | 通道请求与当前模式；mode 输入与规则处理；runtime 报告 |
 | Crc／Fee／NvM／EcuM | 持久层无状态 CRC（CRC8／CRC8H2F／CRC16／CRC32）、Fee 逻辑槽位与作业状态、NvM 异步块请求台账与永久 RAM 映像、EcuM 启动与优雅下电编排（经 `Fee_HostStorage` 落盘，见下文） |
+| Dem | 监测状态、去抖和运行周期、DTC 主存储查询与清除。可配置首次确认提交或优雅下电提交 |
 | RTE | 接收端初值／last／received／expired 状态、应用快照的发布 |
 | OS／backend | 任务与汽车对象状态、调度、真实栈 |
 | ECU 执行适配 | 批次 admission、epoch、ticket、输出队列、收据 |

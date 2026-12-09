@@ -53,7 +53,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
         m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
     ("Diagnostics", [
-        d("Dcm", "DiagnosticCommunicationManager"), m("Dem", "DiagnosticEventManager", "v0.2.0"),
+        d("Dcm", "DiagnosticCommunicationManager"), d("Dem", "DiagnosticEventManager"),
         m("Dlt", "DiagnosticLogAndTrace"), m("Xcp", "XCP"),
         m("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager")]),
     ("Memory", [

@@ -147,6 +147,12 @@ impl ValidatedIntegrationPlan {
         files.extend(super::can_runtime::type_headers(
             self.description().ecu_communication()?,
         ));
+        if self.description().dem.is_some() {
+            for name in ["Dem_Types.h", "Dem_Version.h"] {
+                let asset = super::outputs::trusted_asset(&format!("runtime/bsw/include/{name}"))?;
+                files.push((format!("include/{name}"), asset.bytes.to_vec()));
+            }
+        }
         let symbolic = super::symbolic_names::Names::new(self.description())?;
         files.extend(self.contract_headers(composition, &symbolic)?);
         let mut sections = vec![
@@ -272,6 +278,11 @@ typedef {} {}{suffix};
                 datatype.native_type, datatype.symbol
             ));
         }
+        let additional_types = if self.description().dem.is_some() {
+            "\n#include \"Dem_Types.h\""
+        } else {
+            ""
+        };
         let mut files = vec![
             (
                 "include/Rte_Cfg.h".into(),
@@ -297,7 +308,7 @@ typedef {} {}{suffix};
                     &[
                         super::outputs::Edit::Once(
                             "#include \"Std_Types.h\"",
-                            "#include \"Std_Types.h\"\n#include \"Rte.h\"\n#include \"Rte_ComM_Type.h\"",
+                            &format!("#include \"Std_Types.h\"\n#include \"Rte.h\"\n#include \"Rte_ComM_Type.h\"{additional_types}"),
                         ),
                         super::outputs::Edit::BeforeGuardEnd(&types),
                     ],

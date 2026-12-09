@@ -78,6 +78,8 @@
 
 ### Added
 
+- ECU projects with Dem configuration can report diagnostic events through the RTE, query and clear DTCs through the Dem client API, and retain selected diagnostic status across host restarts. The existing HostBatchV2 and ECU integration v4 formats support this profile. (#773)
+
 - Windows command failures now retain inner Python Job member identities, thread waits and ETW-correlated process lifetimes alongside Rust captures; successful commands keep full Job reports off disk (#534)
 
 - Local verification can select checks from working-tree changes with `verify --scope changed`, sharing CI classification and fresh analysis samples (#475)

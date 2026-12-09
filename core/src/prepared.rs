@@ -963,7 +963,7 @@ mod delivery_path_tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, 113);
+        assert_eq!(checked, 120);
         assert_eq!(seen, generated.keys().copied().collect());
         for original in &originals {
             for (delivered, source) in [

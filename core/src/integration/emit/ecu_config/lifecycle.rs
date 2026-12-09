@@ -219,6 +219,9 @@ pub(super) fn append_stack_lifecycle(
     if description.persistence.is_some() {
         config.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"NvM.h\"\n");
     }
+    if description.dem.is_some() {
+        config.push_str("#include \"Dem.h\"\n");
+    }
     for testing in [true, false] {
         config.push_str(if testing {
             "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)\n"

@@ -42,6 +42,8 @@ pub struct PlanDescription {
     pub mode_runtime: Option<super::mode::ModeRuntimeContract>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub persistence: Option<super::persistence::PersistenceContract>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dem: Option<super::dem::DemContract>,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
     pub signals: Vec<SignalChannel>,
@@ -139,6 +141,7 @@ pub(in crate::integration) struct CompositionInputs {
     mode_runtime: super::mode::ModeRuntimeContract,
     composition: super::composition::CompositionContract,
     persistence: Option<super::persistence::PersistenceContract>,
+    dem: Option<super::dem::DemContract>,
     schedule: ScheduleContract,
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
@@ -174,6 +177,7 @@ pub(in crate::integration) fn inspect_composition(
         .map(|runnable| runnable.path.clone())
         .collect();
     let persistence = super::persistence::inspect(graph)?;
+    let dem = super::dem::inspect(graph, persistence.as_ref())?;
     let mut schedule = schedule::inspect_events(graph, &bindings, &periodic, &servers)?;
     let signals: Vec<_> = composition
         .network_endpoints
@@ -371,6 +375,9 @@ pub(in crate::integration) fn inspect_composition(
     let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime);
     let mut symbols = catalog::inspect(graph, &selected_runtime)?;
     composition.bind_bsw(graph, &symbols, &selected_runtime)?;
+    if let Some(config) = &dem {
+        config.validate_bindings(graph, &composition)?;
+    }
     for runnable in composition
         .components
         .iter()
@@ -606,6 +613,7 @@ pub(in crate::integration) fn inspect_composition(
         mode_runtime,
         composition,
         persistence,
+        dem,
         schedule,
         signals,
         diagnostic,
@@ -693,6 +701,7 @@ fn assemble_composition(
         mode_runtime,
         composition,
         persistence,
+        dem,
         schedule,
         signals,
         diagnostic,
@@ -715,6 +724,7 @@ fn assemble_composition(
             mode_runtime: Some(mode_runtime),
             counter_service: super::os_service::contract(super::short_name(&schedule.counter)),
             persistence,
+            dem,
             schedule,
             signals,
             diagnostic,

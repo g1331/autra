@@ -1470,6 +1470,13 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     let cycle = "Dem/DemGeneral/DemOperationCycle";
     a.container(cycle, 1, Some(256))?;
     a.integers(cycle, "DemOperationCycleId", "0", U8, 1)?;
+    let condition = "Dem/DemGeneral/DemEnableCondition";
+    a.container(condition, 0, Some(256))?;
+    a.integers(condition, "DemEnableConditionId", "0", U8, 1)?;
+    a.booleans(condition, "DemEnableConditionStatus", 1)?;
+    let group = "Dem/DemGeneral/DemEnableConditionGroup";
+    a.container(group, 0, Some(65535))?;
+    a.reference(group, "DemEnableConditionRef", condition, 1, Some(255))?;
     let client = "Dem/DemGeneral/DemClient";
     a.container(client, 1, Some(255))?;
     a.integers(client, "DemClientId", "0", U8, 1)?;
@@ -1526,6 +1533,7 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     )?;
     a.reference(event, "DemDTCRef", dtc, 0, Some(1))?;
     a.reference(event, "DemOperationCycleRef", cycle, 1, Some(1))?;
+    a.reference(event, "DemEnableConditionGroupRef", group, 0, Some(1))?;
     a.choice(
         "Dem/DemConfigSet/DemEventParameter/DemDebounceAlgorithmClass",
         1,
@@ -1534,6 +1542,50 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     a.container(
         "Dem/DemConfigSet/DemEventParameter/DemDebounceAlgorithmClass/DemDebounceMonitorInternal",
         0,
+        Some(1),
+    )?;
+    let debounce = "Dem/DemConfigSet/DemDebounceCounterBasedClass";
+    a.container(debounce, 0, Some(65535))?;
+    a.integers(
+        debounce,
+        "DemDebounceCounterPassedThreshold",
+        "-32768",
+        "-1",
+        1,
+    )?;
+    a.integers(
+        debounce,
+        "DemDebounceCounterFailedThreshold",
+        "1",
+        "32767",
+        1,
+    )?;
+    a.integers(
+        debounce,
+        "DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize",
+        "1",
+        U16,
+        1,
+    )?;
+    a.booleans(
+        debounce,
+        "DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage",
+        0,
+    )?;
+    a.enumeration(
+        debounce,
+        "DemDebounceBehavior",
+        "DEM_DEBOUNCE_FREEZE DEM_DEBOUNCE_RESET",
+        0,
+    )?;
+    let counter =
+        "Dem/DemConfigSet/DemEventParameter/DemDebounceAlgorithmClass/DemDebounceCounterBased";
+    a.container(counter, 0, Some(1))?;
+    a.reference(
+        counter,
+        "DemDebounceCounterBasedClassRef",
+        debounce,
+        1,
         Some(1),
     )?;
     let common = "NvM/NvMCommon";

@@ -68,6 +68,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 | [COM](com.md)、[PduR](pdur.md)、[LSduR](lsdur.md) | 信号与 PDU 路由 |
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md) | CAN 接口、驱动与传输层 |
 | [Dcm](dcm/README.md) | 诊断通信 |
+| [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
 | [ComM](comm/README.md)、[CanSM](cansm.md)、[BswM](bswm/README.md) | 通信与模式管理 |
 | [Det](det.md) | 开发错误跟踪 |
 | [多组件剖面](multi-component-profile.md) | 主线剖面的首批支持配置与拒绝边界 |
@@ -77,7 +78,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 以下跨模块事项不能由现有记录推定为已完成，也不能以“主机专属”为由延期；各项退出条件是取得合法正文、完成对应模块的全文核对与独立验收。
 
 - **逐条全文审计未完成。** 除 Can、CanIf、CanTp、Dcm、LSduR、PduR、Com、ComM 与 BswM 已逐条处置外，各模块篇中的条款是已定位条款，不是完整适用矩阵；各模块全部必需 API、状态、错误、回调、BSWMD、配置语义与可选条件须在模块整改时闭合，未处置条目以 [§5](#5-条款处置与核算) 的核算命令为准。
-- **主机持久化**：[Crc](crc.md)、[Fee](fee.md)、[NvM](nvm.md) 记录所选接口、出错行为及主机文件边界。Dem 与 Security 仍待接入主线。
+- **主机持久化**：[Crc](crc.md)、[Fee](fee.md)、[NvM](nvm.md) 与 [Dem](dem.md) 记录所选接口、出错行为及主机文件边界。Security 待接入主线。
 - **MISRA**：221 项 assessment 当前均为 `not_assessed`，生成工程源码分析 `passed=false`；固定 addon 的已知限制（R21.8 仍报告 `getenv`，终止函数清单缺 `_Exit`／`quick_exit`，errno／mmap 模型差异）只作核查线索。另见[未覆盖66项的冻结人工记录](os/native-facilities/storage-interrupts.md#人工评估的配置与证据范围)，与有checker的155项独立汇总；D4.7仅按#399的具体COM拒绝消费闭包补评；不自动评估当前seal，分类不代表正式偏离完成或总体符合性，retained及其他义务保持。
 - **资料可用性**：部分工作树只有官方资料索引而无原件；R24-11 `TR_ChangeDocumentation.zip` 不在官方清单内且未取得；`AUTOSAR_CP_TR_ModelingShowCases.pdf` 已引用（跨源 ARPackage 片段合法）但未加入已匹配 SHA-256 的文件身份声明。
 
