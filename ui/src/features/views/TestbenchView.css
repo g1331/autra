@@ -121,24 +121,11 @@
   color: var(--error);
   font-weight: 600;
 }
-.tb-confirm-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 14px;
-  margin-bottom: 12px;
-  border-radius: 6px;
-  border: 1px solid var(--warning);
-  background: var(--warning-bg);
-  font-size: 12px;
+.tb-confirm-text {
+  margin: 0;
+  font-size: 12.5px;
   color: var(--text);
-}
-.tb-confirm-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
+  line-height: 1.55;
 }
 .tb-status-actions {
   display: flex;
@@ -496,10 +483,46 @@
   flex-direction: column;
   gap: 8px;
 }
+.tb-dtc-ctrl-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.tb-dtc-toggle-btn.is-active {
+  border-color: var(--primary);
+  background: var(--selection);
+  color: var(--text);
+  font-weight: 600;
+}
+.tb-dtc-snap-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.tb-dtc-snap-table .col-dtc-hex {
+  width: 82px;
+}
+.tb-dtc-snap-table .col-dtc-event {
+  width: 142px;
+  max-width: 142px;
+}
+.tb-dtc-snap-table .col-dtc-event .cell-ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-dtc-snap-table .col-dtc-byte {
+  width: 62px;
+}
+.tb-dtc-snap-table .col-dtc-bits {
+  width: auto;
+}
 .tb-dtc-snapshot .eng-table th,
 .tb-dtc-snapshot .eng-table td {
   padding: 6px 8px;
   font-size: 11.5px;
+  vertical-align: top;
 }
 .tb-dtc-snap-head {
   display: flex;
@@ -511,7 +534,7 @@
 .tb-dtc-bits {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
 }
 .tb-dtc-bit {
   display: inline-flex;

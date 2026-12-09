@@ -4,7 +4,7 @@ use super::uds::DCM_SESSION_DID;
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
     TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchRoutine,
-    TestbenchSecurityLevel, TestbenchSignal,
+    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -350,12 +350,24 @@ impl TestbenchCatalog {
                 .map(|routine| {
                     let mut sessions = BTreeSet::new();
                     let mut sec_levels = BTreeSet::new();
-                    for action in routine.actions.iter().flatten() {
-                        for s in decode_session_mask(action.access.sessions) {
-                            sessions.insert(s);
-                        }
-                        for l in decode_security_mask(action.access.security) {
-                            sec_levels.insert(l);
+                    let mut subfunctions = Vec::new();
+                    for (idx, maybe_action) in routine.actions.iter().enumerate() {
+                        if let Some(action) = maybe_action {
+                            let sub_sessions = decode_session_mask(action.access.sessions);
+                            let sub_sec = decode_security_mask(action.access.security);
+                            for &s in &sub_sessions {
+                                sessions.insert(s);
+                            }
+                            for &l in &sub_sec {
+                                sec_levels.insert(l);
+                            }
+                            subfunctions.push(TestbenchRoutineSubfunction {
+                                subfunction: (idx as u8) + 1,
+                                in_bytes: action.request_length,
+                                out_bytes: action.response_length,
+                                sessions: sub_sessions,
+                                security_levels: sub_sec,
+                            });
                         }
                     }
                     TestbenchRoutine {
@@ -378,6 +390,7 @@ impl TestbenchCatalog {
                         result_request_bytes: routine.actions[2]
                             .as_ref()
                             .map_or(0, |a| a.request_length),
+                        subfunctions,
                         sessions: sessions.into_iter().collect(),
                         security_levels: sec_levels.into_iter().collect(),
                     }

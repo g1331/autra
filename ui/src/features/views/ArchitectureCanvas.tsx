@@ -162,7 +162,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   };
 
   const renderStatus = (mod: ArchModuleNode) => {
-    if (mod.planned) return <span className="m2-tag">M2</span>;
+    if (mod.planned) {
+      return mod.plannedTag ? <span className="m2-tag">{mod.plannedTag}</span> : null;
+    }
     if (mod.errors > 0) {
       return (
         <span className="status-pill-err">

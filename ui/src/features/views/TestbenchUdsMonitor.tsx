@@ -85,7 +85,18 @@ export function TestbenchUdsMonitor({
                 type="button"
                 className="ghost-button tb-jump-btn"
                 aria-expanded={!snapCollapsed}
+                aria-label={
+                  snapCollapsed
+                    ? t('editor.testbench.dtcSnapExpandAria')
+                    : t('editor.testbench.dtcSnapCollapseAria')
+                }
+                title={
+                  snapCollapsed
+                    ? t('editor.testbench.dtcSnapExpandAria')
+                    : t('editor.testbench.dtcSnapCollapseAria')
+                }
                 onClick={() => setSnapCollapsed((prev) => !prev)}
+                data-testid="tb-dtc-snap-toggle"
               >
                 {snapCollapsed ? (
                   <ChevronDown size={iconSize.inline} aria-hidden="true" />
@@ -105,13 +116,21 @@ export function TestbenchUdsMonitor({
           {!snapCollapsed ? (
             dtcSnapshot.records.length > 0 ? (
               <div className="eng-table-wrap">
-                <table className="eng-table">
+                <table className="eng-table tb-dtc-snap-table">
                   <thead>
                     <tr>
-                      <th scope="col">{t('editor.testbench.dtcSnapColDtc')}</th>
-                      <th scope="col">{t('editor.testbench.dtcSnapColEvent')}</th>
-                      <th scope="col">{t('editor.testbench.dtcSnapColByte')}</th>
-                      <th scope="col">{t('editor.testbench.dtcSnapColBits')}</th>
+                      <th scope="col" className="col-dtc-hex">
+                        {t('editor.testbench.dtcSnapColDtc')}
+                      </th>
+                      <th scope="col" className="col-dtc-event">
+                        {t('editor.testbench.dtcSnapColEvent')}
+                      </th>
+                      <th scope="col" className="col-dtc-byte">
+                        {t('editor.testbench.dtcSnapColByte')}
+                      </th>
+                      <th scope="col" className="col-dtc-bits">
+                        {t('editor.testbench.dtcSnapColBits')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -121,9 +140,11 @@ export function TestbenchUdsMonitor({
                       return (
                         <tr key={`${rec.dtcHex}-${rec.statusByte}`}>
                           <td className="mono cell-strong cell-nowrap">{rec.dtcHex}</td>
-                          <td className="mono cell-nowrap">{rec.eventName ?? '—'}</td>
+                          <td className="mono col-dtc-event" title={rec.eventName ?? undefined}>
+                            <span className="cell-ellipsis">{rec.eventName ?? '—'}</span>
+                          </td>
                           <td className="mono cell-nowrap">{byteHex}</td>
-                          <td>
+                          <td className="col-dtc-bits">
                             <div className="tb-dtc-bits">
                               {bits.length > 0 ? (
                                 bits.map((b) => (

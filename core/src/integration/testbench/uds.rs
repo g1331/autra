@@ -316,6 +316,18 @@ pub fn parse_uds_response_with_context(
         } else {
             None
         };
+        let suppressed_unlocked_level = if sprmib && service_id == 0x27 {
+            request_bytes.get(1).and_then(|sub| {
+                let clean = sub & 0x7F;
+                if clean > 0 && (clean & 1) == 0 {
+                    Some(clean / 2)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
         return UdsResponseView {
             epoch_ms,
             request_hex,
@@ -337,8 +349,9 @@ pub fn parse_uds_response_with_context(
             routine_id_hex: None,
             routine_subfunction: None,
             routine_status_hex: None,
+            security_seed_level: None,
             security_seed_hex: None,
-            security_unlocked_level: None,
+            security_unlocked_level: suppressed_unlocked_level,
             dtc_subfunction: None,
             dtc_status_availability_mask: None,
             dtc_count: None,
@@ -376,6 +389,7 @@ pub fn parse_uds_response_with_context(
             routine_id_hex: None,
             routine_subfunction: None,
             routine_status_hex: None,
+            security_seed_level: None,
             security_seed_hex: None,
             security_unlocked_level: None,
             dtc_subfunction: None,
@@ -402,6 +416,7 @@ pub fn parse_uds_response_with_context(
     let mut routine_id_hex = None;
     let mut routine_subfunction = None;
     let mut routine_status_hex = None;
+    let mut security_seed_level = None;
     let mut security_seed_hex = None;
     let mut security_unlocked_level = None;
     let mut dtc_subfunction = None;
@@ -439,6 +454,7 @@ pub fn parse_uds_response_with_context(
         Some(0x67) if resp.len() >= 2 => {
             let sub = resp[1];
             if (sub & 1) == 1 {
+                security_seed_level = Some(sub.div_ceil(2));
                 security_seed_hex = Some(format_hex_spaced(&resp[2..]));
             } else if sub > 0 {
                 security_unlocked_level = Some(sub / 2);
@@ -511,6 +527,7 @@ pub fn parse_uds_response_with_context(
         routine_id_hex,
         routine_subfunction,
         routine_status_hex,
+        security_seed_level,
         security_seed_hex,
         security_unlocked_level,
         dtc_subfunction,

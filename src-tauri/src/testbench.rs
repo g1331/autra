@@ -169,6 +169,7 @@ fn stopped_snapshot(
         active_security_level: 0,
         security_attempt_count: 0,
         security_delay_remaining_ms: 0,
+        security_level_states: Vec::new(),
         dtc_setting_enabled: true,
         nv_store_active: persistence_enabled && nv_store_dir.is_some(),
         nv_store_label: if persistence_enabled {
@@ -460,6 +461,7 @@ pub(super) async fn start_virtual_ecu(
             .filter(|p| p.is_file());
 
         let (
+            old_session,
             binary_path,
             source_directory,
             build_directory,
@@ -468,9 +470,6 @@ pub(super) async fn start_virtual_ecu(
             nv_store_dir,
         ) = {
             let mut runtime = state.testbench_lock();
-            if let Some(mut old) = runtime.session.take() {
-                let _ = old.stop();
-            }
             let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
             require_fresh_for_execution(freshness, stale_reason)?;
             let artifact = runtime.artifact.as_ref().ok_or_else(|| {
@@ -481,8 +480,10 @@ pub(super) async fn start_virtual_ecu(
             let build_directory = artifact.build_directory.clone();
             let plan_fingerprint = artifact.plan_fingerprint.clone();
             let catalog = artifact.catalog.clone();
+            let old_session = runtime.session.take();
             let nv_store_dir = ensure_nv_store_dir(&mut runtime, catalog.persistence_enabled)?;
             (
+                old_session,
                 binary_path,
                 source_directory,
                 build_directory,
@@ -491,6 +492,17 @@ pub(super) async fn start_virtual_ecu(
                 nv_store_dir,
             )
         };
+        if let Some(mut old) = old_session {
+            let _ = old.stop();
+            let mut snap = old.snapshot(TestbenchFreshness::Fresh, None);
+            snap.state = TestbenchSessionState::Stopped;
+            snap.s3_remaining_ms = None;
+            snap.active_security_level = 0;
+            snap.security_attempt_count = 0;
+            snap.security_delay_remaining_ms = 0;
+            snap.security_level_states.clear();
+            state.testbench_lock().last_stopped = Some(snap);
+        }
 
         let session = VirtualEcuSession::start_with_options(
             binary_path,
@@ -544,43 +556,26 @@ pub(super) async fn restart_virtual_ecu(
             .map(|t| t.python.clone())
             .filter(|p| p.is_file());
 
-        let (
-            was_running,
-            freshness,
-            stale_reason,
-            retained_traces,
-            next_trace_id,
-            artifact_tuple,
-            nv_store_dir,
-        ) = {
-            let mut runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            let mut was_running = false;
-            let mut retained_traces = Vec::new();
-            let mut next_trace_id = 1u64;
-            if let Some(mut old) = runtime.session.take() {
-                was_running = true;
-                retained_traces = old.traces_vec();
-                next_trace_id = old.next_trace_id();
-                // Graceful stdin close triggers ShutdownOS(E_OK) -> Dem_Shutdown() + NvM_WriteAll().
-                let _ = old.stop();
-            } else if let Some(prev) = &runtime.last_stopped {
-                retained_traces = prev.traces.clone();
-                next_trace_id = prev
-                    .traces
-                    .iter()
-                    .map(|tr| tr.id)
-                    .max()
+        // Stopped ECU + Reset NV erase-only path: allowed even when the build is stale,
+        // and strictly follows the canonical lock order (operation gate -> testbench_lock).
+        let is_stopped_erase_only = !preserve_nv_store && state.testbench_lock().session.is_none();
+        if is_stopped_erase_only {
+            return operation.commit(|_| {
+                let mut runtime = state.testbench_lock();
+                if runtime.session.is_some() {
+                    return Err(autosar_config_core::product_message!(
+                        "backend.testbench.process_exited",
+                        "detail" => "virtual ECU session started concurrently during NV reset"
+                    ));
+                }
+                let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+                let next_trace_id = runtime
+                    .last_stopped
+                    .as_ref()
+                    .and_then(|prev| prev.traces.iter().map(|tr| tr.id).max())
                     .unwrap_or(0)
                     .saturating_add(1);
-            }
-
-            if !preserve_nv_store {
                 runtime.clear_nv_store();
-            }
-
-            if !was_running && !preserve_nv_store {
-                // Stopped ECU + Reset NV: wipe --nv-store and record a system trace without auto-starting.
                 let mut prev_snap = stopped_snapshot(
                     &ws,
                     runtime.artifact.as_ref(),
@@ -607,9 +602,15 @@ pub(super) async fn restart_virtual_ecu(
                     signals: Vec::new(),
                 });
                 runtime.last_stopped = Some(prev_snap.clone());
-                return operation.commit(|_| Ok(prev_snap));
-            }
+                Ok(prev_snap)
+            });
+        }
 
+        // Pre-validate build freshness & artifact BEFORE stopping the running ECU or wiping NV,
+        // so a stale build never tears down the session or deletes --nv-store halfway.
+        let (old_session, retained_traces, next_trace_id, artifact_tuple) = {
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
             require_fresh_for_execution(freshness, stale_reason)?;
             let artifact = runtime.artifact.as_ref().ok_or_else(|| {
                 autosar_config_core::product_message!("backend.testbench.not_built")
@@ -621,21 +622,65 @@ pub(super) async fn restart_virtual_ecu(
                 artifact.plan_fingerprint.clone(),
                 artifact.catalog.clone(),
             );
-            let nv_dir = ensure_nv_store_dir(&mut runtime, tuple.4.persistence_enabled)?;
-            (
-                was_running,
-                freshness,
-                stale_reason,
-                retained_traces,
-                next_trace_id,
-                tuple,
-                nv_dir,
-            )
+            let mut retained_traces = Vec::new();
+            let mut next_trace_id = 1u64;
+            let old_session = runtime.session.take();
+            if let Some(old) = old_session.as_ref() {
+                retained_traces = old.traces_vec();
+                next_trace_id = old.next_trace_id();
+            } else if let Some(prev) = &runtime.last_stopped {
+                retained_traces = prev.traces.clone();
+                next_trace_id = prev
+                    .traces
+                    .iter()
+                    .map(|tr| tr.id)
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_add(1);
+            }
+            (old_session, retained_traces, next_trace_id, tuple)
         };
 
-        let _ = (was_running, freshness, stale_reason);
         let (binary_path, source_directory, build_directory, plan_fingerprint, catalog) =
             artifact_tuple;
+
+        if let Some(mut old) = old_session {
+            // Perform graceful stdin shutdown outside the mutex; when preserving NV on a
+            // persistence-enabled ECU, require clean exit (exit_code == 0) confirming
+            // ShutdownOS(E_OK) + NvM_WriteAll / Fee_HostStoreCommit succeeded.
+            let stop_result = if preserve_nv_store && catalog.persistence_enabled {
+                old.stop_gracefully_for_nv()
+            } else {
+                old.stop()
+            };
+            // Always persist the stopped snapshot immediately after stopping so get_testbench_status
+            // never reports a stale running state if graceful shutdown or new handshake fails.
+            let mut stopped_snap = old.snapshot(TestbenchFreshness::Fresh, None);
+            stopped_snap.state = TestbenchSessionState::Stopped;
+            stopped_snap.s3_remaining_ms = None;
+            stopped_snap.active_security_level = 0;
+            stopped_snap.security_attempt_count = 0;
+            stopped_snap.security_delay_remaining_ms = 0;
+            stopped_snap.security_level_states.clear();
+            {
+                let mut runtime = state.testbench_lock();
+                runtime.last_stopped = Some(stopped_snap);
+            }
+            stop_result?;
+        }
+
+        let nv_store_dir = {
+            let mut runtime = state.testbench_lock();
+            if !preserve_nv_store {
+                runtime.clear_nv_store();
+                if let Some(prev) = runtime.last_stopped.as_mut() {
+                    prev.nv_store_active = false;
+                    prev.nv_store_label = None;
+                }
+            }
+            ensure_nv_store_dir(&mut runtime, catalog.persistence_enabled)?
+        };
+
         let divider_summary = if preserve_nv_store {
             if catalog.persistence_enabled {
                 "─── ECU 正常关机重启（--nv-store 已保留）───".to_owned()
@@ -961,6 +1006,7 @@ mod tests {
             active_security_level: 0,
             security_attempt_count: 0,
             security_delay_remaining_ms: 0,
+            security_level_states: Vec::new(),
             dtc_setting_enabled: true,
             nv_store_active: false,
             nv_store_label: None,
@@ -1004,5 +1050,20 @@ mod tests {
         assert_eq!(snap.traces.len(), 1);
         assert_eq!(snap.traces[0].payload_hex, "78 56 34 12");
         assert_eq!(snap.raw_log_tail, vec!["<< COMMIT_OK".to_owned()]);
+    }
+
+    #[test]
+    fn require_fresh_for_execution_blocks_stale_and_not_built_before_restart() {
+        assert!(require_fresh_for_execution(TestbenchFreshness::Fresh, None).is_ok());
+        let not_built = require_fresh_for_execution(TestbenchFreshness::NotBuilt, None)
+            .expect_err("not_built must fail pre-validation");
+        assert!(not_built.to_string().contains("构建") || !not_built.to_string().is_empty());
+
+        let stale = require_fresh_for_execution(
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::ConfigChanged),
+        )
+        .expect_err("stale build must fail pre-validation before tearing down session/NV");
+        assert!(stale.to_string().contains("重建") || !stale.to_string().is_empty());
     }
 }

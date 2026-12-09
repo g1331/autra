@@ -13,12 +13,13 @@ use super::uds::{
 };
 use super::{
     DecodedSignalValue, TestbenchCatalog, TestbenchChannelMode, TestbenchDirection,
-    TestbenchFreshness, TestbenchSessionSnapshot, TestbenchSessionState, TestbenchStaleReason,
-    TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult, UdsResponseView,
-    VirtualEcuCanRequest, VirtualEcuUdsRequest, describe_can_rejection,
+    TestbenchFreshness, TestbenchSecurityLevelState, TestbenchSessionSnapshot,
+    TestbenchSessionState, TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind,
+    TestbenchTurnResult, UdsResponseView, VirtualEcuCanRequest, VirtualEcuUdsRequest,
+    describe_can_rejection,
 };
 use crate::LocalizedText;
-use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec};
+use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec, ProcessStatus};
 use crate::generator::output::{remove_dir_all_best_effort, reserve_directory};
 use crate::target::strip_windows_verbatim_prefix;
 use sha2::{Digest, Sha256};
@@ -94,6 +95,7 @@ pub struct VirtualEcuSession {
     s3_remaining_ms: Option<u32>,
     active_security_level: u8,
     security_attempts: BTreeMap<u8, (u8, u32)>,
+    security_seeds: BTreeMap<u8, String>,
     dtc_setting_enabled: bool,
     channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     signal_cache: BTreeMap<String, DecodedSignalValue>,
@@ -236,6 +238,7 @@ impl VirtualEcuSession {
             s3_remaining_ms: None,
             active_security_level: 0,
             security_attempts: BTreeMap::new(),
+            security_seeds: BTreeMap::new(),
             dtc_setting_enabled: true,
             channel_modes,
             signal_cache,
@@ -646,6 +649,7 @@ impl VirtualEcuSession {
                 self.active_session = 0x01;
                 self.s3_remaining_ms = None;
                 self.active_security_level = 0;
+                self.security_seeds.clear();
                 self.dtc_setting_enabled = true;
                 return Some(self.push_trace(TestbenchTraceEntry {
                     id: 0,
@@ -670,6 +674,37 @@ impl VirtualEcuSession {
             self.s3_remaining_ms = Some(next);
         }
         None
+    }
+
+    fn security_level_states(&self) -> Vec<TestbenchSecurityLevelState> {
+        let mut levels = std::collections::BTreeSet::<u8>::new();
+        if let Some(diag) = &self.catalog.diagnostic {
+            for sec in &diag.security_levels {
+                levels.insert(sec.level);
+            }
+        }
+        for &lvl in self.security_attempts.keys() {
+            levels.insert(lvl);
+        }
+        for &lvl in self.security_seeds.keys() {
+            levels.insert(lvl);
+        }
+        levels
+            .into_iter()
+            .map(|level| {
+                let (failed_attempts, cooldown_remaining_ms) = self
+                    .security_attempts
+                    .get(&level)
+                    .copied()
+                    .unwrap_or((0, 0));
+                TestbenchSecurityLevelState {
+                    level,
+                    failed_attempts,
+                    cooldown_remaining_ms,
+                    latest_seed_hex: self.security_seeds.get(&level).cloned(),
+                }
+            })
+            .collect()
     }
 
     fn primary_security_state(&self) -> (u8, u32) {
@@ -1128,14 +1163,49 @@ impl VirtualEcuSession {
         );
         new_traces.extend(self.record_output_records(&collected_outs, diag_rsp_key));
 
-        // Pump ECU epochs until complete UDS response arrives (or bounded ticks elapse).
-        // When NRC 0x78 (RCRRP) is observed (e.g. asynchronous 0x14 ClearDTC with NvM/Fee),
-        // extend the polling window so the final 0x54 / 0x7F response is chained cleanly.
-        let mut ticks_left: u32 = if rcrrp_count > 0 { 250 } else { 24 };
+        // Pump ECU epochs until complete UDS response arrives or configured P2 / P2* deadlines elapse.
+        // Deadlines derive directly from the ECU's configured P2ServerMax, P2*ServerMax, and CanTp N_Cr,
+        // bounded by a deterministic hard epoch cap and wall-clock timeout so stalled or incomplete
+        // multi-frame responses terminate predictably.
+        let p2_window = u64::from(diag.p2_ms.max(25));
+        let p2_star_window = u64::from(diag.p2_star_ms.max(250));
+        let n_cr_window = u64::from(diag.n_cr_ms.max(50));
+        let hard_deadline_epoch = uds_start_epoch
+            .saturating_add(p2_window)
+            .saturating_add(p2_star_window.saturating_mul(4).min(20_000))
+            .saturating_add(n_cr_window.min(2_000));
+        let mut response_deadline_epoch = if rcrrp_count > 0 {
+            self.current_epoch
+                .saturating_add(p2_star_window)
+                .min(hard_deadline_epoch)
+        } else {
+            uds_start_epoch
+                .saturating_add(p2_window)
+                .min(hard_deadline_epoch)
+        };
+        let mut reassembly_extended = false;
+        if reassembly_expected.is_some() && response_payload.is_none() {
+            response_deadline_epoch = response_deadline_epoch
+                .max(self.current_epoch.saturating_add(n_cr_window))
+                .min(hard_deadline_epoch);
+            reassembly_extended = true;
+        }
         let mut seen_rcrrp = rcrrp_count;
-        while rejection.is_none() && response_payload.is_none() && ticks_left > 0 {
-            ticks_left -= 1;
-            let next_epoch = self.current_epoch.saturating_add(1);
+        let exchange_wall_deadline = Instant::now() + COMMAND_TIMEOUT;
+        let rcrrp_step = u64::from(self.catalog.default_step_ms.clamp(1, 10));
+
+        while rejection.is_none()
+            && response_payload.is_none()
+            && self.current_epoch < response_deadline_epoch
+            && Instant::now() < exchange_wall_deadline
+        {
+            let remaining = response_deadline_epoch.saturating_sub(self.current_epoch);
+            let step_inc = if rcrrp_count > 0 && reassembly_expected.is_none() {
+                remaining.min(rcrrp_step).max(1)
+            } else {
+                1
+            };
+            let next_epoch = self.current_epoch.saturating_add(step_inc);
             let mut cmds = Vec::new();
             if reassembly_expected.is_some() && !fc_sent {
                 let fc = pad_isotp_frame(&[0x30, 0x00, 0x00], diag.request_fd, diag.padding_byte)?;
@@ -1175,10 +1245,16 @@ impl VirtualEcuSession {
             );
             if rcrrp_count > seen_rcrrp {
                 seen_rcrrp = rcrrp_count;
-                ticks_left = ticks_left.max(250);
+                response_deadline_epoch = self
+                    .current_epoch
+                    .saturating_add(p2_star_window)
+                    .min(hard_deadline_epoch);
             }
-            if reassembly_expected.is_some() && response_payload.is_none() && ticks_left < 8 {
-                ticks_left = 16;
+            if reassembly_expected.is_some() && response_payload.is_none() && !reassembly_extended {
+                response_deadline_epoch = response_deadline_epoch
+                    .max(self.current_epoch.saturating_add(n_cr_window))
+                    .min(hard_deadline_epoch);
+                reassembly_extended = true;
             }
             new_traces.extend(self.record_output_records(&step_outs, diag_rsp_key));
         }
@@ -1199,19 +1275,22 @@ impl VirtualEcuSession {
         // Synchronize host-tracked diagnostic state with the real ECU UDS response.
         if rejection.is_none() {
             if let Some(ses) = uds_view.session_id {
-                let prev_session = self.active_session;
                 self.active_session = ses;
                 if ses == 0x01 {
                     self.s3_remaining_ms = None;
                     self.active_security_level = 0;
+                    self.security_seeds.clear();
                     self.dtc_setting_enabled = true;
                 } else {
                     self.s3_remaining_ms = Some(diag.s3_ms);
-                    let is_session_switch = uds_view.response_sid == Some(0x50)
+                    // Dcm_SetSession() unconditionally calls Dcm_Lock() on every accepted 0x10
+                    // transition, including re-entering the same non-default session or SPRMIB 10 83.
+                    let is_session_transition = uds_view.response_sid == Some(0x50)
                         || (uds_view.status == super::UdsResponseStatus::Suppressed
                             && uds_view.service_id == 0x10);
-                    if is_session_switch && prev_session != ses {
+                    if is_session_transition {
                         self.active_security_level = 0;
+                        self.security_seeds.clear();
                     }
                 }
             } else if self.active_session != 0x01
@@ -1221,9 +1300,16 @@ impl VirtualEcuSession {
                 self.s3_remaining_ms = Some(diag.s3_ms);
             }
 
+            if let (Some(level), Some(seed_hex)) = (
+                uds_view.security_seed_level,
+                uds_view.security_seed_hex.as_ref(),
+            ) {
+                self.security_seeds.insert(level, seed_hex.clone());
+            }
             if let Some(level) = uds_view.security_unlocked_level {
                 self.active_security_level = level;
                 self.security_attempts.insert(level, (0, 0));
+                self.security_seeds.remove(&level);
             }
             if let Some(nrc) = uds_view.nrc_code
                 && uds_view.service_id == 0x27
@@ -1286,6 +1372,7 @@ impl VirtualEcuSession {
             active_security_level: self.active_security_level,
             security_attempt_count,
             security_delay_remaining_ms,
+            security_level_states: self.security_level_states(),
             dtc_setting_enabled: self.dtc_setting_enabled,
             nv_store_active: self.nv_store_dir.is_some() && self.catalog.persistence_enabled,
             nv_store_label: self.nv_store_dir.as_ref().map(|p| p.display().to_string()),
@@ -1298,25 +1385,59 @@ impl VirtualEcuSession {
         }
     }
 
-    pub fn stop(&mut self) -> Result<(), LocalizedText> {
+    fn stop_internal(&mut self) -> Result<(), String> {
         if self.stopped {
             return Ok(());
         }
         self.stopped = true;
         self.process.close_stdin();
         let deadline = Instant::now() + Duration::from_millis(3000);
+        let mut exited_before_deadline = false;
         while Instant::now() < deadline {
             if !self.process.is_running().unwrap_or(false) {
+                exited_before_deadline = true;
                 break;
             }
             std::thread::sleep(Duration::from_millis(15));
         }
-        if self.process.is_running().unwrap_or(false) {
+        let outcome = if exited_before_deadline {
+            match self.process.wait() {
+                Ok(res) if res.status == ProcessStatus::Exited && res.exit_code == Some(0) => {
+                    Ok(())
+                }
+                Ok(res) => {
+                    let tail = self.read_stderr_tail();
+                    let code_desc = res
+                        .exit_code
+                        .map_or_else(|| format!("{:?}", res.status), |c| format!("exit code {c}"));
+                    if tail.is_empty() {
+                        Err(code_desc)
+                    } else {
+                        Err(format!("{code_desc}: {tail}"))
+                    }
+                }
+                Err(err) => Err(err.to_string()),
+            }
+        } else {
             let _ = self.process.cancel();
-        }
+            Err("graceful shutdown timed out after 3000 ms (process force-terminated)".into())
+        };
         let _ = self.owner.cancel();
         remove_dir_all_best_effort(&self.log_dir);
+        outcome
+    }
+
+    pub fn stop(&mut self) -> Result<(), LocalizedText> {
+        let _ = self.stop_internal();
         Ok(())
+    }
+
+    /// Stops the virtual ECU gracefully via stdin close and verifies clean exit (`exit_code == 0`),
+    /// ensuring `ShutdownOS(E_OK)` / `NvM_WriteAll` / `Fee_HostStoreCommit` completed cleanly.
+    pub fn stop_gracefully_for_nv(&mut self) -> Result<(), LocalizedText> {
+        self.stop_internal().map_err(|detail| {
+            crate::product_message!("backend.testbench.graceful_shutdown_failed", "detail" => detail)
+        })
     }
 }
 

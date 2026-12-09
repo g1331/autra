@@ -170,6 +170,17 @@ pub struct TestbenchSecurityLevel {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchRoutineSubfunction {
+    pub subfunction: u8,
+    pub in_bytes: u16,
+    pub out_bytes: u16,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchRoutine {
     pub routine_id: u16,
     pub hex: String,
@@ -180,8 +191,19 @@ pub struct TestbenchRoutine {
     pub start_request_bytes: u16,
     pub stop_request_bytes: u16,
     pub result_request_bytes: u16,
+    pub subfunctions: Vec<TestbenchRoutineSubfunction>,
     pub sessions: Vec<u8>,
     pub security_levels: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchSecurityLevelState {
+    pub level: u8,
+    pub failed_attempts: u8,
+    pub cooldown_remaining_ms: u32,
+    pub latest_seed_hex: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -335,6 +357,7 @@ pub struct UdsResponseView {
     pub routine_id_hex: Option<String>,
     pub routine_subfunction: Option<u8>,
     pub routine_status_hex: Option<String>,
+    pub security_seed_level: Option<u8>,
     pub security_seed_hex: Option<String>,
     pub security_unlocked_level: Option<u8>,
     pub dtc_subfunction: Option<u8>,
@@ -388,6 +411,7 @@ pub struct TestbenchSessionSnapshot {
     pub active_security_level: u8,
     pub security_attempt_count: u8,
     pub security_delay_remaining_ms: u32,
+    pub security_level_states: Vec<TestbenchSecurityLevelState>,
     pub dtc_setting_enabled: bool,
     pub nv_store_active: bool,
     pub nv_store_label: Option<String>,

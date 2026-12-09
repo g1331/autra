@@ -603,7 +603,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                 </div>
               </div>
               <div className="eng-table-wrap">
-                <table className="eng-table">
+                <table className="eng-table diag-sec-table">
                   <thead>
                     <tr>
                       <th scope="col" className="col-sec-level">
@@ -707,7 +707,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                               {row.delayField?.writable && !editBlocked ? (
                                 <input
                                   type="text"
-                                  className="cell-input cell-num cell-input-narrow"
+                                  className="cell-input cell-num cell-input-delay"
                                   aria-label={`${row.name} Delay Time`}
                                   value={equivDrafts.displayValue(row.delayField, c.changes)}
                                   readOnly={Boolean(c.busy)}
@@ -723,7 +723,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                               <span className="secondary">s / {row.bootDelaySeconds} s</span>
                             </div>
                           </td>
-                          <td className="mono secondary" title={row.callbackSummary}>
+                          <td className="mono secondary col-sec-port" title={row.callbackSummary}>
                             <span className="cell-ellipsis">{row.callbackSummary}</span>
                           </td>
                           <td className="cell-nowrap">
@@ -761,7 +761,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                 </div>
               </div>
               <div className="eng-table-wrap">
-                <table className="eng-table">
+                <table className="eng-table diag-sec-table">
                   <thead>
                     <tr>
                       <th scope="col" className="col-rtn-id">
@@ -1258,9 +1258,16 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                         dataFieldId={blk.managementTypeField.fieldId}
                                         value={blk.managementType}
                                         disabled={Boolean(c.busy)}
-                                        onValueChange={(next) =>
-                                          stageFieldLexeme(c, blk.managementTypeField!, next)
-                                        }
+                                        onValueChange={(next) => {
+                                          stageFieldLexeme(c, blk.managementTypeField!, next);
+                                          if (blk.nvBlockNumField?.writable) {
+                                            stageFieldLexeme(
+                                              c,
+                                              blk.nvBlockNumField,
+                                              next === 'NVM_BLOCK_REDUNDANT' ? '2' : '1',
+                                            );
+                                          }
+                                        }}
                                         options={[
                                           {
                                             value: 'NVM_BLOCK_NATIVE',

@@ -14,7 +14,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { isMessage, useLocale } from '../../i18n';
+import { isMessage, message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
@@ -30,7 +30,7 @@ import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { targetLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
-import { OwnedLog } from '../../shared/ui/Dialog';
+import { Dialog, OwnedLog } from '../../shared/ui/Dialog';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { buildCommunicationModel } from './model';
@@ -58,6 +58,7 @@ const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
   'backend.testbench.signal_out_of_range',
   'backend.testbench.uds_empty',
   'backend.testbench.uds_too_long',
+  'backend.testbench.graceful_shutdown_failed',
   'backend.testbench.diagnostic_unavailable',
   'backend.testbench.frame_not_found',
   'backend.testbench.process_exited',
@@ -488,7 +489,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const activeSecurityLevel = snapshot?.activeSecurityLevel ?? 0;
   const securityDelayRemainingMs = snapshot?.securityDelayRemainingMs ?? 0;
   const securityAttemptCount = snapshot?.securityAttemptCount ?? 0;
-  const maxSecurityAttempts = diag?.securityLevels[0]?.maxAttempts ?? 3;
+  const activeCooldownLevel =
+    snapshot?.securityLevelStates?.find((s) => s.cooldownRemainingMs > 0)?.level ??
+    diag?.securityLevels[0]?.level ??
+    null;
+  const maxSecurityAttempts =
+    diag?.securityLevels.find((l) => l.level === activeCooldownLevel)?.maxAttempts ??
+    diag?.securityLevels[0]?.maxAttempts ??
+    3;
   const dtcSettingEnabled = snapshot?.dtcSettingEnabled ?? true;
   const nvStoreActive = Boolean(snapshot?.nvStoreActive);
   const hasDem = Boolean(diag?.dem);
@@ -604,36 +612,43 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       </header>
 
       {nvResetConfirmOpen ? (
-        <div
-          className="tb-confirm-strip"
-          role="alertdialog"
-          aria-label={t('action.resetNvStore')}
-          data-testid="tb-reset-nv-confirm-strip"
+        <Dialog
+          alert
+          size="confirm"
+          title={message('action.resetNvStore')}
+          onClose={() => setNvResetConfirmOpen(false)}
+          busy={c.busy}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={Boolean(c.busy)}
+                data-initial-focus=""
+                onClick={() => setNvResetConfirmOpen(false)}
+                data-testid="tb-reset-nv-cancel"
+              >
+                {t('action.cancel')}
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                disabled={Boolean(c.busy)}
+                onClick={() => {
+                  setNvResetConfirmOpen(false);
+                  c.restartVirtualEcu(false);
+                }}
+                data-testid="tb-reset-nv-confirm"
+              >
+                {t('editor.testbench.nvResetConfirmBtn')}
+              </button>
+            </>
+          }
         >
-          <span className="tb-confirm-text">{t('editor.testbench.nvResetConfirmText')}</span>
-          <div className="tb-uds-inline">
-            <button
-              type="button"
-              className="danger-button"
-              disabled={Boolean(c.busy)}
-              onClick={() => {
-                setNvResetConfirmOpen(false);
-                c.restartVirtualEcu(false);
-              }}
-              data-testid="tb-reset-nv-confirm"
-            >
-              {t('editor.testbench.nvResetConfirmBtn')}
-            </button>
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => setNvResetConfirmOpen(false)}
-              data-testid="tb-reset-nv-cancel"
-            >
-              {t('action.cancel')}
-            </button>
-          </div>
-        </div>
+          <p className="tb-confirm-text" data-testid="tb-reset-nv-confirm-strip">
+            {t('editor.testbench.nvResetConfirmText')}
+          </p>
+        </Dialog>
       ) : null}
 
       {/* Honest Freshness & Session Status Banner */}

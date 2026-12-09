@@ -1282,6 +1282,7 @@ export type DiagnosticNvmBlockView = {
   consumerLabel: string;
   managementType: string;
   managementTypeField: FieldDescriptor | null;
+  nvBlockNumField: FieldDescriptor | null;
   baseNumber: number | null;
   slotA: number | null;
   slotB: number | null;
@@ -2233,6 +2234,7 @@ export function buildDiagnosticsModel(
       effectiveFieldLexeme(getField(lookup, obj.objectId, 'NvMNvBlockBaseNumber'), changes),
     );
     const managementTypeField = getField(lookup, obj.objectId, 'NvMBlockManagementType');
+    const nvBlockNumField = getField(lookup, obj.objectId, 'NvMNvBlockNum');
     const managementType = effectiveFieldLexeme(managementTypeField, changes) || 'NVM_BLOCK_NATIVE';
     const isRedundant = managementType === 'NVM_BLOCK_REDUNDANT';
     const crcTypeField = getField(lookup, obj.objectId, 'NvMBlockCrcType');
@@ -2266,9 +2268,13 @@ export function buildDiagnosticsModel(
       romDefaultError = 'length_mismatch';
     }
 
-    const staged = [managementTypeField, crcTypeField, lengthField, romDefaultField].some((f) =>
-      Boolean(f && findStagedChange(changes, f.fieldId)),
-    );
+    const staged = [
+      managementTypeField,
+      nvBlockNumField,
+      crcTypeField,
+      lengthField,
+      romDefaultField,
+    ].some((f) => Boolean(f && findStagedChange(changes, f.fieldId)));
     nvmBlocks.push({
       id: obj.objectId,
       objectId: obj.objectId,
@@ -2278,6 +2284,7 @@ export function buildDiagnosticsModel(
       consumerLabel: isDemPrimary ? 'Dem' : 'App / DID',
       managementType,
       managementTypeField,
+      nvBlockNumField,
       baseNumber,
       slotA,
       slotB,
@@ -2666,6 +2673,7 @@ export type ArchModuleNode = {
   targetChannel?: string;
   targetDiagTab?: DiagFocusTab;
   plannedDescKey?: string;
+  plannedTag?: string | null;
 };
 
 export type ArchSwcCard = {
@@ -2790,11 +2798,17 @@ export function buildArchitectureModel(
       targetChannel?: string;
       targetDiagTab?: DiagFocusTab;
       plannedDescKey?: string;
+      plannedTag?: string | null;
     },
   ): ArchModuleNode => {
     const found = info(id);
     const present = options?.presentOverride ?? Boolean(found);
     const planned = Boolean(options?.planned) && !present;
+    const plannedTag = planned
+      ? options?.plannedTag !== undefined
+        ? options.plannedTag
+        : 'M2'
+      : null;
     return {
       id,
       label: id,
@@ -2810,6 +2824,7 @@ export function buildArchitectureModel(
       targetChannel: options?.targetChannel,
       targetDiagTab: options?.targetDiagTab,
       plannedDescKey: options?.plannedDescKey,
+      plannedTag,
     };
   };
 
@@ -2891,10 +2906,12 @@ export function buildArchitectureModel(
     MemIf: makeModule('MemIf', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.MemIf',
+      plannedTag: null,
     }),
     Fls: makeModule('Fls', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.Fls',
+      plannedTag: null,
     }),
     Com: makeModule('Com', 'blue', `${comm.totalFrames} / ${comm.totalSignals}`, 'communication', {
       extraErrors: comm.totalBitIssues,

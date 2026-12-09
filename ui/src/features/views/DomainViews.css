@@ -199,17 +199,53 @@
 .diag-stage .eng-table .cell-input:not(.cell-num) {
   margin-left: -7px;
 }
-.diag-stage .kv-val .cell-input {
+.diag-stage .kv-val {
+  max-width: none;
+  gap: 2px;
+}
+.diag-stage .kv-val > .cell-input {
   margin-left: -7px;
   text-align: left;
+  min-width: 44px;
+  flex: 0 0 auto;
 }
-.diag-stage .kv-val .cell-input.cell-num {
-  width: 56px;
+.diag-stage .kv-val > .cell-input.cell-num {
+  width: 46px;
+  min-width: 40px;
+  padding: 0 4px;
+  margin-left: -5px;
+}
+.diag-stage .kv-val > .cell-input.cell-hex {
+  width: 9ch;
+  min-width: 72px;
 }
 .diag-stage .kv-val > .select-trigger.is-cell,
 .diag-stage .eng-table td > .select-trigger.is-cell,
 .diag-stage .cell-stack > .select-trigger.is-cell {
   margin-left: -9px;
+}
+.diag-sec-table .cell-input-narrow {
+  width: 36px;
+  min-width: 32px;
+  padding: 0 4px;
+  text-align: center;
+}
+.diag-sec-table .cell-input-delay {
+  width: 46px;
+  min-width: 40px;
+  padding: 0 4px;
+  margin-left: -5px;
+  text-align: left;
+}
+.diag-sec-table .col-sec-port {
+  max-width: 240px;
+}
+.diag-sec-table .col-sec-port .cell-ellipsis {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cell-hint-err {
   font-size: 11px;
@@ -260,22 +296,22 @@
   width: 72px;
 }
 .col-sec-level {
-  min-width: 96px;
-}
-.col-sec-name {
-  min-width: 148px;
-}
-.col-sec-sizes {
-  min-width: 132px;
-}
-.col-sec-att {
   min-width: 112px;
 }
+.col-sec-name {
+  min-width: 128px;
+}
+.col-sec-sizes {
+  min-width: 108px;
+}
+.col-sec-att {
+  min-width: 84px;
+}
 .col-sec-delay {
-  min-width: 164px;
+  min-width: 124px;
 }
 .col-sec-port {
-  min-width: 180px;
+  min-width: 160px;
 }
 .col-rtn-id {
   min-width: 112px;

@@ -777,3 +777,321 @@ for raw in sys.stdin:
     let _ = session.stop();
     let _ = std::fs::remove_dir_all(&temp);
 }
+
+#[cfg(unix)]
+#[test]
+fn virtual_ecu_session_enforces_dcm_relock_sprmib_per_level_security_deadlines_and_graceful_shutdown()
+ {
+    use super::{
+        TestbenchFreshness, TestbenchSecurityLevel, VirtualEcuSession, VirtualEcuStartOptions,
+        VirtualEcuUdsRequest,
+    };
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = std::env::temp_dir().join(format!(
+        "autra-tb-session-review-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&temp);
+    std::fs::create_dir_all(&temp).unwrap();
+    let script_path = temp.join("mock_ecu_review.py");
+    let fail_exit_script = temp.join("mock_ecu_fail_exit.py");
+    let nv_dir = temp.join("nv-store");
+    std::fs::create_dir_all(&nv_dir).unwrap();
+
+    // Mock ECU script reproducing:
+    // - 10 03 -> 50 03 (normal)
+    // - 10 83 -> silent positive (SPRMIB), 10 89 -> 7F 10 12 (negative never suppressed)
+    // - 27 01 -> 67 01 AA BB CC DD (L1 seed), 27 02 11 22 33 44 -> 67 02 (L1 unlock), 27 02 00.. -> 7F 27 35
+    // - 27 82 11 22 33 44 -> silent positive unlock L1 (SPRMIB)
+    // - 27 03 -> 67 03 11 22 33 44 (L2 seed)
+    // - 85 82 / 85 81 -> silent positive DTC setting OFF / ON (SPRMIB)
+    // - 14 FF FF FF -> RCRRP 7F 14 78, then 54 after 350 ms (beyond old 250 ms cutoff, within P2* = 2000 ms)
+    // - 22 DE AD -> incomplete First Frame (FF claiming 20 B, never sending CF) -> bounded NoResponse
+    let script = r#"#!/usr/bin/env python3
+import sys
+
+epoch = 0
+seq = 1
+batch = 0
+pending_can = []
+clear_ready_at = None
+
+print("READY HostBatchV2", flush=True)
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    if line == "PROTOCOL HostBatchV2":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif line.startswith("BEGIN"):
+        parts = line.split()
+        if len(parts) >= 2:
+            epoch = int(parts[1])
+        pending_can = []
+    elif line.startswith("RX "):
+        parts = line.split()
+        if len(parts) >= 7:
+            pending_can.append(bytes.fromhex(parts[6]))
+    elif line == "COMMIT":
+        batch += 1
+        out_frames = []
+        for frame in pending_can:
+            if not frame:
+                continue
+            pci = frame[0]
+            if (pci & 0xF0) == 0x00:
+                slen = pci & 0x0F
+                req = frame[1:1 + slen]
+                if req == bytes([0x10, 0x03]):
+                    out_frames.append(bytes([0x06, 0x50, 0x03, 0x00, 0x32, 0x00, 0xC8, 0x55]))
+                elif req == bytes([0x10, 0x83]):
+                    pass  # SPRMIB positive suppressed
+                elif req == bytes([0x10, 0x89]):
+                    out_frames.append(bytes([0x03, 0x7F, 0x10, 0x12, 0x55, 0x55, 0x55, 0x55]))
+                elif req == bytes([0x27, 0x01]):
+                    out_frames.append(bytes([0x06, 0x67, 0x01, 0xAA, 0xBB, 0xCC, 0xDD, 0x55]))
+                elif req == bytes([0x27, 0x03]):
+                    out_frames.append(bytes([0x06, 0x67, 0x03, 0x11, 0x22, 0x33, 0x44, 0x55]))
+                elif req == bytes([0x27, 0x02, 0x11, 0x22, 0x33, 0x44]):
+                    out_frames.append(bytes([0x02, 0x67, 0x02, 0x55, 0x55, 0x55, 0x55, 0x55]))
+                elif req == bytes([0x27, 0x82, 0x11, 0x22, 0x33, 0x44]):
+                    pass  # SPRMIB positive suppressed unlock L1
+                elif len(req) >= 2 and req[0] == 0x27 and req[1] == 0x02:
+                    out_frames.append(bytes([0x03, 0x7F, 0x27, 0x35, 0x55, 0x55, 0x55, 0x55]))
+                elif req in (bytes([0x85, 0x82]), bytes([0x85, 0x81])):
+                    pass  # SPRMIB positive suppressed
+                elif req == bytes([0x14, 0xFF, 0xFF, 0xFF]):
+                    out_frames.append(bytes([0x03, 0x7F, 0x14, 0x78, 0x55, 0x55, 0x55, 0x55]))
+                    clear_ready_at = epoch + 350
+                elif req == bytes([0x22, 0xDE, 0xAD]):
+                    # Incomplete First Frame: 20 bytes declared, never sends CF
+                    out_frames.append(bytes([0x10, 0x14, 0x62, 0xDE, 0xAD, 0x01, 0x02, 0x03]))
+        if clear_ready_at is not None and epoch >= clear_ready_at:
+            clear_ready_at = None
+            out_frames.append(bytes([0x01, 0x54, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55]))
+        for payload in out_frames:
+            seq += 1
+            print(
+                f"OUT epoch={epoch} sequence={seq} ticket=1 pdu=0 channel=0 format=STANDARD fd=0 id=1800 length={len(payload)} data={payload.hex()}",
+                flush=True,
+            )
+        seq += 1
+        print(
+            f"COMMIT_OK batch={batch} epoch={epoch} sequence={seq} input_first=1 inputs={len(pending_can)} status=0 input_status=0 transport_status=0 transport_epoch=0 transport_count=0",
+            flush=True,
+        )
+"#;
+    std::fs::write(&script_path, script).unwrap();
+    let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script_path, perms).unwrap();
+
+    // Script that exits with non-zero code on stdin EOF (simulating failed NvM_WriteAll / Fee commit)
+    let fail_script = format!("{script}\nsys.exit(3)\n");
+    std::fs::write(&fail_exit_script, fail_script).unwrap();
+    let mut perms2 = std::fs::metadata(&fail_exit_script).unwrap().permissions();
+    perms2.set_mode(0o755);
+    std::fs::set_permissions(&fail_exit_script, perms2).unwrap();
+
+    let catalog = TestbenchCatalog {
+        profile: "singlecore-ecu-v1".into(),
+        default_step_ms: 10,
+        channels: vec![TestbenchChannel {
+            controller_id: 0,
+            name: "CAN0".into(),
+            physical_channel: "/Cluster/CAN0".into(),
+            fd_enabled: false,
+            brs: false,
+            nominal_bitrate: 500_000,
+            data_bitrate: None,
+        }],
+        frames: Vec::new(),
+        diagnostic: Some(TestbenchDiagnosticInfo {
+            channel_id: 0,
+            channel_name: "CAN0".into(),
+            request_can_id: 0x700,
+            request_extended: false,
+            request_fd: false,
+            response_can_id: 0x708,
+            response_extended: false,
+            response_fd: false,
+            rx_max_dl: 8,
+            tx_dl: 8,
+            padding_byte: 0x55,
+            p2_ms: 50,
+            p2_star_ms: 2000,
+            s3_ms: 5000,
+            n_cr_ms: 80,
+            buffer_bytes: 64,
+            dids: Vec::new(),
+            security_levels: vec![
+                TestbenchSecurityLevel {
+                    level: 1,
+                    name: "Level1".into(),
+                    seed_size: 4,
+                    key_size: 4,
+                    max_attempts: Some(3),
+                    delay_ms: 5000,
+                    boot_delay_ms: 0,
+                    reset_attempts_on_timeout: true,
+                },
+                TestbenchSecurityLevel {
+                    level: 2,
+                    name: "Level2".into(),
+                    seed_size: 4,
+                    key_size: 4,
+                    max_attempts: Some(2),
+                    delay_ms: 8000,
+                    boot_delay_ms: 0,
+                    reset_attempts_on_timeout: true,
+                },
+            ],
+            routines: Vec::new(),
+            dem: None,
+            persistence_enabled: true,
+            supported_services: vec![0x10, 0x22, 0x27, 0x14, 0x85],
+            planned_services: Vec::new(),
+        }),
+        persistence_enabled: true,
+    };
+
+    let mut session = VirtualEcuSession::start_with_options(
+        script_path.clone(),
+        temp.clone(),
+        temp.clone(),
+        "fp-review".into(),
+        catalog.clone(),
+        None,
+        VirtualEcuStartOptions {
+            nv_store_dir: Some(nv_dir.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("review mock ECU should start");
+
+    let send = |s: &mut VirtualEcuSession, hex: &str| {
+        s.send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: hex.into(),
+                label: None,
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .unwrap()
+    };
+
+    // 1) Enter Extended (10 03), get L1 seed, fail once, get L2 seed -> verify per-level isolation
+    let r = send(&mut session, "10 03");
+    assert_eq!(r.snapshot.active_session, 0x03);
+    let r = send(&mut session, "27 01");
+    assert_eq!(
+        r.uds_response.as_ref().unwrap().security_seed_level,
+        Some(1)
+    );
+    let _ = send(&mut session, "27 02 00 00 00 00");
+    let r_l2 = send(&mut session, "27 03");
+    assert_eq!(
+        r_l2.uds_response.as_ref().unwrap().security_seed_level,
+        Some(2)
+    );
+    let l1_state = r_l2
+        .snapshot
+        .security_level_states
+        .iter()
+        .find(|s| s.level == 1)
+        .expect("L1 state");
+    let l2_state = r_l2
+        .snapshot
+        .security_level_states
+        .iter()
+        .find(|s| s.level == 2)
+        .expect("L2 state");
+    assert_eq!(l1_state.failed_attempts, 1);
+    assert_eq!(l1_state.latest_seed_hex.as_deref(), Some("AA BB CC DD"));
+    assert_eq!(l2_state.failed_attempts, 0);
+    assert_eq!(l2_state.latest_seed_hex.as_deref(), Some("11 22 33 44"));
+
+    // 2) Unlock L1 with 27 02, then re-enter SAME session (10 03) -> Dcm_SetSession must relock!
+    let r = send(&mut session, "27 02 11 22 33 44");
+    assert_eq!(r.snapshot.active_security_level, 1);
+    let r = send(&mut session, "10 03");
+    assert_eq!(r.snapshot.active_session, 0x03);
+    assert_eq!(
+        r.snapshot.active_security_level, 0,
+        "re-entering same session 10 03 must relock security just like Dcm_SetSession"
+    );
+
+    // 3) SPRMIB parity: suppressed 27 82 unlocks L1; suppressed 10 83 relocks; suppressed 85 82/81 toggles DTC setting;
+    //    negative 7F on 10 89 is NOT suppressed and preserves session 0x03.
+    let r = send(&mut session, "27 82 11 22 33 44");
+    assert_eq!(
+        r.uds_response.as_ref().unwrap().status,
+        UdsResponseStatus::Suppressed
+    );
+    assert_eq!(r.snapshot.active_security_level, 1);
+    let r = send(&mut session, "10 83");
+    assert_eq!(
+        r.uds_response.as_ref().unwrap().status,
+        UdsResponseStatus::Suppressed
+    );
+    assert_eq!(r.snapshot.active_session, 0x03);
+    assert_eq!(r.snapshot.active_security_level, 0);
+    let r = send(&mut session, "10 89");
+    assert_eq!(
+        r.uds_response.as_ref().unwrap().status,
+        UdsResponseStatus::Negative
+    );
+    assert_eq!(r.uds_response.as_ref().unwrap().nrc_code, Some(0x12));
+    assert_eq!(r.snapshot.active_session, 0x03);
+    let r = send(&mut session, "85 82");
+    assert!(!r.snapshot.dtc_setting_enabled);
+    let r = send(&mut session, "85 81");
+    assert!(r.snapshot.dtc_setting_enabled);
+
+    // 4) Configured P2* deadline: 0x14 clear finishes at +350 ms (> old 250 ms cutoff, < P2* 2000 ms)
+    let r_clear = send(&mut session, "14 FF FF FF");
+    let uds_clear = r_clear
+        .uds_response
+        .expect("slow clear should succeed within P2*");
+    assert_eq!(uds_clear.status, UdsResponseStatus::Positive);
+    assert_eq!(uds_clear.response_sid, Some(0x54));
+    assert_eq!(uds_clear.rcrrp_count, 1);
+
+    // 5) Incomplete multi-frame FF terminates deterministically (bounded by N_Cr / total cap)
+    let r_ff = send(&mut session, "22 DE AD");
+    assert_eq!(
+        r_ff.uds_response.as_ref().unwrap().status,
+        UdsResponseStatus::NoResponse
+    );
+
+    // 6) Clean graceful shutdown succeeds for NV-preserving warm restart
+    session
+        .stop_gracefully_for_nv()
+        .expect("clean exit 0 should succeed for NV preservation");
+
+    // 7) Non-zero exit on graceful shutdown fails honestly with backend.testbench.graceful_shutdown_failed
+    let mut bad_session = VirtualEcuSession::start_with_options(
+        fail_exit_script,
+        temp.clone(),
+        temp.clone(),
+        "fp-fail".into(),
+        catalog,
+        None,
+        VirtualEcuStartOptions {
+            nv_store_dir: Some(nv_dir),
+            ..Default::default()
+        },
+    )
+    .expect("fail-exit mock ECU should start");
+    let err = bad_session
+        .stop_gracefully_for_nv()
+        .expect_err("non-zero exit must reject NV-preserving warm restart");
+    assert!(
+        err.to_string().contains("exit code 3") || err.to_string().contains("退出"),
+        "unexpected graceful shutdown error: {err}"
+    );
+
+    let _ = std::fs::remove_dir_all(&temp);
+}

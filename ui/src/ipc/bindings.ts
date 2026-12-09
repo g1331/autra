@@ -1965,6 +1965,15 @@ export type TestbenchRoutine = {
   startRequestBytes: number;
   stopRequestBytes: number;
   resultRequestBytes: number;
+  subfunctions: TestbenchRoutineSubfunction[];
+  sessions: number[];
+  securityLevels: number[];
+};
+
+export type TestbenchRoutineSubfunction = {
+  subfunction: number;
+  inBytes: number;
+  outBytes: number;
   sessions: number[];
   securityLevels: number[];
 };
@@ -1980,6 +1989,13 @@ export type TestbenchSecurityLevel = {
   resetAttemptsOnTimeout: boolean;
 };
 
+export type TestbenchSecurityLevelState = {
+  level: number;
+  failedAttempts: number;
+  cooldownRemainingMs: number;
+  latestSeedHex: string | null;
+};
+
 export type TestbenchSessionSnapshot = {
   state: TestbenchSessionState;
   freshness: TestbenchFreshness;
@@ -1993,6 +2009,7 @@ export type TestbenchSessionSnapshot = {
   activeSecurityLevel: number;
   securityAttemptCount: number;
   securityDelayRemainingMs: number;
+  securityLevelStates: TestbenchSecurityLevelState[];
   dtcSettingEnabled: boolean;
   nvStoreActive: boolean;
   nvStoreLabel: string | null;
@@ -2138,6 +2155,7 @@ export type UdsResponseView = {
   routineIdHex: string | null;
   routineSubfunction: number | null;
   routineStatusHex: string | null;
+  securitySeedLevel: number | null;
   securitySeedHex: string | null;
   securityUnlockedLevel: number | null;
   dtcSubfunction: number | null;

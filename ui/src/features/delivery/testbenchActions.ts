@@ -90,6 +90,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchError: null,
           testbenchRejection: null,
           testbenchClearedBeforeId: 0,
+          testbenchUdsHistory: [],
         });
       },
     );
@@ -104,6 +105,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           return await call('restart_virtual_ecu', { preserveNvStore });
         } catch (error) {
           patchState({ testbenchError: errorText(error) });
+          void refreshTestbenchStatus();
           throw error;
         }
       },
@@ -112,6 +114,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchSnapshot: snapshot,
           testbenchError: null,
           testbenchRejection: null,
+          testbenchUdsHistory: [],
         });
       },
     );
@@ -134,6 +137,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchSnapshot: snapshot,
           testbenchError: null,
           testbenchRejection: null,
+          testbenchUdsHistory: [],
         });
       },
     );

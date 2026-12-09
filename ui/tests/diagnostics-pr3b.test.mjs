@@ -658,6 +658,13 @@ function makeFullDiagnosticProjection({
         },
       ),
       makeField(
+        'f-nvm-1-num',
+        'o-nvm-1',
+        '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockNum',
+        'integer',
+        2,
+      ),
+      makeField(
         'f-nvm-1-crc-en',
         'o-nvm-1',
         '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockUseCrc',
@@ -711,6 +718,13 @@ function makeFullDiagnosticProjection({
         {
           enumeration: ['NVM_BLOCK_NATIVE', 'NVM_BLOCK_REDUNDANT'],
         },
+      ),
+      makeField(
+        'f-nvm-2-num',
+        'o-nvm-2',
+        '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockNum',
+        'integer',
+        1,
       ),
       makeField(
         'f-nvm-2-base',
@@ -827,11 +841,15 @@ function makeFullTestbenchSnapshot(overrides = {}) {
           supportsStart: true,
           supportsStop: false,
           supportsResults: true,
-          startRequestBytes: 0,
+          startRequestBytes: 2,
           stopRequestBytes: 0,
           resultRequestBytes: 0,
           sessions: [3],
           securityLevels: [1],
+          subfunctions: [
+            { subfunction: 0x01, inBytes: 2, outBytes: 1, sessions: [3], securityLevels: [1] },
+            { subfunction: 0x03, inBytes: 0, outBytes: 2, sessions: [3], securityLevels: [] },
+          ],
         },
       ],
       dem: {
@@ -864,6 +882,7 @@ function makeFullTestbenchSnapshot(overrides = {}) {
     activeSecurityLevel: 0,
     securityAttemptCount: 0,
     securityDelayRemainingMs: 0,
+    securityLevelStates: [],
     dtcSettingEnabled: true,
     nvStoreActive: true,
     nvStoreLabel: 'nv-store/demo',
@@ -1297,5 +1316,164 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     const card = rcrrpNote.closest('.tb-uds-card');
     expect(card.className).toContain('is-positive');
     expect(card.className).not.toContain('is-negative');
+
+    // #11 Accessibility: DTC snapshot collapse button has localized aria-label
+    const collapseBtn = within(snap).getByTestId('tb-dtc-snap-toggle');
+    expect(collapseBtn.getAttribute('aria-label')).toBeTruthy();
+  });
+
+  test('PR #827 review regressions: per-level 0x27 isolation, single-DID 0x2E autofill guard, per-subfn 0x31 hints, modal Reset NV dialog, atomic NvM toggle, and MemIf/Fls copy hygiene', () => {
+    // 1) ArchitectureCanvas: MemIf and Fls must not display M2 badges
+    const archC = mockController({
+      workspace: mockWorkspace(),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: makeFullDiagnosticProjection({ includeDem: true, includeNvm: true }),
+    });
+    const arch = render(React.createElement(ArchitectureCanvas, { controller: archC }));
+    expect(arch.container.querySelector('[data-mod="MemIf"] .m2-tag')).toBeNull();
+    expect(arch.container.querySelector('[data-mod="Fls"] .m2-tag')).toBeNull();
+    cleanup();
+
+    // 2) DiagnosticsView: toggling NvMBlockManagementType atomically stages NvMNvBlockNum (1 vs 2)
+    const staged = [];
+    const diagC = mockController({
+      workspace: mockWorkspace(),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: makeFullDiagnosticProjection({ includeDem: true, includeNvm: true }),
+      stageChange: vi.fn((ch) => staged.push(ch)),
+      discardChanges: vi.fn(),
+    });
+    const diag = render(React.createElement(DiagnosticsView, { controller: diagC }));
+    fireEvent.click(diag.getByTestId('diag-tab-nvm'));
+    const mgmtTrigger = diag.container.querySelector('[data-field-id="f-nvm-2-mgmt"]');
+    expect(mgmtTrigger).toBeTruthy();
+    fireEvent.keyDown(mgmtTrigger, { key: 'ArrowDown' });
+    const redundantOpt = Array.from(document.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes('REDUNDANT'),
+    );
+    expect(redundantOpt).toBeTruthy();
+    fireEvent.click(redundantOpt);
+    const stagedIds = staged.map((ch) => ch.changeId);
+    expect(stagedIds).toContain('f-nvm-2-mgmt');
+    expect(stagedIds).toContain('f-nvm-2-num');
+    expect(staged.find((ch) => ch.changeId === 'f-nvm-2-num')?.value?.value?.lexeme).toBe('2');
+    cleanup();
+
+    // 3) TestbenchView: per-level 0x27 isolation (L1 vs L2), single-DID 0x2E autofill guard,
+    //    per-subfunction 0x31 access & expected input-bytes hint, modal Reset NV dialog + Escape close
+    const baseSnap = makeFullTestbenchSnapshot();
+    const multiLevelSnap = {
+      ...baseSnap,
+      activeSession: 0x03,
+      activeSecurityLevel: 0,
+      securityAttemptCount: 2,
+      securityDelayRemainingMs: 0,
+      securityLevelStates: [
+        { level: 1, failedAttempts: 2, cooldownRemainingMs: 0, latestSeedHex: 'AA BB CC DD' },
+        { level: 2, failedAttempts: 0, cooldownRemainingMs: 0, latestSeedHex: null },
+      ],
+      catalog: {
+        ...baseSnap.catalog,
+        diagnostic: {
+          ...baseSnap.catalog.diagnostic,
+          securityLevels: [
+            ...baseSnap.catalog.diagnostic.securityLevels,
+            {
+              name: 'Level2',
+              level: 2,
+              seedSize: 4,
+              keySize: 4,
+              maxAttempts: 2,
+              delayMs: 8000,
+              bootDelayMs: 0,
+              resetAttemptsOnTimeout: true,
+            },
+          ],
+        },
+      },
+    };
+    const multiDidUdsHistory = [
+      // Multi-DID 0x22 request (5 bytes, NOT single-DID 3 bytes) -> must NOT enable 0x2E autofill!
+      {
+        epochMs: 130,
+        requestHex: '22 F1 90 F1 86',
+        responseHex: '62 F1 90 01 02 03 04 F1 86 03',
+        status: 'positive',
+        serviceId: 0x22,
+        responseSid: 0x62,
+        did: 0xf190,
+        didHex: '0xF190',
+        didDataHex: '01 02 03 04 F1 86 03',
+        didDecodedU32: null,
+        sessionId: null,
+        p2Ms: null,
+        p2StarMs: null,
+        routineIdHex: null,
+        routineSubfunction: null,
+        routineStatusHex: null,
+        securitySeedHex: null,
+        securitySeedLevel: null,
+        securityUnlockedLevel: null,
+        dtcSubfunction: null,
+        dtcStatusAvailabilityMask: null,
+        dtcCount: null,
+        dtcRecords: [],
+        dtcSettingOn: null,
+        rcrrpCount: 0,
+        nrcCode: null,
+        nrcName: null,
+        nrcDescriptionZh: null,
+        nrcDescriptionEn: null,
+        frameCount: 2,
+      },
+    ];
+    const tbC = mockController({
+      workspace: mockWorkspace(),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection(),
+      testbenchSnapshot: multiLevelSnap,
+      testbenchUdsHistory: multiDidUdsHistory,
+    });
+    const tb = render(React.createElement(TestbenchView, { controller: tbC }));
+
+    // L1 shows L1 seed & 2/3 attempts + copy button has aria-label
+    expect(tb.getByTestId('tb-sec-seed-value').textContent).toBe('AA BB CC DD');
+    expect(tb.getByTestId('tb-sec-status-text').textContent).toContain('2 / 3');
+    expect(tb.getByTestId('tb-sec-copy-seed').getAttribute('aria-label')).toBeTruthy();
+
+    // Switch security level dropdown to L2 -> must NOT show L1's seed or attempts!
+    const secSelect = tb.getByLabelText(/Security Level|安全等级/i);
+    fireEvent.keyDown(secSelect, { key: 'ArrowDown' });
+    const l2Opt = Array.from(document.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes('L2'),
+    );
+    expect(l2Opt).toBeTruthy();
+    fireEvent.click(l2Opt);
+    expect(tb.getByTestId('tb-sec-seed-value').textContent).not.toContain('AA BB CC DD');
+    expect(tb.getByTestId('tb-sec-status-text').textContent).toContain('0 / 2');
+
+    // Tab 2 (DID): multi-DID 0x22 must NOT show "填入当前读值"
+    fireEvent.click(tb.getByTestId('tb-uds-tab-did'));
+    expect(tb.queryByTestId('tb-did-fill-last-read')).toBeNull();
+
+    // Tab 3 (Routine): Start (01) requires L1 + 2 B inBytes -> shows precond hint + 2 B hint + warn when empty (still clickable!)
+    fireEvent.click(tb.getByTestId('tb-uds-tab-routine'));
+    expect(tb.getByTestId('tb-routine-precond-hint')).toBeTruthy();
+    expect(tb.getByTestId('tb-routine-in-hint').textContent).toContain('2 B');
+    expect(tb.getByTestId('tb-routine-len-warn')).toBeTruthy();
+    expect(tb.getByTestId('tb-routine-run-btn').disabled).toBe(false);
+
+    // Switch to Result (03): requires only Extended (0x03) and 0 inBytes -> NO precond hint, NO length warn!
+    fireEvent.click(tb.getByTestId('tb-routine-sub-03'));
+    expect(tb.queryByTestId('tb-routine-precond-hint')).toBeNull();
+    expect(tb.queryByTestId('tb-routine-len-warn')).toBeNull();
+
+    // Modal Reset NV AlertDialog traps focus and closes on Escape
+    fireEvent.click(tb.getByTestId('tb-reset-nv-btn'));
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog).toBeTruthy();
+    expect(dialog.className).toContain('workbench-dialog');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });

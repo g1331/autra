@@ -104,30 +104,61 @@ export function TestbenchUdsConsole({
     return routines.find((r) => r.hex === selectedRoutineHex) ?? routines[0]!;
   }, [routines, selectedRoutineHex]);
 
-  // Latest Seed / Read DID / Routine Status from UDS history
-  const latestSeedResponse = useMemo(
-    () =>
-      udsHistory.find(
-        (item) =>
-          item.status === 'positive' && item.responseSid === 0x67 && item.securitySeedHex != null,
-      ) ?? null,
-    [udsHistory],
-  );
-  const latestSeedHex = latestSeedResponse?.securitySeedHex ?? null;
+  // Per-level security state (avoid bleeding L1 attempts/cooldown/seed into L2)
+  const activeSecState = useMemo(() => {
+    if (!activeSec) return null;
+    return snapshot?.securityLevelStates?.find((item) => item.level === activeSec.level) ?? null;
+  }, [snapshot, activeSec]);
+  const levelAttemptCount = activeSecState
+    ? activeSecState.failedAttempts
+    : securityLevels.length <= 1
+      ? securityAttemptCount
+      : 0;
+  const levelCooldownMs = activeSecState
+    ? activeSecState.cooldownRemainingMs
+    : securityLevels.length <= 1
+      ? securityDelayRemainingMs
+      : 0;
+
+  // Latest Seed / Read DID / Routine Status from UDS history (boot- & level-scoped)
+  const latestSeedHex = useMemo(() => {
+    if (!activeSec) return null;
+    if (activeSecState?.latestSeedHex) return activeSecState.latestSeedHex;
+    const fromHistory = udsHistory.find(
+      (item) =>
+        item.status === 'positive' &&
+        item.responseSid === 0x67 &&
+        item.securitySeedHex != null &&
+        (item.securitySeedLevel === activeSec.level ||
+          (item.securitySeedLevel == null && securityLevels.length <= 1)),
+    );
+    return fromHistory?.securitySeedHex ?? null;
+  }, [activeSec, activeSecState, udsHistory, securityLevels.length]);
   const seedIsAllZero = isAllZeroHex(latestSeedHex);
 
   const latestDidRead = useMemo(() => {
     if (!activeDid) return null;
     return (
-      udsHistory.find(
-        (item) =>
-          item.status === 'positive' &&
-          item.responseSid === 0x62 &&
-          item.did === activeDid.did &&
-          item.didDataHex != null,
-      ) ?? null
+      udsHistory.find((item) => {
+        if (
+          item.status !== 'positive' ||
+          item.responseSid !== 0x62 ||
+          item.did !== activeDid.did ||
+          item.didDataHex == null
+        ) {
+          return false;
+        }
+        // Only treat confirmed single-DID 0x22 responses (`22 HH LL` = 3 bytes) as autofill sources.
+        const reqParsed = parseHexPayload(item.requestHex);
+        return reqParsed.ok && reqParsed.bytes.length === 3;
+      }) ?? null
     );
   }, [udsHistory, activeDid]);
+  const canFillLastDidRead = useMemo(() => {
+    if (!latestDidRead?.didDataHex || activeDid?.byteLength == null) return false;
+    const parsed = parseHexPayload(latestDidRead.didDataHex);
+    return parsed.ok && parsed.bytes.length === activeDid.byteLength;
+  }, [latestDidRead, activeDid]);
 
   const latestRoutineResult = useMemo(() => {
     if (!activeRoutine) return null;
@@ -174,18 +205,35 @@ export function TestbenchUdsConsole({
         !activeDid.writeSecurityLevels.includes(activeSecurityLevel))),
   );
 
-  // 0x31 Routine parsing
+  // 0x31 Routine parsing (per-subfunction access & expected input length)
   const parsedRoutineOpt = useMemo(() => parseHexPayload(routineOptionHex), [routineOptionHex]);
   const routineMaxBytes = Math.max(0, bufferBytes - 4);
   const routineExceedsBuffer =
     parsedRoutineOpt.ok && parsedRoutineOpt.bytes.length > routineMaxBytes;
+  const routineSubCode = Number.parseInt(routineSubFn, 16);
+  const activeRoutineSubCfg = useMemo(() => {
+    if (!activeRoutine) return null;
+    return activeRoutine.subfunctions?.find((sf) => sf.subfunction === routineSubCode) ?? null;
+  }, [activeRoutine, routineSubCode]);
+  const routineExpectedInBytes = activeRoutineSubCfg?.inBytes ?? null;
+  const routineLengthMismatch =
+    parsedRoutineOpt.ok &&
+    routineExpectedInBytes != null &&
+    routineExpectedInBytes > 0 &&
+    parsedRoutineOpt.bytes.length !== routineExpectedInBytes;
   const canSendRoutine =
     canInteract && Boolean(activeRoutine) && parsedRoutineOpt.ok && !routineExceedsBuffer;
+  const routineEffectiveSessions = activeRoutineSubCfg
+    ? activeRoutineSubCfg.sessions
+    : (activeRoutine?.sessions ?? []);
+  const routineEffectiveSecurity = activeRoutineSubCfg
+    ? activeRoutineSubCfg.securityLevels
+    : (activeRoutine?.securityLevels ?? []);
   const routinePrecondUnmet = Boolean(
     activeRoutine &&
-    ((activeRoutine.sessions.length > 0 && !activeRoutine.sessions.includes(activeSession)) ||
-      (activeRoutine.securityLevels.length > 0 &&
-        !activeRoutine.securityLevels.includes(activeSecurityLevel))),
+    ((routineEffectiveSessions.length > 0 && !routineEffectiveSessions.includes(activeSession)) ||
+      (routineEffectiveSecurity.length > 0 &&
+        !routineEffectiveSecurity.includes(activeSecurityLevel))),
   );
 
   // 0x19 / 0x14 parsing
@@ -369,7 +417,7 @@ export function TestbenchUdsConsole({
                         className={`mono ${
                           activeSecurityLevel === activeSec.level
                             ? 'tb-meta-ok'
-                            : securityDelayRemainingMs > 0
+                            : levelCooldownMs > 0
                               ? 'tb-meta-err'
                               : 'secondary'
                         }`}
@@ -377,13 +425,13 @@ export function TestbenchUdsConsole({
                       >
                         {activeSecurityLevel === activeSec.level
                           ? t('editor.testbench.statusSecUnlocked', { level: activeSec.level })
-                          : securityDelayRemainingMs > 0
+                          : levelCooldownMs > 0
                             ? t('editor.testbench.statusSecCooldown', {
-                                ms: securityDelayRemainingMs,
-                                attempts: securityAttemptCount,
+                                ms: levelCooldownMs,
+                                attempts: levelAttemptCount,
                                 max: activeSec.maxAttempts ?? 3,
                               })
-                            : `${t('editor.testbench.statusSecLocked')} · ${securityAttemptCount} / ${activeSec.maxAttempts ?? 3}`}
+                            : `${t('editor.testbench.statusSecLocked')} · ${levelAttemptCount} / ${activeSec.maxAttempts ?? 3}`}
                       </span>
                     ) : null}
                   </div>
@@ -446,7 +494,10 @@ export function TestbenchUdsConsole({
                                   <button
                                     type="button"
                                     className="ghost-button tb-jump-btn"
+                                    aria-label={t('editor.testbench.copySeedAria')}
+                                    title={t('editor.testbench.copySeedAria')}
                                     onClick={handleCopySeed}
+                                    data-testid="tb-sec-copy-seed"
                                   >
                                     {seedCopied ? (
                                       <Check size={iconSize.inline} aria-hidden="true" />
@@ -497,6 +548,7 @@ export function TestbenchUdsConsole({
                                 <button
                                   type="button"
                                   className="ghost-button tb-jump-btn"
+                                  aria-label={t('editor.testbench.secRecallKey')}
                                   title={t('editor.testbench.secRecallKey')}
                                   onClick={() => setKeyHexInput(lastSentKeyHex)}
                                 >
@@ -600,7 +652,7 @@ export function TestbenchUdsConsole({
                                   {t('editor.testbench.didWriteLabel')}
                                 </span>
                                 <div className="tb-uds-inline">
-                                  {latestDidRead?.didDataHex ? (
+                                  {canFillLastDidRead && latestDidRead?.didDataHex ? (
                                     <button
                                       type="button"
                                       className="ghost-button tb-jump-btn"
@@ -775,10 +827,19 @@ export function TestbenchUdsConsole({
                               data-testid="tb-routine-opt-input"
                             />
                             <span
-                              className={`tb-byte-badge mono${!parsedRoutineOpt.ok || routineExceedsBuffer ? ' is-error' : ''}`}
+                              className={`tb-byte-badge mono${
+                                !parsedRoutineOpt.ok || routineExceedsBuffer
+                                  ? ' is-error'
+                                  : routineLengthMismatch
+                                    ? ' is-warn'
+                                    : ''
+                              }`}
+                              data-testid="tb-routine-byte-badge"
                             >
                               {parsedRoutineOpt.ok ? parsedRoutineOpt.bytes.length : '—'} /{' '}
-                              {routineMaxBytes} B
+                              {routineExpectedInBytes != null && routineExpectedInBytes > 0
+                                ? `${routineExpectedInBytes} B (≤ ${routineMaxBytes} B)`
+                                : `${routineMaxBytes} B`}
                             </span>
                             <button
                               type="button"
@@ -797,11 +858,35 @@ export function TestbenchUdsConsole({
                             </button>
                           </div>
 
+                          {activeRoutineSubCfg ? (
+                            <p className="tb-precond-hint" data-testid="tb-routine-in-hint">
+                              {routineExpectedInBytes != null && routineExpectedInBytes > 0
+                                ? t('editor.testbench.routineExpectedInBytes', {
+                                    bytes: routineExpectedInBytes,
+                                  })
+                                : t('editor.testbench.routineOptionalInBytes')}
+                            </p>
+                          ) : null}
                           {routineExceedsBuffer && parsedRoutineOpt.ok ? (
                             <p className="tb-field-error" role="alert">
                               {t('editor.testbench.rawUdsExceedsBuffer', {
                                 count: parsedRoutineOpt.bytes.length + 4,
                                 max: bufferBytes,
+                              })}
+                            </p>
+                          ) : null}
+                          {!routineExceedsBuffer &&
+                          routineLengthMismatch &&
+                          parsedRoutineOpt.ok &&
+                          routineExpectedInBytes != null ? (
+                            <p
+                              className="tb-field-warn"
+                              role="status"
+                              data-testid="tb-routine-len-warn"
+                            >
+                              {t('editor.testbench.routineInLengthWarn', {
+                                count: parsedRoutineOpt.bytes.length,
+                                expected: routineExpectedInBytes,
                               })}
                             </p>
                           ) : null}
@@ -905,7 +990,7 @@ export function TestbenchUdsConsole({
                 </div>
 
                 <div className="tb-uds-subbox">
-                  <div className="tb-uds-row-between">
+                  <div className="tb-dtc-ctrl-row">
                     <span className="tb-field-label">{t('editor.testbench.dtcClearLabel')}</span>
                     <div className="tb-uds-inline">
                       <input
@@ -933,12 +1018,12 @@ export function TestbenchUdsConsole({
                     </div>
                   </div>
 
-                  <div className="tb-uds-row-between">
+                  <div className="tb-dtc-ctrl-row">
                     <span className="tb-field-label">{t('editor.testbench.dtcSettingLabel')}</span>
                     <div className="tb-uds-inline">
                       <button
                         type="button"
-                        className={dtcSettingEnabled ? 'tb-uds-btn is-active' : undefined}
+                        className={`tb-dtc-toggle-btn${dtcSettingEnabled ? ' is-active' : ''}`}
                         disabled={!canInteract}
                         onClick={() => onSendUds('85 01', 'ControlDTCSetting ON')}
                         data-testid="tb-dtc-85-01"
@@ -947,7 +1032,7 @@ export function TestbenchUdsConsole({
                       </button>
                       <button
                         type="button"
-                        className={!dtcSettingEnabled ? 'tb-uds-btn is-active' : undefined}
+                        className={`tb-dtc-toggle-btn${!dtcSettingEnabled ? ' is-active' : ''}`}
                         disabled={!canInteract}
                         onClick={() => onSendUds('85 02', 'ControlDTCSetting OFF')}
                         data-testid="tb-dtc-85-02"
