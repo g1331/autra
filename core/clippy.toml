@@ -1,15 +1,47 @@
+# Crate-local Clippy configuration for core/.
+# Clippy reads only the nearest clippy.toml, so workspace-level guardrails from
+# the root clippy.toml are mirrored here alongside emitter-specific rules.
 # Tests may unwrap; generation and integration code reports PlanDiagnostic instead.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
-# Denied only in the generation and integration modules (see their module attributes):
-# emitters render each output once instead of patching text or reading files.
+
+doc-valid-idents = [
+    "..",
+    "AUTOSAR",
+    "ARXML",
+    "CanIf",
+    "CanTp",
+    "CanSM",
+    "CanNm",
+    "PduR",
+    "BswM",
+    "ComM",
+    "EcuM",
+    "NvM",
+    "MemMap",
+    "IoHwAb",
+    "FreeRTOS",
+    "HostBatch",
+    "HostBatchV2",
+    "GenData",
+    "WebView",
+    "WebDriver",
+]
+
+# Denied in generation, integration and prepared modules (see their module attributes):
+# includes both workspace-level guardrails and emitter text-patching/file-embedding bans.
 disallowed-methods = [
+    { path = "serde_json::from_reader", reason = "reads byte-by-byte without buffering; read bytes first and use serde_json::from_slice or serde_json::from_str" },
+    { path = "std::env::set_var", reason = "mutating process environment is unsound across concurrent threads; pass configuration explicitly" },
+    { path = "std::env::remove_var", reason = "mutating process environment is unsound across concurrent threads; pass configuration explicitly" },
+    { path = "std::mem::forget", reason = "leaks resources and bypasses RAII cleanup; use ManuallyDrop if intentional" },
     { path = "str::replace", reason = "patching rendered text; render once, or use outputs::render for trusted templates" },
     { path = "str::replacen", reason = "patching rendered text; render once, or use outputs::render for trusted templates" },
     { path = "alloc::string::String::insert_str", reason = "patching rendered text; emit the content where it belongs" },
 ]
 disallowed-macros = [
+    { path = "std::dbg", reason = "temporary debug macro must not remain in committed code" },
     { path = "std::include_bytes", reason = "delivered files come from the trusted asset inventory" },
     { path = "std::include_str", reason = "delivered files come from the trusted asset inventory" },
 ]

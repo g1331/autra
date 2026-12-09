@@ -892,9 +892,9 @@ BSW_HOST_INCLUDE_ALLOWLIST: dict[tuple[str, str], str] = {
 }
 
 BSW_MEMMAP_VERSION_ALLOWLIST: dict[str, str] = {
-    "Crc": "#799",
-    "Fee": "#799",
-    "NvM": "#799",
+    "Crc.c": "#799",
+    "Fee.c": "#799",
+    "NvM.c": "#799",
 }
 
 
@@ -945,7 +945,7 @@ def bsw_module_header_errors(
         for path in sorted(src_dir.glob("*.c")):
             if not path.is_file():
                 continue
-            mip = path.stem
+            mip = path.stem.split("_", 1)[0]
             relative = path.relative_to(root).as_posix()
             expected_memmap = f"{mip}_MemMap.h"
             expected_version = f"{mip}_Version.h"
@@ -966,17 +966,17 @@ def bsw_module_header_errors(
             elif expected_memmap not in headers:
                 reasons.append(f"does not include {expected_memmap}")
             if expected_version not in headers and expected_version not in public_headers:
-                reasons.append(f"neither {mip}.c nor {mip}.h includes {expected_version}")
+                reasons.append(f"neither {path.name} nor {mip}.h includes {expected_version}")
             if reasons:
-                violating.add(mip)
-                if mip not in allowlist:
+                violating.add(path.name)
+                if path.name not in allowlist:
                     errors.append(
                         f"{relative}: BSW module {mip} violates MemMap/Version isolation ({'; '.join(reasons)})"
                     )
-    for mip, issue in sorted(allowlist.items()):
-        if mip not in violating:
+    for filename, issue in sorted(allowlist.items()):
+        if filename not in violating:
             errors.append(
-                f"bsw_module_header_allowlist: {mip} now satisfies <Mip>_MemMap.h and <Mip>_Version.h "
+                f"bsw_module_header_allowlist: {filename} now satisfies <Mip>_MemMap.h and <Mip>_Version.h "
                 f"requirements; remove resolved entry ({issue}) from allowlist"
             )
     return errors

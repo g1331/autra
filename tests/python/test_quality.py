@@ -494,6 +494,13 @@ class QualityTests(unittest.TestCase):
             lines.update(range(start, start + count))
         self.assertEqual(lines, {3, 4})
 
+    def test_core_assets_is_included_in_core_and_all_quality_scopes(self):
+        self.assertIn("core-assets/", quality.SOURCE_ROOTS)
+        asset_build = Path("core-assets/build.rs")
+        with patch.object(quality, "source_paths", return_value=[asset_build]):
+            self.assertEqual(quality.scoped_paths("core"), [asset_build])
+            self.assertEqual(quality.scoped_paths("all"), [asset_build])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@ Python 测试执行 Actions 的 Bash 脚本时，Windows 显式选择
 
 ## 崩溃转储（按需排障）
 
-按 [ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)，Windows WER LocalDumps 与 ETW 采集不再常驻 CI 作业；需要复现或排查 Windows 进程崩溃与句柄残留时，可按本节约定按需配置 [WER LocalDumps](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps) 与 `windows_etw` 工具：
+按 [ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)，Windows WER LocalDumps 与 ETW 采集不再常驻 CI 作业（原 `windows_etw` 诊断脚本已退役）；需要复现或排查 Windows 进程崩溃与句柄残留时，可按本节约定按需配置 [WER LocalDumps](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps)：
 完整转储写入临时目录的 `native-crash-dumps`，最多保留 3 份。退出回调崩溃的控制程序完整转储约 10 MB，采用 `DumpType=2` 保留异常 CONTEXT、
 全部线程栈和进程内存。
 
@@ -51,52 +51,22 @@ Rust 外层与 Python 进程监督层使用 `windows-job-v2`
 非零退出、超时、成员回收或 OrphanedMembers 才写完整 `windows-job.jsonl`。
 按需排查时可通过设置 `AUTOSAR_JOB_EVIDENCE_DIRECTORY` 另存失败记录，避免测试成功后删除主动反例现场。
 
-### 进程身份与退出时间线
+### 系统进程快照取证
 
-按需启用 ETW 排查时，可使用系统自带 WPR 的最小 profile：`ProcessThread` 保存内核进程命令行，
-`Microsoft-Windows-Kernel-Process` 的 `0x30` 保存进程／线程生命周期与创建／退出时间。
-采集不启用 CPU 栈采样或上下文切换，不修改注册表或持久设置。作业结束在 `always()`
-步骤停止会话，以 tracerpt 解码；保留 `process.etl`、`events.xml`、`summary.xml`、
-`collector.jsonl`（命令、退出码、耗时与输出）、`lifecycle.jsonl` 和 `members-etw.jsonl`。
-`job.wprp` 同时定义 File／Memory 两种模式，并用唯一 ID 引用 collector 与 provider；
-内核态 `JobProcessProvider` 必须设置 `NonPagedMemory="true"`，否则 WPR 的 provider
-启用可能返回 `0xc5580612`；调整 profile 时用单个 Windows 作业实际核对 start／stop 和解码，
-XML 引用检查只验证结构。该文件是本次实际 profile，`collector.jsonl` 还保存 runner 的
-provider 定义。
-采集启动、停止或解码失败时，记录原因到 `collector-state.json`，原始文件照常上传，
-测试继续执行；该次 ETW 取证标为不完整。`trace-health.json` 记录实际解码数量、进程
-生命周期事件数及丢事件／缓冲区计数；只有系统事件或发现丢失时同样标为不完整。
-先核对采集状态及 `summary.xml` 的丢事件信息。
-
-清理前仍有成员时，两种实现各调用一次 `NtQuerySystemInformation(SystemProcessInformation)`，
+清理前仍有成员时，Rust 外层与 Python 进程监督层各调用一次 `NtQuerySystemInformation(SystemProcessInformation)`，
 按 PID＋创建时间匹配，将父 PID、镜像和线程状态写入成员的 `system_snapshot`。
 `state=5` 的 `wait_reason` 是采样时的等待原因；其他状态保存空值。
 该查询不打开成员句柄，缓冲区固定为 16 MiB，查询失败保存 `system_snapshot_error`。
 原 `image_error` 保留；系统快照提供的镜像与进程句柄查询各自标明来源。
 
-托管 runner 整体变慢时，先读 `process-timing.md` 与 `host-load/summary.md`。
-
-读取下一次失败时：
+读取失败现场时：
 
 1. 在对应 capture 的 `before_stop` 找到活动成员的 PID＋`created_100ns`、wait 与 membership，
    再读 `system_snapshot` 的镜像、父 PID、线程状态和等待原因。
-2. 在 `members-etw.jsonl` 按同一身份读取创建／退出事件及命令行；PID 复用后创建时间不同的
-   记录分开关联。命令行仅从明确的进程创建事件关联，区间以该进程创建事件头的时间开始，
-   到同 PID 下一次创建或该进程退出事件头的时间为止，rundown 与其他 provider 的事件保持
-   未关联。区间只用事件头时间：payload 的 `CreateTime`／`ExitTime` 是内核系统时间，与跟踪
-   时钟的偏移每次运行不同（#577 中一次运行为 −3.6 到 +3.4 ms，另一次为 +0.05 到
-   +2.8 ms），混用会让早于 `CreateTime` 的命令行事件落到区间外。原始字段完整保留，
-   字段随 provider 版本变化时可重查 XML／ETL。
-3. 结合 `stopped` 与退出事件判断成员进入退出、线程已结束及进程对象 signaled 的先后关系。
-   查询错误、缺失事件和顺序采样的窗口都保留在报告中；归属和完成判定仍由原 Job 逻辑执行。
+2. 结合 `before_stop`、`stopped` 与成员退出码对比清理前后的成员驻留、等待状态与退出结果（离散快照不包含内核级事件时间线，无法重建线程结束与进程对象 signaled 之间的精细先后顺序）。
+   查询错误和顺序采样的窗口都保留在报告中；归属和完成判定仍由原 Job 逻辑执行。
 
-Windows `rest` 作业实际运行 Python 三层 orphan 反例：令镜像 API 返回拒绝访问，要求
-清理前报告仍有子进程身份、镜像、父 PID 和线程等待原因；删除系统快照采集的变异须被
-同一断言拒绝。作业结束再断言 ETW 有该 PID＋创建时间的镜像、父 PID、命令行和退出事件；
-`rest` 作业设置 `AUTOSAR_ETW_REQUIRE_CONTROLS=true`，对照记录缺失、损坏或其中任一项不成立时
-停止步骤以非零退出；采集启动、停止、解码失败和丢事件同样让该步骤失败，使缺证据的运行不会被计为干净运行（ADR 0031）。其他作业仍只标为不完整。
-Rust 原有三层反例同步断言相同成员字段。普通成功路径验证不落完整报告；
-`etw/overhead.json` 和 `job-evidence/overhead.json` 保存同 runner 的配对耗时原始样本。
+Python 的三层 orphan 反例（`test_windows_orphan_identity_survives_image_access_denial`）通过注入镜像 API 拒绝访问验证：清理前报告仍经 `system_snapshot` 保留子进程身份、镜像、父 PID 和线程等待原因；Rust 的三层 orphan 反例同步在真实孤儿树上断言相同的 `system_snapshot` 成员字段（未单独注入镜像 API 拒绝访问）。普通成功路径不落完整报告。
 
 ### Console host 收尾窗口
 

@@ -6,7 +6,7 @@
 
 ## 单一生成主线
 
-新生成的工程全部走同一条 ECU 主线，单组件是 SWC 数为 1 的特例，不按组件数分派链路（[ADR 0010](../adr/0010-single-generation-mainline.md)）。主线按职责命名，不再称 multi。主线已拥有全部 BSW 来源：程序闭包只取自主线运行时目录（目前为 `runtime/bsw`），producer 身份与实际字节一致；Dem、NvM、Security 不在主线程序中，随旧链路删除。不同 target 独立选择，不同时链接互斥的 OS／RTE／BSW producer；`host-batch`、`probe`、`test` 的实际程序闭包分别核验。
+新生成的工程全部走同一条 ECU 主线，单组件是 SWC 数为 1 的特例，不按组件数分派链路（[ADR 0010](../adr/0010-single-generation-mainline.md)）。主线按职责命名，不再称 multi。主线已拥有全部 BSW 来源：程序闭包只取自主线运行时目录（目前为 `runtime/bsw`），producer 身份与实际字节一致；已按配置选装 `Crc / Fee / NvM / EcuM` 主机持久层，Dem 与 Security 暂不在主线程序中。不同 target 独立选择，不同时链接互斥的 OS／RTE／BSW producer；`host-batch`、`probe`、`test` 的实际程序闭包分别核验。
 
 ## 稳定版本前不保留兼容
 
@@ -83,4 +83,4 @@ tools/python/src/  tests/python/  tests/desktop/
 
 ## CI 与源码门禁
 
-按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，PR 必需检查（`.github/workflows/checks.yml`）在纯 Linux 上按改动路径并行启动作业并汇聚为 `CI required`；其中 `c-analysis-linux` 直接消费 CMake 导出的 `compile_commands.json`，执行 Clang `-Werror`、`clang-tidy`、单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警检查与离线 CMake 交付验证（见[生成 C 的静态检查](../development/testing/generated-c.md)），`c-native-linux` 按 4 分片并行执行原生 C99 测试。Windows 原生测试与双平台桌面 E2E 在 `master` 合并后执行；覆盖率、模糊测试、官方对照与扩展矩阵按每日定时与手动触发在 `extended.yml` 和 `test-coverage.yml` 运行。
+按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，PR 必需检查（`.github/workflows/checks.yml`）按改动路径并行启动 Linux 作业，并在非文档改动触及 C 运行时、主机层、代码生成/模板、原生测试基础设施或工作流入口时（`c_native_windows`）以 `ccache` 加速运行 Windows 原生 C 的 `integration` 冒烟分片，统一汇聚为 `CI required`；其中 `c-analysis-linux` 直接消费 CMake 导出的 `compile_commands.json`，执行 Clang `-Werror`、`clang-tidy`、单树 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 0 未豁免告警检查与离线 CMake 交付验证（见[生成 C 的静态检查](../development/testing/generated-c.md)），`c-native-linux` 按 4 分片并行执行原生 C99 测试。`master` 合并后执行完整 4 分片 `native-windows`（`protocol`/`projects`/`integration`/`rest`）、双平台原生 OS 套件（`native-os`）与桌面端到端验收；覆盖率、模糊测试、官方对照与扩展矩阵按每日定时与手动触发在 `extended.yml` 和 `test-coverage.yml` 运行。

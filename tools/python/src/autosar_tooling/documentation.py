@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXCLUDED = ("docs/project/archive/", "third_party/")
+EXCLUDED = ("third_party/",)
 BILINGUAL_ROOT_PAIRS = {
     "README.md", "README.zh-CN.md",
     "SECURITY.md", "SECURITY.zh-CN.md",

@@ -24,10 +24,11 @@ PYTHON_PREFIXES = (
     ".github/workflows/",
 )
 PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
-CORE_PREFIXES = ("core/", "runtime/", "third_party/", "fuzz/")
+CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
 C_NATIVE_PREFIXES = (
     "core/",
+    "core-assets/",
     "runtime/",
     "third_party/",
     "tests/python/native/",
@@ -38,6 +39,34 @@ C_NATIVE_FILES = CORE_FILES | {
     "tools/python/src/autosar_tooling/ci_native.py",
     "tools/python/src/autosar_tooling/c_check.py",
     "tools/python/src/autosar_tooling/c_addon.py",
+}
+C_NATIVE_WINDOWS_PREFIXES = (
+    "runtime/",
+    "third_party/",
+    "core-assets/",
+    "core/src/integration/",
+    "core/src/generator/",
+    "core/src/execution/",
+    "core/tests/native/",
+    "core/tests/support/",
+    "tests/python/native/",
+    ".github/actions/native-analysis-compiler/",
+    ".github/actions/core-build-dependencies/",
+)
+C_NATIVE_WINDOWS_FILES = {
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "core/Cargo.toml",
+    "core-assets/Cargo.toml",
+    "core/src/prepared.rs",
+    "core/src/integration.rs",
+    "core/src/generator.rs",
+    "core/src/execution.rs",
+    "core/src/target.rs",
+    "core/src/target_spec.rs",
+    ".github/workflows/checks.yml",
+    "tools/python/src/autosar_tooling/ci_native.py",
 }
 UI_PREFIXES = ("ui/",)
 UI_FILES = {".node-version"}
@@ -69,11 +98,11 @@ def git_diff_rows(data: bytes) -> list[dict]:
 
 
 def is_documentation(path: str) -> bool:
-    if path.startswith("docs/official/"):
+    if path.startswith(("docs/official/", "third_party/")):
         return False
     if path.startswith(DOCUMENTATION) or path == ".github/PULL_REQUEST_TEMPLATE.md":
         return True
-    return "/" not in path and path.endswith(".md")
+    return path.endswith(".md")
 
 
 def _matches(paths: list[str], prefixes: tuple[str, ...], exact: set[str] | None = None) -> bool:
@@ -93,6 +122,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "ui": True,
             "desktop": True,
             "c_native": True,
+            "c_native_windows": True,
             "workflows": True,
             "dependencies": True,
         }
@@ -116,6 +146,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "ui": True,
             "desktop": True,
             "c_native": True,
+            "c_native_windows": True,
             "workflows": workflows or True,
             "dependencies": dependencies or True,
         }
@@ -128,20 +159,20 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "ui": False,
             "desktop": False,
             "c_native": False,
+            "c_native_windows": False,
             "workflows": workflows,
             "dependencies": dependencies,
         }
 
     ui = _matches(non_doc, UI_PREFIXES, UI_FILES)
-    desktop = _matches(non_doc, DESKTOP_PREFIXES, DESKTOP_FILES) or any(
-        path.startswith("core/src/ipc") for path in non_doc
-    )
+    desktop = _matches(non_doc, DESKTOP_PREFIXES, DESKTOP_FILES)
     core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
     c_native = _matches(non_doc, C_NATIVE_PREFIXES, C_NATIVE_FILES)
+    c_native_windows = _matches(non_doc, C_NATIVE_WINDOWS_PREFIXES, C_NATIVE_WINDOWS_FILES)
     python = _matches(non_doc, PYTHON_PREFIXES, PYTHON_FILES)
 
     # Unknown top-level code changes fall back safely to running core + python.
-    known = ui or desktop or core or c_native or python or workflows or dependencies
+    known = ui or desktop or core or c_native or c_native_windows or python or workflows or dependencies
     if not known:
         core = True
         python = True
@@ -152,6 +183,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
         "ui": ui,
         "desktop": desktop,
         "c_native": c_native,
+        "c_native_windows": c_native_windows,
         "workflows": workflows,
         "dependencies": dependencies,
     }

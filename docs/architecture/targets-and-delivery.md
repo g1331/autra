@@ -37,7 +37,7 @@
 | `autosar-build-target` | 包内 `target.json` | v4 |
 | `autosar-ecu-test-inputs` | 包内 `meta/verification-inputs.json` | v2 |
 | `autosar-os-generation-timing` | 包内 `meta/os-generation-timing.json` | v1 |
-| 工程清单 `formatVersion` | 用户工程 `workbench-project.json` | 1 |
+| 工程清单 `formatVersion` | 用户工程 `workbench-project.json` | 2 |
 | 扩展目录 `formatVersion` | 外部 `catalog.json` | 1 |
 | profile `singlecore-ecu-v1`；target `windows-x64-controlled-v1`、`linux-x64-controlled-v1` | 工程、设置、交付包 | v1 |
 | `HostBatchV2` | 主机批处理协议 | v2 |

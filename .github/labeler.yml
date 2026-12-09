@@ -4,7 +4,6 @@ area:os:
       - any-glob-to-any-file:
           - runtime/os/**
           - third_party/freertos/**
-          - tests/freertos/**
           - core/src/integration/inspect/os_service.rs
           - core/src/integration/inspect/schedule.rs
           - core/src/integration/emit/arti.rs
@@ -12,12 +11,16 @@ area:bsw:
   - changed-files:
       - any-glob-to-any-file:
           - runtime/bsw/**
+          - core/src/integration/inspect/can_id.rs
           - core/src/integration/inspect/com.rs
+          - core/src/integration/inspect/comm_service.rs
           - core/src/integration/inspect/routing.rs
           - core/src/integration/inspect/signals.rs
           - core/src/integration/inspect/can_runtime.rs
           - core/src/integration/inspect/diagnostic.rs
           - core/src/integration/inspect/mode.rs
+          - core/src/integration/inspect/mode_binding.rs
+          - core/src/integration/inspect/persistence.rs
 area:rte:
   - changed-files:
       - any-glob-to-any-file:

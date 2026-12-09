@@ -900,8 +900,17 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             )
             fee_c = src / "Fee.c"
             fee_c.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
-            allowlist = {"Fee": "#799"}
+            allowlist = {"Fee.c": "#799"}
             self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist=allowlist), [])
+
+            fee_sub = src / "Fee_Storage.c"
+            fee_sub.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
+            sub_errors = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
+            self.assertEqual(len(sub_errors), 1, sub_errors)
+            self.assertIn("runtime/bsw/src/Fee_Storage.c", sub_errors[0])
+            self.assertIn("BSW module Fee", sub_errors[0])
+            self.assertIn("Fee_MemMap.h", sub_errors[0])
+            fee_sub.unlink()
 
             new_mod = src / "NewMod.c"
             new_mod.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
@@ -928,8 +937,30 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             fee_c.write_text('#include "Fee_MemMap.h"\n', encoding="utf-8")
             stale = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
             self.assertEqual(len(stale), 1, stale)
-            self.assertIn("Fee", stale[0])
+            self.assertIn("Fee.c", stale[0])
             self.assertIn("#799", stale[0])
+
+    def test_bsw_module_header_gate_extracts_mip_prefix_for_split_subfiles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            src = root / "runtime/bsw/src"
+            inc = root / "runtime/bsw/include"
+            src.mkdir(parents=True)
+            inc.mkdir(parents=True)
+            (inc / "Dem_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (inc / "Dem_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (inc / "Dem.h").write_text('#include "Dem_Version.h"\n', encoding="utf-8")
+            (src / "Dem.c").write_text('#include "Dem_MemMap.h"\n', encoding="utf-8")
+            dem_event = src / "Dem_Event.c"
+            dem_event.write_text('#include "Dem_MemMap.h"\n', encoding="utf-8")
+            self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist={}), [])
+
+            dem_event.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
+            errors = c_standard.bsw_module_header_errors(root, allowlist={})
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("runtime/bsw/src/Dem_Event.c", errors[0])
+            self.assertIn("BSW module Dem", errors[0])
+            self.assertIn("Dem_MemMap.h", errors[0])
 
 
 if __name__ == "__main__":
