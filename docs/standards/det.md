@@ -51,7 +51,7 @@ MISRA C:2012 Rule 8.2 的 `Det_ValidHooks` 诊断是误报。定义的参数 `ho
 | --- | --- |
 | `runtime/bsw/include/Det.h`，`#include "Det_MemMap.h"` 第1／2次，行28／80 | Det 配置类型之后的公共 Init、Start、ReportRuntimeError、ReportError 原型；对应 `DET_START_SEC_CODE`／STOP。00003 同时要求声明与定义映射，不能以 Det.c 的属性代替头的协议。 |
 | `runtime/bsw/src/Det.c`，同一指令第2–4次，行12／15／104 | 已发布配置指针的 cleared 段关闭，以及 hooks 校验、初始化与报告函数的 CODE 开闭。第一处 include 在本文件对象声明前，不列为 R20.1 违反。 |
-| `runtime/bsw/src/Det_Platform.h`，同一指令第2次，行26 | 私有首次／重复报告入口与不可返回的停止函数原型；开始处在本文件声明前，只有关闭处列为 R20.1。Det 在编译期采用这个平台接缝，主机实现由构建提供。 |
+| `runtime/bsw/src/Det_Platform.h`，同一指令第2次 | 私有首次／重复报告入口与不可返回的停止函数原型；开始处在本文件声明前，只有关闭处列为 R20.1。Det 在编译期采用这个平台接缝，主机实现由构建提供。 |
 | `runtime/host/src/Det_Host.c`，同一指令第2–8次，行21／24／35／39／48／51／58 | 同一线程标记的 VAR_CLEARED_8 关闭、报告入口 CODE 对及分别受 Windows／非 Windows 条件围住的完整停止函数 CODE 对。R20.1 按预处理前布局判断，未选平台分支的物理 include 也不能销项；TLS 开始处在本文件声明之前。 |
 | `runtime/ecu/include/Det_Externals.h` → `generated/include/Det_Externals.h`，同一指令第2次，行24；`runtime/ecu/src/Ecu_DetCallout.c` → `generated/src/Det_Callouts.c`，第2次，行18 | `Ecu_DetRuntimeCallout` 的原型和定义分别关闭其独立 `DET_*_ECU_DETRUNTIMECALLOUT_CODE`。定义经 Det 的 runtime hook 到 `Ecu_TargetReportTransportTimeout`，参数筛选无状态；00023 的 callout 说明及 BSW00135 要求独立 callout 类，不改成模块通用函数类。映射来自既有 outputs 资产／交付关联，不能把交付文件名当成 Rust emitter。 |
 

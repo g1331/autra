@@ -190,6 +190,8 @@ fn det_reports_concurrently_without_changing_callout_results() {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
+        .arg("-I")
+        .arg(root.join("runtime/bsw/src"))
         .arg("-c")
         .arg(root.join("runtime/host/src/Det_Host.c"))
         .arg("-o")
