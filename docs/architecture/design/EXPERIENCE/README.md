@@ -10,7 +10,7 @@ sources:
 
 # 产品界面与交互基线
 
-> **历史冻结归档标注：** 本目录（`docs/architecture/design/EXPERIENCE/`）保存 M1 阶段的冻结交互设计基线与评审原型快照（含历史评审产物，保留供回溯对照，不再作为现行能力清单持续改写）。当前视觉规范以根目录 [DESIGN.zh-CN.md](../../../../DESIGN.zh-CN.md) 为唯一权威，现行已落地功能与约束以 [docs/architecture/](../../README.md) 及仓库代码为准。
+> **文档与快照边界标注：** 本 README 及其索引子篇仍是 [AGENTS.md](../../../../AGENTS.md) 与 [DESIGN.zh-CN.md](../../../../DESIGN.zh-CN.md) 指向的现行交互、状态与任务流行为规范；目录内保留的初始 M1 可点击原型（`autra-m1-prototype.html`）与早期定稿评审快照为历史冻结归档产物（不再改写）。视觉 token 以根目录 [DESIGN.zh-CN.md](../../../../DESIGN.zh-CN.md) 为权威，现行已落地功能与约束以 [docs/architecture/](../../README.md) 及仓库代码为准。
 
 ## Foundation
 

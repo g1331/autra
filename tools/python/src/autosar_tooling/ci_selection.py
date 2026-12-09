@@ -48,6 +48,7 @@ C_NATIVE_WINDOWS_PREFIXES = (
     "core/src/generator/",
     "core/src/execution/",
     "core/tests/native/",
+    "core/tests/support/",
     "tests/python/native/",
     ".github/actions/native-analysis-compiler/",
     ".github/actions/core-build-dependencies/",
@@ -56,6 +57,8 @@ C_NATIVE_WINDOWS_FILES = {
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
+    "core/Cargo.toml",
+    "core-assets/Cargo.toml",
     "core/src/prepared.rs",
     "core/src/integration.rs",
     "core/src/generator.rs",
@@ -95,7 +98,7 @@ def git_diff_rows(data: bytes) -> list[dict]:
 
 
 def is_documentation(path: str) -> bool:
-    if path.startswith("docs/official/"):
+    if path.startswith(("docs/official/", "third_party/")):
         return False
     if path.startswith(DOCUMENTATION) or path == ".github/PULL_REQUEST_TEMPLATE.md":
         return True

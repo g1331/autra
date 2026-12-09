@@ -131,7 +131,7 @@ FreeRTOS 原件固定；补丁身份随交付记录。私有 native 源码、编
 
 非当前主线 profile（`singlecore-ecu-v1`）或不受支持格式的工作台工程与交付包在打开时拒绝，不作修改。
 
-**主机持久层边界（`Crc / Fee / NvM / EcuM`）：**配置持久化块时，生成器按需纳入 `Crc`（SAE J1850 CRC8、0x2F CRC8H2F、CCITT-FALSE CRC16、IEEE 802.3 CRC32）、`Fee`、`NvM` 与 `EcuM`（`EcuM_StartupTwo` 在开放通信前初始化 `Fee` 并触发 `NvM_ReadAll` 恢复永久 RAM 块，缺失或校验失败回退 ROM 默认值并返回 `NVM_REQ_RESTORED_DEFAULTS`；下电路径经 `Ecu_HostGoDown` 触发 `NvM_WriteAll` 并由 `runtime/host/src/Fee_HostStorage.c` 原子发布主机镜像）。持久层通过 `SchM_Persistence_Host.c` 使用独立独占区，其主机存储适配仅用于受控主机仿真，不声明真实 MCU Flash/EEPROM 硬件驱动或完整磨损均衡。
+**主机持久层边界（`Crc / Fee / NvM / EcuM`）：**配置持久化块时，生成器按需纳入 `Crc`（SAE J1850 CRC8、0x2F CRC8H2F、CCITT-FALSE CRC16、IEEE 802.3 CRC32）、`Fee`、`NvM` 与 `EcuM`（`EcuM_StartupTwo` 在开放通信前初始化 `Fee` 并触发 `NvM_ReadAll` 恢复永久 RAM 块：对冗余块若主槽读取或 CRC 校验失败，优先尝试备用槽恢复；仅当全部已配置槽均失败时才回退 ROM 默认值，该单块结果记为 `NVM_REQ_RESTORED_DEFAULTS`，而在多块请求 `NvM_ReadAll` 中任一块结果非 `NVM_REQ_OK` 时 `NvM_GetErrorStatus(0, ...)` 返回 `NVM_REQ_NOT_OK`；下电路径经 `Ecu_HostGoDown` 触发 `NvM_WriteAll` 并由 `runtime/host/src/Fee_HostStorage.c` 原子发布主机镜像）。持久层通过 `SchM_Persistence_Host.c` 使用独立独占区，其主机存储适配仅用于受控主机仿真，不声明真实 MCU Flash/EEPROM 硬件驱动或完整磨损均衡。
 
 主线剖面的首批支持范围（平坦组合、每类型一个实例、共同周期且 offset=0、`IMMEDIATE` 信号处理、唯一 EcucPartition ID0／CoreId0、Classical／FD CAN 多通道、诊断路由全选或全不选）与拒绝边界见 [多组件剖面的已核定义务](../standards/multi-component-profile.md)。未支持的生成语义在生成前拒绝，无关有效内容原样保留。
 

@@ -63,10 +63,10 @@ Rust 外层与 Python 进程监督层使用 `windows-job-v2`
 
 1. 在对应 capture 的 `before_stop` 找到活动成员的 PID＋`created_100ns`、wait 与 membership，
    再读 `system_snapshot` 的镜像、父 PID、线程状态和等待原因。
-2. 结合 `stopped` 与退出码判断成员进入退出、线程已结束及进程对象 signaled 的先后关系。
+2. 结合 `before_stop`、`stopped` 与成员退出码对比清理前后的成员驻留、等待状态与退出结果（离散快照不包含内核级事件时间线，无法重建线程结束与进程对象 signaled 之间的精细先后顺序）。
    查询错误和顺序采样的窗口都保留在报告中；归属和完成判定仍由原 Job 逻辑执行。
 
-Python 与 Rust 的三层 orphan 反例均验证：令镜像 API 返回拒绝访问时，清理前报告仍保留子进程身份、镜像、父 PID 和线程等待原因；普通成功路径不落完整报告。
+Python 的三层 orphan 反例（`test_windows_orphan_identity_survives_image_access_denial`）通过注入镜像 API 拒绝访问验证：清理前报告仍经 `system_snapshot` 保留子进程身份、镜像、父 PID 和线程等待原因；Rust 的三层 orphan 反例同步在真实孤儿树上断言相同的 `system_snapshot` 成员字段（未单独注入镜像 API 拒绝访问）。普通成功路径不落完整报告。
 
 ### Console host 收尾窗口
 

@@ -42,9 +42,16 @@ class CiSelectionTests(unittest.TestCase):
         )
         self.assertFalse(is_documentation("docs/official/sample.zip"))
         self.assertFalse(is_documentation("docs/official/README.md"))
+        self.assertFalse(is_documentation("third_party/freertos/LICENSE.md"))
         self.assertTrue(is_documentation("runtime/AGENTS.md"))
         self.assertTrue(is_documentation("runtime/README.md"))
         self.assertTrue(is_documentation("ui/AGENTS.md"))
+
+    def test_third_party_markdown_asset_is_not_skipped_as_docs(self):
+        selected = select_changes([{"filename": "third_party/freertos/LICENSE.md", "status": "modified"}])
+        self.assertTrue(selected["core"])
+        self.assertTrue(selected["c_native"])
+        self.assertTrue(selected["c_native_windows"])
 
     def test_runtime_c_change_runs_core_and_native_without_desktop_or_ui(self):
         selected = select_changes([{"filename": "runtime/bsw/src/Can.c", "status": "modified"}])
@@ -73,9 +80,13 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertFalse(selected["c_native_windows"])
 
         for path in (
+            "core/Cargo.toml",
+            "core-assets/Cargo.toml",
             "core/src/integration/emit/handoff.rs",
             "core/src/generator/delivery.rs",
             "core/src/prepared.rs",
+            "core/tests/native/main.rs",
+            "core/tests/support/tooling.rs",
             "tests/python/native/test_os_suites.py",
             ".github/actions/native-analysis-compiler/action.yml",
             ".github/workflows/checks.yml",
