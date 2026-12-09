@@ -979,10 +979,12 @@ static DCM_CODE void Dcm_RoutineControl(Dcm_WorkType *work)
 {
     const Dcm_UdsConfigType *uds = work->configuration->uds;
     Dcm_MsgContextType *msg = &work->message;
-    Dcm_NegativeResponseCodeType error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
-    if ((msg->reqData[0] < 1u) || (msg->reqData[0] > 3u)) {
+    Dcm_NegativeResponseCodeType error;
+    if (msg->reqDataLen < 3u) {
+        error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
+    } else if ((msg->reqData[0] < 1u) || (msg->reqData[0] > 3u)) {
         error = DCM_E_SUBFUNCTIONNOTSUPPORTED;
-    } else if (msg->reqDataLen >= 3u) {
+    } else {
         const uint16 id = Dcm_U16(&msg->reqData[1]);
         uint16 row = uds->routine_count;
         for (uint16 i = 0u; (i < uds->routine_count) && (row == uds->routine_count); ++i) {
