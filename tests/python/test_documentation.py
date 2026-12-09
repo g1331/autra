@@ -3,6 +3,7 @@
 import json
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -128,6 +129,70 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(
             list(docs.links(r'<a href="file\(v1\).md">literal</a>')),
             [(1, r"file\(v1\).md")],
+        )
+
+    def test_links_handle_nested_brackets_and_adversarial_input_in_linear_time(self):
+        self.assertEqual(
+            list(docs.links("[outer [inner]](docs/page.md \"title\")\n[ok](a(1).md)\n")),
+            [(1, "docs/page.md"), (2, "a(1).md")],
+        )
+        adversarial_inputs = [
+            "[[a]" * 5000,
+            "[" * 5000 + "]" * 5000,
+            "[" * 5000 + "]" * 5000 + "(unclosed",
+            "[a](" * 5000,
+            "<a " * 5000,
+            "<a " * 5000 + ">",
+            '<a href="' + "<a " * 5000 + ">",
+            '<a x="' * 5000 + ">",
+        ]
+        for payload in adversarial_inputs:
+            with self.subTest(prefix=payload[:16]):
+                started = time.perf_counter()
+                self.assertEqual(list(docs.links(payload)), [])
+                elapsed_ms = (time.perf_counter() - started) * 1000.0
+                self.assertLess(elapsed_ms, 500.0)
+
+    def test_links_cover_nested_images_multiline_targets_quoted_html_and_escapes(self):
+        root, paths = self.fixture(
+            {
+                "README.md": (
+                    "[![preview](missing.png)](https://example.org)\n"
+                    "[link](\nmissing-multiline.md\n)\n"
+                    '[titled](\n<missing-angled.md>\n"line 1"\n)\n'
+                    '<a href="missing>file.md">html</a>\n'
+                    "[anchor][escaped\\[bracket]\n"
+                    "[escaped\\[bracket]: missing-ref.md\n"
+                    '[escaped-quote](missing-title.md "a \\"quote\\" here")\n'
+                ),
+            }
+        )
+        self.assertEqual(
+            list(docs.links((root / "README.md").read_text(encoding="utf-8"))),
+            [
+                (1, "https://example.org"),
+                (1, "missing.png"),
+                (2, "missing-multiline.md"),
+                (5, "missing-angled.md"),
+                (9, "missing>file.md"),
+                (10, "missing-ref.md"),
+                (12, "missing-title.md"),
+            ],
+        )
+        errors = docs.link_errors(root, paths)
+        self.assertEqual(len(errors), 6, errors)
+        self.assertIn("README.md:1: missing link target: missing.png", errors[0])
+        self.assertIn("README.md:2: missing link target: missing-multiline.md", errors[1])
+        self.assertIn("README.md:5: missing link target: missing-angled.md", errors[2])
+        self.assertIn("README.md:9: missing link target: missing>file.md", errors[3])
+        self.assertIn("README.md:10: missing link target: missing-ref.md", errors[4])
+        self.assertIn("README.md:12: missing link target: missing-title.md", errors[5])
+
+    def test_escaped_opening_bracket_is_not_treated_as_link(self):
+        self.assertEqual(list(docs.links(r"\[not-a-link](missing.md)")), [])
+        self.assertEqual(list(docs.links(r"\\[is-a-link](ok.md)")), [(1, "ok.md")])
+        self.assertEqual(
+            list(docs.links(r"[escaped\]label](ok.md)")), [(1, "ok.md")]
         )
 
     def test_bilingual_only_public_root_pairs_and_all_change_kinds(self):

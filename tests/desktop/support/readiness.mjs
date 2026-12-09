@@ -75,10 +75,25 @@ export function selectPopoverOpen(document) {
   return Boolean(document.querySelector('.select-content[role=listbox]'));
 }
 
+export function findButton(root, text) {
+  if (!root) return null;
+  const nodes = [...root.querySelectorAll('button')].filter(
+    (node) => node.getClientRects().length > 0 && !node.closest('[hidden]'),
+  );
+  return (
+    nodes.find((node) => {
+      const label = node.cloneNode(true);
+      label.querySelectorAll('small,kbd').forEach((extra) => extra.remove());
+      return label.textContent.trim() === text || node.getAttribute('aria-label') === text;
+    }) ?? null
+  );
+}
+
 // Serialized into the WebView; keep synchronous predicates and their DOM
 // evidence in one turn, and preserve the existing await for async predicates.
-export async function sampleDomQuery(expression) {
+export async function sampleDomQuery(expression, fnArgs) {
   let value = (0, eval)(expression);
+  if (Array.isArray(fnArgs)) value = value(...fnArgs);
   if (value && typeof value.then === 'function') value = await value;
   return {
     value: Boolean(value),

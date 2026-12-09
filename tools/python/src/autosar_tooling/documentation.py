@@ -94,37 +94,292 @@ def anchors(source: str) -> set[str]:
     return result
 
 
+_LINK_TOKEN_RE = re.compile(r"!?\[|<(?:a|img)\b", re.IGNORECASE)
+_HTML_ATTR_RE = re.compile(
+    r"""\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE
+)
+_LINK_DEF_RE = re.compile(
+    r"(?m)^ {0,3}\[((?:[^\]\\\n]|\\.)+)\]:\s*(<[^>\n]+>|\S+)"
+)
+_MARKDOWN_ESCAPE_RE = re.compile(
+    r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]\^_`{|}~])"
+)
+
+
+def _line_brackets(source: str, start: int, end: int) -> dict[int, int]:
+    """Pair balanced unescaped brackets within one line."""
+    matching: dict[int, int] = {}
+    stack: list[int] = []
+    idx = start
+    while idx < end:
+        ch = source[idx]
+        if ch == "\\":
+            idx += 2
+            continue
+        if ch == "[":
+            stack.append(idx)
+        elif ch == "]" and stack:
+            matching[stack.pop()] = idx
+        idx += 1
+    return matching
+
+
+def _skip_link_ws(source: str, pos: int, limit: int) -> int | None:
+    """Advance past optional inline-link whitespace, rejecting blank lines."""
+    saw_newline = False
+    while pos < limit and source[pos] in " \t\r\n":
+        if source[pos] == "\n":
+            if saw_newline:
+                return None
+            saw_newline = True
+        pos += 1
+    return pos
+
+
+def _parse_quoted_title(source: str, pos: int, limit: int) -> int | None:
+    """Parse an optional escaped title string starting at its opening quote."""
+    quote = source[pos]
+    pos += 1
+    saw_newline = False
+    while pos < limit:
+        ch = source[pos]
+        if ch == "\\":
+            if pos + 1 >= limit:
+                return None
+            saw_newline = False
+            pos += 2
+            continue
+        if ch == quote:
+            return pos + 1
+        if ch == "\n":
+            if saw_newline:
+                return None
+            saw_newline = True
+        elif ch not in " \t\r":
+            saw_newline = False
+        pos += 1
+    return None
+
+
+def _parse_inline_destination(
+    source: str,
+    paren_start: int,
+    limit: int,
+    last_paren: int,
+) -> tuple[str, int] | None:
+    """Parse ``(dest ["title"])`` linearly across single or multiple lines."""
+    if paren_start >= last_paren:
+        return None
+    pos = _skip_link_ws(source, paren_start + 1, limit)
+    if pos is None or pos >= limit:
+        return None
+    if source[pos] == "<":
+        scan = pos + 1
+        while scan < limit:
+            ch = source[scan]
+            if ch == "\\":
+                if scan + 1 >= limit:
+                    return None
+                scan += 2
+                continue
+            if ch == ">":
+                break
+            if ch in "<\n":
+                return None
+            scan += 1
+        else:
+            return None
+        target = source[pos : scan + 1]
+        pos = scan + 1
+    else:
+        dest_start = pos
+        while pos < limit:
+            ch = source[pos]
+            if ch == "\\":
+                if pos + 1 >= limit:
+                    return None
+                pos += 2
+            elif ch == "(":
+                inner = pos + 1
+                while inner < limit and source[inner] not in "()\n":
+                    if source[inner] == "\\":
+                        if inner + 1 >= limit:
+                            return None
+                        inner += 2
+                        continue
+                    inner += 1
+                if inner >= limit or source[inner] != ")":
+                    return None
+                pos = inner + 1
+            elif ch == ")" or ch.isspace():
+                break
+            else:
+                pos += 1
+        target = source[dest_start:pos]
+    ws_start = pos
+    pos = _skip_link_ws(source, pos, limit)
+    if pos is None:
+        return None
+    if pos > ws_start and pos < limit and source[pos] in ('"', "'"):
+        title_end = _parse_quoted_title(source, pos, limit)
+        if title_end is None:
+            return None
+        pos = _skip_link_ws(source, title_end, limit)
+        if pos is None:
+            return None
+    if pos < limit and source[pos] == ")":
+        return target, pos + 1
+    return None
+
+
+def _find_html_tag_end(source: str, start: int, limit: int, last_gt: int) -> int | None:
+    """Locate the closing ``>`` of an HTML tag in linear time while respecting quotes."""
+    if start > last_gt:
+        return None
+    quote: str | None = None
+    saw_newline = False
+    pos = start
+    while pos < limit:
+        ch = source[pos]
+        if quote is not None:
+            if ch == quote:
+                quote = None
+            elif ch == "\n":
+                if saw_newline:
+                    return None
+                saw_newline = True
+            elif ch not in " \t\r":
+                saw_newline = False
+        elif ch in ('"', "'"):
+            quote = ch
+            saw_newline = False
+        elif ch == ">":
+            return pos
+        elif ch == "<":
+            return None
+        elif ch == "\n":
+            if saw_newline:
+                return None
+            saw_newline = True
+        elif ch not in " \t\r":
+            saw_newline = False
+        pos += 1
+    return None
+
+
 def links(source: str):
     source = prose(source)
     definitions = {}
-    definition = re.compile(r"(?m)^ {0,3}\[([^\]]+)\]:\s*(<[^>]+>|\S+)")
-    for match in definition.finditer(source):
+    for match in _LINK_DEF_RE.finditer(source):
         definitions[" ".join(match[1].lower().split())] = match[2].strip("<>")
-    pattern = re.compile(
-        r"""!?\[([^\]\n]*(?:\[[^\]\n]*\][^\]\n]*)*)\]\(\s*(<[^>]*>|(?:[^\s()\\]|\\.|\([^()]*\))*)(?:\s+["'][^\n]*?["'])?\s*\)"""
-        r"""|!?\[([^\]\n]+)\](?:\[([^\]\n]*)\])?"""
-        r"""|<(?:a|img)\b[^>]*?\b(?:href|src)=["']([^"']+)["']""",
-        re.IGNORECASE,
-    )
-    for match in pattern.finditer(source):
-        target = match[2] if match[2] is not None else match[5]
-        if target is None:
-            key = " ".join((match[4] or match[3]).lower().split())
-            target = definitions.get(key)
-            if target is None:
-                # A shortcut label can be ordinary prose; explicit references cannot.
-                if match[4] is not None:
-                    yield source.count("\n", 0, match.start()) + 1, None
-                continue
-        if match[5] is None:
-            # Markdown backslash escapes apply to ASCII punctuation, not HTML attributes.
-            target = re.sub(
-                r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]\^_`{|}~])", r"\1", target
+    has_bracket_def = any("[" in key for key in definitions)
+    last_gt = source.rfind(">")
+    last_paren = source.rfind(")")
+    n = len(source)
+    line_no = 1
+    line_cursor = 0
+    line_end = -1
+    matching: dict[int, int] = {}
+    resume_stack: list[tuple[int, int]] = []
+    pos = 0
+
+    def advance_past_label(open_idx: int, close_idx: int, after_link: int) -> int:
+        label_slice = source[open_idx + 1 : close_idx]
+        if "[" in label_slice or "<" in label_slice:
+            resume_stack.append((close_idx, after_link))
+            return open_idx + 1
+        return after_link
+
+    while pos < n:
+        while resume_stack and pos >= resume_stack[-1][0]:
+            _, skip_to = resume_stack.pop()
+            pos = max(pos, skip_to)
+        if pos >= n:
+            break
+        match = _LINK_TOKEN_RE.search(source, pos)
+        if match is None:
+            break
+        start = match.start()
+        while resume_stack and start >= resume_stack[-1][0]:
+            _, skip_to = resume_stack.pop()
+            pos = max(pos, skip_to)
+        if pos > start:
+            continue
+
+        line_no += source.count("\n", line_cursor, start)
+        line_cursor = start
+        scan_limit = resume_stack[-1][0] if resume_stack else n
+
+        if match[0].startswith("<"):
+            gt = _find_html_tag_end(source, match.end(), scan_limit, last_gt)
+            if gt is not None:
+                attr = _HTML_ATTR_RE.search(source, match.end(), gt)
+                if attr is not None:
+                    raw_attr = attr[1] if attr[1] is not None else attr[2]
+                    yield line_no, html.unescape(raw_attr.strip("<>"))
+                    pos = gt + 1
+                    continue
+            pos = match.end()
+            continue
+
+        open_pos = match.end() - 1
+        if open_pos >= line_end:
+            line_start = source.rfind("\n", 0, open_pos) + 1
+            newline = source.find("\n", open_pos)
+            line_end = newline if newline != -1 else n
+            matching = _line_brackets(source, line_start, line_end)
+
+        close_pos = matching.get(open_pos)
+        if close_pos is None:
+            pos = open_pos + 1
+            continue
+
+        if close_pos + 1 < scan_limit and source[close_pos + 1] == "(":
+            parsed = _parse_inline_destination(
+                source, close_pos + 1, scan_limit, last_paren
             )
-        yield (
-            source.count("\n", 0, match.start()) + 1,
-            html.unescape(target.strip("<>")),
-        )
+            if parsed is not None:
+                target, next_pos = parsed
+                target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
+                yield line_no, html.unescape(target.strip("<>"))
+                pos = advance_past_label(open_pos, close_pos, next_pos)
+                continue
+
+        label = source[open_pos + 1 : close_pos]
+        if label:
+            if close_pos + 1 < min(line_end, scan_limit) and source[close_pos + 1] == "[":
+                ref_close = matching.get(close_pos + 1)
+                if ref_close is not None:
+                    ref = source[close_pos + 2 : ref_close]
+                    key = " ".join((ref or label).lower().split())
+                    target = definitions.get(key)
+                    if target is None:
+                        yield line_no, None
+                    else:
+                        target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
+                        yield line_no, html.unescape(target.strip("<>"))
+                    pos = advance_past_label(open_pos, close_pos, ref_close + 1)
+                    continue
+            is_definition = (
+                open_pos - line_start <= 3
+                and not source[line_start:open_pos].strip()
+                and close_pos + 1 < line_end
+                and source[close_pos + 1] == ":"
+            )
+            if (
+                not is_definition
+                and definitions
+                and (has_bracket_def or "[" not in label)
+            ):
+                key = " ".join(label.lower().split())
+                target = definitions.get(key)
+                if target is not None:
+                    target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
+                    yield line_no, html.unescape(target.strip("<>"))
+                    pos = advance_past_label(open_pos, close_pos, close_pos + 1)
+                    continue
+
+        pos = open_pos + 1
 
 
 def link_errors(root: Path, paths: list[Path]) -> list[str]:

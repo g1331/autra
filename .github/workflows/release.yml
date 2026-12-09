@@ -10,7 +10,7 @@ on:
     tags:
       - 'v*'
   schedule:
-    - cron: '10 0 * * *' # UTC 00:10 / CST 08:10
+    - cron: '23 0 * * *' # UTC 00:23 / CST 08:23
   workflow_dispatch:
     inputs:
       channel:

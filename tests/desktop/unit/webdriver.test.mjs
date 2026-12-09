@@ -91,6 +91,11 @@ test('evaluateInPage serializes undefined to null and captures rejections', asyn
     );
     assert.deepEqual(JSON.parse(okEncoded), { value: { a: 1, b: null } });
 
+    const argsEncoded = await new Promise((resolve) =>
+      evaluateInPage('(left, right) => left + ":" + right', 9, resolve, null, ['a', '";alert(1)']),
+    );
+    assert.deepEqual(JSON.parse(argsEncoded), { value: 'a:";alert(1)' });
+
     const errEncoded = await new Promise((resolve) =>
       evaluateInPage('Promise.reject(new Error("boom"))', 8, resolve, null),
     );
