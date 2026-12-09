@@ -570,7 +570,12 @@ fn verify_reference_host_batch(
         rx_line(req_ep, &req_single),
     );
     let echo_out = run_host_batch_script(binary, &echo_script, logs, owner)?;
-    if !echo_out.contains("READY HostBatchV2")
+    if !matches!(
+        echo_out.lines().next(),
+        Some("READY HostBatchV2" | "READY HostBatchV3")
+    ) || !echo_out
+        .lines()
+        .any(|line| line == "PROTOCOL_OK HostBatchV2")
         || !echo_out.contains(&format!("id={tx_id} length=4 data=78563412"))
         || !echo_out.contains(&format!("id={rsp_id} length=8 data={expected_rsp}"))
         || !echo_out.contains("lifecycle=Closed state=Ready reason=0 ")

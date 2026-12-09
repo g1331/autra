@@ -59,8 +59,18 @@ Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueTyp
         path
     };
     let project = scratch.0.join("project");
+    prepare_project(&plan, application)
+        .generate(&project)
+        .unwrap();
+    project
+}
+
+fn prepare_project(
+    plan: &autosar_config_core::integration::ValidatedIntegrationPlan,
+    application: PathBuf,
+) -> autosar_config_core::prepared::PreparedProject<'static> {
     autosar_config_core::prepare_ecu_project_with_applications(
-        &plan,
+        plan,
         tooling::native_target(),
         &[autosar_config_core::ApplicationSource {
             component_instance: "/Application/Pipeline/IngressInstance".into(),
@@ -68,9 +78,6 @@ Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueTyp
         }],
     )
     .unwrap()
-    .generate(&project)
-    .unwrap();
-    project
 }
 
 fn run(
@@ -153,6 +160,80 @@ fn nm_output_epochs(text: &str) -> Vec<u64> {
                 .unwrap()
         })
         .collect()
+}
+
+#[test]
+fn aborted_and_reasserted_modes_reconcile_the_bus() {
+    let scratch = Scratch::new();
+    let plan = build(&crate::support::nm::sources(1, 1, false, false)).unwrap();
+    let application = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/bsw-contracts/nm_mode_transitions.c");
+    let project = scratch.0.join("project");
+    prepare_project(&plan, application)
+        .generate(&project)
+        .unwrap();
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    let (trace, messages) = run(
+        &binary,
+        &scratch.0.join("mode-transitions"),
+        "HostBatchV3",
+        &[(20, "")],
+        None,
+    );
+    assert!(trace.contains("COMMIT_OK"), "{trace}");
+    assert!(
+        messages
+            .lines()
+            .any(|line| line == "nm-mode-transitions=ok"),
+        "{messages}"
+    );
+}
+
+#[test]
+fn reference_handoff_negotiates_v2_after_the_v3_banner() {
+    let scratch = Scratch::new();
+    let plan = build(&crate::support::nm::sources(1, 1, false, true)).unwrap();
+    let [(_, source)] = plan.application_seed_files().unwrap().try_into().unwrap();
+    let application = scratch.0.join("Ingress.c");
+    fs::write(&application, source).unwrap();
+    let mut files = prepare_project(&plan, application).into_files();
+
+    // Give the reference application a startup communication policy. The
+    // verifier still negotiates V2 and sends unmodified reference transactions.
+    let (_, runtime) = files
+        .iter_mut()
+        .find(|(path, _)| path == "generated/src/Ecu_RuntimeConfig.c")
+        .unwrap();
+    let mut source = String::from_utf8(std::mem::take(runtime)).unwrap();
+    let startup = source
+        .find("static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)")
+        .unwrap();
+    let ready = startup + source[startup..].find("    return E_OK;\n}").unwrap();
+    source.insert_str(ready, r#"    if (ComM_RequestComMode(ComMConf_ComMUser_HostUser, COMM_FULL_COMMUNICATION) != E_OK) {
+        return E_NOT_OK;
+    }
+    for (uint8 step = 0u; step < 3u; ++step) {
+        CanSM_MainFunction();
+        Can_MainFunction_Mode();
+    }
+"#);
+    *runtime = source.into_bytes();
+    let project = scratch.0.join("project");
+    crate::support::mainline::write_files(&project, &files);
+    let report = autosar_config_core::integration::verify_ecu_project(
+        &files,
+        &project,
+        &tooling::execution_settings(),
+        &tooling::execution_owner(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(report.passed, "{}", report.log);
+    assert!(
+        report
+            .log
+            .to_string()
+            .contains("HostBatchV2 reference echo")
+    );
 }
 
 #[test]

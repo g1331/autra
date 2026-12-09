@@ -275,6 +275,20 @@ static CANSM_CODE void CanSM_PublishMode(
     }
 }
 
+static CANSM_CODE void CanSM_EnableTransmission(
+    const CanSM_NetworkType *config,
+    uint16 slot,
+    const CanSM_StateType *state)
+{
+    CanIf_PduModeType mode;
+    /* A controller can restart before the reported communication mode changes. */
+    const boolean enable = (state->indicated != COMM_FULL_COMMUNICATION) ||
+        ((CanIf_GetPduMode(config->controller, &mode) == E_OK) && (mode != CANIF_ONLINE));
+    if (enable && (CanIf_SetPduMode(config->controller, CANIF_ONLINE) == E_OK)) {
+        CanSM_PublishMode(config, slot, COMM_FULL_COMMUNICATION);
+    }
+}
+
 static CANSM_CODE void CanSM_ApplyMode(
     const CanSM_NetworkType *config,
     uint16 slot,
@@ -298,9 +312,7 @@ static CANSM_CODE void CanSM_ApplyMode(
             CanSM_PublishMode(config, slot, COMM_SILENT_COMMUNICATION);
         }
     } else if ((state->recovery != CANSM_BOR_WAIT) || (state->remaining == 0u)) {
-        if (CanIf_SetPduMode(controller, CANIF_ONLINE) == E_OK) {
-            CanSM_PublishMode(config, slot, COMM_FULL_COMMUNICATION);
-        }
+        CanSM_EnableTransmission(config, slot, state);
     } else {
         /* The controller is restarted, but CanIf still suppresses transmission. */
     }
@@ -351,7 +363,8 @@ static CANSM_CODE void CanSM_RunNetwork(const CanSM_NetworkType *config, uint16 
     if (passed && (config->report != NULL_PTR)) {
         (void)config->report(config->bus_off_event, DEM_EVENT_STATUS_PASSED);
     }
-    if ((snapshot.indicated != snapshot.requested) ||
+    if ((snapshot.requested == COMM_FULL_COMMUNICATION) ||
+        (snapshot.indicated != snapshot.requested) ||
         ((snapshot.controller != CAN_CS_SLEEP) && (snapshot.requested == COMM_NO_COMMUNICATION)) ||
         (faults != 0u) ||
         ((snapshot.requested == COMM_SILENT_COMMUNICATION) &&

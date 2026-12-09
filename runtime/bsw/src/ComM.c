@@ -74,6 +74,7 @@ typedef struct {
     ComM_ModeType indicated;     /**< Latest actual bus mode. */
     ComM_ModeType published;     /**< Last actual mode claimed for publication. */
     ComM_NmActionType nm_action; /**< Pending action owned by the channel main function. */
+    boolean nm_engaged;          /**< NM start claimed or Network Mode reported, until Bus-Sleep. */
 } ComM_ChannelStateType;
 static const ComM_ConfigType *comm_configuration COMM_VAR_CLEARED; /**< NULL when uninitialized. */
 static ComM_ChannelStateType
@@ -195,7 +196,7 @@ static COMM_CODE void ComM_ClaimBus(ComM_ChannelStateType *state, ComM_ModeType 
 
 static COMM_CODE void ComM_ReleaseNetwork(ComM_ChannelStateType *state)
 {
-    if ((state->nm_action == COMM_NM_KEEP_AWAKE) && (state->indicated == COMM_NO_COMMUNICATION)) {
+    if ((state->nm_action == COMM_NM_KEEP_AWAKE) && !state->nm_engaged) {
         /* The user withdrew its request before CanNm was started. */
         state->state = COMM_NO_COM_NO_PENDING_REQUEST;
         state->nm_action = COMM_NM_IDLE;
@@ -379,6 +380,7 @@ static COMM_CODE void ComM_ResetChannel(ComM_ChannelStateType *state)
     state->wakeup = FALSE;
     state->minimum_remaining = 0u;
     state->nm_action = COMM_NM_IDLE;
+    state->nm_engaged = FALSE;
     state->indicated = COMM_NO_COMMUNICATION;
     if (!comm_publication.publishing) {
         state->published = COMM_NO_COMMUNICATION;
@@ -695,6 +697,9 @@ static COMM_CODE void ComM_NmMode(NetworkHandleType channel, ComM_ModeType mode)
     const uint16 index = ComM_Channel(comm_configuration, channel);
     if (index < COMM_CHANNEL_CAPACITY) {
         ComM_ChannelStateType *state = &comm_channels[index];
+        if (mode == COMM_FULL_COMMUNICATION) {
+            state->nm_engaged = TRUE;
+        }
         if ((mode == COMM_FULL_COMMUNICATION) && (state->state == COMM_SILENT_COM)) {
             state->state = COMM_FULL_COM_READY_SLEEP;
             ComM_ClaimBus(state, mode);
@@ -703,6 +708,8 @@ static COMM_CODE void ComM_NmMode(NetworkHandleType channel, ComM_ModeType mode)
             state->state = COMM_SILENT_COM;
             ComM_ClaimBus(state, mode);
         } else if (mode == COMM_NO_COMMUNICATION) {
+            state->nm_engaged = FALSE;
+            state->nm_action = COMM_NM_IDLE;
             state->state = COMM_NO_COM_NO_PENDING_REQUEST;
             ComM_ClaimBus(state, mode);
         } else {
@@ -774,6 +781,9 @@ COMM_CODE ComM_StateType ComM_RunChannel(NetworkHandleType Channel)
             ((state->indicated == COMM_FULL_COMMUNICATION) ||
              (state->nm_action == COMM_NM_RELEASE))) {
             action = ComM_NmOperation(comm_configuration->nm, state->nm_action);
+            if (state->nm_action != COMM_NM_RELEASE) {
+                state->nm_engaged = TRUE;
+            }
             state->nm_action = COMM_NM_IDLE;
         }
     }

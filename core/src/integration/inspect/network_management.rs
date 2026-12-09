@@ -1,7 +1,7 @@
 //! Validate the selected CAN networks and their direct CanIf-to-CanNm routes.
 use super::PlanDiagnostic;
 use super::can_runtime::CommunicationRuntimeContract;
-use super::component::milliseconds;
+use super::component::{decimal_thousandths, milliseconds};
 use super::dem::DemContract;
 use super::graph::Graph;
 use super::mode::{ModeChannel, child, containers, fail, one, reference};
@@ -82,8 +82,9 @@ fn flag(graph: &Graph, object: usize, name: &str) -> Option<bool> {
     }
 }
 
-fn number<T: std::str::FromStr>(graph: &Graph, object: usize, name: &str) -> Option<T> {
-    value(graph, object, name, false)?.parse().ok()
+fn number<T: TryFrom<u32>>(graph: &Graph, object: usize, name: &str) -> Option<T> {
+    let raw = value(graph, object, name, false)?;
+    T::try_from(crate::definitions::unsigned_integer(raw)?).ok()
 }
 
 fn main_period(
@@ -115,6 +116,7 @@ fn ticks(
     default: Option<u32>,
 ) -> Result<u32, Vec<PlanDiagnostic>> {
     let ms = match value(graph, object, name, false) {
+        Some(duration) if name == "CanNmMsgCycleOffset" => decimal_thousandths(duration),
         Some(duration) => milliseconds(duration),
         None => default,
     };
