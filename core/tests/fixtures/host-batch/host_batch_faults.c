@@ -32,11 +32,13 @@ static int saved_output;
 void HostFaultConfirm(uint64_t ticket, PduIdType pdu)
 {
     if (mode >= 7) {
-        require(fprintf(stderr,
-                        "pipe_confirm ticket=%llu pdu=%u written=%u\n",
-                        (unsigned long long)ticket,
-                        pdu,
-                        pipe_written) >= 0);
+        require(
+            fprintf(
+                stderr,
+                "pipe_confirm ticket=%llu pdu=%u written=%u\n",
+                (unsigned long long)ticket,
+                pdu,
+                pipe_written) >= 0);
         require(fflush(stderr) == 0);
         require(pipe_written != 0u);
     }
@@ -66,14 +68,15 @@ static void prepare_pipe(void)
     int length =
         snprintf(name, sizeof(name), "\\\\.\\pipe\\autosar-output-%lu", GetCurrentProcessId());
     require((length > 0) && ((size_t)length < sizeof(name)));
-    pipe_writer = CreateNamedPipeA(name,
-                                   PIPE_ACCESS_OUTBOUND,
-                                   PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT,
-                                   1u,
-                                   4096u,
-                                   4096u,
-                                   0u,
-                                   NULL);
+    pipe_writer = CreateNamedPipeA(
+        name,
+        PIPE_ACCESS_OUTBOUND,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT,
+        1u,
+        4096u,
+        4096u,
+        0u,
+        NULL);
     require(pipe_writer != INVALID_HANDLE_VALUE);
     pipe_reader = CreateFileA(name, GENERIC_READ, 0u, NULL, OPEN_EXISTING, 0u, NULL);
     require(pipe_reader != INVALID_HANDLE_VALUE);
@@ -116,8 +119,8 @@ static void prepare_pipe(void)
     require((saved_output >= 0) && (dup2(pipe_writer, STDOUT_FILENO) == STDOUT_FILENO));
 #endif
     require(pipe_filled != 0u);
-    require(fprintf(stderr, "pipe_full mode=%d bytes=%lu\n", mode, (unsigned long)pipe_filled) >=
-            0);
+    require(
+        fprintf(stderr, "pipe_full mode=%d bytes=%lu\n", mode, (unsigned long)pipe_filled) >= 0);
     require(fflush(stderr) == 0);
 }
 
@@ -196,41 +199,50 @@ static void require(int accepted)
         Ecu_TargetAbortNative(E_OS_STATE);
     }
 }
-static int sink(const Ecu_OutputRecord *output,
-                const Ecu_HostBatch *state,
-                StatusType status,
-                void *context)
+static int sink(
+    const Ecu_OutputRecord *output,
+    const Ecu_HostBatch *state,
+    StatusType status,
+    void *context)
 {
     (void)status;
     (void)context;
     if (mode >= 7) {
-        require(fprintf(stderr,
-                        "pipe_write_enter stage=%s ticket=%llu\n",
-                        output == NULL ? "receipt" : "output",
-                        output == NULL ? 0ull : (unsigned long long)output->ticket) >= 0);
+        require(
+            fprintf(
+                stderr,
+                "pipe_write_enter stage=%s ticket=%llu\n",
+                output == NULL ? "receipt" : "output",
+                output == NULL ? 0ull : (unsigned long long)output->ticket) >= 0);
         require(fflush(stderr) == 0);
         require(write_output(output, state, status, context) != 0);
         ++pipe_written;
-        require(fprintf(stderr,
-                        "pipe_write_complete stage=%s\n",
-                        output == NULL ? "receipt" : "output") >= 0);
+        require(
+            fprintf(
+                stderr,
+                "pipe_write_complete stage=%s\n",
+                output == NULL ? "receipt" : "output") >= 0);
         require(fflush(stderr) == 0);
         return 1;
     }
     if (output != NULL) {
-        require(fprintf(stderr,
-                        "fault_output ticket=%llu mode=%d\n",
-                        (unsigned long long)output->ticket,
-                        mode) >= 0);
+        require(
+            fprintf(
+                stderr,
+                "fault_output ticket=%llu mode=%d\n",
+                (unsigned long long)output->ticket,
+                mode) >= 0);
         require(fflush(stderr) == 0);
         if ((mode == 5) || (mode == 6)) {
             /* Use the exact production writer, with a real failed host stream. */
             int written = write_output(output, state, status, context);
             require(written == 0);
-            require(fprintf(stderr,
-                            "physical_%s failed no_receipt ticket=%llu\n",
-                            (mode == 5) ? "write" : "closed",
-                            (unsigned long long)output->ticket) >= 0);
+            require(
+                fprintf(
+                    stderr,
+                    "physical_%s failed no_receipt ticket=%llu\n",
+                    (mode == 5) ? "write" : "closed",
+                    (unsigned long long)output->ticket) >= 0);
             return 0;
         }
         if (mode == 1) {
@@ -242,9 +254,11 @@ static int sink(const Ecu_OutputRecord *output,
             }
         }
     } else {
-        require(printf("fault_commit epoch=%llu sequence=%llu\n",
-                       (unsigned long long)state->completed_epoch,
-                       (unsigned long long)state->sequence) >= 0);
+        require(
+            printf(
+                "fault_commit epoch=%llu sequence=%llu\n",
+                (unsigned long long)state->completed_epoch,
+                (unsigned long long)state->sequence) >= 0);
         require(fflush(stdout) == 0);
     }
     return 1;

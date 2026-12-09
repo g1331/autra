@@ -4,12 +4,18 @@
 #include "Os_HostLinuxTypes.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static inline LONG InterlockedCompareExchange(volatile LONG *cell,
-                                                        LONG desired,
-                                                        LONG expected)
+OS_MEMMAP static inline LONG InterlockedCompareExchange(
+    volatile LONG *cell,
+    LONG desired,
+    LONG expected)
 {
     (void)__atomic_compare_exchange_n(
-        cell, &expected, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        cell,
+        &expected,
+        desired,
+        false,
+        __ATOMIC_SEQ_CST,
+        __ATOMIC_SEQ_CST);
     return expected;
 }
 OS_MEMMAP static inline LONG InterlockedExchange(volatile LONG *cell, LONG value)
@@ -36,12 +42,13 @@ OS_MEMMAP static inline LONG InterlockedDecrement(volatile LONG *cell)
 OS_MEMMAP int Os_HostInstallSignals(void);
 
 /** Recoverable creation failures return NULL; a failed mapping rollback terminates the process. */
-OS_MEMMAP HANDLE Os_HostCreateActor(SIZE_T stack,
-                                    LPTHREAD_START_ROUTINE start,
-                                    LPVOID argument,
-                                    DWORD flags,
-                                    LPDWORD id,
-                                    int register_host);
+OS_MEMMAP HANDLE Os_HostCreateActor(
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id,
+    int register_host);
 
 OS_MEMMAP int Os_HostStackRange(HANDLE thread, uintptr_t *low, uintptr_t *high, size_t *guard);
 
@@ -49,28 +56,25 @@ OS_MEMMAP int Os_HostCurrentStackRange(uintptr_t *low, uintptr_t *high, size_t *
 
 OS_MEMMAP int Os_HostStopActor(HANDLE thread, DWORD timeout_ms);
 
-OS_MEMMAP HANDLE CreateEventA(LPSECURITY_ATTRIBUTES attributes,
-                              BOOL manual,
-                              BOOL initial,
-                              LPCSTR name);
+OS_MEMMAP HANDLE
+CreateEventA(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name);
 
 OS_MEMMAP HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name);
 
-OS_MEMMAP HANDLE CreateThread(LPSECURITY_ATTRIBUTES attributes,
-                              SIZE_T stack,
-                              LPTHREAD_START_ROUTINE start,
-                              LPVOID argument,
-                              DWORD flags,
-                              LPDWORD id);
+OS_MEMMAP HANDLE CreateThread(
+    LPSECURITY_ATTRIBUTES attributes,
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id);
 
 OS_MEMMAP DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds);
 
 OS_MEMMAP DWORD WaitForSingleObjectEx(HANDLE handle, DWORD milliseconds, BOOL alertable);
 
-OS_MEMMAP DWORD WaitForMultipleObjects(DWORD count,
-                                       const HANDLE *observed,
-                                       BOOL wait_for_all,
-                                       DWORD milliseconds);
+OS_MEMMAP DWORD
+WaitForMultipleObjects(DWORD count, const HANDLE *observed, BOOL wait_for_all, DWORD milliseconds);
 
 OS_MEMMAP BOOL ResetEvent(HANDLE event);
 
@@ -98,13 +102,14 @@ OS_MEMMAP void Sleep(DWORD milliseconds);
 
 OS_MEMMAP void ExitProcess(DWORD status) __attribute__((noreturn));
 
-OS_MEMMAP BOOL DuplicateHandle(HANDLE source_process,
-                               HANDLE source_thread,
-                               HANDLE target_process,
-                               HANDLE *copy,
-                               DWORD access,
-                               BOOL inherit,
-                               DWORD options);
+OS_MEMMAP BOOL DuplicateHandle(
+    HANDLE source_process,
+    HANDLE source_thread,
+    HANDLE target_process,
+    HANDLE *copy,
+    DWORD access,
+    BOOL inherit,
+    DWORD options);
 
 OS_MEMMAP HANDLE GetCurrentProcess(void);
 

@@ -52,7 +52,7 @@ static uint64_t thread_cpu_ms(void)
     check(GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user) != 0);
     return ((((uint64_t)kernel.dwHighDateTime << 32) | kernel.dwLowDateTime) +
             (((uint64_t)user.dwHighDateTime << 32) | user.dwLowDateTime)) /
-           10000u;
+        10000u;
 #else
     struct timespec now;
     check(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0);
@@ -105,19 +105,21 @@ void StartupHook(void)
 void ShutdownHook(StatusType error)
 {
     check(isOsStarted() == TRUE);
-    printf("idle_state scenario=%s observed=%d wakes=%u errors=%u reason=%u\n",
-           scenario,
-           (int)InterlockedCompareExchange(&observed, 0, 0),
-           wakes,
-           errors,
-           error);
+    printf(
+        "idle_state scenario=%s observed=%d wakes=%u errors=%u reason=%u\n",
+        scenario,
+        (int)InterlockedCompareExchange(&observed, 0, 0),
+        wakes,
+        errors,
+        error);
     for (unsigned i = 0u; i < errors; ++i) {
         printf("idle_error status=%u service=%u\n", error_status[i], error_service[i]);
     }
     if (strcmp(scenario, "host-yield") == 0) {
-        printf("idle_thread cpu_ms=%llu window_ms=%llu\n",
-               (unsigned long long)idle_cpu_ms,
-               (unsigned long long)idle_window_ms);
+        printf(
+            "idle_thread cpu_ms=%llu window_ms=%llu\n",
+            (unsigned long long)idle_cpu_ms,
+            (unsigned long long)idle_window_ms);
     }
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
@@ -149,23 +151,24 @@ int main(int argc, char **argv)
     check(argc == 2);
     scenario = argv[1];
     check(isOsStarted() == FALSE);
-    const Os_TaskConfigType task = {
-        0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    const Os_TaskConfigType task =
+        {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u};
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target = {&task,
-                                        1u,
-                                        262144u,
-                                        NULL,
-                                        0u,
-                                        NULL,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        NULL,
-                                        strcmp(scenario, "unconfigured") == 0 ? NULL : &hooks,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        &task,
+        1u,
+        262144u,
+        NULL,
+        0u,
+        NULL,
+        0u,
+        0u,
+        0u,
+        0u,
+        NULL,
+        strcmp(scenario, "unconfigured") == 0 ? NULL : &hooks,
+        NULL,
+        0u};
     check(Os_TargetPrepare(&target) == E_OK && isOsStarted() == FALSE);
     StartOS(1u);
     return 99;

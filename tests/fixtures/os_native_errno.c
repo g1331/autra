@@ -152,12 +152,13 @@ int __wrap_nanosleep(const struct timespec *duration, struct timespec *remaining
         const time_t seconds[] = {1, 0, 0};
         const long nanoseconds[] = {250000000L, 750000000L, 250000000L};
         ++sleep_calls;
-        (void)fprintf(stderr,
-                      "sleep_request call=%u sec=%ld nsec=%ld errno=%d\n",
-                      sleep_calls,
-                      (long)duration->tv_sec,
-                      duration->tv_nsec,
-                      errno);
+        (void)fprintf(
+            stderr,
+            "sleep_request call=%u sec=%ld nsec=%ld errno=%d\n",
+            sleep_calls,
+            (long)duration->tv_sec,
+            duration->tv_nsec,
+            errno);
         if (sleep_calls > expected) {
             (void)fprintf(stderr, "sleep_extra_call case=%u call=%u\n", sleep_case, sleep_calls);
             _exit(93);
@@ -215,14 +216,16 @@ int __wrap_sigaction(int signal_number, const struct sigaction *action, struct s
     return result;
 }
 
-int __real_pthread_create(pthread_t *thread,
-                          const pthread_attr_t *attributes,
-                          void *(*entry)(void *),
-                          void *argument);
-int __wrap_pthread_create(pthread_t *thread,
-                          const pthread_attr_t *attributes,
-                          void *(*entry)(void *),
-                          void *argument)
+int __real_pthread_create(
+    pthread_t *thread,
+    const pthread_attr_t *attributes,
+    void *(*entry)(void *),
+    void *argument);
+int __wrap_pthread_create(
+    pthread_t *thread,
+    const pthread_attr_t *attributes,
+    void *(*entry)(void *),
+    void *argument)
 {
     if ((strcmp(scenario, "create-error") == 0) ||
         (strcmp(scenario, "create-rollback-error") == 0)) {
@@ -306,10 +309,11 @@ int main(int argc, char **argv)
     }
     if ((__atomic_load_n(&bad_errno, __ATOMIC_RELAXED) != 0u) ||
         (__atomic_load_n(&observed, __ATOMIC_RELAXED) != 2047u)) {
-        (void)fprintf(stderr,
-                      "errno_bad=%u observed=%u\n",
-                      __atomic_load_n(&bad_errno, __ATOMIC_RELAXED),
-                      __atomic_load_n(&observed, __ATOMIC_RELAXED));
+        (void)fprintf(
+            stderr,
+            "errno_bad=%u observed=%u\n",
+            __atomic_load_n(&bad_errno, __ATOMIC_RELAXED),
+            __atomic_load_n(&observed, __ATOMIC_RELAXED));
         return 6;
     }
     puts("native errno initialized across signal, clock, sleep, mapping, event and cleanup calls");

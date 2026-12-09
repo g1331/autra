@@ -17,10 +17,11 @@ static _Unwind_Trace_Fn selected_trace; /**< Borrowed during the startup backtra
 static void *selected_argument;         /**< Borrowed during the startup backtrace. */
 
 extern _Unwind_Reason_Code __real__Unwind_Backtrace(_Unwind_Trace_Fn trace, void *argument);
-extern int __real_pthread_create(pthread_t *thread,
-                                 const pthread_attr_t *attributes,
-                                 void *(*entry)(void *context),
-                                 void *argument);
+extern int __real_pthread_create(
+    pthread_t *thread,
+    const pthread_attr_t *attributes,
+    void *(*entry)(void *context),
+    void *argument);
 extern void __real_StartupHook(void);
 
 static void reject(unsigned code, const char *stage)
@@ -54,10 +55,11 @@ _Unwind_Reason_Code __wrap__Unwind_Backtrace(_Unwind_Trace_Fn trace, void *argum
     return status;
 }
 
-int __wrap_pthread_create(pthread_t *thread,
-                          const pthread_attr_t *attributes,
-                          void *(*entry)(void *context),
-                          void *argument)
+int __wrap_pthread_create(
+    pthread_t *thread,
+    const pthread_attr_t *attributes,
+    void *(*entry)(void *context),
+    void *argument)
 {
     if (trace_calls == 0u) {
         reject(81u, "thread_before_trace");

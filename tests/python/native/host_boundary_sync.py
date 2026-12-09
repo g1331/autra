@@ -262,7 +262,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 if scenario.startswith("stop"):
                     # Deterministically publish stop immediately before the competing request CAS.
                     matches = list(re.finditer(
-                        r"(?m)^\s*if \(__atomic_compare_exchange_n\(&thread->requested,\s*"
+                        r"(?m)^\s*if \(__atomic_compare_exchange_n\(\s*&thread->requested,\s*"
                         r"&previous,\s*generation,\s*false,\s*__ATOMIC_SEQ_CST,\s*__ATOMIC_SEQ_CST\)\) \{",
                         text,
                     ))

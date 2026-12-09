@@ -3,9 +3,10 @@
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
 #include "MemMap_Version.h"
-#if (defined(CAN_START_SEC_CODE) + defined(CAN_STOP_SEC_CODE) +                                    \
-     defined(CAN_START_SEC_VAR_CLEARED_UNSPECIFIED) +                                              \
-     defined(CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED)) != 1
+#if (                                                          \
+    defined(CAN_START_SEC_CODE) + defined(CAN_STOP_SEC_CODE) + \
+    defined(CAN_START_SEC_VAR_CLEARED_UNSPECIFIED) +           \
+    defined(CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED)) != 1
 #error "Can_MemMap requires exactly one supported marker"
 #else
 #if defined(CAN_START_SEC_CODE)

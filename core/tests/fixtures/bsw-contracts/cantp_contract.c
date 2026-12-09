@@ -28,24 +28,25 @@ enum { PAD = 0xccu, RX_INDICATION = 0x42u, MAIN = 0x06u, CANCEL_TX = 0x4au, CANC
 enum { E_PADDING = 0x70u, E_OPER_NOT_SUPPORTED = 0xa0u, E_COM = 0xb0u, E_RX_COM = 0xc0u };
 enum { E_TX_COM = 0xd0u };
 
-static const CanTp_ConnectionConfigType config = {.receive = RX_NSDU,
-                                                  .transmit = TX_NSDU,
-                                                  .lower_receive = RX_NPDU,
-                                                  .lower_transmit = TX_NPDU,
-                                                  .maximum_length = 256u,
-                                                  .n_as = N_AS,
-                                                  .n_ar = N_AR,
-                                                  .n_br = N_BR,
-                                                  .n_bs = N_BS,
-                                                  .n_cr = N_CR,
-                                                  .n_cs = N_CS,
-                                                  .main_period_ms = 1u,
-                                                  .wait_frame_max = WFT_MAX,
-                                                  .padding = PAD,
-                                                  .upper_receive = UPPER_RX,
-                                                  .upper_transmit = UPPER_TX,
-                                                  .tx_dl = 8u,
-                                                  .rx_max_dl = 8u};
+static const CanTp_ConnectionConfigType config = {
+    .receive = RX_NSDU,
+    .transmit = TX_NSDU,
+    .lower_receive = RX_NPDU,
+    .lower_transmit = TX_NPDU,
+    .maximum_length = 256u,
+    .n_as = N_AS,
+    .n_ar = N_AR,
+    .n_br = N_BR,
+    .n_bs = N_BS,
+    .n_cr = N_CR,
+    .n_cs = N_CS,
+    .main_period_ms = 1u,
+    .wait_frame_max = WFT_MAX,
+    .padding = PAD,
+    .upper_receive = UPPER_RX,
+    .upper_transmit = UPPER_TX,
+    .tx_dl = 8u,
+    .rx_max_dl = 8u};
 
 static uint8 sent[32][8];
 static unsigned sent_count;
@@ -89,10 +90,11 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfo
     memcpy(sent[sent_count++], PduInfoPtr->SduDataPtr, 8u);
     return lower_result;
 }
-BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       const RetryInfoType *retry,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     outside();
     assert(id == UPPER_TX && retry == NULL_PTR && info->SduDataPtr != NULL_PTR);
@@ -114,10 +116,11 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
         after_tx_done();
     }
 }
-BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
-                                             const PduInfoType *info,
-                                             PduLengthType length,
-                                             PduLengthType *available)
+BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available)
 {
     outside();
     assert(id == UPPER_RX && info != NULL_PTR && info->MetaDataPtr == NULL_PTR);
@@ -131,9 +134,10 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     *available = buffer_size;
     return start_result;
 }
-BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyRxData(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType *available)
 {
     outside();
     assert(id == UPPER_RX);
@@ -158,10 +162,11 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     rx_result = result;
     ++rx_done;
 }
-Std_ReturnType Det_ReportRuntimeError(uint16_t ModuleId,
-                                      uint8_t InstanceId,
-                                      uint8_t ApiId,
-                                      uint8_t ErrorId)
+Std_ReturnType Det_ReportRuntimeError(
+    uint16_t ModuleId,
+    uint8_t InstanceId,
+    uint8_t ApiId,
+    uint8_t ErrorId)
 {
     outside();
     assert(ModuleId == 35u && InstanceId == 0u);
@@ -252,20 +257,21 @@ static void expect_det(uint8 api, uint8 error)
 
 static void off_state(void)
 {
-    static const CanTp_ConnectionConfigType no_nbr = {.receive = RX_NSDU,
-                                                      .transmit = TX_NSDU,
-                                                      .lower_receive = RX_NPDU,
-                                                      .lower_transmit = TX_NPDU,
-                                                      .maximum_length = 256u,
-                                                      .n_as = N_AS,
-                                                      .n_ar = N_AR,
-                                                      .n_br = 0u,
-                                                      .n_bs = N_BS,
-                                                      .n_cr = N_CR,
-                                                      .n_cs = N_CS,
-                                                      .main_period_ms = 1u,
-                                                      .tx_dl = 8u,
-                                                      .rx_max_dl = 8u};
+    static const CanTp_ConnectionConfigType no_nbr = {
+        .receive = RX_NSDU,
+        .transmit = TX_NSDU,
+        .lower_receive = RX_NPDU,
+        .lower_transmit = TX_NPDU,
+        .maximum_length = 256u,
+        .n_as = N_AS,
+        .n_ar = N_AR,
+        .n_br = 0u,
+        .n_bs = N_BS,
+        .n_cr = N_CR,
+        .n_cs = N_CS,
+        .main_period_ms = 1u,
+        .tx_dl = 8u,
+        .rx_max_dl = 8u};
     assert(transmit(5u) == E_NOT_OK);
     receive8(0x03u, 1u, 2u, 3u);
     ticks(1u);
@@ -771,9 +777,10 @@ static void reentrant_requests(void)
 int main(void)
 {
     /* R24-11 BSWGeneral Appendix A.2 and the module API tables, independent of runtime. */
-    assert(CANTP_MODULE_ID == 35u && CANTP_SID_MAIN_FUNCTION == 0x06u &&
-           CANTP_SID_RX_INDICATION == 0x42u && CANTP_SID_CANCEL_TRANSMIT == 0x4au &&
-           CANTP_SID_CANCEL_RECEIVE == 0x4cu);
+    assert(
+        CANTP_MODULE_ID == 35u && CANTP_SID_MAIN_FUNCTION == 0x06u &&
+        CANTP_SID_RX_INDICATION == 0x42u && CANTP_SID_CANCEL_TRANSMIT == 0x4au &&
+        CANTP_SID_CANCEL_RECEIVE == 0x4cu);
     void (*initialize)(const CanTp_ConfigType *) = CanTp_Init;
     void (*shutdown)(void) = CanTp_Shutdown;
     Std_ReturnType (*request)(PduIdType, const PduInfoType *) = CanTp_Transmit;

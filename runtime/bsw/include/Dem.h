@@ -52,8 +52,8 @@ DEM_CODE void Dem_MainFunction(void);
  * Reentrancy: Reentrant. State changes serialize through DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
-                                           Dem_EventStatusType EventStatus);
+DEM_CODE Std_ReturnType
+Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
 /** * Read the current diagnostic monitor status.
  * @param[in] EventId Configured monitor handle.
  * @param[out] UdsStatusByte Non-null destination for the status byte.
@@ -63,8 +63,8 @@ DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId,
  * Reentrancy: Reentrant. Status is read under DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
-                                              Dem_UdsStatusByteType *UdsStatusByte);
+DEM_CODE Std_ReturnType
+Dem_GetEventUdsStatus(Dem_EventIdType EventId, Dem_UdsStatusByteType *UdsStatusByte);
 /** * Start or end a configured operation cycle explicitly.
  * @param[in] OperationCycleId Configured cycle handle.
  * @param[in] CycleState DEM_CYCLE_STATE_START or DEM_CYCLE_STATE_END.
@@ -74,8 +74,8 @@ DEM_CODE Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
  * Reentrancy: Reentrant. Cycle changes serialize through DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetOperationCycleState(uint8 OperationCycleId,
-                                                   Dem_OperationCycleStateType CycleState);
+DEM_CODE Std_ReturnType
+Dem_SetOperationCycleState(uint8 OperationCycleId, Dem_OperationCycleStateType CycleState);
 /** * Complete the previous operation cycle and begin a new one.
  * @param[in] OperationCycleId Configured cycle handle.
  * @return E_OK if accepted, E_NOT_OK for invalid use.

@@ -29,18 +29,19 @@ static Std_ReturnType (*const pdur_dcm)(PduIdType, const PduInfoType *) = PduR_D
 static void (*const pdur_indication)(PduIdType, const PduInfoType *) = PduR_CanIfRxIndication;
 static void (*const pdur_conf)(PduIdType, Std_ReturnType) = PduR_CanIfTxConfirmation;
 static Std_ReturnType (*const pdur_trigger)(PduIdType, PduInfoType *) = PduR_CanIfTriggerTransmit;
-static BufReq_ReturnType (*const pdur_start)(PduIdType,
-                                             const PduInfoType *,
-                                             PduLengthType,
-                                             PduLengthType *) = PduR_CanTpStartOfReception;
-static BufReq_ReturnType (*const pdur_copy_rx)(PduIdType,
-                                               const PduInfoType *,
-                                               PduLengthType *) = PduR_CanTpCopyRxData;
+static BufReq_ReturnType (*const pdur_start)(
+    PduIdType,
+    const PduInfoType *,
+    PduLengthType,
+    PduLengthType *) = PduR_CanTpStartOfReception;
+static BufReq_ReturnType (*const pdur_copy_rx)(PduIdType, const PduInfoType *, PduLengthType *) =
+    PduR_CanTpCopyRxData;
 static void (*const pdur_tp_rx)(PduIdType, Std_ReturnType) = PduR_CanTpRxIndication;
-static BufReq_ReturnType (*const pdur_copy_tx)(PduIdType,
-                                               const PduInfoType *,
-                                               const RetryInfoType *,
-                                               PduLengthType *) = PduR_CanTpCopyTxData;
+static BufReq_ReturnType (*const pdur_copy_tx)(
+    PduIdType,
+    const PduInfoType *,
+    const RetryInfoType *,
+    PduLengthType *) = PduR_CanTpCopyTxData;
 static void (*const pdur_tp_conf)(PduIdType, Std_ReturnType) = PduR_CanTpTxConfirmation;
 static void (*const lsdur_init)(const LSduR_PBConfigType *) = LSduR_Init;
 static LSduR_PBConfigIdType (*const lsdur_id)(void) = LSduR_GetConfigurationId;
@@ -51,11 +52,12 @@ static void (*const lsdur_conf)(PduIdType, Std_ReturnType) = LSduR_CanIfTxConfir
 static Std_ReturnType (*const lsdur_trigger)(PduIdType, PduInfoType *) = LSduR_CanIfTriggerTransmit;
 /* Verifies: SWS_PduR_00771, 00654; Verifies: CP_SWS_LSduR_91004: identifiers derived from uint16.
  */
-typedef char configuration_ids[(sizeof(PduR_PBConfigIdType) == sizeof(uint16) &&
-                                sizeof(PduR_RoutingPathGroupIdType) == sizeof(uint16) &&
-                                sizeof(LSduR_PBConfigIdType) == sizeof(uint16))
-                                   ? 1
-                                   : -1];
+typedef char configuration_ids
+    [(sizeof(PduR_PBConfigIdType) == sizeof(uint16) &&
+      sizeof(PduR_RoutingPathGroupIdType) == sizeof(uint16) &&
+      sizeof(LSduR_PBConfigIdType) == sizeof(uint16))
+         ? 1
+         : -1];
 
 const EcuPolicyConfig Ecu_Policy = {.tx_confirmation = ECU_TX_SYNCHRONOUS};
 
@@ -137,10 +139,11 @@ static void cantp_conf(PduIdType id, Std_ReturnType result)
 {
     record(CANTP_CONF, id, NULL_PTR, result);
 }
-static BufReq_ReturnType start(PduIdType id,
-                               const PduInfoType *pdu,
-                               PduLengthType length,
-                               PduLengthType *size)
+static BufReq_ReturnType start(
+    PduIdType id,
+    const PduInfoType *pdu,
+    PduLengthType length,
+    PduLengthType *size)
 {
     record(START, id, pdu, E_OK);
     *size = length;
@@ -153,10 +156,11 @@ static BufReq_ReturnType copy_rx(PduIdType id, const PduInfoType *pdu, PduLength
     return BUFREQ_E_BUSY;
 }
 static void tp_rx(PduIdType id, Std_ReturnType result) { record(TP_RX, id, NULL_PTR, result); }
-static BufReq_ReturnType copy_tx(PduIdType id,
-                                 const PduInfoType *pdu,
-                                 const RetryInfoType *again,
-                                 PduLengthType *size)
+static BufReq_ReturnType copy_tx(
+    PduIdType id,
+    const PduInfoType *pdu,
+    const RetryInfoType *again,
+    PduLengthType *size)
 {
     assert(again == &retry);
     record(COPY_TX, id, pdu, E_OK);
@@ -167,14 +171,16 @@ static void tp_conf(PduIdType id, Std_ReturnType result) { record(TP_CONF, id, N
 
 /* Post-build structures with implementation-specific content
  * (Verifies: SWS_PduR_00743; Verifies: CP_SWS_LSduR_91003). */
-static const LSduR_RxRouteType ls_rx[] = {{5u, 25u, PduR_CanIfRxIndication},
-                                          {6u, 26u, PduR_CanIfRxIndication}};
+static const LSduR_RxRouteType ls_rx[] = {
+    {5u, 25u, PduR_CanIfRxIndication},
+    {6u, 26u, PduR_CanIfRxIndication}};
 static const LSduR_TxRouteType ls_tx[] = {
     {LSDUR_UP_PDUR, 35u, 5u, PduR_CanIfTxConfirmation, PduR_CanIfTriggerTransmit},
     {LSDUR_UP_CANTP, 5u, 6u, cantp_conf, NULL_PTR},
     {LSDUR_UP_PDUR, 37u, 7u, PduR_CanIfTxConfirmation, NULL_PTR}};
-static const PduR_RxRouteType pdur_rx[] = {{25u, 5u, com_rx, NULL_PTR, 0u},
-                                           {26u, 37u, NULL_PTR, LSduR_PduRTransmit, 8u}};
+static const PduR_RxRouteType pdur_rx[] = {
+    {25u, 5u, com_rx, NULL_PTR, 0u},
+    {26u, 37u, NULL_PTR, LSduR_PduRTransmit, 8u}};
 /* The CanTp route comes first: IF callbacks must skip it although its lower ID matches. */
 static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_DCM, 5u, PDUR_LO_CANTP, 35u, cantp_transmit, NULL_PTR, NULL_PTR},
@@ -195,8 +201,9 @@ static const PduR_PBConfigType clash = {25u, NULL_PTR, 0u, clash_tx, 2u, NULL_PT
 static const PduR_TxRouteType silent_tx[] = {
     {PDUR_UP_COM, 1u, PDUR_LO_LSDUR, 35u, LSduR_PduRTransmit, NULL_PTR, NULL_PTR}};
 static const PduR_PBConfigType silent = {26u, NULL_PTR, 0u, silent_tx, 1u, NULL_PTR, 0u};
-static const LSduR_TxRouteType ls_clash_tx[] = {{LSDUR_UP_PDUR, 1u, 5u, cantp_conf, NULL_PTR},
-                                                {LSDUR_UP_CANTP, 2u, 5u, cantp_conf, NULL_PTR}};
+static const LSduR_TxRouteType ls_clash_tx[] = {
+    {LSDUR_UP_PDUR, 1u, 5u, cantp_conf, NULL_PTR},
+    {LSDUR_UP_CANTP, 2u, 5u, cantp_conf, NULL_PTR}};
 static const LSduR_PBConfigType ls_clash = {31u, NULL_PTR, 0u, ls_clash_tx, 2u};
 
 /* Every interface through its standard signature; nothing is routed before Init. */
@@ -230,8 +237,9 @@ static void reject_lsdur_configurations(void)
         {(LSduR_UpperType)2, 35u, 5u, cantp_conf, NULL_PTR},
         {LSDUR_UP_PDUR, 35u, 5u, NULL_PTR, NULL_PTR},
     };
-    const LSduR_TxRouteType duplicate_tx[] = {ls_tx[0],
-                                              {LSDUR_UP_PDUR, 35u, 6u, cantp_conf, NULL_PTR}};
+    const LSduR_TxRouteType duplicate_tx[] = {
+        ls_tx[0],
+        {LSDUR_UP_PDUR, 35u, 6u, cantp_conf, NULL_PTR}};
     const LSduR_PBConfigType configs[] = {
         {40u, NULL_PTR, 1u, ls_tx, 2u},
         {40u, ls_rx, 1u, NULL_PTR, 2u},
@@ -292,7 +300,8 @@ static void reject_pdur_configurations(void)
         {PDUR_UP_DCM, 5u, PDUR_LO_CANTP, 35u, NULL_PTR, NULL_PTR, NULL_PTR},
     };
     const PduR_TxRouteType duplicate_tx[] = {
-        pdur_tx[0], {PDUR_UP_DCM, 5u, PDUR_LO_CANTP, 36u, cantp_transmit, NULL_PTR, NULL_PTR}};
+        pdur_tx[0],
+        {PDUR_UP_DCM, 5u, PDUR_LO_CANTP, 36u, cantp_transmit, NULL_PTR, NULL_PTR}};
     const PduR_PBConfigType configs[] = {
         {41u, NULL_PTR, 1u, pdur_tx, 2u, tp_routes, 1u},
         {41u, pdur_rx, 1u, NULL_PTR, 2u, tp_routes, 1u},
@@ -320,8 +329,8 @@ static void install_large_route_tables(void)
     static PduR_TxRouteType pdur_transmit[35];
     static PduR_TpRouteType pdur_transport[33];
     static const LSduR_PBConfigType lsdur_config = {29u, lsdur_receive, 34u, lsdur_transmit, 35u};
-    static const PduR_PBConfigType pdur_config = {
-        23u, pdur_receive, 34u, pdur_transmit, 35u, pdur_transport, 33u};
+    static const PduR_PBConfigType pdur_config =
+        {23u, pdur_receive, 34u, pdur_transmit, 35u, pdur_transport, 33u};
     memcpy(lsdur_receive, ls_rx, sizeof(ls_rx));
     memcpy(lsdur_transmit, ls_tx, sizeof(ls_tx));
     memcpy(pdur_receive, pdur_rx, sizeof(pdur_rx));
@@ -335,9 +344,23 @@ static void install_large_route_tables(void)
             (LSduR_TxRouteType){LSDUR_UP_CANTP, handle, lower, cantp_conf, NULL_PTR};
         pdur_receive[index + 2u] = (PduR_RxRouteType){lower, handle, com_rx, NULL_PTR, 0u};
         pdur_transmit[index + 3u] = (PduR_TxRouteType){
-            PDUR_UP_DCM, handle, PDUR_LO_CANTP, lower, cantp_transmit, NULL_PTR, NULL_PTR};
+            PDUR_UP_DCM,
+            handle,
+            PDUR_LO_CANTP,
+            lower,
+            cantp_transmit,
+            NULL_PTR,
+            NULL_PTR};
         pdur_transport[index + 1u] = (PduR_TpRouteType){
-            handle, lower, handle, lower, start, copy_rx, tp_rx, copy_tx, tp_conf};
+            handle,
+            lower,
+            handle,
+            lower,
+            start,
+            copy_rx,
+            tp_rx,
+            copy_tx,
+            tp_conf};
     }
     lsdur_init(&lsdur_config);
     pdur_init(&pdur_config);
@@ -481,8 +504,8 @@ int main(void)
      * partial success (Verifies: SWS_PduR_00162; Verifies: CP_SWS_LSduR_00008). */
     assert(PduR_ComTransmit(6u, &info) == E_NOT_OK && PduR_ComTransmit(5u, NULL_PTR) == E_NOT_OK);
     assert(PduR_DcmTransmit(6u, &info) == E_NOT_OK && PduR_DcmTransmit(5u, NULL_PTR) == E_NOT_OK);
-    assert(LSduR_PduRTransmit(5u, &info) == E_NOT_OK &&
-           LSduR_PduRTransmit(35u, NULL_PTR) == E_NOT_OK);
+    assert(
+        LSduR_PduRTransmit(5u, &info) == E_NOT_OK && LSduR_PduRTransmit(35u, NULL_PTR) == E_NOT_OK);
     assert(LSduR_CanTpTransmit(35u, &info) == E_NOT_OK);
     LSduR_CanIfRxIndication(7u, &info);
     LSduR_CanIfRxIndication(5u, NULL_PTR);

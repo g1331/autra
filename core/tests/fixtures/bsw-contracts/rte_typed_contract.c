@@ -12,12 +12,12 @@
 #include <stdlib.h>
 
 /* A normal nonzero exit lets the owned runner distinguish a failed assertion from a signal. */
-#define CHECK(condition)                                                                           \
-    do {                                                                                           \
-        if (!(condition)) {                                                                        \
-            fprintf(stderr, "typed C/S assertion at line %d\n", __LINE__);                         \
-            exit(1);                                                                               \
-        }                                                                                          \
+#define CHECK(condition)                                                   \
+    do {                                                                   \
+        if (!(condition)) {                                                \
+            fprintf(stderr, "typed C/S assertion at line %d\n", __LINE__); \
+            exit(1);                                                       \
+        }                                                                  \
     } while (0)
 
 static uint32 slots[2];
@@ -57,7 +57,11 @@ Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
     return E_OK;
 }
 Std_ReturnType Process_Transform(
-    uint8 slot, uint8 bias, uint8 Input, uint32 *Output, boolean *State)
+    uint8 slot,
+    uint8 bias,
+    uint8 Input,
+    uint32 *Output,
+    boolean *State)
 {
     CHECK(slot < 2U);
     CHECK(Output == expected_output && State == expected_state);

@@ -54,8 +54,9 @@ void Os_TestObserve(void)
         eTaskState state = eTaskGetState(observed[i]);
         check(Os_TargetInspectActivation((TaskType)i, &value) == E_OK);
         if (value.waiting != 0u) {
-            check((state == eSuspended) && (value.state == WAITING) && (value.count == 1u) &&
-                  (value.kernel_sequence == 0u));
+            check(
+                (state == eSuspended) && (value.state == WAITING) && (value.count == 1u) &&
+                (value.kernel_sequence == 0u));
             if ((i == 0u) && (strcmp(scenario, "mailbox-wait") == 0)) {
                 if (InterlockedCompareExchange(&waiting_seen, 1, 0) == 0) {
                     InterlockedExchange(&request, 1);
@@ -84,8 +85,8 @@ static DWORD WINAPI other_producer(void *argument)
     uint64_t ticket = UINT64_C(777);
     (void)argument;
     return ((Os_TargetPostInput(&data, 1u, &ticket) == E_OS_ACCESS) && (ticket == UINT64_C(777)))
-               ? 0u
-               : 99u;
+        ? 0u
+        : 99u;
 }
 static DWORD WINAPI producer_thread(void *argument)
 {
@@ -104,9 +105,10 @@ static DWORD WINAPI producer_thread(void *argument)
             data[0] = (uint8_t)((total % 2u) + 1u);
             data[1] = (uint8_t)(total % 256u);
             if ((Os_TargetPostInput(data, 2u, &ticket) != E_OK) ||
-                (ticket != ((strcmp(scenario, "mailbox-exhaustion") == 0)
-                                ? UINT64_MAX
-                                : ((uint64_t)total + UINT64_C(1))))) {
+                (ticket !=
+                 ((strcmp(scenario, "mailbox-exhaustion") == 0)
+                      ? UINT64_MAX
+                      : ((uint64_t)total + UINT64_C(1))))) {
                 ExitProcess(99u);
             }
             ++total;
@@ -168,9 +170,10 @@ static void drain(void)
     StatusType status = Os_TargetTakeInput(&value);
     while (status == E_OK) {
         check(value.length == 2u);
-        check(value.ticket == ((strcmp(scenario, "mailbox-exhaustion") == 0)
-                                   ? UINT64_MAX
-                                   : (consumed_ticket + UINT64_C(1))));
+        check(
+            value.ticket ==
+            ((strcmp(scenario, "mailbox-exhaustion") == 0) ? UINT64_MAX
+                                                           : (consumed_ticket + UINT64_C(1))));
         check(value.data[0] == (uint8_t)((consumed % 2u) + 1u));
         check(value.data[1] == (uint8_t)(consumed % 256u));
         consumed_ticket = value.ticket;
@@ -249,9 +252,10 @@ static void owner(void)
             publish(2u);
             check(WaitEvent(4u) == E_OK);
         } else {
-            publish((strcmp(scenario, "mailbox-full") == 0)
-                        ? 256u
-                        : ((strcmp(scenario, "mailbox-exhaustion") == 0) ? 1u : 2u));
+            publish(
+                (strcmp(scenario, "mailbox-full") == 0)
+                    ? 256u
+                    : ((strcmp(scenario, "mailbox-exhaustion") == 0) ? 1u : 2u));
         }
         drain();
         check(Os_TargetInputCount(&count) == E_OK);
@@ -315,9 +319,10 @@ static void owner(void)
         refuse(WaitEvent(1u), E_OS_RESOURCE);
         check(ReleaseResource(0u) == E_OK);
         check(Os_TargetInspectActivation(0u, &after) == E_OK);
-        check((before.events == after.events) && (before.count == after.count) &&
-              (before.requests[0] == after.requests[0]) &&
-              (before.kernel_sequence == after.kernel_sequence) && (after.state == RUNNING));
+        check(
+            (before.events == after.events) && (before.count == after.count) &&
+            (before.requests[0] == after.requests[0]) &&
+            (before.kernel_sequence == after.kernel_sequence) && (after.state == RUNNING));
         Os_TargetTrace('r');
     } else {
         bool category1 =
@@ -409,15 +414,16 @@ void StartupHook(void)
 void ShutdownHook(StatusType Error)
 {
     Os_TargetTrace('Z');
-    if (printf("event checks=%u rejected=%u records=%u ticket=%llu entries=%u error=%u "
-               "bridge_rejected=%d\n",
-               checks,
-               rejects,
-               consumed,
-               (unsigned long long)consumed_ticket,
-               entries,
-               Error,
-               (int)InterlockedCompareExchange(&bridge_rejected, 0, 0)) < 0) {
+    if (printf(
+            "event checks=%u rejected=%u records=%u ticket=%llu entries=%u error=%u "
+            "bridge_rejected=%d\n",
+            checks,
+            rejects,
+            consumed,
+            (unsigned long long)consumed_ticket,
+            entries,
+            Error,
+            (int)InterlockedCompareExchange(&bridge_rejected, 0, 0)) < 0) {
         ExitProcess(99u);
     }
     if (fflush(stdout) != 0) {
@@ -432,20 +438,21 @@ int main(int argc, char **argv)
         {2u, task_name_2, monitor, 1u, 3u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {3u, task_name_3, inactive, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
     Os_ResourceConfigType resource = {0u, 31u, 1u, UINT32_C(1) << 29u, 0u, 0u};
-    Os_TargetConfigType config = {tasks,
-                                  4u,
-                                  262144u,
-                                  &resource,
-                                  1u,
-                                  NULL,
-                                  0u,
-                                  UINT32_C(1) << 31u,
-                                  0u,
-                                  0u,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  0u};
+    Os_TargetConfigType config = {
+        tasks,
+        4u,
+        262144u,
+        &resource,
+        1u,
+        NULL,
+        0u,
+        UINT32_C(1) << 31u,
+        0u,
+        0u,
+        NULL,
+        NULL,
+        NULL,
+        0u};
     scenario = (argc == 2) ? argv[1] : "already";
     mailbox = strncmp(scenario, "mailbox-", 8u) == 0;
     if (strcmp(scenario, "oracle-wait") == 0) {

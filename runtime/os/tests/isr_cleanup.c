@@ -103,16 +103,17 @@ void StartupHook(void)
 }
 void ShutdownHook(StatusType error)
 {
-    printf("isr_cleanup scenario=%s probes=%u helpers=%u errors=%u first=%u last=%u trace=%s "
-           "reason=%u\n",
-           scenario,
-           probes,
-           helpers,
-           errors,
-           errors != 0u ? statuses[0] : 0u,
-           errors != 0u ? statuses[errors - 1u] : 0u,
-           trace,
-           error);
+    printf(
+        "isr_cleanup scenario=%s probes=%u helpers=%u errors=%u first=%u last=%u trace=%s "
+        "reason=%u\n",
+        scenario,
+        probes,
+        helpers,
+        errors,
+        errors != 0u ? statuses[0] : 0u,
+        errors != 0u ? statuses[errors - 1u] : 0u,
+        trace,
+        error);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -153,20 +154,21 @@ int main(int argc, char **argv)
         {6u, 31u, 3u, (UINT32_C(1) << 5u) | (UINT32_C(1) << 6u), 0u, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target = {tasks,
-                                        2u,
-                                        262144u,
-                                        resources,
-                                        strcmp(scenario, "maximum") == 0 ? 7u : 2u,
-                                        NULL,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        NULL,
-                                        strncmp(scenario, "unconfigured", 12u) == 0 ? NULL : &hooks,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        tasks,
+        2u,
+        262144u,
+        resources,
+        strcmp(scenario, "maximum") == 0 ? 7u : 2u,
+        NULL,
+        0u,
+        0u,
+        0u,
+        0u,
+        NULL,
+        strncmp(scenario, "unconfigured", 12u) == 0 ? NULL : &hooks,
+        NULL,
+        0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

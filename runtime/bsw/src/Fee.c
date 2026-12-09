@@ -76,11 +76,13 @@ static FEE_CODE uint8 Fee_CheckJob(const Fee_JobType *job)
         error = FEE_E_INVALID_BLOCK_NO;
     } else if ((job->operation == FEE_READ) && (job->offset >= job->block->length)) {
         error = FEE_E_INVALID_BLOCK_OFS;
-    } else if (((job->operation == FEE_READ) && (job->destination == NULL_PTR)) ||
-               ((job->operation == FEE_WRITE) && (job->source == NULL_PTR))) {
+    } else if (
+        ((job->operation == FEE_READ) && (job->destination == NULL_PTR)) ||
+        ((job->operation == FEE_WRITE) && (job->source == NULL_PTR))) {
         error = FEE_E_PARAM_POINTER;
-    } else if ((job->operation == FEE_READ) &&
-               ((job->length == 0u) || (job->length > (job->block->length - job->offset)))) {
+    } else if (
+        (job->operation == FEE_READ) &&
+        ((job->length == 0u) || (job->length > (job->block->length - job->offset)))) {
         error = FEE_E_INVALID_BLOCK_LEN;
     } else {
         /* The job fits its configured slot. */
@@ -117,10 +119,8 @@ static FEE_CODE Std_ReturnType Fee_Queue(uint8 api, uint16 number, Fee_JobType j
     return accepted;
 }
 
-FEE_CODE Std_ReturnType Fee_Read(uint16 BlockNumber,
-                                 uint16 BlockOffset,
-                                 uint8 *DataBufferPtr,
-                                 uint16 Length)
+FEE_CODE Std_ReturnType
+Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length)
 {
     const Fee_JobType job = {NULL_PTR, DataBufferPtr, NULL_PTR, BlockOffset, Length, FEE_READ};
     return Fee_Queue(FEE_API_READ, BlockNumber, job);

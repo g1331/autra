@@ -330,19 +330,21 @@ void StartupHook(void) { Os_TargetTrace('S'); }
 void ShutdownHook(StatusType error)
 {
     for (unsigned i = 0u; i < observation_count; ++i) {
-        printf("timing_action %c counter=%u value=%llu\n",
-               observations[i].kind,
-               (unsigned)observations[i].counter,
-               (unsigned long long)observations[i].value);
+        printf(
+            "timing_action %c counter=%u value=%llu\n",
+            observations[i].kind,
+            (unsigned)observations[i].counter,
+            (unsigned long long)observations[i].value);
     }
-    printf("sc1_timing case=%s checks=%u rejects=%u actions=%u errors=%u last_error=%u status=%u\n",
-           scenario,
-           checks,
-           rejected,
-           observation_count,
-           errors,
-           (unsigned)last_error,
-           (unsigned)error);
+    printf(
+        "sc1_timing case=%s checks=%u rejects=%u actions=%u errors=%u last_error=%u status=%u\n",
+        scenario,
+        checks,
+        rejected,
+        observation_count,
+        errors,
+        (unsigned)last_error,
+        (unsigned)error);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -371,8 +373,8 @@ int main(int argc, char **argv)
         {2u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
         {3u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u}};
     Os_TimeConfigType time = {counters, 8u, alarms, 2u, 0u, 0u, 4u, action_error, tables, 4u};
-    Os_TargetConfigType config = {
-        tasks, 4u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
+    Os_TargetConfigType config =
+        {tasks, 4u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
     StatusType status;
     scenario = (argc == 2) ? argv[1] : "capacity";
     for (unsigned i = 0u; i < 9u; ++i) {
@@ -381,16 +383,17 @@ int main(int argc, char **argv)
     if (strcmp(scenario, "eight-tables") == 0) {
         time.schedule_table_count = 8u;
         for (unsigned i = 0u; i < 8u; ++i) {
-            tables[i] = (Os_ScheduleTableConfigType){(ScheduleTableType)i,
-                                                     (CounterType)i,
-                                                     3u,
-                                                     points,
-                                                     1u,
-                                                     0u,
-                                                     OS_SCHEDULE_SYNC_NONE,
-                                                     0u,
-                                                     0u,
-                                                     1u};
+            tables[i] = (Os_ScheduleTableConfigType){
+                (ScheduleTableType)i,
+                (CounterType)i,
+                3u,
+                points,
+                1u,
+                0u,
+                OS_SCHEDULE_SYNC_NONE,
+                0u,
+                0u,
+                1u};
         }
     }
     if (strcmp(scenario, "link-zero-final") == 0) {
@@ -517,18 +520,20 @@ int main(int argc, char **argv)
     }
     status = Os_TargetPrepare(&config);
     if (strncmp(scenario, "bad-", 4u) == 0) {
-        printf("timing_prepare case=%s status=%u ready=%d\n",
-               scenario,
-               (unsigned)status,
-               Os_TargetReady());
+        printf(
+            "timing_prepare case=%s status=%u ready=%d\n",
+            scenario,
+            (unsigned)status,
+            Os_TargetReady());
         return (status == E_OK) ? 99 : 0;
     }
     if (status != E_OK) {
         return 98;
     }
     if ((strcmp(scenario, "category1") == 0) || (strcmp(scenario, "category2") == 0)) {
-        vPortSetInterruptHandler((strcmp(scenario, "category1") == 0) ? 31u : 30u,
-                                 service_interrupt);
+        vPortSetInterruptHandler(
+            (strcmp(scenario, "category1") == 0) ? 31u : 30u,
+            service_interrupt);
     }
     StartOS(strstr(scenario, "autostart-mode2") != NULL ? 2u : 1u);
     return 97;

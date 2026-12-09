@@ -17,7 +17,6 @@
 #include "Os_Target.h"
 #include <stdio.h>
 
-
 /* Independent SC1 consumer constraints from R24-11 and the inherited OSEK services. */
 typedef char CoreRange[(sizeof(CoreIdType) >= 2u) ? 1 : -1];
 typedef char CounterRange[(sizeof(CounterType) == 4u) ? 1 : -1];
@@ -29,9 +28,8 @@ typedef char MicrosecondsRange[(sizeof(TimeInMicrosecondsType) == 8u) ? 1 : -1];
 typedef char TaskCountWidth[(sizeof(((Os_TargetConfigType *)0)->task_count) == 4u) ? 1 : -1];
 typedef char
     ResourceCountWidth[(sizeof(((Os_TargetConfigType *)0)->resource_count) == 4u) ? 1 : -1];
-typedef char InternalCountWidth[(sizeof(((Os_TargetConfigType *)0)->internal_resource_count) == 4u)
-                                    ? 1
-                                    : -1];
+typedef char InternalCountWidth
+    [(sizeof(((Os_TargetConfigType *)0)->internal_resource_count) == 4u) ? 1 : -1];
 typedef char CounterCountWidth[(sizeof(((Os_TimeConfigType *)0)->counter_count) == 4u) ? 1 : -1];
 typedef char AlarmCountWidth[(sizeof(((Os_TimeConfigType *)0)->alarm_count) == 4u) ? 1 : -1];
 typedef char

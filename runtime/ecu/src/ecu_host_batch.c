@@ -53,18 +53,19 @@ static void receipt(Os_HostTextType *text, const Ecu_HostBatch *state, StatusTyp
     Os_HostTextField(text, " transport_count=", state->transport_count);
 }
 
-static int write_output(const Ecu_OutputRecord *output,
-                        const Ecu_HostBatch *state,
-                        StatusType status,
-                        void *context)
+static int write_output(
+    const Ecu_OutputRecord *output,
+    const Ecu_HostBatch *state,
+    StatusType status,
+    void *context)
 {
     char storage[512];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
     (void)context;
     if (output == NULL) {
         receipt(&text, state, status);
-    } else if ((!Can_IsWireLength(output->can_id, output->dlc)) ||
-               (!Can_IsValidId(output->can_id))) {
+    } else if (
+        (!Can_IsWireLength(output->can_id, output->dlc)) || (!Can_IsValidId(output->can_id))) {
         text.failed = 1;
     } else {
         size_t index;
@@ -73,9 +74,10 @@ static int write_output(const Ecu_OutputRecord *output,
         Os_HostTextField(&text, " ticket=", output->ticket);
         Os_HostTextField(&text, " pdu=", output->pdu);
         Os_HostTextField(&text, " channel=", output->channel);
-        Os_HostTextAppend(&text,
-                          ((output->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? " format=EXTENDED"
-                                                                          : " format=STANDARD");
+        Os_HostTextAppend(
+            &text,
+            ((output->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? " format=EXTENDED"
+                                                            : " format=STANDARD");
         Os_HostTextField(&text, " fd=", ((output->can_id & CAN_ID_FD_FLAG) != 0u) ? 1u : 0u);
         Os_HostTextField(&text, " id=", output->can_id & CAN_ID_EXTENDED_MAX);
         Os_HostTextField(&text, " length=", output->dlc);
@@ -149,9 +151,10 @@ static Os_HostThreadResultType host_batch_control(void *argument)
         Os_HostSleepMs(1u);
     }
     Ecu_HostBatchInitialize(&batch);
-    if (Os_HostWriteBytes(0,
-                          "READY " ECU_BATCH_PROTOCOL "\n",
-                          sizeof("READY " ECU_BATCH_PROTOCOL "\n") - 1u) == 0) {
+    if (Os_HostWriteBytes(
+            0,
+            "READY " ECU_BATCH_PROTOCOL "\n",
+            sizeof("READY " ECU_BATCH_PROTOCOL "\n") - 1u) == 0) {
         Ecu_TargetAbortNative(E_OS_STATE);
     }
     while (read_line(line, &length) != 0) {

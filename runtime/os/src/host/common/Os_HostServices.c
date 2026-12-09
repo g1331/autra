@@ -8,15 +8,16 @@ OS_MEMMAP Os_Atomic32Type Os_HostAtomicLoad(volatile Os_Atomic32Type *address)
     return InterlockedCompareExchange(address, 0, 0);
 }
 
-OS_MEMMAP Os_Atomic32Type Os_HostAtomicExchange(volatile Os_Atomic32Type *address,
-                                                Os_Atomic32Type value)
+OS_MEMMAP Os_Atomic32Type
+Os_HostAtomicExchange(volatile Os_Atomic32Type *address, Os_Atomic32Type value)
 {
     return InterlockedExchange(address, value);
 }
 
-OS_MEMMAP Os_Atomic32Type Os_HostAtomicCompareExchange(volatile Os_Atomic32Type *address,
-                                                       Os_Atomic32Type desired,
-                                                       Os_Atomic32Type expected)
+OS_MEMMAP Os_Atomic32Type Os_HostAtomicCompareExchange(
+    volatile Os_Atomic32Type *address,
+    Os_Atomic32Type desired,
+    Os_Atomic32Type expected)
 {
     return InterlockedCompareExchange(address, desired, expected);
 }

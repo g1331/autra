@@ -19,13 +19,14 @@
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetDTCFilter(uint8 ClientId,
-                                         uint8 DTCStatusMask,
-                                         Dem_DTCFormatType DTCFormat,
-                                         Dem_DTCOriginType DTCOrigin,
-                                         boolean FilterWithSeverity,
-                                         Dem_DTCSeverityType DTCSeverityMask,
-                                         boolean FilterForFaultDetectionCounter);
+DEM_CODE Std_ReturnType Dem_SetDTCFilter(
+    uint8 ClientId,
+    uint8 DTCStatusMask,
+    Dem_DTCFormatType DTCFormat,
+    Dem_DTCOriginType DTCOrigin,
+    boolean FilterWithSeverity,
+    Dem_DTCSeverityType DTCSeverityMask,
+    boolean FilterForFaultDetectionCounter);
 /** * Count DTCs in the current filter snapshot.
  * @param[in] ClientId Configured Dem client handle.
  * @param[out] NumberOfFilteredDTC Non-null destination for the count.
@@ -57,9 +58,10 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC, uint
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
-                                                         Dem_UdsStatusByteType *DTCStatusMask,
-                                                         Dem_DTCOriginType DTCOrigin);
+DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
+    uint8 ClientId,
+    Dem_UdsStatusByteType *DTCStatusMask,
+    Dem_DTCOriginType DTCOrigin);
 /** * Select a configured UDS DTC or the all-DTC group.
  * @param[in] ClientId Configured Dem client handle.
  * @param[in] DTC UDS DTC or DEM_DTC_GROUP_ALL_DTCS.
@@ -71,10 +73,8 @@ DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SelectDTC(uint8 ClientId,
-                                      uint32 DTC,
-                                      Dem_DTCFormatType DTCFormat,
-                                      Dem_DTCOriginType DTCOrigin);
+DEM_CODE Std_ReturnType
+Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOriginType DTCOrigin);
 /** * Clear the selected DTC or group and await nonvolatile completion.
  * @param[in] ClientId Configured Dem client handle.
  * @return DEM_PENDING while storing, E_OK on success, or an error result.

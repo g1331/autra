@@ -42,17 +42,19 @@ void ErrorHook(StatusType error)
     if (service == 48u) {
         check(OSError_DisableInterruptSource_ISRID() == expected_id);
     } else {
-        check(service == 49u && OSError_EnableInterruptSource_ISRID() == expected_id &&
-              OSError_EnableInterruptSource_ClearPending() == expected_clear);
+        check(
+            service == 49u && OSError_EnableInterruptSource_ISRID() == expected_id &&
+            OSError_EnableInterruptSource_ClearPending() == expected_clear);
     }
     check(caller == (strncmp(scenario, "isr-", 4u) == 0 ? 5u : INVALID_ISR));
     ++errors;
-    printf("source_repeat_error status=%u service=%u id=%u clear=%u caller=%u\n",
-           error,
-           service,
-           expected_id,
-           expected_clear,
-           caller);
+    printf(
+        "source_repeat_error status=%u service=%u id=%u clear=%u caller=%u\n",
+        error,
+        service,
+        expected_id,
+        expected_clear,
+        caller);
 }
 static uint32_t receiver(void)
 {
@@ -103,13 +105,14 @@ void StartupHook(void)
 }
 void ShutdownHook(StatusType reason)
 {
-    printf("source_repeat scenario=%s deliveries=%u parents=%u errors=%u trace=%s reason=%u\n",
-           scenario,
-           deliveries,
-           parents,
-           errors,
-           trace,
-           reason);
+    printf(
+        "source_repeat scenario=%s deliveries=%u parents=%u errors=%u trace=%s reason=%u\n",
+        scenario,
+        deliveries,
+        parents,
+        errors,
+        trace,
+        reason);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -164,11 +167,11 @@ int main(int argc, char **argv)
     check(argc == 2);
     scenario = argv[1];
     configured = !is("unconfigured");
-    const Os_TaskConfigType task = {
-        0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    const Os_TaskConfigType task =
+        {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
     const Os_HookConfigType hooks = {configured ? &ErrorHook : NULL, NULL, NULL};
-    const Os_TargetConfigType target = {
-        &task, 1u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, &hooks, NULL, 0u};
+    const Os_TargetConfigType target =
+        {&task, 1u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, &hooks, NULL, 0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

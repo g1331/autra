@@ -29,7 +29,7 @@
 #define DEM_E_UNINIT              0x20u
 
 #define DEM_INITIAL_STATUS (DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TNCTOC)
-#define DEM_STORED_MASK                                                                            \
+#define DEM_STORED_MASK \
     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TFSLC)
 
 typedef enum { DEM_STOPPED, DEM_PREINITIALIZED, DEM_INITIALIZED } Dem_PhaseType;
@@ -252,7 +252,7 @@ static DEM_CODE void Dem_Debounce(uint16 event, Dem_EventStatusType report)
 static DEM_CODE boolean Dem_IsSelected(uint16 event)
 {
     return (dem_selected_dtc == DEM_DTC_GROUP_ALL_DTCS) ||
-           (Dem_Events[event].dtc == dem_selected_dtc);
+        (Dem_Events[event].dtc == dem_selected_dtc);
 }
 
 DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventStatusType EventStatus)
@@ -267,9 +267,10 @@ DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventSta
         error = DEM_E_PARAM_DATA;
     } else if ((Dem_Events[event].increment == 0u) && (EventStatus >= DEM_EVENT_STATUS_PREPASSED)) {
         error = DEM_E_WRONG_CONFIGURATION;
-    } else if (Dem_Enabled(event) &&
-               !(((dem_clear == DEM_CLEAR_QUEUED) || (dem_clear == DEM_CLEAR_WRITING)) &&
-                 Dem_IsSelected(event))) {
+    } else if (
+        Dem_Enabled(event) &&
+        !(((dem_clear == DEM_CLEAR_QUEUED) || (dem_clear == DEM_CLEAR_WRITING)) &&
+          Dem_IsSelected(event))) {
         Dem_Debounce(event, EventStatus);
         result = E_OK;
     } else {
@@ -279,8 +280,8 @@ DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventSta
     return Dem_Report(DEM_API_SET_EVENT_STATUS, error, result);
 }
 
-DEM_CODE Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId,
-                                              Dem_UdsStatusByteType *UdsStatusByte)
+DEM_CODE Std_ReturnType
+Dem_GetEventUdsStatus(Dem_EventIdType EventId, Dem_UdsStatusByteType *UdsStatusByte)
 {
     const uint16 event = Dem_FindEvent(EventId);
     uint8 error = 0u;
@@ -316,10 +317,8 @@ static DEM_CODE void Dem_FinishCycle(uint16 cycle)
     }
 }
 
-static DEM_CODE Std_ReturnType Dem_ChangeCycle(uint8 api,
-                                               uint8 id,
-                                               Dem_OperationCycleStateType state,
-                                               boolean restart)
+static DEM_CODE Std_ReturnType
+Dem_ChangeCycle(uint8 api, uint8 id, Dem_OperationCycleStateType state, boolean restart)
 {
     uint8 error = 0u;
     uint16 cycle = 0u;
@@ -341,8 +340,8 @@ static DEM_CODE Std_ReturnType Dem_ChangeCycle(uint8 api,
     return Dem_Report(api, error, (error == 0u) ? E_OK : E_NOT_OK);
 }
 
-DEM_CODE Std_ReturnType Dem_SetOperationCycleState(uint8 OperationCycleId,
-                                                   Dem_OperationCycleStateType CycleState)
+DEM_CODE Std_ReturnType
+Dem_SetOperationCycleState(uint8 OperationCycleId, Dem_OperationCycleStateType CycleState)
 {
     return Dem_ChangeCycle(DEM_API_SET_CYCLE_STATE, OperationCycleId, CycleState, FALSE);
 }
@@ -393,7 +392,7 @@ static DEM_CODE void Dem_SnapshotFilter(uint8 mask)
     for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
         dem_filter_status[event] = dem_monitors[event].status & DEM_STATUS_MASK;
         dem_filter_match[event] = (Dem_Events[event].dtc != 0u) &&
-                                  ((mask == 0u) || ((dem_filter_status[event] & supported) != 0u));
+            ((mask == 0u) || ((dem_filter_status[event] & supported) != 0u));
         if (dem_filter_match[event]) {
             ++dem_filter_count;
         }
@@ -401,13 +400,14 @@ static DEM_CODE void Dem_SnapshotFilter(uint8 mask)
     dem_filter_valid = TRUE;
 }
 
-DEM_CODE Std_ReturnType Dem_SetDTCFilter(uint8 ClientId,
-                                         uint8 DTCStatusMask,
-                                         Dem_DTCFormatType DTCFormat,
-                                         Dem_DTCOriginType DTCOrigin,
-                                         boolean FilterWithSeverity,
-                                         Dem_DTCSeverityType DTCSeverityMask,
-                                         boolean FilterForFaultDetectionCounter)
+DEM_CODE Std_ReturnType Dem_SetDTCFilter(
+    uint8 ClientId,
+    uint8 DTCStatusMask,
+    Dem_DTCFormatType DTCFormat,
+    Dem_DTCOriginType DTCOrigin,
+    boolean FilterWithSeverity,
+    Dem_DTCSeverityType DTCSeverityMask,
+    boolean FilterForFaultDetectionCounter)
 {
     (void)DTCSeverityMask;
     SchM_Enter_Dem_DEM_STATE();
@@ -471,9 +471,10 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC, uint
     return Dem_Report(DEM_API_GET_NEXT, error, result);
 }
 
-DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(uint8 ClientId,
-                                                         Dem_UdsStatusByteType *DTCStatusMask,
-                                                         Dem_DTCOriginType DTCOrigin)
+DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
+    uint8 ClientId,
+    Dem_UdsStatusByteType *DTCStatusMask,
+    Dem_DTCOriginType DTCOrigin)
 {
     SchM_Enter_Dem_DEM_STATE();
     uint8 error = Dem_CheckClient(ClientId);
@@ -499,10 +500,8 @@ static DEM_CODE boolean Dem_KnownDtc(uint32 dtc)
     return (dtc != 0u) && found;
 }
 
-DEM_CODE Std_ReturnType Dem_SelectDTC(uint8 ClientId,
-                                      uint32 DTC,
-                                      Dem_DTCFormatType DTCFormat,
-                                      Dem_DTCOriginType DTCOrigin)
+DEM_CODE Std_ReturnType
+Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOriginType DTCOrigin)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_Dem_DEM_STATE();

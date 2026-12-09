@@ -84,22 +84,24 @@ void ShutdownHook(StatusType reason)
     if (reason != E_OK) {
         /* Preserve the first assertion failure and let native shutdown exit;
          * requesting shutdown again from this hook would wait forever. */
-        printf("nonstatus_failed scenario=%s probes=%u errors=%u reason=%u\n",
-               scenario,
-               probes,
-               errors,
-               reason);
+        printf(
+            "nonstatus_failed scenario=%s probes=%u errors=%u reason=%u\n",
+            scenario,
+            probes,
+            errors,
+            reason);
         return;
     }
     if (strcmp(scenario, "shutdown") == 0) {
         scalar_probe();
     }
     check(probes == 1u && errors == (configured ? 1u : 0u));
-    printf("nonstatus scenario=%s probes=%u errors=%u snapshot=pass reason=%u\n",
-           scenario,
-           probes,
-           errors,
-           reason);
+    printf(
+        "nonstatus scenario=%s probes=%u errors=%u snapshot=pass reason=%u\n",
+        scenario,
+        probes,
+        errors,
+        reason);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -132,23 +134,24 @@ int main(int argc, char **argv)
     };
     const Os_HookConfigType hooks = {configured ? &ErrorHook : NULL, &pre, &post};
     const Os_CounterConfigType counter = {0u, 1000u, 1u, 1u, 1u};
-    const Os_AlarmConfigType alarm = {
-        0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, &scalar_probe, 1u, 0u, 1u, 0u, 0u};
+    const Os_AlarmConfigType alarm =
+        {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, &scalar_probe, 1u, 0u, 1u, 0u, 0u};
     const Os_TimeConfigType time = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
-    const Os_TargetConfigType target = {tasks,
-                                        2u,
-                                        262144u,
-                                        NULL,
-                                        0u,
-                                        NULL,
-                                        0u,
-                                        UINT32_C(1) << 4u,
-                                        0u,
-                                        0u,
-                                        strcmp(scenario, "alarm") == 0 ? &time : NULL,
-                                        &hooks,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        tasks,
+        2u,
+        262144u,
+        NULL,
+        0u,
+        NULL,
+        0u,
+        UINT32_C(1) << 4u,
+        0u,
+        0u,
+        strcmp(scenario, "alarm") == 0 ? &time : NULL,
+        &hooks,
+        NULL,
+        0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

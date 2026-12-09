@@ -4,124 +4,124 @@
 #include "Os_Version.h"
 #include "Os_Types.h"
 #include "Os_Cfg.h"
-#define OSServiceId_Unknown                                                                        \
+#define OSServiceId_Unknown \
     ((OSServiceIdType)0u) /**< No active failed-service identity. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_GetISRID                                                                       \
+#define OSServiceId_GetISRID \
     ((OSServiceIdType)0x01u) /**< Failed-service identity for GetISRID. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_GetCoreID                                                                      \
+#define OSServiceId_GetCoreID \
     ((OSServiceIdType)0x16u) /**< Failed-service identity for GetCoreID. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_ControlIdle                                                                    \
-    ((OSServiceIdType)0x1du) /**< Failed-service identity for ControlIdle. OSEK OS 2.2.3 13.8.3.   \
+#define OSServiceId_ControlIdle                                                                  \
+    ((OSServiceIdType)0x1du) /**< Failed-service identity for ControlIdle. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_isOsStarted                                                                    \
-    ((OSServiceIdType)0x36u) /**< Failed-service identity for isOsStarted. OSEK OS 2.2.3 13.8.3.   \
+#define OSServiceId_isOsStarted                                                                  \
+    ((OSServiceIdType)0x36u) /**< Failed-service identity for isOsStarted. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_DisableInterruptSource                                                         \
-    ((OSServiceIdType)0x30u) /**< Failed-service identity for DisableInterruptSource. OSEK         \
+#define OSServiceId_DisableInterruptSource                                                 \
+    ((OSServiceIdType)0x30u) /**< Failed-service identity for DisableInterruptSource. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_EnableInterruptSource                                                          \
-    ((OSServiceIdType)0x31u) /**< Failed-service identity for EnableInterruptSource. OSEK          \
+#define OSServiceId_EnableInterruptSource                                                 \
+    ((OSServiceIdType)0x31u) /**< Failed-service identity for EnableInterruptSource. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_ClearPendingInterrupt                                                          \
-    ((OSServiceIdType)0x32u) /**< Failed-service identity for ClearPendingInterrupt. OSEK          \
+#define OSServiceId_ClearPendingInterrupt                                                 \
+    ((OSServiceIdType)0x32u) /**< Failed-service identity for ClearPendingInterrupt. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_InterruptMissingEnd                                                            \
-    ((OSServiceIdType)0xfcu) /**< Failed-service identity for InterruptMissingEnd. OSEK            \
+#define OSServiceId_InterruptMissingEnd                                                 \
+    ((OSServiceIdType)0xfcu) /**< Failed-service identity for InterruptMissingEnd. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_TaskMissingEnd                                                                 \
-    ((OSServiceIdType)0xfdu) /**< Failed-service identity for TaskMissingEnd. OSEK                 \
+#define OSServiceId_TaskMissingEnd                                                 \
+    ((OSServiceIdType)0xfdu) /**< Failed-service identity for TaskMissingEnd. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_GetTaskID                                                                      \
+#define OSServiceId_GetTaskID \
     ((OSServiceIdType)0x80u) /**< Failed-service identity for GetTaskID. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_GetTaskState                                                                   \
-    ((OSServiceIdType)0x81u) /**< Failed-service identity for GetTaskState. OSEK OS 2.2.3 13.8.3.  \
+#define OSServiceId_GetTaskState                                                                  \
+    ((OSServiceIdType)0x81u) /**< Failed-service identity for GetTaskState. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_ActivateTask                                                                   \
-    ((OSServiceIdType)0x82u) /**< Failed-service identity for ActivateTask. OSEK OS 2.2.3 13.8.3.  \
+#define OSServiceId_ActivateTask                                                                  \
+    ((OSServiceIdType)0x82u) /**< Failed-service identity for ActivateTask. OSEK OS 2.2.3 13.8.3. \
                               */
 #define OSServiceId_TerminateTask                                                                  \
     ((OSServiceIdType)0x83u) /**< Failed-service identity for TerminateTask. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_ChainTask                                                                      \
+#define OSServiceId_ChainTask \
     ((OSServiceIdType)0x84u) /**< Failed-service identity for ChainTask. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_GetResource                                                                    \
-    ((OSServiceIdType)0x85u) /**< Failed-service identity for GetResource. OSEK OS 2.2.3 13.8.3.   \
+#define OSServiceId_GetResource                                                                  \
+    ((OSServiceIdType)0x85u) /**< Failed-service identity for GetResource. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_ReleaseResource                                                                \
-    ((OSServiceIdType)0x86u) /**< Failed-service identity for ReleaseResource. OSEK                \
+#define OSServiceId_ReleaseResource                                                 \
+    ((OSServiceIdType)0x86u) /**< Failed-service identity for ReleaseResource. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_Schedule                                                                       \
+#define OSServiceId_Schedule \
     ((OSServiceIdType)0x87u) /**< Failed-service identity for Schedule. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_WaitEvent                                                                      \
+#define OSServiceId_WaitEvent \
     ((OSServiceIdType)0x88u) /**< Failed-service identity for WaitEvent. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_ClearEvent                                                                     \
+#define OSServiceId_ClearEvent \
     ((OSServiceIdType)0x89u) /**< Failed-service identity for ClearEvent. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_SetEvent                                                                       \
+#define OSServiceId_SetEvent \
     ((OSServiceIdType)0x8au) /**< Failed-service identity for SetEvent. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_GetEvent                                                                       \
+#define OSServiceId_GetEvent \
     ((OSServiceIdType)0x8bu) /**< Failed-service identity for GetEvent. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_IncrementCounter                                                               \
-    ((OSServiceIdType)0xfu) /**< Failed-service identity for IncrementCounter. OSEK                \
+#define OSServiceId_IncrementCounter                                                \
+    ((OSServiceIdType)0xfu) /**< Failed-service identity for IncrementCounter. OSEK \
                                OS 2.2.3 13.8.3. */
-#define OSServiceId_GetCounterValue                                                                \
-    ((OSServiceIdType)0x10u) /**< Failed-service identity for GetCounterValue. OSEK                \
+#define OSServiceId_GetCounterValue                                                 \
+    ((OSServiceIdType)0x10u) /**< Failed-service identity for GetCounterValue. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_GetElapsedValue                                                                \
-    ((OSServiceIdType)0x11u) /**< Failed-service identity for GetElapsedValue. OSEK                \
+#define OSServiceId_GetElapsedValue                                                 \
+    ((OSServiceIdType)0x11u) /**< Failed-service identity for GetElapsedValue. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_GetAlarmBase                                                                   \
-    ((OSServiceIdType)0x8cu) /**< Failed-service identity for GetAlarmBase. OSEK OS 2.2.3 13.8.3.  \
+#define OSServiceId_GetAlarmBase                                                                  \
+    ((OSServiceIdType)0x8cu) /**< Failed-service identity for GetAlarmBase. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_GetAlarm                                                                       \
+#define OSServiceId_GetAlarm \
     ((OSServiceIdType)0x8du) /**< Failed-service identity for GetAlarm. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_SetRelAlarm                                                                    \
-    ((OSServiceIdType)0x8eu) /**< Failed-service identity for SetRelAlarm. OSEK OS 2.2.3 13.8.3.   \
+#define OSServiceId_SetRelAlarm                                                                  \
+    ((OSServiceIdType)0x8eu) /**< Failed-service identity for SetRelAlarm. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_SetAbsAlarm                                                                    \
-    ((OSServiceIdType)0x8fu) /**< Failed-service identity for SetAbsAlarm. OSEK OS 2.2.3 13.8.3.   \
+#define OSServiceId_SetAbsAlarm                                                                  \
+    ((OSServiceIdType)0x8fu) /**< Failed-service identity for SetAbsAlarm. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_CancelAlarm                                                                    \
-    ((OSServiceIdType)0x90u) /**< Failed-service identity for CancelAlarm. OSEK OS 2.2.3 13.8.3.   \
+#define OSServiceId_CancelAlarm                                                                  \
+    ((OSServiceIdType)0x90u) /**< Failed-service identity for CancelAlarm. OSEK OS 2.2.3 13.8.3. \
                               */
-#define OSServiceId_EnableAllInterrupts                                                            \
-    ((OSServiceIdType)0x91u) /**< Failed-service identity for EnableAllInterrupts. OSEK            \
+#define OSServiceId_EnableAllInterrupts                                                 \
+    ((OSServiceIdType)0x91u) /**< Failed-service identity for EnableAllInterrupts. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_DisableAllInterrupts                                                           \
-    ((OSServiceIdType)0x92u) /**< Failed-service identity for DisableAllInterrupts. OSEK           \
+#define OSServiceId_DisableAllInterrupts                                                 \
+    ((OSServiceIdType)0x92u) /**< Failed-service identity for DisableAllInterrupts. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_ResumeAllInterrupts                                                            \
-    ((OSServiceIdType)0x93u) /**< Failed-service identity for ResumeAllInterrupts. OSEK            \
+#define OSServiceId_ResumeAllInterrupts                                                 \
+    ((OSServiceIdType)0x93u) /**< Failed-service identity for ResumeAllInterrupts. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_SuspendAllInterrupts                                                           \
-    ((OSServiceIdType)0x94u) /**< Failed-service identity for SuspendAllInterrupts. OSEK           \
+#define OSServiceId_SuspendAllInterrupts                                                 \
+    ((OSServiceIdType)0x94u) /**< Failed-service identity for SuspendAllInterrupts. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_ResumeOSInterrupts                                                             \
-    ((OSServiceIdType)0x95u) /**< Failed-service identity for ResumeOSInterrupts. OSEK             \
+#define OSServiceId_ResumeOSInterrupts                                                 \
+    ((OSServiceIdType)0x95u) /**< Failed-service identity for ResumeOSInterrupts. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_SuspendOSInterrupts                                                            \
-    ((OSServiceIdType)0x96u) /**< Failed-service identity for SuspendOSInterrupts. OSEK            \
+#define OSServiceId_SuspendOSInterrupts                                                 \
+    ((OSServiceIdType)0x96u) /**< Failed-service identity for SuspendOSInterrupts. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_ShutdownOS                                                                     \
+#define OSServiceId_ShutdownOS \
     ((OSServiceIdType)0x97u) /**< Failed-service identity for ShutdownOS. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_StartOS                                                                        \
+#define OSServiceId_StartOS \
     ((OSServiceIdType)0x98u) /**< Failed-service identity for StartOS. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_GetActiveApplicationMode                                                       \
-    ((OSServiceIdType)0x99u) /**< Failed-service identity for GetActiveApplicationMode. OSEK       \
+#define OSServiceId_GetActiveApplicationMode                                                 \
+    ((OSServiceIdType)0x99u) /**< Failed-service identity for GetActiveApplicationMode. OSEK \
                                 OS 2.2.3 13.8.3. */
-#define OSServiceId_StartScheduleTableRel                                                          \
-    ((OSServiceIdType)0x7u) /**< Failed-service identity for StartScheduleTableRel. OSEK           \
+#define OSServiceId_StartScheduleTableRel                                                \
+    ((OSServiceIdType)0x7u) /**< Failed-service identity for StartScheduleTableRel. OSEK \
                                OS 2.2.3 13.8.3. */
-#define OSServiceId_StartScheduleTableAbs                                                          \
-    ((OSServiceIdType)0x8u) /**< Failed-service identity for StartScheduleTableAbs. OSEK           \
+#define OSServiceId_StartScheduleTableAbs                                                \
+    ((OSServiceIdType)0x8u) /**< Failed-service identity for StartScheduleTableAbs. OSEK \
                                OS 2.2.3 13.8.3. */
-#define OSServiceId_StopScheduleTable                                                              \
-    ((OSServiceIdType)0x9u) /**< Failed-service identity for StopScheduleTable. OSEK               \
+#define OSServiceId_StopScheduleTable                                                \
+    ((OSServiceIdType)0x9u) /**< Failed-service identity for StopScheduleTable. OSEK \
                                OS 2.2.3 13.8.3. */
-#define OSServiceId_NextScheduleTable                                                              \
-    ((OSServiceIdType)0xau) /**< Failed-service identity for NextScheduleTable. OSEK               \
+#define OSServiceId_NextScheduleTable                                                \
+    ((OSServiceIdType)0xau) /**< Failed-service identity for NextScheduleTable. OSEK \
                                OS 2.2.3 13.8.3. */
-#define OSServiceId_GetScheduleTableStatus                                                         \
-    ((OSServiceIdType)0xeu) /**< Failed-service identity for GetScheduleTableStatus. OSEK          \
+#define OSServiceId_GetScheduleTableStatus                                                \
+    ((OSServiceIdType)0xeu) /**< Failed-service identity for GetScheduleTableStatus. OSEK \
                                OS 2.2.3 13.8.3. */
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
@@ -340,7 +340,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_EnableInterruptSource_ISRID()                                                      \
+#define OSError_EnableInterruptSource_ISRID() \
     (Os_ErrorParametersCurrent()->service_EnableInterruptSource.ISRID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ClearPending of EnableInterruptSource (OSEK OS 2.2.3 13.8.4).
@@ -351,7 +351,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_EnableInterruptSource_ClearPending()                                               \
+#define OSError_EnableInterruptSource_ClearPending() \
     (Os_ErrorParametersCurrent()->service_EnableInterruptSource.ClearPending)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ISRID of DisableInterruptSource (OSEK OS 2.2.3 13.8.4).
@@ -362,7 +362,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_DisableInterruptSource_ISRID()                                                     \
+#define OSError_DisableInterruptSource_ISRID() \
     (Os_ErrorParametersCurrent()->service_DisableInterruptSource.ISRID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ISRID of ClearPendingInterrupt (OSEK OS 2.2.3 13.8.4).
@@ -373,7 +373,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_ClearPendingInterrupt_ISRID()                                                      \
+#define OSError_ClearPendingInterrupt_ISRID() \
     (Os_ErrorParametersCurrent()->service_ClearPendingInterrupt.ISRID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Mode of StartOS (OSEK OS 2.2.3 13.8.4).
@@ -541,7 +541,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_IncrementCounter_CounterID()                                                       \
+#define OSError_IncrementCounter_CounterID() \
     (Os_ErrorParametersCurrent()->service_IncrementCounter.CounterID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured CounterID of GetCounterValue (OSEK OS 2.2.3 13.8.4).
@@ -552,7 +552,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetCounterValue_CounterID()                                                        \
+#define OSError_GetCounterValue_CounterID() \
     (Os_ErrorParametersCurrent()->service_GetCounterValue.CounterID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Value of GetCounterValue (OSEK OS 2.2.3 13.8.4).
@@ -573,7 +573,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetElapsedValue_CounterID()                                                        \
+#define OSError_GetElapsedValue_CounterID() \
     (Os_ErrorParametersCurrent()->service_GetElapsedValue.CounterID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Value of GetElapsedValue (OSEK OS 2.2.3 13.8.4).
@@ -594,7 +594,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetElapsedValue_ElapsedValue()                                                     \
+#define OSError_GetElapsedValue_ElapsedValue() \
     (Os_ErrorParametersCurrent()->service_GetElapsedValue.ElapsedValue)
 /* MR12 RULE 2.5 VIOLATION: OSEK 11.2 requires this first-object-id macro, restricted to ErrorHook.
  */
@@ -720,7 +720,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StartScheduleTableRel_ScheduleTableID()                                            \
+#define OSError_StartScheduleTableRel_ScheduleTableID() \
     (Os_ErrorParametersCurrent()->service_StartScheduleTableRel.ScheduleTableID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Offset of StartScheduleTableRel (OSEK OS 2.2.3 13.8.4).
@@ -731,7 +731,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StartScheduleTableRel_Offset()                                                     \
+#define OSError_StartScheduleTableRel_Offset() \
     (Os_ErrorParametersCurrent()->service_StartScheduleTableRel.Offset)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ScheduleTableID of StartScheduleTableAbs (OSEK OS 2.2.3 13.8.4).
@@ -742,7 +742,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StartScheduleTableAbs_ScheduleTableID()                                            \
+#define OSError_StartScheduleTableAbs_ScheduleTableID() \
     (Os_ErrorParametersCurrent()->service_StartScheduleTableAbs.ScheduleTableID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Start of StartScheduleTableAbs (OSEK OS 2.2.3 13.8.4).
@@ -753,7 +753,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StartScheduleTableAbs_Start()                                                      \
+#define OSError_StartScheduleTableAbs_Start() \
     (Os_ErrorParametersCurrent()->service_StartScheduleTableAbs.Start)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ScheduleTableID of StopScheduleTable (OSEK OS 2.2.3 13.8.4).
@@ -764,7 +764,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StopScheduleTable_ScheduleTableID()                                                \
+#define OSError_StopScheduleTable_ScheduleTableID() \
     (Os_ErrorParametersCurrent()->service_StopScheduleTable.ScheduleTableID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured From of NextScheduleTable_ScheduleTableID (OSEK OS 2.2.3 13.8.4).
@@ -775,7 +775,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_NextScheduleTable_ScheduleTableID_From()                                           \
+#define OSError_NextScheduleTable_ScheduleTableID_From() \
     (Os_ErrorParametersCurrent()->service_NextScheduleTable.ScheduleTableID_From)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured To of NextScheduleTable_ScheduleTableID (OSEK OS 2.2.3 13.8.4).
@@ -786,7 +786,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_NextScheduleTable_ScheduleTableID_To()                                             \
+#define OSError_NextScheduleTable_ScheduleTableID_To() \
     (Os_ErrorParametersCurrent()->service_NextScheduleTable.ScheduleTableID_To)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ScheduleTableID of GetScheduleTableStatus (OSEK OS 2.2.3 13.8.4).
@@ -797,7 +797,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetScheduleTableStatus_ScheduleTableID()                                           \
+#define OSError_GetScheduleTableStatus_ScheduleTableID() \
     (Os_ErrorParametersCurrent()->service_GetScheduleTableStatus.ScheduleTableID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ScheduleStatus of GetScheduleTableStatus (OSEK OS 2.2.3 13.8.4).
@@ -808,7 +808,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetScheduleTableStatus_ScheduleStatus()                                            \
+#define OSError_GetScheduleTableStatus_ScheduleStatus() \
     (Os_ErrorParametersCurrent()->service_GetScheduleTableStatus.ScheduleStatus)
 #endif
 #define OS_START_SEC_CODE

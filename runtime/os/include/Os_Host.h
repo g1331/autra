@@ -43,8 +43,8 @@ OS_MEMMAP Os_Atomic32Type Os_HostAtomicLoad(volatile Os_Atomic32Type *address);
  * Reentrancy: reentrant for the same or different cells; Interlocked provides atomic ordering.
  * Ownership: borrows address for the call only; no address is retained.
  */
-OS_MEMMAP Os_Atomic32Type Os_HostAtomicExchange(volatile Os_Atomic32Type *address,
-                                                Os_Atomic32Type value);
+OS_MEMMAP Os_Atomic32Type
+Os_HostAtomicExchange(volatile Os_Atomic32Type *address, Os_Atomic32Type value);
 
 /** Compare with expected, publish desired on equality, and return prior value.
  * @param[in,out] address Initialized writable aligned publication cell.
@@ -56,9 +56,10 @@ OS_MEMMAP Os_Atomic32Type Os_HostAtomicExchange(volatile Os_Atomic32Type *addres
  * Reentrancy: reentrant for the same or different cells; Interlocked provides atomic ordering.
  * Ownership: borrows address for the call only; no address is retained.
  */
-OS_MEMMAP Os_Atomic32Type Os_HostAtomicCompareExchange(volatile Os_Atomic32Type *address,
-                                                       Os_Atomic32Type desired,
-                                                       Os_Atomic32Type expected);
+OS_MEMMAP Os_Atomic32Type Os_HostAtomicCompareExchange(
+    volatile Os_Atomic32Type *address,
+    Os_Atomic32Type desired,
+    Os_Atomic32Type expected);
 
 /** Read the calling native actor identity, independent of the automotive clock.
  * @return Calling native thread identifier.
@@ -123,8 +124,8 @@ OS_MEMMAP Os_HostHandleType Os_HostSpawnThread(Os_HostThreadEntryType entry, voi
  * Ownership: entry and argument are retained until the actor ends; caller owns the returned
  * observer handle. On Linux, complete a successful wait before closing this joinable supervisor.
  */
-OS_MEMMAP Os_HostHandleType Os_HostSpawnObserverThread(Os_HostThreadEntryType entry,
-                                                       void *argument);
+OS_MEMMAP Os_HostHandleType
+Os_HostSpawnObserverThread(Os_HostThreadEntryType entry, void *argument);
 
 /** Return nonzero only when the event is signaled or the thread has ended.
  * @param[in] handle Open event or thread observation handle.

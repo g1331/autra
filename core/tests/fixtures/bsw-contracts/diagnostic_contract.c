@@ -70,23 +70,25 @@ static Std_ReturnType error(uint16 module, uint8 instance, uint8 api, uint8 code
         }
         return E_OK;
     }
-    assert(((module == 60u) && (api == 0x49u) && (code == 70u)) ||
-           ((module == 35u) && (api == 0x42u) && ((code == 0xb0u) || (code == 0x70u))) ||
-           ((module == 35u) && (api == 0x4cu) && (code == 0xa0u)));
+    assert(
+        ((module == 60u) && (api == 0x49u) && (code == 70u)) ||
+        ((module == 35u) && (api == 0x42u) && ((code == 0xb0u) || (code == 0x70u))) ||
+        ((module == 35u) && (api == 0x4cu) && (code == 0xa0u)));
     ++reports;
     return E_OK;
 }
 static const Det_ErrorHookType hooks[] = {error};
 static const Det_ConfigType det = {NULL_PTR, 0u, hooks, 1u};
-static const PduR_TpRouteType tp_routes[] = {{71u,
-                                              17u,
-                                              72u,
-                                              18u,
-                                              Dcm_StartOfReception,
-                                              Dcm_CopyRxData,
-                                              Dcm_TpRxIndication,
-                                              Dcm_CopyTxData,
-                                              Dcm_TpTxConfirmation}};
+static const PduR_TpRouteType tp_routes[] = {
+    {71u,
+     17u,
+     72u,
+     18u,
+     Dcm_StartOfReception,
+     Dcm_CopyRxData,
+     Dcm_TpRxIndication,
+     Dcm_CopyTxData,
+     Dcm_TpTxConfirmation}};
 static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_DCM, 81u, PDUR_LO_CANTP, 12u, CanTp_Transmit, NULL_PTR, NULL_PTR}};
 static const PduR_PBConfigType pdur = {23u, NULL_PTR, 0u, pdur_tx, 1u, tp_routes, 1u};
@@ -98,34 +100,36 @@ static const CanIf_RxPduConfigType canif_rx[] = {
     {0x700u, 21u, 8u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType canif_tx[] = {{0x708u, 51u, 8u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType canif = {canif_rx,
-                                       1u,
-                                       canif_tx,
-                                       1u,
-                                       Ecu_HostBusSM_ControllerModeIndication,
-                                       Ecu_HostBusSM_ControllerBusOff,
-                                       canif_controllers,
-                                       1u};
+static const CanIf_ConfigType canif = {
+    canif_rx,
+    1u,
+    canif_tx,
+    1u,
+    Ecu_HostBusSM_ControllerModeIndication,
+    Ecu_HostBusSM_ControllerBusOff,
+    canif_controllers,
+    1u};
 static const Can_ConfigType can = {.sink = sink};
 static const NetworkHandleType user_channels[] = {7u};
 static const ComM_UserModeConfigType users[] = {{43u, user_channels, 1u, NULL_PTR}};
-static const ComM_ChannelConfigType channels[] = {{7u,
-                                                   3u,
-                                                   Dcm_ComM_NoComModeEntered,
-                                                   Dcm_ComM_SilentComModeEntered,
-                                                   Dcm_ComM_FullComModeEntered}};
-static const ComM_ConfigType comm = {
-    channels, 1u, users, 1u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
+static const ComM_ChannelConfigType channels[] = {
+    {7u,
+     3u,
+     Dcm_ComM_NoComModeEntered,
+     Dcm_ComM_SilentComModeEntered,
+     Dcm_ComM_FullComModeEntered}};
+static const ComM_ConfigType comm =
+    {channels, 1u, users, 1u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
 static const Ecu_HostBusSM_ChannelConfigType bus_channels[] = {{7u, 0u}};
 static const Ecu_HostBusSM_ConfigType cdd = {bus_channels, 1u};
 static const BswM_ConfigType bswm = {user_channels, 1u, &Ecu_HostBusSM_ConfirmMode, NULL_PTR};
 static uint8 authentication_mode = 255u;
 static void publish_authentication(uint8 state) { authentication_mode = state; }
 static const Dcm_ConnectionConfigType dcm_connection[] = {{17u, 18u, 7u, 81u}};
-static const Dcm_ConfigType dcm = {
-    dcm_connection, 1u, 0x1234u, read_did, 50u, 50u, 5000u, 20u, 256u, publish_authentication, 0u};
-static const CanTp_ConnectionConfigType tp = {
-    11u, 12u, 31u, 41u, 256u, 5u, 5u, 5u, 5u, 5u, 5u, 1u, 2u, 0u, 71u, 72u, 8u, 8u};
+static const Dcm_ConfigType dcm =
+    {dcm_connection, 1u, 0x1234u, read_did, 50u, 50u, 5000u, 20u, 256u, publish_authentication, 0u};
+static const CanTp_ConnectionConfigType tp =
+    {11u, 12u, 31u, 41u, 256u, 5u, 5u, 5u, 5u, 5u, 5u, 1u, 2u, 0u, 71u, 72u, 8u, 8u};
 static void receive(const uint8 bytes[8])
 {
     assert(Can_Inject(0x700u, 8u, bytes, 0u) == ECU_OK);
@@ -163,13 +167,15 @@ static void start(void)
 int main(void)
 {
     /* R24-11 BSWGeneral Appendix A.2 and the module API tables, independent of runtime. */
-    assert(DCM_MODULE_ID == 53u && COMM_MODULE_ID == 12u && BSWM_MODULE_ID == 42u &&
-           PDUR_MODULE_ID == 51u && LSDUR_MODULE_ID == 132u);
+    assert(
+        DCM_MODULE_ID == 53u && COMM_MODULE_ID == 12u && BSWM_MODULE_ID == 42u &&
+        PDUR_MODULE_ID == 51u && LSDUR_MODULE_ID == 132u);
     BufReq_ReturnType (*start_rx)(PduIdType, const PduInfoType *, PduLengthType, PduLengthType *) =
         Dcm_StartOfReception;
     BufReq_ReturnType (*copy_rx)(PduIdType, const PduInfoType *, PduLengthType *) = Dcm_CopyRxData;
-    BufReq_ReturnType (*copy_tx)(
-        PduIdType, const PduInfoType *, const RetryInfoType *, PduLengthType *) = Dcm_CopyTxData;
+    BufReq_ReturnType (
+        *copy_tx)(PduIdType, const PduInfoType *, const RetryInfoType *, PduLengthType *) =
+        Dcm_CopyTxData;
     void (*rx_done)(PduIdType, Std_ReturnType) = Dcm_TpRxIndication;
     void (*tx_done)(PduIdType, Std_ReturnType) = Dcm_TpTxConfirmation;
     Std_ReturnType (*transmit)(PduIdType, const PduInfoType *) = CanTp_Transmit;
@@ -257,8 +263,9 @@ int main(void)
     assert(start_rx(17u, NULL_PTR, 3u, &available) == BUFREQ_E_NOT_OK && available == 99u);
     assert(Dcm_SetActiveDiagnostic(FALSE) == E_OK);
     assert(sizeof(Dcm_SesCtrlType) == 1u && sizeof(Dcm_SecLevelType) == 1u);
-    assert(DCM_DEFAULT_SESSION == 1u && DCM_EXTENDED_DIAGNOSTIC_SESSION == 3u &&
-           DCM_SEC_LEV_LOCKED == 0u);
+    assert(
+        DCM_DEFAULT_SESSION == 1u && DCM_EXTENDED_DIAGNOSTIC_SESSION == 3u &&
+        DCM_SEC_LEV_LOCKED == 0u);
     assert(session_get(&session_value) == E_OK && session_value == 99u);
     assert(security_get(&security_value) == E_OK && security_value == 99u);
     assert(session_get(NULL_PTR) == E_OK && security_get(NULL_PTR) == E_OK);
@@ -279,8 +286,9 @@ int main(void)
     assert(start_rx(99u, NULL_PTR, 3u, &available) == BUFREQ_E_NOT_OK && available == 99u);
     assert(start_rx(17u, NULL_PTR, 0u, &available) == BUFREQ_E_NOT_OK && available == 99u);
     assert(start_rx(17u, NULL_PTR, 257u, &available) == BUFREQ_E_OVFL && available == 99u);
-    assert(PduR_CanTpStartOfReception(99u, NULL_PTR, 3u, &available) == BUFREQ_E_NOT_OK &&
-           available == 99u);
+    assert(
+        PduR_CanTpStartOfReception(99u, NULL_PTR, 3u, &available) == BUFREQ_E_NOT_OK &&
+        available == 99u);
     Dcm_ComM_NoComModeEntered(99u);
     assert(start_rx(17u, NULL_PTR, 3u, &available) == BUFREQ_OK && available == 256u);
     assert(copy_rx(17u, &query, &available) == BUFREQ_OK && available == 256u);
@@ -466,8 +474,9 @@ int main(void)
         flush();
         assert(output[count - 1u][0] == 6u && output[count - 1u][1] == 0x50u);
         assert(session_get(&session_value) == E_OK && session_value == 3u);
-        assert(published_session() == 2u && security_get(&security_value) == E_OK &&
-               security_value == 0u);
+        assert(
+            published_session() == 2u && security_get(&security_value) == E_OK &&
+            security_value == 0u);
         for (i = 0u; i < 4u; ++i) {
             assert(ComM_RunChannel(7u) == COMM_FULL_COM_NETWORK_REQUESTED);
         }
@@ -583,11 +592,13 @@ int main(void)
         rx_done(17u, E_OK);
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
-               output[count - 1u][2] == 0x22u && output[count - 1u][3] == 0x14u);
+        assert(
+            output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
+            output[count - 1u][2] == 0x22u && output[count - 1u][3] == 0x14u);
         Dcm_Init(&dcm);
-        assert(authentication_mode ==
-               0u); /* Retire the caller-owned configuration before its lifetime ends. */
+        assert(
+            authentication_mode ==
+            0u); /* Retire the caller-owned configuration before its lifetime ends. */
     }
     /* SWS_Dcm_01335: a configured DcmDspMaxDidToRead refuses longer requests with 0x13. */
     {
@@ -600,13 +611,15 @@ int main(void)
         receive(three);
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
-               output[count - 1u][2] == 0x22u && output[count - 1u][3] == 0x13u);
+        assert(
+            output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
+            output[count - 1u][2] == 0x22u && output[count - 1u][3] == 0x13u);
         receive(two);
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 7u && output[count - 1u][1] == 0x62u &&
-               output[count - 1u][2] == 0xf1u && output[count - 1u][5] == 0xf1u);
+        assert(
+            output[count - 1u][0] == 7u && output[count - 1u][1] == 0x62u &&
+            output[count - 1u][2] == 0xf1u && output[count - 1u][5] == 0xf1u);
         Dcm_Init(&dcm);
         assert(authentication_mode == 0u);
     }
@@ -623,26 +636,30 @@ int main(void)
         receive(active_session);
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 4u && output[count - 1u][1] == 0x62u &&
-               output[count - 1u][2] == 0xf1u && output[count - 1u][3] == 0x86u &&
-               output[count - 1u][4] == 1u && reads == saved);
+        assert(
+            output[count - 1u][0] == 4u && output[count - 1u][1] == 0x62u &&
+            output[count - 1u][2] == 0xf1u && output[count - 1u][3] == 0x86u &&
+            output[count - 1u][4] == 1u && reads == saved);
         receive(extended);
         Dcm_MainFunction(); /* Accepted response remains owned until actual confirmation. */
-        assert(session_get(&session_value) == E_OK && session_value == 1u &&
-               published_session() == 0u);
+        assert(
+            session_get(&session_value) == E_OK && session_value == 1u &&
+            published_session() == 0u);
         assert(session_reset() == E_OK);
         available = 99u;
         assert(start_rx(17u, NULL_PTR, 3u, &available) == BUFREQ_E_NOT_OK && available == 99u);
         flush(); /* Late successful confirmation must not re-enter extended. */
         assert(output[count - 1u][1] == 0x50u && output[count - 1u][2] == 3u);
-        assert(session_get(&session_value) == E_OK && session_value == 1u &&
-               published_session() == 0u);
+        assert(
+            session_get(&session_value) == E_OK && session_value == 1u &&
+            published_session() == 0u);
         receive(extended);
         assert(session_reset() == E_OK); /* Also cancels an accepted, unprocessed 0x10. */
         Dcm_MainFunction();
         flush();
-        assert(session_get(&session_value) == E_OK && session_value == 1u &&
-               published_session() == 0u);
+        assert(
+            session_get(&session_value) == E_OK && session_value == 1u &&
+            published_session() == 0u);
         saved = count;
         receive(suppressed);
         Dcm_MainFunction();
@@ -666,18 +683,21 @@ int main(void)
         receive(unknown);
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
-               output[count - 1u][2] == 0x10u && output[count - 1u][3] == 0x12u);
+        assert(
+            output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
+            output[count - 1u][2] == 0x10u && output[count - 1u][3] == 0x12u);
         receive(tester_unknown);
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
-               output[count - 1u][2] == 0x3eu && output[count - 1u][3] == 0x12u);
+        assert(
+            output[count - 1u][0] == 3u && output[count - 1u][1] == 0x7fu &&
+            output[count - 1u][2] == 0x3eu && output[count - 1u][3] == 0x12u);
         request_read();
         Dcm_MainFunction();
         flush();
-        assert(output[count - 1u][0] == 7u && output[count - 1u][1] == 0x62u &&
-               output[count - 1u][2] == 0x12u && output[count - 1u][3] == 0x34u);
+        assert(
+            output[count - 1u][0] == 7u && output[count - 1u][1] == 0x62u &&
+            output[count - 1u][2] == 0x12u && output[count - 1u][3] == 0x34u);
     }
     request_read(); /* SF already completed to Dcm; cancellation cannot revoke it. */
     saved = reports;

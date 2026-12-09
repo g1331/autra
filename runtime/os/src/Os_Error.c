@@ -78,8 +78,8 @@ OS_MEMMAP sint32 Os_HookQueryContext(void)
 {
     return ((os_error_phase == OS_HOOK_ERROR) || (os_error_phase == OS_HOOK_PRE) ||
             (os_error_phase == OS_HOOK_POST))
-               ? 1
-               : 0;
+        ? 1
+        : 0;
 }
 
 OS_MEMMAP static sint32 Os_HookServiceAllowed(OSServiceIdType service)
@@ -94,14 +94,14 @@ OS_MEMMAP static sint32 Os_HookServiceAllowed(OSServiceIdType service)
                 (service == OSServiceId_GetActiveApplicationMode) ||
                 ((os_error_phase == OS_HOOK_ERROR) &&
                  ((service == OSServiceId_GetISRID) || (service == OSServiceId_ShutdownOS))))
-                   ? 1
-                   : 0;
+            ? 1
+            : 0;
     }
     if (os_error_phase == OS_HOOK_STARTUP) {
         return ((service == OSServiceId_GetActiveApplicationMode) ||
                 (service == OSServiceId_ShutdownOS))
-                   ? 1
-                   : 0;
+            ? 1
+            : 0;
     }
     if (os_error_phase == OS_HOOK_SHUTDOWN) {
         return (service == OSServiceId_GetActiveApplicationMode) ? 1 : 0;
@@ -112,8 +112,8 @@ OS_MEMMAP static sint32 Os_HookServiceAllowed(OSServiceIdType service)
 OS_MEMMAP sint32 Os_ErrorHookConfigured(void)
 {
     return ((Os_Config != NULL) && (Os_Config->hooks != NULL) && (Os_Config->hooks->error != NULL))
-               ? 1
-               : 0;
+        ? 1
+        : 0;
 }
 
 OS_MEMMAP StatusType Os_ServiceAccessStatus(OSServiceIdType service)
@@ -127,8 +127,9 @@ OS_MEMMAP StatusType Os_ServiceAccessStatus(OSServiceIdType service)
         /* The draft initialized-C-environment query is available in all contexts. */
     } else if (Os_HookServiceAllowed(service) == 0) {
         result = E_OS_CALLEVEL;
-    } else if ((os_error_phase == OS_HOOK_NONE) && (stack != NULL) && (stack->role == 'S') &&
-               ((interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT))) {
+    } else if (
+        (os_error_phase == OS_HOOK_NONE) && (stack != NULL) && (stack->role == 'S') &&
+        ((interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT))) {
         result = E_OS_CALLEVEL;
     } else {
         /* The current logical caller owns this mask. ErrorHook uses a separate
@@ -154,9 +155,8 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void)
 
 /* MR12 RULE 18.6 VIOLATION: Enabled ErrorHook borrows outputs only within the failing service call;
  * recursion guard and exit clearing preserve that bound. */
-OS_MEMMAP StatusType Os_ErrorResult(OSServiceIdType service,
-                                    StatusType status,
-                                    const Os_ErrorParametersType *arguments)
+OS_MEMMAP StatusType
+Os_ErrorResult(OSServiceIdType service, StatusType status, const Os_ErrorParametersType *arguments)
 {
     boolean invoke = FALSE;
     if ((status != E_OK) && (error_active == 0) && (Os_ErrorHookConfigured() != 0) &&

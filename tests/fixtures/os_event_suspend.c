@@ -45,10 +45,11 @@ __attribute__((no_sanitize_thread)) int __wrap_poll(struct pollfd *fds, nfds_t c
     arm();
     return __real_poll(fds, count, timeout);
 }
-__attribute__((no_sanitize_thread)) int __wrap___poll_chk(struct pollfd *fds,
-                                                          nfds_t count,
-                                                          int timeout,
-                                                          size_t bytes)
+__attribute__((no_sanitize_thread)) int __wrap___poll_chk(
+    struct pollfd *fds,
+    nfds_t count,
+    int timeout,
+    size_t bytes)
 {
     arm();
     return __real___poll_chk(fds, count, timeout, bytes);
@@ -58,11 +59,13 @@ __attribute__((no_sanitize_thread)) int __wrap___poll_chk(struct pollfd *fds,
 static int pending(void)
 {
     char name[128], line[256];
-    require(snprintf(name,
-                     sizeof(name),
-                     "/proc/self/task/%lu/status",
-                     (unsigned long)__atomic_load_n(&actor_id, __ATOMIC_ACQUIRE)) > 0,
-            20);
+    require(
+        snprintf(
+            name,
+            sizeof(name),
+            "/proc/self/task/%lu/status",
+            (unsigned long)__atomic_load_n(&actor_id, __ATOMIC_ACQUIRE)) > 0,
+        20);
     FILE *file = fopen(name, "r");
     require(file != NULL, 21);
     unsigned long long bits = ~0ULL;

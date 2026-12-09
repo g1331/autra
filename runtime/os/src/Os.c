@@ -40,16 +40,17 @@ OS_MEMMAP uint32 Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index
         ++steps;
     }
     return ((root < config->resource_count) && (config->resources[root].linked == 0u))
-               ? root
-               : config->resource_count;
+        ? root
+        : config->resource_count;
 }
 /* Highest Task or ISR priority among the accessors of every member of the
  * LINKED group rooted at `root`, and the Tasks among them. Every ISR level is
  * above every Task level on this target. */
-OS_MEMMAP static StatusType group_access(const Os_TargetConfigType *config,
-                                         uint32 root,
-                                         uint32 *tasks,
-                                         uint8 *highest)
+OS_MEMMAP static StatusType group_access(
+    const Os_TargetConfigType *config,
+    uint32 root,
+    uint32 *tasks,
+    uint8 *highest)
 {
     uint32 isrs = 0u;
     uint32 i;
@@ -82,9 +83,10 @@ OS_MEMMAP static StatusType group_access(const Os_TargetConfigType *config,
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_resource(const Os_TargetConfigType *config,
-                                              uint32 index,
-                                              uint8 highest_task)
+OS_MEMMAP static StatusType validate_resource(
+    const Os_TargetConfigType *config,
+    uint32 index,
+    uint8 highest_task)
 {
     const Os_ResourceConfigType *resource = &config->resources[index];
     const uint32 root = Os_ResourceRoot(config, index);
@@ -331,8 +333,8 @@ OS_MEMMAP StatusType Os_Implementation_ControlIdle(CoreIdType CoreID, IdleModeTy
         }
     }
     return (Os_HookContext() == OS_HOOK_ERROR)
-               ? status
-               : Os_ErrorResult(OSServiceId_ControlIdle, status, &arguments);
+        ? status
+        : Os_ErrorResult(OSServiceId_ControlIdle, status, &arguments);
 }
 
 OS_MEMMAP void Os_Implementation_ShutdownOS(StatusType Error)
@@ -380,8 +382,8 @@ OS_MEMMAP ISRType Os_Implementation_GetISRID(void)
             (interrupt != OS_KERNEL_YIELD_INTERRUPT) &&
             (interrupt != OS_CONTROLLED_TICK_INTERRUPT) && (Os_Config != NULL) &&
             ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) == 0u))
-               ? (ISRType)interrupt
-               : INVALID_ISR;
+        ? (ISRType)interrupt
+        : INVALID_ISR;
 }
 
 OS_MEMMAP static StatusType implementation_GetTaskState(TaskType TaskID, TaskStateRefType State)

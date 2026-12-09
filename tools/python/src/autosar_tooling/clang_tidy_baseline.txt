@@ -4,13 +4,13 @@
 readability-function-size runtime/ecu/src/Ecu_HostBridge.c StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *context)
 readability-function-size runtime/os/src/Os.c OS_MEMMAP StatusType Os_TargetPrepare(const Os_TargetConfigType *config)
 readability-function-size runtime/os/src/Os_Time.c OS_MEMMAP StatusType Os_TimeValidate(const Os_TargetConfigType *target)
-readability-function-size runtime/os/src/host/linux/Os_HostLinux.c OS_MEMMAP HANDLE Os_HostCreateActor(SIZE_T stack,
+readability-function-size runtime/os/src/host/linux/Os_HostLinux.c OS_MEMMAP HANDLE Os_HostCreateActor(
 readability-identifier-naming runtime/bsw/include/Platform_Types.h typedef const void *ConstVoidPtr;
 readability-identifier-naming runtime/bsw/include/Platform_Types.h typedef void *VoidPtr;
 readability-identifier-naming runtime/ecu/include/Ecu_HostBatch.h } Ecu_BatchCommand;
 readability-identifier-naming runtime/ecu/include/Ecu_HostBatch.h } Ecu_BatchFrame;
 readability-identifier-naming runtime/ecu/include/Ecu_HostBatch.h } Ecu_HostBatch;
-readability-identifier-naming runtime/ecu/include/Ecu_HostBridge.h typedef int (*Ecu_HostSink)(const Ecu_OutputRecord *output,
+readability-identifier-naming runtime/ecu/include/Ecu_HostBridge.h typedef int (*Ecu_HostSink)(
 readability-identifier-naming runtime/ecu/include/Ecu_Target.h } Ecu_BatchCompletion;
 readability-identifier-naming runtime/ecu/include/Ecu_Target.h } Ecu_OutputRecord;
 readability-identifier-naming runtime/ecu/include/Ecu_Target.h } Ecu_ProtocolRecord;
@@ -24,8 +24,8 @@ readability-identifier-naming runtime/host/include/Ecu_Status.h } EcuStatus;
 readability-identifier-naming runtime/os/include/Arti.h } Arti_AddressCapture;
 readability-identifier-naming runtime/os/include/Arti.h } Arti_Event;
 readability-identifier-naming runtime/os/include/Os.h #define SetEvent Os_SetEvent
-readability-identifier-naming runtime/os/include/Os.h ScheduleTableType ScheduleTableID_To);
-readability-identifier-naming runtime/os/include/Os.h OS_MEMMAP StatusType NextScheduleTable(ScheduleTableType ScheduleTableID_From,
+readability-identifier-naming runtime/os/include/Os.h NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To);
+readability-identifier-naming runtime/os/include/Os.h NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To);
 readability-identifier-naming runtime/os/include/Os.h OS_MEMMAP boolean isOsStarted(void);
 readability-identifier-naming runtime/os/include/Os_Hooks.h ScheduleTableType ScheduleTableID_From;
 readability-identifier-naming runtime/os/include/Os_Hooks.h ScheduleTableType ScheduleTableID_To;
@@ -72,24 +72,24 @@ readability-identifier-naming runtime/os/src/Os.c OS_MEMMAP static StatusType im
 readability-identifier-naming runtime/os/src/Os.c OS_MEMMAP static StatusType implementation_SetEvent(TaskType TaskID, EventMaskType Mask)
 readability-identifier-naming runtime/os/src/Os.c OS_MEMMAP static StatusType implementation_TerminateTask(void)
 readability-identifier-naming runtime/os/src/Os.c OS_MEMMAP static StatusType implementation_WaitEvent(EventMaskType Mask)
-readability-identifier-naming runtime/os/src/Os_ArtiServices.c ScheduleTableType ScheduleTableID_To)
-readability-identifier-naming runtime/os/src/Os_ArtiServices.c OS_MEMMAP StatusType NextScheduleTable(ScheduleTableType ScheduleTableID_From,
+readability-identifier-naming runtime/os/src/Os_ArtiServices.c NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To)
+readability-identifier-naming runtime/os/src/Os_ArtiServices.c NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To)
 readability-identifier-naming runtime/os/src/Os_Backend.h ScheduleTableType ScheduleTableID_To);
-readability-identifier-naming runtime/os/src/Os_Backend.h OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
+readability-identifier-naming runtime/os/src/Os_Backend.h ScheduleTableType ScheduleTableID_From,
 readability-identifier-naming runtime/os/src/Os_Schedule.c ScheduleTableType ScheduleTableID_To)
 readability-identifier-naming runtime/os/src/Os_Schedule.c ScheduleTableType ScheduleTableID_To)
-readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
+readability-identifier-naming runtime/os/src/Os_Schedule.c ScheduleTableType ScheduleTableID_From,
 readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_GetScheduleTableStatus(
-readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID,
-readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID,
+readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_NextScheduleTable(
+readability-identifier-naming runtime/os/src/Os_Schedule.c ScheduleTableType ScheduleTableID_From,
+readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_StartScheduleTableAbs(
+readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_StartScheduleTableRel(
 readability-identifier-naming runtime/os/src/Os_Schedule.c OS_MEMMAP static StatusType implementation_StopScheduleTable(ScheduleTableType ScheduleTableID)
 readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_CancelAlarm(AlarmType AlarmID)
 readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_GetAlarm(AlarmType AlarmID, TickRefType Tick)
 readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
 readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_GetCounterValue(CounterType CounterID, TickRefType Value)
-readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_GetElapsedValue(CounterType CounterID,
+readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_GetElapsedValue(
 readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_IncrementCounter(CounterType CounterID)
-readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_SetAbsAlarm(AlarmType AlarmID,
-readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_SetRelAlarm(AlarmType AlarmID,
+readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_SetAbsAlarm(
+readability-identifier-naming runtime/os/src/Os_Time.c OS_MEMMAP static StatusType implementation_SetRelAlarm(

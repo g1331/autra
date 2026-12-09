@@ -34,7 +34,9 @@ static TickType value = UINT64_MAX; /**< Counter output sentinel; fixture-owned,
 static TickType elapsed =
     UINT64_MAX; /**< Elapsed-ticks output sentinel; fixture-owned, no Init reset. */
 static AlarmBaseType base = {
-    61u, 62u, 63u}; /**< Alarm-base output sentinel; fixture-owned, no Init reset. */
+    61u,
+    62u,
+    63u}; /**< Alarm-base output sentinel; fixture-owned, no Init reset. */
 static ScheduleTableStatusType table_status =
     99u; /**< Schedule-table output sentinel; fixture-owned, no Init reset. */
 
@@ -78,8 +80,9 @@ static void check_parameters(void)
             check(OSError_ClearEvent_Mask() == UINT32_C(0x80000000));
             break;
         case 10u:
-            check(OSError_SetEvent_TaskID() == 99u &&
-                  OSError_SetEvent_Mask() == UINT32_C(0x80000001));
+            check(
+                OSError_SetEvent_TaskID() == 99u &&
+                OSError_SetEvent_Mask() == UINT32_C(0x80000001));
             break;
         case 11u:
             check(OSError_GetEvent_TaskID() == 99u && OSError_GetEvent_Event() == &events);
@@ -88,13 +91,15 @@ static void check_parameters(void)
             check(OSError_IncrementCounter_CounterID() == 99u);
             break;
         case 13u:
-            check(OSError_GetCounterValue_CounterID() == 99u &&
-                  OSError_GetCounterValue_Value() == &value);
+            check(
+                OSError_GetCounterValue_CounterID() == 99u &&
+                OSError_GetCounterValue_Value() == &value);
             break;
         case 14u:
-            check(OSError_GetElapsedValue_CounterID() == 0u &&
-                  OSError_GetElapsedValue_Value() == NULL &&
-                  OSError_GetElapsedValue_ElapsedValue() == &elapsed);
+            check(
+                OSError_GetElapsedValue_CounterID() == 0u &&
+                OSError_GetElapsedValue_Value() == NULL &&
+                OSError_GetElapsedValue_ElapsedValue() == &elapsed);
             break;
         case 15u:
             check(OSError_GetAlarmBase_AlarmID() == 99u && OSError_GetAlarmBase_Info() == &base);
@@ -103,40 +108,47 @@ static void check_parameters(void)
             check(OSError_GetAlarm_AlarmID() == 0u && OSError_GetAlarm_Tick() == &value);
             break;
         case 17u:
-            check(OSError_SetRelAlarm_AlarmID() == 0u && OSError_SetRelAlarm_Increment() == 0u &&
-                  OSError_SetRelAlarm_Cycle() == 0u);
+            check(
+                OSError_SetRelAlarm_AlarmID() == 0u && OSError_SetRelAlarm_Increment() == 0u &&
+                OSError_SetRelAlarm_Cycle() == 0u);
             break;
         case 18u:
-            check(OSError_SetAbsAlarm_AlarmID() == 0u &&
-                  OSError_SetAbsAlarm_Start() == (UINT64_C(1) << 40u) &&
-                  OSError_SetAbsAlarm_Cycle() == 0u);
+            check(
+                OSError_SetAbsAlarm_AlarmID() == 0u &&
+                OSError_SetAbsAlarm_Start() == (UINT64_C(1) << 40u) &&
+                OSError_SetAbsAlarm_Cycle() == 0u);
             break;
         case 19u:
             check(OSError_CancelAlarm_AlarmID() == 0u);
             break;
         case 20u:
-            check(OSError_StartScheduleTableRel_ScheduleTableID() == 0u &&
-                  OSError_StartScheduleTableRel_Offset() == 0u);
+            check(
+                OSError_StartScheduleTableRel_ScheduleTableID() == 0u &&
+                OSError_StartScheduleTableRel_Offset() == 0u);
             break;
         case 21u:
-            check(OSError_StartScheduleTableAbs_ScheduleTableID() == 0u &&
-                  OSError_StartScheduleTableAbs_Start() == (UINT64_C(1) << 40u));
+            check(
+                OSError_StartScheduleTableAbs_ScheduleTableID() == 0u &&
+                OSError_StartScheduleTableAbs_Start() == (UINT64_C(1) << 40u));
             break;
         case 22u:
             check(OSError_StopScheduleTable_ScheduleTableID() == 0u);
             break;
         case 23u:
-            check(OSError_NextScheduleTable_ScheduleTableID_From() == 0u &&
-                  OSError_NextScheduleTable_ScheduleTableID_To() == 1u);
+            check(
+                OSError_NextScheduleTable_ScheduleTableID_From() == 0u &&
+                OSError_NextScheduleTable_ScheduleTableID_To() == 1u);
             break;
         case 24u:
-            check(OSError_GetScheduleTableStatus_ScheduleTableID() == 99u &&
-                  OSError_GetScheduleTableStatus_ScheduleStatus() == &table_status);
+            check(
+                OSError_GetScheduleTableStatus_ScheduleTableID() == 99u &&
+                OSError_GetScheduleTableStatus_ScheduleStatus() == &table_status);
             break;
         case 25u:
-            check(OSError_GetElapsedValue_CounterID() == 0u &&
-                  OSError_GetElapsedValue_Value() == &value &&
-                  OSError_GetElapsedValue_ElapsedValue() == &elapsed);
+            check(
+                OSError_GetElapsedValue_CounterID() == 0u &&
+                OSError_GetElapsedValue_Value() == &value &&
+                OSError_GetElapsedValue_ElapsedValue() == &elapsed);
             break;
         case 26u:
             check(OSError_IncrementCounter_CounterID() == 1u);
@@ -157,8 +169,9 @@ void ErrorHook(StatusType Error)
     OSServiceIdType service = OSServiceId_Unknown;
     unsigned checked = 0u;
     check(count < 40u);
-    check(GetTaskID(&caller) == E_OK &&
-          caller == ((vector == 28u) ? INVALID_TASK : ((vector == 9u) ? 1u : 0u)));
+    check(
+        GetTaskID(&caller) == E_OK &&
+        caller == ((vector == 28u) ? INVALID_TASK : ((vector == 9u) ? 1u : 0u)));
     if (vector != 28u) {
         check(GetTaskState(caller, &actual_state) == E_OK && actual_state == RUNNING);
     }
@@ -172,8 +185,9 @@ void ErrorHook(StatusType Error)
     /* A forbidden mutating call and a failing permitted query must neither
      * recursively call ErrorHook nor replace the outer service/parameters. */
     check(ActivateTask(99u) == E_OS_CALLEVEL);
-    check(GetTaskState(99u, &actual_state) == E_OS_ID &&
-          actual_state == ((vector == 28u) ? 99u : RUNNING));
+    check(
+        GetTaskState(99u, &actual_state) == E_OS_ID &&
+        actual_state == ((vector == 28u) ? 99u : RUNNING));
 #if (OS_USE_GET_SERVICE_ID == STD_ON)
     check(OSErrorGetServiceId() == service);
 #endif
@@ -194,21 +208,23 @@ void StartupHook(void)
 }
 void ShutdownHook(StatusType Error)
 {
-    printf("errors calls=%u service_access=%u parameter_access=%u configured=%u reason=%u\n",
-           count,
-           OS_USE_GET_SERVICE_ID,
-           OS_USE_PARAMETER_ACCESS,
-           configured ? 1u : 0u,
-           Error);
+    printf(
+        "errors calls=%u service_access=%u parameter_access=%u configured=%u reason=%u\n",
+        count,
+        OS_USE_GET_SERVICE_ID,
+        OS_USE_PARAMETER_ACCESS,
+        configured ? 1u : 0u,
+        Error);
     for (unsigned i = 0u; i < count; ++i) {
         const Record *r = &records[i];
-        printf("error vector=%u status=%u service=%u caller=%u parameters=%u actor=%c\n",
-               r->vector,
-               r->status,
-               r->service,
-               r->caller,
-               r->checked,
-               r->actor);
+        printf(
+            "error vector=%u status=%u service=%u caller=%u parameters=%u actor=%c\n",
+            r->vector,
+            r->status,
+            r->service,
+            r->caller,
+            r->checked,
+            r->actor);
     }
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
@@ -332,40 +348,42 @@ static uint32_t error_isr(void)
 }
 static void owner(void)
 {
-    static const StatusType expected[28] = {3u,
-                                            6u,
-                                            3u,
-                                            10u,
-                                            3u,
-                                            3u,
-                                            5u,
-                                            6u,
-                                            6u,
-                                            1u,
-                                            3u,
-                                            3u,
-                                            3u,
-                                            3u,
-                                            10u,
-                                            3u,
-                                            5u,
-                                            8u,
-                                            8u,
-                                            5u,
-                                            8u,
-                                            8u,
-                                            5u,
-                                            5u,
-                                            3u,
-                                            8u,
-                                            3u,
-                                            4u};
+    static const StatusType expected[28] = {
+        3u,
+        6u,
+        3u,
+        10u,
+        3u,
+        3u,
+        5u,
+        6u,
+        6u,
+        1u,
+        3u,
+        3u,
+        3u,
+        3u,
+        10u,
+        3u,
+        5u,
+        8u,
+        8u,
+        5u,
+        8u,
+        8u,
+        5u,
+        5u,
+        3u,
+        8u,
+        3u,
+        4u};
     for (vector = 0u; vector < 28u; ++vector) {
         const unsigned before = count;
         check(operation(vector) == expected[vector]);
         check(count == before + (configured ? 1u : 0u));
-        check(state == 99u && events == UINT32_C(0xdead) && elapsed == UINT64_MAX &&
-              table_status == 99u);
+        check(
+            state == 99u && events == UINT32_C(0xdead) && elapsed == UINT64_MAX &&
+            table_status == 99u);
         check(base.maxallowedvalue == 61u && base.ticksperbase == 62u && base.mincycle == 63u);
 #if (OS_USE_GET_SERVICE_ID == STD_ON)
         check(OSErrorGetServiceId() == OSServiceId_Unknown);
@@ -396,10 +414,10 @@ int main(int argc, char **argv)
         {1u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    Os_TimeConfigType time = {
-        counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u};
-    Os_TargetConfigType target = {
-        tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
+    Os_TimeConfigType time =
+        {counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u};
+    Os_TargetConfigType target =
+        {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     if (argc == 2 && strcmp(argv[1], "unconfigured") == 0) {
         target.hooks = NULL;
         time.error_hook = NULL;

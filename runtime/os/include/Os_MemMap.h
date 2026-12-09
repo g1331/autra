@@ -29,29 +29,28 @@
 #define OS_MEMMAP_TLS_CLEARED_SECTION ".tbss.os"
 #endif
 #endif
-#if (defined(OS_START_SEC_CODE) + defined(OS_STOP_SEC_CODE) +                                      \
-     defined(OS_START_SEC_CONFIG_DATA_PREBUILD_64) +                                               \
-     defined(OS_STOP_SEC_CONFIG_DATA_PREBUILD_64) + defined(OS_START_SEC_CONFIG_DATA_PREBUILD_8) + \
-     defined(OS_STOP_SEC_CONFIG_DATA_PREBUILD_8) + defined(OS_START_SEC_CONST_64) +                \
-     defined(OS_STOP_SEC_CONST_64) + defined(OS_START_SEC_CONST_8) +                               \
-     defined(OS_STOP_SEC_CONST_8) + defined(OS_START_SEC_CONST_PTR) +                              \
-     defined(OS_STOP_SEC_CONST_PTR) + defined(OS_START_SEC_VAR_CLEARED_32) +                       \
-     defined(OS_STOP_SEC_VAR_CLEARED_32) + defined(OS_START_SEC_VAR_CLEARED_64) +                  \
-     defined(OS_STOP_SEC_VAR_CLEARED_64) + defined(OS_START_SEC_VAR_CLEARED_8) +                   \
-     defined(OS_STOP_SEC_VAR_CLEARED_8) + defined(OS_START_SEC_VAR_CLEARED_PTR) +                  \
-     defined(OS_STOP_SEC_VAR_CLEARED_PTR) + defined(OS_START_SEC_VAR_CLEARED_TLS_32) +             \
-     defined(OS_STOP_SEC_VAR_CLEARED_TLS_32) + defined(OS_START_SEC_VAR_CLEARED_TLS_64) +          \
-     defined(OS_STOP_SEC_VAR_CLEARED_TLS_64) + defined(OS_START_SEC_VAR_CLEARED_TLS_8) +           \
-     defined(OS_STOP_SEC_VAR_CLEARED_TLS_8) + defined(OS_START_SEC_VAR_CLEARED_TLS_PTR) +          \
-     defined(OS_STOP_SEC_VAR_CLEARED_TLS_PTR) +                                                    \
-     defined(OS_START_SEC_VAR_CLEARED_TLS_UNSPECIFIED) +                                           \
-     defined(OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED) +                                            \
-     defined(OS_START_SEC_VAR_CLEARED_UNSPECIFIED) +                                               \
-     defined(OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED) + defined(OS_START_SEC_VAR_INIT_32) +            \
-     defined(OS_STOP_SEC_VAR_INIT_32) + defined(OS_START_SEC_VAR_INIT_8) +                         \
-     defined(OS_STOP_SEC_VAR_INIT_8) + defined(OS_START_SEC_VAR_INIT_UNSPECIFIED) +                \
-     defined(OS_STOP_SEC_VAR_INIT_UNSPECIFIED) + defined(OS_START_SEC_VAR_INIT_VECTOR_PTR) +       \
-     defined(OS_STOP_SEC_VAR_INIT_VECTOR_PTR)) != 1
+#if (                                                                                              \
+    defined(OS_START_SEC_CODE) + defined(OS_STOP_SEC_CODE) +                                       \
+    defined(OS_START_SEC_CONFIG_DATA_PREBUILD_64) + defined(OS_STOP_SEC_CONFIG_DATA_PREBUILD_64) + \
+    defined(OS_START_SEC_CONFIG_DATA_PREBUILD_8) + defined(OS_STOP_SEC_CONFIG_DATA_PREBUILD_8) +   \
+    defined(OS_START_SEC_CONST_64) + defined(OS_STOP_SEC_CONST_64) +                               \
+    defined(OS_START_SEC_CONST_8) + defined(OS_STOP_SEC_CONST_8) +                                 \
+    defined(OS_START_SEC_CONST_PTR) + defined(OS_STOP_SEC_CONST_PTR) +                             \
+    defined(OS_START_SEC_VAR_CLEARED_32) + defined(OS_STOP_SEC_VAR_CLEARED_32) +                   \
+    defined(OS_START_SEC_VAR_CLEARED_64) + defined(OS_STOP_SEC_VAR_CLEARED_64) +                   \
+    defined(OS_START_SEC_VAR_CLEARED_8) + defined(OS_STOP_SEC_VAR_CLEARED_8) +                     \
+    defined(OS_START_SEC_VAR_CLEARED_PTR) + defined(OS_STOP_SEC_VAR_CLEARED_PTR) +                 \
+    defined(OS_START_SEC_VAR_CLEARED_TLS_32) + defined(OS_STOP_SEC_VAR_CLEARED_TLS_32) +           \
+    defined(OS_START_SEC_VAR_CLEARED_TLS_64) + defined(OS_STOP_SEC_VAR_CLEARED_TLS_64) +           \
+    defined(OS_START_SEC_VAR_CLEARED_TLS_8) + defined(OS_STOP_SEC_VAR_CLEARED_TLS_8) +             \
+    defined(OS_START_SEC_VAR_CLEARED_TLS_PTR) + defined(OS_STOP_SEC_VAR_CLEARED_TLS_PTR) +         \
+    defined(OS_START_SEC_VAR_CLEARED_TLS_UNSPECIFIED) +                                            \
+    defined(OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED) +                                             \
+    defined(OS_START_SEC_VAR_CLEARED_UNSPECIFIED) + defined(OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED) + \
+    defined(OS_START_SEC_VAR_INIT_32) + defined(OS_STOP_SEC_VAR_INIT_32) +                         \
+    defined(OS_START_SEC_VAR_INIT_8) + defined(OS_STOP_SEC_VAR_INIT_8) +                           \
+    defined(OS_START_SEC_VAR_INIT_UNSPECIFIED) + defined(OS_STOP_SEC_VAR_INIT_UNSPECIFIED) +       \
+    defined(OS_START_SEC_VAR_INIT_VECTOR_PTR) + defined(OS_STOP_SEC_VAR_INIT_VECTOR_PTR)) != 1
 #error Conflicting OS memory mapping markers
 #endif
 #if defined(OS_START_SEC_CODE)

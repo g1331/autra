@@ -40,8 +40,8 @@
 #error "CanTp_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                            \
-    defined(CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANTP_START_SEC_CODE) ||            \
+#if defined(CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                 \
+    defined(CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANTP_START_SEC_CODE) || \
     defined(CANTP_STOP_SEC_CODE)
 #error "CanTp_MemMap requires exactly one supported marker"
 #endif

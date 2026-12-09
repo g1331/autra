@@ -16,9 +16,9 @@
 #include <asm/mman.h>
 #ifdef __SANITIZE_ADDRESS__
 #include <sanitizer/common_interface_defs.h>
-#define OS_LINUX_STACK_START(fake, bottom, length)                                                 \
+#define OS_LINUX_STACK_START(fake, bottom, length) \
     __sanitizer_start_switch_fiber((fake), (bottom), (length))
-#define OS_LINUX_STACK_FINISH(fake, bottom, length)                                                \
+#define OS_LINUX_STACK_FINISH(fake, bottom, length) \
     __sanitizer_finish_switch_fiber((fake), (bottom), (length))
 #else
 #define OS_LINUX_STACK_START(fake, bottom, length)  ((void)0)
@@ -142,12 +142,13 @@ OS_MEMMAP static HANDLE reserve_handle(Os_HostKindType kind)
     size_t index;
     for (index = 0u; index < OS_HOST_HANDLES; ++index) {
         int32_t expected = 0;
-        if (__atomic_compare_exchange_n(&host_handles[index].reserved,
-                                        &expected,
-                                        1,
-                                        false,
-                                        __ATOMIC_SEQ_CST,
-                                        __ATOMIC_SEQ_CST)) {
+        if (__atomic_compare_exchange_n(
+                &host_handles[index].reserved,
+                &expected,
+                1,
+                false,
+                __ATOMIC_SEQ_CST,
+                __ATOMIC_SEQ_CST)) {
             host_handles[index].kind = kind;
             host_handles[index].fd = -1;
             return &host_handles[index];
@@ -282,9 +283,10 @@ OS_MEMMAP static void *actor_start(void *argument)
         ExitProcess(1u);
     }
     current_thread = thread;
-    OS_LINUX_STACK_START(&thread->bootstrap_fake,
-                         thread->mapping + thread->guard_size,
-                         thread->mapping_size - thread->guard_size);
+    OS_LINUX_STACK_START(
+        &thread->bootstrap_fake,
+        thread->mapping + thread->guard_size,
+        thread->mapping_size - thread->guard_size);
     thread->exit_code =
         Os_LinuxCallOnStack(&thread->mapping[thread->mapping_size], &actor_body, thread);
     OS_LINUX_STACK_FINISH(thread->bootstrap_fake, NULL, NULL);
@@ -319,12 +321,13 @@ OS_MEMMAP static int block_actor_signals(HANDLE thread)
  * native bootstrap/TLS remain provider-allocated, and creation failure rolls back the mapping.
  * MR12 RULE 21.3 VIOLATION: the selected Linux TLS provider allocates its DTV with calloc.
  * MR12 RULE 22.1 VIOLATION: provider caches and process-owned live actors retain their DTV. */
-OS_MEMMAP HANDLE Os_HostCreateActor(SIZE_T stack,
-                                    LPTHREAD_START_ROUTINE start,
-                                    LPVOID argument,
-                                    DWORD flags,
-                                    LPDWORD id,
-                                    int register_host)
+OS_MEMMAP HANDLE Os_HostCreateActor(
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id,
+    int register_host)
 {
     HANDLE thread;
     pthread_attr_t attributes;
@@ -388,7 +391,8 @@ OS_MEMMAP HANDLE Os_HostCreateActor(SIZE_T stack,
     if (status == 0) {
         /* clone3 sizes the hardware shadow stack from this pthread reserve. */
         status = pthread_attr_setstacksize(
-            &attributes, (reserve > OS_HOST_DEFAULT_STACK) ? reserve : OS_HOST_DEFAULT_STACK);
+            &attributes,
+            (reserve > OS_HOST_DEFAULT_STACK) ? reserve : OS_HOST_DEFAULT_STACK);
         if (status == 0) {
             status = block_actor_signals(thread);
         }
@@ -428,12 +432,13 @@ OS_MEMMAP HANDLE Os_HostCreateActor(SIZE_T stack,
     return thread;
 }
 
-OS_MEMMAP HANDLE CreateThread(LPSECURITY_ATTRIBUTES attributes,
-                              SIZE_T stack,
-                              LPTHREAD_START_ROUTINE start,
-                              LPVOID argument,
-                              DWORD flags,
-                              LPDWORD id)
+OS_MEMMAP HANDLE CreateThread(
+    LPSECURITY_ATTRIBUTES attributes,
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id)
 {
     if (attributes != NULL) {
         return NULL;
@@ -441,10 +446,8 @@ OS_MEMMAP HANDLE CreateThread(LPSECURITY_ATTRIBUTES attributes,
     return Os_HostCreateActor(stack, start, argument, flags, id, 1);
 }
 
-OS_MEMMAP HANDLE CreateEventA(LPSECURITY_ATTRIBUTES attributes,
-                              BOOL manual,
-                              BOOL initial,
-                              LPCSTR name)
+OS_MEMMAP HANDLE
+CreateEventA(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name)
 {
     HANDLE event;
     if ((attributes != NULL) || (name != NULL)) {
@@ -488,9 +491,9 @@ OS_MEMMAP static int read_event(HANDLE event)
         received = read(event->fd, &value, sizeof(value));
     } while ((received < 0) && (errno == EINTR));
     /* Only a failed nonblocking read can establish that the event is empty. */
-    return (received == (ssize_t)sizeof(value))    ? 1
-           : ((received < 0) && (errno == EAGAIN)) ? 0
-                                                   : -1;
+    return (received == (ssize_t)sizeof(value)) ? 1
+        : ((received < 0) && (errno == EAGAIN)) ? 0
+                                                : -1;
 }
 
 OS_MEMMAP BOOL ResetEvent(HANDLE event)
@@ -572,10 +575,11 @@ OS_MEMMAP static DWORD try_wait_mutex(HANDLE handle)
 /* Publish before checking requests; request publishers inspect the subscription
  * after their SC request update. Either they interrupt this wait or it observes
  * the request before blocking, including a signal deferred by an interceptor. */
-OS_MEMMAP static int interruptible_mutex_wait(HANDLE mutex,
-                                              int32_t generation,
-                                              const struct timespec *duration,
-                                              int32_t acknowledged_before)
+OS_MEMMAP static int interruptible_mutex_wait(
+    HANDLE mutex,
+    int32_t generation,
+    const struct timespec *duration,
+    int32_t acknowledged_before)
 {
     HANDLE thread = current_thread;
     int result = 0;
@@ -598,12 +602,13 @@ OS_MEMMAP static int interruptible_mutex_wait(HANDLE mutex,
         if (generation != expected) {
             int32_t observed = generation;
             /* A failed CAS either finds the hint set or leaves a stale futex expectation. */
-            (void)__atomic_compare_exchange_n(&mutex->mutex_generation,
-                                              &observed,
-                                              expected,
-                                              false,
-                                              __ATOMIC_SEQ_CST,
-                                              __ATOMIC_SEQ_CST);
+            (void)__atomic_compare_exchange_n(
+                &mutex->mutex_generation,
+                &observed,
+                expected,
+                false,
+                __ATOMIC_SEQ_CST,
+                __ATOMIC_SEQ_CST);
         }
         result = Os_LinuxFutexWait(&mutex->mutex_generation, expected, duration);
     }
@@ -617,10 +622,9 @@ OS_MEMMAP static DWORD wait_mutex(HANDLE handle, DWORD milliseconds, uint64_t en
     DWORD outcome = WAIT_TIMEOUT;
     int pending = 1;
     while (pending != 0) {
-        const int32_t acknowledged =
-            (current_thread != NULL)
-                ? __atomic_load_n(&current_thread->acknowledged, __ATOMIC_SEQ_CST)
-                : 0;
+        const int32_t acknowledged = (current_thread != NULL)
+            ? __atomic_load_n(&current_thread->acknowledged, __ATOMIC_SEQ_CST)
+            : 0;
         const int32_t generation = __atomic_load_n(&handle->mutex_generation, __ATOMIC_SEQ_CST);
         outcome = try_wait_mutex(handle);
         if (outcome != WAIT_TIMEOUT) {
@@ -733,10 +737,11 @@ OS_MEMMAP static int arm_deadline(int descriptor, uint64_t end)
 
 /* eventfd readiness wakes the waiter directly, including publication before poll.
  * EINTR and competing auto-reset consumers retain the original absolute deadline. */
-OS_MEMMAP static DWORD wait_events(DWORD count,
-                                   const HANDLE *observed,
-                                   DWORD milliseconds,
-                                   uint64_t end)
+OS_MEMMAP static DWORD wait_events(
+    DWORD count,
+    const HANDLE *observed,
+    DWORD milliseconds,
+    uint64_t end)
 {
     DWORD result = WAIT_TIMEOUT;
     int waiting = 1;
@@ -757,9 +762,9 @@ OS_MEMMAP static DWORD wait_events(DWORD count,
             waiting = 0;
         } else {
             const uint64_t remaining = (end > now) ? (end - now) : UINT64_C(0);
-            const int timeout = (milliseconds == INFINITE)          ? -1
-                                : (remaining > (uint64_t)INT32_MAX) ? INT32_MAX
-                                                                    : (int)remaining;
+            const int timeout = (milliseconds == INFINITE) ? -1
+                : (remaining > (uint64_t)INT32_MAX)        ? INT32_MAX
+                                                           : (int)remaining;
             result = poll_events(count, observed, timeout, deadline);
             if ((result == WAIT_TIMEOUT) || (result == WAIT_IO_COMPLETION)) {
                 const uint64_t after = monotonic_ms();
@@ -867,10 +872,11 @@ OS_MEMMAP static int all_event_handles(DWORD count, const HANDLE *observed)
 }
 
 /* Mixed mutex/thread waits retain their existing acquisition and join semantics. */
-OS_MEMMAP static DWORD wait_any(DWORD count,
-                                const HANDLE *observed,
-                                DWORD milliseconds,
-                                uint64_t end)
+OS_MEMMAP static DWORD wait_any(
+    DWORD count,
+    const HANDLE *observed,
+    DWORD milliseconds,
+    uint64_t end)
 {
     DWORD result = WAIT_TIMEOUT;
     if (all_event_handles(count, observed) != 0) {
@@ -909,10 +915,11 @@ OS_MEMMAP static DWORD wait_any(DWORD count,
     return result;
 }
 
-OS_MEMMAP static DWORD wait_all(DWORD count,
-                                const HANDLE *observed,
-                                DWORD milliseconds,
-                                uint64_t end)
+OS_MEMMAP static DWORD wait_all(
+    DWORD count,
+    const HANDLE *observed,
+    DWORD milliseconds,
+    uint64_t end)
 {
     DWORD result = WAIT_OBJECT_0;
     DWORD index;
@@ -931,10 +938,8 @@ OS_MEMMAP static DWORD wait_all(DWORD count,
     return result;
 }
 
-OS_MEMMAP DWORD WaitForMultipleObjects(DWORD count,
-                                       const HANDLE *observed,
-                                       BOOL wait_for_all,
-                                       DWORD milliseconds)
+OS_MEMMAP DWORD
+WaitForMultipleObjects(DWORD count, const HANDLE *observed, BOOL wait_for_all, DWORD milliseconds)
 {
     DWORD result = WAIT_FAILED;
     uint64_t end = monotonic_ms();
@@ -963,7 +968,12 @@ OS_MEMMAP static bool advance_mutex_epoch(volatile int32_t *address, bool unlock
             next += waiting;
         }
     } while (!__atomic_compare_exchange_n(
-        address, &observed, next, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
+        address,
+        &observed,
+        next,
+        false,
+        __ATOMIC_SEQ_CST,
+        __ATOMIC_SEQ_CST));
     return waiting != 0;
 }
 
@@ -1084,12 +1094,13 @@ OS_MEMMAP DWORD SuspendThread(HANDLE thread)
             } else {
                 /* Reserve INT32_MAX for stop; CAS preserves a concurrent stop request. */
                 const int32_t generation = (previous == (INT32_MAX - 1)) ? 1 : (previous + 1);
-                if (__atomic_compare_exchange_n(&thread->requested,
-                                                &previous,
-                                                generation,
-                                                false,
-                                                __ATOMIC_SEQ_CST,
-                                                __ATOMIC_SEQ_CST)) {
+                if (__atomic_compare_exchange_n(
+                        &thread->requested,
+                        &previous,
+                        generation,
+                        false,
+                        __ATOMIC_SEQ_CST,
+                        __ATOMIC_SEQ_CST)) {
                     invalidate_mutex_wait(thread);
                     if (pthread_kill(thread->thread, SIGRTMIN) == 0) {
                         const uint64_t end = monotonic_ms() + 2000u;
@@ -1206,13 +1217,14 @@ OS_MEMMAP HANDLE GetCurrentProcess(void) { return &process_handle; }
 
 OS_MEMMAP HANDLE GetCurrentThread(void) { return Os_HostCurrentThread(); }
 
-OS_MEMMAP BOOL DuplicateHandle(HANDLE source_process,
-                               HANDLE source_thread,
-                               HANDLE target_process,
-                               HANDLE *copy,
-                               DWORD access,
-                               BOOL inherit,
-                               DWORD options)
+OS_MEMMAP BOOL DuplicateHandle(
+    HANDLE source_process,
+    HANDLE source_thread,
+    HANDLE target_process,
+    HANDLE *copy,
+    DWORD access,
+    BOOL inherit,
+    DWORD options)
 {
     (void)access;
     (void)inherit;
@@ -1275,8 +1287,9 @@ OS_MEMMAP int Os_HostStopActor(HANDLE thread, DWORD timeout_ms)
                 if (monotonic_ms() >= end) {
                     break;
                 }
-                futex_wait(&thread->acknowledged,
-                           InterlockedCompareExchange(&thread->acknowledged, 0, 0));
+                futex_wait(
+                    &thread->acknowledged,
+                    InterlockedCompareExchange(&thread->acknowledged, 0, 0));
             }
             stopped =
                 (InterlockedCompareExchange(&thread->acknowledged, 0, 0) == INT32_MAX) ? 1 : 0;
@@ -1331,7 +1344,9 @@ OS_MEMMAP int Os_HostWriteBytes(int error_stream, const char *data, size_t lengt
                 if (was_pending >= 0) {
                     errno = 0;
                     result = write_bytes(
-                        (error_stream == 0) ? STDOUT_FILENO : STDERR_FILENO, data, length);
+                        (error_stream == 0) ? STDOUT_FILENO : STDERR_FILENO,
+                        data,
+                        length);
                     if ((result == 0) && (errno == EPIPE) && (was_pending == 0)) {
                         int signal_number;
                         do {

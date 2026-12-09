@@ -11,8 +11,8 @@
 #include <string.h>
 #include <stdio.h>
 
-static CanTp_ConnectionConfigType config = {
-    1u, 2u, 3u, 4u, 64u, 5u, 5u, 10u, 10u, 10u, 10u, 1u, 2u, 0xccu, 5u, 6u, 8u, 8u};
+static CanTp_ConnectionConfigType config =
+    {1u, 2u, 3u, 4u, 64u, 5u, 5u, 10u, 10u, 10u, 10u, 1u, 2u, 0xccu, 5u, 6u, 8u, 8u};
 static uint16 capacity;
 static uint16 received;
 static uint16 transmitted;
@@ -49,10 +49,11 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
     }
     return E_OK;
 }
-BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
-                                             const PduInfoType *info,
-                                             PduLengthType length,
-                                             PduLengthType *available)
+BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available)
 {
     assert(id == 5u && info->SduLength <= 7u);
     ++starts;
@@ -64,9 +65,10 @@ BufReq_ReturnType PduR_CanTpStartOfReception(PduIdType id,
     *available = (PduLengthType)capacity;
     return BUFREQ_OK;
 }
-BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyRxData(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType *available)
 {
     assert(id == 5u && info->SduLength <= (uint16)(capacity - received));
     if (info->SduLength > 0u) {
@@ -82,10 +84,11 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     ++rx_done;
     rx_result = result;
 }
-BufReq_ReturnType PduR_CanTpCopyTxData(PduIdType id,
-                                       const PduInfoType *info,
-                                       const RetryInfoType *retry,
-                                       PduLengthType *available)
+BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     PduLengthType i;
     assert(id == 6u && retry == NULL_PTR && info->SduLength <= (uint16)(capacity - transmitted));
@@ -104,15 +107,16 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     if (ModuleId != 35u || InstanceId != 0u || ApiId != 0x42u || ErrorId != 0xb0u) {
-        (void)fprintf(stderr,
-                      "Det module=%u instance=%u api=%u error=%u capacity=%u rx=%u tx=%u\n",
-                      ModuleId,
-                      InstanceId,
-                      ApiId,
-                      ErrorId,
-                      capacity,
-                      received,
-                      transmitted);
+        (void)fprintf(
+            stderr,
+            "Det module=%u instance=%u api=%u error=%u capacity=%u rx=%u tx=%u\n",
+            ModuleId,
+            InstanceId,
+            ApiId,
+            ErrorId,
+            capacity,
+            received,
+            transmitted);
     }
     assert(ModuleId == 35u && InstanceId == 0u && ApiId == 0x42u && ErrorId == 0xb0u);
     ++errors;

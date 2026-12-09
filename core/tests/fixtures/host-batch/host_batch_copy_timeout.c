@@ -5,10 +5,11 @@
 #include "Dcm.h"
 static PduR_PBConfigType timer_router;
 static PduR_TpRouteType timer_route;
-static BufReq_ReturnType timer_copy(PduIdType id,
-                                    const PduInfoType *info,
-                                    const RetryInfoType *retry,
-                                    PduLengthType *available)
+static BufReq_ReturnType timer_copy(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
 {
     const uint64_t now = Ecu_TargetNow();
     if ((now >= 11u) && (now < 212u)) {

@@ -14,8 +14,8 @@ static int phase;
 Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting)
 {
     return (((starting == TRUE) && (phase == 1)) || ((starting == FALSE) && (phase == 2)))
-               ? E_OK
-               : E_NOT_OK;
+        ? E_OK
+        : E_NOT_OK;
 }
 
 int main(void)

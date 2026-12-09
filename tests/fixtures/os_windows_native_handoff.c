@@ -29,10 +29,8 @@ DWORD WINAPI Os_TestWaitForSingleObject(HANDLE object, DWORD milliseconds)
     return refuses("wait") != 0 ? WAIT_FAILED : WaitForSingleObject(object, milliseconds);
 }
 
-DWORD WINAPI Os_TestWaitForMultipleObjects(DWORD count,
-                                           const HANDLE *objects,
-                                           BOOL all,
-                                           DWORD milliseconds)
+DWORD WINAPI
+Os_TestWaitForMultipleObjects(DWORD count, const HANDLE *objects, BOOL all, DWORD milliseconds)
 {
     if (refuses("wait-multiple") != 0) {
         return WAIT_FAILED;

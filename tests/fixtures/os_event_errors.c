@@ -24,10 +24,11 @@ void StartupHook(void) {}
 void ShutdownHook(StatusType reason) { (void)reason; }
 
 int __real_timerfd_create(int clock, int flags);
-int __real_timerfd_settime(int fd,
-                           int flags,
-                           const struct itimerspec *value,
-                           struct itimerspec *previous);
+int __real_timerfd_settime(
+    int fd,
+    int flags,
+    const struct itimerspec *value,
+    struct itimerspec *previous);
 int __real_poll(struct pollfd *fds, nfds_t count, int timeout);
 ssize_t __real_read(int fd, void *data, size_t length);
 ssize_t __real_write(int fd, const void *data, size_t length);
@@ -53,15 +54,16 @@ int __wrap_timerfd_create(int clock, int flags)
     return __real_timerfd_create(clock, flags);
 }
 
-int __wrap_timerfd_settime(int fd,
-                           int flags,
-                           const struct itimerspec *value,
-                           struct itimerspec *previous)
+int __wrap_timerfd_settime(
+    int fd,
+    int flags,
+    const struct itimerspec *value,
+    struct itimerspec *previous)
 {
     if (scenario != NULL && strcmp(scenario, "poll-deadline") == 0) {
         bad_errno |= flags != TFD_TIMER_ABSTIME || value->it_value.tv_sec != 0 ||
-                     value->it_value.tv_nsec != 110000000L || value->it_interval.tv_sec != 0 ||
-                     value->it_interval.tv_nsec != 0 || previous != NULL;
+            value->it_value.tv_nsec != 110000000L || value->it_interval.tv_sec != 0 ||
+            value->it_interval.tv_nsec != 0 || previous != NULL;
     }
     if (scenario != NULL && strcmp(scenario, "deadline-arm-error") == 0) {
         ++calls;
@@ -85,8 +87,9 @@ int __wrap_clock_gettime(clockid_t clock, struct timespec *value)
         if ((strcmp(scenario, "clock-any-initial") == 0) ||
             (strcmp(scenario, "clock-all-initial") == 0)) {
             failed_call = 1u;
-        } else if ((strcmp(scenario, "clock-single-later") == 0) ||
-                   (strcmp(scenario, "clock-all-later") == 0)) {
+        } else if (
+            (strcmp(scenario, "clock-single-later") == 0) ||
+            (strcmp(scenario, "clock-all-later") == 0)) {
             failed_call = 2u;
         } else if (strcmp(scenario, "clock-any-later") == 0) {
             /* One shared event wait checks its clock before and after poll. */
@@ -164,9 +167,9 @@ int __wrap_poll(struct pollfd *fds, nfds_t count, int timeout)
     if (scenario != NULL && strncmp(scenario, "deadline-poll-", 14u) == 0) {
         ++calls;
         bad_errno |= count != 2u || timeout != -1 || fds[1].fd != deadline_fd;
-        fds[1].revents = strcmp(scenario, "deadline-poll-invalid") == 0  ? POLLNVAL
-                         : strcmp(scenario, "deadline-poll-hangup") == 0 ? POLLHUP
-                                                                         : POLLERR | POLLIN;
+        fds[1].revents = strcmp(scenario, "deadline-poll-invalid") == 0 ? POLLNVAL
+            : strcmp(scenario, "deadline-poll-hangup") == 0             ? POLLHUP
+                                                                        : POLLERR | POLLIN;
         return 1;
     }
     if ((scenario != NULL) && (strncmp(scenario, "poll-", 5u) == 0)) {
@@ -316,17 +319,18 @@ int main(int argc, char **argv)
         const BOOL all = strstr(scenario, "-all-") != NULL ? 1 : 0;
         HANDLE observed =
             ((strstr(scenario, "-initial") != NULL) || (strcmp(scenario, "clock-all-later") == 0))
-                ? event
-                : manual;
+            ? event
+            : manual;
         const DWORD result = strstr(scenario, "-single-") != NULL
-                                 ? WaitForSingleObject(observed, 0u)
-                                 : WaitForMultipleObjects(1u, &observed, all, 0u);
+            ? WaitForSingleObject(observed, 0u)
+            : WaitForMultipleObjects(1u, &observed, all, 0u);
         const DWORD expected = strstr(scenario, "-normal") != NULL ? WAIT_TIMEOUT : WAIT_FAILED;
         if (result != expected) {
-            printf("clock wait result=%lu expected=%lu calls=%u\n",
-                   (unsigned long)result,
-                   (unsigned long)expected,
-                   clock_calls);
+            printf(
+                "clock wait result=%lu expected=%lu calls=%u\n",
+                (unsigned long)result,
+                (unsigned long)expected,
+                clock_calls);
             return 14;
         }
         if (expected == WAIT_TIMEOUT) {
@@ -400,19 +404,19 @@ int main(int argc, char **argv)
         }
     } else {
         const DWORD milliseconds = (strcmp(scenario, "poll-error-infinite") == 0) ? INFINITE
-                                   : (strcmp(scenario, "poll-deadline") == 0)     ? 10u
+            : (strcmp(scenario, "poll-deadline") == 0)                            ? 10u
                                                                                   : 0u;
         HANDLE observed[2] = {event, manual};
         const DWORD result = (multiple != 0)
-                                 ? WaitForMultipleObjects(2u, observed, FALSE, milliseconds)
-                                 : WaitForSingleObject(event, milliseconds);
+            ? WaitForMultipleObjects(2u, observed, FALSE, milliseconds)
+            : WaitForSingleObject(event, milliseconds);
         const DWORD expected =
             ((strcmp(scenario, "wait-read-empty") == 0) || (strcmp(scenario, "poll-deadline") == 0))
-                ? WAIT_TIMEOUT
+            ? WAIT_TIMEOUT
             : ((strcmp(scenario, "poll-interrupted") == 0) ||
                (strcmp(scenario, "wait-read-interrupted") == 0))
-                ? WAIT_OBJECT_0
-                : WAIT_FAILED;
+            ? WAIT_OBJECT_0
+            : WAIT_FAILED;
         if (result != expected) {
             return 5;
         }

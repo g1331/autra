@@ -44,14 +44,16 @@ DWORD __wrap_Os_LinuxThreadId(void)
     return strcmp(scenario, "identity-error") == 0 ? 0u : __real_Os_LinuxThreadId();
 }
 
-int __real_pthread_create(pthread_t *thread,
-                          const pthread_attr_t *attributes,
-                          void *(*entry)(void *),
-                          void *argument);
-int __wrap_pthread_create(pthread_t *thread,
-                          const pthread_attr_t *attributes,
-                          void *(*entry)(void *),
-                          void *argument)
+int __real_pthread_create(
+    pthread_t *thread,
+    const pthread_attr_t *attributes,
+    void *(*entry)(void *),
+    void *argument);
+int __wrap_pthread_create(
+    pthread_t *thread,
+    const pthread_attr_t *attributes,
+    void *(*entry)(void *),
+    void *argument)
 {
     if (strcmp(scenario, "context-error") == 0) {
         (void)fputs("actor_context_rejected\n", stderr);

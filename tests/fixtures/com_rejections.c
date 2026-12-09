@@ -27,9 +27,10 @@ Os_Atomic32Type Os_HostAtomicExchange(volatile Os_Atomic32Type *address, Os_Atom
 {
     return __atomic_exchange_n(address, value, __ATOMIC_SEQ_CST);
 }
-Os_Atomic32Type Os_HostAtomicCompareExchange(volatile Os_Atomic32Type *address,
-                                             Os_Atomic32Type desired,
-                                             Os_Atomic32Type expected)
+Os_Atomic32Type Os_HostAtomicCompareExchange(
+    volatile Os_Atomic32Type *address,
+    Os_Atomic32Type desired,
+    Os_Atomic32Type expected)
 {
     Os_Atomic32Type prior = expected;
     __atomic_compare_exchange_n(address, &prior, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);

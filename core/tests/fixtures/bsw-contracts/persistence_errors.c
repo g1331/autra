@@ -26,7 +26,11 @@ static Std_ReturnType Development(uint16 module, uint8 instance, uint8 api, uint
         assert(result == ((error == 0x15u) ? NVM_REQ_PENDING : NVM_REQ_OK));
     }
     (void)printf(
-        "%u/%u/%u/%u\n", (unsigned)module, (unsigned)instance, (unsigned)api, (unsigned)error);
+        "%u/%u/%u/%u\n",
+        (unsigned)module,
+        (unsigned)instance,
+        (unsigned)api,
+        (unsigned)error);
     assert(fflush(stdout) == 0);
     return E_OK;
 }

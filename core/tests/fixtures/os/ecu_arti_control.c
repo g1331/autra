@@ -12,7 +12,8 @@
 static const char *expected_os;
 static unsigned observations;
 static uintptr_t alarm_base_address;
-int Ecu_TargetTestFailStage(unsigned stage) {
+int Ecu_TargetTestFailStage(unsigned stage)
+{
     /* Stage 9 precedes the periodic owner cycle: once per 10 ms application
      * run in the single chain, every tick on the mainline. Observe only the
      * configured 10 ms application points. */
@@ -26,8 +27,9 @@ int Ecu_TargetTestFailStage(unsigned stage) {
         require(GetCounterValue(0u, &counter) == E_OK && counter == observations * UINT64_C(10));
         require(Os_ArtiCounters[0] == counter);
         require(Os_TargetInspectActivation(0u, &actual) == E_OK && actual.state == RUNNING);
-        require(Os_ArtiTasks[0].state == RUNNING &&
-                Os_ArtiTasks[0].priority == actual.effective_priority);
+        require(
+            Os_ArtiTasks[0].state == RUNNING &&
+            Os_ArtiTasks[0].priority == actual.effective_priority);
         require(Os_ArtiTasks[0].activations == actual.count && actual.count == 1u);
         require(Os_ArtiTasks[0].events == actual.events);
         require(Os_ArtiTaskStacks[0] != NULL && Os_ArtiTaskStacks[0]->role == 'T');
@@ -41,8 +43,9 @@ int Ecu_TargetTestFailStage(unsigned stage) {
         require(scheduler_stack->sp >= scheduler_stack->reserve_low);
         require(scheduler_stack->sp < scheduler_stack->high);
         require(Os_ArtiTaskStacks[0]->context_valid == 1u && context != NULL);
-        require(context->Rsp >= Os_ArtiTaskStacks[0]->reserve_low &&
-                context->Rsp < Os_ArtiTaskStacks[0]->high);
+        require(
+            context->Rsp >= Os_ArtiTaskStacks[0]->reserve_low &&
+            context->Rsp < Os_ArtiTaskStacks[0]->high);
 #if defined(_WIN32)
         require(context->Rip != 0u && Os_ArtiNativeContextSize == sizeof(CONTEXT));
 #else
@@ -53,12 +56,15 @@ int Ecu_TargetTestFailStage(unsigned stage) {
         if (Ecu_OsConfig.timing->alarm_count != 0u) {
             static AlarmBaseType base;
             require(Ecu_OsConfig.timing->alarm_count == 2u);
-            require(Os_ArtiAlarms[0].active == 1u && Os_ArtiAlarms[0].cycle == 10u &&
-                    Os_ArtiAlarms[0].remaining == 10u);
-            require(Os_ArtiAlarms[1].active == 1u && Os_ArtiAlarms[1].cycle == 1u &&
-                    Os_ArtiAlarms[1].remaining == 1u);
-            require(GetAlarmBase(0u, &base) == E_OK && base.maxallowedvalue == 65535u &&
-                    base.ticksperbase == 1u && base.mincycle == 1u);
+            require(
+                Os_ArtiAlarms[0].active == 1u && Os_ArtiAlarms[0].cycle == 10u &&
+                Os_ArtiAlarms[0].remaining == 10u);
+            require(
+                Os_ArtiAlarms[1].active == 1u && Os_ArtiAlarms[1].cycle == 1u &&
+                Os_ArtiAlarms[1].remaining == 1u);
+            require(
+                GetAlarmBase(0u, &base) == E_OK && base.maxallowedvalue == 65535u &&
+                base.ticksperbase == 1u && base.mincycle == 1u);
             alarm_base_address = (uintptr_t)&base;
 #ifdef ARTI_REQUIRE_FULL_ADDRESS
             require(alarm_base_address > UINT32_MAX);
@@ -67,10 +73,12 @@ int Ecu_TargetTestFailStage(unsigned stage) {
             ScheduleTableStatusType status = 99u;
             require(Ecu_OsConfig.timing->schedule_table_count == 2u);
             require(GetScheduleTableStatus(0u, &status) == E_OK && status == SCHEDULETABLE_RUNNING);
-            require(Os_ArtiScheduleTables[0].status == SCHEDULETABLE_RUNNING &&
-                    Os_ArtiScheduleTables[0].remaining == 10u);
-            require(Os_ArtiScheduleTables[1].status == SCHEDULETABLE_RUNNING &&
-                    Os_ArtiScheduleTables[1].remaining == 1u);
+            require(
+                Os_ArtiScheduleTables[0].status == SCHEDULETABLE_RUNNING &&
+                Os_ArtiScheduleTables[0].remaining == 10u);
+            require(
+                Os_ArtiScheduleTables[1].status == SCHEDULETABLE_RUNNING &&
+                Os_ArtiScheduleTables[1].remaining == 1u);
         }
         if (Ecu_OsConfig.resource_count != 0u) {
             require(GetResource(RES_SCHEDULER) == E_OK && Os_ArtiResourceOwners[0] == 1u);
@@ -82,7 +90,8 @@ int Ecu_TargetTestFailStage(unsigned stage) {
     }
     return 0;
 }
-static void arti_require_at(int accepted, unsigned line) {
+static void arti_require_at(int accepted, unsigned line)
+{
     if (accepted == 0) {
         fprintf(stderr, "ARTI consumer assertion failed after actor shutdown: line=%u\n", line);
         Os_HostExit(7u);
@@ -90,21 +99,25 @@ static void arti_require_at(int accepted, unsigned line) {
 }
 #define arti_require(accepted) arti_require_at((accepted), __LINE__)
 void Ecu_TargetTestRetire(unsigned stage) { (void)stage; }
-void Ecu_TargetTestShutdown(StatusType reason) {
+void Ecu_TargetTestShutdown(StatusType reason)
+{
     unsigned start = 0u, waits = 0u, releases = 0u, errors = 0u;
     unsigned getters = 0u, rejected = 0u, alarm_addresses = 0u, isr_start = 0u, isr_stop = 0u;
     if (reason != E_OK || observations != 2u ||
         __atomic_load_n(Os_ArtiOsReady, __ATOMIC_SEQ_CST) != 0) {
-        (void)fprintf(stderr,
-                      "ARTI shutdown reason=%u observations=%u ready=%ld\n",
-                      reason,
-                      observations,
-                      (long)__atomic_load_n(Os_ArtiOsReady, __ATOMIC_SEQ_CST));
+        (void)fprintf(
+            stderr,
+            "ARTI shutdown reason=%u observations=%u ready=%ld\n",
+            reason,
+            observations,
+            (long)__atomic_load_n(Os_ArtiOsReady, __ATOMIC_SEQ_CST));
     }
-    arti_require(reason == E_OK && observations == 2u &&
-                 __atomic_load_n(Os_ArtiOsReady, __ATOMIC_SEQ_CST) == 0);
-    arti_require(Arti_EventCount > 0 && Arti_EventCount <= (long)ARTI_EVENT_CAPACITY &&
-                 Arti_EventsDropped == 0);
+    arti_require(
+        reason == E_OK && observations == 2u &&
+        __atomic_load_n(Os_ArtiOsReady, __ATOMIC_SEQ_CST) == 0);
+    arti_require(
+        Arti_EventCount > 0 && Arti_EventCount <= (long)ARTI_EVENT_CAPACITY &&
+        Arti_EventsDropped == 0);
     for (long i = 0L; i < Arti_EventCount; ++i) {
         const Arti_Event *event = &Arti_Events[i];
         arti_require(event->published == 1L);
@@ -132,8 +145,11 @@ void Ecu_TargetTestShutdown(StatusType reason) {
                 fprintf(
                     stderr,
                     "ARTI pointer record index=%ld valid=%u actual=%llu expected=%llu status=%u\n",
-                    i, event->address_valid, (unsigned long long)event->event_address,
-                    (unsigned long long)alarm_base_address, event->service_status);
+                    i,
+                    event->address_valid,
+                    (unsigned long long)event->event_address,
+                    (unsigned long long)alarm_base_address,
+                    event->service_status);
             }
             arti_require(event->address_valid == 1u && event->event_address == alarm_base_address);
             arti_require(event->event_parameter == (uint32_t)alarm_base_address);
@@ -153,19 +169,25 @@ void Ecu_TargetTestShutdown(StatusType reason) {
     }
     if (!(start > 20u && waits >= 20u && releases >= 20u)) {
         (void)fprintf(
-            stderr, "ARTI task events start=%u waits=%u releases=%u\n", start, waits, releases);
+            stderr,
+            "ARTI task events start=%u waits=%u releases=%u\n",
+            start,
+            waits,
+            releases);
     }
     arti_require(start > 20u && waits >= 20u && releases >= 20u);
     arti_require(errors == 2u && rejected == 2u && getters == 2u);
     arti_require(isr_start > 0u && isr_start == isr_stop);
     arti_require(alarm_addresses == (Ecu_OsConfig.timing->alarm_count != 0u ? 2u : 0u));
-    printf("arti_consumer os=%s observations=2 getters=2 errors=2 internal_services=0 dropped=0\n",
-           expected_os);
+    printf(
+        "arti_consumer os=%s observations=2 getters=2 errors=2 internal_services=0 dropped=0\n",
+        expected_os);
     if (fflush(stdout) != 0) {
         Os_HostExit(93u);
     }
 }
-int main(int argc, char **argv) {
+int main(int argc, char **argv)
+{
     if (argc != 2) {
         return 7;
     }

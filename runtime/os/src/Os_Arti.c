@@ -34,8 +34,8 @@ OS_MEMMAP StatusType Os_ArtiAccessStatus(void) { return os_arti_access_status; }
 OS_MEMMAP Os_ArtiCallerType Os_ArtiCallerSave(void)
 {
     const Arti_AddressCapture address = Arti_SaveAddressCapture();
-    const Os_ArtiCallerType previous = {
-        os_arti_internal_depth, os_arti_service_depth, os_arti_access_status, address};
+    const Os_ArtiCallerType previous =
+        {os_arti_internal_depth, os_arti_service_depth, os_arti_access_status, address};
     os_arti_internal_depth = 0u;
     os_arti_service_depth = 0u;
     os_arti_access_status = E_OK;
@@ -180,12 +180,13 @@ OS_MEMMAP static boolean os_arti_start_core_task(OSServiceIdType service, uint32
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_StartOS_Start, p);
             break;
         case OSServiceId_GetActiveApplicationMode:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_GetActiveApplicationMode_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetActiveApplicationMode_Start,
+                p);
             break;
         case OSServiceId_GetTaskID:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetTaskID_Start, p);
@@ -209,7 +210,7 @@ OS_MEMMAP static boolean os_arti_start_core_task(OSServiceIdType service, uint32
     return handled;
 }
 
-OS_MEMMAP static boolean os_arti_start_sync_time(OSServiceIdType service, uint32 p)
+OS_MEMMAP static boolean os_arti_start_resource_event(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
     switch (service) {
@@ -218,7 +219,12 @@ OS_MEMMAP static boolean os_arti_start_sync_time(OSServiceIdType service, uint32
             break;
         case OSServiceId_ReleaseResource:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ReleaseResource_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ReleaseResource_Start,
+                p);
             break;
         case OSServiceId_Schedule:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_Schedule_Start, p);
@@ -235,17 +241,43 @@ OS_MEMMAP static boolean os_arti_start_sync_time(OSServiceIdType service, uint32
         case OSServiceId_GetEvent:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetEvent_Start, p);
             break;
+        default:
+            handled = FALSE;
+            break;
+    }
+    return handled;
+}
+
+OS_MEMMAP static boolean os_arti_start_counter_alarm_query(OSServiceIdType service, uint32 p)
+{
+    boolean handled = TRUE;
+    switch (service) {
         case OSServiceId_IncrementCounter:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_IncrementCounter_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_IncrementCounter_Start,
+                p);
             break;
         case OSServiceId_GetCounterValue:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetCounterValue_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetCounterValue_Start,
+                p);
             break;
         case OSServiceId_GetElapsedValue:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetElapsedValue_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetElapsedValue_Start,
+                p);
             break;
         case OSServiceId_GetAlarmBase:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetAlarmBase_Start, p);
@@ -260,7 +292,7 @@ OS_MEMMAP static boolean os_arti_start_sync_time(OSServiceIdType service, uint32
     return handled;
 }
 
-OS_MEMMAP static boolean os_arti_start_alarm_sched(OSServiceIdType service, uint32 p)
+OS_MEMMAP static boolean os_arti_start_alarm_control(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
     switch (service) {
@@ -273,37 +305,61 @@ OS_MEMMAP static boolean os_arti_start_alarm_sched(OSServiceIdType service, uint
         case OSServiceId_CancelAlarm:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_CancelAlarm_Start, p);
             break;
+        default:
+            handled = FALSE;
+            break;
+    }
+    return handled;
+}
+
+OS_MEMMAP static boolean os_arti_start_schedule_table(OSServiceIdType service, uint32 p)
+{
+    boolean handled = TRUE;
+    switch (service) {
         case OSServiceId_StartScheduleTableRel:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_StartScheduleTableRel_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_StartScheduleTableRel_Start,
+                p);
             break;
         case OSServiceId_StartScheduleTableAbs:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_StartScheduleTableAbs_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_StartScheduleTableAbs_Start,
+                p);
             break;
         case OSServiceId_StopScheduleTable:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_StopScheduleTable_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_StopScheduleTable_Start,
+                p);
             break;
         case OSServiceId_NextScheduleTable:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_NextScheduleTable_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_NextScheduleTable_Start,
+                p);
             break;
         case OSServiceId_GetScheduleTableStatus:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_GetScheduleTableStatus_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetScheduleTableStatus_Start,
+                p);
             break;
         default:
             handled = FALSE;
@@ -317,28 +373,31 @@ OS_MEMMAP static boolean os_arti_start_int_source(OSServiceIdType service, uint3
     boolean handled = TRUE;
     switch (service) {
         case OSServiceId_DisableInterruptSource:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_DisableInterruptSource_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_DisableInterruptSource_Start,
+                p);
             break;
         case OSServiceId_EnableInterruptSource:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_EnableInterruptSource_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_EnableInterruptSource_Start,
+                p);
             break;
         case OSServiceId_ClearPendingInterrupt:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_ClearPendingInterrupt_Start,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ClearPendingInterrupt_Start,
+                p);
             break;
         default:
             handled = FALSE;
@@ -347,33 +406,74 @@ OS_MEMMAP static boolean os_arti_start_int_source(OSServiceIdType service, uint3
     return handled;
 }
 
-OS_MEMMAP static boolean os_arti_start_int_global(OSServiceIdType service, uint32 p)
+OS_MEMMAP static boolean os_arti_start_all_interrupts(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
     switch (service) {
         case OSServiceId_EnableAllInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_EnableAllInterrupts_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_EnableAllInterrupts_Start,
+                p);
             break;
         case OSServiceId_DisableAllInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_DisableAllInterrupts_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_DisableAllInterrupts_Start,
+                p);
             break;
         case OSServiceId_ResumeAllInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ResumeAllInterrupts_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ResumeAllInterrupts_Start,
+                p);
             break;
         case OSServiceId_SuspendAllInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_SuspendAllInterrupts_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_SuspendAllInterrupts_Start,
+                p);
             break;
+        default:
+            handled = FALSE;
+            break;
+    }
+    return handled;
+}
+
+OS_MEMMAP static boolean os_arti_start_os_interrupts(OSServiceIdType service, uint32 p)
+{
+    boolean handled = TRUE;
+    switch (service) {
         case OSServiceId_ResumeOSInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ResumeOSInterrupts_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ResumeOSInterrupts_Start,
+                p);
             break;
         case OSServiceId_SuspendOSInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_SuspendOSInterrupts_Start, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_SuspendOSInterrupts_Start,
+                p);
             break;
         default:
             handled = FALSE;
@@ -399,12 +499,13 @@ OS_MEMMAP static boolean os_arti_return_core_task(OSServiceIdType service, uint3
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetCoreID_Return, p);
             break;
         case OSServiceId_GetActiveApplicationMode:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_GetActiveApplicationMode_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetActiveApplicationMode_Return,
+                p);
             break;
         case OSServiceId_GetTaskID:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetTaskID_Return, p);
@@ -417,7 +518,12 @@ OS_MEMMAP static boolean os_arti_return_core_task(OSServiceIdType service, uint3
             break;
         case OSServiceId_TerminateTask:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_TerminateTask_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_TerminateTask_Return,
+                p);
             break;
         case OSServiceId_ChainTask:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ChainTask_Return, p);
@@ -430,7 +536,7 @@ OS_MEMMAP static boolean os_arti_return_core_task(OSServiceIdType service, uint3
     return handled;
 }
 
-OS_MEMMAP static boolean os_arti_return_sync_time(OSServiceIdType service, uint32 p)
+OS_MEMMAP static boolean os_arti_return_resource_event(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
     switch (service) {
@@ -439,7 +545,12 @@ OS_MEMMAP static boolean os_arti_return_sync_time(OSServiceIdType service, uint3
             break;
         case OSServiceId_ReleaseResource:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ReleaseResource_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ReleaseResource_Return,
+                p);
             break;
         case OSServiceId_Schedule:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_Schedule_Return, p);
@@ -456,17 +567,43 @@ OS_MEMMAP static boolean os_arti_return_sync_time(OSServiceIdType service, uint3
         case OSServiceId_GetEvent:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetEvent_Return, p);
             break;
+        default:
+            handled = FALSE;
+            break;
+    }
+    return handled;
+}
+
+OS_MEMMAP static boolean os_arti_return_counter_alarm_query(OSServiceIdType service, uint32 p)
+{
+    boolean handled = TRUE;
+    switch (service) {
         case OSServiceId_IncrementCounter:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_IncrementCounter_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_IncrementCounter_Return,
+                p);
             break;
         case OSServiceId_GetCounterValue:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetCounterValue_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetCounterValue_Return,
+                p);
             break;
         case OSServiceId_GetElapsedValue:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetElapsedValue_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetElapsedValue_Return,
+                p);
             break;
         case OSServiceId_GetAlarmBase:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_GetAlarmBase_Return, p);
@@ -481,7 +618,7 @@ OS_MEMMAP static boolean os_arti_return_sync_time(OSServiceIdType service, uint3
     return handled;
 }
 
-OS_MEMMAP static boolean os_arti_return_alarm_sched(OSServiceIdType service, uint32 p)
+OS_MEMMAP static boolean os_arti_return_alarm_control(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
     switch (service) {
@@ -494,37 +631,61 @@ OS_MEMMAP static boolean os_arti_return_alarm_sched(OSServiceIdType service, uin
         case OSServiceId_CancelAlarm:
             ARTI_TRACE(SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_CancelAlarm_Return, p);
             break;
+        default:
+            handled = FALSE;
+            break;
+    }
+    return handled;
+}
+
+OS_MEMMAP static boolean os_arti_return_schedule_table(OSServiceIdType service, uint32 p)
+{
+    boolean handled = TRUE;
+    switch (service) {
         case OSServiceId_StartScheduleTableRel:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_StartScheduleTableRel_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_StartScheduleTableRel_Return,
+                p);
             break;
         case OSServiceId_StartScheduleTableAbs:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_StartScheduleTableAbs_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_StartScheduleTableAbs_Return,
+                p);
             break;
         case OSServiceId_StopScheduleTable:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_StopScheduleTable_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_StopScheduleTable_Return,
+                p);
             break;
         case OSServiceId_NextScheduleTable:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_NextScheduleTable_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_NextScheduleTable_Return,
+                p);
             break;
         case OSServiceId_GetScheduleTableStatus:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_GetScheduleTableStatus_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_GetScheduleTableStatus_Return,
+                p);
             break;
         default:
             handled = FALSE;
@@ -538,28 +699,31 @@ OS_MEMMAP static boolean os_arti_return_int_source(OSServiceIdType service, uint
     boolean handled = TRUE;
     switch (service) {
         case OSServiceId_DisableInterruptSource:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_DisableInterruptSource_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_DisableInterruptSource_Return,
+                p);
             break;
         case OSServiceId_EnableInterruptSource:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_EnableInterruptSource_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_EnableInterruptSource_Return,
+                p);
             break;
         case OSServiceId_ClearPendingInterrupt:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_ClearPendingInterrupt_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ClearPendingInterrupt_Return,
+                p);
             break;
         default:
             handled = FALSE;
@@ -568,41 +732,74 @@ OS_MEMMAP static boolean os_arti_return_int_source(OSServiceIdType service, uint
     return handled;
 }
 
-OS_MEMMAP static boolean os_arti_return_int_global(OSServiceIdType service, uint32 p)
+OS_MEMMAP static boolean os_arti_return_all_interrupts(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
     switch (service) {
         case OSServiceId_EnableAllInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_EnableAllInterrupts_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_EnableAllInterrupts_Return,
+                p);
             break;
         case OSServiceId_DisableAllInterrupts:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_DisableAllInterrupts_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_DisableAllInterrupts_Return,
+                p);
             break;
         case OSServiceId_ResumeAllInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ResumeAllInterrupts_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ResumeAllInterrupts_Return,
+                p);
             break;
         case OSServiceId_SuspendAllInterrupts:
-            ARTI_TRACE(SPRVSR,
-                       AR_CP_OS_SERVICECALLS,
-                       Os,
-                       0u,
-                       OsServiceCall_SuspendAllInterrupts_Return,
-                       p);
+            ARTI_TRACE(
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_SuspendAllInterrupts_Return,
+                p);
             break;
+        default:
+            handled = FALSE;
+            break;
+    }
+    return handled;
+}
+
+OS_MEMMAP static boolean os_arti_return_os_interrupts(OSServiceIdType service, uint32 p)
+{
+    boolean handled = TRUE;
+    switch (service) {
         case OSServiceId_ResumeOSInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_ResumeOSInterrupts_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_ResumeOSInterrupts_Return,
+                p);
             break;
         case OSServiceId_SuspendOSInterrupts:
             ARTI_TRACE(
-                SPRVSR, AR_CP_OS_SERVICECALLS, Os, 0u, OsServiceCall_SuspendOSInterrupts_Return, p);
+                SPRVSR,
+                AR_CP_OS_SERVICECALLS,
+                Os,
+                0u,
+                OsServiceCall_SuspendOSInterrupts_Return,
+                p);
             break;
         default:
             handled = FALSE;
@@ -616,16 +813,22 @@ OS_MEMMAP void Os_ArtiService(OSServiceIdType service, uint32 parameter, sint32 
     boolean valid;
     if (returning != 0) {
         valid = (os_arti_return_core_task(service, parameter) == TRUE) ||
-                (os_arti_return_sync_time(service, parameter) == TRUE) ||
-                (os_arti_return_alarm_sched(service, parameter) == TRUE) ||
-                (os_arti_return_int_source(service, parameter) == TRUE) ||
-                (os_arti_return_int_global(service, parameter) == TRUE);
+            (os_arti_return_resource_event(service, parameter) == TRUE) ||
+            (os_arti_return_counter_alarm_query(service, parameter) == TRUE) ||
+            (os_arti_return_alarm_control(service, parameter) == TRUE) ||
+            (os_arti_return_schedule_table(service, parameter) == TRUE) ||
+            (os_arti_return_int_source(service, parameter) == TRUE) ||
+            (os_arti_return_all_interrupts(service, parameter) == TRUE) ||
+            (os_arti_return_os_interrupts(service, parameter) == TRUE);
     } else {
         valid = (os_arti_start_core_task(service, parameter) == TRUE) ||
-                (os_arti_start_sync_time(service, parameter) == TRUE) ||
-                (os_arti_start_alarm_sched(service, parameter) == TRUE) ||
-                (os_arti_start_int_source(service, parameter) == TRUE) ||
-                (os_arti_start_int_global(service, parameter) == TRUE);
+            (os_arti_start_resource_event(service, parameter) == TRUE) ||
+            (os_arti_start_counter_alarm_query(service, parameter) == TRUE) ||
+            (os_arti_start_alarm_control(service, parameter) == TRUE) ||
+            (os_arti_start_schedule_table(service, parameter) == TRUE) ||
+            (os_arti_start_int_source(service, parameter) == TRUE) ||
+            (os_arti_start_all_interrupts(service, parameter) == TRUE) ||
+            (os_arti_start_os_interrupts(service, parameter) == TRUE);
     }
     if (valid == FALSE) {
         assert(0);

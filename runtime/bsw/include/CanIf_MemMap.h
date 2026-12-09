@@ -40,8 +40,8 @@
 #error "CanIf_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                            \
-    defined(CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANIF_START_SEC_CODE) ||            \
+#if defined(CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                 \
+    defined(CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANIF_START_SEC_CODE) || \
     defined(CANIF_STOP_SEC_CODE)
 #error "CanIf_MemMap requires exactly one supported marker"
 #endif

@@ -147,15 +147,15 @@ Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting)
     const Os_HookPhaseType phase = Os_HookContext();
 #if (ECU_TARGET_PERSISTENCE == STD_ON)
     const boolean at_startup = (phase == OS_HOOK_STARTUP) ||
-                               ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) &&
-                                (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
+        ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) &&
+         (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
 #else
     const boolean at_startup = phase == OS_HOOK_STARTUP;
 #endif
     return (((starting == TRUE) && at_startup) ||
             ((starting == FALSE) && (phase == OS_HOOK_SHUTDOWN)))
-               ? E_OK
-               : E_NOT_OK;
+        ? E_OK
+        : E_NOT_OK;
 }
 /* MR12 RULE 8.7 VIOLATION: Retain the owner-checked clock export for delivered control programs;
  * callers must own this target; the private logical epoch remains owner-only. */
@@ -215,10 +215,10 @@ StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecord *record)
 StatusType Ecu_TargetPrepare(void)
 {
     StatusType status;
-    if (Os_HostAtomicCompareExchange(&lifecycle,
-                                     (Os_Atomic32Type)ECU_TARGET_INITIALIZING,
-                                     (Os_Atomic32Type)ECU_TARGET_UNPREPARED) !=
-        (Os_Atomic32Type)ECU_TARGET_UNPREPARED) {
+    if (Os_HostAtomicCompareExchange(
+            &lifecycle,
+            (Os_Atomic32Type)ECU_TARGET_INITIALIZING,
+            (Os_Atomic32Type)ECU_TARGET_UNPREPARED) != (Os_Atomic32Type)ECU_TARGET_UNPREPARED) {
         return E_OS_STATE;
     }
     status = Os_TargetPrepare(&Ecu_OsConfig);
@@ -298,7 +298,11 @@ void ShutdownHook(StatusType Error)
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
 StatusType Ecu_TargetPostFrame(
-    uint64_t at, uint32_t id, uint8_t dlc, const uint8_t data[8], uint64_t *ticket)
+    uint64_t at,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t data[8],
+    uint64_t *ticket)
 {
     Ecu_Input input = {0};
     StatusType status;
@@ -409,8 +413,9 @@ StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrame *frames, uint16_t count
             if (host_frame_shape(frame->channel, frame->id, frame->dlc) == 0) {
                 return E_OS_VALUE;
             }
-        } else if ((!host_can_if_controller(frame->channel, &controller)) ||
-                   (frame->kind < ECU_BATCH_STOPPED) || (frame->kind > ECU_BATCH_STARTED)) {
+        } else if (
+            (!host_can_if_controller(frame->channel, &controller)) ||
+            (frame->kind < ECU_BATCH_STOPPED) || (frame->kind > ECU_BATCH_STARTED)) {
             return E_OS_VALUE;
         }
     }
@@ -426,10 +431,11 @@ void Ecu_TargetAbortNative(StatusType reason)
     Os_HostSleepMs(600u);
     Os_HostExit((uint32_t)failure);
 }
-StatusType Ecu_TargetPostBatch(uint64_t at,
-                               const Ecu_BatchFrame *frames,
-                               uint16_t count,
-                               uint64_t *ticket)
+StatusType Ecu_TargetPostBatch(
+    uint64_t at,
+    const Ecu_BatchFrame *frames,
+    uint16_t count,
+    uint64_t *ticket)
 {
     Os_TickCompletionType completed;
     Ecu_Input input = {0};
@@ -512,13 +518,14 @@ void Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType p
         }
     }
 }
-EcuStatus Ecu_TargetEnqueueTransmit(uint8 controller,
-                                    PduIdType pdu,
-                                    uint32_t id,
-                                    uint8_t dlc,
-                                    const uint8_t *data,
-                                    boolean brs,
-                                    uint32 data_phase_bitrate)
+EcuStatus Ecu_TargetEnqueueTransmit(
+    uint8 controller,
+    PduIdType pdu,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t *data,
+    boolean brs,
+    uint32 data_phase_bitrate)
 {
     static uint64_t
         next_output_ticket;       /**< Owner-only monotonic output identity; initially zero. */
@@ -528,7 +535,7 @@ EcuStatus Ecu_TargetEnqueueTransmit(uint8 controller,
         return ECU_ERR_IO;
     }
     boolean writable = Can_IsWireLength(id, dlc) && (data != NULL) && Can_IsValidId(id) &&
-                       (next_output_ticket != UINT64_MAX);
+        (next_output_ticket != UINT64_MAX);
     if (writable) {
         writable = load(&slot->state) == 0;
     }

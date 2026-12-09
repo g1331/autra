@@ -117,8 +117,9 @@ int main(void)
     assert(positive == 1u);
     assert(Can_Inject(0x320u, 0u, bytes, 0u) == ECU_OK && received == 0u);
     assert(Can_Inject(0x320u, 0u, bytes, 0u) == ECU_ERR_CAN_BUSY && lost == 0u);
-    assert(Can_InternalRxIndication(0x320u, 0u, bytes, 0u) == ECU_ERR_CAN_BUSY && lost == 0u &&
-           received == 0u);
+    assert(
+        Can_InternalRxIndication(0x320u, 0u, bytes, 0u) == ECU_ERR_CAN_BUSY && lost == 0u &&
+        received == 0u);
     Can_MainFunction_Read();
     assert(received == 1u && lost == 1u);
     Can_MainFunction_Read();

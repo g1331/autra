@@ -21,14 +21,15 @@ static unsigned offline_errors;
 
 static uint8 abstract_for(uint8 channel) { return CHANNELS - 1u - channel; }
 
-EcuStatus Ecu_ExecutionTransmit(Can_TxSinkType sink,
-                                uint8 controller,
-                                PduIdType handle,
-                                uint32 id,
-                                uint8 dlc,
-                                const uint8 *data,
-                                boolean brs,
-                                uint32 data_phase_bitrate)
+EcuStatus Ecu_ExecutionTransmit(
+    Can_TxSinkType sink,
+    uint8 controller,
+    PduIdType handle,
+    uint32 id,
+    uint8 dlc,
+    const uint8 *data,
+    boolean brs,
+    uint32 data_phase_bitrate)
 {
     assert(sink == NULL_PTR && controller < CHANNELS);
     const uint8 abstract = abstract_for(controller);
@@ -118,8 +119,8 @@ static void configure(void)
         .hardware = hoh,
         .hardware_count = 2u * CHANNELS,
     };
-    static const CanIf_ConfigType canif = {
-        rx, 2u * CHANNELS, tx, 2u * CHANNELS, mode, bus_off, canif_controllers, CHANNELS};
+    static const CanIf_ConfigType canif =
+        {rx, 2u * CHANNELS, tx, 2u * CHANNELS, mode, bus_off, canif_controllers, CHANNELS};
     for (uint8 channel = 0u; channel < CHANNELS; ++channel) {
         const uint8 abstract = abstract_for(channel);
         const Can_HwHandleType hrh = 2u * channel;
@@ -133,7 +134,15 @@ static void configure(void)
             const PduIdType handle = abstract + (fd * CHANNELS);
             const uint32 id = (fd != 0u) ? (ID | CAN_ID_EXTENDED_FLAG | CAN_ID_FD_FLAG) : ID;
             rx[handle] = (CanIf_RxPduConfigType){
-                id, handle, 1u, FALSE, abstract, hrh, 0u, 0u, CANIF_UL_LSDUR};
+                id,
+                handle,
+                1u,
+                FALSE,
+                abstract,
+                hrh,
+                0u,
+                0u,
+                CANIF_UL_LSDUR};
             tx[handle] = (CanIf_TxPduConfigType){id, handle, 1u, abstract, hth, 0u, 0u};
             if (handle == 0u) {
                 rx[handle].frame_offset = 1u;

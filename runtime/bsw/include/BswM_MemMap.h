@@ -40,8 +40,8 @@
 #error "BswM_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                             \
-    defined(BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(BSWM_START_SEC_CODE) ||              \
+#if defined(BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                \
+    defined(BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(BSWM_START_SEC_CODE) || \
     defined(BSWM_STOP_SEC_CODE)
 #error "BswM_MemMap requires exactly one supported marker"
 #endif

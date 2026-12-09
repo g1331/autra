@@ -59,10 +59,8 @@ DET_CODE void Det_Start(void)
     /* SWS_Det_00025 permits no action when startup storage is not selected. */
 }
 
-DET_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId,
-                                               uint8 InstanceId,
-                                               uint8 ApiId,
-                                               uint8 ErrorId)
+DET_CODE Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     const Det_ConfigType *config = NULL_PTR;
     SchM_Enter_Det_DET_STATE();
@@ -82,10 +80,8 @@ DET_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId,
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-DET_CODE Std_ReturnType Det_ReportError(uint16 ModuleId,
-                                        uint8 InstanceId,
-                                        uint8 ApiId,
-                                        uint8 ErrorId)
+DET_CODE Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     const Det_ConfigType *config = NULL_PTR;
     SchM_Enter_Det_DET_STATE();

@@ -23,9 +23,10 @@ static OS_HOST_THREAD_LOCAL unsigned waiting;
 void StartupHook(void) {}
 void ShutdownHook(StatusType reason) { (void)reason; }
 int __real_poll(struct pollfd *fds, nfds_t count, int timeout);
-int __real_Os_LinuxFutexWait(const volatile int32_t *address,
-                             int32_t expected,
-                             const struct timespec *interval);
+int __real_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *interval);
 
 static void require(int accepted, int stage)
 {
@@ -50,9 +51,10 @@ int __wrap_poll(struct pollfd *fds, nfds_t count, int timeout)
     return __real_poll(fds, count, timeout);
 }
 
-int __wrap_Os_LinuxFutexWait(const volatile int32_t *address,
-                             int32_t expected,
-                             const struct timespec *interval)
+int __wrap_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *interval)
 {
     before_native_wait();
     return __real_Os_LinuxFutexWait(address, expected, interval);
@@ -63,9 +65,9 @@ static DWORD actor(void *argument)
     (void)argument;
     require(WaitForSingleObject(gate, INFINITE) == WAIT_OBJECT_0, 21);
     waiting = 1u;
-    wait_result = mode == 2u   ? WaitForSingleObject(mutex, BUDGET_MS)
-                  : mode == 1u ? WaitForMultipleObjects(2u, events, FALSE, BUDGET_MS)
-                               : WaitForSingleObject(events[0], BUDGET_MS);
+    wait_result = mode == 2u ? WaitForSingleObject(mutex, BUDGET_MS)
+        : mode == 1u         ? WaitForMultipleObjects(2u, events, FALSE, BUDGET_MS)
+                             : WaitForSingleObject(events[0], BUDGET_MS);
     finished_at = GetTickCount64();
     return 0u;
 }
@@ -100,20 +102,22 @@ int main(int argc, char **argv)
     require(ResumeThread(thread) == 1u, 30);
     require(WaitForSingleObject(thread, 2000u) == WAIT_OBJECT_0, 31);
     const uint64_t after = finished_at - resumed_at;
-    printf("deadline mode=%s result=%lu after_resume_ms=%llu paused_ms=%llu budget_ms=%u\n",
-           argv[1],
-           (unsigned long)wait_result,
-           (unsigned long long)after,
-           (unsigned long long)(resumed_at - paused_at),
-           BUDGET_MS);
+    printf(
+        "deadline mode=%s result=%lu after_resume_ms=%llu paused_ms=%llu budget_ms=%u\n",
+        argv[1],
+        (unsigned long)wait_result,
+        (unsigned long long)after,
+        (unsigned long long)(resumed_at - paused_at),
+        BUDGET_MS);
     require(fflush(stdout) == 0, 34);
     require(wait_result == WAIT_TIMEOUT, 53);
     require(after <= RESUME_BOUND_MS, 54);
     if (mode == 2u) {
         require(ReleaseMutex(mutex) != 0, 32);
     }
-    require(CloseHandle(thread) != 0 && CloseHandle(mutex) != 0 && CloseHandle(gate) != 0 &&
-                CloseHandle(events[0]) != 0 && CloseHandle(events[1]) != 0,
-            33);
+    require(
+        CloseHandle(thread) != 0 && CloseHandle(mutex) != 0 && CloseHandle(gate) != 0 &&
+            CloseHandle(events[0]) != 0 && CloseHandle(events[1]) != 0,
+        33);
     return 0;
 }

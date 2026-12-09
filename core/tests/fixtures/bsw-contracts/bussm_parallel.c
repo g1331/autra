@@ -82,14 +82,15 @@ static const CanIf_RxPduConfigType receives[] = {
     {0x320u, 21u, 1u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType transmits[] = {{0x321u, 51u, 1u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType canif = {receives,
-                                       1u,
-                                       transmits,
-                                       1u,
-                                       Ecu_HostBusSM_ControllerModeIndication,
-                                       Ecu_HostBusSM_ControllerBusOff,
-                                       canif_controllers,
-                                       1u};
+static const CanIf_ConfigType canif = {
+    receives,
+    1u,
+    transmits,
+    1u,
+    Ecu_HostBusSM_ControllerModeIndication,
+    Ecu_HostBusSM_ControllerBusOff,
+    canif_controllers,
+    1u};
 static const Can_ConfigType can = {.sink = sink};
 static const Ecu_HostBusSM_ChannelConfigType bus_channels[] = {{0u, 0u}};
 static const Ecu_HostBusSM_ConfigType bussm = {bus_channels, 1u};
@@ -97,13 +98,15 @@ static const NetworkHandleType user_channels[] = {0u};
 static const ComM_UserModeConfigType users[] = {{1u, user_channels, 1u, NULL_PTR}};
 static const ComM_ChannelConfigType channels[] = {
     {0u, 1u, entered_no, entered_silent, entered_full}};
-static const ComM_ConfigType comm = {
-    channels, 1u, users, 1u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
+static const ComM_ConfigType comm =
+    {channels, 1u, users, 1u, Ecu_HostBusSM_RequestComMode, Ecu_HostBusSM_GetCurrentComMode};
 
-Std_ReturnType __real_CanIf_SetControllerMode(uint8 ControllerId,
-                                              Can_ControllerStateType ControllerMode);
-Std_ReturnType __wrap_CanIf_SetControllerMode(uint8 ControllerId,
-                                              Can_ControllerStateType ControllerMode)
+Std_ReturnType __real_CanIf_SetControllerMode(
+    uint8 ControllerId,
+    Can_ControllerStateType ControllerMode);
+Std_ReturnType __wrap_CanIf_SetControllerMode(
+    uint8 ControllerId,
+    Can_ControllerStateType ControllerMode)
 {
     ++transitions;
     return __real_CanIf_SetControllerMode(ControllerId, ControllerMode);
@@ -238,8 +241,9 @@ int main(void)
     /* Exits: channel lookup, pending check, ApplyMode's lookup, request record, publisher
      * claim, publication taken, and the actual mode read's lookup and pending check. */
     window(&armed, 8u, COMM_SILENT_COMMUNICATION, complete_while_publishing);
-    assert(publish_count == 2u && published[0] == COMM_SILENT_COMMUNICATION &&
-           published[1] == COMM_FULL_COMMUNICATION);
+    assert(
+        publish_count == 2u && published[0] == COMM_SILENT_COMMUNICATION &&
+        published[1] == COMM_FULL_COMMUNICATION);
     assert(Ecu_HostBusSM_GetCurrentComMode(0u, &mode) == E_OK && mode == COMM_FULL_COMMUNICATION);
     assert(transitions == 1u);
     publish_count = 0u;

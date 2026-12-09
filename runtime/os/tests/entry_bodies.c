@@ -43,8 +43,9 @@ void ErrorHook(StatusType error)
 {
     check(errors == 0u);
     if (is("alarm")) {
-        check(error == 2u && GetISRID() == INVALID_ISR && OSErrorGetServiceId() == 130u &&
-              OSError_ActivateTask_TaskID() == 1u);
+        check(
+            error == 2u && GetISRID() == INVALID_ISR && OSErrorGetServiceId() == 130u &&
+            OSError_ActivateTask_TaskID() == 1u);
     } else {
         check(GetISRID() == 5u && OSErrorGetServiceId() == 252u);
         check(error == (is("cleanup-mask") ? 9u : 6u));
@@ -55,16 +56,17 @@ void ErrorHook(StatusType error)
 }
 void ShutdownHook(StatusType error)
 {
-    printf("entry_bodies scenario=%s parents=%u children=%u workers=%u alarms=%u errors=%u "
-           "trace=%s reason=%u\n",
-           scenario,
-           parents,
-           children,
-           workers,
-           alarms,
-           errors,
-           trace,
-           error);
+    printf(
+        "entry_bodies scenario=%s parents=%u children=%u workers=%u alarms=%u errors=%u "
+        "trace=%s reason=%u\n",
+        scenario,
+        parents,
+        children,
+        workers,
+        alarms,
+        errors,
+        trace,
+        error);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -170,15 +172,16 @@ int main(int argc, char **argv)
     };
     const Os_ResourceConfigType resource = {0u, 2u, 3u, UINT32_C(1) << 5u, 0u, 0u};
     const Os_CounterConfigType counter = {0u, 15u, 1u, 1u, 1u};
-    const Os_AlarmConfigType alarm = {
-        0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, AlarmBody, 0u, 0u, 0u, 0u, 0u};
+    const Os_AlarmConfigType alarm =
+        {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, AlarmBody, 0u, 0u, 0u, 0u, 0u};
     const Os_TimeConfigType time = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
     const Os_HookConfigType hooks = {ErrorHook, NULL, NULL};
-    Os_IsrEntryType entries[OS_MAX_INTERRUPTS] = {[5u] = OS_ISR_ENTRY(ParentISR),
-                                                  [6u] = OS_ISR_ENTRY(ChildISR)};
+    Os_IsrEntryType entries[OS_MAX_INTERRUPTS] = {
+        [5u] = OS_ISR_ENTRY(ParentISR),
+        [6u] = OS_ISR_ENTRY(ChildISR)};
     Os_IsrConfigType interrupts = {.priorities = {[5u] = 1u, [6u] = 2u}, .entries = entries};
-    Os_TargetConfigType target = {
-        tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, &interrupts, 0u};
+    Os_TargetConfigType target =
+        {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, &interrupts, 0u};
     if (is("invalid-priority")) {
         interrupts.priorities[5u] = 0u;
     } else if (is("invalid-kernel")) {
@@ -201,7 +204,10 @@ int main(int argc, char **argv)
     const StatusType prepared = Os_TargetPrepare(&target);
     if (strncmp(scenario, "invalid-", 8u) == 0) {
         printf(
-            "entry_bodies rejection=%s status=%u started=%u\n", scenario, prepared, isOsStarted());
+            "entry_bodies rejection=%s status=%u started=%u\n",
+            scenario,
+            prepared,
+            isOsStarted());
         return prepared == E_OS_VALUE && isOsStarted() == FALSE ? 0 : 1;
     }
     check(prepared == E_OK);

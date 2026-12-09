@@ -40,8 +40,8 @@
 #error "ComM_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(COMM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                             \
-    defined(COMM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(COMM_START_SEC_CODE) ||              \
+#if defined(COMM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                \
+    defined(COMM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(COMM_START_SEC_CODE) || \
     defined(COMM_STOP_SEC_CODE)
 #error "ComM_MemMap requires exactly one supported marker"
 #endif

@@ -179,13 +179,15 @@ int main(void)
 #endif
     BswM_Init(&configuration);
     window(indicate_while_acting);
-    assert(action_count == 3u && actions[0] == COMM_FULL_COMMUNICATION &&
-           actions[1] == COMM_SILENT_COMMUNICATION && actions[2] == COMM_SILENT_COMMUNICATION);
+    assert(
+        action_count == 3u && actions[0] == COMM_FULL_COMMUNICATION &&
+        actions[1] == COMM_SILENT_COMMUNICATION && actions[2] == COMM_SILENT_COMMUNICATION);
     assert(failures == 0u);
     window(indicate_distinct_ports);
-    assert(action_count == 3u && action_channels[0] == 7u && action_channels[1] == 7u &&
-           action_channels[2] == 89u && actions[0] == COMM_FULL_COMMUNICATION &&
-           actions[1] == COMM_NO_COMMUNICATION && actions[2] == COMM_SILENT_COMMUNICATION);
+    assert(
+        action_count == 3u && action_channels[0] == 7u && action_channels[1] == 7u &&
+        action_channels[2] == 89u && actions[0] == COMM_FULL_COMMUNICATION &&
+        actions[1] == COMM_NO_COMMUNICATION && actions[2] == COMM_SILENT_COMMUNICATION);
     assert(failures == 1u && failed_channel == 89u);
     window(deinitialize_while_acting);
     assert(action_count == 1u && actions[0] == COMM_FULL_COMMUNICATION);
@@ -195,8 +197,9 @@ int main(void)
     BswM_ComM_CurrentMode(7u, COMM_NO_COMMUNICATION); /* The processor has ended. */
     assert(action_count == 2u && actions[1] == COMM_NO_COMMUNICATION);
     window(restart_while_acting);
-    assert(action_count == 2u && actions[0] == COMM_FULL_COMMUNICATION &&
-           actions[1] == COMM_SILENT_COMMUNICATION);
+    assert(
+        action_count == 2u && actions[0] == COMM_FULL_COMMUNICATION &&
+        actions[1] == COMM_SILENT_COMMUNICATION);
 #if defined(_WIN32)
     DeleteCriticalSection(&handshake);
 #endif

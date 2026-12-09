@@ -10,10 +10,8 @@
  * Callouts receive the original identity and should return E_OK. Det ignores
  * their return values, so a misbehaving callout cannot suppress later ones.
  */
-typedef Std_ReturnType (*Det_ErrorHookType)(uint16 ModuleId,
-                                            uint8 InstanceId,
-                                            uint8 ApiId,
-                                            uint8 ErrorId);
+typedef Std_ReturnType (
+    *Det_ErrorHookType)(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
 /** SWS_Det_00210: immutable configuration; concurrent Init calls are not allowed.
  * Arrays and their targets remain alive until all reports using them finish.
  */
@@ -54,10 +52,8 @@ DET_CODE void Det_Start(void);
  * Reentrancy: Concurrent and nested reports are supported; callouts run outside DET_STATE.
  * Ownership: No parameter is retained; the active configuration outlives the report.
  */
-DET_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId,
-                                               uint8 InstanceId,
-                                               uint8 ApiId,
-                                               uint8 ErrorId);
+DET_CODE Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
 /** Notify development hooks, then halt execution (SWS_Det_00009/00026/00208).
  * @param[in] ModuleId Calling module identifier, 0..65535.
  * @param[in] InstanceId Calling instance, 0..255; 0 for single-instance modules.
@@ -70,10 +66,8 @@ DET_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId,
  * without invoking the hooks again on that thread.
  * Ownership: No parameter is retained; hooks run outside DET_STATE before host halt.
  */
-DET_CODE Std_ReturnType Det_ReportError(uint16 ModuleId,
-                                        uint8 InstanceId,
-                                        uint8 ApiId,
-                                        uint8 ErrorId);
+DET_CODE Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

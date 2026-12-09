@@ -11,10 +11,10 @@
 #endif
 #include "ComStack_Types.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) ||                                             \
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) ||                                             \
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
@@ -135,8 +135,8 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
  * upper-layer callback; not inside an exclusive area. Reentrancy: reentrant for different
  * controllers; not for the same controller. Ownership: None.
  */
-CANIF_CODE Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
-                                                  Can_ControllerStateType ControllerMode);
+CANIF_CODE Std_ReturnType
+CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 /** Read the mapped driver mode (SWS_CANIF_00229).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] ControllerModePtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -146,8 +146,8 @@ CANIF_CODE Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId,
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerMode(uint8 ControllerId,
-                                                  Can_ControllerStateType *ControllerModePtr);
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr);
 /** Read the mapped driver error state (SWS_CANIF_91001).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] ErrorStatePtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -157,8 +157,8 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerMode(uint8 ControllerId,
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerErrorState(uint8 ControllerId,
-                                                        Can_ErrorStateType *ErrorStatePtr);
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
 /** Read the mapped driver receive error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] RxErrorCounterPtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -168,8 +168,8 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerErrorState(uint8 ControllerId,
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerRxErrorCounter(uint8 ControllerId,
-                                                            uint8 *RxErrorCounterPtr);
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
 /** Read the mapped driver transmit error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] TxErrorCounterPtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -179,8 +179,8 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerRxErrorCounter(uint8 ControllerId,
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerTxErrorCounter(uint8 ControllerId,
-                                                            uint8 *TxErrorCounterPtr);
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
 /** Change PDU gating on the started controller (SWS_CANIF_00008).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[in] PduModeRequest OFFLINE, TX_OFFLINE or ONLINE; TX_OFFLINE_ACTIVE is not selected.
@@ -235,8 +235,9 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
  * Reentrancy: reentrant.
  * Ownership: No storage is retained; mode and cancelled-request callbacks run outside CANIF_STATE.
  */
-CANIF_CODE void CanIf_ControllerModeIndication(uint8 ControllerId,
-                                               Can_ControllerStateType ControllerMode);
+CANIF_CODE void CanIf_ControllerModeIndication(
+    uint8 ControllerId,
+    Can_ControllerStateType ControllerMode);
 /** Apply bus-off gating and publish the driver event (SWS_CANIF_00218).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @par Return

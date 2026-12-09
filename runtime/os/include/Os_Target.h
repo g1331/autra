@@ -14,7 +14,7 @@
 #define OS_MAX_RESOURCES 8u /**< Maximum external resource descriptors and held-resource depth. */
 #define OS_MAX_INTERNAL_RESOURCES 2u  /**< Maximum internal resource descriptors. */
 #define OS_MAX_INTERRUPTS         32u /**< Native vector slots including reserved kernel vectors. */
-#define OS_MAX_ISR_PRIORITY                                                                        \
+#define OS_MAX_ISR_PRIORITY \
     31u                     /**< Highest application ISR priority; larger values preempt smaller. */
 #define OS_SCHEDULE_FULL 0u /**< Fully preemptable Task scheduling selection. */
 #define OS_SCHEDULE_NON  1u /**< Nonpreemptable Task scheduling selection. */

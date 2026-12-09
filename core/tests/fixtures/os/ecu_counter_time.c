@@ -5,29 +5,29 @@
 #define EXPECTED_COUNTER_MAX 65535u
 #endif
 #ifdef COUNTER_TIME_RENAMED
-#define CONVERT_NS(ticks) OS_TICKS2NS_RenamedCounter(ticks)
-#define CONVERT_US(ticks) OS_TICKS2US_RenamedCounter(ticks)
-#define CONVERT_MS(ticks) OS_TICKS2MS_RenamedCounter(ticks)
+#define CONVERT_NS(ticks)  OS_TICKS2NS_RenamedCounter(ticks)
+#define CONVERT_US(ticks)  OS_TICKS2US_RenamedCounter(ticks)
+#define CONVERT_MS(ticks)  OS_TICKS2MS_RenamedCounter(ticks)
 #define CONVERT_SEC(ticks) OS_TICKS2SEC_RenamedCounter(ticks)
-#define NAMED_MAX OSMAXALLOWEDVALUE_RenamedCounter
-#define NAMED_BASE OSTICKSPERBASE_RenamedCounter
-#define NAMED_MIN OSMINCYCLE_RenamedCounter
-#define COUNTER_ID OS_COUNTER_ID_RenamedCounter
-#define ID_MAX OSMAXALLOWEDVALUE_OS_COUNTER_ID_RenamedCounter
-#define ID_BASE OSTICKSPERBASE_OS_COUNTER_ID_RenamedCounter
-#define ID_MIN OSMINCYCLE_OS_COUNTER_ID_RenamedCounter
+#define NAMED_MAX          OSMAXALLOWEDVALUE_RenamedCounter
+#define NAMED_BASE         OSTICKSPERBASE_RenamedCounter
+#define NAMED_MIN          OSMINCYCLE_RenamedCounter
+#define COUNTER_ID         OS_COUNTER_ID_RenamedCounter
+#define ID_MAX             OSMAXALLOWEDVALUE_OS_COUNTER_ID_RenamedCounter
+#define ID_BASE            OSTICKSPERBASE_OS_COUNTER_ID_RenamedCounter
+#define ID_MIN             OSMINCYCLE_OS_COUNTER_ID_RenamedCounter
 #else
-#define CONVERT_NS(ticks) OS_TICKS2NS_SystemCounter(ticks)
-#define CONVERT_US(ticks) OS_TICKS2US_SystemCounter(ticks)
-#define CONVERT_MS(ticks) OS_TICKS2MS_SystemCounter(ticks)
+#define CONVERT_NS(ticks)  OS_TICKS2NS_SystemCounter(ticks)
+#define CONVERT_US(ticks)  OS_TICKS2US_SystemCounter(ticks)
+#define CONVERT_MS(ticks)  OS_TICKS2MS_SystemCounter(ticks)
 #define CONVERT_SEC(ticks) OS_TICKS2SEC_SystemCounter(ticks)
-#define NAMED_MAX OSMAXALLOWEDVALUE_SystemCounter
-#define NAMED_BASE OSTICKSPERBASE_SystemCounter
-#define NAMED_MIN OSMINCYCLE_SystemCounter
-#define COUNTER_ID OS_COUNTER_ID_SystemCounter
-#define ID_MAX OSMAXALLOWEDVALUE_OS_COUNTER_ID_SystemCounter
-#define ID_BASE OSTICKSPERBASE_OS_COUNTER_ID_SystemCounter
-#define ID_MIN OSMINCYCLE_OS_COUNTER_ID_SystemCounter
+#define NAMED_MAX          OSMAXALLOWEDVALUE_SystemCounter
+#define NAMED_BASE         OSTICKSPERBASE_SystemCounter
+#define NAMED_MIN          OSMINCYCLE_SystemCounter
+#define COUNTER_ID         OS_COUNTER_ID_SystemCounter
+#define ID_MAX             OSMAXALLOWEDVALUE_OS_COUNTER_ID_SystemCounter
+#define ID_BASE            OSTICKSPERBASE_OS_COUNTER_ID_SystemCounter
+#define ID_MIN             OSMINCYCLE_OS_COUNTER_ID_SystemCounter
 #endif
 
 typedef struct {
@@ -44,11 +44,15 @@ static const TimeVector vectors[] = {
     {999u, UINT64_C(999000000), UINT64_C(999000), UINT64_C(999), UINT64_C(0)},
     {1000u, UINT64_C(1000000000), UINT64_C(1000000), UINT64_C(1000), UINT64_C(1)},
     {65535u, UINT64_C(65535000000), UINT64_C(65535000), UINT64_C(65535), UINT64_C(65)},
-    {UINT32_MAX, UINT64_C(4294967295000000), UINT64_C(4294967295000), UINT64_C(4294967295),
+    {UINT32_MAX,
+     UINT64_C(4294967295000000),
+     UINT64_C(4294967295000),
+     UINT64_C(4294967295),
      UINT64_C(4294967)},
 };
 
-int main(void) {
+int main(void)
+{
     size_t index;
     TickType ticks = 1000u;
     PhysicalTimeType converted;

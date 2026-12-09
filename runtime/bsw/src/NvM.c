@@ -142,8 +142,8 @@ NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcP
     return NvM_Queue(NVM_API_WRITE_BLOCK, BlockId, request);
 }
 
-NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId,
-                                           NvM_RequestResultType *RequestResultPtr)
+NVM_CODE Std_ReturnType
+NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr)
 {
     const uint16 index = NvM_Find(BlockId);
     Std_ReturnType result = E_NOT_OK;

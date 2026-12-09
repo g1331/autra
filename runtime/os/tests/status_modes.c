@@ -28,8 +28,8 @@ static void check(bool condition)
 void ErrorHook(StatusType error)
 {
     static const StatusType statuses[] = {4u, 4u, 5u, 5u, 7u, 7u, 8u, 3u, 9u};
-    static const OSServiceIdType services[] = {
-        130u, 132u, 141u, 144u, 142u, 143u, 142u, 130u, 130u};
+    static const OSServiceIdType services[] =
+        {130u, 132u, 141u, 144u, 142u, 143u, 142u, 130u, 130u};
     TaskType caller = INVALID_TASK;
     check(errors < 9u);
     check(error == statuses[errors] && OSErrorGetServiceId() == services[errors]);
@@ -48,16 +48,19 @@ void ErrorHook(StatusType error)
             check(OSError_CancelAlarm_AlarmID() == 0u);
             break;
         case 4u:
-            check(OSError_SetRelAlarm_AlarmID() == 0u && OSError_SetRelAlarm_Increment() == 1u &&
-                  OSError_SetRelAlarm_Cycle() == 0u);
+            check(
+                OSError_SetRelAlarm_AlarmID() == 0u && OSError_SetRelAlarm_Increment() == 1u &&
+                OSError_SetRelAlarm_Cycle() == 0u);
             break;
         case 5u:
-            check(OSError_SetAbsAlarm_AlarmID() == 0u && OSError_SetAbsAlarm_Start() == 2u &&
-                  OSError_SetAbsAlarm_Cycle() == 0u);
+            check(
+                OSError_SetAbsAlarm_AlarmID() == 0u && OSError_SetAbsAlarm_Start() == 2u &&
+                OSError_SetAbsAlarm_Cycle() == 0u);
             break;
         case 6u:
-            check(OSError_SetRelAlarm_AlarmID() == 0u && OSError_SetRelAlarm_Increment() == 0u &&
-                  OSError_SetRelAlarm_Cycle() == 0u);
+            check(
+                OSError_SetRelAlarm_AlarmID() == 0u && OSError_SetRelAlarm_Increment() == 0u &&
+                OSError_SetRelAlarm_Cycle() == 0u);
             break;
         default:
             check(OSError_ActivateTask_TaskID() == 99u);
@@ -69,12 +72,13 @@ void ErrorHook(StatusType error)
 }
 void ShutdownHook(StatusType error)
 {
-    (void)printf("status_modes extended=%u errors=%u peers=%u preserved=%u reason=%u\n",
-                 (unsigned)OS_STATUS_EXTENDED,
-                 errors,
-                 peers,
-                 (unsigned)(remaining == UINT64_MAX),
-                 (unsigned)error);
+    (void)printf(
+        "status_modes extended=%u errors=%u peers=%u preserved=%u reason=%u\n",
+        (unsigned)OS_STATUS_EXTENDED,
+        errors,
+        peers,
+        (unsigned)(remaining == UINT64_MAX),
+        (unsigned)error);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -116,8 +120,8 @@ int main(void)
     const Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
     const Os_TimeConfigType time = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
     const Os_HookConfigType hooks = {ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target = {
-        tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
+    const Os_TargetConfigType target =
+        {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

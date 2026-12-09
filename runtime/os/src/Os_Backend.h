@@ -177,9 +177,8 @@ OS_MEMMAP sint32 Os_HookQueryContext(void);
 
 OS_MEMMAP sint32 Os_ErrorHookConfigured(void);
 
-OS_MEMMAP StatusType Os_ErrorResult(OSServiceIdType service,
-                                    StatusType status,
-                                    const Os_ErrorParametersType *arguments);
+OS_MEMMAP StatusType
+Os_ErrorResult(OSServiceIdType service, StatusType status, const Os_ErrorParametersType *arguments);
 
 OS_MEMMAP void Os_HookInvoke(void (*hook)(void), Os_HookPhaseType selected);
 
@@ -225,16 +224,13 @@ OS_MEMMAP StatusType Os_BackendInspect(TaskType id, Os_ActivationInfoType *info)
 
 OS_MEMMAP sint32 Os_BackendTakeIsrReschedule(void);
 
-OS_MEMMAP HANDLE Os_PortEvent(LPSECURITY_ATTRIBUTES attributes,
-                              BOOL manual,
-                              BOOL initial,
-                              LPCSTR name);
+OS_MEMMAP HANDLE
+Os_PortEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name);
 
 OS_MEMMAP HANDLE Os_PortMutex(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name);
 
-OS_MEMMAP HANDLE Os_PortTaskThread(TaskFunction_t code,
-                                   void *argument,
-                                   const StackType_t *buffer_top);
+OS_MEMMAP HANDLE
+Os_PortTaskThread(TaskFunction_t code, void *argument, const StackType_t *buffer_top);
 
 OS_MEMMAP void Os_PortResumeThread(HANDLE thread);
 
@@ -258,8 +254,9 @@ OS_MEMMAP boolean Os_Implementation_isOsStarted(void);
 
 OS_MEMMAP StatusType Os_Implementation_TerminateTask(void);
 
-OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(ScheduleTableType ScheduleTableID_From,
-                                                         ScheduleTableType ScheduleTableID_To);
+OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(
+    ScheduleTableType ScheduleTableID_From,
+    ScheduleTableType ScheduleTableID_To);
 
 /* Resource lookup shared across the OS implementation units. */
 

@@ -53,8 +53,8 @@ static int valid_context(HANDLE thread, CONTEXT *context)
     uintptr_t high;
     size_t guard;
     return GetThreadContext(thread, context) != 0 && context->ContextFlags == CONTEXT_CONTROL &&
-           Os_HostStackRange(thread, &low, &high, &guard) != 0 && context->Rsp >= low + guard &&
-           context->Rsp < high;
+        Os_HostStackRange(thread, &low, &high, &guard) != 0 && context->Rsp >= low + guard &&
+        context->Rsp < high;
 }
 
 static DWORD WINAPI detached_actor(void *argument)
@@ -80,7 +80,7 @@ static int detached_close(void)
     }
     thread = CreateThread(NULL, 262144u, detached_actor, NULL, 0u, NULL);
     return thread != NULL && CloseHandle(thread) != FALSE && Os_HostSetEvent(detach_gate) != 0 &&
-           WaitForSingleObject(detach_done, 2000u) == WAIT_OBJECT_0;
+        WaitForSingleObject(detach_done, 2000u) == WAIT_OBJECT_0;
 }
 
 int main(void)
@@ -153,7 +153,8 @@ int main(void)
     if (detached_close() == 0) {
         return 10;
     }
-    puts("suspend=acknowledged resume=progress context=preserved terminal=irreversible "
-         "running=stopped closed=detached");
+    puts(
+        "suspend=acknowledged resume=progress context=preserved terminal=irreversible "
+        "running=stopped closed=detached");
     return 0;
 }

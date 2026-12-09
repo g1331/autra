@@ -4,11 +4,16 @@ ContinuationIndentWidth: 4
 UseTab: Never
 ColumnLimit: 100
 BreakBeforeBraces: Linux
+AlignAfterOpenBracket: AlwaysBreak
+AllowAllParametersOfDeclarationOnNextLine: false
+AllowAllArgumentsOnNextLine: false
 BinPackArguments: false
 BinPackLongBracedList: false
 BinPackParameters: OnePerLine
 IndentCaseLabels: true
 AlignConsecutiveMacros: Consecutive
+AlignOperands: DontAlign
+AlignEscapedNewlines: Left
 InsertBraces: true
 PenaltyReturnTypeOnItsOwnLine: 10000
 SortIncludes: Never

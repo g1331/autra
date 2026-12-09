@@ -33,8 +33,8 @@ Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
 static void receive_and_respond(uint16 capacity)
 {
     const Dcm_ConnectionConfigType config_connection[] = {{1u, 2u, 3u, 4u}};
-    Dcm_ConfigType config = {
-        config_connection, 1u, 0x1234u, NULL_PTR, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
+    Dcm_ConfigType config =
+        {config_connection, 1u, 0x1234u, NULL_PTR, 4u, 50u, 5000u, 5u, 64u, authentication, 0u};
     uint8 bytes[256];
     uint8 response[4] = {0u};
     PduLengthType available = 123u;
@@ -50,8 +50,9 @@ static void receive_and_respond(uint16 capacity)
     assert(Dcm_StartOfReception(1u, NULL_PTR, 0u, &available) == BUFREQ_E_NOT_OK);
     assert(available == 123u);
     if (capacity < 255u) {
-        assert(Dcm_StartOfReception(1u, NULL_PTR, (PduLengthType)(capacity + 1u), &available) ==
-               BUFREQ_E_OVFL);
+        assert(
+            Dcm_StartOfReception(1u, NULL_PTR, (PduLengthType)(capacity + 1u), &available) ==
+            BUFREQ_E_OVFL);
         assert(available == 123u);
     }
     assert(Dcm_StartOfReception(1u, NULL_PTR, (PduLengthType)capacity, &available) == BUFREQ_OK);

@@ -10,11 +10,19 @@
 #include <unistd.h>
 
 extern long Os_TestRealNativeCall(
-    long number, const volatile void *first, long second, long third, const void *fourth);
+    long number,
+    const volatile void *first,
+    long second,
+    long third,
+    const void *fourth);
 extern void Os_TestFutexWait(const volatile int32_t *cell, int32_t expected);
 extern void Os_TestFutexPark(void);
 long Os_TestNativeCall(
-    long number, const volatile void *first, long second, long third, const void *fourth);
+    long number,
+    const volatile void *first,
+    long second,
+    long third,
+    const void *fourth);
 static const char *mode;
 static unsigned calls;
 static const volatile void *expected_cell;
@@ -45,7 +53,11 @@ static long injected(long result)
 }
 
 long Os_TestNativeCall(
-    long number, const volatile void *first, long second, long third, const void *fourth)
+    long number,
+    const volatile void *first,
+    long second,
+    long third,
+    const void *fourth)
 {
     if (number != __NR_futex) {
         return Os_TestRealNativeCall(number, first, second, third, fourth);
@@ -89,9 +101,9 @@ long Os_TestNativeCall(
         }
     }
     outcome = Os_TestRealNativeCall(number, first, second, third, fourth);
-    const long expected = strcmp(mode, "wake-empty") == 0      ? 0L
-                          : strcmp(mode, "wait-mismatch") == 0 ? -EAGAIN
-                                                               : -ETIMEDOUT;
+    const long expected = strcmp(mode, "wake-empty") == 0 ? 0L
+        : strcmp(mode, "wait-mismatch") == 0              ? -EAGAIN
+                                                          : -ETIMEDOUT;
     if (outcome != expected) {
         refuse(61, "kernel-outcome");
     }

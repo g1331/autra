@@ -207,7 +207,7 @@ int main(int argc, char **argv)
     }
     /* Publish once before any foreign thread starts; valid exits remain a clean control. */
     reject_unlock = strncmp(argv[1], "exit-", 5u) == 0 || strcmp(argv[1], "invalid-exit") == 0 ||
-                    strcmp(argv[1], "negative-exit") == 0;
+        strcmp(argv[1], "negative-exit") == 0;
     if (strcmp(argv[1], "normal") == 0) {
         Can_Init(&config);
         Can_Lock();

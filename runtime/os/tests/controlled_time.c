@@ -183,8 +183,9 @@ static void manual_alarms(void)
     TickType remaining = UINT64_C(777);
     EventMaskType events;
     check(GetAlarmBase(0u, &base) == E_OK);
-    check((base.maxallowedvalue == ((strcmp(scenario, "absolute-wide") == 0) ? UINT32_MAX : 15u)) &&
-          (base.ticksperbase == 1u) && (base.mincycle == 1u));
+    check(
+        (base.maxallowedvalue == ((strcmp(scenario, "absolute-wide") == 0) ? UINT32_MAX : 15u)) &&
+        (base.ticksperbase == 1u) && (base.mincycle == 1u));
     if (strcmp(scenario, "relative-wrap") == 0) {
         inc(14u);
         check(SetRelAlarm(0u, 3u, 0u) == E_OK);
@@ -249,12 +250,13 @@ static void manual_alarms(void)
         check(SetRelAlarm(0u, 1u, 0u) == E_OK);
         inc(1u);
         check(Os_TargetInspectActivation(2u, &after) == E_OK);
-        check((before.count == 1u) && (after.count == 1u) &&
-              (before.requests[0] == after.requests[0]) &&
-              (before.kernel_sequence == after.kernel_sequence) && (before.state == after.state) &&
-              (before.events == after.events) &&
-              (before.effective_priority == after.effective_priority) &&
-              (before.resource_count == after.resource_count));
+        check(
+            (before.count == 1u) && (after.count == 1u) &&
+            (before.requests[0] == after.requests[0]) &&
+            (before.kernel_sequence == after.kernel_sequence) && (before.state == after.state) &&
+            (before.events == after.events) &&
+            (before.effective_priority == after.effective_priority) &&
+            (before.resource_count == after.resource_count));
         check((error_hooks == 1u) && (last_error == E_OS_LIMIT));
         check(alarm_entries == 0u);
     } else if (strcmp(scenario, "callback") == 0) {
@@ -264,8 +266,8 @@ static void manual_alarms(void)
         check(CancelAlarm(0u) == E_OK);
         inc(2u);
         check(callbacks == 3u);
-    } else if ((strcmp(scenario, "category1-time") == 0) ||
-               (strcmp(scenario, "category2-time") == 0)) {
+    } else if (
+        (strcmp(scenario, "category1-time") == 0) || (strcmp(scenario, "category2-time") == 0)) {
         vPortGenerateSimulatedInterrupt(31u);
         check(GetEvent(0u, &events) == E_OK);
         check(events == ((strcmp(scenario, "category1-time") == 0) ? 0u : 1u));
@@ -363,8 +365,9 @@ static DWORD WINAPI requester(void *argument)
         Os_TickCompletionType record = {0};
         native_check(Os_TargetAdvanceOneTick(epoch, &ticket) == E_OK);
         native_check(ticket == epoch);
-        if (i == 1u && (strncmp(scenario, "tick-mask-", 10u) == 0 ||
-                        strncmp(scenario, "tick-owner-", 11u) == 0)) {
+        if (i == 1u &&
+            (strncmp(scenario, "tick-mask-", 10u) == 0 ||
+             strncmp(scenario, "tick-owner-", 11u) == 0)) {
             started_at = GetTickCount();
             while (InterlockedCompareExchange(&tick_mask_observed, 0, 0) == 0) {
                 native_check((GetTickCount() - started_at) < 4000u);
@@ -416,11 +419,12 @@ static DWORD WINAPI requester(void *argument)
         native_check((record.epoch == epoch) && (record.ticket == epoch));
         native_check(record.kernel_tick == (initial_kernel + (uint32_t)i));
         if (record.counter != (epoch % UINT64_C(65536))) {
-            (void)fprintf(stderr,
-                          "tick_counter epoch=%llu expected=%llu actual=%llu\n",
-                          (unsigned long long)epoch,
-                          (unsigned long long)(epoch % UINT64_C(65536)),
-                          (unsigned long long)record.counter);
+            (void)fprintf(
+                stderr,
+                "tick_counter epoch=%llu expected=%llu actual=%llu\n",
+                (unsigned long long)epoch,
+                (unsigned long long)(epoch % UINT64_C(65536)),
+                (unsigned long long)record.counter);
             ExitProcess(99u);
         }
         native_check(record.alarm_actions == (UINT64_C(1) + (((epoch % 10u) == 0u) ? 1u : 0u)));
@@ -433,8 +437,9 @@ static DWORD WINAPI requester(void *argument)
         native_check(ticket == epoch);
     }
     ticket = UINT64_C(777);
-    native_refuse(Os_TargetAdvanceOneTick(0u, &ticket),
-                  (strcmp(scenario, "epoch-max") == 0) ? E_OS_LIMIT : E_OS_VALUE);
+    native_refuse(
+        Os_TargetAdvanceOneTick(0u, &ticket),
+        (strcmp(scenario, "epoch-max") == 0) ? E_OS_LIMIT : E_OS_VALUE);
     native_check(ticket == UINT64_C(777));
     (void)InterlockedExchange(&producer_done, 1);
     Sleep(INFINITE);
@@ -563,8 +568,9 @@ static void monitor(void)
     {
         Os_ActivationInfoType value;
         check(Os_TargetInspectActivation(0u, &value) == E_OK);
-        check((value.state == (manual ? SUSPENDED : WAITING)) &&
-              (value.count == (manual ? 0u : 1u)) && (eTaskGetState(owner_handle) == eSuspended));
+        check(
+            (value.state == (manual ? SUSPENDED : WAITING)) &&
+            (value.count == (manual ? 0u : 1u)) && (eTaskGetState(owner_handle) == eSuspended));
     }
     check(work_count == steps);
     check(app_count == (unsigned)(((initial_epoch + steps) / 10u) - (initial_epoch / 10u)));
@@ -605,43 +611,48 @@ void ShutdownHook(StatusType Error)
 {
     unsigned i;
     if (strncmp(scenario, "tick-owner-", 11u) == 0) {
-        printf("dispatch_release phase=0 waiting_commit=%ld\n",
-               InterlockedCompareExchange(&dispatch_release_stage, 0, 0) == 2 ? 1L : 0L);
+        printf(
+            "dispatch_release phase=0 waiting_commit=%ld\n",
+            InterlockedCompareExchange(&dispatch_release_stage, 0, 0) == 2 ? 1L : 0L);
     }
     for (i = 0u; i < hardware_count; ++i) {
-        printf("hardware epoch=%llu kernel=%u value=%llu elapsed=%llu\n",
-               (unsigned long long)hardware[i].epoch,
-               (unsigned)hardware[i].kernel,
-               (unsigned long long)hardware[i].value,
-               (unsigned long long)hardware[i].elapsed);
+        printf(
+            "hardware epoch=%llu kernel=%u value=%llu elapsed=%llu\n",
+            (unsigned long long)hardware[i].epoch,
+            (unsigned)hardware[i].kernel,
+            (unsigned long long)hardware[i].value,
+            (unsigned long long)hardware[i].elapsed);
     }
     Os_TargetTrace('Z');
-    if (printf("time ticks=%u work=%u app=%u rejects=%u error=%u\n",
-               completed_count,
-               work_count,
-               app_count,
-               (unsigned)InterlockedCompareExchange(&native_rejects, 0, 0),
-               Error) < 0) {
+    if (printf(
+            "time ticks=%u work=%u app=%u rejects=%u error=%u\n",
+            completed_count,
+            work_count,
+            app_count,
+            (unsigned)InterlockedCompareExchange(&native_rejects, 0, 0),
+            Error) < 0) {
         ExitProcess(99u);
     }
-    if (printf("alarm entries=%u callbacks=%u errors=%u last=%u rejected=%u counter=%llu\n",
-               alarm_entries,
-               callbacks,
-               error_hooks,
-               last_error,
-               standard_rejects,
-               (unsigned long long)final_counter) < 0) {
+    if (printf(
+            "alarm entries=%u callbacks=%u errors=%u last=%u rejected=%u counter=%llu\n",
+            alarm_entries,
+            callbacks,
+            error_hooks,
+            last_error,
+            standard_rejects,
+            (unsigned long long)final_counter) < 0) {
         ExitProcess(99u);
     }
     if (printf("context rejected=%u\n", context_rejects) < 0) {
         ExitProcess(99u);
     }
     for (i = 0u; (i < steps) && (i < 3u); ++i) {
-        if (printf("TICK epoch=%llu kernel=%u counter=%llu actions=%llu\n",
-                   (unsigned long long)boundary[i].epoch,
-                   boundary[i].kernel_tick,
-                   (unsigned long long)boundary[i].counter,
-                   (unsigned long long)boundary[i].alarm_actions) < 0) {
+        if (printf(
+                "TICK epoch=%llu kernel=%u counter=%llu actions=%llu\n",
+                (unsigned long long)boundary[i].epoch,
+                boundary[i].kernel_tick,
+                (unsigned long long)boundary[i].counter,
+                (unsigned long long)boundary[i].alarm_actions) < 0) {
             ExitProcess(99u);
         }
     }
@@ -656,11 +667,12 @@ int main(int argc, char **argv)
         {1u, task_name_1, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {2u, task_name_2, alarm_task, 3u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
     Os_CounterConfigType counters[] = {{0u, 65535u, 1u, 1u, 1u}, {1u, 15u, 1u, 1u, 0u}};
-    Os_AlarmConfigType alarms[] = {{0u, 0u, OS_ALARM_EVENT, 0u, 1u, NULL, 1u, 0u, 1u, 1u, 0u},
-                                   {1u, 0u, OS_ALARM_EVENT, 0u, 2u, NULL, 1u, 0u, 10u, 10u, 0u}};
+    Os_AlarmConfigType alarms[] = {
+        {0u, 0u, OS_ALARM_EVENT, 0u, 1u, NULL, 1u, 0u, 1u, 1u, 0u},
+        {1u, 0u, OS_ALARM_EVENT, 0u, 2u, NULL, 1u, 0u, 10u, 10u, 0u}};
     Os_TimeConfigType time = {counters, 1u, alarms, 2u, 0u, 0u, 4u, NULL, NULL, 0u};
-    Os_TargetConfigType config = {
-        tasks, 3u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
+    Os_TargetConfigType config =
+        {tasks, 3u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
     scenario = (argc == 2) ? argv[1] : "thousand";
     steps = (strcmp(scenario, "thousand") == 0) ? 1000u : 1u;
     if (strcmp(scenario, "counter-order") == 0) {
@@ -676,9 +688,9 @@ int main(int argc, char **argv)
         time.counter_count = 2u;
     }
     manual = (strncmp(scenario, "absolute-", 9u) == 0) ||
-             (strcmp(scenario, "relative-wrap") == 0) || (strcmp(scenario, "action-error") == 0) ||
-             (strcmp(scenario, "callback") == 0) || (strcmp(scenario, "counter-errors") == 0) ||
-             (strcmp(scenario, "category1-time") == 0) || (strcmp(scenario, "category2-time") == 0);
+        (strcmp(scenario, "relative-wrap") == 0) || (strcmp(scenario, "action-error") == 0) ||
+        (strcmp(scenario, "callback") == 0) || (strcmp(scenario, "counter-errors") == 0) ||
+        (strcmp(scenario, "category1-time") == 0) || (strcmp(scenario, "category2-time") == 0);
     if (strcmp(scenario, "category1-time") == 0) {
         config.category1_isrs = UINT32_C(1) << 31u;
     }
@@ -691,9 +703,9 @@ int main(int argc, char **argv)
         if ((strcmp(scenario, "relative-wrap") == 0) || (strcmp(scenario, "action-error") == 0)) {
             alarms[0].action = OS_ALARM_ACTIVATE;
             alarms[0].task = 2u;
-        } else if ((strcmp(scenario, "absolute-current") == 0) ||
-                   (strcmp(scenario, "absolute-wide") == 0) ||
-                   (strcmp(scenario, "callback") == 0)) {
+        } else if (
+            (strcmp(scenario, "absolute-current") == 0) ||
+            (strcmp(scenario, "absolute-wide") == 0) || (strcmp(scenario, "callback") == 0)) {
             alarms[0].action = OS_ALARM_CALLBACK;
             alarms[0].callback = alarm_callback;
         } else {
@@ -766,8 +778,8 @@ int main(int argc, char **argv)
                                (strcmp(scenario, "config-system-missing") == 0) ||
                                (strcmp(scenario, "config-alarm-duplicate") == 0) ||
                                (strcmp(scenario, "config-alarm-counter") == 0))
-                                  ? E_OS_ID
-                                  : E_OS_VALUE;
+            ? E_OS_ID
+            : E_OS_VALUE;
         StatusType status = Os_TargetPrepare(&config);
         if (printf("prepare=%u\n", status) < 0) {
             return 99;

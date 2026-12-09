@@ -7,7 +7,7 @@
 #if defined(DET_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) ||                           \
+#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) || \
     defined(DET_MEMMAP_CALLOUT_ACTIVE) || defined(DET_MEMMAP_TLS_ACTIVE)
 #error "Nested Det memory section"
 #endif
@@ -24,7 +24,7 @@
 #elif defined(DET_START_SEC_VAR_CLEARED_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_START_SEC_VAR_CLEARED_8
-#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) ||                           \
+#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) || \
     defined(DET_MEMMAP_CALLOUT_ACTIVE) || defined(DET_MEMMAP_TLS_ACTIVE)
 #error "Nested Det memory section"
 #endif
@@ -45,7 +45,7 @@
 #elif defined(DET_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_START_SEC_CODE
-#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) ||                           \
+#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) || \
     defined(DET_MEMMAP_CALLOUT_ACTIVE) || defined(DET_MEMMAP_TLS_ACTIVE)
 #error "Nested Det memory section"
 #endif
@@ -62,7 +62,7 @@
 #elif defined(DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE
-#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) ||                           \
+#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) || \
     defined(DET_MEMMAP_CALLOUT_ACTIVE) || defined(DET_MEMMAP_TLS_ACTIVE)
 #error "Nested Det memory section"
 #endif
@@ -80,10 +80,10 @@
 #error "Det_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(DET_START_SEC_VAR_CLEARED_8) || defined(DET_STOP_SEC_VAR_CLEARED_8) ||                 \
-    defined(DET_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                              \
-    defined(DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DET_START_SEC_CODE) ||                \
-    defined(DET_STOP_SEC_CODE) || defined(DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE) ||             \
+#if defined(DET_START_SEC_VAR_CLEARED_8) || defined(DET_STOP_SEC_VAR_CLEARED_8) ||     \
+    defined(DET_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                  \
+    defined(DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DET_START_SEC_CODE) ||    \
+    defined(DET_STOP_SEC_CODE) || defined(DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE) || \
     defined(DET_STOP_SEC_ECU_DETRUNTIMECALLOUT_CODE)
 #error "Det_MemMap requires exactly one supported marker"
 #endif

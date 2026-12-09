@@ -35,12 +35,13 @@ OS_MEMMAP BOOL Os_HostSetEvent(HANDLE event);
 /* Stop the backend after the selected Win64 guard handler captures a stack fault. */
 OS_MEMMAP void Os_BackendStackFault(char failed_role);
 /** Create the native actor requested by the backend, retaining Win32 ownership semantics. */
-OS_MEMMAP HANDLE Os_HostCreateThread(LPSECURITY_ATTRIBUTES attributes,
-                                     SIZE_T stack,
-                                     LPTHREAD_START_ROUTINE start,
-                                     LPVOID argument,
-                                     DWORD flags,
-                                     LPDWORD id);
+OS_MEMMAP HANDLE Os_HostCreateThread(
+    LPSECURITY_ATTRIBUTES attributes,
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

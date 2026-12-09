@@ -23,9 +23,17 @@ static volatile sig_atomic_t captured_signal;
 static const void *frame_source;
 static volatile sig_atomic_t frame_copies;
 void *Os_TestNativeCopy(
-    void *destination, const void *source, size_t length, size_t capacity, int moving);
+    void *destination,
+    const void *source,
+    size_t length,
+    size_t capacity,
+    int moving);
 void *Os_TestNativeCopy(
-    void *destination, const void *source, size_t length, size_t capacity, int moving)
+    void *destination,
+    const void *source,
+    size_t length,
+    size_t capacity,
+    int moving)
 {
     if (source == frame_source && frame_source != NULL) {
         ++frame_copies;
@@ -86,10 +94,11 @@ static DWORD deep_actor(void *argument)
         }
         (void)fclose(maps);
     }
-    printf("native-stack usable=%lu shadow=%lu ssp=%lu\n",
-           (unsigned long)(high - low - guard),
-           shadow_size,
-           (unsigned long)ssp);
+    printf(
+        "native-stack usable=%lu shadow=%lu ssp=%lu\n",
+        (unsigned long)(high - low - guard),
+        shadow_size,
+        (unsigned long)ssp);
     (void)fflush(stdout);
     deep_call(50000u);
     return deep_returns == 50001u ? 0u : 2u;
@@ -227,8 +236,7 @@ int main(int argc, char **argv)
         raise(SIGUSR1) != 0) {
         return reject_context("setup", 9);
     }
-    const char *failure =
-        captured_signal != 1                                                           ? "signal-sp"
+    const char *failure = captured_signal != 1                                         ? "signal-sp"
         : captured.Rsp != expected_sp                                                  ? "rsp"
         : captured.ContextFlags != CONTEXT_CONTROL                                     ? "flags"
         : memcmp(expected_fp, &captured.native.__fpregs_mem, sizeof(expected_fp)) != 0 ? "fp"
@@ -302,7 +310,8 @@ int main(int argc, char **argv)
         CloseHandle(owned) == FALSE || CloseHandle(other) == FALSE) {
         return 8;
     }
-    puts("native facilities futex=2 mapping=1 mutex_owner=1 recursion=2 error=classified "
-         "context=signal+self");
+    puts(
+        "native facilities futex=2 mapping=1 mutex_owner=1 recursion=2 error=classified "
+        "context=signal+self");
     return 0;
 }

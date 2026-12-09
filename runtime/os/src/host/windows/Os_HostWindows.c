@@ -4,12 +4,13 @@
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 /* Native allocation stays in the selected host provider; the backend owns admission. */
-OS_MEMMAP HANDLE Os_HostCreateThread(LPSECURITY_ATTRIBUTES attributes,
-                                     SIZE_T stack,
-                                     LPTHREAD_START_ROUTINE start,
-                                     LPVOID argument,
-                                     DWORD flags,
-                                     LPDWORD id)
+OS_MEMMAP HANDLE Os_HostCreateThread(
+    LPSECURITY_ATTRIBUTES attributes,
+    SIZE_T stack,
+    LPTHREAD_START_ROUTINE start,
+    LPVOID argument,
+    DWORD flags,
+    LPDWORD id)
 {
     return CreateThread(attributes, stack, start, argument, flags, id);
 }

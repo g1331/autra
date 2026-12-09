@@ -122,10 +122,11 @@ OS_MEMMAP void Os_BackendReleaseInternal(uint32 index)
     }
 }
 
-OS_MEMMAP static StatusType resource_acquire(uint32 task,
-                                             uint32 resource,
-                                             const Os_ResourceConfigType *config,
-                                             uint32 isr)
+OS_MEMMAP static StatusType resource_acquire(
+    uint32 task,
+    uint32 resource,
+    const Os_ResourceConfigType *config,
+    uint32 isr)
 {
     const uint32 depth = resource_depth[task];
     if ((depth >= OS_MAX_RESOURCES) || (resource_owner[resource] != 0u) ||
@@ -243,8 +244,8 @@ OS_MEMMAP void Os_BackendFillResourceInfo(uint32 index, Os_ActivationInfoType *i
     for (j = 0u; j < info->resource_count; ++j) {
         const uint32 resource = owned_resources[index][j];
         info->resources[j] = (resource < Os_Config->resource_count)
-                                 ? Os_Config->resources[resource].id
-                                 : RES_SCHEDULER;
+            ? Os_Config->resources[resource].id
+            : RES_SCHEDULER;
     }
 }
 #define OS_STOP_SEC_CODE

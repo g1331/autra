@@ -29,7 +29,7 @@
 #ifndef OS_USE_PARAMETER_ACCESS
 #define OS_USE_PARAMETER_ACCESS STD_ON
 #endif
-#if ((OS_USE_GET_SERVICE_ID != STD_OFF) && (OS_USE_GET_SERVICE_ID != STD_ON)) ||                   \
+#if ((OS_USE_GET_SERVICE_ID != STD_OFF) && (OS_USE_GET_SERVICE_ID != STD_ON)) || \
     ((OS_USE_PARAMETER_ACCESS != STD_OFF) && (OS_USE_PARAMETER_ACCESS != STD_ON))
 #error Invalid OS error-access configuration
 #endif

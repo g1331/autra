@@ -47,7 +47,9 @@ static int write_incomplete(void)
     const Os_Atomic32Type lost = Os_HostAtomicLoad(&incomplete);
     if ((incomplete_delivered == 0u) && (lost != 0)) {
         if (Os_HostWriteBytes(
-                1, "COM_TX_REJECT_INCOMPLETE\n", sizeof("COM_TX_REJECT_INCOMPLETE\n") - 1u) == 0) {
+                1,
+                "COM_TX_REJECT_INCOMPLETE\n",
+                sizeof("COM_TX_REJECT_INCOMPLETE\n") - 1u) == 0) {
             return 0;
         }
         incomplete_delivered = 1u;

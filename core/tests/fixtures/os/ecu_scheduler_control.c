@@ -5,7 +5,8 @@
 
 static unsigned expected_enabled, scheduler_calls;
 
-int Ecu_TargetTestFailStage(unsigned stage) {
+int Ecu_TargetTestFailStage(unsigned stage)
+{
     /* Stage 9 precedes the periodic owner cycle: once per 10 ms application
      * run in the single chain, every tick on the mainline. */
     if ((stage == 9u) && ((Ecu_TargetNow() % 10u) == 0u)) {
@@ -24,9 +25,13 @@ int Ecu_TargetTestFailStage(unsigned stage) {
     return 0;
 }
 void Ecu_TargetTestRetire(unsigned stage) { (void)stage; }
-void Ecu_TargetTestShutdown(StatusType reason) {
-    printf("scheduler_consumer enabled=%u calls=%u reason=%u\n", expected_enabled, scheduler_calls,
-           reason);
+void Ecu_TargetTestShutdown(StatusType reason)
+{
+    printf(
+        "scheduler_consumer enabled=%u calls=%u reason=%u\n",
+        expected_enabled,
+        scheduler_calls,
+        reason);
     if (fflush(stdout) != 0) {
         Os_HostExit(93u);
     }
@@ -34,7 +39,8 @@ void Ecu_TargetTestShutdown(StatusType reason) {
         ExitProcess(E_OS_STATE);
     }
 }
-int main(int argc, char **argv) {
+int main(int argc, char **argv)
+{
     if (argc != 2) {
         return 98;
     }

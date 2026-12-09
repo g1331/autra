@@ -39,10 +39,11 @@ static void sequence(Ecu_HostBatch *batch)
     ++batch->sequence;
 }
 
-static void pump(Ecu_HostBatch *batch,
-                 Ecu_HostSink sink,
-                 void *context,
-                 const Ecu_HostWatch *control)
+static void pump(
+    Ecu_HostBatch *batch,
+    Ecu_HostSink sink,
+    void *context,
+    const Ecu_HostWatch *control)
 {
     bridge_require(Ecu_ComDrainRejections(FALSE) != 0);
     Ecu_OutputRecord output;
@@ -72,11 +73,12 @@ static void pump(Ecu_HostBatch *batch,
     }
 }
 
-static void tick(Ecu_HostBatch *batch,
-                 uint64_t at,
-                 Ecu_HostSink sink,
-                 void *context,
-                 const Ecu_HostWatch *control)
+static void tick(
+    Ecu_HostBatch *batch,
+    uint64_t at,
+    Ecu_HostSink sink,
+    void *context,
+    const Ecu_HostWatch *control)
 {
     uint64_t ticket;
     Os_TickCompletionType result;
@@ -123,7 +125,7 @@ static StatusType admit_batch(const Ecu_HostBatch *batch)
          * output per diagnostic input and any older transport tail, plus receipt.
          * Individual Win32/output tickets remain separate correlation identities. */
         required = (uint64_t)batch->count + (UINT64_C(3) * span) +
-                   ((uint64_t)diagnostic_inputs * transport_frames) + UINT64_C(1);
+            ((uint64_t)diagnostic_inputs * transport_frames) + UINT64_C(1);
         if (span != UINT64_C(0)) {
             required += transport_frames;
         }
@@ -197,8 +199,8 @@ StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *c
     pump(batch, sink, context, &host_watch);
     batch->input_status = completed.input_status;
     status = ((completed.input_status == ECU_OK) && (batch->transport_status == ECU_OK))
-                 ? E_OK
-                 : E_OS_VALUE;
+        ? E_OK
+        : E_OS_VALUE;
     bridge_require(Ecu_HostBatchComplete(batch) == E_OK);
     bridge_require((Os_HostMonotonicMs() - host_watch.started) < ECU_BATCH_WATCHDOG_MS);
     bridge_require(sink(NULL, batch, status, context) != 0);

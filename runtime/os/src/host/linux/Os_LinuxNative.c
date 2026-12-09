@@ -13,7 +13,11 @@
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP static long native_call(
-    long number, const volatile void *first, long second, long third, const void *fourth)
+    long number,
+    const volatile void *first,
+    long second,
+    long third,
+    const void *fourth)
 {
     long result;
     __asm__ volatile("mov %5,%%r10\n\tsyscall"
@@ -23,9 +27,10 @@ OS_MEMMAP static long native_call(
     return result;
 }
 
-OS_MEMMAP int Os_LinuxFutexWait(const volatile int32_t *address,
-                                int32_t expected,
-                                const struct timespec *interval)
+OS_MEMMAP int Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *interval)
 {
     const unsigned operation = (unsigned)FUTEX_WAIT | (unsigned)FUTEX_PRIVATE_FLAG;
     return (int)native_call(__NR_futex, address, (long)operation, expected, interval);
@@ -60,23 +65,27 @@ OS_MEMMAP void Os_LinuxCaptureContext(CONTEXT *destination, const void *source)
 {
     /* C99 compile-time ABI constraints: incompatible platform layouts fail compilation. */
     (void)sizeof(
-        char[(offsetof(struct ucontext, uc_mcontext) == offsetof(ucontext_t, uc_mcontext)) ? 1
+        char
+            [(offsetof(struct ucontext, uc_mcontext) == offsetof(ucontext_t, uc_mcontext)) ? 1
                                                                                            : -1]);
     (void)sizeof(
         char[(sizeof(struct _fpstate) == sizeof(destination->native.__fpregs_mem)) ? 1 : -1]);
     (void)sizeof(char[(sizeof(struct sigcontext) == sizeof(mcontext_t)) ? 1 : -1]);
-    (void)sizeof(char[((offsetof(struct ucontext, uc_sigmask) == 296u) &&
+    (void)sizeof(char
+                     [((offsetof(struct ucontext, uc_sigmask) == 296u) &&
                        (offsetof(struct ucontext, uc_mcontext.rsp) == 160u) &&
                        (offsetof(struct ucontext, uc_mcontext.fpstate) == 224u))
                           ? 1
                           : -1]);
     (void)sizeof(
         char[(offsetof(struct ucontext, uc_sigmask) == offsetof(ucontext_t, uc_sigmask)) ? 1 : -1]);
-    (void)sizeof(char[(offsetof(struct ucontext, uc_mcontext.fpstate) ==
+    (void)sizeof(char
+                     [(offsetof(struct ucontext, uc_mcontext.fpstate) ==
                        (offsetof(ucontext_t, uc_mcontext) + sizeof(gregset_t)))
                           ? 1
                           : -1]);
-    (void)sizeof(char[((offsetof(struct ucontext, uc_sigmask) + sizeof(uint64_t)) <=
+    (void)sizeof(char
+                     [((offsetof(struct ucontext, uc_sigmask) + sizeof(uint64_t)) <=
                        offsetof(ucontext_t, __fpregs_mem))
                           ? 1
                           : -1]);
@@ -89,12 +98,14 @@ OS_MEMMAP void Os_LinuxCaptureContext(CONTEXT *destination, const void *source)
     (void)memcpy((void *)&snapshot, (const void *)&kernel, prefix);
     if (kernel.uc_mcontext.fpstate != NULL) {
         void *copied = &destination->native.__fpregs_mem;
-        (void)memmove((unsigned char *)&snapshot.__fpregs_mem,
-                      (const unsigned char *)kernel.uc_mcontext.fpstate,
-                      sizeof(snapshot.__fpregs_mem));
-        (void)memcpy(&native[offsetof(struct ucontext, uc_mcontext.fpstate)],
-                     (const unsigned char *)&copied,
-                     sizeof(copied));
+        (void)memmove(
+            (unsigned char *)&snapshot.__fpregs_mem,
+            (const unsigned char *)kernel.uc_mcontext.fpstate,
+            sizeof(snapshot.__fpregs_mem));
+        (void)memcpy(
+            &native[offsetof(struct ucontext, uc_mcontext.fpstate)],
+            (const unsigned char *)&copied,
+            sizeof(copied));
     }
     destination->native = snapshot;
     destination->Rsp = kernel.uc_mcontext.rsp;
@@ -104,9 +115,10 @@ OS_MEMMAP void Os_LinuxCaptureContext(CONTEXT *destination, const void *source)
 OS_MEMMAP uintptr_t Os_LinuxSignalSp(const void *context)
 {
     struct ucontext kernel;
-    (void)memcpy((void *)&kernel,
-                 context,
-                 offsetof(struct ucontext, uc_mcontext.rsp) + sizeof(kernel.uc_mcontext.rsp));
+    (void)memcpy(
+        (void *)&kernel,
+        context,
+        offsetof(struct ucontext, uc_mcontext.rsp) + sizeof(kernel.uc_mcontext.rsp));
     return kernel.uc_mcontext.rsp;
 }
 
@@ -132,13 +144,14 @@ OS_MEMMAP static int map_address(const char **cursor, uintptr_t *value)
     return ((valid != 0) && (count != 0u)) ? 1 : 0;
 }
 
-OS_MEMMAP static int mapped_line(const char *line,
-                                 uintptr_t sp,
-                                 uintptr_t *previous_low,
-                                 uintptr_t *previous_high,
-                                 uintptr_t *low,
-                                 uintptr_t *high,
-                                 size_t *guard)
+OS_MEMMAP static int mapped_line(
+    const char *line,
+    uintptr_t sp,
+    uintptr_t *previous_low,
+    uintptr_t *previous_high,
+    uintptr_t *low,
+    uintptr_t *high,
+    size_t *guard)
 {
     uintptr_t first = 0u;
     uintptr_t last = 0u;

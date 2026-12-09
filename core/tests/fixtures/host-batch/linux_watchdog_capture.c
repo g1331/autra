@@ -23,7 +23,12 @@ static void stop_before_close(StatusType error)
 {
     int expected = CAPTURE_NO_CLOSE;
     (void)__atomic_compare_exchange_n(
-        &capture_first_reason, &expected, (int)error, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        &capture_first_reason,
+        &expected,
+        (int)error,
+        0,
+        __ATOMIC_SEQ_CST,
+        __ATOMIC_SEQ_CST);
     const int first = __atomic_load_n(&capture_first_reason, __ATOMIC_SEQ_CST);
     /* Normal close can elicit secondary STATE requests from exiting actors.
      * Once a failing close starts, every later caller must stop before delegation. */
@@ -37,7 +42,12 @@ static void stop_before_close(StatusType error)
         const uint64_t stamp =
             ((uint64_t)now.tv_sec * UINT64_C(1000000000)) + (uint64_t)now.tv_nsec;
         (void)__atomic_compare_exchange_n(
-            &capture_freeze_ns, &expected, stamp, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+            &capture_freeze_ns,
+            &expected,
+            stamp,
+            0,
+            __ATOMIC_SEQ_CST,
+            __ATOMIC_SEQ_CST);
         /* Every failing caller stops before delegation; no competing caller closes first. */
         /* Restrict post-failure inspection to this test driver and its debugger. */
         if (prctl(PR_SET_PTRACER, (unsigned long)getppid(), 0UL, 0UL, 0UL) != 0) {

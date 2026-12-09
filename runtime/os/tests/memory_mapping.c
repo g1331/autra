@@ -56,7 +56,7 @@ void ShutdownHook(StatusType Error)
 }
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
-#if defined(OS_MEMMAP_CODE_ACTIVE) || defined(OS_MEMMAP_ACTIVE) || defined(OS_MEMMAP) ||           \
+#if defined(OS_MEMMAP_CODE_ACTIVE) || defined(OS_MEMMAP_ACTIVE) || defined(OS_MEMMAP) || \
     defined(OS_START_SEC_CODE) || defined(OS_STOP_SEC_CODE)
 #error Memory mapping state leaked from a closed section
 #endif

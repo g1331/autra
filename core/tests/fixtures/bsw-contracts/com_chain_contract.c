@@ -42,7 +42,7 @@ static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
     emitted_tokens[frames] = Can_HostTransmitToken();
     assert(emitted_tokens[frames] != UINT64_C(0));
     emitted[frames++] = (uint32)data[0] | ((uint32)data[1] << 8u) | ((uint32)data[2] << 16u) |
-                        ((uint32)data[3] << 24u);
+        ((uint32)data[3] << 24u);
     return ECU_OK;
 }
 static void receive(CbkHandleIdType handle)
@@ -106,10 +106,11 @@ static void rejection(PduIdType id, Std_ReturnType result)
 static const Det_ErrorHookType error_hooks[] = {error};
 static const Det_ConfigType det_config = {NULL_PTR, 0u, error_hooks, 1u};
 static const Com_PduConfigType pdus[] = {{1u, TRUE, 4u, 0u, 0u, 1u}, {2u, FALSE, 4u, 0u, 1u, 1u}};
-static const Com_SignalConfigType signals[] = {{10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
-                                               {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 0u, 0u}};
-static const Com_ConfigType com_config = {
-    pdus, 2u, signals, 2u, 0u, receive, timeout, lower, rejection};
+static const Com_SignalConfigType signals[] = {
+    {10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
+    {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 0u, 0u}};
+static const Com_ConfigType com_config =
+    {pdus, 2u, signals, 2u, 0u, receive, timeout, lower, rejection};
 static const PduR_RxRouteType pdur_rx[] = {{31u, 1u, Com_RxIndication, NULL_PTR, 0u}};
 static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_COM, 2u, PDUR_LO_LSDUR, 41u, LSduR_PduRTransmit, confirmed, Com_TriggerTransmit}};
@@ -122,8 +123,8 @@ static const CanIf_RxPduConfigType canif_rx[] = {
     {0x123u, 21u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType canif_tx[] = {{0x456u, 51u, 4u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType canif_config = {
-    canif_rx, 1u, canif_tx, 1u, mode, bus_off, canif_controllers, 1u};
+static const CanIf_ConfigType canif_config =
+    {canif_rx, 1u, canif_tx, 1u, mode, bus_off, canif_controllers, 1u};
 static const Can_ConfigType can_config = {.sink = sink};
 int main(void)
 {

@@ -38,7 +38,7 @@ static boolean number(Ecu_BatchTokenType token, uint64_t maximum, uint64_t *valu
     while ((index < token.length) && valid) {
         int next = (int)token.data[index] - (int)'0';
         valid = (next >= 0) && (next <= 9) && ((uint64_t)next <= maximum) &&
-                (result <= ((maximum - (uint64_t)next) / UINT64_C(10)));
+            (result <= ((maximum - (uint64_t)next) / UINT64_C(10)));
         if (valid) {
             result = (result * UINT64_C(10)) + (uint64_t)next;
         }
@@ -79,8 +79,8 @@ static boolean decode_frame(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrame *
     uint64_t length;
     uint64_t channel;
     boolean valid = number(tokens[1], UINT8_MAX, &channel) &&
-                    (fd || (equals(tokens[3], "0", 1u) != 0)) &&
-                    (extended || (equals(tokens[2], "STANDARD", 8u) != 0));
+        (fd || (equals(tokens[3], "0", 1u) != 0)) &&
+        (extended || (equals(tokens[2], "STANDARD", 8u) != 0));
     if (valid) {
         valid = number(tokens[4], extended ? CAN_ID_EXTENDED_MAX : CAN_ID_STANDARD_MAX, &id);
     }
@@ -151,10 +151,11 @@ static StatusType reject(Ecu_HostBatch *batch, StatusType status)
     return status;
 }
 
-static StatusType begin_batch(Ecu_HostBatch *batch,
-                              unsigned count,
-                              const Ecu_BatchTokenType tokens[7],
-                              Ecu_BatchCommand *command)
+static StatusType begin_batch(
+    Ecu_HostBatch *batch,
+    unsigned count,
+    const Ecu_BatchTokenType tokens[7],
+    Ecu_BatchCommand *command)
 {
     uint64_t at;
     StatusType status = E_OS_VALUE;
@@ -183,8 +184,9 @@ static StatusType commit_batch(Ecu_HostBatch *batch, unsigned count, Ecu_BatchCo
     if (batch->open != 0u) {
         if ((count != 1u) || (batch->rejected != 0u)) {
             status = E_OS_VALUE;
-        } else if ((batch->batch_id == UINT64_MAX) ||
-                   (((uint64_t)batch->count + UINT64_C(1)) > (UINT64_MAX - batch->sequence))) {
+        } else if (
+            (batch->batch_id == UINT64_MAX) ||
+            (((uint64_t)batch->count + UINT64_C(1)) > (UINT64_MAX - batch->sequence))) {
             status = E_OS_LIMIT;
         } else {
             batch->executing = 1u;
@@ -202,11 +204,12 @@ static StatusType commit_batch(Ecu_HostBatch *batch, unsigned count, Ecu_BatchCo
     return status;
 }
 
-static StatusType stage_input(Ecu_HostBatch *batch,
-                              unsigned count,
-                              const Ecu_BatchTokenType tokens[7],
-                              Ecu_BatchCommand kind,
-                              Ecu_BatchCommand *command)
+static StatusType stage_input(
+    Ecu_HostBatch *batch,
+    unsigned count,
+    const Ecu_BatchTokenType tokens[7],
+    Ecu_BatchCommand kind,
+    Ecu_BatchCommand *command)
 {
     Ecu_BatchFrame frame = {0};
     StatusType status = E_OS_VALUE;
@@ -218,8 +221,8 @@ static StatusType stage_input(Ecu_HostBatch *batch,
         status = reject(batch, E_OS_LIMIT);
     } else {
         const boolean valid = (kind == ECU_BATCH_RX)
-                                  ? ((count == 7u) && decode_frame(tokens, &frame))
-                                  : ((count == 3u) && decode_mode(tokens, &frame));
+            ? ((count == 7u) && decode_frame(tokens, &frame))
+            : ((count == 3u) && decode_mode(tokens, &frame));
         if (valid) {
             batch->frames[batch->count] = frame;
             ++batch->count;
@@ -232,10 +235,11 @@ static StatusType stage_input(Ecu_HostBatch *batch,
     return status;
 }
 
-static StatusType dispatch_batch_command(Ecu_HostBatch *batch,
-                                         unsigned count,
-                                         const Ecu_BatchTokenType tokens[7],
-                                         Ecu_BatchCommand *command)
+static StatusType dispatch_batch_command(
+    Ecu_HostBatch *batch,
+    unsigned count,
+    const Ecu_BatchTokenType tokens[7],
+    Ecu_BatchCommand *command)
 {
     StatusType status = E_OS_VALUE;
     if (count == 0u) {
@@ -262,10 +266,11 @@ static StatusType dispatch_batch_command(Ecu_HostBatch *batch,
 }
 
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
-StatusType Ecu_HostBatchParse(Ecu_HostBatch *batch,
-                              const char *line,
-                              size_t length,
-                              Ecu_BatchCommand *command)
+StatusType Ecu_HostBatchParse(
+    Ecu_HostBatch *batch,
+    const char *line,
+    size_t length,
+    Ecu_BatchCommand *command)
 {
     StatusType status;
     if ((batch == NULL) || (line == NULL) || (command == NULL)) {

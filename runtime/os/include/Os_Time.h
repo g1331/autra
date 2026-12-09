@@ -138,9 +138,8 @@ OS_MEMMAP StatusType Os_TargetTickCompletion(uint64 ticket, Os_TickCompletionTyp
  * with the automotive owner. Ownership: copies arguments and results during the call; caller output
  * storage is not retained.
  */
-OS_MEMMAP StatusType Os_TargetWaitTick(uint64 ticket,
-                                       uint32 timeout_ms,
-                                       Os_TickCompletionType *record);
+OS_MEMMAP StatusType
+Os_TargetWaitTick(uint64 ticket, uint32 timeout_ms, Os_TickCompletionType *record);
 
 /** Wake the native producer's Os_TargetWaitTick for work it must do before this tick
  * can complete, such as confirming a published output. A wake without such work only

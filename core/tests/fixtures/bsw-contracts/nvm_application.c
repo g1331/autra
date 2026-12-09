@@ -32,12 +32,13 @@ Ingress_CODE void Ingress_Periodic(void)
         if ((NvM_GetErrorStatus(2u, &result) != E_OK) || (result == NVM_REQ_PENDING)) {
             abort();
         }
-        (void)fprintf(stderr,
-                      "nv-test startup=%u read=%u value=%02x%02x\n",
-                      (unsigned)startup_result,
-                      (unsigned)result,
-                      (unsigned)data[0],
-                      (unsigned)data[1]);
+        (void)fprintf(
+            stderr,
+            "nv-test startup=%u read=%u value=%02x%02x\n",
+            (unsigned)startup_result,
+            (unsigned)result,
+            (unsigned)data[0],
+            (unsigned)data[1]);
         if (value != NULL) {
             written[0] = (uint8)value[0];
             written[1] = (uint8)value[1];

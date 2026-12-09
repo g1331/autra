@@ -8,11 +8,11 @@
 #include "Rte_Main.h"
 #include "Ecu_Target.h"
 #include "Com.h"
-#define CHECK(condition)                                                                           \
-    do {                                                                                           \
-        if (!(condition)) {                                                                        \
-            return __LINE__;                                                                       \
-        }                                                                                          \
+#define CHECK(condition)     \
+    do {                     \
+        if (!(condition)) {  \
+            return __LINE__; \
+        }                    \
     } while (0)
 
 /* Context adapter and unrelated COM dependencies for the direct RTE consumer. */

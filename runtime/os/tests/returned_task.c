@@ -82,16 +82,17 @@ void PostTaskHook(void)
 void StartupHook(void) { check(GetActiveApplicationMode() == 1u); }
 void ShutdownHook(StatusType error)
 {
-    printf("returned scenario=%s entries=%u errors=%u helper=%u status=%u service=%u trace=%s "
-           "reason=%u\n",
-           scenario,
-           entries,
-           errors,
-           helpers,
-           last_error,
-           last_service,
-           trace,
-           error);
+    printf(
+        "returned scenario=%s entries=%u errors=%u helper=%u status=%u service=%u trace=%s "
+        "reason=%u\n",
+        scenario,
+        entries,
+        errors,
+        helpers,
+        last_error,
+        last_service,
+        trace,
+        error);
     if (fflush(stdout) != 0) {
         ExitProcess(99u);
     }
@@ -104,8 +105,9 @@ static void owner(void)
         check(ActivateTask(0u) == E_OK && ActivateTask(0u) == E_OK);
     }
     if (resources) {
-        check(GetResource(0u) == E_OK && GetResource(1u) == E_OK &&
-              GetResource(RES_SCHEDULER) == E_OK);
+        check(
+            GetResource(0u) == E_OK && GetResource(1u) == E_OK &&
+            GetResource(RES_SCHEDULER) == E_OK);
     }
     if ((resources || internal) && entries == 1u) {
         check(ActivateTask(1u) == E_OK && helpers == 0u);
@@ -118,12 +120,14 @@ static void helper(void)
     Os_ActivationInfoType info;
     check(Os_TargetInspectActivation(0u, &info) == E_OK);
     check(info.state == (queued ? READY : SUSPENDED));
-    check(info.count == (queued ? 2u : 0u) && info.resource_count == 0u &&
-          info.internal_held == 0u && info.effective_priority == 2u);
+    check(
+        info.count == (queued ? 2u : 0u) && info.resource_count == 0u && info.internal_held == 0u &&
+        info.effective_priority == 2u);
     check(errors == (configured ? 1u : 0u));
     check(GetResource(0u) == E_OK && GetResource(1u) == E_OK && GetResource(RES_SCHEDULER) == E_OK);
-    check(ReleaseResource(RES_SCHEDULER) == E_OK && ReleaseResource(1u) == E_OK &&
-          ReleaseResource(0u) == E_OK);
+    check(
+        ReleaseResource(RES_SCHEDULER) == E_OK && ReleaseResource(1u) == E_OK &&
+        ReleaseResource(0u) == E_OK);
     ++helpers;
     record('H');
     (void)TerminateTask();
@@ -132,8 +136,9 @@ static void helper(void)
 static void monitor(void)
 {
     Os_ActivationInfoType info;
-    check(Os_TargetInspectActivation(0u, &info) == E_OK && info.state == SUSPENDED &&
-          info.count == 0u && info.resource_count == 0u && info.internal_held == 0u);
+    check(
+        Os_TargetInspectActivation(0u, &info) == E_OK && info.state == SUSPENDED &&
+        info.count == 0u && info.resource_count == 0u && info.internal_held == 0u);
     check(entries == (queued ? 3u : 1u) && errors == (configured ? entries : 0u));
     check(helpers == ((resources || internal) ? 1u : 0u));
     record('M');
@@ -161,22 +166,25 @@ int main(int argc, char **argv)
         {2u, task_name_2, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_ResourceConfigType external[3] = {
-        {0u, 3u, 3u, 0u, 0u, 0u}, {1u, 3u, 3u, 0u, 0u, 0u}, {RES_SCHEDULER, 3u, 7u, 0u, 0u, 0u}};
+        {0u, 3u, 3u, 0u, 0u, 0u},
+        {1u, 3u, 3u, 0u, 0u, 0u},
+        {RES_SCHEDULER, 3u, 7u, 0u, 0u, 0u}};
     const Os_HookConfigType hooks = {&ErrorHook, &PreTaskHook, &PostTaskHook};
-    const Os_TargetConfigType target = {tasks,
-                                        3u,
-                                        262144u,
-                                        external,
-                                        3u,
-                                        NULL,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        0u,
-                                        NULL,
-                                        configured ? &hooks : NULL,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        tasks,
+        3u,
+        262144u,
+        external,
+        3u,
+        NULL,
+        0u,
+        0u,
+        0u,
+        0u,
+        NULL,
+        configured ? &hooks : NULL,
+        NULL,
+        0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

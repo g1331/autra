@@ -116,34 +116,34 @@ OS_MEMMAP StatusType Os_Implementation_IncrementCounter(CounterType CounterID);
 
 OS_MEMMAP StatusType Os_Implementation_GetCounterValue(CounterType CounterID, TickRefType Value);
 
-OS_MEMMAP StatusType Os_Implementation_GetElapsedValue(CounterType CounterID,
-                                                       TickRefType Value,
-                                                       TickRefType ElapsedValue);
+OS_MEMMAP StatusType Os_Implementation_GetElapsedValue(
+    CounterType CounterID,
+    TickRefType Value,
+    TickRefType ElapsedValue);
 
 OS_MEMMAP StatusType Os_Implementation_GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info);
 
 OS_MEMMAP StatusType Os_Implementation_GetAlarm(AlarmType AlarmID, TickRefType Tick);
 
-OS_MEMMAP StatusType Os_Implementation_SetRelAlarm(AlarmType AlarmID,
-                                                   TickType Increment,
-                                                   TickType Cycle);
+OS_MEMMAP StatusType
+Os_Implementation_SetRelAlarm(AlarmType AlarmID, TickType Increment, TickType Cycle);
 
-OS_MEMMAP StatusType Os_Implementation_SetAbsAlarm(AlarmType AlarmID,
-                                                   TickType Start,
-                                                   TickType Cycle);
+OS_MEMMAP StatusType
+Os_Implementation_SetAbsAlarm(AlarmType AlarmID, TickType Start, TickType Cycle);
 
 OS_MEMMAP StatusType Os_Implementation_CancelAlarm(AlarmType AlarmID);
 
-OS_MEMMAP StatusType Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID,
-                                                             TickType Offset);
+OS_MEMMAP StatusType
+Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID, TickType Offset);
 
-OS_MEMMAP StatusType Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID,
-                                                             TickType Start);
+OS_MEMMAP StatusType
+Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickType Start);
 
 OS_MEMMAP StatusType Os_Implementation_StopScheduleTable(ScheduleTableType ScheduleTableID);
 
 OS_MEMMAP StatusType Os_Implementation_GetScheduleTableStatus(
-    ScheduleTableType ScheduleTableID, ScheduleTableStatusRefType ScheduleStatus);
+    ScheduleTableType ScheduleTableID,
+    ScheduleTableStatusRefType ScheduleStatus);
 
 OS_MEMMAP StatusType Os_Implementation_DisableInterruptSource(ISRType ISRID);
 

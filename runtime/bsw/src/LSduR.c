@@ -81,9 +81,8 @@ LSDUR_CODE LSduR_PBConfigIdType LSduR_GetConfigurationId(void)
     const LSduR_PBConfigType *config = LSduR_Configuration();
     return (config == NULL_PTR) ? 0u : config->id;
 }
-static LSDUR_CODE Std_ReturnType LSduR_Transmit(LSduR_UpperType module,
-                                                PduIdType id,
-                                                const PduInfoType *info)
+static LSDUR_CODE Std_ReturnType
+LSduR_Transmit(LSduR_UpperType module, PduIdType id, const PduInfoType *info)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
     Std_ReturnType result = E_NOT_OK;

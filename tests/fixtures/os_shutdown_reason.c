@@ -14,8 +14,9 @@ static volatile Os_Atomic32Type after_reason;  /**< Two completed reason writes.
 static boolean reason_writer(StatusType value)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
-    return (stack != NULL) && (((stack->role == 'B') && (value == E_OS_STATE)) ||
-                               ((stack->role == 'H') && (value == E_OS_STACKFAULT)));
+    return (stack != NULL) &&
+        (((stack->role == 'B') && (value == E_OS_STATE)) ||
+         ((stack->role == 'H') && (value == E_OS_STACKFAULT)));
 }
 
 void Os_TestBeforeReasonStore(StatusType value)

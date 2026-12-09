@@ -26,8 +26,8 @@ static void mask_pairs(void)
 {
     TaskType unchanged = 42u;
     DisableAllInterrupts();
-    check(Os_InterruptDisabled() != 0 && Os_InterruptAllows(4u) == 0 &&
-          Os_InterruptAllows(5u) == 0);
+    check(
+        Os_InterruptDisabled() != 0 && Os_InterruptAllows(4u) == 0 && Os_InterruptAllows(5u) == 0);
     check(GetTaskID(&unchanged) == 9u && unchanged == 42u);
     check(GetActiveApplicationMode() == 0u && GetISRID() == INVALID_ISR);
     check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == 9u && isOsStarted() == FALSE);
@@ -53,8 +53,8 @@ static void refused_mask_pairs(void)
     DisableAllInterrupts();
     SuspendAllInterrupts();
     SuspendOSInterrupts();
-    check(Os_InterruptDisabled() == 0 && Os_InterruptAllows(4u) != 0 &&
-          Os_InterruptAllows(5u) != 0);
+    check(
+        Os_InterruptDisabled() == 0 && Os_InterruptAllows(4u) != 0 && Os_InterruptAllows(5u) != 0);
     ResumeOSInterrupts();
     ResumeAllInterrupts();
     EnableAllInterrupts();
@@ -70,7 +70,7 @@ static void probe_calls(void)
     AlarmBaseType base = {61u, 62u, 63u};
     ScheduleTableStatusType table = 42u;
     const bool queries = strcmp(scenario, "pre") == 0 || strcmp(scenario, "post") == 0 ||
-                         strncmp(scenario, "error", 5u) == 0;
+        strncmp(scenario, "error", 5u) == 0;
     probed = true;
     if (strcmp(scenario, "outside-isr") != 0) {
         mask_pairs();
@@ -110,9 +110,10 @@ static void probe_calls(void)
     check(task == (queries ? 0u : 42u) && state == 42u && event == 42u);
     check(value == UINT64_MAX && elapsed == UINT64_MAX && table == 42u);
     check(base.maxallowedvalue == 61u && base.ticksperbase == 62u && base.mincycle == 63u);
-    check(GetActiveApplicationMode() ==
-          ((strcmp(scenario, "alarm-callback") == 0 || strcmp(scenario, "outside-isr") == 0) ? 0u
-                                                                                             : 1u));
+    check(
+        GetActiveApplicationMode() ==
+        ((strcmp(scenario, "alarm-callback") == 0 || strcmp(scenario, "outside-isr") == 0) ? 0u
+                                                                                           : 1u));
     check(GetISRID() == INVALID_ISR);
     StartOS(2u);
     if (strcmp(scenario, "pre") == 0 || strcmp(scenario, "post") == 0 ||
@@ -124,8 +125,9 @@ static void probe_calls(void)
 void ErrorHook(StatusType error)
 {
     const OSServiceIdType service = OSErrorGetServiceId();
-    check(errors < 64u && GetActiveApplicationMode() == 1u && GetISRID() == INVALID_ISR &&
-          isOsStarted() == TRUE);
+    check(
+        errors < 64u && GetActiveApplicationMode() == 1u && GetISRID() == INVALID_ISR &&
+        isOsStarted() == TRUE);
     error_status[errors] = error;
     error_service[errors++] = service;
     if (!probed && strncmp(scenario, "error", 5u) == 0) {
@@ -209,23 +211,24 @@ int main(int argc, char **argv)
     };
     const Os_HookConfigType hooks = {&ErrorHook, &pre, &post};
     const Os_CounterConfigType counter = {0u, 1000u, 1u, 1u, 1u};
-    const Os_AlarmConfigType alarm = {
-        0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, &probe_calls, 1u, 0u, 1u, 0u, 0u};
+    const Os_AlarmConfigType alarm =
+        {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, &probe_calls, 1u, 0u, 1u, 0u, 0u};
     const Os_TimeConfigType time = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
-    const Os_TargetConfigType target = {tasks,
-                                        2u,
-                                        262144u,
-                                        NULL,
-                                        0u,
-                                        NULL,
-                                        0u,
-                                        UINT32_C(1) << 4u,
-                                        0u,
-                                        0u,
-                                        strcmp(scenario, "alarm-callback") == 0 ? &time : NULL,
-                                        &hooks,
-                                        NULL,
-                                        0u};
+    const Os_TargetConfigType target = {
+        tasks,
+        2u,
+        262144u,
+        NULL,
+        0u,
+        NULL,
+        0u,
+        UINT32_C(1) << 4u,
+        0u,
+        0u,
+        strcmp(scenario, "alarm-callback") == 0 ? &time : NULL,
+        &hooks,
+        NULL,
+        0u};
     check(Os_TargetPrepare(&target) == E_OK);
     check(GetCoreID() == OS_CORE_ID_0);
     StartOS(1u);

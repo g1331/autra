@@ -11,17 +11,21 @@
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP __attribute__((used)) static EXCEPTION_DISPOSITION Os_PortRestartHandler(
-    EXCEPTION_RECORD *record, void *frame, CONTEXT *context, DISPATCHER_CONTEXT *dispatch)
+    EXCEPTION_RECORD *record,
+    void *frame,
+    CONTEXT *context,
+    DISPATCHER_CONTEXT *dispatch)
 {
     (void)context;
     if ((record->ExceptionCode == 0xE0426001u) &&
         ((record->ExceptionFlags & (DWORD)EXCEPTION_UNWINDING) == 0u)) {
-        RtlUnwindEx(frame,
-                    Os_PortRestartAddress(),
-                    record,
-                    NULL,
-                    dispatch->ContextRecord,
-                    dispatch->HistoryTable);
+        RtlUnwindEx(
+            frame,
+            Os_PortRestartAddress(),
+            record,
+            NULL,
+            dispatch->ContextRecord,
+            dispatch->HistoryTable);
         Os_BackendShutdown(E_OS_STATE);
     }
     return ExceptionContinueSearch;

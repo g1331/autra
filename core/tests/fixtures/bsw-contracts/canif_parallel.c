@@ -109,8 +109,8 @@ static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
     assert(id == 0x456u || id == 0x457u);
     index = (id == 0x456u) ? 0u : 1u;
     assert(length == 4u);
-    assert(data[0] == (uint8)(index + 1u) && data[1] == 0x5au && data[2] == 0xa5u &&
-           data[3] == 0xffu);
+    assert(
+        data[0] == (uint8)(index + 1u) && data[1] == 0x5au && data[2] == 0xa5u && data[3] == 0xffu);
     /* Actual output callback re-enters the same resource, proving recursion. */
     assert(CanIf_GetPduMode(0u, &mode) == E_OK && mode == CANIF_ONLINE);
     ++frames[index];
@@ -130,17 +130,19 @@ static Std_ReturnType error(uint16 module, uint8 instance, uint8 api, uint8 code
 }
 static const Det_ErrorHookType hooks[] = {error};
 static const Det_ConfigType det = {NULL_PTR, 0u, hooks, 1u};
-static const Com_PduConfigType com_pdus[] = {{1u, FALSE, 4u, 0u, 0u, 1u},
-                                             {2u, FALSE, 4u, 0u, 1u, 1u}};
-static const Com_SignalConfigType signals[] = {{11u, COM_UINT32, 0u, 32u, FALSE, 0u, 0u, 0u},
-                                               {12u, COM_UINT32, 0u, 32u, FALSE, 0u, 0u, 0u}};
+static const Com_PduConfigType com_pdus[] = {
+    {1u, FALSE, 4u, 0u, 0u, 1u},
+    {2u, FALSE, 4u, 0u, 1u, 1u}};
+static const Com_SignalConfigType signals[] = {
+    {11u, COM_UINT32, 0u, 32u, FALSE, 0u, 0u, 0u},
+    {12u, COM_UINT32, 0u, 32u, FALSE, 0u, 0u, 0u}};
 static void rejection(PduIdType id, Std_ReturnType result)
 {
     (void)id;
     (void)result;
 }
-static const Com_ConfigType com = {
-    com_pdus, 2u, signals, 2u, 0u, NULL_PTR, NULL_PTR, PduR_ComTransmit, rejection};
+static const Com_ConfigType com =
+    {com_pdus, 2u, signals, 2u, 0u, NULL_PTR, NULL_PTR, PduR_ComTransmit, rejection};
 static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_COM, 1u, PDUR_LO_LSDUR, 41u, LSduR_PduRTransmit, confirmed, Com_TriggerTransmit},
     {PDUR_UP_COM, 2u, PDUR_LO_LSDUR, 42u, LSduR_PduRTransmit, confirmed, Com_TriggerTransmit}};
@@ -149,8 +151,9 @@ static const LSduR_TxRouteType ls_tx[] = {
     {LSDUR_UP_PDUR, 41u, 51u, PduR_CanIfTxConfirmation, PduR_CanIfTriggerTransmit},
     {LSDUR_UP_PDUR, 42u, 61u, PduR_CanIfTxConfirmation, PduR_CanIfTriggerTransmit}};
 static const LSduR_PBConfigType ls = {29u, NULL_PTR, 0u, ls_tx, 2u};
-static const CanIf_TxPduConfigType tx[] = {{0x456u, 51u, 4u, 0u, 0u, 0u, 0u},
-                                           {0x457u, 61u, 4u, 0u, 0u, 0u, 0u}};
+static const CanIf_TxPduConfigType tx[] = {
+    {0x456u, 51u, 4u, 0u, 0u, 0u, 0u},
+    {0x457u, 61u, 4u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
 static const CanIf_ConfigType canif = {NULL_PTR, 0u, tx, 2u, mode, bus_off, canif_controllers, 1u};
 static const Can_ConfigType can = {.sink = sink};

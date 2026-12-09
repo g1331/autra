@@ -14,8 +14,8 @@ typedef struct {
 /* MR12 RULE 8.9 VIOLATION: Explicit TLS mapping requires file-static scope under SWS_MemMap_00023.
  */
 OS_MEMMAP static OS_THREAD_LOCAL Os_InterruptStateType
-    states[33u * ((uint32)OS_HOOK_ALARM +
-                  1u)]; /**< Actor TLS logical-caller mask depths; no Init reset. */
+    states[33u * ((uint32)OS_HOOK_ALARM + 1u)]; /**< Actor TLS logical-caller mask depths; no Init
+                                                   reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -64,8 +64,8 @@ OS_MEMMAP sint32 Os_InterruptAllows(uint32 interrupt)
             allowed = ((InterlockedCompareExchange(&os_owners, 0, 0) == 0) ||
                        ((Os_Config != NULL) &&
                         ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u)))
-                          ? 1
-                          : 0;
+                ? 1
+                : 0;
         }
     }
     return allowed;
@@ -91,8 +91,8 @@ OS_MEMMAP static sint32 permitted(uint32 operation)
         if ((allowed == 0) && (stack != NULL)) {
             allowed = ((stack->role == 'T') ||
                        ((stack->role == 'S') && (Os_BackendCurrentInterrupt() < 32u)))
-                          ? 1
-                          : 0;
+                ? 1
+                : 0;
         }
     } else {
         /* A registered nonautomotive actor is not a Task or active ISR. */
@@ -215,12 +215,14 @@ OS_MEMMAP static StatusType source_control(ISRType interrupt, uint32 operation, 
     if (Os_HookContext() == OS_HOOK_NONE) {
         serving = Os_BackendServiceContext();
     }
-    if ((serving == 0) || ((stack != NULL) && (stack->role == 'S') &&
-                           ((current >= 32u) || (current == OS_KERNEL_YIELD_INTERRUPT)))) {
+    if ((serving == 0) ||
+        ((stack != NULL) && (stack->role == 'S') &&
+         ((current >= 32u) || (current == OS_KERNEL_YIELD_INTERRUPT)))) {
         result = E_OS_CALLEVEL;
-    } else if ((interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT) ||
-               (interrupt == OS_CONTROLLED_TICK_INTERRUPT) ||
-               ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u)) {
+    } else if (
+        (interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT) ||
+        (interrupt == OS_CONTROLLED_TICK_INTERRUPT) ||
+        ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u)) {
         result = E_OS_ID;
     } else {
         taskENTER_CRITICAL();
@@ -244,8 +246,8 @@ OS_MEMMAP StatusType Os_Implementation_DisableInterruptSource(ISRType ISRID)
     const Os_ErrorParametersType arguments = {.service_DisableInterruptSource = {ISRID}};
     const StatusType status = source_control(ISRID, 0u, FALSE);
     return (Os_HookContext() == OS_HOOK_ERROR)
-               ? status
-               : Os_ErrorResult(OSServiceId_DisableInterruptSource, status, &arguments);
+        ? status
+        : Os_ErrorResult(OSServiceId_DisableInterruptSource, status, &arguments);
 }
 
 OS_MEMMAP StatusType Os_Implementation_EnableInterruptSource(ISRType ISRID, boolean ClearPending)
@@ -254,8 +256,8 @@ OS_MEMMAP StatusType Os_Implementation_EnableInterruptSource(ISRType ISRID, bool
         .service_EnableInterruptSource = {ISRID, ClearPending}};
     const StatusType status = source_control(ISRID, 1u, ClearPending);
     return (Os_HookContext() == OS_HOOK_ERROR)
-               ? status
-               : Os_ErrorResult(OSServiceId_EnableInterruptSource, status, &arguments);
+        ? status
+        : Os_ErrorResult(OSServiceId_EnableInterruptSource, status, &arguments);
 }
 
 OS_MEMMAP StatusType Os_Implementation_ClearPendingInterrupt(ISRType ISRID)
@@ -263,8 +265,8 @@ OS_MEMMAP StatusType Os_Implementation_ClearPendingInterrupt(ISRType ISRID)
     const Os_ErrorParametersType arguments = {.service_ClearPendingInterrupt = {ISRID}};
     const StatusType status = source_control(ISRID, 2u, FALSE);
     return (Os_HookContext() == OS_HOOK_ERROR)
-               ? status
-               : Os_ErrorResult(OSServiceId_ClearPendingInterrupt, status, &arguments);
+        ? status
+        : Os_ErrorResult(OSServiceId_ClearPendingInterrupt, status, &arguments);
 }
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

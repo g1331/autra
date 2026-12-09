@@ -7,10 +7,10 @@
 #include "ComM_Version.h"
 #include "ComStack_Types.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) ||                                             \
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "ComM.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) ||                                             \
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "ComM.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
@@ -122,8 +122,8 @@ COMM_CODE Std_ReturnType ComM_GetStatus(ComM_InitStatusType *Status);
  * Reentrancy: reentrant.
  * Ownership: no pointer is retained.
  */
-COMM_CODE Std_ReturnType ComM_GetInhibitionStatus(NetworkHandleType Channel,
-                                                  ComM_InhibitionStatusType *Status);
+COMM_CODE Std_ReturnType
+ComM_GetInhibitionStatus(NetworkHandleType Channel, ComM_InhibitionStatusType *Status);
 /** Accept a new ECU group classification (SWS_ComM_00552). With wake-up inhibition and
  * mode limitation disabled, no channel behaviour depends on it.
  * @param[in] Status Any classification mask.
@@ -175,8 +175,8 @@ COMM_CODE Std_ReturnType ComM_GetCurrentComMode(ComM_UserHandleType User, ComM_M
  * Reentrancy: reentrant.
  * Ownership: no pointer is retained.
  */
-COMM_CODE Std_ReturnType ComM_GetCurrentPNCComMode(ComM_UserHandleType User,
-                                                   ComM_ModeType *ComMode);
+COMM_CODE Std_ReturnType
+ComM_GetCurrentPNCComMode(ComM_UserHandleType User, ComM_ModeType *ComMode);
 /** Report FULL, as no inhibition is selected (SWS_ComM_00085).
  * @param[in] User Configured user handle.
  * @param[out] ComMode Written on E_OK.

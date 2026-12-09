@@ -130,7 +130,11 @@ OS_MEMMAP void Os_StackRecordBuffer(const StackType_t *top)
 }
 
 OS_MEMMAP static void publish_fault(
-    const Os_NativeStackType *record, DWORD code, uintptr_t sp, uintptr_t address, char origin)
+    const Os_NativeStackType *record,
+    DWORD code,
+    uintptr_t sp,
+    uintptr_t address,
+    char origin)
 {
     const unsigned index = Os_StackIndex(record);
     if (index >= OS_NATIVE_STACKS) {
@@ -322,7 +326,7 @@ OS_MEMMAP void Os_StackCheck(void)
     }
     if (!invalid) {
         invalid = (region.State != MEM_COMMIT) ||
-                  ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
+            ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
     }
     if (invalid) {
         publish_fault(current_stack, 0u, sp, sp, 'M');
@@ -350,7 +354,7 @@ OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
             }
             if (!invalid) {
                 invalid = (region.State != MEM_COMMIT) ||
-                          ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
+                    ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
             }
             if (invalid) {
                 publish_fault(record, 0u, sp, sp, 'M');
