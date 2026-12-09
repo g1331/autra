@@ -6,6 +6,7 @@ import {
   type NavigationHistory,
 } from '../features/project/navigationHistory';
 import { readPersistedTreeVisible } from './layoutPersistence';
+import { readPersistedUiZoom, type UiZoomPercent } from './uiZoom';
 
 export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
 
@@ -44,6 +45,7 @@ export type ShellState = {
   toolWindow: ToolWindow | null;
   treeVisible: boolean;
   navExpanded: boolean;
+  uiZoom: UiZoomPercent;
   inspectorVisible: boolean;
   inspectorTab: InspectorTab;
   plannedModuleHelp: PlannedModuleHelp | null;
@@ -78,6 +80,7 @@ export function initialShellState(): ShellState {
     toolWindow: null,
     treeVisible: readPersistedTreeVisible(),
     navExpanded: initialNavExpanded(),
+    uiZoom: readPersistedUiZoom(),
     inspectorVisible: false,
     inspectorTab: 'help',
     plannedModuleHelp: null,

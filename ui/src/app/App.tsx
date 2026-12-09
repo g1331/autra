@@ -68,6 +68,7 @@ import { WorkspaceNoticeToast } from './NoticeToast';
 import { CommandPalette, type PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
 import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
+import { matchUiZoomShortcut } from './uiZoom';
 import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
@@ -503,6 +504,16 @@ export default function App() {
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
+    // Global UI zoom shortcuts (Ctrl/Cmd + =/+/-/0) apply everywhere including inside inputs
+    // and dialogs, preventing WebView2/WebKitGTK from layering an untracked browser zoom.
+    const zoomAction = matchUiZoomShortcut(event);
+    if (zoomAction) {
+      event.preventDefault();
+      if (zoomAction === 'in') c.zoomIn();
+      else if (zoomAction === 'out') c.zoomOut();
+      else c.resetZoom();
+      return;
+    }
     const dialogOpen = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
     const modal = c.settingsOpen || previewOpen || palette || help || dialogOpen;
     const isEditableTarget = (target: EventTarget | null) =>
@@ -1735,6 +1746,9 @@ export default function App() {
               </KeyValueRow>
               <KeyValueRow label="Alt+← / Alt+→">
                 <span>{t('shell.help.shortcutHistory')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+= / Ctrl+- / Ctrl+0">
+                <span>{t('shell.help.shortcutZoom')}</span>
               </KeyValueRow>
             </KeyValueList>
             <h3>{t('shell.help.dependencies')}</h3>

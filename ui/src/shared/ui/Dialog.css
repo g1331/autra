@@ -6,7 +6,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: clamp(12px, 2.5dvh, 24px);
 }
 .modal-backdrop[data-state='open'] {
   animation: autra-backdrop-in var(--motion-overlay) var(--motion-ease-out);
@@ -16,7 +16,7 @@
 }
 .workbench-dialog {
   width: min(720px, 96vw);
-  max-height: 90dvh;
+  max-height: min(90dvh, calc(100dvh - 24px));
   display: flex;
   flex-direction: column;
   background: var(--overlay);
@@ -38,7 +38,7 @@
   width: min(1100px, 96vw);
 }
 .workbench-dialog.preview-split-dialog {
-  height: min(740px, 88dvh);
+  height: min(740px, 88dvh, calc(100dvh - 24px));
 }
 .workbench-dialog.preview-split-dialog > .dialog-body {
   flex: 1;
@@ -52,7 +52,7 @@
 }
 /* Categories differ in length; a fixed height keeps the dialog from jumping. */
 .workbench-dialog.settings-dialog {
-  height: min(640px, 90dvh);
+  height: min(640px, 90dvh, calc(100dvh - 24px));
 }
 .settings-dialog > .dialog-body {
   flex: 1;

@@ -1,6 +1,7 @@
 .app-shell {
   height: 100dvh;
-  min-height: 560px;
+  min-height: min(560px, 100dvh);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -666,8 +667,13 @@
   align-items: stretch;
   gap: 2px;
   padding: 6px 5px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
   transition: width var(--motion-panel) var(--motion-ease-out);
+}
+.tool-rail::-webkit-scrollbar {
+  display: none;
 }
 .tool-rail.is-expanded {
   width: 186px;

@@ -23,6 +23,13 @@ import { createSettingsActions } from '../features/settings/settingsActions';
 import { workbenchCommands } from './commands';
 import { problemSummary } from './feedback';
 import { writePersistedTreeVisible } from './layoutPersistence';
+import {
+  DEFAULT_UI_ZOOM_PERCENT,
+  sanitizeUiZoomPercent,
+  stepUiZoomPercent,
+  writePersistedUiZoom,
+  type UiZoomPercent,
+} from './uiZoom';
 import { createOperationRunner } from './operationRunner';
 import { useWorkbenchSession } from './useWorkbenchSession';
 
@@ -230,6 +237,26 @@ function useWorkbenchController() {
         // Ignore storage quota / privacy mode errors.
       }
       field('navExpanded')(resolved);
+    },
+    setUiZoom: (next: UiZoomPercent | ((previous: UiZoomPercent) => UiZoomPercent)) => {
+      const current = sanitizeUiZoomPercent(session.stateRef.current.uiZoom);
+      const resolved = sanitizeUiZoomPercent(typeof next === 'function' ? next(current) : next);
+      writePersistedUiZoom(resolved);
+      field('uiZoom')(resolved);
+    },
+    zoomIn: () => {
+      const next = stepUiZoomPercent(session.stateRef.current.uiZoom, 'in');
+      writePersistedUiZoom(next);
+      field('uiZoom')(next);
+    },
+    zoomOut: () => {
+      const next = stepUiZoomPercent(session.stateRef.current.uiZoom, 'out');
+      writePersistedUiZoom(next);
+      field('uiZoom')(next);
+    },
+    resetZoom: () => {
+      writePersistedUiZoom(DEFAULT_UI_ZOOM_PERCENT);
+      field('uiZoom')(DEFAULT_UI_ZOOM_PERCENT);
     },
     setInspectorVisible: field('inspectorVisible'),
     setInspectorTab: field('inspectorTab'),
