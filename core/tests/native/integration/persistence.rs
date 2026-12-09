@@ -4,6 +4,83 @@ use std::ffi::OsString;
 use std::{fs, path::Path, time::Duration};
 
 #[test]
+fn persistence_rejections_report_the_r24_11_error_identity() {
+    let scratch = Scratch::new();
+    let plan = build(&crate::support::persistence::sources()).unwrap();
+    let files = prepared_pipeline_files_for_target(&plan, tooling::native_target());
+    for (name, contents) in files {
+        let path = scratch.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+    let target: serde_json::Value =
+        serde_json::from_slice(&fs::read(scratch.0.join("target.json")).unwrap()).unwrap();
+    let binary = tooling::native_binary(&scratch.0, "persistence-errors");
+    let mut cc = tooling::c_compiler();
+    cc.current_dir(&scratch.0).arg("-Werror");
+    for flag in target["compilerFlags"].as_array().unwrap() {
+        cc.arg(flag.as_str().unwrap());
+    }
+    for include in target["includePaths"].as_array().unwrap() {
+        cc.arg("-I").arg(include.as_str().unwrap());
+    }
+    if cfg!(target_os = "linux") {
+        cc.arg("-pthread");
+    }
+    cc.args([
+        "bsw/src/Crc.c",
+        "bsw/src/Fee.c",
+        "bsw/src/NvM.c",
+        "bsw/src/Det.c",
+        "integration/src/Det_Host.c",
+        "integration/src/Fee_HostStorage.c",
+        "integration/src/SchM_Persistence_Host.c",
+        "integration/src/SchM_CanIf_Host.c",
+        "integration/src/Can_HostLock.c",
+    ])
+    .arg(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/bsw-contracts/persistence_errors.c"),
+    )
+    .arg("-o")
+    .arg(&binary);
+    let build = tooling::run_public_command(
+        &mut cc,
+        &scratch.0,
+        "compile-persistence-errors",
+        Duration::from_secs(30),
+    );
+    assert!(build.status.success(), "{build:?}");
+    for (mode, report, code) in [
+        ("fee-uninit", "21/0/6/1", 134),
+        ("nvm-uninit", "20/0/12/20", 134),
+        ("fee-id", "21/0/7/2", 134),
+        ("fee-offset", "21/0/2/3", 134),
+        ("fee-length", "21/0/2/5", 134),
+        ("fee-zero", "21/0/2/5", 134),
+        ("fee-null", "21/0/3/4", 134),
+        ("nvm-id", "20/0/4/10", 134),
+        ("nvm-null", "20/0/4/14", 134),
+        ("nvm-pending", "20/0/7/21", 134),
+        ("fee-busy", "", 0),
+    ] {
+        let result = tooling::run_public_command(
+            std::process::Command::new(&binary).arg(mode),
+            &scratch.0,
+            mode,
+            Duration::from_secs(30),
+        );
+        assert_eq!(result.status.code(), Some(code), "{mode}: {result:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout).trim(),
+            report,
+            "{mode}"
+        );
+        assert!(result.stderr.is_empty(), "{mode}: {result:?}");
+    }
+}
+
+#[test]
 fn host_emulated_store_round_trips_and_recovers() {
     let scratch = Scratch::new();
     let plan = build(&crate::support::persistence::sources()).unwrap();

@@ -42,48 +42,6 @@
 #endif
 #undef RTE_CODE
 #undef FIXTURE_RTE_SECTION_ACTIVE
-#elif defined(RTE_CRC_START_SEC_CODE)
-#undef RTE_CRC_START_SEC_CODE
-#ifdef FIXTURE_RTE_SECTION_ACTIVE
-#error "Nested fixture RTE section"
-#endif
-#define FIXTURE_RTE_SECTION_ACTIVE
-#define RTE_CRC_CODE __attribute__((section(".rte_code")))
-#elif defined(RTE_CRC_STOP_SEC_CODE)
-#undef RTE_CRC_STOP_SEC_CODE
-#ifndef RTE_CRC_CODE
-#error "Unmatched fixture RTE code section"
-#endif
-#undef RTE_CRC_CODE
-#undef FIXTURE_RTE_SECTION_ACTIVE
-#elif defined(RTE_FEE_START_SEC_CODE)
-#undef RTE_FEE_START_SEC_CODE
-#ifdef FIXTURE_RTE_SECTION_ACTIVE
-#error "Nested fixture RTE section"
-#endif
-#define FIXTURE_RTE_SECTION_ACTIVE
-#define RTE_FEE_CODE __attribute__((section(".rte_code")))
-#elif defined(RTE_FEE_STOP_SEC_CODE)
-#undef RTE_FEE_STOP_SEC_CODE
-#ifndef RTE_FEE_CODE
-#error "Unmatched fixture RTE code section"
-#endif
-#undef RTE_FEE_CODE
-#undef FIXTURE_RTE_SECTION_ACTIVE
-#elif defined(RTE_NVM_START_SEC_CODE)
-#undef RTE_NVM_START_SEC_CODE
-#ifdef FIXTURE_RTE_SECTION_ACTIVE
-#error "Nested fixture RTE section"
-#endif
-#define FIXTURE_RTE_SECTION_ACTIVE
-#define RTE_NVM_CODE __attribute__((section(".rte_code")))
-#elif defined(RTE_NVM_STOP_SEC_CODE)
-#undef RTE_NVM_STOP_SEC_CODE
-#ifndef RTE_NVM_CODE
-#error "Unmatched fixture RTE code section"
-#endif
-#undef RTE_NVM_CODE
-#undef FIXTURE_RTE_SECTION_ACTIVE
 #elif defined(RTE_ECUM_START_SEC_CODE)
 #undef RTE_ECUM_START_SEC_CODE
 #ifdef FIXTURE_RTE_SECTION_ACTIVE

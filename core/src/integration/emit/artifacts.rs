@@ -1121,10 +1121,8 @@ fn select_module_sources(
                     || *name == format!("{module}.c")
                     || *name == format!("{module}_PBcfg.c")
                     || *name == format!("{module}_Cfg.h")
-                    || (matches!(
-                        module,
-                        "CanIf" | "LSduR" | "PduR" | "Crc" | "Fee" | "NvM" | "EcuM"
-                    ) && name == "Rte_MemMap.h")
+                    || (matches!(module, "CanIf" | "LSduR" | "PduR" | "EcuM")
+                        && name == "Rte_MemMap.h")
                     || *name == format!("{module}.h")
                     || (name.starts_with(&format!("{module}_")) && name.ends_with(".h"))
                     || name.starts_with(&format!("SchM_{module}_Host"))
@@ -1538,13 +1536,18 @@ fn render_module_resource_consumption(
             "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS>{prefixes}</SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
         ))
     } else if matches!(module, "Crc" | "Fee" | "NvM" | "EcuM") {
-        let prefix = module.to_ascii_uppercase();
+        let scope = module.to_ascii_uppercase();
+        let (prefix, header) = if module == "EcuM" {
+            ("RTE_ECUM", "Rte")
+        } else {
+            (scope.as_str(), module)
+        };
         let sections: String = super::memmap::persistence_sections()
-            .filter(|(scope, _)| *scope == prefix)
-            .map(|(_, section)| format!("<MEMORY-SECTION><SHORT-NAME>{module}_{section}</SHORT-NAME><PREFIX-REF DEST=\"SECTION-NAME-PREFIX\">/{package}/{module}HostImplementation/CodeMapping/RTE_{prefix}</PREFIX-REF><SYMBOL>{section}</SYMBOL></MEMORY-SECTION>"))
+            .filter(|(owner, _)| *owner == scope)
+            .map(|(_, section)| format!("<MEMORY-SECTION><SHORT-NAME>{module}_{section}</SHORT-NAME><PREFIX-REF DEST=\"SECTION-NAME-PREFIX\">/{package}/{module}HostImplementation/CodeMapping/{prefix}</PREFIX-REF><SYMBOL>{section}</SYMBOL></MEMORY-SECTION>"))
             .collect();
         Ok(format!(
-            "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS><SECTION-NAME-PREFIX><SHORT-NAME>RTE_{prefix}</SHORT-NAME><IMPLEMENTED-IN-REF DEST=\"DEPENDENCY-ON-ARTIFACT\">/{package}/{module}HostImplementation/required_Rte_MemMap_h</IMPLEMENTED-IN-REF></SECTION-NAME-PREFIX></SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
+            "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS><SECTION-NAME-PREFIX><SHORT-NAME>{prefix}</SHORT-NAME><IMPLEMENTED-IN-REF DEST=\"DEPENDENCY-ON-ARTIFACT\">/{package}/{module}HostImplementation/required_{header}_MemMap_h</IMPLEMENTED-IN-REF></SECTION-NAME-PREFIX></SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
         ))
     } else if matches!(module, "LSduR" | "PduR") {
         let prefix = module.to_ascii_uppercase();
@@ -1751,7 +1754,10 @@ fn render_module_package(
     // A shared header needs a MEMMAP requiredArtifact, not just a generated-file reference.
     let mapping_owners = match module {
         "Arti" => vec!["Os"],
-        "Crc" | "Fee" | "NvM" | "EcuM" => vec!["Rte"],
+        "Crc" => vec!["Crc"],
+        "Fee" => vec!["Fee", "Det"],
+        "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
+        "EcuM" => vec!["Rte", "NvM"],
         "LSduR" | "PduR" => vec![module, "Rte"],
         _ => Vec::new(),
     };

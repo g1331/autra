@@ -70,7 +70,7 @@ flowchart LR
 
 Linux 使用 `pthread_once` 与默认非递归 mutex，ready 仅在初始化成功后发布。既有 strict-area 协议不允许递归，因此无需递归属性和 `_XOPEN_SOURCE`。这消除了该 TU 的 R21.1 宏操作，未把同一宏移到编译参数；C99 独立消费者不带 feature 宏编译并执行。Windows 保留 once／critical section，同样由 owner token 限定为严格不嵌套的区。正常竞争仍阻塞到取得锁，不伪报 busy；once、初始化、加锁／解锁失败终止进程。
 
-`Can_Fatal` 与 `Det_HostHalt` 直接使用平台进程停止：Linux `_exit(134)`（受控 glibc 的进程级退出），Windows `TerminateProcess(GetCurrentProcess(), 134)`；Windows 自终止失败时 trap。它们不调用标准终止函数，不执行 CRT 清理、stdio、新锁或可能损坏的 OS／SchM 关闭链。集成方以实际进程退出码 **134** 识别此类故障；不再使用 SIGABRT、用户 signal handler 或 core dump 作为该故障的观察契约。Windows 平台拒绝自终止的 trap 回退也须按失败退出处理，不要求其状态仍为 134。
+`Can_Fatal` 与 `Det_PlatformHalt` 直接使用平台进程停止：Linux `_exit(134)`（受控 glibc 的进程级退出），Windows `TerminateProcess(GetCurrentProcess(), 134)`；Windows 自终止失败时 trap。它们不调用标准终止函数，不执行 CRT 清理、stdio、新锁或可能损坏的 OS／SchM 关闭链。集成方以实际进程退出码 **134** 识别此类故障；不再使用 SIGABRT、用户 signal handler 或 core dump 作为该故障的观察契约。Windows 平台拒绝自终止的 trap 回退也须按失败退出处理，不要求其状态仍为 134。
 
 Det 仍在全部开发 hooks 按顺序返回后停止；未初始化和递归报告直接停止，runtime 报告仍可返回。R24-11 Det §7.3 的停止和通知义务、PDF 第32–33页图9.1–9.5 及 SpecificationsARXML 正文都不要求 `abort`。平台适配替换满足这些义务而消除 R21.8 的标准终止调用，不使用偏离注释或 suppression。`runtime_contracts::det_standard_consumer_executes_runtime_and_halt_contracts` 检查通知顺序及真实退出状态；`test_host_boundaries.py` 分别验证替换平台调用后的错误传播、未替换生产停止（含已安装 SIGABRT handler／CRT cleanup）、owner 拒绝和所有区的真实线程竞争。
 

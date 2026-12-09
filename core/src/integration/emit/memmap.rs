@@ -84,7 +84,7 @@ pub(in crate::integration) fn rte_sections(
     for scope in ["Com", "ComM", "Ecu"] {
         sections.push((scope.into(), "CODE"));
     }
-    sections.extend(persistence_sections().map(|(scope, section)| (scope.into(), section)));
+    sections.push(("ECUM".into(), "CODE"));
     if plan.diagnostic_transport.is_some() {
         for scope in ["CanTp", "Dcm"] {
             sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
@@ -96,7 +96,7 @@ pub(in crate::integration) fn rte_sections(
     Ok(sections)
 }
 
-/// BSW modules reuse the delivered mapping provider with their own section prefixes.
+/// Memory classes used by the persistence stack and its lifecycle provider.
 pub(in crate::integration) fn persistence_sections()
 -> impl Iterator<Item = (&'static str, &'static str)> {
     [

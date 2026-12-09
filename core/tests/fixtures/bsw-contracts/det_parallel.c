@@ -1,6 +1,6 @@
 /** Real concurrent reporting with caller-owned, reentrant runtime callouts. */
 #include "Det.h"
-#include "Det_Host.h"
+#include "Det_Platform.h"
 #include "SchM_Det.h"
 #include <assert.h>
 #include <stddef.h>
@@ -38,8 +38,8 @@ static void *report(void *result)
     unsigned index;
     unsigned *count = result;
     if (private_state == TRUE) {
-        boolean first = Det_HostEnterDevelopmentReport();
-        boolean repeated = Det_HostEnterDevelopmentReport();
+        boolean first = Det_PlatformEnterDevelopmentReport();
+        boolean repeated = Det_PlatformEnterDevelopmentReport();
         *count = (unsigned)first | ((unsigned)repeated << 1u);
     } else {
         for (index = 0u; index < 1000u; ++index) {
@@ -69,7 +69,7 @@ int main(int argc, char **argv)
     assert((argc == 1) || ((argc == 2) && (strcmp(argv[1], "private-state") == 0)));
     private_state = (argc == 2);
     if (private_state == TRUE) {
-        if (Det_HostEnterDevelopmentReport() != TRUE) {
+        if (Det_PlatformEnterDevelopmentReport() != TRUE) {
             (void)fputs("det_tls main first entry rejected\n", stderr);
             return 7;
         }
@@ -91,7 +91,7 @@ int main(int argc, char **argv)
             (void)fprintf(stderr, "det_tls actor state first=%u second=%u\n", first, second);
             return 7;
         }
-        if (Det_HostEnterDevelopmentReport() != FALSE) {
+        if (Det_PlatformEnterDevelopmentReport() != FALSE) {
             (void)fputs("det_tls main repeated entry accepted\n", stderr);
             return 7;
         }

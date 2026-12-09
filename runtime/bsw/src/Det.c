@@ -1,6 +1,6 @@
 /** @file R24-11 reporting behavior for the selected no-storage DET. */
 #include "Det.h"
-#include "Det_Host.h"
+#include "Det_Platform.h"
 #include "SchM_Det.h"
 #include <stddef.h>
 
@@ -45,7 +45,7 @@ DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr)
     SchM_Exit_Det_DET_STATE();
     if (ConfigPtr != NULL_PTR) {
         if (Det_ValidConfig(ConfigPtr) == FALSE) {
-            Det_HostHalt();
+            Det_PlatformHalt();
         }
     }
     SchM_Enter_Det_DET_STATE();
@@ -94,15 +94,15 @@ DET_CODE Std_ReturnType Det_ReportError(uint16 ModuleId,
     }
     SchM_Exit_Det_DET_STATE();
     if (config != NULL_PTR) {
-        if (Det_HostEnterDevelopmentReport() == TRUE) {
+        if (Det_PlatformEnterDevelopmentReport() == TRUE) {
             uint16 index;
             for (index = 0u; index < config->error_hook_count; ++index) {
                 (void)config->error_hooks[index](ModuleId, InstanceId, ApiId, ErrorId);
             }
         }
     }
-    Det_HostHalt();
-    /* The host halt never returns. Retain the standard signature without a
+    Det_PlatformHalt();
+    /* The platform halt never returns. Retain the standard signature without a
      * fabricated return status even if an invalid adapter were linked.
      */
     for (;;) {

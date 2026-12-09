@@ -866,6 +866,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                 '#include "Can.h"\n',
                 encoding="utf-8",
             )
+            self.assertIn("Det_Host.h", c_standard.bsw_host_include_errors(root, allowlist={})[0])
             allowlist = {("runtime/bsw/src/Det.c", "Det_Host.h"): "#799"}
             self.assertEqual(c_standard.bsw_host_include_errors(root, allowlist=allowlist), [])
 
@@ -900,6 +901,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             )
             fee_c = src / "Fee.c"
             fee_c.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
+            self.assertIn("Fee_MemMap.h", c_standard.bsw_module_header_errors(root, allowlist={})[0])
             allowlist = {"Fee.c": "#799"}
             self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist=allowlist), [])
 

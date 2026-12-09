@@ -888,14 +888,9 @@ def documentation_findings(output: str, project: Path, *, foreign_roots: tuple[P
 BSW_HOST_INCLUDE_ALLOWLIST: dict[tuple[str, str], str] = {
     ("runtime/bsw/src/Can_Internal.h", "Can_Host.h"): "#800",
     ("runtime/bsw/src/Fee.c", "Fee_HostStorage.h"): "#800",
-    ("runtime/bsw/src/Det.c", "Det_Host.h"): "#799",
 }
 
-BSW_MEMMAP_VERSION_ALLOWLIST: dict[str, str] = {
-    "Crc.c": "#799",
-    "Fee.c": "#799",
-    "NvM.c": "#799",
-}
+BSW_MEMMAP_VERSION_ALLOWLIST: dict[str, str] = {}
 
 
 def bsw_host_include_errors(
