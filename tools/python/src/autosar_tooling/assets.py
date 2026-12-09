@@ -32,7 +32,7 @@ def digest(root: Path, relative: str) -> str:
     return hashlib.sha256(selected.read_bytes()).hexdigest()
 
 
-def maintain(*, update: bool = False, root: Path = ROOT) -> int:
+def maintain(*, root: Path = ROOT) -> int:
     # Validate every immutable upstream source before calculating any writes.
     for name in ("source-manifest.json", "posix-source-manifest.json"):
         upstream = json.loads((root / "third_party/freertos" / name).read_text())
@@ -62,7 +62,6 @@ def maintain(*, update: bool = False, root: Path = ROOT) -> int:
                     "windows-x64-controlled-v1", "linux-x64-controlled-v1"}
                 or item["profiles"] != ["ecu"]):
             raise ValueError(f"Invalid asset metadata: {item['path']}")
-    _ = update
     print("Asset inventories consistent; 0 changes")
     return 0
 

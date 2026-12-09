@@ -21,14 +21,14 @@ from autosar_tooling import ROOT
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
-SOURCE_ROOTS = ("core/", "src-tauri/", "runtime/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
+SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 # ADR 0034: keep AGENTS.md concise (<= 8 KiB) so agents do not truncate project guidance;
 # ordinary Markdown documents allow up to 64 KiB before splitting.
 AGENTS_LIMIT = 8 * 1024
 DOCUMENT_LIMIT = 64 * 1024
 DOCUMENT_SIZE_EXEMPT = (
-    "CHANGELOG.md", "docs/adr/", "docs/project/archive/",
+    "CHANGELOG.md", "docs/adr/",
     "third_party/",
 )
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
@@ -543,8 +543,8 @@ def scoped_paths(scope: str) -> list[Path]:
     prefixes = {
         "ui": ("ui/",),
         "tooling": ("tools/", "tests/python/", "tests/desktop/", "scripts/"),
-        "core": ("core/",),
-        "desktop": ("src-tauri/", "core/"),
+        "core": ("core/", "core-assets/"),
+        "desktop": ("src-tauri/", "core/", "core-assets/"),
         "runtime": ("runtime/",),
         "all": (*SOURCE_ROOTS, "ui/vite.config.ts", "ui/vitest.config.ts"),
     }[scope]

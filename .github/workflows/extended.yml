@@ -1,8 +1,8 @@
 name: Extended checks
-# Checks outside the required pull request layer (checks.yml), selected by the
-# changed paths: the rest of the Python and UI matrices, manual Desktop acceptance and
-# the official archive comparison, the full offline receiver matrix and bounded fuzzing.
-# checks.yml calls it on every master push. Desktop is manual here.
+# Checks outside the required pull request layer (checks.yml), run nightly on schedule
+# or via manual dispatch: secondary Python and macOS UI matrices, manual Desktop
+# acceptance, the official archive comparison, the full offline receiver matrix and
+# bounded fuzzing. Desktop is manual here.
 on:
   schedule:
     # Daily 03:00 Asia/Shanghai
@@ -59,7 +59,7 @@ jobs:
               # Development checks already cover the primary Linux and Windows matrices.
               selected = {
                   'python': touched('tools/', 'tests/python/', 'scripts/', 'pyproject.toml', 'uv.lock', '.python-version', '.github/workflows/checks.yml'),
-                  'receiver': touched('core/', 'runtime/', 'tools/', 'tests/python/', 'Cargo.toml', 'Cargo.lock',
+                  'receiver': touched('core/', 'core-assets/', 'runtime/', 'tools/', 'tests/python/', 'Cargo.toml', 'Cargo.lock',
                       'rust-toolchain.toml', 'pyproject.toml', 'uv.lock', '.python-version', '.github/actions/', '.github/workflows/checks.yml'),
                   'ui': touched('ui/', '.node-version', '.github/workflows/checks.yml'),
                   'desktop': False,
@@ -69,7 +69,7 @@ jobs:
                       'docs/standards/', '.github/workflows/acceptance.yml'),
                   # The fuzz targets' inputs and build: ARXML parsing, import and validation, definitions, CanTp, Dcm
                   # and their host areas, including the generated sources and their build inputs.
-                  'fuzz': touched('fuzz/', 'core/src/arxml', 'core/src/definitions', 'core/src/xml_paths.rs',
+                  'fuzz': touched('fuzz/', 'core-assets/', 'core/src/arxml', 'core/src/definitions', 'core/src/xml_paths.rs',
                       'core/src/project_model.rs', 'runtime/bsw/src/CanTp', 'runtime/bsw/src/Dcm',
                       'runtime/host/src/SchM_Diagnostic_Host.c', 'runtime/host/src/SchM_CanIf_Host.c',
                       'runtime/host/src/Can_HostLock.c', 'core/src/integration/', 'core/src/rules',
@@ -90,14 +90,10 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025-vs2026, macos-26]
         python: ['3.12', '3.13', '3.14']
-        # checks.yml runs these on every pull request and push.
+        # checks.yml runs Linux with .python-version (3.12) on every pull request and push.
         exclude:
           - os: ubuntu-24.04
             python: '3.12'
-          - os: ubuntu-24.04
-            python: '3.14'
-          - os: windows-2025-vs2026
-            python: '3.14'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -247,7 +243,7 @@ jobs:
           path: fuzz/artifacts/${{ matrix.target }}
           if-no-files-found: ignore
       - name: Keep the smallest corpus with the same coverage
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule' || github.ref == 'refs/heads/master'
         working-directory: fuzz
         run: |
           mkdir -p "../build/fuzz-min/$TARGET"
@@ -255,7 +251,7 @@ jobs:
           rm -rf "../build/fuzz-corpus/$TARGET"
           mv "../build/fuzz-min/$TARGET" "../build/fuzz-corpus/$TARGET"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule' || github.ref == 'refs/heads/master'
         with:
           path: build/fuzz-corpus
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}

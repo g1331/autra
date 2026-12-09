@@ -601,7 +601,7 @@ class AssetTests(unittest.TestCase):
                     else:
                         link.unlink()
 
-    def test_invalid_inventory_is_refused_before_any_update(self):
+    def test_invalid_inventory_is_refused_without_modifying_files(self):
         cases = (
             ("format", "Invalid asset inventory format"),
             ("missing-field", "Invalid asset fields: owned"),
@@ -611,48 +611,46 @@ class AssetTests(unittest.TestCase):
               ("license", "responsibility", "role", "targets-empty", "targets-unknown", "profiles")),
         )
         for case, reason in cases:
-            for update in (False, True):
-                with self.subTest(case=case, update=update), tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
-                    for folder in ("third_party/freertos", "runtime/contracts"):
-                        (root / folder).mkdir(parents=True)
-                    for name in ("source-manifest.json", "posix-source-manifest.json"):
-                        source = root / "third_party/freertos" / (name + ".c")
-                        source.write_bytes(b"upstream")
-                        (source.parent / name).write_text(json.dumps({"files": {
-                            source.name: hashlib.sha256(b"upstream").hexdigest(),
-                        }}))
-                    (root / "owned").write_bytes(b"original")
-                    item = {"path": "owned", "license": "Apache-2.0",
-                            "targets": ["linux-x64-controlled-v1"], "profiles": ["ecu"],
-                            "role": "bsw", "responsibility": "workbench"}
-                    inventory = {"format": "autosar-asset-inventory-v2", "assets": [item]}
-                    manifest = root / "runtime/contracts/assets.json"
-                    manifest.write_text(json.dumps(inventory))
-                    with redirect_stdout(io.StringIO()):
-                        self.assertEqual(assets.maintain(root=root), 0)
-                        self.assertEqual(assets.maintain(update=True, root=root), 0)
-                    if case == "format":
-                        inventory["format"] = "retired-format"
-                    elif case == "missing-field":
-                        del item["role"]
-                    elif case == "extra-field":
-                        item["sha256"] = "0" * 64
-                    elif case == "duplicate":
-                        inventory["assets"].append(dict(item))
-                    else:
-                        field = "targets" if case.startswith("targets-") else case
-                        item[field] = {"license": "MIT", "responsibility": "", "role": "unknown",
-                                       "targets-empty": [], "targets-unknown": ["unknown"],
-                                       "profiles": ["legacy"]}[case]
-                    manifest.write_text(json.dumps(inventory))
-                    before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
-                    with self.assertRaises(ValueError) as caught:
-                        assets.maintain(update=update, root=root)
-                    self.assertEqual(str(caught.exception), reason)
-                    self.assertEqual({path: path.read_bytes() for path in root.rglob("*") if path.is_file()}, before)
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for folder in ("third_party/freertos", "runtime/contracts"):
+                    (root / folder).mkdir(parents=True)
+                for name in ("source-manifest.json", "posix-source-manifest.json"):
+                    source = root / "third_party/freertos" / (name + ".c")
+                    source.write_bytes(b"upstream")
+                    (source.parent / name).write_text(json.dumps({"files": {
+                        source.name: hashlib.sha256(b"upstream").hexdigest(),
+                    }}))
+                (root / "owned").write_bytes(b"original")
+                item = {"path": "owned", "license": "Apache-2.0",
+                        "targets": ["linux-x64-controlled-v1"], "profiles": ["ecu"],
+                        "role": "bsw", "responsibility": "workbench"}
+                inventory = {"format": "autosar-asset-inventory-v2", "assets": [item]}
+                manifest = root / "runtime/contracts/assets.json"
+                manifest.write_text(json.dumps(inventory))
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(assets.maintain(root=root), 0)
+                if case == "format":
+                    inventory["format"] = "retired-format"
+                elif case == "missing-field":
+                    del item["role"]
+                elif case == "extra-field":
+                    item["sha256"] = "0" * 64
+                elif case == "duplicate":
+                    inventory["assets"].append(dict(item))
+                else:
+                    field = "targets" if case.startswith("targets-") else case
+                    item[field] = {"license": "MIT", "responsibility": "", "role": "unknown",
+                                   "targets-empty": [], "targets-unknown": ["unknown"],
+                                   "profiles": ["legacy"]}[case]
+                manifest.write_text(json.dumps(inventory))
+                before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+                with self.assertRaises(ValueError) as caught:
+                    assets.maintain(root=root)
+                self.assertEqual(str(caught.exception), reason)
+                self.assertEqual({path: path.read_bytes() for path in root.rglob("*") if path.is_file()}, before)
 
-    def test_no_change_update_is_idempotent_and_does_not_write(self):
+    def test_asset_check_is_read_only_across_owned_source_edits(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for folder in (
@@ -679,15 +677,13 @@ class AssetTests(unittest.TestCase):
             )
             before = manifest.read_bytes()
             with redirect_stdout(io.StringIO()):
-                self.assertEqual(assets.maintain(update=True, root=root), 0)
+                self.assertEqual(assets.maintain(root=root), 0)
                 self.assertEqual(manifest.read_bytes(), before)
                 source.write_bytes(b"reviewed change")
                 self.assertEqual(assets.maintain(root=root), 0)
                 self.assertEqual(manifest.read_bytes(), before)
-                self.assertEqual(assets.maintain(update=True, root=root), 0)
-                self.assertEqual(assets.maintain(root=root), 0)
 
-    def test_upstream_change_cannot_be_accepted_by_asset_update(self):
+    def test_upstream_change_is_rejected_without_modifying_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             kernel = root / "third_party/freertos"
@@ -696,12 +692,12 @@ class AssetTests(unittest.TestCase):
             manifest = {"files": {"tasks.c": "0" * 64}}
             (kernel / "source-manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "Modified upstream"):
-                assets.maintain(update=True, root=root)
+                assets.maintain(root=root)
             self.assertEqual(
                 json.loads((kernel / "source-manifest.json").read_text()), manifest
             )
 
-    def test_controlled_patch_cannot_be_accepted_by_asset_update(self):
+    def test_controlled_patch_change_is_rejected_without_modifying_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             kernel = root / "third_party/freertos"
@@ -713,7 +709,7 @@ class AssetTests(unittest.TestCase):
             manifest = {"files": {}, "patches": {relative: "0" * 64}}
             (kernel / "source-manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, re.escape(relative)):
-                assets.maintain(update=True, root=root)
+                assets.maintain(root=root)
             self.assertEqual(json.loads((kernel / "source-manifest.json").read_text()), manifest)
 
 

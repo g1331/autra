@@ -945,7 +945,7 @@ def bsw_module_header_errors(
         for path in sorted(src_dir.glob("*.c")):
             if not path.is_file():
                 continue
-            mip = path.stem
+            mip = path.stem.split("_", 1)[0]
             relative = path.relative_to(root).as_posix()
             expected_memmap = f"{mip}_MemMap.h"
             expected_version = f"{mip}_Version.h"
@@ -966,7 +966,7 @@ def bsw_module_header_errors(
             elif expected_memmap not in headers:
                 reasons.append(f"does not include {expected_memmap}")
             if expected_version not in headers and expected_version not in public_headers:
-                reasons.append(f"neither {mip}.c nor {mip}.h includes {expected_version}")
+                reasons.append(f"neither {path.name} nor {mip}.h includes {expected_version}")
             if reasons:
                 violating.add(mip)
                 if mip not in allowlist:

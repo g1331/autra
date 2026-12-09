@@ -931,6 +931,28 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             self.assertIn("Fee", stale[0])
             self.assertIn("#799", stale[0])
 
+    def test_bsw_module_header_gate_extracts_mip_prefix_for_split_subfiles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            src = root / "runtime/bsw/src"
+            inc = root / "runtime/bsw/include"
+            src.mkdir(parents=True)
+            inc.mkdir(parents=True)
+            (inc / "Dem_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (inc / "Dem_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (inc / "Dem.h").write_text('#include "Dem_Version.h"\n', encoding="utf-8")
+            (src / "Dem.c").write_text('#include "Dem_MemMap.h"\n', encoding="utf-8")
+            dem_event = src / "Dem_Event.c"
+            dem_event.write_text('#include "Dem_MemMap.h"\n', encoding="utf-8")
+            self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist={}), [])
+
+            dem_event.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
+            errors = c_standard.bsw_module_header_errors(root, allowlist={})
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("runtime/bsw/src/Dem_Event.c", errors[0])
+            self.assertIn("BSW module Dem", errors[0])
+            self.assertIn("Dem_MemMap.h", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()
