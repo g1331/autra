@@ -396,6 +396,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                       {row.field && row.defaultFixValue && c.stageChange ? (
                         <button
                           type="button"
+                          disabled={Boolean(c.updateInstalling || c.busy)}
                           onClick={(event) => {
                             event.stopPropagation();
                             c.stageChange({

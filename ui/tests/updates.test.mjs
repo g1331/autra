@@ -26,7 +26,7 @@ import {
   RELEASES_PAGE_URL,
   UPDATE_PROGRESS_EVENT,
 } from '../src/features/settings/updateFormat';
-import { message, previewLanguage, translate } from '../src/i18n';
+import { composedMessage, message, previewLanguage, translate } from '../src/i18n';
 import { withCommands } from './support/commands.mjs';
 import {
   initialState,
@@ -998,4 +998,91 @@ test('SettingsPage allows update check with open projects and gates install only
   expect(browserCheckBtn.getAttribute('aria-describedby')).toBe(browserReason.id);
   expect(browserInstallBtn.getAttribute('aria-describedby')).toBe(browserReason.id);
   expect(browserReason.textContent).toBe(translate('shell.reason.desktop'));
+});
+
+test('installUpdate locks workspace edits while downloading and restores editing after failure or noUpdate', async () => {
+  const resolvers = [];
+  native.invoke.mockImplementation((command) => {
+    if (command === 'workbench_capabilities') {
+      return Promise.resolve(
+        makeCapabilities({
+          actions: [
+            ...makeCapabilities().actions,
+            { action: 'prepare-change', available: true, reason: null },
+          ],
+        }),
+      );
+    }
+    if (command === 'check_for_update') {
+      return Promise.resolve({
+        configured: true,
+        channel: 'stable',
+        currentVersion: '0.1.0',
+        available: true,
+        version: '0.2.0',
+        notes: 'Release 0.2.0',
+        pubDate: null,
+      });
+    }
+    if (command === 'install_update') {
+      return new Promise((resolve, reject) => {
+        resolvers.push({ resolve, reject });
+      });
+    }
+    return Promise.resolve(null);
+  });
+
+  let hook;
+  await act(async () => {
+    hook = renderHook(() => useWorkbench());
+  });
+  await act(async () => hook.result.current.checkForUpdate());
+  expect(hook.result.current.disabled).toBe(false);
+  expect(hook.result.current.actionReason('prepare-change')).toBe('');
+
+  const sampleChange = {
+    op: 'set-value',
+    changeId: 'field-1',
+    field: { kind: 'existing', fieldId: 'field-1' },
+    expected: { state: 'explicit', value: { kind: 'integer', lexeme: '1' } },
+    value: { state: 'explicit', value: { kind: 'integer', lexeme: '2' } },
+  };
+
+  // Start install -> edits must be blocked and direct stageChange ignored.
+  let firstInstall;
+  act(() => {
+    firstInstall = hook.result.current.installUpdate();
+  });
+  await waitFor(() => expect(hook.result.current.updateInstalling).toBe(true));
+  expect(hook.result.current.disabled).toBe(true);
+  expect(hook.result.current.actionReason('prepare-change')).toEqual(
+    composedMessage('controller.operation.busy', { label: message('activity.installUpdate') }),
+  );
+  act(() => hook.result.current.stageChange(sampleChange));
+  expect(hook.result.current.changes).toEqual([]);
+
+  // Failure restores editing cleanly.
+  await act(async () => {
+    resolvers[0].reject('network timeout');
+    await firstInstall;
+  });
+  expect(hook.result.current.updateInstalling).toBe(false);
+  expect(hook.result.current.disabled).toBe(false);
+  expect(hook.result.current.actionReason('prepare-change')).toBe('');
+
+  // Retry install returning noUpdate also locks during flight and restores editing afterward.
+  let secondInstall;
+  act(() => {
+    secondInstall = hook.result.current.installUpdate();
+  });
+  await waitFor(() => expect(hook.result.current.updateInstalling).toBe(true));
+  expect(hook.result.current.disabled).toBe(true);
+  await act(async () => {
+    resolvers[1].resolve('noUpdate');
+    await secondInstall;
+  });
+  expect(hook.result.current.updateInstalling).toBe(false);
+  expect(hook.result.current.disabled).toBe(false);
+  act(() => hook.result.current.stageChange(sampleChange));
+  expect(hook.result.current.changes).toEqual([sampleChange]);
 });

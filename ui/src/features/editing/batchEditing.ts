@@ -195,6 +195,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
   }
 
   function stageChange(change: ConfigurationChange) {
+    if (stateRef.current.updateInstalling) return;
     const changes = stateRef.current.changes;
     const index = changes.findIndex((item) => item.changeId === change.changeId);
     replaceDrafts(

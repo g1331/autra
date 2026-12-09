@@ -77,6 +77,10 @@ function useWorkbenchController() {
     if (!native) return message('controller.error.desktopRequired');
     if (!state.capabilities) return message('controller.capability.reading');
     if (state.busy) return composedMessage('controller.operation.busy', { label: state.busy });
+    if (state.updateInstalling)
+      return composedMessage('controller.operation.busy', {
+        label: message('activity.installUpdate'),
+      });
     const capability =
       state.projection?.capabilities.find((item) => item.action === action) ??
       state.capabilities.actions.find((item) => item.action === action);
@@ -127,7 +131,11 @@ function useWorkbenchController() {
     [savePreview, previewPath, generationPreview, generationPreviewPath],
   );
   const disabled =
-    !native || !state.capabilities || Boolean(state.capabilities.ruleError) || Boolean(state.busy);
+    !native ||
+    !state.capabilities ||
+    Boolean(state.capabilities.ruleError) ||
+    Boolean(state.busy) ||
+    state.updateInstalling;
   const executionReason = state.capabilities?.nativeExecution
     ? (state.capabilities.toolError ?? '')
     : message('controller.execution.unsupported');

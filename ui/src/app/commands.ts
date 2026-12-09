@@ -27,7 +27,9 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     : c.disabled
       ? c.busy
         ? composedMessage('shell.busy', { operation: c.busy })
-        : (c.capabilities?.ruleError ?? message('shell.reason.backend'))
+        : c.updateInstalling
+          ? composedMessage('shell.busy', { operation: message('activity.installUpdate') })
+          : (c.capabilities?.ruleError ?? message('shell.reason.backend'))
       : '';
   const sourceReason: Text =
     workspaceReason ||

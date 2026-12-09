@@ -62,7 +62,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
   } = controller;
   if (!workspace) return null;
   const busy = Boolean(controller.busy);
-  const locked = busy;
+  const locked = busy || controller.updateInstalling;
   const plan = inspection?.description;
   const planned = applicationPeriodMs(plan);
   function updateDirty({
