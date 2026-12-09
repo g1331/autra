@@ -893,6 +893,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             inc.mkdir(parents=True)
             (inc / "CanIf_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
             (inc / "CanIf_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (inc / "CanIf.h").write_text('#include "CanIf_Version.h"\n', encoding="utf-8")
             (src / "CanIf.c").write_text(
                 '/* #include "Rte_MemMap.h" */\n#include "CanIf_MemMap.h"\n',
                 encoding="utf-8",
@@ -910,10 +911,20 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             self.assertIn("NewMod_MemMap.h", errors[0])
             self.assertIn("NewMod_Version.h", errors[0])
             self.assertIn("Rte_MemMap.h", errors[0])
+            (inc / "NewMod_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (inc / "NewMod_Version.h").write_text("/* version */\n", encoding="utf-8")
+            new_mod.write_text(
+                '/* #include "NewMod_Version.h" */\n#include "NewMod_MemMap.h"\n',
+                encoding="utf-8",
+            )
+            missing_version_inc = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
+            self.assertEqual(len(missing_version_inc), 1, missing_version_inc)
+            self.assertIn("neither NewMod.c nor NewMod.h includes NewMod_Version.h", missing_version_inc[0])
             new_mod.unlink()
 
             (inc / "Fee_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
             (inc / "Fee_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (inc / "Fee.h").write_text('#include "Fee_Version.h"\n', encoding="utf-8")
             fee_c.write_text('#include "Fee_MemMap.h"\n', encoding="utf-8")
             stale = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
             self.assertEqual(len(stale), 1, stale)
