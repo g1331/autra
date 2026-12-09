@@ -28,7 +28,14 @@ CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
 def _validate_repo_and_tag(repo: str, tag: str) -> None:
     if not isinstance(repo, str) or not REPO_PATTERN.fullmatch(repo):
         raise ValueError(f"Invalid GitHub repository identifier: {repo!r}")
-    if not isinstance(tag, str) or not tag or tag.strip() != tag or any(ch.isspace() for ch in tag):
+    if (
+        not isinstance(tag, str)
+        or not tag
+        or tag.strip() != tag
+        or any(ch.isspace() for ch in tag)
+        or any(bad in tag for bad in ("/", "?", "#", ".."))
+        or tag.lower().startswith("untagged-")
+    ):
         raise ValueError(f"Invalid release tag: {tag!r}")
 
 
@@ -190,6 +197,36 @@ def rewrite_updater_manifest(
         )
 
     return rewritten
+
+
+def validate_updater_manifest(
+    manifest: Mapping[str, Any],
+    *,
+    repo: str,
+    tag: str,
+) -> dict[str, Any]:
+    """Validate that every platform URL in ``latest.json`` points strictly to ``repo@tag``."""
+    _validate_repo_and_tag(repo, tag)
+    if not isinstance(manifest, Mapping):
+        raise TypeError("Updater manifest must be a JSON object")
+    platforms = manifest.get("platforms")
+    if not isinstance(platforms, Mapping) or not platforms:
+        raise ValueError("Updater manifest must contain a non-empty 'platforms' object")
+
+    for platform, entry in platforms.items():
+        if not isinstance(entry, Mapping):
+            raise TypeError(f"Platform {platform!r} entry must be a JSON object")
+        url = entry.get("url")
+        if not isinstance(url, str) or not url:
+            raise ValueError(f"Platform {platform!r} is missing a non-empty 'url' field")
+        validate_public_asset_url(
+            url,
+            repo=repo,
+            tag=tag,
+            platform=str(platform),
+        )
+
+    return copy.deepcopy(dict(manifest))
 
 
 def fetch_release_assets(

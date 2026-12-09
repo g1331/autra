@@ -1,16 +1,19 @@
 name: Release desktop bundles
 # Dual-channel desktop releases (ADR 0034):
-# - stable: pushed v* tags (or manual stable dispatch), published as latest GitHub Release.
-# - nightly: daily rolling pre-release on the `nightly` tag when master advances.
+# - stable: pushed v*.*.* tags excluding v*-nightly.* (or manual stable dispatch), published as latest GitHub Release.
+# - nightly: twice-daily immutable versioned pre-releases (v<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>)
+#   with incremental PR changelogs, a fixed lightweight `nightly` OTA feed pointer (`latest.json` only),
+#   and automatic retention of the latest 15 published nightly releases.
 # When TAURI_SIGNING_PRIVATE_KEY is configured in repository secrets and plugins.updater.pubkey
 # is set in src-tauri/tauri.conf.json, signed updater artifacts and latest.json are published
 # automatically for in-app updates.
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*.*.*'
+      - '!v*-nightly.*'
   schedule:
-    - cron: '23 0 * * *' # UTC 00:23 / CST 08:23
+    - cron: '23 0,12 * * *' # UTC 00:23 & 12:23 / CST 08:23 & 20:23
   workflow_dispatch:
     inputs:
       channel:
@@ -48,13 +51,26 @@ jobs:
       release_id: ${{ steps.release.outputs.release_id }}
       release_name: ${{ steps.plan.outputs.release_name }}
       prerelease: ${{ steps.plan.outputs.prerelease }}
+      previous_tag: ${{ steps.plan.outputs.previous_tag }}
+      heal_feed: ${{ steps.plan.outputs.heal_feed }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout target revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.revision || github.ref }}
+      - name: Checkout release tooling from workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .release-tooling
+          sparse-checkout: |
+            tools/python/src/autosar_tooling/release_channel.py
+            tools/python/src/autosar_tooling/release_updater.py
+          sparse-checkout-cone-mode: false
       - id: plan
-        shell: python
+        name: Plan release version and changelog baseline
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
@@ -62,75 +78,18 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          import datetime
-          import json
-          import os
-          import re
-          import subprocess
-          from pathlib import Path
-
-          event = os.environ['EVENT_NAME']
-          ref_name = os.environ['REF_NAME']
-          input_channel = os.environ.get('INPUT_CHANNEL', '')
-          run_number = os.environ['RUN_NUMBER']
-          commit_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-
-          tauri_conf = json.loads(Path('src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
-          base_version = tauri_conf['version']
-
-          def write_outputs(values: dict[str, str]) -> None:
-              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
-                  for key, value in values.items():
-                      out.write(f'{key}={value}\n')
-
-          if event == 'push':
-              channel = 'stable'
-              tag = ref_name
-              version = ref_name.removeprefix('v')
-              prerelease = 'false'
-              release_name = f'Autra {tag}'
-              should_release = 'true'
-          elif event == 'workflow_dispatch' and input_channel == 'stable':
-              channel = 'stable'
-              version = base_version
-              tag = f'v{version}'
-              prerelease = 'false'
-              release_name = f'Autra {tag}'
-              should_release = 'true'
-          else:
-              channel = 'nightly'
-              tag = 'nightly'
-              prerelease = 'true'
-              should_release = 'true'
-              if event == 'schedule':
-                  existing = subprocess.run(
-                      ['gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/git/ref/tags/nightly", '--jq', '.object.sha'],
-                      capture_output=True,
-                      text=True,
-                  )
-                  if existing.returncode == 0 and existing.stdout.strip() == commit_sha:
-                      should_release = 'false'
-              match = re.match(r'^(\d+)\.(\d+)\.(\d+)', base_version)
-              if not match:
-                  raise SystemExit(f'Unsupported base version in tauri.conf.json: {base_version}')
-              major, minor, patch = (int(group) for group in match.groups())
-              stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')
-              version = f'{major}.{minor}.{patch + 1}-nightly.{stamp}.{run_number}'
-              release_name = f'Autra Nightly ({version})'
-
-          write_outputs({
-              'should_release': should_release,
-              'channel': channel,
-              'tag': tag,
-              'version': version,
-              'commit_sha': commit_sha,
-              'release_name': release_name,
-              'prerelease': prerelease,
-          })
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py plan
+          --repo "$GITHUB_REPOSITORY"
+          --event "$EVENT_NAME"
+          --ref-name "$REF_NAME"
+          --input-channel "$INPUT_CHANNEL"
+          --run-number "$RUN_NUMBER"
+          --tauri-conf src-tauri/tauri.conf.json
+          --github-output "$GITHUB_OUTPUT"
       - id: release
+        name: Create draft GitHub Release
         if: steps.plan.outputs.should_release == 'true'
-        shell: python
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -140,80 +99,55 @@ jobs:
           COMMIT_SHA: ${{ steps.plan.outputs.commit_sha }}
           RELEASE_NAME: ${{ steps.plan.outputs.release_name }}
           PRERELEASE: ${{ steps.plan.outputs.prerelease }}
-        run: |
-          import json
-          import os
-          import subprocess
-
-          repo = os.environ['GITHUB_REPOSITORY']
-          channel = os.environ['CHANNEL']
-          tag = os.environ['TAG']
-          version = os.environ['VERSION']
-          commit_sha = os.environ['COMMIT_SHA']
-          release_name = os.environ['RELEASE_NAME']
-          prerelease = os.environ['PRERELEASE'] == 'true'
-
-          if channel == 'nightly':
-              existing_releases = json.loads(
-                  subprocess.check_output(
-                      ['gh', 'api', f'repos/{repo}/releases?per_page=100'],
-                      text=True,
-                  )
-              )
-              for rel in existing_releases:
-                  if rel.get('tag_name') == tag:
-                      subprocess.run(
-                          ['gh', 'api', '--method', 'DELETE', f"repos/{repo}/releases/{rel['id']}"],
-                          check=True,
-                      )
-              ref_check = subprocess.run(
-                  ['gh', 'api', f'repos/{repo}/git/ref/tags/{tag}'],
-                  capture_output=True,
-                  text=True,
-              )
-              if ref_check.returncode == 0:
-                  subprocess.run(
-                      [
-                          'gh', 'api', '--method', 'PATCH',
-                          f'repos/{repo}/git/refs/tags/{tag}',
-                          '-f', f'sha={commit_sha}',
-                          '-F', 'force=true',
-                      ],
-                      check=True,
-                  )
-              else:
-                  subprocess.run(
-                      [
-                          'gh', 'api', '--method', 'POST',
-                          f'repos/{repo}/git/refs',
-                          '-f', f'ref=refs/tags/{tag}',
-                          '-f', f'sha={commit_sha}',
-                      ],
-                      check=True,
-                  )
-
-          body = (
-              f'Automated nightly build from `{commit_sha[:12]}` (`{version}`).'
-              if channel == 'nightly'
-              else f'Release `{version}` built from `{commit_sha[:12]}`.'
-          )
-          payload = {
-              'tag_name': tag,
-              'target_commitish': commit_sha,
-              'name': release_name,
-              'body': body,
-              'draft': True,
-              'prerelease': prerelease,
-              'generate_release_notes': channel == 'stable',
-          }
-          created = subprocess.check_output(
-              ['gh', 'api', '--method', 'POST', f'repos/{repo}/releases', '--input', '-'],
-              input=json.dumps(payload),
-              text=True,
-          )
-          release_id = str(json.loads(created)['id'])
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
-              out.write(f'release_id={release_id}\n')
+          PREVIOUS_TAG: ${{ steps.plan.outputs.previous_tag }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py create-draft
+          --repo "$GITHUB_REPOSITORY"
+          --channel "$CHANNEL"
+          --tag "$TAG"
+          --version "$VERSION"
+          --commit-sha "$COMMIT_SHA"
+          --release-name "$RELEASE_NAME"
+          --prerelease "$PRERELEASE"
+          --previous-tag "$PREVIOUS_TAG"
+          --github-output "$GITHUB_OUTPUT"
+      - name: Heal latest.json on existing nightly release
+        if: steps.plan.outputs.heal_feed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAL_RELEASE_ID: ${{ steps.plan.outputs.heal_release_id }}
+          HEAL_TAG: ${{ steps.plan.outputs.heal_tag }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_updater.py
+          --repo "$GITHUB_REPOSITORY"
+          --release-id "$HEAL_RELEASE_ID"
+          --tag "$HEAL_TAG"
+      - name: Heal nightly OTA feed pointer
+        if: steps.plan.outputs.heal_feed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAL_RELEASE_ID: ${{ steps.plan.outputs.heal_release_id }}
+          HEAL_TAG: ${{ steps.plan.outputs.heal_tag }}
+          HEAL_COMMIT_SHA: ${{ steps.plan.outputs.heal_commit_sha }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py sync-nightly-feed
+          --repo "$GITHUB_REPOSITORY"
+          --source-release-id "$HEAL_RELEASE_ID"
+          --source-tag "$HEAL_TAG"
+          --commit-sha "$HEAL_COMMIT_SHA"
+      - name: Prune old nightly releases after feed heal
+        if: steps.plan.outputs.heal_feed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAL_TAG: ${{ steps.plan.outputs.heal_tag }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py prune-nightlies
+          --repo "$GITHUB_REPOSITORY"
+          --keep 15
+          --protect-tag "$HEAL_TAG"
   build:
     name: Build (${{ matrix.os }})
     needs: prepare
@@ -333,35 +267,27 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout release tooling from workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.prepare.outputs.commit_sha }}
+          ref: ${{ github.sha }}
+          path: .release-tooling
+          sparse-checkout: |
+            tools/python/src/autosar_tooling/release_channel.py
+            tools/python/src/autosar_tooling/release_updater.py
+          sparse-checkout-cone-mode: false
       - name: Publish draft release
-        shell: python
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
-        run: |
-          import json
-          import os
-          import subprocess
-
-          repo = os.environ['GITHUB_REPOSITORY']
-          release_id = os.environ['RELEASE_ID']
-          channel = os.environ['CHANNEL']
-          payload = {
-              'draft': False,
-              'make_latest': 'true' if channel == 'stable' else 'false',
-          }
-          subprocess.run(
-              ['gh', 'api', '--method', 'PATCH', f'repos/{repo}/releases/{release_id}', '--input', '-'],
-              input=json.dumps(payload),
-              text=True,
-              check=True,
-          )
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py publish-draft
+          --repo "$GITHUB_REPOSITORY"
+          --release-id "$RELEASE_ID"
+          --channel "$CHANNEL"
       - name: Normalize and validate latest.json
         env:
           GH_TOKEN: ${{ github.token }}
@@ -369,7 +295,32 @@ jobs:
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: >-
-          python3 tools/python/src/autosar_tooling/release_updater.py
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_updater.py
           --repo "$GITHUB_REPOSITORY"
           --release-id "$RELEASE_ID"
           --tag "$RELEASE_TAG"
+      - name: Update nightly OTA feed pointer
+        if: needs.prepare.outputs.channel == 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          COMMIT_SHA: ${{ needs.prepare.outputs.commit_sha }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py sync-nightly-feed
+          --repo "$GITHUB_REPOSITORY"
+          --source-release-id "$RELEASE_ID"
+          --source-tag "$RELEASE_TAG"
+          --commit-sha "$COMMIT_SHA"
+      - name: Prune old nightly releases
+        if: needs.prepare.outputs.channel == 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: >-
+          python3 .release-tooling/tools/python/src/autosar_tooling/release_channel.py prune-nightlies
+          --repo "$GITHUB_REPOSITORY"
+          --keep 15
+          --protect-tag "$RELEASE_TAG"
