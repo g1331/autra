@@ -191,11 +191,10 @@ fn uds_services_execute_over_generated_can_tp_and_survive_restart() {
     batches.extend([
         (397, 800, "01000000"), // Reporting while DTC setting is off is suppressed.
         (410, REQUEST, "0319010800000000"),
-        (1000, 0, ""),
-        (2000, 0, ""),
-        (3000, 0, ""),
-        (4000, 0, ""),
-        (5000, 0, ""),
+    ]);
+    // Bound the work per host batch while advancing the full 5000 ms S3 timeout.
+    batches.extend((510..5430).step_by(100).map(|epoch| (epoch, 0, "")));
+    batches.extend([
         (5430, REQUEST, "0227010000000000"), // S3 returned to default.
         (5440, REQUEST, "0285020000000000"),
         (5450, 800, "02000000"),
