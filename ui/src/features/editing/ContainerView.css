@@ -80,8 +80,7 @@
 .child-table .col-name {
   width: 30%;
 }
-.child-table .col-status,
-.parameter-grid .col-status {
+.child-table .col-status {
   width: 150px;
 }
 .child-table td {
@@ -89,27 +88,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Content-adaptive parameter grid: short metadata columns shrink-to-fit without breaking words
+   or clipping 64-bit ranges / status labels, while name and value absorb remaining width. */
 .parameter-grid {
-  table-layout: fixed;
-  min-width: 860px;
+  table-layout: auto;
+  width: 100%;
+  min-width: 0;
 }
 .parameter-grid .col-name {
-  width: 23%;
+  width: 28%;
 }
-.parameter-grid .col-unit {
-  width: 74px;
-}
-.parameter-grid .col-default {
-  width: 112px;
-}
-.parameter-grid .col-range {
-  width: 132px;
-}
-.parameter-grid .col-multiplicity {
-  width: 78px;
-}
+.parameter-grid .col-unit,
+.parameter-grid .col-default,
+.parameter-grid .col-range,
+.parameter-grid .col-multiplicity,
 .parameter-grid .col-status {
-  width: 108px;
+  width: 1%;
 }
 .parameter-grid thead th {
   white-space: nowrap;
@@ -119,11 +113,26 @@
   padding: 6px 10px;
   overflow-wrap: anywhere;
 }
+.parameter-grid tbody th {
+  min-width: 164px;
+}
+.parameter-grid .param-value-cell {
+  min-width: 164px;
+}
 .parameter-grid .param-cell-nowrap {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+.parameter-grid .param-default-cell {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.parameter-grid .parameter-status {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .parameter-grid tbody th > small {
   display: block;
@@ -325,9 +334,12 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin: 1px 8px 1px 0;
+  margin: 1px 0;
   font-size: 11px;
   white-space: nowrap;
+}
+.parameter-status > * + * {
+  margin-left: 8px;
 }
 .parameter-status > button {
   min-height: 22px;

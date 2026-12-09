@@ -634,6 +634,33 @@ export default function App() {
   const activeDrawerTab: Exclude<InspectorTab, 'properties'> =
     c.inspectorTab === 'properties' ? 'help' : c.inspectorTab;
   const hasUnsavedOrDrafts = c.unapplied || projectNeedsSave(c);
+  const copyPathWithFeedback = (value: string) => {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) {
+      c.setNotice({
+        tone: 'error',
+        text: message('editor.dialog.copyFailed'),
+        detail: value,
+      });
+      return;
+    }
+    void clipboard
+      .writeText(value)
+      .then(() => {
+        c.setNotice({
+          tone: 'success',
+          text: message('editor.dialog.copied'),
+          detail: value,
+        });
+      })
+      .catch(() => {
+        c.setNotice({
+          tone: 'error',
+          text: message('editor.dialog.copyFailed'),
+          detail: value,
+        });
+      });
+  };
 
   return (
     <WorkbenchStoreContext.Provider value={c.store}>
@@ -1076,6 +1103,7 @@ export default function App() {
                     }}
                     items={c.tabs.map((tab, index) => {
                       const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
+                      const isActiveTab = tabKey(tab) === tabKey(activeDocument);
                       const tabSource =
                         tab.kind === 'source'
                           ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
@@ -1090,20 +1118,13 @@ export default function App() {
                               key: 'copy-file-path',
                               group: 'locate',
                               label: t('shell.tabs.copyFilePath'),
-                              onSelect: () => {
-                                void navigator.clipboard
-                                  ?.writeText(displayPath(tabSource.path))
-                                  .catch(() => {});
-                              },
+                              onSelect: () => copyPathWithFeedback(displayPath(tabSource.path)),
                             },
                             {
                               key: 'reveal-in-tree',
                               group: 'locate',
                               label: t('shell.tabs.revealInTree'),
-                              onSelect: () => {
-                                c.setTreeVisible(true);
-                                c.setTreeMode('files');
-                              },
+                              onSelect: () => c.revealInProjectTree('source', tabSource.sourceId),
                             },
                             ...(c.native
                               ? [
@@ -1122,21 +1143,14 @@ export default function App() {
                                 key: 'copy-object-path',
                                 group: 'locate',
                                 label: t('shell.tabs.copyObjectPath'),
-                                onSelect: () => {
-                                  void navigator.clipboard
-                                    ?.writeText(activeObject.path)
-                                    .catch(() => {});
-                                },
+                                onSelect: () => copyPathWithFeedback(activeObject.path),
                               },
                               {
                                 key: 'reveal-in-tree',
                                 group: 'locate',
                                 label: t('shell.tabs.revealInTree'),
-                                onSelect: () => {
-                                  c.setTreeVisible(true);
-                                  c.setTreeMode('objects');
-                                  c.setTreeRevealId(activeObject.objectId);
-                                },
+                                onSelect: () =>
+                                  c.revealInProjectTree('object', activeObject.objectId),
                               },
                             ]
                           : [];
@@ -1151,7 +1165,7 @@ export default function App() {
                             key: 'close',
                             group: 'close',
                             label: t('action.close'),
-                            shortcut: 'Ctrl+W',
+                            shortcut: isActiveTab ? 'Ctrl+W' : undefined,
                             disabled: soleHomeTab,
                             onSelect: () => void c.closeDocument(tab),
                           },

@@ -116,6 +116,11 @@
 .tree-row:not([aria-selected='true']):hover {
   background: var(--hover);
 }
+.tree-row.is-revealed {
+  background: var(--selection);
+  color: var(--selection-text);
+  box-shadow: inset 2px 0 var(--primary);
+}
 .tree-row > button {
   padding: 0;
   width: 14px;

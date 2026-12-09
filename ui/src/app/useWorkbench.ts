@@ -191,7 +191,54 @@ function useWorkbenchController() {
     setActiveFieldId: field('activeFieldId'),
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),
-    setTreeRevealId: field('treeRevealId'),
+    setTreeRevealId: (next: string | null) => {
+      session.patchState({
+        treeRevealId: next,
+        ...(next === null ? { treeRevealRequest: null } : {}),
+      });
+    },
+    revealInProjectTree: (kind: 'object' | 'source', id: string) => {
+      const current = session.stateRef.current;
+      const query = current.treeFilter.trim().toLocaleLowerCase();
+      let clearFilter = false;
+      if (query) {
+        if (kind === 'source') {
+          const source = current.projection?.sources.find((item) => item.sourceId === id);
+          clearFilter = !source || !source.path.toLocaleLowerCase().includes(query);
+        } else {
+          const object = current.projection?.objects.find((item) => item.objectId === id);
+          const fields = (current.projection?.fields ?? []).filter(
+            (field) => field.objectId === id,
+          );
+          const haystack = object
+            ? [
+                object.shortName,
+                object.path,
+                object.definitionId ?? '',
+                ...fields.flatMap((entry) => [
+                  entry.definitionId,
+                  entry.current.state === 'explicit'
+                    ? entry.current.value.lexeme
+                    : (entry.defaultValue?.lexeme ?? ''),
+                  entry.reference?.state === 'explicit' ? entry.reference.rawPath : '',
+                ]),
+              ]
+                .join(' ')
+                .toLocaleLowerCase()
+            : '';
+          clearFilter = !object || !haystack.includes(query);
+        }
+      }
+      const nextSeq = (current.treeRevealRequest?.seq ?? 0) + 1;
+      writePersistedTreeVisible(true);
+      session.patchState({
+        treeVisible: true,
+        treeMode: kind === 'source' ? 'files' : 'objects',
+        ...(clearFilter ? { treeFilter: '' } : {}),
+        treeRevealId: kind === 'object' ? id : current.treeRevealId,
+        treeRevealRequest: { kind, id, seq: nextSeq },
+      });
+    },
     setObjectFilter: field('objectFilter'),
     setAppearanceDraft: field('appearanceDraft'),
     setLanguageDraft: field('languageDraft'),

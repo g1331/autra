@@ -22,6 +22,12 @@ export type CommFocusRequest = {
   signalId?: string;
 };
 
+export type TreeRevealRequest = {
+  kind: 'object' | 'source';
+  id: string;
+  seq: number;
+};
+
 export type ShellState = {
   capabilities: WorkbenchCapabilities | null;
   operationGeneration: number;
@@ -39,6 +45,7 @@ export type ShellState = {
   treeMode: 'objects' | 'files';
   treeFilter: string;
   treeRevealId: string | null;
+  treeRevealRequest: TreeRevealRequest | null;
   objectFilter: string;
 };
 
@@ -71,6 +78,7 @@ export function initialShellState(): ShellState {
     treeMode: 'objects',
     treeFilter: '',
     treeRevealId: null,
+    treeRevealRequest: null,
     objectFilter: '',
   };
 }

@@ -862,7 +862,7 @@ function ParameterRow({
           </p>
         ) : null}
       </th>
-      <td>
+      <td className="param-value-cell">
         <div className="value-cell">
           {cell}
           {alternate ? (
@@ -893,7 +893,12 @@ function ParameterRow({
       <td className="mono secondary param-cell-nowrap" title={field.unit ?? undefined}>
         {field.unit ?? ''}
       </td>
-      <td className="mono secondary">{field.defaultValue?.lexeme ?? ''}</td>
+      <td
+        className="mono secondary param-default-cell"
+        title={field.defaultValue?.lexeme ?? undefined}
+      >
+        {field.defaultValue?.lexeme ?? ''}
+      </td>
       <td className="mono secondary param-cell-nowrap" title={rangeText || undefined}>
         {rangeText}
       </td>
@@ -937,17 +942,14 @@ function ParameterRow({
         <ContextMenu.Content className="menu-popup" loop>
           {staged ? (
             <>
-              <ContextMenu.Item className="menu-item" aria-keyshortcuts="Enter" onSelect={apply}>
+              <ContextMenu.Item className="menu-item" onSelect={apply}>
                 <span>{t('action.applyParameter')}</span>
-                <kbd aria-hidden="true">Enter</kbd>
               </ContextMenu.Item>
               <ContextMenu.Item
                 className="menu-item"
-                aria-keyshortcuts="Escape"
                 onSelect={() => c.discardChanges(field.fieldId)}
               >
                 <span>{t('editor.container.revert')}</span>
-                <kbd aria-hidden="true">Esc</kbd>
               </ContextMenu.Item>
               <ContextMenu.Separator />
             </>
