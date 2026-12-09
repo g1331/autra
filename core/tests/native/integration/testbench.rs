@@ -2,10 +2,15 @@
 
 use super::*;
 use autosar_config_core::integration::testbench::{
-    TestbenchCatalog, TestbenchChannelMode, TestbenchDirection, TestbenchFreshness,
-    UdsResponseStatus, VirtualEcuCanRequest, VirtualEcuSession, VirtualEcuUdsRequest,
+    TestbenchCanSmState, TestbenchCatalog, TestbenchChannelMode, TestbenchComMMode,
+    TestbenchDirection, TestbenchFreshness, TestbenchNmBusOffMode, TestbenchNmState,
+    TestbenchTraceKind, UdsResponseStatus, VirtualEcuBusOffRequest, VirtualEcuCanRequest,
+    VirtualEcuComMRequest, VirtualEcuNmFrameRequest, VirtualEcuSession, VirtualEcuStartOptions,
+    VirtualEcuUdsRequest,
 };
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn virtual_ecu_session_roundtrips_can_signals_uds_and_clean_stop() {
@@ -17,6 +22,8 @@ fn virtual_ecu_session_roundtrips_can_signals_uds_and_clean_stop() {
     let build_dir = scratch.0.join("host-batch-build");
     let binary = sealed_builds::host_batch(&project, &build_dir);
     let catalog = TestbenchCatalog::from_plan(plan.description());
+    assert_eq!(catalog.protocol_version, "HostBatchV2");
+    assert!(catalog.network_management.is_none());
     assert!(!catalog.channels.is_empty());
     assert!(catalog.diagnostic.is_some());
 
@@ -51,6 +58,12 @@ fn virtual_ecu_session_roundtrips_can_signals_uds_and_clean_stop() {
     )
     .expect("start virtual ECU session");
     assert!(session.is_alive());
+    assert_eq!(
+        session
+            .snapshot(TestbenchFreshness::Fresh, None)
+            .protocol_version,
+        "HostBatchV2"
+    );
 
     // 1. Send CAN stimulus by signal value -> verify echoed Tx frame decodes the exact same value.
     let mut signal_values = BTreeMap::new();
@@ -182,4 +195,506 @@ fn virtual_ecu_session_roundtrips_can_signals_uds_and_clean_stop() {
 
     session.stop().expect("stop session cleanly");
     assert!(!session.is_alive());
+}
+
+fn prepare_nm_testbench_project(
+    scratch: &Scratch,
+    channels: usize,
+    passive: bool,
+    dem: bool,
+) -> (PathBuf, PathBuf, TestbenchCatalog) {
+    let sources = crate::support::nm::sources(channels, channels, passive, dem);
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let catalog = TestbenchCatalog::from_plan(plan.description());
+    let application = if dem {
+        let path = scratch.0.join("NmTestbenchApp.c");
+        fs::write(
+            &path,
+            r#"#include "Dem.h"
+#include "Rte_Ingress.h"
+
+#define Ingress_START_SEC_CODE
+#include "Ingress_MemMap.h"
+Ingress_CODE void Ingress_Periodic(void)
+{
+    uint8 status = 0u;
+    (void)Dem_GetEventUdsStatus(1u, &status);
+}
+
+Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
+{
+    uint8 status = 0u;
+    (void)Dem_GetEventUdsStatus(1u, &status);
+    Data[0] = status;
+    Data[1] = 0u;
+    Data[2] = 0u;
+    Data[3] = 0u;
+    return E_OK;
+}
+#define Ingress_STOP_SEC_CODE
+#include "Ingress_MemMap.h"
+"#,
+        )
+        .unwrap();
+        path
+    } else {
+        let path = scratch.0.join("NmTestbenchPassiveApp.c");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/component-pipeline/applications/Ingress.c");
+        let original = fs::read_to_string(fixture).unwrap();
+        fs::write(
+            &path,
+            original.replace("        (void)Rte_Write_Value_Value(value);\n", ""),
+        )
+        .unwrap();
+        path
+    };
+    let project = scratch.0.join("nm-project");
+    autosar_config_core::prepare_ecu_project_with_applications(
+        &plan,
+        tooling::native_target(),
+        &[autosar_config_core::ApplicationSource {
+            component_instance: "/Application/Pipeline/IngressInstance".into(),
+            path: application,
+        }],
+    )
+    .unwrap()
+    .generate(&project)
+    .unwrap();
+    let build_dir = scratch.0.join("nm-host-batch-build");
+    let binary = sealed_builds::host_batch(&project, &build_dir);
+    (project, binary, catalog)
+}
+
+#[test]
+fn virtual_ecu_session_host_batch_v3_active_nm_and_bus_off_lifecycle() {
+    let scratch = Scratch::new();
+    let (project, binary, catalog) = prepare_nm_testbench_project(&scratch, 1, false, true);
+    assert_eq!(catalog.protocol_version, "HostBatchV3");
+    let nm_catalog = catalog
+        .network_management
+        .as_ref()
+        .expect("NM catalog present");
+    assert!(!nm_catalog.passive_mode);
+    assert!(nm_catalog.supports_sustained_bus_off);
+    assert_eq!(nm_catalog.channels.len(), 1);
+    assert!(nm_catalog.channels[0].controllable_user);
+    assert!(nm_catalog.channels[0].dem_busoff_dtc_hex.is_some());
+
+    let nv_store = scratch.0.join("nv-store");
+    fs::create_dir_all(&nv_store).unwrap();
+    let build_dir = scratch.0.join("nm-host-batch-build");
+    let mut session = VirtualEcuSession::start_with_options(
+        binary.clone(),
+        project.clone(),
+        build_dir.clone(),
+        "nm-active-fp".into(),
+        catalog.clone(),
+        None,
+        VirtualEcuStartOptions {
+            nv_store_dir: Some(nv_store.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("start HostBatchV3 session");
+
+    // Epoch-0 NM_STATE hydrated automatically on start
+    let initial = session.snapshot(TestbenchFreshness::Fresh, None);
+    assert_eq!(initial.protocol_version, "HostBatchV3");
+    assert_eq!(initial.nm_channels.len(), 1);
+    assert_eq!(initial.nm_channels[0].nm_state, TestbenchNmState::BusSleep);
+
+    // 1. Request FULL_COM on CAN0 -> RepeatMessage -> NormalOperation with NM Tx frames
+    let wake_turn = session
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: true,
+                advance_ms: Some(15),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("COMM 0 FULL");
+    assert!(wake_turn.rejection.is_none(), "{:?}", wake_turn.rejection);
+    assert_eq!(
+        wake_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::NormalOperation
+    );
+    assert_eq!(
+        wake_turn.snapshot.nm_channels[0].comm_mode,
+        TestbenchComMMode::FullCom
+    );
+    assert!(
+        wake_turn
+            .new_traces
+            .iter()
+            .any(|t| t.kind == TestbenchTraceKind::Nm && t.direction == "Tx" && t.is_nm),
+        "expected NM Tx frame in {:?}",
+        wake_turn.new_traces
+    );
+
+    // 2. Release CAN0 -> ReadySleep, inject RMR -> back to RepeatMessage
+    let rel_turn = session
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: false,
+                advance_ms: Some(2),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("COMM 0 NO");
+    assert_eq!(
+        rel_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::ReadySleep
+    );
+
+    let rmr_turn = session
+        .inject_nm_frame(
+            &VirtualEcuNmFrameRequest {
+                channel_id: 0,
+                source_node_id: 0x09,
+                repeat_msg_request: true,
+                user_data_hex: None,
+                advance_ms: Some(2),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("inject remote NM with RMR");
+    assert!(rmr_turn.rejection.is_none());
+    assert_eq!(
+        rmr_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::RepeatMessage
+    );
+
+    // 3. Step into PrepareBusSleep -> interrupt with remote NM -> then let it sleep completely
+    let prep_turn = session
+        .step(28, TestbenchFreshness::Fresh, None)
+        .expect("step to PrepareBusSleep");
+    assert_eq!(
+        prep_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::PrepareBusSleep
+    );
+
+    let interrupt_turn = session
+        .inject_nm_frame(
+            &VirtualEcuNmFrameRequest {
+                channel_id: 0,
+                source_node_id: 0x09,
+                repeat_msg_request: false,
+                user_data_hex: None,
+                advance_ms: Some(2),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("interrupt PrepareBusSleep");
+    assert_eq!(
+        interrupt_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::RepeatMessage
+    );
+
+    let sleep_turn = session
+        .step(60, TestbenchFreshness::Fresh, None)
+        .expect("step to full BusSleep");
+    assert_eq!(
+        sleep_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::BusSleep
+    );
+    assert!(sleep_turn.snapshot.all_channels_bus_sleep);
+    assert!(
+        !sleep_turn.snapshot.nv_shutdown_committed,
+        "NV shutdown commit must remain false until process cleanly shuts down"
+    );
+    assert!(
+        sleep_turn
+            .new_traces
+            .iter()
+            .any(|t| t.kind == TestbenchTraceKind::System && t.is_nm),
+        "expected SYS NM sleep-ready transition trace"
+    );
+
+    // 4. Wake again, inject sustained Bus-Off (L1 -> L2), verify Dem DTC via UDS 19 02 FF, clear & recover
+    session
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: true,
+                advance_ms: Some(20),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("re-wake CAN0");
+    let hold_turn = session
+        .inject_bus_off(
+            &VirtualEcuBusOffRequest {
+                channel_id: 0,
+                mode: TestbenchNmBusOffMode::LatchOn,
+                advance_ms: Some(20),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("latch bus-off");
+    assert!(hold_turn.rejection.is_none());
+    assert!(
+        hold_turn.snapshot.nm_channels[0].bor_counter >= 2,
+        "expected L2 escalation, got {:?}",
+        hold_turn.snapshot.nm_channels[0]
+    );
+    assert_eq!(
+        hold_turn.snapshot.nm_channels[0].cansm_state,
+        TestbenchCanSmState::BusOff
+    );
+
+    let clear_turn = session
+        .inject_bus_off(
+            &VirtualEcuBusOffRequest {
+                channel_id: 0,
+                mode: TestbenchNmBusOffMode::LatchOff,
+                advance_ms: Some(60),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("clear bus-off latch");
+    assert_eq!(clear_turn.snapshot.nm_channels[0].bor_counter, 0);
+    assert_eq!(
+        clear_turn.snapshot.nm_channels[0].cansm_state,
+        TestbenchCanSmState::FullCom
+    );
+
+    // Read Dem Bus-Off event UDS status via configured application DID (0x22)
+    let app_did = catalog
+        .diagnostic
+        .as_ref()
+        .expect("diagnostic catalog")
+        .dids
+        .iter()
+        .find(|d| !d.built_in)
+        .expect("application DID")
+        .did;
+    let did_req = format!("22 {:02X} {:02X}", app_did >> 8, app_did & 0xFF);
+    let dtc_turn = session
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: did_req.clone(),
+                label: Some("Read Bus-Off Dem Status".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("UDS 22 Read Dem Status");
+    let dtc_rsp = dtc_turn.uds_response.expect("UDS DID response");
+    assert_eq!(
+        dtc_rsp.status,
+        UdsResponseStatus::Positive,
+        "unexpected UDS response: {dtc_rsp:?}"
+    );
+    let status_before = dtc_rsp
+        .did_data_hex
+        .as_deref()
+        .and_then(|hex| u8::from_str_radix(&hex[..2], 16).ok())
+        .expect("status byte in DID payload");
+    assert_eq!(
+        status_before & 0x09,
+        0x08,
+        "expected ConfirmedDTC (0x08) after TxEnsured recovery, got 0x{status_before:02X}"
+    );
+
+    session
+        .stop_gracefully_for_nv()
+        .expect("graceful stop with NV flush");
+    assert!(!session.is_alive());
+    assert!(
+        session
+            .snapshot(TestbenchFreshness::Fresh, None)
+            .nv_shutdown_committed,
+        "clean exit with --nv-store must confirm verified NV shutdown commit"
+    );
+
+    // Restart with the same NV store and verify Dem Bus-Off ConfirmedDTC survived cold restart
+    let mut restarted = VirtualEcuSession::start_with_options(
+        binary,
+        project,
+        build_dir,
+        "nm-active-fp".into(),
+        catalog,
+        None,
+        VirtualEcuStartOptions {
+            nv_store_dir: Some(nv_store),
+            ..Default::default()
+        },
+    )
+    .expect("restart session");
+    restarted
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: true,
+                advance_ms: Some(15),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("wake restarted session");
+    let dtc_after = restarted
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: did_req,
+                label: Some("Read persisted Dem status".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("read Dem status after restart");
+    assert_eq!(
+        dtc_after.uds_response.as_ref().map(|r| r.status),
+        Some(UdsResponseStatus::Positive)
+    );
+    let status_after = dtc_after
+        .uds_response
+        .as_ref()
+        .and_then(|r| r.did_data_hex.as_deref())
+        .and_then(|hex| u8::from_str_radix(&hex[..2], 16).ok())
+        .expect("status byte after restart");
+    assert_eq!(
+        status_after & 0x08,
+        0x08,
+        "expected ConfirmedDTC (0x08) preserved across NV restart, got 0x{status_after:02X}"
+    );
+    restarted.stop().expect("stop restarted session");
+}
+
+#[test]
+fn virtual_ecu_session_host_batch_v3_passive_mode_gates_local_request_and_wakes_on_rx() {
+    let scratch = Scratch::new();
+    let (project, binary, catalog) = prepare_nm_testbench_project(&scratch, 1, true, false);
+    assert_eq!(catalog.protocol_version, "HostBatchV3");
+    let nm_catalog = catalog
+        .network_management
+        .as_ref()
+        .expect("passive NM catalog");
+    assert!(nm_catalog.passive_mode);
+
+    let mut session = VirtualEcuSession::start(
+        binary,
+        project,
+        scratch.0.join("nm-host-batch-build"),
+        "nm-passive-fp".into(),
+        catalog,
+        None,
+    )
+    .expect("start passive HostBatchV3 session");
+
+    // Local FULL_COM request must be rejected honestly in passive mode
+    let err = session
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: true,
+                advance_ms: None,
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect_err("passive mode must reject local FULL_COM");
+    assert!(!err.to_string().is_empty());
+
+    // Remote NM frame wakes the passive ECU without emitting any NM Tx frames
+    let rx_turn = session
+        .inject_nm_frame(
+            &VirtualEcuNmFrameRequest {
+                channel_id: 0,
+                source_node_id: 0x09,
+                repeat_msg_request: false,
+                user_data_hex: None,
+                advance_ms: Some(8),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("inject remote NM in passive mode");
+    assert_eq!(
+        rx_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::RepeatMessage
+    );
+    assert!(
+        !rx_turn
+            .new_traces
+            .iter()
+            .any(|t| t.kind == TestbenchTraceKind::Nm && t.direction == "Tx"),
+        "passive node must never transmit NM frames"
+    );
+
+    let sleep_turn = session
+        .step(60, TestbenchFreshness::Fresh, None)
+        .expect("passive sleep");
+    assert_eq!(
+        sleep_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::BusSleep
+    );
+    session.stop().expect("stop passive session");
+}
+
+#[test]
+fn virtual_ecu_session_host_batch_v3_dual_channel_isolation() {
+    let scratch = Scratch::new();
+    let (project, binary, catalog) = prepare_nm_testbench_project(&scratch, 2, false, false);
+    assert_eq!(catalog.protocol_version, "HostBatchV3");
+    let nm_catalog = catalog
+        .network_management
+        .as_ref()
+        .expect("dual-channel NM catalog");
+    assert_eq!(nm_catalog.channels.len(), 2);
+
+    let mut session = VirtualEcuSession::start(
+        binary,
+        project,
+        scratch.0.join("nm-host-batch-build"),
+        "nm-dual-fp".into(),
+        catalog,
+        None,
+    )
+    .expect("start dual-channel HostBatchV3 session");
+
+    let initial = session.snapshot(TestbenchFreshness::Fresh, None);
+    assert_eq!(initial.nm_channels.len(), 2);
+    assert_eq!(initial.nm_channels[0].nm_state, TestbenchNmState::BusSleep);
+    assert_eq!(initial.nm_channels[1].nm_state, TestbenchNmState::BusSleep);
+
+    let wake_turn = session
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: true,
+                advance_ms: Some(15),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("COMM 0 FULL");
+    assert!(wake_turn.rejection.is_none());
+    assert_eq!(
+        wake_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::NormalOperation
+    );
+    assert_eq!(
+        wake_turn.snapshot.nm_channels[0].comm_mode,
+        TestbenchComMMode::FullCom
+    );
+    assert_eq!(
+        wake_turn.snapshot.nm_channels[1].nm_state,
+        TestbenchNmState::BusSleep
+    );
+    assert_eq!(
+        wake_turn.snapshot.nm_channels[1].comm_mode,
+        TestbenchComMMode::NoCom
+    );
+
+    session.stop().expect("stop dual-channel session");
 }

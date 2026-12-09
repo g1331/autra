@@ -3,9 +3,11 @@ use crate::workbench::{AppState, OperationKind, Reply, TestbenchArtifact};
 use crate::{background, integration_background, integration_failure};
 use autosar_config_core::generator::{StagedBuild, remove_dir_all_best_effort};
 use autosar_config_core::integration::testbench::{
-    DecodedSignalValue, TestbenchBuildReport, TestbenchCatalog, TestbenchChannelMode,
-    TestbenchFreshness, TestbenchSessionSnapshot, TestbenchSessionState, TestbenchStaleReason,
-    TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult, VirtualEcuCanRequest,
+    DecodedSignalValue, TestbenchBuildReport, TestbenchCanSmState, TestbenchCatalog,
+    TestbenchChannelMode, TestbenchComMMode, TestbenchComMState, TestbenchFreshness,
+    TestbenchNmChannelState, TestbenchNmState, TestbenchSessionSnapshot, TestbenchSessionState,
+    TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult,
+    VirtualEcuBusOffRequest, VirtualEcuCanRequest, VirtualEcuComMRequest, VirtualEcuNmFrameRequest,
     VirtualEcuSession, VirtualEcuStartOptions, VirtualEcuUdsRequest, plan_build_fingerprint,
     reserve_testbench_work_directory,
 };
@@ -94,11 +96,36 @@ fn stopped_snapshot(
         .clone()
         .or_else(|| artifact.map(|a| a.catalog.clone()));
     let persistence_enabled = catalog.as_ref().is_some_and(|cat| cat.persistence_enabled);
+    let protocol_version = catalog
+        .as_ref()
+        .map(|cat| cat.protocol_version.clone())
+        .unwrap_or_else(|| "HostBatchV2".into());
     let mut channel_modes = BTreeMap::new();
+    let mut nm_channels = Vec::new();
     let mut signals = Vec::new();
     if let Some(cat) = &catalog {
         for ch in &cat.channels {
             channel_modes.insert(ch.controller_id, TestbenchChannelMode::Started);
+        }
+        if let Some(nm) = &cat.network_management {
+            for ch in &nm.channels {
+                nm_channels.push(TestbenchNmChannelState {
+                    comm_channel_id: ch.comm_channel_id,
+                    controller_id: ch.controller_id,
+                    channel_name: ch.channel_name.clone(),
+                    comm_state: TestbenchComMState::NoComNoPendingRequest,
+                    comm_mode: TestbenchComMMode::NoCom,
+                    cansm_state: TestbenchCanSmState::NoCom,
+                    nm_state: if ch.can_nm_enabled {
+                        TestbenchNmState::BusSleep
+                    } else {
+                        TestbenchNmState::Uninit
+                    },
+                    bor_counter: 0,
+                    local_request: false,
+                    bus_off_sustained: false,
+                });
+            }
         }
         for frame in &cat.frames {
             for sig in &frame.signals {
@@ -126,40 +153,61 @@ fn stopped_snapshot(
             }
         }
     }
-    let (epoch_ms, active_session, channel_modes, signals, traces, last_uds, raw_log_tail) =
-        if let Some(prev) = retained {
-            (
-                prev.epoch_ms,
-                prev.active_session,
-                if prev.channel_modes.is_empty() {
-                    channel_modes
-                } else {
-                    prev.channel_modes.clone()
-                },
-                if prev.signals.is_empty() {
-                    signals
-                } else {
-                    prev.signals.clone()
-                },
-                prev.traces.clone(),
-                prev.last_uds.clone(),
-                prev.raw_log_tail.clone(),
-            )
-        } else {
-            (
-                0,
-                0x01,
-                channel_modes,
-                signals,
-                Vec::new(),
-                None,
-                Vec::new(),
-            )
-        };
+    let (
+        epoch_ms,
+        active_session,
+        channel_modes,
+        nm_channels,
+        all_channels_bus_sleep,
+        nv_shutdown_committed,
+        signals,
+        traces,
+        last_uds,
+        raw_log_tail,
+    ) = if let Some(prev) = retained {
+        (
+            prev.epoch_ms,
+            prev.active_session,
+            if prev.channel_modes.is_empty() {
+                channel_modes
+            } else {
+                prev.channel_modes.clone()
+            },
+            if prev.nm_channels.is_empty() {
+                nm_channels
+            } else {
+                prev.nm_channels.clone()
+            },
+            prev.all_channels_bus_sleep,
+            prev.nv_shutdown_committed,
+            if prev.signals.is_empty() {
+                signals
+            } else {
+                prev.signals.clone()
+            },
+            prev.traces.clone(),
+            prev.last_uds.clone(),
+            prev.raw_log_tail.clone(),
+        )
+    } else {
+        (
+            0,
+            0x01,
+            channel_modes,
+            nm_channels,
+            false,
+            false,
+            signals,
+            Vec::new(),
+            None,
+            Vec::new(),
+        )
+    };
     TestbenchSessionSnapshot {
         state: TestbenchSessionState::Stopped,
         freshness,
         stale_reason,
+        protocol_version,
         binary_path: artifact.map(|a| a.binary_path.display().to_string()),
         source_directory: artifact.map(|a| a.source_directory.display().to_string()),
         build_directory: artifact.map(|a| a.build_directory.display().to_string()),
@@ -177,8 +225,11 @@ fn stopped_snapshot(
         } else {
             None
         },
+        all_channels_bus_sleep,
+        nv_shutdown_committed,
         catalog,
         channel_modes,
+        nm_channels,
         signals,
         traces,
         last_uds,
@@ -598,6 +649,7 @@ pub(super) async fn restart_virtual_ecu(
                     frame_id: None,
                     frame_name: None,
                     kind: TestbenchTraceKind::System,
+                    is_nm: false,
                     summary: "─── NV 存储已清空，下次启动将恢复 ROM 默认值 ───".into(),
                     signals: Vec::new(),
                 });
@@ -831,6 +883,72 @@ pub(super) async fn virtual_ecu_set_mode(
     .await
 }
 
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_set_comm_request(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuComMRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.set_comm_request(&request, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_inject_nm_frame(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuNmFrameRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.inject_nm_frame(&request, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_inject_bus_off(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuBusOffRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let mut runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_mut().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            session.inject_bus_off(&request, freshness, stale_reason)
+        })
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -839,11 +957,13 @@ mod tests {
     fn dummy_catalog() -> TestbenchCatalog {
         TestbenchCatalog {
             profile: "singlecore-ecu-v1".into(),
+            protocol_version: "HostBatchV2".into(),
             default_step_ms: 10,
             persistence_enabled: false,
             channels: Vec::new(),
             frames: Vec::new(),
             diagnostic: None,
+            network_management: None,
         }
     }
 
@@ -997,6 +1117,7 @@ mod tests {
             state: TestbenchSessionState::Stopped,
             freshness: TestbenchFreshness::Fresh,
             stale_reason: None,
+            protocol_version: "HostBatchV2".into(),
             binary_path: Some("/tmp/ecu".into()),
             source_directory: Some("/tmp/src".into()),
             build_directory: Some("/tmp/bld".into()),
@@ -1010,8 +1131,11 @@ mod tests {
             dtc_setting_enabled: true,
             nv_store_active: false,
             nv_store_label: None,
+            all_channels_bus_sleep: false,
+            nv_shutdown_committed: false,
             catalog: Some(dummy_catalog()),
             channel_modes: BTreeMap::from([(0u8, TestbenchChannelMode::Started)]),
+            nm_channels: Vec::new(),
             signals: Vec::new(),
             traces: vec![TestbenchTraceEntry {
                 id: 7,
@@ -1027,6 +1151,7 @@ mod tests {
                 frame_id: Some("/CanIf/TxPdu".into()),
                 frame_name: Some("EgressTxFrame".into()),
                 kind: TestbenchTraceKind::Can,
+                is_nm: false,
                 summary: "EgressTxFrame: TxVal=305419896".into(),
                 signals: Vec::new(),
             }],

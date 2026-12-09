@@ -20,7 +20,8 @@ pub use codec::{
 };
 pub(crate) use protocol::describe_can_rejection;
 pub use protocol::{
-    HostBatchLine, HostBatchOutRecord, HostBatchReceipt, HostBatchReject, parse_host_batch_line,
+    HostBatchLine, HostBatchNmStateRecord, HostBatchOutRecord, HostBatchProtocolVersion,
+    HostBatchReceipt, HostBatchReject, parse_host_batch_line,
 };
 pub use session::{
     VirtualEcuSession, VirtualEcuStartOptions, plan_build_fingerprint,
@@ -78,6 +79,201 @@ pub enum TestbenchChannelMode {
     Stopped,
     Offline,
     BusOff,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchNmState {
+    #[default]
+    Uninit,
+    BusSleep,
+    PrepareBusSleep,
+    ReadySleep,
+    NormalOperation,
+    RepeatMessage,
+    Synchronize,
+    Offline,
+}
+
+impl TestbenchNmState {
+    pub fn from_raw(value: u8) -> Self {
+        match value {
+            1 => Self::BusSleep,
+            2 => Self::PrepareBusSleep,
+            3 => Self::ReadySleep,
+            4 => Self::NormalOperation,
+            5 => Self::RepeatMessage,
+            6 => Self::Synchronize,
+            7 => Self::Offline,
+            _ => Self::Uninit,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Uninit => "UNINIT",
+            Self::BusSleep => "BUS_SLEEP",
+            Self::PrepareBusSleep => "PREPARE_BUS_SLEEP",
+            Self::ReadySleep => "READY_SLEEP",
+            Self::NormalOperation => "NORMAL_OPERATION",
+            Self::RepeatMessage => "REPEAT_MESSAGE",
+            Self::Synchronize => "SYNCHRONIZE",
+            Self::Offline => "OFFLINE",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchComMMode {
+    #[default]
+    NoCom,
+    SilentCom,
+    FullCom,
+}
+
+impl TestbenchComMMode {
+    pub fn from_raw(value: u8) -> Self {
+        match value {
+            1 => Self::SilentCom,
+            2 => Self::FullCom,
+            _ => Self::NoCom,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoCom => "NO_COM",
+            Self::SilentCom => "SILENT_COM",
+            Self::FullCom => "FULL_COM",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchComMState {
+    #[default]
+    NoComNoPendingRequest,
+    NoComRequestPending,
+    FullComNetworkRequested,
+    FullComReadySleep,
+    SilentCom,
+}
+
+impl TestbenchComMState {
+    pub fn from_raw(value: u8) -> Self {
+        match value {
+            1 => Self::NoComRequestPending,
+            2 => Self::FullComNetworkRequested,
+            3 => Self::FullComReadySleep,
+            4 => Self::SilentCom,
+            _ => Self::NoComNoPendingRequest,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchCanSmState {
+    #[default]
+    NoCom,
+    SilentCom,
+    FullCom,
+    BusOff,
+    ChangeBaudrate,
+}
+
+impl TestbenchCanSmState {
+    pub fn from_raw(value: u8) -> Self {
+        match value {
+            1 => Self::SilentCom,
+            2 => Self::FullCom,
+            3 => Self::BusOff,
+            4 => Self::ChangeBaudrate,
+            _ => Self::NoCom,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchNmBusOffMode {
+    Once,
+    LatchOn,
+    LatchOff,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchNmRxEndpoint {
+    pub can_id: u32,
+    pub extended: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchNmChannelCatalog {
+    pub comm_channel_id: u8,
+    pub controller_id: u8,
+    pub channel_name: String,
+    pub comm_channel_name: String,
+    pub bus_type: String,
+    pub nm_variant: String,
+    pub passive_mode: bool,
+    pub controllable_user: bool,
+    pub can_nm_enabled: bool,
+    pub tx_can_id: Option<u32>,
+    pub tx_extended: bool,
+    pub rx_endpoints: Vec<TestbenchNmRxEndpoint>,
+    pub pdu_length: u8,
+    pub node_id: u8,
+    pub nid_position: String,
+    pub cbv_position: String,
+    pub node_detection_enabled: bool,
+    pub msg_cycle_ms: u32,
+    pub repeat_msg_ms: u32,
+    pub timeout_ms: u32,
+    pub wait_bus_sleep_ms: u32,
+    pub bor_time_l1_ms: u32,
+    pub bor_time_l2_ms: u32,
+    pub bor_counter_l1_to_l2: u8,
+    pub bor_tx_ensured_ms: u32,
+    pub dem_busoff_event_id: Option<u16>,
+    pub dem_busoff_event_name: Option<String>,
+    pub dem_busoff_dtc_hex: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchNmCatalog {
+    pub supports_sustained_bus_off: bool,
+    pub passive_mode: bool,
+    pub channels: Vec<TestbenchNmChannelCatalog>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchNmChannelState {
+    pub comm_channel_id: u8,
+    pub controller_id: u8,
+    pub channel_name: String,
+    pub comm_state: TestbenchComMState,
+    pub comm_mode: TestbenchComMMode,
+    pub cansm_state: TestbenchCanSmState,
+    pub nm_state: TestbenchNmState,
+    pub bor_counter: u8,
+    pub local_request: bool,
+    pub bus_off_sustained: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -259,11 +455,13 @@ pub struct TestbenchDiagnosticInfo {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchCatalog {
     pub profile: String,
+    pub protocol_version: String,
     pub default_step_ms: u32,
     pub persistence_enabled: bool,
     pub channels: Vec<TestbenchChannel>,
     pub frames: Vec<TestbenchFrame>,
     pub diagnostic: Option<TestbenchDiagnosticInfo>,
+    pub network_management: Option<TestbenchNmCatalog>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,6 +487,7 @@ pub struct DecodedSignalValue {
 pub enum TestbenchTraceKind {
     Can,
     Gateway,
+    Nm,
     UdsRequest,
     UdsPositive,
     UdsNegative,
@@ -313,6 +512,8 @@ pub struct TestbenchTraceEntry {
     pub frame_id: Option<String>,
     pub frame_name: Option<String>,
     pub kind: TestbenchTraceKind,
+    #[serde(default)]
+    pub is_nm: bool,
     pub summary: String,
     pub signals: Vec<DecodedSignalValue>,
 }
@@ -398,10 +599,40 @@ pub struct VirtualEcuUdsRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuComMRequest {
+    pub channel_id: u8,
+    pub requested: bool,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuNmFrameRequest {
+    pub channel_id: u8,
+    pub source_node_id: u8,
+    pub repeat_msg_request: bool,
+    pub user_data_hex: Option<String>,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuBusOffRequest {
+    pub channel_id: u8,
+    pub mode: TestbenchNmBusOffMode,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchSessionSnapshot {
     pub state: TestbenchSessionState,
     pub freshness: TestbenchFreshness,
     pub stale_reason: Option<TestbenchStaleReason>,
+    pub protocol_version: String,
     pub binary_path: Option<String>,
     pub source_directory: Option<String>,
     pub build_directory: Option<String>,
@@ -415,8 +646,11 @@ pub struct TestbenchSessionSnapshot {
     pub dtc_setting_enabled: bool,
     pub nv_store_active: bool,
     pub nv_store_label: Option<String>,
+    pub all_channels_bus_sleep: bool,
+    pub nv_shutdown_committed: bool,
     pub catalog: Option<TestbenchCatalog>,
     pub channel_modes: BTreeMap<u8, TestbenchChannelMode>,
+    pub nm_channels: Vec<TestbenchNmChannelState>,
     pub signals: Vec<DecodedSignalValue>,
     pub traces: Vec<TestbenchTraceEntry>,
     pub last_uds: Option<UdsResponseView>,

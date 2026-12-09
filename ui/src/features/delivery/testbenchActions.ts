@@ -2,7 +2,10 @@ import { useEffect, useEffectEvent } from 'react';
 import { message } from '../../i18n';
 import type {
   TestbenchChannelMode,
+  VirtualEcuBusOffRequest,
   VirtualEcuCanRequest,
+  VirtualEcuComMRequest,
+  VirtualEcuNmFrameRequest,
   VirtualEcuUdsRequest,
 } from '../../ipc/types';
 import type { RunOperation } from '../../app/operationRunner';
@@ -234,6 +237,72 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
+  function setVirtualEcuComMRequest(request: VirtualEcuComMRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.setComMRequest') },
+      async () => {
+        try {
+          return await call('virtual_ecu_set_comm_request', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function injectVirtualEcuNmFrame(request: VirtualEcuNmFrameRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.injectNmFrame') },
+      async () => {
+        try {
+          return await call('virtual_ecu_inject_nm_frame', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function injectVirtualEcuBusOff(request: VirtualEcuBusOffRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.injectBusOff') },
+      async () => {
+        try {
+          return await call('virtual_ecu_inject_bus_off', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
   function clearTestbenchTraces() {
     const traces = stateRef.current.testbenchSnapshot?.traces ?? [];
     const lastId = traces.length ? traces[traces.length - 1]!.id : 0;
@@ -250,6 +319,9 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     sendVirtualEcuUds,
     stepVirtualEcu,
     setVirtualEcuChannelMode,
+    setVirtualEcuComMRequest,
+    injectVirtualEcuNmFrame,
+    injectVirtualEcuBusOff,
     clearTestbenchTraces,
   };
 }

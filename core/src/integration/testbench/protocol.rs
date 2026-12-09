@@ -47,10 +47,39 @@ pub struct HostBatchReject {
     pub sequence: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostBatchProtocolVersion {
+    V2,
+    V3,
+}
+
+impl HostBatchProtocolVersion {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::V2 => "HostBatchV2",
+            Self::V3 => "HostBatchV3",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostBatchNmStateRecord {
+    pub epoch: u64,
+    pub batch: u64,
+    pub channel: u8,
+    pub controller: u8,
+    pub comm_state: u8,
+    pub comm_mode: u8,
+    pub cansm: u8,
+    pub cannm: u8,
+    pub bor_count: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostBatchLine {
-    Ready,
-    ProtocolOk,
+    Ready(HostBatchProtocolVersion),
+    ProtocolOk(HostBatchProtocolVersion),
+    NmState(HostBatchNmStateRecord),
     Out(HostBatchOutRecord),
     Commit(HostBatchReceipt),
     Reject(HostBatchReject),
@@ -69,11 +98,52 @@ fn parse_kv_pairs(rest: &str) -> BTreeMap<&str, &str> {
 
 pub fn parse_host_batch_line(line: &str) -> HostBatchLine {
     let trimmed = line.trim();
-    if matches!(trimmed, "READY HostBatchV2" | "READY HostBatchV3") {
-        return HostBatchLine::Ready;
+    match trimmed {
+        "READY HostBatchV2" => return HostBatchLine::Ready(HostBatchProtocolVersion::V2),
+        "READY HostBatchV3" => return HostBatchLine::Ready(HostBatchProtocolVersion::V3),
+        "PROTOCOL_OK HostBatchV2" => {
+            return HostBatchLine::ProtocolOk(HostBatchProtocolVersion::V2);
+        }
+        "PROTOCOL_OK HostBatchV3" => {
+            return HostBatchLine::ProtocolOk(HostBatchProtocolVersion::V3);
+        }
+        _ => {}
     }
-    if trimmed == "PROTOCOL_OK HostBatchV2" {
-        return HostBatchLine::ProtocolOk;
+    if let Some(rest) = trimmed.strip_prefix("NM_STATE ") {
+        let kv = parse_kv_pairs(rest);
+        if let (
+            Some(epoch),
+            Some(batch),
+            Some(channel),
+            Some(controller),
+            Some(comm_state),
+            Some(comm_mode),
+            Some(cansm),
+            Some(cannm),
+            Some(bor_count),
+        ) = (
+            kv.get("epoch").and_then(|v| v.parse().ok()),
+            kv.get("batch").and_then(|v| v.parse().ok()),
+            kv.get("channel").and_then(|v| v.parse().ok()),
+            kv.get("controller").and_then(|v| v.parse().ok()),
+            kv.get("comm_state").and_then(|v| v.parse().ok()),
+            kv.get("comm_mode").and_then(|v| v.parse().ok()),
+            kv.get("cansm").and_then(|v| v.parse().ok()),
+            kv.get("cannm").and_then(|v| v.parse().ok()),
+            kv.get("bor_count").and_then(|v| v.parse().ok()),
+        ) {
+            return HostBatchLine::NmState(HostBatchNmStateRecord {
+                epoch,
+                batch,
+                channel,
+                controller,
+                comm_state,
+                comm_mode,
+                cansm,
+                cannm,
+                bor_count,
+            });
+        }
     }
     if let Some(rest) = trimmed.strip_prefix("OUT ") {
         let kv = parse_kv_pairs(rest);

@@ -293,7 +293,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
         <div className="inspector-head">
           <div className="inspector-title">
             <h2>{c.plannedModuleHelp.name}</h2>
-            <span className="mono inspector-kind">M2</span>
+            <span className="mono inspector-kind">{t('editor.arch.plannedShortTag')}</span>
           </div>
           <span className="m2-tag">{t('editor.arch.plannedTag')}</span>
         </div>

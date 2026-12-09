@@ -264,6 +264,21 @@ export const commands = {
       channelId,
       mode,
     }),
+  virtualEcuSetCommRequest: (fingerprint: string, request: VirtualEcuComMRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_set_comm_request', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuInjectNmFrame: (fingerprint: string, request: VirtualEcuNmFrameRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_inject_nm_frame', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuInjectBusOff: (fingerprint: string, request: VirtualEcuBusOffRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_inject_bus_off', {
+      fingerprint,
+      request,
+    }),
   previewSaveProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<SavePreview>>('preview_save_project', { fingerprint }),
   saveProject: (fingerprint: string, revision: string) =>
@@ -1848,13 +1863,18 @@ export type TestbenchBuildReport = {
   snapshot: TestbenchSessionSnapshot;
 };
 
+export type TestbenchCanSmState =
+  'NO_COM' | 'SILENT_COM' | 'FULL_COM' | 'BUS_OFF' | 'CHANGE_BAUDRATE';
+
 export type TestbenchCatalog = {
   profile: string;
+  protocolVersion: string;
   defaultStepMs: number;
   persistenceEnabled: boolean;
   channels: TestbenchChannel[];
   frames: TestbenchFrame[];
   diagnostic: TestbenchDiagnosticInfo | null;
+  networkManagement: TestbenchNmCatalog | null;
 };
 
 export type TestbenchChannel = {
@@ -1868,6 +1888,15 @@ export type TestbenchChannel = {
 };
 
 export type TestbenchChannelMode = 'STARTED' | 'STOPPED' | 'OFFLINE' | 'BUS_OFF';
+
+export type TestbenchComMMode = 'NO_COM' | 'SILENT_COM' | 'FULL_COM';
+
+export type TestbenchComMState =
+  | 'NO_COM_NO_PENDING_REQUEST'
+  | 'NO_COM_REQUEST_PENDING'
+  | 'FULL_COM_NETWORK_REQUESTED'
+  | 'FULL_COM_READY_SLEEP'
+  | 'SILENT_COM';
 
 export type TestbenchDemEvent = {
   eventId: number;
@@ -1955,6 +1984,73 @@ export type TestbenchFrame = {
 
 export type TestbenchFreshness = 'not_built' | 'fresh' | 'stale';
 
+export type TestbenchNmBusOffMode = 'once' | 'latch_on' | 'latch_off';
+
+export type TestbenchNmCatalog = {
+  supportsSustainedBusOff: boolean;
+  passiveMode: boolean;
+  channels: TestbenchNmChannelCatalog[];
+};
+
+export type TestbenchNmChannelCatalog = {
+  commChannelId: number;
+  controllerId: number;
+  channelName: string;
+  commChannelName: string;
+  busType: string;
+  nmVariant: string;
+  passiveMode: boolean;
+  controllableUser: boolean;
+  canNmEnabled: boolean;
+  txCanId: number | null;
+  txExtended: boolean;
+  rxEndpoints: TestbenchNmRxEndpoint[];
+  pduLength: number;
+  nodeId: number;
+  nidPosition: string;
+  cbvPosition: string;
+  nodeDetectionEnabled: boolean;
+  msgCycleMs: number;
+  repeatMsgMs: number;
+  timeoutMs: number;
+  waitBusSleepMs: number;
+  borTimeL1Ms: number;
+  borTimeL2Ms: number;
+  borCounterL1ToL2: number;
+  borTxEnsuredMs: number;
+  demBusoffEventId: number | null;
+  demBusoffEventName: string | null;
+  demBusoffDtcHex: string | null;
+};
+
+export type TestbenchNmChannelState = {
+  commChannelId: number;
+  controllerId: number;
+  channelName: string;
+  commState: TestbenchComMState;
+  commMode: TestbenchComMMode;
+  cansmState: TestbenchCanSmState;
+  nmState: TestbenchNmState;
+  borCounter: number;
+  localRequest: boolean;
+  busOffSustained: boolean;
+};
+
+export type TestbenchNmRxEndpoint = {
+  canId: number;
+  extended: boolean;
+};
+
+export type TestbenchNmState =
+  | 'UNINIT'
+  | 'BUS_SLEEP'
+  | 'PREPARE_BUS_SLEEP'
+  | 'READY_SLEEP'
+  | 'NORMAL_OPERATION'
+  | 'REPEAT_MESSAGE'
+  | 'SYNCHRONIZE'
+  | 'OFFLINE';
+
 export type TestbenchRoutine = {
   routineId: number;
   hex: string;
@@ -2000,6 +2096,7 @@ export type TestbenchSessionSnapshot = {
   state: TestbenchSessionState;
   freshness: TestbenchFreshness;
   staleReason: TestbenchStaleReason | null;
+  protocolVersion: string;
   binaryPath: string | null;
   sourceDirectory: string | null;
   buildDirectory: string | null;
@@ -2013,8 +2110,11 @@ export type TestbenchSessionSnapshot = {
   dtcSettingEnabled: boolean;
   nvStoreActive: boolean;
   nvStoreLabel: string | null;
+  allChannelsBusSleep: boolean;
+  nvShutdownCommitted: boolean;
   catalog: TestbenchCatalog | null;
   channelModes: { [key in number]: TestbenchChannelMode };
+  nmChannels: TestbenchNmChannelState[];
   signals: DecodedSignalValue[];
   traces: TestbenchTraceEntry[];
   lastUds: UdsResponseView | null;
@@ -2055,12 +2155,13 @@ export type TestbenchTraceEntry = {
   frameId: string | null;
   frameName: string | null;
   kind: TestbenchTraceKind;
+  isNm?: boolean;
   summary: string;
   signals: DecodedSignalValue[];
 };
 
 export type TestbenchTraceKind =
-  'can' | 'gateway' | 'uds_request' | 'uds_positive' | 'uds_negative' | 'system' | 'reject';
+  'can' | 'gateway' | 'nm' | 'uds_request' | 'uds_positive' | 'uds_negative' | 'system' | 'reject';
 
 export type TestbenchTurnResult = {
   snapshot: TestbenchSessionSnapshot;
@@ -2237,6 +2338,12 @@ export type VariantEditor = {
   differences: VariantDifference[];
 };
 
+export type VirtualEcuBusOffRequest = {
+  channelId: number;
+  mode: TestbenchNmBusOffMode;
+  advanceMs: number | null;
+};
+
 export type VirtualEcuCanRequest = {
   channelId: number;
   canId: number;
@@ -2245,6 +2352,20 @@ export type VirtualEcuCanRequest = {
   frameId: string | null;
   signalValues: { [key in string]: number };
   rawPayloadHex: string | null;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuComMRequest = {
+  channelId: number;
+  requested: boolean;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuNmFrameRequest = {
+  channelId: number;
+  sourceNodeId: number;
+  repeatMsgRequest: boolean;
+  userDataHex: string | null;
   advanceMs: number | null;
 };
 
@@ -2711,6 +2832,27 @@ export type CommandMap = {
       mode: Parameters<typeof commands.virtualEcuSetMode>[2];
     };
     result: Awaited<ReturnType<typeof commands.virtualEcuSetMode>>;
+  };
+  virtual_ecu_set_comm_request: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuSetCommRequest>[0];
+      request: Parameters<typeof commands.virtualEcuSetCommRequest>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuSetCommRequest>>;
+  };
+  virtual_ecu_inject_nm_frame: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuInjectNmFrame>[0];
+      request: Parameters<typeof commands.virtualEcuInjectNmFrame>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuInjectNmFrame>>;
+  };
+  virtual_ecu_inject_bus_off: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuInjectBusOff>[0];
+      request: Parameters<typeof commands.virtualEcuInjectBusOff>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuInjectBusOff>>;
   };
   preview_save_project: {
     args: { fingerprint: Parameters<typeof commands.previewSaveProject>[0] };

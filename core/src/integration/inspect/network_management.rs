@@ -455,6 +455,7 @@ pub(super) fn inspect_can_nm(
             || (nid != "CANNM_PDU_OFF" && nid == cbv)
             || (length == 1 && [nid, cbv].contains(&"CANNM_PDU_BYTE_1"))
             || (nid == "CANNM_PDU_OFF" && cbv == "CANNM_PDU_BYTE_1")
+            || (nid == "CANNM_PDU_BYTE_1" && cbv == "CANNM_PDU_OFF")
             || flag(graph, index, "CanNmNodeIdEnabled") != Some(nid != "CANNM_PDU_OFF")
         {
             return Err(invalid(graph, index));

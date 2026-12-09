@@ -4,19 +4,22 @@ use super::codec::{
     is_valid_wire_length, parse_hex_bytes,
 };
 use super::protocol::{
-    HostBatchLine, HostBatchOutRecord, HostBatchReceipt, HostBatchReject, describe_mode_rejection,
-    describe_uds_rejection, format_rejection, parse_host_batch_line,
+    HostBatchLine, HostBatchNmStateRecord, HostBatchOutRecord, HostBatchProtocolVersion,
+    HostBatchReceipt, HostBatchReject, describe_mode_rejection, describe_uds_rejection,
+    format_rejection, parse_host_batch_line,
 };
 use super::uds::{
     IsoTpFrame, decode_isotp_frame, encode_uds_isotp_frames, pad_isotp_frame,
     parse_uds_response_with_context,
 };
 use super::{
-    DecodedSignalValue, TestbenchCatalog, TestbenchChannelMode, TestbenchDirection,
-    TestbenchFreshness, TestbenchSecurityLevelState, TestbenchSessionSnapshot,
-    TestbenchSessionState, TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind,
-    TestbenchTurnResult, UdsResponseView, VirtualEcuCanRequest, VirtualEcuUdsRequest,
-    describe_can_rejection,
+    DecodedSignalValue, TestbenchCanSmState, TestbenchCatalog, TestbenchChannelMode,
+    TestbenchComMMode, TestbenchComMState, TestbenchDirection, TestbenchFreshness,
+    TestbenchNmBusOffMode, TestbenchNmChannelCatalog, TestbenchNmChannelState, TestbenchNmState,
+    TestbenchSecurityLevelState, TestbenchSessionSnapshot, TestbenchSessionState,
+    TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult,
+    UdsResponseView, VirtualEcuBusOffRequest, VirtualEcuCanRequest, VirtualEcuComMRequest,
+    VirtualEcuNmFrameRequest, VirtualEcuUdsRequest, describe_can_rejection,
 };
 use crate::LocalizedText;
 use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec, ProcessStatus};
@@ -65,8 +68,38 @@ pub fn plan_build_fingerprint(
 
 struct BatchExecutionResult {
     outs: Vec<HostBatchOutRecord>,
+    nm_states: Vec<HostBatchNmStateRecord>,
     receipt: Option<HostBatchReceipt>,
     reject: Option<HostBatchReject>,
+}
+
+fn format_nm_frame_summary(direction: &str, ch: &TestbenchNmChannelCatalog, data: &[u8]) -> String {
+    let nid_idx = match ch.nid_position.as_str() {
+        "CANNM_PDU_BYTE_0" => Some(0usize),
+        "CANNM_PDU_BYTE_1" => Some(1usize),
+        _ => None,
+    };
+    let cbv_idx = match ch.cbv_position.as_str() {
+        "CANNM_PDU_BYTE_0" => Some(0usize),
+        "CANNM_PDU_BYTE_1" => Some(1usize),
+        _ => None,
+    };
+    let mut parts = vec![format!("NM {direction}")];
+    if let Some(idx) = nid_idx
+        && let Some(&nid) = data.get(idx)
+    {
+        parts.push(format!("Node 0x{nid:02X}"));
+    }
+    if let Some(idx) = cbv_idx
+        && let Some(&cbv) = data.get(idx)
+    {
+        let rmr = if (cbv & 0x01) != 0 { " (RMR)" } else { "" };
+        parts.push(format!("CBV 0x{cbv:02X}{rmr}"));
+    }
+    if parts.len() == 1 {
+        parts.push(format!("{} B", data.len()));
+    }
+    parts.join(" · ")
 }
 
 #[derive(Clone, Debug, Default)]
@@ -77,7 +110,7 @@ pub struct VirtualEcuStartOptions {
     pub startup_divider_summary: Option<String>,
 }
 
-/// Live managed `ecu_host_batch` process speaking `PROTOCOL HostBatchV2`.
+/// Live managed `ecu_host_batch` process speaking `HostBatchV2` or `HostBatchV3`.
 pub struct VirtualEcuSession {
     owner: ProcessOwner,
     process: OwnedProcess,
@@ -89,6 +122,7 @@ pub struct VirtualEcuSession {
     source_directory: PathBuf,
     build_directory: PathBuf,
     plan_fingerprint: String,
+    negotiated_protocol: HostBatchProtocolVersion,
     catalog: TestbenchCatalog,
     current_epoch: u64,
     active_session: u8,
@@ -97,7 +131,10 @@ pub struct VirtualEcuSession {
     security_attempts: BTreeMap<u8, (u8, u32)>,
     security_seeds: BTreeMap<u8, String>,
     dtc_setting_enabled: bool,
+    all_channels_bus_sleep: bool,
+    nv_shutdown_committed: bool,
     channel_modes: BTreeMap<u8, TestbenchChannelMode>,
+    nm_channels: BTreeMap<u8, TestbenchNmChannelState>,
     signal_cache: BTreeMap<String, DecodedSignalValue>,
     traces: VecDeque<TestbenchTraceEntry>,
     raw_log_tail: VecDeque<String>,
@@ -177,6 +214,30 @@ impl VirtualEcuSession {
         for ch in &catalog.channels {
             channel_modes.insert(ch.controller_id, TestbenchChannelMode::Started);
         }
+        let mut nm_channels = BTreeMap::new();
+        if let Some(nm) = &catalog.network_management {
+            for ch in &nm.channels {
+                nm_channels.insert(
+                    ch.comm_channel_id,
+                    TestbenchNmChannelState {
+                        comm_channel_id: ch.comm_channel_id,
+                        controller_id: ch.controller_id,
+                        channel_name: ch.channel_name.clone(),
+                        comm_state: TestbenchComMState::NoComNoPendingRequest,
+                        comm_mode: TestbenchComMMode::NoCom,
+                        cansm_state: TestbenchCanSmState::NoCom,
+                        nm_state: if ch.can_nm_enabled {
+                            TestbenchNmState::BusSleep
+                        } else {
+                            TestbenchNmState::Uninit
+                        },
+                        bor_counter: 0,
+                        local_request: false,
+                        bus_off_sustained: false,
+                    },
+                );
+            }
+        }
         let mut signal_cache = BTreeMap::new();
         for frame in &catalog.frames {
             for sig in &frame.signals {
@@ -232,6 +293,7 @@ impl VirtualEcuSession {
             source_directory,
             build_directory,
             plan_fingerprint,
+            negotiated_protocol: HostBatchProtocolVersion::V2,
             catalog,
             current_epoch: 0,
             active_session: 0x01,
@@ -240,7 +302,10 @@ impl VirtualEcuSession {
             security_attempts: BTreeMap::new(),
             security_seeds: BTreeMap::new(),
             dtc_setting_enabled: true,
+            all_channels_bus_sleep: false,
+            nv_shutdown_committed: false,
             channel_modes,
+            nm_channels,
             signal_cache,
             traces,
             raw_log_tail: VecDeque::new(),
@@ -250,38 +315,85 @@ impl VirtualEcuSession {
         };
 
         let ready = session.read_until_line(HANDSHAKE_TIMEOUT, |line| {
-            matches!(line, HostBatchLine::Ready)
+            matches!(line, HostBatchLine::Ready(_))
         })?;
-        if !matches!(ready, HostBatchLine::Ready) {
+        let HostBatchLine::Ready(protocol) = ready else {
             let _ = session.stop();
             return Err(crate::product_message!(
                 "backend.testbench.handshake_failed",
-                "detail" => "missing READY HostBatchV2"
+                "detail" => "missing READY HostBatchV2 / HostBatchV3"
             ));
+        };
+
+        let protocol_name = protocol.as_str();
+        session.write_protocol(&format!("PROTOCOL {protocol_name}\n"))?;
+        let ack = session.read_until_line(HANDSHAKE_TIMEOUT, |line| {
+            matches!(
+                line,
+                HostBatchLine::ProtocolOk(_) | HostBatchLine::Reject(_)
+            )
+        })?;
+        match ack {
+            HostBatchLine::ProtocolOk(ack_ver) if ack_ver == protocol => {
+                session.negotiated_protocol = protocol;
+                session.catalog.protocol_version = protocol_name.to_owned();
+            }
+            _ => {
+                let _ = session.stop();
+                return Err(crate::product_message!(
+                    "backend.testbench.handshake_failed",
+                    "detail" => format!("missing PROTOCOL_OK {protocol_name}")
+                ));
+            }
         }
 
-        session.write_protocol("PROTOCOL HostBatchV2\n")?;
-        let ack = session.read_until_line(HANDSHAKE_TIMEOUT, |line| {
-            matches!(line, HostBatchLine::ProtocolOk | HostBatchLine::Reject(_))
-        })?;
-        if !matches!(ack, HostBatchLine::ProtocolOk) {
-            let _ = session.stop();
-            return Err(crate::product_message!(
-                "backend.testbench.handshake_failed",
-                "detail" => "missing PROTOCOL_OK HostBatchV2"
-            ));
+        if protocol == HostBatchProtocolVersion::V3
+            && let Ok(initial) = session.execute_batch(0, &[])
+        {
+            for rec in &initial.nm_states {
+                let comm_state = TestbenchComMState::from_raw(rec.comm_state);
+                let comm_mode = TestbenchComMMode::from_raw(rec.comm_mode);
+                let cansm_state = TestbenchCanSmState::from_raw(rec.cansm);
+                let nm_state = TestbenchNmState::from_raw(rec.cannm);
+                let channel_name = session
+                    .catalog
+                    .network_management
+                    .as_ref()
+                    .and_then(|nm| {
+                        nm.channels
+                            .iter()
+                            .find(|c| c.comm_channel_id == rec.channel)
+                            .map(|c| c.channel_name.clone())
+                    })
+                    .unwrap_or_else(|| session.catalog.channel_name(rec.controller));
+                session.nm_channels.insert(
+                    rec.channel,
+                    TestbenchNmChannelState {
+                        comm_channel_id: rec.channel,
+                        controller_id: rec.controller,
+                        channel_name,
+                        comm_state,
+                        comm_mode,
+                        cansm_state,
+                        nm_state,
+                        bor_counter: rec.bor_count,
+                        local_request: comm_state == TestbenchComMState::FullComNetworkRequested,
+                        bus_off_sustained: false,
+                    },
+                );
+            }
         }
 
         let startup_summary = options.startup_divider_summary.unwrap_or_else(|| {
             if session.nv_store_dir.is_some() {
                 format!(
-                    "ecu_host_batch started ({} channel(s), {} frame(s), --nv-store active)",
+                    "ecu_host_batch started ({protocol_name}, {} channel(s), {} frame(s), --nv-store active)",
                     session.catalog.channels.len(),
                     session.catalog.frames.len()
                 )
             } else {
                 format!(
-                    "ecu_host_batch started ({} channel(s), {} frame(s))",
+                    "ecu_host_batch started ({protocol_name}, {} channel(s), {} frame(s))",
                     session.catalog.channels.len(),
                     session.catalog.frames.len()
                 )
@@ -298,13 +410,14 @@ impl VirtualEcuSession {
             fd: false,
             dlc: 0,
             payload_hex: if session.nv_store_dir.is_some() {
-                "PROTOCOL HostBatchV2 --nv-store -> READY".into()
+                format!("PROTOCOL {protocol_name} --nv-store -> READY")
             } else {
-                "PROTOCOL HostBatchV2 -> READY".into()
+                format!("PROTOCOL {protocol_name} -> READY")
             },
             frame_id: None,
             frame_name: None,
             kind: TestbenchTraceKind::System,
+            is_nm: false,
             summary: startup_summary,
             signals: Vec::new(),
         });
@@ -454,16 +567,19 @@ impl VirtualEcuSession {
 
         let deadline = Instant::now() + COMMAND_TIMEOUT;
         let mut outs = Vec::new();
+        let mut nm_states = Vec::new();
         let mut reject = None;
 
         loop {
             for raw in self.drain_stdout_lines()? {
                 match parse_host_batch_line(&raw) {
                     HostBatchLine::Out(rec) => outs.push(rec),
+                    HostBatchLine::NmState(state) => nm_states.push(state),
                     HostBatchLine::Commit(receipt) => {
                         self.current_epoch = receipt.epoch.max(self.current_epoch);
                         return Ok(BatchExecutionResult {
                             outs,
+                            nm_states,
                             receipt: Some(receipt),
                             reject,
                         });
@@ -471,7 +587,9 @@ impl VirtualEcuSession {
                     HostBatchLine::Reject(rej) => {
                         reject = Some(rej);
                     }
-                    HostBatchLine::Ready | HostBatchLine::ProtocolOk | HostBatchLine::Other(_) => {}
+                    HostBatchLine::Ready(_)
+                    | HostBatchLine::ProtocolOk(_)
+                    | HostBatchLine::Other(_) => {}
                 }
             }
             if let Some(rej) = reject.clone() {
@@ -481,10 +599,12 @@ impl VirtualEcuSession {
                 for raw in self.drain_stdout_lines()? {
                     match parse_host_batch_line(&raw) {
                         HostBatchLine::Out(rec) => outs.push(rec),
+                        HostBatchLine::NmState(state) => nm_states.push(state),
                         HostBatchLine::Commit(receipt) => {
                             self.current_epoch = receipt.epoch.max(self.current_epoch);
                             return Ok(BatchExecutionResult {
                                 outs,
+                                nm_states,
                                 receipt: Some(receipt),
                                 reject: Some(rej),
                             });
@@ -494,6 +614,7 @@ impl VirtualEcuSession {
                 }
                 return Ok(BatchExecutionResult {
                     outs,
+                    nm_states,
                     receipt: None,
                     reject: Some(rej),
                 });
@@ -516,6 +637,219 @@ impl VirtualEcuSession {
         }
     }
 
+    fn apply_nm_states(&mut self, records: &[HostBatchNmStateRecord]) -> Vec<TestbenchTraceEntry> {
+        if records.is_empty() {
+            return Vec::new();
+        }
+        let nm_catalog = self.catalog.network_management.clone();
+        let prev_all_sleep = self.all_can_nm_channels_asleep();
+        let mut new_entries = Vec::new();
+        for rec in records {
+            let comm_state = TestbenchComMState::from_raw(rec.comm_state);
+            let comm_mode = TestbenchComMMode::from_raw(rec.comm_mode);
+            let cansm_state = TestbenchCanSmState::from_raw(rec.cansm);
+            let nm_state = TestbenchNmState::from_raw(rec.cannm);
+            let ch_meta = nm_catalog.as_ref().and_then(|nm| {
+                nm.channels
+                    .iter()
+                    .find(|c| c.comm_channel_id == rec.channel)
+            });
+            let channel_name = ch_meta
+                .map(|c| c.channel_name.clone())
+                .unwrap_or_else(|| self.catalog.channel_name(rec.controller));
+            let prev = self.nm_channels.get(&rec.channel).cloned();
+            let sustained = prev.as_ref().is_some_and(|p| p.bus_off_sustained);
+
+            if let Some(old) = &prev {
+                if old.nm_state != nm_state && nm_state != TestbenchNmState::Uninit {
+                    new_entries.push(self.push_trace(TestbenchTraceEntry {
+                        id: 0,
+                        epoch_ms: rec.epoch,
+                        channel_id: Some(rec.controller),
+                        channel_name: channel_name.clone(),
+                        direction: "SYS".into(),
+                        can_id: None,
+                        extended: false,
+                        fd: false,
+                        dlc: 0,
+                        payload_hex: format!("{} -> {}", old.nm_state.as_str(), nm_state.as_str()),
+                        frame_id: None,
+                        frame_name: None,
+                        kind: TestbenchTraceKind::System,
+                        is_nm: true,
+                        summary: format!(
+                            "{channel_name} CanNm: {} → {} (ComM: {})",
+                            old.nm_state.as_str(),
+                            nm_state.as_str(),
+                            comm_mode.as_str(),
+                        ),
+                        signals: Vec::new(),
+                    }));
+                }
+
+                let l2_threshold = ch_meta.map_or(2, |c| c.bor_counter_l1_to_l2).max(1);
+                let l1_ms = ch_meta.map_or(0, |c| c.bor_time_l1_ms);
+                let l2_ms = ch_meta.map_or(0, |c| c.bor_time_l2_ms);
+
+                if rec.bor_count > old.bor_counter {
+                    let escalated = rec.bor_count >= l2_threshold;
+                    let summary = if escalated {
+                        format!(
+                            "{channel_name} CanSM: Bus-Off #{} → 升级 L2 慢恢复 ({l2_ms} ms)",
+                            rec.bor_count
+                        )
+                    } else {
+                        format!(
+                            "{channel_name} CanSM: Bus-Off #{} → L1 快恢复 ({l1_ms} ms)",
+                            rec.bor_count
+                        )
+                    };
+                    new_entries.push(self.push_trace(TestbenchTraceEntry {
+                        id: 0,
+                        epoch_ms: rec.epoch,
+                        channel_id: Some(rec.controller),
+                        channel_name: channel_name.clone(),
+                        direction: "SYS".into(),
+                        can_id: None,
+                        extended: false,
+                        fd: false,
+                        dlc: 0,
+                        payload_hex: format!(
+                            "BOR #{} ({})",
+                            rec.bor_count,
+                            if escalated { "L2" } else { "L1" }
+                        ),
+                        frame_id: None,
+                        frame_name: None,
+                        kind: TestbenchTraceKind::System,
+                        is_nm: true,
+                        summary,
+                        signals: Vec::new(),
+                    }));
+                } else if old.cansm_state == TestbenchCanSmState::BusOff
+                    && cansm_state == TestbenchCanSmState::FullCom
+                    && rec.bor_count > 0
+                {
+                    let ensured_ms = ch_meta.map_or(0, |c| c.bor_tx_ensured_ms);
+                    new_entries.push(self.push_trace(TestbenchTraceEntry {
+                        id: 0,
+                        epoch_ms: rec.epoch,
+                        channel_id: Some(rec.controller),
+                        channel_name: channel_name.clone(),
+                        direction: "SYS".into(),
+                        can_id: None,
+                        extended: false,
+                        fd: false,
+                        dlc: 0,
+                        payload_hex: format!("TX_ENSURED ({ensured_ms} ms)"),
+                        frame_id: None,
+                        frame_name: None,
+                        kind: TestbenchTraceKind::System,
+                        is_nm: true,
+                        summary: format!(
+                            "{channel_name} CanSM: 控制器恢复发送，进入 TxEnsured 观察 ({ensured_ms} ms)"
+                        ),
+                        signals: Vec::new(),
+                    }));
+                } else if old.bor_counter > 0
+                    && rec.bor_count == 0
+                    && cansm_state == TestbenchCanSmState::FullCom
+                {
+                    new_entries.push(self.push_trace(TestbenchTraceEntry {
+                        id: 0,
+                        epoch_ms: rec.epoch,
+                        channel_id: Some(rec.controller),
+                        channel_name: channel_name.clone(),
+                        direction: "SYS".into(),
+                        can_id: None,
+                        extended: false,
+                        fd: false,
+                        dlc: 0,
+                        payload_hex: "BOR_RECOVERED".into(),
+                        frame_id: None,
+                        frame_name: None,
+                        kind: TestbenchTraceKind::System,
+                        is_nm: true,
+                        summary: format!(
+                            "{channel_name} CanSM: TxEnsured 通过，恢复正常（Bus-Off 计数归零）"
+                        ),
+                        signals: Vec::new(),
+                    }));
+                }
+            }
+
+            self.nm_channels.insert(
+                rec.channel,
+                TestbenchNmChannelState {
+                    comm_channel_id: rec.channel,
+                    controller_id: rec.controller,
+                    channel_name,
+                    comm_state,
+                    comm_mode,
+                    cansm_state,
+                    nm_state,
+                    bor_counter: rec.bor_count,
+                    local_request: comm_state == TestbenchComMState::FullComNetworkRequested,
+                    bus_off_sustained: sustained,
+                },
+            );
+        }
+
+        let now_all_sleep = self.all_can_nm_channels_asleep();
+        self.all_channels_bus_sleep = now_all_sleep;
+        if !prev_all_sleep && now_all_sleep {
+            let epoch = records.last().map_or(self.current_epoch, |r| r.epoch);
+            let summary = if self.catalog.persistence_enabled {
+                "全通道已进入 Bus-Sleep 就绪态（执行温重启或正常停机时触发关机 NV 落盘）".to_owned()
+            } else {
+                "全通道已进入 Bus-Sleep".to_owned()
+            };
+            new_entries.push(self.push_trace(TestbenchTraceEntry {
+                id: 0,
+                epoch_ms: epoch,
+                channel_id: None,
+                channel_name: "EcuM".into(),
+                direction: "SYS".into(),
+                can_id: None,
+                extended: false,
+                fd: false,
+                dlc: 0,
+                payload_hex: if self.catalog.persistence_enabled {
+                    "BUS_SLEEP_READY (NV on shutdown)".into()
+                } else {
+                    "ALL_CHANNELS_BUS_SLEEP".into()
+                },
+                frame_id: None,
+                frame_name: None,
+                kind: TestbenchTraceKind::System,
+                is_nm: true,
+                summary,
+                signals: Vec::new(),
+            }));
+        }
+        new_entries
+    }
+
+    fn all_can_nm_channels_asleep(&self) -> bool {
+        let Some(nm) = &self.catalog.network_management else {
+            return false;
+        };
+        let nm_ids: Vec<u8> = nm
+            .channels
+            .iter()
+            .filter(|c| c.can_nm_enabled)
+            .map(|c| c.comm_channel_id)
+            .collect();
+        if nm_ids.is_empty() {
+            return false;
+        }
+        nm_ids.iter().all(|id| {
+            self.nm_channels
+                .get(id)
+                .is_some_and(|st| st.nm_state == TestbenchNmState::BusSleep)
+        })
+    }
+
     fn record_output_records(
         &mut self,
         outs: &[HostBatchOutRecord],
@@ -526,6 +860,14 @@ impl VirtualEcuSession {
             let channel_name = self.catalog.channel_name(rec.channel);
             let is_uds_rsp = is_uds_response_id.is_some_and(|(ch, id, ext)| {
                 rec.channel == ch && rec.id == id && rec.extended == ext
+            });
+            let matched_nm = self.catalog.network_management.as_ref().and_then(|nm| {
+                nm.channels.iter().find(|ch| {
+                    ch.can_nm_enabled
+                        && ch.controller_id == rec.channel
+                        && ch.tx_can_id == Some(rec.id)
+                        && ch.tx_extended == rec.extended
+                })
             });
             let matched_frame = self
                 .catalog
@@ -545,7 +887,13 @@ impl VirtualEcuSession {
                         && rx.gateway_target_can_id == Some(frame.can_id)
                 })
             });
-            let (kind, summary) = if is_uds_rsp {
+            let (kind, is_nm, summary) = if let Some(nm_ch) = matched_nm {
+                (
+                    TestbenchTraceKind::Nm,
+                    true,
+                    format_nm_frame_summary("Tx", nm_ch, &rec.data),
+                )
+            } else if is_uds_rsp {
                 let is_rcrrp = rec.data.len() >= 4
                     && (rec.data[0] & 0xF0) == 0
                     && rec.data[1] == 0x7F
@@ -557,6 +905,7 @@ impl VirtualEcuSession {
                 if is_rcrrp {
                     (
                         TestbenchTraceKind::UdsPositive,
+                        false,
                         format!(
                             "UDS NRC 0x78 (RCRRP): Response Pending for SID 0x{:02X}",
                             rec.data[2]
@@ -569,12 +918,14 @@ impl VirtualEcuSession {
                         } else {
                             TestbenchTraceKind::UdsPositive
                         },
+                        false,
                         format!("DoCAN response frame ({} B)", rec.data.len()),
                     )
                 }
             } else if is_gw {
                 (
                     TestbenchTraceKind::Gateway,
+                    false,
                     format!(
                         "PduR gateway Tx: {}",
                         matched_frame.as_ref().map_or("CAN", |f| f.name.as_str())
@@ -591,10 +942,11 @@ impl VirtualEcuSession {
                         .collect();
                     format!("{}: {}", frame.name, parts.join(", "))
                 };
-                (TestbenchTraceKind::Can, sig_summary)
+                (TestbenchTraceKind::Can, false, sig_summary)
             } else {
                 (
                     TestbenchTraceKind::Can,
+                    false,
                     format!("ECU Tx 0x{:X} ({} B)", rec.id, rec.data.len()),
                 )
             };
@@ -611,8 +963,12 @@ impl VirtualEcuSession {
                 dlc: rec.data.len() as u8,
                 payload_hex: format_hex_spaced(&rec.data),
                 frame_id: matched_frame.as_ref().map(|f| f.id.clone()),
-                frame_name: matched_frame.as_ref().map(|f| f.name.clone()),
+                frame_name: matched_frame
+                    .as_ref()
+                    .map(|f| f.name.clone())
+                    .or_else(|| matched_nm.map(|_| "CanNmTxPdu".to_owned())),
                 kind,
+                is_nm,
                 summary,
                 signals,
             });
@@ -665,6 +1021,7 @@ impl VirtualEcuSession {
                     frame_id: None,
                     frame_name: None,
                     kind: TestbenchTraceKind::System,
+                    is_nm: false,
                     summary: format!(
                         "S3 超时（{s3_total} ms），会话已回退 Default (0x01) 并自动回锁安全等级"
                     ),
@@ -736,6 +1093,7 @@ impl VirtualEcuSession {
         let next_epoch = self.current_epoch.saturating_add(delta);
         let BatchExecutionResult {
             outs,
+            nm_states,
             receipt,
             reject,
         } = self.execute_batch(next_epoch, &[])?;
@@ -745,6 +1103,7 @@ impl VirtualEcuSession {
             .as_ref()
             .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
         let mut new_traces = self.record_output_records(&outs, diag_rsp);
+        new_traces.extend(self.apply_nm_states(&nm_states));
         if let Some(s3_trace) =
             self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
         {
@@ -771,6 +1130,7 @@ impl VirtualEcuSession {
         let cmd = format!("MODE {channel_id} {}", mode.as_protocol_str());
         let BatchExecutionResult {
             outs,
+            nm_states,
             receipt,
             reject,
         } = self.execute_batch(next_epoch, &[cmd])?;
@@ -798,6 +1158,7 @@ impl VirtualEcuSession {
                 frame_id: None,
                 frame_name: None,
                 kind: TestbenchTraceKind::System,
+                is_nm: false,
                 summary: format!(
                     "{} mode -> {}",
                     self.catalog.channel_name(channel_id),
@@ -807,6 +1168,7 @@ impl VirtualEcuSession {
             }));
         }
         new_traces.extend(self.record_output_records(&outs, None));
+        new_traces.extend(self.apply_nm_states(&nm_states));
         if let Some(s3_trace) =
             self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
         {
@@ -893,6 +1255,7 @@ impl VirtualEcuSession {
 
         let BatchExecutionResult {
             outs,
+            nm_states,
             receipt,
             reject,
         } = self.execute_batch(next_epoch, &[rx_line])?;
@@ -949,6 +1312,7 @@ impl VirtualEcuSession {
             } else {
                 TestbenchTraceKind::Can
             },
+            is_nm: false,
             summary,
             signals: rx_signals,
         }));
@@ -959,6 +1323,7 @@ impl VirtualEcuSession {
             .as_ref()
             .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
+        new_traces.extend(self.apply_nm_states(&nm_states));
         if let Some(s3_trace) =
             self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
         {
@@ -1016,6 +1381,7 @@ impl VirtualEcuSession {
         );
         let BatchExecutionResult {
             outs,
+            nm_states: first_nm_states,
             receipt,
             reject,
         } = self.execute_batch(first_epoch, &[first_rx])?;
@@ -1042,6 +1408,7 @@ impl VirtualEcuSession {
                 frame_id: None,
                 frame_name: Some("UDS Request".into()),
                 kind: TestbenchTraceKind::UdsRequest,
+                is_nm: false,
                 summary: request
                     .label
                     .as_deref()
@@ -1052,6 +1419,7 @@ impl VirtualEcuSession {
             }),
         );
         collected_outs.extend(outs);
+        new_traces.extend(self.apply_nm_states(&first_nm_states));
 
         // If multi-frame request, wait for FlowControl CTS then send Consecutive Frames.
         if rejection.is_none() && isotp_frames.len() > 1 {
@@ -1068,9 +1436,11 @@ impl VirtualEcuSession {
                 );
                 let BatchExecutionResult {
                     outs: cf_outs,
+                    nm_states: cf_nm_states,
                     receipt: cf_receipt,
                     reject: cf_reject,
                 } = self.execute_batch(cf_epoch, &[cf_rx])?;
+                new_traces.extend(self.apply_nm_states(&cf_nm_states));
                 if let Some(rej) = describe_uds_rejection(
                     &diag,
                     &self.channel_modes,
@@ -1222,9 +1592,11 @@ impl VirtualEcuSession {
             }
             let BatchExecutionResult {
                 outs: step_outs,
+                nm_states: step_nm_states,
                 receipt: step_receipt,
                 reject: step_reject,
             } = self.execute_batch(next_epoch, &cmds)?;
+            new_traces.extend(self.apply_nm_states(&step_nm_states));
             if let Some(rej) = describe_uds_rejection(
                 &diag,
                 &self.channel_modes,
@@ -1349,6 +1721,396 @@ impl VirtualEcuSession {
         })
     }
 
+    fn resolve_nm_channel(
+        &self,
+        channel_id: u8,
+    ) -> Result<TestbenchNmChannelCatalog, LocalizedText> {
+        let nm = self
+            .catalog
+            .network_management
+            .as_ref()
+            .ok_or_else(|| crate::product_message!("backend.testbench.nm_unavailable"))?;
+        nm.channels
+            .iter()
+            .find(|ch| ch.comm_channel_id == channel_id)
+            .cloned()
+            .ok_or_else(|| {
+                crate::product_message!(
+                    "backend.testbench.nm_channel_not_found",
+                    "channel" => channel_id
+                )
+            })
+    }
+
+    pub fn set_comm_request(
+        &mut self,
+        request: &VirtualEcuComMRequest,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, LocalizedText> {
+        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
+            return Err(crate::product_message!("backend.testbench.nm_unavailable"));
+        }
+        let ch = self.resolve_nm_channel(request.channel_id)?;
+        if request.requested && ch.passive_mode {
+            return Err(crate::product_message!(
+                "backend.testbench.nm_passive_no_request"
+            ));
+        }
+        if !ch.controllable_user {
+            return Err(crate::product_message!(
+                "backend.testbench.nm_no_dedicated_user"
+            ));
+        }
+
+        let prev_epoch = self.current_epoch;
+        let cmd_word = if request.requested { "FULL" } else { "NO" };
+        let cmd = format!("COMM {} {cmd_word}", ch.comm_channel_id);
+        let first_epoch = self.current_epoch.saturating_add(1);
+        let BatchExecutionResult {
+            outs,
+            nm_states,
+            receipt,
+            reject,
+        } = self.execute_batch(first_epoch, &[cmd])?;
+        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+
+        let mut new_traces = Vec::new();
+        if rejection.is_none() {
+            new_traces.push(self.push_trace(TestbenchTraceEntry {
+                id: 0,
+                epoch_ms: self.current_epoch,
+                channel_id: Some(ch.controller_id),
+                channel_name: ch.channel_name.clone(),
+                direction: "SYS".into(),
+                can_id: None,
+                extended: false,
+                fd: false,
+                dlc: 0,
+                payload_hex: format!("COMM {} {cmd_word}", ch.comm_channel_id),
+                frame_id: None,
+                frame_name: None,
+                kind: TestbenchTraceKind::System,
+                is_nm: true,
+                summary: if request.requested {
+                    format!("{} 本地 ComM 请求网络 (FULL_COM)", ch.channel_name)
+                } else {
+                    format!("{} 本地 ComM 释放网络 (NO_COM)", ch.channel_name)
+                },
+                signals: Vec::new(),
+            }));
+        }
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        new_traces.extend(self.record_output_records(&outs, diag_rsp));
+        new_traces.extend(self.apply_nm_states(&nm_states));
+
+        // When requesting FULL_COM with default advance, step a few ticks so CanSM completes
+        // SLEEP -> STOPPED -> STARTED -> ONLINE and CanNm enters Repeat Message cleanly.
+        let extra_ticks = match request.advance_ms {
+            Some(ms) => u64::from(ms.saturating_sub(1)),
+            None if request.requested && rejection.is_none() => {
+                let half_repeat = if ch.repeat_msg_ms > 0 {
+                    (ch.repeat_msg_ms / 2).max(1)
+                } else {
+                    4
+                };
+                u64::from(4u32.min(half_repeat))
+            }
+            None => 0,
+        };
+        if extra_ticks > 0 && rejection.is_none() {
+            let settle_epoch = self.current_epoch.saturating_add(extra_ticks);
+            let BatchExecutionResult {
+                outs: settle_outs,
+                nm_states: settle_nm,
+                ..
+            } = self.execute_batch(settle_epoch, &[])?;
+            new_traces.extend(self.record_output_records(&settle_outs, diag_rsp));
+            new_traces.extend(self.apply_nm_states(&settle_nm));
+        }
+
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
+        Ok(TestbenchTurnResult {
+            snapshot: self.snapshot(freshness, stale_reason),
+            new_traces,
+            uds_response: None,
+            rejection,
+        })
+    }
+
+    pub fn inject_nm_frame(
+        &mut self,
+        request: &VirtualEcuNmFrameRequest,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, LocalizedText> {
+        let ch = self.resolve_nm_channel(request.channel_id)?;
+        if !ch.can_nm_enabled || ch.rx_endpoints.is_empty() || ch.pdu_length == 0 {
+            return Err(crate::product_message!(
+                "backend.testbench.nm_rx_unavailable"
+            ));
+        }
+        if request.repeat_msg_request
+            && (!ch.node_detection_enabled || ch.cbv_position == "CANNM_PDU_OFF")
+        {
+            return Err(crate::product_message!(
+                "backend.testbench.nm_rmr_unsupported"
+            ));
+        }
+
+        let rx_endpoint = ch
+            .rx_endpoints
+            .iter()
+            .find(|ep| (ep.can_id & 0x7F) == u32::from(request.source_node_id & 0x7F))
+            .unwrap_or(&ch.rx_endpoints[0]);
+        let rx_can_id = rx_endpoint.can_id;
+        let rx_extended = rx_endpoint.extended;
+        let mut payload = vec![0xFFu8; usize::from(ch.pdu_length)];
+        if let Some(user_hex) = request
+            .user_data_hex
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let user_bytes = parse_hex_bytes(user_hex)?;
+            let header_len = usize::from(ch.nid_position != "CANNM_PDU_OFF")
+                + usize::from(ch.cbv_position != "CANNM_PDU_OFF");
+            for (idx, &byte) in user_bytes.iter().enumerate() {
+                if let Some(slot) = payload.get_mut(header_len + idx) {
+                    *slot = byte;
+                }
+            }
+        }
+        match ch.nid_position.as_str() {
+            "CANNM_PDU_BYTE_0" if !payload.is_empty() => payload[0] = request.source_node_id,
+            "CANNM_PDU_BYTE_1" if payload.len() >= 2 => payload[1] = request.source_node_id,
+            _ => {}
+        }
+        let cbv_byte = if request.repeat_msg_request {
+            0x01u8
+        } else {
+            0x00u8
+        };
+        match ch.cbv_position.as_str() {
+            "CANNM_PDU_BYTE_0" if !payload.is_empty() => payload[0] = cbv_byte,
+            "CANNM_PDU_BYTE_1" if payload.len() >= 2 => payload[1] = cbv_byte,
+            _ => {}
+        }
+
+        let was_bus_sleep = self
+            .nm_channels
+            .get(&ch.comm_channel_id)
+            .is_some_and(|st| st.nm_state == TestbenchNmState::BusSleep);
+
+        let prev_epoch = self.current_epoch;
+        let first_epoch = self.current_epoch.saturating_add(1);
+        let rx_line = format!(
+            "RX {} {} 0 {} {} {}",
+            ch.controller_id,
+            if rx_extended { "EXTENDED" } else { "STANDARD" },
+            rx_can_id,
+            payload.len(),
+            format_hex_lower(&payload),
+        );
+        let BatchExecutionResult {
+            outs,
+            nm_states,
+            receipt,
+            reject,
+        } = self.execute_batch(first_epoch, &[rx_line])?;
+        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+
+        let mut new_traces = Vec::new();
+        let summary = if let Some(rej) = &rejection {
+            rej.clone()
+        } else {
+            format_nm_frame_summary("Rx", &ch, &payload)
+        };
+        new_traces.push(self.push_trace(TestbenchTraceEntry {
+            id: 0,
+            epoch_ms: self.current_epoch,
+            channel_id: Some(ch.controller_id),
+            channel_name: ch.channel_name.clone(),
+            direction: "Rx".into(),
+            can_id: Some(rx_can_id),
+            extended: rx_extended,
+            fd: false,
+            dlc: payload.len() as u8,
+            payload_hex: format_hex_spaced(&payload),
+            frame_id: None,
+            frame_name: Some("CanNmRxPdu".into()),
+            kind: if rejection.is_some() {
+                TestbenchTraceKind::Reject
+            } else {
+                TestbenchTraceKind::Nm
+            },
+            is_nm: true,
+            summary,
+            signals: Vec::new(),
+        }));
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        new_traces.extend(self.record_output_records(&outs, diag_rsp));
+        new_traces.extend(self.apply_nm_states(&nm_states));
+
+        let extra_ticks = match request.advance_ms {
+            Some(ms) => u64::from(ms.saturating_sub(1)),
+            None if was_bus_sleep && rejection.is_none() => {
+                let half_repeat = if ch.repeat_msg_ms > 0 {
+                    (ch.repeat_msg_ms / 2).max(1)
+                } else {
+                    4
+                };
+                u64::from(4u32.min(half_repeat))
+            }
+            None => 0,
+        };
+        if extra_ticks > 0 && rejection.is_none() {
+            let settle_epoch = self.current_epoch.saturating_add(extra_ticks);
+            let BatchExecutionResult {
+                outs: settle_outs,
+                nm_states: settle_nm,
+                ..
+            } = self.execute_batch(settle_epoch, &[])?;
+            new_traces.extend(self.record_output_records(&settle_outs, diag_rsp));
+            new_traces.extend(self.apply_nm_states(&settle_nm));
+        }
+
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
+        Ok(TestbenchTurnResult {
+            snapshot: self.snapshot(freshness, stale_reason),
+            new_traces,
+            uds_response: None,
+            rejection,
+        })
+    }
+
+    pub fn inject_bus_off(
+        &mut self,
+        request: &VirtualEcuBusOffRequest,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, LocalizedText> {
+        let ch = self.resolve_nm_channel(request.channel_id)?;
+        if matches!(
+            request.mode,
+            TestbenchNmBusOffMode::LatchOn | TestbenchNmBusOffMode::LatchOff
+        ) && self.negotiated_protocol != HostBatchProtocolVersion::V3
+        {
+            return Err(crate::product_message!(
+                "backend.testbench.nm_sustained_bus_off_unsupported"
+            ));
+        }
+        let mode_word = match request.mode {
+            TestbenchNmBusOffMode::Once => "BUS_OFF",
+            TestbenchNmBusOffMode::LatchOn => "BUS_OFF_HOLD",
+            TestbenchNmBusOffMode::LatchOff => "BUS_OFF_CLEAR",
+        };
+        let prev_epoch = self.current_epoch;
+        let first_epoch = self.current_epoch.saturating_add(1);
+        let cmd = format!("MODE {} {mode_word}", ch.controller_id);
+        let BatchExecutionResult {
+            outs,
+            nm_states,
+            receipt,
+            reject,
+        } = self.execute_batch(first_epoch, &[cmd])?;
+        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+
+        let mut new_traces = Vec::new();
+        if rejection.is_none() {
+            if let Some(state) = self.nm_channels.get_mut(&ch.comm_channel_id) {
+                match request.mode {
+                    TestbenchNmBusOffMode::LatchOn => state.bus_off_sustained = true,
+                    TestbenchNmBusOffMode::LatchOff => state.bus_off_sustained = false,
+                    TestbenchNmBusOffMode::Once => {}
+                }
+            }
+            new_traces.push(self.push_trace(TestbenchTraceEntry {
+                id: 0,
+                epoch_ms: self.current_epoch,
+                channel_id: Some(ch.controller_id),
+                channel_name: ch.channel_name.clone(),
+                direction: "SYS".into(),
+                can_id: None,
+                extended: false,
+                fd: false,
+                dlc: 0,
+                payload_hex: format!("MODE {} {mode_word}", ch.controller_id),
+                frame_id: None,
+                frame_name: None,
+                kind: TestbenchTraceKind::System,
+                is_nm: true,
+                summary: match request.mode {
+                    TestbenchNmBusOffMode::Once => {
+                        format!("{} 注入单次 Bus-Off 故障", ch.channel_name)
+                    }
+                    TestbenchNmBusOffMode::LatchOn => {
+                        format!(
+                            "{} 开启持续 Bus-Off 故障锁存 (BUS_OFF_HOLD)",
+                            ch.channel_name
+                        )
+                    }
+                    TestbenchNmBusOffMode::LatchOff => {
+                        format!(
+                            "{} 解除持续 Bus-Off 故障锁存 (BUS_OFF_CLEAR)",
+                            ch.channel_name
+                        )
+                    }
+                },
+                signals: Vec::new(),
+            }));
+        }
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        new_traces.extend(self.record_output_records(&outs, diag_rsp));
+        new_traces.extend(self.apply_nm_states(&nm_states));
+
+        if let Some(ms) = request.advance_ms
+            && ms > 1
+            && rejection.is_none()
+        {
+            let settle_epoch = self.current_epoch.saturating_add(u64::from(ms - 1));
+            let BatchExecutionResult {
+                outs: settle_outs,
+                nm_states: settle_nm,
+                ..
+            } = self.execute_batch(settle_epoch, &[])?;
+            new_traces.extend(self.record_output_records(&settle_outs, diag_rsp));
+            new_traces.extend(self.apply_nm_states(&settle_nm));
+        }
+
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
+        Ok(TestbenchTurnResult {
+            snapshot: self.snapshot(freshness, stale_reason),
+            new_traces,
+            uds_response: None,
+            rejection,
+        })
+    }
+
     pub fn snapshot(
         &self,
         freshness: TestbenchFreshness,
@@ -1363,6 +2125,7 @@ impl VirtualEcuSession {
             },
             freshness,
             stale_reason,
+            protocol_version: self.negotiated_protocol.as_str().to_owned(),
             binary_path: Some(self.binary_path.display().to_string()),
             source_directory: Some(self.source_directory.display().to_string()),
             build_directory: Some(self.build_directory.display().to_string()),
@@ -1376,8 +2139,11 @@ impl VirtualEcuSession {
             dtc_setting_enabled: self.dtc_setting_enabled,
             nv_store_active: self.nv_store_dir.is_some() && self.catalog.persistence_enabled,
             nv_store_label: self.nv_store_dir.as_ref().map(|p| p.display().to_string()),
+            all_channels_bus_sleep: self.all_channels_bus_sleep,
+            nv_shutdown_committed: self.nv_shutdown_committed,
             catalog: Some(self.catalog.clone()),
             channel_modes: self.channel_modes.clone(),
+            nm_channels: self.nm_channels.values().cloned().collect(),
             signals: self.signal_cache.values().cloned().collect(),
             traces: self.traces.iter().cloned().collect(),
             last_uds: self.last_uds.clone(),
@@ -1403,6 +2169,28 @@ impl VirtualEcuSession {
         let outcome = if exited_before_deadline {
             match self.process.wait() {
                 Ok(res) if res.status == ProcessStatus::Exited && res.exit_code == Some(0) => {
+                    if self.nv_store_dir.is_some() && self.catalog.persistence_enabled {
+                        self.nv_shutdown_committed = true;
+                        let _ = self.push_trace(TestbenchTraceEntry {
+                            id: 0,
+                            epoch_ms: self.current_epoch,
+                            channel_id: None,
+                            channel_name: "EcuM".into(),
+                            direction: "SYS".into(),
+                            can_id: None,
+                            extended: false,
+                            fd: false,
+                            dlc: 0,
+                            payload_hex: "NV_SHUTDOWN_COMMITTED".into(),
+                            frame_id: None,
+                            frame_name: None,
+                            kind: TestbenchTraceKind::System,
+                            is_nm: self.catalog.network_management.is_some(),
+                            summary: "ECU 已正常关机并完成 NV 落盘（Dem_Shutdown + NvM_WriteAll）"
+                                .into(),
+                            signals: Vec::new(),
+                        });
+                    }
                     Ok(())
                 }
                 Ok(res) => {

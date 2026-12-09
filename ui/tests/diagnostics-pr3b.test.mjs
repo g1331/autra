@@ -1323,15 +1323,19 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
   });
 
   test('PR #827 review regressions: per-level 0x27 isolation, single-DID 0x2E autofill guard, per-subfn 0x31 hints, modal Reset NV dialog, atomic NvM toggle, and MemIf/Fls copy hygiene', () => {
-    // 1) ArchitectureCanvas: MemIf and Fls must not display M2 badges
+    // 1) ArchitectureCanvas: MemIf and Fls must not display stale M2 badges (M5 per roadmap)
     const archC = mockController({
       workspace: mockWorkspace(),
       capabilities: mockCapabilities({ hasWorkspace: true }),
       projection: makeFullDiagnosticProjection({ includeDem: true, includeNvm: true }),
     });
     const arch = render(React.createElement(ArchitectureCanvas, { controller: archC }));
-    expect(arch.container.querySelector('[data-mod="MemIf"] .m2-tag')).toBeNull();
-    expect(arch.container.querySelector('[data-mod="Fls"] .m2-tag')).toBeNull();
+    const memIfCard = arch.container.querySelector('[data-mod="MemIf"]');
+    const flsCard = arch.container.querySelector('[data-mod="Fls"]');
+    expect(memIfCard.textContent).not.toContain('M2');
+    expect(flsCard.textContent).not.toContain('M2');
+    expect(memIfCard.textContent).toContain('M5');
+    expect(flsCard.textContent).toContain('M5');
     cleanup();
 
     // 2) DiagnosticsView: toggling NvMBlockManagementType atomically stages NvMNvBlockNum (1 vs 2)

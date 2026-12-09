@@ -12,6 +12,7 @@ import {
   buildArchitectureModel,
   buildCommunicationModel,
   buildDiagnosticsModel,
+  buildNetworkManagementModel,
   buildSchedulingModel,
 } from './model';
 import type { ArchModuleNode } from './model';
@@ -50,10 +51,23 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     () => buildSchedulingModel(c.projection, c.integrationInspection, c.changes, comm, diag),
     [c.projection, c.integrationInspection, c.changes, comm, diag],
   );
+  const nm = useMemo(
+    () => buildNetworkManagementModel(c.projection, c.integrationInspection, c.changes, comm, diag),
+    [c.projection, c.integrationInspection, c.changes, comm, diag],
+  );
   const arch = useMemo(
     () =>
-      buildArchitectureModel(c.projection, tree, marks, c.integrationInspection, comm, diag, sched),
-    [c.projection, tree, marks, c.integrationInspection, comm, diag, sched],
+      buildArchitectureModel(
+        c.projection,
+        tree,
+        marks,
+        c.integrationInspection,
+        comm,
+        diag,
+        sched,
+        c.changes,
+      ),
+    [c.projection, tree, marks, c.integrationInspection, comm, diag, sched, c.changes],
   );
 
   const activePath = hoveredMod ? (arch.paths[hoveredMod] ?? null) : null;
@@ -150,7 +164,12 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     }
     c.setPlannedModuleHelp(null);
     if (mod.targetView === 'communication') {
-      if (mod.targetChannel) c.setCommFocus({ channel: mod.targetChannel });
+      if (mod.targetChannel || mod.targetCommSubTab) {
+        c.setCommFocus({
+          channel: mod.targetChannel,
+          subTab: mod.targetCommSubTab,
+        });
+      }
       c.openDocument({ kind: 'communication' });
     } else if (mod.targetView === 'diagnostics') {
       c.setDiagFocus(mod.targetDiagTab ? { tab: mod.targetDiagTab } : null);
@@ -175,7 +194,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
 
   const renderStatus = (mod: ArchModuleNode) => {
     if (mod.planned) {
-      return mod.plannedTag ? <span className="m2-tag">{mod.plannedTag}</span> : null;
+      if (!mod.plannedTag) return null;
+      const badgeLabel =
+        mod.plannedTag === 'planned' ? t('editor.arch.plannedShortTag') : mod.plannedTag;
+      return <span className="m2-tag">{badgeLabel}</span>;
     }
     if (mod.errors > 0) {
       return (
@@ -393,6 +415,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           {connectors.map((conn) => (
             <path
               key={conn.id}
+              data-edge={conn.id}
               d={conn.d}
               fill="none"
               stroke="var(--primary)"
@@ -535,7 +558,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
               })}
               {renderModuleCard('EcuM', {
-                metricOverride: t('editor.arch.ecumMetric'),
+                metricOverride:
+                  arch.modules.Dem.present || arch.modules.NvM.present || arch.modules.CanNm.present
+                    ? t('editor.arch.ecumMetricGoDown')
+                    : t('editor.arch.ecumMetric'),
               })}
               {renderModuleCard('BswM', {
                 metricOverride: t('editor.arch.bswmMetric', {
@@ -609,17 +635,31 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   }),
                 })}
                 {renderModuleCard('CanSM', {
-                  metricOverride: t('editor.arch.cansmMetric'),
+                  metricOverride: nm.hasCanSm
+                    ? t('editor.arch.cansmMetricFull', {
+                        count: nm.canSmCount || comm.channels.length || 1,
+                      })
+                    : arch.modules.CanSM.present
+                      ? t('editor.arch.cansmMetricCdd')
+                      : t('editor.arch.notConfigured'),
                 })}
               </div>
               <div className="comm-subrow cols-2 comm-subrow-planned">
                 {renderModuleCard('ComM', {
                   metricOverride: arch.modules.ComM.present
-                    ? arch.modules.ComM.metric
-                    : t('editor.arch.plannedShort.ComM'),
+                    ? t('editor.arch.commMetric', {
+                        count: nm.comMCount || 1,
+                        bus: nm.hasCanSm ? 'CAN' : 'CDD',
+                      })
+                    : t('editor.arch.notConfigured'),
                 })}
                 {renderModuleCard('CanNm', {
-                  metricOverride: t('editor.arch.plannedShort.CanNm'),
+                  metricOverride: arch.modules.CanNm.present
+                    ? t('editor.arch.cannmMetric', {
+                        count: nm.canNmCount || 1,
+                        variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
+                      })
+                    : t('editor.arch.notConfigured'),
                 })}
               </div>
 

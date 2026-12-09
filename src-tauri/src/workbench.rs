@@ -77,10 +77,10 @@ impl TestbenchRuntime {
         stale_reason: Option<TestbenchStaleReason>,
     ) {
         if let Some(mut session) = self.session.take() {
+            let _ = session.stop();
             let mut snapshot = session.snapshot(freshness, stale_reason);
             snapshot.state = TestbenchSessionState::Stopped;
             self.last_stopped = Some(snapshot);
-            let _ = session.stop();
         }
     }
 
