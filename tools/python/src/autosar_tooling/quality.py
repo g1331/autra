@@ -606,6 +606,16 @@ def check(
         if c_samples is not None:
             coding |= generated_findings(c_samples)
         errors.extend(baseline_errors(coding, generated=c_samples is not None))
+    bsw_checked = changed_c or scope in {"all", "runtime"} or c_samples is not None or all_format
+    bsw_errors: list[str] = []
+    if bsw_checked:
+        from autosar_tooling.c_standard import (
+            bsw_host_include_errors,
+            bsw_module_header_errors,
+        )
+
+        bsw_errors = bsw_host_include_errors(ROOT) + bsw_module_header_errors(ROOT)
+        errors.extend(bsw_errors)
     tidy = clang_tidy_errors(c_samples) if c_samples is not None else []
     errors.extend(tidy)
     oversized = document_size_errors()
@@ -617,7 +627,7 @@ def check(
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
-        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} new' if c_samples is not None else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} new' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
