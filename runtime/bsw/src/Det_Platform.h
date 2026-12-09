@@ -1,6 +1,7 @@
 /** @file Link-time platform hooks for the DET halt and recursion policy. */
 #ifndef DET_PLATFORM_H
 #define DET_PLATFORM_H
+#include "Det_Version.h"
 #include "Std_Types.h"
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
@@ -25,6 +26,11 @@ DET_CODE void Det_PlatformHalt(void);
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "Det_Platform.h -> Det_Version.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Det_Platform.h -> Det_Version.h: incompatible AUTOSAR release"
+#endif
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Det_Platform.h -> Det_MemMap.h: missing AUTOSAR release"
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)

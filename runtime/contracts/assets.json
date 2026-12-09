@@ -905,7 +905,7 @@
       "responsibility": "workbench"
     },
     {
-      "path": "runtime/bsw/include/Det_Platform.h",
+      "path": "runtime/bsw/src/Det_Platform.h",
       "license": "Apache-2.0",
       "targets": [
         "windows-x64-controlled-v1",
