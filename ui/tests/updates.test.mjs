@@ -1061,6 +1061,13 @@ test('installUpdate locks workspace edits while downloading and restores editing
   act(() => hook.result.current.stageChange(sampleChange));
   expect(hook.result.current.changes).toEqual([]);
 
+  // Removing a definition catalog is also blocked in action entry while updateInstalling is true.
+  await act(async () => {
+    await hook.result.current.removeDefinitionCatalog('acceptance-lab');
+  });
+  expect(hook.result.current.catalogConfirmation).toBeNull();
+  expect(native.invoke).not.toHaveBeenCalledWith('remove_definition_catalog', expect.anything());
+
   // Failure restores editing cleanly.
   await act(async () => {
     resolvers[0].reject('network timeout');
@@ -1085,4 +1092,46 @@ test('installUpdate locks workspace edits while downloading and restores editing
   expect(hook.result.current.disabled).toBe(false);
   act(() => hook.result.current.stageChange(sampleChange));
   expect(hook.result.current.changes).toEqual([sampleChange]);
+});
+
+test('SettingsPage disables Remove definition catalog button while updateInstalling and re-enables it afterward', () => {
+  previewLanguage('en');
+  const removeDefinitionCatalog = vi.fn();
+  const acceptedCatalog = {
+    catalogId: 'acceptance-lab',
+    release: 'R24-11',
+    version: '1.0.0',
+    sha256: 'abc123',
+  };
+  const makeDefCtrl = (updateInstalling) =>
+    withCommands(
+      mockController({
+        settingsOpen: true,
+        settingsCategory: 'definitions',
+        native: true,
+        disabled: updateInstalling,
+        updateInstalling,
+        workspace: mockWorkspace({ dirty: false }),
+        projection: mockProjection({
+          dirty: false,
+          acceptedExtensionDefinitions: [acceptedCatalog],
+        }),
+        capabilities: makeCapabilities(),
+        removeDefinitionCatalog,
+      }),
+    );
+
+  const view = render(React.createElement(SettingsPage, { controller: makeDefCtrl(true) }));
+  const removeBtn = view.getByRole('button', { name: translate('action.removeDefinitions') });
+  expect(removeBtn.disabled).toBe(true);
+  fireEvent.click(removeBtn);
+  expect(removeDefinitionCatalog).not.toHaveBeenCalled();
+
+  view.rerender(React.createElement(SettingsPage, { controller: makeDefCtrl(false) }));
+  const enabledRemoveBtn = view.getByRole('button', {
+    name: translate('action.removeDefinitions'),
+  });
+  expect(enabledRemoveBtn.disabled).toBe(false);
+  fireEvent.click(enabledRemoveBtn);
+  expect(removeDefinitionCatalog).toHaveBeenCalledWith('acceptance-lab');
 });

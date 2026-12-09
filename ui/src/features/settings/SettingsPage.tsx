@@ -530,7 +530,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   <button
                     type="button"
                     className="danger-button"
-                    disabled={locked}
+                    disabled={locked || c.updateInstalling}
                     onClick={() => void c.removeDefinitionCatalog(ext.catalogId)}
                   >
                     {t('action.removeDefinitions')}

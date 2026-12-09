@@ -354,3 +354,75 @@ test('menus separate groups and show a reason shared within a group once at its 
     'settings',
   ]);
 });
+
+test('update installation keeps read-only navigation commands enabled while gating workspace writes', () => {
+  workbench({
+    disabled: true,
+    updateInstalling: true,
+    busy: null,
+    canNavigateBack: true,
+    canNavigateForward: true,
+    canUndo: true,
+    canRedo: true,
+    tabs: [{ kind: 'delivery' }, { kind: 'architecture' }],
+    activeDocument: { kind: 'delivery' },
+  });
+  const byId = (id) => controller.commands.find((entry) => entry.id === id);
+
+  // Read-only navigation and tab commands stay available during update download/install.
+  for (const id of [
+    'architecture',
+    'communication',
+    'diagnostics',
+    'scheduling',
+    'testbench',
+    'objects',
+    'standard',
+    'delivery',
+    'navigate-back',
+    'navigate-forward',
+    'next-tab',
+    'previous-tab',
+    'close-tab',
+  ]) {
+    expect(byId(id).reason, id).toBe('');
+  }
+
+  // Write and mutation commands are gated with the update installation busy reason.
+  const expectedInstallBusy = translate('shell.busy', {
+    operation: translate('activity.installUpdate'),
+  });
+  for (const id of [
+    'save',
+    'preview-save',
+    'save-as',
+    'export-dbc',
+    'undo',
+    'redo',
+    'validate',
+    'accept-definitions',
+  ]) {
+    expect(byId(id).reason, id).toBeTruthy();
+  }
+
+  render(React.createElement(App));
+  // View menu document item stays clickable while File -> Save is disabled with install reason.
+  const viewMenu = openMenu('view');
+  const archItem = viewMenu.getByRole('menuitem', {
+    name: translate('shell.document.architecture'),
+  });
+  expect(archItem.hasAttribute('aria-disabled')).toBe(false);
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+
+  const fileMenu = openMenu('file');
+  const saveItem = fileMenu.getByRole('menuitem', { name: translate('action.save') });
+  expect(saveItem.getAttribute('aria-disabled')).toBe('true');
+  expect(describedText(saveItem)).toBe(expectedInstallBusy);
+  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+
+  // Alt+0 read-only shortcut dispatches architecture view while Ctrl+S stays blocked.
+  fireEvent.keyDown(document.body, { key: '0', code: 'Digit0', altKey: true });
+  expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'architecture' });
+  fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+  expect(controller.saveDirect).not.toHaveBeenCalled();
+});
