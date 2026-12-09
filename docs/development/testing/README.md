@@ -1,13 +1,13 @@
 # 测试与 CI 体系
 
-测试策略按反馈速度分层：PR 运行高速纯 Linux 并行门禁，`master` 合入后运行跨平台与桌面端到端验收，重型验证放入每日定时构建（[ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)）。
+测试策略按反馈速度分层：PR 运行按路径分流的高速 Linux 并行门禁与窄触发 Windows 原生 C 冒烟门禁，`master` 合入后运行全分片跨平台原生测试与桌面端到端验收，重型验证放入每日定时构建（[ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)）。
 
 ## CI 分层总览
 
 | 触发时机 | Workflow | 覆盖范围 |
 | --- | --- | --- |
-| Pull Request | `checks.yml` | 纯 Linux 并行作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 分片矩阵），按改动路径启动，涵盖质量、测试、Clippy、Clang、`clang-tidy`、Cppcheck MISRA 0 告警与 CMake 离线交付；统一汇聚为 `CI required` |
-| `master` 推送 | `checks.yml`（调用 `desktop.yml`） | 开启 `cancel-in-progress: true`，运行 Windows 原生测试（`native-windows`）、双平台原生 OS 套件（`native-os`）、Windows 桌面构建与测试（`desktop-windows`）以及双平台桌面端到端场景（`desktop-scenarios`） |
+| Pull Request | `checks.yml` | 按改动路径并行启动 Linux 作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 4 分片），并在触及 C 运行时／主机层／生成模板／原生测试或构建入口（`c_native_windows`）时附加 `ccache` 加速的 `native-windows`（仅 `integration` 冒烟分片）；统一汇聚为 `CI required` |
+| `master` 推送 | `checks.yml`（调用 `desktop.yml`） | 开启 `cancel-in-progress: true`，运行完整 4 分片 Windows 原生测试（`native-windows`：`protocol`/`projects`/`integration`/`rest`）、双平台原生 OS 套件（`native-os`）、Windows 桌面构建与测试（`desktop-windows`）以及双平台桌面端到端场景（`desktop-scenarios`） |
 | 每日 Nightly / 手动 | `extended.yml`（调用 `acceptance.yml`）／`test-coverage.yml` | 次要 Python／macOS 矩阵、双平台四样本全量离线 CMake 接收验证（`receiver`）、Bounded Fuzzing（`fuzz`）、`official-oracles` 官方档案对照，以及 Linux 覆盖率采集与 GitHub Pages 发布 |
 
 ## 常用本地测试入口
@@ -26,9 +26,8 @@ npm --prefix ui run ipc:check
 # 前端单元与类型检查
 npm --prefix ui run test && npm --prefix ui run build
 
-# Python 工具与进程测试
+# Python 工具与进程测试（自动包含 tests/python/process）
 uv run --locked python -B -m unittest discover -s tests/python
-uv run --locked python -B -m unittest discover -s tests/python/process
 ```
 
 也可通过根目录 [justfile](../../../justfile) 运行对应快捷命令（`just --list`）。

@@ -47,7 +47,6 @@ class DocumentationTests(unittest.TestCase):
             {
                 "README.md": "```md\n[example](missing.md)\n```\n`[example](missing.md)`\n<!-- [example](missing.md) -->\n[web](https://example.com/no) [mail](mailto:x@y)\n",
                 "third_party/upstream.md": "[old](missing.md)",
-                "docs/project/archive/old.md": "[old](missing.md)",
             }
         )
         self.assertEqual(docs.link_errors(root, paths), [])

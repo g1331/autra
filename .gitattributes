@@ -14,10 +14,6 @@
 /LICENSE text eol=lf
 /NOTICE text eol=lf
 
-# Packaged stdlib tools and embedded delivery text have fixed raw-byte digests.
-/tools/python/src/ecu_tools/** text eol=lf
-/runtime/ecu-tool.py text eol=lf
-
 # Mainline BSW sources and host adapters keep reproducible LF bytes.
 /runtime/bsw/** text eol=lf
 /runtime/host/** text eol=lf
