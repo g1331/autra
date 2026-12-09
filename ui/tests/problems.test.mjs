@@ -322,3 +322,69 @@ test('automatic-check caption and summaries share type and spacing while keeping
     style.remove();
   }
 });
+
+test('Problems drawer header exposes a compact 1-click Validate button that respects busy and unavailable reasons', () => {
+  const validateProject = vi.fn();
+  const inspectIntegration = vi.fn();
+  const base = controller();
+  const activeCtrl = withCommands({
+    ...initialState(),
+    ...base,
+    projection: { ...base.projection, validation: [] },
+    workspace: { name: 'Demo', dirty: false, integrationCandidate: false, files: [], issues: [] },
+    native: true,
+    disabled: false,
+    toolWindow: 'problems',
+    problemCount: 2,
+    validateProject,
+    inspectIntegration,
+  });
+
+  const view = render(createElement(ToolWindows, { controller: activeCtrl }));
+  const header = view.container.querySelector('.tool-content > header');
+  const validateBtn = within(header).getByRole('button', { name: translate('action.validate') });
+  expect(validateBtn.getAttribute('aria-disabled')).toBeNull();
+  fireEvent.click(validateBtn);
+  expect(validateProject).toHaveBeenCalledOnce();
+  expect(inspectIntegration).not.toHaveBeenCalled();
+
+  // Integration candidates run inspectIntegration via the same validate command
+  view.rerender(
+    createElement(ToolWindows, {
+      controller: withCommands({
+        ...activeCtrl,
+        workspace: { ...activeCtrl.workspace, integrationCandidate: true },
+      }),
+    }),
+  );
+  fireEvent.click(within(header).getByRole('button', { name: translate('action.validate') }));
+  expect(inspectIntegration).toHaveBeenCalledOnce();
+
+  // Busy / unavailable disables the button with aria-disabled and blocks clicks
+  validateProject.mockClear();
+  inspectIntegration.mockClear();
+  view.rerender(
+    createElement(ToolWindows, {
+      controller: withCommands({
+        ...activeCtrl,
+        disabled: true,
+        busy: message('activity.build'),
+      }),
+    }),
+  );
+  const busyBtn = within(header).getByRole('button', { name: translate('action.validate') });
+  expect(busyBtn.getAttribute('aria-disabled')).toBe('true');
+  const reasonId = busyBtn.getAttribute('aria-describedby');
+  expect(reasonId).toBeTruthy();
+  expect(document.getElementById(reasonId)?.textContent).toContain(translate('activity.build'));
+  fireEvent.click(busyBtn);
+  expect(validateProject).not.toHaveBeenCalled();
+
+  // Non-Problems drawers do not render the Problems Validate button
+  view.rerender(
+    createElement(ToolWindows, {
+      controller: withCommands({ ...activeCtrl, toolWindow: 'log' }),
+    }),
+  );
+  expect(view.queryByTestId('problems-validate-btn')).toBeNull();
+});

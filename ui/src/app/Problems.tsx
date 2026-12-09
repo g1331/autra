@@ -1,18 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, CircleX, Info, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleX, Info, ListChecks, TriangleAlert } from 'lucide-react';
 import { message, useLocale } from '../i18n';
 import { editorCategoryKeys, editorSeverityKeys } from '../i18n/editors';
 import { displayPath } from '../pathDisplay';
 import type { Workbench } from './useWorkbench';
 import { CopyText } from '../shared/ui/Dialog';
 import { SelectField } from '../shared/ui/SelectField';
+import { Tooltip } from '../shared/ui/Tooltip';
 import { distinct } from '../shared/ui/forms';
 import { fieldName } from '../features/editing/batchEditing';
 import type { RejectedDiagnostic } from '../features/editing/batchEditing';
 import { iconSize } from '../shared/ui/icons';
 import { moduleName } from '../features/project/projectGroups';
 import { tabId } from '../features/project/Tabs';
+import { CommandButton } from './CommandActions';
 import { deriveProblemGuidance } from './problemGuidance';
 import type { FieldDescriptor } from '../ipc/types';
 
@@ -424,6 +426,38 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
           </table>
           {!visible.length ? <p className="empty-state">{t('editor.problems.noMatch')}</p> : null}
         </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Compact 1-click re-validation button rendered in the Problems drawer header. */
+export function ProblemsValidateAction({ controller: c }: { controller: ProblemsView }) {
+  const { text } = useLocale();
+  const reasonId = useId();
+  const validateCommand = c.commands?.find((entry) => entry.id === 'validate');
+  if (!validateCommand) return null;
+  const reason = text(validateCommand.reason);
+  const tooltipLabel = reason
+    ? `${text(validateCommand.label)} · ${reason}`
+    : text(validateCommand.label);
+  return (
+    <>
+      <Tooltip label={tooltipLabel}>
+        <CommandButton
+          command={validateCommand}
+          className="ghost-button tool-header-validate"
+          data-testid="problems-validate-btn"
+          reasonId={reason ? reasonId : undefined}
+        >
+          <ListChecks size={iconSize.inline} aria-hidden="true" />
+          <span>{text(validateCommand.label)}</span>
+        </CommandButton>
+      </Tooltip>
+      {reason ? (
+        <span id={reasonId} className="visually-hidden">
+          {reason}
+        </span>
       ) : null}
     </>
   );

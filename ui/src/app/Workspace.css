@@ -56,6 +56,12 @@
 .document-tabs > .icon-button {
   align-self: center;
   margin: 0 5px;
+  flex: none;
+}
+.document-tabs-drag-track {
+  flex: 1 1 24px;
+  min-width: 24px;
+  align-self: stretch;
 }
 .document-content {
   flex: 1;

@@ -90,7 +90,7 @@
 
 /* DID Table Columns (Guaranteed Min Widths — Redline #3) */
 .col-did-hex {
-  width: 150px;
+  width: 124px;
 }
 .col-did-name {
   min-width: 170px;

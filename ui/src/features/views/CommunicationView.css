@@ -229,7 +229,7 @@
   min-width: 170px;
 }
 .col-can-id {
-  width: 118px;
+  width: 124px;
 }
 .col-format {
   width: 136px;
@@ -318,7 +318,7 @@
   font-variant-numeric: tabular-nums;
 }
 .cell-hex {
-  width: 102px;
+  width: 108px;
   font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
   font-variant-numeric: tabular-nums;
 }

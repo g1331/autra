@@ -1126,9 +1126,7 @@ test('P2-03 & P2-02 & P2-01: DBC long channel rows constrain width, dark 64B emp
   expect(responsiveCss).toMatch(
     /@media\s*\(max-width:\s*1280px\)\s*\{[^}]*\.inspector-pane\s*\{[^}]*position:\s*absolute;/,
   );
-  expect(responsiveCss).toMatch(
-    /\.menubar\.is-busy\s+\.toolbar-action-label\s*\{[^}]*display:\s*none;/,
-  );
+  expect(responsiveCss).toMatch(/\.menubar\.is-busy\s+\.toolbar-reasons\s*\{[^}]*display:\s*none;/);
 
   // Render SourceEntry with an ultra-long channel name and verify attributes
   const longName = 'Powertrain_HighSpeed_Chassis_CANFD_Primary_Bus_Channel_01';
@@ -1692,7 +1690,7 @@ test('#801: menus use content-adaptive compact width, right-aligned real shortcu
   tabView.unmount();
 
   // Real App integration:
-  // 1) Ctrl+W shown ONLY on the active tab, NOT on inactive tabs
+  // 1) Ctrl+W shown consistently on ALL tabs (active and inactive) to avoid width jitter
   // 2) Copy path reports success AND error via workbench notice toast
   // 3) Reveal in project tree penetrates conflicting filters, targets exact sourceId without switching active document, and supports repeated triggers
   const writeText = vi.fn().mockResolvedValue(undefined);
@@ -1809,11 +1807,12 @@ test('#801: menus use content-adaptive compact width, right-aligned real shortcu
   );
   const archTab = appView.getByRole('tab', { name: translate('shell.document.architecture') });
 
-  // Right-click INACTIVE tab (Architecture): must NOT show Ctrl+W
+  // Right-click INACTIVE tab (Architecture): MUST also show unified Ctrl+W shortcut
   fireEvent.contextMenu(archTab);
   const inactiveMenu = document.querySelector('[role="menu"]');
-  expect(inactiveMenu.querySelector('[role="menuitem"][aria-keyshortcuts="Ctrl+W"]')).toBeNull();
-  expect(inactiveMenu.querySelector('kbd')).toBeNull();
+  const inactiveClose = inactiveMenu.querySelector('[role="menuitem"][aria-keyshortcuts="Ctrl+W"]');
+  expect(inactiveClose).toBeTruthy();
+  expect(inactiveClose?.querySelector('kbd')?.textContent).toBe('Ctrl+W');
   fireEvent.keyDown(inactiveMenu, { key: 'Escape' });
 
   // Right-click ACTIVE tab (Configuration objects): MUST show Ctrl+W + separator + Copy object path (with success notice)
@@ -1888,10 +1887,12 @@ test('#801: menus use content-adaptive compact width, right-aligned real shortcu
   await act(async () => {
     fireEvent.click(appView.getByRole('tab', { name: translate('editor.tree.objects') }));
   });
-  // Right-click INACTIVE source tab EcucValues.arxml -> no Ctrl+W, Reveal targets src-ecuc without switching active doc
+  // Right-click INACTIVE source tab EcucValues.arxml -> unified Ctrl+W, Reveal targets src-ecuc without switching active doc
   fireEvent.contextMenu(ecucTab);
   const srcMenu = document.querySelector('[role="menu"]');
-  expect(srcMenu.querySelector('[role="menuitem"][aria-keyshortcuts="Ctrl+W"]')).toBeNull();
+  const srcClose = srcMenu.querySelector('[role="menuitem"][aria-keyshortcuts="Ctrl+W"]');
+  expect(srcClose).toBeTruthy();
+  expect(srcClose?.querySelector('kbd')?.textContent).toBe('Ctrl+W');
   const revealSrcItem = Array.from(srcMenu.querySelectorAll('[role="menuitem"]')).find(
     (el) => el.textContent === translate('shell.tabs.revealInTree'),
   );

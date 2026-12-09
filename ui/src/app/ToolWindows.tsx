@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { Workbench } from './useWorkbench';
 import type { ToolWindow } from './shellState';
-import { ProblemsTable, RejectionDetails } from './Problems';
+import { ProblemsTable, ProblemsValidateAction, RejectionDetails } from './Problems';
 import { CopyText, OwnedLog } from '../shared/ui/Dialog';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
 import { commandLabel } from '../shared/ui/labels';
@@ -89,16 +89,19 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
         <div className="tool-content" role="region" aria-label={text(toolLabels[c.toolWindow])}>
           <header>
             <strong>{text(toolLabels[c.toolWindow])}</strong>
-            <Tooltip label={t('editor.tools.collapse')}>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={t('editor.tools.collapse')}
-                onClick={() => c.setToolWindow(null)}
-              >
-                <ChevronDown size={iconSize.control} aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <div className="tool-header-actions">
+              {c.toolWindow === 'problems' ? <ProblemsValidateAction controller={c} /> : null}
+              <Tooltip label={t('editor.tools.collapse')}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('editor.tools.collapse')}
+                  onClick={() => c.setToolWindow(null)}
+                >
+                  <ChevronDown size={iconSize.control} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </div>
           </header>
           {c.toolWindow === 'problems' ? (
             <div>

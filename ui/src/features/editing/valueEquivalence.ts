@@ -52,6 +52,18 @@ export function parseDecimalLexeme(raw: string): NormalizedDecimal | null {
 }
 
 /**
+ * Checks whether two integer lexemes represent the same numeric value regardless of radix
+ * (decimal vs `0x` hex). Used by formatted identifier inputs (CAN ID / DID) where the UI
+ * presents hex by default while ARXML may persist decimal.
+ */
+export function areIntegerLexemesNumericallyEquivalent(left: string, right: string): boolean {
+  if (left === right) return true;
+  const a = parseIntegerLexeme(left);
+  const b = parseIntegerLexeme(right);
+  return a !== null && b !== null && a === b;
+}
+
+/**
  * Checks whether two field lexemes represent the same semantic value for `kind`.
  * Integer comparison requires matching radix (decimal vs `0x` hex) so switching from
  * hexadecimal to decimal (e.g. `0x0` -> `0` for decimal-only parameters) is preserved.

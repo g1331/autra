@@ -31,7 +31,6 @@ import {
   Layers,
   LayoutGrid,
   Link2,
-  ListChecks,
   MonitorPlay,
   Network,
   PanelLeftClose,
@@ -373,7 +372,7 @@ export default function App() {
   const command = (id: string) => commands.find((entry) => entry.id === id)!;
   const busyStatus = c.busy ? t('shell.busy', { operation: text(c.busy) }) : '';
   // While busy, the toolbar's own status already states the reason.
-  const toolbarCommands = ['save', 'preview-save', 'validate']
+  const toolbarCommands = ['save', 'preview-save']
     .map(command)
     .filter((entry) => text(entry.reason) !== busyStatus);
   const toolbarReason = reasonIdFor(toolbarCommands, toolbarReasonId, text);
@@ -733,7 +732,7 @@ export default function App() {
     <WorkbenchStoreContext.Provider value={c.store}>
       <div className="app-shell" data-testid="app-shell" ref={shellRef}>
         <header className={`menubar${c.busy ? ' is-busy' : ''}`} data-tauri-drag-region>
-          <div className="topbar-left" data-tauri-drag-region>
+          <div className={`topbar-left${c.workspace ? '' : ' is-welcome'}`} data-tauri-drag-region>
             <img
               src={logo}
               width="20"
@@ -762,9 +761,21 @@ export default function App() {
             )}
           </div>
           {c.workspace ? (
-            <div className="topbar-center" data-tauri-drag-region>
-              <StagePipeline controller={c} onRunValidate={() => dispatchCommand('validate')} />
-            </div>
+            <>
+              <div
+                className="topbar-drag-spacer"
+                data-testid="topbar-drag-spacer-left"
+                data-tauri-drag-region
+              />
+              <div className="topbar-center" data-tauri-drag-region>
+                <StagePipeline controller={c} onRunValidate={() => dispatchCommand('validate')} />
+              </div>
+              <div
+                className="topbar-drag-spacer"
+                data-testid="topbar-drag-spacer-right"
+                data-tauri-drag-region
+              />
+            </>
           ) : null}
           <div className="topbar-right" data-tauri-drag-region>
             <div className="context-toolbar" data-testid="context-toolbar" data-tauri-drag-region>
@@ -822,32 +833,23 @@ export default function App() {
                     id={historyReasonId}
                     className="visually-hidden"
                   />
-                  <Tooltip label={text(command('validate').label)}>
-                    <CommandButton
-                      command={command('validate')}
-                      run={() => dispatchCommand('validate')}
-                      className="ghost-button toolbar-action toolbar-action-validate"
-                      reasonId={
-                        text(command('validate').reason) === busyStatus
-                          ? 'operation-status'
-                          : toolbarReason(command('validate'))
-                      }
-                    >
-                      <ListChecks size={iconSize.inline} aria-hidden="true" />
-                      <span className="toolbar-action-label">
-                        {text(command('validate').label)}
-                      </span>
-                    </CommandButton>
-                  </Tooltip>
-                  <Tooltip label={`${text(command('save').label)} (Ctrl+S)`}>
+                  <Tooltip
+                    label={
+                      hasUnsavedOrDrafts
+                        ? `${text(command('save').label)} · ${t('shell.app.unsaved')} (Ctrl+S)`
+                        : `${text(command('save').label)} (Ctrl+S)`
+                    }
+                  >
                     <CommandButton
                       command={command('save')}
                       run={() => dispatchCommand('save')}
                       className={
                         hasUnsavedOrDrafts
-                          ? 'primary-button toolbar-action-primary toolbar-action-save'
-                          : 'ghost-button toolbar-action toolbar-action-save'
+                          ? 'primary-button icon-button toolbar-action-primary toolbar-action-save has-unsaved'
+                          : 'ghost-button icon-button toolbar-action toolbar-action-save'
                       }
+                      data-testid="toolbar-save"
+                      aria-label={text(command('save').label)}
                       reasonId={
                         text(command('save').reason) === busyStatus
                           ? 'operation-status'
@@ -855,7 +857,13 @@ export default function App() {
                       }
                     >
                       <Save size={iconSize.inline} aria-hidden="true" />
-                      <span className="toolbar-action-label">{text(command('save').label)}</span>
+                      {hasUnsavedOrDrafts ? (
+                        <span
+                          className="save-dirty-dot"
+                          data-testid="toolbar-save-dirty-dot"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                     </CommandButton>
                   </Tooltip>
                   <Tooltip label={`${text(command('preview-save').label)} (Ctrl+Shift+S)`}>
@@ -923,23 +931,23 @@ export default function App() {
                 <Tooltip label={t('shell.app.references')}>
                   <button
                     type="button"
-                    className="ghost-button drawer-toggle-btn"
+                    className="ghost-button icon-button drawer-toggle-btn"
+                    aria-label={t('shell.app.references')}
                     aria-pressed={c.inspectorVisible && activeDrawerTab === 'references'}
                     onClick={() => toggleDrawerTab('references')}
                   >
                     <Link2 size={iconSize.inline} aria-hidden="true" />
-                    <span className="drawer-toggle-label">{t('shell.app.references')}</span>
                   </button>
                 </Tooltip>
                 <Tooltip label={t('shell.app.changes')}>
                   <button
                     type="button"
-                    className="ghost-button drawer-toggle-btn"
+                    className="ghost-button icon-button drawer-toggle-btn"
+                    aria-label={t('shell.app.changes')}
                     aria-pressed={c.inspectorVisible && activeDrawerTab === 'changes'}
                     onClick={() => toggleDrawerTab('changes')}
                   >
                     <FileDiff size={iconSize.inline} aria-hidden="true" />
-                    <span className="drawer-toggle-label">{t('shell.app.changes')}</span>
                     {c.changes.length > 0 || hasUnsavedOrDrafts ? (
                       <span className="drawer-dot" aria-hidden="true" />
                     ) : null}
@@ -948,12 +956,12 @@ export default function App() {
                 <Tooltip label={t('shell.app.fieldHelp')}>
                   <button
                     type="button"
-                    className="ghost-button drawer-toggle-btn"
+                    className="ghost-button icon-button drawer-toggle-btn"
+                    aria-label={t('shell.app.fieldHelp')}
                     aria-pressed={c.inspectorVisible && activeDrawerTab === 'help'}
                     onClick={() => toggleDrawerTab('help')}
                   >
                     <BookOpen size={iconSize.inline} aria-hidden="true" />
-                    <span className="drawer-toggle-label">{t('shell.app.fieldHelp')}</span>
                   </button>
                 </Tooltip>
               </div>
@@ -1208,7 +1216,6 @@ export default function App() {
                     }}
                     items={c.tabs.map((tab, index) => {
                       const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
-                      const isActiveTab = tabKey(tab) === tabKey(activeDocument);
                       const tabSource =
                         tab.kind === 'source'
                           ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
@@ -1270,7 +1277,7 @@ export default function App() {
                             key: 'close',
                             group: 'close',
                             label: t('action.close'),
-                            shortcut: isActiveTab ? 'Ctrl+W' : undefined,
+                            shortcut: 'Ctrl+W',
                             disabled: soleHomeTab,
                             onSelect: () => void c.closeDocument(tab),
                           },
@@ -1310,6 +1317,11 @@ export default function App() {
                       <Plus size={iconSize.control} aria-hidden="true" />
                     </button>
                   </Tooltip>
+                  <div
+                    className="document-tabs-drag-track"
+                    data-testid="document-tabs-drag-track"
+                    data-tauri-drag-region
+                  />
                 </div>
                 <div
                   className="document-content"
