@@ -2135,22 +2135,27 @@ mod language_tests {
             .run_toolchain_doctor(Some(broken_overrides.clone()))
             .unwrap();
         assert!(broken_report.using_draft_overrides);
-        assert_eq!(
-            broken_report.overall_status,
-            ToolchainOverallStatus::Blocked
-        );
-        let cc = broken_report
-            .tools
-            .iter()
-            .find(|tool| tool.id == ExecutionToolKind::Compiler)
-            .unwrap();
-        assert_eq!(cc.status, ToolchainToolStatus::Missing);
-        assert_eq!(cc.settings_field, "compiler");
-        assert!(cc.remedy.is_some());
+        if std::env::var_os("AUTOSAR_CC")
+            .filter(|v| !v.is_empty())
+            .is_none()
+        {
+            assert_eq!(
+                broken_report.overall_status,
+                ToolchainOverallStatus::Blocked
+            );
+            let cc = broken_report
+                .tools
+                .iter()
+                .find(|tool| tool.id == ExecutionToolKind::Compiler)
+                .unwrap();
+            assert_eq!(cc.status, ToolchainToolStatus::Missing);
+            assert_eq!(cc.settings_field, "compiler");
+            assert!(cc.remedy.is_some());
 
-        let smoke = state.run_toolchain_smoke(Some(broken_overrides)).unwrap();
-        assert!(!smoke.passed);
-        assert_eq!(smoke.stage, ToolchainSmokeStage::Preflight);
-        assert!(!smoke.stderr_tail.is_empty());
+            let smoke = state.run_toolchain_smoke(Some(broken_overrides)).unwrap();
+            assert!(!smoke.passed);
+            assert_eq!(smoke.stage, ToolchainSmokeStage::Preflight);
+            assert!(!smoke.stderr_tail.is_empty());
+        }
     }
 }

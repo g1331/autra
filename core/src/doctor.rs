@@ -638,17 +638,15 @@ fn evaluate_tool(
     }
 }
 
-/// Inspect the local native toolchain using the single shared discovery chain.
-pub fn run_toolchain_doctor(
+fn run_toolchain_doctor_with_discovered(
     target: BuildTarget,
-    configured: Option<&ToolPathOverrides>,
+    discovered: &DiscoveredToolchain,
     using_draft_overrides: bool,
     external_owner: Option<&ProcessOwner>,
 ) -> ToolchainDoctorReport {
     let started = Instant::now();
-    let discovered = discover_toolchain(configured);
     let owned_fallback = if external_owner.is_none() {
-        create_doctor_process_owner(&discovered).ok()
+        create_doctor_process_owner(discovered).ok()
     } else {
         None
     };
@@ -694,6 +692,17 @@ pub fn run_toolchain_doctor(
         tools,
         using_draft_overrides,
     }
+}
+
+/// Inspect the local native toolchain using the single shared discovery chain.
+pub fn run_toolchain_doctor(
+    target: BuildTarget,
+    configured: Option<&ToolPathOverrides>,
+    using_draft_overrides: bool,
+    external_owner: Option<&ProcessOwner>,
+) -> ToolchainDoctorReport {
+    let discovered = discover_toolchain(configured);
+    run_toolchain_doctor_with_discovered(target, &discovered, using_draft_overrides, external_owner)
 }
 
 fn run_smoke_step(
@@ -778,13 +787,12 @@ fn smoke_binary_path(build_dir: &Path) -> PathBuf {
     }
 }
 
-fn run_toolchain_smoke_with_timeout(
-    configured: Option<&ToolPathOverrides>,
+fn run_toolchain_smoke_with_discovered(
+    discovered: &DiscoveredToolchain,
     external_owner: Option<&ProcessOwner>,
     timeout: Duration,
 ) -> (ToolchainSmokeReport, Option<PathBuf>) {
     let started = Instant::now();
-    let discovered = discover_toolchain(configured);
 
     let compiler_display = discovered.compiler.path.as_deref().map(|p| {
         strip_windows_verbatim_prefix(p)
@@ -888,7 +896,7 @@ fn run_toolchain_smoke_with_timeout(
     };
 
     let owned_fallback = if external_owner.is_none() {
-        match create_doctor_process_owner(&discovered) {
+        match create_doctor_process_owner(discovered) {
             Ok(owner) => Some(owner),
             Err(error) => {
                 return (
@@ -1120,6 +1128,15 @@ fn run_toolchain_smoke_with_timeout(
     }
 }
 
+fn run_toolchain_smoke_with_timeout(
+    configured: Option<&ToolPathOverrides>,
+    external_owner: Option<&ProcessOwner>,
+    timeout: Duration,
+) -> (ToolchainSmokeReport, Option<PathBuf>) {
+    let discovered = discover_toolchain(configured);
+    run_toolchain_smoke_with_discovered(&discovered, external_owner, timeout)
+}
+
 /// Run the minimal C99 compile-and-execute smoke test in an isolated temporary directory
 /// and clean up the directory before returning.
 pub fn run_toolchain_smoke(
@@ -1132,6 +1149,47 @@ pub fn run_toolchain_smoke(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::target::discover_toolchain_with;
+
+    /// Hermetic discovery for unit tests: ignores ambient `AUTOSAR_*` / `CMAKE` / `NINJA`
+    /// variables set by CI runners while keeping host `PATH` (plus any parent directory of
+    /// `AUTOSAR_CC` / `AUTOSAR_PYTHON` so compilers installed outside default PATH remain
+    /// auto-discoverable).
+    fn discover_hermetic(configured: Option<&ToolPathOverrides>) -> DiscoveredToolchain {
+        let mut path_dirs: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|raw| std::env::split_paths(&raw).collect())
+            .unwrap_or_default();
+        for env_var in [
+            "AUTOSAR_CC",
+            "AUTOSAR_OBJDUMP",
+            "AUTOSAR_GIT",
+            "AUTOSAR_PYTHON",
+            "CMAKE",
+            "NINJA",
+        ] {
+            if let Some(val) = std::env::var_os(env_var).filter(|v| !v.is_empty())
+                && let Some(parent) = PathBuf::from(val).parent()
+            {
+                let parent = parent.to_path_buf();
+                if !path_dirs.contains(&parent) {
+                    path_dirs.push(parent);
+                }
+            }
+        }
+        let joined_path = std::env::join_paths(&path_dirs).ok();
+        discover_toolchain_with(
+            configured,
+            |key| {
+                if key == "PATH" {
+                    joined_path.clone()
+                } else {
+                    None
+                }
+            },
+            |_| Vec::new(),
+            cfg!(windows),
+        )
+    }
 
     #[test]
     fn version_parser_handles_gcc_clang_cmake_ninja_objdump_git_python() {
@@ -1208,9 +1266,10 @@ mod tests {
             ..Default::default()
         };
 
-        let report = run_toolchain_doctor(
+        let missing_discovered = discover_hermetic(Some(&missing_overrides));
+        let report = run_toolchain_doctor_with_discovered(
             BuildTarget::LinuxX64ControlledV1,
-            Some(&missing_overrides),
+            &missing_discovered,
             true,
             None,
         );
@@ -1227,7 +1286,8 @@ mod tests {
         let remedy_wire = serde_json::to_value(cc.remedy.as_ref().unwrap()).unwrap();
         assert_eq!(remedy_wire["key"], "backend.doctor.remedy_path_not_found");
 
-        let smoke = run_toolchain_smoke(Some(&missing_overrides), None);
+        let smoke =
+            run_toolchain_smoke_with_discovered(&missing_discovered, None, DEFAULT_SMOKE_TIMEOUT).0;
         assert!(!smoke.passed);
         assert_eq!(smoke.stage, ToolchainSmokeStage::Preflight);
         let summary_wire = serde_json::to_value(&smoke.summary).unwrap();
@@ -1250,9 +1310,10 @@ mod tests {
             compiler: Some(non_exec.to_string_lossy().into_owned()),
             ..Default::default()
         };
-        let non_exec_report = run_toolchain_doctor(
+        let non_exec_discovered = discover_hermetic(Some(&non_exec_overrides));
+        let non_exec_report = run_toolchain_doctor_with_discovered(
             BuildTarget::LinuxX64ControlledV1,
-            Some(&non_exec_overrides),
+            &non_exec_discovered,
             true,
             None,
         );
@@ -1268,7 +1329,9 @@ mod tests {
             "backend.doctor.remedy_path_not_executable"
         );
 
-        let non_exec_smoke = run_toolchain_smoke(Some(&non_exec_overrides), None);
+        let non_exec_smoke =
+            run_toolchain_smoke_with_discovered(&non_exec_discovered, None, DEFAULT_SMOKE_TIMEOUT)
+                .0;
         assert!(!non_exec_smoke.passed);
         assert!(!non_exec_smoke.stderr_tail.is_empty());
     }
@@ -1322,8 +1385,13 @@ mod tests {
 
     #[test]
     fn doctor_distinguishes_auto_discovered_from_custom_override_and_parses_host_versions() {
-        let auto_report =
-            run_toolchain_doctor(BuildTarget::LinuxX64ControlledV1, None, false, None);
+        let auto_discovered = discover_hermetic(None);
+        let auto_report = run_toolchain_doctor_with_discovered(
+            BuildTarget::LinuxX64ControlledV1,
+            &auto_discovered,
+            false,
+            None,
+        );
         assert!(!auto_report.using_draft_overrides);
         let cc = auto_report
             .tools
@@ -1341,9 +1409,10 @@ mod tests {
             compiler: Some(cc_path.clone()),
             ..Default::default()
         };
-        let override_report = run_toolchain_doctor(
+        let override_discovered = discover_hermetic(Some(&overrides));
+        let override_report = run_toolchain_doctor_with_discovered(
             BuildTarget::LinuxX64ControlledV1,
-            Some(&overrides),
+            &override_discovered,
             true,
             None,
         );
