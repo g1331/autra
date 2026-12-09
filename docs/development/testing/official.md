@@ -21,6 +21,6 @@ CI 中的 `Official archive comparison`（`acceptance.yml`）在 GitHub 托管�
 
 站点长期不可用（停服、证书或访问限制）时的备用来源：维护者的私有仓库 `g1331/autsaro-official-specs` 按版本 Release（如 `R24-11`）保存同一批官方文件及官方清单，`specs.py verify|restore` 校验与还原；只读凭据已登记为本仓库的 Actions secret `OFFICIAL_SPECS_TOKEN`。目前没有接入工作流；需要切换时改 `acceptance.yml` 的下载步骤，哈希仍按 `official.json` 校验。
 
-它不属于 `CI required`：外部站点不可用不阻塞合并，PR 上的失败需要自行查看。已整改模块的处置由必需检查保护：`quality` 任务运行 `uv run --locked python -m autosar_tooling requirements`，按提交的清单完整核算，不需要档案，只改 `docs/standards/` 的 PR 也会运行；`verify --scope all` 包含同一检查。清单过期由本工作流发现。下载、证书或哈希失败时，`Download and verify official archives` 步骤失败并标注 `Official archives unavailable`，测试不会运行；测试失败标注 `Official comparison failed`，核算失败标注 `Requirement dispositions failed`。
+官方对照工作流独立于 `CI required`。外部站点不可用时，合并仍由必需检查决定，PR 上可单独查看对照结果。清单过期由官方对照工作流发现。下载、证书或哈希失败时，`Download and verify official archives` 步骤标注 `Official archives unavailable` 并停止对照。测试失败标注 `Official comparison failed`，核算失败标注 `Requirement dispositions failed`。
 
-完整检查入口 `uv run --locked python -m autosar_tooling verify --scope all --base <基准提交>` 组合原有完整检查，不安装依赖，不编排另一套任务或写汇总报告。失败直接保留原输出和退出状态。
+`CI required` 的 `quality` 任务运行 `uv run --locked python -m autosar_tooling requirements`，按已提交的清单离线核算条款处置。仅修改 `docs/standards/` 的 PR 也会运行此检查。本地可直接运行同一命令，并按[最小有效反馈](feedback.md)运行 `just check` 和 `uv run --locked python -m autosar_tooling quality --scope all --merge-base origin/master`。

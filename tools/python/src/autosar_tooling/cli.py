@@ -9,17 +9,6 @@ from pathlib import Path
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    aggregate = commands.add_parser("verify", help="Run project checks sequentially")
-    aggregate.add_argument(
-        "--scope", choices=("core", "ui", "desktop", "all", "changed"), required=True
-    )
-    aggregate.add_argument(
-        "--base", help="Quality baseline; changed scope uses its merge-base (default: origin/master)"
-    )
-    aggregate.add_argument(
-        "--list", action="store_true", dest="list_checks",
-        help="List changed-scope checks without running tools or creating output",
-    )
     quality = commands.add_parser(
         "quality", help="Check source hygiene and incremental formatting"
     )
@@ -97,12 +86,6 @@ def main() -> int:
         if args.stale_only or args.update or args.module:
             parser.error("--stale-only, --update and --module require a document")
         return requirements.check_catalogs()
-    if args.command == "verify":
-        from autosar_tooling.verify import verify
-
-        if args.list_checks and args.scope != "changed":
-            parser.error("verify --list requires --scope changed")
-        return verify(args.scope, args.base, list_checks=args.list_checks)
     if args.command == "quality":
         from autosar_tooling.quality import main as check_quality
 

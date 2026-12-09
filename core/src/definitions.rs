@@ -170,19 +170,6 @@ impl DefinitionCatalog {
         hex::encode(hash.finalize())
     }
 
-    /// Deterministic metadata bytes for the trusted rule inventory, independent of
-    /// filesystem locations and explicit project extension acceptance.
-    pub fn builtin_metadata_sha256() -> Result<String, crate::message::LocalizedText> {
-        let catalog = Self::builtin()?;
-        let bytes = serde_json::to_vec(&(
-            catalog.entries.as_ref(),
-            catalog.targets.as_ref(),
-            &catalog.published_information,
-        ))
-        .map_err(|error| error.to_string())?;
-        Ok(digest(&bytes))
-    }
-
     pub fn validate_documents(
         &self,
         files: &[(&Path, &str)],

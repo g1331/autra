@@ -90,7 +90,6 @@
 
 - Windows command failures now retain inner Python Job member identities, thread waits and ETW-correlated process lifetimes alongside Rust captures; successful commands keep full Job reports off disk (#534)
 
-- Local verification can select checks from working-tree changes with `verify --scope changed`, sharing CI classification and fresh analysis samples (#475)
 
 - Project source acceptance independently checks the 144 checker-covered guidelines outside the fixed eleven limitations; missing manual evidence and stale assessment contexts remain explicit blockers (#459)
 
@@ -254,6 +253,8 @@
 - CanTp receive-started timeouts retain their complete configured duration when an input precedes its epoch's cycle; same-epoch inputs after the cycle and confirmation timers keep their timing. Public interfaces, configuration layouts and third-party identities are unchanged; regenerate sealed ECU projects to receive the private owner-ordering adapter (#302)
 
 ### Changed
+
+- Local verification uses the root `justfile` recipes and the standalone `quality` and `requirements` gates. The duplicate Python verification command was removed. (#832)
 
 - Linux and Windows controlled deliveries use a smaller FreeRTOS project patch series. Regenerate and rebuild to pick up the new patch, kernel, asset and package seal identities. The FreeRTOS V11.3.1 upstream tag and source bytes, static object layouts, linked kernel ABI and host port bytes stay the same. Optional upstream kernel declarations are visible again, while their configured-out definitions remain absent (#599)
 

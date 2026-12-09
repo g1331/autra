@@ -31,7 +31,6 @@ from autosar_tooling import (
     official,
     quality,
     requirements,
-    verify,
 )
 
 
@@ -545,34 +544,6 @@ class QualityScopeTests(unittest.TestCase):
             redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(quality.check("HEAD", scope="ui"), [])
-
-
-class VerificationTests(unittest.TestCase):
-    def test_desktop_and_all_scopes_stop_on_backend_test_failure(self):
-        expected = ["cargo", "test", "--locked", "--profile", "dev", "-p", "autosar-config-desktop"]
-        for scope in ("desktop", "all"):
-            with self.subTest(scope=scope):
-                calls = []
-
-                def run(command, calls=calls, **kwargs):
-                    calls.append(command)
-                    return subprocess.CompletedProcess(command, 7 if command == expected else 0)
-
-                with (
-                    patch.object(verify.sys, "platform", "linux"),
-                    patch.object(verify, "executable", side_effect=lambda name: name),
-                    patch.object(verify, "npm_command", side_effect=lambda *args: ["npm", *args]),
-                    patch.object(verify, "_base_env", return_value={}),
-                    patch.object(verify.subprocess, "run", side_effect=run),
-                    redirect_stdout(io.StringIO()),
-                    redirect_stderr(io.StringIO()) as errors,
-                ):
-                    self.assertEqual(verify.verify(scope), 7)
-                self.assertIn("exit_code=7", errors.getvalue())
-                self.assertIn("desktop", errors.getvalue())
-                self.assertEqual(calls[-1], expected)
-                self.assertEqual(calls.count(expected), 1)
-                self.assertNotIn(["cargo", "build", "--locked", "-p", "autosar-config-desktop"], calls)
 
 
 class AssetTests(unittest.TestCase):

@@ -130,7 +130,7 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertTrue(selected["c_native"])
         for path in (
             ".github/workflows/labels.yml",
-            "tools/python/src/autosar_tooling/verify.py",
+            "tools/python/src/autosar_tooling/cli.py",
         ):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])
