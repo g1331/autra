@@ -1,6 +1,6 @@
 # UI 前端开发指南
 
-先读 [DESIGN.zh-CN.md](../DESIGN.zh-CN.md)、[ADR 0019 交互原语](../docs/adr/0019-workbench-interactive-primitives.md) 与 [桌面测试](../docs/development/testing/desktop.md)。
+先读 [DESIGN.zh-CN.md](../DESIGN.zh-CN.md)、[ADR 0019 交互原语](../docs/adr/0019-workbench-interactive-primitives.md)（其中旧版保留原生 `<select>` 的条目已由 DESIGN.zh-CN.md 取代，全站统一禁用原生 `<select>`）与 [桌面测试](../docs/development/testing/desktop.md)。
 
 ## 硬红线
 
