@@ -87,7 +87,7 @@ void Server_Run(uint8, uint32 *);
 
 - 实现自定义的类型（如 `<Mip>_ConfigType`，其内容由实现决定）及项目自有枚举：类型前说明用途；成员用行尾 `/**< … */` 写明含义、单位、取值范围、特殊值（如 0 的含义）及对应的 ECUC 参数。例如 CanTp 的 `n_as` 是主函数周期数而不是毫秒，只能从这里得知。
 - SWS 定义的类型、枚举值与常量：类型前注明条款编号（如 `/** SWS_CANIF_00137 */`），成员和枚举值用行尾 `/**< … */` 写一句用途说明，读代码时不必查规范；用自己的话简述，不抄规范原文，规范定义之外的实现限制（如主机控制器不报告某个状态）写在类型说明中。
-- `.c` 内部的类型不强制，按下节在有不变式或约束时说明。
+- `.c` 内部的类型不强制全量注释，但承载状态机的内部枚举／结构体，凡含非自解释布尔位或条件有效字段，须用简短行尾 `/**< … */` 说明约束；其余在有不变式或约束时按下节写明。
 - 公开头中的宏按用途注释：模块身份与版本信息（`SWS_BSW_00059` 的 Published information）写一条组注释，说明来源与缺项；配置开关写明对应的 ECUC 参数及由谁定义；SWS 定义的常量（如错误码）注条款编号并写一句用途说明；实现自定的常量用行尾 `/**< … */` 写含义与单位；带参数的宏按函数写契约注释（MISRA Dir 4.9 建议优先用函数）。include guard 与 MemMap 段宏不注释。`.c` 内部的宏按[魔数](#魔数)要求命名。
 - 文件作用域的状态变量（`static` 及模块全局变量）用行尾 `/**< … */` 说明含义，并写明由哪个独占区保护（或“仅初始化期间写入”）、`Init` 是否重置；同组标志之间的不变式（如某标志为真时另一标志必为真）写在该组前。函数内局部变量不强制。
 - 行尾 `/**< … */` 保持简短，使同组声明能在 100 列内对齐：`.clang-format` 在对齐会超出列宽时从该行另起一组，结果参差不齐。较长的说明（含同组不变式）写在组前注释中。
@@ -155,11 +155,16 @@ Dir4.10仅限`.h`：范围写`@file`，MR12并入首个`/** @file ... */`。
 - 已批准的偏离：[PduR](../standards/pdur.md#misra-偏离) 的 Rule 8.7，[Com](../standards/com.md#misra-偏离) 的 Rule 8.7 与 2.5，[CanTp](../standards/cantp.md#misra-偏离) 的 Rule 8.7，[ComM](../standards/comm/README.md#misra-偏离) 的 Rule 8.7 与 2.5，[BswM](../standards/bswm/README.md#misra-偏离) 的 Rule 8.7 与 2.3。其余模块整改时补齐所需记录与注释。
 - ADR0023原授权下的具体有界冲突处置见[RTE无名role参数](../standards/rte/contracts.md#无名-role-参数的逐处核查)的Rule 8.2记录；它不改变其他源码点或221项人工评估的状态。
 
+### BSW 分层与模块头文件
+
+`runtime/bsw/` 严禁新增 `#include "*Host*"` 平台耦合，且每个 BSW 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。存量历史项（`Can_Internal.h`、`Fee.c`、`Det.c` 的 Host 引用，以及 `Crc`、`Fee`、`NvM` 的独立头与 MemMap）由 `#799` / `#800` 收口，并由 `quality` 只减不增白名单守门。
+
 ## 自动检查
 
 | 检查 | 范围 | 入口 |
 | --- | --- | --- |
 | MemMap 模式 | runtime 与生成样本的全部自有 C／头，每个包含请求和完整开闭 | `quality`；生成样本由 `--c-samples` 纳入，共用原 memory-mapping 协议检查 |
+| BSW 边界与模块头 | `runtime/bsw/` 禁增 `*Host*` 引用；`src/*.c` 具备并自用 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（只减不增白名单） | `quality` |
 | 文件头 | `runtime/` 的 `.c`／`.h` 第一行为 `/** @file` | `quality` |
 | 公开头自包含 | `runtime/{bsw,host,ecu,os}/include` 的全部头文件单独以 C99 编译；MemMap 头按成对段使用 | `quality`：C 文件有改动、`--scope runtime` 或 `--all-format` 时运行 |
 | 契约与可判定源码规则 | runtime 公开头的函数、typedef、成员、枚举值与宏注释，文件状态注释，BSW 原生类型、开关写法及偏离记录双向对应 | 每次 `quality`；`--c-samples` 同时检查实际生成的公开头 |
