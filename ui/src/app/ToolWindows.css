@@ -58,7 +58,9 @@
     opacity var(--motion-panel) var(--motion-ease-exit);
 }
 .tool-content > div {
-  min-height: calc(var(--panel-tools-height, 230px) - 46px);
+  min-height: calc(
+    min(var(--panel-tools-height, 230px), var(--panel-tools-max-height, 60vh)) - 46px
+  );
 }
 .panel-resize-handle {
   position: absolute;

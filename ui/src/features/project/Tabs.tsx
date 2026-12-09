@@ -42,6 +42,7 @@ type TabRect = {
 
 type DragSession = {
   pointerId: number;
+  signature: string;
   originIndex: number;
   targetIndex: number;
   startX: number;
@@ -57,6 +58,7 @@ type DragSession = {
 };
 
 type DragVisual = {
+  signature: string;
   originIndex: number;
   targetIndex: number;
   deltaX: number;
@@ -132,10 +134,29 @@ export function Tabs<K extends string>({
   const suppressTimerRef = useRef<number | null>(null);
   const cleanupListenersRef = useRef<(() => void) | null>(null);
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null);
+  const tabOrderSignature = items.map((item) => item.key).join('\0');
+  const tabOrderSignatureRef = useRef(tabOrderSignature);
+  const activeDragVisual = dragVisual?.signature === tabOrderSignature ? dragVisual : null;
 
   useEffect(() => {
     onReorderRef.current = onReorder;
   }, [onReorder]);
+
+  useEffect(() => {
+    tabOrderSignatureRef.current = tabOrderSignature;
+    const active = dragRef.current;
+    if (!active || active.signature === tabOrderSignature) return;
+    // Abort an in-flight drag immediately when the ordered tab sequence mutates mid-drag (e.g. Ctrl+W / Delete).
+    dragRef.current = null;
+    cancelAnimationFrame(active.autoScrollRaf);
+    cleanupListenersRef.current?.();
+    cleanupListenersRef.current = null;
+    if (active.captureElement.hasPointerCapture?.(active.pointerId)) {
+      active.captureElement.releasePointerCapture?.(active.pointerId);
+    }
+    const timer = window.setTimeout(() => setDragVisual(null), 0);
+    return () => window.clearTimeout(timer);
+  }, [tabOrderSignature]);
 
   useEffect(() => {
     return () => {
@@ -182,6 +203,7 @@ export function Tabs<K extends string>({
 
     session.targetIndex = nextTarget;
     setDragVisual({
+      signature: session.signature,
       originIndex: session.originIndex,
       targetIndex: nextTarget,
       deltaX: clampedDelta,
@@ -285,6 +307,7 @@ export function Tabs<K extends string>({
 
     const session: DragSession = {
       pointerId: event.pointerId,
+      signature: tabOrderSignature,
       originIndex: index,
       targetIndex: index,
       startX: event.clientX,
@@ -304,6 +327,10 @@ export function Tabs<K extends string>({
     const onWindowPointerMove = (moveEvent: PointerEvent) => {
       const current = dragRef.current;
       if (!current || current.pointerId !== moveEvent.pointerId) return;
+      if (current.signature !== tabOrderSignatureRef.current) {
+        finishDrag(false);
+        return;
+      }
       if (!current.active) {
         if (Math.abs(moveEvent.clientX - current.startX) < DRAG_THRESHOLD_PX) return;
         current.active = true;
@@ -319,8 +346,9 @@ export function Tabs<K extends string>({
     };
 
     const onWindowPointerUp = (upEvent: PointerEvent) => {
-      if (dragRef.current?.pointerId !== upEvent.pointerId) return;
-      finishDrag(true);
+      const current = dragRef.current;
+      if (!current || current.pointerId !== upEvent.pointerId) return;
+      finishDrag(current.signature === tabOrderSignatureRef.current);
     };
 
     const onWindowPointerCancel = (cancelEvent: PointerEvent) => {
@@ -377,7 +405,9 @@ export function Tabs<K extends string>({
   }
 
   const draggable = Boolean(onReorder) && orientation === 'horizontal' && items.length > 1;
-  const tablistClass = [className, dragVisual ? 'is-tab-dragging' : ''].filter(Boolean).join(' ');
+  const tablistClass = [className, activeDragVisual ? 'is-tab-dragging' : '']
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div
@@ -401,26 +431,26 @@ export function Tabs<K extends string>({
       {items.map((item, index) => {
         const active = item.key === selected;
         const closable = Boolean(item.onClose) && !item.closeDisabled;
-        const isDragged = dragVisual?.originIndex === index;
+        const isDragged = activeDragVisual?.originIndex === index;
         let shiftX = 0;
-        if (dragVisual && !isDragged) {
+        if (activeDragVisual && !isDragged) {
           if (
-            dragVisual.originIndex < dragVisual.targetIndex &&
-            index > dragVisual.originIndex &&
-            index <= dragVisual.targetIndex
+            activeDragVisual.originIndex < activeDragVisual.targetIndex &&
+            index > activeDragVisual.originIndex &&
+            index <= activeDragVisual.targetIndex
           ) {
-            shiftX = -dragVisual.originWidth;
+            shiftX = -activeDragVisual.originWidth;
           } else if (
-            dragVisual.originIndex > dragVisual.targetIndex &&
-            index >= dragVisual.targetIndex &&
-            index < dragVisual.originIndex
+            activeDragVisual.originIndex > activeDragVisual.targetIndex &&
+            index >= activeDragVisual.targetIndex &&
+            index < activeDragVisual.originIndex
           ) {
-            shiftX = dragVisual.originWidth;
+            shiftX = activeDragVisual.originWidth;
           }
         }
-        const chipStyle: CSSProperties | undefined = dragVisual
+        const chipStyle: CSSProperties | undefined = activeDragVisual
           ? {
-              transform: `translate3d(${isDragged ? dragVisual.deltaX : shiftX}px, 0, 0)`,
+              transform: `translate3d(${isDragged ? activeDragVisual.deltaX : shiftX}px, 0, 0)`,
             }
           : undefined;
         const chipClass = [

@@ -73,7 +73,9 @@
   align-items: center;
   border-right: 1px solid var(--line);
   flex: none;
-  touch-action: pan-x;
+}
+.document-tabs [role='presentation'].is-reorderable {
+  touch-action: pan-y;
 }
 .document-tabs > [role='tablist'].is-tab-dragging [role='presentation']:not(.is-dragging) {
   transition: transform var(--motion-reorder) var(--motion-ease-out);

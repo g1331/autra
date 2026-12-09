@@ -1,6 +1,6 @@
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Box,
@@ -76,6 +76,72 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
   useLayoutEffect(() => {
     actions.current = c;
   }, [c]);
+  const asideRef = useRef<HTMLElement>(null);
+  const [treePhase, setTreePhase] = useState<'hidden' | 'entering' | 'open' | 'closing'>(() =>
+    c.treeVisible ? 'open' : 'hidden',
+  );
+  if (c.treeVisible && treePhase === 'hidden') {
+    setTreePhase('entering');
+  } else if (c.treeVisible && treePhase === 'closing') {
+    setTreePhase('open');
+  } else if (!c.treeVisible && (treePhase === 'open' || treePhase === 'entering')) {
+    setTreePhase('closing');
+  }
+  useEffect(() => {
+    if (treePhase !== 'entering') return;
+    const node = asideRef.current;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasTransition =
+      !reduced &&
+      Boolean(
+        node &&
+        window
+          .getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((value) => Number.parseFloat(value) > 0),
+      );
+    if (!hasTransition) {
+      const timer = window.setTimeout(() => setTreePhase('open'), 0);
+      return () => window.clearTimeout(timer);
+    }
+    const raf = requestAnimationFrame(() => {
+      void node?.offsetWidth;
+      setTreePhase('open');
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [treePhase]);
+  useEffect(() => {
+    if (treePhase !== 'closing') return;
+    const node = asideRef.current;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasTransition =
+      !reduced &&
+      Boolean(
+        node &&
+        window
+          .getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((value) => Number.parseFloat(value) > 0),
+      );
+    const finish = () => setTreePhase('hidden');
+    if (!hasTransition) {
+      const timer = window.setTimeout(finish, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === node && event.propertyName === 'width') finish();
+    };
+    node?.addEventListener('transitionend', onTransitionEnd);
+    const timer = window.setTimeout(finish, 180);
+    return () => {
+      node?.removeEventListener('transitionend', onTransitionEnd);
+      window.clearTimeout(timer);
+    };
+  }, [treePhase]);
   const scroller = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -440,182 +506,191 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         );
     }
   }
+  const treeCollapsed = treePhase !== 'open';
+  const treeHidden = treePhase === 'hidden';
   return (
     <aside
-      className={`project-tree${c.treeVisible ? '' : ' is-collapsed'}`}
+      ref={asideRef}
+      className={`project-tree${treeCollapsed ? ' is-collapsed' : ''}`}
       aria-label={t('editor.tree.heading')}
+      hidden={treeHidden}
       aria-hidden={!c.treeVisible || undefined}
       inert={!c.treeVisible || undefined}
     >
       {c.treeVisible ? <PanelResizeHandle kind="tree" /> : null}
       <div className="project-tree-inner">
         <header>
-        <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
-          {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
-        </strong>
-        <div className="tree-header-actions">
-          {c.native && c.capabilities?.projectPaths?.projectRoot ? (
-            <Tooltip label={t('editor.tree.openProjectFolder')}>
+          <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
+            {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
+          </strong>
+          <div className="tree-header-actions">
+            {c.native && c.capabilities?.projectPaths?.projectRoot ? (
+              <Tooltip label={t('editor.tree.openProjectFolder')}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  data-testid="tree-open-project-folder"
+                  aria-label={t('editor.tree.openProjectFolder')}
+                  onClick={() =>
+                    void c.openInFileManager(c.capabilities!.projectPaths!.projectRoot)
+                  }
+                >
+                  <ExternalLink size={iconSize.inline} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            ) : null}
+            {c.treeMode === 'objects' ? (
+              <Tooltip label={t('shell.tree.collapseAll')}>
+                <button
+                  type="button"
+                  className="icon-button"
+                  data-testid="tree-collapse-all"
+                  aria-label={t('shell.tree.collapseAll')}
+                  disabled={!canCollapseAll}
+                  onClick={collapseAll}
+                >
+                  <ChevronsDownUp size={iconSize.inline} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            ) : null}
+            <Tooltip label={t('editor.tree.collapse')}>
               <button
                 type="button"
                 className="icon-button"
-                data-testid="tree-open-project-folder"
-                aria-label={t('editor.tree.openProjectFolder')}
-                onClick={() => void c.openInFileManager(c.capabilities!.projectPaths!.projectRoot)}
+                aria-label={t('editor.tree.collapse')}
+                onClick={() => c.setTreeVisible(false)}
               >
-                <ExternalLink size={iconSize.inline} aria-hidden="true" />
+                <ChevronLeft size={iconSize.control} aria-hidden="true" />
               </button>
             </Tooltip>
-          ) : null}
-          {c.treeMode === 'objects' ? (
-            <Tooltip label={t('shell.tree.collapseAll')}>
-              <button
-                type="button"
-                className="icon-button"
-                data-testid="tree-collapse-all"
-                aria-label={t('shell.tree.collapseAll')}
-                disabled={!canCollapseAll}
-                onClick={collapseAll}
-              >
-                <ChevronsDownUp size={iconSize.inline} aria-hidden="true" />
-              </button>
-            </Tooltip>
-          ) : null}
-          <Tooltip label={t('editor.tree.collapse')}>
+          </div>
+        </header>
+        <div className="panel-tabs">
+          <Tabs
+            id="tree"
+            label={t('editor.tree.views')}
+            selected={c.treeMode}
+            onSelect={c.setTreeMode}
+            items={[
+              { key: 'objects', label: t('editor.tree.objects') },
+              { key: 'files', label: t('editor.tree.files') },
+            ]}
+          />
+        </div>
+        <div className="tree-panel" {...tabPanelProps('tree', c.treeMode)}>
+          <label className="search-field">
+            <Search size={iconSize.inline} aria-hidden="true" />
+            <input
+              aria-label={t('editor.tree.search')}
+              value={c.treeFilter}
+              onChange={(event) => c.setTreeFilter(event.target.value)}
+              placeholder={t('editor.tree.placeholder')}
+            />
+          </label>
+          <ObjectTreeContextMenu
+            controller={() => actions.current}
+            objects={c.treeMode === 'objects' ? index.byId : null}
+          >
+            <div
+              ref={scroller}
+              className="tree-content"
+              onScroll={(event) =>
+                setViewport({
+                  top: event.currentTarget.scrollTop,
+                  height: event.currentTarget.clientHeight || window.innerHeight,
+                })
+              }
+              onFocusCapture={(event) =>
+                setFocusedKey(
+                  event.target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey ?? null,
+                )
+              }
+              role="tree"
+              aria-label={
+                c.treeMode === 'objects'
+                  ? t('editor.objects.heading')
+                  : t('editor.tree.sourceFiles')
+              }
+              aria-multiselectable
+              onKeyDown={keyboard}
+            >
+              {c.treeMode === 'objects' ? (
+                <div
+                  role="presentation"
+                  style={{ position: 'relative', height: model.rows.length * rowHeight }}
+                >
+                  {objectRows}
+                </div>
+              ) : (
+                sources.map((source, index) => {
+                  const fileName = labelFromPath(source.path);
+                  const isRevealed = revealedSourceId === source.sourceId;
+                  return (
+                    <div key={source.sourceId} className="tree-file-entry">
+                      <button
+                        type="button"
+                        role="treeitem"
+                        data-source-id={source.sourceId}
+                        data-revealed={isRevealed ? 'true' : undefined}
+                        tabIndex={
+                          c.activeSourceId === source.sourceId ||
+                          (!activeSourceInRows && index === 0)
+                            ? 0
+                            : -1
+                        }
+                        aria-level={1}
+                        aria-selected={c.activeSourceId === source.sourceId}
+                        className={
+                          isRevealed ? 'tree-row ghost-button is-revealed' : 'tree-row ghost-button'
+                        }
+                        onClick={() => {
+                          c.setTreeRevealId(null);
+                          void c.readSource(source.sourceId);
+                        }}
+                      >
+                        <FileCode2 size={iconSize.inline} aria-hidden="true" />
+                        <span className="tree-name" title={displayPath(source.path)}>
+                          {fileName}
+                        </span>
+                        <small>
+                          {source.readonly ? t('editor.common.readonly') : t('editor.tree.source')}
+                        </small>
+                      </button>
+                      {c.native ? (
+                        <Tooltip label={t('editor.tree.revealFile', { name: fileName })}>
+                          <button
+                            type="button"
+                            className="ghost-button icon-button tree-file-reveal"
+                            tabIndex={-1}
+                            aria-label={t('editor.tree.revealFile', { name: fileName })}
+                            onClick={() => void c.openInFileManager(source.path)}
+                          >
+                            <ExternalLink size={iconSize.inline - 1} aria-hidden="true" />
+                          </button>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                  );
+                })
+              )}
+              {!c.projection ? <p className="empty-state">{t('editor.tree.loading')}</p> : null}
+            </div>
+          </ObjectTreeContextMenu>
+        </div>
+        {c.activeObjectId && c.treeMode === 'objects' && !activeInRows ? (
+          <p className="filter-retained">
+            {t('editor.tree.retained')}
             <button
               type="button"
-              className="icon-button"
-              aria-label={t('editor.tree.collapse')}
-              onClick={() => c.setTreeVisible(false)}
+              onClick={() => {
+                c.setTreeFilter('');
+                c.setTreeRevealId(c.activeObjectId);
+              }}
             >
-              <ChevronLeft size={iconSize.control} aria-hidden="true" />
+              {t('editor.tree.reveal')}
             </button>
-          </Tooltip>
-        </div>
-      </header>
-      <div className="panel-tabs">
-        <Tabs
-          id="tree"
-          label={t('editor.tree.views')}
-          selected={c.treeMode}
-          onSelect={c.setTreeMode}
-          items={[
-            { key: 'objects', label: t('editor.tree.objects') },
-            { key: 'files', label: t('editor.tree.files') },
-          ]}
-        />
-      </div>
-      <div className="tree-panel" {...tabPanelProps('tree', c.treeMode)}>
-        <label className="search-field">
-          <Search size={iconSize.inline} aria-hidden="true" />
-          <input
-            aria-label={t('editor.tree.search')}
-            value={c.treeFilter}
-            onChange={(event) => c.setTreeFilter(event.target.value)}
-            placeholder={t('editor.tree.placeholder')}
-          />
-        </label>
-        <ObjectTreeContextMenu
-          controller={() => actions.current}
-          objects={c.treeMode === 'objects' ? index.byId : null}
-        >
-          <div
-            ref={scroller}
-            className="tree-content"
-            onScroll={(event) =>
-              setViewport({
-                top: event.currentTarget.scrollTop,
-                height: event.currentTarget.clientHeight || window.innerHeight,
-              })
-            }
-            onFocusCapture={(event) =>
-              setFocusedKey(
-                event.target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey ?? null,
-              )
-            }
-            role="tree"
-            aria-label={
-              c.treeMode === 'objects' ? t('editor.objects.heading') : t('editor.tree.sourceFiles')
-            }
-            aria-multiselectable
-            onKeyDown={keyboard}
-          >
-            {c.treeMode === 'objects' ? (
-              <div
-                role="presentation"
-                style={{ position: 'relative', height: model.rows.length * rowHeight }}
-              >
-                {objectRows}
-              </div>
-            ) : (
-              sources.map((source, index) => {
-                const fileName = labelFromPath(source.path);
-                const isRevealed = revealedSourceId === source.sourceId;
-                return (
-                  <div key={source.sourceId} className="tree-file-entry">
-                    <button
-                      type="button"
-                      role="treeitem"
-                      data-source-id={source.sourceId}
-                      data-revealed={isRevealed ? 'true' : undefined}
-                      tabIndex={
-                        c.activeSourceId === source.sourceId || (!activeSourceInRows && index === 0)
-                          ? 0
-                          : -1
-                      }
-                      aria-level={1}
-                      aria-selected={c.activeSourceId === source.sourceId}
-                      className={
-                        isRevealed ? 'tree-row ghost-button is-revealed' : 'tree-row ghost-button'
-                      }
-                      onClick={() => {
-                        c.setTreeRevealId(null);
-                        void c.readSource(source.sourceId);
-                      }}
-                    >
-                      <FileCode2 size={iconSize.inline} aria-hidden="true" />
-                      <span className="tree-name" title={displayPath(source.path)}>
-                        {fileName}
-                      </span>
-                      <small>
-                        {source.readonly ? t('editor.common.readonly') : t('editor.tree.source')}
-                      </small>
-                    </button>
-                    {c.native ? (
-                      <Tooltip label={t('editor.tree.revealFile', { name: fileName })}>
-                        <button
-                          type="button"
-                          className="ghost-button icon-button tree-file-reveal"
-                          tabIndex={-1}
-                          aria-label={t('editor.tree.revealFile', { name: fileName })}
-                          onClick={() => void c.openInFileManager(source.path)}
-                        >
-                          <ExternalLink size={iconSize.inline - 1} aria-hidden="true" />
-                        </button>
-                      </Tooltip>
-                    ) : null}
-                  </div>
-                );
-              })
-            )}
-            {!c.projection ? <p className="empty-state">{t('editor.tree.loading')}</p> : null}
-          </div>
-        </ObjectTreeContextMenu>
-      </div>
-      {c.activeObjectId && c.treeMode === 'objects' && !activeInRows ? (
-        <p className="filter-retained">
-          {t('editor.tree.retained')}
-          <button
-            type="button"
-            onClick={() => {
-              c.setTreeFilter('');
-              c.setTreeRevealId(c.activeObjectId);
-            }}
-          >
-            {t('editor.tree.reveal')}
-          </button>
-        </p>
-      ) : null}
+          </p>
+        ) : null}
       </div>
     </aside>
   );

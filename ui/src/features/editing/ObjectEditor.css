@@ -107,7 +107,7 @@
     margin-right var(--motion-panel) var(--motion-ease-exit);
 }
 .inspector-pane-inner {
-  width: var(--panel-inspector-width, 320px);
+  width: min(var(--panel-inspector-width, 320px), var(--panel-inspector-max-width, 600px));
   flex: none;
   height: 100%;
   min-height: 0;

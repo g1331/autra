@@ -30,7 +30,7 @@
     margin-left var(--motion-panel) var(--motion-ease-exit);
 }
 .project-tree-inner {
-  width: var(--panel-tree-width, var(--tree-width));
+  width: min(var(--panel-tree-width, var(--tree-width)), var(--panel-tree-max-width, 600px));
   flex: none;
   height: 100%;
   min-height: 0;

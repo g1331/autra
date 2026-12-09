@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { Tabs } from '../src/features/project/Tabs';
+import { PanelResizeHandle } from '../src/shared/ui/PanelResizeHandle';
 import { previewLanguage, translate } from '../src/i18n';
 import { workbenchStyles } from './support/workbench-styles.mjs';
 
@@ -395,11 +396,17 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
   expect(railLabels.length).toBeGreaterThan(8);
   expect(railLabels.every((el) => el.getAttribute('aria-hidden') === 'true')).toBe(true);
 
-  // 2. Right auxiliary drawer is mounted in collapsed state with aria-hidden & inert
-  const drawer = view.getByTestId('auxiliary-drawer');
-  expect(drawer.classList.contains('is-collapsed')).toBe(true);
-  expect(drawer.getAttribute('aria-hidden')).toBe('true');
-  expect(drawer.hasAttribute('inert')).toBe(true);
+  // 2. Right auxiliary drawer starts UNMOUNTED when closed (preserving desktop E2E assertions),
+  //    mounts on open, and unmounts cleanly on close.
+  expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+  const refsToggle = view.getByRole('button', { name: translate('shell.app.references') });
+  fireEvent.click(refsToggle);
+  await waitFor(() => {
+    const openedDrawer = view.getByTestId('auxiliary-drawer');
+    expect(openedDrawer.classList.contains('is-collapsed')).toBe(false);
+  });
+  fireEvent.click(refsToggle);
+  await waitFor(() => expect(view.queryByTestId('auxiliary-drawer')).toBeNull());
 
   // 3. Bottom tool drawer shell is mounted in collapsed state with aria-hidden & inert
   const toolContent = view.container.querySelector('.tool-content');
@@ -428,13 +435,129 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
   expect(tabShell.classList.contains('has-overflow-left')).toBe(true);
   expect(tabShell.classList.contains('has-overflow-right')).toBe(true);
 
-  // 5. Collapse project tree -> stays mounted with .is-collapsed + aria-hidden + inert (0px dead seam via margin-left: -6px)
+  // 5. Collapse project tree -> applies .is-collapsed + aria-hidden + inert and settles with [hidden]
   const collapseTreeBtn = view.getByRole('button', { name: translate('editor.tree.collapse') });
   fireEvent.click(collapseTreeBtn);
   const tree = view.container.querySelector('.project-tree');
   expect(tree.classList.contains('is-collapsed')).toBe(true);
   expect(tree.getAttribute('aria-hidden')).toBe('true');
   expect(tree.hasAttribute('inert')).toBe(true);
+  await waitFor(() => expect(tree.hidden).toBe(true));
+});
+
+test('Tabs aborts active drag immediately when ordered tab keys mutate mid-drag', () => {
+  const onReorder = vi.fn();
+  const initialItems = ['arch', 'comm', 'diag'].map((key) => ({ key, label: key.toUpperCase() }));
+  const view = render(
+    React.createElement(Tabs, {
+      id: 'documents',
+      label: 'Documents',
+      items: initialItems,
+      selected: 'arch',
+      onSelect: vi.fn(),
+      onReorder,
+      manual: true,
+    }),
+  );
+
+  const chips = mockTabChipGeometry(view.container, [100, 120, 100]);
+  const setCapture = vi.fn();
+  const releaseCapture = vi.fn();
+  chips.forEach((chip) => {
+    chip.setPointerCapture = setCapture;
+    chip.hasPointerCapture = () => true;
+    chip.releasePointerCapture = releaseCapture;
+  });
+
+  // Start dragging chip 0 right past chip 1
+  fireEvent(chips[0], makePointerEvent('pointerdown', { pointerId: 11, clientX: 50 }));
+  fireEvent(window, makePointerEvent('pointermove', { pointerId: 11, clientX: 200 }));
+  expect(setCapture).toHaveBeenCalledWith(11);
+  expect(chips[0].classList.contains('is-dragging')).toBe(true);
+
+  // Simulate Ctrl+W closing 'comm' while pointer is still down
+  const shrunkItems = ['arch', 'diag'].map((key) => ({ key, label: key.toUpperCase() }));
+  view.rerender(
+    React.createElement(Tabs, {
+      id: 'documents',
+      label: 'Documents',
+      items: shrunkItems,
+      selected: 'arch',
+      onSelect: vi.fn(),
+      onReorder,
+      manual: true,
+    }),
+  );
+
+  // Drag aborts cleanly: no .is-dragging class, pointer capture released, pointerup commits nothing
+  expect(view.container.querySelector('.is-dragging')).toBeNull();
+  expect(releaseCapture).toHaveBeenCalledWith(11);
+  fireEvent(window, makePointerEvent('pointerup', { pointerId: 11, clientX: 200 }));
+  expect(onReorder).not.toHaveBeenCalled();
+});
+
+test('PanelResizeHandle publishes clamped max CSS variables when container shrinks below saved panel size', async () => {
+  const host = render(
+    React.createElement(
+      'div',
+      { className: 'app-shell' },
+      React.createElement(
+        'div',
+        { className: 'workspace-frame' },
+        React.createElement(
+          'aside',
+          { className: 'project-tree' },
+          React.createElement(PanelResizeHandle, { kind: 'tree' }),
+        ),
+        React.createElement(
+          'section',
+          { className: 'central-workspace' },
+          React.createElement(
+            'section',
+            { className: 'bottom-tools' },
+            React.createElement(PanelResizeHandle, { kind: 'tools' }),
+            React.createElement('div', { className: 'tool-content' }),
+          ),
+        ),
+        React.createElement(
+          'aside',
+          { className: 'inspector-pane' },
+          React.createElement(PanelResizeHandle, { kind: 'inspector' }),
+        ),
+      ),
+    ),
+  );
+
+  const shell = host.container.querySelector('.app-shell');
+  const frame = host.container.querySelector('.workspace-frame');
+  const workspace = host.container.querySelector('.central-workspace');
+  const tree = host.container.querySelector('.project-tree');
+  const inspector = host.container.querySelector('.inspector-pane');
+  const tools = host.container.querySelector('.tool-content');
+
+  Object.defineProperty(frame, 'clientWidth', { configurable: true, value: 900 });
+  Object.defineProperty(frame, 'clientHeight', { configurable: true, value: 600 });
+  Object.defineProperty(workspace, 'clientWidth', { configurable: true, value: 500 });
+  Object.defineProperty(workspace, 'clientHeight', { configurable: true, value: 500 });
+  for (const [el, rect] of [
+    [tree, { width: 260, height: 600 }],
+    [inspector, { width: 280, height: 600 }],
+    [tools, { width: 500, height: 220 }],
+  ]) {
+    el.getClientRects = () => [rect];
+    el.getBoundingClientRect = () => rect;
+  }
+
+  // Trigger keyboard resize / sync on each handle to verify max CSS vars are published on .app-shell
+  const separators = host.getAllByRole('separator');
+  separators.forEach((sep) => fireEvent.keyDown(sep, { key: 'ArrowRight' }));
+  fireEvent.keyDown(separators[1], { key: 'ArrowDown' });
+
+  await waitFor(() => {
+    expect(shell.style.getPropertyValue('--panel-tree-max-width')).toMatch(/^\d+px$/);
+    expect(shell.style.getPropertyValue('--panel-inspector-max-width')).toMatch(/^\d+px$/);
+    expect(shell.style.getPropertyValue('--panel-tools-max-height')).toMatch(/^\d+px$/);
+  });
 });
 
 test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallbacks, and ui/AGENTS.md video audit rule are codified', () => {
@@ -459,22 +582,26 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
     /\.panel-resizing\s+\.project-tree,\s*\.panel-resizing\s+\.inspector-pane,\s*\.panel-resizing\s+\.tool-content,\s*\.panel-resizing\s+\.tool-rail\s*\{[^}]*transition:\s*none\s*!important;/,
   );
 
-  // 4. Zero-jump nav-rail + two-layer fixed-width clip on project-tree & inspector-pane
+  // 4. Zero-jump nav-rail + two-layer clamped fixed-width clip on project-tree, inspector-pane & bottom tools
   expect(styles).toMatch(/\.nav-rail-item\s*\{[^}]*justify-content:\s*flex-start;/);
   expect(styles).toMatch(/\.project-tree\.is-collapsed\s*\{[^}]*margin-left:\s*-6px;/);
   expect(styles).toMatch(
-    /\.project-tree-inner\s*\{[^}]*width:\s*var\(--panel-tree-width,\s*var\(--tree-width\)\);/,
+    /\.project-tree-inner\s*\{[^}]*width:\s*min\(var\(--panel-tree-width,\s*var\(--tree-width\)\),\s*var\(--panel-tree-max-width,\s*600px\)\);/,
   );
   expect(styles).toMatch(/\.inspector-pane\.is-collapsed\s*\{[^}]*margin-right:\s*-6px;/);
   expect(styles).toMatch(
-    /\.inspector-pane-inner\s*\{[^}]*width:\s*var\(--panel-inspector-width,\s*320px\);/,
+    /\.inspector-pane-inner\s*\{[^}]*width:\s*min\(var\(--panel-inspector-width,\s*320px\),\s*var\(--panel-inspector-max-width,\s*600px\)\);/,
   );
+  expect(styles).toMatch(/\.tool-content\s*>\s*div\s*\{[^}]*--panel-tools-max-height/);
 
-  // 5. Document tabs hide native scrollbar and expose 18px fade masks
+  // 5. Document tabs hide native scrollbar, expose 18px fade masks, and reserve horizontal touch gesture on reorderable tabs
   expect(styles).toMatch(/\.document-tabs\s*\{[^}]*scrollbar-width:\s*none;/);
   expect(styles).toMatch(/\.document-tabs::-webkit-scrollbar\s*\{[^}]*height:\s*0;/);
   expect(styles).toMatch(
     /\.document-tabs-shell::before,\s*\.document-tabs-shell::after\s*\{[^}]*width:\s*18px;/,
+  );
+  expect(styles).toMatch(
+    /\.document-tabs\s+\[role='presentation'\]\.is-reorderable\s*\{[^}]*touch-action:\s*pan-y;/,
   );
 
   // 6. Dynamic interaction video audit rule in ui/AGENTS.md

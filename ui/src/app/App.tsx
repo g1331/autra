@@ -148,7 +148,7 @@ const documentLabels = {
   'project-entry': 'shell.document.project-entry',
 };
 export default function App() {
-  const { t, text } = useLocale();
+  const { t, text, language } = useLocale();
   const c = useWorkbench();
   const [paletteMode, setPaletteMode] = useState<PaletteMode | null>(null);
   const palette = paletteMode !== null;
@@ -159,21 +159,77 @@ export default function App() {
   );
   const shellRef = useRef<HTMLDivElement>(null);
   const documentTabsRef = useRef<HTMLDivElement>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
   const toolOpener = useRef<HTMLElement | null>(null);
   const [tabOverflow, setTabOverflow] = useState({ left: false, right: false });
-  const [inspectorRetained, setInspectorRetained] = useState(c.inspectorVisible);
-  if (c.inspectorVisible && !inspectorRetained) {
-    setInspectorRetained(true);
+  const [inspectorPhase, setInspectorPhase] = useState<
+    'unmounted' | 'entering' | 'open' | 'closing'
+  >(() => (c.inspectorVisible ? 'open' : 'unmounted'));
+  if (c.inspectorVisible && inspectorPhase === 'unmounted') {
+    setInspectorPhase('entering');
+  } else if (c.inspectorVisible && inspectorPhase === 'closing') {
+    setInspectorPhase('open');
+  } else if (!c.inspectorVisible && (inspectorPhase === 'open' || inspectorPhase === 'entering')) {
+    setInspectorPhase('closing');
   }
   useEffect(() => {
-    if (c.inspectorVisible || !inspectorRetained) return;
-    const reducedMotion =
+    if (inspectorPhase !== 'entering') return;
+    const node = inspectorRef.current;
+    const reduced =
       document.documentElement.dataset.reducedMotion === 'true' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(() => setInspectorRetained(false), reducedMotion ? 0 : 180);
-    return () => window.clearTimeout(timer);
-  }, [c.inspectorVisible, inspectorRetained]);
-  const renderInspectorContent = c.inspectorVisible || inspectorRetained;
+    const hasTransition =
+      !reduced &&
+      Boolean(
+        node &&
+        window
+          .getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((value) => Number.parseFloat(value) > 0),
+      );
+    if (!hasTransition) {
+      const timer = window.setTimeout(() => setInspectorPhase('open'), 0);
+      return () => window.clearTimeout(timer);
+    }
+    const raf = requestAnimationFrame(() => {
+      void node?.offsetWidth;
+      setInspectorPhase('open');
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [inspectorPhase]);
+  useEffect(() => {
+    if (inspectorPhase !== 'closing') return;
+    const node = inspectorRef.current;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasTransition =
+      !reduced &&
+      Boolean(
+        node &&
+        window
+          .getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((value) => Number.parseFloat(value) > 0),
+      );
+    const finish = () => setInspectorPhase('unmounted');
+    if (!hasTransition) {
+      const timer = window.setTimeout(finish, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target !== node) return;
+      if (event.propertyName === 'width' || event.propertyName === 'transform') {
+        finish();
+      }
+    };
+    node?.addEventListener('transitionend', onTransitionEnd);
+    const timer = window.setTimeout(finish, 180);
+    return () => {
+      node?.removeEventListener('transitionend', onTransitionEnd);
+      window.clearTimeout(timer);
+    };
+  }, [inspectorPhase]);
   const toolbarReasonId = useId();
   const historyReasonId = useId();
   useLayoutEffect(() => {
@@ -693,12 +749,14 @@ export default function App() {
     el.addEventListener('scroll', syncOverflow, { passive: true });
     const observer = new ResizeObserver(syncOverflow);
     observer.observe(el);
+    const tablist = el.querySelector<HTMLElement>('[role="tablist"]');
+    if (tablist) observer.observe(tablist);
     return () => {
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('scroll', syncOverflow);
       observer.disconnect();
     };
-  }, [c.workspace, c.tabs]);
+  }, [c.workspace, c.tabs, language]);
   useEffect(() => {
     if (!c.workspace) return;
     const activeTabEl = document.getElementById(tabId('documents', activeTabKey));
@@ -1461,9 +1519,10 @@ export default function App() {
             ) : null}
             {c.workspace ? <ToolWindows controller={c} /> : null}
           </section>
-          {c.workspace ? (
+          {c.workspace && inspectorPhase !== 'unmounted' ? (
             <aside
-              className={`inspector-pane${c.inspectorVisible ? '' : ' is-collapsed'}`}
+              ref={inspectorRef}
+              className={`inspector-pane${inspectorPhase !== 'open' ? ' is-collapsed' : ''}`}
               data-testid="auxiliary-drawer"
               aria-label={t('shell.app.drawerControls')}
               aria-hidden={!c.inspectorVisible || undefined}
@@ -1471,39 +1530,32 @@ export default function App() {
             >
               {c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
               <div className="inspector-pane-inner">
-                {renderInspectorContent ? (
-                  <>
-                    <div className="panel-tabs">
-                      <Tabs
-                        id="inspector"
-                        label={t('shell.app.inspectorViews')}
-                        selected={activeDrawerTab}
-                        onSelect={c.setInspectorTab}
-                        items={[
-                          { key: 'references', label: t('shell.app.references') },
-                          { key: 'changes', label: t('shell.app.changes') },
-                          { key: 'help', label: t('shell.app.fieldHelp') },
-                        ]}
-                      />
-                      <Tooltip label={t('shell.app.collapseInspector')}>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={t('shell.app.collapseInspector')}
-                          onClick={() => c.setInspectorVisible(false)}
-                        >
-                          <ChevronRight size={iconSize.control} aria-hidden="true" />
-                        </button>
-                      </Tooltip>
-                    </div>
-                    <div
-                      className="inspector-scroll"
-                      {...tabPanelProps('inspector', activeDrawerTab)}
+                <div className="panel-tabs">
+                  <Tabs
+                    id="inspector"
+                    label={t('shell.app.inspectorViews')}
+                    selected={activeDrawerTab}
+                    onSelect={c.setInspectorTab}
+                    items={[
+                      { key: 'references', label: t('shell.app.references') },
+                      { key: 'changes', label: t('shell.app.changes') },
+                      { key: 'help', label: t('shell.app.fieldHelp') },
+                    ]}
+                  />
+                  <Tooltip label={t('shell.app.collapseInspector')}>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t('shell.app.collapseInspector')}
+                      onClick={() => c.setInspectorVisible(false)}
                     >
-                      <ObjectInspector controller={c} />
-                    </div>
-                  </>
-                ) : null}
+                      <ChevronRight size={iconSize.control} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+                <div className="inspector-scroll" {...tabPanelProps('inspector', activeDrawerTab)}>
+                  <ObjectInspector controller={c} />
+                </div>
               </div>
             </aside>
           ) : null}
