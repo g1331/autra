@@ -23,7 +23,7 @@ typedef enum {
     ECU_ERR_IO,           /**< Host input or output operation failed. */
     ECU_ERR_NVM,          /**< Host DTC persistence operation failed. */
     ECU_ERR_CAN_BUSY      /**< Host CAN transmit object has no free slot. */
-} EcuStatus;
+} Ecu_StatusType;
 
 /** @brief Return a stable text name for a host status code.
  * @param[in] status Status value to describe.
@@ -33,7 +33,7 @@ typedef enum {
  * Reentrancy: Reentrant; immutable literals only.
  * Ownership: Returned string is runtime-owned static storage; caller must not free or modify it.
  */
-static inline const char *Ecu_StatusName(EcuStatus status)
+static inline const char *Ecu_StatusName(Ecu_StatusType status)
 {
     const char *name;
     switch (status) {

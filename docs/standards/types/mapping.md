@@ -10,6 +10,6 @@ Arti_Types.h、Os_StackTypes.h 与 Os_HostLinuxTypes.h。原头在任何 C 声�
 
 验证通过正常结构检查及交付消费者进行：重复包含三个 SchM 头的 C++ 程序链接独立 C
 provider，分别调用 CAN 轮询、Dcm 独占区和 BswM 主函数并观察三个结果；删除任一 C linkage
-会在链接时暴露符号不匹配。原子别名 ArtiAtomic32 改为符合命名约定的 Arti_Atomic32Type，已修的 clang-tidy 基线项删除；
-Arti_Event／Arti_AddressCapture 保留在 Arti.h，成员、顺序、限定符和公开服务签名不变。新增头随资产清单交付；
+会在链接时暴露符号不匹配。原子别名 ArtiAtomic32 改为符合命名约定的 Arti_Atomic32Type；
+Arti_EventType／Arti_AddressCaptureType 保留在 Arti.h，成员、顺序、限定符和公开服务签名不变。新增头随资产清单交付；
 集成方重新生成并整体重编。固定布局检查也要求这些头的首次 MemMap 包含之前只有预处理与注释。

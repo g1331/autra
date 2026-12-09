@@ -21,7 +21,7 @@ static unsigned modes;
 static unsigned busoffs;
 static uint8 expected_length;
 const EcuPolicyConfig Ecu_Policy = {.tx_confirmation = ECU_TX_SYNCHRONOUS};
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     assert(id == 0x321u && length == expected_length);
     if (length == 0u) {

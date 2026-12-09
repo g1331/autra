@@ -30,13 +30,13 @@ typedef struct {
     uint32 data_phase_bitrate; /**< Selected FD data phase rate in bit/s; zero for Classical. */
     boolean brs;               /**< Bitrate switch selected for this FD frame. */
     uint8_t channel;           /**< Driver channel that owns the frame and its confirmation. */
-} Ecu_OutputRecord;
+} Ecu_OutputRecordType;
 
 /** Immutable owner-published transport failure; ordinary timeouts recover. */
 typedef struct {
-    uint64_t epoch;   /**< Owner logical time in milliseconds. */
-    EcuStatus status; /**< Actual transport failure at this epoch. */
-} Ecu_ProtocolRecord;
+    uint64_t epoch;        /**< Owner logical time in milliseconds. */
+    Ecu_StatusType status; /**< Actual transport failure at this epoch. */
+} Ecu_ProtocolRecordType;
 
 /** Copy and retire the next transport failure on the sole native consumer.
  * @param[out] record Caller-owned storage, unchanged on empty/context refusal.
@@ -47,7 +47,7 @@ typedef struct {
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies the record only on success; no caller pointer is retained.
  */
-StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecord *record);
+StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record);
 /** Record a transport timeout at the current epoch from the owner context.
  * A call outside the owner or with a full queue closes the target.
  * @par Return
@@ -61,11 +61,11 @@ void Ecu_TargetReportTransportTimeout(void);
 
 /** Completion published at the real owner waiting/empty boundary. */
 typedef struct {
-    uint64_t ticket;        /**< Monotonic nonzero output or batch identity. */
-    uint64_t epoch;         /**< Owner logical time in milliseconds. */
-    uint16_t input_count;   /**< Number of frames admitted, 0..256. */
-    EcuStatus input_status; /**< First input refusal, or ECU_OK. */
-} Ecu_BatchCompletion;
+    uint64_t ticket;             /**< Monotonic nonzero output or batch identity. */
+    uint64_t epoch;              /**< Owner logical time in milliseconds. */
+    uint16_t input_count;        /**< Number of frames admitted, 0..256. */
+    Ecu_StatusType input_status; /**< First input refusal, or ECU_OK. */
+} Ecu_BatchCompletionType;
 
 /** Validate every immutable frame before any automotive time/state change.
  * @param[in] frames Caller-owned array; NULL only for count zero.
@@ -76,7 +76,7 @@ typedef struct {
  * Reentrancy: Reentrant; reads immutable generated configuration.
  * Ownership: Array is borrowed only until return; never retained.
  */
-StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrame *frames, uint16_t count);
+StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count);
 /** Native fault control for failed host output or its watchdog.
  * @param[in] reason Standard non-success shutdown reason.
  * Does not return; requests existing shutdown and bounds failed host cleanup.
@@ -171,7 +171,7 @@ StatusType Ecu_TargetPostFrame(
  */
 StatusType Ecu_TargetPostBatch(
     uint64_t at,
-    const Ecu_BatchFrame *frames,
+    const Ecu_BatchFrameType *frames,
     uint16_t count,
     uint64_t *ticket);
 /** Read a completed batch after the owner is waiting with no pending IO.
@@ -183,7 +183,7 @@ StatusType Ecu_TargetPostBatch(
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies result only on success and releases the batch slot; retains no pointer.
  */
-StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletion *result);
+StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result);
 /** Copy the next published output from the sole native control consumer.
  * @param[out] record Caller-owned output, unchanged when empty or rejected.
  * @return E_OK, E_OS_NOFUNC, E_OS_ACCESS, E_OS_STATE, E_OS_ILLEGAL_ADDRESS, or
@@ -193,7 +193,7 @@ StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletion *resul
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies one immutable record on success; caller owns its copy after return.
  */
-StatusType Ecu_TargetTakeOutput(Ecu_OutputRecord *record);
+StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record);
 /** Submit a successful native output confirmation, in output order.
  * @param[in] ticket Previously taken output ticket.
  * @param[in] pdu Matching software PDU handle.
@@ -218,7 +218,7 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu);
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies payload and driver token before publication; no caller pointer retained.
  */
-EcuStatus Ecu_TargetEnqueueTransmit(
+Ecu_StatusType Ecu_TargetEnqueueTransmit(
     uint8 controller,
     PduIdType pdu,
     uint32_t id,

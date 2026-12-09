@@ -188,7 +188,7 @@ def check_arti_native(directory: Path) -> None:
         shutil.copytree(os_suites.TARGET, target)
         fixture = target / "tests/arti_nested.c"
         text = fixture.read_text(encoding="utf-8")
-        anchor = "        const Arti_Event *event = &Arti_Events[i];"
+        anchor = "        const Arti_EventType *event = &Arti_Events[i];"
         os_suites.require(text.count(anchor) == 1, name)
         fixture.write_bytes(text.replace(anchor, anchor + "\n        " + mutation, 1).encode("utf-8"))
         build_dir = faulty / "build"

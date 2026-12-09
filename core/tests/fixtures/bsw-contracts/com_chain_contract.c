@@ -36,7 +36,7 @@ static unsigned bus_offs;
  * This verifies PERIODIC COM continues while driver acceptance is possible.
  */
 const EcuPolicyConfig Ecu_Policy = {.tx_confirmation = ECU_TX_QUEUED};
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     assert(id == 0x456u && length == 4u && frames < 12u);
     emitted_tokens[frames] = Can_HostTransmitToken();

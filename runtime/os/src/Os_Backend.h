@@ -255,8 +255,8 @@ OS_MEMMAP boolean Os_Implementation_isOsStarted(void);
 OS_MEMMAP StatusType Os_Implementation_TerminateTask(void);
 
 OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(
-    ScheduleTableType ScheduleTableID_From,
-    ScheduleTableType ScheduleTableID_To);
+    ScheduleTableType source_table_id,
+    ScheduleTableType successor_table_id);
 
 /* Resource lookup shared across the OS implementation units. */
 

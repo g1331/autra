@@ -130,7 +130,7 @@ OS_MEMMAP void Os_BackendInterruptEnter(uint32 interrupt)
 
 OS_MEMMAP void Os_BackendInterruptLeave(void)
 {
-    const Os_ErrorParametersType arguments = {.service_TerminateTask = {0u}};
+    const Os_ErrorParametersType arguments = {.service_terminate_task = {0u}};
     const uint32 actor = OS_MAX_TASKS + current_interrupt;
     configASSERT((interrupt_depth != 0u) && (current_interrupt < OS_MAX_INTERRUPTS));
     if (Os_InterruptDisabled() != 0) {

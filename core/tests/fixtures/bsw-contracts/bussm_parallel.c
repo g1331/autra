@@ -51,7 +51,7 @@ static unsigned transitions;
 static ComM_ModeType published[8];
 static unsigned publish_count;
 
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     (void)id;
     (void)length;

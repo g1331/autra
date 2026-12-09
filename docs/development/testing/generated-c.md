@@ -1,6 +1,6 @@
 # 生成 C 与运行时的静态检查
 
-运行时与生成 C 代码统一执行**单树 0 未豁免告警**策略，直接消费 CMake 生成的 `compile_commands.json`（[ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)）。
+运行时与生成 C 代码统一执行**单树 0 未豁免告警**策略。分析入口使用样本的交付编译配置，并校验与 CMake 的一致性（[ADR 0034](../../adr/0034-engineering-simplification-and-fast-ci.md)）。
 
 ## 检查工具与范围
 
@@ -24,7 +24,7 @@
 ## 本地运行方式
 
 ```sh
-# 1. 生成 4 套完整 ECU 样例包
+# 1. 生成所有 C 分析样例包
 AUTOSAR_C_ANALYSIS_SAMPLES=/tmp/c-samples \
   cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
 
@@ -37,9 +37,9 @@ uv run --locked python -m autosar_tooling c-check \
 uv run --locked python -m autosar_tooling c-check \
   --samples-dir /tmp/c-samples --list-deviations
 
-# 4. 运行 C 分析、格式与 Clang 集成测试
-AUTOSAR_C_ANALYSIS_SAMPLES=/tmp/c-samples \
-  uv run --locked python -B -m unittest discover -s tests/python/native -p 'test_c_analysis.py'
+# 4. 运行与 Linux C analysis CI 一致的整套检查
+uv run --locked python -m autosar_tooling.ci_native run-analysis \
+  --samples-dir /tmp/c-samples --sarif /tmp/misra.sarif
 ```
 
 ## 相关说明

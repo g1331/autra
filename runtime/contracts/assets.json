@@ -32,6 +32,19 @@
       ]
     },
     {
+      "path": "runtime/ecu/include/Ecu_HostBridge_MemMap.h",
+      "license": "Apache-2.0",
+      "targets": [
+        "windows-x64-controlled-v1",
+        "linux-x64-controlled-v1"
+      ],
+      "role": "delivery",
+      "responsibility": "workbench",
+      "profiles": [
+        "ecu"
+      ]
+    },
+    {
       "path": "runtime/ecu/include/Ecu_Target.h",
       "license": "Apache-2.0",
       "targets": [

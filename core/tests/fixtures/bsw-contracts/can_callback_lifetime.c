@@ -180,7 +180,7 @@ Std_ReturnType __wrap_Can_Write(Can_HwHandleType hth, const Can_PduType *pdu)
     }
     return result;
 }
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     assert(id == 0x321u && length == 1u && data[0] == 42u);
     return ECU_OK;

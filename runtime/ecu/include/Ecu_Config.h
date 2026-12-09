@@ -8,7 +8,8 @@ typedef enum {
     ECU_TX_QUEUED = 1       /**< Complete through the queued host polling path. */
 } EcuTxConfirmation;
 /** Driver admission for a host frame, on the configured controller and outside exclusive areas. */
-typedef EcuStatus (*EcuHostIngressType)(uint8 controller, uint32 id, uint8 dlc, const uint8 *data);
+typedef Ecu_StatusType (
+    *EcuHostIngressType)(uint8 controller, uint32 id, uint8 dlc, const uint8 *data);
 /** Immutable generated target policy. */
 typedef struct {
     EcuTxConfirmation tx_confirmation; /**< Completion path; fixed for this ECU lifetime. */

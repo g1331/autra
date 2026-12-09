@@ -9,7 +9,6 @@ import os
 import re
 import shutil
 import subprocess
-from collections import Counter
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -163,20 +162,13 @@ def sarif(rows: list[dict], tool: str, *, categories: tuple[str, ...] = ()) -> d
 
 
 def clang_tidy(path: Path, samples: Path, repository: Path, outcome: str) -> list[dict]:
-    from autosar_tooling.quality import (
-        CLANG_TIDY_FOREIGN,
-        CLANG_TIDY_RUNTIME_ONLY,
-        clang_tidy_comparison,
-        read_clang_tidy_baseline,
-    )
+    from autosar_tooling.quality import clang_tidy_in_scope, clang_tidy_message
 
     repository = repository.absolute().resolve()
     samples = (repository / samples).resolve()
     raw = json.loads(path.read_text(encoding="utf-8"))
     rows = []
-    per_sample = {}
-    seen = set()
-    positions = {}
+    findings = set()
     mappings = {}
     for item in raw:
         name = relative(item["file"])
@@ -190,51 +182,21 @@ def clang_tidy(path: Path, samples: Path, repository: Path, outcome: str) -> lis
             )
         original = name in mappings[sample] or name.startswith("runtime/")
         delivered = mappings[sample].get(name, name)
-        source = (repository / name if original else samples / sample / name).resolve()
-        line = int(item["line"])
-        text = source.read_text(encoding="utf-8").splitlines()[line - 1].strip()
-        key = (item["rule"], name, text)
-        position = (item["sample"], name, line, item.get("column", 1), item["rule"])
-        eligible = not delivered.startswith(CLANG_TIDY_FOREIGN) and (
-            item["rule"] not in CLANG_TIDY_RUNTIME_ONLY or original
-        )
-        if eligible and position not in seen:
-            seen.add(position)
-            per_sample.setdefault(item["sample"], Counter())[key] += 1
+        source = (samples / sample / name).resolve()
         mapped = name if original else source.relative_to(repository).as_posix()
         row = {**item, "file": mapped}
         if row not in rows:
             rows.append(row)
-        if eligible:
-            positions.setdefault(key, set()).add(f"{mapped}:{line}")
-    current = Counter()
-    for counts in per_sample.values():
-        current |= counts
-    normalized_positions = {}
-    for key, places in positions.items():
-        for message in clang_tidy_comparison(Counter({key: 1}), Counter()):
-            normalized_positions.setdefault(message, set()).update(places)
-    errors = clang_tidy_comparison(current, read_clang_tidy_baseline())
+        if clang_tidy_in_scope(delivered, item["rule"], original):
+            findings.add(clang_tidy_message(row))
     details = [
-        f"Analysis step: {outcome}; raw findings: {len(raw)} (includes existing baseline diagnostics)."
+        f"Analysis step: {outcome}; raw findings: {len(raw)}; in-scope findings: {len(findings)}."
     ]
     if outcome != "success":
         details.append(
             "Analysis did not complete successfully; this report may be partial."
         )
-    for error in errors:
-        if outcome != "success" and ": fixed finding, remove:" in error:
-            continue
-        details.append(
-            error
-            + (
-                "; " + ", ".join(sorted(normalized_positions[error]))
-                if error in normalized_positions
-                else ""
-            )
-        )
-    if not errors:
-        details.append("No new or fixed baseline findings.")
+    details.extend(sorted(findings))
     summary("clang-tidy diagnostics", details)
     return rows
 

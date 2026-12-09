@@ -106,9 +106,9 @@ QueueHandle_t/QueueSetHandle_t/QueueSetMemberHandle_t、xQUEUE/Queue_t在queue.h
 - tasks/list/queue的同型别名、sentinel和TaskStatusArrayWriterContext_t转换逐位置核对；NativeTaskStart.argument→task_slot及路由回调只传递，不冒充调用者解引用。
 
 
-数组和整对象另外核对：Arti_Event在Arti、Os_ArtiTaskStateType在Backend、Os_InterruptFrameType/Os_OrderReferenceType在Backend、
+数组和整对象另外核对：Arti_EventType在Arti、Os_ArtiTaskStateType在Backend、Os_InterruptFrameType/Os_OrderReferenceType在Backend、
 Ecu_BatchToken在HostBatch、CanTp_TxType/RxType在CanTp、Dcm_PublicationType/Dcm_ActorsType在Dcm，以及Linux S的匿名altstacks结构；
-取址/数组指针和整元素读写追到本地实现。EcuPolicyConfig、Dcm_MsgAddInfoType/MsgContextType、Arti_AddressCapture/Os_ArtiCallerType仅按值/嵌入成员使用，不误写成“没用”。
+取址/数组指针和整元素读写追到本地实现。EcuPolicyConfig、Dcm_MsgAddInfoType/MsgContextType、Arti_AddressCaptureType/Os_ArtiCallerType仅按值/嵌入成员使用，不误写成“没用”。
 
 这些声明/转交TU按[共同保留理由、替代、风险和重评条件](../bsw-general/language-tokens.md#d48完整表示与隐藏边界)处理，
 不把栈存储、inline步长或类型化保存当作规范例外。const配置、显式复制、actor/owner和容量约束保持，新增实体不自动承接本记录。

@@ -871,8 +871,7 @@ mod delivery_path_tests {
     // An unmapped runtime family would fall through to tools/ without an error.
     #[test]
     fn runtime_sources_deliver_to_their_owner_directories() {
-        // These former emitter literals keep their generated paths rather than
-        // becoming verbatim integration sources when registered as assets.
+        // These assets are placed by their emitters rather than delivered as original sources.
         let generated = std::collections::BTreeMap::from([
             (
                 "runtime/ecu/include/Det_Externals.h",
@@ -881,6 +880,10 @@ mod delivery_path_tests {
             (
                 "runtime/ecu/include/Ecu_Config.h",
                 ("ecu-config", "include/Ecu_Config.h"),
+            ),
+            (
+                "runtime/ecu/include/Ecu_HostBridge_MemMap.h",
+                ("memmap", "include/Ecu_HostBridge_MemMap.h"),
             ),
             (
                 "runtime/ecu/include/Rte_Cfg.h",

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import collections
 import difflib
 import json
 import os
@@ -398,28 +397,35 @@ def file_header_errors(path: Path) -> list[str]:
     return [f"{path.as_posix()}:1: runtime C file must start with a /** @file <responsibility> comment"]
 
 
-# clang-tidy analyzes generated samples: runtime sources need the generated configuration
-# headers. Findings are keyed by check, file and source line text, so moving code does not
-# churn the baseline; the FreeRTOS kernel and the user application keep their own style.
+# Runtime sources need the generated configuration headers. The FreeRTOS
+# kernel and the user application keep their own style.
 CLANG_TIDY_CONFIG = ROOT / ".clang-tidy"
-CLANG_TIDY_BASELINE = ROOT / "tools" / "python" / "src" / "autosar_tooling" / "clang_tidy_baseline.txt"
 CLANG_TIDY_FOREIGN = ("kernel/", "app/")
 # Generated names come from the RTE/BSW patterns and configured short names, not from authors.
 CLANG_TIDY_RUNTIME_ONLY = {"readability-identifier-naming"}
 CLANG_TIDY_LINE = re.compile(r"^(.+?):(\d+):(\d+): (warning|error): (.*?) \[([\w.,-]+)\]$")
 
-ClangTidyKey = tuple[str, str, str]
+def clang_tidy_in_scope(relative: str, rule: str, original: bool) -> bool:
+    return not relative.startswith(CLANG_TIDY_FOREIGN) and (
+        original or rule not in CLANG_TIDY_RUNTIME_ONLY
+    )
 
 
-def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = None) -> collections.Counter[ClangTidyKey]:
+def clang_tidy_message(row: dict) -> str:
+    return (
+        f"{row['file']}:{row['line']}:{row.get('column', 1)}: "
+        f"clang-tidy finding [{row['rule']}]: {row['message']}"
+    )
+
+
+def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = None) -> set[str]:
     project = project.resolve()
     target = json.loads((project / "target.json").read_text(encoding="utf-8"))
     if not str(target.get("target", "")).startswith("linux-"):
-        raise RuntimeError(f"{project.name}: the clang-tidy baseline covers Linux samples only")
+        raise RuntimeError(f"{project.name}: clang-tidy requires Linux samples")
     integration = json.loads((project / "meta" / "integration.json").read_text(encoding="utf-8"))
     origins = {copy: source for source, copy in integration["originalBswSources"].items()}
-    findings: collections.Counter[ClangTidyKey] = collections.Counter()
-    seen = set()
+    findings: set[str] = set()
     with tempfile.TemporaryDirectory() as temporary:
         scratch = Path(temporary)
         includes = [f"-I{project / name}" for name in target["includePaths"]]
@@ -451,43 +457,28 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
             results = list(pool.map(analyze, units))
         for name, result in zip(units, results):
             matches = [CLANG_TIDY_LINE.match(line) for line in result.stdout.splitlines()]
-            if report is not None:
-                for match in filter(None, matches):
-                    try:
-                        relative = Path(match[1]).resolve().relative_to(project).as_posix()
-                    except ValueError:
-                        continue
-                    for rule in match[6].split(","):
-                        report.append({"rule": rule, "file": origins.get(relative, relative), "line": int(match[2]), "column": int(match[3]), "message": match[5], "sample": project.name})
-            if result.returncode or any(match and match[4] == "error" for match in matches):
-                raise RuntimeError(f"{project.name}: clang-tidy could not analyze {name}:\n{result.stdout}{result.stderr}")
             for match in filter(None, matches):
                 try:
                     relative = Path(match[1]).resolve().relative_to(project).as_posix()
                 except ValueError:
                     continue
-                if relative.startswith(CLANG_TIDY_FOREIGN):
-                    continue
                 origin = origins.get(relative)
-                for check in match[6].split(","):
-                    if check in CLANG_TIDY_RUNTIME_ONLY and origin is None:
-                        continue
-                    # A header diagnostic repeats for every translation unit including it.
-                    if (relative, match[2], match[3], check) in seen:
-                        continue
-                    seen.add((relative, match[2], match[3], check))
-                    line = (project / relative).read_text(encoding="utf-8").splitlines()[int(match[2]) - 1]
-                    findings[(check, origin or relative, line.strip())] += 1
+                for rule in match[6].split(","):
+                    row = {
+                        "rule": rule,
+                        "file": origin or relative,
+                        "line": int(match[2]),
+                        "column": int(match[3]),
+                        "message": match[5],
+                        "sample": project.name,
+                    }
+                    if report is not None:
+                        report.append(row)
+                    if clang_tidy_in_scope(relative, rule, origin is not None):
+                        findings.add(clang_tidy_message(row))
+            if result.returncode or any(match and match[4] == "error" for match in matches):
+                raise RuntimeError(f"{project.name}: clang-tidy could not analyze {name}:\n{result.stdout}{result.stderr}")
     return findings
-
-
-def read_clang_tidy_baseline(path: Path = CLANG_TIDY_BASELINE) -> collections.Counter[ClangTidyKey]:
-    entries: collections.Counter[ClangTidyKey] = collections.Counter()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            check, name, text = line.split(" ", 2)
-            entries[(check, name, text)] += 1
-    return entries
 
 
 def clang_tidy_errors(samples: Path) -> list[str]:
@@ -497,46 +488,18 @@ def clang_tidy_errors(samples: Path) -> list[str]:
     projects = sorted(path for path in samples.iterdir() if (path / "target.json").is_file())
     if not projects:
         raise RuntimeError(f"No generated samples in {samples}")
-    current: collections.Counter[ClangTidyKey] = collections.Counter()
+    findings: set[str] = set()
     report_path = os.environ.get("AUTOSAR_CLANG_TIDY_REPORT")
     report: list[dict] = []
     try:
         for project in projects:
-            # Samples share the runtime sources; a finding counts once however many include it.
-            current |= clang_tidy_project(project, tidy, report=report if report_path else None)
+            findings.update(clang_tidy_project(project, tidy, report=report if report_path else None))
     finally:
         if report_path:
             destination = Path(report_path)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return clang_tidy_comparison(current, read_clang_tidy_baseline())
-
-
-def clang_tidy_comparison(
-    current: collections.Counter[ClangTidyKey], baseline: collections.Counter[ClangTidyKey]
-) -> list[str]:
-    def documented_lines(entries: collections.Counter[ClangTidyKey]) -> collections.Counter[ClangTidyKey]:
-        # Required trailing documentation does not create a new code diagnostic.
-        # Keep ordinary comments and literal contents, and preserve multiplicity.
-        from autosar_tooling.c_standard import lex
-
-        result: collections.Counter[ClangTidyKey] = collections.Counter()
-        for (check, name, text), count in entries.items():
-            # The source lexer otherwise treats a whole directive as one token.
-            offset = 1 if text.startswith("#") else 0
-            for token in lex(text[offset:]):
-                if token.text.startswith("/**<") and not text[offset + token.end:].strip():
-                    text = text[:offset + token.start].rstrip()
-                    break
-            result[(check, name, text)] += count
-        return result
-
-    current, baseline = documented_lines(current), documented_lines(baseline)
-    return [
-        f"{name}: new clang-tidy finding [{check}]: {text}"
-        for (check, name, text), count in sorted((current - baseline).items())
-        for _ in range(count)
-    ]
+    return sorted(findings)
 
 
 def scoped_paths(scope: str) -> list[Path]:
@@ -627,7 +590,7 @@ def check(
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
-        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} new' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
@@ -657,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--c-samples",
         type=Path,
-        help="Also run clang-tidy over these generated Linux samples against the committed baseline",
+        help="Also run clang-tidy over these generated Linux samples and require zero in-scope findings",
     )
     parser.add_argument("--commit-head", default="HEAD", help="Commit range end (PR head in CI)")
     parser.add_argument("--commit-msg", type=Path, help="Check only this commit-msg hook file")

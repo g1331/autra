@@ -1,7 +1,7 @@
 /** @file Forward ECU transmission to the controlled target. */
 #include "Ecu_Execution.h"
 #include "Ecu_Target.h"
-EcuStatus Ecu_ExecutionTransmit(
+Ecu_StatusType Ecu_ExecutionTransmit(
     Can_TxSinkType sink,
     uint8 controller,
     PduIdType handle,

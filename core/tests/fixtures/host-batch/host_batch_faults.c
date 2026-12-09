@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static Ecu_HostBatch batch;
+static Ecu_HostBatchType batch;
 static int mode;
 static void require(int accepted);
 static size_t pipe_filled;
@@ -200,8 +200,8 @@ static void require(int accepted)
     }
 }
 static int sink(
-    const Ecu_OutputRecord *output,
-    const Ecu_HostBatch *state,
+    const Ecu_OutputRecordType *output,
+    const Ecu_HostBatchType *state,
     StatusType status,
     void *context)
 {
@@ -265,7 +265,7 @@ static int sink(
 }
 static Os_HostThreadResultType control(void *argument)
 {
-    Ecu_BatchCommand command;
+    Ecu_BatchCommandType command;
     uint64_t started = Os_HostMonotonicMs();
     (void)argument;
     while (Ecu_TargetState() != ECU_TARGET_READY) {

@@ -106,14 +106,23 @@ fn generated_c_analysis_samples() {
         ("host-uds", "UINT16", "UINT16", 21),
         ("host-nm", "UINT16", "UINT16", 24),
     ] {
-        let mappings = std::fs::read_dir(output.join(sample).join("generated/include"))
+        let include = output.join(sample).join("generated/include");
+        // The bridge uses the host .text section and runs only in the host delivery layer.
+        let host_mapping = include.join("Ecu_HostBridge_MemMap.h");
+        assert!(
+            host_mapping.is_file(),
+            "{sample}: missing host bridge mapping"
+        );
+        let mappings = std::fs::read_dir(include)
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .filter(|path| {
-                path.file_name()
-                    .unwrap()
-                    .to_string_lossy()
-                    .ends_with("_MemMap.h")
+                *path != host_mapping
+                    && path
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .ends_with("_MemMap.h")
             })
             .collect::<Vec<_>>();
         assert_eq!(mappings.len(), mapping_count, "{sample}: mapping headers");

@@ -45,7 +45,7 @@ void Ecu_TargetTestShutdown(StatusType reason)
     }
 }
 #endif
-static void write_probe_output(const Ecu_OutputRecord *output)
+static void write_probe_output(const Ecu_OutputRecordType *output)
 {
     char storage[192];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -78,7 +78,7 @@ static Os_HostThreadResultType probe_control(void *argument)
         started = Os_HostMonotonicMs();
         for (;;) {
             probe_require(Ecu_ComDrainRejections(FALSE) != 0);
-            Ecu_OutputRecord output;
+            Ecu_OutputRecordType output;
             StatusType status = Ecu_TargetTakeOutput(&output);
             if (status == E_OK) {
                 write_probe_output(&output);

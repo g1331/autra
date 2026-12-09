@@ -42,7 +42,7 @@ AMD1 及其余修订没有改变本表相关 C99 义务。
 
 | 消费者 | 实际控制类型 | clause 数 |
 | --- | --- | ---: |
-| Ecu_StatusName | EcuStatus enum | 18 |
+| Ecu_StatusName | Ecu_StatusType enum | 18 |
 | Ecu_BswMAction | ComM_ModeType→uint8 | 4 |
 | Os_ArtiTask | Os_ArtiTaskEventType enum | 7 |
 | Os_ArtiHook | Os_HookPhaseType enum | 6 |
@@ -97,7 +97,7 @@ R17.2 主机端口的既有偏离沿 ADR 0030 转历史；当前自有回调与�
 | R17.1 | Required | 变参设施的声明和使用 | satisfied | 主文 136–137＋AMD2.70、AMD3.65–66；当前义务同时禁止 #include stdarg.h 和 va_list／va_arg／va_start／va_end／va_copy。固定入口遗漏仅包含头及内建拼写，另独立查物理 include／宏和实际展开的 __builtin_va_*／__gnuc_va_list；项目原件、生成／应用及 patch 无此包含或设施用途。HostBatch 的 snprintf／sscanf 是普通库调用，未自行遍历变参；stdio 原头内部声明按 §6.7，非 ISO provider 内部沿采用责任。 |
 | R17.2 | Required | 直接／间接递归的完整调用图 | not_assessed | 主文 137。四 profile 的生成 det_config 未注册开发错误 hook，唯一 runtime callout 为 Ecu_DetRuntimeCallout。ADR 0025 的同步嵌套 ISR 类别只有两份端口补丁，ADR 0030 后转历史；当前 Os_ErrorResult 到 ErrorHook 和 Os_PortDispatchNested、Backend 到生成 ISR 的回调边仍须评估。#556 承接，归 #443，按实际注册、回调、runner／Task 和外层 guard 闭合间接图。 |
 | R17.4 | Mandatory | 非 void 函数的返回路径 | satisfied | 主文 138–139＋AMD2.71–72／TC2.30。实际两个程序的 TU 以 C99、-Wall、-Werror 完整编译链接。Linux 228 个真实展开另以 -Werror=return-type 编译；Det_ReportError 的无限循环保护 halt 返回边界，Os_BackendAssert／Os_BackendShutdown 沿 noreturn 声明到关闭 provider。逐展开区分非 void 的显式返回值、无正常出口与 C99 main 例外。 |
-| R17.5 | Required | 数组形参的实际可访问范围 | satisfied | 主文 139–140＋TC2.31–32／41／43 为 Required。实际数组形参为 CAN 八字节合同；Can_InternalHostFlush 的 payload[8] 经过 Ecu_ExecutionTransmit 到 Ecu_TargetEnqueueTransmit，所选 provider 不调用 Can_TxSinkType。接收经 Ecu_Input.data[8] 或 Ecu_BatchFrame.data[8]、Can_Inject、Can_InternalInject 到 Can_ReceiveHost，均从首元素传入。未调用的外部入口拥有独立容量合同。 |
+| R17.5 | Required | 数组形参的实际可访问范围 | satisfied | 主文 139–140＋TC2.31–32／41／43 为 Required。实际数组形参为 CAN 八字节合同；Can_InternalHostFlush 的 payload[8] 经过 Ecu_ExecutionTransmit 到 Ecu_TargetEnqueueTransmit，所选 provider 不调用 Can_TxSinkType。接收经 Ecu_InputType.data[8] 或 Ecu_BatchFrameType.data[8]、Can_Inject、Can_InternalInject 到 Can_ReceiveHost，均从首元素传入。未调用的外部入口拥有独立容量合同。 |
 | R17.6 | Mandatory | 数组参数声明的 static 形式 | satisfied | 主文 140–141＋AMD2.73–74，C99 Mandatory；禁止数组形参方括号内任意位置的 static。同号入口只匹配 [ static；独立平衡全部实际方括号并检查 const／volatile／restrict 等顺序，同时查物理声明、宏和 typedef，当前项目／生成／应用及 patch 无 static 数组形参。Can_TxSinkType 的 data[8] 与所有实际原型不含该容量承诺关键字；原 SDK 声明沿采用责任。 |
 | R17.7 | Required | 非 void 返回值的使用或显式丢弃 | not_assessed | 主文 141–142。为实际调用提取表达式父节点；Ecu_ExecutionTransmit 状态赋给 result，Can_TxSinkType 由所选 provider 消除，CAN 和 DET 显式丢弃按语义核对。#556 承接，归 #443，须闭合全部跨 TU 及间接声明返回类型、嵌套表达式、内建与 SDK 宏。D4.7 的错误处理继续独立。 |
 | R17.8 | Advisory | 函数形参对象的修改 | satisfied | 主文 142。按展开的形参声明回接赋值／自增的左对象及取址。#503 移除 0023-preserve-parameter-values.patch 后，内核形参推进恢复为 FreeRTOS 采用代码。已核的自有形参对象无直接写，三处对按值形参 data 的取址均为生成 Rte_Write 向 Com_SendSignal 传只读源，由 memcpy 读入 COM 的 signal_values。指针所指对象写入另沿服务输出合同。 |

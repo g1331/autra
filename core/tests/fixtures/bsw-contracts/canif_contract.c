@@ -67,7 +67,7 @@ static void confirmed(PduIdType id, Std_ReturnType result)
         ++failures;
     }
 }
-static EcuStatus sink(uint32 id, uint8 length, const uint8 data[8])
+static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
 {
     /* Written through the HTH with the configured CAN ID and classic
      * standard-frame flags (Verifies: SWS_CANIF_00292, 00666, 00318, 00243). */

@@ -53,7 +53,7 @@ static Os_HostThreadResultType control(void *argument)
         require(Os_TargetAdvanceOneTick(step, &ticket) == E_OK);
         started = Os_HostMonotonicMs();
         for (;;) {
-            Ecu_OutputRecord output;
+            Ecu_OutputRecordType output;
             StatusType status = Ecu_TargetTakeOutput(&output);
             if (status == E_OK) {
                 uint64_t untouched = UINT64_C(42);

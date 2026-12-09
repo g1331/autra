@@ -194,9 +194,9 @@ BUDGET_RECORD DWORD __wrap_ResumeThread(HANDLE actor)
     return result;
 }
 
-StatusType __real_Ecu_TargetTakeOutput(Ecu_OutputRecord *output);
-BUDGET_RECORD StatusType __wrap_Ecu_TargetTakeOutput(Ecu_OutputRecord *output);
-BUDGET_RECORD StatusType __wrap_Ecu_TargetTakeOutput(Ecu_OutputRecord *output)
+StatusType __real_Ecu_TargetTakeOutput(Ecu_OutputRecordType *output);
+BUDGET_RECORD StatusType __wrap_Ecu_TargetTakeOutput(Ecu_OutputRecordType *output);
+BUDGET_RECORD StatusType __wrap_Ecu_TargetTakeOutput(Ecu_OutputRecordType *output)
 {
     BudgetSpan span = budget_enter(BUDGET_DRAIN);
 #if defined(AUTOSAR_CAPTURE_INJECT)

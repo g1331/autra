@@ -23,7 +23,7 @@
  * @param[in] data Frame buffer with dlc valid bytes.
  * @return Host transmission status.
  */
-typedef EcuStatus (*Can_TxSinkType)(uint32 id, uint8 dlc, const uint8 *data);
+typedef Ecu_StatusType (*Can_TxSinkType)(uint32 id, uint8 dlc, const uint8 *data);
 
 /** One generated CanController and its explicit CanIf binding. */
 typedef struct {

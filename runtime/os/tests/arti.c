@@ -136,7 +136,7 @@ void Os_ArtiTestShutdownObserved(void)
     arti_check(body_observations[0] == owner_entries && body_observations[1] == helper_entries);
     arti_check(Arti_EventsDropped == 0 && Arti_DevelopmentError == 0);
     for (long i = 0; i < Arti_EventCount; ++i) {
-        const Arti_Event *event = &Arti_Events[i];
+        const Arti_EventType *event = &Arti_Events[i];
         arti_check(event->published == 1L);
         arti_check(strcmp(event->instance, "Os") == 0 && event->instance_parameter == 0u);
         if (strcmp(event->class_name, "AR_CP_OS_TASK") == 0) {

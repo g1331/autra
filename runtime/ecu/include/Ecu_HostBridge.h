@@ -19,9 +19,9 @@
  * @param[in,out] context Caller-owned sink context, retained only during execution.
  * @return Nonzero for successful physical host output, zero for failure.
  */
-typedef int (*Ecu_HostSink)(
-    const Ecu_OutputRecord *output,
-    const Ecu_HostBatch *batch,
+typedef int (*Ecu_HostSinkType)(
+    const Ecu_OutputRecordType *output,
+    const Ecu_HostBatchType *batch,
     StatusType status,
     void *context);
 
@@ -41,6 +41,6 @@ typedef int (*Ecu_HostSink)(
  * Ownership: Borrows staging, sink and context through synchronous execution only; no pointer
  * retained.
  */
-StatusType Ecu_HostBatchExecute(Ecu_HostBatch *batch, Ecu_HostSink sink, void *context);
+StatusType Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context);
 
 #endif

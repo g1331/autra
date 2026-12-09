@@ -1,7 +1,7 @@
 /* Test execution adapter: frames go straight to the driver's configured sink. */
 #include "Ecu_Execution.h"
 
-EcuStatus Ecu_ExecutionTransmit(
+Ecu_StatusType Ecu_ExecutionTransmit(
     Can_TxSinkType sink,
     uint8 controller,
     PduIdType handle,

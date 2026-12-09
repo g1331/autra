@@ -31,7 +31,7 @@ static Os_HostThreadResultType control(void *argument)
     for (step = 1u; step <= 250u; ++step) {
         uint64_t ticket;
         Os_TickCompletionType completion;
-        Ecu_ProtocolRecord failure;
+        Ecu_ProtocolRecordType failure;
         if ((step == 10u) || (step == 50u) || (step == 250u)) {
             const uint8_t *data = (step == 10u) ? first : ((step == 50u) ? consecutive : last);
             require(Ecu_TargetPostFrame(step, 0x700u, 8u, data, &ticket) == E_OK);
@@ -39,7 +39,7 @@ static Os_HostThreadResultType control(void *argument)
         require(Os_TargetAdvanceOneTick(step, &ticket) == E_OK);
         started = Os_HostMonotonicMs();
         for (;;) {
-            Ecu_OutputRecord output;
+            Ecu_OutputRecordType output;
             StatusType status = Ecu_TargetTakeOutput(&output);
             if (status == E_OK) {
                 if (output.can_id == 0x708u) {

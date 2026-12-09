@@ -144,7 +144,7 @@ void CanIf_RxIndication(const Can_HwType *mailbox, const PduInfoType *info) {{ (
 Std_ReturnType Det_ReportRuntimeError(uint16_t module, uint8_t instance, uint8_t api, uint8_t error) {{
     (void)module; (void)instance; (void)api; (void)error; return E_OK;
 }}
-EcuStatus Ecu_ExecutionTransmit(Can_TxSinkType sink, uint8 channel, PduIdType handle, uint32_t id, uint8_t length, const uint8_t *data, boolean brs, uint32 data_phase_bitrate) {{
+Ecu_StatusType Ecu_ExecutionTransmit(Can_TxSinkType sink, uint8 channel, PduIdType handle, uint32_t id, uint8_t length, const uint8_t *data, boolean brs, uint32 data_phase_bitrate) {{
     (void)brs; (void)data_phase_bitrate;
     (void)sink; (void)channel; (void)handle; (void)id; (void)length; (void)data; return ECU_OK;
 }}

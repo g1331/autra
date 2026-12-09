@@ -278,21 +278,21 @@ OS_MEMMAP static StatusType start_table(ScheduleTableType id, TickType value, si
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_StartScheduleTableRel(
+OS_MEMMAP static StatusType implementation_start_schedule_table_rel(
     ScheduleTableType ScheduleTableID,
     TickType Offset)
 {
     return start_table(ScheduleTableID, Offset, 0);
 }
 
-OS_MEMMAP static StatusType implementation_StartScheduleTableAbs(
+OS_MEMMAP static StatusType implementation_start_schedule_table_abs(
     ScheduleTableType ScheduleTableID,
     TickType Start)
 {
     return start_table(ScheduleTableID, Start, 1);
 }
 
-OS_MEMMAP static StatusType implementation_StopScheduleTable(ScheduleTableType ScheduleTableID)
+OS_MEMMAP static StatusType implementation_stop_schedule_table(ScheduleTableType ScheduleTableID)
 {
     uint32 index;
     StatusType status = os_schedule_context();
@@ -324,9 +324,9 @@ OS_MEMMAP static StatusType implementation_StopScheduleTable(ScheduleTableType S
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_NextScheduleTable(
-    ScheduleTableType ScheduleTableID_From,
-    ScheduleTableType ScheduleTableID_To)
+OS_MEMMAP static StatusType implementation_next_schedule_table(
+    ScheduleTableType source_table_id,
+    ScheduleTableType successor_table_id)
 {
     uint32 from;
     uint32 to;
@@ -334,8 +334,8 @@ OS_MEMMAP static StatusType implementation_NextScheduleTable(
     if (status != E_OK) {
         return status;
     }
-    from = table_index(ScheduleTableID_From);
-    to = table_index(ScheduleTableID_To);
+    from = table_index(source_table_id);
+    to = table_index(successor_table_id);
     if ((from == OS_MAX_SCHEDULE_TABLES) || (to == OS_MAX_SCHEDULE_TABLES) ||
         (Os_Config->timing->schedule_tables[from].counter !=
          Os_Config->timing->schedule_tables[to].counter)) {
@@ -361,7 +361,7 @@ OS_MEMMAP static StatusType implementation_NextScheduleTable(
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_GetScheduleTableStatus(
+OS_MEMMAP static StatusType implementation_get_schedule_table_status(
     ScheduleTableType ScheduleTableID,
     ScheduleTableStatusRefType ScheduleStatus)
 {
@@ -390,13 +390,13 @@ OS_MEMMAP StatusType
 Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID, TickType Offset)
 {
     const Os_ErrorParametersType arguments = {
-        .service_StartScheduleTableRel = {ScheduleTableID, Offset}};
+        .service_start_schedule_table_rel = {ScheduleTableID, Offset}};
     StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_StartScheduleTableRel);
     if (status == E_OK) {
-        status = implementation_StartScheduleTableRel(ScheduleTableID, Offset);
+        status = implementation_start_schedule_table_rel(ScheduleTableID, Offset);
     }
     if (Os_HookContext() == OS_HOOK_ERROR) {
         return status;
@@ -408,13 +408,13 @@ OS_MEMMAP StatusType
 Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickType Start)
 {
     const Os_ErrorParametersType arguments = {
-        .service_StartScheduleTableAbs = {ScheduleTableID, Start}};
+        .service_start_schedule_table_abs = {ScheduleTableID, Start}};
     StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_StartScheduleTableAbs);
     if (status == E_OK) {
-        status = implementation_StartScheduleTableAbs(ScheduleTableID, Start);
+        status = implementation_start_schedule_table_abs(ScheduleTableID, Start);
     }
     if (Os_HookContext() == OS_HOOK_ERROR) {
         return status;
@@ -424,13 +424,13 @@ Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickT
 
 OS_MEMMAP StatusType Os_Implementation_StopScheduleTable(ScheduleTableType ScheduleTableID)
 {
-    const Os_ErrorParametersType arguments = {.service_StopScheduleTable = {ScheduleTableID}};
+    const Os_ErrorParametersType arguments = {.service_stop_schedule_table = {ScheduleTableID}};
     StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_StopScheduleTable);
     if (status == E_OK) {
-        status = implementation_StopScheduleTable(ScheduleTableID);
+        status = implementation_stop_schedule_table(ScheduleTableID);
     }
     if (Os_HookContext() == OS_HOOK_ERROR) {
         return status;
@@ -439,17 +439,17 @@ OS_MEMMAP StatusType Os_Implementation_StopScheduleTable(ScheduleTableType Sched
 }
 
 OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(
-    ScheduleTableType ScheduleTableID_From,
-    ScheduleTableType ScheduleTableID_To)
+    ScheduleTableType source_table_id,
+    ScheduleTableType successor_table_id)
 {
     const Os_ErrorParametersType arguments = {
-        .service_NextScheduleTable = {ScheduleTableID_From, ScheduleTableID_To}};
+        .service_next_schedule_table = {source_table_id, successor_table_id}};
     StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_NextScheduleTable);
     if (status == E_OK) {
-        status = implementation_NextScheduleTable(ScheduleTableID_From, ScheduleTableID_To);
+        status = implementation_next_schedule_table(source_table_id, successor_table_id);
     }
     if (Os_HookContext() == OS_HOOK_ERROR) {
         return status;
@@ -462,13 +462,13 @@ OS_MEMMAP StatusType Os_Implementation_GetScheduleTableStatus(
     ScheduleTableStatusRefType ScheduleStatus)
 {
     const Os_ErrorParametersType arguments = {
-        .service_GetScheduleTableStatus = {ScheduleTableID, ScheduleStatus}};
+        .service_get_schedule_table_status = {ScheduleTableID, ScheduleStatus}};
     StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetScheduleTableStatus);
     if (status == E_OK) {
-        status = implementation_GetScheduleTableStatus(ScheduleTableID, ScheduleStatus);
+        status = implementation_get_schedule_table_status(ScheduleTableID, ScheduleStatus);
     }
     if (Os_HookContext() == OS_HOOK_ERROR) {
         return status;

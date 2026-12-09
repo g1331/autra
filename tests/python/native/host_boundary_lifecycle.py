@@ -290,11 +290,10 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                 )
                 # C and D are created first; hold the first Task before TLS publication.
                 replace_once(
-                    "    thread->exit_code = 0u;\n    status = pthread_attr_init(&attributes);",
-                    "    thread->exit_code = 0u;\n"
+                    "    if (launch_actor(thread, reserve) != 0) {",
                     "    if (++startup_created == 3u) {\n"
                     "        startup_actor = thread;\n    }\n"
-                    "    status = pthread_attr_init(&attributes);",
+                    "    if (launch_actor(thread, reserve) != 0) {",
                 )
                 replace_once(
                     "    current_thread = thread;\n    OS_LINUX_STACK_START",
@@ -537,7 +536,7 @@ void Os_TestAfterFaultReader(void)
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor, anchor +
                     "\nOS_MEMMAP const void *Os_TestRetiredErrorPointer(void)\n{\n"
-                    "    return interrupt_frames[interrupt_depth].error.parameters.service_GetTaskState.State;\n}\n")
+                    "    return interrupt_frames[interrupt_depth].error.parameters.service_get_task_state.State;\n}\n")
                 backend.write_text(text, encoding="utf-8")
                 fixture = target / "tests/nested_interrupts.c"
                 text = fixture.read_text(encoding="utf-8")
@@ -590,7 +589,7 @@ void Os_TestAfterFaultReader(void)
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor,
                     "OS_MEMMAP const void *Os_TestStoredErrorPointer(void) {\n"
-                    "    return os_error_parameters.service_GetTaskState.State;\n}\n" + anchor)
+                    "    return os_error_parameters.service_get_task_state.State;\n}\n" + anchor)
                 source.write_text(text, encoding="utf-8")
                 fixture = target / "tests/error_hooks.c"
                 text = fixture.read_text(encoding="utf-8")
@@ -624,9 +623,9 @@ void Os_TestAfterFaultReader(void)
                     "            Os_ErrorContextSave(&saved);\n"
                     "            const Os_ErrorContextType outside = {.phase = OS_HOOK_PRE,\n"
                     "                .service = OSServiceId_GetTaskState,\n"
-                    "                .parameters = {.service_GetTaskState = {99u, &local_state}}};\n"
+                    "                .parameters = {.service_get_task_state = {99u, &local_state}}};\n"
                     "            Os_ErrorContextRestore(&outside);\n"
-                    '            borrow_check(Os_ErrorParametersCurrent()->service_GetTaskState.State == NULL, "phase");\n'
+                    '            borrow_check(Os_ErrorParametersCurrent()->service_get_task_state.State == NULL, "phase");\n'
                     "            Os_ErrorContextRestore(&saved);\n"
                     "            expected_state = &state;\n"
                     "            break;\n        }")
@@ -655,8 +654,8 @@ void Os_TestAfterFaultReader(void)
                     text = source.read_text(encoding="utf-8")
                     anchor = ("context->parameters = os_error_parameters;" if variant == "save" else
                               "os_error_parameters = context->parameters;")
-                    replacement = anchor + ("\n    context->parameters.service_GetTaskState.State = NULL;"
-                        if variant == "save" else "\n    os_error_parameters.service_GetTaskState.State = NULL;")
+                    replacement = anchor + ("\n    context->parameters.service_get_task_state.State = NULL;"
+                        if variant == "save" else "\n    os_error_parameters.service_get_task_state.State = NULL;")
                     if variant == "recursion":
                         anchor, replacement = "(error_active == 0) && ", ""
                     self.assertEqual(text.count(anchor), 1)
@@ -701,10 +700,10 @@ void Os_TestAfterFaultReader(void)
     def test_disabled_error_parameter_access_retains_no_pointer_fields(self):
         import os_suites
 
-        fields = ("service_GetTaskID.TaskID", "service_GetTaskState.State", "service_GetEvent.Event",
-                  "service_GetCounterValue.Value", "service_GetElapsedValue.Value",
-                  "service_GetElapsedValue.ElapsedValue", "service_GetAlarmBase.Info",
-                  "service_GetAlarm.Tick", "service_GetScheduleTableStatus.ScheduleStatus")
+        fields = ("service_get_task_id.TaskID", "service_get_task_state.State", "service_get_event.Event",
+                  "service_get_counter_value.Value", "service_get_elapsed_value.Value",
+                  "service_get_elapsed_value.ElapsedValue", "service_get_alarm_base.Info",
+                  "service_get_alarm.Tick", "service_get_schedule_table_status.ScheduleStatus")
         for service_access, parameter_access, retained in ((1, 1, False), (0, 1, False),
                                                          (1, 0, False), (0, 0, False), (1, 0, True)):
             with self.subTest(service_access=service_access, parameter_access=parameter_access, retained=retained), tempfile.TemporaryDirectory() as temporary, os_suites.host_target():
@@ -738,7 +737,7 @@ void Os_TestAfterFaultReader(void)
                         result = os_suites.execute(binary, "normal")
                         self.assertEqual(result["exit"], 71, result)
                         self.assertEqual(result["stdout"], "", result)
-                        self.assertEqual(result["stderr"], "disabled_hook retained field=service_GetTaskState.State", result)
+                        self.assertEqual(result["stderr"], "disabled_hook retained field=service_get_task_state.State", result)
                     else:
                         observations = os_suites.check_error_hooks(binary, service_access, parameter_access)
                         self.assertEqual(len(observations), 2)

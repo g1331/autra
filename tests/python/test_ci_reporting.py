@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -100,7 +99,7 @@ Stale citations (not an official item of R24-11):
         with self.assertRaises(ValueError):
             report.sarif([{**rows[0], "line": 0}], "Cppcheck")
 
-    def test_clang_tidy_uses_shared_baseline_and_reports_partial_analysis(self):
+    def test_clang_tidy_reports_findings_from_partial_analysis(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "runtime").mkdir()
@@ -121,22 +120,16 @@ Stale citations (not an official item of R24-11):
                 )
             )
             output = root / "summary"
-            with (
-                mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}),
-                mock.patch(
-                    "autosar_tooling.quality.read_clang_tidy_baseline",
-                    return_value=Counter(),
-                ),
-            ):
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}):
                 rows = report.clang_tidy(artifact, root / "samples", root, "failure")
             self.assertEqual(len(rows), 1)
             self.assertIn("report may be partial", output.read_text())
             self.assertIn(
-                "new clang-tidy finding [readability-test]", output.read_text()
+                "clang-tidy finding [readability-test]", output.read_text()
             )
             self.assertIn("runtime/test.c:1", output.read_text())
 
-    def test_raw_foreign_findings_survive_but_baseline_counts_use_columns_and_scope(
+    def test_raw_foreign_findings_survive_and_in_scope_findings_use_columns(
         self,
     ):
         with tempfile.TemporaryDirectory() as directory:
@@ -171,23 +164,12 @@ Stale citations (not an official item of R24-11):
             artifact = root / "tidy.json"
             artifact.write_text(json.dumps(raw))
             output = root / "summary"
-            baseline = Counter({("test-rule", "runtime/test.c", "bad();"): 2})
-            with (
-                mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}),
-                mock.patch(
-                    "autosar_tooling.quality.read_clang_tidy_baseline",
-                    return_value=baseline,
-                ),
-            ):
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}):
                 rows = report.clang_tidy(artifact, root / "samples", root, "success")
                 self.assertEqual(len(rows), 4)
-                self.assertIn("No new or fixed baseline findings.", output.read_text())
-                self.assertNotIn("new clang-tidy finding", output.read_text())
-                artifact.write_text(json.dumps([base]))
-                output.unlink()
-                report.clang_tidy(artifact, root / "samples", root, "failure")
-                self.assertNotIn("fixed finding, remove", output.read_text())
-                self.assertIn("report may be partial", output.read_text())
+                self.assertIn("raw findings: 5; in-scope findings: 2", output.read_text())
+                self.assertIn("runtime/test.c:1:1: clang-tidy finding", output.read_text())
+                self.assertIn("runtime/test.c:1:9: clang-tidy finding", output.read_text())
 
     def test_merged_quality_producer_and_consumer_share_raw_identity_and_origin_mapping(
         self,
@@ -238,7 +220,6 @@ Stale citations (not an official item of R24-11):
             output += f"{project}/kernel/test.h:1:1: warning: Foreign [test-rule]\n"
             artifact = root / "raw.json"
             summary = root / "summary"
-            baseline = Counter({("test-rule", "runtime/Test.c", "int x;"): 2})
             with (
                 mock.patch.dict(
                     os.environ,
@@ -253,20 +234,20 @@ Stale citations (not an official item of R24-11):
                     "run",
                     return_value=subprocess.CompletedProcess([], 0, output, ""),
                 ),
-                mock.patch.object(
-                    quality, "read_clang_tidy_baseline", return_value=baseline
-                ),
             ):
-                self.assertEqual(quality.clang_tidy_errors(project.parent), [])
+                self.assertEqual(quality.clang_tidy_errors(project.parent), [
+                    "runtime/Test.c:1:2: clang-tidy finding [test-rule]: Runtime",
+                    "runtime/Test.c:1:3: clang-tidy finding [test-rule]: Runtime",
+                ])
                 self.assertEqual(len(json.loads(artifact.read_text())), 5)
                 rows = report.clang_tidy(artifact, project.parent, root, "success")
-            self.assertIn("No new or fixed baseline findings.", summary.read_text())
+            self.assertIn("raw findings: 5; in-scope findings: 2", summary.read_text())
             self.assertEqual(
                 {row["file"] for row in rows},
                 {"runtime/Test.c", "third_party/kernel.h", "samples/sample/bsw/Test.h"},
             )
 
-    def test_new_diagnostic_position_survives_trailing_documentation_normalization(
+    def test_clang_tidy_reports_the_scanner_location(
         self,
     ):
         with tempfile.TemporaryDirectory() as directory:
@@ -292,16 +273,10 @@ Stale citations (not an official item of R24-11):
                 )
             )
             output = root / "summary"
-            with (
-                mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}),
-                mock.patch(
-                    "autosar_tooling.quality.read_clang_tidy_baseline",
-                    return_value=Counter(),
-                ),
-            ):
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}):
                 rows = report.clang_tidy(artifact, root / "samples", root, "success")
             self.assertIn(
-                "new clang-tidy finding [readability-identifier-naming]: typedef void *BadPtr;",
+                "runtime/a.c:1:15: clang-tidy finding [readability-identifier-naming]: invalid case style",
                 output.read_text(),
             )
             self.assertIn("runtime/a.c:1", output.read_text())
@@ -332,22 +307,12 @@ Stale citations (not an official item of R24-11):
                     ]
                 )
             )
-            with (
-                mock.patch("os.getcwd", return_value=str(root)),
-                mock.patch(
-                    "autosar_tooling.quality.read_clang_tidy_baseline",
-                    return_value=Counter(),
-                ),
-            ):
+            with mock.patch("os.getcwd", return_value=str(root)):
                 rows = report.clang_tidy(artifact, Path("samples"), root, "success")
             self.assertEqual(rows[0]["file"], "samples/probe/probe.c")
             self.assertEqual(rows[0]["line"], 1)
             # The helper's explicit repository is also the base when process cwd differs.
-            with mock.patch(
-                "autosar_tooling.quality.read_clang_tidy_baseline",
-                return_value=Counter(),
-            ):
-                rows = report.clang_tidy(artifact, Path("samples"), root, "success")
+            rows = report.clang_tidy(artifact, Path("samples"), root, "success")
             self.assertEqual(rows[0]["file"], "samples/probe/probe.c")
 
     def test_relative_samples_under_a_real_symlinked_repository_root(self):
@@ -375,13 +340,7 @@ Stale citations (not an official item of R24-11):
                     ]
                 )
             )
-            with (
-                mock.patch("os.getcwd", return_value=str(alias)),
-                mock.patch(
-                    "autosar_tooling.quality.read_clang_tidy_baseline",
-                    return_value=Counter(),
-                ),
-            ):
+            with mock.patch("os.getcwd", return_value=str(alias)):
                 rows = report.clang_tidy(artifact, Path("samples"), alias, "success")
             self.assertEqual(rows[0]["file"], "samples/probe/probe.c")
             self.assertEqual(rows[0]["line"], 1)
