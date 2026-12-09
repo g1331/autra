@@ -568,6 +568,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         applicationPreview: null,
         dbcDeltaOpen: false,
         dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
         dbcDeltaDiffPath: '',
         activeObjectId: nextActiveObjectId,
         activeFieldId: nextActiveFieldId,

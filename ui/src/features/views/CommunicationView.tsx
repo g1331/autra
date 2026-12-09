@@ -254,7 +254,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             type="button"
             data-testid="comm-dbc-delta-btn"
             disabled={!canExportDbc || Boolean(c.unapplied)}
-            onClick={() => void c.openDbcDeltaUpdate(activeChannel?.name)}
+            onClick={() => void c.openDbcDeltaUpdate(activeChannel?.id ?? activeChannel?.name)}
           >
             {t('action.dbcDeltaUpdate')}
           </button>

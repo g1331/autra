@@ -66,8 +66,10 @@ pub(crate) struct ParsedChannel {
     pub source_id: String,
     pub file_name: String,
     pub nominal_bitrate: u32,
+    pub nominal_bitrate_explicit: bool,
     pub fd_enabled: bool,
     pub data_bitrate: Option<u32>,
+    pub data_bitrate_explicit: bool,
     pub nodes: Vec<String>,
     pub messages: Vec<ParsedMessage>,
 }
@@ -480,11 +482,11 @@ fn analyze_channel(
             let upper = value.to_ascii_uppercase();
             upper.contains("CAN FD") || upper.contains("CANFD") || upper.contains("CAN_FD")
         });
-    let nominal_bitrate = database_attribute(dbc, "Baudrate")
+    let explicit_nominal_bitrate = database_attribute(dbc, "Baudrate")
         .and_then(attr_as_u32)
         .map(normalize_bitrate_bps)
-        .filter(|rate| (10_000..=1_000_000).contains(rate))
-        .unwrap_or(DEFAULT_NOMINAL_BITRATE);
+        .filter(|rate| (10_000..=1_000_000).contains(rate));
+    let nominal_bitrate = explicit_nominal_bitrate.unwrap_or(DEFAULT_NOMINAL_BITRATE);
     let configured_fd_bitrate = database_attribute(dbc, "BaudrateCANFD")
         .or_else(|| database_attribute(dbc, "DBName_CANFD_Baudrate"))
         .and_then(attr_as_u32)
@@ -754,8 +756,10 @@ fn analyze_channel(
         source_id: channel_source_id(channel_name),
         file_name: file_name.to_owned(),
         nominal_bitrate,
+        nominal_bitrate_explicit: explicit_nominal_bitrate.is_some(),
         fd_enabled: any_fd,
         data_bitrate,
+        data_bitrate_explicit: configured_fd_bitrate.is_some(),
         nodes: nodes.into_iter().collect(),
         messages,
     }

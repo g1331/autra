@@ -676,6 +676,8 @@ export type DbcDeltaPreview = {
   revision: string;
   targetChannel: string;
   clusterShortName: string;
+  clusterPath: string;
+  dbcPath: string;
   ecuNode: string;
   availableEcuNodes: string[];
   dbcFileName: string;
@@ -760,7 +762,10 @@ export type DbcFindingCode =
   | 'linearScalingMetadataOnly'
   | 'mixedTxCycleTime'
   | 'mixedRxFrameTimeout'
-  | 'multipleTransmitters';
+  | 'multipleTransmitters'
+  | 'handAuthoredFrameCollision'
+  | 'validationFailed'
+  | 'canIfHandleRenumbered';
 
 /**  Complete pre-import inspection report returned to callers and UI before creating a project. */
 export type DbcInspectionReport = {

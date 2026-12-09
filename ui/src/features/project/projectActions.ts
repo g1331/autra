@@ -7,6 +7,7 @@ import type {
   DbcChannelInput,
   ExternalOpenRequest,
   IntegrationInspection,
+  ProjectProjection,
   RecentProject,
   WorkspaceView,
 } from '../../ipc/types';
@@ -369,22 +370,31 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             setNotice({ tone: 'error', text: message('workflow.dbc.deltaNoChannels') });
             return;
           }
-          const matched = preferredChannel
-            ? channels.find(
+          const trimmedPref = preferredChannel?.trim() ?? '';
+          const matched = trimmedPref
+            ? (channels.find(
                 (ch) =>
-                  ch.channelName === preferredChannel ||
-                  ch.clusterShortName === preferredChannel ||
-                  ch.channelName.toLowerCase() === preferredChannel.toLowerCase(),
-              )
+                  ch.clusterPath === trimmedPref || trimmedPref.startsWith(`${ch.clusterPath}/`),
+              ) ??
+              (() => {
+                const nameMatches = channels.filter(
+                  (ch) =>
+                    ch.channelName === trimmedPref ||
+                    ch.clusterShortName === trimmedPref ||
+                    ch.channelName.toLowerCase() === trimmedPref.toLowerCase(),
+                );
+                return nameMatches.length === 1 ? nameMatches[0] : undefined;
+              })())
             : undefined;
           const selected = matched ?? channels[0];
           patchState({
             dbcDeltaOpen: true,
             dbcDeltaChannels: channels,
-            dbcDeltaTargetChannel: selected.channelName,
+            dbcDeltaTargetChannel: selected.clusterPath,
             dbcDeltaPath: '',
             dbcDeltaEcuNode: selected.defaultEcuNode,
             dbcDeltaPreview: null,
+            dbcDeltaPreviewInputs: null,
             dbcDeltaDiffPath: '',
             notice: null,
           });
@@ -397,6 +407,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     patchState({
       dbcDeltaOpen: false,
       dbcDeltaPreview: null,
+      dbcDeltaPreviewInputs: null,
       dbcDeltaDiffPath: '',
     });
   }
@@ -411,6 +422,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const targetChannel = (overrides?.targetChannel ?? current.dbcDeltaTargetChannel).trim();
     const dbcPath = (overrides?.dbcPath ?? current.dbcDeltaPath).trim();
     const ecuNode = (overrides?.ecuNode ?? current.dbcDeltaEcuNode).trim();
+    // Always clear any prior preview before starting a new comparison so cancellation or
+    // failure can never leave an older channel/file/ECU preview armed for Confirm.
+    patchState({
+      ...(overrides?.targetChannel !== undefined ? { dbcDeltaTargetChannel: targetChannel } : {}),
+      ...(overrides?.dbcPath !== undefined ? { dbcDeltaPath: dbcPath } : {}),
+      ...(overrides?.ecuNode !== undefined ? { dbcDeltaEcuNode: ecuNode } : {}),
+      dbcDeltaPreview: null,
+      dbcDeltaPreviewInputs: null,
+      dbcDeltaDiffPath: '',
+    });
     if (!targetChannel || !dbcPath) {
       setNotice({ tone: 'error', text: message('workflow.dbc.deltaRequireInputs') });
       return;
@@ -428,11 +449,17 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       (preview) => {
         const firstChanged =
           preview.files.find((f) => f.changed)?.path ?? preview.files[0]?.path ?? '';
+        const boundChannel = preview.clusterPath || targetChannel;
         patchState({
-          dbcDeltaTargetChannel: preview.targetChannel,
+          dbcDeltaTargetChannel: boundChannel,
           dbcDeltaPath: dbcPath,
           dbcDeltaEcuNode: preview.ecuNode,
           dbcDeltaPreview: preview,
+          dbcDeltaPreviewInputs: {
+            targetChannel: boundChannel,
+            dbcPath,
+            ecuNode: preview.ecuNode,
+          },
           dbcDeltaDiffPath: firstChanged,
           notice: null,
         });
@@ -455,7 +482,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       );
       const path = Array.isArray(selected) ? selected[0] : selected;
       if (typeof path === 'string' && path.trim()) {
-        patchState({ dbcDeltaPath: path, dbcDeltaPreview: null });
+        patchState({
+          dbcDeltaPath: path,
+          dbcDeltaPreview: null,
+          dbcDeltaPreviewInputs: null,
+          dbcDeltaDiffPath: '',
+        });
         if (stateRef.current.dbcDeltaTargetChannel.trim()) {
           await previewDbcDeltaUpdate({ dbcPath: path });
         }
@@ -472,13 +504,29 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const current = stateRef.current;
     const preview = current.dbcDeltaPreview;
     if (!current.workspace || !preview || !preview.canApply || !preview.hasChanges) return;
+    const currentChannel = current.dbcDeltaTargetChannel.trim();
+    const currentPath = current.dbcDeltaPath.trim();
+    const currentEcu = current.dbcDeltaEcuNode.trim();
+    const bound = current.dbcDeltaPreviewInputs;
+    const expectedChannel = (bound?.targetChannel ?? preview.clusterPath).trim();
+    const expectedPath = (bound?.dbcPath ?? preview.dbcPath).trim();
+    const expectedEcu = (bound?.ecuNode ?? preview.ecuNode).trim();
+    if (
+      !currentPath ||
+      currentChannel !== expectedChannel ||
+      currentPath !== expectedPath ||
+      currentEcu !== expectedEcu
+    ) {
+      return;
+    }
     const request = {
-      targetChannel: preview.targetChannel,
-      dbcPath: current.dbcDeltaPath.trim(),
+      targetChannel: preview.clusterPath,
+      dbcPath: currentPath,
       ecuNode: preview.ecuNode.trim() || null,
     };
     const generation = epoch.current;
     let appliedWorkspace: WorkspaceView | null = null;
+    let appliedProjection: ProjectProjection | null = null;
     await run(
       { kind: 'action', label: message('activity.applyDbcDelta') },
       () =>
@@ -488,6 +536,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         }),
       (outcome) => {
         appliedWorkspace = outcome.workspace;
+        appliedProjection = outcome.projection;
         invalidateAfterEdit();
         patchState({
           workspace: outcome.workspace,
@@ -501,6 +550,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           applicationPreview: null,
           dbcDeltaOpen: false,
           dbcDeltaPreview: null,
+          dbcDeltaPreviewInputs: null,
           dbcDeltaDiffPath: '',
           sourceText: null,
           integrationInspection: null,
@@ -519,11 +569,30 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         });
       },
     );
-    if (
-      generation === epoch.current &&
-      appliedWorkspace &&
-      (appliedWorkspace as WorkspaceView).integrationCandidate
-    ) {
+    if (generation !== epoch.current || !appliedWorkspace || !appliedProjection) return;
+
+    // Reload active ARXML source tab text after a successful merge (matching batchEditing.ts).
+    const activeDoc = stateRef.current.activeDocument;
+    if (activeDoc.kind === 'source' && activeDoc.sourceId) {
+      const targetSourceId = activeDoc.sourceId;
+      const projectionSources = (appliedProjection as ProjectProjection).sources;
+      if (projectionSources.some((src) => src.sourceId === targetSourceId)) {
+        try {
+          const sourceText = await call('read_project_source', { sourceId: targetSourceId });
+          if (generation !== epoch.current) return;
+          patchState({ sourceText, activeSourceId: targetSourceId });
+        } catch (error) {
+          if (generation !== epoch.current) return;
+          patchState({ sourceText: null });
+          setNotice({
+            tone: 'error',
+            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+          });
+        }
+      }
+    }
+
+    if ((appliedWorkspace as WorkspaceView).integrationCandidate) {
       try {
         const report = await call('inspect_integration');
         if (generation === epoch.current) acceptIntegration(report);
@@ -610,6 +679,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcDeltaPath: '',
       dbcDeltaEcuNode: '',
       dbcDeltaPreview: null,
+      dbcDeltaPreviewInputs: null,
       dbcDeltaDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
@@ -698,6 +768,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcDeltaPath: '',
         dbcDeltaEcuNode: '',
         dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
         dbcDeltaDiffPath: '',
       });
       setIntegrationUnapplied(false);

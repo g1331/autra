@@ -38,6 +38,7 @@ export type ProjectState = {
   dbcDeltaPath: string;
   dbcDeltaEcuNode: string;
   dbcDeltaPreview: DbcDeltaPreview | null;
+  dbcDeltaPreviewInputs: { targetChannel: string; dbcPath: string; ecuNode: string } | null;
   dbcDeltaDiffPath: string;
   projectPreview: ProjectCreationPreview | null;
   projectPreviewKind: 'create' | 'save-as' | 'dbc';
@@ -80,6 +81,7 @@ export function initialProjectState(): ProjectState {
     dbcDeltaPath: '',
     dbcDeltaEcuNode: '',
     dbcDeltaPreview: null,
+    dbcDeltaPreviewInputs: null,
     dbcDeltaDiffPath: '',
     projectPreview: null,
     projectPreviewKind: 'create',

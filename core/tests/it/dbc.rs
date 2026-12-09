@@ -1285,26 +1285,33 @@ fn dbc_delta_merge_on_standard_template_adds_missing_scalar_types_cleanly() {
         Workspace::preview_project_creation(&project_dir, "TemplateEcu", "standard-ecu").unwrap();
     let mut workspace = Workspace::create_project_previewed(&preview_create).unwrap();
 
-    // Start from exported DBC of standard-ecu, then add a signed 16-bit signal (sint16 is absent in standard-ecu types.arxml).
-    let exported = workspace.export_dbc().unwrap();
-    let ch_name = exported.channels[0].channel_name.clone();
-    let upgraded_dbc = format!(
-        "{}\nBO_ 900 ExtraSensor: 8 Vector__XXX\n SG_ BatteryTemp : 0|16@1- (0.1,-40) [-40|125] \"C\" TemplateEcu\n",
-        exported.channels[0].contents
-    );
+    // Standard template frames have no DbcSource provenance (hand-authored); passing a DBC with
+    // a new signed 16-bit frame adds sint16 types while preserving template frames untouched.
+    let channels = workspace.list_dbc_channels().unwrap();
+    let ch_path = channels[0].cluster_path.clone();
+    let ch_name = channels[0].channel_name.clone();
+    let upgraded_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: TemplateEcu SensorNode
+
+BO_ 900 ExtraSensor: 8 SensorNode
+ SG_ BatteryTemp : 0|16@1- (0.1,-40) [-40|125] "C" TemplateEcu
+"#;
     let input = DbcTextInput {
-        channel_name: ch_name.clone(),
+        channel_name: ch_name,
         file_name: "template_v2.dbc".into(),
         bytes: upgraded_dbc.as_bytes().to_vec(),
     };
     let delta_preview = workspace
-        .preview_dbc_delta_update_text(&ch_name, &input, Some("TemplateEcu"))
+        .preview_dbc_delta_update_text(&ch_path, &input, Some("TemplateEcu"))
         .unwrap();
     assert!(
         delta_preview.can_apply,
         "expected clean apply: {delta_preview:?}"
     );
     assert_eq!(delta_preview.stats.added_messages, 1);
+    assert_eq!(delta_preview.stats.removed_messages, 0);
     assert_eq!(delta_preview.stats.added_signals, 1);
 
     // types.arxml must be updated to include Base_sint16 / sint16 / ApplicationSint16 / Sint16Interface
@@ -1332,7 +1339,7 @@ fn dbc_delta_merge_on_standard_template_adds_missing_scalar_types_cleanly() {
 
     workspace
         .apply_dbc_delta_update_text(
-            &ch_name,
+            &ch_path,
             &input,
             Some("TemplateEcu"),
             &delta_preview.revision,
@@ -1346,4 +1353,778 @@ fn dbc_delta_merge_on_standard_template_adds_missing_scalar_types_cleanly() {
     );
     let plan = workspace.integration_plan().unwrap();
     assert_eq!(plan.description().signals.len(), 3);
+}
+
+fn create_two_channel_dbc_workspace(scratch: &Scratch, name: &str) -> Workspace {
+    let ch0_path = scratch.0.join(format!("{name}_chassis.dbc"));
+    let ch1_path = scratch.0.join(format!("{name}_powertrain_fd.dbc"));
+    fs::write(&ch0_path, CHASSIS_DBC).unwrap();
+    fs::write(&ch1_path, POWERTRAIN_FD_DBC).unwrap();
+    let dir = scratch.0.join(name);
+    let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: dir.to_string_lossy().into_owned(),
+        name: name.into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![
+            DbcChannelInput {
+                channel_name: "ChassisCan".into(),
+                path: ch0_path.to_string_lossy().into_owned(),
+            },
+            DbcChannelInput {
+                channel_name: "PowertrainFd".into(),
+                path: ch1_path.to_string_lossy().into_owned(),
+            },
+        ],
+    })
+    .unwrap();
+    Workspace::create_dbc_project_previewed(&preview).unwrap()
+}
+
+#[test]
+fn dbc_delta_protects_hand_authored_frames_and_blocks_collisions() {
+    let scratch = Scratch::new();
+    let _ws = create_two_channel_dbc_workspace(&scratch, "HandAuthoredGuard");
+
+    // Strip DbcSource metadata from BodyStatusExtFrame and DoorStateSignal so BodyStatusExt
+    // represents a hand-authored non-DBC frame on ChassisCan.
+    let extract_path = scratch.0.join("HandAuthoredGuard/extract.arxml");
+    let extract_xml = fs::read_to_string(&extract_path).unwrap();
+    let strip_dbc_source_in_element = |xml: &str, short_name_tag: &str| -> String {
+        let anchor = format!("<SHORT-NAME>{short_name_tag}</SHORT-NAME>");
+        let pos = xml.find(&anchor).expect("short name anchor");
+        let after = &xml[pos..];
+        let admin_start = after.find("<ADMIN-DATA>").expect("admin-data start") + pos;
+        let admin_end = xml[admin_start..]
+            .find("</ADMIN-DATA>")
+            .expect("admin-data end")
+            + admin_start
+            + "</ADMIN-DATA>".len();
+        let mut out = xml.to_owned();
+        out.replace_range(admin_start..admin_end, "");
+        out
+    };
+    let stripped = strip_dbc_source_in_element(&extract_xml, "BodyStatusExtFrame");
+    let stripped = strip_dbc_source_in_element(&stripped, "DoorStateSignal");
+    let stripped = strip_dbc_source_in_element(&stripped, "CabinTempSignal");
+    fs::write(&extract_path, stripped).unwrap();
+    let mut workspace = Workspace::open_project_manifest(
+        &scratch.0.join("HandAuthoredGuard"),
+        &scratch.0.join("cache"),
+    )
+    .unwrap();
+
+    // Case A: Incoming DBC omits BodyStatusExt and adds a new frame -> BodyStatusExt MUST be preserved untouched!
+    let omit_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 256 VehicleSpeed: 8 SensorNode
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+ SG_ YawRate : 23|16@0- (0.01,0) [-327.68|327.67] "deg/s" BodyEcu
+
+BO_ 544 LampCmd: 8 BodyEcu
+ SG_ HeadlightMode : 0|8@1+ (1,0) [0|3] "" Gateway
+
+BA_DEF_ "Baudrate" INT 10000 1000000;
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_ "Baudrate" 500000;
+BA_ "GenMsgCycleTime" BO_ 256 20;
+BA_ "GenMsgCycleTime" BO_ 544 20;
+"#;
+    let omit_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "omit_hand_authored.dbc".into(),
+        bytes: omit_dbc.as_bytes().to_vec(),
+    };
+    let preview_a = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &omit_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        preview_a.can_apply,
+        "omitting a hand-authored frame should preserve it and apply cleanly: {preview_a:?}"
+    );
+    assert_eq!(preview_a.stats.removed_messages, 0);
+    assert_eq!(preview_a.stats.added_messages, 1);
+
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/ChassisCan",
+            &omit_input,
+            Some("BodyEcu"),
+            &preview_a.revision,
+        )
+        .unwrap();
+    let extract_after = workspace
+        .preview_save()
+        .unwrap()
+        .files
+        .into_iter()
+        .find(|f| f.path.ends_with("extract.arxml"))
+        .unwrap()
+        .after
+        .unwrap();
+    assert!(
+        extract_after.contains("BodyStatusExtFrame"),
+        "hand-authored frame must remain in extract.arxml"
+    );
+    assert!(extract_after.contains("LampCmdFrame"));
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    assert!(workspace.integration_plan().is_ok());
+
+    // Undo back to clean state before testing collisions.
+    workspace.undo().unwrap();
+
+    // Case B: Incoming DBC collides by CAN ID (0x200 extended = 0x80000200 = 2147484160)
+    let id_collision_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 256 VehicleSpeed: 8 SensorNode
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+ SG_ YawRate : 23|16@0- (0.01,0) [-327.68|327.67] "deg/s" BodyEcu
+
+BO_ 2147484160 CollidingIdMsg: 8 BodyEcu
+ SG_ StateBit : 0|8@1+ (1,0) [0|1] "" Gateway
+"#;
+    let id_col_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "id_collision.dbc".into(),
+        bytes: id_collision_dbc.as_bytes().to_vec(),
+    };
+    let preview_b = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &id_col_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(!preview_b.can_apply);
+    assert!(
+        preview_b
+            .conflicts
+            .iter()
+            .any(|c| c.code == DbcFindingCode::HandAuthoredFrameCollision),
+        "expected HandAuthoredFrameCollision on CAN ID collision: {:?}",
+        preview_b.conflicts
+    );
+
+    // Case C: Incoming DBC collides by short name ("BodyStatusExt") with a different CAN ID
+    let name_collision_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 256 VehicleSpeed: 8 SensorNode
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+ SG_ YawRate : 23|16@0- (0.01,0) [-327.68|327.67] "deg/s" BodyEcu
+
+BO_ 800 BodyStatusExt: 8 BodyEcu
+ SG_ StateBit : 0|8@1+ (1,0) [0|1] "" Gateway
+"#;
+    let name_col_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "name_collision.dbc".into(),
+        bytes: name_collision_dbc.as_bytes().to_vec(),
+    };
+    let preview_c = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &name_col_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(!preview_c.can_apply);
+    assert!(
+        preview_c
+            .conflicts
+            .iter()
+            .any(|c| c.code == DbcFindingCode::HandAuthoredFrameCollision),
+        "expected HandAuthoredFrameCollision on short-name collision: {:?}",
+        preview_c.conflicts
+    );
+}
+
+#[test]
+fn dbc_delta_widens_signal_scalar_type_preserving_dest_and_applying_cleanly() {
+    let scratch = Scratch::new();
+    let mut workspace = create_two_channel_dbc_workspace(&scratch, "SignalTypeWiden");
+
+    // Widen SpeedKph (uint16 -> uint32 via 24-bit) and DoorState (uint8 -> uint16 via 16-bit).
+    let widened_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 256 VehicleSpeed: 8 SensorNode
+ SG_ SpeedKph : 0|24@1+ (0.1,0) [0|300] "km/h" BodyEcu
+ SG_ YawRate : 31|16@0- (0.01,0) [-327.68|327.67] "deg/s" BodyEcu
+
+BO_ 2147484160 BodyStatusExt: 8 BodyEcu
+ SG_ DoorState : 0|16@1+ (1,0) [0|65535] "" Gateway
+
+BA_DEF_ "Baudrate" INT 10000 1000000;
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_ "Baudrate" 500000;
+BA_ "GenMsgCycleTime" BO_ 256 20;
+BA_ "GenMsgCycleTime" BO_ 2147484160 20;
+"#;
+    let input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "widened.dbc".into(),
+        bytes: widened_dbc.as_bytes().to_vec(),
+    };
+    let preview = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        preview.can_apply,
+        "widening scalar types must validate cleanly in preview: {preview:?}"
+    );
+
+    let extract_after = preview
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("extract.arxml"))
+        .unwrap()
+        .after
+        .as_deref()
+        .unwrap();
+    assert!(
+        extract_after
+            .contains(r#"<BASE-TYPE-REF DEST="SW-BASE-TYPE">/Types/Base_uint32</BASE-TYPE-REF>"#),
+        "BASE-TYPE-REF must preserve DEST attribute when widened to uint32"
+    );
+    assert!(
+        extract_after
+            .contains(r#"<BASE-TYPE-REF DEST="SW-BASE-TYPE">/Types/Base_uint16</BASE-TYPE-REF>"#),
+        "BASE-TYPE-REF must preserve DEST attribute when widened to uint16"
+    );
+
+    let app_after = preview
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("application.arxml"))
+        .unwrap()
+        .after
+        .as_deref()
+        .unwrap();
+    assert!(
+        app_after.contains(
+            r#"<REQUIRED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/Uint32Interface</REQUIRED-INTERFACE-TREF>"#
+        ),
+        "REQUIRED-INTERFACE-TREF must preserve DEST attribute"
+    );
+    assert!(
+        app_after.contains(
+            r#"<PROVIDED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/Uint16Interface</PROVIDED-INTERFACE-TREF>"#
+        ),
+        "PROVIDED-INTERFACE-TREF must preserve DEST attribute"
+    );
+    assert!(
+        app_after.contains(
+            r#"<DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/Uint32Interface/Value</DATA-ELEMENT-REF>"#
+        ),
+        "DATA-ELEMENT-REF must preserve DEST attribute"
+    );
+
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/ChassisCan",
+            &input,
+            Some("BodyEcu"),
+            &preview.revision,
+        )
+        .unwrap();
+    let validated = workspace.validate().unwrap();
+    assert!(
+        validated.issues.is_empty(),
+        "widened scalar type merge must pass native schema validation: {:?}",
+        validated.issues
+    );
+    assert!(workspace.integration_plan().is_ok());
+}
+
+#[test]
+fn dbc_delta_blocks_autosar_workbench_dtc_monitor_frame_sd_reference() {
+    let scratch = Scratch::new();
+    let _ws = create_two_channel_dbc_workspace(&scratch, "DtcMonitorRefGuard");
+
+    // Inject an AutosarWorkbenchDtc <SD GID="MonitorFrameRef"> referencing BodyStatusExtFrame.
+    let ecuc_path = scratch.0.join("DtcMonitorRefGuard/ecuc.arxml");
+    let mut ecuc_xml = fs::read_to_string(&ecuc_path).unwrap();
+    let dtc_sdg = r#"            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>DtcBodyLost</SHORT-NAME>
+              <ADMIN-DATA>
+                <SDGS>
+                  <SDG GID="AutosarWorkbenchDtc">
+                    <SD GID="MonitorFrameRef">/Extract/BodyStatusExtFrame</SD>
+                  </SDG>
+                </SDGS>
+              </ADMIN-DATA>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Dcm/DcmConfigSet</DEFINITION-REF>
+            </ECUC-CONTAINER-VALUE>
+"#;
+    let dcm_pos = ecuc_xml.find("<SHORT-NAME>Dcm</SHORT-NAME>").unwrap();
+    let containers_pos =
+        ecuc_xml[dcm_pos..].find("<CONTAINERS>").unwrap() + dcm_pos + "<CONTAINERS>".len();
+    ecuc_xml.insert_str(containers_pos, &format!("\n{dtc_sdg}"));
+    fs::write(&ecuc_path, ecuc_xml).unwrap();
+
+    let mut workspace = Workspace::open_project_manifest(
+        &scratch.0.join("DtcMonitorRefGuard"),
+        &scratch.0.join("cache"),
+    )
+    .unwrap();
+
+    // Remove BodyStatusExt in the updated DBC.
+    let remove_body_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 256 VehicleSpeed: 8 SensorNode
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+ SG_ YawRate : 23|16@0- (0.01,0) [-327.68|327.67] "deg/s" BodyEcu
+"#;
+    let input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "remove_dtc_monitored.dbc".into(),
+        bytes: remove_body_dbc.as_bytes().to_vec(),
+    };
+    let preview = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &input, Some("BodyEcu"))
+        .unwrap();
+    assert!(!preview.can_apply, "MonitorFrameRef must block removal");
+    assert!(
+        preview.reference_impacts.iter().any(|i| {
+            i.category == DbcReferenceCategory::Diagnostic
+                && i.blocking
+                && i.referencing_path.contains("DtcBodyLost")
+                && i.target_path == "/Extract/BodyStatusExtFrame"
+        }),
+        "expected blocking Diagnostic impact for MonitorFrameRef: {:?}",
+        preview.reference_impacts
+    );
+    assert!(
+        workspace
+            .apply_dbc_delta_update_text(
+                "/Extract/ChassisCan",
+                &input,
+                Some("BodyEcu"),
+                &preview.revision
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn dbc_delta_preserves_unspecified_baudrate_updates_fd_data_rate_and_upgrades_classic_to_fd() {
+    let scratch = Scratch::new();
+    let slow_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu SensorNode
+
+BO_ 256 SlowStatus: 8 SensorNode
+ SG_ TempRaw : 0|8@1+ (1,0) [0|255] "" BodyEcu
+
+BA_DEF_ "Baudrate" INT 10000 1000000;
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_ "Baudrate" 250000;
+BA_ "GenMsgCycleTime" BO_ 256 20;
+"#;
+    let slow_path = scratch.0.join("slow.dbc");
+    let pt_path = scratch.0.join("pt.dbc");
+    fs::write(&slow_path, slow_dbc).unwrap();
+    fs::write(&pt_path, POWERTRAIN_FD_DBC).unwrap();
+    let dir = scratch.0.join("BitrateFdDelta");
+    let preview_create = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: dir.to_string_lossy().into_owned(),
+        name: "BodyEcuApp".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![
+            DbcChannelInput {
+                channel_name: "SlowBus".into(),
+                path: slow_path.to_string_lossy().into_owned(),
+            },
+            DbcChannelInput {
+                channel_name: "PowertrainFd".into(),
+                path: pt_path.to_string_lossy().into_owned(),
+            },
+        ],
+    })
+    .unwrap();
+    let mut workspace = Workspace::create_dbc_project_previewed(&preview_create).unwrap();
+
+    // Case A: DBC without BA_ "Baudrate" must preserve SlowBus's 250 kbps (zero false bitrate overwrite).
+    let no_baud_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu SensorNode
+
+BO_ 256 SlowStatus: 8 SensorNode
+ SG_ TempRaw : 0|8@1+ (1,0) [0|255] "" BodyEcu
+ SG_ PressRaw : 8|8@1+ (1,0) [0|255] "" BodyEcu
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_ "GenMsgCycleTime" BO_ 256 20;
+"#;
+    let no_baud_input = DbcTextInput {
+        channel_name: "SlowBus".into(),
+        file_name: "slow_no_baud.dbc".into(),
+        bytes: no_baud_dbc.as_bytes().to_vec(),
+    };
+    let preview_a = workspace
+        .preview_dbc_delta_update_text("/Extract/SlowBus", &no_baud_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(preview_a.can_apply);
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/SlowBus",
+            &no_baud_input,
+            Some("BodyEcu"),
+            &preview_a.revision,
+        )
+        .unwrap();
+    let slow_ch = workspace
+        .list_dbc_channels()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.cluster_path == "/Extract/SlowBus")
+        .unwrap();
+    assert_eq!(
+        slow_ch.nominal_bitrate, 250_000,
+        "omitted Baudrate in DBC must preserve existing 250 kbps bitrate"
+    );
+
+    // Case B: Explicit BaudrateCANFD change (2 Mbps -> 4 Mbps) on already-FD channel with no frame changes.
+    let fd_4m_dbc = POWERTRAIN_FD_DBC.replace(
+        r#"BA_ "BaudrateCANFD" 2000000;"#,
+        r#"BA_ "BaudrateCANFD" 4000000;"#,
+    );
+    let fd_4m_input = DbcTextInput {
+        channel_name: "PowertrainFd".into(),
+        file_name: "pt_4m.dbc".into(),
+        bytes: fd_4m_dbc.as_bytes().to_vec(),
+    };
+    let preview_b = workspace
+        .preview_dbc_delta_update_text("/Extract/PowertrainFd", &fd_4m_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        preview_b.has_changes && preview_b.can_apply,
+        "FD data bitrate change must be detected and applicable: {preview_b:?}"
+    );
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/PowertrainFd",
+            &fd_4m_input,
+            Some("BodyEcu"),
+            &preview_b.revision,
+        )
+        .unwrap();
+    let ecuc_after_b = workspace
+        .preview_save()
+        .unwrap()
+        .files
+        .into_iter()
+        .find(|f| f.path.ends_with("ecuc.arxml"))
+        .unwrap()
+        .after
+        .unwrap();
+    assert!(ecuc_after_b.contains("<VALUE>4000</VALUE>"));
+    assert_eq!(
+        ecuc_after_b
+            .matches("/CanControllerFdBaudrateConfig</DEFINITION-REF>")
+            .count(),
+        1,
+        "must update existing FD container without duplicating it"
+    );
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    assert!(workspace.integration_plan().is_ok());
+
+    // Case C: Classic -> CAN FD upgrade on SlowBus (inserts FD container into active CanControllerBaudrateConfig).
+    let upgrade_fd_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu SensorNode
+
+BO_ 256 SlowStatus: 16 SensorNode
+ SG_ TempRaw : 0|8@1+ (1,0) [0|255] "" BodyEcu
+ SG_ PressRaw : 8|8@1+ (1,0) [0|255] "" BodyEcu
+
+BA_DEF_ "BusType" STRING;
+BA_DEF_ "Baudrate" INT 10000 1000000;
+BA_DEF_ "BaudrateCANFD" INT 100000 16000000;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_ "BusType" "CAN FD";
+BA_ "Baudrate" 250000;
+BA_ "BaudrateCANFD" 4000000;
+BA_ "VFrameFormat" BO_ 256 4;
+BA_ "GenMsgCycleTime" BO_ 256 20;
+"#;
+    let upgrade_fd_input = DbcTextInput {
+        channel_name: "SlowBus".into(),
+        file_name: "slow_fd.dbc".into(),
+        bytes: upgrade_fd_dbc.as_bytes().to_vec(),
+    };
+    let preview_c = workspace
+        .preview_dbc_delta_update_text("/Extract/SlowBus", &upgrade_fd_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        preview_c.can_apply,
+        "Classic -> CAN FD upgrade must validate cleanly: {preview_c:?}"
+    );
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/SlowBus",
+            &upgrade_fd_input,
+            Some("BodyEcu"),
+            &preview_c.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    let plan = workspace.integration_plan().unwrap();
+    let slow_rt = plan
+        .description()
+        .communication_runtime
+        .as_ref()
+        .unwrap()
+        .channels
+        .iter()
+        .find(|ch| ch.nominal_bitrate == 250_000)
+        .unwrap();
+    assert!(slow_rt.brs);
+    assert_eq!(slow_rt.data_bitrate, Some(4_000_000));
+}
+
+#[test]
+fn dbc_delta_resolves_controller_non_positionally_disambiguates_cluster_path_and_checks_tx_cycle() {
+    let scratch = Scratch::new();
+    let _ws = create_two_channel_dbc_workspace(&scratch, "CtrlPathAndCycle");
+
+    // 1. Rename ChassisCan physical channel from "Channel" to "Bus0" in extract.arxml & ecuc.arxml,
+    //    AND swap CanControllerId values (Controller -> 1, Controller1 -> 0) so positional ID-sorted
+    //    index 0 points to Controller1 (PowertrainFd) instead of Controller (ChassisCan).
+    let extract_path = scratch.0.join("CtrlPathAndCycle/extract.arxml");
+    let extract_xml = fs::read_to_string(&extract_path).unwrap();
+    let extract_xml = extract_xml
+        .replacen(
+            "<CAN-PHYSICAL-CHANNEL>\n                  <SHORT-NAME>Channel</SHORT-NAME>",
+            "<CAN-PHYSICAL-CHANNEL>\n                  <SHORT-NAME>Bus0</SHORT-NAME>",
+            1,
+        )
+        .replace("/Extract/ChassisCan/Channel/", "/Extract/ChassisCan/Bus0/");
+    // Only rename the first cluster's physical channel (ChassisCan); restore PowertrainFd if needed.
+    fs::write(&extract_path, &extract_xml).unwrap();
+
+    let ecuc_path = scratch.0.join("CtrlPathAndCycle/ecuc.arxml");
+    let mut ecuc_xml = fs::read_to_string(&ecuc_path)
+        .unwrap()
+        .replace("/Extract/ChassisCan/Channel/", "/Extract/ChassisCan/Bus0/");
+    // Swap CanControllerId of Controller (0 -> 1) and Controller1 (1 -> 0).
+    let ctrl0_pos = ecuc_xml
+        .find("<SHORT-NAME>Controller</SHORT-NAME>")
+        .unwrap();
+    let ctrl1_pos = ecuc_xml
+        .find("<SHORT-NAME>Controller1</SHORT-NAME>")
+        .unwrap();
+    let swap_ctrl_id = |xml: &mut String, start: usize, from: &str, to: &str| {
+        let needle = format!(
+            "/CanControllerId</DEFINITION-REF>\n                      <VALUE>{from}</VALUE>"
+        );
+        let rel = xml[start..].find(&needle).expect("CanControllerId");
+        let abs = start + rel;
+        let replacement =
+            format!("/CanControllerId</DEFINITION-REF>\n                      <VALUE>{to}</VALUE>");
+        xml.replace_range(abs..abs + needle.len(), &replacement);
+    };
+    swap_ctrl_id(&mut ecuc_xml, ctrl1_pos, "1", "0");
+    swap_ctrl_id(&mut ecuc_xml, ctrl0_pos, "0", "1");
+    fs::write(&ecuc_path, &ecuc_xml).unwrap();
+
+    let mut workspace = Workspace::open_project_manifest(
+        &scratch.0.join("CtrlPathAndCycle"),
+        &scratch.0.join("cache"),
+    )
+    .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+
+    // Change ChassisCan baudrate to 250000 and add LampCmd -> must update Controller (NOT Controller1)
+    // and insert triggerings under /Extract/ChassisCan/Bus0!
+    let ctrl_update_dbc = format!(
+        "{}\nBO_ 544 LampCmd: 8 BodyEcu\n SG_ HeadlightMode : 0|8@1+ (1,0) [0|3] \"\" Gateway\nBA_ \"GenMsgCycleTime\" BO_ 544 20;\n",
+        CHASSIS_DBC.replace(r#"BA_ "Baudrate" 500000;"#, r#"BA_ "Baudrate" 250000;"#)
+    );
+    let ctrl_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "chassis_250k.dbc".into(),
+        bytes: ctrl_update_dbc.as_bytes().to_vec(),
+    };
+    let preview = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &ctrl_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(preview.can_apply, "expected clean apply: {preview:?}");
+    let extract_after = preview
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("extract.arxml"))
+        .unwrap()
+        .after
+        .as_deref()
+        .unwrap();
+    assert!(
+        extract_after.contains("/Extract/ChassisCan/Bus0/LampCmdPduTrigger"),
+        "new triggerings must use actual physical channel path /Extract/ChassisCan/Bus0"
+    );
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/ChassisCan",
+            &ctrl_input,
+            Some("BodyEcu"),
+            &preview.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    let plan = workspace.integration_plan().unwrap();
+    let rt_channels = &plan
+        .description()
+        .communication_runtime
+        .as_ref()
+        .unwrap()
+        .channels;
+    assert!(
+        rt_channels
+            .iter()
+            .any(|ch| ch.controller.ends_with("/Controller") && ch.nominal_bitrate == 250_000),
+        "CanIf-referenced Controller (ChassisCan) must be updated to 250 kbps: {rt_channels:?}"
+    );
+    assert!(
+        rt_channels
+            .iter()
+            .any(|ch| ch.controller.ends_with("/Controller1") && ch.nominal_bitrate == 500_000),
+        "PowertrainFd Controller1 must remain at 500 kbps: {rt_channels:?}"
+    );
+    workspace.undo().unwrap();
+
+    // 2. Existing Tx frame cycleTimeMs change (20 ms -> 50 ms) must surface an explicit blocking conflict.
+    let bad_tx_cycle_dbc = CHASSIS_DBC.replace(
+        "BA_ \"GenMsgCycleTime\" BO_ 2147484160 20;",
+        "BA_ \"GenMsgCycleTime\" BO_ 2147484160 50;",
+    );
+    let tx_cycle_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "tx_cycle_conflict.dbc".into(),
+        bytes: bad_tx_cycle_dbc.as_bytes().to_vec(),
+    };
+    let tx_cycle_preview = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &tx_cycle_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(!tx_cycle_preview.can_apply);
+    assert!(
+        tx_cycle_preview
+            .conflicts
+            .iter()
+            .any(|c| c.code == DbcFindingCode::MixedTxCycleTime),
+        "expected MixedTxCycleTime error conflict: {:?}",
+        tx_cycle_preview.conflicts
+    );
+
+    // 3. Clearing target channel when BodyEcu exists in BU_: and PowertrainFd still has Rx signals.
+    let clear_channel_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 777 UnrelatedMsg: 8 SensorNode
+ SG_ OtherSig : 0|8@1+ (1,0) [0|255] "" Gateway
+"#;
+    let clear_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "clear_chassis.dbc".into(),
+        bytes: clear_channel_dbc.as_bytes().to_vec(),
+    };
+    let clear_preview = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &clear_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        clear_preview.can_apply,
+        "clearing target channel while another channel retains Rx must be allowed: {clear_preview:?}"
+    );
+    assert_eq!(clear_preview.stats.removed_messages, 2);
+    // Target-channel-first CanIf handle compaction moves ChassisCan's own diagnostic handle
+    // into slot 0, leaving PowertrainFd untouched OR honestly omitting it from preserved.other_channels.
+    let pt_renumbered = clear_preview
+        .unsupported_items
+        .iter()
+        .any(|f| f.code == DbcFindingCode::CanIfHandleRenumbered && f.channel == "PowertrainFd");
+    assert_eq!(
+        clear_preview
+            .preserved
+            .other_channels
+            .iter()
+            .any(|ch| ch == "PowertrainFd"),
+        !pt_renumbered,
+        "preserved.other_channels must honestly match whether PowertrainFd had CanIf handles renumbered"
+    );
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/ChassisCan",
+            &clear_input,
+            Some("BodyEcu"),
+            &clear_preview.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    assert!(workspace.integration_plan().is_ok());
+    workspace.undo().unwrap();
+
+    // 4. Duplicate CAN-CLUSTER short-names across two AR-PACKAGEs: short name must error as ambiguous,
+    //    while canonical cluster_path disambiguates cleanly.
+    let mut dup_extract = fs::read_to_string(&extract_path).unwrap();
+    let alt_pkg = r#"    <AR-PACKAGE>
+      <SHORT-NAME>AltExtract</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-CLUSTER>
+          <SHORT-NAME>ChassisCan</SHORT-NAME>
+          <CAN-CLUSTER-VARIANTS>
+            <CAN-CLUSTER-CONDITIONAL>
+              <BAUDRATE>500000</BAUDRATE>
+              <PHYSICAL-CHANNELS>
+                <CAN-PHYSICAL-CHANNEL>
+                  <SHORT-NAME>Channel</SHORT-NAME>
+                </CAN-PHYSICAL-CHANNEL>
+              </PHYSICAL-CHANNELS>
+            </CAN-CLUSTER-CONDITIONAL>
+          </CAN-CLUSTER-VARIANTS>
+        </CAN-CLUSTER>
+      </ELEMENTS>
+    </AR-PACKAGE>
+"#;
+    let close_pkgs = dup_extract.rfind("</AR-PACKAGES>").unwrap();
+    dup_extract.insert_str(close_pkgs, alt_pkg);
+    fs::write(&extract_path, dup_extract).unwrap();
+
+    let dup_ws = Workspace::open_project_manifest(
+        &scratch.0.join("CtrlPathAndCycle"),
+        &scratch.0.join("cache"),
+    )
+    .unwrap();
+    let listed = dup_ws.list_dbc_channels().unwrap();
+    assert!(
+        listed
+            .iter()
+            .any(|c| c.cluster_path == "/Extract/ChassisCan")
+    );
+    assert!(
+        listed
+            .iter()
+            .any(|c| c.cluster_path == "/AltExtract/ChassisCan")
+    );
+
+    assert!(
+        dup_ws
+            .preview_dbc_delta_update_text("ChassisCan", &ctrl_input, Some("BodyEcu"))
+            .is_err(),
+        "ambiguous short channel name must be rejected"
+    );
+    let disambiguated = dup_ws
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &ctrl_input, Some("BodyEcu"))
+        .unwrap();
+    assert_eq!(disambiguated.cluster_path, "/Extract/ChassisCan");
+    assert!(disambiguated.can_apply);
 }

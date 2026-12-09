@@ -17,6 +17,7 @@ mod integration_editor;
 mod persistence;
 mod project;
 mod projection;
+pub(crate) use projection::is_product_sd_reference;
 mod variants;
 
 pub use history::{DEFAULT_HISTORY_CAPACITY, DEFAULT_HISTORY_MAX_BYTES};
@@ -486,24 +487,24 @@ impl Workspace {
         self.ensure_sources_current()
     }
 
-    /// Atomically replace modified ARXML source texts as a single workspace history step.
-    pub(crate) fn apply_source_replacements(
-        &mut self,
+    pub(crate) fn validate_source_replacements(
+        &self,
         replacements: &BTreeMap<usize, String>,
-        history_label: crate::message::LocalizedText,
-    ) -> Result<u32, crate::message::LocalizedText> {
+    ) -> Result<Option<(Workspace, u32)>, crate::message::LocalizedText> {
         self.ensure_sources_current()?;
         let mut changed_count = 0u32;
         for (&index, next_text) in replacements {
             let file = self.files.get(index).ok_or_else(|| {
-                crate::product_message!("backend.dbc.delta.source_index_out_of_bounds")
+                crate::message::LocalizedText::from(format!(
+                    "internal error: source index {index} out of bounds"
+                ))
             })?;
             if file.text != *next_text {
                 changed_count = changed_count.saturating_add(1);
             }
         }
         if changed_count == 0 {
-            return Ok(0);
+            return Ok(None);
         }
 
         let mut candidate = self.clone();
@@ -513,13 +514,18 @@ impl Workspace {
             }
         }
 
-        // Validate candidate references and XML/schema integrity before publishing.
-        let before_unresolved = self.unresolved_reference_paths()?;
-        let after_unresolved = candidate.unresolved_reference_paths()?;
-        let newly_unresolved: Vec<String> = after_unresolved
-            .difference(&before_unresolved)
-            .cloned()
-            .collect();
+        // Validate candidate references (location-scoped, including product <SD> refs) and XML/schema integrity.
+        let before_unresolved = self.unresolved_reference_counts()?;
+        let after_unresolved = candidate.unresolved_reference_counts()?;
+        let mut newly_unresolved: Vec<String> = Vec::new();
+        for (key, &after_count) in &after_unresolved {
+            let before_count = before_unresolved.get(key).copied().unwrap_or(0);
+            if after_count > before_count {
+                for _ in 0..(after_count - before_count) {
+                    newly_unresolved.push(format!("{} -> {}", key.owner_path, key.target));
+                }
+            }
+        }
         if !newly_unresolved.is_empty() {
             return Err(crate::product_message!(
                 "backend.dbc.delta.unresolved_references_introduced",
@@ -549,6 +555,21 @@ impl Workspace {
             }
         }
 
+        Ok(Some((candidate, changed_count)))
+    }
+
+    /// Atomically replace modified ARXML source texts as a single workspace history step.
+    pub(crate) fn apply_source_replacements(
+        &mut self,
+        replacements: &BTreeMap<usize, String>,
+        history_label: crate::message::LocalizedText,
+    ) -> Result<u32, crate::message::LocalizedText> {
+        let Some((mut candidate, changed_count)) =
+            self.validate_source_replacements(replacements)?
+        else {
+            return Ok(0);
+        };
+
         candidate.revision = self.revision.checked_add(1).ok_or_else(|| {
             crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
         })?;
@@ -557,27 +578,91 @@ impl Workspace {
         Ok(changed_count)
     }
 
-    fn unresolved_reference_paths(
+    fn unresolved_reference_counts(
         &self,
-    ) -> Result<BTreeSet<String>, crate::message::LocalizedText> {
+    ) -> Result<UnresolvedRefCounts, crate::message::LocalizedText> {
         let paths = self.all_paths()?;
-        let mut unresolved = BTreeSet::new();
-        for file in &self.files {
+        let mut unresolved = UnresolvedRefCounts::new();
+        for (file_idx, file) in self.files.iter().enumerate() {
             let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
-            for node in doc.descendants().filter(|n| {
-                n.is_element()
-                    && n.tag_name().name().ends_with("-REF")
-                    && n.tag_name().name() != "DEFINITION-REF"
-            }) {
-                if let Some(reference) = node.text()
-                    && reference.starts_with('/')
-                    && !paths.contains(reference)
-                    && !reference.starts_with("/AUTOSAR/EcucDefs/")
-                {
-                    unresolved.insert(reference.to_owned());
-                }
-            }
+            collect_unresolved_in_node(doc.root_element(), file_idx, "", &paths, &mut unresolved);
         }
         Ok(unresolved)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct UnresolvedRefKey {
+    file_idx: usize,
+    owner_path: String,
+    ref_kind: String,
+    dest: String,
+    target: String,
+}
+
+type UnresolvedRefCounts = BTreeMap<UnresolvedRefKey, usize>;
+
+fn collect_unresolved_in_node(
+    node: roxmltree::Node<'_, '_>,
+    file_idx: usize,
+    parent_path: &str,
+    paths: &BTreeSet<String>,
+    unresolved: &mut UnresolvedRefCounts,
+) {
+    let short_name = node
+        .children()
+        .find(|c| c.is_element() && c.tag_name().name() == "SHORT-NAME")
+        .and_then(|c| c.text())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let current_path = match short_name {
+        Some(name) if parent_path.is_empty() => format!("/{name}"),
+        Some(name) => format!("{parent_path}/{name}"),
+        None => parent_path.to_owned(),
+    };
+
+    let tag = node.tag_name().name();
+    let is_ref_tag = (tag.ends_with("-REF") || tag.ends_with("-TREF")) && tag != "DEFINITION-REF";
+    let is_sd_ref = projection::is_product_sd_reference(node);
+    if (is_ref_tag || is_sd_ref)
+        && let Some(reference) = node.text().map(str::trim)
+        && reference.starts_with('/')
+        && !paths.contains(reference)
+        && !reference.starts_with("/AUTOSAR/EcucDefs/")
+    {
+        let ref_kind = if is_sd_ref {
+            let sdg_gid = node
+                .parent_element()
+                .and_then(|p| p.attribute("GID"))
+                .unwrap_or("");
+            let sd_gid = node.attribute("GID").unwrap_or("");
+            format!("SD:{sdg_gid}:{sd_gid}")
+        } else if tag == "VALUE-REF" {
+            let def = node
+                .parent_element()
+                .and_then(|p| {
+                    p.children()
+                        .find(|c| c.is_element() && c.tag_name().name() == "DEFINITION-REF")
+                })
+                .and_then(|d| d.text())
+                .map(str::trim)
+                .unwrap_or("");
+            format!("VALUE-REF:{def}")
+        } else {
+            tag.to_owned()
+        };
+        let dest = node.attribute("DEST").unwrap_or("").to_owned();
+        let key = UnresolvedRefKey {
+            file_idx,
+            owner_path: current_path.clone(),
+            ref_kind,
+            dest,
+            target: reference.to_owned(),
+        };
+        *unresolved.entry(key).or_insert(0) += 1;
+    }
+
+    for child in node.children().filter(|c| c.is_element()) {
+        collect_unresolved_in_node(child, file_idx, &current_path, paths, unresolved);
     }
 }

@@ -183,9 +183,36 @@ function useWorkbenchController() {
     setDbcProjectPreview: field('dbcProjectPreview'),
     setDbcExportPreview: field('dbcExportPreview'),
     setDbcExportDirectory: field('dbcExportDirectory'),
-    setDbcDeltaTargetChannel: field('dbcDeltaTargetChannel'),
-    setDbcDeltaPath: field('dbcDeltaPath'),
-    setDbcDeltaEcuNode: field('dbcDeltaEcuNode'),
+    setDbcDeltaTargetChannel: (next: string | ((previous: string) => string)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.dbcDeltaTargetChannel) : next;
+      session.patchState({
+        dbcDeltaTargetChannel: resolved,
+        dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
+        dbcDeltaDiffPath: '',
+      });
+    },
+    setDbcDeltaPath: (next: string | ((previous: string) => string)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.dbcDeltaPath) : next;
+      session.patchState({
+        dbcDeltaPath: resolved,
+        dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
+        dbcDeltaDiffPath: '',
+      });
+    },
+    setDbcDeltaEcuNode: (next: string | ((previous: string) => string)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.dbcDeltaEcuNode) : next;
+      session.patchState({
+        dbcDeltaEcuNode: resolved,
+        dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
+        dbcDeltaDiffPath: '',
+      });
+    },
     setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
     setToolWindow: field('toolWindow'),
     setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {

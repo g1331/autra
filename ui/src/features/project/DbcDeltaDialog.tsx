@@ -137,6 +137,7 @@ export type DbcDeltaController = Pick<
   | 'dbcDeltaOpen'
   | 'dbcDeltaPath'
   | 'dbcDeltaPreview'
+  | 'dbcDeltaPreviewInputs'
   | 'dbcDeltaTargetChannel'
   | 'native'
   | 'notice'
@@ -160,10 +161,18 @@ export function DbcDeltaDialog({
   if (!c.dbcDeltaOpen) return null;
 
   const preview = c.dbcDeltaPreview;
-  const channelOptions = c.dbcDeltaChannels.map((ch) => ({
-    value: ch.channelName,
-    label: `${ch.channelName} (${ch.fdEnabled ? 'CAN FD · ' : ''}${Math.round(ch.nominalBitrate / 1000)} kbps · ${ch.frameCount})`,
-  }));
+  const channelNameCounts = new Map<string, number>();
+  for (const ch of c.dbcDeltaChannels) {
+    channelNameCounts.set(ch.channelName, (channelNameCounts.get(ch.channelName) ?? 0) + 1);
+  }
+  const channelOptions = c.dbcDeltaChannels.map((ch) => {
+    const disambiguate = (channelNameCounts.get(ch.channelName) ?? 0) > 1;
+    const prefix = disambiguate ? `${ch.channelName} · ${ch.clusterPath}` : ch.channelName;
+    return {
+      value: ch.clusterPath,
+      label: `${prefix} (${ch.fdEnabled ? 'CAN FD · ' : ''}${Math.round(ch.nominalBitrate / 1000)} kbps · ${ch.frameCount})`,
+    };
+  });
 
   const ecuNodes = preview?.availableEcuNodes ?? [];
   const ecuOptions = ecuNodes.length
@@ -176,6 +185,15 @@ export function DbcDeltaDialog({
   const blockingCount = blockingRefs.length + (preview?.conflicts.length ?? 0);
   const changedFileCount = preview?.files.filter((file) => file.changed).length ?? 0;
 
+  const previewMatchesInputs = Boolean(
+    preview &&
+    c.dbcDeltaTargetChannel.trim() ===
+      (c.dbcDeltaPreviewInputs?.targetChannel ?? preview.clusterPath).trim() &&
+    c.dbcDeltaPath.trim() === (c.dbcDeltaPreviewInputs?.dbcPath ?? preview.dbcPath).trim() &&
+    c.dbcDeltaPath.trim().length > 0 &&
+    c.dbcDeltaEcuNode.trim() === (c.dbcDeltaPreviewInputs?.ecuNode ?? preview.ecuNode).trim(),
+  );
+
   const footerText = !preview
     ? ''
     : blockingCount > 0
@@ -185,7 +203,12 @@ export function DbcDeltaDialog({
         : t('workflow.dbc.deltaFooterReady', { files: changedFileCount });
 
   const canConfirm = Boolean(
-    !c.busy && preview && preview.canApply && preview.hasChanges && blockingCount === 0,
+    !c.busy &&
+    preview &&
+    previewMatchesInputs &&
+    preview.canApply &&
+    preview.hasChanges &&
+    blockingCount === 0,
   );
   const selectedDiffPath =
     preview?.files.find((f) => f.path === c.dbcDeltaDiffPath)?.path ??

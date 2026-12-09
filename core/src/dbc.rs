@@ -100,6 +100,9 @@ pub enum DbcFindingCode {
     MixedTxCycleTime,
     MixedRxFrameTimeout,
     MultipleTransmitters,
+    HandAuthoredFrameCollision,
+    ValidationFailed,
+    CanIfHandleRenumbered,
 }
 
 /// One transparent finding (blocking conflict or unsupported DBC feature).
@@ -382,6 +385,8 @@ pub struct DbcDeltaPreview {
     pub revision: String,
     pub target_channel: String,
     pub cluster_short_name: String,
+    pub cluster_path: String,
+    pub dbc_path: String,
     pub ecu_node: String,
     pub available_ecu_nodes: Vec<String>,
     pub dbc_file_name: String,

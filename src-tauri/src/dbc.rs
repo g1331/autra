@@ -343,11 +343,15 @@ BO_ 288 BrakeMsg: 8 Sensor
         assert_eq!(ch_reply.value[0].channel_name, "MainCan");
 
         let req = DbcDeltaRequest {
-            target_channel: "MainCan".into(),
+            target_channel: ch_reply.value[0].cluster_path.clone(),
             dbc_path: v2_path.to_string_lossy().into_owned(),
             ecu_node: Some("BodyEcu".into()),
         };
         let preview_reply = run_preview_dbc_delta_update(&state, &fp1, &req).unwrap();
+        assert_eq!(
+            preview_reply.value.cluster_path,
+            ch_reply.value[0].cluster_path
+        );
         assert!(preview_reply.value.can_apply);
         assert_eq!(preview_reply.value.stats.added_messages, 1);
         assert_eq!(preview_reply.value.stats.modified_messages, 1);

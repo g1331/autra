@@ -75,12 +75,22 @@ const SAMPLE_CHANNELS = [
   },
 ];
 
-function makeDeltaPreview({ blocking = false, hasChanges = true } = {}) {
+function makeDeltaPreview({
+  blocking = false,
+  hasChanges = true,
+  targetChannel = 'ChassisCan',
+  clusterPath = '/Extract/ChassisCan',
+  dbcPath = '/tmp/chassis_v2.dbc',
+  ecuNode = 'BodyEcu',
+  revision = 'delta-rev-1',
+} = {}) {
   return {
-    revision: 'delta-rev-1',
-    targetChannel: 'ChassisCan',
-    clusterShortName: 'ChassisCan',
-    ecuNode: 'BodyEcu',
+    revision,
+    targetChannel,
+    clusterShortName: targetChannel,
+    clusterPath,
+    dbcPath,
+    ecuNode,
     availableEcuNodes: ['BodyEcu', 'Gateway', 'SensorNode'],
     dbcFileName: 'chassis_v2.dbc',
     stats: hasChanges
@@ -259,10 +269,15 @@ function makeDialogController(overrides = {}) {
     setDbcDeltaTargetChannel: vi.fn(),
     dbcDeltaOpen: true,
     dbcDeltaChannels: SAMPLE_CHANNELS,
-    dbcDeltaTargetChannel: 'ChassisCan',
+    dbcDeltaTargetChannel: '/Extract/ChassisCan',
     dbcDeltaPath: '/tmp/chassis_v2.dbc',
     dbcDeltaEcuNode: 'BodyEcu',
     dbcDeltaPreview: makeDeltaPreview(),
+    dbcDeltaPreviewInputs: {
+      targetChannel: '/Extract/ChassisCan',
+      dbcPath: '/tmp/chassis_v2.dbc',
+      ecuNode: 'BodyEcu',
+    },
     dbcDeltaDiffPath: '/proj/extract.arxml',
     ...overrides,
   };
@@ -504,12 +519,12 @@ test('useWorkbench DBC delta merge refreshes workspace/projection and integrates
   });
   await waitFor(() => expect(result.current.workspace?.name).toBe('BodyEcuApp'));
 
-  // Open DBC delta modal -> loads channels
+  // Open DBC delta modal -> loads channels and binds canonical clusterPath
   await act(async () => {
     await result.current.openDbcDeltaUpdate('ChassisCan');
   });
   expect(result.current.dbcDeltaOpen).toBe(true);
-  expect(result.current.dbcDeltaTargetChannel).toBe('ChassisCan');
+  expect(result.current.dbcDeltaTargetChannel).toBe('/Extract/ChassisCan');
   expect(result.current.dbcDeltaChannels.length).toBe(2);
 
   // Preview delta update
@@ -542,6 +557,311 @@ test('useWorkbench DBC delta merge refreshes workspace/projection and integrates
   expect(result.current.workspace?.dirty).toBe(true);
   expect(result.current.canUndo).toBe(true);
   expect(result.current.canRedo).toBe(false);
+});
+
+test('stale DBC delta preview clears on channel/path/ECU change or failed preview and blocks Confirm on mismatch', async () => {
+  const previewA = makeDeltaPreview({
+    targetChannel: 'ChassisCan',
+    clusterPath: '/Extract/ChassisCan',
+    dbcPath: '/tmp/chassis_v2.dbc',
+    ecuNode: 'BodyEcu',
+    revision: 'rev-A',
+  });
+  let failNextPreview = false;
+
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: 'fp-1',
+      hasWorkspace: true,
+    });
+  const reply = (value, requestedFp) => ({
+    value,
+    capabilities: caps(),
+    inputFingerprint: requestedFp ?? 'fp-1',
+  });
+
+  const applyCalls = [];
+  native.invoke.mockImplementation(async (command, args) => {
+    const reqFp = args?.fingerprint;
+    switch (command) {
+      case 'workbench_capabilities':
+        return caps();
+      case 'open_project':
+        return reply(
+          {
+            integrationCandidate: true,
+            applicationInitialized: false,
+            name: 'BodyEcuApp',
+            files: [{ path: '/proj/extract.arxml', readonly: true, retainedCount: 12 }],
+            issues: [],
+            dirty: false,
+          },
+          reqFp,
+        );
+      case 'project_projection':
+        return reply(
+          {
+            workspaceEpoch: 'epoch-1',
+            inputFingerprint: 'fp-1',
+            definitionFingerprint: 'def-1',
+            projectPath: '/proj/BodyEcuApp.autra',
+            dirty: false,
+            sources: [{ sourceId: 'src-extract', path: '/proj/extract.arxml', sha256: 'h-0' }],
+            objects: [],
+            fields: [],
+            references: [],
+            validation: [],
+            capabilities: [],
+            extensionDefinitions: [],
+            creationTemplates: [],
+          },
+          reqFp,
+        );
+      case 'inspect_integration':
+        return reply({ description: null, diagnostics: [], layers: null }, reqFp);
+      case 'list_dbc_channels':
+        return reply(SAMPLE_CHANNELS, reqFp);
+      case 'preview_dbc_delta_update':
+        if (failNextPreview) {
+          throw new Error('Canceled or failed preview for Channel B');
+        }
+        return reply(previewA, reqFp);
+      case 'apply_dbc_delta_update':
+        applyCalls.push(args);
+        return reply(null, reqFp);
+      default:
+        return reply(null, reqFp);
+    }
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+  act(() => result.current.setImportPaths(['/proj/extract.arxml']));
+  await act(async () => {
+    result.current.importProject();
+  });
+  await waitFor(() => expect(result.current.workspace?.name).toBe('BodyEcuApp'));
+
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('/Extract/ChassisCan');
+  });
+  await act(async () => {
+    await result.current.previewDbcDeltaUpdate({ dbcPath: '/tmp/chassis_v2.dbc' });
+  });
+  expect(result.current.dbcDeltaPreview?.revision).toBe('rev-A');
+
+  // Changing target channel clears stale preview immediately
+  act(() => result.current.setDbcDeltaTargetChannel('/Extract/PowertrainFd'));
+  expect(result.current.dbcDeltaPreview).toBeNull();
+  expect(result.current.dbcDeltaPreviewInputs).toBeNull();
+
+  // Re-preview Channel A, then changing path clears stale preview
+  await act(async () => {
+    await result.current.previewDbcDeltaUpdate({
+      targetChannel: '/Extract/ChassisCan',
+      dbcPath: '/tmp/chassis_v2.dbc',
+    });
+  });
+  expect(result.current.dbcDeltaPreview?.revision).toBe('rev-A');
+  act(() => result.current.setDbcDeltaPath('/tmp/other.dbc'));
+  expect(result.current.dbcDeltaPreview).toBeNull();
+
+  // Re-preview Channel A, then changing ECU node clears stale preview
+  await act(async () => {
+    await result.current.previewDbcDeltaUpdate({
+      targetChannel: '/Extract/ChassisCan',
+      dbcPath: '/tmp/chassis_v2.dbc',
+    });
+  });
+  expect(result.current.dbcDeltaPreview?.revision).toBe('rev-A');
+  act(() => result.current.setDbcDeltaEcuNode('Gateway'));
+  expect(result.current.dbcDeltaPreview).toBeNull();
+
+  // Re-preview Channel A, then trigger a failing/canceled preview for Channel B:
+  // stale Channel A preview MUST NOT remain armed and Confirm must be a no-op!
+  await act(async () => {
+    await result.current.previewDbcDeltaUpdate({
+      targetChannel: '/Extract/ChassisCan',
+      dbcPath: '/tmp/chassis_v2.dbc',
+      ecuNode: 'BodyEcu',
+    });
+  });
+  expect(result.current.dbcDeltaPreview?.revision).toBe('rev-A');
+  failNextPreview = true;
+  await act(async () => {
+    await result.current.previewDbcDeltaUpdate({
+      targetChannel: '/Extract/PowertrainFd',
+      dbcPath: '/tmp/chassis_v2.dbc',
+    });
+  });
+  expect(result.current.dbcDeltaPreview).toBeNull();
+  expect(result.current.dbcDeltaTargetChannel).toBe('/Extract/PowertrainFd');
+  await act(async () => {
+    await result.current.confirmDbcDeltaUpdate();
+  });
+  expect(applyCalls).toHaveLength(0);
+
+  // Dialog component itself also disables Confirm if inputs diverge from preview metadata
+  const mismatchedController = makeDialogController({
+    dbcDeltaTargetChannel: '/Extract/PowertrainFd',
+    dbcDeltaPreview: previewA,
+    dbcDeltaPreviewInputs: null,
+  });
+  const view = render(React.createElement(PreviewDialogs, { controller: mismatchedController }));
+  expect(view.getByTestId('dbc-delta-confirm-btn').disabled).toBe(true);
+});
+
+test('confirmDbcDeltaUpdate reloads active ARXML source tab text after merge', async () => {
+  const preview = makeDeltaPreview();
+  let revision = 0;
+  const fp = () => `fp-${revision}`;
+  const readSourceCalls = [];
+
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: fp(),
+      hasWorkspace: true,
+    });
+  const reply = (value, requestedFp) => ({
+    value,
+    capabilities: caps(),
+    inputFingerprint: requestedFp ?? fp(),
+  });
+  const wsView = (dirty = false) => ({
+    integrationCandidate: true,
+    applicationInitialized: false,
+    name: 'BodyEcuApp',
+    files: [{ path: '/proj/extract.arxml', readonly: true, retainedCount: 12 }],
+    issues: [],
+    dirty,
+  });
+  const proj = (dirty = false) => ({
+    workspaceEpoch: 'epoch-1',
+    inputFingerprint: fp(),
+    definitionFingerprint: 'def-1',
+    projectPath: '/proj/BodyEcuApp.autra',
+    dirty,
+    sources: [{ sourceId: 'src-extract', path: '/proj/extract.arxml', sha256: `h-${revision}` }],
+    objects: [],
+    fields: [],
+    references: [],
+    validation: [],
+    capabilities: [],
+    extensionDefinitions: [],
+    creationTemplates: [],
+  });
+
+  native.invoke.mockImplementation(async (command, args) => {
+    const reqFp = args?.fingerprint;
+    switch (command) {
+      case 'workbench_capabilities':
+        return caps();
+      case 'open_project':
+        return reply(wsView(false), reqFp);
+      case 'project_projection':
+        return reply(proj(false), reqFp);
+      case 'inspect_integration':
+        return reply({ description: null, diagnostics: [], layers: null }, reqFp);
+      case 'read_project_source':
+        readSourceCalls.push(args?.sourceId);
+        return reply(
+          revision === 0 ? '<AUTOSAR>OLD</AUTOSAR>' : '<AUTOSAR>MERGED</AUTOSAR>',
+          reqFp,
+        );
+      case 'list_dbc_channels':
+        return reply(SAMPLE_CHANNELS, reqFp);
+      case 'preview_dbc_delta_update':
+        return reply(preview, reqFp);
+      case 'apply_dbc_delta_update':
+        expect(args?.request?.targetChannel).toBe('/Extract/ChassisCan');
+        revision += 1;
+        return reply(
+          {
+            workspace: wsView(true),
+            projection: proj(true),
+            stats: preview.stats,
+            changedFiles: 1,
+          },
+          reqFp,
+        );
+      default:
+        return reply(null, reqFp);
+    }
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+  act(() => result.current.setImportPaths(['/proj/extract.arxml']));
+  await act(async () => {
+    result.current.importProject();
+  });
+  await waitFor(() => expect(result.current.workspace?.name).toBe('BodyEcuApp'));
+
+  // Open an ARXML source tab and confirm initial content loads
+  await act(async () => {
+    await result.current.readSource('src-extract');
+  });
+  expect(result.current.activeDocument).toEqual({ kind: 'source', sourceId: 'src-extract' });
+  expect(result.current.sourceText).toBe('<AUTOSAR>OLD</AUTOSAR>');
+
+  // Run DBC delta preview & confirm merge
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('/Extract/ChassisCan');
+  });
+  await act(async () => {
+    await result.current.previewDbcDeltaUpdate({ dbcPath: '/tmp/chassis_v2.dbc' });
+  });
+  await act(async () => {
+    await result.current.confirmDbcDeltaUpdate();
+  });
+
+  // Active ARXML source tab must be re-read with the post-merge text, NOT left blanked
+  expect(result.current.sourceText).toBe('<AUTOSAR>MERGED</AUTOSAR>');
+  expect(readSourceCalls).toEqual(['src-extract', 'src-extract']);
+});
+
+test('DbcDeltaDialog disambiguates duplicate channel names by clusterPath', () => {
+  const duplicateChannels = [
+    {
+      channelName: 'CanBus',
+      clusterShortName: 'CanBus',
+      clusterPath: '/PkgA/CanBus',
+      nominalBitrate: 500000,
+      fdEnabled: false,
+      frameCount: 2,
+      signalCount: 4,
+      defaultEcuNode: 'BodyEcu',
+    },
+    {
+      channelName: 'CanBus',
+      clusterShortName: 'CanBus',
+      clusterPath: '/PkgB/CanBus',
+      nominalBitrate: 500000,
+      fdEnabled: true,
+      frameCount: 1,
+      signalCount: 2,
+      defaultEcuNode: 'BodyEcu',
+    },
+  ];
+  const controller = makeDialogController({
+    dbcDeltaChannels: duplicateChannels,
+    dbcDeltaTargetChannel: '/PkgB/CanBus',
+    dbcDeltaPreview: makeDeltaPreview({
+      targetChannel: 'CanBus',
+      clusterPath: '/PkgB/CanBus',
+    }),
+    dbcDeltaPreviewInputs: {
+      targetChannel: '/PkgB/CanBus',
+      dbcPath: '/tmp/chassis_v2.dbc',
+      ecuNode: 'BodyEcu',
+    },
+  });
+  const view = render(React.createElement(PreviewDialogs, { controller }));
+  const dialog = view.getByRole('dialog');
+  expect(dialog.textContent).toContain('/PkgB/CanBus');
+  expect(within(dialog).getByTestId('dbc-delta-confirm-btn').disabled).toBe(false);
 });
 
 test('DBC delta i18n resources have full zh-CN and en parity', () => {
