@@ -182,7 +182,7 @@ test('the standard save preview renders only in its dialog, not inline in the pa
   expect(view.getByRole('dialog').textContent).toContain('NEW-BYTES');
 });
 
-test('modal ownership hides background native scrollbars and restores them on close', () => {
+test('classic scrollbars stay intact during modal dialogs while WebKit overlay scrollbars hide behind modal backdrops', () => {
   const style = document.createElement('style');
   style.textContent = workbenchStyles();
   document.head.append(style);
@@ -201,6 +201,14 @@ test('modal ownership hides background native scrollbars and restores them on cl
       { container: root },
     );
     expect(root.getAttribute('aria-hidden')).toBe('true');
+    // On classic-scrollbar engines (Windows WebView2 / Chromium), keeping scrollbarWidth === 'thin'
+    // prevents the scrollbar track from collapsing and shifting layout horizontally.
+    expect(getComputedStyle(view.getByTestId('scroll-panel')).scrollbarWidth).toBe('thin');
+    expect(getComputedStyle(within(document.body).getByRole('dialog')).scrollbarWidth).not.toBe(
+      'none',
+    );
+    // On WebKit overlay-scrollbar engines (0px layout width), modal backdrops still suppress bleed-through.
+    document.documentElement.dataset.webkitOverlayScrollbars = 'true';
     expect(getComputedStyle(view.getByTestId('scroll-panel')).scrollbarWidth).toBe('none');
     expect(getComputedStyle(within(document.body).getByRole('dialog')).scrollbarWidth).not.toBe(
       'none',
@@ -209,6 +217,7 @@ test('modal ownership hides background native scrollbars and restores them on cl
     expect(root.hasAttribute('aria-hidden')).toBe(false);
     expect(getComputedStyle(view.getByTestId('scroll-panel')).scrollbarWidth).toBe('thin');
   } finally {
+    delete document.documentElement.dataset.webkitOverlayScrollbars;
     cleanup();
     root.remove();
     style.remove();

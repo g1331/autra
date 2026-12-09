@@ -120,6 +120,7 @@ export function mockController(overrides = {}) {
     setTreeMode: vi.fn(),
     setTreeFilter: vi.fn(),
     setTreeRevealId: vi.fn(),
+    revealInProjectTree: vi.fn(),
     setObjectFilter: vi.fn(),
     openDocument: vi.fn(),
     closeDocument: vi.fn(),

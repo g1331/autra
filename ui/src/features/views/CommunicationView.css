@@ -157,6 +157,7 @@
 .comm-frame-table-wrap {
   max-height: 204px;
   margin-bottom: 12px;
+  scrollbar-gutter: stable;
 }
 .eng-table {
   width: 100%;

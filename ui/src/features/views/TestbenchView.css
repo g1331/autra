@@ -550,6 +550,7 @@
 .tb-table-wrap {
   max-height: 490px;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 .tb-trace-table {
   width: 100%;

@@ -136,10 +136,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     return { tree, searchText, paths, parents, collapsibleKeys, byId };
   }, [c.projection]);
   const marks = useObjectMarks(c, index.tree);
+  const effectiveObjectRevealId =
+    c.treeRevealRequest?.kind === 'object' ? c.treeRevealRequest.id : c.treeRevealId;
+  const revealedSourceId = c.treeRevealRequest?.kind === 'source' ? c.treeRevealRequest.id : null;
   const model = useMemo(() => {
     const query = c.treeFilter.trim().toLocaleLowerCase();
     const revealed = new Set<string>();
-    let ancestor = c.treeRevealId ? index.parents.get(c.treeRevealId) : undefined;
+    let ancestor = effectiveObjectRevealId ? index.parents.get(effectiveObjectRevealId) : undefined;
     while (ancestor && !revealed.has(ancestor)) {
       revealed.add(ancestor);
       ancestor = index.parents.get(ancestor);
@@ -174,7 +177,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     };
     visit(index.tree, 1, null);
     return { rows };
-  }, [index, c.treeFilter, c.treeRevealId, collapsed]);
+  }, [index, c.treeFilter, effectiveObjectRevealId, collapsed]);
   const activeInRows = model.rows.some((row) => row.node.key === c.activeObjectId);
   const canCollapseAll =
     c.treeMode === 'objects' &&
@@ -235,18 +238,19 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       row.focus();
     }
   });
-  const revealPosition = c.treeRevealId
-    ? model.rows.findIndex((row) => row.node.key === c.treeRevealId)
+  const revealPosition = effectiveObjectRevealId
+    ? model.rows.findIndex((row) => row.node.key === effectiveObjectRevealId)
     : -1;
+  const revealSeq = c.treeRevealRequest?.seq ?? 0;
   useLayoutEffect(() => {
-    if (revealPosition < 0 || c.treeMode !== 'objects') return;
+    if (!c.treeVisible || revealPosition < 0 || c.treeMode !== 'objects') return;
     const tree = scroller.current;
     if (!tree) return;
     const height = tree.clientHeight || window.innerHeight;
     tree.scrollTop = Math.max(0, revealPosition * rowHeight - height / 2);
     // Dispatch the same scroll event as user scrolling; measurement belongs to the viewport.
     tree.dispatchEvent(new Event('scroll'));
-  }, [revealPosition, c.treeMode]);
+  }, [revealPosition, c.treeMode, c.treeVisible, revealSeq]);
   const objectRows = useMemo(() => {
     if (c.treeMode !== 'objects') return null;
     const toggle = (key: string, expanded: boolean) => {
@@ -370,12 +374,27 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     language,
     t,
   ]);
+  const sourceQuery = c.treeFilter.trim().toLocaleLowerCase();
   const sources =
     c.projection?.sources.filter(
-      (source) =>
-        !c.treeFilter || source.path.toLocaleLowerCase().includes(c.treeFilter.toLocaleLowerCase()),
+      (source) => !sourceQuery || source.path.toLocaleLowerCase().includes(sourceQuery),
     ) ?? [];
   const activeSourceInRows = sources.some((source) => source.sourceId === c.activeSourceId);
+  const revealedSourceIndex = revealedSourceId
+    ? sources.findIndex((source) => source.sourceId === revealedSourceId)
+    : -1;
+  useLayoutEffect(() => {
+    if (!c.treeVisible || c.treeMode !== 'files' || revealedSourceIndex < 0 || !revealedSourceId)
+      return;
+    const tree = scroller.current;
+    if (!tree) return;
+    const height = tree.clientHeight || window.innerHeight;
+    tree.scrollTop = Math.max(0, revealedSourceIndex * rowHeight - height / 2);
+    const targetRow = Array.from(tree.querySelectorAll<HTMLElement>('[data-source-id]')).find(
+      (row) => row.dataset.sourceId === revealedSourceId,
+    );
+    targetRow?.scrollIntoView?.({ block: 'nearest' });
+  }, [c.treeMode, c.treeVisible, revealedSourceId, revealedSourceIndex, revealSeq]);
   function keyboard(event: KeyboardEvent<HTMLElement>) {
     const tree = event.currentTarget;
     const rows = Array.from(tree.querySelectorAll<HTMLElement>('[role="treeitem"]'));
@@ -525,11 +544,14 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             ) : (
               sources.map((source, index) => {
                 const fileName = labelFromPath(source.path);
+                const isRevealed = revealedSourceId === source.sourceId;
                 return (
                   <div key={source.sourceId} className="tree-file-entry">
                     <button
                       type="button"
                       role="treeitem"
+                      data-source-id={source.sourceId}
+                      data-revealed={isRevealed ? 'true' : undefined}
                       tabIndex={
                         c.activeSourceId === source.sourceId || (!activeSourceInRows && index === 0)
                           ? 0
@@ -537,8 +559,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                       }
                       aria-level={1}
                       aria-selected={c.activeSourceId === source.sourceId}
-                      className="tree-row ghost-button"
-                      onClick={() => void c.readSource(source.sourceId)}
+                      className={
+                        isRevealed ? 'tree-row ghost-button is-revealed' : 'tree-row ghost-button'
+                      }
+                      onClick={() => {
+                        c.setTreeRevealId(null);
+                        void c.readSource(source.sourceId);
+                      }}
                     >
                       <FileCode2 size={iconSize.inline} aria-hidden="true" />
                       <span className="tree-name" title={displayPath(source.path)}>

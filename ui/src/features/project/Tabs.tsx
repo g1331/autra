@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { ContextMenu } from 'radix-ui';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Tooltip } from '../../shared/ui/Tooltip';
@@ -5,6 +6,8 @@ import { Tooltip } from '../../shared/ui/Tooltip';
 export type TabContextMenuItem = {
   key: string;
   label: string;
+  shortcut?: string;
+  group?: string;
   disabled?: boolean;
   onSelect: () => void;
 };
@@ -144,18 +147,25 @@ export function Tabs<K extends string>({
             <ContextMenu.Trigger asChild>{tabChip}</ContextMenu.Trigger>
             <ContextMenu.Portal>
               <ContextMenu.Content className="menu-popup" loop>
-                {item.contextMenuItems.map((entry) => (
-                  <ContextMenu.Item
-                    key={entry.key}
-                    className="menu-item"
-                    aria-disabled={entry.disabled ? true : undefined}
-                    onSelect={(event) => {
-                      if (entry.disabled) event.preventDefault();
-                      else entry.onSelect();
-                    }}
-                  >
-                    <span>{entry.label}</span>
-                  </ContextMenu.Item>
+                {item.contextMenuItems.map((entry, entryIndex) => (
+                  <Fragment key={entry.key}>
+                    {entryIndex > 0 &&
+                    item.contextMenuItems![entryIndex - 1].group !== entry.group ? (
+                      <ContextMenu.Separator />
+                    ) : null}
+                    <ContextMenu.Item
+                      className="menu-item"
+                      aria-disabled={entry.disabled ? true : undefined}
+                      aria-keyshortcuts={entry.shortcut}
+                      onSelect={(event) => {
+                        if (entry.disabled) event.preventDefault();
+                        else entry.onSelect();
+                      }}
+                    >
+                      <span>{entry.label}</span>
+                      {entry.shortcut ? <kbd aria-hidden="true">{entry.shortcut}</kbd> : null}
+                    </ContextMenu.Item>
+                  </Fragment>
                 ))}
               </ContextMenu.Content>
             </ContextMenu.Portal>

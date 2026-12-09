@@ -41,6 +41,7 @@
 }
 .command-results {
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 5px 5px;
   border-top: 1px solid var(--line);
 }

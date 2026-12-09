@@ -88,6 +88,7 @@
 }
 .inspector-scroll {
   overflow: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
   padding: 16px;
 }

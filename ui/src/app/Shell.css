@@ -411,48 +411,73 @@
   background: #c42b1c;
 }
 .menu-popup {
-  width: 280px;
-  max-height: var(--radix-menubar-content-available-height, 75vh);
+  width: max-content;
+  min-width: 164px;
+  max-width: min(320px, 92vw);
+  max-height: var(
+    --radix-menubar-content-available-height,
+    var(--radix-context-menu-content-available-height, 75vh)
+  );
   overflow: auto;
-  z-index: 20;
+  z-index: 60;
   background: var(--overlay);
+  color: var(--text);
   padding: 4px;
   border: 1px solid var(--border-control);
-  border-radius: 7px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+:root[data-theme='dark'] .menu-popup {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.36);
 }
 .menu-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  min-height: 28px;
-  padding: 4px 10px;
+  gap: 20px;
+  min-height: 26px;
+  padding: 4px 8px;
   border-radius: 4px;
   font-size: 12px;
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+  user-select: none;
   cursor: default;
   outline: none;
 }
-.menu-item[data-highlighted] {
+.menu-item > kbd {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.menu-item[data-highlighted]:not([aria-disabled='true']):not([data-disabled]) {
   background: var(--hover);
+  color: var(--text);
 }
 .menu-item:focus-visible {
   outline: 2px solid var(--blue);
 }
-.menu-item[aria-disabled='true'] {
+.menu-item[aria-disabled='true'],
+.menu-item[data-disabled] {
   color: var(--muted);
+  opacity: 0.52;
+  cursor: not-allowed;
 }
-.menu-item[aria-disabled='true'] > * {
-  opacity: 0.65;
+.menu-item[aria-disabled='true'][data-highlighted] {
+  background: color-mix(in srgb, var(--hover) 40%, transparent);
 }
 .menu-popup small {
   display: block;
-  padding: 0 10px 6px;
+  padding: 2px 8px 6px;
   color: var(--muted);
   white-space: normal;
 }
 .menu-popup [role='separator'] {
-  margin: 4px 6px;
+  height: 0;
+  margin: 4px 4px;
   border-top: 1px solid var(--line);
 }
 .tooltip {
