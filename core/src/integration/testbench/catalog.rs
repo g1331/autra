@@ -2,10 +2,26 @@ use super::super::{PlanDescription, SignalChannel, can_id};
 use super::codec::signal_value_bounds;
 use super::uds::DCM_SESSION_DID;
 use super::{
-    TestbenchCatalog, TestbenchChannel, TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection,
-    TestbenchFrame, TestbenchSignal,
+    TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
+    TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchRoutine,
+    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+fn decode_session_mask(mask: u8) -> Vec<u8> {
+    if mask == 0 {
+        return vec![0x01, 0x03];
+    }
+    (1u8..=7u8)
+        .filter(|bit| (mask & (1u8 << bit)) != 0)
+        .collect()
+}
+
+fn decode_security_mask(mask: u64) -> Vec<u8> {
+    (1u8..=63u8)
+        .filter(|lvl| (mask & (1u64 << lvl)) != 0)
+        .collect()
+}
 
 fn short_name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, tail)| tail)
@@ -210,28 +226,212 @@ impl TestbenchCatalog {
                 ))
         });
 
+        let persistence_enabled = description.persistence.is_some();
+
         let diagnostic = description.diagnostic_transport.as_ref().map(|tp| {
             let (channel_id, channel_name) = channel_id_by_physical
                 .get(&tp.physical_channel)
                 .cloned()
                 .unwrap_or_else(|| (channels[0].controller_id, channels[0].name.clone()));
-            let mut dids = Vec::new();
-            if let Some(diag) = &description.diagnostic {
-                dids.push(TestbenchDid {
-                    did: diag.did,
-                    hex: format!("0x{:04X}", diag.did),
-                    name: short_name(&diag.did_object).to_owned(),
-                    built_in: false,
-                    sessions: diag.sessions.clone(),
-                });
+
+            let mut did_map = BTreeMap::<u16, TestbenchDid>::new();
+            for read in &tp.uds.reads {
+                did_map.insert(
+                    read.id,
+                    TestbenchDid {
+                        did: read.id,
+                        hex: format!("0x{:04X}", read.id),
+                        name: if read.name.is_empty() {
+                            format!("DID_{:04X}", read.id)
+                        } else {
+                            read.name.clone()
+                        },
+                        built_in: false,
+                        readable: true,
+                        writable: false,
+                        byte_length: Some(read.length),
+                        sessions: vec![0x01, 0x03],
+                        write_sessions: Vec::new(),
+                        write_security_levels: Vec::new(),
+                        nvm_backed: false,
+                    },
+                );
             }
+            if did_map.is_empty()
+                && let Some(diag) = &description.diagnostic
+            {
+                did_map.insert(
+                    diag.did,
+                    TestbenchDid {
+                        did: diag.did,
+                        hex: format!("0x{:04X}", diag.did),
+                        name: short_name(&diag.did_object).to_owned(),
+                        built_in: false,
+                        readable: true,
+                        writable: false,
+                        byte_length: None,
+                        sessions: diag.sessions.clone(),
+                        write_sessions: Vec::new(),
+                        write_security_levels: Vec::new(),
+                        nvm_backed: false,
+                    },
+                );
+            }
+            for write in &tp.uds.writes {
+                let write_sessions = decode_session_mask(write.access.sessions);
+                let write_security_levels = decode_security_mask(write.access.security);
+                did_map
+                    .entry(write.id)
+                    .and_modify(|entry| {
+                        entry.writable = true;
+                        if entry.byte_length.is_none() {
+                            entry.byte_length = Some(write.length);
+                        }
+                        entry.write_sessions = write_sessions.clone();
+                        entry.write_security_levels = write_security_levels.clone();
+                    })
+                    .or_insert_with(|| TestbenchDid {
+                        did: write.id,
+                        hex: format!("0x{:04X}", write.id),
+                        name: if write.name.is_empty() {
+                            format!("DID_{:04X}", write.id)
+                        } else {
+                            write.name.clone()
+                        },
+                        built_in: false,
+                        readable: false,
+                        writable: true,
+                        byte_length: Some(write.length),
+                        sessions: Vec::new(),
+                        write_sessions,
+                        write_security_levels,
+                        nvm_backed: false,
+                    });
+            }
+            let mut dids: Vec<TestbenchDid> = did_map.into_values().collect();
             dids.push(TestbenchDid {
                 did: DCM_SESSION_DID,
                 hex: format!("0x{DCM_SESSION_DID:04X}"),
                 name: "ActiveDiagnosticSession".into(),
                 built_in: true,
+                readable: true,
+                writable: false,
+                byte_length: Some(1),
                 sessions: vec![0x01, 0x03],
+                write_sessions: Vec::new(),
+                write_security_levels: Vec::new(),
+                nvm_backed: false,
             });
+
+            let security_levels = tp
+                .uds
+                .security
+                .iter()
+                .map(|sec| TestbenchSecurityLevel {
+                    level: sec.level,
+                    name: if sec.name.is_empty() {
+                        format!("Level_{}", sec.level)
+                    } else {
+                        sec.name.clone()
+                    },
+                    seed_size: sec.seed_length,
+                    key_size: sec.key_length,
+                    max_attempts: Some(sec.max_attempts),
+                    delay_ms: sec.delay_ms,
+                    boot_delay_ms: 0,
+                    reset_attempts_on_timeout: sec.reset_attempts,
+                })
+                .collect();
+
+            let routines = tp
+                .uds
+                .routines
+                .iter()
+                .map(|routine| {
+                    let mut sessions = BTreeSet::new();
+                    let mut sec_levels = BTreeSet::new();
+                    let mut subfunctions = Vec::new();
+                    for (idx, maybe_action) in routine.actions.iter().enumerate() {
+                        if let Some(action) = maybe_action {
+                            let sub_sessions = decode_session_mask(action.access.sessions);
+                            let sub_sec = decode_security_mask(action.access.security);
+                            for &s in &sub_sessions {
+                                sessions.insert(s);
+                            }
+                            for &l in &sub_sec {
+                                sec_levels.insert(l);
+                            }
+                            subfunctions.push(TestbenchRoutineSubfunction {
+                                subfunction: (idx as u8) + 1,
+                                in_bytes: action.request_length,
+                                out_bytes: action.response_length,
+                                sessions: sub_sessions,
+                                security_levels: sub_sec,
+                            });
+                        }
+                    }
+                    TestbenchRoutine {
+                        routine_id: routine.id,
+                        hex: format!("0x{:04X}", routine.id),
+                        name: if routine.name.is_empty() {
+                            format!("Routine_{:04X}", routine.id)
+                        } else {
+                            routine.name.clone()
+                        },
+                        supports_start: routine.actions[0].is_some(),
+                        supports_stop: routine.actions[1].is_some(),
+                        supports_results: routine.actions[2].is_some(),
+                        start_request_bytes: routine.actions[0]
+                            .as_ref()
+                            .map_or(0, |a| a.request_length),
+                        stop_request_bytes: routine.actions[1]
+                            .as_ref()
+                            .map_or(0, |a| a.request_length),
+                        result_request_bytes: routine.actions[2]
+                            .as_ref()
+                            .map_or(0, |a| a.request_length),
+                        subfunctions,
+                        sessions: sessions.into_iter().collect(),
+                        security_levels: sec_levels.into_iter().collect(),
+                    }
+                })
+                .collect();
+
+            let dem = description.dem.as_ref().map(|dem_cfg| TestbenchDemInfo {
+                status_mask: dem_cfg.status_mask,
+                events: dem_cfg
+                    .events
+                    .iter()
+                    .map(|ev| TestbenchDemEvent {
+                        event_id: ev.id,
+                        name: if ev.name.is_empty() {
+                            format!("Event_{}", ev.id)
+                        } else {
+                            ev.name.clone()
+                        },
+                        dtc: ev.dtc,
+                        dtc_hex: if ev.dtc == 0 {
+                            "—".into()
+                        } else {
+                            format!("0x{:06X}", ev.dtc)
+                        },
+                        immediate: ev.immediate,
+                    })
+                    .collect(),
+            });
+
+            let mut enabled_set = BTreeSet::from([0x10u8, 0x3Eu8, 0x22u8]);
+            for svc in &tp.uds.services {
+                enabled_set.insert(svc.sid);
+            }
+            const CANONICAL_SERVICES: [u8; 9] =
+                [0x10, 0x3E, 0x22, 0x2E, 0x27, 0x31, 0x19, 0x14, 0x85];
+            let supported_services = CANONICAL_SERVICES
+                .iter()
+                .copied()
+                .filter(|sid| enabled_set.contains(sid))
+                .collect();
+
             TestbenchDiagnosticInfo {
                 channel_id,
                 channel_name,
@@ -250,8 +450,12 @@ impl TestbenchCatalog {
                 n_cr_ms: tp.n_cr_ms,
                 buffer_bytes: tp.buffer_bytes,
                 dids,
-                supported_services: vec![0x10, 0x3E, 0x22],
-                planned_services: vec![0x2E, 0x27, 0x31, 0x19, 0x14],
+                security_levels,
+                routines,
+                dem,
+                persistence_enabled,
+                supported_services,
+                planned_services: Vec::new(),
             }
         });
 
@@ -284,6 +488,7 @@ impl TestbenchCatalog {
         Self {
             profile: description.profile.clone(),
             default_step_ms,
+            persistence_enabled,
             channels,
             frames,
             diagnostic,

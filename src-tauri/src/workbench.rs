@@ -61,6 +61,7 @@ pub(crate) struct TestbenchRuntime {
     pub session: Option<VirtualEcuSession>,
     pub artifact: Option<TestbenchArtifact>,
     pub last_stopped: Option<TestbenchSessionSnapshot>,
+    pub nv_store_dir: Option<PathBuf>,
 }
 
 impl TestbenchRuntime {
@@ -83,9 +84,16 @@ impl TestbenchRuntime {
         }
     }
 
+    pub fn clear_nv_store(&mut self) {
+        if let Some(dir) = self.nv_store_dir.take() {
+            remove_dir_all_best_effort(&dir);
+        }
+    }
+
     pub fn clear(&mut self) {
         // Stop the process before removing managed build directories.
         self.stop_session();
+        self.clear_nv_store();
         self.artifact = None;
         self.last_stopped = None;
     }
@@ -663,6 +671,7 @@ impl AppState {
     pub(crate) fn set_testbench_artifact(&self, artifact: TestbenchArtifact) {
         let mut runtime = self.testbench.lock();
         runtime.stop_session();
+        runtime.clear_nv_store();
         runtime.artifact = Some(artifact);
         runtime.last_stopped = None;
     }

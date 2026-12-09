@@ -310,6 +310,18 @@
   border-color: var(--border-strong);
   background: var(--hover);
 }
+.mod-card.is-unconfigured {
+  opacity: 0.72;
+}
+.mod-card.is-unconfigured::before {
+  background: var(--border-control);
+}
+.mod-card.is-unconfigured .mod-name {
+  color: var(--secondary);
+}
+.mod-card.is-unconfigured:hover:not(:disabled) {
+  opacity: 1;
+}
 
 /* Hover Path Highlight States */
 .arch-canvas-wrap.has-hover .mod-card {

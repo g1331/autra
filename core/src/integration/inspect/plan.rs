@@ -285,6 +285,7 @@ pub(in crate::integration) fn inspect_composition(
             .reads
             .push(diagnostic::uds::ReadDid {
                 id: checked.did,
+                name: super::short_name(&checked.did_object).to_owned(),
                 length,
                 symbol: runnable.symbol.clone(),
             });

@@ -88,27 +88,289 @@
   color: var(--muted);
 }
 
-/* DID Table Columns (Guaranteed Min Widths — Redline #3) */
+.kv-strip.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kv-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  height: auto;
+  color: var(--blue);
+  font-size: 12.5px;
+  font-weight: 600;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.kv-link:hover:not(:disabled) {
+  text-decoration: underline;
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Diagnostics Sub-Tab & Section Layout */
+.diag-subtab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.diag-subtab-count {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.diag-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 16px 0 8px;
+  flex-wrap: wrap;
+}
+.diag-section-head:first-child {
+  margin-top: 0;
+}
+.diag-section-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.diag-section-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--secondary);
+  flex-wrap: wrap;
+}
+.diag-section-meta > span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.svc-chip-btn {
+  cursor: pointer;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 3px;
+  font-size: 11.5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.svc-chip-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
+}
+.cell-inline-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cell-input-narrow {
+  width: 62px;
+}
+.cell-input-hex {
+  min-width: 96px;
+}
+.cell-input-rom {
+  min-width: 180px;
+}
+.cell-input.is-invalid {
+  border-color: var(--error);
+}
+/* Align transparent cell inputs & cell selects flush with column headers and readonly siblings */
+.diag-stage .eng-table .cell-input:not(.cell-num) {
+  margin-left: -7px;
+}
+.diag-stage .kv-val {
+  max-width: none;
+  gap: 2px;
+}
+.diag-stage .kv-val > .cell-input {
+  margin-left: -7px;
+  text-align: left;
+  min-width: 44px;
+  flex: 0 0 auto;
+}
+.diag-stage .kv-val > .cell-input.cell-num {
+  width: 46px;
+  min-width: 40px;
+  padding: 0 4px;
+  margin-left: -5px;
+}
+.diag-stage .kv-val > .cell-input.cell-hex {
+  width: 9ch;
+  min-width: 72px;
+}
+.diag-stage .kv-val > .select-trigger.is-cell,
+.diag-stage .eng-table td > .select-trigger.is-cell,
+.diag-stage .cell-stack > .select-trigger.is-cell {
+  margin-left: -9px;
+}
+.diag-sec-table .cell-input-narrow {
+  width: 36px;
+  min-width: 32px;
+  padding: 0 4px;
+  text-align: center;
+}
+.diag-sec-table .cell-input-delay {
+  width: 46px;
+  min-width: 40px;
+  padding: 0 4px;
+  margin-left: -5px;
+  text-align: left;
+}
+.diag-sec-table .col-sec-port {
+  max-width: 240px;
+}
+.diag-sec-table .col-sec-port .cell-ellipsis {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell-hint-err {
+  font-size: 11px;
+  color: var(--error);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.cell-hint-warn {
+  font-size: 11px;
+  color: var(--warning);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.cell-hint-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.diag-row-highlight {
+  background: var(--selection);
+}
+.diag-warn-icon {
+  color: var(--warning);
+  vertical-align: -2px;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
 .col-did-hex {
-  width: 124px;
+  min-width: 124px;
 }
 .col-did-name {
-  min-width: 170px;
-}
-.col-did-sessions {
-  min-width: 176px;
-}
-.col-did-signals {
-  min-width: 220px;
-}
-.col-did-len {
-  width: 100px;
+  min-width: 156px;
 }
 .col-did-access {
-  width: 136px;
+  min-width: 108px;
+}
+.col-did-sessions {
+  min-width: 204px;
+}
+.col-did-signals {
+  min-width: 200px;
+}
+.col-did-len {
+  min-width: 84px;
 }
 .col-did-action {
-  width: 78px;
+  width: 72px;
+}
+.col-sec-level {
+  min-width: 112px;
+}
+.col-sec-name {
+  min-width: 128px;
+}
+.col-sec-sizes {
+  min-width: 108px;
+}
+.col-sec-att {
+  min-width: 84px;
+}
+.col-sec-delay {
+  min-width: 124px;
+}
+.col-sec-port {
+  min-width: 160px;
+}
+.col-rtn-id {
+  min-width: 112px;
+}
+.col-rtn-name {
+  min-width: 160px;
+}
+.col-rtn-subfn {
+  min-width: 176px;
+}
+.col-rtn-access {
+  min-width: 172px;
+}
+.col-rtn-params {
+  min-width: 128px;
+}
+.col-dem-id {
+  min-width: 88px;
+}
+.col-dem-name {
+  min-width: 164px;
+}
+.col-dem-dtc {
+  min-width: 128px;
+}
+.col-dem-conf {
+  min-width: 96px;
+}
+.col-dem-deb {
+  min-width: 188px;
+}
+.col-dem-storage {
+  min-width: 168px;
+}
+.col-dem-cycle {
+  min-width: 120px;
+}
+.col-nvm-id {
+  min-width: 88px;
+}
+.col-nvm-name {
+  min-width: 184px;
+}
+.col-nvm-mgmt {
+  min-width: 172px;
+}
+.col-nvm-crc {
+  min-width: 112px;
+}
+.col-nvm-len {
+  min-width: 84px;
+}
+.col-nvm-rom {
+  min-width: 196px;
+}
+@media (max-width: 1160px) {
+  .kv-strip.cols-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .did-hex-edit {
   display: flex;

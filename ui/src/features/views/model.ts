@@ -9,6 +9,7 @@ import type {
   ValueState,
 } from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
+import type { DiagFocusTab } from '../../app/shellState';
 import { moduleLabel, moduleName } from '../project/projectGroups';
 import type { ObjectMarks, TreeNode } from '../project/projectGroups';
 import { parseCanIfIdType } from '../../shared/canIdType';
@@ -1152,6 +1153,14 @@ export function buildCommunicationModel(
    Diagnostics & DID Model
    ========================================================================== */
 
+export type DiagnosticServiceChip = {
+  sid: number;
+  hex: string;
+  labelKey: string;
+  enabled: boolean;
+  targetTab: DiagFocusTab;
+};
+
 export type DiagnosticDidSignalBinding = {
   id: string;
   objectId: string;
@@ -1163,6 +1172,7 @@ export type DiagnosticDidSignalBinding = {
   targetName: string;
   targetObjectId: string | null;
   bitLength: number | null;
+  byteLength: number | null;
 };
 
 export type DiagnosticDidView = {
@@ -1172,13 +1182,133 @@ export type DiagnosticDidView = {
   rawIdentifier: string;
   name: string;
   used: boolean;
+  readable: boolean;
+  writable: boolean;
   sessionsText: string;
+  readSessionsText: string;
+  writeSessionsText: string;
+  writeSecurityText: string;
   didIdentifierField: FieldDescriptor | null;
   didUsedField: FieldDescriptor | null;
   bindings: DiagnosticDidSignalBinding[];
   totalBytes: number | null;
   totalBits: number | null;
+  exceedsBuffer: boolean;
   staged: boolean;
+};
+
+export type DiagnosticSecurityRowView = {
+  id: string;
+  objectId: string;
+  level: number;
+  seedSubFnHex: string;
+  keySubFnHex: string;
+  name: string;
+  seedSize: number | null;
+  seedSizeField: FieldDescriptor | null;
+  keySize: number | null;
+  keySizeField: FieldDescriptor | null;
+  maxAttempts: number | null;
+  maxAttemptsField: FieldDescriptor | null;
+  attemptCounterEnabled: boolean;
+  delaySeconds: string;
+  delayField: FieldDescriptor | null;
+  bootDelaySeconds: string;
+  bootDelayField: FieldDescriptor | null;
+  usePort: string;
+  callbackSummary: string;
+  staged: boolean;
+};
+
+export type DiagnosticRoutineView = {
+  id: string;
+  objectId: string;
+  hexDisplay: string;
+  rawIdentifier: string;
+  identifierField: FieldDescriptor | null;
+  name: string;
+  supportsStart: boolean;
+  supportsStop: boolean;
+  supportsResults: boolean;
+  sessionsText: string;
+  securityText: string;
+  maxRequestBytes: number;
+  maxResponseBytes: number;
+  exceedsBuffer: boolean;
+  staged: boolean;
+};
+
+export type DiagnosticDemEventView = {
+  id: string;
+  objectId: string;
+  eventId: number | null;
+  name: string;
+  dtcHex: string;
+  dtcRaw: string;
+  dtcField: FieldDescriptor | null;
+  dtcObjectId: string | null;
+  confirmationThreshold: string;
+  confirmationField: FieldDescriptor | null;
+  debounceKind: 'counter' | 'monitor' | 'unknown';
+  debounceSummary: string;
+  storageStrategy: string;
+  storageStrategyField: FieldDescriptor | null;
+  cycleLabel: string;
+  conditionLabel: string;
+  staged: boolean;
+};
+
+export type DiagnosticDemModel = {
+  available: boolean;
+  moduleObjectId: string | null;
+  statusMaskHex: string;
+  maxPrimaryEntries: number | null;
+  dtcCount: number;
+  cyclesSummary: string;
+  conditionsSummary: string;
+  nvmBlockId: number | null;
+  nvmBlockName: string | null;
+  nvmBlockObjectId: string | null;
+  nvmBlockLength: number | null;
+  events: DiagnosticDemEventView[];
+};
+
+export type DiagnosticNvmBlockView = {
+  id: string;
+  objectId: string;
+  blockId: number | null;
+  name: string;
+  isDemPrimary: boolean;
+  consumerLabel: string;
+  managementType: string;
+  managementTypeField: FieldDescriptor | null;
+  nvBlockNumField: FieldDescriptor | null;
+  baseNumber: number | null;
+  slotA: number | null;
+  slotB: number | null;
+  redundantConflict: boolean;
+  crcType: string;
+  crcTypeField: FieldDescriptor | null;
+  crcBytes: number;
+  length: number | null;
+  lengthField: FieldDescriptor | null;
+  demLengthMismatch: boolean;
+  romDefaultHex: string;
+  romDefaultField: FieldDescriptor | null;
+  romDefaultError: 'odd_or_invalid' | 'length_mismatch' | 'dem_nonzero' | null;
+  staged: boolean;
+};
+
+export type DiagnosticNvmModel = {
+  available: boolean;
+  nvmObjectId: string | null;
+  feeObjectId: string | null;
+  compiledConfigId: string;
+  compiledConfigIdField: FieldDescriptor | null;
+  datasetSelectionBits: number;
+  datasetSelectionBitsField: FieldDescriptor | null;
+  totalBytes: number;
+  blocks: DiagnosticNvmBlockView[];
 };
 
 export type DiagnosticParamItem = {
@@ -1198,23 +1328,81 @@ export type DiagnosticsModel = {
   dcmObjectId: string | null;
   canTpObjectId: string | null;
   params: DiagnosticParamItem[];
+  services: DiagnosticServiceChip[];
+  enabledServiceCount: number;
   dids: DiagnosticDidView[];
+  securityResetOnTimeoutField: FieldDescriptor | null;
+  securityResetOnTimeout: boolean;
+  securityRows: DiagnosticSecurityRowView[];
+  routines: DiagnosticRoutineView[];
+  dem: DiagnosticDemModel;
+  nvm: DiagnosticNvmModel;
   bufferBytes: number | null;
   addressingSummary: string;
 };
+
+const CANONICAL_UDS_SERVICES: {
+  sid: number;
+  hex: string;
+  labelKey: string;
+  targetTab: DiagFocusTab;
+}[] = [
+  { sid: 0x10, hex: '0x10', labelKey: 'editor.diag.svcSession', targetTab: 'did' },
+  { sid: 0x3e, hex: '0x3E', labelKey: 'editor.diag.svcTesterPresent', targetTab: 'did' },
+  { sid: 0x22, hex: '0x22', labelKey: 'editor.diag.svcReadDid', targetTab: 'did' },
+  { sid: 0x2e, hex: '0x2E', labelKey: 'editor.diag.svcWriteDid', targetTab: 'did' },
+  { sid: 0x27, hex: '0x27', labelKey: 'editor.diag.svcSecurity', targetTab: 'security' },
+  { sid: 0x31, hex: '0x31', labelKey: 'editor.diag.svcRoutine', targetTab: 'security' },
+  { sid: 0x19, hex: '0x19', labelKey: 'editor.diag.svcReadDtc', targetTab: 'dem' },
+  { sid: 0x14, hex: '0x14', labelKey: 'editor.diag.svcClearDtc', targetTab: 'dem' },
+  { sid: 0x85, hex: '0x85', labelKey: 'editor.diag.svcControlDtc', targetTab: 'dem' },
+];
 
 export function buildDiagnosticsModel(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
   changes: readonly ConfigurationChange[],
 ): DiagnosticsModel {
+  const emptyDem: DiagnosticDemModel = {
+    available: false,
+    moduleObjectId: null,
+    statusMaskHex: '—',
+    maxPrimaryEntries: null,
+    dtcCount: 0,
+    cyclesSummary: '—',
+    conditionsSummary: '—',
+    nvmBlockId: null,
+    nvmBlockName: null,
+    nvmBlockObjectId: null,
+    nvmBlockLength: null,
+    events: [],
+  };
+  const emptyNvm: DiagnosticNvmModel = {
+    available: false,
+    nvmObjectId: null,
+    feeObjectId: null,
+    compiledConfigId: '—',
+    compiledConfigIdField: null,
+    datasetSelectionBits: 0,
+    datasetSelectionBitsField: null,
+    totalBytes: 0,
+    blocks: [],
+  };
   if (!projection) {
     return {
       available: false,
       dcmObjectId: null,
       canTpObjectId: null,
       params: [],
+      services: CANONICAL_UDS_SERVICES.map((svc) => ({ ...svc, enabled: false })),
+      enabledServiceCount: 0,
       dids: [],
+      securityResetOnTimeoutField: null,
+      securityResetOnTimeout: false,
+      securityRows: [],
+      routines: [],
+      dem: emptyDem,
+      nvm: emptyNvm,
       bufferBytes: null,
       addressingSummary: '11-bit Classical DoCAN',
     };
@@ -1225,18 +1413,19 @@ export function buildDiagnosticsModel(
   const transport = plan?.diagnosticTransport ?? null;
   const diag = plan?.diagnostic ?? null;
 
-  const dcmModule = projection.objects.find(
-    (obj) =>
-      obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES' &&
-      (moduleName(obj) === 'Dcm' || obj.shortName === 'Dcm'),
-  );
-  const canTpModule = projection.objects.find(
-    (obj) =>
-      obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES' &&
-      (moduleName(obj) === 'CanTp' || obj.shortName === 'CanTp'),
-  );
+  const findModule = (name: string) =>
+    projection.objects.find(
+      (obj) =>
+        obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES' &&
+        (moduleName(obj) === name || obj.shortName === name),
+    );
+  const dcmModule = findModule('Dcm');
+  const canTpModule = findModule('CanTp');
+  const demModule = findModule('Dem');
+  const nvmModule = findModule('NvM');
+  const feeModule = findModule('Fee');
 
-  // Locate real DoCAN ECUC fields
+  // Locate real DoCAN ECUC fields and enabled DcmDsdService entries
   let reqIdField: FieldDescriptor | null = null;
   let respIdField: FieldDescriptor | null = null;
   let nAsField: FieldDescriptor | null = null;
@@ -1244,6 +1433,10 @@ export function buildDiagnosticsModel(
   let nCrField: FieldDescriptor | null = null;
   let p2Field: FieldDescriptor | null = null;
   let bufferField: FieldDescriptor | null = null;
+  let securityResetOnTimeoutField: FieldDescriptor | null = null;
+
+  const configuredServiceIds = new Set<number>();
+  let hasServiceTableEntries = false;
 
   for (const obj of projection.objects) {
     const defTail = shortDefName(obj.definitionId);
@@ -1272,8 +1465,36 @@ export function buildDiagnosticsModel(
       p2Field = p2Field ?? getField(lookup, obj.objectId, 'DcmDspSessionP2ServerMax');
     } else if (defTail === 'DcmDslBuffer') {
       bufferField = bufferField ?? getField(lookup, obj.objectId, 'DcmDslBufferSize');
+    } else if (defTail === 'DcmDsdService') {
+      hasServiceTableEntries = true;
+      const sid = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDsdSidTabServiceId'), changes),
+      );
+      const usedLex = effectiveFieldLexeme(
+        getField(lookup, obj.objectId, 'DcmDsdServiceUsed'),
+        changes,
+      ).toLowerCase();
+      if (sid !== null && usedLex !== 'false' && usedLex !== '0') {
+        configuredServiceIds.add(sid);
+      }
+    } else if (defTail === 'DcmDspSecurity') {
+      securityResetOnTimeoutField =
+        securityResetOnTimeoutField ??
+        getField(lookup, obj.objectId, 'DcmDspSecurityResetAttemptCounterOnTimeout');
     }
   }
+
+  const dcmAvailable = Boolean(dcmModule || canTpModule || transport || diag);
+  if (!hasServiceTableEntries && dcmAvailable) {
+    configuredServiceIds.add(0x10);
+    configuredServiceIds.add(0x3e);
+    configuredServiceIds.add(0x22);
+  }
+  const services: DiagnosticServiceChip[] = CANONICAL_UDS_SERVICES.map((svc) => ({
+    ...svc,
+    enabled: configuredServiceIds.has(svc.sid),
+  }));
+  const enabledServiceCount = services.filter((s) => s.enabled).length;
 
   const reqRaw =
     effectiveFieldLexeme(reqIdField, changes) ||
@@ -1371,34 +1592,51 @@ export function buildDiagnosticsModel(
     },
   ];
 
-  // Collect session row names by objectId for DID allowed sessions display
+  // Collect session & security row labels by objectId
   const sessionLabelById = new Map<string, string>();
+  const sessionShortById = new Map<string, string>();
+  const securityLabelById = new Map<string, string>();
   for (const obj of projection.objects) {
-    if (shortDefName(obj.definitionId) !== 'DcmDspSessionRow') continue;
-    const levelLex = effectiveFieldLexeme(
-      getField(lookup, obj.objectId, 'DcmDspSessionLevel'),
-      changes,
-    );
-    const level = parseNonNegativeInt(levelLex);
-    const label =
-      level === 1
-        ? 'Default (0x01)'
-        : level === 2
-          ? 'Programming (0x02)'
-          : level === 3
-            ? 'Extended (0x03)'
-            : obj.shortName;
-    sessionLabelById.set(obj.objectId, label);
+    const defTail = shortDefName(obj.definitionId);
+    if (defTail === 'DcmDspSessionRow') {
+      const level = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspSessionLevel'), changes),
+      );
+      const label =
+        level === 1
+          ? 'Default (0x01)'
+          : level === 2
+            ? 'Programming (0x02)'
+            : level === 3
+              ? 'Extended (0x03)'
+              : obj.shortName;
+      const short =
+        level === 1 ? 'Default' : level === 2 ? 'Prog' : level === 3 ? 'Ext (0x03)' : obj.shortName;
+      sessionLabelById.set(obj.objectId, label);
+      sessionShortById.set(obj.objectId, short);
+    } else if (defTail === 'DcmDspSecurityRow') {
+      const level = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspSecurityLevel'), changes),
+      );
+      securityLabelById.set(obj.objectId, level !== null ? `L${level}` : obj.shortName);
+    }
   }
 
-  // Map DcmDspData objectId -> bit size
-  const dcmDataBitSizeById = new Map<string, number>();
+  // Map DcmDspData objectId -> { bytes, bits }
+  const dcmDataSizeById = new Map<string, { bytes: number; bits: number }>();
   for (const obj of projection.objects) {
     if (shortDefName(obj.definitionId) !== 'DcmDspData') continue;
-    const bits = parseNonNegativeInt(
+    const byteSize = parseNonNegativeInt(
+      effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspDataByteSize'), changes),
+    );
+    const bitSize = parseNonNegativeInt(
       effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspDataSize'), changes),
     );
-    if (bits !== null) dcmDataBitSizeById.set(obj.objectId, bits);
+    if (byteSize !== null) {
+      dcmDataSizeById.set(obj.objectId, { bytes: byteSize, bits: byteSize * 8 });
+    } else if (bitSize !== null) {
+      dcmDataSizeById.set(obj.objectId, { bytes: Math.ceil(bitSize / 8), bits: bitSize });
+    }
   }
 
   // Extract all real DcmDspDid containers
@@ -1407,36 +1645,69 @@ export function buildDiagnosticsModel(
     if (shortDefName(obj.definitionId) !== 'DcmDspDid') continue;
     const didIdentifierField = getField(lookup, obj.objectId, 'DcmDspDidIdentifier');
     const didUsedField = getField(lookup, obj.objectId, 'DcmDspDidUsed');
+    const didSizeField = getField(lookup, obj.objectId, 'DcmDspDidSize');
     const rawIdentifier = effectiveFieldLexeme(didIdentifierField, changes);
     const hexDisplay = rawIdentifier ? formatHexIdentifier(rawIdentifier, 4) : '—';
     const usedLex = effectiveFieldLexeme(didUsedField, changes);
     const used = usedLex ? usedLex.toLowerCase() !== 'false' : true;
 
-    // Resolve allowed sessions via DcmDspDidInfoRef -> DcmDspDidRead -> DcmDspDidReadSessionRef
-    const sessionNames: string[] = [];
+    const readSessionNames: string[] = [];
+    const readSessionFullNames: string[] = [];
+    const writeSessionNames: string[] = [];
+    const writeSecurityNames: string[] = [];
+    let readable = false;
+    let writable = false;
+
     const didInfoId = lookup.referencesByObject.get(obj.objectId)?.get('DcmDspDidInfoRef')?.[0];
     if (didInfoId) {
-      const readChildren = (lookup.childrenByParent.get(didInfoId) ?? []).filter(
-        (child) => shortDefName(child.definitionId) === 'DcmDspDidRead',
-      );
-      for (const readChild of readChildren) {
-        const sessionIds =
-          lookup.referencesByObject.get(readChild.objectId)?.get('DcmDspDidReadSessionRef') ?? [];
-        for (const sid of sessionIds) {
-          const label = sessionLabelById.get(sid) ?? lookup.objectById.get(sid)?.shortName;
-          if (label && !sessionNames.includes(label)) sessionNames.push(label);
+      const infoChildren = lookup.childrenByParent.get(didInfoId) ?? [];
+      for (const child of infoChildren) {
+        const cDef = shortDefName(child.definitionId);
+        if (cDef === 'DcmDspDidRead') {
+          readable = true;
+          const sessionIds =
+            lookup.referencesByObject.get(child.objectId)?.get('DcmDspDidReadSessionRef') ?? [];
+          for (const sid of sessionIds) {
+            const full = sessionLabelById.get(sid) ?? lookup.objectById.get(sid)?.shortName;
+            const short = sessionShortById.get(sid) ?? lookup.objectById.get(sid)?.shortName;
+            if (full && !readSessionFullNames.includes(full)) readSessionFullNames.push(full);
+            if (short && !readSessionNames.includes(short)) readSessionNames.push(short);
+          }
+        } else if (cDef === 'DcmDspDidWrite') {
+          writable = true;
+          const sessionIds =
+            lookup.referencesByObject.get(child.objectId)?.get('DcmDspDidWriteSessionRef') ?? [];
+          for (const sid of sessionIds) {
+            const short = sessionShortById.get(sid) ?? lookup.objectById.get(sid)?.shortName;
+            if (short && !writeSessionNames.includes(short)) writeSessionNames.push(short);
+          }
+          const secIds =
+            lookup.referencesByObject.get(child.objectId)?.get('DcmDspDidWriteSecurityLevelRef') ??
+            [];
+          for (const secId of secIds) {
+            const lbl = securityLabelById.get(secId) ?? lookup.objectById.get(secId)?.shortName;
+            if (lbl && !writeSecurityNames.includes(lbl)) writeSecurityNames.push(lbl);
+          }
         }
       }
     }
-    if (!sessionNames.length && diag && diag.didObject === obj.path && diag.sessions.length) {
+    if (!readable && !writable) readable = true;
+    if (
+      !readSessionFullNames.length &&
+      diag &&
+      diag.didObject === obj.path &&
+      diag.sessions.length
+    ) {
       for (const lvl of diag.sessions) {
-        sessionNames.push(
+        const full =
           lvl === 1
             ? 'Default (0x01)'
             : lvl === 3
               ? 'Extended (0x03)'
-              : `0x${lvl.toString(16).toUpperCase()}`,
-        );
+              : `0x${lvl.toString(16).toUpperCase()}`;
+        const short = lvl === 1 ? 'Default' : lvl === 3 ? 'Ext (0x03)' : full;
+        readSessionFullNames.push(full);
+        readSessionNames.push(short);
       }
     }
 
@@ -1445,8 +1716,9 @@ export function buildDiagnosticsModel(
     const didSignals = (lookup.childrenByParent.get(obj.objectId) ?? []).filter(
       (child) => shortDefName(child.definitionId) === 'DcmDspDidSignal',
     );
+    let sumBytes = 0;
     let sumBits = 0;
-    let hasBits = false;
+    let hasSize = false;
     for (const sigChild of didSignals) {
       const byteOffsetField = getField(lookup, sigChild.objectId, 'DcmDspDidByteOffset');
       const dataRefField = getField(lookup, sigChild.objectId, 'DcmDspDidDataRef');
@@ -1459,10 +1731,11 @@ export function buildDiagnosticsModel(
           targetObj = lookup.objectByPath.get(refState.rawPath) ?? null;
         }
       }
-      const bits = targetObj ? (dcmDataBitSizeById.get(targetObj.objectId) ?? null) : null;
-      if (bits !== null) {
-        sumBits += bits;
-        hasBits = true;
+      const sizeInfo = targetObj ? (dcmDataSizeById.get(targetObj.objectId) ?? null) : null;
+      if (sizeInfo !== null) {
+        sumBytes += sizeInfo.bytes;
+        sumBits += sizeInfo.bits;
+        hasSize = true;
       }
       const candidates = dataRefField
         ? projection.referenceCandidates.filter((c) => c.fieldId === dataRefField.fieldId)
@@ -1481,10 +1754,20 @@ export function buildDiagnosticsModel(
             ? (refState.rawPath.split('/').at(-1) ?? refState.rawPath)
             : '—'),
         targetObjectId: targetObj?.objectId ?? null,
-        bitLength: bits,
+        bitLength: sizeInfo?.bits ?? null,
+        byteLength: sizeInfo?.bytes ?? null,
       });
     }
     bindings.sort((a, b) => a.byteOffset - b.byteOffset || a.name.localeCompare(b.name));
+
+    const explicitDidSize = parseNonNegativeInt(effectiveFieldLexeme(didSizeField, changes));
+    const totalBytes = hasSize ? sumBytes : explicitDidSize;
+    const totalBits = hasSize ? sumBits : explicitDidSize !== null ? explicitDidSize * 8 : null;
+    const exceedsBuffer =
+      totalBytes !== null &&
+      bufferBytes !== null &&
+      bufferBytes >= 4 &&
+      totalBytes > bufferBytes - 3;
 
     const staged =
       Boolean(didIdentifierField && findStagedChange(changes, didIdentifierField.fieldId)) ||
@@ -1502,12 +1785,20 @@ export function buildDiagnosticsModel(
       rawIdentifier,
       name: obj.shortName,
       used,
-      sessionsText: sessionNames.length ? sessionNames.join(' / ') : 'Default (0x01)',
+      readable,
+      writable,
+      sessionsText: readSessionFullNames.length
+        ? readSessionFullNames.join(' / ')
+        : 'Default (0x01)',
+      readSessionsText: readSessionNames.length ? readSessionNames.join(' / ') : 'Default / Ext',
+      writeSessionsText: writeSessionNames.length ? writeSessionNames.join(' / ') : 'Default / Ext',
+      writeSecurityText: writeSecurityNames.length ? writeSecurityNames.join(' / ') : '',
       didIdentifierField,
       didUsedField,
       bindings,
-      totalBytes: hasBits ? Math.ceil(sumBits / 8) : null,
-      totalBits: hasBits ? sumBits : null,
+      totalBytes,
+      totalBits,
+      exceedsBuffer,
       staged,
     });
   }
@@ -1521,11 +1812,18 @@ export function buildDiagnosticsModel(
       rawIdentifier: String(diag.did),
       name: diag.didObject.split('/').at(-1) ?? diag.data.split('/').at(-1) ?? 'DID',
       used: true,
+      readable: true,
+      writable: false,
       sessionsText: diag.sessions
         .map((lvl) =>
           lvl === 1 ? 'Default (0x01)' : lvl === 3 ? 'Extended (0x03)' : `0x${lvl.toString(16)}`,
         )
         .join(' / '),
+      readSessionsText: diag.sessions
+        .map((lvl) => (lvl === 1 ? 'Default' : lvl === 3 ? 'Ext (0x03)' : `0x${lvl.toString(16)}`))
+        .join(' / '),
+      writeSessionsText: '',
+      writeSecurityText: '',
       didIdentifierField: null,
       didUsedField: null,
       bindings: [
@@ -1540,20 +1838,498 @@ export function buildDiagnosticsModel(
           targetName: diag.data.split('/').at(-1) ?? diag.data,
           targetObjectId: lookup.objectByPath.get(diag.data)?.objectId ?? null,
           bitLength: null,
+          byteLength: null,
         },
       ],
       totalBytes: null,
       totalBits: null,
+      exceedsBuffer: false,
       staged: false,
     });
   }
 
+  // Security Rows (DcmDspSecurityRow)
+  const securityResetOnTimeout =
+    effectiveFieldLexeme(securityResetOnTimeoutField, changes).toLowerCase() === 'true' ||
+    effectiveFieldLexeme(securityResetOnTimeoutField, changes) === '1';
+
+  const securityRows: DiagnosticSecurityRowView[] = [];
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'DcmDspSecurityRow') continue;
+    const level =
+      parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspSecurityLevel'), changes),
+      ) ?? 1;
+    const seedSizeField = getField(lookup, obj.objectId, 'DcmDspSecuritySeedSize');
+    const keySizeField = getField(lookup, obj.objectId, 'DcmDspSecurityKeySize');
+    const maxAttemptsField = getField(lookup, obj.objectId, 'DcmDspSecurityNumAttDelay');
+    const attemptEnabledLex = effectiveFieldLexeme(
+      getField(lookup, obj.objectId, 'DcmDspSecurityAttemptCounterEnabled'),
+      changes,
+    ).toLowerCase();
+    const attemptCounterEnabled =
+      attemptEnabledLex !== 'false' && attemptEnabledLex !== '0' ? true : Boolean(maxAttemptsField);
+    const delayField = getField(lookup, obj.objectId, 'DcmDspSecurityDelayTime');
+    const bootDelayField = getField(lookup, obj.objectId, 'DcmDspSecurityDelayTimeOnBoot');
+    const usePort =
+      effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspSecurityUsePort'), changes) ||
+      'USE_ASYNCH_CLIENT_SERVER';
+    const seedFnc = effectiveFieldLexeme(
+      getField(lookup, obj.objectId, 'DcmDspSecurityGetSeedFnc'),
+      changes,
+    );
+    const keyFnc = effectiveFieldLexeme(
+      getField(lookup, obj.objectId, 'DcmDspSecurityCompareKeyFnc'),
+      changes,
+    );
+    const callbackSummary =
+      seedFnc || keyFnc
+        ? [seedFnc, keyFnc].filter(Boolean).join(' / ')
+        : `${usePort} (SecurityAccess_${obj.shortName})`;
+    const seedSub = (level * 2 - 1).toString(16).toUpperCase().padStart(2, '0');
+    const keySub = (level * 2).toString(16).toUpperCase().padStart(2, '0');
+    const staged = [seedSizeField, keySizeField, maxAttemptsField, delayField, bootDelayField].some(
+      (f) => Boolean(f && findStagedChange(changes, f.fieldId)),
+    );
+    securityRows.push({
+      id: obj.objectId,
+      objectId: obj.objectId,
+      level,
+      seedSubFnHex: `0x${seedSub}`,
+      keySubFnHex: `0x${keySub}`,
+      name: obj.shortName,
+      seedSize: parseNonNegativeInt(effectiveFieldLexeme(seedSizeField, changes)),
+      seedSizeField,
+      keySize: parseNonNegativeInt(effectiveFieldLexeme(keySizeField, changes)),
+      keySizeField,
+      maxAttempts: parseNonNegativeInt(effectiveFieldLexeme(maxAttemptsField, changes)),
+      maxAttemptsField,
+      attemptCounterEnabled,
+      delaySeconds: effectiveFieldLexeme(delayField, changes) || '0',
+      delayField,
+      bootDelaySeconds: effectiveFieldLexeme(bootDelayField, changes) || '0',
+      bootDelayField,
+      usePort,
+      callbackSummary,
+      staged,
+    });
+  }
+  securityRows.sort((a, b) => a.level - b.level);
+
+  // Diagnostic Routines (DcmDspRoutine)
+  const routines: DiagnosticRoutineView[] = [];
+  const collectAuth = (authId: string, sessionsOut: string[], secOut: string[]) => {
+    const authRefs = lookup.referencesByObject.get(authId);
+    if (!authRefs) return;
+    for (const sid of authRefs.get('DcmDspCommonAuthorizationSessionRef') ?? []) {
+      const lbl = sessionShortById.get(sid) ?? lookup.objectById.get(sid)?.shortName;
+      if (lbl && !sessionsOut.includes(lbl)) sessionsOut.push(lbl);
+    }
+    for (const secId of authRefs.get('DcmDspCommonAuthorizationSecurityLevelRef') ?? []) {
+      const lbl = securityLabelById.get(secId) ?? lookup.objectById.get(secId)?.shortName;
+      if (lbl && !secOut.includes(lbl)) secOut.push(lbl);
+    }
+  };
+  const routineParamBytes = (actionId: string, ioDefName: string, sigDefName: string): number => {
+    const ioContainer = (lookup.childrenByParent.get(actionId) ?? []).find(
+      (c) => shortDefName(c.definitionId) === ioDefName,
+    );
+    if (!ioContainer) return 0;
+    let total = 0;
+    for (const sig of lookup.childrenByParent.get(ioContainer.objectId) ?? []) {
+      if (shortDefName(sig.definitionId) !== sigDefName) continue;
+      const sz = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, sig.objectId, 'DcmDspRoutineParameterSize'), changes),
+      );
+      if (sz !== null) total += sz;
+    }
+    return total;
+  };
+
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'DcmDspRoutine') continue;
+    const identifierField = getField(lookup, obj.objectId, 'DcmDspRoutineIdentifier');
+    const rawIdentifier = effectiveFieldLexeme(identifierField, changes);
+    const hexDisplay = rawIdentifier ? formatHexIdentifier(rawIdentifier, 4) : '—';
+    const kids = lookup.childrenByParent.get(obj.objectId) ?? [];
+    const startObj = kids.find((k) => shortDefName(k.definitionId) === 'DcmDspStartRoutine');
+    const stopObj = kids.find((k) => shortDefName(k.definitionId) === 'DcmDspStopRoutine');
+    const resObj = kids.find((k) => shortDefName(k.definitionId) === 'DcmDspRequestRoutineResults');
+    const sessionNames: string[] = [];
+    const securityNames: string[] = [];
+    let maxRequestBytes = 0;
+    let maxResponseBytes = 0;
+
+    for (const [actObj, opName] of [
+      [startObj, 'StartRoutine'],
+      [stopObj, 'StopRoutine'],
+      [resObj, 'RequestRoutineResults'],
+    ] as const) {
+      if (!actObj) continue;
+      const authIds =
+        lookup.referencesByObject
+          .get(actObj.objectId)
+          ?.get(`DcmDsp${opName}CommonAuthorizationRef`) ?? [];
+      for (const authId of authIds) collectAuth(authId, sessionNames, securityNames);
+      const reqB = routineParamBytes(
+        actObj.objectId,
+        `DcmDsp${opName}In`,
+        `DcmDsp${opName}InSignal`,
+      );
+      const resB = routineParamBytes(
+        actObj.objectId,
+        `DcmDsp${opName}Out`,
+        `DcmDsp${opName}OutSignal`,
+      );
+      maxRequestBytes = Math.max(maxRequestBytes, reqB);
+      maxResponseBytes = Math.max(maxResponseBytes, resB);
+    }
+
+    const exceedsBuffer =
+      bufferBytes !== null &&
+      bufferBytes >= 5 &&
+      (maxRequestBytes > bufferBytes - 4 || maxResponseBytes > bufferBytes - 4);
+    routines.push({
+      id: obj.objectId,
+      objectId: obj.objectId,
+      hexDisplay,
+      rawIdentifier,
+      identifierField,
+      name: obj.shortName,
+      supportsStart: Boolean(startObj),
+      supportsStop: Boolean(stopObj),
+      supportsResults: Boolean(resObj),
+      sessionsText: sessionNames.length ? sessionNames.join(' / ') : 'Default / Ext',
+      securityText: securityNames.length ? securityNames.join(' / ') : '',
+      maxRequestBytes,
+      maxResponseBytes,
+      exceedsBuffer,
+      staged: Boolean(identifierField && findStagedChange(changes, identifierField.fieldId)),
+    });
+  }
+
+  // Dem Model
+  let demPrimaryNvmBlockObjId: string | null = null;
+  let demPrimaryNvmBlockId: number | null = null;
+  let demPrimaryNvmBlockName: string | null = null;
+  let demPrimaryNvmBlockLength: number | null = null;
+
+  let demMaskHex = '—';
+  let demMaxEntries: number | null = null;
+  const demCycleLabels = new Map<string, string>();
+  const demCycleSummaryList: string[] = [];
+  const demCondLabels = new Map<string, string>();
+  const demCondSummaryList: string[] = [];
+  const demCondGroupLabels = new Map<string, string>();
+  const demDebounceClassSummary = new Map<string, string>();
+
+  for (const obj of projection.objects) {
+    const defTail = shortDefName(obj.definitionId);
+    if (defTail === 'DemPrimaryMemory') {
+      const mask = parseNonNegativeInt(
+        effectiveFieldLexeme(
+          getField(lookup, obj.objectId, 'DemDtcStatusAvailabilityMask'),
+          changes,
+        ),
+      );
+      if (mask !== null) demMaskHex = formatHexIdentifier(mask, 2);
+      demMaxEntries = parseNonNegativeInt(
+        effectiveFieldLexeme(
+          getField(lookup, obj.objectId, 'DemMaxNumberEventEntryPrimary'),
+          changes,
+        ),
+      );
+    } else if (defTail === 'DemOperationCycle') {
+      const id = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DemOperationCycleId'), changes),
+      );
+      const short = id !== null ? `C#${id}` : obj.shortName;
+      demCycleLabels.set(obj.objectId, short);
+      demCycleSummaryList.push(id !== null ? `Cycle #${id} (${obj.shortName})` : obj.shortName);
+    } else if (defTail === 'DemEnableCondition') {
+      const id = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DemEnableConditionId'), changes),
+      );
+      const st = effectiveFieldLexeme(
+        getField(lookup, obj.objectId, 'DemEnableConditionStatus'),
+        changes,
+      ).toLowerCase();
+      const on = st === 'true' || st === '1';
+      demCondLabels.set(obj.objectId, id !== null ? `E#${id}` : obj.shortName);
+      demCondSummaryList.push(id !== null ? `Cond #${id} (${on ? 'ON' : 'OFF'})` : obj.shortName);
+    } else if (defTail === 'DemNvRamBlockId') {
+      const refId = lookup.referencesByObject.get(obj.objectId)?.get('DemNvRamBlockIdRef')?.[0];
+      if (refId) {
+        demPrimaryNvmBlockObjId = refId;
+        const blkObj = lookup.objectById.get(refId);
+        demPrimaryNvmBlockName = blkObj?.shortName ?? null;
+        demPrimaryNvmBlockId = parseNonNegativeInt(
+          effectiveFieldLexeme(getField(lookup, refId, 'NvMNvramBlockIdentifier'), changes),
+        );
+        demPrimaryNvmBlockLength = parseNonNegativeInt(
+          effectiveFieldLexeme(getField(lookup, refId, 'NvMNvBlockLength'), changes),
+        );
+      }
+    } else if (defTail === 'DemDebounceCounterBasedClass') {
+      const f = effectiveFieldLexeme(
+        getField(lookup, obj.objectId, 'DemDebounceCounterFailedThreshold'),
+        changes,
+      );
+      const p = effectiveFieldLexeme(
+        getField(lookup, obj.objectId, 'DemDebounceCounterPassedThreshold'),
+        changes,
+      );
+      const inc = effectiveFieldLexeme(
+        getField(lookup, obj.objectId, 'DemDebounceCounterIncrementStepSize'),
+        changes,
+      );
+      const dec = effectiveFieldLexeme(
+        getField(lookup, obj.objectId, 'DemDebounceCounterDecrementStepSize'),
+        changes,
+      );
+      demDebounceClassSummary.set(
+        obj.objectId,
+        `Counter F:+${f || '?'} / P:${p || '?'} (+${inc || '1'}/-${dec || '1'})`,
+      );
+    }
+  }
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'DemEnableConditionGroup') continue;
+    const refs = lookup.referencesByObject.get(obj.objectId)?.get('DemEnableConditionRef') ?? [];
+    const labels = refs
+      .map((r) => demCondLabels.get(r) ?? lookup.objectById.get(r)?.shortName)
+      .filter((x): x is string => Boolean(x));
+    demCondGroupLabels.set(obj.objectId, labels.length ? labels.join(',') : obj.shortName);
+  }
+
+  const demEvents: DiagnosticDemEventView[] = [];
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'DemEventParameter') continue;
+    const eventId = parseNonNegativeInt(
+      effectiveFieldLexeme(getField(lookup, obj.objectId, 'DemEventId'), changes),
+    );
+    const confirmationField = getField(lookup, obj.objectId, 'DemEventConfirmationThreshold');
+    const confirmationThreshold = effectiveFieldLexeme(confirmationField, changes) || '1';
+    const dtcRefId = lookup.referencesByObject.get(obj.objectId)?.get('DemDTCRef')?.[0] ?? null;
+    const dtcField = dtcRefId ? getField(lookup, dtcRefId, 'DemDtcValue') : null;
+    const dtcRaw = effectiveFieldLexeme(dtcField, changes);
+    const dtcHex = dtcRaw ? formatHexIdentifier(dtcRaw, 6) : '—';
+    const storageStrategyField = dtcRefId
+      ? getField(lookup, dtcRefId, 'DemNvStorageStrategy')
+      : null;
+    const storageStrategy = effectiveFieldLexeme(storageStrategyField, changes) || '';
+
+    const cycleRefId = lookup.referencesByObject
+      .get(obj.objectId)
+      ?.get('DemOperationCycleRef')?.[0];
+    const cycleLabel = cycleRefId
+      ? (demCycleLabels.get(cycleRefId) ?? lookup.objectById.get(cycleRefId)?.shortName ?? '—')
+      : '—';
+    const condGroupId = lookup.referencesByObject
+      .get(obj.objectId)
+      ?.get('DemEnableConditionGroupRef')?.[0];
+    const conditionLabel = condGroupId
+      ? (demCondGroupLabels.get(condGroupId) ??
+        lookup.objectById.get(condGroupId)?.shortName ??
+        '—')
+      : '';
+
+    // Inspect debounce descendant
+    let debounceKind: 'counter' | 'monitor' | 'unknown' = 'unknown';
+    let debounceSummary = '—';
+    const queue = [...(lookup.childrenByParent.get(obj.objectId) ?? [])];
+    while (queue.length) {
+      const cur = queue.shift()!;
+      const cDef = shortDefName(cur.definitionId);
+      if (cDef === 'DemDebounceMonitorInternal') {
+        debounceKind = 'monitor';
+        debounceSummary = 'MonitorInternal';
+        break;
+      }
+      if (cDef === 'DemDebounceCounterBased') {
+        debounceKind = 'counter';
+        const clsId = lookup.referencesByObject
+          .get(cur.objectId)
+          ?.get('DemDebounceCounterBasedClassRef')?.[0];
+        debounceSummary = (clsId ? demDebounceClassSummary.get(clsId) : null) ?? 'CounterBased';
+        break;
+      }
+      const kids = lookup.childrenByParent.get(cur.objectId);
+      if (kids) queue.push(...kids);
+    }
+
+    const staged = [confirmationField, dtcField, storageStrategyField].some((f) =>
+      Boolean(f && findStagedChange(changes, f.fieldId)),
+    );
+    demEvents.push({
+      id: obj.objectId,
+      objectId: obj.objectId,
+      eventId,
+      name: obj.shortName,
+      dtcHex,
+      dtcRaw,
+      dtcField,
+      dtcObjectId: dtcRefId,
+      confirmationThreshold,
+      confirmationField,
+      debounceKind,
+      debounceSummary,
+      storageStrategy,
+      storageStrategyField,
+      cycleLabel,
+      conditionLabel,
+      staged,
+    });
+  }
+  demEvents.sort((a, b) => (a.eventId ?? 9999) - (b.eventId ?? 9999));
+
+  const demAvailable = Boolean(demModule || plan?.dem || demEvents.length);
+  if (demAvailable && demMaskHex === '—' && plan?.dem) {
+    demMaskHex = formatHexIdentifier(plan.dem.statusMask, 2);
+  }
+  const dem: DiagnosticDemModel = {
+    available: demAvailable,
+    moduleObjectId: demModule?.objectId ?? null,
+    statusMaskHex: demMaskHex,
+    maxPrimaryEntries: demMaxEntries,
+    dtcCount: demEvents.filter((e) => e.dtcHex !== '—').length,
+    cyclesSummary: demCycleSummaryList.length
+      ? demCycleSummaryList.join(', ')
+      : plan?.dem?.cycles.map((c) => `Cycle #${c}`).join(', ') || '—',
+    conditionsSummary: demCondSummaryList.length
+      ? demCondSummaryList.join(', ')
+      : plan?.dem?.conditions
+          .map((c) => `Cond #${c.id} (${c.initial ? 'ON' : 'OFF'})`)
+          .join(', ') || '—',
+    nvmBlockId: demPrimaryNvmBlockId ?? plan?.dem?.blockId ?? null,
+    nvmBlockName: demPrimaryNvmBlockName,
+    nvmBlockObjectId: demPrimaryNvmBlockObjId,
+    nvmBlockLength: demPrimaryNvmBlockLength,
+    events: demEvents,
+  };
+
+  // NvM / Fee Model
+  let compiledConfigIdField: FieldDescriptor | null = null;
+  let datasetSelectionBitsField: FieldDescriptor | null = null;
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'NvMCommon') continue;
+    compiledConfigIdField =
+      compiledConfigIdField ?? getField(lookup, obj.objectId, 'NvMCompiledConfigId');
+    datasetSelectionBitsField =
+      datasetSelectionBitsField ?? getField(lookup, obj.objectId, 'NvMDatasetSelectionBits');
+  }
+  const compiledConfigIdRaw =
+    effectiveFieldLexeme(compiledConfigIdField, changes) ||
+    (plan?.persistence ? String(plan.persistence.configurationId) : '');
+  const datasetSelectionBits =
+    parseNonNegativeInt(effectiveFieldLexeme(datasetSelectionBitsField, changes)) ?? 0;
+
+  const nvmBlocks: DiagnosticNvmBlockView[] = [];
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'NvMBlockDescriptor') continue;
+    const blockId = parseNonNegativeInt(
+      effectiveFieldLexeme(getField(lookup, obj.objectId, 'NvMNvramBlockIdentifier'), changes),
+    );
+    const baseNumber = parseNonNegativeInt(
+      effectiveFieldLexeme(getField(lookup, obj.objectId, 'NvMNvBlockBaseNumber'), changes),
+    );
+    const managementTypeField = getField(lookup, obj.objectId, 'NvMBlockManagementType');
+    const nvBlockNumField = getField(lookup, obj.objectId, 'NvMNvBlockNum');
+    const managementType = effectiveFieldLexeme(managementTypeField, changes) || 'NVM_BLOCK_NATIVE';
+    const isRedundant = managementType === 'NVM_BLOCK_REDUNDANT';
+    const crcTypeField = getField(lookup, obj.objectId, 'NvMBlockCrcType');
+    const crcType = effectiveFieldLexeme(crcTypeField, changes) || 'NVM_CRC16';
+    const crcBytes = crcType === 'NVM_CRC8' ? 1 : crcType === 'NVM_CRC32' ? 4 : 2;
+    const lengthField = getField(lookup, obj.objectId, 'NvMNvBlockLength');
+    const length = parseNonNegativeInt(effectiveFieldLexeme(lengthField, changes));
+    const romDefaultField = getField(lookup, obj.objectId, 'AutraNvMRomDefaultHex');
+    const romDefaultHex = effectiveFieldLexeme(romDefaultField, changes).trim();
+
+    const isDemPrimary =
+      obj.objectId === demPrimaryNvmBlockObjId ||
+      (blockId !== null && dem.nvmBlockId !== null && blockId === dem.nvmBlockId);
+    const demLengthMismatch =
+      isDemPrimary && dem.events.length > 0 && length !== null && length !== dem.events.length * 2;
+
+    const slotA = baseNumber !== null ? baseNumber << datasetSelectionBits : null;
+    const slotB = isRedundant && slotA !== null ? slotA + 1 : null;
+    const redundantConflict = isRedundant && datasetSelectionBits === 0;
+
+    let romDefaultError: DiagnosticNvmBlockView['romDefaultError'] = null;
+    if (romDefaultHex) {
+      if (romDefaultHex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(romDefaultHex)) {
+        romDefaultError = 'odd_or_invalid';
+      } else if (length !== null && romDefaultHex.length !== length * 2) {
+        romDefaultError = 'length_mismatch';
+      } else if (isDemPrimary && !/^0+$/.test(romDefaultHex)) {
+        romDefaultError = 'dem_nonzero';
+      }
+    } else if (length !== null && length > 0 && romDefaultField) {
+      romDefaultError = 'length_mismatch';
+    }
+
+    const staged = [
+      managementTypeField,
+      nvBlockNumField,
+      crcTypeField,
+      lengthField,
+      romDefaultField,
+    ].some((f) => Boolean(f && findStagedChange(changes, f.fieldId)));
+    nvmBlocks.push({
+      id: obj.objectId,
+      objectId: obj.objectId,
+      blockId,
+      name: obj.shortName,
+      isDemPrimary,
+      consumerLabel: isDemPrimary ? 'Dem' : 'App / DID',
+      managementType,
+      managementTypeField,
+      nvBlockNumField,
+      baseNumber,
+      slotA,
+      slotB,
+      redundantConflict,
+      crcType,
+      crcTypeField,
+      crcBytes,
+      length,
+      lengthField,
+      demLengthMismatch,
+      romDefaultHex,
+      romDefaultField,
+      romDefaultError,
+      staged,
+    });
+  }
+  nvmBlocks.sort((a, b) => (a.blockId ?? 9999) - (b.blockId ?? 9999));
+
+  const nvmAvailable = Boolean(nvmModule || feeModule || plan?.persistence || nvmBlocks.length);
+  const nvm: DiagnosticNvmModel = {
+    available: nvmAvailable,
+    nvmObjectId: nvmModule?.objectId ?? null,
+    feeObjectId: feeModule?.objectId ?? null,
+    compiledConfigId: compiledConfigIdRaw || '—',
+    compiledConfigIdField,
+    datasetSelectionBits,
+    datasetSelectionBitsField,
+    totalBytes: nvmBlocks.reduce((sum, blk) => sum + (blk.length ?? 0), 0),
+    blocks: nvmBlocks,
+  };
+
   return {
-    available: Boolean(dcmModule || canTpModule || transport || diag || dids.length),
+    available: Boolean(dcmAvailable || dids.length),
     dcmObjectId: dcmModule?.objectId ?? null,
     canTpObjectId: canTpModule?.objectId ?? null,
     params,
+    services,
+    enabledServiceCount,
     dids,
+    securityResetOnTimeoutField,
+    securityResetOnTimeout,
+    securityRows,
+    routines,
+    dem,
+    nvm,
     bufferBytes,
     addressingSummary: transport?.requestExtended
       ? '29-bit Extended DoCAN'
@@ -1895,7 +2671,9 @@ export type ArchModuleNode = {
     | 'delivery'
     | 'planned';
   targetChannel?: string;
+  targetDiagTab?: DiagFocusTab;
   plannedDescKey?: string;
+  plannedTag?: string | null;
 };
 
 export type ArchSwcCard = {
@@ -1921,6 +2699,7 @@ export type ArchitectureModel = {
     channels: number;
     frames: number;
     signals: number;
+    udsServices: number;
     dids: number;
     tasks: number;
     swcs: number;
@@ -2014,18 +2793,27 @@ export function buildArchitectureModel(
     targetView: ArchModuleNode['targetView'],
     options?: {
       planned?: boolean;
+      presentOverride?: boolean;
       extraErrors?: number;
       targetChannel?: string;
+      targetDiagTab?: DiagFocusTab;
       plannedDescKey?: string;
+      plannedTag?: string | null;
     },
   ): ArchModuleNode => {
     const found = info(id);
-    const planned = Boolean(options?.planned) && !found;
+    const present = options?.presentOverride ?? Boolean(found);
+    const planned = Boolean(options?.planned) && !present;
+    const plannedTag = planned
+      ? options?.plannedTag !== undefined
+        ? options.plannedTag
+        : 'M2'
+      : null;
     return {
       id,
       label: id,
       role,
-      present: Boolean(found),
+      present,
       planned,
       objectId: found?.objectId ?? null,
       errors: (found?.mark?.errors ?? 0) + (options?.extraErrors ?? 0),
@@ -2034,7 +2822,9 @@ export function buildArchitectureModel(
       metric,
       targetView: planned ? 'planned' : targetView,
       targetChannel: options?.targetChannel,
+      targetDiagTab: options?.targetDiagTab,
       plannedDescKey: options?.plannedDescKey,
+      plannedTag,
     };
   };
 
@@ -2047,6 +2837,11 @@ export function buildArchitectureModel(
         .map((ch) => `${ch.id} ${ch.fdEnabled ? 'FD' : 'Classic'} (${ch.maxDlc}B)`)
         .join(' · ')
     : `${info('Can')?.count ?? 0}`;
+
+  const demPresent = diag.dem.available;
+  const nvmPresent = diag.nvm.available;
+  const feePresent = Boolean(diag.nvm.feeObjectId || info('Fee') || plan?.persistence);
+  const commPresent = Boolean(info('ComM') || plan?.modeRuntime?.channels?.length);
 
   const modules: Record<string, ArchModuleNode> = {
     RTE: makeModule(
@@ -2061,6 +2856,7 @@ export function buildArchitectureModel(
       'teal',
       info('EcuM') ? `${info('EcuM')!.count}` : 'Startup / Run',
       'configuration',
+      { presentOverride: Boolean(info('EcuM') || plan?.modeRuntime) },
     ),
     BswM: makeModule(
       'BswM',
@@ -2074,36 +2870,77 @@ export function buildArchitectureModel(
       info('Det') ? `${info('Det')!.count}` : 'Host Hook',
       'configuration',
     ),
-    Dem: makeModule('Dem', 'gold', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.Dem',
-    }),
-    NvM: makeModule('NvM', 'neutral', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.NvM',
-    }),
+    Dem: makeModule(
+      'Dem',
+      demPresent ? 'gold' : 'neutral',
+      demPresent ? `${diag.dem.events.length} Ev · ${diag.dem.dtcCount} DTC` : '',
+      'diagnostics',
+      {
+        planned: false,
+        presentOverride: demPresent,
+        targetDiagTab: 'dem',
+      },
+    ),
+    NvM: makeModule(
+      'NvM',
+      nvmPresent ? 'teal' : 'neutral',
+      nvmPresent ? `${diag.nvm.blocks.length} Block · CRC` : '',
+      'diagnostics',
+      {
+        planned: false,
+        presentOverride: nvmPresent,
+        targetDiagTab: 'nvm',
+      },
+    ),
+    Fee: makeModule(
+      'Fee',
+      feePresent ? 'teal' : 'neutral',
+      feePresent ? 'host_fee_image.bin' : '',
+      'diagnostics',
+      {
+        planned: false,
+        presentOverride: feePresent,
+        targetDiagTab: 'nvm',
+      },
+    ),
     MemIf: makeModule('MemIf', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.MemIf',
+      plannedTag: null,
     }),
     Fls: makeModule('Fls', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.Fls',
+      plannedTag: null,
     }),
     Com: makeModule('Com', 'blue', `${comm.totalFrames} / ${comm.totalSignals}`, 'communication', {
       extraErrors: comm.totalBitIssues,
     }),
-    Dcm: makeModule('Dcm', 'gold', `3 UDS · ${diag.dids.length} DID`, 'diagnostics'),
+    Dcm: makeModule(
+      'Dcm',
+      'gold',
+      `${diag.enabledServiceCount} UDS · ${diag.dids.length} DID${diag.routines.length ? ` · ${diag.routines.length} Rtn` : ''}`,
+      'diagnostics',
+      { targetDiagTab: 'did' },
+    ),
     CanSM: makeModule(
       'CanSM',
       'blue',
       info('CanSM') ? `${info('CanSM')!.count}` : 'Basic',
       'communication',
+      { presentOverride: Boolean(info('CanSM') || plan?.modeRuntime) },
     ),
-    ComM: makeModule('ComM', 'blue', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.ComM',
-    }),
+    ComM: makeModule(
+      'ComM',
+      'blue',
+      commPresent ? `${plan?.modeRuntime?.channels?.length ?? info('ComM')?.count ?? 1} Ch` : '',
+      'configuration',
+      {
+        planned: !commPresent,
+        presentOverride: commPresent,
+        plannedDescKey: 'editor.arch.planned.ComM',
+      },
+    ),
     CanNm: makeModule('CanNm', 'blue', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.CanNm',
@@ -2215,10 +3052,21 @@ export function buildArchitectureModel(
     },
     Dcm: {
       labelKey: 'editor.arch.flow.Dcm',
-      nodes: [...swcIds.slice(0, 1), 'RTE', 'Dcm', 'PduR', 'CanTp', 'CanIf', 'Can', 'VHOST'],
+      nodes: [
+        ...swcIds.slice(0, 1),
+        'RTE',
+        'Dcm',
+        ...(demPresent ? ['Dem'] : []),
+        'PduR',
+        'CanTp',
+        'CanIf',
+        'Can',
+        'VHOST',
+      ],
       edges: [
         ...(swcIds[0] ? [[swcIds[0], 'RTE'] as [string, string]] : []),
         ['RTE', 'Dcm'],
+        ...(demPresent ? [['Dem', 'Dcm'] as [string, string]] : []),
         ['Dcm', 'PduR'],
         ['PduR', 'CanTp'],
         ['CanTp', 'CanIf'],
@@ -2226,6 +3074,57 @@ export function buildArchitectureModel(
         ['Can', 'VHOST'],
       ],
     },
+    ...(demPresent
+      ? {
+          Dem: {
+            labelKey: 'editor.arch.flow.Dem',
+            nodes: [
+              ...swcIds.slice(0, 1),
+              'RTE',
+              'Dem',
+              'Dcm',
+              ...(nvmPresent ? ['NvM'] : []),
+              ...(feePresent ? ['Fee'] : []),
+              'VHOST',
+            ],
+            edges: [
+              ...(swcIds[0] ? [[swcIds[0], 'RTE'] as [string, string]] : []),
+              ['RTE', 'Dem'],
+              ['Dem', 'Dcm'],
+              ...(nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
+              ...(feePresent ? [['Fee', 'VHOST'] as [string, string]] : []),
+            ],
+          },
+        }
+      : {}),
+    ...(nvmPresent
+      ? {
+          NvM: {
+            labelKey: 'editor.arch.flow.NvM',
+            nodes: [...(demPresent ? ['Dem'] : []), 'NvM', ...(feePresent ? ['Fee'] : []), 'VHOST'],
+            edges: [
+              ...(demPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...(feePresent
+                ? [['NvM', 'Fee'] as [string, string], ['Fee', 'VHOST'] as [string, string]]
+                : [['NvM', 'VHOST'] as [string, string]]),
+            ],
+          },
+        }
+      : {}),
+    ...(feePresent
+      ? {
+          Fee: {
+            labelKey: 'editor.arch.flow.Fee',
+            nodes: [...(demPresent ? ['Dem'] : []), ...(nvmPresent ? ['NvM'] : []), 'Fee', 'VHOST'],
+            edges: [
+              ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...(nvmPresent ? [['NvM', 'Fee'] as [string, string]] : []),
+              ['Fee', 'VHOST'],
+            ],
+          },
+        }
+      : {}),
     PduR: {
       labelKey: 'editor.arch.flow.PduR',
       nodes: ['Com', 'Dcm', 'PduR', 'CanTp', 'CanIf', 'Can'],
@@ -2325,6 +3224,7 @@ export function buildArchitectureModel(
       channels: comm.channels.length,
       frames: comm.totalFrames,
       signals: comm.totalSignals,
+      udsServices: diag.enabledServiceCount,
       dids: diag.dids.length,
       tasks: sched.tasks.length,
       swcs: swcs.length,

@@ -1,9 +1,12 @@
 use super::codec::{format_hex_spaced, round_up_wire_length};
-use super::{TestbenchDiagnosticInfo, UdsResponseStatus, UdsResponseView};
+use super::{
+    TestbenchDemInfo, TestbenchDiagnosticInfo, TestbenchDtcRecord, UdsResponseStatus,
+    UdsResponseView,
+};
 use crate::LocalizedText;
 
 pub(super) const DCM_SESSION_DID: u16 = 0xF186;
-const DCM_BUFFER_MAX: usize = 256;
+const DCM_BUFFER_FALLBACK: usize = 64;
 
 /// ISO 14229-1 Negative Response Code explanations (zh-CN + en).
 pub fn explain_nrc(code: u8) -> (&'static str, &'static str, &'static str) {
@@ -15,38 +18,38 @@ pub fn explain_nrc(code: u8) -> (&'static str, &'static str, &'static str) {
         ),
         0x11 => (
             "serviceNotSupported",
-            "服务不支持：当前 ECU 固件未启用该 UDS 服务（M2 扩展服务尚未启用）",
-            "Service not supported by this ECU configuration",
+            "服务不支持：当前工程未在 DcmDsdServiceTable 中启用该 UDS 服务",
+            "Service not supported: this UDS service is not enabled in DcmDsdServiceTable",
         ),
         0x12 => (
             "subFunctionNotSupported",
-            "子功能不支持：该服务不支持所请求的子功能字节",
-            "Sub-function not supported for this service",
+            "子功能不支持：当前服务未配置所请求的子功能字节",
+            "Sub-function not supported for this service configuration",
         ),
         0x13 => (
             "incorrectMessageLengthOrInvalidFormat",
-            "报文长度或格式无效：请检查请求字节数与参数格式",
-            "Incorrect message length or invalid format",
+            "报文长度或格式无效：请检查请求载荷字节数是否与配置长度一致",
+            "Incorrect message length or invalid format: check payload length against configuration",
         ),
         0x14 => (
             "responseTooLong",
-            "响应超长：响应数据超出配置的诊断缓冲区大小",
-            "Response exceeds configured diagnostic buffer size",
+            "响应超长：响应数据超出当前配置的 Dcm 缓冲区上限，请收窄请求或 DTC 状态掩码",
+            "Response too long: exceeds configured Dcm buffer capacity; narrow the request or DTC status mask",
         ),
         0x21 => (
             "busyRepeatRequest",
-            "ECU 忙：请稍后重试当前诊断请求",
-            "ECU busy; repeat the request",
+            "ECU 忙：诊断通道正处理上一条请求，请稍后重试",
+            "ECU busy; repeat the request shortly",
         ),
         0x22 => (
             "conditionsNotCorrect",
-            "前置条件不满足：当前 ECU 状态不允许执行该服务",
-            "Conditions not correct for this operation",
+            "前置条件不满足：当前 ECU 运行状态或应用回调拒绝执行该操作",
+            "Conditions not correct: ECU state or application callback rejected the operation",
         ),
         0x24 => (
             "requestSequenceError",
-            "请求顺序错误：未按规定流程先后发送前置请求",
-            "Request sequence error",
+            "请求顺序错误：请按协议顺序先发前置步骤（如 0x27 先请求 Seed 再发 Key，或 0x31 先 Start 再 Stop/Result）",
+            "Request sequence error: send prerequisite step first (e.g., 0x27 Seed before Key, or 0x31 Start before Stop/Result)",
         ),
         0x25 => (
             "noResponseFromSubnetComponent",
@@ -60,24 +63,28 @@ pub fn explain_nrc(code: u8) -> (&'static str, &'static str, &'static str) {
         ),
         0x31 => (
             "requestOutOfRange",
-            "请求超出范围：目标 DID 未配置或参数超出允许区间",
-            "Request out of range: DID not configured or parameter out of bounds",
+            "请求超出范围：目标 DID / Routine ID / DTC 组未配置，或当前会话不允许访问该对象",
+            "Request out of range: DID, routine ID, or DTC group is unconfigured or unavailable in this session",
         ),
         0x33 => (
             "securityAccessDenied",
-            "安全访问被拒绝：需先通过 0x27 安全解锁（M2 规划能力）",
-            "Security access denied",
+            "安全访问被拒绝：当前安全等级未解锁，请先通过 0x27 请求种子并发送有效密钥",
+            "Security access denied: unlock the required security level via 0x27 first",
         ),
-        0x35 => ("invalidKey", "安全密钥无效", "Invalid security key"),
+        0x35 => (
+            "invalidKey",
+            "安全密钥无效：应用校验未通过，失败计数已递增；请核对 app/ 密钥算法与 Seed 字节序",
+            "Invalid security key: application verification failed and attempt counter incremented",
+        ),
         0x36 => (
             "exceededNumberOfAttempts",
-            "安全解锁尝试次数超限",
-            "Exceeded number of security attempts",
+            "安全解锁尝试次数超限：ECU 已进入安全惩罚冷却延时，请步进仿真时钟等待冷却到期",
+            "Exceeded number of security attempts: security penalty delay is now active",
         ),
         0x37 => (
             "requiredTimeDelayNotExpired",
-            "安全惩罚延时未到期",
-            "Required time delay not expired",
+            "安全惩罚延时未到期：请推进虚拟时钟直至冷却时间归零后再请求种子",
+            "Required time delay not expired: advance ECU time until cooldown reaches zero",
         ),
         0x70 => (
             "uploadDownloadNotAccepted",
@@ -91,8 +98,8 @@ pub fn explain_nrc(code: u8) -> (&'static str, &'static str, &'static str) {
         ),
         0x72 => (
             "generalProgrammingFailure",
-            "通用编程失败",
-            "General programming failure",
+            "通用编程/存储失败：写入 DID 或清除非易失存储时底层返回失败",
+            "General programming failure: DID write or non-volatile clear operation failed",
         ),
         0x73 => (
             "wrongBlockSequenceCounter",
@@ -101,18 +108,18 @@ pub fn explain_nrc(code: u8) -> (&'static str, &'static str, &'static str) {
         ),
         0x78 => (
             "requestCorrectlyReceived-ResponsePending",
-            "请求已接收，等待 ECU 响应（Response Pending）",
-            "Request received; response pending",
+            "请求已接收，等待 ECU 异步完成（RCRRP）",
+            "Request correctly received; response pending (RCRRP)",
         ),
         0x7E => (
             "subFunctionNotSupportedInActiveSession",
-            "当前诊断会话不支持该子功能（请尝试切换扩展会话 0x10 03）",
-            "Sub-function not supported in active diagnostic session",
+            "当前诊断会话不支持该子功能，请尝试切换扩展会话 (0x10 03)",
+            "Sub-function not supported in active diagnostic session (try Extended Session 0x10 03)",
         ),
         0x7F => (
             "serviceNotSupportedInActiveSession",
-            "当前诊断会话不支持该服务（请尝试切换扩展会话 0x10 03）",
-            "Service not supported in active diagnostic session",
+            "当前诊断会话不支持该服务，请先切换扩展会话 (0x10 03)",
+            "Service not supported in active diagnostic session (switch to Extended Session 0x10 03)",
         ),
         _ => (
             "unknownNegativeResponseCode",
@@ -140,8 +147,8 @@ pub fn encode_uds_isotp_frames(
         return Err(crate::product_message!("backend.testbench.uds_empty"));
     }
     let max_buf = usize::try_from(diag.buffer_bytes)
-        .unwrap_or(DCM_BUFFER_MAX)
-        .min(DCM_BUFFER_MAX);
+        .unwrap_or(DCM_BUFFER_FALLBACK)
+        .max(8);
     if uds_payload.len() > max_buf {
         return Err(crate::product_message!(
             "backend.testbench.uds_too_long",
@@ -170,12 +177,20 @@ pub fn encode_uds_isotp_frames(
         return Ok(vec![pad_isotp_frame(&raw, true, diag.padding_byte)?]);
     }
 
-    // Multi-frame: First Frame + Consecutive Frames
-    let ff_data_len = max_dl.saturating_sub(2).min(uds_payload.len());
-    let total_len = uds_payload.len() as u16;
+    // Multi-frame: First Frame + Consecutive Frames (12-bit or 32-bit ISO 15765-2 FF length)
     let mut ff = Vec::with_capacity(max_dl);
-    ff.push(0x10 | ((total_len >> 8) as u8 & 0x0F));
-    ff.push((total_len & 0xFF) as u8);
+    let ff_data_len = if uds_payload.len() <= 4095 {
+        let total_len = uds_payload.len() as u16;
+        ff.push(0x10 | ((total_len >> 8) as u8 & 0x0F));
+        ff.push((total_len & 0xFF) as u8);
+        max_dl.saturating_sub(2).min(uds_payload.len())
+    } else {
+        let total_len = uds_payload.len() as u32;
+        ff.push(0x10);
+        ff.push(0x00);
+        ff.extend_from_slice(&total_len.to_be_bytes());
+        max_dl.saturating_sub(6).min(uds_payload.len())
+    };
     ff.extend_from_slice(&uds_payload[..ff_data_len]);
     let mut frames = vec![pad_isotp_frame(&ff, fd, diag.padding_byte)?];
 
@@ -270,13 +285,51 @@ pub fn parse_uds_response(
     response_bytes: Option<&[u8]>,
     frame_count: u32,
 ) -> UdsResponseView {
+    parse_uds_response_with_context(request_bytes, response_bytes, frame_count, 0, 0, None)
+}
+
+pub fn parse_uds_response_with_context(
+    request_bytes: &[u8],
+    response_bytes: Option<&[u8]>,
+    frame_count: u32,
+    epoch_ms: u64,
+    rcrrp_count: u32,
+    dem: Option<&TestbenchDemInfo>,
+) -> UdsResponseView {
     let service_id = request_bytes.first().copied().unwrap_or(0);
     let request_hex = format_hex_spaced(request_bytes);
-    let sprmib = matches!(service_id, 0x10 | 0x3E)
+    let sprmib = matches!(service_id, 0x10 | 0x19 | 0x27 | 0x31 | 0x3E | 0x85)
         && request_bytes.get(1).is_some_and(|sub| (sub & 0x80) != 0);
 
     let Some(resp) = response_bytes else {
+        let suppressed_session = if sprmib && service_id == 0x10 {
+            request_bytes.get(1).map(|sub| sub & 0x7F)
+        } else {
+            None
+        };
+        let suppressed_dtc_setting = if sprmib && service_id == 0x85 {
+            request_bytes.get(1).and_then(|sub| match sub & 0x7F {
+                0x01 => Some(true),
+                0x02 => Some(false),
+                _ => None,
+            })
+        } else {
+            None
+        };
+        let suppressed_unlocked_level = if sprmib && service_id == 0x27 {
+            request_bytes.get(1).and_then(|sub| {
+                let clean = sub & 0x7F;
+                if clean > 0 && (clean & 1) == 0 {
+                    Some(clean / 2)
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
         return UdsResponseView {
+            epoch_ms,
             request_hex,
             response_hex: None,
             status: if sprmib {
@@ -290,9 +343,21 @@ pub fn parse_uds_response(
             did_hex: None,
             did_data_hex: None,
             did_decoded_u32: None,
-            session_id: None,
+            session_id: suppressed_session,
             p2_ms: None,
             p2_star_ms: None,
+            routine_id_hex: None,
+            routine_subfunction: None,
+            routine_status_hex: None,
+            security_seed_level: None,
+            security_seed_hex: None,
+            security_unlocked_level: suppressed_unlocked_level,
+            dtc_subfunction: None,
+            dtc_status_availability_mask: None,
+            dtc_count: None,
+            dtc_records: Vec::new(),
+            dtc_setting_on: suppressed_dtc_setting,
+            rcrrp_count,
             nrc_code: None,
             nrc_name: None,
             nrc_description_zh: None,
@@ -308,6 +373,7 @@ pub fn parse_uds_response(
         let nrc = resp[2];
         let (name, zh, en) = explain_nrc(nrc);
         return UdsResponseView {
+            epoch_ms,
             request_hex,
             response_hex,
             status: UdsResponseStatus::Negative,
@@ -320,6 +386,18 @@ pub fn parse_uds_response(
             session_id: None,
             p2_ms: None,
             p2_star_ms: None,
+            routine_id_hex: None,
+            routine_subfunction: None,
+            routine_status_hex: None,
+            security_seed_level: None,
+            security_seed_hex: None,
+            security_unlocked_level: None,
+            dtc_subfunction: None,
+            dtc_status_availability_mask: None,
+            dtc_count: None,
+            dtc_records: Vec::new(),
+            dtc_setting_on: None,
+            rcrrp_count,
             nrc_code: Some(nrc),
             nrc_name: Some(name.into()),
             nrc_description_zh: Some(zh.into()),
@@ -335,6 +413,17 @@ pub fn parse_uds_response(
     let mut session_id = None;
     let mut p2_ms = None;
     let mut p2_star_ms = None;
+    let mut routine_id_hex = None;
+    let mut routine_subfunction = None;
+    let mut routine_status_hex = None;
+    let mut security_seed_level = None;
+    let mut security_seed_hex = None;
+    let mut security_unlocked_level = None;
+    let mut dtc_subfunction = None;
+    let mut dtc_status_availability_mask = None;
+    let mut dtc_count = None;
+    let mut dtc_records = Vec::new();
+    let mut dtc_setting_on = None;
 
     match response_sid {
         Some(0x50) if resp.len() >= 2 => {
@@ -357,10 +446,72 @@ pub fn parse_uds_response(
                 did_decoded_u32 = Some(u32::from_be_bytes([data[0], data[1], data[2], data[3]]));
             }
         }
+        Some(0x6E) if resp.len() >= 3 => {
+            let parsed_did = u16::from_be_bytes([resp[1], resp[2]]);
+            did = Some(parsed_did);
+            did_hex = Some(format!("0x{parsed_did:04X}"));
+        }
+        Some(0x67) if resp.len() >= 2 => {
+            let sub = resp[1];
+            if (sub & 1) == 1 {
+                security_seed_level = Some(sub.div_ceil(2));
+                security_seed_hex = Some(format_hex_spaced(&resp[2..]));
+            } else if sub > 0 {
+                security_unlocked_level = Some(sub / 2);
+            }
+        }
+        Some(0x71) if resp.len() >= 4 => {
+            routine_subfunction = Some(resp[1]);
+            let rid = u16::from_be_bytes([resp[2], resp[3]]);
+            routine_id_hex = Some(format!("0x{rid:04X}"));
+            if resp.len() > 4 {
+                routine_status_hex = Some(format_hex_spaced(&resp[4..]));
+            }
+        }
+        Some(0x59) if resp.len() >= 3 => {
+            let sub = resp[1];
+            dtc_subfunction = Some(sub);
+            dtc_status_availability_mask = Some(resp[2]);
+            match sub {
+                0x01 if resp.len() >= 6 => {
+                    dtc_count = Some(u16::from_be_bytes([resp[4], resp[5]]));
+                }
+                0x02 | 0x0A => {
+                    for chunk in resp[3..].as_chunks::<4>().0 {
+                        let dtc = (u32::from(chunk[0]) << 16)
+                            | (u32::from(chunk[1]) << 8)
+                            | u32::from(chunk[2]);
+                        let status_byte = chunk[3];
+                        let event_name = dem.and_then(|info| {
+                            info.events
+                                .iter()
+                                .find(|ev| ev.dtc == dtc)
+                                .map(|ev| ev.name.clone())
+                        });
+                        dtc_records.push(TestbenchDtcRecord {
+                            dtc,
+                            dtc_hex: format!("0x{dtc:06X}"),
+                            status_byte,
+                            event_name,
+                        });
+                    }
+                    dtc_count = Some(dtc_records.len() as u16);
+                }
+                _ => {}
+            }
+        }
+        Some(0xC5) if resp.len() >= 2 => {
+            dtc_setting_on = match resp[1] {
+                0x01 => Some(true),
+                0x02 => Some(false),
+                _ => None,
+            };
+        }
         _ => {}
     }
 
     UdsResponseView {
+        epoch_ms,
         request_hex,
         response_hex,
         status: UdsResponseStatus::Positive,
@@ -373,6 +524,18 @@ pub fn parse_uds_response(
         session_id,
         p2_ms,
         p2_star_ms,
+        routine_id_hex,
+        routine_subfunction,
+        routine_status_hex,
+        security_seed_level,
+        security_seed_hex,
+        security_unlocked_level,
+        dtc_subfunction,
+        dtc_status_availability_mask,
+        dtc_count,
+        dtc_records,
+        dtc_setting_on,
+        rcrrp_count,
         nrc_code: None,
         nrc_name: None,
         nrc_description_zh: None,

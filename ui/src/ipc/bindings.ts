@@ -245,6 +245,11 @@ export const commands = {
     }),
   startVirtualEcu: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('start_virtual_ecu', { fingerprint }),
+  restartVirtualEcu: (fingerprint: string, preserveNvStore: boolean) =>
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('restart_virtual_ecu', {
+      fingerprint,
+      preserveNvStore,
+    }),
   stopVirtualEcu: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('stop_virtual_ecu', { fingerprint }),
   virtualEcuSendCan: (fingerprint: string, request: VirtualEcuCanRequest) =>
@@ -1846,6 +1851,7 @@ export type TestbenchBuildReport = {
 export type TestbenchCatalog = {
   profile: string;
   defaultStepMs: number;
+  persistenceEnabled: boolean;
   channels: TestbenchChannel[];
   frames: TestbenchFrame[];
   diagnostic: TestbenchDiagnosticInfo | null;
@@ -1862,6 +1868,19 @@ export type TestbenchChannel = {
 };
 
 export type TestbenchChannelMode = 'STARTED' | 'STOPPED' | 'OFFLINE' | 'BUS_OFF';
+
+export type TestbenchDemEvent = {
+  eventId: number;
+  name: string;
+  dtc: number;
+  dtcHex: string;
+  immediate: boolean;
+};
+
+export type TestbenchDemInfo = {
+  statusMask: number;
+  events: TestbenchDemEvent[];
+};
 
 export type TestbenchDiagnosticInfo = {
   channelId: number;
@@ -1881,6 +1900,10 @@ export type TestbenchDiagnosticInfo = {
   nCrMs: number;
   bufferBytes: number;
   dids: TestbenchDid[];
+  securityLevels: TestbenchSecurityLevel[];
+  routines: TestbenchRoutine[];
+  dem: TestbenchDemInfo | null;
+  persistenceEnabled: boolean;
   supportedServices: number[];
   plannedServices: number[];
 };
@@ -1890,10 +1913,23 @@ export type TestbenchDid = {
   hex: string;
   name: string;
   builtIn: boolean;
+  readable: boolean;
+  writable: boolean;
+  byteLength: number | null;
   sessions: number[];
+  writeSessions: number[];
+  writeSecurityLevels: number[];
+  nvmBacked: boolean;
 };
 
 export type TestbenchDirection = 'rx' | 'tx';
+
+export type TestbenchDtcRecord = {
+  dtc: number;
+  dtcHex: string;
+  statusByte: number;
+  eventName: string | null;
+};
 
 export type TestbenchFrame = {
   id: string;
@@ -1919,6 +1955,47 @@ export type TestbenchFrame = {
 
 export type TestbenchFreshness = 'not_built' | 'fresh' | 'stale';
 
+export type TestbenchRoutine = {
+  routineId: number;
+  hex: string;
+  name: string;
+  supportsStart: boolean;
+  supportsStop: boolean;
+  supportsResults: boolean;
+  startRequestBytes: number;
+  stopRequestBytes: number;
+  resultRequestBytes: number;
+  subfunctions: TestbenchRoutineSubfunction[];
+  sessions: number[];
+  securityLevels: number[];
+};
+
+export type TestbenchRoutineSubfunction = {
+  subfunction: number;
+  inBytes: number;
+  outBytes: number;
+  sessions: number[];
+  securityLevels: number[];
+};
+
+export type TestbenchSecurityLevel = {
+  level: number;
+  name: string;
+  seedSize: number;
+  keySize: number;
+  maxAttempts: number | null;
+  delayMs: number;
+  bootDelayMs: number;
+  resetAttemptsOnTimeout: boolean;
+};
+
+export type TestbenchSecurityLevelState = {
+  level: number;
+  failedAttempts: number;
+  cooldownRemainingMs: number;
+  latestSeedHex: string | null;
+};
+
 export type TestbenchSessionSnapshot = {
   state: TestbenchSessionState;
   freshness: TestbenchFreshness;
@@ -1928,6 +2005,14 @@ export type TestbenchSessionSnapshot = {
   buildDirectory: string | null;
   epochMs: number;
   activeSession: number;
+  s3RemainingMs: number | null;
+  activeSecurityLevel: number;
+  securityAttemptCount: number;
+  securityDelayRemainingMs: number;
+  securityLevelStates: TestbenchSecurityLevelState[];
+  dtcSettingEnabled: boolean;
+  nvStoreActive: boolean;
+  nvStoreLabel: string | null;
   catalog: TestbenchCatalog | null;
   channelModes: { [key in number]: TestbenchChannelMode };
   signals: DecodedSignalValue[];
@@ -2054,6 +2139,7 @@ export type TypedValue = {
 export type UdsResponseStatus = 'positive' | 'negative' | 'suppressed' | 'no_response';
 
 export type UdsResponseView = {
+  epochMs: number;
   requestHex: string;
   responseHex: string | null;
   status: UdsResponseStatus;
@@ -2066,6 +2152,18 @@ export type UdsResponseView = {
   sessionId: number | null;
   p2Ms: number | null;
   p2StarMs: number | null;
+  routineIdHex: string | null;
+  routineSubfunction: number | null;
+  routineStatusHex: string | null;
+  securitySeedLevel: number | null;
+  securitySeedHex: string | null;
+  securityUnlockedLevel: number | null;
+  dtcSubfunction: number | null;
+  dtcStatusAvailabilityMask: number | null;
+  dtcCount: number | null;
+  dtcRecords: TestbenchDtcRecord[];
+  dtcSettingOn: boolean | null;
+  rcrrpCount: number;
   nrcCode: number | null;
   nrcName: string | null;
   nrcDescriptionZh: string | null;
@@ -2573,6 +2671,13 @@ export type CommandMap = {
   start_virtual_ecu: {
     args: { fingerprint: Parameters<typeof commands.startVirtualEcu>[0] };
     result: Awaited<ReturnType<typeof commands.startVirtualEcu>>;
+  };
+  restart_virtual_ecu: {
+    args: {
+      fingerprint: Parameters<typeof commands.restartVirtualEcu>[0];
+      preserveNvStore: Parameters<typeof commands.restartVirtualEcu>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.restartVirtualEcu>>;
   };
   stop_virtual_ecu: {
     args: { fingerprint: Parameters<typeof commands.stopVirtualEcu>[0] };

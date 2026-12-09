@@ -34,6 +34,8 @@ pub struct DemEnableCondition {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DemEvent {
     pub id: u16,
+    #[serde(skip)]
+    pub(in crate::integration) name: String,
     pub dtc: u32,
     pub immediate: bool,
     pub confirmation: u8,
@@ -439,6 +441,7 @@ fn events(
             .ok_or_else(|| reject(graph, index, "DEM_CONFIRMATION_THRESHOLD"))?;
         events.push(DemEvent {
             id,
+            name: graph.text(index, "SHORT-NAME").unwrap_or("").to_owned(),
             dtc,
             immediate,
             confirmation,

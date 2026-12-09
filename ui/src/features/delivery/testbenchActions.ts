@@ -90,6 +90,31 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchError: null,
           testbenchRejection: null,
           testbenchClearedBeforeId: 0,
+          testbenchUdsHistory: [],
+        });
+      },
+    );
+  }
+
+  function restartVirtualEcu(preserveNvStore: boolean) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.restartVirtualEcu') },
+      async () => {
+        try {
+          return await call('restart_virtual_ecu', { preserveNvStore });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          void refreshTestbenchStatus();
+          throw error;
+        }
+      },
+      (snapshot) => {
+        patchState({
+          testbenchSnapshot: snapshot,
+          testbenchError: null,
+          testbenchRejection: null,
+          testbenchUdsHistory: [],
         });
       },
     );
@@ -112,6 +137,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchSnapshot: snapshot,
           testbenchError: null,
           testbenchRejection: null,
+          testbenchUdsHistory: [],
         });
       },
     );
@@ -218,6 +244,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     refreshTestbenchStatus,
     buildTestbenchEcu,
     startVirtualEcu,
+    restartVirtualEcu,
     stopVirtualEcu,
     sendVirtualEcuCan,
     sendVirtualEcuUds,
