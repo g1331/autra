@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
@@ -477,16 +477,8 @@ export function SourceEntry({
           <div className="welcome-scroll">
             <div className="welcome-center">
               <header className="welcome-hero">
-                <img
-                  src={logo}
-                  width="40"
-                  height="40"
-                  alt=""
-                  className="welcome-hero-logo"
-                  draggable={false}
-                />
                 <div className="welcome-hero-copy">
-                  <h1>{t('controller.app.title')}</h1>
+                  <h1>{t('editor.source.welcomeHeading')}</h1>
                   <p>{t('editor.source.subtitle')}</p>
                 </div>
                 {release && !c.capabilities?.ruleError ? (
@@ -512,7 +504,9 @@ export function SourceEntry({
                         <span className="entry-card-icon" aria-hidden="true">
                           <Icon size={iconSize.control} />
                         </span>
-                        <span className="entry-card-meta mono">{meta}</span>
+                        <span className="entry-card-meta mono" title={meta}>
+                          {meta}
+                        </span>
                         {badge ? <span className="entry-card-badge">{badge}</span> : null}
                       </div>
                       <p className="entry-card-desc">{t(descKey)}</p>
@@ -535,13 +529,23 @@ export function SourceEntry({
 
               <div className="welcome-secondary-bar">
                 <div className="welcome-secondary-actions">
-                  {(['member', 'ecu-package'] as const).map((id) => (
-                    <CommandButton
-                      key={id}
-                      command={commandById(c, id)}
-                      reasonId={reasonId(commandById(c, id))}
-                    />
-                  ))}
+                  {(['member', 'ecu-package'] as const).map((id) => {
+                    const entry = commandById(c, id);
+                    const unavailableReason = text(entry.reason);
+                    const button = <CommandButton command={entry} reasonId={reasonId(entry)} />;
+                    return unavailableReason ? (
+                      <Tooltip key={id} label={unavailableReason}>
+                        {button}
+                      </Tooltip>
+                    ) : (
+                      <Fragment key={id}>{button}</Fragment>
+                    );
+                  })}
+                  <CommandReasons
+                    commands={entryCommands}
+                    id={reasonsId}
+                    className="welcome-reasons"
+                  />
                 </div>
                 {recentAll.length ? (
                   <input
@@ -553,7 +557,6 @@ export function SourceEntry({
                   />
                 ) : null}
               </div>
-              <CommandReasons commands={entryCommands} id={reasonsId} className="welcome-reasons" />
 
               <div className="welcome-body-grid">
                 <div className="welcome-wizard-panel">{formContent}</div>
