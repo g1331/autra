@@ -1,5 +1,6 @@
 import { listen } from '@tauri-apps/api/event';
 import { composedMessage, isMessage, message, persistLanguagePreference } from '../../i18n';
+import type { Text } from '../../i18n';
 import { invoke } from '../../ipc';
 import { native } from '../../ipc/native';
 import type { BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/types';
@@ -24,6 +25,9 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
   const setVirtualResult = session.field('virtualResult');
   const setGenerationPreview = session.field('generationPreview');
   const setStages = session.field('stages');
+  let updateCheckGeneration = 0;
+  let updateInstallGeneration = 0;
+  let installInFlight = false;
   const fallbackDoctorSeq = { current: 0 };
   const fallbackSmokeSeq = { current: 0 };
   const fallbackDraftDoctorSeq = { current: 0 };
@@ -286,9 +290,10 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     try {
       const channel = stateRef.current.updateChannelDraft;
       await call('configure_update_channel', { channel });
+      const channelChanged = stateRef.current.updateCheck?.channel !== channel;
+      if (channelChanged) updateCheckGeneration += 1;
       patchState({
-        updateCheck:
-          stateRef.current.updateCheck?.channel === channel ? stateRef.current.updateCheck : null,
+        updateCheck: channelChanged ? null : stateRef.current.updateCheck,
         updateProgress: null,
         updateNotice: null,
         settingsNotice: {
@@ -307,12 +312,20 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
   }
 
   async function checkForUpdate(options: { silent?: boolean } = {}) {
-    if (!native || stateRef.current.updateChecking || stateRef.current.updateInstalling) return;
+    if (
+      !native ||
+      stateRef.current.updateChecking ||
+      installInFlight ||
+      stateRef.current.updateInstalling
+    )
+      return;
     const silent = Boolean(options.silent);
     const channel = silent ? null : stateRef.current.updateChannelDraft;
+    const checkGeneration = ++updateCheckGeneration;
     if (!silent) patchState({ updateChecking: true, updateNotice: null, updateProgress: null });
     try {
       const result = await invoke('check_for_update', { channel });
+      if (checkGeneration !== updateCheckGeneration) return;
       if (silent) {
         if (result.available && result.version) {
           patchState({
@@ -338,7 +351,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
             };
       patchState({ updateCheck: result, updateNotice: notice });
     } catch (error) {
-      if (!silent) {
+      if (!silent && checkGeneration === updateCheckGeneration) {
         patchState({
           updateNotice: {
             tone: 'error',
@@ -352,8 +365,18 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
   }
 
   async function installUpdate() {
-    if (!native || stateRef.current.updateInstalling) return;
-    const expectedVersion = stateRef.current.updateCheck?.version ?? null;
+    if (!native || installInFlight || stateRef.current.updateInstalling) return;
+    // Capture channel and check snapshot synchronously before any await so closing
+    // Settings while subscribing to progress events cannot revert the target channel.
+    const targetChannel = stateRef.current.updateChannelDraft;
+    const expectedCheck = stateRef.current.updateCheck;
+    const expectedCheckGeneration = updateCheckGeneration;
+    const expectedVersion = expectedCheck?.version ?? null;
+    const attempt = ++updateInstallGeneration;
+    installInFlight = true;
+    let active = true;
+    let failedByEvent: Text | null = null;
+
     patchState({
       updateInstalling: true,
       updateNotice: null,
@@ -369,16 +392,19 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     let unlisten: (() => void) | undefined;
     try {
       const maybePromise = listen(UPDATE_PROGRESS_EVENT, (event) => {
+        if (!active || attempt !== updateInstallGeneration) return;
         if (!isUpdateProgressEvent(event.payload)) return;
         const progress = event.payload;
         if (progress.phase === 'failed') {
+          // Display the error immediately but keep single-flight locked until
+          // `invoke('install_update')` settles in `finally` so a retry cannot overlap.
+          failedByEvent = progress.error || message('controller.updates.unknownError');
           patchState({
-            updateInstalling: false,
             updateProgress: null,
             updateNotice: {
               tone: 'error',
               text: composedMessage('controller.updates.installFailed', {
-                error: progress.error || message('controller.updates.unknownError'),
+                error: failedByEvent,
               }),
             },
           });
@@ -391,11 +417,16 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
       // Ignore in mocked test environments without a Tauri event bridge.
     }
     try {
-      await invoke('install_update', { channel: stateRef.current.updateChannelDraft });
-      if (stateRef.current.updateProgress?.phase !== 'restarting') {
+      const outcome = await invoke('install_update', { channel: targetChannel });
+      if (attempt !== updateInstallGeneration) return;
+      if (outcome === 'noUpdate') {
+        const shouldClearStaleCheck =
+          updateCheckGeneration === expectedCheckGeneration &&
+          stateRef.current.updateCheck === expectedCheck;
         patchState({
           updateInstalling: false,
           updateProgress: null,
+          ...(shouldClearStaleCheck ? { updateCheck: null } : {}),
           updateNotice: {
             tone: 'success',
             text: message('controller.updates.upToDate', {
@@ -403,21 +434,44 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
             }),
           },
         });
+      } else if (outcome === 'restarting') {
+        if (stateRef.current.updateProgress?.phase !== 'restarting') {
+          patchState({
+            updateProgress: {
+              phase: 'restarting',
+              version: expectedVersion,
+              downloadedBytes: stateRef.current.updateProgress?.downloadedBytes ?? 0,
+              totalBytes: stateRef.current.updateProgress?.totalBytes ?? null,
+              bytesPerSecond: null,
+              error: null,
+            },
+          });
+        }
       }
     } catch (error) {
+      if (attempt !== updateInstallGeneration) return;
       patchState({
         updateInstalling: false,
         updateProgress: null,
         updateNotice: {
           tone: 'error',
-          text: composedMessage('controller.updates.installFailed', { error: errorText(error) }),
+          text: composedMessage('controller.updates.installFailed', {
+            error: errorText(error) || failedByEvent || message('controller.updates.unknownError'),
+          }),
         },
       });
     } finally {
+      active = false;
       try {
         unlisten?.();
       } catch {
         // Ignore cleanup failures if the event bridge is mocked or closing.
+      }
+      if (attempt === updateInstallGeneration) {
+        installInFlight = false;
+        if (stateRef.current.updateProgress?.phase !== 'restarting') {
+          patchState({ updateInstalling: false });
+        }
       }
     }
   }

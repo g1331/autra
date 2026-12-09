@@ -150,7 +150,7 @@ export const commands = {
   checkForUpdate: (channel: 'stable' | 'nightly' | null) =>
     __TAURI_INVOKE<UpdateCheckResult>('check_for_update', { channel }),
   installUpdate: (channel: 'stable' | 'nightly' | null) =>
-    __TAURI_INVOKE<null>('install_update', { channel }),
+    __TAURI_INVOKE<UpdateInstallOutcome>('install_update', { channel }),
   openReleasesPage: () => __TAURI_INVOKE<null>('open_releases_page'),
   closeProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('close_project', { fingerprint }),
@@ -1921,6 +1921,8 @@ export type UpdateCheckResult = {
   notes: string | null;
   pubDate: string | null;
 };
+
+export type UpdateInstallOutcome = 'noUpdate' | 'restarting';
 
 export type UpdateProgressEvent = {
   phase: UpdateProgressPhase;

@@ -72,6 +72,7 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
     assert!(generated.contains("open_releases_page:"));
+    assert!(generated.contains("export type UpdateInstallOutcome ="));
     assert!(generated.contains("export type UpdateProgressEvent ="));
     assert!(generated.contains("export type UpdateProgressPhase ="));
 }

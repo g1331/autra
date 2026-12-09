@@ -184,13 +184,14 @@ export function formatUpdateTelemetry(progress: UpdateProgressEvent, t: Translat
 }
 
 function normalizeRustOffsetDateTime(raw: string): string {
-  // Rust `time::OffsetDateTime::Display` emits e.g. `2026-12-09 00:25:00.0 +00:00:00`.
+  // Rust `time::OffsetDateTime::Display` emits single-digit hours for 0..9, e.g.
+  // `2026-12-09 0:25:00.0 +00:00:00`, as well as two-digit hours `14:25:00.0`.
   const match = raw.match(
-    /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([+-]\d{2}:\d{2})(?::\d{2})?$/,
+    /^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2}:\d{2}(?:\.\d+)?)\s+([+-]\d{2}:\d{2})(?::\d{2})?$/,
   );
   if (!match) return raw;
-  const [, datePart, timePart, offsetPart] = match;
-  return `${datePart}T${timePart}${offsetPart}`;
+  const [, datePart, hourPart, restTimePart, offsetPart] = match;
+  return `${datePart}T${hourPart.padStart(2, '0')}:${restTimePart}${offsetPart}`;
 }
 
 export function formatReleaseDate(

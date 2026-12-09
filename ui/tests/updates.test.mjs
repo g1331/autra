@@ -34,19 +34,21 @@ const native = vi.hoisted(() => ({
   invoke: vi.fn(),
   isTauri: true,
   listeners: new Map(),
+  listenImpl: null,
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => native.isTauri,
   invoke: native.invoke,
 }));
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: vi.fn(async (eventName, handler) => {
+  listen: vi.fn((eventName, handler) => {
+    if (native.listenImpl) return native.listenImpl(eventName, handler);
     const handlers = native.listeners.get(eventName) ?? new Set();
     handlers.add(handler);
     native.listeners.set(eventName, handlers);
-    return () => {
+    return Promise.resolve(() => {
       handlers.delete(handler);
-    };
+    });
   }),
 }));
 vi.mock('@tauri-apps/api/window', () => ({
@@ -90,6 +92,7 @@ afterEach(() => {
   cleanup();
   native.invoke.mockReset();
   native.listeners.clear();
+  native.listenImpl = null;
   native.isTauri = true;
   vi.restoreAllMocks();
   previewLanguage('system');
@@ -393,15 +396,30 @@ test('SettingsPage renders determinate progress, indeterminate unknown-total pro
     translate('shell.settings.updatePhaseVerifying'),
   );
 
-  // 5. Release date & pure-React Markdown Changelog (strictly no script injection)
+  // 5. Release date & pure-React Markdown Changelog (strictly no script injection + keyboard accessible)
   expect(view.getByTestId('update-pub-date').textContent).toMatch(/2026/);
   const notesEl = view.getByTestId('update-release-notes');
+  expect(notesEl.getAttribute('role')).toBe('region');
+  expect(notesEl.tabIndex).toBe(0);
+  const labelledBy = notesEl.getAttribute('aria-labelledby');
+  expect(labelledBy).toBeTruthy();
+  expect(document.getElementById(labelledBy)?.textContent).toBe(
+    translate('shell.settings.releaseNotes'),
+  );
   expect(notesEl.querySelector('h5')?.textContent).toBe("What's Changed");
   expect(notesEl.querySelectorAll('ul li')).toHaveLength(2);
   expect(notesEl.querySelector('code')?.textContent).toBe('603ecdc');
   expect(notesEl.querySelector('strong')?.textContent).toBe('Full Changelog');
   expect(notesEl.querySelector('script')).toBeNull();
   expect(notesEl.textContent).toContain('<script>alert(1)</script>');
+
+  // Verify live region noise isolation: only phase text is aria-live, not progressbar or 10Hz telemetry.
+  const progressBox = view.getByTestId('update-progress');
+  expect(progressBox.getAttribute('aria-live')).toBeNull();
+  expect(view.getByTestId('update-progress-phase').getAttribute('role')).toBe('status');
+  expect(view.getByTestId('update-progress-phase').getAttribute('aria-live')).toBe('polite');
+  expect(view.getByRole('progressbar').closest('[aria-live]')).toBeNull();
+  expect(view.getByTestId('update-progress-telemetry').closest('[aria-live]')).toBeNull();
 
   // 6. Failure state hides progress, shows alert banner, and leaves install button immediately clickable
   view.rerender(
@@ -526,8 +544,28 @@ test('updateFormat helpers handle edge cases, bilingual telemetry, dates, and ma
     ),
   ).toBe('512.0 KB / 10.0 MB (5%)');
 
-  expect(formatReleaseDate('2026-12-09 00:25:00.0 +00:00:00', 'zh-CN')).toMatch(/2026/);
-  expect(formatReleaseDate('2026-12-09T00:25:00Z', 'en')).toMatch(/2026/);
+  const expectedZhSingleHour = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date('2026-12-09T00:25:00.0+00:00'));
+  const expectedEnSingleHour = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date('2026-12-09T00:25:00.0+00:00'));
+  const singleDigitRustDate = '2026-12-09 0:25:00.0 +00:00:00';
+  expect(formatReleaseDate(singleDigitRustDate, 'zh-CN')).toBe(expectedZhSingleHour);
+  expect(formatReleaseDate(singleDigitRustDate, 'zh-CN')).not.toBe(singleDigitRustDate);
+  expect(formatReleaseDate(singleDigitRustDate, 'en')).toBe(expectedEnSingleHour);
+  expect(formatReleaseDate('2026-12-09 00:25:00.0 +00:00:00', 'zh-CN')).toBe(expectedZhSingleHour);
+  expect(formatReleaseDate('2026-12-09T00:25:00Z', 'en')).toBe(expectedEnSingleHour);
   expect(formatReleaseDate('not-a-date', 'en')).toBe('not-a-date');
   expect(formatReleaseDate('   ', 'en')).toBeNull();
 
@@ -556,4 +594,281 @@ test('updateFormat helpers handle edge cases, bilingual telemetry, dates, and ma
     { kind: 'strong', text: 'Bold' },
     { kind: 'text', text: ' plain' },
   ]);
+});
+
+test('installUpdate captures unsaved channel before awaiting listen so closing Settings cannot revert it', async () => {
+  let resolveListen;
+  native.listenImpl = (eventName, handler) =>
+    new Promise((resolve) => {
+      resolveListen = () => {
+        const handlers = native.listeners.get(eventName) ?? new Set();
+        handlers.add(handler);
+        native.listeners.set(eventName, handlers);
+        resolve(() => {
+          handlers.delete(handler);
+        });
+      };
+    });
+
+  native.invoke.mockImplementation(async (command) => {
+    if (command === 'workbench_capabilities') return makeCapabilities({ updateChannel: 'stable' });
+    if (command === 'check_for_update') {
+      return {
+        configured: true,
+        channel: 'nightly',
+        currentVersion: '0.1.0',
+        available: true,
+        version: '0.1.1-nightly.20261209.42',
+        notes: 'Nightly',
+        pubDate: null,
+      };
+    }
+    if (command === 'install_update') return 'restarting';
+    return null;
+  });
+
+  let hook;
+  await act(async () => {
+    hook = renderHook(() => useWorkbench());
+  });
+  act(() => {
+    hook.result.current.setSettingsOpen(true);
+    hook.result.current.setSettingsCategory('updates');
+    hook.result.current.setUpdateChannelDraft('nightly');
+  });
+  await act(async () => hook.result.current.checkForUpdate());
+
+  // Start install while draft is unsaved `nightly`, then immediately revert draft (simulating Settings close)
+  // before `listen()` resolves.
+  let installTask;
+  act(() => {
+    installTask = hook.result.current.installUpdate();
+    hook.result.current.setUpdateChannelDraft('stable');
+    hook.result.current.setSettingsOpen(false);
+  });
+
+  await act(async () => {
+    resolveListen();
+    await installTask;
+  });
+
+  expect(native.invoke).toHaveBeenCalledWith('install_update', { channel: 'nightly' });
+});
+
+test('installUpdate keeps single-flight locked until IPC settles and ignores stale failure events across retries', async () => {
+  const rejectors = [];
+  let installCallCount = 0;
+
+  native.invoke.mockImplementation((command) => {
+    if (command === 'workbench_capabilities') return Promise.resolve(makeCapabilities());
+    if (command === 'check_for_update') {
+      return Promise.resolve({
+        configured: true,
+        channel: 'stable',
+        currentVersion: '0.1.0',
+        available: true,
+        version: '0.2.0',
+        notes: 'Release 0.2.0',
+        pubDate: null,
+      });
+    }
+    if (command === 'install_update') {
+      installCallCount += 1;
+      return new Promise((_, reject) => {
+        rejectors.push(reject);
+      });
+    }
+    return Promise.resolve(null);
+  });
+
+  let hook;
+  await act(async () => {
+    hook = renderHook(() => useWorkbench());
+  });
+  await act(async () => hook.result.current.checkForUpdate());
+
+  let firstAttempt;
+  act(() => {
+    firstAttempt = hook.result.current.installUpdate();
+  });
+  await waitFor(() => expect(installCallCount).toBe(1));
+
+  // Failed event arrives BEFORE the first IPC promise rejects: single-flight must stay locked.
+  act(() => {
+    emitMockEvent(UPDATE_PROGRESS_EVENT, {
+      phase: 'failed',
+      version: '0.2.0',
+      downloadedBytes: 1000,
+      totalBytes: 2000,
+      bytesPerSecond: null,
+      error: 'transient network error',
+    });
+  });
+  expect(hook.result.current.updateInstalling).toBe(true);
+  expect(hook.result.current.updateNotice?.tone).toBe('error');
+
+  // Overlapping retry attempt while first IPC is still pending must be ignored.
+  await act(async () => {
+    await hook.result.current.installUpdate();
+  });
+  expect(installCallCount).toBe(1);
+
+  // Settle first IPC rejection -> single-flight unlocks, updateCheck remains available for retry.
+  await act(async () => {
+    rejectors[0]('transient network error');
+    await firstAttempt;
+  });
+  expect(hook.result.current.updateInstalling).toBe(false);
+  expect(hook.result.current.updateCheck?.available).toBe(true);
+
+  // Start second attempt -> progresses cleanly without interference.
+  let secondAttempt;
+  act(() => {
+    secondAttempt = hook.result.current.installUpdate();
+  });
+  await waitFor(() => expect(installCallCount).toBe(2));
+  act(() => {
+    emitMockEvent(UPDATE_PROGRESS_EVENT, {
+      phase: 'downloading',
+      version: '0.2.0',
+      downloadedBytes: 500_000,
+      totalBytes: 1_000_000,
+      bytesPerSecond: 250_000,
+      error: null,
+    });
+  });
+  expect(hook.result.current.updateInstalling).toBe(true);
+  expect(hook.result.current.updateProgress?.downloadedBytes).toBe(500_000);
+
+  await act(async () => {
+    rejectors[1]('cancelled');
+    await secondAttempt;
+  });
+});
+
+test('installUpdate clears stale updateCheck on noUpdate while preserving fresh checks and failure retry', async () => {
+  previewLanguage('en');
+  native.invoke.mockImplementation(async (command) => {
+    if (command === 'workbench_capabilities') return makeCapabilities({ updaterConfigured: true });
+    if (command === 'take_pending_external_open') return null;
+    if (command === 'check_for_update') {
+      return {
+        configured: true,
+        channel: 'stable',
+        currentVersion: '0.1.0',
+        available: true,
+        version: '0.2.0',
+        notes: 'Withdrawn release',
+        pubDate: '2026-12-09T00:25:00Z',
+      };
+    }
+    if (command === 'install_update') return 'noUpdate';
+    return null;
+  });
+
+  const view = render(React.createElement(App));
+  const statusEntry = await view.findByTestId('statusbar-update-entry');
+  fireEvent.click(statusEntry);
+
+  const dialog = view.getByRole('dialog');
+  const installBtn = within(dialog).getByRole('button', {
+    name: translate('action.installUpdate'),
+  });
+  await act(async () => {
+    fireEvent.click(installBtn);
+  });
+
+  await waitFor(() => expect(view.queryByTestId('statusbar-update-entry')).toBeNull());
+  expect(view.queryByTestId('settings-update-dot')).toBeNull();
+  expect(
+    within(dialog).queryByRole('button', { name: translate('action.installUpdate') }),
+  ).toBeNull();
+  expect(dialog.textContent).toContain('0.1.0');
+});
+
+test('statusbar polite live region announces phase transitions and failure after Settings closes without 10Hz chatter', async () => {
+  previewLanguage('en');
+  let rejectInstall;
+  native.invoke.mockImplementation((command) => {
+    if (command === 'workbench_capabilities')
+      return Promise.resolve(makeCapabilities({ updaterConfigured: true }));
+    if (command === 'take_pending_external_open') return Promise.resolve(null);
+    if (command === 'check_for_update') {
+      return Promise.resolve({
+        configured: true,
+        channel: 'stable',
+        currentVersion: '0.1.0',
+        available: true,
+        version: '0.2.0',
+        notes: 'Notes',
+        pubDate: null,
+      });
+    }
+    if (command === 'install_update') {
+      return new Promise((_, reject) => {
+        rejectInstall = reject;
+      });
+    }
+    return Promise.resolve(null);
+  });
+
+  const view = render(React.createElement(App));
+  const statusEntry = await view.findByTestId('statusbar-update-entry');
+  fireEvent.click(statusEntry);
+
+  const dialog = view.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: translate('action.installUpdate') }));
+  await waitFor(() => expect(within(dialog).getByTestId('update-progress')).toBeTruthy());
+
+  // While Settings is open, statusbar live region stays silent to avoid double announcements.
+  const liveRegion = view.getByTestId('statusbar-update-live');
+  expect(liveRegion.getAttribute('role')).toBe('status');
+  expect(liveRegion.getAttribute('aria-live')).toBe('polite');
+  expect(liveRegion.textContent).toBe('');
+
+  // Close Settings -> live region announces phase only, never numeric byte/percent ticks.
+  fireEvent.click(within(dialog).getByRole('button', { name: translate('action.cancel') }));
+  act(() => {
+    emitMockEvent(UPDATE_PROGRESS_EVENT, {
+      phase: 'downloading',
+      version: '0.2.0',
+      downloadedBytes: 5_000_000,
+      totalBytes: 20_000_000,
+      bytesPerSecond: 1_500_000,
+      error: null,
+    });
+  });
+  expect(liveRegion.textContent).toBe(translate('shell.settings.updatePhaseDownloading'));
+
+  // Subsequent byte/speed tick keeps announcement identical (no 10Hz spam).
+  act(() => {
+    emitMockEvent(UPDATE_PROGRESS_EVENT, {
+      phase: 'downloading',
+      version: '0.2.0',
+      downloadedBytes: 10_000_000,
+      totalBytes: 20_000_000,
+      bytesPerSecond: 2_500_000,
+      error: null,
+    });
+  });
+  expect(liveRegion.textContent).toBe(translate('shell.settings.updatePhaseDownloading'));
+
+  // Phase transition to verifying announces cleanly.
+  act(() => {
+    emitMockEvent(UPDATE_PROGRESS_EVENT, {
+      phase: 'verifyingAndInstalling',
+      version: '0.2.0',
+      downloadedBytes: 20_000_000,
+      totalBytes: 20_000_000,
+      bytesPerSecond: null,
+      error: null,
+    });
+  });
+  expect(liveRegion.textContent).toBe(translate('shell.settings.updatePhaseVerifying'));
+
+  // Failure announces error cleanly after Settings closed.
+  await act(async () => {
+    rejectInstall('disk full');
+  });
+  await waitFor(() => expect(liveRegion.textContent).toContain('disk full'));
 });

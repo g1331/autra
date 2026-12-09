@@ -115,11 +115,14 @@ function UpdateProgressPanel({ progress }: { progress: UpdateProgressEvent }) {
       className="settings-update-progress"
       data-testid="update-progress"
       data-phase={progress.phase}
-      role="status"
-      aria-live="polite"
     >
       <div className="update-progress-head">
-        <span className="update-progress-phase" data-testid="update-progress-phase">
+        <span
+          className="update-progress-phase"
+          data-testid="update-progress-phase"
+          role="status"
+          aria-live="polite"
+        >
           {phaseLabel}
         </span>
         {determinate ? (
@@ -755,8 +758,16 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             {activeUpdateProgress ? <UpdateProgressPanel progress={activeUpdateProgress} /> : null}
             {c.updateCheck?.available && c.updateCheck.notes?.trim() ? (
               <div className="settings-release-notes-section">
-                <h4 className="settings-sub-title">{t('shell.settings.releaseNotes')}</h4>
-                <div className="settings-release-notes" data-testid="update-release-notes">
+                <h4 id={`${reasonsId}-release-notes`} className="settings-sub-title">
+                  {t('shell.settings.releaseNotes')}
+                </h4>
+                <div
+                  className="settings-release-notes"
+                  data-testid="update-release-notes"
+                  role="region"
+                  aria-labelledby={`${reasonsId}-release-notes`}
+                  tabIndex={0}
+                >
                   <ReleaseNotesContent notes={c.updateCheck.notes} />
                 </div>
               </div>

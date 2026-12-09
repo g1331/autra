@@ -53,7 +53,7 @@ import { WorkbenchStoreContext } from './workbenchStore';
 import { IntegrationPanel } from '../features/editing/IntegrationPanel';
 import { IntegrationDelivery } from '../features/delivery/IntegrationDelivery';
 import { SettingsPage } from '../features/settings/SettingsPage';
-import { computeProgressPercent } from '../features/settings/updateFormat';
+import { computeProgressPercent, updatePhaseLabelKey } from '../features/settings/updateFormat';
 import { ProjectTree } from '../features/project/ProjectTree';
 import { ObjectInspector } from '../features/editing/ObjectEditor';
 import { ConfigurationDocument } from '../features/editing/ContainerView';
@@ -687,6 +687,17 @@ export default function App() {
     : availableUpdateVersion
       ? t('shell.app.updateAvailableShort', { version: availableUpdateVersion })
       : '';
+  const updatePhase = c.updateProgress?.phase ?? null;
+  const updateStatusAnnouncement = useMemo(() => {
+    // Announce phase transitions, completion, and failures politely when Settings is closed,
+    // without putting 10 Hz byte/speed/percentage ticks into a live region.
+    if (c.settingsOpen) return '';
+    if (updatePhase) return t(updatePhaseLabelKey(updatePhase));
+    if (c.updateNotice?.tone === 'error' || c.updateNotice?.tone === 'success') {
+      return text(c.updateNotice.text);
+    }
+    return '';
+  }, [c.settingsOpen, updatePhase, c.updateNotice, t, text]);
   const settingsTooltip = availableUpdateVersion
     ? `${t('shell.settings.title')} (Ctrl+,) · ${t('shell.app.updateAvailableShort', { version: availableUpdateVersion })}`
     : `${t('shell.settings.title')} (Ctrl+,)`;
@@ -1453,6 +1464,15 @@ export default function App() {
               </span>
             </button>
           ) : null}
+          <span
+            className="visually-hidden"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="statusbar-update-live"
+          >
+            {updateStatusAnnouncement}
+          </span>
           {c.updateInstalling || availableUpdateVersion ? (
             <Tooltip
               label={t('shell.app.openUpdateSettingsHint', {

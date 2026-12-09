@@ -22,6 +22,17 @@ const RATE_SMOOTHING_ALPHA: f64 = 0.3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(specta::Type))]
+pub(crate) enum UpdateInstallOutcome {
+    NoUpdate,
+    // Handed off to installer / app restart; `app.restart()` diverges at runtime,
+    // while keeping this variant explicitly models the non-NoUpdate contract in IPC types.
+    #[allow(dead_code)]
+    Restarting,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
 pub(crate) enum UpdateProgressPhase {
     Checking,
     Downloading,
@@ -307,16 +318,27 @@ fn build_updater(
     app: &AppHandle,
     channel: UpdateChannel,
     current_version: &str,
+    on_before_exit: Option<Arc<dyn Fn() + Send + Sync>>,
 ) -> Result<tauri_plugin_updater::Updater, autosar_config_core::LocalizedText> {
     let endpoint = tauri::Url::parse(endpoint_for(channel)).map_err(|error| error.to_string())?;
     let current_str = current_version.to_owned();
-    let builder = app
+    let mut builder = app
         .updater_builder()
         .endpoints(vec![endpoint])
         .map_err(|error| error.to_string())?
         .version_comparator(move |current, remote| {
             should_offer_update(&current_str, channel, &current, &remote.version)
         });
+    if let Some(callback) = on_before_exit {
+        // On Windows, `tauri-plugin-updater` launches the NSIS/MSI installer and calls
+        // `std::process::exit(0)` inside `download_and_install` without returning `Ok(())`.
+        // Emit the pre-exit progress event here while preserving Tauri's `cleanup_before_exit`.
+        let app_for_exit = app.clone();
+        builder = builder.on_before_exit(move || {
+            callback();
+            app_for_exit.cleanup_before_exit();
+        });
+    }
     #[cfg(windows)]
     let builder = if let Some(dir_arg) = std::env::current_exe()
         .ok()
@@ -365,7 +387,7 @@ pub(crate) async fn check_for_update(
             pub_date: None,
         });
     }
-    let updater = build_updater(&app, effective_channel, &current_version)?;
+    let updater = build_updater(&app, effective_channel, &current_version, None)?;
     let update = updater.check().await.map_err(|error| error.to_string())?;
     Ok(match update {
         Some(release) => UpdateCheckResult {
@@ -395,7 +417,7 @@ pub(crate) async fn install_update(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     channel: Option<UpdateChannel>,
-) -> Result<(), autosar_config_core::LocalizedText> {
+) -> Result<UpdateInstallOutcome, autosar_config_core::LocalizedText> {
     let tracker = Arc::new(Mutex::new(UpdateProgressTracker::new(
         PROGRESS_THROTTLE_INTERVAL,
     )));
@@ -425,7 +447,18 @@ pub(crate) async fn install_update(
     }
     emit_progress(tracker.lock().checking());
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let updater = match build_updater(&app, effective_channel, &current_version) {
+    let exit_tracker = Arc::clone(&tracker);
+    let exit_app = app.clone();
+    let on_before_exit: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        let event = exit_tracker.lock().restarting();
+        let _ = exit_app.emit(UPDATE_PROGRESS_EVENT, &event);
+    });
+    let updater = match build_updater(
+        &app,
+        effective_channel,
+        &current_version,
+        Some(on_before_exit),
+    ) {
         Ok(updater) => updater,
         Err(error) => {
             emit_progress(tracker.lock().failed(error.to_string()));
@@ -472,7 +505,7 @@ pub(crate) async fn install_update(
             Err(error) => return Err(fail(error.to_string())),
         }
     }
-    Ok(())
+    Ok(UpdateInstallOutcome::NoUpdate)
 }
 
 #[tauri::command]
@@ -649,6 +682,36 @@ mod tests {
                 "error": null
             })
         );
+        assert_eq!(
+            serde_json::to_value(UpdateInstallOutcome::NoUpdate).unwrap(),
+            serde_json::json!("noUpdate")
+        );
+        assert_eq!(
+            serde_json::to_value(UpdateInstallOutcome::Restarting).unwrap(),
+            serde_json::json!("restarting")
+        );
+    }
+
+    #[test]
+    fn windows_pre_exit_handoff_preserves_failure_recovery_path() {
+        let base = Instant::now();
+        let mut tracker = UpdateProgressTracker::new(Duration::from_millis(100));
+        tracker.start_download("0.2.0".into(), base);
+        let _ = tracker.on_chunk(512_000, Some(512_000), base + Duration::from_millis(100));
+        let verifying = tracker.finish_download();
+        assert_eq!(verifying.phase, UpdateProgressPhase::VerifyingAndInstalling);
+
+        // Pre-exit hook emits `restarting` before launching installer on Windows without
+        // mutating transfer state, so an installer launch failure still reports bytes and resets cleanly.
+        let pre_exit = tracker.restarting();
+        assert_eq!(pre_exit.phase, UpdateProgressPhase::Restarting);
+        assert_eq!(pre_exit.downloaded_bytes, 512_000);
+        assert_eq!(pre_exit.total_bytes, Some(512_000));
+
+        let launch_failed = tracker.failed("ShellExecuteW failed");
+        assert_eq!(launch_failed.phase, UpdateProgressPhase::Failed);
+        assert_eq!(launch_failed.downloaded_bytes, 512_000);
+        assert_eq!(launch_failed.error.as_deref(), Some("ShellExecuteW failed"));
     }
 
     #[test]

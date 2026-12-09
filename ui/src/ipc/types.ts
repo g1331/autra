@@ -28,6 +28,7 @@ export type {
   ResolvedProjectPaths,
   UpdateChannel,
   UpdateCheckResult,
+  UpdateInstallOutcome,
   UpdateProgressEvent,
   UpdateProgressPhase,
   RuleSetIdentity,
