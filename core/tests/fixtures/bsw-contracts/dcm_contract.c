@@ -29,6 +29,9 @@
 #include "Can_HostLock.h"
 #include <assert.h>
 #include <string.h>
+#if defined(DCM_DEM_SUPPORT) && (DCM_DEM_SUPPORT == STD_ON)
+#include "Dem_Dcm.h"
+#endif
 
 enum { RX = 17u, TX = 19u, ROUTER = 41u, CHANNEL = 7u, APP_DID = 0x1234u };
 enum { READ_OK, READ_FAIL, READ_RESTART, READ_REENTER };
@@ -164,6 +167,129 @@ static void negative(const uint8 *data, PduLengthType length, uint8 nrc)
     exchange(data, length);
     expect(expected, sizeof(expected));
 }
+#if defined(DCM_DEM_SUPPORT) && (DCM_DEM_SUPPORT == STD_ON)
+enum { DEM_CLIENT = 9u };
+static unsigned selects;
+static unsigned clear_polls;
+static boolean clear_pending;
+
+Std_ReturnType Dem_SelectDTC(
+    uint8 client,
+    uint32 dtc,
+    Dem_DTCFormatType format,
+    Dem_DTCOriginType origin)
+{
+    assert(client == DEM_CLIENT && dtc == 0xffffffu);
+    assert(format == DEM_DTC_FORMAT_UDS && origin == DEM_DTC_ORIGIN_PRIMARY_MEMORY);
+    ++selects;
+    return E_OK;
+}
+Std_ReturnType Dem_ClearDTC(uint8 client)
+{
+    assert(client == DEM_CLIENT && selects == 1u);
+    ++clear_polls;
+    return clear_pending ? DEM_PENDING : E_OK;
+}
+/* The timing probe configures only ClearDiagnosticInformation. */
+Std_ReturnType Dem_EnableDTCSetting(uint8 client)
+{
+    (void)client;
+    return E_NOT_OK;
+}
+Std_ReturnType Dem_DisableDTCSetting(uint8 client)
+{
+    (void)client;
+    return E_NOT_OK;
+}
+Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
+    uint8 client,
+    Dem_UdsStatusByteType *mask,
+    Dem_DTCOriginType origin)
+{
+    (void)client;
+    (void)mask;
+    (void)origin;
+    return E_NOT_OK;
+}
+Std_ReturnType Dem_SetDTCFilter(
+    uint8 client,
+    uint8 mask,
+    Dem_DTCFormatType format,
+    Dem_DTCOriginType origin,
+    boolean with_severity,
+    Dem_DTCSeverityType severity,
+    boolean with_fdc)
+{
+    (void)client;
+    (void)mask;
+    (void)format;
+    (void)origin;
+    (void)with_severity;
+    (void)severity;
+    (void)with_fdc;
+    return E_NOT_OK;
+}
+Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 client, uint16 *count)
+{
+    (void)client;
+    (void)count;
+    return E_NOT_OK;
+}
+Std_ReturnType Dem_GetNextFilteredDTC(uint8 client, uint32 *dtc, uint8 *status)
+{
+    (void)client;
+    (void)dtc;
+    (void)status;
+    return E_NOT_OK;
+}
+static void clear_response_pending_uses_main_periods(void)
+{
+    enum { P2_STAR_TICKS = 10u };
+    static const Dcm_ServiceConfigType services[] = {{0x14u, {0u, 0u}, 0u}};
+    static const Dcm_UdsConfigType uds = {
+        .services = services,
+        .service_count = 1u,
+        .dem_client = DEM_CLIENT};
+    const uint8 request[] = {0x14u, 0xffu, 0xffu, 0xffu};
+    const uint8 pending[] = {0x7fu, 0x14u, 0x78u};
+    const uint8 cleared[] = {0x54u};
+    Dcm_UdsConfigType timed_uds = uds;
+    Dcm_ConfigType selected = config;
+    selected.uds = &uds;
+    selected.p2_star_ms = 100u;
+
+    start();
+    Dcm_Init(&selected); /* Zero P2* ticks must leave the existing profile active. */
+    negative(request, sizeof(request), 0x11u);
+    assert(selects == 0u);
+
+    /* This profile uses a 10 ms main function and has no security rows. */
+    timed_uds.p2_star_ticks = P2_STAR_TICKS;
+    selected.uds = &timed_uds;
+    Dcm_Init(&selected);
+    Dcm_ComM_FullComModeEntered(CHANNEL);
+    clear_pending = TRUE;
+    const unsigned before = transmissions;
+    exchange(request, sizeof(request));
+    assert(transmissions == before + 1u);
+    expect(pending, sizeof(pending));
+    for (unsigned repeat = 0u; repeat < 2u; ++repeat) {
+        for (unsigned tick = 1u; tick < P2_STAR_TICKS; ++tick) {
+            Dcm_MainFunction();
+            assert(transmissions == before + repeat + 1u);
+        }
+        Dcm_MainFunction();
+        assert(transmissions == before + repeat + 2u);
+        expect(pending, sizeof(pending));
+    }
+    clear_pending = FALSE;
+    Dcm_MainFunction();
+    assert(transmissions == before + 4u);
+    expect(cleared, sizeof(cleared));
+    assert(selects == 1u && clear_polls == (2u * P2_STAR_TICKS) + 2u);
+    start();
+}
+#endif
 static void admission_and_copy(void)
 {
     uint8 bytes[64] = {0x22u, 0xf1u, 0x86u};
@@ -662,5 +788,8 @@ int main(void)
     gates_and_reentrancy();
     obd_data_and_availability();
     lower_lifetime();
+#if defined(DCM_DEM_SUPPORT) && (DCM_DEM_SUPPORT == STD_ON)
+    clear_response_pending_uses_main_periods();
+#endif
     return 0;
 }

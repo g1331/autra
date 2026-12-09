@@ -380,7 +380,7 @@ static DCM_CODE boolean Dcm_ValidServiceTables(const Dcm_UdsConfigType *uds)
          ((uds->security_count == 0u) || (uds->security != NULL_PTR)) &&
          ((uds->routine_count == 0u) || (uds->routines != NULL_PTR)) &&
          (uds->security_count <= DCM_SECURITY_CAPACITY) &&
-         (uds->routine_count <= DCM_ROUTINE_CAPACITY));
+         (uds->routine_count <= DCM_ROUTINE_CAPACITY) && (uds->p2_star_ticks > 0u));
 }
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr)
@@ -980,9 +980,7 @@ static DCM_CODE void Dcm_RoutineControl(Dcm_WorkType *work)
     const Dcm_UdsConfigType *uds = work->configuration->uds;
     Dcm_MsgContextType *msg = &work->message;
     Dcm_NegativeResponseCodeType error;
-    if (msg->reqDataLen < 3u) {
-        error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
-    } else if ((msg->reqData[0] < 1u) || (msg->reqData[0] > 3u)) {
+    if ((msg->reqData[0] < 1u) || (msg->reqData[0] > 3u)) {
         error = DCM_E_SUBFUNCTIONNOTSUPPORTED;
     } else {
         const uint16 id = Dcm_U16(&msg->reqData[1]);
@@ -1185,7 +1183,8 @@ static DCM_CODE void Dcm_DispatchExtended(Dcm_WorkType *work, const Dcm_ServiceC
     Dcm_NegativeResponseCodeType error =
         Dcm_Access(work, &service->access, DCM_E_SERVICENOTSUPPORTEDINACTIVESESSION);
     if ((error == 0u) && (has_subfunction == TRUE)) {
-        if (work->message.reqDataLen == 0u) {
+        const Dcm_MsgLenType minimum_length = (sid == DCM_SID_ROUTINE) ? 3u : 1u;
+        if (work->message.reqDataLen < minimum_length) {
             error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
         } else {
             const uint8 sub = work->message.reqData[0] & DCM_SUBFUNCTION;
@@ -1314,7 +1313,7 @@ static DCM_CODE void Dcm_SettleClear(void)
     }
     if (dcm_clear_pending == TRUE) {
         if (response_length > 0u) {
-            dcm_clear_wait = dcm_configuration->p2_star_ms;
+            dcm_clear_wait = work->configuration->uds->p2_star_ticks;
             p2_remaining = dcm_configuration->p2_ticks;
         } else {
             dcm_s = DCM_PENDING_CLEAR;
@@ -1426,14 +1425,17 @@ DCM_CODE void Dcm_MainFunction(void)
     SchM_Enter_Dcm_DCM_STATE();
     if ((dcm_configuration != NULL_PTR) && (dcm_actors.executing == FALSE) &&
         (dcm_publishing == FALSE)) {
+        const Dcm_UdsConfigType *uds = dcm_configuration->uds;
         dcm_actors.executing = TRUE;
         owner = TRUE;
-        for (uint16 i = 0u; i < DCM_SECURITY_CAPACITY; ++i) {
-            if (dcm_attempts[i].delay > 0u) {
-                --dcm_attempts[i].delay;
-                if ((dcm_attempts[i].delay == 0u) &&
-                    (dcm_configuration->uds->security[i].reset_attempts == TRUE)) {
-                    dcm_attempts[i].attempts = 0u;
+        if (uds != NULL_PTR) {
+            for (uint16 i = 0u; (i < uds->security_count) && (i < DCM_SECURITY_CAPACITY); ++i) {
+                if (dcm_attempts[i].delay > 0u) {
+                    --dcm_attempts[i].delay;
+                    if ((dcm_attempts[i].delay == 0u) &&
+                        (uds->security[i].reset_attempts == TRUE)) {
+                        dcm_attempts[i].attempts = 0u;
+                    }
                 }
             }
         }

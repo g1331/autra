@@ -1019,7 +1019,12 @@ fn cantp_events_complete_once_while_another_context_waits_outside_the_area() {
 #[test]
 fn dcm_standard_consumer_executes_sessions_keepalive_and_response_failures() {
     let scratch = Scratch::new();
-    let executable = strict_consumer(&scratch.0, "Dcm", "dcm_contract.c", &[]);
+    let executable = strict_consumer(
+        &scratch.0,
+        "Dcm",
+        "dcm_contract.c",
+        &["-DDCM_DEM_SUPPORT=STD_ON"],
+    );
     let output = Command::new(executable).output().unwrap();
     assert!(output.status.success(), "{output:?}");
     assert!(

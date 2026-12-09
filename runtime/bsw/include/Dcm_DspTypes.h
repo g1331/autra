@@ -90,5 +90,6 @@ typedef struct {
     const Dcm_RoutineConfigType *routines;  /**< Configured routine rows. */
     uint16 routine_count;                   /**< Number of routine rows. */
     uint8 dem_client;                       /**< Client shared by configured DTC services. */
+    uint32 p2_star_ticks; /**< Positive P2* interval in Dcm_MainFunction periods. */
 } Dcm_UdsConfigType;
 #endif

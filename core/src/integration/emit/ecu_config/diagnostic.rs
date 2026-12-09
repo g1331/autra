@@ -133,7 +133,7 @@ pub(super) fn append_diagnostic_transport_config(
             "static const Dcm_ConnectionConfigType dcm_connections[]",
             &dcm_connections,
         );
-        let uds = append_uds(config, &tp.uds, period);
+        let uds = append_uds(config, &tp.uds, period, ticks(tp.p2_star_ms)?);
         init_data(
             config,
             "Dcm",
@@ -157,7 +157,12 @@ fn access(value: Access) -> String {
     format!("{{{}u, {}ull}}", value.sessions, value.security)
 }
 
-fn append_uds(config: &mut String, uds: &UdsContract, period: u32) -> &'static str {
+fn append_uds(
+    config: &mut String,
+    uds: &UdsContract,
+    period: u32,
+    p2_star_ticks: u32,
+) -> &'static str {
     let table_reads = !matches!(
         uds.reads.as_slice(),
         [] | [crate::integration::inspect::diagnostic::uds::ReadDid { length: 4, .. }]
@@ -301,6 +306,7 @@ fn append_uds(config: &mut String, uds: &UdsContract, period: u32) -> &'static s
         "{}u",
         uds.dem_client.unwrap_or(0)
     )));
+    fields.push(c_layout::Item::Value(format!("{p2_star_ticks}u")));
     config_data(
         config,
         "Dcm",
