@@ -15,7 +15,7 @@
 
 ## 主机边界与省略
 
-Fee 只接纳一个异步作业。主机提供者操作已装载的镜像，逻辑槽以有效位区分可读数据和失效数据。正常 ECU 关闭经 NvM WriteAll，再由主机控制层提交完整镜像。Linux 与 Windows 用同目录临时文件替换镜像，读取时检查格式版本、大小和布局标识。持久化失败保留已提交镜像，主机测试覆盖替换前故障及重启恢复。片上 Flash 的擦写时序、磨损均衡、空白检查、掉电原子性及 MemAcc 集成待真实目标阶段验证。
+Fee 只接纳一个异步作业。主机提供者操作已装载的镜像，逻辑槽以有效位区分可读数据和失效数据。正常 ECU 关闭经 NvM WriteAll，再由主机控制层提交完整镜像。Linux 与 Windows 用同目录临时文件替换镜像，读取时检查格式版本、大小和布局标识。替换前发生故障时保留已提交的旧镜像，主机测试覆盖这一场景及重启恢复。Linux 上替换成功后，目录 `fsync` 失败仍会导致提交返回失败，此时旧镜像的保留已无保证。片上 Flash 的擦写时序、磨损均衡、空白检查、掉电原子性及 MemAcc 集成待真实目标阶段验证。
 
 本阶段省略 `Fee_Cancel`、`Fee_EraseImmediateBlock`、`Fee_GetVersionInfo` 和 `Fee_JobEndNotification`。作业由轮询完成。历史接口 `Fee_SetMode` 与 `Fee_JobErrorNotification` 未交付，R24-11 的 Fee API 表已移除这两个入口。#800 承接剩余的 Fee 主机包含边界。
 

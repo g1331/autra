@@ -316,7 +316,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     for label, x, y in (("Os", 36, 36), ("BswM", 184, 36), ("Det", 36, 104), ("EcuM", 184, 104), ("Dem", 36, 172)):
         place(label, x, top + y)
     canvas.panel(30, row2, 300, 92, "Microcontroller Drivers", fill="#ffffff")
-    canvas.module(46, row2 + 30, 268, Module("Mcu · Gpt · Wdg", "", ABSENT), True)
+    canvas.module(46, row2 + 30, 268, Module("Mcu · Gpt · Wdg", "", ABSENT, "v1.0.0"), True)
     x = 352
     canvas.panel(x, top, 164, row1 - top - 12, "Memory Services & CRC")
     place("NvM", x + 16, top + 36)

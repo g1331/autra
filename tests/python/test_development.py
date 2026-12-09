@@ -502,6 +502,8 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("v0.2.0", svg)
             self.assertIn("v0.3.0", svg)
             self.assertIn("v1.0.0", svg)
+            if render is coverage.focused:
+                self.assertRegex(svg, r">Mcu · Gpt · Wdg</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
 
     def test_tally_counts_verified_gaps_and_unreviewed_items(self):
         with tempfile.TemporaryDirectory() as directory:

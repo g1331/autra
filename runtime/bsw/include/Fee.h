@@ -22,7 +22,7 @@ typedef struct {
 #include "Fee_MemMap.h"
 
 /** Select the logical slot configuration.
- * @param[in] ConfigPtr Immutable slot table, or NULL to select no slots.
+ * @param[in] ConfigPtr Non-null immutable configuration. Use count = 0 to select no slots.
  * @par Return
  * None.
  * Preconditions: The provider is prepared and no job is in flight.
