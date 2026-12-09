@@ -820,6 +820,11 @@ function ParameterRow({
     ...(rejection ? [text(rejection)] : []),
     ...errors.map((error) => `${error.code} · ${text(error.message)}`),
   ];
+  const rangeText =
+    field.minimum !== null || field.maximum !== null
+      ? `${field.minimum ?? '−∞'}..${field.maximum ?? '+∞'}`
+      : '';
+  const multiplicityText = multiplicity(field.lowerMultiplicity, field.upperMultiplicity);
   const row = (
     <tr
       data-parameter-row={field.fieldId}
@@ -885,15 +890,15 @@ function ParameterRow({
           </div>
         ) : null}
       </td>
-      <td className="mono secondary">{field.unit ?? ''}</td>
-      <td className="mono secondary">{field.defaultValue?.lexeme ?? ''}</td>
-      <td className="mono secondary">
-        {field.minimum !== null || field.maximum !== null
-          ? `${field.minimum ?? '−∞'}..${field.maximum ?? '+∞'}`
-          : ''}
+      <td className="mono secondary param-cell-nowrap" title={field.unit ?? undefined}>
+        {field.unit ?? ''}
       </td>
-      <td className="mono secondary">
-        {multiplicity(field.lowerMultiplicity, field.upperMultiplicity)}
+      <td className="mono secondary">{field.defaultValue?.lexeme ?? ''}</td>
+      <td className="mono secondary param-cell-nowrap" title={rangeText || undefined}>
+        {rangeText}
+      </td>
+      <td className="mono secondary param-cell-nowrap" title={multiplicityText}>
+        {multiplicityText}
       </td>
       <td className="parameter-status">
         {staged ? (
@@ -932,14 +937,17 @@ function ParameterRow({
         <ContextMenu.Content className="menu-popup" loop>
           {staged ? (
             <>
-              <ContextMenu.Item className="menu-item" onSelect={apply}>
+              <ContextMenu.Item className="menu-item" aria-keyshortcuts="Enter" onSelect={apply}>
                 <span>{t('action.applyParameter')}</span>
+                <kbd aria-hidden="true">Enter</kbd>
               </ContextMenu.Item>
               <ContextMenu.Item
                 className="menu-item"
+                aria-keyshortcuts="Escape"
                 onSelect={() => c.discardChanges(field.fieldId)}
               >
                 <span>{t('editor.container.revert')}</span>
+                <kbd aria-hidden="true">Esc</kbd>
               </ContextMenu.Item>
               <ContextMenu.Separator />
             </>

@@ -92,6 +92,7 @@
   background: var(--surface);
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .preview-layout > .diff-file-nav > .diff-file-nav-item {
   width: 100%;
@@ -173,11 +174,13 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 .diff-file-card > .table-wrap {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 .diff-hunk + .diff-hunk {
   border-top: 1px solid var(--line);

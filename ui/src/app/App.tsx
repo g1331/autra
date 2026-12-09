@@ -90,6 +90,24 @@ const textEntryContextSelector =
   'textarea, [contenteditable="true"], [contenteditable=""], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
 
 /**
+ * Detects non-Chromium WebKit overlay scrollbars (e.g. Linux WebKitGTK) whose native
+ * scrollbars occupy 0px layout width yet can paint above portalled modal backdrops.
+ */
+export function detectWebKitOverlayScrollbars(): boolean {
+  if (typeof navigator === 'undefined' || typeof document === 'undefined' || !document.body)
+    return false;
+  const ua = navigator.userAgent;
+  if (!/AppleWebKit/i.test(ua) || /Chrome|Chromium|Edg/i.test(ua)) return false;
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;top:-9999px;width:80px;height:80px;overflow:scroll;visibility:hidden;pointer-events:none;';
+  document.body.append(probe);
+  const scrollbarWidth = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return scrollbarWidth === 0;
+}
+
+/**
  * Allows the native browser context menu only inside text inputs or when the user
  * has an active text selection (so logs, diffs, and error details remain copyable).
  */
@@ -159,6 +177,13 @@ export default function App() {
     const change = (event: MediaQueryListEvent) => setSystemDark(event.matches);
     media.addEventListener('change', change);
     return () => media.removeEventListener('change', change);
+  }, []);
+  useEffect(() => {
+    if (detectWebKitOverlayScrollbars()) {
+      document.documentElement.dataset.webkitOverlayScrollbars = 'true';
+    } else {
+      delete document.documentElement.dataset.webkitOverlayScrollbars;
+    }
   }, []);
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1051,6 +1076,70 @@ export default function App() {
                     }}
                     items={c.tabs.map((tab, index) => {
                       const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
+                      const tabSource =
+                        tab.kind === 'source'
+                          ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
+                          : undefined;
+                      const activeObject =
+                        tab.kind === 'configuration'
+                          ? c.projection?.objects.find((item) => item.objectId === c.activeObjectId)
+                          : undefined;
+                      const extraItems = tabSource
+                        ? [
+                            {
+                              key: 'copy-file-path',
+                              group: 'locate',
+                              label: t('shell.tabs.copyFilePath'),
+                              onSelect: () => {
+                                void navigator.clipboard
+                                  ?.writeText(displayPath(tabSource.path))
+                                  .catch(() => {});
+                              },
+                            },
+                            {
+                              key: 'reveal-in-tree',
+                              group: 'locate',
+                              label: t('shell.tabs.revealInTree'),
+                              onSelect: () => {
+                                c.setTreeVisible(true);
+                                c.setTreeMode('files');
+                              },
+                            },
+                            ...(c.native
+                              ? [
+                                  {
+                                    key: 'open-in-file-manager',
+                                    group: 'locate',
+                                    label: t('action.openInFileManager'),
+                                    onSelect: () => void c.openInFileManager(tabSource.path),
+                                  },
+                                ]
+                              : []),
+                          ]
+                        : activeObject
+                          ? [
+                              {
+                                key: 'copy-object-path',
+                                group: 'locate',
+                                label: t('shell.tabs.copyObjectPath'),
+                                onSelect: () => {
+                                  void navigator.clipboard
+                                    ?.writeText(activeObject.path)
+                                    .catch(() => {});
+                                },
+                              },
+                              {
+                                key: 'reveal-in-tree',
+                                group: 'locate',
+                                label: t('shell.tabs.revealInTree'),
+                                onSelect: () => {
+                                  c.setTreeVisible(true);
+                                  c.setTreeMode('objects');
+                                  c.setTreeRevealId(activeObject.objectId);
+                                },
+                              },
+                            ]
+                          : [];
                       return {
                         key: tabKey(tab),
                         label: tabLabel(tab),
@@ -1060,28 +1149,34 @@ export default function App() {
                         contextMenuItems: [
                           {
                             key: 'close',
+                            group: 'close',
                             label: t('action.close'),
+                            shortcut: 'Ctrl+W',
                             disabled: soleHomeTab,
                             onSelect: () => void c.closeDocument(tab),
                           },
                           {
                             key: 'close-others',
+                            group: 'close',
                             label: t('shell.tabs.closeOthers'),
                             disabled: c.tabs.length <= 1,
                             onSelect: () => void c.closeOtherDocuments(tab),
                           },
                           {
                             key: 'close-right',
+                            group: 'close',
                             label: t('shell.tabs.closeToRight'),
                             disabled: index >= c.tabs.length - 1,
                             onSelect: () => void c.closeDocumentsToRight(tab),
                           },
                           {
                             key: 'close-all',
+                            group: 'close',
                             label: t('shell.tabs.closeAll'),
                             disabled: soleHomeTab,
                             onSelect: () => void c.closeAllDocuments(),
                           },
+                          ...extraItems,
                         ],
                       };
                     })}

@@ -11,13 +11,14 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import App, { shouldAllowNativeContextMenu } from '../src/app/App';
+import App, { detectWebKitOverlayScrollbars, shouldAllowNativeContextMenu } from '../src/app/App';
 import { BreadcrumbBar } from '../src/app/BreadcrumbBar';
 import { WorkspaceNoticeToast } from '../src/app/NoticeToast';
 import { StagePipeline } from '../src/app/StagePipeline';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
 import { stageDefaults } from '../src/features/delivery/stages';
+import { ContainerView } from '../src/features/editing/ContainerView';
 import {
   canNavigateBack,
   canNavigateForward,
@@ -40,6 +41,7 @@ import {
 import { message, previewLanguage, translate } from '../src/i18n';
 import { withCommands } from './support/commands.mjs';
 import { initialState, mockCapabilities } from './support/workbench-state.mjs';
+import { workbenchStyles } from './support/workbench-styles.mjs';
 
 const native = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -1515,4 +1517,339 @@ test('Browser-shell leakage guards block default contextmenu, reload/print/sourc
   );
   expect(bView.getByTestId('nav-back').disabled).toBe(true);
   expect(bView.getByTestId('nav-forward').disabled).toBe(true);
+});
+
+test('#801: scrollbar stability reserves gutter on primary scroll containers and protects classic engines from Radix modal jitter', () => {
+  const styles = workbenchStyles();
+  // Body locks viewport overflow and neutralizes react-remove-scroll margin/padding compensation
+  expect(styles).toMatch(/html,\s*body\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/);
+  expect(styles).toMatch(
+    /html\s+body\[data-scroll-locked\]\s*\{[^}]*margin-right:\s*0\s*!important;[^}]*padding-right:\s*0\s*!important;/,
+  );
+  // Classic-scrollbar engines (Windows WebView2 / Chromium) must NOT hit unconditional #root[aria-hidden='true'] * { scrollbar-width: none }
+  expect(styles).not.toMatch(/(?:^|\n)#root\[aria-hidden='true'\]\s*\*\s*\{/);
+  expect(styles).toMatch(
+    /:root\[data-webkit-overlay-scrollbars='true'\]\s+body:has\(\.modal-backdrop\)\s+#root\[aria-hidden='true'\]\s*\*\s*\{[^}]*scrollbar-width:\s*none;/,
+  );
+
+  // Every primary vertical scroll surface reserves a stable scrollbar gutter
+  for (const selector of [
+    /\.document-content\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.tree-content\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.inspector-scroll\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.tool-content\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.dialog-body\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.settings-sidebar\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.settings-content\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.command-results\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.comm-frame-table-wrap\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.tb-table-wrap\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.diff-file-nav\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+    /\.diff-hunks-scroll\s*\{[^}]*scrollbar-gutter:\s*stable;/,
+  ]) {
+    expect(styles).toMatch(selector);
+  }
+
+  // Chromium / Windows WebView2 user agents never enable WebKit overlay scrollbar suppression
+  const originalUa = navigator.userAgent;
+  try {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+    });
+    expect(detectWebKitOverlayScrollbars()).toBe(false);
+  } finally {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: originalUa,
+    });
+  }
+});
+
+test('#801: menus use content-adaptive compact width, right-aligned real shortcuts, hairline separators, and real tab context actions', async () => {
+  const shellCss = readFileSync('src/app/Shell.css', 'utf8');
+  expect(shellCss).not.toMatch(/\.menu-popup\s*\{[^}]*\bwidth:\s*280px;/);
+  expect(shellCss).toMatch(
+    /\.menu-popup\s*\{[^}]*width:\s*max-content;[^}]*min-width:\s*164px;[^}]*padding:\s*4px;/,
+  );
+  expect(shellCss).toMatch(/\.menu-item\s*\{[^}]*border-radius:\s*4px;[^}]*white-space:\s*nowrap;/);
+  expect(shellCss).toMatch(
+    /\.menu-item\[aria-disabled='true'\],\s*\.menu-item\[data-disabled\]\s*\{[^}]*cursor:\s*not-allowed;/,
+  );
+
+  // Tabs primitive renders shortcut hints, group separators, and keeps disabled items inert
+  const onClose = vi.fn();
+  const onCopyPath = vi.fn();
+  const onCloseRight = vi.fn();
+  const tabView = render(
+    React.createElement(Tabs, {
+      id: 'polish-tabs',
+      label: 'Documents',
+      selected: 'cfg',
+      onSelect: vi.fn(),
+      items: [
+        {
+          key: 'cfg',
+          label: 'Configuration objects',
+          contextMenuItems: [
+            {
+              key: 'close',
+              group: 'close',
+              label: 'Close',
+              shortcut: 'Ctrl+W',
+              onSelect: onClose,
+            },
+            {
+              key: 'close-right',
+              group: 'close',
+              label: 'Close to the Right',
+              disabled: true,
+              onSelect: onCloseRight,
+            },
+            {
+              key: 'copy-path',
+              group: 'locate',
+              label: 'Copy object path',
+              onSelect: onCopyPath,
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  fireEvent.contextMenu(tabView.getByRole('tab', { name: 'Configuration objects' }));
+  const menu = document.querySelector('[role="menu"]');
+  expect(menu).toBeTruthy();
+  expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  const closeItem = menu.querySelector('[role="menuitem"][aria-keyshortcuts="Ctrl+W"]');
+  expect(closeItem?.querySelector('kbd')?.textContent).toBe('Ctrl+W');
+  const disabledItem = menu.querySelector('[role="menuitem"][aria-disabled="true"]');
+  expect(disabledItem?.textContent).toBe('Close to the Right');
+  fireEvent.click(disabledItem);
+  expect(onCloseRight).not.toHaveBeenCalled();
+  const copyItem = Array.from(menu.querySelectorAll('[role="menuitem"]')).find(
+    (el) => el.textContent === 'Copy object path',
+  );
+  fireEvent.click(copyItem);
+  expect(onCopyPath).toHaveBeenCalledOnce();
+  tabView.unmount();
+
+  // Real App integration: Configuration tab exposes Copy object path + Reveal in project tree
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  });
+  let opened = false;
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: 'fp-801',
+      hasWorkspace: opened,
+      language: 'en',
+      recentProjects: [
+        {
+          kind: 'manifest',
+          name: 'CanDemo',
+          path: '/tmp/CanDemo/workbench-project.json',
+          paths: [],
+          exists: true,
+        },
+      ],
+    });
+  const reply = (value) => ({ value, capabilities: caps(), inputFingerprint: 'fp-801' });
+  const projection = {
+    workspaceEpoch: 'ep-801',
+    inputFingerprint: 'fp-801',
+    definitionFingerprint: 'def-801',
+    ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
+    release: 'R24-11',
+    profile: 'singlecore-ecu-v1',
+    projectPath: '/tmp/CanDemo/workbench-project.json',
+    dirty: false,
+    sources: [
+      {
+        sourceId: 'src-ecuc',
+        path: '/tmp/CanDemo/config/EcucValues.arxml',
+        readonly: false,
+        sha256: 'sha-1',
+      },
+    ],
+    objects: [
+      {
+        objectId: 'mod-can',
+        parentId: null,
+        sourceId: 'src-ecuc',
+        path: '/Configuration/Can',
+        shortName: 'Can',
+        kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+        definitionId: '/AUTOSAR/EcucDefs/Can',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'can-ctrl',
+        parentId: 'mod-can',
+        sourceId: 'src-ecuc',
+        path: '/Configuration/Can/CanConfigSet/CanController0',
+        shortName: 'CanController0',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        writable: true,
+        reason: null,
+      },
+    ],
+    fields: [],
+    references: [],
+    referenceCandidates: [],
+    instanceDefinitions: [],
+    extensionDefinitions: [],
+    diagnostics: [],
+    validation: [],
+    capabilities: [],
+    acceptedExtensionDefinitions: [],
+  };
+  native.invoke.mockImplementation(async (command) => {
+    if (command === 'workbench_capabilities') return caps();
+    if (command === 'open_member_project') {
+      opened = true;
+      return reply({
+        name: 'CanDemo',
+        dirty: false,
+        integrationCandidate: false,
+        applicationInitialized: false,
+        files: [{ path: '/tmp/CanDemo/config/EcucValues.arxml' }],
+        issues: [],
+      });
+    }
+    if (command === 'project_projection') return reply(projection);
+    if (command === 'read_project_source') return reply('<AUTOSAR/>');
+    return reply(null);
+  });
+
+  const appView = render(React.createElement(App));
+  await waitFor(() => expect(appView.getByText('CanDemo')).toBeTruthy());
+  await act(async () => {
+    fireEvent.click(appView.getByText('CanDemo').closest('button'));
+  });
+  await waitFor(() =>
+    expect(appView.container.querySelector('.project-tree [role="treeitem"]')).toBeTruthy(),
+  );
+  // Select CanController0 in tree -> opens Configuration objects tab
+  await act(async () => {
+    fireEvent.click(appView.getByRole('treeitem', { name: 'CanController0' }));
+  });
+  const configTab = await waitFor(() =>
+    appView.getByRole('tab', { name: translate('shell.document.configuration') }),
+  );
+  fireEvent.contextMenu(configTab);
+  const appMenu = document.querySelector('[role="menu"]');
+  expect(appMenu.querySelector('[role="menuitem"][aria-keyshortcuts="Ctrl+W"]')).toBeTruthy();
+  expect(appMenu.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  const copyObjItem = Array.from(appMenu.querySelectorAll('[role="menuitem"]')).find(
+    (el) => el.textContent === translate('shell.tabs.copyObjectPath'),
+  );
+  expect(copyObjItem).toBeTruthy();
+  fireEvent.click(copyObjItem);
+  expect(writeText).toHaveBeenCalledWith('/Configuration/Can/CanConfigSet/CanController0');
+}, 15_000);
+
+test('#801: parameter grid unit, range, and multiplicity columns prevent mid-word wrapping for kbit/s and 0..4294967295', () => {
+  const containerCss = readFileSync('src/features/editing/ContainerView.css', 'utf8');
+  expect(containerCss).toMatch(/\.parameter-grid\s+\.col-unit\s*\{\s*width:\s*74px;/);
+  expect(containerCss).toMatch(/\.parameter-grid\s+\.col-range\s*\{\s*width:\s*132px;/);
+  expect(containerCss).toMatch(/\.parameter-grid\s+\.col-multiplicity\s*\{\s*width:\s*78px;/);
+  expect(containerCss).toMatch(
+    /\.parameter-grid\s+\.param-cell-nowrap\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;/,
+  );
+
+  const ctrlObj = {
+    objectId: 'can-ctrl',
+    parentId: null,
+    sourceId: 'ecuc',
+    path: '/Configuration/Can/CanConfigSet/CanController0',
+    shortName: 'CanController0',
+    kind: 'ECUC-CONTAINER-VALUE',
+    definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+    writable: true,
+    reason: null,
+  };
+  const fields = [
+    makeField(
+      'f-baud',
+      'can-ctrl',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudRate',
+      'integer',
+      '500',
+      { unit: 'kbit/s', minimum: '0', maximum: '2000' },
+    ),
+    makeField(
+      'f-base',
+      'can-ctrl',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaseAddress',
+      'integer',
+      '0',
+      { minimum: '0', maximum: '4294967295' },
+    ),
+  ];
+  const controller = withCommands({
+    ...initialState(),
+    workspace: {
+      name: 'CanDemo',
+      dirty: false,
+      integrationCandidate: false,
+      files: [],
+      issues: [],
+    },
+    native: true,
+    disabled: false,
+    activeObjectId: 'can-ctrl',
+    objectSelection: ['can-ctrl'],
+    actionReason: () => '',
+    projection: {
+      workspaceEpoch: 'ep-1',
+      inputFingerprint: 'fp-1',
+      definitionFingerprint: 'def-1',
+      release: 'R24-11',
+      profile: 'singlecore-ecu-v1',
+      sources: [],
+      objects: [ctrlObj],
+      fields,
+      references: [],
+      referenceCandidates: [],
+      instanceDefinitions: [],
+      extensionDefinitions: [],
+      diagnostics: [],
+      validation: [],
+      capabilities: [],
+      acceptedExtensionDefinitions: [],
+      dirty: false,
+    },
+    selectObject: vi.fn(),
+    stageChange: vi.fn(),
+    applyField: vi.fn(),
+    discardChanges: vi.fn(),
+    setActiveFieldId: vi.fn(),
+  });
+
+  const view = render(React.createElement(ContainerView, { controller }));
+  const baudRow = view.container.querySelector('[data-parameter-row="f-baud"]');
+  const baseRow = view.container.querySelector('[data-parameter-row="f-base"]');
+  const baudTds = baudRow.querySelectorAll('td');
+  const baseTds = baseRow.querySelectorAll('td');
+
+  // Unit cell (kbit/s)
+  expect(baudTds[1].textContent).toBe('kbit/s');
+  expect(baudTds[1].classList.contains('param-cell-nowrap')).toBe(true);
+  expect(baudTds[1].getAttribute('title')).toBe('kbit/s');
+
+  // Range cell (0..4294967295)
+  expect(baseTds[3].textContent).toBe('0..4294967295');
+  expect(baseTds[3].classList.contains('param-cell-nowrap')).toBe(true);
+  expect(baseTds[3].getAttribute('title')).toBe('0..4294967295');
+
+  // Multiplicity cell (1..1)
+  expect(baseTds[4].textContent).toBe('1..1');
+  expect(baseTds[4].classList.contains('param-cell-nowrap')).toBe(true);
+  expect(baseTds[4].getAttribute('title')).toBe('1..1');
 });

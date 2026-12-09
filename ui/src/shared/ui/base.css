@@ -148,9 +148,10 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
-/* WebKitGTK paints native overlay scrollbars above portalled modal layers.
-   Radix hides the workbench root while a modal owns interaction. */
-#root[aria-hidden='true'] * {
+/* WebKitGTK paints 0px native overlay scrollbars above portalled modal backdrops.
+   Restrict suppression to WebKit overlay scrollbars while a modal dialog backdrop is open,
+   so classic scrollbars (e.g. Windows WebView2 / Chromium) never disappear or shift layout. */
+:root[data-webkit-overlay-scrollbars='true'] body:has(.modal-backdrop) #root[aria-hidden='true'] * {
   scrollbar-width: none;
 }
 ::-webkit-scrollbar {
@@ -170,11 +171,21 @@
 [hidden] {
   display: none !important;
 }
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
 body {
   margin: 0;
   min-width: 350px;
   color: var(--text);
   background: var(--shell);
+}
+/* Desktop shell owns internal scrolling; keep Radix RemoveScroll from shifting body horizontally. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding-right: 0 !important;
 }
 ::selection {
   background: var(--selection);
