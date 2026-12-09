@@ -141,7 +141,11 @@ export function IntegrationDelivery({
     </button>
   );
   return (
-    <div className="workflow-page delivery-view" hidden={!active} data-testid="ecu-delivery">
+    <div
+      className="workflow-page stage-wide delivery-view"
+      hidden={!active}
+      data-testid="ecu-delivery"
+    >
       <div className="section-header">
         <div>
           <p className="eyebrow">{t('shell.delivery.eyebrow')}</p>

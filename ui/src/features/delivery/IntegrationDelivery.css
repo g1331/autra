@@ -1,6 +1,6 @@
-/* Wide windows must not stretch path fields across the screen; tables stay full width. */
-.delivery-view {
-  max-width: 960px;
+/* Wide windows keep path inputs bounded while stage cards and logs use the full wide stage. */
+.delivery-step > .form-fields {
+  max-width: var(--stage-width-form);
 }
 .delivery-step {
   padding: 16px 0;

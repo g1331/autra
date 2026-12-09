@@ -101,10 +101,18 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   useLayoutEffect(() => {
     recomputeConnectors();
     const wrap = canvasRef.current;
-    if (!wrap || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => recomputeConnectors());
-    ro.observe(wrap);
-    return () => ro.disconnect();
+    if (!wrap) return;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => recomputeConnectors())
+        : null;
+    ro?.observe(wrap);
+    if (wrap.parentElement) ro?.observe(wrap.parentElement);
+    window.addEventListener('resize', recomputeConnectors);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', recomputeConnectors);
+    };
   }, [recomputeConnectors]);
 
   const openModuleInTree = (objectId: string | null) => {
@@ -280,7 +288,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
 
   if (!c.projection) {
     return (
-      <div className="document-page stage-centered">
+      <div className="document-page stage-fluid">
         <p className="empty-state">{t('editor.tree.loading')}</p>
       </div>
     );
@@ -309,7 +317,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               : t('editor.arch.hostReady');
 
   return (
-    <div className="document-page stage-centered arch-stage" data-testid="architecture-canvas">
+    <div className="document-page stage-fluid arch-stage" data-testid="architecture-canvas">
       <header className="stage-header">
         <div className="stage-title-group">
           <h1>
@@ -502,7 +510,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         </section>
 
         {/* LAYER 3: Classic BSW Stack (System | Memory | Communication & Diag | I/O & CDD) */}
-        <section className="arch-layer" aria-label={t('editor.arch.layer.bsw')}>
+        <section className="arch-layer arch-layer-bsw" aria-label={t('editor.arch.layer.bsw')}>
           <div className="layer-label">
             <span className="layer-label-title">BSW Stack</span>
             <span className="layer-label-sub">{t('editor.arch.layer.bsw')}</span>

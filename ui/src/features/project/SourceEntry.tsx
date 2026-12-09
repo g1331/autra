@@ -475,7 +475,7 @@ export function SourceEntry({
         </aside>
         <div className="welcome-main">
           <div className="welcome-scroll">
-            <div className="welcome-center">
+            <div className="welcome-center stage-reading">
               <header className="welcome-hero">
                 <div className="welcome-hero-copy">
                   <h1>{t('editor.source.welcomeHeading')}</h1>
@@ -682,7 +682,7 @@ export function SourceEntry({
   }
 
   return (
-    <div className="start-page">
+    <div className="start-page stage-reading">
       <header>
         <h1>{t('editor.source.heading')}</h1>
         <p>{t('editor.source.retained')}</p>

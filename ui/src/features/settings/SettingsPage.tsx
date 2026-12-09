@@ -379,7 +379,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             ]}
           />
         </div>
-        <div className="settings-content" {...tabPanelProps('settings', category)}>
+        <div className="settings-content stage-reading" {...tabPanelProps('settings', category)}>
           {c.capabilities?.settingsError ? (
             <p className="error-text" role="alert">
               {text(c.capabilities.settingsError)}

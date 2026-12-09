@@ -1349,7 +1349,7 @@ export default function App() {
                     <IntegrationDelivery controller={c} active />
                   ) : null}
                   {activeDocument.kind === 'source' ? (
-                    <div className="source-document">
+                    <div className="source-document stage-fluid">
                       <header className="source-heading">
                         <h2>{labelFromPath(source?.path ?? '')}</h2>
                         <span className="mono source-path" title={displayPath(source?.path ?? '')}>

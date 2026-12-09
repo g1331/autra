@@ -52,11 +52,15 @@
   color: var(--text);
 }
 .settings-content {
+  width: 100%;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: 18px 22px;
+}
+.settings-content > section {
+  max-width: var(--stage-width-form);
 }
 .settings-section-title {
   margin: 0 0 8px;

@@ -87,7 +87,7 @@
 }
 .welcome-center {
   width: 100%;
-  max-width: 960px;
+  max-width: var(--stage-width-reading);
   margin-inline: auto;
   padding: 20px 28px 28px;
   display: flex;
@@ -391,7 +391,7 @@
   padding: 24px 28px;
 }
 .start-page > * {
-  max-width: 720px;
+  max-width: var(--stage-width-form);
 }
 .start-page > header {
   margin-bottom: 16px;

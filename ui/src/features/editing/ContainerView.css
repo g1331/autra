@@ -2,6 +2,10 @@
 .configuration-document > .document-heading {
   align-items: center;
 }
+.configuration-document .field-description,
+.configuration-document .field-help {
+  max-width: 72ch;
+}
 .view-tabs {
   display: flex;
   border-bottom: 1px solid var(--line);

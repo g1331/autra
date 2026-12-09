@@ -1,7 +1,6 @@
 /* Interactive Virtual ECU Runtime & Diagnostic Testbench */
 
 .testbench-stage {
-  max-width: 1260px;
   container-type: inline-size;
 }
 

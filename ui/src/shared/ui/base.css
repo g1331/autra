@@ -75,6 +75,10 @@
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   --tree-width: 244px;
   --inspector-width: 288px;
+  --stage-width-fluid: 2240px;
+  --stage-width-wide: 1680px;
+  --stage-width-reading: 1040px;
+  --stage-width-form: 720px;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
