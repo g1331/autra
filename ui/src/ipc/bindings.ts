@@ -68,6 +68,16 @@ export const commands = {
     __TAURI_INVOKE<Reply<DbcExportBundle>>('preview_export_dbc', { fingerprint }),
   exportDbcToDirectory: (fingerprint: string, directory: string) =>
     __TAURI_INVOKE<Reply<DbcExportReport>>('export_dbc_to_directory', { fingerprint, directory }),
+  listDbcChannels: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<WorkspaceDbcChannelInfo[]>>('list_dbc_channels', { fingerprint }),
+  previewDbcDeltaUpdate: (fingerprint: string, request: DbcDeltaRequest) =>
+    __TAURI_INVOKE<Reply<DbcDeltaPreview>>('preview_dbc_delta_update', { fingerprint, request }),
+  applyDbcDeltaUpdate: (fingerprint: string, request: DbcDeltaRequest, revision: string) =>
+    __TAURI_INVOKE<Reply<DbcDeltaApplyOutcome_Serialize>>('apply_dbc_delta_update', {
+      fingerprint,
+      request,
+      revision,
+    }),
   previewSaveAsProject: (fingerprint: string, directory: string) =>
     __TAURI_INVOKE<Reply<ProjectCreationPreview>>('preview_save_as_project', {
       fingerprint,
@@ -638,6 +648,67 @@ export type DbcChannelSummary = {
   messages: DbcMessageSummary[];
 };
 
+/**  Outcome returned after atomically applying a DBC delta merge to the open workspace. */
+export type DbcDeltaApplyOutcome =
+  DbcDeltaApplyOutcome_Serialize | DbcDeltaApplyOutcome_Deserialize;
+
+/**  Outcome returned after atomically applying a DBC delta merge to the open workspace. */
+export type DbcDeltaApplyOutcome_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  projection: ProjectProjection;
+  stats: DbcDeltaStats;
+  changedFiles: number;
+};
+
+/**  Outcome returned after atomically applying a DBC delta merge to the open workspace. */
+export type DbcDeltaApplyOutcome_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  projection: ProjectProjection;
+  stats: DbcDeltaStats;
+  changedFiles: number;
+};
+
+/**  Classification of one frame or signal delta entry. */
+export type DbcDeltaChangeKind = 'added' | 'modified' | 'removed';
+
+/**  Complete preview of a DBC delta update before writing changes to the open workspace. */
+export type DbcDeltaPreview = {
+  revision: string;
+  targetChannel: string;
+  clusterShortName: string;
+  ecuNode: string;
+  availableEcuNodes: string[];
+  dbcFileName: string;
+  stats: DbcDeltaStats;
+  hasChanges: boolean;
+  canApply: boolean;
+  messages: DbcMessageDelta[];
+  referenceImpacts: DbcReferenceImpact[];
+  conflicts: DbcFinding[];
+  unsupportedItems: DbcFinding[];
+  preserved: DbcPreservedSummary;
+  files: SavePreviewFile[];
+};
+
+/**  Request to preview or apply a DBC delta update against one target CAN channel. */
+export type DbcDeltaRequest = {
+  targetChannel: string;
+  dbcPath: string;
+  ecuNode: string | null;
+};
+
+/**  Aggregate counters for a DBC delta preview or applied merge. */
+export type DbcDeltaStats = {
+  addedMessages: number;
+  modifiedMessages: number;
+  removedMessages: number;
+  addedSignals: number;
+  modifiedSignals: number;
+  removedSignals: number;
+  unchangedMessages: number;
+  unchangedSignals: number;
+};
+
 /**  Signal direction relative to the selected ECU node. */
 export type DbcDirection = 'rx' | 'tx' | 'ignored';
 
@@ -651,6 +722,13 @@ export type DbcExportBundle = {
 export type DbcExportReport = {
   directory: string;
   files: WrittenDbcFile[];
+};
+
+/**  One attribute-level change on a CAN frame or signal after equivalence noise filtering. */
+export type DbcFieldDiff = {
+  field: string;
+  before: string;
+  after: string;
 };
 
 /**  One transparent finding (blocking conflict or unsupported DBC feature). */
@@ -701,6 +779,20 @@ export type DbcInspectionReport = {
   canImport: boolean;
 };
 
+/**  One frame-level change on the target CAN channel. */
+export type DbcMessageDelta = {
+  kind: DbcDeltaChangeKind;
+  name: string;
+  previousName: string | null;
+  canId: number;
+  extended: boolean;
+  fd: boolean;
+  dlc: number;
+  direction: DbcDirection;
+  fields: DbcFieldDiff[];
+  signals: DbcSignalDelta[];
+};
+
 /**  Preview summary for one parsed CAN frame. */
 export type DbcMessageSummary = {
   name: string;
@@ -720,6 +812,13 @@ export type DbcMessageSummary = {
 /**  Severity of an unsupported feature or validation finding in DBC inspection. */
 export type DbcNoticeSeverity = 'error' | 'warning' | 'info';
 
+/**  Summary of preserved non-DBC modules, untouched channels, and diagnostic transport frames. */
+export type DbcPreservedSummary = {
+  otherChannels: string[];
+  preservedModules: string[];
+  diagnosticFrames: string[];
+};
+
 /**  Combined preview returned before creating a project from DBC files. */
 export type DbcProjectCreationPreview = {
   request: DbcProjectCreationRequest;
@@ -733,6 +832,32 @@ export type DbcProjectCreationRequest = {
   name: string;
   ecuNode: string;
   channels: DbcChannelInput[];
+};
+
+/**  Domain category of an external reference impacted by a frame or signal deletion/rename. */
+export type DbcReferenceCategory =
+  'diagnostic' | 'gatewayRoute' | 'swcRte' | 'scheduling' | 'otherReference';
+
+/**  One external reference that would be broken or become dangling by a DBC delta merge. */
+export type DbcReferenceImpact = {
+  category: DbcReferenceCategory;
+  targetName: string;
+  targetPath: string;
+  referencingPath: string;
+  referencingFile: string;
+  blocking: boolean;
+  reason: LocalizedText;
+};
+
+/**  One signal-level change within a frame delta. */
+export type DbcSignalDelta = {
+  kind: DbcDeltaChangeKind;
+  name: string;
+  previousName: string | null;
+  direction: DbcDirection;
+  startBit: number;
+  bitLength: number;
+  fields: DbcFieldDiff[];
 };
 
 /**  Preview summary for one parsed signal. */
@@ -2025,6 +2150,18 @@ export type VirtualEcuUdsRequest = {
   label: string | null;
 };
 
+/**  Summary of an existing CAN channel in the open workspace, used to target a DBC delta update. */
+export type WorkspaceDbcChannelInfo = {
+  channelName: string;
+  clusterShortName: string;
+  clusterPath: string;
+  nominalBitrate: number;
+  fdEnabled: boolean;
+  frameCount: number;
+  signalCount: number;
+  defaultEcuNode: string;
+};
+
 export type WorkspaceView = WorkspaceView_Serialize | WorkspaceView_Deserialize;
 
 export type WorkspaceView_Deserialize = {
@@ -2151,6 +2288,25 @@ export type CommandMap = {
       directory: Parameters<typeof commands.exportDbcToDirectory>[1];
     };
     result: Awaited<ReturnType<typeof commands.exportDbcToDirectory>>;
+  };
+  list_dbc_channels: {
+    args: { fingerprint: Parameters<typeof commands.listDbcChannels>[0] };
+    result: Awaited<ReturnType<typeof commands.listDbcChannels>>;
+  };
+  preview_dbc_delta_update: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewDbcDeltaUpdate>[0];
+      request: Parameters<typeof commands.previewDbcDeltaUpdate>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewDbcDeltaUpdate>>;
+  };
+  apply_dbc_delta_update: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyDbcDeltaUpdate>[0];
+      request: Parameters<typeof commands.applyDbcDeltaUpdate>[1];
+      revision: Parameters<typeof commands.applyDbcDeltaUpdate>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyDbcDeltaUpdate>>;
   };
   preview_save_as_project: {
     args: {

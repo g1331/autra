@@ -117,6 +117,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.openProjectEntry('save-as'),
     },
     {
+      id: 'dbc-delta-update',
+      group: 'save',
+      label: message('action.dbcDeltaUpdate'),
+      menu: 'file',
+      reason: workspaceWriteReason || (c.unapplied ? message('shell.reason.draft') : ''),
+      run: () => c.openDbcDeltaUpdate(),
+    },
+    {
       id: 'export-dbc',
       group: 'save',
       label: message('action.exportDbc'),

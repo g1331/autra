@@ -184,6 +184,21 @@ pub(crate) fn parse_dbc_bundle(
     inputs: &[DbcTextInput],
     ecu_node: Option<&str>,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
+    parse_dbc_bundle_with_options(inputs, ecu_node, true)
+}
+
+pub(crate) fn parse_dbc_bundle_for_delta(
+    inputs: &[DbcTextInput],
+    ecu_node: Option<&str>,
+) -> Result<ParsedDbcBundle, LocalizedText> {
+    parse_dbc_bundle_with_options(inputs, ecu_node, false)
+}
+
+fn parse_dbc_bundle_with_options(
+    inputs: &[DbcTextInput],
+    ecu_node: Option<&str>,
+    require_rx_signals: bool,
+) -> Result<ParsedDbcBundle, LocalizedText> {
     if inputs.is_empty() {
         return Err(crate::product_message!("backend.dbc.channels_required"));
     }
@@ -382,7 +397,7 @@ pub(crate) fn parse_dbc_bundle(
                     "ecu" => ecu
                 ),
             });
-        } else if rx_signals == 0 {
+        } else if require_rx_signals && rx_signals == 0 {
             conflicts.push(DbcFinding {
                 severity: DbcNoticeSeverity::Error,
                 code: DbcFindingCode::MissingRxSignals,

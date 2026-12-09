@@ -23,17 +23,17 @@ const AUTOSAR_HEADER: &str = r#"<?xml version='1.0' encoding='utf-8'?>
 <AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd">"#;
 
 #[derive(Clone, Copy)]
-struct ScalarTypeMeta {
-    native: &'static str,
-    com_enum: &'static str,
-    bits: u16,
-    encoding: &'static str,
-    base_name: &'static str,
-    app_name: &'static str,
-    interface_name: &'static str,
+pub(crate) struct ScalarTypeMeta {
+    pub native: &'static str,
+    pub com_enum: &'static str,
+    pub bits: u16,
+    pub encoding: &'static str,
+    pub base_name: &'static str,
+    pub app_name: &'static str,
+    pub interface_name: &'static str,
 }
 
-const SCALAR_TYPES: &[ScalarTypeMeta] = &[
+pub(crate) const SCALAR_TYPES: &[ScalarTypeMeta] = &[
     ScalarTypeMeta {
         native: "uint8",
         com_enum: "UINT8",
@@ -90,7 +90,7 @@ const SCALAR_TYPES: &[ScalarTypeMeta] = &[
     },
 ];
 
-fn scalar_meta(native: &str) -> ScalarTypeMeta {
+pub(crate) fn scalar_meta(native: &str) -> ScalarTypeMeta {
     SCALAR_TYPES
         .iter()
         .copied()
@@ -129,12 +129,12 @@ struct PlannedChannel<'a> {
     frames: Vec<PlannedFrame<'a>>,
 }
 
-struct NameAllocator {
+pub(crate) struct NameAllocator {
     used: BTreeSet<String>,
 }
 
 impl NameAllocator {
-    fn new(reserved: &[&str]) -> Self {
+    pub(crate) fn new(reserved: &[&str]) -> Self {
         let used = reserved
             .iter()
             .map(|name| name.to_ascii_lowercase())
@@ -142,7 +142,11 @@ impl NameAllocator {
         Self { used }
     }
 
-    fn allocate(&mut self, preferred: &str, fallback_prefix: &str) -> String {
+    pub(crate) fn reserve(&mut self, name: &str) {
+        self.used.insert(name.to_ascii_lowercase());
+    }
+
+    pub(crate) fn allocate(&mut self, preferred: &str, fallback_prefix: &str) -> String {
         let base = sanitize_short_name(preferred, fallback_prefix);
         if self.used.insert(base.to_ascii_lowercase()) {
             return base;
@@ -561,7 +565,7 @@ fn pick_diagnostic_ids(ch0: &PlannedChannel<'_>) -> (u32, u32) {
     (req, resp)
 }
 
-fn xml_escape(input: &str) -> String {
+pub(crate) fn xml_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {
@@ -577,7 +581,7 @@ fn xml_escape(input: &str) -> String {
     out
 }
 
-fn admin_data_block(indent: &str, entries: &[(&str, String)]) -> String {
+pub(crate) fn admin_data_block(indent: &str, entries: &[(&str, String)]) -> String {
     if entries.is_empty() {
         return String::new();
     }

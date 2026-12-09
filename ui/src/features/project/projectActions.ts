@@ -357,6 +357,182 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
+  async function openDbcDeltaUpdate(preferredChannel?: string) {
+    if (!stateRef.current.workspace) return;
+    await guardContext(message('activity.previewDbcDelta'), async () => {
+      rememberDialogOpener();
+      await run(
+        { kind: 'action', label: message('activity.listDbcChannels') },
+        () => call('list_dbc_channels'),
+        (channels) => {
+          if (!channels.length) {
+            setNotice({ tone: 'error', text: message('workflow.dbc.deltaNoChannels') });
+            return;
+          }
+          const matched = preferredChannel
+            ? channels.find(
+                (ch) =>
+                  ch.channelName === preferredChannel ||
+                  ch.clusterShortName === preferredChannel ||
+                  ch.channelName.toLowerCase() === preferredChannel.toLowerCase(),
+              )
+            : undefined;
+          const selected = matched ?? channels[0];
+          patchState({
+            dbcDeltaOpen: true,
+            dbcDeltaChannels: channels,
+            dbcDeltaTargetChannel: selected.channelName,
+            dbcDeltaPath: '',
+            dbcDeltaEcuNode: selected.defaultEcuNode,
+            dbcDeltaPreview: null,
+            dbcDeltaDiffPath: '',
+            notice: null,
+          });
+        },
+      );
+    });
+  }
+
+  function closeDbcDeltaUpdate() {
+    patchState({
+      dbcDeltaOpen: false,
+      dbcDeltaPreview: null,
+      dbcDeltaDiffPath: '',
+    });
+  }
+
+  async function previewDbcDeltaUpdate(overrides?: {
+    targetChannel?: string;
+    dbcPath?: string;
+    ecuNode?: string;
+  }) {
+    const current = stateRef.current;
+    if (!current.workspace) return;
+    const targetChannel = (overrides?.targetChannel ?? current.dbcDeltaTargetChannel).trim();
+    const dbcPath = (overrides?.dbcPath ?? current.dbcDeltaPath).trim();
+    const ecuNode = (overrides?.ecuNode ?? current.dbcDeltaEcuNode).trim();
+    if (!targetChannel || !dbcPath) {
+      setNotice({ tone: 'error', text: message('workflow.dbc.deltaRequireInputs') });
+      return;
+    }
+    await run(
+      { kind: 'action', label: message('activity.previewDbcDelta') },
+      () =>
+        call('preview_dbc_delta_update', {
+          request: {
+            targetChannel,
+            dbcPath,
+            ecuNode: ecuNode || null,
+          },
+        }),
+      (preview) => {
+        const firstChanged =
+          preview.files.find((f) => f.changed)?.path ?? preview.files[0]?.path ?? '';
+        patchState({
+          dbcDeltaTargetChannel: preview.targetChannel,
+          dbcDeltaPath: dbcPath,
+          dbcDeltaEcuNode: preview.ecuNode,
+          dbcDeltaPreview: preview,
+          dbcDeltaDiffPath: firstChanged,
+          notice: null,
+        });
+      },
+    );
+  }
+
+  async function chooseDbcDeltaFile() {
+    if (!native || busy) return;
+    try {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.dbc ?? undefined;
+      const selected = await openNativeDialog(
+        {
+          multiple: false,
+          ...(defaultPath ? { defaultPath } : {}),
+          filters: [{ name: 'CAN DBC', extensions: ['dbc'] }],
+          title: translate('workflow.dialog.chooseDbc'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
+      const path = Array.isArray(selected) ? selected[0] : selected;
+      if (typeof path === 'string' && path.trim()) {
+        patchState({ dbcDeltaPath: path, dbcDeltaPreview: null });
+        if (stateRef.current.dbcDeltaTargetChannel.trim()) {
+          await previewDbcDeltaUpdate({ dbcPath: path });
+        }
+      }
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('workflow.error.chooseFiles', { error: errorText(error) }),
+      });
+    }
+  }
+
+  async function confirmDbcDeltaUpdate() {
+    const current = stateRef.current;
+    const preview = current.dbcDeltaPreview;
+    if (!current.workspace || !preview || !preview.canApply || !preview.hasChanges) return;
+    const request = {
+      targetChannel: preview.targetChannel,
+      dbcPath: current.dbcDeltaPath.trim(),
+      ecuNode: preview.ecuNode.trim() || null,
+    };
+    const generation = epoch.current;
+    let appliedWorkspace: WorkspaceView | null = null;
+    await run(
+      { kind: 'action', label: message('activity.applyDbcDelta') },
+      () =>
+        call('apply_dbc_delta_update', {
+          request,
+          revision: preview.revision,
+        }),
+      (outcome) => {
+        appliedWorkspace = outcome.workspace;
+        invalidateAfterEdit();
+        patchState({
+          workspace: outcome.workspace,
+          projection: outcome.projection,
+          memberProjectPath: outcome.projection.projectPath,
+          integrationSavePending: false,
+          savePreview: null,
+          generationPreview: null,
+          changePreview: null,
+          preparedChangeSet: null,
+          applicationPreview: null,
+          dbcDeltaOpen: false,
+          dbcDeltaPreview: null,
+          dbcDeltaDiffPath: '',
+          sourceText: null,
+          integrationInspection: null,
+          integrationIssues: [],
+          integrationPreview: null,
+          notice: {
+            tone: 'success',
+            text: message('workflow.dbc.deltaApplied', {
+              channel: preview.targetChannel,
+              added: outcome.stats.addedMessages,
+              modified: outcome.stats.modifiedMessages,
+              removed: outcome.stats.removedMessages,
+              files: outcome.changedFiles,
+            }),
+          },
+        });
+      },
+    );
+    if (
+      generation === epoch.current &&
+      appliedWorkspace &&
+      (appliedWorkspace as WorkspaceView).integrationCandidate
+    ) {
+      try {
+        const report = await call('inspect_integration');
+        if (generation === epoch.current) acceptIntegration(report);
+      } catch {
+        // Non-blocking: integration diagnostics remain inspectable from Problems / Validation.
+      }
+    }
+  }
+
   /** The in-app dialog for a definition catalog; resolves with the user's decision. */
   function confirmCatalog(kind: 'accept' | 'remove', subject: string): Promise<boolean> {
     if (busy || integrationProcessing || catalogDecision.current) return Promise.resolve(false);
@@ -428,6 +604,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       integrationSavePending: false,
       dbcExportPreview: null,
       dbcProjectPreview: null,
+      dbcDeltaOpen: false,
+      dbcDeltaChannels: [],
+      dbcDeltaTargetChannel: '',
+      dbcDeltaPath: '',
+      dbcDeltaEcuNode: '',
+      dbcDeltaPreview: null,
+      dbcDeltaDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
       testbenchError: null,
@@ -509,6 +692,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcProjectPreview: null,
         dbcExportPreview: null,
         dbcExportDirectory: '',
+        dbcDeltaOpen: false,
+        dbcDeltaChannels: [],
+        dbcDeltaTargetChannel: '',
+        dbcDeltaPath: '',
+        dbcDeltaEcuNode: '',
+        dbcDeltaPreview: null,
+        dbcDeltaDiffPath: '',
       });
       setIntegrationUnapplied(false);
       setSource(nextSource);
@@ -1284,6 +1474,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     previewDbcProject,
     previewExportDbc,
     confirmExportDbc,
+    openDbcDeltaUpdate,
+    closeDbcDeltaUpdate,
+    chooseDbcDeltaFile,
+    previewDbcDeltaUpdate,
+    confirmDbcDeltaUpdate,
     resolveCatalogConfirmation,
     applyProject,
     openProjectEntry,

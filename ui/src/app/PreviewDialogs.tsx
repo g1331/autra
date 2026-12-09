@@ -7,6 +7,7 @@ import {
   renderProjectPreview,
   renderDbcExportPreview,
 } from '../features/project/ProjectDialogs';
+import { DbcDeltaDialog } from '../features/project/DbcDeltaDialog';
 import { renderChangePreview } from '../features/editing/ChangePreviewDialog';
 import {
   renderApplicationPreview,
@@ -27,6 +28,7 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
     renderApplicationPreview(c, locale, applicationFile, setApplicationFile) ??
     renderProjectPreview(c, locale, projectFile, setProjectFile) ??
     renderDbcExportPreview(c, locale, dbcChannel, setDbcChannel) ??
+    (c.dbcDeltaOpen ? <DbcDeltaDialog controller={c} locale={locale} /> : null) ??
     renderSavePreview(c, locale) ??
     renderGenerationPreview(c, locale) ??
     renderHandoffImport(c, locale)

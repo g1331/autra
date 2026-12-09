@@ -183,6 +183,10 @@ function useWorkbenchController() {
     setDbcProjectPreview: field('dbcProjectPreview'),
     setDbcExportPreview: field('dbcExportPreview'),
     setDbcExportDirectory: field('dbcExportDirectory'),
+    setDbcDeltaTargetChannel: field('dbcDeltaTargetChannel'),
+    setDbcDeltaPath: field('dbcDeltaPath'),
+    setDbcDeltaEcuNode: field('dbcDeltaEcuNode'),
+    setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
     setToolWindow: field('toolWindow'),
     setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {
       const resolved =

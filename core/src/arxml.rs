@@ -465,4 +465,119 @@ impl Workspace {
             })
             .collect()
     }
+
+    pub(crate) fn source_files_with_paths(&self) -> Vec<(String, String)> {
+        self.files
+            .iter()
+            .map(|file| (file.path.display().to_string(), file.text.clone()))
+            .collect()
+    }
+
+    pub(crate) fn save_revision_digest(&self) -> String {
+        self.save_revision()
+    }
+
+    pub(crate) fn is_layered_project(&self) -> bool {
+        self.project_manifest()
+            .is_some_and(|manifest| manifest.layers.is_some())
+    }
+
+    pub(crate) fn ensure_current_for_edit(&self) -> Result<(), crate::message::LocalizedText> {
+        self.ensure_sources_current()
+    }
+
+    /// Atomically replace modified ARXML source texts as a single workspace history step.
+    pub(crate) fn apply_source_replacements(
+        &mut self,
+        replacements: &BTreeMap<usize, String>,
+        history_label: crate::message::LocalizedText,
+    ) -> Result<u32, crate::message::LocalizedText> {
+        self.ensure_sources_current()?;
+        let mut changed_count = 0u32;
+        for (&index, next_text) in replacements {
+            let file = self.files.get(index).ok_or_else(|| {
+                crate::product_message!("backend.dbc.delta.source_index_out_of_bounds")
+            })?;
+            if file.text != *next_text {
+                changed_count = changed_count.saturating_add(1);
+            }
+        }
+        if changed_count == 0 {
+            return Ok(0);
+        }
+
+        let mut candidate = self.clone();
+        for (&index, next_text) in replacements {
+            if let Some(file) = candidate.files.get_mut(index) {
+                file.text = next_text.clone();
+            }
+        }
+
+        // Validate candidate references and XML/schema integrity before publishing.
+        let before_unresolved = self.unresolved_reference_paths()?;
+        let after_unresolved = candidate.unresolved_reference_paths()?;
+        let newly_unresolved: Vec<String> = after_unresolved
+            .difference(&before_unresolved)
+            .cloned()
+            .collect();
+        if !newly_unresolved.is_empty() {
+            return Err(crate::product_message!(
+                "backend.dbc.delta.unresolved_references_introduced",
+                "count" => newly_unresolved.len(),
+                "sample" => newly_unresolved[0]
+            ));
+        }
+
+        candidate.refresh()?;
+        for scope in &candidate.snapshot.validation {
+            if matches!(
+                scope.scope,
+                crate::project_model::ValidationScope::SourceSafety
+                    | crate::project_model::ValidationScope::Schema
+            ) && let Some(issue) = scope
+                .diagnostics
+                .iter()
+                .find(|issue| matches!(issue.severity, Severity::Error))
+            {
+                return Err(crate::message::LocalizedText::messages([
+                    crate::product_message!(
+                        "backend.arxml.persistence.blocking_diagnostic",
+                        "code" => issue.code
+                    ),
+                    issue.message.clone(),
+                ]));
+            }
+        }
+
+        candidate.revision = self.revision.checked_add(1).ok_or_else(|| {
+            crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
+        })?;
+        candidate.record_history_step(self, history_label);
+        *self = candidate;
+        Ok(changed_count)
+    }
+
+    fn unresolved_reference_paths(
+        &self,
+    ) -> Result<BTreeSet<String>, crate::message::LocalizedText> {
+        let paths = self.all_paths()?;
+        let mut unresolved = BTreeSet::new();
+        for file in &self.files {
+            let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
+            for node in doc.descendants().filter(|n| {
+                n.is_element()
+                    && n.tag_name().name().ends_with("-REF")
+                    && n.tag_name().name() != "DEFINITION-REF"
+            }) {
+                if let Some(reference) = node.text()
+                    && reference.starts_with('/')
+                    && !paths.contains(reference)
+                    && !reference.starts_with("/AUTOSAR/EcucDefs/")
+                {
+                    unresolved.insert(reference.to_owned());
+                }
+            }
+        }
+        Ok(unresolved)
+    }
 }
