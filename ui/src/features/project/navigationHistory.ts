@@ -1,4 +1,4 @@
-import type { CommFocusRequest } from '../../app/shellState';
+import type { CommFocusRequest, DiagFocusRequest } from '../../app/shellState';
 import type { ProjectProjection } from '../../ipc/types';
 import type { DocumentTab } from './projectTypes';
 
@@ -8,6 +8,7 @@ export type NavigationEntry = {
   document: DocumentTab;
   activeObjectId: string | null;
   commFocus: CommFocusRequest | null;
+  diagFocus?: DiagFocusRequest | null;
 };
 
 export type NavigationHistory = {
@@ -28,6 +29,17 @@ function normalizeCommFocus(focus: CommFocusRequest | null | undefined): CommFoc
   return Object.keys(normalized).length ? normalized : null;
 }
 
+function normalizeDiagFocus(focus: DiagFocusRequest | null | undefined): DiagFocusRequest | null {
+  if (!focus) return null;
+  const normalized: DiagFocusRequest = { tab: focus.tab };
+  if (focus.highlightBlockId !== undefined) normalized.highlightBlockId = focus.highlightBlockId;
+  if (focus.didId !== undefined) normalized.didId = focus.didId;
+  if (focus.demEventId !== undefined) normalized.demEventId = focus.demEventId;
+  if (focus.routineId !== undefined) normalized.routineId = focus.routineId;
+  if (focus.securityRowId !== undefined) normalized.securityRowId = focus.securityRowId;
+  return normalized;
+}
+
 /** Normalizes a navigation snapshot so unrelated fields never create spurious duplicates. */
 export function normalizeNavigationEntry(entry: NavigationEntry): NavigationEntry {
   const document: DocumentTab =
@@ -38,6 +50,9 @@ export function normalizeNavigationEntry(entry: NavigationEntry): NavigationEntr
     document,
     activeObjectId: document.kind === 'configuration' ? (entry.activeObjectId ?? null) : null,
     commFocus: document.kind === 'communication' ? normalizeCommFocus(entry.commFocus) : null,
+    ...(document.kind === 'diagnostics' && entry.diagFocus
+      ? { diagFocus: normalizeDiagFocus(entry.diagFocus) }
+      : {}),
   };
 }
 
@@ -47,12 +62,27 @@ export function sameNavigationEntry(a: NavigationEntry, b: NavigationEntry): boo
   if ((a.activeObjectId ?? null) !== (b.activeObjectId ?? null)) return false;
   const fa = a.commFocus;
   const fb = b.commFocus;
-  if (!fa && !fb) return true;
-  if (!fa || !fb) return false;
+  if (Boolean(fa) !== Boolean(fb)) return false;
+  if (
+    fa &&
+    fb &&
+    ((fa.channel ?? null) !== (fb.channel ?? null) ||
+      (fa.frameId ?? null) !== (fb.frameId ?? null) ||
+      (fa.signalId ?? null) !== (fb.signalId ?? null))
+  ) {
+    return false;
+  }
+  const da = a.diagFocus ?? null;
+  const db = b.diagFocus ?? null;
+  if (!da && !db) return true;
+  if (!da || !db) return false;
   return (
-    (fa.channel ?? null) === (fb.channel ?? null) &&
-    (fa.frameId ?? null) === (fb.frameId ?? null) &&
-    (fa.signalId ?? null) === (fb.signalId ?? null)
+    da.tab === db.tab &&
+    (da.highlightBlockId ?? null) === (db.highlightBlockId ?? null) &&
+    (da.didId ?? null) === (db.didId ?? null) &&
+    (da.demEventId ?? null) === (db.demEventId ?? null) &&
+    (da.routineId ?? null) === (db.routineId ?? null) &&
+    (da.securityRowId ?? null) === (db.securityRowId ?? null)
   );
 }
 

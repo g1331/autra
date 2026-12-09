@@ -1,6 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { Command as Palette } from 'cmdk';
-import { Activity, Box, FileCode2, Network, Search } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Box,
+  Database,
+  FileCode2,
+  Network,
+  Search,
+  Shield,
+  Wrench,
+} from 'lucide-react';
 import { Dialog, VisuallyHidden } from 'radix-ui';
 import { useLocale } from '../i18n';
 import type { Command } from './commands';
@@ -50,7 +60,7 @@ export function CommandPalette({
     () =>
       effectiveMode === 'quick-open'
         ? filterQuickOpenItems(quickOpenItems ?? [], strippedQuery)
-        : { can: [], objects: [], sources: [] },
+        : { can: [], diagnostics: [], objects: [], sources: [] },
     [effectiveMode, quickOpenItems, strippedQuery],
   );
   const quickOpenCommands = useMemo(
@@ -186,6 +196,62 @@ export function CommandPalette({
                             </span>
                           </Palette.Item>
                         ))}
+                      </Palette.Group>
+                    ) : null}
+                    {groupedItems.diagnostics.length > 0 ? (
+                      <Palette.Group heading={t('shell.palette.groupDiagnostics')}>
+                        {groupedItems.diagnostics.map((item) => {
+                          const kindLabel =
+                            item.kind === 'diag-did'
+                              ? t('shell.palette.kindDid')
+                              : item.kind === 'diag-dtc'
+                                ? t('shell.palette.kindDtc')
+                                : item.kind === 'diag-routine'
+                                  ? t('shell.palette.kindRoutine')
+                                  : t('shell.palette.kindSecurity');
+                          return (
+                            <Palette.Item
+                              key={item.id}
+                              value={item.id}
+                              className="palette-quick-item"
+                              onSelect={() => onSelectItem?.(item)}
+                            >
+                              <span className="palette-item-main">
+                                {item.kind === 'diag-did' ? (
+                                  <Database
+                                    size={iconSize.inline}
+                                    className="role-gold"
+                                    aria-hidden="true"
+                                  />
+                                ) : item.kind === 'diag-dtc' ? (
+                                  <AlertTriangle
+                                    size={iconSize.inline}
+                                    className="role-gold"
+                                    aria-hidden="true"
+                                  />
+                                ) : item.kind === 'diag-routine' ? (
+                                  <Wrench
+                                    size={iconSize.inline}
+                                    className="role-gold"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Shield
+                                    size={iconSize.inline}
+                                    className="role-gold"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="palette-item-title">{item.title}</span>
+                              </span>
+                              <small className="palette-item-sub">{item.subtitle}</small>
+                              <span className="palette-item-meta">
+                                <span className="role-tag role-gold mono">{item.badge}</span>
+                                <span className="role-tag">{kindLabel}</span>
+                              </span>
+                            </Palette.Item>
+                          );
+                        })}
                       </Palette.Group>
                     ) : null}
                     {groupedItems.objects.length > 0 ? (

@@ -5,7 +5,8 @@ import { labelFromPath } from '../shared/ui/forms';
 import { objectRoleClass } from '../features/project/objectRole';
 import { moduleLabel, moduleName } from '../features/project/projectGroups';
 import type { ObjectMarks } from '../features/project/projectGroups';
-import { buildCommunicationModel } from '../features/views/model';
+import { formatDecIdentifier } from '../features/views/bitLayout';
+import { buildCommunicationModel, buildDiagnosticsModel } from '../features/views/model';
 import type { Command } from './commands';
 
 export type QuickOpenItem =
@@ -44,6 +45,42 @@ export type QuickOpenItem =
       searchText: string;
     }
   | {
+      kind: 'diag-did';
+      id: string;
+      didId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
+      kind: 'diag-dtc';
+      id: string;
+      eventId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
+      kind: 'diag-routine';
+      id: string;
+      routineId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
+      kind: 'diag-security';
+      id: string;
+      securityRowId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
       kind: 'source';
       id: string;
       sourceId: string;
@@ -53,8 +90,14 @@ export type QuickOpenItem =
       searchText: string;
     };
 
+export type QuickOpenDiagnosticItem = Extract<
+  QuickOpenItem,
+  { kind: 'diag-did' | 'diag-dtc' | 'diag-routine' | 'diag-security' }
+>;
+
 export type GroupedQuickOpenResults = {
   can: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>[];
+  diagnostics: QuickOpenDiagnosticItem[];
   objects: Extract<QuickOpenItem, { kind: 'object' }>[];
   sources: Extract<QuickOpenItem, { kind: 'source' }>[];
 };
@@ -192,7 +235,152 @@ export function buildQuickOpenItems(
     }
   }
 
-  // 2. ECUC & AUTOSAR objects (skip AR-PACKAGE since grouped tree does not render packages).
+  // 2. Configured diagnostic entities (DIDs, DTC/Dem events, 0x31 routines, 0x27 security levels).
+  const diag = buildDiagnosticsModel(projection, inspection, changes);
+  for (const did of diag.dids) {
+    const hexBare = did.hexDisplay.replace(/^0x/i, '');
+    const dec = did.rawIdentifier ? formatDecIdentifier(did.rawIdentifier) : '';
+    const decClean = dec && dec !== '—' ? dec : '';
+    const dataLabels: string[] = [];
+    for (const binding of did.bindings) {
+      if (
+        binding.targetName &&
+        binding.targetName !== '—' &&
+        !dataLabels.includes(binding.targetName)
+      ) {
+        dataLabels.push(binding.targetName);
+      }
+      if (binding.name && binding.name !== '—' && !dataLabels.includes(binding.name)) {
+        dataLabels.push(binding.name);
+      }
+    }
+    const accessShort =
+      did.readable && did.writable ? '0x22 / 0x2E' : did.writable ? '0x2E' : '0x22';
+    const subtitleParts = [
+      accessShort,
+      did.totalBytes !== null ? `${did.totalBytes} B` : null,
+      dataLabels.length ? dataLabels.slice(0, 2).join(', ') : null,
+    ].filter(Boolean);
+    items.push({
+      kind: 'diag-did',
+      id: `diag-did:${did.id}`,
+      didId: did.id,
+      title: did.name,
+      subtitle: subtitleParts.join(' · '),
+      badge: did.hexDisplay,
+      searchText: [
+        did.name,
+        did.hexDisplay,
+        hexBare,
+        did.rawIdentifier,
+        decClean,
+        'DID',
+        '0x22',
+        did.writable ? '0x2E' : '',
+        ...dataLabels,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+  }
+  for (const ev of diag.dem.events) {
+    const hasDtc = Boolean(ev.dtcHex && ev.dtcHex !== '—');
+    const dtcBare = hasDtc ? ev.dtcHex.replace(/^0x/i, '') : '';
+    const dec = ev.dtcRaw ? formatDecIdentifier(ev.dtcRaw) : '';
+    const decClean = dec && dec !== '—' ? dec : '';
+    const subtitleParts = [
+      '0x19 / Dem',
+      ev.eventId !== null ? `#${ev.eventId}` : null,
+      ev.cycleLabel && ev.cycleLabel !== '—' ? ev.cycleLabel : null,
+    ].filter(Boolean);
+    items.push({
+      kind: 'diag-dtc',
+      id: `diag-dtc:${ev.id}`,
+      eventId: ev.id,
+      title: ev.name,
+      subtitle: subtitleParts.join(' · '),
+      badge: hasDtc ? ev.dtcHex : ev.eventId !== null ? `#${ev.eventId}` : 'Dem',
+      searchText: [
+        ev.name,
+        hasDtc ? ev.dtcHex : '',
+        dtcBare,
+        ev.dtcRaw,
+        decClean,
+        ev.eventId !== null ? `#${ev.eventId} Event ${ev.eventId}` : '',
+        'DTC',
+        'Dem',
+        '0x19',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+  }
+  for (const rtn of diag.routines) {
+    const hexBare = rtn.hexDisplay.replace(/^0x/i, '');
+    const dec = rtn.rawIdentifier ? formatDecIdentifier(rtn.rawIdentifier) : '';
+    const decClean = dec && dec !== '—' ? dec : '';
+    const subList = [
+      rtn.supportsStart ? 'Start' : null,
+      rtn.supportsStop ? 'Stop' : null,
+      rtn.supportsResults ? 'Result' : null,
+    ].filter(Boolean);
+    const subtitleParts = [
+      '0x31',
+      subList.length ? subList.join(' / ') : null,
+      rtn.sessionsText || null,
+    ].filter(Boolean);
+    items.push({
+      kind: 'diag-routine',
+      id: `diag-routine:${rtn.id}`,
+      routineId: rtn.id,
+      title: rtn.name,
+      subtitle: subtitleParts.join(' · '),
+      badge: rtn.hexDisplay,
+      searchText: [
+        rtn.name,
+        rtn.hexDisplay,
+        hexBare,
+        rtn.rawIdentifier,
+        decClean,
+        'Routine',
+        'RID',
+        '0x31',
+        ...subList,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+  }
+  for (const row of diag.securityRows) {
+    const subtitleParts = [
+      '0x27',
+      `${row.seedSubFnHex}/${row.keySubFnHex}`,
+      row.seedSize !== null && row.keySize !== null ? `${row.seedSize}B/${row.keySize}B` : null,
+    ].filter(Boolean);
+    items.push({
+      kind: 'diag-security',
+      id: `diag-security:${row.id}`,
+      securityRowId: row.id,
+      title: row.name,
+      subtitle: subtitleParts.join(' · '),
+      badge: `L${row.level}`,
+      searchText: [
+        row.name,
+        `L${row.level}`,
+        `Level ${row.level}`,
+        `Level${row.level}`,
+        row.seedSubFnHex,
+        row.keySubFnHex,
+        'Security',
+        '0x27',
+        row.callbackSummary,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+  }
+
+  // 3. ECUC & AUTOSAR objects (skip AR-PACKAGE since grouped tree does not render packages).
   for (const obj of projection.objects) {
     if (obj.kind === 'AR-PACKAGE') continue;
     const title = moduleLabel(obj);
@@ -230,7 +418,7 @@ export function buildQuickOpenItems(
   return items;
 }
 
-/** Filters and ranks Quick Open items into CAN, ECUC object, and source file groups. */
+/** Filters and ranks Quick Open items into CAN, diagnostic, ECUC object, and source file groups. */
 export function filterQuickOpenItems(
   items: readonly QuickOpenItem[],
   query: string,
@@ -240,6 +428,7 @@ export function filterQuickOpenItems(
     item: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>;
     score: number;
   }[] = [];
+  const diagHits: { item: QuickOpenDiagnosticItem; score: number }[] = [];
   const objectHits: { item: Extract<QuickOpenItem, { kind: 'object' }>; score: number }[] = [];
   const sourceHits: { item: Extract<QuickOpenItem, { kind: 'source' }>; score: number }[] = [];
 
@@ -248,6 +437,13 @@ export function filterQuickOpenItems(
     if (score === null) continue;
     if (item.kind === 'can-frame' || item.kind === 'can-signal') {
       canHits.push({ item, score });
+    } else if (
+      item.kind === 'diag-did' ||
+      item.kind === 'diag-dtc' ||
+      item.kind === 'diag-routine' ||
+      item.kind === 'diag-security'
+    ) {
+      diagHits.push({ item, score });
     } else if (item.kind === 'object') {
       objectHits.push({ item, score });
     } else {
@@ -266,12 +462,14 @@ export function filterQuickOpenItems(
   const hasQuery = query.trim().length > 0;
   if (hasQuery) {
     canHits.sort(byRank);
+    diagHits.sort(byRank);
     objectHits.sort(byRank);
     sourceHits.sort(byRank);
   }
 
   return {
     can: canHits.slice(0, limitPerGroup).map((hit) => hit.item),
+    diagnostics: diagHits.slice(0, limitPerGroup).map((hit) => hit.item),
     objects: objectHits.slice(0, limitPerGroup).map((hit) => hit.item),
     sources: sourceHits.slice(0, limitPerGroup).map((hit) => hit.item),
   };

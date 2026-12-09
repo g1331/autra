@@ -1101,4 +1101,188 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(nmModel.channels[0].canNm?.txCanIdDisplay).toBe('0x501');
     expect(nmModel.channels[0].canSm?.demEventName).toBe('DemEvent_BusOff_0');
   });
+
+  test('ComM channel fallback never steals a ComMChannel explicitly bound to a later CanController', () => {
+    const objects = [
+      makeObj('mod-can', null, '/Config/Can', 'Can', '/AUTOSAR/EcucDefs/Can', true),
+      makeObj(
+        'can-ctrl-0',
+        'mod-can',
+        '/Config/Can/CAN0',
+        'CAN0',
+        '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      ),
+      makeObj(
+        'can-ctrl-1',
+        'mod-can',
+        '/Config/Can/CAN1',
+        'CAN1',
+        '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      ),
+      makeObj('mod-canif', null, '/Config/CanIf', 'CanIf', '/AUTOSAR/EcucDefs/CanIf', true),
+      makeObj(
+        'canif-ctrl-0',
+        'mod-canif',
+        '/Config/CanIf/CanIfCtrl0',
+        'CanIfCtrl0',
+        '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+      ),
+      makeObj(
+        'canif-ctrl-1',
+        'mod-canif',
+        '/Config/CanIf/CanIfCtrl1',
+        'CanIfCtrl1',
+        '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+      ),
+      makeObj('mod-comm', null, '/Config/ComM', 'ComM', '/AUTOSAR/EcucDefs/ComM', true),
+      makeObj(
+        'comm-ch-b',
+        'mod-comm',
+        '/Config/ComM/ComMChannel_B',
+        'ComMChannel_B',
+        '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel',
+      ),
+      makeObj('mod-cansm', null, '/Config/CanSM', 'CanSM', '/AUTOSAR/EcucDefs/CanSM', true),
+      makeObj(
+        'cansm-net-b',
+        'mod-cansm',
+        '/Config/CanSM/CanSMManagerNetwork_B',
+        'CanSMManagerNetwork_B',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork',
+      ),
+      makeObj(
+        'cansm-ctrl-b',
+        'cansm-net-b',
+        '/Config/CanSM/CanSMManagerNetwork_B/CanSMController_B',
+        'CanSMController_B',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMController',
+      ),
+    ];
+    const fields = [
+      makeField(
+        'f-can-id-0',
+        'can-ctrl-0',
+        '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerId',
+        'integer',
+        '0',
+      ),
+      makeField(
+        'f-can-id-1',
+        'can-ctrl-1',
+        '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerId',
+        'integer',
+        '1',
+      ),
+      makeRef(
+        'f-canif-ref-0',
+        'canif-ctrl-0',
+        '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg/CanIfCtrlCanCtrlRef',
+        '/Config/Can/CAN0',
+        'can-ctrl-0',
+      ),
+      makeRef(
+        'f-canif-ref-1',
+        'canif-ctrl-1',
+        '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg/CanIfCtrlCanCtrlRef',
+        '/Config/Can/CAN1',
+        'can-ctrl-1',
+      ),
+      makeField(
+        'f-comm-b-id',
+        'comm-ch-b',
+        '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel/ComMChannelId',
+        'integer',
+        '1',
+      ),
+      makeField(
+        'f-comm-b-bus',
+        'comm-ch-b',
+        '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel/ComMBusType',
+        'enumeration',
+        'COMM_BUS_TYPE_CAN',
+      ),
+      makeRef(
+        'f-cansm-net-comm',
+        'cansm-net-b',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMComMNetworkHandleRef',
+        '/Config/ComM/ComMChannel_B',
+        'comm-ch-b',
+      ),
+      makeRef(
+        'f-cansm-ctrl-id',
+        'cansm-ctrl-b',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMController/CanSMControllerId',
+        '/Config/CanIf/CanIfCtrl1',
+        'canif-ctrl-1',
+      ),
+      makeField(
+        'f-cansm-bor-l1',
+        'cansm-net-b',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMBorTimeL1',
+        'float',
+        '0.05',
+      ),
+      makeField(
+        'f-cansm-bor-l2',
+        'cansm-net-b',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMBorTimeL2',
+        'float',
+        '0.2',
+      ),
+      makeField(
+        'f-cansm-bor-cnt',
+        'cansm-net-b',
+        '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMBorCounterL1ToL2',
+        'integer',
+        '3',
+      ),
+    ];
+    const projection = mockProjection({ objects, fields });
+    const commModel = buildCommunicationModel(projection, null, [], new Map(), new Map());
+    const diagModel = buildDiagnosticsModel(projection, null, []);
+    const nmModel = buildNetworkManagementModel(projection, null, [], commModel, diagModel);
+
+    // CAN0 has no CanSM binding and must stay unconfigured instead of stealing CAN1's ComMChannel_B.
+    expect(nmModel.byChannelId.CAN0.comMChannelObjectId).toBeNull();
+    expect(nmModel.byChannelId.CAN0.canSm).toBeNull();
+    expect(nmModel.byChannelId.CAN1.comMChannelObjectId).toBe('comm-ch-b');
+    expect(nmModel.byChannelId.CAN1.comMChannelName).toBe('ComMChannel_B');
+    expect(nmModel.byChannelId.CAN1.canSm).not.toBeNull();
+  });
+
+  test('CommunicationView sub-tab switch after commFocus persists CAN1 instead of snapping back to CAN0', () => {
+    const projection = buildNmProjection();
+    let commFocus = { channel: 'CAN1', subTab: 'nm' };
+    const setCommFocus = vi.fn((next) => {
+      commFocus = next;
+    });
+    const makeCtrl = () =>
+      mockController({
+        workspace: mockWorkspace({ name: 'DualChFocus', integrationCandidate: true }),
+        capabilities: mockCapabilities({ language: 'zh-CN' }),
+        projection,
+        commFocus,
+        setCommFocus,
+      });
+
+    const view = render(React.createElement(CommunicationView, { controller: makeCtrl() }));
+    const ch1Tab = () => view.getByRole('tab', { name: /CAN1/ });
+    const ch0Tab = () => view.getByRole('tab', { name: /CAN0/ });
+    expect(ch1Tab().getAttribute('aria-selected')).toBe('true');
+    expect(view.getByTestId('comm-nm-panel')).toBeTruthy();
+
+    // Switch sub-tab from NM back to Matrix -> commFocus clears, yet CAN1 must remain selected!
+    fireEvent.click(view.getByTestId('comm-subtab-matrix'));
+    expect(setCommFocus).toHaveBeenCalledWith(null);
+    view.rerender(React.createElement(CommunicationView, { controller: makeCtrl() }));
+
+    expect(ch1Tab().getAttribute('aria-selected')).toBe('true');
+    expect(ch0Tab().getAttribute('aria-selected')).toBe('false');
+
+    // Also verify CAN0 CanSM ladder summary distinguishes first-fault PREFAILED from L1 -> L2 wait escalation
+    fireEvent.click(ch0Tab());
+    fireEvent.click(view.getByTestId('comm-subtab-nm'));
+    const ladderSummary = view.getByTestId('comm-cansm-ladder-summary').textContent ?? '';
+    expect(ladderSummary).toContain('PREFAILED');
+  });
 });

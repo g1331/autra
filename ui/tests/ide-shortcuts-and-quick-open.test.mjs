@@ -260,6 +260,116 @@ function makeRichProjectFixture() {
       writable: true,
       reason: null,
     },
+    {
+      objectId: 'mod-dcm',
+      parentId: 'pkg-root',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm',
+      shortName: 'Dcm',
+      kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dcm-data-vin',
+      parentId: 'mod-dcm',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm/DcmDspData_Vin',
+      shortName: 'DcmDspData_Vin',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspData',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dcm-did-vin',
+      parentId: 'mod-dcm',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm/VinDid',
+      shortName: 'VinDid',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dcm-did-vin-sig',
+      parentId: 'dcm-did-vin',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm/VinDid/VinSignal',
+      shortName: 'VinSignal',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid/DcmDspDidSignal',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dcm-sec-l1',
+      parentId: 'mod-dcm',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm/DcmDspSecurityRow_Extended',
+      shortName: 'DcmDspSecurityRow_Extended',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSecurity/DcmDspSecurityRow',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dcm-rtn-selftest',
+      parentId: 'mod-dcm',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm/DcmDspRoutine_SelfTest',
+      shortName: 'DcmDspRoutine_SelfTest',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspRoutine',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dcm-rtn-selftest-start',
+      parentId: 'dcm-rtn-selftest',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dcm/DcmDspRoutine_SelfTest/Start',
+      shortName: 'Start',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspRoutine/DcmDspStartRoutine',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'mod-dem',
+      parentId: 'pkg-root',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dem',
+      shortName: 'Dem',
+      kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+      definitionId: '/AUTOSAR/EcucDefs/Dem',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dem-dtc-busoff',
+      parentId: 'mod-dem',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dem/DemDTC_CanBusOff',
+      shortName: 'DemDTC_CanBusOff',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDTC',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'dem-ev-busoff',
+      parentId: 'mod-dem',
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Dem/DemEvent_CanBusOff',
+      shortName: 'DemEvent_CanBusOff',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter',
+      writable: true,
+      reason: null,
+    },
   ];
 
   const fields = [
@@ -297,6 +407,76 @@ function makeRichProjectFixture() {
       '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComPduIdRef',
       '/Configuration/EcuC/PowertrainRxPdu',
       'gpdu-pt',
+    ),
+    makeField(
+      'f-did-vin-id',
+      'dcm-did-vin',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid/DcmDspDidIdentifier',
+      'integer',
+      '61840',
+    ),
+    makeField(
+      'f-data-vin-size',
+      'dcm-data-vin',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspData/DcmDspDataSize',
+      'integer',
+      '136',
+    ),
+    refField(
+      'f-did-vin-sig-ref',
+      'dcm-did-vin-sig',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid/DcmDspDidSignal/DcmDspDidDataRef',
+      '/Configuration/Dcm/DcmDspData_Vin',
+      'dcm-data-vin',
+    ),
+    makeField(
+      'f-sec-l1-lvl',
+      'dcm-sec-l1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSecurity/DcmDspSecurityRow/DcmDspSecurityLevel',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-sec-l1-seed',
+      'dcm-sec-l1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSecurity/DcmDspSecurityRow/DcmDspSecuritySeedSize',
+      'integer',
+      '4',
+    ),
+    makeField(
+      'f-sec-l1-key',
+      'dcm-sec-l1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSecurity/DcmDspSecurityRow/DcmDspSecurityKeySize',
+      'integer',
+      '4',
+    ),
+    makeField(
+      'f-rtn-id',
+      'dcm-rtn-selftest',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspRoutine/DcmDspRoutineIdentifier',
+      'integer',
+      '515',
+    ),
+    makeField(
+      'f-dem-dtc-val',
+      'dem-dtc-busoff',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDTC/DemDtcValue',
+      'integer',
+      '12612488',
+    ),
+    makeField(
+      'f-dem-ev-id',
+      'dem-ev-busoff',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter/DemEventId',
+      'integer',
+      '1',
+    ),
+    refField(
+      'f-dem-ev-dtc',
+      'dem-ev-busoff',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter/DemDTCRef',
+      '/Configuration/Dem/DemDTC_CanBusOff',
+      'dem-dtc-busoff',
     ),
     refField(
       'f-com-sig',
@@ -661,6 +841,39 @@ test('quickOpen fuzzy engine indexes ECUC objects, CAN frames/signals, and sourc
     title: 'SystemExtract.arxml',
   });
 
+  // Diagnostic entities (DIDs, Dem DTCs, 0x31 Routines, 0x27 Security Levels) are indexed.
+  expect(filterQuickOpenItems(items, '0xF190').diagnostics[0]).toMatchObject({
+    kind: 'diag-did',
+    didId: 'dcm-did-vin',
+    title: 'VinDid',
+    badge: '0xF190',
+  });
+  expect(filterQuickOpenItems(items, 'f190').diagnostics[0]).toMatchObject({
+    kind: 'diag-did',
+    didId: 'dcm-did-vin',
+  });
+  expect(filterQuickOpenItems(items, 'DcmDspData_Vin').diagnostics[0]).toMatchObject({
+    kind: 'diag-did',
+    didId: 'dcm-did-vin',
+  });
+  expect(filterQuickOpenItems(items, 'c07388').diagnostics[0]).toMatchObject({
+    kind: 'diag-dtc',
+    eventId: 'dem-ev-busoff',
+    title: 'DemEvent_CanBusOff',
+    badge: '0xC07388',
+  });
+  expect(filterQuickOpenItems(items, '0203').diagnostics[0]).toMatchObject({
+    kind: 'diag-routine',
+    routineId: 'dcm-rtn-selftest',
+    title: 'DcmDspRoutine_SelfTest',
+    badge: '0x0203',
+  });
+  expect(filterQuickOpenItems(items, 'SecurityRow_Extended').diagnostics[0]).toMatchObject({
+    kind: 'diag-security',
+    securityRowId: 'dcm-sec-l1',
+    badge: 'L1',
+  });
+
   // Command filtering matches labels and shortcuts cleanly
   const filteredCmds = filterCommands(
     [
@@ -774,6 +987,86 @@ test('Ctrl+P Quick Open opens source files with Alt+Left history and toggles com
   expect(cmdPalette.dataset.paletteMode).toBe('commands');
 }, 15_000);
 
+test('Ctrl+P Quick Open jumps to diagnostic DID, DTC/Dem event, 0x31 routine, and 0x27 security level with row highlight and Escape stability', async () => {
+  const { view } = await openMockApp();
+  expect(view.getByTestId('architecture-canvas')).toBeTruthy();
+
+  // 1. Search DID by lowercase hex "f190" -> jumps to DiagnosticsView did tab & highlights DID row
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const didPalette = await waitFor(() => view.getByTestId('command-palette'));
+  const didInput = didPalette.querySelector('[role="combobox"]');
+  fireEvent.change(didInput, { target: { value: 'f190' } });
+  await waitFor(() => expect(findPaletteOption(didPalette, /VinDid/)).toBeTruthy());
+  fireEvent.keyDown(didInput, { key: 'Enter' });
+
+  await waitFor(() => expect(view.getByTestId('diag-panel-did')).toBeTruthy());
+  expect(
+    view.container.querySelector('[data-did-row="dcm-did-vin"]')?.getAttribute('data-highlighted'),
+  ).toBe('true');
+
+  // Bare Escape on DiagnosticsView must NOT kick user back to ArchitectureCanvas
+  fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
+  expect(view.getByTestId('diagnostics-view')).toBeTruthy();
+
+  // 2. Search Dem DTC by lowercase 24-bit hex "c07388" -> jumps to dem tab & highlights event row
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const dtcPalette = await waitFor(() => view.getByTestId('command-palette'));
+  const dtcInput = dtcPalette.querySelector('[role="combobox"]');
+  fireEvent.change(dtcInput, { target: { value: 'c07388' } });
+  await waitFor(() => expect(findPaletteOption(dtcPalette, /DemEvent_CanBusOff/)).toBeTruthy());
+  fireEvent.keyDown(dtcInput, { key: 'Enter' });
+
+  await waitFor(() => expect(view.getByTestId('diag-panel-dem')).toBeTruthy());
+  expect(
+    view.container
+      .querySelector('[data-dem-event-row="dem-ev-busoff"]')
+      ?.getAttribute('data-highlighted'),
+  ).toBe('true');
+
+  // 3. Search 0x31 Routine by RID "0203" -> jumps to security tab & highlights routine row
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const rtnPalette = await waitFor(() => view.getByTestId('command-palette'));
+  const rtnInput = rtnPalette.querySelector('[role="combobox"]');
+  fireEvent.change(rtnInput, { target: { value: '0203' } });
+  await waitFor(() => expect(findPaletteOption(rtnPalette, /DcmDspRoutine_SelfTest/)).toBeTruthy());
+  fireEvent.keyDown(rtnInput, { key: 'Enter' });
+
+  await waitFor(() => expect(view.getByTestId('diag-panel-security')).toBeTruthy());
+  expect(
+    view.container
+      .querySelector('[data-routine-row="dcm-rtn-selftest"]')
+      ?.getAttribute('data-highlighted'),
+  ).toBe('true');
+
+  // 4. Search 0x27 Security Level by name -> highlights security row on security tab
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const secPalette = await waitFor(() => view.getByTestId('command-palette'));
+  const secInput = secPalette.querySelector('[role="combobox"]');
+  fireEvent.change(secInput, { target: { value: 'SecurityRow_Extended' } });
+  await waitFor(() =>
+    expect(findPaletteOption(secPalette, /DcmDspSecurityRow_Extended/)).toBeTruthy(),
+  );
+  fireEvent.keyDown(secInput, { key: 'Enter' });
+
+  await waitFor(() =>
+    expect(
+      view.container
+        .querySelector('[data-security-row="dcm-sec-l1"]')
+        ?.getAttribute('data-highlighted'),
+    ).toBe('true'),
+  );
+
+  // Alt+Left steps back through diagnostic navigation history cleanly
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+  await waitFor(() =>
+    expect(
+      view.container
+        .querySelector('[data-routine-row="dcm-rtn-selftest"]')
+        ?.getAttribute('data-highlighted'),
+    ).toBe('true'),
+  );
+}, 15_000);
+
 test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work via physical code and respect inputs/modals', async () => {
   const { view } = await openMockApp();
 
@@ -801,11 +1094,22 @@ test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work vi
   fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab', ctrlKey: true, shiftKey: true });
   await waitFor(() => expect(tabList()[1].getAttribute('aria-selected')).toBe('true'));
 
-  // Ctrl+W inside an <input> prevents default (blocks WebView2 close) WITHOUT closing the tab!
+  // Text-editing shortcuts stay native inside an <input>, while IDE shortcuts (Ctrl+B, Ctrl+Tab, Ctrl+W) work seamlessly!
   const treeSearch = view.container.querySelector('.project-tree input');
   act(() => treeSearch.focus());
+  const copyInInput = new KeyboardEvent('keydown', {
+    key: 'c',
+    code: 'KeyC',
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  treeSearch.dispatchEvent(copyInInput);
+  expect(copyInInput.defaultPrevented).toBe(false);
+
+  // Ctrl+W inside an <input> prevents default and closes the active configuration tab
   const wInInput = new KeyboardEvent('keydown', {
-    key: 'w',
+    key: 'ц',
     code: 'KeyW',
     ctrlKey: true,
     bubbles: true,
@@ -813,14 +1117,21 @@ test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work vi
   });
   treeSearch.dispatchEvent(wInInput);
   expect(wInInput.defaultPrevented).toBe(true);
-  expect(tabList()).toHaveLength(3);
-
-  // Blur input -> Ctrl+W (even with non-Latin key 'ц') closes active configuration tab
-  act(() => treeSearch.blur());
-  fireEvent.keyDown(document.body, { key: 'ц', code: 'KeyW', ctrlKey: true });
   await waitFor(() => expect(tabList()).toHaveLength(2));
 
-  // Ctrl+, opens Settings modal
+  // Ctrl+B toggles the project tree panel from inside an input or document body
+  expect(view.container.querySelector('.project-tree')?.getAttribute('aria-hidden')).toBeNull();
+  fireEvent.keyDown(treeSearch, { key: 'b', code: 'KeyB', ctrlKey: true });
+  await waitFor(() =>
+    expect(view.container.querySelector('.project-tree')?.getAttribute('aria-hidden')).toBe('true'),
+  );
+  fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', ctrlKey: true });
+  await waitFor(() =>
+    expect(view.container.querySelector('.project-tree')?.getAttribute('aria-hidden')).toBeNull(),
+  );
+
+  // Blur input -> Ctrl+, opens Settings modal
+  act(() => treeSearch.blur());
   fireEvent.keyDown(document.body, { key: 'б', code: 'Comma', ctrlKey: true });
   const settingsDialog = await waitForDialog();
   expect(settingsDialog.textContent).toContain(translate('shell.settings.appearance'));
@@ -839,6 +1150,9 @@ test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work vi
   // Close Settings -> Ctrl+N opens New project entry tab
   fireEvent.keyDown(settingsDialog, { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  if (document.activeElement instanceof HTMLElement) {
+    act(() => document.activeElement.blur());
+  }
 
   fireEvent.keyDown(document.body, { key: 'т', code: 'KeyN', ctrlKey: true });
   await waitFor(() =>

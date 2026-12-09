@@ -484,6 +484,14 @@ export default function App() {
         frameId: item.frameId,
         signalId: item.signalId,
       });
+    } else if (item.kind === 'diag-did') {
+      c.focusDiagnostics({ tab: 'did', didId: item.didId });
+    } else if (item.kind === 'diag-dtc') {
+      c.focusDiagnostics({ tab: 'dem', demEventId: item.eventId });
+    } else if (item.kind === 'diag-routine') {
+      c.focusDiagnostics({ tab: 'security', routineId: item.routineId });
+    } else if (item.kind === 'diag-security') {
+      c.focusDiagnostics({ tab: 'security', securityRowId: item.securityRowId });
     } else if (item.kind === 'source') {
       void c.readSource(item.sourceId);
     }
@@ -523,23 +531,24 @@ export default function App() {
     const inEditableField =
       isEditableTarget(event.target) || isEditableTarget(document.activeElement);
 
-    // Allow Ctrl+P / Ctrl+K to switch palette mode seamlessly while the palette itself is open.
-    if (palette && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+    // Allow Ctrl+P / Ctrl+Shift+P / Ctrl+K to switch palette mode seamlessly while open.
+    if (palette && (event.ctrlKey || event.metaKey) && !event.altKey) {
       if (event.code === 'KeyP') {
         event.preventDefault();
-        setPaletteMode('quick-open');
+        setPaletteMode(event.shiftKey ? 'commands' : 'quick-open');
         return;
       }
-      if (event.code === 'KeyK') {
+      if (!event.shiftKey && event.code === 'KeyK') {
         event.preventDefault();
         setPaletteMode('commands');
         return;
       }
     }
 
-    // Suppress browser-shell leakage shortcuts before editableFields early return so
-    // WebView2 never reloads, prints, opens view-source, closes the window, opens a new window,
-    // switches browser tabs, or pops Edge's native find bar.
+    // Global non-text IDE shortcuts and browser-shell leak guards run before the editable-field
+    // boundary so users can save, open Quick Open / Command Palette, toggle the tree panel, or
+    // switch/close tabs without clicking out of an input first (while standard text editing keys
+    // such as Ctrl/Cmd+A/C/V/X/Z/Y/Shift+Z, arrows, Backspace, and Delete stay native in inputs).
     if (event.key === 'F5') {
       event.preventDefault();
       return;
@@ -549,11 +558,37 @@ export default function App() {
         event.preventDefault();
         return;
       }
+      if (event.code === 'KeyS') {
+        event.preventDefault();
+        if (!modal) {
+          if (inEditableField && document.activeElement instanceof HTMLElement) {
+            rememberDialogOpener();
+            document.activeElement.blur();
+          }
+          dispatchCommand(event.shiftKey ? 'preview-save' : 'save');
+        }
+        return;
+      }
       if (event.code === 'KeyP') {
         event.preventDefault();
-        if (!modal && !inEditableField && !event.shiftKey) {
+        if (!modal) {
           rememberDialogOpener();
-          setPaletteMode('quick-open');
+          setPaletteMode(event.shiftKey ? 'commands' : 'quick-open');
+        }
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyK') {
+        event.preventDefault();
+        if (!modal) {
+          rememberDialogOpener();
+          setPaletteMode('commands');
+        }
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyB') {
+        event.preventDefault();
+        if (!modal && c.workspace) {
+          dispatchCommand('tree');
         }
         return;
       }
@@ -563,7 +598,7 @@ export default function App() {
       }
       if (!event.shiftKey && event.code === 'KeyW') {
         event.preventDefault();
-        if (!modal && !inEditableField && c.workspace) {
+        if (!modal && c.workspace) {
           dispatchCommand('close-tab');
         }
         return;
@@ -577,7 +612,7 @@ export default function App() {
       }
       if (event.code === 'Tab') {
         event.preventDefault();
-        if (!modal && !inEditableField && c.workspace && c.tabs.length > 1) {
+        if (!modal && c.workspace && c.tabs.length > 1) {
           dispatchCommand(event.shiftKey ? 'previous-tab' : 'next-tab');
         }
         return;
@@ -615,17 +650,6 @@ export default function App() {
         event.preventDefault();
         c.setToolWindow(null);
         toolOpener.current?.focus();
-        return;
-      }
-      if (
-        c.workspace &&
-        (c.activeDocument.kind === 'communication' ||
-          c.activeDocument.kind === 'diagnostics' ||
-          c.activeDocument.kind === 'scheduling' ||
-          c.activeDocument.kind === 'testbench')
-      ) {
-        event.preventDefault();
-        c.openDocument({ kind: 'architecture' });
       }
       return;
     }
@@ -633,10 +657,7 @@ export default function App() {
     // `code` is the physical key, so shortcuts also work with non-Latin keyboard layouts.
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       if (event.shiftKey) {
-        if (event.code === 'KeyS') {
-          event.preventDefault();
-          dispatchCommand('preview-save');
-        } else if (event.code === 'KeyZ') {
+        if (event.code === 'KeyZ') {
           event.preventDefault();
           if (c.workspace && c.unapplied) {
             c.setNotice({ tone: 'info', text: message('shell.reason.draft') });
@@ -658,13 +679,6 @@ export default function App() {
         } else {
           dispatchCommand('redo');
         }
-      } else if (event.code === 'KeyK') {
-        event.preventDefault();
-        rememberDialogOpener();
-        setPaletteMode('commands');
-      } else if (event.code === 'KeyS') {
-        event.preventDefault();
-        dispatchCommand('save');
       } else if (event.code === 'KeyO') {
         event.preventDefault();
         dispatchCommand('open');

@@ -29,6 +29,10 @@ export type DiagFocusTab = 'did' | 'security' | 'dem' | 'nvm';
 export type DiagFocusRequest = {
   tab: DiagFocusTab;
   highlightBlockId?: number;
+  didId?: string;
+  demEventId?: string;
+  routineId?: string;
+  securityRowId?: string;
 };
 
 export type TreeRevealRequest = {

@@ -19,7 +19,7 @@ import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner'
 import type { DocumentTab } from './projectTypes';
 import { projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
-import type { CommFocusRequest } from '../../app/shellState';
+import type { CommFocusRequest, DiagFocusRequest } from '../../app/shellState';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
 import { native } from '../../ipc/native';
@@ -978,6 +978,28 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  function focusDiagnostics(focus: DiagFocusRequest) {
+    const current = stateRef.current;
+    const tab: DocumentTab = { kind: 'diagnostics' };
+    patchState({
+      diagFocus: focus,
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
+      activeDocument: tab,
+      ...(current.workspace
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: null,
+              diagFocus: focus,
+            }),
+          }
+        : {}),
+    });
+  }
+
   async function cycleDocumentTab(direction: 1 | -1) {
     const current = stateRef.current;
     if (!current.workspace || current.tabs.length <= 1) return;
@@ -1047,6 +1069,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeDocument: entry.document,
         navigationHistory: nextHistory,
         ...(entry.document.kind === 'communication' ? { commFocus: entry.commFocus } : {}),
+        ...(entry.document.kind === 'diagnostics' && entry.diagFocus
+          ? { diagFocus: entry.diagFocus }
+          : {}),
       });
     });
   }
@@ -1598,6 +1623,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     closeDocumentsToRight,
     closeAllDocuments,
     focusCommunication,
+    focusDiagnostics,
     cycleDocumentTab,
     navigateBack,
     navigateForward,

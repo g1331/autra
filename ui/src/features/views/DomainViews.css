@@ -267,6 +267,7 @@
 }
 .diag-row-highlight {
   background: var(--selection);
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 .diag-warn-icon {
   color: var(--warning);

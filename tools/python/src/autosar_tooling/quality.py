@@ -41,15 +41,82 @@ GIT_REVERT = re.compile(
     r'^Revert "[^\n]+"\n\nThis reverts commit [0-9a-f]{40}'
     r'(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)'
 )
+TEXT_LEAK_EXEMPT = {
+    "tools/python/src/autosar_tooling/quality.py",
+    "tests/python/test_quality.py",
+}
+# Split literal tokens so this gate definition itself does not trip external text scanners.
+TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("host home path", re.compile("/home/" + "ubuntu/", re.IGNORECASE)),
+    ("local workspace path", re.compile(r"/\." + "orca/", re.IGNORECASE)),
+    ("local workspace path", re.compile(r"/\." + "t3/", re.IGNORECASE)),
+    # Reject personal Windows user profile paths while allowing generic <user> placeholders and
+    # the synthetic unit-test fixture username ("alice") in core/src/target.rs.
+    (
+        "Windows user profile path",
+        re.compile(r"C:[/\\]Users[/\\](?!<[^>]+>|alice[/\\])", re.IGNORECASE),
+    ),
+    ("internal orchestration handle", re.compile("bot:" + "Nolan", re.IGNORECASE)),
+    ("internal orchestration handle", re.compile("bot:" + "Mira", re.IGNORECASE)),
+    ("internal orchestration session ID", re.compile("orca_" + "session_id:", re.IGNORECASE)),
+    ("internal orchestration worker ID", re.compile("struct" + "worker_", re.IGNORECASE)),
+)
+TEXT_LEAK_COMBINED = re.compile(
+    "|".join(f"(?:{pattern.pattern})" for _, pattern in TEXT_LEAK_RULES),
+    re.IGNORECASE,
+)
+
+
+def find_text_leaks(text: str) -> list[tuple[int, str]]:
+    """Return (1-based line number, rule label) pairs for forbidden host paths or internal handles."""
+    if not TEXT_LEAK_COMBINED.search(text):
+        return []
+    hits: list[tuple[int, str]] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not TEXT_LEAK_COMBINED.search(line):
+            continue
+        for label, pattern in TEXT_LEAK_RULES:
+            if pattern.search(line):
+                hits.append((number, label))
+    return hits
+
+
+def text_leak_errors(paths: list[Path] | None = None) -> list[str]:
+    """Scan tracked and non-ignored text files for forbidden host paths and internal handles."""
+    errors = []
+    for path in repository_paths() if paths is None else paths:
+        name = path.as_posix()
+        if name in TEXT_LEAK_EXEMPT:
+            continue
+        full = ROOT / path
+        if not full.is_file():
+            continue
+        data = full.read_bytes()
+        if b"\x00" in data[:8192]:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        for number, label in find_text_leaks(text):
+            errors.append(
+                f"{name}:{number}: forbidden {label} in tracked file; "
+                "remove personal host paths and internal orchestration handles"
+            )
+    return errors
 
 
 def commit_message_errors(message: str, identity: str, *, merge: bool = False) -> list[str]:
-    """Apply Conventional Commits title rules to a stored commit or a commit-msg file."""
-    if merge or GIT_REVERT.match(message):
-        return []
+    """Apply Conventional Commits title rules and text-leak checks to a stored commit or commit-msg file."""
     title = message.split("\n", 1)[0]
     prefix = f"commit {identity} ({title!r})"
-    errors = []
+    errors = [
+        f"{prefix}: line {number} contains forbidden {label}; "
+        "remove personal host paths and internal orchestration handles"
+        for number, label in find_text_leaks(message)
+    ]
+    if merge or GIT_REVERT.match(message):
+        return errors
     match = COMMIT_TITLE.fullmatch(title)
     if match is None:
         errors.append(
@@ -587,10 +654,12 @@ def check(
 
     documents = documentation.check(base, all_links=all_format)
     errors.extend(documents)
+    leaks = text_leak_errors()
+    errors.extend(leaks)
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
-        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 

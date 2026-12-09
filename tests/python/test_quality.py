@@ -22,7 +22,7 @@ class CommitMessageTests(unittest.TestCase):
         with ExitStack() as stack:
             for name in (
                 'source_paths', 'scoped_paths',
-                'document_size_errors', 'paired_tool_errors',
+                'document_size_errors', 'text_leak_errors', 'paired_tool_errors',
             ):
                 stack.enter_context(patch.object(quality, name, return_value=[]))
             stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
@@ -167,7 +167,7 @@ class CommitMessageTests(unittest.TestCase):
         with ExitStack() as stack:
             for name in (
                 'commit_range_errors', 'source_paths', 'scoped_paths',
-                'document_size_errors', 'paired_tool_errors',
+                'document_size_errors', 'text_leak_errors', 'paired_tool_errors',
             ):
                 stack.enter_context(patch.object(quality, name, return_value=[]))
             stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
@@ -455,6 +455,85 @@ class QualityTests(unittest.TestCase):
         with patch.object(quality, "source_paths", return_value=[asset_build]):
             self.assertEqual(quality.scoped_paths("core"), [asset_build])
             self.assertEqual(quality.scoped_paths("all"), [asset_build])
+
+    def test_text_leak_gate_blocks_host_paths_and_internal_handles_but_allows_placeholders(self):
+        host_home = "/home/" + "ubuntu/project/file.txt"
+        orca_dir = "/tmp/." + "orca/state.json"
+        t3_dir = "/var/." + "t3/cache.txt"
+        win_private = r"C:\Users\dev" + r"\Documents\proj"
+        handle_nolan = "ping " + "bot:" + "Nolan"
+        handle_mira = "cc " + "bot:" + "Mira"
+        session_id = "from " + "orca_" + "session_id:1234"
+        worker_id = "task " + "struct" + "worker_abc"
+
+        files = {
+            "docs/clean.md": (
+                b"Use /home/<user>/project or C:\\Users\\<user>\\project as placeholders.\n"
+                b"Fixture path: C:\\Users\\alice\\AppData\\Local\n"
+            ),
+            "docs/leak_home.md": f"see {host_home}\n".encode(),
+            "docs/leak_orca.md": f"state at {orca_dir}\n".encode(),
+            "docs/leak_t3.md": f"cache at {t3_dir}\n".encode(),
+            "docs/leak_win.md": f"path={win_private}\n".encode(),
+            "docs/leak_bots.md": (
+                f"{handle_nolan}\n{handle_mira}\n{session_id}\n{worker_id}\n"
+            ).encode(),
+            "assets/binary.bin": b"\x00\x01" + host_home.encode(),
+            "tools/python/src/autosar_tooling/quality.py": f"{host_home}\n".encode(),
+            "tests/python/test_quality.py": f"{session_id}\n".encode(),
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, content in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(content)
+            with patch.object(quality, "ROOT", root):
+                errors = quality.text_leak_errors([Path(name) for name in files])
+        self.assertEqual(len(errors), 8, errors)
+        self.assertTrue(any(e.startswith("docs/leak_home.md:1:") for e in errors), errors)
+        self.assertTrue(any(e.startswith("docs/leak_orca.md:1:") for e in errors), errors)
+        self.assertTrue(any(e.startswith("docs/leak_t3.md:1:") for e in errors), errors)
+        self.assertTrue(any(e.startswith("docs/leak_win.md:1:") for e in errors), errors)
+        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_bots.md:")), 4, errors)
+        self.assertFalse(any("clean.md" in e or "binary.bin" in e for e in errors), errors)
+        self.assertFalse(any("quality.py" in e for e in errors), errors)
+
+    def test_commit_message_errors_rejects_leaked_host_paths_and_internal_handles(self):
+        leaked_path = "/home/" + "ubuntu/workspace"
+        leaked_handle = "orca_" + "session_id:abcd"
+        path_errors = quality.commit_message_errors(
+            f"fix: clean script\n\nTested at {leaked_path}\n", "abc12345"
+        )
+        self.assertEqual(len(path_errors), 1, path_errors)
+        self.assertIn("host home path", path_errors[0])
+
+        handle_errors = quality.commit_message_errors(
+            f"chore: update config\n\nTrace {leaked_handle}\n", "def67890"
+        )
+        self.assertEqual(len(handle_errors), 1, handle_errors)
+        self.assertIn("internal orchestration session ID", handle_errors[0])
+
+    def test_source_quality_propagates_text_leak_failures(self):
+        import io
+        from contextlib import ExitStack, redirect_stdout
+
+        from autosar_tooling import documentation
+
+        with ExitStack() as stack:
+            for name in (
+                'commit_range_errors', 'source_paths', 'scoped_paths',
+                'document_size_errors', 'paired_tool_errors',
+            ):
+                stack.enter_context(patch.object(quality, name, return_value=[]))
+            stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
+            stack.enter_context(patch.object(quality, 'renamed_sources', return_value={}))
+            stack.enter_context(patch.object(documentation, 'check', return_value=[]))
+            stack.enter_context(patch.object(
+                quality, 'text_leak_errors', return_value=['docs/bad.md:1: forbidden host home path'],
+            ))
+            with redirect_stdout(io.StringIO()):
+                errors = quality.check('base', scope='tooling')
+            self.assertEqual(errors, ['docs/bad.md:1: forbidden host home path'])
 
 
 if __name__ == "__main__":
