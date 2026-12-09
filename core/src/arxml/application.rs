@@ -534,6 +534,7 @@ impl Workspace {
         }
         self.project = Some(membership);
         self.revision = next_revision;
+        self.clear_history();
         Ok(ApplicationInitializationOutcome {
             projection,
             warnings,

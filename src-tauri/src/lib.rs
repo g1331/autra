@@ -45,6 +45,8 @@ macro_rules! ipc_commands {
             editing::preview_variant_selection,
             editing::preview_integration_save,
             editing::save_integration,
+            editing::undo_workspace,
+            editing::redo_workspace,
             project::create_project,
             project::open_project,
             project::open_handoff_project,

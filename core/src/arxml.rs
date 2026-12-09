@@ -12,12 +12,14 @@ use std::path::{Path, PathBuf};
 
 mod application;
 mod changes;
+mod history;
 mod integration_editor;
 mod persistence;
 mod project;
 mod projection;
 mod variants;
 
+pub use history::{DEFAULT_HISTORY_CAPACITY, DEFAULT_HISTORY_MAX_BYTES};
 pub use variants::*;
 mod xml;
 
@@ -59,6 +61,7 @@ pub struct Workspace {
     next_identity: u64,
     revision: u64,
     project: Option<project::ProjectMembership>,
+    history: history::WorkspaceHistory,
 }
 
 impl Workspace {
@@ -212,6 +215,7 @@ fn load_sources_with(
         next_identity: 0,
         revision: 0,
         project: None,
+        history: history::WorkspaceHistory::default(),
     };
     // Membership and its accepted catalogue belong to the first validated snapshot.
     initialize(&mut workspace);

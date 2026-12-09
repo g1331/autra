@@ -412,6 +412,7 @@ impl Workspace {
                 .map_err(crate::arxml::integration_errors)?;
         }
         candidate.save()?;
+        candidate.clear_history();
         *self = candidate;
         Ok(())
     }

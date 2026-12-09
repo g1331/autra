@@ -36,12 +36,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Redo2,
   Save,
   ScrollText,
   Search,
   Settings,
   SlidersHorizontal,
   TriangleAlert,
+  Undo2,
   X,
 } from 'lucide-react';
 import { projectNeedsSave } from '../features/project/state';
@@ -139,6 +141,7 @@ export default function App() {
   const shellRef = useRef<HTMLDivElement>(null);
   const toolOpener = useRef<HTMLElement | null>(null);
   const toolbarReasonId = useId();
+  const historyReasonId = useId();
   useLayoutEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -347,6 +350,15 @@ export default function App() {
     .map(command)
     .filter((entry) => text(entry.reason) !== busyStatus);
   const toolbarReason = reasonIdFor(toolbarCommands, toolbarReasonId, text);
+  const historyCommands = ['undo', 'redo'].map(command);
+  const historyReason = reasonIdFor(historyCommands, historyReasonId, text);
+  const historyTooltip = (entry: Command, summary: typeof c.undoLabel, shortcutLabel: string) => {
+    const base = text(entry.label);
+    const reason = text(entry.reason);
+    if (reason) return `${base} (${shortcutLabel}) · ${reason}`;
+    if (summary) return `${base} · ${text(summary)} (${shortcutLabel})`;
+    return `${base} (${shortcutLabel})`;
+  };
   const dispatchCommand = (id: string) => {
     const entry = commands.find((item) => item.id === id);
     if (!entry || entry.reason) return;
@@ -394,9 +406,14 @@ export default function App() {
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
-    const modal = c.settingsOpen || previewOpen || palette || help;
+    const dialogOpen = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+    const modal = c.settingsOpen || previewOpen || palette || help || dialogOpen;
+    const isEditableTarget = (target: EventTarget | null) =>
+      target instanceof Element &&
+      (Boolean(target.closest(editableFields)) ||
+        (target instanceof HTMLElement && target.isContentEditable));
     const inEditableField =
-      event.target instanceof Element && Boolean(event.target.closest(editableFields));
+      isEditableTarget(event.target) || isEditableTarget(document.activeElement);
 
     // Allow Ctrl+P / Ctrl+K to switch palette mode seamlessly while the palette itself is open.
     if (palette && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
@@ -511,6 +528,27 @@ export default function App() {
         if (event.code === 'KeyS') {
           event.preventDefault();
           dispatchCommand('preview-save');
+        } else if (event.code === 'KeyZ') {
+          event.preventDefault();
+          if (c.workspace && c.unapplied) {
+            c.setNotice({ tone: 'info', text: message('shell.reason.draft') });
+          } else {
+            dispatchCommand('redo');
+          }
+        }
+      } else if (event.code === 'KeyZ') {
+        event.preventDefault();
+        if (c.workspace && c.unapplied) {
+          c.setNotice({ tone: 'info', text: message('shell.reason.draft') });
+        } else {
+          dispatchCommand('undo');
+        }
+      } else if (event.code === 'KeyY') {
+        event.preventDefault();
+        if (c.workspace && c.unapplied) {
+          c.setNotice({ tone: 'info', text: message('shell.reason.draft') });
+        } else {
+          dispatchCommand('redo');
         }
       } else if (event.code === 'KeyK') {
         event.preventDefault();
@@ -672,6 +710,37 @@ export default function App() {
               ) : null}
               {c.workspace ? (
                 <>
+                  <div className="toolbar-history-group" role="group">
+                    <Tooltip label={historyTooltip(command('undo'), c.undoLabel, 'Ctrl+Z')}>
+                      <CommandButton
+                        command={command('undo')}
+                        run={() => dispatchCommand('undo')}
+                        className="ghost-button icon-button toolbar-action toolbar-action-history"
+                        data-testid="toolbar-undo"
+                        aria-label={text(command('undo').label)}
+                        reasonId={historyReason(command('undo'))}
+                      >
+                        <Undo2 size={iconSize.inline} aria-hidden="true" />
+                      </CommandButton>
+                    </Tooltip>
+                    <Tooltip label={historyTooltip(command('redo'), c.redoLabel, 'Ctrl+Shift+Z')}>
+                      <CommandButton
+                        command={command('redo')}
+                        run={() => dispatchCommand('redo')}
+                        className="ghost-button icon-button toolbar-action toolbar-action-history"
+                        data-testid="toolbar-redo"
+                        aria-label={text(command('redo').label)}
+                        reasonId={historyReason(command('redo'))}
+                      >
+                        <Redo2 size={iconSize.inline} aria-hidden="true" />
+                      </CommandButton>
+                    </Tooltip>
+                  </div>
+                  <CommandReasons
+                    commands={historyCommands}
+                    id={historyReasonId}
+                    className="visually-hidden"
+                  />
                   <Tooltip label={text(command('validate').label)}>
                     <CommandButton
                       command={command('validate')}

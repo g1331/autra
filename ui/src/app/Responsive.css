@@ -101,6 +101,9 @@
   .toolbar-action-validate {
     padding: 0 6px;
   }
+  .toolbar-action-history {
+    width: 24px;
+  }
   .menubar.is-busy .toolbar-action-label {
     display: none;
   }
@@ -149,6 +152,7 @@
   }
 }
 @media (max-width: 1140px) {
+  .menubar.is-busy .toolbar-history-group,
   .menubar.is-busy .toolbar-action-validate,
   .menubar.is-busy .toolbar-action-save,
   .menubar.is-busy .toolbar-action-preview-save {

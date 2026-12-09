@@ -92,6 +92,10 @@ pub(super) struct Capabilities {
     pub targets: [BuildTarget; 2],
     pub native_execution: bool,
     pub has_workspace: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub undo_label: Option<autosar_config_core::LocalizedText>,
+    pub redo_label: Option<autosar_config_core::LocalizedText>,
     pub settings_error: Option<autosar_config_core::LocalizedText>,
     pub execution_tools: Option<ExecutionSettings>,
     pub configured_execution_tools: Option<ExecutionSettings>,
@@ -123,6 +127,15 @@ pub(super) struct Reply<T> {
     pub value: T,
     pub capabilities: Capabilities,
     pub input_fingerprint: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct HistoryOutcome {
+    pub workspace: autosar_config_core::WorkspaceView,
+    pub projection: autosar_config_core::project_model::ProjectProjection,
+    pub label: autosar_config_core::LocalizedText,
 }
 
 pub(super) struct Session {
@@ -233,12 +246,21 @@ impl AppState {
     }
 
     fn capabilities_locked(&self, session: &Session) -> Capabilities {
+        let history = session
+            .workspace
+            .as_deref()
+            .map(Workspace::history_state)
+            .unwrap_or_default();
         Capabilities {
             fingerprint: self.fingerprint(session),
             target: session.target,
             targets: BuildTarget::ALL,
             native_execution: session.target.is_native(),
             has_workspace: session.workspace.is_some(),
+            can_undo: history.can_undo,
+            can_redo: history.can_redo,
+            undo_label: history.undo_label,
+            redo_label: history.redo_label,
             settings_error: session.settings_error.clone(),
             execution_tools: session.tools.as_deref().cloned(),
             configured_execution_tools: session.settings.execution_tools.clone(),
@@ -708,6 +730,56 @@ impl AppState {
             input_fingerprint: self.fingerprint(&session),
             capabilities: self.capabilities_locked(&session),
         })
+    }
+
+    fn step_history(
+        self: &Arc<Self>,
+        fingerprint: &str,
+        stage: autosar_config_core::LocalizedText,
+        step: impl FnOnce(
+            &mut Workspace,
+        ) -> Result<
+            autosar_config_core::LocalizedText,
+            autosar_config_core::LocalizedText,
+        >,
+    ) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
+        let operation = self.begin(fingerprint, stage, OperationKind::Edit)?;
+        let mut workspace = operation.snapshot.workspace()?.clone();
+        let label = step(&mut workspace)?;
+        operation.commit(move |session| {
+            session.invalidate()?;
+            let next_fingerprint = self.fingerprint(session);
+            let projection = workspace.project_projection(&next_fingerprint)?;
+            let view = workspace.view();
+            session.workspace = Some(Arc::new(workspace));
+            Ok(HistoryOutcome {
+                workspace: view,
+                projection,
+                label,
+            })
+        })
+    }
+
+    pub fn undo_workspace(
+        self: &Arc<Self>,
+        fingerprint: &str,
+    ) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
+        self.step_history(
+            fingerprint,
+            autosar_config_core::product_message!("backend.operation.undo"),
+            Workspace::undo,
+        )
+    }
+
+    pub fn redo_workspace(
+        self: &Arc<Self>,
+        fingerprint: &str,
+    ) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
+        self.step_history(
+            fingerprint,
+            autosar_config_core::product_message!("backend.operation.redo"),
+            Workspace::redo,
+        )
     }
 
     pub fn begin(
@@ -1840,5 +1912,91 @@ mod language_tests {
         let reloaded_caps = reloaded.capabilities().unwrap();
         assert!(!reloaded_caps.auto_reopen_last_project);
         assert!(reloaded_caps.recent_projects.is_empty());
+    }
+
+    #[test]
+    fn undo_and_redo_commands_update_capabilities_fingerprints_and_reset_on_close() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let project_dir = fixture.0.join("UndoDeskEcu");
+        let workspace = Workspace::create(&project_dir, "UndoDeskEcu").unwrap();
+        {
+            let mut session = state.session.lock();
+            session.workspace = Some(Arc::new(workspace));
+        }
+
+        let initial_caps = state.capabilities().unwrap();
+        assert!(!initial_caps.can_undo);
+        assert!(!initial_caps.can_redo);
+        assert!(initial_caps.undo_label.is_none());
+        assert!(initial_caps.redo_label.is_none());
+
+        // Perform an integration edit through an Operation just like the Tauri command
+        let operation = state
+            .begin(
+                &initial_caps.fingerprint,
+                autosar_config_core::product_message!("backend.operation.edit_integration"),
+                OperationKind::Edit,
+            )
+            .unwrap();
+        let mut edited_ws = operation.snapshot.workspace().unwrap().clone();
+        let initial_period = edited_ws
+            .inspect_integration()
+            .description
+            .unwrap()
+            .schedule
+            .entities
+            .iter()
+            .find(|entity| entity.application)
+            .unwrap()
+            .period_ms;
+        let next_period = if initial_period == 20 { 40 } else { 20 };
+        let inspection = edited_ws
+            .edit_integration(autosar_config_core::integration::IntegrationEdit {
+                application_period_ms: Some(next_period),
+                ..Default::default()
+            })
+            .unwrap();
+        let edit_reply = operation.publish(edited_ws, true, inspection).unwrap();
+        assert!(edit_reply.capabilities.can_undo);
+        assert!(!edit_reply.capabilities.can_redo);
+        assert!(edit_reply.capabilities.undo_label.is_some());
+        assert!(edit_reply.capabilities.redo_label.is_none());
+
+        // Undo through AppState
+        let undo_reply = state
+            .undo_workspace(&edit_reply.capabilities.fingerprint)
+            .unwrap();
+        assert!(!undo_reply.value.workspace.dirty);
+        assert!(!undo_reply.value.projection.dirty);
+        assert_eq!(
+            undo_reply.value.projection.input_fingerprint,
+            undo_reply.capabilities.fingerprint
+        );
+        assert!(!undo_reply.capabilities.can_undo);
+        assert!(undo_reply.capabilities.can_redo);
+        assert!(undo_reply.capabilities.undo_label.is_none());
+        assert!(undo_reply.capabilities.redo_label.is_some());
+
+        // Redo through AppState
+        let redo_reply = state
+            .redo_workspace(&undo_reply.capabilities.fingerprint)
+            .unwrap();
+        assert!(redo_reply.value.workspace.dirty);
+        assert!(redo_reply.value.projection.dirty);
+        assert_eq!(
+            redo_reply.value.projection.input_fingerprint,
+            redo_reply.capabilities.fingerprint
+        );
+        assert!(redo_reply.capabilities.can_undo);
+        assert!(!redo_reply.capabilities.can_redo);
+
+        // Close resets workspace and history capabilities
+        let close_reply = state.close(&redo_reply.capabilities.fingerprint).unwrap();
+        assert!(!close_reply.capabilities.has_workspace);
+        assert!(!close_reply.capabilities.can_undo);
+        assert!(!close_reply.capabilities.can_redo);
+        assert!(close_reply.capabilities.undo_label.is_none());
+        assert!(close_reply.capabilities.redo_label.is_none());
     }
 }

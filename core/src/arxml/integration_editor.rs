@@ -190,7 +190,13 @@ impl Workspace {
         }
         let plan = self.integration_plan()?;
         let fields = editor::fields(&plan, &changes)?;
-        self.edit_integration_fields(&fields)
+        let before = self.clone();
+        let report = self.edit_integration_fields(&fields)?;
+        self.record_history_step(
+            &before,
+            crate::product_message!("backend.operation.edit_integration"),
+        );
+        Ok(report)
     }
 
     pub(super) fn edit_integration_fields(

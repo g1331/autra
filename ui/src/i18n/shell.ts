@@ -78,6 +78,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.virtual_ecu_step': '步进虚拟 ECU',
     'shell.ipc.virtual_ecu_set_mode': '切换 CAN 通道模式',
     'shell.ipc.apply_configuration_change': '应用更改',
+    'shell.ipc.undo_workspace': '撤销更改',
+    'shell.ipc.redo_workspace': '重做更改',
     'shell.delivery.directoryHint':
       '默认预填工程下的 generated 与 build 目录；构建仅覆盖空目录或既有 Autra 构建目录。',
     'shell.delivery.customPathHint': '已记住本机自定义目录（仅存于本机设置，不写入工程仓库）。',
@@ -262,6 +264,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.reason.save': '请先保存工程',
     'shell.reason.draft': '请先应用或还原更改',
     'shell.reason.noChanges': '没有未应用的更改',
+    'shell.reason.noUndoHistory': '没有可撤销的操作',
+    'shell.reason.noRedoHistory': '没有可重做的操作',
     'shell.reason.standard': '此入口适用于标准 ECU',
     'shell.reason.noSlots': '此工程没有用户应用',
     'shell.reason.idle': '没有运行中的操作',
@@ -465,6 +469,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.virtual_ecu_step': 'Step virtual ECU',
     'shell.ipc.virtual_ecu_set_mode': 'Set CAN channel mode',
     'shell.ipc.apply_configuration_change': 'Apply changes',
+    'shell.ipc.undo_workspace': 'Undo',
+    'shell.ipc.redo_workspace': 'Redo',
     'shell.delivery.directoryHint':
       'Defaults to generated and build folders under the project root; builds overwrite empty or existing Autra build directories only.',
     'shell.delivery.customPathHint':
@@ -659,6 +665,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.reason.save': 'Save the project first',
     'shell.reason.draft': 'Apply or revert changes first',
     'shell.reason.noChanges': 'No unapplied changes',
+    'shell.reason.noUndoHistory': 'Nothing to undo',
+    'shell.reason.noRedoHistory': 'Nothing to redo',
     'shell.reason.standard': 'This action applies to standard ECUs',
     'shell.reason.noSlots': 'This project has no user application',
     'shell.reason.idle': 'No operation is running',

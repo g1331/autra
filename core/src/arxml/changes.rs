@@ -461,6 +461,10 @@ impl Workspace {
             candidate.workspace.revision = self.revision.checked_add(1).ok_or_else(|| {
                 crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
             })?;
+            candidate.workspace.record_history_step(
+                self,
+                crate::product_message!("backend.operation.apply_configuration_change"),
+            );
         }
         let fingerprint = candidate.workspace.input_fingerprint()?;
         let projection = candidate.workspace.project_projection(&fingerprint)?;

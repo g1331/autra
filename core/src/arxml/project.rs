@@ -703,6 +703,7 @@ fn from_preview(
             application_bytes,
             extension_diagnostics: Vec::new(),
         }),
+        history: super::history::WorkspaceHistory::default(),
     };
     workspace.verify_project_base()?;
     workspace.refresh()?;
@@ -1267,6 +1268,10 @@ impl Workspace {
         candidate.sync_project_acceptance()?;
         candidate.refresh()?;
         candidate.revision += 1;
+        candidate.record_history_step(
+            self,
+            crate::product_message!("backend.operation.accept_definition_catalog"),
+        );
         *self = candidate;
         Ok(identity)
     }
@@ -1283,6 +1288,10 @@ impl Workspace {
         candidate.sync_project_acceptance()?;
         candidate.refresh()?;
         candidate.revision += 1;
+        candidate.record_history_step(
+            self,
+            crate::product_message!("backend.operation.remove_definition_catalog"),
+        );
         *self = candidate;
         Ok(())
     }

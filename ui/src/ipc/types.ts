@@ -5,6 +5,7 @@ export type {
   ExecutionSettings as ExecutionTools,
   Capabilities as WorkbenchCapabilities,
   Reply as WorkbenchReply,
+  HistoryOutcome_Serialize as HistoryOutcome,
   SaveOutcome,
   Issue_Serialize as Issue,
   WorkspaceView_Serialize as WorkspaceView,

@@ -424,6 +424,7 @@ impl Workspace {
         edit: impl FnOnce(&mut ProjectLayers) -> Result<(), LocalizedText>,
     ) -> Result<(), LocalizedText> {
         self.ensure_sources_current()?;
+        let before = self.clone();
         let project = self.project.as_mut().ok_or("Project manifest required.")?;
         let mut manifest = project.manifest.clone();
         let layers = manifest
@@ -435,6 +436,7 @@ impl Workspace {
         project.current = current;
         project.manifest = manifest;
         self.revision += 1;
+        self.record_history_step(&before, crate::product_message!("backend.operation.edit"));
         Ok(())
     }
 

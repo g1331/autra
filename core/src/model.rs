@@ -62,6 +62,18 @@ pub struct WorkspaceView {
     pub dirty: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct WorkspaceHistoryState {
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub undo_depth: u32,
+    pub redo_depth: u32,
+    pub undo_label: Option<crate::message::LocalizedText>,
+    pub redo_label: Option<crate::message::LocalizedText>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]

@@ -68,6 +68,10 @@ impl DefinitionCatalog {
         !self.missing.is_empty()
     }
 
+    pub(crate) fn same_extension_state(&self, other: &Self) -> bool {
+        self.extensions == other.extensions && self.missing == other.missing
+    }
+
     pub(crate) fn is_published_information(&self, definition_id: &str) -> bool {
         self.published_information.contains(definition_id)
     }
