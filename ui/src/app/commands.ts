@@ -24,13 +24,13 @@ export type Command = {
 export function workbenchCommands(c: WorkbenchController): Command[] {
   const workspaceReadonlyReason: Text = !c.workspace
     ? message('shell.reason.noProject')
-    : c.busy
-      ? composedMessage('shell.busy', { operation: c.busy })
-      : !c.native || !c.capabilities || Boolean(c.capabilities.ruleError)
-        ? (c.capabilities?.ruleError ?? message('shell.reason.backend'))
-        : c.disabled && !c.updateInstalling
-          ? (c.capabilities?.ruleError ?? message('shell.reason.backend'))
-          : '';
+    : c.disabled
+      ? c.busy
+        ? composedMessage('shell.busy', { operation: c.busy })
+        : c.updateInstalling && c.native && c.capabilities && !c.capabilities.ruleError
+          ? ''
+          : (c.capabilities?.ruleError ?? message('shell.reason.backend'))
+      : '';
   const workspaceWriteReason: Text =
     workspaceReadonlyReason ||
     (c.updateInstalling
