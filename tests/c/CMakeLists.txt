@@ -128,6 +128,10 @@ target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
 add_test(NAME fee COMMAND test_fee WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
 
+add_executable(test_nvm test_nvm.c)
+target_link_libraries(test_nvm PRIVATE bsw_reference unity)
+add_test(NAME nvm COMMAND test_nvm)
+
 add_executable(test_diagnostics test_diagnostics.c)
 target_link_libraries(test_diagnostics PRIVATE bsw_reference unity)
 add_test(NAME diagnostics COMMAND test_diagnostics)

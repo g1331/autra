@@ -96,6 +96,7 @@ pub(in crate::integration) fn inspect(
         let copies = match parameter("NvMBlockManagementType") {
             Some("NVM_BLOCK_NATIVE") => 1,
             Some("NVM_BLOCK_REDUNDANT") => 2,
+            // Rejects: ECUC_NvM_00062 => SWS_NvM_00559, 00006, 00144, 00444, 00445
             _ => return Err(reject()),
         };
         let crc_bytes = match parameter("NvMBlockCrcType") {
@@ -107,6 +108,7 @@ pub(in crate::integration) fn inspect(
         let length = number(index, "NvMNvBlockLength")
             .filter(|length| *length > 0 && length.checked_add(u16::from(crc_bytes)).is_some())
             .ok_or_else(reject)?;
+        // Rejects: ECUC_NvM_00035 => ECUC_NvM_00035
         if !definition_is(graph, index, "NvMBlockDescriptor")
             || number(index, "NvMNvBlockNum") != Some(copies)
             || number(index, "NvMNvramDeviceId") != Some(0)

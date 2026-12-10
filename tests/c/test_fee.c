@@ -147,6 +147,8 @@ static void expect_data(uint16 number, const uint8 *expected, uint16 offset, uin
 {
     uint8 actual[sizeof(previous)];
     TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Read(number, offset, actual, length));
+    TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, Fee_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
     settle();
     if (expected == NULL_PTR) {
         TEST_ASSERT_EQUAL_INT(MEMIF_BLOCK_INVALID, Fee_GetJobResult());
@@ -212,8 +214,9 @@ static void cut_write(uint32 cut, boolean invalidate)
     initialize();
 }
 
-static void test_blank_slice_overwrite_and_invalidate(void)
+static void test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate(void)
 {
+    /* Verifies: SWS_Fee_00021, 00035, 00075, 00160, 00193 */
     initialize();
     expect_data(BLOCK_A, NULL_PTR, 0u, sizeof(previous));
     write_data(BLOCK_A, previous);
@@ -221,11 +224,31 @@ static void test_blank_slice_overwrite_and_invalidate(void)
     write_data(BLOCK_A, incoming);
     expect_data(BLOCK_A, incoming, 0u, sizeof(incoming));
     TEST_ASSERT_EQUAL_UINT(E_OK, Fee_InvalidateBlock(BLOCK_A));
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
     settle();
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fee_GetJobResult());
     stop_fls();
     initialize();
     expect_data(BLOCK_A, NULL_PTR, 0u, sizeof(previous));
+}
+
+static void test_SWS_Fee_00022_read_admission_during_startup_and_idle(void)
+{
+    /* Verifies: SWS_Fee_00073, 00074, 00128, 00129, 00156 */
+    uint8 actual[3] = {0u};
+    initialize();
+    settle();
+    write_data(BLOCK_B, live_b);
+    stop_fls();
+
+    initialize();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Read(BLOCK_B, 2u, actual, sizeof(actual)));
+    TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, Fee_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
+    settle();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fee_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(&live_b[2], actual, sizeof(actual));
+    expect_data(BLOCK_B, live_b, 0u, sizeof(live_b));
 }
 
 static void test_multiple_rotations_preserve_live_blocks(void)
@@ -316,7 +339,8 @@ static void test_every_rotation_cut(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_blank_slice_overwrite_and_invalidate);
+    RUN_TEST(test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate);
+    RUN_TEST(test_SWS_Fee_00022_read_admission_during_startup_and_idle);
     RUN_TEST(test_multiple_rotations_preserve_live_blocks);
     RUN_TEST(test_equal_write_keeps_flash_unchanged);
     RUN_TEST(test_every_append_and_invalidation_cut);
