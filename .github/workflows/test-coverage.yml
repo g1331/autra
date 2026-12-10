@@ -1,5 +1,5 @@
 name: Coverage reports
-# Informational reports only; independent of Development checks and CI required.
+# Coverage ratchet runs independently of Development checks and CI required.
 on:
   schedule:
     # Daily 03:30 Asia/Shanghai
@@ -51,12 +51,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo llvm-cov report --json --output-path build/coverage/rust/coverage.json
       - name: Render the generator core report
-        if: github.ref == 'refs/heads/master'
         run: >-
           cargo llvm-cov report --ignore-filename-regex '(^|/)src-tauri/'
           --html --output-dir build/coverage/rust/core
       - name: Export generator core data
-        if: github.ref == 'refs/heads/master'
         run: >-
           cargo llvm-cov report --ignore-filename-regex '(^|/)src-tauri/'
           --json --output-path build/coverage/rust/core/coverage.json
@@ -169,7 +167,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   assemble-pages:
-    if: github.ref == 'refs/heads/master'
+    if: >-
+      ${{ !cancelled() && needs.rust.result == 'success' && needs.ui.result == 'success'
+          && needs.python.result == 'success'
+          && (github.ref != 'refs/heads/master'
+              || (needs.c.result == 'success' && needs.diagrams.result == 'success')) }}
     needs: [c, rust, ui, python, diagrams]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -182,12 +184,28 @@ jobs:
           pattern: coverage-*-linux
           path: reports
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref == 'refs/heads/master'
         with:
           name: architecture-diagrams
           path: site
-      - name: Assemble the reports and badges
-        run: python3 scripts/publish_coverage.py reports site/coverage
+      - name: Assemble the reports and check coverage floors
+        id: assemble
+        run: |
+          options=()
+          if [[ "$GITHUB_REF" != refs/heads/master ]]; then
+            options+=(--allow-partial)
+          fi
+          python3 scripts/publish_coverage.py reports site/coverage --check-thresholds "${options[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: >-
+          ${{ !cancelled() && (steps.assemble.outcome == 'failure'
+              || (github.ref != 'refs/heads/master' && steps.assemble.outcome == 'success')) }}
+        with:
+          name: coverage-portal
+          path: site
+          retention-days: 14
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.ref == 'refs/heads/master'
         with:
           path: site
   publish:
