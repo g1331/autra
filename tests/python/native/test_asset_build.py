@@ -22,7 +22,7 @@ class AssetBuildTests(unittest.TestCase):
             for name in ("core-assets", "core", "runtime", "third_party", "tools", "src-tauri"):
                 shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns(
                     "__pycache__", "target", "node_modules"))
-            for name in ("Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE"):
+            for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"):
                 shutil.copyfile(ROOT / name, root / name)
             env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
             example = root / "core-assets/examples/scan.rs"
@@ -72,6 +72,8 @@ class AssetBuildTests(unittest.TestCase):
             expected[moved] = expected.pop(source)
             (root / removed).unlink()
             del expected[removed]
+            self.assertEqual(scan(), expected)
+
             runtime = "runtime/bsw/src/Det.c"
             changed = (root / runtime).read_bytes() + contents
             (root / runtime).write_bytes(changed)
