@@ -36,7 +36,7 @@ DOCUMENT_SIZE_EXEMPT = (
 )
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
 PAIRED_TOOLS = ("clang-format", "clang-tidy")
-UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model.ts")
+UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model/overview.ts")
 UI_ARCH_NON_RUNTIME_MODULES = frozenset({"RTE", "EcuM", "CDD"})
 UI_I18N_DIR = Path("ui/src/i18n")
 UI_I18N_ISSUE_REF = re.compile(r"\bIssue\s*#\d+", re.IGNORECASE)
