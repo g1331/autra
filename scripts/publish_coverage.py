@@ -8,8 +8,9 @@ import json
 import os
 import re
 import shutil
+import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -19,6 +20,14 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 COMMIT_SHA_PATTERN = re.compile(r"^[0-9a-fA-F]{7,40}$")
 RUN_ID_PATTERN = re.compile(r"^[0-9]+$")
 IGNORE_PATTERNS = shutil.ignore_patterns("*.json", "lcov*", "gcov-warnings.txt")
+
+# Baseline: master coverage run 48447367455. The first metric is shown on the card.
+COVERAGE_FLOORS = {
+    "c": {"line_percent": 70.0, "branch_percent": 49.0},
+    "rust": {"lines_percent": 83.0, "functions_percent": 78.0},
+    "ui": {"lines_percent": 80.0, "branches_percent": 72.0},
+    "python": {"combined_percent": 73.0, "branches_percent": 68.0},
+}
 
 # Inline brand emblem derived from ui/public/logo-app.svg (no external requests).
 BRAND_MARK_SVG = """<svg class="brand-mark" viewBox="0 0 128 128" width="28" height="28" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -424,6 +433,12 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.metric-floor {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .meter {
   margin-top: 10px;
   height: 4px;
@@ -675,6 +690,7 @@ class SuitePlan:
     source: Path | None
     badges: tuple[tuple[str, str, str], ...]
     managed_badges: tuple[str, ...]
+    coverage: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -688,6 +704,55 @@ class BuildMetadata:
 
 def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+class CoverageThresholdError(ValueError):
+    """Coverage fell below a floor after the portal was assembled."""
+
+
+def _validate_threshold_keys(config: object, expected: dict, location: str) -> None:
+    if not isinstance(config, dict):
+        raise TypeError(f"{location} must be a JSON object")
+    unknown = sorted(config.keys() - expected.keys())
+    missing = sorted(expected.keys() - config.keys())
+    if unknown or missing:
+        raise ValueError(f"{location}: unknown keys {unknown}; missing keys {missing}")
+
+
+def _valid_percent(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0.0 <= value <= 100.0
+
+
+def _load_thresholds(path: Path | None) -> dict[str, dict[str, float]]:
+    config = COVERAGE_FLOORS if path is None else read_json(path)
+    location = str(path) if path is not None else "Coverage floors"
+    _validate_threshold_keys(config, COVERAGE_FLOORS, location)
+    for slug, expected in COVERAGE_FLOORS.items():
+        _validate_threshold_keys(config[slug], expected, f"{location}: {slug}")
+        for metric, value in config[slug].items():
+            if not _valid_percent(value):
+                raise ValueError(f"{location}: {slug} / {metric} must be a finite number from 0 to 100")
+    return config
+
+
+def _threshold_failures(plans: Sequence[SuitePlan], thresholds: dict[str, dict[str, float]]) -> list[str]:
+    failures = []
+    for plan in plans:
+        if not plan.report.available:
+            continue
+        slug = plan.report.slug
+        for metric, floor in thresholds[slug].items():
+            actual = plan.coverage.get(metric)
+            if not _valid_percent(actual):
+                raise ValueError(f"{slug} / {metric}: report must provide a finite percentage from 0 to 100")
+            if actual < floor:
+                # Preserve the visible difference for a regression smaller than the display precision.
+                if f"{actual:.1f}" == f"{floor:.1f}":
+                    comparison = f"actual {actual}% < floor {floor}% (delta {actual - floor:+.6g} pp)"
+                else:
+                    comparison = f"actual {actual:.1f}% < floor {floor:.1f}% (delta {actual - floor:+.1f} pp)"
+                failures.append(f"| {slug} | {metric} | {comparison} |")
+    return failures
 
 
 def write_badge(output: Path, name: str, label: str, percent: str) -> None:
@@ -874,7 +939,7 @@ def _inspect_c_suite(
         ("c-lines", "C lines", f"{line_pct:.1f}"),
         ("c-branches", "C branches", f"{branch_pct:.1f}"),
     )
-    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
+    return SuitePlan(suite, source, badges, managed_badges, {"line_percent": line_pct, "branch_percent": branch_pct})
 
 
 def _inspect_rust_suite(
@@ -902,6 +967,7 @@ def _inspect_rust_suite(
     totals = read_json(summary_path)["data"][0]["totals"]
     lines = totals["lines"]
     line_pct = float(lines["percent"])
+    coverage = {"lines_percent": line_pct}
     rows = [
         MetricRow("Lines", f"{line_pct:.2f}%", _format_ratio(lines.get("covered"), lines.get("count"))),
     ]
@@ -916,10 +982,12 @@ def _inspect_rust_suite(
         )
     if isinstance(totals.get("functions"), dict) and "percent" in totals["functions"]:
         functions = totals["functions"]
+        function_pct = float(functions["percent"])
+        coverage["functions_percent"] = function_pct
         rows.append(
             MetricRow(
                 "Functions",
-                f"{float(functions['percent']):.2f}%",
+                f"{function_pct:.2f}%",
                 _format_ratio(functions.get("covered"), functions.get("count")),
             )
         )
@@ -937,7 +1005,7 @@ def _inspect_rust_suite(
         metrics=tuple(rows),
     )
     badges = (("rust-core", "Rust core", f"{line_pct:.2f}"),)
-    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
+    return SuitePlan(suite, source, badges, managed_badges, coverage)
 
 
 def _inspect_ui_suite(
@@ -964,16 +1032,19 @@ def _inspect_ui_suite(
     totals = read_json(summary_path)["total"]
     lines = totals["lines"]
     line_pct = float(lines["pct"])
+    coverage = {"lines_percent": line_pct}
     line_display = f"{line_pct:g}"
     rows = [
         MetricRow("Lines", f"{line_display}%", _format_ratio(lines.get("covered"), lines.get("total"))),
     ]
     if isinstance(totals.get("branches"), dict) and "pct" in totals["branches"]:
         branches = totals["branches"]
+        branch_pct = float(branches["pct"])
+        coverage["branches_percent"] = branch_pct
         rows.append(
             MetricRow(
                 "Branches",
-                f"{float(branches['pct']):g}%",
+                f"{branch_pct:g}%",
                 _format_ratio(branches.get("covered"), branches.get("total")),
             )
         )
@@ -1000,7 +1071,7 @@ def _inspect_ui_suite(
         metrics=tuple(rows),
     )
     badges = (("ui-lines", "UI lines", line_display),)
-    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
+    return SuitePlan(suite, source, badges, managed_badges, coverage)
 
 
 def _inspect_python_suite(
@@ -1028,6 +1099,7 @@ def _inspect_python_suite(
     totals = read_json(summary_path)["totals"]
     display_str = str(totals["percent_covered_display"])
     combined_pct = float(totals.get("percent_covered", display_str))
+    coverage = {"combined_percent": combined_pct} if "percent_covered" in totals else {}
     rows: list[MetricRow] = []
     if "percent_statements_covered" in totals:
         rows.append(
@@ -1045,10 +1117,12 @@ def _inspect_python_suite(
             )
         )
     if "percent_branches_covered" in totals:
+        branch_pct = float(totals["percent_branches_covered"])
+        coverage["branches_percent"] = branch_pct
         rows.append(
             MetricRow(
                 "Branches",
-                f"{float(totals['percent_branches_covered']):.1f}%",
+                f"{branch_pct:.1f}%",
                 _format_ratio(totals.get("covered_branches"), totals.get("num_branches")),
             )
         )
@@ -1067,13 +1141,14 @@ def _inspect_python_suite(
         metrics=tuple(rows),
     )
     badges = (("python", "Python", display_str),)
-    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
+    return SuitePlan(suite, source, badges, managed_badges, coverage)
 
 
-def _render_suite_card(suite: SuiteReport) -> str:
+def _render_suite_card(suite: SuiteReport, floor: float) -> str:
     title = html.escape(suite.title)
     subtitle = html.escape(suite.subtitle)
     tag = html.escape(suite.tag)
+    floor_html = f'<p class="metric-floor">Ratchet floor: ≥ {floor:.1f}%</p>'
 
     if not suite.available or suite.href is None or suite.primary_percent is None or suite.primary_display is None:
         return f"""      <article class="suite-card is-unavailable">
@@ -1088,6 +1163,7 @@ def _render_suite_card(suite: SuiteReport) -> str:
           <span class="metric-value is-muted">Unavailable</span>
           <span class="metric-caption">{html.escape(suite.primary_label)}</span>
         </div>
+        {floor_html}
         <p class="unavailable-copy">Report artifact was not included in this build.</p>
         <div class="card-foot">
           <span class="card-status-muted">No HTML report published</span>
@@ -1125,6 +1201,7 @@ def _render_suite_card(suite: SuiteReport) -> str:
         <div class="meter" role="progressbar" aria-label="{title} {primary_label}" aria-valuenow="{width:.1f}" aria-valuemin="0" aria-valuemax="100">
           <div class="meter-fill tone-{tone}" style="width: {width:.1f}%"></div>
         </div>
+        {floor_html}
         <dl class="metrics-list">
 {metrics_block}
         </dl>
@@ -1216,10 +1293,14 @@ def render_portal_html(
     *,
     site_root: Path,
     metadata: BuildMetadata,
+    thresholds: dict[str, dict[str, float]],
 ) -> str:
     repo_url = html.escape(f"https://github.com/{metadata.repository}", quote=True)
     releases_url = html.escape(f"https://github.com/{metadata.repository}/releases", quote=True)
-    cards_html = "\n".join(_render_suite_card(suite) for suite in suites)
+    cards_html = "\n".join(
+        _render_suite_card(suite, thresholds[suite.slug][next(iter(COVERAGE_FLOORS[suite.slug]))])
+        for suite in suites
+    )
     meta_items_html = _render_metadata_items(metadata)
     meta_container = f'      <div class="meta-items">\n        {meta_items_html}\n      </div>' if meta_items_html else ""
     architecture_html = _render_architecture_section(site_root)
@@ -1258,7 +1339,7 @@ def render_portal_html(
     <section class="meta-strip" aria-labelledby="coverage-heading">
       <div class="meta-heading">
         <h2 id="coverage-heading" class="section-title">Coverage Reports</h2>
-        <p class="section-note">Informational Linux coverage across C99, Rust core, UI, and Python.</p>
+        <p class="section-note">Linux coverage across C99, Rust core, UI, and Python.</p>
       </div>
 {meta_container}
     </section>
@@ -1270,7 +1351,7 @@ def render_portal_html(
 {architecture_html}
 
     <footer class="footer">
-      <span>Autra · Apache-2.0 · Informational reports only; not a conformance, certification, or MISRA claim.</span>
+      <span>Autra · Apache-2.0 · Test coverage reports and AUTOSAR requirement accounting.</span>
       <div class="footer-links">
         <a href="{repo_url}">Repository</a>
         <a href="{releases_url}">Releases</a>
@@ -1343,12 +1424,15 @@ def assemble(
     *,
     site_root: Path | None = None,
     allow_partial: bool = False,
+    thresholds_path: Path | None = None,
+    check_thresholds: bool = True,
     repository: str | None = None,
     ref_name: str | None = None,
     commit: str | None = None,
     built_at: str | None = None,
     run_url: str | None = None,
 ) -> Path:
+    thresholds = _load_thresholds(thresholds_path)
     resolved_site_root = resolve_site_root(output, site_root)
     site_abs = resolved_site_root.resolve()
     output_abs = output.resolve()
@@ -1369,6 +1453,7 @@ def assemble(
         inspect(reports, coverage_href_prefix, coverage_display_prefix, allow_partial=allow_partial)
         for inspect in (_inspect_c_suite, _inspect_rust_suite, _inspect_ui_suite, _inspect_python_suite)
     ]
+    failures = _threshold_failures(plans, thresholds) if check_thresholds else []
 
     resolved_site_root.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
@@ -1396,7 +1481,7 @@ def assemble(
     )
     index_path = resolved_site_root / "index.html"
     index_path.write_text(
-        render_portal_html(suites, site_root=resolved_site_root, metadata=metadata),
+        render_portal_html(suites, site_root=resolved_site_root, metadata=metadata, thresholds=thresholds),
         encoding="utf-8",
         newline="\n",
     )
@@ -1409,6 +1494,16 @@ def assemble(
             newline="\n",
         )
 
+    if failures:
+        raise CoverageThresholdError("\n".join([
+            "## Coverage ratchet failed",
+            "",
+            "Open the assembled coverage reports to find untested paths in the affected suites.",
+            "",
+            "| Suite | Metric | Coverage regression |",
+            "| --- | --- | --- |",
+            *failures,
+        ]))
     return index_path
 
 
@@ -1425,23 +1520,42 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--allow-partial",
         action="store_true",
-        help="Render unavailable cards instead of failing when a suite report is missing",
+        help="Render unavailable cards and skip floor checks for missing suite reports",
+    )
+    parser.add_argument("--thresholds", type=Path, help="Override all configured floors with a JSON file")
+    parser.add_argument(
+        "--check-thresholds",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enforce coverage floors for available suites (default: enabled)",
     )
     parser.add_argument("--commit", default=None, help="Override commit SHA displayed in the portal header")
     parser.add_argument("--built-at", default=None, help="Override publication timestamp displayed in the portal")
     parser.add_argument("--ref-name", default=None, help="Override branch or ref name displayed in the portal")
     parser.add_argument("--run-url", default=None, help="Override workflow run URL displayed in the portal")
     args = parser.parse_args(argv)
-    assemble(
-        args.reports,
-        args.output,
-        site_root=args.site_root,
-        allow_partial=args.allow_partial,
-        commit=args.commit,
-        built_at=args.built_at,
-        ref_name=args.ref_name,
-        run_url=args.run_url,
-    )
+    try:
+        assemble(
+            args.reports,
+            args.output,
+            site_root=args.site_root,
+            allow_partial=args.allow_partial,
+            thresholds_path=args.thresholds,
+            check_thresholds=args.check_thresholds,
+            commit=args.commit,
+            built_at=args.built_at,
+            ref_name=args.ref_name,
+            run_url=args.run_url,
+        )
+    except CoverageThresholdError as error:
+        print(error, file=sys.stderr)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with Path(summary).open("a", encoding="utf-8") as step_summary:
+                step_summary.write(f"\n{error}\n")
+        return 1
+    except (OSError, TypeError, ValueError) as error:
+        parser.error(str(error))
     return 0
 
 

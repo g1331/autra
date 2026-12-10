@@ -326,7 +326,7 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertEqual(content.count("Unavailable"), 2)
         self.assertIn("75.5%", content)
         self.assertIn("74%", content)
-        self.assertNotIn("0.0%", content)
+        self.assertNotRegex(content, r"(?<![\d.])0\.0%")
 
         self.assertTrue((site / "coverage/c-lines.svg").is_file())
         self.assertTrue((site / "coverage/c-branches.svg").is_file())
@@ -495,6 +495,136 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertTrue((site / "index.html").is_file())
         self.assertIn("abcdef1", (site / "index.html").read_text(encoding="utf-8"))
         self._inspect_and_verify_html(site / "index.html")
+
+    def _run_ratchet(self, *options: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-B", str(SCRIPT_PATH), str(self.reports), str(self.scratch / "site/coverage"), *options],
+            env={**os.environ, "GITHUB_STEP_SUMMARY": str(self.scratch / "summary.md")},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def _edit_summary(self, relative_path: str, *keys: str | int, value: float) -> None:
+        path = self.reports / relative_path
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        node = payload
+        for key in keys[:-1]:
+            node = node[key]
+        node[keys[-1]] = value
+        _write_json(path, payload)
+
+    def test_all_suites_pass_at_or_above_default_floors(self) -> None:
+        _populate_all_reports(self.reports)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "line_percent", value=70.0)
+        self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=72.0)
+
+        result = self._run_ratchet("--check-thresholds")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        portal = (self.scratch / "site/index.html").read_text(encoding="utf-8")
+        for floor in (70.0, 83.0, 80.0, 73.0):
+            self.assertIn(f"Ratchet floor: ≥ {floor:.1f}%", portal)
+        self.assertFalse((self.scratch / "summary.md").exists())
+
+    def test_failed_floors_report_every_regression_and_keep_html(self) -> None:
+        _populate_all_reports(self.reports)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "line_percent", value=69.0)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "branch_percent", value=48.0)
+        self._edit_summary("coverage-rust-linux/core/coverage.json", "data", 0, "totals", "lines", "percent", value=82.0)
+        self._edit_summary("coverage-rust-linux/core/coverage.json", "data", 0, "totals", "functions", "percent", value=77.0)
+        self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "lines", "pct", value=79.0)
+        self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=71.0)
+        # The combined display string rounds differently. Use the numeric measurement.
+        self._edit_summary("coverage-python-linux/coverage.json", "totals", "percent_covered", value=72.99)
+        self._edit_summary("coverage-python-linux/coverage.json", "totals", "percent_branches_covered", value=67.0)
+        summary_path = self.scratch / "summary.md"
+        summary_path.write_text("Existing summary\n", encoding="utf-8")
+
+        result = self._run_ratchet()
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        summary = summary_path.read_text(encoding="utf-8")
+        self.assertEqual(summary, f"Existing summary\n\n{result.stderr}")
+        for diagnostic in (
+            "| c | line_percent | actual 69.0% < floor 70.0% (delta -1.0 pp)",
+            "| c | branch_percent | actual 48.0% < floor 49.0% (delta -1.0 pp)",
+            "| rust | lines_percent | actual 82.0% < floor 83.0% (delta -1.0 pp)",
+            "| rust | functions_percent | actual 77.0% < floor 78.0% (delta -1.0 pp)",
+            "| ui | lines_percent | actual 79.0% < floor 80.0% (delta -1.0 pp)",
+            "| ui | branches_percent | actual 71.0% < floor 72.0% (delta -1.0 pp)",
+            "| python | combined_percent | actual 72.99% < floor 73.0% (delta -0.01 pp)",
+            "| python | branches_percent | actual 67.0% < floor 68.0% (delta -1.0 pp)",
+        ):
+            self.assertIn(diagnostic, result.stderr)
+        site = self.scratch / "site"
+        inspector = self._inspect_and_verify_html(site / "index.html")
+        for slug in ("c", "rust", "ui", "python"):
+            self.assertIn(f"coverage/{slug}/", inspector.anchors)
+
+    def test_partial_checks_available_suite_and_supports_opt_out(self) -> None:
+        _populate_c_report(self.reports)
+        self.assertEqual(self._run_ratchet("--allow-partial").returncode, 0)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "branch_percent", value=47.0)
+
+        result = self._run_ratchet("--allow-partial")
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("| c | branch_percent | actual 47.0% < floor 49.0%", result.stderr)
+        for slug in ("rust", "ui", "python"):
+            self.assertNotIn(f"| {slug} |", result.stderr)
+        portal = (self.scratch / "site/index.html").read_text(encoding="utf-8")
+        self.assertEqual(portal.count('class="suite-card is-unavailable"'), 3)
+
+        result = self._run_ratchet("--allow-partial", "--no-check-thresholds")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Ratchet floor: ≥ 70.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8"))
+
+    def test_threshold_override_applies_to_comparison_and_card(self) -> None:
+        _populate_c_report(self.reports)
+        path = self.scratch / "thresholds.json"
+        _write_json(path, {**publish_coverage.COVERAGE_FLOORS, "c": {"branch_percent": 49, "line_percent": 76}})
+
+        result = self._run_ratchet("--allow-partial", "--thresholds", str(path))
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("| c | line_percent | actual 75.5% < floor 76.0%", result.stderr)
+        self.assertIn("Ratchet floor: ≥ 76.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8"))
+
+    def test_invalid_threshold_config_fails_before_output_even_in_partial_mode(self) -> None:
+        defaults = publish_coverage.COVERAGE_FLOORS
+        cases = [
+            ([], "must be a JSON object"),
+            ({**defaults, "typo_suite": {}}, "typo_suite"),
+            ({**defaults, "ui": {"lines_percent": 85, "typo_metric": 80}}, "typo_metric"),
+            ({**defaults, "rust": {"lines_percent": 83}}, "functions_percent"),
+            *[
+                ({**defaults, "ui": {"lines_percent": value, "branches_percent": 72}}, "ui / lines_percent")
+                for value in (-1, 101, float("inf"), float("nan"), True, "80")
+            ],
+        ]
+        path = self.scratch / "thresholds.json"
+        for config, diagnostic in cases:
+            with self.subTest(config=config):
+                _write_json(path, config)
+                result = self._run_ratchet("--allow-partial", "--thresholds", str(path))
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(str(path), result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertFalse((self.scratch / "site").exists())
+
+    def test_available_suite_cannot_silently_omit_a_gated_metric(self) -> None:
+        _populate_ui_report(self.reports)
+        path = self.reports / "coverage-ui-linux/coverage-summary.json"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        del payload["total"]["branches"]
+        _write_json(path, payload)
+
+        result = self._run_ratchet("--allow-partial")
+
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("ui / branches_percent", result.stderr)
+        self.assertFalse((self.scratch / "site").exists())
 
 
 if __name__ == "__main__":
