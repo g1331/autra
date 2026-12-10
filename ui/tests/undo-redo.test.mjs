@@ -327,26 +327,28 @@ test('global Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y leave text inputs, textareas, conten
   await act(async () => {
     fireEvent.click(view.getByText(translate('action.import')).closest('button'));
   });
-  await waitFor(() => expect(view.getByTestId('toolbar-undo')).toBeTruthy());
+  await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
 
-  // Verify toolbar & Edit menu enabled/disabled states before undo
-  const toolbarUndo = view.getByTestId('toolbar-undo');
-  const toolbarRedo = view.getByTestId('toolbar-redo');
-  expect(toolbarUndo.hasAttribute('aria-disabled')).toBe(false);
-  expect(toolbarRedo.getAttribute('aria-disabled')).toBe('true');
+  // Clean topbar omits static undo/redo buttons; Edit menu and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y own history.
+  expect(view.queryByTestId('toolbar-undo')).toBeNull();
+  expect(view.queryByTestId('toolbar-redo')).toBeNull();
 
-  const editMenu = openMenu(view, 'edit');
-  expect(
-    editMenu
-      .getByRole('menuitem', { name: translate('action.undo') })
-      .hasAttribute('aria-disabled'),
-  ).toBe(false);
-  expect(
-    editMenu
-      .getByRole('menuitem', { name: translate('action.redo') })
-      .getAttribute('aria-disabled'),
-  ).toBe('true');
-  fireEvent.keyDown(document.querySelector('[role="menu"]'), { key: 'Escape' });
+  const checkEditMenu = (expectedUndoDisabled, expectedRedoDisabled) => {
+    const editMenu = openMenu(view, 'edit');
+    expect(
+      editMenu
+        .getByRole('menuitem', { name: translate('action.undo') })
+        .getAttribute('aria-disabled'),
+    ).toBe(expectedUndoDisabled ? 'true' : null);
+    expect(
+      editMenu
+        .getByRole('menuitem', { name: translate('action.redo') })
+        .getAttribute('aria-disabled'),
+    ).toBe(expectedRedoDisabled ? 'true' : null);
+    fireEvent.keyDown(document.querySelector('[role="menu"]'), { key: 'Escape' });
+  };
+
+  checkEditMenu(false, true);
 
   // Mount test input, textarea, and contenteditable elements to verify native undo/redo is never hijacked
   const host = document.createElement('div');
@@ -395,20 +397,21 @@ test('global Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y leave text inputs, textareas, conten
     fireEvent.keyDown(document.body, { key: 'я', code: 'KeyZ', ctrlKey: true });
   });
   await waitFor(() => expect(harness.getStats().undoCalls).toBe(1));
-  expect(view.getByTestId('toolbar-undo').getAttribute('aria-disabled')).toBe('true');
-  expect(view.getByTestId('toolbar-redo').hasAttribute('aria-disabled')).toBe(false);
+  checkEditMenu(true, false);
 
   // Non-input state: Ctrl+Shift+Z dispatches redo_workspace
   await act(async () => {
     fireEvent.keyDown(document.body, { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true });
   });
   await waitFor(() => expect(harness.getStats().redoCalls).toBe(1));
-  expect(view.getByTestId('toolbar-undo').hasAttribute('aria-disabled')).toBe(false);
-  expect(view.getByTestId('toolbar-redo').getAttribute('aria-disabled')).toBe('true');
+  checkEditMenu(false, true);
 
-  // Undo via toolbar button click, then redo via Ctrl+Y
+  // Undo via Edit menu click, then redo via Ctrl+Y
+  const undoItem = openMenu(view, 'edit').getByRole('menuitem', {
+    name: translate('action.undo'),
+  });
   await act(async () => {
-    fireEvent.click(view.getByTestId('toolbar-undo'));
+    fireEvent.click(undoItem);
   });
   await waitFor(() => expect(harness.getStats().undoCalls).toBe(2));
 

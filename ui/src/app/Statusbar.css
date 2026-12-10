@@ -14,7 +14,6 @@
   gap: 12px;
   padding: 0 10px;
   background: var(--shell);
-  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 11px;
   flex: none;
@@ -56,4 +55,10 @@
 }
 .statusbar-update-btn:hover:not(:disabled) {
   color: var(--primary-hover);
+}
+.statusbar-unsaved-btn {
+  color: var(--secondary);
+}
+.statusbar-unsaved-btn:hover:not(:disabled) {
+  color: var(--text);
 }

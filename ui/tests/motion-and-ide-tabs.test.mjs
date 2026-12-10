@@ -393,30 +393,69 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
   });
   await waitFor(() => expect(view.container.querySelector('.document-tabs')).toBeTruthy());
 
-  // 1. Nav-rail labels stay mounted in DOM with aria-hidden="true" when collapsed
-  const rail = view.container.querySelector('.tool-rail');
+  // 1. Unified left sidebar island wraps both .tool-rail and .project-tree with zero inner seam,
+  //    and nav-rail labels stay mounted in DOM with aria-hidden="true" when collapsed.
+  const leftIsland = view.getByTestId('left-sidebar-island');
+  const rail = leftIsland.querySelector('.tool-rail');
+  expect(rail).not.toBeNull();
+  expect(leftIsland.querySelector('.project-tree')).not.toBeNull();
   expect(rail.classList.contains('is-expanded')).toBe(false);
   const railLabels = [...rail.querySelectorAll('.nav-rail-label')];
   expect(railLabels.length).toBeGreaterThan(8);
   expect(railLabels.every((el) => el.getAttribute('aria-hidden') === 'true')).toBe(true);
 
   // 2. Right auxiliary drawer starts UNMOUNTED when closed (preserving desktop E2E assertions),
-  //    mounts on open, and unmounts cleanly on close.
+  //    mounts on open via layout-toggle-right, and unmounts cleanly on close.
   expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
-  const refsToggle = view.getByRole('button', { name: translate('shell.app.references') });
-  fireEvent.click(refsToggle);
+  const rightToggle = view.getByTestId('layout-toggle-right');
+  expect(rightToggle.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(rightToggle);
   await waitFor(() => {
     const openedDrawer = view.getByTestId('auxiliary-drawer');
     expect(openedDrawer.classList.contains('is-collapsed')).toBe(false);
+    expect(rightToggle.getAttribute('aria-pressed')).toBe('true');
   });
-  fireEvent.click(refsToggle);
+  fireEvent.click(rightToggle);
   await waitFor(() => expect(view.queryByTestId('auxiliary-drawer')).toBeNull());
+  expect(rightToggle.getAttribute('aria-pressed')).toBe('false');
 
-  // 3. Bottom tool drawer shell is mounted in collapsed state with aria-hidden & inert
+  // 3. Bottom tool drawer shell starts collapsed with aria-hidden & inert, and bottom-panel-toggle
+  //    stays 100% synchronized with layout-toggle-bottom while remembering lastToolWindow.
   const toolContent = view.container.querySelector('.tool-content');
+  const bottomToggle = view.getByTestId('bottom-panel-toggle');
+  const topBottomToggle = view.getByTestId('layout-toggle-bottom');
   expect(toolContent.classList.contains('is-collapsed')).toBe(true);
   expect(toolContent.getAttribute('aria-hidden')).toBe('true');
   expect(toolContent.hasAttribute('inert')).toBe(true);
+  expect(bottomToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(topBottomToggle.getAttribute('aria-pressed')).toBe('false');
+
+  // Open 'build' tool window, then collapse via bottom toggle and re-open via topbar toggle -> remembers 'build'
+  const buildTabBtn = view.container.querySelectorAll('.tool-tabs-list > button')[2];
+  fireEvent.click(buildTabBtn);
+  expect(toolContent.classList.contains('is-collapsed')).toBe(false);
+  expect(bottomToggle.getAttribute('aria-expanded')).toBe('true');
+  expect(topBottomToggle.getAttribute('aria-pressed')).toBe('true');
+  expect(buildTabBtn.getAttribute('aria-pressed')).toBe('true');
+  // Single collapse chevron: no duplicate collapse button inside .tool-content > header
+  expect(
+    toolContent.querySelector(`header button[aria-label="${translate('editor.tools.collapse')}"]`),
+  ).toBeNull();
+
+  fireEvent.click(bottomToggle);
+  expect(toolContent.classList.contains('is-collapsed')).toBe(true);
+  expect(bottomToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(topBottomToggle.getAttribute('aria-pressed')).toBe('false');
+
+  fireEvent.click(topBottomToggle);
+  expect(toolContent.classList.contains('is-collapsed')).toBe(false);
+  expect(bottomToggle.getAttribute('aria-expanded')).toBe('true');
+  expect(topBottomToggle.getAttribute('aria-pressed')).toBe('true');
+  expect(buildTabBtn.getAttribute('aria-pressed')).toBe('true');
+
+  fireEvent.click(topBottomToggle);
+  expect(toolContent.classList.contains('is-collapsed')).toBe(true);
+  expect(bottomToggle.getAttribute('aria-expanded')).toBe('false');
 
   // 4. Vertical wheel on overflowing .document-tabs pans scrollLeft and updates fade mask classes
   const tabShell = view.container.querySelector('.document-tabs-shell');
@@ -439,14 +478,19 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
   expect(tabShell.classList.contains('has-overflow-left')).toBe(true);
   expect(tabShell.classList.contains('has-overflow-right')).toBe(true);
 
-  // 5. Collapse project tree -> applies .is-collapsed + aria-hidden + inert and settles with [hidden]
-  const collapseTreeBtn = view.getByRole('button', { name: translate('editor.tree.collapse') });
-  fireEvent.click(collapseTreeBtn);
+  // 5. Collapse project tree via topbar layout-toggle-left -> applies .is-collapsed + aria-hidden + inert and settles with [hidden]
+  const leftToggle = view.getByTestId('layout-toggle-left');
+  expect(leftToggle.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(leftToggle);
   const tree = view.container.querySelector('.project-tree');
   expect(tree.classList.contains('is-collapsed')).toBe(true);
   expect(tree.getAttribute('aria-hidden')).toBe('true');
   expect(tree.hasAttribute('inert')).toBe(true);
+  expect(leftToggle.getAttribute('aria-pressed')).toBe('false');
   await waitFor(() => expect(tree.hidden).toBe(true));
+  fireEvent.click(leftToggle);
+  await waitFor(() => expect(tree.hidden).toBe(false));
+  expect(leftToggle.getAttribute('aria-pressed')).toBe('true');
 });
 
 test('Tabs aborts active drag immediately when ordered tab keys mutate mid-drag', () => {
@@ -586,9 +630,12 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
     /\.panel-resizing\s+\.project-tree,\s*\.panel-resizing\s+\.inspector-pane,\s*\.panel-resizing\s+\.tool-content,\s*\.panel-resizing\s+\.tool-rail\s*\{[^}]*transition:\s*none\s*!important;/,
   );
 
-  // 4. Zero-jump nav-rail + two-layer clamped fixed-width clip on project-tree, inspector-pane & bottom tools
+  // 4. Zero-jump nav-rail + unified left sidebar island + two-layer clamped fixed-width clip
   expect(styles).toMatch(/\.nav-rail-item\s*\{[^}]*justify-content:\s*flex-start;/);
-  expect(styles).toMatch(/\.project-tree\.is-collapsed\s*\{[^}]*margin-left:\s*-6px;/);
+  expect(styles).toMatch(
+    /\.left-sidebar-island\s*\{[^}]*border:\s*1px solid var\(--line\);[^}]*border-radius:\s*8px;[^}]*overflow:\s*hidden;/,
+  );
+  expect(styles).not.toMatch(/\.project-tree\.is-collapsed\s*\{[^}]*margin-left:\s*-6px;/);
   expect(styles).toMatch(
     /\.project-tree-inner\s*\{[^}]*width:\s*min\(var\(--panel-tree-width,\s*var\(--tree-width\)\),\s*var\(--panel-tree-max-width,\s*600px\)\);/,
   );
@@ -598,7 +645,29 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
   );
   expect(styles).toMatch(/\.tool-content\s*>\s*div\s*\{[^}]*--panel-tools-max-height/);
 
-  // 5. Document tabs hide native scrollbar, expose 18px fade masks, and reserve horizontal touch gesture on reorderable tabs
+  // 5. Unified L0 surround statusbar (no border-top), 4-tier tokens, and seamless tabs with zero blue underlines
+  const statusbarCss = readFileSync('src/app/Statusbar.css', 'utf8');
+  expect(statusbarCss).not.toMatch(/\.statusbar\s*\{[^}]*border-top:/);
+  expect(styles).toMatch(/--shell:\s*#121316;/);
+  expect(styles).toMatch(/--well:\s*#16171b;/);
+  expect(styles).toMatch(/--canvas:\s*#1f2127;/);
+  expect(styles).toMatch(/--card:\s*#252830;/);
+  expect(styles).toMatch(/--shell:\s*#e4e7ec;/);
+  expect(styles).toMatch(/--well:\s*#ecedf1;/);
+  expect(styles).toMatch(/--card:\s*#f7f8fa;/);
+
+  const workspaceCss = readFileSync('src/app/Workspace.css', 'utf8');
+  expect(workspaceCss).not.toMatch(/\.document-tabs-shell\s*\{[^}]*border-bottom:/);
+  expect(workspaceCss).toMatch(
+    /\.document-tabs\s*\{[^}]*background-image:\s*linear-gradient\(var\(--line\),\s*var\(--line\)\);/,
+  );
+  expect(workspaceCss).not.toMatch(/inset\s+0\s+-2px\s+var\(--primary\)/);
+  const toolWindowsCss = readFileSync('src/app/ToolWindows.css', 'utf8');
+  expect(toolWindowsCss).not.toMatch(/inset\s+0\s+2px\s+var\(--primary\)/);
+  const projectTreeCss = readFileSync('src/features/project/ProjectTree.css', 'utf8');
+  expect(projectTreeCss).not.toMatch(/inset\s+0\s+-2px\s+var\(--primary\)/);
+
+  // 6. Document tabs hide native scrollbar, expose 18px fade masks, and reserve horizontal touch gesture on reorderable tabs
   expect(styles).toMatch(/\.document-tabs\s*\{[^}]*scrollbar-width:\s*none;/);
   expect(styles).toMatch(/\.document-tabs::-webkit-scrollbar\s*\{[^}]*height:\s*0;/);
   expect(styles).toMatch(
@@ -608,7 +677,7 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
     /\.document-tabs\s+\[role='presentation'\]\.is-reorderable\s*\{[^}]*touch-action:\s*pan-y;/,
   );
 
-  // 6. Dynamic interaction video audit rule in ui/AGENTS.md
+  // 7. Dynamic interaction video audit rule in ui/AGENTS.md
   const uiAgents = readFileSync('AGENTS.md', 'utf8');
   expect(uiAgents).toMatch(/recordVideo/);
   expect(uiAgents).toMatch(/ffmpeg/);

@@ -6,6 +6,7 @@ import type { Message } from '../i18n';
 import {
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   CircleCheck,
   CircleDashed,
   CircleX,
@@ -113,16 +114,6 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
               <strong>{text(toolLabels[visibleWindow])}</strong>
               <div className="tool-header-actions">
                 {visibleWindow === 'problems' ? <ProblemsValidateAction controller={c} /> : null}
-                <Tooltip label={t('editor.tools.collapse')}>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t('editor.tools.collapse')}
-                    onClick={() => c.setToolWindow(null)}
-                  >
-                    <ChevronDown size={iconSize.control} aria-hidden="true" />
-                  </button>
-                </Tooltip>
               </div>
             </header>
             {visibleWindow === 'problems' ? (
@@ -270,18 +261,36 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
         ) : null}
       </div>
       <nav className="tool-tabs" aria-label={t('editor.tools.bottom')}>
-        {(Object.keys(toolLabels) as ToolWindow[]).map((key) => (
+        <div className="tool-tabs-list">
+          {(Object.keys(toolLabels) as ToolWindow[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="ghost-button"
+              aria-pressed={c.toolWindow === key}
+              onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
+            >
+              {text(toolLabels[key])}
+              {key === 'problems' ? <small>{c.problemCount}</small> : null}
+            </button>
+          ))}
+        </div>
+        <Tooltip label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}>
           <button
-            key={key}
             type="button"
-            className="ghost-button"
-            aria-pressed={c.toolWindow === key}
-            onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
+            className="ghost-button icon-button tool-tabs-toggle"
+            data-testid="bottom-panel-toggle"
+            aria-label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}
+            aria-expanded={open}
+            onClick={() => c.setToolWindow(open ? null : (c.lastToolWindow ?? 'problems'))}
           >
-            {text(toolLabels[key])}
-            {key === 'problems' ? <small>{c.problemCount}</small> : null}
+            {open ? (
+              <ChevronDown size={iconSize.control} aria-hidden="true" />
+            ) : (
+              <ChevronUp size={iconSize.control} aria-hidden="true" />
+            )}
           </button>
-        ))}
+        </Tooltip>
       </nav>
     </section>
   );

@@ -291,21 +291,17 @@ test('opened project topbar exposes drag regions across all blank containers wit
   }
   expect(header.hasAttribute('data-tauri-drag-region')).toBe(true);
 
-  // Deduplicated topbar keeps Validate in StagePipeline (not duplicated in context-toolbar)
-  // and exposes accessible icon buttons for Save and right-side drawer toggles.
+  // Deduplicated topbar keeps Validate in StagePipeline (not duplicated in context-toolbar),
+  // hides static Save/Preview buttons when clean, and exposes the 3-way IDE layout toggle group.
   const contextToolbar = within(within(header).getByTestId('context-toolbar'));
   expect(contextToolbar.queryByRole('button', { name: translate('action.validate') })).toBeNull();
   expect(
     within(header).getByTestId('stage-pipeline').querySelector('[data-stage-id="validate"]'),
   ).toBeTruthy();
-  expect(contextToolbar.getByRole('button', { name: translate('action.save') })).toBeTruthy();
-  expect(
-    contextToolbar.getByRole('button', { name: translate('action.previewSave') }),
-  ).toBeTruthy();
-  expect(within(header).getByRole('button', { name: translate('shell.app.changes') })).toBeTruthy();
-  expect(
-    within(header).getByRole('button', { name: translate('shell.app.fieldHelp') }),
-  ).toBeTruthy();
+  expect(contextToolbar.queryByTestId('toolbar-dirty-actions')).toBeNull();
+  expect(within(header).getByTestId('layout-toggle-left')).toBeTruthy();
+  expect(within(header).getByTestId('layout-toggle-bottom')).toBeTruthy();
+  expect(within(header).getByTestId('layout-toggle-right')).toBeTruthy();
 
   // Interactive controls stay free of data-tauri-drag-region and remain clickable.
   expectNoDragInsideButtons(header);
@@ -317,12 +313,10 @@ test('opened project topbar exposes drag regions across all blank containers wit
   expect(dragTrack.hasAttribute('data-tauri-drag-region')).toBe(true);
   expectNoDragInsideButtons(tabBar);
 
-  const referencesBtn = within(header).getByRole('button', {
-    name: translate('shell.app.references'),
-  });
-  expect(referencesBtn.getAttribute('aria-pressed')).toBe('false');
-  fireEvent.click(referencesBtn);
-  expect(referencesBtn.getAttribute('aria-pressed')).toBe('true');
+  const rightToggleBtn = within(header).getByTestId('layout-toggle-right');
+  expect(rightToggleBtn.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(rightToggleBtn);
+  expect(rightToggleBtn.getAttribute('aria-pressed')).toBe('true');
 
   fireEvent.click(header.querySelector('.toolbar-search'));
   const paletteDialog = await waitFor(() => {

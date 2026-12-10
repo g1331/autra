@@ -205,7 +205,7 @@ async function openWorkbench(language) {
       return reply({
         integrationCandidate: true,
         name: 'Echo',
-        dirty: true,
+        dirty: false,
         files: [],
         issues: [],
       });
@@ -218,7 +218,7 @@ async function openWorkbench(language) {
         inputFingerprint: 'input',
         definitionFingerprint: 'definitions',
         projectPath: null,
-        dirty: true,
+        dirty: false,
         sources: [],
         objects: [],
         fields: [],
@@ -305,16 +305,15 @@ test.each(languages)(
       }),
     ).toBeTruthy();
 
-    // Every toolbar command uses the exact accessible name its menu entry uses;
-    // Validate lives in StagePipeline & Tools menu rather than duplicating in context-toolbar.
+    // Clean state keeps Validate in StagePipeline & Tools menu and hides static Save/Preview buttons
+    // from context-toolbar until unsaved edits or drafts appear.
     const toolbar = within(view.container.querySelector('.context-toolbar')).getAllByRole('button');
     const toolbarNames = toolbar.map(
       (button) => button.getAttribute('aria-label') || button.textContent,
     );
     expect(toolbarNames).not.toContain(translate('action.validate'));
-    expect(toolbarNames).toEqual(
-      expect.arrayContaining([translate('action.save'), translate('action.previewSave')]),
-    );
+    expect(toolbarNames).not.toContain(translate('action.save'));
+    expect(toolbarNames).not.toContain(translate('action.previewSave'));
     const menuItems = [];
     for (const menu of ['file', 'edit', 'view', 'tools', 'help']) {
       menuItems.push(
@@ -329,6 +328,7 @@ test.each(languages)(
       if (
         !button.querySelector('kbd') &&
         !button.classList.contains('toolbar-settings-btn') &&
+        !button.classList.contains('drawer-toggle-btn') &&
         label
       )
         expect(menuItems).toContain(label);
@@ -418,9 +418,20 @@ test.each(languages)(
         name: `${translate('shell.integration.receiveId')} · /App/Echo/RxValue`,
       }).value,
     ).toBe('800');
-    expect(view.getByRole('textbox', { name: translate('shell.integration.period') }).value).toBe(
-      '10',
+    const periodInput = view.getByRole('textbox', { name: translate('shell.integration.period') });
+    expect(periodInput.value).toBe('10');
+
+    // Editing a parameter enters dirty state and surfaces Save + Preview Save in context-toolbar
+    // with exact accessible names matching the File menu.
+    fireEvent.change(periodInput, { target: { value: '20' } });
+    const dirtyToolbar = within(view.container.querySelector('.context-toolbar'));
+    expect(dirtyToolbar.getByTestId('toolbar-save').getAttribute('aria-label')).toBe(
+      translate('action.save'),
     );
+    expect(dirtyToolbar.getByTestId('toolbar-preview-save').getAttribute('aria-label')).toBe(
+      translate('action.previewSave'),
+    );
+    fireEvent.change(periodInput, { target: { value: '10' } });
 
     fireEvent.click(
       openMenu(view, 'view').getByRole('menuitem', { name: translate('shell.document.delivery') }),

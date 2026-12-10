@@ -30,6 +30,7 @@ import {
   writePersistedUiZoom,
   type UiZoomPercent,
 } from './uiZoom';
+import type { ToolWindow } from './shellState';
 import { createOperationRunner } from './operationRunner';
 import { useWorkbenchSession } from './useWorkbenchSession';
 
@@ -104,7 +105,7 @@ function useWorkbenchController() {
         { kind: 'action', label: message('activity.verificationFailure') },
         () => call('verification_owned_failure', { delayMs }),
         (result) => {
-          field('toolWindow')('log');
+          session.patchState({ toolWindow: 'log', lastToolWindow: 'log' });
           field('notice')({
             tone: 'error',
             text: composedMessage(
@@ -221,7 +222,26 @@ function useWorkbenchController() {
       });
     },
     setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
-    setToolWindow: field('toolWindow'),
+    setToolWindow: (
+      next: ToolWindow | null | ((previous: ToolWindow | null) => ToolWindow | null),
+    ) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.toolWindow) : next;
+      session.patchState(
+        resolved !== null
+          ? { toolWindow: resolved, lastToolWindow: resolved }
+          : { toolWindow: null },
+      );
+    },
+    toggleBottomPanel: () => {
+      const current = session.stateRef.current;
+      if (current.toolWindow !== null) {
+        session.patchState({ toolWindow: null });
+      } else {
+        const target = current.lastToolWindow ?? 'problems';
+        session.patchState({ toolWindow: target, lastToolWindow: target });
+      }
+    },
     setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {
       const resolved =
         typeof next === 'function' ? next(session.stateRef.current.treeVisible) : next;

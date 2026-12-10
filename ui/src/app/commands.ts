@@ -299,6 +299,15 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.setTreeVisible((previous) => !previous),
     },
     {
+      id: 'toggle-bottom-panel',
+      group: 'panels',
+      label: message('shell.command.toggleBottomPanel'),
+      menu: 'view',
+      shortcut: 'Ctrl+J',
+      reason: '',
+      run: () => c.toggleBottomPanel(),
+    },
+    {
       id: 'inspector',
       group: 'panels',
       label: message('shell.command.inspector'),

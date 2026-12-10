@@ -17,7 +17,6 @@ import { invoke } from '../ipc';
 import { classifyDroppedPaths, isExternalOpenRequest } from '../features/project/externalOpen';
 import {
   Activity,
-  BookOpen,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -26,26 +25,25 @@ import {
   Code2,
   Cpu,
   Download,
-  FileDiff,
   FolderTree,
   GitCompareArrows,
   Hammer,
   Layers,
   LayoutGrid,
-  Link2,
   MonitorPlay,
   Network,
+  PanelBottom,
+  PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRight,
   Plus,
-  Redo2,
   Save,
   ScrollText,
   Search,
   Settings,
   SlidersHorizontal,
   TriangleAlert,
-  Undo2,
   X,
 } from 'lucide-react';
 import { projectNeedsSave } from '../features/project/state';
@@ -276,7 +274,6 @@ export default function App() {
     };
   }, [inspectorPhase]);
   const toolbarReasonId = useId();
-  const historyReasonId = useId();
   useLayoutEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -319,7 +316,7 @@ export default function App() {
     document.documentElement.dataset.theme = effectiveTheme;
     document
       .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-      ?.setAttribute('content', effectiveTheme === 'dark' ? '#1b1b1b' : '#f3f3f3');
+      ?.setAttribute('content', effectiveTheme === 'dark' ? '#121316' : '#e4e7ec');
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', logo);
   }, [effectiveTheme, logo]);
   const notice = c.notice;
@@ -492,15 +489,6 @@ export default function App() {
     .map(command)
     .filter((entry) => text(entry.reason) !== busyStatus);
   const toolbarReason = reasonIdFor(toolbarCommands, toolbarReasonId, text);
-  const historyCommands = ['undo', 'redo'].map(command);
-  const historyReason = reasonIdFor(historyCommands, historyReasonId, text);
-  const historyTooltip = (entry: Command, summary: typeof c.undoLabel, shortcutLabel: string) => {
-    const base = text(entry.label);
-    const reason = text(entry.reason);
-    if (reason) return `${base} (${shortcutLabel}) · ${reason}`;
-    if (summary) return `${base} · ${text(summary)} (${shortcutLabel})`;
-    return `${base} (${shortcutLabel})`;
-  };
   const dispatchCommand = (id: string) => {
     const entry = commands.find((item) => item.id === id);
     if (!entry || entry.reason) return;
@@ -637,6 +625,13 @@ export default function App() {
         event.preventDefault();
         if (!modal && c.workspace) {
           dispatchCommand('tree');
+        }
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyJ') {
+        event.preventDefault();
+        if (!modal && c.workspace) {
+          c.toggleBottomPanel();
         }
         return;
       }
@@ -850,15 +845,6 @@ export default function App() {
             t(documentLabels.source),
         )
       : t(documentLabels[tab.kind]);
-  const toggleDrawerTab = (tab: Exclude<InspectorTab, 'properties'>) => {
-    const activeDrawerTab = c.inspectorTab === 'properties' ? 'help' : c.inspectorTab;
-    if (c.inspectorVisible && activeDrawerTab === tab) {
-      c.setInspectorVisible(false);
-    } else {
-      c.setInspectorTab(tab);
-      c.setInspectorVisible(true);
-    }
-  };
   const activeDrawerTab: Exclude<InspectorTab, 'properties'> =
     c.inspectorTab === 'properties' ? 'help' : c.inspectorTab;
   const hasUnsavedOrDrafts = c.unapplied || projectNeedsSave(c);
@@ -987,54 +973,19 @@ export default function App() {
                   </button>
                 </>
               ) : null}
-              {c.workspace ? (
-                <>
-                  <div className="toolbar-history-group" role="group">
-                    <Tooltip label={historyTooltip(command('undo'), c.undoLabel, 'Ctrl+Z')}>
-                      <CommandButton
-                        command={command('undo')}
-                        run={() => dispatchCommand('undo')}
-                        className="ghost-button icon-button toolbar-action toolbar-action-history"
-                        data-testid="toolbar-undo"
-                        aria-label={text(command('undo').label)}
-                        reasonId={historyReason(command('undo'))}
-                      >
-                        <Undo2 size={iconSize.inline} aria-hidden="true" />
-                      </CommandButton>
-                    </Tooltip>
-                    <Tooltip label={historyTooltip(command('redo'), c.redoLabel, 'Ctrl+Shift+Z')}>
-                      <CommandButton
-                        command={command('redo')}
-                        run={() => dispatchCommand('redo')}
-                        className="ghost-button icon-button toolbar-action toolbar-action-history"
-                        data-testid="toolbar-redo"
-                        aria-label={text(command('redo').label)}
-                        reasonId={historyReason(command('redo'))}
-                      >
-                        <Redo2 size={iconSize.inline} aria-hidden="true" />
-                      </CommandButton>
-                    </Tooltip>
-                  </div>
-                  <CommandReasons
-                    commands={historyCommands}
-                    id={historyReasonId}
-                    className="visually-hidden"
-                  />
+              {c.workspace && hasUnsavedOrDrafts ? (
+                <div
+                  className="toolbar-dirty-actions"
+                  data-testid="toolbar-dirty-actions"
+                  data-tauri-drag-region
+                >
                   <Tooltip
-                    label={
-                      hasUnsavedOrDrafts
-                        ? `${text(command('save').label)} · ${t('shell.app.unsaved')} (Ctrl+S)`
-                        : `${text(command('save').label)} (Ctrl+S)`
-                    }
+                    label={`${text(command('save').label)} · ${t('shell.app.unsaved')} (Ctrl+S)`}
                   >
                     <CommandButton
                       command={command('save')}
                       run={() => dispatchCommand('save')}
-                      className={
-                        hasUnsavedOrDrafts
-                          ? 'primary-button icon-button toolbar-action-primary toolbar-action-save has-unsaved'
-                          : 'ghost-button icon-button toolbar-action toolbar-action-save'
-                      }
+                      className="primary-button toolbar-action-primary toolbar-action-save has-unsaved"
                       data-testid="toolbar-save"
                       aria-label={text(command('save').label)}
                       reasonId={
@@ -1044,13 +995,12 @@ export default function App() {
                       }
                     >
                       <Save size={iconSize.inline} aria-hidden="true" />
-                      {hasUnsavedOrDrafts ? (
-                        <span
-                          className="save-dirty-dot"
-                          data-testid="toolbar-save-dirty-dot"
-                          aria-hidden="true"
-                        />
-                      ) : null}
+                      <span className="toolbar-save-label">{text(command('save').label)}</span>
+                      <span
+                        className="save-dirty-dot"
+                        data-testid="toolbar-save-dirty-dot"
+                        aria-hidden="true"
+                      />
                     </CommandButton>
                   </Tooltip>
                   <Tooltip label={`${text(command('preview-save').label)} (Ctrl+Shift+S)`}>
@@ -1074,9 +1024,9 @@ export default function App() {
                     id={toolbarReasonId}
                     className="toolbar-reasons"
                   />
-                </>
+                </div>
               ) : null}
-              <Tooltip label={`${t('shell.app.searchPlaceholder')} (Ctrl+K / Ctrl+P)`}>
+              <Tooltip label={`${t('shell.app.toolbarSearchPlaceholder')} (Ctrl+K / Ctrl+P)`}>
                 <button
                   type="button"
                   className="toolbar-search"
@@ -1086,10 +1036,67 @@ export default function App() {
                   }}
                 >
                   <Search size={iconSize.inline} aria-hidden="true" />
-                  <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
+                  <span className="toolbar-search-label">
+                    {t('shell.app.toolbarSearchPlaceholder')}
+                  </span>
                   <kbd>Ctrl+K</kbd>
                 </button>
               </Tooltip>
+              {c.workspace ? (
+                <div
+                  className="topbar-drawer-group topbar-layout-group"
+                  role="group"
+                  aria-label={t('shell.app.layoutControls')}
+                  data-tauri-drag-region
+                >
+                  <Tooltip label={t('shell.app.toggleLeftPanel')}>
+                    <button
+                      type="button"
+                      className="ghost-button icon-button drawer-toggle-btn"
+                      data-testid="layout-toggle-left"
+                      aria-label={t('shell.app.toggleLeftPanel')}
+                      aria-pressed={c.treeVisible}
+                      onClick={() => dispatchCommand('tree')}
+                    >
+                      <PanelLeft size={iconSize.inline} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip label={t('shell.app.toggleBottomPanel')}>
+                    <button
+                      type="button"
+                      className="ghost-button icon-button drawer-toggle-btn"
+                      data-testid="layout-toggle-bottom"
+                      aria-label={t('shell.app.toggleBottomPanel')}
+                      aria-pressed={c.toolWindow !== null}
+                      onClick={() => c.toggleBottomPanel()}
+                    >
+                      <PanelBottom size={iconSize.inline} aria-hidden="true" />
+                      {c.toolWindow === null && c.errorCount > 0 ? (
+                        <span
+                          className="layout-error-dot"
+                          data-testid="layout-bottom-error-dot"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                    </button>
+                  </Tooltip>
+                  <Tooltip label={t('shell.app.toggleRightDrawer')}>
+                    <button
+                      type="button"
+                      className="ghost-button icon-button drawer-toggle-btn"
+                      data-testid="layout-toggle-right"
+                      aria-label={t('shell.app.toggleRightDrawer')}
+                      aria-pressed={c.inspectorVisible}
+                      onClick={() => c.setInspectorVisible(!c.inspectorVisible)}
+                    >
+                      <PanelRight size={iconSize.inline} aria-hidden="true" />
+                      {c.changes.length > 0 || hasUnsavedOrDrafts ? (
+                        <span className="drawer-dot" aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  </Tooltip>
+                </div>
+              ) : null}
               <Tooltip label={settingsTooltip}>
                 <button
                   type="button"
@@ -1108,51 +1115,6 @@ export default function App() {
                 </button>
               </Tooltip>
             </div>
-            {c.workspace ? (
-              <div
-                className="topbar-drawer-group"
-                role="group"
-                aria-label={t('shell.app.drawerControls')}
-                data-tauri-drag-region
-              >
-                <Tooltip label={t('shell.app.references')}>
-                  <button
-                    type="button"
-                    className="ghost-button icon-button drawer-toggle-btn"
-                    aria-label={t('shell.app.references')}
-                    aria-pressed={c.inspectorVisible && activeDrawerTab === 'references'}
-                    onClick={() => toggleDrawerTab('references')}
-                  >
-                    <Link2 size={iconSize.inline} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.app.changes')}>
-                  <button
-                    type="button"
-                    className="ghost-button icon-button drawer-toggle-btn"
-                    aria-label={t('shell.app.changes')}
-                    aria-pressed={c.inspectorVisible && activeDrawerTab === 'changes'}
-                    onClick={() => toggleDrawerTab('changes')}
-                  >
-                    <FileDiff size={iconSize.inline} aria-hidden="true" />
-                    {c.changes.length > 0 || hasUnsavedOrDrafts ? (
-                      <span className="drawer-dot" aria-hidden="true" />
-                    ) : null}
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.app.fieldHelp')}>
-                  <button
-                    type="button"
-                    className="ghost-button icon-button drawer-toggle-btn"
-                    aria-label={t('shell.app.fieldHelp')}
-                    aria-pressed={c.inspectorVisible && activeDrawerTab === 'help'}
-                    onClick={() => toggleDrawerTab('help')}
-                  >
-                    <BookOpen size={iconSize.inline} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-              </div>
-            ) : null}
           </div>
           {c.native ? (
             <WindowControls
@@ -1168,223 +1130,227 @@ export default function App() {
         </header>
         <main className={c.workspace ? 'workspace-frame is-islands' : 'workspace-frame is-welcome'}>
           {c.workspace ? (
-            <nav
-              className={`tool-rail${c.navExpanded ? ' is-expanded' : ''}`}
-              aria-label={t('shell.app.rail')}
-            >
-              <Tooltip label={t('shell.app.architectureShortcut')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
-                  aria-pressed={activeDocument.kind === 'architecture'}
-                  onClick={() => c.openDocument({ kind: 'architecture' })}
-                >
-                  <LayoutGrid size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.architecture')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.document.communication')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
-                  aria-pressed={activeDocument.kind === 'communication'}
-                  onClick={() => c.openDocument({ kind: 'communication' })}
-                >
-                  <Network size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.communication')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.document.diagnostics')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
-                  aria-pressed={activeDocument.kind === 'diagnostics'}
-                  onClick={() => c.openDocument({ kind: 'diagnostics' })}
-                >
-                  <Activity size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.diagnostics')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.document.scheduling')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
-                  aria-pressed={activeDocument.kind === 'scheduling'}
-                  onClick={() => c.openDocument({ kind: 'scheduling' })}
-                >
-                  <Clock size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.scheduling')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.document.testbench')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.testbench')}
-                  aria-pressed={activeDocument.kind === 'testbench'}
-                  onClick={() => c.openDocument({ kind: 'testbench' })}
-                  data-testid="nav-rail-testbench"
-                >
-                  <Cpu size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.testbench')}
-                  </span>
-                </button>
-              </Tooltip>
-              <span className="nav-rail-divider" aria-hidden="true" />
-              <Tooltip label={t('shell.app.treeShortcut')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.command.tree')}
-                  aria-pressed={c.treeVisible}
-                  onClick={() => dispatchCommand('tree')}
-                >
-                  <FolderTree size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.command.tree')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.document.configuration')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.configuration')}
-                  aria-pressed={activeDocument.kind === 'configuration'}
-                  onClick={() => c.openDocument({ kind: 'configuration' })}
-                >
-                  <Layers size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.configuration')}
-                  </span>
-                </button>
-              </Tooltip>
-              {c.workspace.integrationCandidate ? (
-                <Tooltip label={t('shell.document.integration')}>
+            <div className="left-sidebar-island" data-testid="left-sidebar-island">
+              <nav
+                className={`tool-rail${c.navExpanded ? ' is-expanded' : ''}`}
+                aria-label={t('shell.app.rail')}
+              >
+                <Tooltip label={t('shell.app.architectureShortcut')}>
                   <button
                     type="button"
                     className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.integration')}
-                    aria-pressed={activeDocument.kind === 'integration'}
-                    onClick={() => c.openDocument({ kind: 'integration' })}
+                    aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
+                    aria-pressed={activeDocument.kind === 'architecture'}
+                    onClick={() => c.openDocument({ kind: 'architecture' })}
                   >
-                    <SlidersHorizontal size={iconSize.rail} aria-hidden="true" />
+                    <LayoutGrid size={iconSize.rail} aria-hidden="true" />
                     <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.integration')}
+                      {t('shell.document.architecture')}
                     </span>
                   </button>
                 </Tooltip>
-              ) : null}
-              <Tooltip label={t('shell.document.delivery')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.document.delivery')}
-                  aria-pressed={activeDocument.kind === 'delivery'}
-                  onClick={() => c.openDocument({ kind: 'delivery' })}
-                >
-                  <Code2 size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.document.delivery')}
-                  </span>
-                </button>
-              </Tooltip>
-              <span className="nav-rail-divider" aria-hidden="true" />
-              <Tooltip label={t('shell.app.problems')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
-                  aria-pressed={c.toolWindow === 'problems'}
-                  onClick={() => dispatchCommand('problems')}
-                >
-                  <CircleAlert size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('shell.app.problems')}
-                  </span>
-                  {c.errorCount > 0 ? (
-                    <span className="nav-rail-badge mono" aria-hidden="true">
-                      {c.navExpanded ? c.errorCount : ''}
+                <Tooltip label={t('shell.document.communication')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
+                    aria-pressed={activeDocument.kind === 'communication'}
+                    onClick={() => c.openDocument({ kind: 'communication' })}
+                  >
+                    <Network size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.communication')}
                     </span>
-                  ) : null}
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.app.buildShortcut')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
-                  aria-pressed={c.toolWindow === 'build'}
-                  onClick={() => dispatchCommand('build')}
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('shell.document.diagnostics')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
+                    aria-pressed={activeDocument.kind === 'diagnostics'}
+                    onClick={() => c.openDocument({ kind: 'diagnostics' })}
+                  >
+                    <Activity size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.diagnostics')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('shell.document.scheduling')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
+                    aria-pressed={activeDocument.kind === 'scheduling'}
+                    onClick={() => c.openDocument({ kind: 'scheduling' })}
+                  >
+                    <Clock size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.scheduling')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('shell.document.testbench')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.document.testbench')}
+                    aria-pressed={activeDocument.kind === 'testbench'}
+                    onClick={() => c.openDocument({ kind: 'testbench' })}
+                    data-testid="nav-rail-testbench"
+                  >
+                    <Cpu size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.testbench')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <span className="nav-rail-divider" aria-hidden="true" />
+                <Tooltip label={t('shell.app.treeShortcut')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.command.tree')}
+                    aria-pressed={c.treeVisible}
+                    onClick={() => dispatchCommand('tree')}
+                  >
+                    <FolderTree size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.command.tree')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('shell.document.configuration')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.document.configuration')}
+                    aria-pressed={activeDocument.kind === 'configuration'}
+                    onClick={() => c.openDocument({ kind: 'configuration' })}
+                  >
+                    <Layers size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.configuration')}
+                    </span>
+                  </button>
+                </Tooltip>
+                {c.workspace.integrationCandidate ? (
+                  <Tooltip label={t('shell.document.integration')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.integration')}
+                      aria-pressed={activeDocument.kind === 'integration'}
+                      onClick={() => c.openDocument({ kind: 'integration' })}
+                    >
+                      <SlidersHorizontal size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.integration')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                ) : null}
+                <Tooltip label={t('shell.document.delivery')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.document.delivery')}
+                    aria-pressed={activeDocument.kind === 'delivery'}
+                    onClick={() => c.openDocument({ kind: 'delivery' })}
+                  >
+                    <Code2 size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.document.delivery')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <span className="nav-rail-divider" aria-hidden="true" />
+                <Tooltip label={t('shell.app.problems')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
+                    aria-pressed={c.toolWindow === 'problems'}
+                    onClick={() => dispatchCommand('problems')}
+                  >
+                    <CircleAlert size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('shell.app.problems')}
+                    </span>
+                    {c.errorCount > 0 ? (
+                      <span className="nav-rail-badge mono" aria-hidden="true">
+                        {c.navExpanded ? c.errorCount : ''}
+                      </span>
+                    ) : null}
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('shell.app.buildShortcut')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
+                    aria-pressed={c.toolWindow === 'build'}
+                    onClick={() => dispatchCommand('build')}
+                  >
+                    <Hammer size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('editor.tools.tab.build')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('shell.app.hostShortcut')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
+                    aria-pressed={c.toolWindow === 'host'}
+                    onClick={() => dispatchCommand('host')}
+                  >
+                    <MonitorPlay size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('editor.tools.tab.host')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <Tooltip label={t('editor.tools.tab.log')}>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('editor.tools.tab.log')}
+                    aria-pressed={c.toolWindow === 'log'}
+                    onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
+                  >
+                    <ScrollText size={iconSize.rail} aria-hidden="true" />
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t('editor.tools.tab.log')}
+                    </span>
+                  </button>
+                </Tooltip>
+                <span className="nav-rail-spacer" />
+                <Tooltip
+                  label={t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
                 >
-                  <Hammer size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('editor.tools.tab.build')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('shell.app.hostShortcut')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
-                  aria-pressed={c.toolWindow === 'host'}
-                  onClick={() => dispatchCommand('host')}
-                >
-                  <MonitorPlay size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('editor.tools.tab.host')}
-                  </span>
-                </button>
-              </Tooltip>
-              <Tooltip label={t('editor.tools.tab.log')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('editor.tools.tab.log')}
-                  aria-pressed={c.toolWindow === 'log'}
-                  onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
-                >
-                  <ScrollText size={iconSize.rail} aria-hidden="true" />
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t('editor.tools.tab.log')}
-                  </span>
-                </button>
-              </Tooltip>
-              <span className="nav-rail-spacer" />
-              <Tooltip label={t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}>
-                <button
-                  type="button"
-                  className="ghost-button nav-rail-item"
-                  aria-label={c.navExpanded ? undefined : t('shell.app.expandRail')}
-                  onClick={() => c.setNavExpanded((previous) => !previous)}
-                >
-                  {c.navExpanded ? (
-                    <PanelLeftClose size={iconSize.rail} aria-hidden="true" />
-                  ) : (
-                    <PanelLeftOpen size={iconSize.rail} aria-hidden="true" />
-                  )}
-                  <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                    {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
-                  </span>
-                </button>
-              </Tooltip>
-            </nav>
+                  <button
+                    type="button"
+                    className="ghost-button nav-rail-item"
+                    aria-label={c.navExpanded ? undefined : t('shell.app.expandRail')}
+                    onClick={() => c.setNavExpanded((previous) => !previous)}
+                  >
+                    {c.navExpanded ? (
+                      <PanelLeftClose size={iconSize.rail} aria-hidden="true" />
+                    ) : (
+                      <PanelLeftOpen size={iconSize.rail} aria-hidden="true" />
+                    )}
+                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
+                    </span>
+                  </button>
+                </Tooltip>
+              </nav>
+              <ProjectTree controller={c} />
+            </div>
           ) : null}
-          {c.workspace ? <ProjectTree controller={c} /> : null}
           <section className="central-workspace" data-testid="central-workspace">
             {c.workspace ? (
               <>
@@ -1664,10 +1630,21 @@ export default function App() {
                 <span>{t('shell.app.unapplied')}</span>
               </>
             ) : projectNeedsSave(c) ? (
-              <>
-                <TriangleAlert size={12} className="statusbar-icon is-warning" aria-hidden="true" />
-                <span>{t('shell.app.unsaved')}</span>
-              </>
+              <Tooltip label={t('shell.app.statusbarUnsavedHint')}>
+                <button
+                  type="button"
+                  className="ghost-button statusbar-status-btn statusbar-unsaved-btn"
+                  data-testid="statusbar-unsaved-btn"
+                  onClick={() => dispatchCommand('preview-save')}
+                >
+                  <TriangleAlert
+                    size={12}
+                    className="statusbar-icon is-warning"
+                    aria-hidden="true"
+                  />
+                  <span>{t('shell.app.unsaved')}</span>
+                </button>
+              </Tooltip>
             ) : c.workspace ? (
               <>
                 <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
@@ -1830,6 +1807,12 @@ export default function App() {
               </KeyValueRow>
               <KeyValueRow label="Ctrl+Tab / Ctrl+Shift+Tab">
                 <span>{t('shell.help.shortcutSwitchTabs')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+B">
+                <span>{t('shell.command.tree')}</span>
+              </KeyValueRow>
+              <KeyValueRow label="Ctrl+J">
+                <span>{t('shell.command.toggleBottomPanel')}</span>
               </KeyValueRow>
               <KeyValueRow label="Ctrl+,">
                 <span>{t('action.settings')}</span>
