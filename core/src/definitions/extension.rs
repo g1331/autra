@@ -504,8 +504,7 @@ pub(super) fn restore(
                 }
             }
             diagnostics.push(super::validation::diagnostic(
-                None,
-                None,
+                (None, None),
                 "EXTENSION_MISSING",
                 Severity::Warning,
                 crate::message::LocalizedText::messages([

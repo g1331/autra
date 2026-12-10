@@ -247,17 +247,16 @@ pub(super) fn append_stack_lifecycle(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_schm_main_and_package_outputs(
     plan: &ValidatedIntegrationPlan,
     target: BuildTarget,
-    description: &PlanDescription,
     composition: &composition::CompositionContract,
     communication: &can_runtime::CommunicationRuntimeContract,
     authentication_group: &str,
     mut config: String,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<String, Vec<PlanDiagnostic>> {
+    let description = plan.description();
     if description.diagnostic_transport.is_some() {
         let function = c_layout::short_function(
             "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state)",

@@ -21,10 +21,10 @@ use connections::{
     validate_ecu_and_rte_mappings,
 };
 use dcm_services::inspect_dcm_declarations;
-use ports::inspect_component_instance;
+use ports::ComponentInspector;
 use serde::Serialize;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use symbols::check_names;
 
 pub const PROFILE: &str = "singlecore-ecu-v1";
@@ -202,6 +202,15 @@ pub(in crate::integration) fn inspect_ownership(
     inspect_with_transport(graph, false)
 }
 
+#[derive(Clone, Copy)]
+struct EcuComposition<'a> {
+    graph: &'a Graph,
+    system: usize,
+    ecu: usize,
+    root: usize,
+    composition: usize,
+}
+
 fn inspect_with_transport(
     graph: &Graph,
     include_transport: bool,
@@ -258,33 +267,24 @@ fn inspect_with_transport(
         return Err(fail(graph, composition, "APPLICATION_COMPONENT_MISSING"));
     }
     let mut components = Vec::new();
-    let mut types = BTreeSet::new();
-    let rte_types = super::rte_types::inspect(graph)?;
-    let mut arrays = BTreeMap::new();
-    let mut common_period = None;
-    for instance in graph.descendants(composition, "SW-COMPONENT-PROTOTYPE") {
-        components.push(inspect_component_instance(
-            graph,
-            system,
-            ecu,
-            instance,
-            &targets,
-            &dcm_modes,
-            &rte_types,
-            &mut types,
-            &mut arrays,
-            &mut common_period,
-        )?);
-    }
-    validate_ecu_and_rte_mappings(graph, system, ecu, root, &components)?;
-    let (connections, mode_connections) =
-        inspect_assembly_connectors(graph, composition, &components)?;
-    let network_endpoints = inspect_network_endpoints(
+    let scope = EcuComposition {
         graph,
         system,
         ecu,
         root,
         composition,
+    };
+    let rte_types = super::rte_types::inspect(graph)?;
+    let mut inspector = ComponentInspector::new(scope, &targets, &dcm_modes, &rte_types);
+    for instance in graph.descendants(composition, "SW-COMPONENT-PROTOTYPE") {
+        components.push(inspector.inspect_instance(instance)?);
+    }
+    let (types, arrays, common_period) = inspector.into_findings();
+    validate_ecu_and_rte_mappings(graph, system, ecu, root, &components)?;
+    let (connections, mode_connections) =
+        inspect_assembly_connectors(graph, composition, &components)?;
+    let network_endpoints = inspect_network_endpoints(
+        scope,
         &generation,
         &components,
         &connections,

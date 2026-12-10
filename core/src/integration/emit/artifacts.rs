@@ -1618,183 +1618,193 @@ fn render_module_resource_consumption(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_module_package(
-    plan: &PlanDescription,
-    module: &str,
-    sources: &BTreeSet<String>,
-    composition: &super::composition::CompositionContract,
-    entries: &BTreeMap<String, Vec<SymbolContract>>,
-    types: &BTreeMap<String, usize>,
-    elements: &mut String,
-    selected_packages: &mut String,
-    private_entries: &mut String,
-) -> Result<(), Vec<PlanDiagnostic>> {
-    let package = if module == "Ecu_HostBusSM" {
-        "Autsaro_HostBusSM".into()
-    } else {
-        format!("AUTOSAR_{module}")
-    };
-    let module_start = elements.len();
-    let paths = select_module_sources(module, sources, composition)?;
-    let contracts = entries.get(module).map(Vec::as_slice).unwrap_or(&[]);
-    let ModuleBehaviorXml {
-        module_entries,
-        refs,
-        entities,
-        events,
-    } = render_module_entries_and_entities(
-        plan,
-        module,
-        &package,
-        contracts,
-        types,
-        private_entries,
-    )?;
-    let (expected, dependencies) = render_module_dependencies(plan, module)?;
-    let areas = exclusive_area(module)
+struct ImplementationPackages {
+    elements: String,
+    selected_packages: String,
+    private_entries: String,
+}
+
+impl ImplementationPackages {
+    fn render_module(
+        &mut self,
+        plan: &PlanDescription,
+        module: &str,
+        sources: &BTreeSet<String>,
+        composition: &super::composition::CompositionContract,
+        entries: &BTreeMap<String, Vec<SymbolContract>>,
+        types: &BTreeMap<String, usize>,
+    ) -> Result<(), Vec<PlanDiagnostic>> {
+        let Self {
+            elements,
+            selected_packages,
+            private_entries,
+        } = self;
+        let package = if module == "Ecu_HostBusSM" {
+            "Autsaro_HostBusSM".into()
+        } else {
+            format!("AUTOSAR_{module}")
+        };
+        let module_start = elements.len();
+        let paths = select_module_sources(module, sources, composition)?;
+        let contracts = entries.get(module).map(Vec::as_slice).unwrap_or(&[]);
+        let ModuleBehaviorXml {
+            module_entries,
+            refs,
+            entities,
+            events,
+        } = render_module_entries_and_entities(
+            plan,
+            module,
+            &package,
+            contracts,
+            types,
+            private_entries,
+        )?;
+        let (expected, dependencies) = render_module_dependencies(plan, module)?;
+        let areas = exclusive_area(module)
         .map(|area| format!("<EXCLUSIVE-AREAS><EXCLUSIVE-AREA><SHORT-NAME>{area}</SHORT-NAME></EXCLUSIVE-AREA></EXCLUSIVE-AREAS>"))
         .unwrap_or_default();
-    let module_id = super::catalog::module_id(module)
-        .map(|id| format!("<MODULE-ID>{id}</MODULE-ID>"))
-        .unwrap_or_default();
-    let provided = if module == "Dcm" {
-        let mut xml = String::from("<PROVIDED-MODE-GROUPS>");
-        for definition in &plan.ecu_composition()?.dcm_modes {
-            let group = &definition.group;
-            xml.push_str(&format!("<MODE-DECLARATION-GROUP-PROTOTYPE><SHORT-NAME>{group}</SHORT-NAME><TYPE-TREF DEST=\"MODE-DECLARATION-GROUP\">/AUTOSAR_Dcm/{group}</TYPE-TREF></MODE-DECLARATION-GROUP-PROTOTYPE>"));
-        }
-        xml.push_str("</PROVIDED-MODE-GROUPS>");
-        xml
-    } else {
-        let groups = plan
+        let module_id = super::catalog::module_id(module)
+            .map(|id| format!("<MODULE-ID>{id}</MODULE-ID>"))
+            .unwrap_or_default();
+        let provided = if module == "Dcm" {
+            let mut xml = String::from("<PROVIDED-MODE-GROUPS>");
+            for definition in &plan.ecu_composition()?.dcm_modes {
+                let group = &definition.group;
+                xml.push_str(&format!("<MODE-DECLARATION-GROUP-PROTOTYPE><SHORT-NAME>{group}</SHORT-NAME><TYPE-TREF DEST=\"MODE-DECLARATION-GROUP\">/AUTOSAR_Dcm/{group}</TYPE-TREF></MODE-DECLARATION-GROUP-PROTOTYPE>"));
+            }
+            xml.push_str("</PROVIDED-MODE-GROUPS>");
+            xml
+        } else {
+            let groups = plan
             .ecu_composition()?
             .mode_machines
             .iter()
             .filter(|machine| machine.module == module)
             .map(|machine| format!("<MODE-DECLARATION-GROUP-PROTOTYPE><SHORT-NAME>{}</SHORT-NAME><TYPE-TREF DEST=\"MODE-DECLARATION-GROUP\">{}</TYPE-TREF></MODE-DECLARATION-GROUP-PROTOTYPE>", super::short_name(&machine.bsw_group), super::xml_text(&machine.group)))
             .collect::<String>();
-        if groups.is_empty() {
-            groups
-        } else {
-            format!("<PROVIDED-MODE-GROUPS>{groups}</PROVIDED-MODE-GROUPS>")
-        }
-    };
-    let mode_types = if module == "Dcm" {
-        "<DATA-TYPE-MAPPING-REFS><DATA-TYPE-MAPPING-REF DEST=\"DATA-TYPE-MAPPING-SET\">/AUTOSAR_Dcm/DcmModeTypes</DATA-TYPE-MAPPING-REF></DATA-TYPE-MAPPING-REFS>"
-    } else {
-        ""
-    };
-    let prefixes = if module == "Dcm" {
-        "<SCHEDULER-NAME-PREFIXS><BSW-SCHEDULER-NAME-PREFIX><SHORT-NAME>Dcm</SHORT-NAME><SYMBOL>Dcm</SYMBOL></BSW-SCHEDULER-NAME-PREFIX></SCHEDULER-NAME-PREFIXS>"
-    } else if module == "Rte" {
-        "<SCHEDULER-NAME-PREFIXS><BSW-SCHEDULER-NAME-PREFIX><SHORT-NAME>SchM</SHORT-NAME><SYMBOL>SchM</SYMBOL></BSW-SCHEDULER-NAME-PREFIX></SCHEDULER-NAME-PREFIXS>"
-    } else {
-        ""
-    };
-    let super::rte_memory::Description {
-        constants,
-        variables,
-        types: rte_types,
-    } = if module == "Rte" {
-        super::rte_memory::description(plan)?
-    } else {
-        super::rte_memory::Description::default()
-    };
-    elements.push_str(&format!("<BSW-MODULE-DESCRIPTION><SHORT-NAME>{module}</SHORT-NAME><CATEGORY>BSW_MODULE</CATEGORY>{expected}<IMPLEMENTED-ENTRYS>{refs}</IMPLEMENTED-ENTRYS>{module_id}{dependencies}{provided}<INTERNAL-BEHAVIORS><BSW-INTERNAL-BEHAVIOR><SHORT-NAME>HostBehavior</SHORT-NAME>{constants}{mode_types}{areas}{variables}<ENTITYS>{entities}</ENTITYS><EVENTS>{events}</EVENTS>{prefixes}</BSW-INTERNAL-BEHAVIOR></INTERNAL-BEHAVIORS></BSW-MODULE-DESCRIPTION>"));
-    elements.push_str(&rte_types);
-    if module == "Dcm" {
-        let mode_native = types["Rte_ModeType_DcmDiagnosticSessionControl"];
-        let mut maps = String::new();
-        for definition in &plan.ecu_composition()?.dcm_modes {
-            let group = &definition.group;
-            let initial = definition.modes[0];
-            elements.push_str(&format!("<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>Rte_ModeType_{group}</SHORT-NAME><CATEGORY>VALUE</CATEGORY><SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><BASE-TYPE-REF DEST=\"SW-BASE-TYPE\">/HostArtifacts/Native{mode_native}</BASE-TYPE-REF></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS></IMPLEMENTATION-DATA-TYPE><MODE-DECLARATION-GROUP><SHORT-NAME>{group}</SHORT-NAME><CATEGORY>EXPLICIT_ORDER</CATEGORY><INITIAL-MODE-REF DEST=\"MODE-DECLARATION\">/AUTOSAR_Dcm/{group}/{initial}</INITIAL-MODE-REF><MODE-DECLARATIONS>"));
-            for (value, mode) in definition.modes.iter().enumerate() {
-                elements.push_str(&format!("<MODE-DECLARATION><SHORT-NAME>{mode}</SHORT-NAME><VALUE>{value}</VALUE></MODE-DECLARATION>"));
+            if groups.is_empty() {
+                groups
+            } else {
+                format!("<PROVIDED-MODE-GROUPS>{groups}</PROVIDED-MODE-GROUPS>")
             }
-            elements.push_str("</MODE-DECLARATIONS><ON-TRANSITION-VALUE>255</ON-TRANSITION-VALUE></MODE-DECLARATION-GROUP>");
-            maps.push_str(&format!("<MODE-REQUEST-TYPE-MAP><IMPLEMENTATION-DATA-TYPE-REF DEST=\"IMPLEMENTATION-DATA-TYPE\">/AUTOSAR_Dcm/Rte_ModeType_{group}</IMPLEMENTATION-DATA-TYPE-REF><MODE-GROUP-REF DEST=\"MODE-DECLARATION-GROUP\">/AUTOSAR_Dcm/{group}</MODE-GROUP-REF></MODE-REQUEST-TYPE-MAP>"));
+        };
+        let mode_types = if module == "Dcm" {
+            "<DATA-TYPE-MAPPING-REFS><DATA-TYPE-MAPPING-REF DEST=\"DATA-TYPE-MAPPING-SET\">/AUTOSAR_Dcm/DcmModeTypes</DATA-TYPE-MAPPING-REF></DATA-TYPE-MAPPING-REFS>"
+        } else {
+            ""
+        };
+        let prefixes = if module == "Dcm" {
+            "<SCHEDULER-NAME-PREFIXS><BSW-SCHEDULER-NAME-PREFIX><SHORT-NAME>Dcm</SHORT-NAME><SYMBOL>Dcm</SYMBOL></BSW-SCHEDULER-NAME-PREFIX></SCHEDULER-NAME-PREFIXS>"
+        } else if module == "Rte" {
+            "<SCHEDULER-NAME-PREFIXS><BSW-SCHEDULER-NAME-PREFIX><SHORT-NAME>SchM</SHORT-NAME><SYMBOL>SchM</SYMBOL></BSW-SCHEDULER-NAME-PREFIX></SCHEDULER-NAME-PREFIXS>"
+        } else {
+            ""
+        };
+        let super::rte_memory::Description {
+            constants,
+            variables,
+            types: rte_types,
+        } = if module == "Rte" {
+            super::rte_memory::description(plan)?
+        } else {
+            super::rte_memory::Description::default()
+        };
+        elements.push_str(&format!("<BSW-MODULE-DESCRIPTION><SHORT-NAME>{module}</SHORT-NAME><CATEGORY>BSW_MODULE</CATEGORY>{expected}<IMPLEMENTED-ENTRYS>{refs}</IMPLEMENTED-ENTRYS>{module_id}{dependencies}{provided}<INTERNAL-BEHAVIORS><BSW-INTERNAL-BEHAVIOR><SHORT-NAME>HostBehavior</SHORT-NAME>{constants}{mode_types}{areas}{variables}<ENTITYS>{entities}</ENTITYS><EVENTS>{events}</EVENTS>{prefixes}</BSW-INTERNAL-BEHAVIOR></INTERNAL-BEHAVIORS></BSW-MODULE-DESCRIPTION>"));
+        elements.push_str(&rte_types);
+        if module == "Dcm" {
+            let mode_native = types["Rte_ModeType_DcmDiagnosticSessionControl"];
+            let mut maps = String::new();
+            for definition in &plan.ecu_composition()?.dcm_modes {
+                let group = &definition.group;
+                let initial = definition.modes[0];
+                elements.push_str(&format!("<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>Rte_ModeType_{group}</SHORT-NAME><CATEGORY>VALUE</CATEGORY><SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><BASE-TYPE-REF DEST=\"SW-BASE-TYPE\">/HostArtifacts/Native{mode_native}</BASE-TYPE-REF></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS></IMPLEMENTATION-DATA-TYPE><MODE-DECLARATION-GROUP><SHORT-NAME>{group}</SHORT-NAME><CATEGORY>EXPLICIT_ORDER</CATEGORY><INITIAL-MODE-REF DEST=\"MODE-DECLARATION\">/AUTOSAR_Dcm/{group}/{initial}</INITIAL-MODE-REF><MODE-DECLARATIONS>"));
+                for (value, mode) in definition.modes.iter().enumerate() {
+                    elements.push_str(&format!("<MODE-DECLARATION><SHORT-NAME>{mode}</SHORT-NAME><VALUE>{value}</VALUE></MODE-DECLARATION>"));
+                }
+                elements.push_str("</MODE-DECLARATIONS><ON-TRANSITION-VALUE>255</ON-TRANSITION-VALUE></MODE-DECLARATION-GROUP>");
+                maps.push_str(&format!("<MODE-REQUEST-TYPE-MAP><IMPLEMENTATION-DATA-TYPE-REF DEST=\"IMPLEMENTATION-DATA-TYPE\">/AUTOSAR_Dcm/Rte_ModeType_{group}</IMPLEMENTATION-DATA-TYPE-REF><MODE-GROUP-REF DEST=\"MODE-DECLARATION-GROUP\">/AUTOSAR_Dcm/{group}</MODE-GROUP-REF></MODE-REQUEST-TYPE-MAP>"));
+            }
+            elements.push_str(&format!("<DATA-TYPE-MAPPING-SET><SHORT-NAME>DcmModeTypes</SHORT-NAME><MODE-REQUEST-TYPE-MAPS>{maps}</MODE-REQUEST-TYPE-MAPS></DATA-TYPE-MAPPING-SET>"));
         }
-        elements.push_str(&format!("<DATA-TYPE-MAPPING-SET><SHORT-NAME>DcmModeTypes</SHORT-NAME><MODE-REQUEST-TYPE-MAPS>{maps}</MODE-REQUEST-TYPE-MAPS></DATA-TYPE-MAPPING-SET>"));
-    }
-    let artifacts: String = paths
-        .iter()
-        .map(|p| {
-            format!(
-                "<AUTOSAR-ENGINEERING-OBJECT>{}</AUTOSAR-ENGINEERING-OBJECT>",
-                artifact(p)
-            )
-        })
-        .collect();
-    let generated = if matches!(module, "Rte" | "Can" | "Os" | "LSduR" | "PduR") {
-        format!("<GENERATED-ARTIFACTS>{}</GENERATED-ARTIFACTS>", paths.iter().map(|p| format!("<DEPENDENCY-ON-ARTIFACT><SHORT-NAME>{}</SHORT-NAME><ARTIFACT-DESCRIPTOR>{}</ARTIFACT-DESCRIPTOR><USAGES><USAGE>COMPILE</USAGE></USAGES></DEPENDENCY-ON-ARTIFACT>", c_name(p), artifact(p))).collect::<String>())
-    } else {
-        String::new()
-    };
-    let resource = render_module_resource_consumption(plan, module, &package)?;
-    let vendor_id = if module == "Rte" {
-        composition.generation.code_vendor_id
-    } else {
-        0
-    };
-    let version = if module == "Rte" {
-        &composition.generation.software_version
-    } else if module == "Arti" {
-        env!("ARTI_SOFTWARE_VERSION")
-    } else {
-        env!("AUTSARO_SOFTWARE_VERSION")
-    };
-    let revision = if module == "Rte" {
-        composition
-            .generation
-            .revision_suffix
-            .as_ref()
-            .map(|suffix| {
+        let artifacts: String = paths
+            .iter()
+            .map(|p| {
                 format!(
-                    "<DESC><L-2 L=\"EN\">Configuration revision suffix: {}</L-2></DESC>",
-                    super::xml_text(suffix)
+                    "<AUTOSAR-ENGINEERING-OBJECT>{}</AUTOSAR-ENGINEERING-OBJECT>",
+                    artifact(p)
                 )
             })
-            .unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let mc_support = if module == "Rte" {
-        "<MC-SUPPORT><EMULATION-SUPPORTS><MC-SW-EMULATION-METHOD-SUPPORT><CATEGORY>NONE</CATEGORY></MC-SW-EMULATION-METHOD-SUPPORT></EMULATION-SUPPORTS></MC-SUPPORT>"
-    } else {
-        ""
-    };
-    // A shared header needs a MEMMAP requiredArtifact, not just a generated-file reference.
-    let mapping_owners = match module {
-        "Arti" => vec!["Os"],
-        "Crc" => vec!["Crc"],
-        "Fee" => vec!["Fee", "Det", "Fls"],
-        "Fls" => vec!["Fls", "Det"],
-        "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
-        "Dem" => vec!["Dem", "Det", "NvM"],
-        "EcuM" => vec!["Rte", "NvM"],
-        "LSduR" | "PduR" => vec![module, "Rte"],
-        _ => Vec::new(),
-    };
-    let required = if mapping_owners.is_empty() {
-        String::new()
-    } else {
-        let mappings: String = mapping_owners.iter().map(|owner| format!("<DEPENDENCY-ON-ARTIFACT><SHORT-NAME>required_{owner}_MemMap_h</SHORT-NAME><CATEGORY>MEMMAP</CATEGORY><ARTIFACT-DESCRIPTOR><SHORT-LABEL>{owner}_MemMap.h</SHORT-LABEL><CATEGORY>SWHDR</CATEGORY></ARTIFACT-DESCRIPTOR><USAGES><USAGE>COMPILE</USAGE></USAGES></DEPENDENCY-ON-ARTIFACT>")).collect();
-        format!("<REQUIRED-ARTIFACTS>{mappings}</REQUIRED-ARTIFACTS>")
-    };
-    elements.push_str(&format!(r#"<BSW-IMPLEMENTATION><SHORT-NAME>{module}HostImplementation</SHORT-NAME>{revision}<CODE-DESCRIPTORS><CODE><SHORT-NAME>DeliveredCode</SHORT-NAME><ARTIFACT-DESCRIPTORS>{artifacts}</ARTIFACT-DESCRIPTORS></CODE></CODE-DESCRIPTORS>{generated}{mc_support}<PROGRAMMING-LANGUAGE>C</PROGRAMMING-LANGUAGE>{required}{resource}<SW-VERSION>{version}</SW-VERSION><USED-CODE-GENERATOR>Autosar host ECU generator</USED-CODE-GENERATOR><VENDOR-ID>{vendor_id}</VENDOR-ID><AR-RELEASE-VERSION>4.10.0</AR-RELEASE-VERSION><BEHAVIOR-REF DEST="BSW-INTERNAL-BEHAVIOR">/{package}/{module}/HostBehavior</BEHAVIOR-REF></BSW-IMPLEMENTATION>"#));
-    let body = elements.split_off(module_start);
-    let entry_package = if module_entries.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "<AR-PACKAGES><AR-PACKAGE><SHORT-NAME>BswModuleEntrys</SHORT-NAME><ELEMENTS>{module_entries}</ELEMENTS></AR-PACKAGE></AR-PACKAGES>"
-        )
-    };
-    selected_packages.push_str(&format!("<AR-PACKAGE><SHORT-NAME>{package}</SHORT-NAME><ELEMENTS>{body}</ELEMENTS>{entry_package}</AR-PACKAGE>"));
+            .collect();
+        let generated = if matches!(module, "Rte" | "Can" | "Os" | "LSduR" | "PduR") {
+            format!("<GENERATED-ARTIFACTS>{}</GENERATED-ARTIFACTS>", paths.iter().map(|p| format!("<DEPENDENCY-ON-ARTIFACT><SHORT-NAME>{}</SHORT-NAME><ARTIFACT-DESCRIPTOR>{}</ARTIFACT-DESCRIPTOR><USAGES><USAGE>COMPILE</USAGE></USAGES></DEPENDENCY-ON-ARTIFACT>", c_name(p), artifact(p))).collect::<String>())
+        } else {
+            String::new()
+        };
+        let resource = render_module_resource_consumption(plan, module, &package)?;
+        let vendor_id = if module == "Rte" {
+            composition.generation.code_vendor_id
+        } else {
+            0
+        };
+        let version = if module == "Rte" {
+            &composition.generation.software_version
+        } else if module == "Arti" {
+            env!("ARTI_SOFTWARE_VERSION")
+        } else {
+            env!("AUTSARO_SOFTWARE_VERSION")
+        };
+        let revision = if module == "Rte" {
+            composition
+                .generation
+                .revision_suffix
+                .as_ref()
+                .map(|suffix| {
+                    format!(
+                        "<DESC><L-2 L=\"EN\">Configuration revision suffix: {}</L-2></DESC>",
+                        super::xml_text(suffix)
+                    )
+                })
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let mc_support = if module == "Rte" {
+            "<MC-SUPPORT><EMULATION-SUPPORTS><MC-SW-EMULATION-METHOD-SUPPORT><CATEGORY>NONE</CATEGORY></MC-SW-EMULATION-METHOD-SUPPORT></EMULATION-SUPPORTS></MC-SUPPORT>"
+        } else {
+            ""
+        };
+        // A shared header needs a MEMMAP requiredArtifact, not just a generated-file reference.
+        let mapping_owners = match module {
+            "Arti" => vec!["Os"],
+            "Crc" => vec!["Crc"],
+            "Fee" => vec!["Fee", "Det", "Fls"],
+            "Fls" => vec!["Fls", "Det"],
+            "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
+            "Dem" => vec!["Dem", "Det", "NvM"],
+            "EcuM" => vec!["Rte", "NvM"],
+            "LSduR" | "PduR" => vec![module, "Rte"],
+            _ => Vec::new(),
+        };
+        let required = if mapping_owners.is_empty() {
+            String::new()
+        } else {
+            let mappings: String = mapping_owners.iter().map(|owner| format!("<DEPENDENCY-ON-ARTIFACT><SHORT-NAME>required_{owner}_MemMap_h</SHORT-NAME><CATEGORY>MEMMAP</CATEGORY><ARTIFACT-DESCRIPTOR><SHORT-LABEL>{owner}_MemMap.h</SHORT-LABEL><CATEGORY>SWHDR</CATEGORY></ARTIFACT-DESCRIPTOR><USAGES><USAGE>COMPILE</USAGE></USAGES></DEPENDENCY-ON-ARTIFACT>")).collect();
+            format!("<REQUIRED-ARTIFACTS>{mappings}</REQUIRED-ARTIFACTS>")
+        };
+        elements.push_str(&format!(r#"<BSW-IMPLEMENTATION><SHORT-NAME>{module}HostImplementation</SHORT-NAME>{revision}<CODE-DESCRIPTORS><CODE><SHORT-NAME>DeliveredCode</SHORT-NAME><ARTIFACT-DESCRIPTORS>{artifacts}</ARTIFACT-DESCRIPTORS></CODE></CODE-DESCRIPTORS>{generated}{mc_support}<PROGRAMMING-LANGUAGE>C</PROGRAMMING-LANGUAGE>{required}{resource}<SW-VERSION>{version}</SW-VERSION><USED-CODE-GENERATOR>Autosar host ECU generator</USED-CODE-GENERATOR><VENDOR-ID>{vendor_id}</VENDOR-ID><AR-RELEASE-VERSION>4.10.0</AR-RELEASE-VERSION><BEHAVIOR-REF DEST="BSW-INTERNAL-BEHAVIOR">/{package}/{module}/HostBehavior</BEHAVIOR-REF></BSW-IMPLEMENTATION>"#));
+        let body = elements.split_off(module_start);
+        let entry_package = if module_entries.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<AR-PACKAGES><AR-PACKAGE><SHORT-NAME>BswModuleEntrys</SHORT-NAME><ELEMENTS>{module_entries}</ELEMENTS></AR-PACKAGE></AR-PACKAGES>"
+            )
+        };
+        selected_packages.push_str(&format!("<AR-PACKAGE><SHORT-NAME>{package}</SHORT-NAME><ELEMENTS>{body}</ELEMENTS>{entry_package}</AR-PACKAGE>"));
 
-    Ok(())
+        Ok(())
+    }
 }
 
 fn append_swc_bsw_mappings(
@@ -1843,7 +1853,7 @@ pub(in crate::integration) fn files(
         entries.entry("EcuM".into()).or_default();
     }
     merge_delivered_header_contracts(delivered, &mut entries)?;
-    let (types, mut elements) = render_native_base_types(plan, delivered, &entries)?;
+    let (types, elements) = render_native_base_types(plan, delivered, &entries)?;
     let modules: &[&str] = &[
         "Can",
         "Crc",
@@ -1865,8 +1875,11 @@ pub(in crate::integration) fn files(
         "Rte",
     ];
     let composition = plan.ecu_composition()?;
-    let mut selected_packages = String::new();
-    let mut private_entries = String::new();
+    let mut packages = ImplementationPackages {
+        elements,
+        selected_packages: String::new(),
+        private_entries: String::new(),
+    };
     for module in modules
         .iter()
         .copied()
@@ -1878,18 +1891,13 @@ pub(in crate::integration) fn files(
                 .filter(|module| delivered.contains_key(format!("bsw/src/{module}.c").as_str())),
         )
     {
-        render_module_package(
-            plan,
-            module,
-            &sources,
-            composition,
-            &entries,
-            &types,
-            &mut elements,
-            &mut selected_packages,
-            &mut private_entries,
-        )?;
+        packages.render_module(plan, module, &sources, composition, &entries, &types)?;
     }
+    let ImplementationPackages {
+        mut elements,
+        mut selected_packages,
+        private_entries,
+    } = packages;
     append_swc_bsw_mappings(plan, &mut elements)?;
 
     if !private_entries.is_empty() {

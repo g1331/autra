@@ -260,113 +260,63 @@ pub(super) fn inspect_workspace_comm(
         parsed_docs.push(doc);
     }
 
-    let mut ecu_name = String::new();
-    let mut ecu_node_override: Option<String> = None;
-    let mut tx_period_ms: Option<u32> = None;
-    let mut frame_port_dirs: BTreeMap<String, String> = BTreeMap::new();
-    let mut signal_port_timeouts: BTreeMap<String, u32> = BTreeMap::new();
-    let mut base_type_signed: BTreeMap<String, bool> = BTreeMap::new();
-    let mut signals: BTreeMap<String, RawSignalInfo> = BTreeMap::new();
-    let mut pdus: BTreeMap<String, RawPduInfo> = BTreeMap::new();
-    let mut frames: BTreeMap<String, RawFrameInfo> = BTreeMap::new();
-    let mut clusters: Vec<RawCluster> = Vec::new();
-    let mut ecuc_pdu_by_trigger: BTreeMap<String, String> = BTreeMap::new();
-    let mut com_signals_by_mapping: BTreeMap<String, RawComSignal> = BTreeMap::new();
-    let mut com_ipdus_by_ecuc_pdu: BTreeMap<String, RawComIPdu> = BTreeMap::new();
-    let mut canif_pdus_by_ecuc_pdu: BTreeMap<String, RawCanIfPdu> = BTreeMap::new();
-    let mut com_user_by_mapping: BTreeMap<String, String> = BTreeMap::new();
-    let mut pdur_src_by_path: BTreeMap<String, (Option<String>, Option<bool>)> = BTreeMap::new();
-    let mut pdur_dest_by_path: BTreeMap<String, Option<String>> = BTreeMap::new();
-    let mut pdur_raw_routes: Vec<(String, Option<String>, Vec<String>)> = Vec::new();
-    let mut can_controllers: BTreeMap<String, RawCanController> = BTreeMap::new();
-    let mut canif_hrh_to_ctrl: BTreeMap<String, String> = BTreeMap::new();
-    let mut canif_hth_to_ctrl: BTreeMap<String, String> = BTreeMap::new();
-    let mut canif_buf_to_hth: BTreeMap<String, String> = BTreeMap::new();
-    let mut canif_ctrl_to_can_ctrl: BTreeMap<String, String> = BTreeMap::new();
-    let mut can_hohs: Vec<(String, String, Option<String>)> = Vec::new();
-    let mut sr_mappings: Vec<RawSrMapping> = Vec::new();
-    let mut var_access_by_port: BTreeMap<String, String> = BTreeMap::new();
-    let mut all_short_names = BTreeSet::new();
-    let mut ecuc_modules = BTreeSet::new();
-    let mut canif_rx_containers: Vec<(String, u16)> = Vec::new();
-    let mut canif_tx_containers: Vec<(String, u16)> = Vec::new();
-    let mut used_pdur_handles = BTreeSet::new();
-    let mut used_cbk_handles = BTreeSet::new();
-    let mut references = Vec::new();
-    let mut nodes_by_path = BTreeMap::new();
-    let mut echo_swc_path: Option<String> = None;
-    let mut echo_periodic_path: Option<String> = None;
-    let mut extract_package_loc: Option<NodeLoc> = None;
-    let mut data_mappings_loc: Option<NodeLoc> = None;
-    let mut ecuc_pdus_loc: Option<NodeLoc> = None;
-    let mut com_config_loc: Option<NodeLoc> = None;
-    let mut canif_config_loc: Option<NodeLoc> = None;
-    let mut pdur_routes_loc: Option<NodeLoc> = None;
-    let mut rte_com_user_loc: Option<NodeLoc> = None;
-    let mut types_package_loc: Option<NodeLoc> = None;
-    let mut type_mapping_set_loc: Option<NodeLoc> = None;
-    let mut existing_types = BTreeSet::new();
-
+    let mut index = RawWorkspaceIndex::default();
     for (file_idx, doc) in parsed_docs.iter().enumerate() {
         let file_name = Path::new(&files[file_idx].0)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| files[file_idx].0.clone());
         let mut stack: Vec<(String, Range<usize>, String, Option<String>)> = Vec::new();
-        walk_arxml(
-            doc.root_element(),
-            file_idx,
-            &file_name,
-            "",
-            &mut stack,
-            &mut ecu_name,
-            &mut ecu_node_override,
-            &mut tx_period_ms,
-            &mut frame_port_dirs,
-            &mut signal_port_timeouts,
-            &mut base_type_signed,
-            &mut signals,
-            &mut pdus,
-            &mut frames,
-            &mut clusters,
-            &mut ecuc_pdu_by_trigger,
-            &mut com_signals_by_mapping,
-            &mut com_ipdus_by_ecuc_pdu,
-            &mut canif_pdus_by_ecuc_pdu,
-            &mut com_user_by_mapping,
-            &mut pdur_src_by_path,
-            &mut pdur_dest_by_path,
-            &mut pdur_raw_routes,
-            &mut can_controllers,
-            &mut canif_hrh_to_ctrl,
-            &mut canif_hth_to_ctrl,
-            &mut canif_buf_to_hth,
-            &mut canif_ctrl_to_can_ctrl,
-            &mut can_hohs,
-            &mut sr_mappings,
-            &mut var_access_by_port,
-            &mut all_short_names,
-            &mut ecuc_modules,
-            &mut canif_rx_containers,
-            &mut canif_tx_containers,
-            &mut used_pdur_handles,
-            &mut used_cbk_handles,
-            &mut references,
-            &mut nodes_by_path,
-            &mut echo_swc_path,
-            &mut echo_periodic_path,
-            &mut extract_package_loc,
-            &mut data_mappings_loc,
-            &mut ecuc_pdus_loc,
-            &mut com_config_loc,
-            &mut canif_config_loc,
-            &mut pdur_routes_loc,
-            &mut rte_com_user_loc,
-            &mut types_package_loc,
-            &mut type_mapping_set_loc,
-            &mut existing_types,
-        );
+        index.collect(doc.root_element(), file_idx, &file_name, "", &mut stack);
     }
+    let RawWorkspaceIndex {
+        mut ecu_name,
+        ecu_node_override,
+        tx_period_ms,
+        frame_port_dirs,
+        signal_port_timeouts,
+        base_type_signed,
+        signals,
+        pdus,
+        frames,
+        clusters,
+        ecuc_pdu_by_trigger,
+        com_signals_by_mapping,
+        com_ipdus_by_ecuc_pdu,
+        canif_pdus_by_ecuc_pdu,
+        com_user_by_mapping,
+        pdur_src_by_path,
+        pdur_dest_by_path,
+        pdur_raw_routes,
+        can_controllers,
+        canif_hrh_to_ctrl,
+        canif_hth_to_ctrl,
+        canif_buf_to_hth,
+        canif_ctrl_to_can_ctrl,
+        can_hohs,
+        sr_mappings,
+        var_access_by_port,
+        all_short_names,
+        ecuc_modules,
+        canif_rx_containers,
+        canif_tx_containers,
+        used_pdur_handles,
+        used_cbk_handles,
+        references,
+        nodes_by_path,
+        echo_swc_path,
+        echo_periodic_path,
+        extract_package_loc,
+        data_mappings_loc,
+        ecuc_pdus_loc,
+        com_config_loc,
+        canif_config_loc,
+        pdur_routes_loc,
+        rte_com_user_loc,
+        types_package_loc,
+        type_mapping_set_loc,
+        existing_types,
+    } = index;
 
     // Resolve PduR routes to distinguish standard 1:1 Com<->CanIf routes from gateway routes.
     let mut pdur_routes_by_pdu: BTreeMap<String, Vec<PduRRouteInfo>> = BTreeMap::new();
@@ -837,792 +787,777 @@ pub(super) fn inspect_workspace_comm(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn walk_arxml(
-    node: Node<'_, '_>,
-    file_idx: usize,
-    file_name: &str,
-    parent_path: &str,
-    owner_stack: &mut Vec<(String, Range<usize>, String, Option<String>)>,
-    ecu_name: &mut String,
-    ecu_node_override: &mut Option<String>,
-    tx_period_ms: &mut Option<u32>,
-    frame_port_dirs: &mut BTreeMap<String, String>,
-    signal_port_timeouts: &mut BTreeMap<String, u32>,
-    base_type_signed: &mut BTreeMap<String, bool>,
-    signals: &mut BTreeMap<String, RawSignalInfo>,
-    pdus: &mut BTreeMap<String, RawPduInfo>,
-    frames: &mut BTreeMap<String, RawFrameInfo>,
-    clusters: &mut Vec<RawCluster>,
-    ecuc_pdu_by_trigger: &mut BTreeMap<String, String>,
-    com_signals_by_mapping: &mut BTreeMap<String, RawComSignal>,
-    com_ipdus_by_ecuc_pdu: &mut BTreeMap<String, RawComIPdu>,
-    canif_pdus_by_ecuc_pdu: &mut BTreeMap<String, RawCanIfPdu>,
-    com_user_by_mapping: &mut BTreeMap<String, String>,
-    pdur_src_by_path: &mut BTreeMap<String, (Option<String>, Option<bool>)>,
-    pdur_dest_by_path: &mut BTreeMap<String, Option<String>>,
-    pdur_raw_routes: &mut Vec<(String, Option<String>, Vec<String>)>,
-    can_controllers: &mut BTreeMap<String, RawCanController>,
-    canif_hrh_to_ctrl: &mut BTreeMap<String, String>,
-    canif_hth_to_ctrl: &mut BTreeMap<String, String>,
-    canif_buf_to_hth: &mut BTreeMap<String, String>,
-    canif_ctrl_to_can_ctrl: &mut BTreeMap<String, String>,
-    can_hohs: &mut Vec<(String, String, Option<String>)>,
-    sr_mappings: &mut Vec<RawSrMapping>,
-    var_access_by_port: &mut BTreeMap<String, String>,
-    all_short_names: &mut BTreeSet<String>,
-    ecuc_modules: &mut BTreeSet<String>,
-    canif_rx_containers: &mut Vec<(String, u16)>,
-    canif_tx_containers: &mut Vec<(String, u16)>,
-    used_pdur_handles: &mut BTreeSet<u16>,
-    used_cbk_handles: &mut BTreeSet<u16>,
-    references: &mut Vec<ReferenceOccurrence>,
-    nodes_by_path: &mut BTreeMap<String, NodeLoc>,
-    echo_swc_path: &mut Option<String>,
-    echo_periodic_path: &mut Option<String>,
-    extract_package_loc: &mut Option<NodeLoc>,
-    data_mappings_loc: &mut Option<NodeLoc>,
-    ecuc_pdus_loc: &mut Option<NodeLoc>,
-    com_config_loc: &mut Option<NodeLoc>,
-    canif_config_loc: &mut Option<NodeLoc>,
-    pdur_routes_loc: &mut Option<NodeLoc>,
-    rte_com_user_loc: &mut Option<NodeLoc>,
-    types_package_loc: &mut Option<NodeLoc>,
-    type_mapping_set_loc: &mut Option<NodeLoc>,
-    existing_types: &mut BTreeSet<String>,
-) {
-    let tag = node.tag_name().name();
-    let short_name = child_text(node, "SHORT-NAME");
-    let def_ref = child_text(node, "DEFINITION-REF").map(str::to_owned);
+#[derive(Default)]
+struct RawWorkspaceIndex {
+    ecu_name: String,
+    ecu_node_override: Option<String>,
+    tx_period_ms: Option<u32>,
+    frame_port_dirs: BTreeMap<String, String>,
+    signal_port_timeouts: BTreeMap<String, u32>,
+    base_type_signed: BTreeMap<String, bool>,
+    signals: BTreeMap<String, RawSignalInfo>,
+    pdus: BTreeMap<String, RawPduInfo>,
+    frames: BTreeMap<String, RawFrameInfo>,
+    clusters: Vec<RawCluster>,
+    ecuc_pdu_by_trigger: BTreeMap<String, String>,
+    com_signals_by_mapping: BTreeMap<String, RawComSignal>,
+    com_ipdus_by_ecuc_pdu: BTreeMap<String, RawComIPdu>,
+    canif_pdus_by_ecuc_pdu: BTreeMap<String, RawCanIfPdu>,
+    com_user_by_mapping: BTreeMap<String, String>,
+    pdur_src_by_path: BTreeMap<String, (Option<String>, Option<bool>)>,
+    pdur_dest_by_path: BTreeMap<String, Option<String>>,
+    pdur_raw_routes: Vec<(String, Option<String>, Vec<String>)>,
+    can_controllers: BTreeMap<String, RawCanController>,
+    canif_hrh_to_ctrl: BTreeMap<String, String>,
+    canif_hth_to_ctrl: BTreeMap<String, String>,
+    canif_buf_to_hth: BTreeMap<String, String>,
+    canif_ctrl_to_can_ctrl: BTreeMap<String, String>,
+    can_hohs: Vec<(String, String, Option<String>)>,
+    sr_mappings: Vec<RawSrMapping>,
+    var_access_by_port: BTreeMap<String, String>,
+    all_short_names: BTreeSet<String>,
+    ecuc_modules: BTreeSet<String>,
+    canif_rx_containers: Vec<(String, u16)>,
+    canif_tx_containers: Vec<(String, u16)>,
+    used_pdur_handles: BTreeSet<u16>,
+    used_cbk_handles: BTreeSet<u16>,
+    references: Vec<ReferenceOccurrence>,
+    nodes_by_path: BTreeMap<String, NodeLoc>,
+    echo_swc_path: Option<String>,
+    echo_periodic_path: Option<String>,
+    extract_package_loc: Option<NodeLoc>,
+    data_mappings_loc: Option<NodeLoc>,
+    ecuc_pdus_loc: Option<NodeLoc>,
+    com_config_loc: Option<NodeLoc>,
+    canif_config_loc: Option<NodeLoc>,
+    pdur_routes_loc: Option<NodeLoc>,
+    rte_com_user_loc: Option<NodeLoc>,
+    types_package_loc: Option<NodeLoc>,
+    type_mapping_set_loc: Option<NodeLoc>,
+    existing_types: BTreeSet<String>,
+}
 
-    let (current_path, pushed_owner) = match short_name {
-        Some(name) if !name.is_empty() => {
-            all_short_names.insert(name.to_owned());
-            let path = if parent_path.is_empty() {
-                format!("/{name}")
-            } else {
-                format!("{parent_path}/{name}")
-            };
-            nodes_by_path.insert(
-                path.clone(),
-                NodeLoc {
-                    file_idx,
-                    range: node.range(),
-                    path: path.clone(),
-                },
-            );
-            owner_stack.push((path.clone(), node.range(), tag.to_owned(), def_ref.clone()));
-            (path, true)
-        }
-        _ => {
-            if matches!(
-                tag,
-                "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
-                    | "ASSEMBLY-SW-CONNECTOR"
-                    | "DELEGATION-SW-CONNECTOR"
-            ) {
-                let display_owner = if tag == "SENDER-RECEIVER-TO-SIGNAL-MAPPING" {
-                    let port = node
-                        .descendants()
-                        .find(|n| n.has_tag_name("CONTEXT-PORT-REF"))
-                        .and_then(|n| n.text())
-                        .map(str::trim);
-                    match port {
-                        Some(p) if !p.is_empty() => format!("{parent_path}/{tag} ({p})"),
-                        _ => format!("{parent_path}/{tag}"),
-                    }
+impl RawWorkspaceIndex {
+    fn collect(
+        &mut self,
+        node: Node<'_, '_>,
+        file_idx: usize,
+        file_name: &str,
+        parent_path: &str,
+        owner_stack: &mut Vec<(String, Range<usize>, String, Option<String>)>,
+    ) {
+        let tag = node.tag_name().name();
+        let short_name = child_text(node, "SHORT-NAME");
+        let def_ref = child_text(node, "DEFINITION-REF").map(str::to_owned);
+
+        let (current_path, pushed_owner) = match short_name {
+            Some(name) if !name.is_empty() => {
+                self.all_short_names.insert(name.to_owned());
+                let path = if parent_path.is_empty() {
+                    format!("/{name}")
                 } else {
-                    format!("{parent_path}/{tag}")
+                    format!("{parent_path}/{name}")
                 };
-                owner_stack.push((display_owner, node.range(), tag.to_owned(), def_ref.clone()));
-                (parent_path.to_owned(), true)
-            } else {
-                (parent_path.to_owned(), false)
+                self.nodes_by_path.insert(
+                    path.clone(),
+                    NodeLoc {
+                        file_idx,
+                        range: node.range(),
+                        path: path.clone(),
+                    },
+                );
+                owner_stack.push((path.clone(), node.range(), tag.to_owned(), def_ref.clone()));
+                (path, true)
             }
-        }
-    };
-
-    // Record every *-REF / *-TREF (excluding DEFINITION-REF) and product <SD> reference for impact scanning.
-    let is_ref_tag = (tag.ends_with("-REF") || tag.ends_with("-TREF")) && tag != "DEFINITION-REF";
-    let is_sd_ref = crate::arxml::is_product_sd_reference(node);
-    if (is_ref_tag || is_sd_ref)
-        && let Some(target) = node.text().map(str::trim).filter(|s| s.starts_with('/'))
-        && !target.starts_with("/AUTOSAR/EcucDefs/")
-        && let Some((owner_path, owner_range, owner_tag, owner_def)) = owner_stack.last()
-    {
-        let sdg_gid = if is_sd_ref {
-            node.parent_element()
-                .and_then(|p| p.attribute("GID"))
-                .map(str::to_owned)
-        } else {
-            None
+            _ => {
+                if matches!(
+                    tag,
+                    "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
+                        | "ASSEMBLY-SW-CONNECTOR"
+                        | "DELEGATION-SW-CONNECTOR"
+                ) {
+                    let display_owner = if tag == "SENDER-RECEIVER-TO-SIGNAL-MAPPING" {
+                        let port = node
+                            .descendants()
+                            .find(|n| n.has_tag_name("CONTEXT-PORT-REF"))
+                            .and_then(|n| n.text())
+                            .map(str::trim);
+                        match port {
+                            Some(p) if !p.is_empty() => format!("{parent_path}/{tag} ({p})"),
+                            _ => format!("{parent_path}/{tag}"),
+                        }
+                    } else {
+                        format!("{parent_path}/{tag}")
+                    };
+                    owner_stack.push((
+                        display_owner,
+                        node.range(),
+                        tag.to_owned(),
+                        def_ref.clone(),
+                    ));
+                    (parent_path.to_owned(), true)
+                } else {
+                    (parent_path.to_owned(), false)
+                }
+            }
         };
-        references.push(ReferenceOccurrence {
-            file_idx,
-            file_name: file_name.to_owned(),
-            owner_path: owner_path.clone(),
-            owner_range: owner_range.clone(),
-            owner_tag: owner_tag.clone(),
-            owner_def_ref: owner_def.clone(),
-            sdg_gid,
-            target_path: target.to_owned(),
-        });
-    }
 
-    match tag {
-        "AR-PACKAGE" => {
-            if short_name == Some("Extract") && extract_package_loc.is_none() {
-                *extract_package_loc = nodes_by_path.get(&current_path).cloned();
-            } else if short_name == Some("Types") && types_package_loc.is_none() {
-                *types_package_loc = nodes_by_path.get(&current_path).cloned();
-            }
+        // Record every *-REF / *-TREF (excluding DEFINITION-REF) and product <SD> reference for impact scanning.
+        let is_ref_tag =
+            (tag.ends_with("-REF") || tag.ends_with("-TREF")) && tag != "DEFINITION-REF";
+        let is_sd_ref = crate::arxml::is_product_sd_reference(node);
+        if (is_ref_tag || is_sd_ref)
+            && let Some(target) = node.text().map(str::trim).filter(|s| s.starts_with('/'))
+            && !target.starts_with("/AUTOSAR/EcucDefs/")
+            && let Some((owner_path, owner_range, owner_tag, owner_def)) = owner_stack.last()
+        {
+            let sdg_gid = if is_sd_ref {
+                node.parent_element()
+                    .and_then(|p| p.attribute("GID"))
+                    .map(str::to_owned)
+            } else {
+                None
+            };
+            self.references.push(ReferenceOccurrence {
+                file_idx,
+                file_name: file_name.to_owned(),
+                owner_path: owner_path.clone(),
+                owner_range: owner_range.clone(),
+                owner_tag: owner_tag.clone(),
+                owner_def_ref: owner_def.clone(),
+                sdg_gid,
+                target_path: target.to_owned(),
+            });
         }
-        "DATA-MAPPINGS" => {
-            if data_mappings_loc.is_none() {
-                *data_mappings_loc = Some(NodeLoc {
-                    file_idx,
-                    range: node.range(),
-                    path: current_path.clone(),
-                });
+
+        match tag {
+            "AR-PACKAGE" => {
+                if short_name == Some("Extract") && self.extract_package_loc.is_none() {
+                    self.extract_package_loc = self.nodes_by_path.get(&current_path).cloned();
+                } else if short_name == Some("Types") && self.types_package_loc.is_none() {
+                    self.types_package_loc = self.nodes_by_path.get(&current_path).cloned();
+                }
             }
-        }
-        "DATA-TYPE-MAPPING-SET" => {
-            if short_name == Some("ApplicationTypes")
-                || (type_mapping_set_loc.is_none() && current_path.starts_with("/Types/"))
-            {
-                *type_mapping_set_loc = nodes_by_path.get(&current_path).cloned();
-            }
-        }
-        "SW-BASE-TYPE"
-        | "IMPLEMENTATION-DATA-TYPE"
-        | "APPLICATION-PRIMITIVE-DATA-TYPE"
-        | "SENDER-RECEIVER-INTERFACE" => {
-            existing_types.insert(current_path.clone());
-            if tag == "SW-BASE-TYPE" {
-                let encoding = child_text(node, "BASE-TYPE-ENCODING").unwrap_or("");
-                let native = child_text(node, "NATIVE-DECLARATION").unwrap_or("");
-                let signed =
-                    encoding == "2C" || native.starts_with("sint") || native.starts_with("int");
-                base_type_signed.insert(current_path.clone(), signed);
-            }
-        }
-        "ECU-INSTANCE" => {
-            if ecu_name.is_empty()
-                && let Some(name) = short_name
-            {
-                *ecu_name = name.to_owned();
-            }
-            let meta = extract_dbc_admin_data(node);
-            if ecu_node_override.is_none()
-                && let Some(n) = meta.get("ecuNode").filter(|s| !s.trim().is_empty())
-            {
-                *ecu_node_override = Some(n.clone());
-            }
-        }
-        "APPLICATION-SW-COMPONENT-TYPE" => {
-            if echo_swc_path.is_none() || short_name == Some("EchoApplication") {
-                *echo_swc_path = Some(current_path.clone());
-            }
-        }
-        "RUNNABLE-ENTITY" => {
-            if short_name == Some("Periodic")
-                && echo_swc_path
-                    .as_deref()
-                    .is_some_and(|p| current_path.starts_with(p))
-            {
-                *echo_periodic_path = Some(current_path.clone());
-            }
-        }
-        "VARIABLE-ACCESS" => {
-            if echo_periodic_path
-                .as_deref()
-                .is_some_and(|p| current_path.starts_with(p))
-                && let Some(port_ref) = node
-                    .descendants()
-                    .find(|n| n.has_tag_name("PORT-PROTOTYPE-REF"))
-                    .and_then(|n| n.text())
-                    .map(str::trim)
-            {
-                var_access_by_port.insert(port_ref.to_owned(), current_path.clone());
-            }
-        }
-        "SENDER-RECEIVER-TO-SIGNAL-MAPPING" => {
-            if let Some(sys_sig) = child_text(node, "SYSTEM-SIGNAL-REF") {
-                let component_ref = node
-                    .descendants()
-                    .find(|n| n.has_tag_name("CONTEXT-COMPONENT-REF"))
-                    .and_then(|n| n.text())
-                    .map(|s| s.trim().to_owned());
-                let composition_ref = node
-                    .descendants()
-                    .find(|n| n.has_tag_name("CONTEXT-COMPOSITION-REF"))
-                    .and_then(|n| n.text())
-                    .map(|s| s.trim().to_owned());
-                let port_ref = node
-                    .descendants()
-                    .find(|n| n.has_tag_name("CONTEXT-PORT-REF"))
-                    .and_then(|n| n.text())
-                    .map(|s| s.trim().to_owned());
-                sr_mappings.push(RawSrMapping {
-                    loc: NodeLoc {
+            "DATA-MAPPINGS" => {
+                if self.data_mappings_loc.is_none() {
+                    self.data_mappings_loc = Some(NodeLoc {
                         file_idx,
                         range: node.range(),
                         path: current_path.clone(),
-                    },
-                    system_signal_ref: sys_sig.to_owned(),
-                    component_ref,
-                    composition_ref,
-                    port_ref,
-                });
-            }
-        }
-        "FRAME-PORT" => {
-            if let Some(dir) = child_text(node, "COMMUNICATION-DIRECTION") {
-                frame_port_dirs.insert(current_path.clone(), dir.to_owned());
-            }
-        }
-        "I-SIGNAL-PORT" => {
-            if let Some(timeout_s) = child_text(node, "TIMEOUT")
-                && let Some(ms) = seconds_str_to_ms(timeout_s)
-            {
-                signal_port_timeouts.insert(current_path.clone(), ms);
-            }
-        }
-        "I-SIGNAL" => {
-            let bit_length = child_text(node, "LENGTH")
-                .and_then(|v| v.parse::<u16>().ok())
-                .unwrap_or(0);
-            let initial_value = node
-                .descendants()
-                .find(|n| n.has_tag_name("VALUE"))
-                .and_then(|n| n.text())
-                .and_then(|v| v.trim().parse::<i64>().ok())
-                .unwrap_or(0);
-            let base_type_ref = node
-                .descendants()
-                .find(|n| n.has_tag_name("BASE-TYPE-REF"))
-                .and_then(|n| n.text())
-                .map(|s| s.trim().to_owned());
-            let system_signal_ref = child_text(node, "SYSTEM-SIGNAL-REF").map(str::to_owned);
-            signals.insert(
-                current_path.clone(),
-                RawSignalInfo {
-                    short_name: short_name.unwrap_or("").to_owned(),
-                    bit_length,
-                    initial_value,
-                    base_type_ref,
-                    system_signal_ref,
-                    meta: extract_dbc_admin_data(node),
-                },
-            );
-        }
-        "I-SIGNAL-I-PDU" => {
-            let length = child_text(node, "LENGTH")
-                .and_then(|v| v.parse::<u8>().ok())
-                .unwrap_or(0);
-            let mut mappings = Vec::new();
-            for map in node
-                .descendants()
-                .filter(|n| n.has_tag_name("I-SIGNAL-TO-I-PDU-MAPPING"))
-            {
-                let map_short = child_text(map, "SHORT-NAME").unwrap_or("");
-                let mapping_path = if map_short.is_empty() {
-                    current_path.clone()
-                } else {
-                    format!("{current_path}/{map_short}")
-                };
-                let Some(sig_ref) = child_text(map, "I-SIGNAL-REF") else {
-                    continue;
-                };
-                let start_position = child_text(map, "START-POSITION")
-                    .and_then(|v| v.parse::<u16>().ok())
-                    .unwrap_or(0);
-                let big_endian =
-                    child_text(map, "PACKING-BYTE-ORDER") == Some("MOST-SIGNIFICANT-BYTE-FIRST");
-                mappings.push(RawSignalMapping {
-                    mapping_path,
-                    i_signal_ref: sig_ref.to_owned(),
-                    start_position,
-                    big_endian,
-                });
-            }
-            pdus.insert(current_path.clone(), RawPduInfo { length, mappings });
-        }
-        "CAN-FRAME" => {
-            let frame_length = child_text(node, "FRAME-LENGTH")
-                .and_then(|v| v.parse::<u8>().ok())
-                .unwrap_or(0);
-            let pdu_ref_node = node.descendants().find(|n| n.has_tag_name("PDU-REF"));
-            let pdu_ref = pdu_ref_node
-                .and_then(|n| n.text())
-                .map(|s| s.trim().to_owned());
-            let pdu_dest = pdu_ref_node
-                .and_then(|n| n.attribute("DEST"))
-                .map(str::to_owned);
-            frames.insert(
-                current_path.clone(),
-                RawFrameInfo {
-                    short_name: short_name.unwrap_or("").to_owned(),
-                    frame_length,
-                    pdu_ref,
-                    pdu_dest,
-                    meta: extract_dbc_admin_data(node),
-                },
-            );
-        }
-        "CAN-CLUSTER" => {
-            let nominal_bitrate = node
-                .descendants()
-                .find(|n| n.has_tag_name("BAUDRATE"))
-                .and_then(|n| n.text())
-                .and_then(|v| v.trim().parse::<u32>().ok());
-            let connector_path = node
-                .descendants()
-                .find(|n| n.has_tag_name("COMMUNICATION-CONNECTOR-REF"))
-                .and_then(|n| n.text())
-                .map(|s| s.trim().to_owned());
-            let channel_short = node
-                .descendants()
-                .find(|n| n.has_tag_name("CAN-PHYSICAL-CHANNEL"))
-                .and_then(|c| child_text(c, "SHORT-NAME"))
-                .unwrap_or("Channel");
-            let channel_prefix = format!("{current_path}/{channel_short}");
-
-            let mut triggerings = Vec::new();
-            for trig in node
-                .descendants()
-                .filter(|n| n.has_tag_name("CAN-FRAME-TRIGGERING"))
-            {
-                let Some(frame_ref) = child_text(trig, "FRAME-REF") else {
-                    continue;
-                };
-                let t_short = child_text(trig, "SHORT-NAME").unwrap_or("");
-                let t_path = format!("{channel_prefix}/{t_short}");
-                let can_id = child_text(trig, "IDENTIFIER")
-                    .and_then(parse_u32_any_radix)
-                    .unwrap_or(0);
-                let extended = child_text(trig, "CAN-ADDRESSING-MODE") == Some("EXTENDED");
-                let fd = child_text(trig, "CAN-FD-FRAME-SUPPORT") == Some("true");
-                let frame_port_ref = trig
-                    .descendants()
-                    .find(|n| n.has_tag_name("FRAME-PORT-REF"))
-                    .and_then(|n| n.text())
-                    .map(|s| s.trim().to_owned());
-                let pdu_trigger_ref = trig
-                    .descendants()
-                    .find(|n| n.has_tag_name("PDU-TRIGGERING-REF"))
-                    .and_then(|n| n.text())
-                    .map(|s| s.trim().to_owned());
-                triggerings.push(RawTriggering {
-                    path: t_path,
-                    frame_ref: frame_ref.to_owned(),
-                    pdu_trigger_ref,
-                    frame_port_ref,
-                    can_id,
-                    extended,
-                    fd,
-                });
-            }
-
-            let mut signal_triggers_by_isig = BTreeMap::new();
-            for st in node
-                .descendants()
-                .filter(|n| n.has_tag_name("I-SIGNAL-TRIGGERING"))
-            {
-                let st_short = child_text(st, "SHORT-NAME").unwrap_or("");
-                let st_path = format!("{channel_prefix}/{st_short}");
-                if let Some(isig_ref) = child_text(st, "I-SIGNAL-REF") {
-                    let port_ref = st
-                        .descendants()
-                        .find(|n| n.has_tag_name("I-SIGNAL-PORT-REF"))
-                        .and_then(|n| n.text())
-                        .map(|s| s.trim().to_owned());
-                    signal_triggers_by_isig.insert(isig_ref.to_owned(), (st_path, port_ref));
+                    });
                 }
             }
-
-            let mut pdu_triggers_port_by_path = BTreeMap::new();
-            for pt in node
-                .descendants()
-                .filter(|n| n.has_tag_name("PDU-TRIGGERING"))
-            {
-                let pt_short = child_text(pt, "SHORT-NAME").unwrap_or("");
-                let pt_path = format!("{channel_prefix}/{pt_short}");
-                let port_ref = pt
+            "DATA-TYPE-MAPPING-SET" => {
+                if short_name == Some("ApplicationTypes")
+                    || (self.type_mapping_set_loc.is_none() && current_path.starts_with("/Types/"))
+                {
+                    self.type_mapping_set_loc = self.nodes_by_path.get(&current_path).cloned();
+                }
+            }
+            "SW-BASE-TYPE"
+            | "IMPLEMENTATION-DATA-TYPE"
+            | "APPLICATION-PRIMITIVE-DATA-TYPE"
+            | "SENDER-RECEIVER-INTERFACE" => {
+                self.existing_types.insert(current_path.clone());
+                if tag == "SW-BASE-TYPE" {
+                    let encoding = child_text(node, "BASE-TYPE-ENCODING").unwrap_or("");
+                    let native = child_text(node, "NATIVE-DECLARATION").unwrap_or("");
+                    let signed =
+                        encoding == "2C" || native.starts_with("sint") || native.starts_with("int");
+                    self.base_type_signed.insert(current_path.clone(), signed);
+                }
+            }
+            "ECU-INSTANCE" => {
+                if self.ecu_name.is_empty()
+                    && let Some(name) = short_name
+                {
+                    self.ecu_name = name.to_owned();
+                }
+                let meta = extract_dbc_admin_data(node);
+                if self.ecu_node_override.is_none()
+                    && let Some(n) = meta.get("ecuNode").filter(|s| !s.trim().is_empty())
+                {
+                    self.ecu_node_override = Some(n.clone());
+                }
+            }
+            "APPLICATION-SW-COMPONENT-TYPE" => {
+                if self.echo_swc_path.is_none() || short_name == Some("EchoApplication") {
+                    self.echo_swc_path = Some(current_path.clone());
+                }
+            }
+            "RUNNABLE-ENTITY" => {
+                if short_name == Some("Periodic")
+                    && self
+                        .echo_swc_path
+                        .as_deref()
+                        .is_some_and(|p| current_path.starts_with(p))
+                {
+                    self.echo_periodic_path = Some(current_path.clone());
+                }
+            }
+            "VARIABLE-ACCESS" => {
+                if self
+                    .echo_periodic_path
+                    .as_deref()
+                    .is_some_and(|p| current_path.starts_with(p))
+                    && let Some(port_ref) = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("PORT-PROTOTYPE-REF"))
+                        .and_then(|n| n.text())
+                        .map(str::trim)
+                {
+                    self.var_access_by_port
+                        .insert(port_ref.to_owned(), current_path.clone());
+                }
+            }
+            "SENDER-RECEIVER-TO-SIGNAL-MAPPING" => {
+                if let Some(sys_sig) = child_text(node, "SYSTEM-SIGNAL-REF") {
+                    let component_ref = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("CONTEXT-COMPONENT-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    let composition_ref = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("CONTEXT-COMPOSITION-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    let port_ref = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("CONTEXT-PORT-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    self.sr_mappings.push(RawSrMapping {
+                        loc: NodeLoc {
+                            file_idx,
+                            range: node.range(),
+                            path: current_path.clone(),
+                        },
+                        system_signal_ref: sys_sig.to_owned(),
+                        component_ref,
+                        composition_ref,
+                        port_ref,
+                    });
+                }
+            }
+            "FRAME-PORT" => {
+                if let Some(dir) = child_text(node, "COMMUNICATION-DIRECTION") {
+                    self.frame_port_dirs
+                        .insert(current_path.clone(), dir.to_owned());
+                }
+            }
+            "I-SIGNAL-PORT" => {
+                if let Some(timeout_s) = child_text(node, "TIMEOUT")
+                    && let Some(ms) = seconds_str_to_ms(timeout_s)
+                {
+                    self.signal_port_timeouts.insert(current_path.clone(), ms);
+                }
+            }
+            "I-SIGNAL" => {
+                let bit_length = child_text(node, "LENGTH")
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .unwrap_or(0);
+                let initial_value = node
                     .descendants()
-                    .find(|n| n.has_tag_name("I-PDU-PORT-REF"))
+                    .find(|n| n.has_tag_name("VALUE"))
+                    .and_then(|n| n.text())
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+                    .unwrap_or(0);
+                let base_type_ref = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("BASE-TYPE-REF"))
                     .and_then(|n| n.text())
                     .map(|s| s.trim().to_owned());
-                pdu_triggers_port_by_path.insert(pt_path, port_ref);
+                let system_signal_ref = child_text(node, "SYSTEM-SIGNAL-REF").map(str::to_owned);
+                self.signals.insert(
+                    current_path.clone(),
+                    RawSignalInfo {
+                        short_name: short_name.unwrap_or("").to_owned(),
+                        bit_length,
+                        initial_value,
+                        base_type_ref,
+                        system_signal_ref,
+                        meta: extract_dbc_admin_data(node),
+                    },
+                );
             }
+            "I-SIGNAL-I-PDU" => {
+                let length = child_text(node, "LENGTH")
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(0);
+                let mut mappings = Vec::new();
+                for map in node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("I-SIGNAL-TO-I-PDU-MAPPING"))
+                {
+                    let map_short = child_text(map, "SHORT-NAME").unwrap_or("");
+                    let mapping_path = if map_short.is_empty() {
+                        current_path.clone()
+                    } else {
+                        format!("{current_path}/{map_short}")
+                    };
+                    let Some(sig_ref) = child_text(map, "I-SIGNAL-REF") else {
+                        continue;
+                    };
+                    let start_position = child_text(map, "START-POSITION")
+                        .and_then(|v| v.parse::<u16>().ok())
+                        .unwrap_or(0);
+                    let big_endian = child_text(map, "PACKING-BYTE-ORDER")
+                        == Some("MOST-SIGNIFICANT-BYTE-FIRST");
+                    mappings.push(RawSignalMapping {
+                        mapping_path,
+                        i_signal_ref: sig_ref.to_owned(),
+                        start_position,
+                        big_endian,
+                    });
+                }
+                self.pdus
+                    .insert(current_path.clone(), RawPduInfo { length, mappings });
+            }
+            "CAN-FRAME" => {
+                let frame_length = child_text(node, "FRAME-LENGTH")
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(0);
+                let pdu_ref_node = node.descendants().find(|n| n.has_tag_name("PDU-REF"));
+                let pdu_ref = pdu_ref_node
+                    .and_then(|n| n.text())
+                    .map(|s| s.trim().to_owned());
+                let pdu_dest = pdu_ref_node
+                    .and_then(|n| n.attribute("DEST"))
+                    .map(str::to_owned);
+                self.frames.insert(
+                    current_path.clone(),
+                    RawFrameInfo {
+                        short_name: short_name.unwrap_or("").to_owned(),
+                        frame_length,
+                        pdu_ref,
+                        pdu_dest,
+                        meta: extract_dbc_admin_data(node),
+                    },
+                );
+            }
+            "CAN-CLUSTER" => {
+                let nominal_bitrate = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("BAUDRATE"))
+                    .and_then(|n| n.text())
+                    .and_then(|v| v.trim().parse::<u32>().ok());
+                let connector_path = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("COMMUNICATION-CONNECTOR-REF"))
+                    .and_then(|n| n.text())
+                    .map(|s| s.trim().to_owned());
+                let channel_short = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("CAN-PHYSICAL-CHANNEL"))
+                    .and_then(|c| child_text(c, "SHORT-NAME"))
+                    .unwrap_or("Channel");
+                let channel_prefix = format!("{current_path}/{channel_short}");
 
-            clusters.push(RawCluster {
-                short_name: short_name.unwrap_or("CanCluster").to_owned(),
-                path: current_path.clone(),
-                physical_channel_path: channel_prefix,
-                connector_path,
-                nominal_bitrate,
-                meta: extract_dbc_admin_data(node),
-                triggerings,
-                signal_triggers_by_isig,
-                pdu_triggers_port_by_path,
-            });
-        }
-        "ECUC-MODULE-CONFIGURATION-VALUES" => {
-            if let Some(name) = short_name {
-                ecuc_modules.insert(name.to_owned());
-            }
-        }
-        "ECUC-CONTAINER-VALUE" => {
-            if let Some(def) = def_ref.as_deref() {
-                if def.ends_with("/EcuC/EcucConfigSet/EcucPduCollection") {
-                    ecuc_pdus_loc.get_or_insert_with(|| nodes_by_path[&current_path].clone());
-                } else if def.ends_with("/EcuC/EcucConfigSet/EcucPduCollection/Pdu") {
-                    for r in direct_ecuc_refs(node) {
-                        if child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/SysTPduToFrameTriggeringRef"))
-                            && let Some(target) = child_text(r, "VALUE-REF")
-                        {
-                            ecuc_pdu_by_trigger.insert(target.to_owned(), current_path.clone());
-                        }
-                    }
-                } else if def.ends_with("/Com/ComConfig") {
-                    com_config_loc.get_or_insert_with(|| nodes_by_path[&current_path].clone());
-                } else if def.ends_with("/Com/ComConfig/ComMainFunctionTx") {
-                    if tx_period_ms.is_none()
-                        && let Some(v) = ecuc_param_text(node, "/ComMainTxTimeBase")
-                        && let Some(ms) = seconds_str_to_ms(v)
-                        && ms > 0
-                    {
-                        *tx_period_ms = Some(ms);
-                    }
-                } else if def.ends_with("/Com/ComConfig/ComSignal") {
-                    let cs = parse_raw_com_signal(node, &current_path);
-                    if let Some(mref) = cs.mapping_ref.clone() {
-                        com_signals_by_mapping.insert(mref, cs);
-                    }
-                } else if def.ends_with("/Com/ComConfig/ComIPdu") {
-                    let dir_send = ecuc_param_text(node, "/ComIPduDirection").map(|v| v == "SEND");
-                    let tx_period_ms_val = node
+                let mut triggerings = Vec::new();
+                for trig in node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("CAN-FRAME-TRIGGERING"))
+                {
+                    let Some(frame_ref) = child_text(trig, "FRAME-REF") else {
+                        continue;
+                    };
+                    let t_short = child_text(trig, "SHORT-NAME").unwrap_or("");
+                    let t_path = format!("{channel_prefix}/{t_short}");
+                    let can_id = child_text(trig, "IDENTIFIER")
+                        .and_then(parse_u32_any_radix)
+                        .unwrap_or(0);
+                    let extended = child_text(trig, "CAN-ADDRESSING-MODE") == Some("EXTENDED");
+                    let fd = child_text(trig, "CAN-FD-FRAME-SUPPORT") == Some("true");
+                    let frame_port_ref = trig
                         .descendants()
-                        .filter(|n| n.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE"))
-                        .find_map(|param| {
-                            child_text(param, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/ComTxModeTimePeriod"))
-                                .then(|| child_text(param, "VALUE").and_then(seconds_str_to_ms))
+                        .find(|n| n.has_tag_name("FRAME-PORT-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    let pdu_trigger_ref = trig
+                        .descendants()
+                        .find(|n| n.has_tag_name("PDU-TRIGGERING-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    triggerings.push(RawTriggering {
+                        path: t_path,
+                        frame_ref: frame_ref.to_owned(),
+                        pdu_trigger_ref,
+                        frame_port_ref,
+                        can_id,
+                        extended,
+                        fd,
+                    });
+                }
+
+                let mut signal_triggers_by_isig = BTreeMap::new();
+                for st in node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("I-SIGNAL-TRIGGERING"))
+                {
+                    let st_short = child_text(st, "SHORT-NAME").unwrap_or("");
+                    let st_path = format!("{channel_prefix}/{st_short}");
+                    if let Some(isig_ref) = child_text(st, "I-SIGNAL-REF") {
+                        let port_ref = st
+                            .descendants()
+                            .find(|n| n.has_tag_name("I-SIGNAL-PORT-REF"))
+                            .and_then(|n| n.text())
+                            .map(|s| s.trim().to_owned());
+                        signal_triggers_by_isig.insert(isig_ref.to_owned(), (st_path, port_ref));
+                    }
+                }
+
+                let mut pdu_triggers_port_by_path = BTreeMap::new();
+                for pt in node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("PDU-TRIGGERING"))
+                {
+                    let pt_short = child_text(pt, "SHORT-NAME").unwrap_or("");
+                    let pt_path = format!("{channel_prefix}/{pt_short}");
+                    let port_ref = pt
+                        .descendants()
+                        .find(|n| n.has_tag_name("I-PDU-PORT-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    pdu_triggers_port_by_path.insert(pt_path, port_ref);
+                }
+
+                self.clusters.push(RawCluster {
+                    short_name: short_name.unwrap_or("CanCluster").to_owned(),
+                    path: current_path.clone(),
+                    physical_channel_path: channel_prefix,
+                    connector_path,
+                    nominal_bitrate,
+                    meta: extract_dbc_admin_data(node),
+                    triggerings,
+                    signal_triggers_by_isig,
+                    pdu_triggers_port_by_path,
+                });
+            }
+            "ECUC-MODULE-CONFIGURATION-VALUES" => {
+                if let Some(name) = short_name {
+                    self.ecuc_modules.insert(name.to_owned());
+                }
+            }
+            "ECUC-CONTAINER-VALUE" => {
+                if let Some(def) = def_ref.as_deref() {
+                    if def.ends_with("/EcuC/EcucConfigSet/EcucPduCollection") {
+                        self.ecuc_pdus_loc
+                            .get_or_insert_with(|| self.nodes_by_path[&current_path].clone());
+                    } else if def.ends_with("/EcuC/EcucConfigSet/EcucPduCollection/Pdu") {
+                        for r in direct_ecuc_refs(node) {
+                            if child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/SysTPduToFrameTriggeringRef"))
+                                && let Some(target) = child_text(r, "VALUE-REF")
+                            {
+                                self.ecuc_pdu_by_trigger
+                                    .insert(target.to_owned(), current_path.clone());
+                            }
+                        }
+                    } else if def.ends_with("/Com/ComConfig") {
+                        self.com_config_loc
+                            .get_or_insert_with(|| self.nodes_by_path[&current_path].clone());
+                    } else if def.ends_with("/Com/ComConfig/ComMainFunctionTx") {
+                        if self.tx_period_ms.is_none()
+                            && let Some(v) = ecuc_param_text(node, "/ComMainTxTimeBase")
+                            && let Some(ms) = seconds_str_to_ms(v)
+                            && ms > 0
+                        {
+                            self.tx_period_ms = Some(ms);
+                        }
+                    } else if def.ends_with("/Com/ComConfig/ComSignal") {
+                        let cs = parse_raw_com_signal(node, &current_path);
+                        if let Some(mref) = cs.mapping_ref.clone() {
+                            self.com_signals_by_mapping.insert(mref, cs);
+                        }
+                    } else if def.ends_with("/Com/ComConfig/ComIPdu") {
+                        let dir_send =
+                            ecuc_param_text(node, "/ComIPduDirection").map(|v| v == "SEND");
+                        let tx_period_ms_val = node
+                            .descendants()
+                            .filter(|n| n.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE"))
+                            .find_map(|param| {
+                                child_text(param, "DEFINITION-REF")
+                                    .is_some_and(|d| d.ends_with("/ComTxModeTimePeriod"))
+                                    .then(|| child_text(param, "VALUE").and_then(seconds_str_to_ms))
+                                    .flatten()
+                            });
+                        let ecuc_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/ComPduIdRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
                                 .flatten()
                         });
-                    let ecuc_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/ComPduIdRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    });
-                    if let Some(ep) = ecuc_ref {
-                        com_ipdus_by_ecuc_pdu.insert(
-                            ep,
-                            RawComIPdu {
-                                path: current_path.clone(),
-                                direction_send: dir_send,
-                                tx_period_ms: tx_period_ms_val,
-                            },
-                        );
-                    }
-                } else if def.ends_with("/CanIf/CanIfInitCfg") {
-                    canif_config_loc.get_or_insert_with(|| nodes_by_path[&current_path].clone());
-                } else if def.ends_with("/CanIf/CanIfInitCfg/CanIfRxPduCfg") {
-                    if let Some(id) =
-                        ecuc_param_text(node, "/CanIfRxPduId").and_then(|s| s.parse::<u16>().ok())
-                    {
-                        canif_rx_containers.push((current_path.clone(), id));
-                    }
-                    let can_id =
-                        ecuc_param_text(node, "/CanIfRxPduCanId").and_then(parse_u32_any_radix);
-                    let mut ecuc_pdu = None;
-                    let mut hrh = None;
-                    for r in direct_ecuc_refs(node) {
-                        if let Some(d) = child_text(r, "DEFINITION-REF") {
-                            if d.ends_with("/CanIfRxPduRef") {
-                                ecuc_pdu = child_text(r, "VALUE-REF").map(str::to_owned);
-                            } else if d.ends_with("/CanIfRxPduHrhIdRef") {
-                                hrh = child_text(r, "VALUE-REF").map(str::to_owned);
+                        if let Some(ep) = ecuc_ref {
+                            self.com_ipdus_by_ecuc_pdu.insert(
+                                ep,
+                                RawComIPdu {
+                                    path: current_path.clone(),
+                                    direction_send: dir_send,
+                                    tx_period_ms: tx_period_ms_val,
+                                },
+                            );
+                        }
+                    } else if def.ends_with("/CanIf/CanIfInitCfg") {
+                        self.canif_config_loc
+                            .get_or_insert_with(|| self.nodes_by_path[&current_path].clone());
+                    } else if def.ends_with("/CanIf/CanIfInitCfg/CanIfRxPduCfg") {
+                        if let Some(id) = ecuc_param_text(node, "/CanIfRxPduId")
+                            .and_then(|s| s.parse::<u16>().ok())
+                        {
+                            self.canif_rx_containers.push((current_path.clone(), id));
+                        }
+                        let can_id =
+                            ecuc_param_text(node, "/CanIfRxPduCanId").and_then(parse_u32_any_radix);
+                        let mut ecuc_pdu = None;
+                        let mut hrh = None;
+                        for r in direct_ecuc_refs(node) {
+                            if let Some(d) = child_text(r, "DEFINITION-REF") {
+                                if d.ends_with("/CanIfRxPduRef") {
+                                    ecuc_pdu = child_text(r, "VALUE-REF").map(str::to_owned);
+                                } else if d.ends_with("/CanIfRxPduHrhIdRef") {
+                                    hrh = child_text(r, "VALUE-REF").map(str::to_owned);
+                                }
                             }
                         }
-                    }
-                    if let Some(ep) = ecuc_pdu {
-                        canif_pdus_by_ecuc_pdu.insert(
-                            ep,
-                            RawCanIfPdu {
-                                path: current_path.clone(),
-                                receive: true,
-                                can_id,
-                                hrh_ref: hrh,
-                                tx_buffer_ref: None,
-                            },
-                        );
-                    }
-                } else if def.ends_with("/CanIf/CanIfInitCfg/CanIfTxPduCfg") {
-                    if let Some(id) =
-                        ecuc_param_text(node, "/CanIfTxPduId").and_then(|s| s.parse::<u16>().ok())
-                    {
-                        canif_tx_containers.push((current_path.clone(), id));
-                    }
-                    let can_id =
-                        ecuc_param_text(node, "/CanIfTxPduCanId").and_then(parse_u32_any_radix);
-                    let mut ecuc_pdu = None;
-                    let mut buf = None;
-                    for r in direct_ecuc_refs(node) {
-                        if let Some(d) = child_text(r, "DEFINITION-REF") {
-                            if d.ends_with("/CanIfTxPduRef") {
-                                ecuc_pdu = child_text(r, "VALUE-REF").map(str::to_owned);
-                            } else if d.ends_with("/CanIfTxPduBufferRef") {
-                                buf = child_text(r, "VALUE-REF").map(str::to_owned);
+                        if let Some(ep) = ecuc_pdu {
+                            self.canif_pdus_by_ecuc_pdu.insert(
+                                ep,
+                                RawCanIfPdu {
+                                    path: current_path.clone(),
+                                    receive: true,
+                                    can_id,
+                                    hrh_ref: hrh,
+                                    tx_buffer_ref: None,
+                                },
+                            );
+                        }
+                    } else if def.ends_with("/CanIf/CanIfInitCfg/CanIfTxPduCfg") {
+                        if let Some(id) = ecuc_param_text(node, "/CanIfTxPduId")
+                            .and_then(|s| s.parse::<u16>().ok())
+                        {
+                            self.canif_tx_containers.push((current_path.clone(), id));
+                        }
+                        let can_id =
+                            ecuc_param_text(node, "/CanIfTxPduCanId").and_then(parse_u32_any_radix);
+                        let mut ecuc_pdu = None;
+                        let mut buf = None;
+                        for r in direct_ecuc_refs(node) {
+                            if let Some(d) = child_text(r, "DEFINITION-REF") {
+                                if d.ends_with("/CanIfTxPduRef") {
+                                    ecuc_pdu = child_text(r, "VALUE-REF").map(str::to_owned);
+                                } else if d.ends_with("/CanIfTxPduBufferRef") {
+                                    buf = child_text(r, "VALUE-REF").map(str::to_owned);
+                                }
                             }
                         }
-                    }
-                    if let Some(ep) = ecuc_pdu {
-                        canif_pdus_by_ecuc_pdu.insert(
-                            ep,
-                            RawCanIfPdu {
-                                path: current_path.clone(),
-                                receive: false,
-                                can_id,
-                                hrh_ref: None,
-                                tx_buffer_ref: buf,
-                            },
-                        );
-                    }
-                } else if def.ends_with("/PduR/PduRRoutingPaths") {
-                    pdur_routes_loc.get_or_insert_with(|| nodes_by_path[&current_path].clone());
-                } else if def.ends_with("/PduR/PduRRoutingPaths/PduRSrcPdu") {
-                    if let Some(h) = ecuc_param_text(node, "/PduRSourcePduHandleId")
-                        .and_then(|s| s.parse::<u16>().ok())
-                    {
-                        used_pdur_handles.insert(h);
-                    }
-                    let up_conf = ecuc_param_text(node, "/PduRSrcPduUpTxConf")
-                        .map(|v| matches!(v, "true" | "1"));
-                    let pdu_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/PduRSrcPduRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    });
-                    pdur_src_by_path.insert(current_path.clone(), (pdu_ref, up_conf));
-                } else if def.ends_with("/PduR/PduRRoutingPaths/PduRDestPdu") {
-                    if let Some(h) = ecuc_param_text(node, "/PduRDestPduHandleId")
-                        .and_then(|s| s.parse::<u16>().ok())
-                    {
-                        used_pdur_handles.insert(h);
-                    }
-                    let pdu_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/PduRDestPduRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    });
-                    pdur_dest_by_path.insert(current_path.clone(), pdu_ref);
-                } else if def.ends_with("/PduR/PduRRoutingPaths/PduRRoutingPath") {
-                    let mut src_ref = None;
-                    let mut dest_refs = Vec::new();
-                    for r in direct_ecuc_refs(node) {
-                        if let Some(d) = child_text(r, "DEFINITION-REF") {
-                            if d.ends_with("/PduRSrcPduRRef") {
-                                src_ref = child_text(r, "VALUE-REF").map(str::to_owned);
-                            } else if d.ends_with("/PduRDestPduRRef")
-                                && let Some(v) = child_text(r, "VALUE-REF")
+                        if let Some(ep) = ecuc_pdu {
+                            self.canif_pdus_by_ecuc_pdu.insert(
+                                ep,
+                                RawCanIfPdu {
+                                    path: current_path.clone(),
+                                    receive: false,
+                                    can_id,
+                                    hrh_ref: None,
+                                    tx_buffer_ref: buf,
+                                },
+                            );
+                        }
+                    } else if def.ends_with("/PduR/PduRRoutingPaths") {
+                        self.pdur_routes_loc
+                            .get_or_insert_with(|| self.nodes_by_path[&current_path].clone());
+                    } else if def.ends_with("/PduR/PduRRoutingPaths/PduRSrcPdu") {
+                        if let Some(h) = ecuc_param_text(node, "/PduRSourcePduHandleId")
+                            .and_then(|s| s.parse::<u16>().ok())
+                        {
+                            self.used_pdur_handles.insert(h);
+                        }
+                        let up_conf = ecuc_param_text(node, "/PduRSrcPduUpTxConf")
+                            .map(|v| matches!(v, "true" | "1"));
+                        let pdu_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/PduRSrcPduRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
+                        });
+                        self.pdur_src_by_path
+                            .insert(current_path.clone(), (pdu_ref, up_conf));
+                    } else if def.ends_with("/PduR/PduRRoutingPaths/PduRDestPdu") {
+                        if let Some(h) = ecuc_param_text(node, "/PduRDestPduHandleId")
+                            .and_then(|s| s.parse::<u16>().ok())
+                        {
+                            self.used_pdur_handles.insert(h);
+                        }
+                        let pdu_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/PduRDestPduRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
+                        });
+                        self.pdur_dest_by_path.insert(current_path.clone(), pdu_ref);
+                    } else if def.ends_with("/PduR/PduRRoutingPaths/PduRRoutingPath") {
+                        let mut src_ref = None;
+                        let mut dest_refs = Vec::new();
+                        for r in direct_ecuc_refs(node) {
+                            if let Some(d) = child_text(r, "DEFINITION-REF") {
+                                if d.ends_with("/PduRSrcPduRRef") {
+                                    src_ref = child_text(r, "VALUE-REF").map(str::to_owned);
+                                } else if d.ends_with("/PduRDestPduRRef")
+                                    && let Some(v) = child_text(r, "VALUE-REF")
+                                {
+                                    dest_refs.push(v.to_owned());
+                                }
+                            }
+                        }
+                        self.pdur_raw_routes
+                            .push((current_path.clone(), src_ref, dest_refs));
+                    } else if def.ends_with("/Rte/RteComUser/ComUserModuleCnf") {
+                        self.rte_com_user_loc
+                            .get_or_insert_with(|| self.nodes_by_path[&current_path].clone());
+                    } else if def.ends_with("/Rte/RteComUser/ComUserModuleCnf/ComUserSignal") {
+                        if let Some(h) = ecuc_param_text(node, "/ComUserCbkHandleId")
+                            .and_then(|s| s.parse::<u16>().ok())
+                        {
+                            self.used_cbk_handles.insert(h);
+                        }
+                        for r in direct_ecuc_refs(node) {
+                            if child_text(r, "DEFINITION-REF").is_some_and(|d| {
+                                d.ends_with("/ComUserSystemTemplateSystemSignalRef")
+                            }) && let Some(target) = child_text(r, "VALUE-REF")
                             {
-                                dest_refs.push(v.to_owned());
+                                self.com_user_by_mapping
+                                    .insert(target.to_owned(), current_path.clone());
                             }
                         }
-                    }
-                    pdur_raw_routes.push((current_path.clone(), src_ref, dest_refs));
-                } else if def.ends_with("/Rte/RteComUser/ComUserModuleCnf") {
-                    rte_com_user_loc.get_or_insert_with(|| nodes_by_path[&current_path].clone());
-                } else if def.ends_with("/Rte/RteComUser/ComUserModuleCnf/ComUserSignal") {
-                    if let Some(h) = ecuc_param_text(node, "/ComUserCbkHandleId")
-                        .and_then(|s| s.parse::<u16>().ok())
-                    {
-                        used_cbk_handles.insert(h);
-                    }
-                    for r in direct_ecuc_refs(node) {
-                        if child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/ComUserSystemTemplateSystemSignalRef"))
-                            && let Some(target) = child_text(r, "VALUE-REF")
-                        {
-                            com_user_by_mapping.insert(target.to_owned(), current_path.clone());
-                        }
-                    }
-                } else if def.ends_with("/CanIfHrhCfg") {
-                    if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanIfHrhCanCtrlIdRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    }) {
-                        canif_hrh_to_ctrl.insert(current_path.clone(), ctrl_ref);
-                    }
-                } else if def.ends_with("/CanIfHthCfg") {
-                    if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanIfHthCanCtrlIdRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    }) {
-                        canif_hth_to_ctrl.insert(current_path.clone(), ctrl_ref);
-                    }
-                } else if def.ends_with("/CanIfBufferCfg") {
-                    if let Some(hth_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanIfBufferHthRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    }) {
-                        canif_buf_to_hth.insert(current_path.clone(), hth_ref);
-                    }
-                } else if def.ends_with("/CanIfCtrlCfg") {
-                    if let Some(can_ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanIfCtrlCanCtrlRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    }) {
-                        canif_ctrl_to_can_ctrl.insert(current_path.clone(), can_ctrl_ref);
-                    }
-                } else if def.ends_with("/Can/CanConfigSet/CanController") {
-                    let default_baudrate_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanControllerDefaultBaudrate"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    });
-                    let baud_cfgs: Vec<(String, Node<'_, '_>)> = node
-                        .descendants()
-                        .filter(|n| {
-                            n.has_tag_name("ECUC-CONTAINER-VALUE")
-                                && child_text(*n, "DEFINITION-REF")
-                                    .is_some_and(|d| d.ends_with("/CanControllerBaudrateConfig"))
-                        })
-                        .map(|cfg| {
-                            let cfg_path = container_relative_path(node, &current_path, cfg);
-                            (cfg_path, cfg)
-                        })
-                        .collect();
-                    let active_baud = default_baudrate_ref
-                        .as_deref()
-                        .and_then(|target| baud_cfgs.iter().find(|(p, _)| p == target))
-                        .or_else(|| baud_cfgs.first());
-                    let active_baud_path = active_baud.map(|(p, _)| p.clone());
-                    let mut nominal_bps = None;
-                    let mut fd_data_bps = None;
-                    let mut fd_enabled = false;
-                    if let Some((_, baud_node)) = active_baud {
-                        if let Some(v) = ecuc_param_text(*baud_node, "/CanControllerBaudRate")
-                            && let Ok(kbps) = v.parse::<f64>()
-                            && kbps.is_finite()
-                            && kbps > 0.0
-                        {
-                            nominal_bps = Some((kbps * 1000.0).round() as u32);
-                        }
-                        for sub in baud_node.descendants().filter(|n| {
-                            n.has_tag_name("ECUC-CONTAINER-VALUE")
-                                && child_text(*n, "DEFINITION-REF")
-                                    .is_some_and(|d| d.ends_with("/CanControllerFdBaudrateConfig"))
+                    } else if def.ends_with("/CanIfHrhCfg") {
+                        if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/CanIfHrhCanCtrlIdRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
                         }) {
-                            fd_enabled = true;
-                            if let Some(v) = ecuc_param_text(sub, "/CanControllerFdBaudRate")
+                            self.canif_hrh_to_ctrl
+                                .insert(current_path.clone(), ctrl_ref);
+                        }
+                    } else if def.ends_with("/CanIfHthCfg") {
+                        if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/CanIfHthCanCtrlIdRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
+                        }) {
+                            self.canif_hth_to_ctrl
+                                .insert(current_path.clone(), ctrl_ref);
+                        }
+                    } else if def.ends_with("/CanIfBufferCfg") {
+                        if let Some(hth_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/CanIfBufferHthRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
+                        }) {
+                            self.canif_buf_to_hth.insert(current_path.clone(), hth_ref);
+                        }
+                    } else if def.ends_with("/CanIfCtrlCfg") {
+                        if let Some(can_ctrl_ref) =
+                            direct_ecuc_refs(node).into_iter().find_map(|r| {
+                                child_text(r, "DEFINITION-REF")
+                                    .is_some_and(|d| d.ends_with("/CanIfCtrlCanCtrlRef"))
+                                    .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                    .flatten()
+                            })
+                        {
+                            self.canif_ctrl_to_can_ctrl
+                                .insert(current_path.clone(), can_ctrl_ref);
+                        }
+                    } else if def.ends_with("/Can/CanConfigSet/CanController") {
+                        let default_baudrate_ref =
+                            direct_ecuc_refs(node).into_iter().find_map(|r| {
+                                child_text(r, "DEFINITION-REF")
+                                    .is_some_and(|d| d.ends_with("/CanControllerDefaultBaudrate"))
+                                    .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                    .flatten()
+                            });
+                        let baud_cfgs: Vec<(String, Node<'_, '_>)> = node
+                            .descendants()
+                            .filter(|n| {
+                                n.has_tag_name("ECUC-CONTAINER-VALUE")
+                                    && child_text(*n, "DEFINITION-REF").is_some_and(|d| {
+                                        d.ends_with("/CanControllerBaudrateConfig")
+                                    })
+                            })
+                            .map(|cfg| {
+                                let cfg_path = container_relative_path(node, &current_path, cfg);
+                                (cfg_path, cfg)
+                            })
+                            .collect();
+                        let active_baud = default_baudrate_ref
+                            .as_deref()
+                            .and_then(|target| baud_cfgs.iter().find(|(p, _)| p == target))
+                            .or_else(|| baud_cfgs.first());
+                        let active_baud_path = active_baud.map(|(p, _)| p.clone());
+                        let mut nominal_bps = None;
+                        let mut fd_data_bps = None;
+                        let mut fd_enabled = false;
+                        if let Some((_, baud_node)) = active_baud {
+                            if let Some(v) = ecuc_param_text(*baud_node, "/CanControllerBaudRate")
                                 && let Ok(kbps) = v.parse::<f64>()
                                 && kbps.is_finite()
                                 && kbps > 0.0
                             {
-                                fd_data_bps = Some((kbps * 1000.0).round() as u32);
+                                nominal_bps = Some((kbps * 1000.0).round() as u32);
+                            }
+                            for sub in baud_node.descendants().filter(|n| {
+                                n.has_tag_name("ECUC-CONTAINER-VALUE")
+                                    && child_text(*n, "DEFINITION-REF").is_some_and(|d| {
+                                        d.ends_with("/CanControllerFdBaudrateConfig")
+                                    })
+                            }) {
+                                fd_enabled = true;
+                                if let Some(v) = ecuc_param_text(sub, "/CanControllerFdBaudRate")
+                                    && let Ok(kbps) = v.parse::<f64>()
+                                    && kbps.is_finite()
+                                    && kbps > 0.0
+                                {
+                                    fd_data_bps = Some((kbps * 1000.0).round() as u32);
+                                }
                             }
                         }
+                        self.can_controllers.insert(
+                            current_path.clone(),
+                            RawCanController {
+                                default_baudrate_config_path: active_baud_path
+                                    .or(default_baudrate_ref),
+                                nominal_bps,
+                                fd_data_bps,
+                                fd_enabled,
+                            },
+                        );
+                    } else if def.ends_with("/Can/CanConfigSet/CanHardwareObject") {
+                        let obj_type = ecuc_param_text(node, "/CanObjectType")
+                            .unwrap_or("")
+                            .to_owned();
+                        let ctrl_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/CanControllerRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
+                        });
+                        self.can_hohs
+                            .push((current_path.clone(), obj_type, ctrl_ref));
                     }
-                    can_controllers.insert(
-                        current_path.clone(),
-                        RawCanController {
-                            default_baudrate_config_path: active_baud_path.or(default_baudrate_ref),
-                            nominal_bps,
-                            fd_data_bps,
-                            fd_enabled,
-                        },
-                    );
-                } else if def.ends_with("/Can/CanConfigSet/CanHardwareObject") {
-                    let obj_type = ecuc_param_text(node, "/CanObjectType")
-                        .unwrap_or("")
-                        .to_owned();
-                    let ctrl_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                        child_text(r, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanControllerRef"))
-                            .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                            .flatten()
-                    });
-                    can_hohs.push((current_path.clone(), obj_type, ctrl_ref));
                 }
             }
+            _ => {}
         }
-        _ => {}
-    }
 
-    for child in node.children().filter(|c| c.is_element()) {
-        walk_arxml(
-            child,
-            file_idx,
-            file_name,
-            &current_path,
-            owner_stack,
-            ecu_name,
-            ecu_node_override,
-            tx_period_ms,
-            frame_port_dirs,
-            signal_port_timeouts,
-            base_type_signed,
-            signals,
-            pdus,
-            frames,
-            clusters,
-            ecuc_pdu_by_trigger,
-            com_signals_by_mapping,
-            com_ipdus_by_ecuc_pdu,
-            canif_pdus_by_ecuc_pdu,
-            com_user_by_mapping,
-            pdur_src_by_path,
-            pdur_dest_by_path,
-            pdur_raw_routes,
-            can_controllers,
-            canif_hrh_to_ctrl,
-            canif_hth_to_ctrl,
-            canif_buf_to_hth,
-            canif_ctrl_to_can_ctrl,
-            can_hohs,
-            sr_mappings,
-            var_access_by_port,
-            all_short_names,
-            ecuc_modules,
-            canif_rx_containers,
-            canif_tx_containers,
-            used_pdur_handles,
-            used_cbk_handles,
-            references,
-            nodes_by_path,
-            echo_swc_path,
-            echo_periodic_path,
-            extract_package_loc,
-            data_mappings_loc,
-            ecuc_pdus_loc,
-            com_config_loc,
-            canif_config_loc,
-            pdur_routes_loc,
-            rte_com_user_loc,
-            types_package_loc,
-            type_mapping_set_loc,
-            existing_types,
-        );
-    }
+        for child in node.children().filter(|c| c.is_element()) {
+            self.collect(child, file_idx, file_name, &current_path, owner_stack);
+        }
 
-    if pushed_owner {
-        owner_stack.pop();
+        if pushed_owner {
+            owner_stack.pop();
+        }
     }
 }
 

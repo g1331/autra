@@ -131,37 +131,24 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
         parsed_docs.push(doc);
     }
 
-    let mut ecu_name = String::new();
-    let mut ecu_node_override: Option<String> = None;
-    let mut frame_port_dirs: BTreeMap<String, String> = BTreeMap::new();
-    let mut signal_port_timeouts: BTreeMap<String, u32> = BTreeMap::new();
-    let mut base_type_signed: BTreeMap<String, bool> = BTreeMap::new();
-    let mut signals: BTreeMap<String, SignalInfo> = BTreeMap::new();
-    let mut pdus: BTreeMap<String, PduInfo> = BTreeMap::new();
-    let mut frames: BTreeMap<String, FrameInfo> = BTreeMap::new();
-    let mut clusters: Vec<ClusterInfo> = Vec::new();
-    let mut com_signals_by_mapping: BTreeMap<String, ComSignalInfo> = BTreeMap::new();
-    let mut com_signal_to_pdu: BTreeMap<String, (Option<bool>, Option<u32>)> = BTreeMap::new();
-    let mut can_controllers: Vec<CanControllerBaud> = Vec::new();
-
+    let mut index = ExportIndex::default();
     for doc in &parsed_docs {
-        collect_arxml_index(
-            doc.root_element(),
-            "",
-            &mut ecu_name,
-            &mut ecu_node_override,
-            &mut frame_port_dirs,
-            &mut signal_port_timeouts,
-            &mut base_type_signed,
-            &mut signals,
-            &mut pdus,
-            &mut frames,
-            &mut clusters,
-            &mut com_signals_by_mapping,
-            &mut com_signal_to_pdu,
-            &mut can_controllers,
-        );
+        index.collect(doc.root_element(), "");
     }
+    let ExportIndex {
+        mut ecu_name,
+        ecu_node_override,
+        frame_port_dirs,
+        signal_port_timeouts,
+        base_type_signed,
+        signals,
+        pdus,
+        frames,
+        clusters,
+        com_signals_by_mapping,
+        com_signal_to_pdu,
+        can_controllers,
+    } = index;
 
     if ecu_name.is_empty() {
         ecu_name = "Ecu".to_owned();
@@ -550,233 +537,222 @@ pub fn export_workspace_dbc_to_directory(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn collect_arxml_index(
-    node: Node<'_, '_>,
-    parent_path: &str,
-    ecu_name: &mut String,
-    ecu_node_override: &mut Option<String>,
-    frame_port_dirs: &mut BTreeMap<String, String>,
-    signal_port_timeouts: &mut BTreeMap<String, u32>,
-    base_type_signed: &mut BTreeMap<String, bool>,
-    signals: &mut BTreeMap<String, SignalInfo>,
-    pdus: &mut BTreeMap<String, PduInfo>,
-    frames: &mut BTreeMap<String, FrameInfo>,
-    clusters: &mut Vec<ClusterInfo>,
-    com_signals_by_mapping: &mut BTreeMap<String, ComSignalInfo>,
-    com_signal_to_pdu: &mut BTreeMap<String, (Option<bool>, Option<u32>)>,
-    can_controllers: &mut Vec<CanControllerBaud>,
-) {
-    let tag = node.tag_name().name();
-    let short_name = child_text(node, "SHORT-NAME");
-    let current_path = match short_name {
-        Some(name) if !name.is_empty() && is_path_segment_tag(tag) => {
-            if parent_path.is_empty() {
-                format!("/{name}")
-            } else {
-                format!("{parent_path}/{name}")
-            }
-        }
-        _ => parent_path.to_owned(),
-    };
+#[derive(Default)]
+struct ExportIndex {
+    ecu_name: String,
+    ecu_node_override: Option<String>,
+    frame_port_dirs: BTreeMap<String, String>,
+    signal_port_timeouts: BTreeMap<String, u32>,
+    base_type_signed: BTreeMap<String, bool>,
+    signals: BTreeMap<String, SignalInfo>,
+    pdus: BTreeMap<String, PduInfo>,
+    frames: BTreeMap<String, FrameInfo>,
+    clusters: Vec<ClusterInfo>,
+    com_signals_by_mapping: BTreeMap<String, ComSignalInfo>,
+    com_signal_to_pdu: BTreeMap<String, (Option<bool>, Option<u32>)>,
+    can_controllers: Vec<CanControllerBaud>,
+}
 
-    match tag {
-        "ECU-INSTANCE" => {
-            if ecu_name.is_empty()
-                && let Some(name) = short_name
-            {
-                *ecu_name = name.to_owned();
-            }
-            let meta = extract_dbc_admin_data(node);
-            if ecu_node_override.is_none()
-                && let Some(ecu_node) = meta.get("ecuNode").filter(|v| !v.trim().is_empty())
-            {
-                *ecu_node_override = Some(ecu_node.clone());
-            }
-        }
-        "FRAME-PORT" => {
-            if let Some(dir) = child_text(node, "COMMUNICATION-DIRECTION") {
-                frame_port_dirs.insert(current_path.clone(), dir.to_owned());
-            }
-        }
-        "I-SIGNAL-PORT" => {
-            if let Some(name) = short_name
-                && let Some(timeout_s) = child_text(node, "TIMEOUT")
-                && let Some(ms) = seconds_str_to_ms(timeout_s)
-                && ms > 0
-            {
-                let sig_key = name
-                    .strip_suffix("SignalPort")
-                    .map(|base| format!("{base}Signal"))
-                    .unwrap_or_else(|| name.to_owned());
-                signal_port_timeouts.insert(sig_key, ms);
-            }
-        }
-        "SW-BASE-TYPE" => {
-            let encoding = child_text(node, "BASE-TYPE-ENCODING").unwrap_or("");
-            let native = child_text(node, "NATIVE-DECLARATION").unwrap_or("");
-            let signed =
-                encoding == "2C" || native.starts_with("sint") || native.starts_with("int");
-            base_type_signed.insert(current_path.clone(), signed);
-        }
-        "I-SIGNAL" => {
-            let bit_length = child_text(node, "LENGTH")
-                .and_then(|v| v.parse::<u16>().ok())
-                .unwrap_or(0);
-            let initial_value = node
-                .descendants()
-                .find(|n| n.has_tag_name("VALUE"))
-                .and_then(|n| n.text())
-                .and_then(|v| v.trim().parse::<i64>().ok())
-                .unwrap_or(0);
-            let base_type_ref = node
-                .descendants()
-                .find(|n| n.has_tag_name("BASE-TYPE-REF"))
-                .and_then(|n| n.text())
-                .map(|s| s.trim().to_owned());
-            signals.insert(
-                current_path.clone(),
-                SignalInfo {
-                    short_name: short_name.unwrap_or("").to_owned(),
-                    bit_length,
-                    initial_value,
-                    base_type_ref,
-                    meta: extract_dbc_admin_data(node),
-                },
-            );
-        }
-        "I-SIGNAL-I-PDU" => {
-            let length = child_text(node, "LENGTH")
-                .and_then(|v| v.parse::<u8>().ok())
-                .unwrap_or(0);
-            let mut mappings = Vec::new();
-            for map in node
-                .descendants()
-                .filter(|n| n.has_tag_name("I-SIGNAL-TO-I-PDU-MAPPING"))
-            {
-                let map_short = child_text(map, "SHORT-NAME").unwrap_or("");
-                let mapping_path = if map_short.is_empty() {
-                    current_path.clone()
+impl ExportIndex {
+    fn collect(&mut self, node: Node<'_, '_>, parent_path: &str) {
+        let tag = node.tag_name().name();
+        let short_name = child_text(node, "SHORT-NAME");
+        let current_path = match short_name {
+            Some(name) if !name.is_empty() && is_path_segment_tag(tag) => {
+                if parent_path.is_empty() {
+                    format!("/{name}")
                 } else {
-                    format!("{current_path}/{map_short}")
-                };
-                let Some(sig_ref) = child_text(map, "I-SIGNAL-REF") else {
-                    continue;
-                };
-                let start_position = child_text(map, "START-POSITION")
-                    .and_then(|v| v.parse::<u16>().ok())
-                    .unwrap_or(0);
-                let big_endian =
-                    child_text(map, "PACKING-BYTE-ORDER") == Some("MOST-SIGNIFICANT-BYTE-FIRST");
-                mappings.push(SignalMappingInfo {
-                    mapping_path,
-                    i_signal_ref: sig_ref.to_owned(),
-                    start_position,
-                    big_endian,
-                });
-            }
-            pdus.insert(current_path.clone(), PduInfo { length, mappings });
-        }
-        "CAN-FRAME" => {
-            let frame_length = child_text(node, "FRAME-LENGTH")
-                .and_then(|v| v.parse::<u8>().ok())
-                .unwrap_or(0);
-            let pdu_ref_node = node.descendants().find(|n| n.has_tag_name("PDU-REF"));
-            let pdu_ref = pdu_ref_node
-                .and_then(|n| n.text())
-                .map(|s| s.trim().to_owned());
-            let pdu_dest = pdu_ref_node
-                .and_then(|n| n.attribute("DEST"))
-                .map(str::to_owned);
-            frames.insert(
-                current_path.clone(),
-                FrameInfo {
-                    short_name: short_name.unwrap_or("").to_owned(),
-                    frame_length,
-                    pdu_ref,
-                    pdu_dest,
-                    meta: extract_dbc_admin_data(node),
-                },
-            );
-        }
-        "CAN-CLUSTER" => {
-            let nominal_bitrate = node
-                .descendants()
-                .find(|n| n.has_tag_name("BAUDRATE"))
-                .and_then(|n| n.text())
-                .and_then(|v| v.trim().parse::<u32>().ok())
-                .unwrap_or(DEFAULT_NOMINAL_BITRATE);
-            let mut triggerings = Vec::new();
-            for trig in node
-                .descendants()
-                .filter(|n| n.has_tag_name("CAN-FRAME-TRIGGERING"))
-            {
-                let Some(frame_ref) = child_text(trig, "FRAME-REF") else {
-                    continue;
-                };
-                let can_id = child_text(trig, "IDENTIFIER")
-                    .and_then(|v| v.parse::<u32>().ok())
-                    .unwrap_or(0);
-                let extended = child_text(trig, "CAN-ADDRESSING-MODE") == Some("EXTENDED");
-                let fd = child_text(trig, "CAN-FD-FRAME-SUPPORT") == Some("true");
-                let frame_port_refs = trig
-                    .descendants()
-                    .filter(|n| n.has_tag_name("FRAME-PORT-REF"))
-                    .filter_map(|n| n.text().map(|s| s.trim().to_owned()))
-                    .collect();
-                triggerings.push(FrameTriggeringInfo {
-                    frame_ref: frame_ref.to_owned(),
-                    frame_port_refs,
-                    can_id,
-                    extended,
-                    fd,
-                });
-            }
-            clusters.push(ClusterInfo {
-                short_name: short_name.unwrap_or("CanCluster").to_owned(),
-                nominal_bitrate,
-                meta: extract_dbc_admin_data(node),
-                triggerings,
-            });
-        }
-        "ECUC-CONTAINER-VALUE" => {
-            if let Some(def_ref) = child_text(node, "DEFINITION-REF") {
-                if def_ref.ends_with("/Com/ComConfig/ComSignal") {
-                    let info = parse_com_signal(node, &current_path);
-                    if let Some(mapping_ref) = info.mapping_ref.clone() {
-                        com_signals_by_mapping.insert(mapping_ref, info);
-                    }
-                } else if def_ref.ends_with("/Com/ComConfig/ComIPdu") {
-                    let pdu_info = parse_com_ipdu(node);
-                    for sig_ref in pdu_info.signal_refs {
-                        com_signal_to_pdu
-                            .insert(sig_ref, (pdu_info.direction_send, pdu_info.tx_period_ms));
-                    }
-                } else if def_ref.ends_with("/Can/CanConfigSet/CanController") {
-                    can_controllers.push(parse_can_controller_baud(node));
+                    format!("{parent_path}/{name}")
                 }
             }
-        }
-        _ => {}
-    }
+            _ => parent_path.to_owned(),
+        };
 
-    for child in node.children().filter(|c| c.is_element()) {
-        collect_arxml_index(
-            child,
-            &current_path,
-            ecu_name,
-            ecu_node_override,
-            frame_port_dirs,
-            signal_port_timeouts,
-            base_type_signed,
-            signals,
-            pdus,
-            frames,
-            clusters,
-            com_signals_by_mapping,
-            com_signal_to_pdu,
-            can_controllers,
-        );
+        match tag {
+            "ECU-INSTANCE" => {
+                if self.ecu_name.is_empty()
+                    && let Some(name) = short_name
+                {
+                    self.ecu_name = name.to_owned();
+                }
+                let meta = extract_dbc_admin_data(node);
+                if self.ecu_node_override.is_none()
+                    && let Some(ecu_node) = meta.get("ecuNode").filter(|v| !v.trim().is_empty())
+                {
+                    self.ecu_node_override = Some(ecu_node.clone());
+                }
+            }
+            "FRAME-PORT" => {
+                if let Some(dir) = child_text(node, "COMMUNICATION-DIRECTION") {
+                    self.frame_port_dirs
+                        .insert(current_path.clone(), dir.to_owned());
+                }
+            }
+            "I-SIGNAL-PORT" => {
+                if let Some(name) = short_name
+                    && let Some(timeout_s) = child_text(node, "TIMEOUT")
+                    && let Some(ms) = seconds_str_to_ms(timeout_s)
+                    && ms > 0
+                {
+                    let sig_key = name
+                        .strip_suffix("SignalPort")
+                        .map(|base| format!("{base}Signal"))
+                        .unwrap_or_else(|| name.to_owned());
+                    self.signal_port_timeouts.insert(sig_key, ms);
+                }
+            }
+            "SW-BASE-TYPE" => {
+                let encoding = child_text(node, "BASE-TYPE-ENCODING").unwrap_or("");
+                let native = child_text(node, "NATIVE-DECLARATION").unwrap_or("");
+                let signed =
+                    encoding == "2C" || native.starts_with("sint") || native.starts_with("int");
+                self.base_type_signed.insert(current_path.clone(), signed);
+            }
+            "I-SIGNAL" => {
+                let bit_length = child_text(node, "LENGTH")
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .unwrap_or(0);
+                let initial_value = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("VALUE"))
+                    .and_then(|n| n.text())
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+                    .unwrap_or(0);
+                let base_type_ref = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("BASE-TYPE-REF"))
+                    .and_then(|n| n.text())
+                    .map(|s| s.trim().to_owned());
+                self.signals.insert(
+                    current_path.clone(),
+                    SignalInfo {
+                        short_name: short_name.unwrap_or("").to_owned(),
+                        bit_length,
+                        initial_value,
+                        base_type_ref,
+                        meta: extract_dbc_admin_data(node),
+                    },
+                );
+            }
+            "I-SIGNAL-I-PDU" => {
+                let length = child_text(node, "LENGTH")
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(0);
+                let mut mappings = Vec::new();
+                for map in node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("I-SIGNAL-TO-I-PDU-MAPPING"))
+                {
+                    let map_short = child_text(map, "SHORT-NAME").unwrap_or("");
+                    let mapping_path = if map_short.is_empty() {
+                        current_path.clone()
+                    } else {
+                        format!("{current_path}/{map_short}")
+                    };
+                    let Some(sig_ref) = child_text(map, "I-SIGNAL-REF") else {
+                        continue;
+                    };
+                    let start_position = child_text(map, "START-POSITION")
+                        .and_then(|v| v.parse::<u16>().ok())
+                        .unwrap_or(0);
+                    let big_endian = child_text(map, "PACKING-BYTE-ORDER")
+                        == Some("MOST-SIGNIFICANT-BYTE-FIRST");
+                    mappings.push(SignalMappingInfo {
+                        mapping_path,
+                        i_signal_ref: sig_ref.to_owned(),
+                        start_position,
+                        big_endian,
+                    });
+                }
+                self.pdus
+                    .insert(current_path.clone(), PduInfo { length, mappings });
+            }
+            "CAN-FRAME" => {
+                let frame_length = child_text(node, "FRAME-LENGTH")
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(0);
+                let pdu_ref_node = node.descendants().find(|n| n.has_tag_name("PDU-REF"));
+                let pdu_ref = pdu_ref_node
+                    .and_then(|n| n.text())
+                    .map(|s| s.trim().to_owned());
+                let pdu_dest = pdu_ref_node
+                    .and_then(|n| n.attribute("DEST"))
+                    .map(str::to_owned);
+                self.frames.insert(
+                    current_path.clone(),
+                    FrameInfo {
+                        short_name: short_name.unwrap_or("").to_owned(),
+                        frame_length,
+                        pdu_ref,
+                        pdu_dest,
+                        meta: extract_dbc_admin_data(node),
+                    },
+                );
+            }
+            "CAN-CLUSTER" => {
+                let nominal_bitrate = node
+                    .descendants()
+                    .find(|n| n.has_tag_name("BAUDRATE"))
+                    .and_then(|n| n.text())
+                    .and_then(|v| v.trim().parse::<u32>().ok())
+                    .unwrap_or(DEFAULT_NOMINAL_BITRATE);
+                let mut triggerings = Vec::new();
+                for trig in node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("CAN-FRAME-TRIGGERING"))
+                {
+                    let Some(frame_ref) = child_text(trig, "FRAME-REF") else {
+                        continue;
+                    };
+                    let can_id = child_text(trig, "IDENTIFIER")
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .unwrap_or(0);
+                    let extended = child_text(trig, "CAN-ADDRESSING-MODE") == Some("EXTENDED");
+                    let fd = child_text(trig, "CAN-FD-FRAME-SUPPORT") == Some("true");
+                    let frame_port_refs = trig
+                        .descendants()
+                        .filter(|n| n.has_tag_name("FRAME-PORT-REF"))
+                        .filter_map(|n| n.text().map(|s| s.trim().to_owned()))
+                        .collect();
+                    triggerings.push(FrameTriggeringInfo {
+                        frame_ref: frame_ref.to_owned(),
+                        frame_port_refs,
+                        can_id,
+                        extended,
+                        fd,
+                    });
+                }
+                self.clusters.push(ClusterInfo {
+                    short_name: short_name.unwrap_or("CanCluster").to_owned(),
+                    nominal_bitrate,
+                    meta: extract_dbc_admin_data(node),
+                    triggerings,
+                });
+            }
+            "ECUC-CONTAINER-VALUE" => {
+                if let Some(def_ref) = child_text(node, "DEFINITION-REF") {
+                    if def_ref.ends_with("/Com/ComConfig/ComSignal") {
+                        let info = parse_com_signal(node, &current_path);
+                        if let Some(mapping_ref) = info.mapping_ref.clone() {
+                            self.com_signals_by_mapping.insert(mapping_ref, info);
+                        }
+                    } else if def_ref.ends_with("/Com/ComConfig/ComIPdu") {
+                        let pdu_info = parse_com_ipdu(node);
+                        for sig_ref in pdu_info.signal_refs {
+                            self.com_signal_to_pdu
+                                .insert(sig_ref, (pdu_info.direction_send, pdu_info.tx_period_ms));
+                        }
+                    } else if def_ref.ends_with("/Can/CanConfigSet/CanController") {
+                        self.can_controllers.push(parse_can_controller_baud(node));
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        for child in node.children().filter(|c| c.is_element()) {
+            self.collect(child, &current_path);
+        }
     }
 }
 
