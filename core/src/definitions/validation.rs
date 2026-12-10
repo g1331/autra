@@ -191,13 +191,8 @@ fn object(node: Node<'_, '_>) -> String {
     format!("/{}", names.join("/"))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "clippy baseline #37: the fields of one definition diagnostic"
-)]
 pub(super) fn diagnostic(
-    file: Option<String>,
-    path: Option<String>,
+    location: (Option<String>, Option<String>),
     code: &str,
     severity: Severity,
     message: crate::message::LocalizedText,
@@ -205,6 +200,7 @@ pub(super) fn diagnostic(
     constraint: crate::message::LocalizedText,
     counterexample: crate::message::LocalizedText,
 ) -> ConfigurationDiagnostic {
+    let (file, path) = location;
     ConfigurationDiagnostic {
         scope: ValidationScope::Definition,
         rule_id: format!("native.definition.{code}"),
@@ -279,8 +275,7 @@ pub(super) fn documents(
                 let path = names.path(node);
                 if objects.insert(path.clone(), node).is_some() {
                     result.diagnostics.push(diagnostic(
-                        Some(file.display().to_string()),
-                        Some(path.clone()),
+                        (Some(file.display().to_string()), Some(path.clone())),
                         "OBJECT_DUPLICATE",
                         Severity::Error,
                         crate::product_message!(
@@ -319,8 +314,7 @@ pub(super) fn documents(
                              constraint: crate::message::LocalizedText,
                              example: crate::message::LocalizedText| {
                 let mut issue = diagnostic(
-                    file.clone(),
-                    path.clone(),
+                    (file.clone(), path.clone()),
                     code,
                     severity,
                     message,
@@ -966,8 +960,7 @@ fn cross_constraints<'a, 'input>(
                 }
                 for (previous_start, previous_length, previous_endian, previous, bits) in overlaps {
                     let mut issue = diagnostic(
-                        Some(file.display().to_string()),
-                        Some(object(node)),
+                        (Some(file.display().to_string()), Some(object(node))),
                         "CAN_SIGNAL_OVERLAP",
                         Severity::Error,
                         crate::product_message!(
@@ -1076,8 +1069,7 @@ fn mainline_constraints(
             .map(std::borrow::Cow::into_owned)
             .collect();
         let mut diagnostic = diagnostic(
-            issue.file,
-            issue.object,
+            (issue.file, issue.object),
             &issue.code,
             Severity::Error,
             issue.message,

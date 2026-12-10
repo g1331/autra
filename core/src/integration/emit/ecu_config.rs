@@ -70,7 +70,6 @@ pub(in crate::integration) fn files(
     let readme = emit_schm_main_and_package_outputs(
         plan,
         target,
-        description,
         composition,
         communication,
         authentication_group,

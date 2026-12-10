@@ -138,6 +138,20 @@ fn application_errors(
     Ok(errors)
 }
 
+#[derive(Clone, Copy)]
+struct ComponentBehavior<'a> {
+    graph: &'a Graph,
+    component: usize,
+    behavior: usize,
+}
+
+#[derive(Clone, Copy)]
+struct PortBinding {
+    port: usize,
+    interface: usize,
+    read: bool,
+}
+
 struct ComponentPorts {
     interfaces: BTreeMap<String, String>,
     data_ports: Vec<DataPort>,
@@ -263,17 +277,19 @@ fn inspect_component_runnables(
     Ok(runnables)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn inspect_sender_receiver_port(
     graph: &Graph,
     instance: usize,
     behavior: usize,
-    port: usize,
-    interface: usize,
-    read: bool,
+    binding: PortBinding,
     runnables: &[Runnable],
     ports: &mut ComponentPorts,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let PortBinding {
+        port,
+        interface,
+        read,
+    } = binding;
     let element = one(
         graph,
         port,
@@ -411,19 +427,24 @@ fn inspect_sender_receiver_port(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn inspect_client_server_port(
-    graph: &Graph,
-    component: usize,
-    behavior: usize,
-    port: usize,
-    interface: usize,
-    read: bool,
+    owner: ComponentBehavior<'_>,
+    binding: PortBinding,
     runnables: &[Runnable],
     rte_types: &[rte_types::RteDataType],
     arrays: &mut BTreeMap<String, String>,
     ports: &mut ComponentPorts,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let ComponentBehavior {
+        graph,
+        component,
+        behavior,
+    } = owner;
+    let PortBinding {
+        port,
+        interface,
+        read,
+    } = binding;
     let interface_operations = graph.descendants(interface, "CLIENT-SERVER-OPERATION");
     if interface_operations.is_empty() {
         return Err(fail(graph, interface, "SERVICE_TYPE_CONFLICT"));
@@ -581,17 +602,22 @@ fn inspect_client_server_port(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn inspect_mode_switch_port(
-    graph: &Graph,
-    component: usize,
-    behavior: usize,
-    port: usize,
-    interface: usize,
-    read: bool,
+    owner: ComponentBehavior<'_>,
+    binding: PortBinding,
     dcm_modes: &[DcmModeDefinition],
     ports: &mut ComponentPorts,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let ComponentBehavior {
+        graph,
+        component,
+        behavior,
+    } = owner;
+    let PortBinding {
+        port,
+        interface,
+        read,
+    } = binding;
     let dcm_interface = !read
         && dcm_modes
             .iter()
@@ -835,157 +861,202 @@ fn validate_component_behavior_closure(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn inspect_component_instance(
-    graph: &Graph,
-    system: usize,
-    ecu: usize,
-    instance: usize,
-    targets: &BTreeMap<String, BswTarget>,
-    dcm_modes: &[DcmModeDefinition],
-    rte_types: &[rte_types::RteDataType],
-    types: &mut BTreeSet<usize>,
-    arrays: &mut BTreeMap<String, String>,
-    common_period: &mut Option<u32>,
-) -> Result<Component, Vec<PlanDiagnostic>> {
-    let component = referenced(graph, instance, "TYPE-TREF", "MULTIPLE_INSTANCES")?;
-    if !matches!(
-        graph.elements[component].tag.as_str(),
-        "APPLICATION-SW-COMPONENT-TYPE" | "SERVICE-SW-COMPONENT-TYPE"
-    ) || !types.insert(component)
-    {
-        return Err(fail(graph, instance, "MULTIPLE_INSTANCES"));
-    }
-    let behavior = one(
-        graph,
-        component,
-        graph.descendants(component, "SWC-INTERNAL-BEHAVIOR"),
-        "TYPE_CONFLICT",
-    )?;
-    if !matches!(
-        graph.text(behavior, "SUPPORTS-MULTIPLE-INSTANTIATION"),
-        Some("false" | "0")
-    ) {
-        return Err(fail(graph, behavior, "MULTIPLE_INSTANCES"));
-    }
-    for tag in [
-        "QUEUED-RECEIVER-COM-SPEC",
-        "QUEUED-SENDER-COM-SPEC",
-        "ASYNCHRONOUS-SERVER-CALL-POINT",
-        "DATA-READ-ACCESSS",
-        "DATA-WRITE-ACCESSS",
-        "VARIATION-POINT",
-        "EXCLUSIVE-AREA",
-        "EXCLUSIVE-AREA-REF",
-        "CAN-ENTER-EXCLUSIVE-AREA-REF",
-        "RUNS-INSIDE-EXCLUSIVE-AREA-REF",
-        "EXCLUSIVE-AREA-NESTING-ORDER-REF",
-    ] {
-        if let Some(index) = graph.descendants(component, tag).first() {
-            return Err(fail(graph, *index, "UNSUPPORTED_COMPONENT_FEATURE"));
+pub(super) struct ComponentInspector<'a> {
+    scope: super::EcuComposition<'a>,
+    targets: &'a BTreeMap<String, BswTarget>,
+    dcm_modes: &'a [DcmModeDefinition],
+    rte_types: &'a [rte_types::RteDataType],
+    types: BTreeSet<usize>,
+    arrays: BTreeMap<String, String>,
+    common_period: Option<u32>,
+}
+
+impl<'a> ComponentInspector<'a> {
+    pub(super) fn new(
+        scope: super::EcuComposition<'a>,
+        targets: &'a BTreeMap<String, BswTarget>,
+        dcm_modes: &'a [DcmModeDefinition],
+        rte_types: &'a [rte_types::RteDataType],
+    ) -> Self {
+        Self {
+            scope,
+            targets,
+            dcm_modes,
+            rte_types,
+            types: BTreeSet::new(),
+            arrays: BTreeMap::new(),
+            common_period: None,
         }
     }
-    let mapping = one(
-        graph,
-        instance,
-        graph
-            .descendants(system, "SWC-TO-ECU-MAPPING")
-            .into_iter()
-            .filter(|mapping| {
-                graph
-                    .descendants(*mapping, "TARGET-COMPONENT-REF")
-                    .iter()
-                    .any(|reference| graph.elements[*reference].text == path(graph, instance))
-            })
-            .collect(),
-        "ECU_MAPPING",
-    )?;
-    if graph.target(mapping, "ECU-INSTANCE-REF") != Some(ecu) {
-        return Err(fail(graph, mapping, "ECU_MAPPING"));
+
+    pub(super) fn into_findings(self) -> (BTreeSet<usize>, BTreeMap<String, String>, Option<u32>) {
+        (self.types, self.arrays, self.common_period)
     }
-    let rte_instance = one(
-        graph,
-        instance,
-        graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| {
-                schedule::definition_is(graph, *index, "RteSwComponentInstance")
-                    && schedule::value(graph, *index, "RteSoftwareComponentInstanceRef", true)
-                        == Some(graph.elements[instance].object.as_str())
-            })
-            .collect(),
-        "INSTANCE_MAPPING",
-    )?;
-    let runnables =
-        inspect_component_runnables(graph, component, behavior, targets, common_period)?;
-    let port_options = rte_types::port_arguments(graph, behavior, component, rte_types)?;
-    let mut ports = ComponentPorts {
-        interfaces: BTreeMap::new(),
-        data_ports: Vec::new(),
-        data_accesses: Vec::new(),
-        operations: Vec::new(),
-        diagnostic_session_port: None,
-        diagnostic_mode_ports: Vec::new(),
-        mode_ports: Vec::new(),
-    };
-    for port in graph
-        .descendants(component, "P-PORT-PROTOTYPE")
-        .into_iter()
-        .chain(graph.descendants(component, "R-PORT-PROTOTYPE"))
-    {
-        let read = graph.elements[port].tag == "R-PORT-PROTOTYPE";
-        let interface = referenced(
+
+    pub(super) fn inspect_instance(
+        &mut self,
+        instance: usize,
+    ) -> Result<Component, Vec<PlanDiagnostic>> {
+        let super::EcuComposition {
+            graph, system, ecu, ..
+        } = self.scope;
+        let Self {
+            targets,
+            dcm_modes,
+            rte_types,
+            types,
+            arrays,
+            common_period,
+            ..
+        } = self;
+        let component = referenced(graph, instance, "TYPE-TREF", "MULTIPLE_INSTANCES")?;
+        if !matches!(
+            graph.elements[component].tag.as_str(),
+            "APPLICATION-SW-COMPONENT-TYPE" | "SERVICE-SW-COMPONENT-TYPE"
+        ) || !types.insert(component)
+        {
+            return Err(fail(graph, instance, "MULTIPLE_INSTANCES"));
+        }
+        let behavior = one(
             graph,
-            port,
-            if read {
-                "REQUIRED-INTERFACE-TREF"
-            } else {
-                "PROVIDED-INTERFACE-TREF"
-            },
+            component,
+            graph.descendants(component, "SWC-INTERNAL-BEHAVIOR"),
             "TYPE_CONFLICT",
         )?;
-        ports
-            .interfaces
-            .insert(path(graph, port), path(graph, interface));
-        match graph.elements[interface].tag.as_str() {
-            "SENDER-RECEIVER-INTERFACE" => inspect_sender_receiver_port(
-                graph, instance, behavior, port, interface, read, &runnables, &mut ports,
-            )?,
-            "CLIENT-SERVER-INTERFACE" => inspect_client_server_port(
-                graph, component, behavior, port, interface, read, &runnables, rte_types, arrays,
-                &mut ports,
-            )?,
-            "MODE-SWITCH-INTERFACE" => inspect_mode_switch_port(
-                graph, component, behavior, port, interface, read, dcm_modes, &mut ports,
-            )?,
-            _ => return Err(fail(graph, port, "TYPE_CONFLICT")),
+        if !matches!(
+            graph.text(behavior, "SUPPORTS-MULTIPLE-INSTANTIATION"),
+            Some("false" | "0")
+        ) {
+            return Err(fail(graph, behavior, "MULTIPLE_INSTANCES"));
         }
+        for tag in [
+            "QUEUED-RECEIVER-COM-SPEC",
+            "QUEUED-SENDER-COM-SPEC",
+            "ASYNCHRONOUS-SERVER-CALL-POINT",
+            "DATA-READ-ACCESSS",
+            "DATA-WRITE-ACCESSS",
+            "VARIATION-POINT",
+            "EXCLUSIVE-AREA",
+            "EXCLUSIVE-AREA-REF",
+            "CAN-ENTER-EXCLUSIVE-AREA-REF",
+            "RUNS-INSIDE-EXCLUSIVE-AREA-REF",
+            "EXCLUSIVE-AREA-NESTING-ORDER-REF",
+        ] {
+            if let Some(index) = graph.descendants(component, tag).first() {
+                return Err(fail(graph, *index, "UNSUPPORTED_COMPONENT_FEATURE"));
+            }
+        }
+        let mapping = one(
+            graph,
+            instance,
+            graph
+                .descendants(system, "SWC-TO-ECU-MAPPING")
+                .into_iter()
+                .filter(|mapping| {
+                    graph
+                        .descendants(*mapping, "TARGET-COMPONENT-REF")
+                        .iter()
+                        .any(|reference| graph.elements[*reference].text == path(graph, instance))
+                })
+                .collect(),
+            "ECU_MAPPING",
+        )?;
+        if graph.target(mapping, "ECU-INSTANCE-REF") != Some(ecu) {
+            return Err(fail(graph, mapping, "ECU_MAPPING"));
+        }
+        let rte_instance = one(
+            graph,
+            instance,
+            graph
+                .of_kind("ECUC-CONTAINER-VALUE")
+                .into_iter()
+                .filter(|index| {
+                    schedule::definition_is(graph, *index, "RteSwComponentInstance")
+                        && schedule::value(graph, *index, "RteSoftwareComponentInstanceRef", true)
+                            == Some(graph.elements[instance].object.as_str())
+                })
+                .collect(),
+            "INSTANCE_MAPPING",
+        )?;
+        let runnables =
+            inspect_component_runnables(graph, component, behavior, targets, common_period)?;
+        let port_options = rte_types::port_arguments(graph, behavior, component, rte_types)?;
+        let owner = ComponentBehavior {
+            graph,
+            component,
+            behavior,
+        };
+        let mut ports = ComponentPorts {
+            interfaces: BTreeMap::new(),
+            data_ports: Vec::new(),
+            data_accesses: Vec::new(),
+            operations: Vec::new(),
+            diagnostic_session_port: None,
+            diagnostic_mode_ports: Vec::new(),
+            mode_ports: Vec::new(),
+        };
+        for port in graph
+            .descendants(component, "P-PORT-PROTOTYPE")
+            .into_iter()
+            .chain(graph.descendants(component, "R-PORT-PROTOTYPE"))
+        {
+            let read = graph.elements[port].tag == "R-PORT-PROTOTYPE";
+            let interface = referenced(
+                graph,
+                port,
+                if read {
+                    "REQUIRED-INTERFACE-TREF"
+                } else {
+                    "PROVIDED-INTERFACE-TREF"
+                },
+                "TYPE_CONFLICT",
+            )?;
+            ports
+                .interfaces
+                .insert(path(graph, port), path(graph, interface));
+            let binding = PortBinding {
+                port,
+                interface,
+                read,
+            };
+            match graph.elements[interface].tag.as_str() {
+                "SENDER-RECEIVER-INTERFACE" => inspect_sender_receiver_port(
+                    graph, instance, behavior, binding, &runnables, &mut ports,
+                )?,
+                "CLIENT-SERVER-INTERFACE" => inspect_client_server_port(
+                    owner, binding, &runnables, rte_types, arrays, &mut ports,
+                )?,
+                "MODE-SWITCH-INTERFACE" => {
+                    inspect_mode_switch_port(owner, binding, dcm_modes, &mut ports)?
+                }
+                _ => return Err(fail(graph, port, "TYPE_CONFLICT")),
+            }
+        }
+        validate_component_behavior_closure(
+            graph,
+            component,
+            behavior,
+            &runnables,
+            &port_options,
+            &ports,
+        )?;
+        Ok(Component {
+            component: path(graph, component),
+            instance: path(graph, instance),
+            ecu: path(graph, ecu),
+            ecu_mapping: path(graph, mapping),
+            rte_instance: path(graph, rte_instance),
+            behavior: path(graph, behavior),
+            header: format!("include/Rte_{}.h", c_name(&name(graph, component))),
+            interfaces: ports.interfaces,
+            diagnostic_session_port: ports.diagnostic_session_port,
+            diagnostic_mode_ports: ports.diagnostic_mode_ports,
+            mode_ports: ports.mode_ports,
+            data_ports: ports.data_ports,
+            data_accesses: ports.data_accesses,
+            operations: ports.operations,
+            port_arguments: port_options,
+            runnables,
+        })
     }
-    validate_component_behavior_closure(
-        graph,
-        component,
-        behavior,
-        &runnables,
-        &port_options,
-        &ports,
-    )?;
-    Ok(Component {
-        component: path(graph, component),
-        instance: path(graph, instance),
-        ecu: path(graph, ecu),
-        ecu_mapping: path(graph, mapping),
-        rte_instance: path(graph, rte_instance),
-        behavior: path(graph, behavior),
-        header: format!("include/Rte_{}.h", c_name(&name(graph, component))),
-        interfaces: ports.interfaces,
-        diagnostic_session_port: ports.diagnostic_session_port,
-        diagnostic_mode_ports: ports.diagnostic_mode_ports,
-        mode_ports: ports.mode_ports,
-        data_ports: ports.data_ports,
-        data_accesses: ports.data_accesses,
-        operations: ports.operations,
-        port_arguments: port_options,
-        runnables,
-    })
 }

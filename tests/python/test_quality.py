@@ -347,6 +347,26 @@ class QualityTests(unittest.TestCase):
         self.assertTrue(any("trailing whitespace" in error for error in errors))
         self.assertTrue(any("Python syntax error" in error for error in errors))
 
+    def test_hygiene_rejects_argument_count_exemptions_in_rust(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for path, source, line in [
+                (Path("core/src/lib.rs"), "#![allow(clippy::too_many_arguments)]\n", 1),
+                (Path("src-tauri/src/lib.rs"), "#[expect(\n    clippy::too_many_arguments,\n)]\n", 2),
+                (Path("fuzz/fuzz_targets/input.rs"), "#[cfg_attr(windows, allow(clippy::too_many_arguments))]\n", 1),
+                (Path("core/src/ordinary.rs"), "#[allow(dead_code)]\nfn parse() {}\n", None),
+            ]:
+                with self.subTest(path=path), patch.object(quality, "ROOT", root):
+                    target = root / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(source, encoding="utf-8")
+                    with patch.object(quality, "repository_paths", return_value=[path]):
+                        self.assertEqual(quality.scoped_paths("all"), [path])
+                    expected = [] if line is None else [
+                        f"{path.as_posix()}:{line}: keep Clippy's argument limit enabled"
+                    ]
+                    self.assertEqual(quality.hygiene_errors(path), expected)
+
     def test_real_git_worktree_content_and_installed_pre_push_wrapper(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "source"

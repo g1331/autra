@@ -662,7 +662,19 @@ fn analyze_channel(
             .any(|ext| ext.message_id == msg.id);
 
         let mut parsed_signals = Vec::with_capacity(msg.signals.len());
-        let mut occupied_plain: BTreeMap<u32, String> = BTreeMap::new();
+        let mut analysis = MessageSignalAnalysis {
+            channel_name,
+            dbc,
+            msg,
+            can_id,
+            extended,
+            dlc,
+            valid_len,
+            msg_timeout_ms,
+            has_ext_mux,
+            inspect_all_plain: ecu_node.is_none(),
+            occupied_plain: BTreeMap::new(),
+        };
 
         for sig in &msg.signals {
             let sig_direction = if is_tx {
@@ -673,23 +685,7 @@ fn analyze_channel(
                 DbcDirection::Ignored
             };
 
-            let parsed_sig = analyze_signal(
-                channel_name,
-                dbc,
-                msg,
-                sig,
-                can_id,
-                extended,
-                dlc,
-                valid_len,
-                msg_timeout_ms,
-                has_ext_mux,
-                sig_direction,
-                ecu_node.is_none(),
-                &mut occupied_plain,
-                unsupported,
-                conflicts,
-            );
+            let parsed_sig = analysis.analyze(sig, sig_direction, unsupported, conflicts);
             parsed_signals.push(parsed_sig);
         }
 
@@ -765,233 +761,254 @@ fn analyze_channel(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn analyze_signal(
-    channel_name: &str,
-    dbc: &Dbc,
-    msg: &Message,
-    sig: &Signal,
+struct MessageSignalAnalysis<'a> {
+    channel_name: &'a str,
+    dbc: &'a Dbc,
+    msg: &'a Message,
     can_id: u32,
     extended: bool,
     dlc: u8,
     valid_len: bool,
     msg_timeout_ms: u32,
     has_ext_mux: bool,
-    direction: DbcDirection,
     inspect_all_plain: bool,
-    occupied_plain: &mut BTreeMap<u32, String>,
-    unsupported: &mut Vec<DbcFinding>,
-    conflicts: &mut Vec<DbcFinding>,
-) -> ParsedSignal {
-    let big_endian = matches!(sig.byte_order, ByteOrder::BigEndian);
-    let signed = matches!(sig.value_type, ValueType::Signed);
-    let start_bit = u16::try_from(sig.start_bit).unwrap_or(u16::MAX);
-    let bit_length = u16::try_from(sig.size).unwrap_or(u16::MAX);
-    let mut supported = true;
+    occupied_plain: BTreeMap<u32, String>,
+}
 
-    let is_mux = sig.multiplexer_indicator != MultiplexIndicator::Plain
-        || (has_ext_mux
-            && dbc.extended_multiplex.iter().any(|ext| {
-                ext.message_id == msg.id
-                    && (ext.signal_name == sig.name || ext.multiplexor_signal_name == sig.name)
-            }));
-    if is_mux {
-        supported = false;
-        unsupported.push(DbcFinding {
-            severity: DbcNoticeSeverity::Warning,
-            code: DbcFindingCode::MultiplexedSignal,
-            channel: channel_name.to_owned(),
-            message_name: Some(msg.name.clone()),
-            signal_name: Some(sig.name.clone()),
-            message: crate::product_message!(
-                "backend.dbc.finding.multiplexed_signal",
-                "message" => &msg.name,
-                "signal" => &sig.name
-            ),
-        });
-    }
+impl MessageSignalAnalysis<'_> {
+    fn analyze(
+        &mut self,
+        sig: &Signal,
+        direction: DbcDirection,
+        unsupported: &mut Vec<DbcFinding>,
+        conflicts: &mut Vec<DbcFinding>,
+    ) -> ParsedSignal {
+        let Self {
+            channel_name,
+            dbc,
+            msg,
+            can_id,
+            extended,
+            dlc,
+            valid_len,
+            msg_timeout_ms,
+            has_ext_mux,
+            inspect_all_plain,
+            ..
+        } = *self;
+        let occupied_plain = &mut self.occupied_plain;
+        let big_endian = matches!(sig.byte_order, ByteOrder::BigEndian);
+        let signed = matches!(sig.value_type, ValueType::Signed);
+        let start_bit = u16::try_from(sig.start_bit).unwrap_or(u16::MAX);
+        let bit_length = u16::try_from(sig.size).unwrap_or(u16::MAX);
+        let mut supported = true;
 
-    let ext_type = dbc.extended_value_type_for_signal(msg.id, &sig.name);
-    let is_float = matches!(
-        ext_type,
-        Some(SignalExtendedValueType::IEEEfloat32Bit | SignalExtendedValueType::IEEEdouble64bit)
-    );
-    if is_float {
-        supported = false;
-        unsupported.push(DbcFinding {
-            severity: DbcNoticeSeverity::Warning,
-            code: DbcFindingCode::FloatSignal,
-            channel: channel_name.to_owned(),
-            message_name: Some(msg.name.clone()),
-            signal_name: Some(sig.name.clone()),
-            message: crate::product_message!(
-                "backend.dbc.finding.float_signal",
-                "message" => &msg.name,
-                "signal" => &sig.name
-            ),
-        });
-    }
-
-    let native_type = if !is_float && (1..=32).contains(&sig.size) {
-        Some(match (signed, sig.size) {
-            (false, 1..=8) => "uint8",
-            (false, 9..=16) => "uint16",
-            (false, 17..=32) => "uint32",
-            (true, 1..=8) => "sint8",
-            (true, 9..=16) => "sint16",
-            (true, 17..=32) => "sint32",
-            _ => unreachable!("checked range 1..=32"),
-        })
-    } else {
-        if !is_float {
+        let is_mux = sig.multiplexer_indicator != MultiplexIndicator::Plain
+            || (has_ext_mux
+                && dbc.extended_multiplex.iter().any(|ext| {
+                    ext.message_id == msg.id
+                        && (ext.signal_name == sig.name || ext.multiplexor_signal_name == sig.name)
+                }));
+        if is_mux {
             supported = false;
             unsupported.push(DbcFinding {
                 severity: DbcNoticeSeverity::Warning,
-                code: DbcFindingCode::SignalBitWidth,
+                code: DbcFindingCode::MultiplexedSignal,
                 channel: channel_name.to_owned(),
                 message_name: Some(msg.name.clone()),
                 signal_name: Some(sig.name.clone()),
                 message: crate::product_message!(
-                    "backend.dbc.finding.signal_bit_width",
+                    "backend.dbc.finding.multiplexed_signal",
                     "message" => &msg.name,
-                    "signal" => &sig.name,
-                    "bits" => sig.size
+                    "signal" => &sig.name
                 ),
             });
         }
-        None
-    };
 
-    // Check payload bounds and bit overlaps on non-multiplexed signals.
-    let should_check_layout = valid_len
-        && !is_mux
-        && (1..=64).contains(&sig.size)
-        && (inspect_all_plain || direction != DbcDirection::Ignored);
-    if should_check_layout {
-        let total_bits = u32::from(dlc) * 8;
-        let mut out_of_bounds = false;
-        let mut collided_with: Option<String> = None;
-        for bit in occupied_bits(start_bit, bit_length, big_endian) {
-            if bit >= total_bits {
-                out_of_bounds = true;
-                break;
+        let ext_type = dbc.extended_value_type_for_signal(msg.id, &sig.name);
+        let is_float = matches!(
+            ext_type,
+            Some(
+                SignalExtendedValueType::IEEEfloat32Bit | SignalExtendedValueType::IEEEdouble64bit
+            )
+        );
+        if is_float {
+            supported = false;
+            unsupported.push(DbcFinding {
+                severity: DbcNoticeSeverity::Warning,
+                code: DbcFindingCode::FloatSignal,
+                channel: channel_name.to_owned(),
+                message_name: Some(msg.name.clone()),
+                signal_name: Some(sig.name.clone()),
+                message: crate::product_message!(
+                    "backend.dbc.finding.float_signal",
+                    "message" => &msg.name,
+                    "signal" => &sig.name
+                ),
+            });
+        }
+
+        let native_type = if !is_float && (1..=32).contains(&sig.size) {
+            Some(match (signed, sig.size) {
+                (false, 1..=8) => "uint8",
+                (false, 9..=16) => "uint16",
+                (false, 17..=32) => "uint32",
+                (true, 1..=8) => "sint8",
+                (true, 9..=16) => "sint16",
+                (true, 17..=32) => "sint32",
+                _ => unreachable!("checked range 1..=32"),
+            })
+        } else {
+            if !is_float {
+                supported = false;
+                unsupported.push(DbcFinding {
+                    severity: DbcNoticeSeverity::Warning,
+                    code: DbcFindingCode::SignalBitWidth,
+                    channel: channel_name.to_owned(),
+                    message_name: Some(msg.name.clone()),
+                    signal_name: Some(sig.name.clone()),
+                    message: crate::product_message!(
+                        "backend.dbc.finding.signal_bit_width",
+                        "message" => &msg.name,
+                        "signal" => &sig.name,
+                        "bits" => sig.size
+                    ),
+                });
             }
-            if let Some(other) = occupied_plain.get(&bit) {
-                if collided_with.is_none() {
-                    collided_with = Some(other.clone());
+            None
+        };
+
+        // Check payload bounds and bit overlaps on non-multiplexed signals.
+        let should_check_layout = valid_len
+            && !is_mux
+            && (1..=64).contains(&sig.size)
+            && (inspect_all_plain || direction != DbcDirection::Ignored);
+        if should_check_layout {
+            let total_bits = u32::from(dlc) * 8;
+            let mut out_of_bounds = false;
+            let mut collided_with: Option<String> = None;
+            for bit in occupied_bits(start_bit, bit_length, big_endian) {
+                if bit >= total_bits {
+                    out_of_bounds = true;
+                    break;
                 }
-            } else {
-                occupied_plain.insert(bit, sig.name.clone());
+                if let Some(other) = occupied_plain.get(&bit) {
+                    if collided_with.is_none() {
+                        collided_with = Some(other.clone());
+                    }
+                } else {
+                    occupied_plain.insert(bit, sig.name.clone());
+                }
+            }
+            if out_of_bounds {
+                supported = false;
+                conflicts.push(DbcFinding {
+                    severity: DbcNoticeSeverity::Error,
+                    code: DbcFindingCode::SignalOutOfBounds,
+                    channel: channel_name.to_owned(),
+                    message_name: Some(msg.name.clone()),
+                    signal_name: Some(sig.name.clone()),
+                    message: crate::product_message!(
+                        "backend.dbc.finding.signal_out_of_bounds",
+                        "message" => &msg.name,
+                        "signal" => &sig.name,
+                        "dlc" => dlc
+                    ),
+                });
+            }
+            if let Some(other) = collided_with {
+                supported = false;
+                conflicts.push(DbcFinding {
+                    severity: DbcNoticeSeverity::Error,
+                    code: DbcFindingCode::SignalBitOverlap,
+                    channel: channel_name.to_owned(),
+                    message_name: Some(msg.name.clone()),
+                    signal_name: Some(sig.name.clone()),
+                    message: crate::product_message!(
+                        "backend.dbc.finding.signal_bit_overlap",
+                        "message" => &msg.name,
+                        "signal" => &sig.name,
+                        "other" => other
+                    ),
+                });
             }
         }
-        if out_of_bounds {
-            supported = false;
-            conflicts.push(DbcFinding {
-                severity: DbcNoticeSeverity::Error,
-                code: DbcFindingCode::SignalOutOfBounds,
+
+        let raw_init = dbc
+            .resolved_signal_attribute(msg.id, &sig.name, "GenSigStartValue")
+            .and_then(attr_as_i64)
+            .unwrap_or(0);
+        let initial_value = if supported && !fits_integer(signed, bit_length, raw_init) {
+            unsupported.push(DbcFinding {
+                severity: DbcNoticeSeverity::Warning,
+                code: DbcFindingCode::InitialValueOutOfRange,
                 channel: channel_name.to_owned(),
                 message_name: Some(msg.name.clone()),
                 signal_name: Some(sig.name.clone()),
                 message: crate::product_message!(
-                    "backend.dbc.finding.signal_out_of_bounds",
+                    "backend.dbc.finding.initial_value_out_of_range",
                     "message" => &msg.name,
                     "signal" => &sig.name,
-                    "dlc" => dlc
+                    "value" => raw_init
                 ),
             });
-        }
-        if let Some(other) = collided_with {
-            supported = false;
-            conflicts.push(DbcFinding {
-                severity: DbcNoticeSeverity::Error,
-                code: DbcFindingCode::SignalBitOverlap,
+            0
+        } else {
+            raw_init
+        };
+
+        if supported
+            && direction != DbcDirection::Ignored
+            && ((sig.factor - 1.0).abs() > f64::EPSILON || sig.offset.abs() > f64::EPSILON)
+        {
+            unsupported.push(DbcFinding {
+                severity: DbcNoticeSeverity::Info,
+                code: DbcFindingCode::LinearScalingMetadataOnly,
                 channel: channel_name.to_owned(),
                 message_name: Some(msg.name.clone()),
                 signal_name: Some(sig.name.clone()),
                 message: crate::product_message!(
-                    "backend.dbc.finding.signal_bit_overlap",
+                    "backend.dbc.finding.linear_scaling_metadata_only",
                     "message" => &msg.name,
                     "signal" => &sig.name,
-                    "other" => other
+                    "factor" => format_f64(sig.factor),
+                    "offset" => format_f64(sig.offset)
                 ),
             });
         }
-    }
 
-    let raw_init = dbc
-        .resolved_signal_attribute(msg.id, &sig.name, "GenSigStartValue")
-        .and_then(attr_as_i64)
-        .unwrap_or(0);
-    let initial_value = if supported && !fits_integer(signed, bit_length, raw_init) {
-        unsupported.push(DbcFinding {
-            severity: DbcNoticeSeverity::Warning,
-            code: DbcFindingCode::InitialValueOutOfRange,
-            channel: channel_name.to_owned(),
-            message_name: Some(msg.name.clone()),
-            signal_name: Some(sig.name.clone()),
-            message: crate::product_message!(
-                "backend.dbc.finding.initial_value_out_of_range",
-                "message" => &msg.name,
-                "signal" => &sig.name,
-                "value" => raw_init
-            ),
-        });
-        0
-    } else {
-        raw_init
-    };
+        let timeout_ms = dbc
+            .resolved_signal_attribute(msg.id, &sig.name, "GenSigTimeoutTime")
+            .and_then(attr_as_u32)
+            .unwrap_or(msg_timeout_ms);
 
-    if supported
-        && direction != DbcDirection::Ignored
-        && ((sig.factor - 1.0).abs() > f64::EPSILON || sig.offset.abs() > f64::EPSILON)
-    {
-        unsupported.push(DbcFinding {
-            severity: DbcNoticeSeverity::Info,
-            code: DbcFindingCode::LinearScalingMetadataOnly,
-            channel: channel_name.to_owned(),
-            message_name: Some(msg.name.clone()),
-            signal_name: Some(sig.name.clone()),
-            message: crate::product_message!(
-                "backend.dbc.finding.linear_scaling_metadata_only",
-                "message" => &msg.name,
-                "signal" => &sig.name,
-                "factor" => format_f64(sig.factor),
-                "offset" => format_f64(sig.offset)
-            ),
-        });
-    }
+        let receivers = sig
+            .receivers
+            .iter()
+            .filter(|rx| !rx.is_empty() && rx.as_str() != VECTOR_DUMMY_NODE)
+            .cloned()
+            .collect();
 
-    let timeout_ms = dbc
-        .resolved_signal_attribute(msg.id, &sig.name, "GenSigTimeoutTime")
-        .and_then(attr_as_u32)
-        .unwrap_or(msg_timeout_ms);
-
-    let receivers = sig
-        .receivers
-        .iter()
-        .filter(|rx| !rx.is_empty() && rx.as_str() != VECTOR_DUMMY_NODE)
-        .cloned()
-        .collect();
-
-    ParsedSignal {
-        name: sig.name.clone(),
-        source_id: signal_source_id(channel_name, extended, can_id, &sig.name),
-        direction,
-        start_bit,
-        bit_length,
-        big_endian,
-        signed,
-        native_type,
-        initial_value,
-        factor: sig.factor,
-        offset: sig.offset,
-        min: format_numeric(sig.min),
-        max: format_numeric(sig.max),
-        unit: sig.unit.clone(),
-        receivers,
-        comment: dbc.signal_comment(msg.id, &sig.name).map(str::to_owned),
-        timeout_ms,
-        supported: supported && valid_len,
+        ParsedSignal {
+            name: sig.name.clone(),
+            source_id: signal_source_id(channel_name, extended, can_id, &sig.name),
+            direction,
+            start_bit,
+            bit_length,
+            big_endian,
+            signed,
+            native_type,
+            initial_value,
+            factor: sig.factor,
+            offset: sig.offset,
+            min: format_numeric(sig.min),
+            max: format_numeric(sig.max),
+            unit: sig.unit.clone(),
+            receivers,
+            comment: dbc.signal_comment(msg.id, &sig.name).map(str::to_owned),
+            timeout_ms,
+            supported: supported && valid_len,
+        }
     }
 }
 

@@ -864,23 +864,23 @@ pub(super) fn collect_reference_impacts(
     doc_lookups: &[DocLookup<'_>],
     plan: &[FrameMatch<'_>],
 ) -> Vec<DbcReferenceImpact> {
-    let mut impacts = Vec::new();
-    let mut seen = BTreeSet::new();
+    let mut scan = ReferenceImpactScan {
+        model,
+        doc_lookups,
+        seen: BTreeSet::new(),
+        impacts: Vec::new(),
+    };
 
     for item in plan {
         match item {
             FrameMatch::Removed(frame) => {
                 let target_paths = collect_frame_owned_paths(frame);
-                scan_external_references(
-                    model,
-                    doc_lookups,
+                scan.external_references(
                     &frame.dbc_name,
                     "removed",
                     &target_paths,
                     &target_paths,
                     None,
-                    &mut seen,
-                    &mut impacts,
                 );
             }
             FrameMatch::Matched {
@@ -903,33 +903,19 @@ pub(super) fn collect_reference_impacts(
                     } else {
                         existing.dbc_name.clone()
                     };
-                    scan_external_references(
-                        model,
-                        doc_lookups,
-                        &display,
-                        action,
-                        &target_paths,
-                        &target_paths,
-                        None,
-                        &mut seen,
-                        &mut impacts,
-                    );
+                    scan.external_references(&display, action, &target_paths, &target_paths, None);
                 }
                 let frame_owned = collect_frame_owned_paths(existing);
                 for sig in signals {
                     match sig {
                         SignalMatch::Removed(ex_sig) => {
                             let target_paths = collect_signal_owned_paths(ex_sig);
-                            scan_external_references(
-                                model,
-                                doc_lookups,
+                            scan.external_references(
                                 &format!("{}.{}", existing.dbc_name, ex_sig.dbc_name),
                                 "removed",
                                 &target_paths,
                                 &frame_owned,
                                 Some(&existing.pdu_path),
-                                &mut seen,
-                                &mut impacts,
                             );
                         }
                         SignalMatch::Matched {
@@ -939,9 +925,7 @@ pub(super) fn collect_reference_impacts(
                             ..
                         } if *sig_renamed => {
                             let target_paths = collect_signal_owned_paths(ex_sig);
-                            scan_external_references(
-                                model,
-                                doc_lookups,
+                            scan.external_references(
                                 &format!(
                                     "{}.{} -> {}",
                                     existing.dbc_name, ex_sig.dbc_name, inc_sig.name
@@ -950,8 +934,6 @@ pub(super) fn collect_reference_impacts(
                                 &target_paths,
                                 &frame_owned,
                                 Some(&existing.pdu_path),
-                                &mut seen,
-                                &mut impacts,
                             );
                         }
                         _ => {}
@@ -962,7 +944,7 @@ pub(super) fn collect_reference_impacts(
         }
     }
 
-    impacts
+    scan.impacts
 }
 
 fn is_path_within_set(path: &str, owned: &BTreeSet<String>) -> bool {
@@ -976,102 +958,113 @@ fn is_path_within_set(path: &str, owned: &BTreeSet<String>) -> bool {
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn scan_external_references(
-    model: &WorkspaceCommModel,
-    doc_lookups: &[DocLookup<'_>],
-    target_name: &str,
-    action: &str,
-    target_paths: &BTreeSet<String>,
-    allowed_owner_paths: &BTreeSet<String>,
-    allowed_pdu_path: Option<&str>,
-    seen: &mut BTreeSet<(String, String)>,
-    out: &mut Vec<DbcReferenceImpact>,
-) {
-    for occurrence in &model.references {
-        if !target_paths.contains(&occurrence.target_path) {
-            continue;
-        }
-        // Ignore internal references owned by (or nested under) the frame/signal's own DBC lifecycle.
-        if is_path_within_set(&occurrence.owner_path, allowed_owner_paths) {
-            continue;
-        }
-        if allowed_pdu_path.is_some_and(|pdu| {
-            occurrence.owner_path == pdu
-                || (occurrence.owner_path.len() > pdu.len()
-                    && occurrence.owner_path.starts_with(pdu)
-                    && occurrence.owner_path.as_bytes().get(pdu.len()) == Some(&b'/'))
-        }) {
-            continue;
-        }
-        // Ignore the standard 1:1 SENDER-RECEIVER-TO-SIGNAL-MAPPING for EchoApplicationInstance
-        // when it maps one of the target's own system signals to EchoApplication/{short_name}.
-        if occurrence.owner_tag == "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
-            && is_default_echo_sr_mapping(model, doc_lookups, occurrence, target_paths)
-        {
-            continue;
-        }
-        // Deduplicate by (referencing_path, target_path).
-        if !seen.insert((
-            occurrence.owner_path.clone(),
-            occurrence.target_path.clone(),
-        )) {
-            continue;
-        }
+struct ReferenceImpactScan<'a, 'doc> {
+    model: &'a WorkspaceCommModel,
+    doc_lookups: &'a [DocLookup<'doc>],
+    seen: BTreeSet<(String, String)>,
+    impacts: Vec<DbcReferenceImpact>,
+}
 
-        let category = classify_reference(occurrence);
-        let reason = match (category, action) {
-            (DbcReferenceCategory::Diagnostic, "renamed") => crate::product_message!(
-                "backend.dbc.delta.ref_diagnostic_rename",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::Diagnostic, _) => crate::product_message!(
-                "backend.dbc.delta.ref_diagnostic_remove",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::GatewayRoute, "renamed") => crate::product_message!(
-                "backend.dbc.delta.ref_gateway_rename",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::GatewayRoute, _) => crate::product_message!(
-                "backend.dbc.delta.ref_gateway_remove",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::SwcRte, "renamed") => crate::product_message!(
-                "backend.dbc.delta.ref_swc_rename",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::SwcRte, _) => crate::product_message!(
-                "backend.dbc.delta.ref_swc_remove",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::Scheduling, _) => crate::product_message!(
-                "backend.dbc.delta.ref_scheduling",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-            (DbcReferenceCategory::OtherReference, _) => crate::product_message!(
-                "backend.dbc.delta.ref_other",
-                "target" => target_name,
-                "referrer" => &occurrence.owner_path
-            ),
-        };
+impl ReferenceImpactScan<'_, '_> {
+    fn external_references(
+        &mut self,
+        target_name: &str,
+        action: &str,
+        target_paths: &BTreeSet<String>,
+        allowed_owner_paths: &BTreeSet<String>,
+        allowed_pdu_path: Option<&str>,
+    ) {
+        let Self {
+            model,
+            doc_lookups,
+            seen,
+            impacts,
+        } = self;
+        for occurrence in &model.references {
+            if !target_paths.contains(&occurrence.target_path) {
+                continue;
+            }
+            // Ignore internal references owned by (or nested under) the frame/signal's own DBC lifecycle.
+            if is_path_within_set(&occurrence.owner_path, allowed_owner_paths) {
+                continue;
+            }
+            if allowed_pdu_path.is_some_and(|pdu| {
+                occurrence.owner_path == pdu
+                    || (occurrence.owner_path.len() > pdu.len()
+                        && occurrence.owner_path.starts_with(pdu)
+                        && occurrence.owner_path.as_bytes().get(pdu.len()) == Some(&b'/'))
+            }) {
+                continue;
+            }
+            // Ignore the standard 1:1 SENDER-RECEIVER-TO-SIGNAL-MAPPING for EchoApplicationInstance
+            // when it maps one of the target's own system signals to EchoApplication/{short_name}.
+            if occurrence.owner_tag == "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
+                && is_default_echo_sr_mapping(model, doc_lookups, occurrence, target_paths)
+            {
+                continue;
+            }
+            // Deduplicate by (referencing_path, target_path).
+            if !seen.insert((
+                occurrence.owner_path.clone(),
+                occurrence.target_path.clone(),
+            )) {
+                continue;
+            }
 
-        out.push(DbcReferenceImpact {
-            category,
-            target_name: target_name.to_owned(),
-            target_path: occurrence.target_path.clone(),
-            referencing_path: occurrence.owner_path.clone(),
-            referencing_file: occurrence.file_name.clone(),
-            blocking: true,
-            reason,
-        });
+            let category = classify_reference(occurrence);
+            let reason = match (category, action) {
+                (DbcReferenceCategory::Diagnostic, "renamed") => crate::product_message!(
+                    "backend.dbc.delta.ref_diagnostic_rename",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::Diagnostic, _) => crate::product_message!(
+                    "backend.dbc.delta.ref_diagnostic_remove",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::GatewayRoute, "renamed") => crate::product_message!(
+                    "backend.dbc.delta.ref_gateway_rename",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::GatewayRoute, _) => crate::product_message!(
+                    "backend.dbc.delta.ref_gateway_remove",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::SwcRte, "renamed") => crate::product_message!(
+                    "backend.dbc.delta.ref_swc_rename",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::SwcRte, _) => crate::product_message!(
+                    "backend.dbc.delta.ref_swc_remove",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::Scheduling, _) => crate::product_message!(
+                    "backend.dbc.delta.ref_scheduling",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+                (DbcReferenceCategory::OtherReference, _) => crate::product_message!(
+                    "backend.dbc.delta.ref_other",
+                    "target" => target_name,
+                    "referrer" => &occurrence.owner_path
+                ),
+            };
+
+            impacts.push(DbcReferenceImpact {
+                category,
+                target_name: target_name.to_owned(),
+                target_path: occurrence.target_path.clone(),
+                referencing_path: occurrence.owner_path.clone(),
+                referencing_file: occurrence.file_name.clone(),
+                blocking: true,
+                reason,
+            });
+        }
     }
 }
 

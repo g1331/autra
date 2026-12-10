@@ -21,7 +21,8 @@ from autosar_tooling.process import ProcessSpec, run_bounded
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
-SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "fuzz/c/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
+SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "fuzz/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
+RUST_ARGUMENT_COUNT_LINT = re.compile(rb"\btoo_many_arguments\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 # ADR 0034: keep AGENTS.md concise (<= 8 KiB) so agents do not truncate project guidance;
 # ordinary Markdown documents allow up to 64 KiB before splitting.
@@ -254,6 +255,10 @@ def hygiene_errors(path: Path) -> list[str]:
             errors.append(f"{name}:{number}: trailing whitespace")
         if b"\t" in line:
             errors.append(f"{name}:{number}: tab character")
+        # Keep the lint name out of Rust source so allow, expect and cfg_attr
+        # cannot bypass Clippy's argument limit, even in an inactive target.
+        if path.suffix == ".rs" and RUST_ARGUMENT_COUNT_LINT.search(line):
+            errors.append(f"{name}:{number}: keep Clippy's argument limit enabled")
     if path.suffix == ".py":
         try:
             ast.parse(data, filename=name)

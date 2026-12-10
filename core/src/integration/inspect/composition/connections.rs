@@ -241,19 +241,21 @@ pub(super) fn inspect_assembly_connectors(
     Ok((connections, mode_connections))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn inspect_network_endpoints(
-    graph: &Graph,
-    system: usize,
-    ecu: usize,
-    root: usize,
-    composition: usize,
+    scope: super::EcuComposition<'_>,
     generation: &rte_configuration::RteGenerationContract,
     components: &[Component],
     connections: &[Connection],
     common_period: Option<u32>,
     include_transport: bool,
 ) -> Result<Vec<NetworkEndpoint>, Vec<PlanDiagnostic>> {
+    let super::EcuComposition {
+        graph,
+        system,
+        ecu,
+        root,
+        composition,
+    } = scope;
     let mut network_endpoints = Vec::new();
     for component in components {
         let mut network_ports = Vec::new();

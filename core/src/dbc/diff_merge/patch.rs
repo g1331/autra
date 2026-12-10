@@ -1,16 +1,24 @@
+mod additions;
+mod channel;
+
 use super::super::import::{
     NameAllocator, SCALAR_TYPES, ScalarTypeMeta, admin_data_block, format_seconds, scalar_meta,
     xml_escape,
 };
 use super::super::parse::{ParsedMessage, ParsedSignal, format_f64};
 use super::super::{DbcDirection, DbcFieldDiff};
+use super::DocLookup;
 use super::index::{
     ExistingCluster, ExistingFrame, ExistingSignal, NodeLoc, WorkspaceCommModel, child_text,
     direct_ecuc_params, direct_ecuc_refs, ecuc_param_text,
 };
 use super::matching::{FrameMatch, SignalMatch};
-use super::{DEFAULT_FD_DATA_BITRATE, DocLookup};
 use crate::message::LocalizedText;
+use additions::{
+    AddedSignal, ChannelAdditions, FrameHandles, PduSignalAnchors, PeriodicAccesses, SignalAnchors,
+    SignalReferences,
+};
+use channel::{CanBitTiming, CanIfHandleCompaction, ChannelFrameFormats};
 use roxmltree::Node;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -117,7 +125,6 @@ fn element_indent(xml: &str, range_start: usize) -> String {
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_surgical_replacements(
     model: &WorkspaceCommModel,
     doc_lookups: &[DocLookup<'_>],
@@ -216,8 +223,6 @@ pub(super) fn build_surgical_replacements(
     };
 
     let mut needed_scalar_types: BTreeSet<&'static str> = BTreeSet::new();
-    let mut added_rx_accesses: Vec<String> = Vec::new();
-    let mut added_tx_accesses: Vec<String> = Vec::new();
     let mut removed_var_access_paths: BTreeSet<String> = BTreeSet::new();
 
     let tx_period_s = format_seconds(model.tx_period_ms);
@@ -281,6 +286,34 @@ pub(super) fn build_surgical_replacements(
     let canif_config_anchor = find_subtag_insert(canif_config_loc, "SUB-CONTAINERS");
     let pdur_routes_anchor = find_subtag_insert(pdur_routes_loc, "SUB-CONTAINERS");
     let rte_user_anchor = find_subtag_insert(rte_com_user_loc, "SUB-CONTAINERS");
+
+    let mut additions = ChannelAdditions {
+        references: SignalReferences {
+            connector_path: &connector_path,
+            cluster_channel_path: &cluster_channel_path,
+            echo_swc_path: &echo_swc_path,
+            echo_instance_ref: &model.echo_instance_ref,
+            root_composition_ref: &model.root_composition_ref,
+        },
+        signal_anchors: SignalAnchors {
+            port_instances_anchor,
+            sig_trigs_anchor,
+            extract_elems_anchor,
+            data_mappings_anchor,
+            echo_ports_anchor,
+            com_config_anchor,
+            rte_user_anchor,
+        },
+        frame_trigs_anchor,
+        pdu_trigs_anchor,
+        ecuc_pdus_anchor,
+        canif_config_anchor,
+        pdur_routes_anchor,
+        hrh_ref: &hrh_ref,
+        tx_buffer_ref: &tx_buffer_ref,
+        tx_period_s: &tx_period_s,
+        periodic: PeriodicAccesses::default(),
+    };
 
     // Check whether clearing the target channel would leave empty wrapper elements that violate
     // AUTOSAR XSD `min=1` cardinality (`<I-SIGNAL-TRIGGERINGS>`, `<FRAME-TRIGGERINGS>`, `<PDU-TRIGGERINGS>`).
@@ -451,38 +484,22 @@ pub(super) fn build_surgical_replacements(
                     } else {
                         None
                     };
-                    planned_sigs.push((s_short, sig, meta, cbk));
+                    planned_sigs.push(AddedSignal {
+                        short_name: s_short,
+                        signal: sig,
+                        scalar: meta,
+                        callback: cbk,
+                    });
                 }
 
-                emit_added_frame(
+                additions.emit_frame(
                     &f_short,
                     msg,
-                    receive,
-                    can_if_handle,
-                    pdur_handle,
+                    FrameHandles {
+                        can_if: can_if_handle,
+                        pdur: pdur_handle,
+                    },
                     &planned_sigs,
-                    &connector_path,
-                    &cluster_channel_path,
-                    &echo_swc_path,
-                    &model.echo_instance_ref,
-                    &model.root_composition_ref,
-                    &hrh_ref,
-                    &tx_buffer_ref,
-                    &tx_period_s,
-                    port_instances_anchor,
-                    frame_trigs_anchor,
-                    sig_trigs_anchor,
-                    pdu_trigs_anchor,
-                    extract_elems_anchor,
-                    data_mappings_anchor,
-                    echo_ports_anchor,
-                    ecuc_pdus_anchor,
-                    com_config_anchor,
-                    canif_config_anchor,
-                    pdur_routes_anchor,
-                    rte_user_anchor,
-                    &mut added_rx_accesses,
-                    &mut added_tx_accesses,
                     &mut patches_by_file,
                 );
             }
@@ -546,38 +563,22 @@ pub(super) fn build_surgical_replacements(
                         } else {
                             None
                         };
-                        planned_sigs.push((s_short, sig, meta, cbk));
+                        planned_sigs.push(AddedSignal {
+                            short_name: s_short,
+                            signal: sig,
+                            scalar: meta,
+                            callback: cbk,
+                        });
                     }
                     let f_short = existing.short_name.clone();
-                    emit_added_frame(
+                    additions.emit_frame(
                         &f_short,
                         incoming,
-                        inc_receive,
-                        can_if_handle,
-                        pdur_handle,
+                        FrameHandles {
+                            can_if: can_if_handle,
+                            pdur: pdur_handle,
+                        },
                         &planned_sigs,
-                        &connector_path,
-                        &cluster_channel_path,
-                        &echo_swc_path,
-                        &model.echo_instance_ref,
-                        &model.root_composition_ref,
-                        &hrh_ref,
-                        &tx_buffer_ref,
-                        &tx_period_s,
-                        port_instances_anchor,
-                        frame_trigs_anchor,
-                        sig_trigs_anchor,
-                        pdu_trigs_anchor,
-                        extract_elems_anchor,
-                        data_mappings_anchor,
-                        echo_ports_anchor,
-                        ecuc_pdus_anchor,
-                        com_config_anchor,
-                        canif_config_anchor,
-                        pdur_routes_anchor,
-                        rte_user_anchor,
-                        &mut added_rx_accesses,
-                        &mut added_tx_accesses,
                         &mut patches_by_file,
                     );
                     continue;
@@ -620,30 +621,20 @@ pub(super) fn build_surgical_replacements(
                             } else {
                                 None
                             };
-                            emit_added_signal_into_existing_frame(
-                                &s_short,
-                                sig,
-                                meta,
+                            additions.emit_signal(
+                                &AddedSignal {
+                                    short_name: s_short,
+                                    signal: sig,
+                                    scalar: meta,
+                                    callback: cbk,
+                                },
                                 inc_receive,
-                                cbk,
                                 &existing.pdu_path,
-                                &connector_path,
-                                &cluster_channel_path,
-                                &echo_swc_path,
-                                &model.echo_instance_ref,
-                                &model.root_composition_ref,
-                                port_instances_anchor,
-                                sig_trigs_anchor,
-                                pdu_trig_sigs_anchor,
-                                pdu_sig_maps_anchor,
-                                extract_elems_anchor,
-                                data_mappings_anchor,
-                                echo_ports_anchor,
-                                com_config_anchor,
-                                com_ipdu_refs_anchor,
-                                rte_user_anchor,
-                                &mut added_rx_accesses,
-                                &mut added_tx_accesses,
+                                PduSignalAnchors {
+                                    pdu_trig_sigs_anchor,
+                                    pdu_sig_maps_anchor,
+                                    com_ipdu_refs_anchor,
+                                },
                                 &mut patches_by_file,
                             );
                         }
@@ -684,8 +675,8 @@ pub(super) fn build_surgical_replacements(
     }
 
     // Apply EchoApplication Periodic VARIABLE-ACCESS additions & empty-block cleanup.
-    if (!added_rx_accesses.is_empty()
-        || !added_tx_accesses.is_empty()
+    if (!additions.periodic.rx.is_empty()
+        || !additions.periodic.tx.is_empty()
         || !removed_var_access_paths.is_empty())
         && let Some(periodic_path) = model.echo_periodic_path.as_deref()
         && let Some(periodic_loc) = model.nodes_by_path.get(periodic_path)
@@ -694,8 +685,8 @@ pub(super) fn build_surgical_replacements(
             model,
             doc_lookups,
             periodic_loc,
-            &added_rx_accesses,
-            &added_tx_accesses,
+            &additions.periodic.rx,
+            &additions.periodic.tx,
             &removed_var_access_paths,
             &mut patches_by_file,
         );
@@ -713,42 +704,42 @@ pub(super) fn build_surgical_replacements(
 
     // Compact any remaining CanIf Rx/Tx handle gaps (e.g. after net deletions) so handles stay 0..N-1.
     // Prefer moving target-channel handles first; record any non-target channel whose handle was renumbered.
-    let mut renumbered_other_channels = BTreeSet::new();
-    compact_canif_handle_gaps(
+    let mut compaction = CanIfHandleCompaction {
         model,
         doc_lookups,
-        &target_cluster.channel_name,
+        target_channel_name: &target_cluster.channel_name,
+        removed_paths: &removed_canif_paths,
+        renumbered_other_channels: BTreeSet::new(),
+    };
+    compaction.compact(
         &model.canif_rx_containers,
-        &removed_canif_paths,
         &mut used_canif_rx,
         "/CanIfRxPduId",
-        &mut renumbered_other_channels,
         &mut patches_by_file,
     );
-    compact_canif_handle_gaps(
-        model,
-        doc_lookups,
-        &target_cluster.channel_name,
+    compaction.compact(
         &model.canif_tx_containers,
-        &removed_canif_paths,
         &mut used_canif_tx,
         "/CanIfTxPduId",
-        &mut renumbered_other_channels,
         &mut patches_by_file,
     );
 
     // Channel-level baudrate, FD config, and CanHardwareObject CanIdType updates.
-    patch_channel_level_updates(
+    channel::update_configuration(
         model,
         doc_lookups,
         target_cluster,
-        effective_nominal_bitrate,
-        effective_fd_enabled,
-        effective_data_bitrate,
-        final_rx_std,
-        final_rx_ext,
-        final_tx_std,
-        final_tx_ext,
+        CanBitTiming {
+            nominal: effective_nominal_bitrate,
+            fd_enabled: effective_fd_enabled,
+            data: effective_data_bitrate,
+        },
+        ChannelFrameFormats {
+            rx_standard: final_rx_std,
+            rx_extended: final_rx_ext,
+            tx_standard: final_tx_std,
+            tx_extended: final_tx_ext,
+        },
         &mut patches_by_file,
     );
 
@@ -760,881 +751,7 @@ pub(super) fn build_surgical_replacements(
             replacements.insert(file_idx, updated);
         }
     }
-    Ok((replacements, renumbered_other_channels))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_added_frame(
-    f_short: &str,
-    msg: &ParsedMessage,
-    receive: bool,
-    can_if_handle: u16,
-    pdur_handle: u16,
-    planned_sigs: &[(String, &ParsedSignal, ScalarTypeMeta, Option<u16>)],
-    connector_path: &str,
-    cluster_channel_path: &str,
-    echo_swc_path: &str,
-    echo_instance_ref: &str,
-    root_composition_ref: &str,
-    hrh_ref: &str,
-    tx_buffer_ref: &str,
-    tx_period_s: &str,
-    port_instances_anchor: Option<(usize, usize)>,
-    frame_trigs_anchor: Option<(usize, usize)>,
-    sig_trigs_anchor: Option<(usize, usize)>,
-    pdu_trigs_anchor: Option<(usize, usize)>,
-    extract_elems_anchor: Option<(usize, usize)>,
-    data_mappings_anchor: Option<(usize, usize)>,
-    echo_ports_anchor: Option<(usize, usize)>,
-    ecuc_pdus_anchor: Option<(usize, usize)>,
-    com_config_anchor: Option<(usize, usize)>,
-    canif_config_anchor: Option<(usize, usize)>,
-    pdur_routes_anchor: Option<(usize, usize)>,
-    rte_user_anchor: Option<(usize, usize)>,
-    added_rx_accesses: &mut Vec<String>,
-    added_tx_accesses: &mut Vec<String>,
-    patches: &mut BTreeMap<usize, FilePatchSet>,
-) {
-    let dir = if receive { "IN" } else { "OUT" };
-    let addr_mode = if msg.extended { "EXTENDED" } else { "STANDARD" };
-    let fd_flag = if msg.fd { "true" } else { "false" };
-
-    let mut port_xml = format!(
-        r#"                <FRAME-PORT>
-                  <SHORT-NAME>{f_short}FramePort</SHORT-NAME>
-                  <COMMUNICATION-DIRECTION>{dir}</COMMUNICATION-DIRECTION>
-                </FRAME-PORT>
-                <I-PDU-PORT>
-                  <SHORT-NAME>{f_short}PduPort</SHORT-NAME>
-                  <COMMUNICATION-DIRECTION>{dir}</COMMUNICATION-DIRECTION>
-                </I-PDU-PORT>
-"#
-    );
-    let mut sig_trigs_xml = String::new();
-    let mut pdu_sig_trig_refs = String::new();
-    let mut pdu_sig_maps = String::new();
-    let mut sig_elems_xml = String::new();
-    let mut sr_maps_xml = String::new();
-    let mut echo_ports_xml = String::new();
-    let mut com_sigs_xml = String::new();
-    let mut com_ipdu_sig_refs = String::new();
-    let mut rte_user_sigs_xml = String::new();
-
-    for (s_short, sig, meta, cbk) in planned_sigs {
-        append_signal_snippets(
-            s_short,
-            sig,
-            *meta,
-            receive,
-            *cbk,
-            &format!("/Extract/{f_short}Pdu"),
-            connector_path,
-            cluster_channel_path,
-            echo_swc_path,
-            echo_instance_ref,
-            root_composition_ref,
-            &mut port_xml,
-            &mut sig_trigs_xml,
-            &mut pdu_sig_trig_refs,
-            &mut pdu_sig_maps,
-            &mut sig_elems_xml,
-            &mut sr_maps_xml,
-            &mut echo_ports_xml,
-            &mut com_sigs_xml,
-            &mut com_ipdu_sig_refs,
-            &mut rte_user_sigs_xml,
-            added_rx_accesses,
-            added_tx_accesses,
-        );
-    }
-
-    if let Some((file_idx, pos)) = port_instances_anchor {
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, port_xml);
-    }
-    if let Some((file_idx, pos)) = frame_trigs_anchor {
-        let trig_xml = format!(
-            r#"                    <CAN-FRAME-TRIGGERING>
-                      <SHORT-NAME>{f_short}Trigger</SHORT-NAME>
-                      <FRAME-PORT-REFS>
-                        <FRAME-PORT-REF DEST="FRAME-PORT">{connector_path}/{f_short}FramePort</FRAME-PORT-REF>
-                      </FRAME-PORT-REFS>
-                      <FRAME-REF DEST="CAN-FRAME">/Extract/{f_short}Frame</FRAME-REF>
-                      <PDU-TRIGGERINGS>
-                        <PDU-TRIGGERING-REF-CONDITIONAL>
-                          <PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">{cluster_channel_path}/{f_short}PduTrigger</PDU-TRIGGERING-REF>
-                        </PDU-TRIGGERING-REF-CONDITIONAL>
-                      </PDU-TRIGGERINGS>
-                      <CAN-ADDRESSING-MODE>{addr_mode}</CAN-ADDRESSING-MODE>
-                      <CAN-FD-FRAME-SUPPORT>{fd_flag}</CAN-FD-FRAME-SUPPORT>
-                      <IDENTIFIER>{id}</IDENTIFIER>
-                    </CAN-FRAME-TRIGGERING>
-"#,
-            id = msg.can_id,
-        );
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, trig_xml);
-    }
-    if let Some((file_idx, pos)) = sig_trigs_anchor
-        && !sig_trigs_xml.is_empty()
-    {
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, sig_trigs_xml);
-    }
-    if let Some((file_idx, pos)) = pdu_trigs_anchor {
-        let pdu_trig_xml = format!(
-            r#"                    <PDU-TRIGGERING>
-                      <SHORT-NAME>{f_short}PduTrigger</SHORT-NAME>
-                      <I-PDU-PORT-REFS>
-                        <I-PDU-PORT-REF DEST="I-PDU-PORT">{connector_path}/{f_short}PduPort</I-PDU-PORT-REF>
-                      </I-PDU-PORT-REFS>
-                      <I-PDU-REF DEST="I-SIGNAL-I-PDU">/Extract/{f_short}Pdu</I-PDU-REF>
-                      <I-SIGNAL-TRIGGERINGS>
-{pdu_sig_trig_refs}                      </I-SIGNAL-TRIGGERINGS>
-                    </PDU-TRIGGERING>
-"#
-        );
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, pdu_trig_xml);
-    }
-    if let Some((file_idx, pos)) = extract_elems_anchor {
-        let frame_admin = build_frame_admin_data("          ", msg);
-        let frame_and_pdu = format!(
-            r#"{sig_elems_xml}        <CAN-FRAME>
-          <SHORT-NAME>{f_short}Frame</SHORT-NAME>
-{frame_admin}          <FRAME-LENGTH>{dlc}</FRAME-LENGTH>
-          <PDU-TO-FRAME-MAPPINGS>
-            <PDU-TO-FRAME-MAPPING>
-              <SHORT-NAME>{f_short}PduMap</SHORT-NAME>
-              <PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-LAST</PACKING-BYTE-ORDER>
-              <PDU-REF DEST="I-SIGNAL-I-PDU">/Extract/{f_short}Pdu</PDU-REF>
-              <START-POSITION>0</START-POSITION>
-            </PDU-TO-FRAME-MAPPING>
-          </PDU-TO-FRAME-MAPPINGS>
-        </CAN-FRAME>
-        <I-SIGNAL-I-PDU>
-          <SHORT-NAME>{f_short}Pdu</SHORT-NAME>
-          <LENGTH>{dlc}</LENGTH>
-          <I-SIGNAL-TO-PDU-MAPPINGS>
-{pdu_sig_maps}          </I-SIGNAL-TO-PDU-MAPPINGS>
-        </I-SIGNAL-I-PDU>
-"#,
-            dlc = msg.dlc,
-        );
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, frame_and_pdu);
-    }
-    if let Some((file_idx, pos)) = data_mappings_anchor
-        && !sr_maps_xml.is_empty()
-    {
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, sr_maps_xml);
-    }
-    if let Some((file_idx, pos)) = echo_ports_anchor
-        && !echo_ports_xml.is_empty()
-    {
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, echo_ports_xml);
-    }
-    if let Some((file_idx, pos)) = ecuc_pdus_anchor {
-        let ecuc_pdu = format!(
-            r#"                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>{f_short}Pdu</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/PduLength</DEFINITION-REF>
-                          <VALUE>{dlc}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <REFERENCE-VALUES>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef</DEFINITION-REF>
-                          <VALUE-REF DEST="CAN-FRAME-TRIGGERING">{cluster_channel_path}/{f_short}Trigger</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                      </REFERENCE-VALUES>
-                    </ECUC-CONTAINER-VALUE>
-"#,
-            dlc = msg.dlc,
-        );
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, ecuc_pdu);
-    }
-    if let Some((file_idx, pos)) = com_config_anchor {
-        let com_dir = if receive { "RECEIVE" } else { "SEND" };
-        let main_fn = if receive { "Rx" } else { "Tx" };
-        let group_ref = if receive {
-            r#"                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduGroupRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/RxGroup</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-"#
-        } else {
-            ""
-        };
-        let tx_sub = if receive {
-            String::new()
-        } else {
-            format!(
-                r#"                  <SUB-CONTAINERS>
-                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>Transmit</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu/ComTxIPduUnusedAreasDefault</DEFINITION-REF>
-                          <VALUE>0</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu/ComMinimumDelayTime</DEFINITION-REF>
-                          <VALUE>0</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <SUB-CONTAINERS>
-                        <ECUC-CONTAINER-VALUE>
-                          <SHORT-NAME>ModeTrue</SHORT-NAME>
-                          <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu/ComTxModeTrue</DEFINITION-REF>
-                          <SUB-CONTAINERS>
-                            <ECUC-CONTAINER-VALUE>
-                              <SHORT-NAME>Periodic</SHORT-NAME>
-                              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu/ComTxModeTrue/ComTxMode</DEFINITION-REF>
-                              <PARAMETER-VALUES>
-                                <ECUC-TEXTUAL-PARAM-VALUE>
-                                  <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu/ComTxModeTrue/ComTxMode/ComTxModeMode</DEFINITION-REF>
-                                  <VALUE>PERIODIC</VALUE>
-                                </ECUC-TEXTUAL-PARAM-VALUE>
-                                <ECUC-NUMERICAL-PARAM-VALUE>
-                                  <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComTxIPdu/ComTxModeTrue/ComTxMode/ComTxModeTimePeriod</DEFINITION-REF>
-                                  <VALUE>{tx_period_s}</VALUE>
-                                </ECUC-NUMERICAL-PARAM-VALUE>
-                              </PARAMETER-VALUES>
-                            </ECUC-CONTAINER-VALUE>
-                          </SUB-CONTAINERS>
-                        </ECUC-CONTAINER-VALUE>
-                      </SUB-CONTAINERS>
-                    </ECUC-CONTAINER-VALUE>
-                  </SUB-CONTAINERS>
-"#
-            )
-        };
-        let com_block = format!(
-            r#"{com_sigs_xml}                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}Pdu</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduDirection</DEFINITION-REF>
-                      <VALUE>{com_dir}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalProcessing</DEFINITION-REF>
-                      <VALUE>IMMEDIATE</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduType</DEFINITION-REF>
-                      <VALUE>NORMAL</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-CHOICE-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduMainFunctionRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/{main_fn}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-{group_ref}{com_ipdu_sig_refs}                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComPduIdRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-{tx_sub}                </ECUC-CONTAINER-VALUE>
-"#
-        );
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, com_block);
-    }
-    if let Some((file_idx, pos)) = canif_config_anchor {
-        let id_type = canif_id_type(receive, msg.extended, msg.fd);
-        let canif_xml = if receive {
-            format!(
-                r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanId</DEFINITION-REF>
-                      <VALUE>{id}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdType</DEFINITION-REF>
-                      <VALUE>{id_type}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduId</DEFINITION-REF>
-                      <VALUE>{can_if_handle}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduReadNotifyStatus</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduDataLength</DEFINITION-REF>
-                      <VALUE>{dlc}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduDataLengthCheck</DEFINITION-REF>
-                      <VALUE>true</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduReadData</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">{hrh_ref}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#,
-                id = msg.can_id,
-                dlc = msg.dlc,
-            )
-        } else {
-            format!(
-                r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduCanId</DEFINITION-REF>
-                      <VALUE>{id}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduCanIdType</DEFINITION-REF>
-                      <VALUE>{id_type}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduId</DEFINITION-REF>
-                      <VALUE>{can_if_handle}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduReadNotifyStatus</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduType</DEFINITION-REF>
-                      <VALUE>STATIC</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduTruncation</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduBufferRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">{tx_buffer_ref}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#,
-                id = msg.can_id,
-            )
-        };
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, canif_xml);
-    }
-    if let Some((file_idx, pos)) = pdur_routes_anchor {
-        let route_xml = format!(
-            r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}Source</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRSrcPdu</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRSrcPdu/PduRSourcePduHandleId</DEFINITION-REF>
-                      <VALUE>{pdur_handle}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRSrcPdu/PduRSrcPduUpTxConf</DEFINITION-REF>
-                      <VALUE>true</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRSrcPdu/PduRSrcPduRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}Destination</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRDestPdu</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRDestPdu/PduRDestPduHandleId</DEFINITION-REF>
-                      <VALUE>{pdur_handle}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRDestPdu/PduRTransmissionConfirmation</DEFINITION-REF>
-                      <VALUE>true</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRDestPdu/PduRDestPduRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRRoutingPath</DEFINITION-REF>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRRoutingPath/PduRSrcPduRRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/PduR/Routes/{f_short}Source</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRRoutingPath/PduRDestPduRRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/PduR/Routes/{f_short}Destination</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#
-        );
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, route_xml);
-    }
-    if let Some((file_idx, pos)) = rte_user_anchor
-        && !rte_user_sigs_xml.is_empty()
-    {
-        patches
-            .entry(file_idx)
-            .or_default()
-            .insert_at(pos, rte_user_sigs_xml);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_added_signal_into_existing_frame(
-    s_short: &str,
-    sig: &ParsedSignal,
-    meta: ScalarTypeMeta,
-    receive: bool,
-    cbk: Option<u16>,
-    pdu_path: &str,
-    connector_path: &str,
-    cluster_channel_path: &str,
-    echo_swc_path: &str,
-    echo_instance_ref: &str,
-    root_composition_ref: &str,
-    port_instances_anchor: Option<(usize, usize)>,
-    sig_trigs_anchor: Option<(usize, usize)>,
-    pdu_trig_sigs_anchor: Option<(usize, usize)>,
-    pdu_sig_maps_anchor: Option<(usize, usize)>,
-    extract_elems_anchor: Option<(usize, usize)>,
-    data_mappings_anchor: Option<(usize, usize)>,
-    echo_ports_anchor: Option<(usize, usize)>,
-    com_config_anchor: Option<(usize, usize)>,
-    com_ipdu_refs_anchor: Option<(usize, usize)>,
-    rte_user_anchor: Option<(usize, usize)>,
-    added_rx_accesses: &mut Vec<String>,
-    added_tx_accesses: &mut Vec<String>,
-    patches: &mut BTreeMap<usize, FilePatchSet>,
-) {
-    let mut port_xml = String::new();
-    let mut sig_trigs_xml = String::new();
-    let mut pdu_sig_trig_refs = String::new();
-    let mut pdu_sig_maps = String::new();
-    let mut sig_elems_xml = String::new();
-    let mut sr_maps_xml = String::new();
-    let mut echo_ports_xml = String::new();
-    let mut com_sigs_xml = String::new();
-    let mut com_ipdu_sig_refs = String::new();
-    let mut rte_user_sigs_xml = String::new();
-
-    append_signal_snippets(
-        s_short,
-        sig,
-        meta,
-        receive,
-        cbk,
-        pdu_path,
-        connector_path,
-        cluster_channel_path,
-        echo_swc_path,
-        echo_instance_ref,
-        root_composition_ref,
-        &mut port_xml,
-        &mut sig_trigs_xml,
-        &mut pdu_sig_trig_refs,
-        &mut pdu_sig_maps,
-        &mut sig_elems_xml,
-        &mut sr_maps_xml,
-        &mut echo_ports_xml,
-        &mut com_sigs_xml,
-        &mut com_ipdu_sig_refs,
-        &mut rte_user_sigs_xml,
-        added_rx_accesses,
-        added_tx_accesses,
-    );
-
-    for (anchor, snippet) in [
-        (port_instances_anchor, port_xml),
-        (sig_trigs_anchor, sig_trigs_xml),
-        (pdu_trig_sigs_anchor, pdu_sig_trig_refs),
-        (pdu_sig_maps_anchor, pdu_sig_maps),
-        (extract_elems_anchor, sig_elems_xml),
-        (data_mappings_anchor, sr_maps_xml),
-        (echo_ports_anchor, echo_ports_xml),
-        (com_config_anchor, com_sigs_xml),
-        (com_ipdu_refs_anchor, com_ipdu_sig_refs),
-        (rte_user_anchor, rte_user_sigs_xml),
-    ] {
-        if let Some((file_idx, pos)) = anchor
-            && !snippet.is_empty()
-        {
-            patches.entry(file_idx).or_default().insert_at(pos, snippet);
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn append_signal_snippets(
-    s_short: &str,
-    sig: &ParsedSignal,
-    meta: ScalarTypeMeta,
-    receive: bool,
-    cbk: Option<u16>,
-    pdu_path: &str,
-    connector_path: &str,
-    cluster_channel_path: &str,
-    echo_swc_path: &str,
-    echo_instance_ref: &str,
-    root_composition_ref: &str,
-    port_xml: &mut String,
-    sig_trigs_xml: &mut String,
-    pdu_sig_trig_refs: &mut String,
-    pdu_sig_maps: &mut String,
-    sig_elems_xml: &mut String,
-    sr_maps_xml: &mut String,
-    echo_ports_xml: &mut String,
-    com_sigs_xml: &mut String,
-    com_ipdu_sig_refs: &mut String,
-    rte_user_sigs_xml: &mut String,
-    added_rx_accesses: &mut Vec<String>,
-    added_tx_accesses: &mut Vec<String>,
-) {
-    let iface = meta.interface_name;
-    let dir = if receive { "IN" } else { "OUT" };
-    if receive {
-        let timeout_s = format_seconds(sig.timeout_ms);
-        port_xml.push_str(&format!(
-            r#"                <I-SIGNAL-PORT>
-                  <SHORT-NAME>{s_short}SignalPort</SHORT-NAME>
-                  <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
-                  <FIRST-TIMEOUT>0</FIRST-TIMEOUT>
-                  <TIMEOUT>{timeout_s}</TIMEOUT>
-                </I-SIGNAL-PORT>
-"#
-        ));
-    } else {
-        port_xml.push_str(&format!(
-            r#"                <I-SIGNAL-PORT>
-                  <SHORT-NAME>{s_short}SignalPort</SHORT-NAME>
-                  <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
-                </I-SIGNAL-PORT>
-"#
-        ));
-    }
-
-    sig_trigs_xml.push_str(&format!(
-        r#"                    <I-SIGNAL-TRIGGERING>
-                      <SHORT-NAME>{s_short}SignalTrigger</SHORT-NAME>
-                      <I-SIGNAL-PORT-REFS>
-                        <I-SIGNAL-PORT-REF DEST="I-SIGNAL-PORT">{connector_path}/{s_short}SignalPort</I-SIGNAL-PORT-REF>
-                      </I-SIGNAL-PORT-REFS>
-                      <I-SIGNAL-REF DEST="I-SIGNAL">/Extract/{s_short}Signal</I-SIGNAL-REF>
-                    </I-SIGNAL-TRIGGERING>
-"#
-    ));
-
-    pdu_sig_trig_refs.push_str(&format!(
-        r#"                        <I-SIGNAL-TRIGGERING-REF-CONDITIONAL>
-                          <I-SIGNAL-TRIGGERING-REF DEST="I-SIGNAL-TRIGGERING">{cluster_channel_path}/{s_short}SignalTrigger</I-SIGNAL-TRIGGERING-REF>
-                        </I-SIGNAL-TRIGGERING-REF-CONDITIONAL>
-"#
-    ));
-
-    let order = if sig.big_endian {
-        "MOST-SIGNIFICANT-BYTE-FIRST"
-    } else {
-        "MOST-SIGNIFICANT-BYTE-LAST"
-    };
-    pdu_sig_maps.push_str(&format!(
-        r#"            <I-SIGNAL-TO-I-PDU-MAPPING>
-              <SHORT-NAME>{s_short}Map</SHORT-NAME>
-              <I-SIGNAL-REF DEST="I-SIGNAL">/Extract/{s_short}Signal</I-SIGNAL-REF>
-              <PACKING-BYTE-ORDER>{order}</PACKING-BYTE-ORDER>
-              <START-POSITION>{start}</START-POSITION>
-              <TRANSFER-PROPERTY>PENDING</TRANSFER-PROPERTY>
-            </I-SIGNAL-TO-I-PDU-MAPPING>
-"#,
-        start = sig.start_bit,
-    ));
-
-    let sig_admin = build_signal_admin_data("          ", sig);
-    sig_elems_xml.push_str(&format!(
-        r#"        <I-SIGNAL>
-          <SHORT-NAME>{s_short}Signal</SHORT-NAME>
-{sig_admin}          <DATA-TYPE-POLICY>OVERRIDE</DATA-TYPE-POLICY>
-          <INIT-VALUE>
-            <NUMERICAL-VALUE-SPECIFICATION>
-              <VALUE>{init}</VALUE>
-            </NUMERICAL-VALUE-SPECIFICATION>
-          </INIT-VALUE>
-          <LENGTH>{len}</LENGTH>
-          <NETWORK-REPRESENTATION-PROPS>
-            <SW-DATA-DEF-PROPS-VARIANTS>
-              <SW-DATA-DEF-PROPS-CONDITIONAL>
-                <BASE-TYPE-REF DEST="SW-BASE-TYPE">/Types/{base}</BASE-TYPE-REF>
-              </SW-DATA-DEF-PROPS-CONDITIONAL>
-            </SW-DATA-DEF-PROPS-VARIANTS>
-          </NETWORK-REPRESENTATION-PROPS>
-          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/Extract/{s_short}SystemSignal</SYSTEM-SIGNAL-REF>
-        </I-SIGNAL>
-        <SYSTEM-SIGNAL>
-          <SHORT-NAME>{s_short}SystemSignal</SHORT-NAME>
-        </SYSTEM-SIGNAL>
-"#,
-        init = sig.initial_value,
-        len = sig.bit_length,
-        base = meta.base_name,
-    ));
-
-    let port_dest = if receive {
-        "R-PORT-PROTOTYPE"
-    } else {
-        "P-PORT-PROTOTYPE"
-    };
-    sr_maps_xml.push_str(&format!(
-        r#"                <SENDER-RECEIVER-TO-SIGNAL-MAPPING>
-                  <COMMUNICATION-DIRECTION>{dir}</COMMUNICATION-DIRECTION>
-                  <DATA-ELEMENT-IREF>
-                    <CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">{echo_instance_ref}</CONTEXT-COMPONENT-REF>
-                    <CONTEXT-COMPOSITION-REF DEST="ROOT-SW-COMPOSITION-PROTOTYPE">{root_composition_ref}</CONTEXT-COMPOSITION-REF>
-                    <CONTEXT-PORT-REF DEST="{port_dest}">{echo_swc_path}/{s_short}</CONTEXT-PORT-REF>
-                    <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                  </DATA-ELEMENT-IREF>
-                  <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/Extract/{s_short}SystemSignal</SYSTEM-SIGNAL-REF>
-                </SENDER-RECEIVER-TO-SIGNAL-MAPPING>
-"#
-    ));
-
-    if receive {
-        let timeout_s = format_seconds(sig.timeout_ms);
-        echo_ports_xml.push_str(&format!(
-            r#"            <R-PORT-PROTOTYPE>
-              <SHORT-NAME>{s_short}</SHORT-NAME>
-              <REQUIRED-COM-SPECS>
-                <NONQUEUED-RECEIVER-COM-SPEC>
-                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
-                  <ALIVE-TIMEOUT>{timeout_s}</ALIVE-TIMEOUT>
-                  <HANDLE-NEVER-RECEIVED>true</HANDLE-NEVER-RECEIVED>
-                  <HANDLE-TIMEOUT-TYPE>NONE</HANDLE-TIMEOUT-TYPE>
-                  <INIT-VALUE>
-                    <NUMERICAL-VALUE-SPECIFICATION>
-                      <VALUE>{init}</VALUE>
-                    </NUMERICAL-VALUE-SPECIFICATION>
-                  </INIT-VALUE>
-                </NONQUEUED-RECEIVER-COM-SPEC>
-              </REQUIRED-COM-SPECS>
-              <REQUIRED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</REQUIRED-INTERFACE-TREF>
-            </R-PORT-PROTOTYPE>
-"#,
-            init = sig.initial_value,
-        ));
-        added_rx_accesses.push(format!(
-            r#"                    <VARIABLE-ACCESS>
-                      <SHORT-NAME>R{s_short}</SHORT-NAME>
-                      <ACCESSED-VARIABLE>
-                        <AUTOSAR-VARIABLE-IREF>
-                          <PORT-PROTOTYPE-REF DEST="R-PORT-PROTOTYPE">{echo_swc_path}/{s_short}</PORT-PROTOTYPE-REF>
-                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                        </AUTOSAR-VARIABLE-IREF>
-                      </ACCESSED-VARIABLE>
-                    </VARIABLE-ACCESS>
-"#
-        ));
-    } else {
-        echo_ports_xml.push_str(&format!(
-            r#"            <P-PORT-PROTOTYPE>
-              <SHORT-NAME>{s_short}</SHORT-NAME>
-              <PROVIDED-COM-SPECS>
-                <NONQUEUED-SENDER-COM-SPEC>
-                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
-                  <INIT-VALUE>
-                    <NUMERICAL-VALUE-SPECIFICATION>
-                      <VALUE>{init}</VALUE>
-                    </NUMERICAL-VALUE-SPECIFICATION>
-                  </INIT-VALUE>
-                </NONQUEUED-SENDER-COM-SPEC>
-              </PROVIDED-COM-SPECS>
-              <PROVIDED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</PROVIDED-INTERFACE-TREF>
-            </P-PORT-PROTOTYPE>
-"#,
-            init = sig.initial_value,
-        ));
-        added_tx_accesses.push(format!(
-            r#"                    <VARIABLE-ACCESS>
-                      <SHORT-NAME>P{s_short}</SHORT-NAME>
-                      <ACCESSED-VARIABLE>
-                        <AUTOSAR-VARIABLE-IREF>
-                          <PORT-PROTOTYPE-REF DEST="P-PORT-PROTOTYPE">{echo_swc_path}/{s_short}</PORT-PROTOTYPE-REF>
-                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                        </AUTOSAR-VARIABLE-IREF>
-                      </ACCESSED-VARIABLE>
-                    </VARIABLE-ACCESS>
-"#
-        ));
-    }
-
-    let endian = if sig.big_endian {
-        "BIG_ENDIAN"
-    } else {
-        "LITTLE_ENDIAN"
-    };
-    let timeout_params = if receive {
-        let timeout_s = format_seconds(sig.timeout_ms);
-        format!(
-            r#"                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTimeout</DEFINITION-REF>
-                      <VALUE>{timeout_s}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout</DEFINITION-REF>
-                      <VALUE>0</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComRxDataTimeoutAction</DEFINITION-REF>
-                      <VALUE>NONE</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-"#
-        )
-    } else {
-        String::new()
-    };
-    com_sigs_xml.push_str(&format!(
-        r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{s_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitPosition</DEFINITION-REF>
-                      <VALUE>{start}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitSize</DEFINITION-REF>
-                      <VALUE>{len}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalType</DEFINITION-REF>
-                      <VALUE>{com_type}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalEndianness</DEFINITION-REF>
-                      <VALUE>{endian}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalInitValue</DEFINITION-REF>
-                      <VALUE>{init}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTransferProperty</DEFINITION-REF>
-                      <VALUE>PENDING</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-{timeout_params}                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSystemTemplateSystemSignalRef</DEFINITION-REF>
-                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{s_short}Map</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#,
-        start = sig.start_bit,
-        len = sig.bit_length,
-        com_type = meta.com_enum,
-        init = sig.initial_value,
-    ));
-
-    com_ipdu_sig_refs.push_str(&format!(
-        r#"                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/{s_short}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-"#
-    ));
-
-    if receive && let Some(handle) = cbk {
-        rte_user_sigs_xml.push_str(&format!(
-            r#"                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>{s_short}</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserCbkHandleId</DEFINITION-REF>
-                          <VALUE>{handle}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <REFERENCE-VALUES>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserSystemTemplateSystemSignalRef</DEFINITION-REF>
-                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{s_short}Map</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserCallbackRef</DEFINITION-REF>
-                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Reception</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserCallbackRef</DEFINITION-REF>
-                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Timeout</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                      </REFERENCE-VALUES>
-                    </ECUC-CONTAINER-VALUE>
-"#
-        ));
-    }
+    Ok((replacements, compaction.renumbered_other_channels))
 }
 
 fn remove_frame_elements(
@@ -2368,267 +1485,6 @@ fn ensure_scalar_types_in_types_file(
             .entry(file_idx)
             .or_default()
             .insert_at(pos, missing_maps);
-    }
-}
-
-fn format_kbps(bps: u32) -> String {
-    if bps.is_multiple_of(1000) {
-        (bps / 1000).to_string()
-    } else {
-        format_f64(f64::from(bps) / 1000.0)
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn patch_channel_level_updates(
-    model: &WorkspaceCommModel,
-    doc_lookups: &[DocLookup<'_>],
-    target_cluster: &ExistingCluster,
-    effective_nominal_bitrate: u32,
-    effective_fd_enabled: bool,
-    effective_data_bitrate: Option<u32>,
-    final_rx_std: bool,
-    final_rx_ext: bool,
-    final_tx_std: bool,
-    final_tx_ext: bool,
-    patches: &mut BTreeMap<usize, FilePatchSet>,
-) {
-    // 1. CAN-CLUSTER BAUDRATE if changed.
-    if target_cluster.nominal_bitrate != effective_nominal_bitrate
-        && let Some(loc) = model.nodes_by_path.get(&target_cluster.path)
-        && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
-        && let Some(baud) = node.descendants().find(|n| n.has_tag_name("BAUDRATE"))
-    {
-        replace_leaf_text(
-            baud,
-            &effective_nominal_bitrate.to_string(),
-            loc.file_idx,
-            patches,
-        );
-    }
-
-    // 2. CanController active baudrate config & FD sub-container.
-    if let Some(ctrl_path) = target_cluster.can_controller_path.as_deref()
-        && let Some(ctrl_loc) = model.nodes_by_path.get(ctrl_path)
-        && let Some(ctrl_node) = doc_lookups[ctrl_loc.file_idx].node_by_range(&ctrl_loc.range)
-    {
-        let active_baud: Option<(usize, Node<'_, '_>)> = target_cluster
-            .default_baudrate_config_path
-            .as_deref()
-            .and_then(|p| model.nodes_by_path.get(p))
-            .and_then(|bl| {
-                doc_lookups[bl.file_idx]
-                    .node_by_range(&bl.range)
-                    .map(|n| (bl.file_idx, n))
-            })
-            .or_else(|| {
-                ctrl_node
-                    .descendants()
-                    .find(|n| {
-                        n.has_tag_name("ECUC-CONTAINER-VALUE")
-                            && child_text(*n, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/CanControllerBaudrateConfig"))
-                    })
-                    .map(|n| (ctrl_loc.file_idx, n))
-            });
-
-        if let Some((baud_file_idx, baud_cfg)) = active_baud {
-            if target_cluster.nominal_bitrate != effective_nominal_bitrate {
-                let baud_kbps = format_kbps(effective_nominal_bitrate.max(10_000));
-                replace_ecuc_param_value(
-                    baud_cfg,
-                    "/CanControllerBaudRate",
-                    &baud_kbps,
-                    baud_file_idx,
-                    patches,
-                );
-            }
-
-            if effective_fd_enabled {
-                let existing_fd_cfg = baud_cfg.descendants().find(|n| {
-                    n.has_tag_name("ECUC-CONTAINER-VALUE")
-                        && child_text(*n, "DEFINITION-REF")
-                            .is_some_and(|d| d.ends_with("/CanControllerFdBaudrateConfig"))
-                });
-                let desired_fd_bps = effective_data_bitrate
-                    .or(target_cluster.data_bitrate)
-                    .unwrap_or(DEFAULT_FD_DATA_BITRATE)
-                    .max(100_000);
-                let fd_kbps = format_kbps(desired_fd_bps);
-
-                if let Some(fd_cfg) = existing_fd_cfg {
-                    if target_cluster.data_bitrate != Some(desired_fd_bps) {
-                        replace_ecuc_param_value(
-                            fd_cfg,
-                            "/CanControllerFdBaudRate",
-                            &fd_kbps,
-                            baud_file_idx,
-                            patches,
-                        );
-                    }
-                } else {
-                    let xml = &model.files[baud_file_idx].1;
-                    let fd_container = format!(
-                        r#"                        <ECUC-CONTAINER-VALUE>
-                          <SHORT-NAME>Fd</SHORT-NAME>
-                          <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig</DEFINITION-REF>
-                          <PARAMETER-VALUES>
-                            <ECUC-NUMERICAL-PARAM-VALUE>
-                              <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig/CanControllerFdBaudRate</DEFINITION-REF>
-                              <VALUE>{fd_kbps}</VALUE>
-                            </ECUC-NUMERICAL-PARAM-VALUE>
-                            <ECUC-NUMERICAL-PARAM-VALUE>
-                              <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig/CanControllerTxBitRateSwitch</DEFINITION-REF>
-                              <VALUE>true</VALUE>
-                            </ECUC-NUMERICAL-PARAM-VALUE>
-                            <ECUC-NUMERICAL-PARAM-VALUE>
-                              <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig/CanControllerPropSeg</DEFINITION-REF>
-                              <VALUE>1</VALUE>
-                            </ECUC-NUMERICAL-PARAM-VALUE>
-                            <ECUC-NUMERICAL-PARAM-VALUE>
-                              <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig/CanControllerSeg1</DEFINITION-REF>
-                              <VALUE>5</VALUE>
-                            </ECUC-NUMERICAL-PARAM-VALUE>
-                            <ECUC-NUMERICAL-PARAM-VALUE>
-                              <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig/CanControllerSeg2</DEFINITION-REF>
-                              <VALUE>2</VALUE>
-                            </ECUC-NUMERICAL-PARAM-VALUE>
-                            <ECUC-NUMERICAL-PARAM-VALUE>
-                              <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudrateConfig/CanControllerFdBaudrateConfig/CanControllerSyncJumpWidth</DEFINITION-REF>
-                              <VALUE>1</VALUE>
-                            </ECUC-NUMERICAL-PARAM-VALUE>
-                          </PARAMETER-VALUES>
-                        </ECUC-CONTAINER-VALUE>
-"#
-                    );
-                    if let Some(sub_containers) = baud_cfg
-                        .children()
-                        .find(|c| c.has_tag_name("SUB-CONTAINERS"))
-                        && let Some(pos) =
-                            closing_tag_insert_pos(xml, sub_containers.range(), "SUB-CONTAINERS")
-                    {
-                        patches
-                            .entry(baud_file_idx)
-                            .or_default()
-                            .insert_at(pos, fd_container);
-                    } else if let Some(pos) =
-                        closing_tag_insert_pos(xml, baud_cfg.range(), "ECUC-CONTAINER-VALUE")
-                    {
-                        let fd_block = format!(
-                            "                      <SUB-CONTAINERS>\n{fd_container}                      </SUB-CONTAINERS>\n"
-                        );
-                        patches
-                            .entry(baud_file_idx)
-                            .or_default()
-                            .insert_at(pos, fd_block);
-                    }
-                }
-            }
-        }
-    }
-
-    // 3. CanHardwareObject CanIdType and CanFdPaddingValue.
-    let hoh_id_type = |std: bool, ext: bool| match (std, ext) {
-        (true, true) => "MIXED",
-        (false, true) => "EXTENDED",
-        _ => "STANDARD",
-    };
-    if let Some(rx_hoh) = target_cluster.rx_hoh_path.as_deref()
-        && let Some(loc) = model.nodes_by_path.get(rx_hoh)
-        && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
-    {
-        let desired = hoh_id_type(final_rx_std, final_rx_ext);
-        let current = ecuc_param_text(node, "/CanIdType");
-        if current != Some(desired) {
-            replace_ecuc_param_value(node, "/CanIdType", desired, loc.file_idx, patches);
-        }
-    }
-    if let Some(tx_hoh) = target_cluster.tx_hoh_path.as_deref()
-        && let Some(loc) = model.nodes_by_path.get(tx_hoh)
-        && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
-    {
-        let desired = hoh_id_type(final_tx_std, final_tx_ext);
-        let current = ecuc_param_text(node, "/CanIdType");
-        if current != Some(desired) {
-            replace_ecuc_param_value(node, "/CanIdType", desired, loc.file_idx, patches);
-        }
-        if effective_fd_enabled
-            && ecuc_param_text(node, "/CanFdPaddingValue").is_none()
-            && let Some(pv) = node.children().find(|c| c.has_tag_name("PARAMETER-VALUES"))
-        {
-            let xml = &model.files[loc.file_idx].1;
-            if let Some(pos) = closing_tag_insert_pos(xml, pv.range(), "PARAMETER-VALUES") {
-                patches.entry(loc.file_idx).or_default().insert_at(
-                    pos,
-                    r#"                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Can/CanConfigSet/CanHardwareObject/CanFdPaddingValue</DEFINITION-REF>
-                      <VALUE>0</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-"#
-                    .to_owned(),
-                );
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn compact_canif_handle_gaps(
-    model: &WorkspaceCommModel,
-    doc_lookups: &[DocLookup<'_>],
-    target_channel_name: &str,
-    existing_containers: &[(String, u16)],
-    removed_paths: &BTreeSet<String>,
-    used_handles: &mut BTreeSet<u16>,
-    param_suffix: &str,
-    renumbered_other_channels: &mut BTreeSet<String>,
-    patches: &mut BTreeMap<usize, FilePatchSet>,
-) {
-    let total = used_handles.len();
-    if total == 0 {
-        return;
-    }
-    let total_u16 = u16::try_from(total).unwrap_or(u16::MAX);
-    // Find free slots strictly below `total_u16`.
-    let mut free_slots: Vec<u16> = (0..total_u16)
-        .filter(|id| !used_handles.contains(id))
-        .collect();
-    if free_slots.is_empty() {
-        return;
-    }
-    // Reassign surviving containers with handle >= total_u16 into free slots,
-    // preferring target-channel containers first to avoid touching other channels whenever possible.
-    let mut high_containers: Vec<(&str, u16, bool)> = existing_containers
-        .iter()
-        .filter(|(p, id)| !removed_paths.contains(p) && *id >= total_u16)
-        .map(|(p, id)| {
-            let is_other_channel = model
-                .canif_pdu_channel
-                .get(p)
-                .is_some_and(|ch| ch != target_channel_name);
-            (p.as_str(), *id, is_other_channel)
-        })
-        .collect();
-    high_containers.sort_by_key(|(_, id, is_other)| (*is_other, *id));
-    for ((path, old_id, _), new_id) in high_containers.into_iter().zip(free_slots.drain(..)) {
-        if let Some(loc) = model.nodes_by_path.get(path)
-            && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
-        {
-            replace_ecuc_param_value(
-                node,
-                param_suffix,
-                &new_id.to_string(),
-                loc.file_idx,
-                patches,
-            );
-            used_handles.remove(&old_id);
-            used_handles.insert(new_id);
-            if let Some(ch) = model.canif_pdu_channel.get(path)
-                && ch != target_channel_name
-            {
-                renumbered_other_channels.insert(ch.clone());
-            }
-        }
     }
 }
 

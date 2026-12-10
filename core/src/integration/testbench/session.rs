@@ -144,7 +144,6 @@ pub struct VirtualEcuSession {
 }
 
 impl VirtualEcuSession {
-    #[allow(clippy::too_many_arguments)]
     pub fn start(
         binary_path: PathBuf,
         source_directory: PathBuf,
@@ -164,7 +163,6 @@ impl VirtualEcuSession {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn start_with_options(
         binary_path: PathBuf,
         source_directory: PathBuf,

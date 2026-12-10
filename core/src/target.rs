@@ -498,7 +498,6 @@ fn non_empty_env_value(value: &OsString) -> bool {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn resolve_single_tool<F, E>(
     kind: ExecutionToolKind,
     candidates: &[&str],
