@@ -2,7 +2,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { Tabs } from '../src/features/project/Tabs';
@@ -377,6 +377,10 @@ test('projectActions activates right neighbor (or left at end) on active tab clo
   await act(async () => hook.result.current.closeDocument({ kind: 'architecture' }));
   expect(hook.result.current.tabs.map((tab) => tab.kind)).toEqual(['architecture']);
   expect(hook.result.current.activeDocument.kind).toBe('architecture');
+});
+
+beforeAll(async () => {
+  await import('../src/features/views/ArchitectureCanvas');
 });
 
 test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-rail labels mounted cleanly, and applies inert to collapsed panels', async () => {

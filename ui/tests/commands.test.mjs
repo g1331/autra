@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { message, previewLanguage, translate } from '../src/i18n';
 import { initialState } from './support/workbench-state.mjs';
 import { WorkbenchMenubar } from '../src/app/menu';
@@ -19,6 +19,10 @@ vi.mock('@tauri-apps/api/window', () => ({
 let controller;
 vi.mock('../src/app/useWorkbench', () => ({ useWorkbench: () => controller }));
 const { default: App } = await import('../src/app/App');
+
+beforeAll(async () => {
+  await import('../src/app/CommandPalette');
+});
 
 const actions = [
   'setNotice',
@@ -262,7 +266,7 @@ test('an initialized application can be previewed', () => {
   expect(controller.previewEcu).toHaveBeenCalled();
 });
 
-test('global IDE shortcuts work inside text fields while preserving native text editing and physical keys', () => {
+test('global IDE shortcuts work inside text fields while preserving native text editing and physical keys', async () => {
   workbench({
     toolWindow: 'build',
     tabs: [{ kind: 'architecture' }, { kind: 'delivery' }],
@@ -337,8 +341,10 @@ test('global IDE shortcuts work inside text fields while preserving native text 
 
   act(() => field.focus());
   fireEvent.keyDown(field, { key: 'p', code: 'KeyP', ctrlKey: true });
-  expect(document.querySelector('[data-testid="command-palette"]')?.dataset.paletteMode).toBe(
-    'quick-open',
+  await waitFor(() =>
+    expect(document.querySelector('[data-testid="command-palette"]')?.dataset.paletteMode).toBe(
+      'quick-open',
+    ),
   );
   fireEvent.keyDown(document.activeElement, {
     key: 'P',

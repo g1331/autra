@@ -2,7 +2,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import {
   applyUiZoom,
   canResetZoom,
@@ -430,6 +430,10 @@ test('keyboard shortcuts and View menu stay synchronized, respect input focus, a
   fireEvent.keyDown(document.activeElement, { key: 'Escape' });
 });
 
+beforeAll(async () => {
+  await import('../src/features/settings/SettingsPage');
+});
+
 test('SettingsPage Radix SelectField synchronizes with shortcuts and View menu boundary states', async () => {
   const view = render(React.createElement(App));
 
@@ -443,7 +447,11 @@ test('SettingsPage Radix SelectField synchronizes with shortcuts and View menu b
       name: translate('shell.settings.title'),
     }),
   );
-  const settingsDialog = view.getByRole('dialog');
+  const settingsDialog = await waitFor(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    return dialog;
+  });
   expect(settingsDialog.querySelectorAll('select')).toHaveLength(0);
 
   const zoomTrigger = within(settingsDialog).getByRole('combobox', {
@@ -538,7 +546,11 @@ test('English locale renders Interface zoom default label and View menu reset la
   fireEvent.click(
     within(view.getByTestId('context-toolbar')).getByRole('button', { name: 'Settings' }),
   );
-  const settingsDialog = view.getByRole('dialog');
+  const settingsDialog = await waitFor(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    return dialog;
+  });
   const zoomTrigger = within(settingsDialog).getByRole('combobox', { name: 'Interface zoom' });
   expect(zoomTrigger.textContent).toContain('100% (Default)');
 });
