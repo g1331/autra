@@ -11,7 +11,7 @@ just --list
 cargo test --locked -p autosar-config-core
 npm --prefix ui run test && npm --prefix ui run build
 uv run --locked python -m autosar_tooling quality --scope all --merge-base origin/master
-uv run --locked python -m autosar_tooling requirements && uv run --locked python -m autosar_tooling assets check
+uv run --locked python -m autosar_tooling requirements
 ```
 
 ## 按任务先读
