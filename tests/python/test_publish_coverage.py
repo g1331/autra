@@ -527,7 +527,8 @@ class PublishCoverageTests(unittest.TestCase):
 
     def test_all_suites_pass_at_or_above_default_floors(self) -> None:
         _populate_all_reports(self.reports)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "line_percent", value=70.0)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "line_percent", value=71.0)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "branch_percent", value=49.2)
         self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=72.0)
 
         result = self._run_ratchet("--check-thresholds")
@@ -539,14 +540,14 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertIn("<dt>Desktop functions</dt><dd><span>60.00%</span>", portal)
         self.assertIn("Rust workspace coverage",
                       (self.scratch / "site/coverage/rust/index.html").read_text(encoding="utf-8"))
-        for floor in (70.0, 83.0, 80.0, 73.0):
+        for floor in (71.0, 83.0, 80.0, 73.0):
             self.assertIn(f"Ratchet floor: ≥ {floor:.1f}%", portal)
         self.assertFalse((self.scratch / "summary.md").exists())
 
     def test_failed_floors_report_every_regression_and_keep_html(self) -> None:
         _populate_all_reports(self.reports)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "line_percent", value=69.0)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "branch_percent", value=48.0)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "line_percent", value=70.0)
+        self._edit_summary("coverage-c-linux/coverage-summary.json", "branch_percent", value=48.2)
         self._edit_summary("coverage-rust-linux/core/coverage.json", "data", 0, "totals", "lines", "percent", value=82.0)
         self._edit_summary("coverage-rust-linux/core/coverage.json", "data", 0, "totals", "functions", "percent", value=77.0)
         self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "lines", "pct", value=79.0)
@@ -563,8 +564,8 @@ class PublishCoverageTests(unittest.TestCase):
         summary = summary_path.read_text(encoding="utf-8")
         self.assertEqual(summary, f"Existing summary\n\n{result.stderr}")
         for diagnostic in (
-            "| c | line_percent | actual 69.0% < floor 70.0% (delta -1.0 pp)",
-            "| c | branch_percent | actual 48.0% < floor 49.0% (delta -1.0 pp)",
+            "| c | line_percent | actual 70.0% < floor 71.0% (delta -1.0 pp)",
+            "| c | branch_percent | actual 48.2% < floor 49.2% (delta -1.0 pp)",
             "| rust | lines_percent | actual 82.0% < floor 83.0% (delta -1.0 pp)",
             "| rust | functions_percent | actual 77.0% < floor 78.0% (delta -1.0 pp)",
             "| ui | lines_percent | actual 79.0% < floor 80.0% (delta -1.0 pp)",
@@ -586,7 +587,7 @@ class PublishCoverageTests(unittest.TestCase):
         result = self._run_ratchet("--allow-partial")
 
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("| c | branch_percent | actual 47.0% < floor 49.0%", result.stderr)
+        self.assertIn("| c | branch_percent | actual 47.0% < floor 49.2%", result.stderr)
         for slug in ("rust", "ui", "python"):
             self.assertNotIn(f"| {slug} |", result.stderr)
         portal = (self.scratch / "site/index.html").read_text(encoding="utf-8")
@@ -594,7 +595,7 @@ class PublishCoverageTests(unittest.TestCase):
 
         result = self._run_ratchet("--allow-partial", "--no-check-thresholds")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Ratchet floor: ≥ 70.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8"))
+        self.assertIn("Ratchet floor: ≥ 71.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8"))
 
     def test_threshold_override_applies_to_comparison_and_card(self) -> None:
         _populate_c_report(self.reports)

@@ -23,7 +23,7 @@ IGNORE_PATTERNS = shutil.ignore_patterns("*.json", "lcov*", "gcov-warnings.txt")
 
 # Baseline: master coverage run 48447367455. The first metric is shown on the card.
 COVERAGE_FLOORS = {
-    "c": {"line_percent": 70.0, "branch_percent": 49.0},
+    "c": {"line_percent": 71.0, "branch_percent": 49.2},
     "rust": {"lines_percent": 83.0, "functions_percent": 78.0},
     "ui": {"lines_percent": 80.0, "branches_percent": 72.0},
     "python": {"combined_percent": 73.0, "branches_percent": 68.0},

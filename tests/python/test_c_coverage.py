@@ -152,6 +152,9 @@ class CoverageSourceTests(unittest.TestCase):
     def test_unlinked_unity_archive_members_do_not_add_a_configuration(self):
         objects = self.scratch / "unity/CMakeFiles/bsw_reference.dir"
         objects.mkdir(parents=True)
+        compiler_probe = self.scratch / "unity/CMakeFiles/4.4/CompilerIdC"
+        compiler_probe.mkdir(parents=True)
+        (compiler_probe / "a-CMakeCCompilerId.gcno").touch()
         (objects / "Can.c.gcno").touch()
         (objects / "Crc.c.gcno").touch()
         linked = objects / "Crc.c.gcda"

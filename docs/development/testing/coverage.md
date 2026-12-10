@@ -51,11 +51,11 @@ GCC 13 偶尔输出负计数。gcovr 会逐处告警并继续生成报告，在�
 
 ## 覆盖率下限
 
-初始下限取自 [`master` 的覆盖率运行 48447367455](https://github.com/g1331/autra/actions/runs/48447367455)，预留约 2.5–3.0 个百分点。默认值由 [`scripts/publish_coverage.py`](../../../scripts/publish_coverage.py) 中的 `COVERAGE_FLOORS` 统一维护。门户卡片在主指标下方显示对应的 `Ratchet floor`，发布脚本检查表中的全部指标。
+Rust、UI 和 Python 的下限沿用初始测量。C 下限取自补齐原生和 Unity 采集后的 GCC 13 实测，预留约 2.0 个百分点。默认值由 [`scripts/publish_coverage.py`](../../../scripts/publish_coverage.py) 中的 `COVERAGE_FLOORS` 统一维护。门户卡片在主指标下方显示对应的 `Ratchet floor`，发布脚本检查表中的全部指标。[初始覆盖率运行](https://github.com/g1331/autra/actions/runs/48447367455)
 
 | 套件 | 主指标下限（基线实测） | 第二项指标下限（基线实测） |
 | --- | --- | --- |
-| C 运行时与生成 C | 行 70.0%（72.6%） | 分支 49.0%（51.9%） |
+| C 运行时与生成 C | 行 71.0%（73.0%） | 分支 49.2%（51.2%） |
 | Rust Core | 行 83.0%（85.87%） | 函数 78.0%（80.67%） |
 | TypeScript UI | 行 80.0%（82.65%） | 分支 72.0%（74.6%） |
 | Python 工具 | 语句与分支合计 73.0%（75.6%） | 分支 68.0%（70.6%） |
