@@ -1,6 +1,6 @@
 # NvM
 
-固定依据为 [AUTOSAR CP R24-11 NVRAM Manager](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)。主机使用静态块表、永久 RAM 和 ROM 默认值，支持普通块和双副本回读。损坏一份可读另一份。关机写回可重建副本，在线读恢复仍缺少修复和故障报告。
+固定依据为 [AUTOSAR CP R24-11 NVRAM Manager](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_NVRAMManager.pdf)。主机使用静态块表、永久 RAM 和 ROM 默认值，支持普通块和双副本回读。损坏一份可读另一份。关机时 `NvM_WriteAll` 从永久 RAM 写回两个副本。要写回读出的值，关机前该值须已进入永久 RAM。读入调用方提供的临时缓冲区只更新该缓冲区。在线读恢复仍缺少修复和故障报告。
 
 - 不适用（归属：AUTOSAR 上游需求映射）：SWS_NvM_NA_00744。
 - 不适用（归属：服务调用方的初始化、缓冲区所有权与取消前置条件）：SWS_NvM_00436、00698–00720、00792、00811、00822。
