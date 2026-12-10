@@ -1,17 +1,19 @@
 # CanNm
 
-固定依据为 [AUTOSAR CP R24-11 CAN Network Management](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf)。选用 Classical CAN，按 ComM 通道独立计时和保存状态。
+固定依据为 [AUTOSAR CP R24-11 CAN Network Management](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CANNetworkManagement.pdf)。
 
-| 行为 | 实现与边界 |
-| --- | --- |
-| 五态生命周期 | Bus-Sleep、Repeat Message、Normal Operation、Ready Sleep、Prepare Bus-Sleep。CAN 收到休眠网络的 NM PDU 时通知上层决定唤醒。Prepare Bus-Sleep 收到 NM PDU 回到 Repeat Message。依据 §7.2、图 7.1。 |
-| 接收与 Repeat Message Request | Network Mode 中有效接收和成功发送确认刷新 NM Timeout。Node Detection 启用时，Ready Sleep／Normal Operation 中收到 CBV bit 0 或本地 Repeat 请求进入 Repeat Message。本地请求置发送 CBV bit 0，离开 Repeat Message 时清除。 |
-| 周期发送 | Nm 启用时按 `CanNmMsgCycleOffset` 和 `CanNmMsgCycleTime` 执行。停止或取消发送由 CanIf 确认路径归还 Tx 所有权。 |
-| 被动模式 | `CanNmGlobalConfig/CanNmPassiveModeEnabled` 在整个 ECU 上生效（ECUC_CanNm_00010、§7.9.3）。被动配置无 Tx PDU，Repeat Message 计时到期后进入 Ready Sleep。 |
-
-选定 PDU 必须覆盖整个 Classical CAN 帧，长度须与系统和 CanIf 相同。直连 Rx 的 CanNm 与 CanIf PDU ID 相同。活动通道的 Tx 确认 ID 可独立配置。立即发送次数只接受 0，并拒绝显式立即周期。用户数据接口、节点 ID 查询接口、PN/PNC、Car Wake-up、减载、显式通信控制、同步关闭、硬件唤醒验证和 MCU 时间证据留在 #774／#769 后续范围。
-
-**下层连接差距。** #774 规定 `CANIF_UL_CANNM` 直连。SWS_CanNm_00512 的周期发送要求调用 `LSduR_CanNmTransmit`，图 9.1 与 9.2 的发送、确认和接收经 LSduR。选定主机配置直接调用 CanIf 发送并直接分派给 CanNm，保留该 R24-11 差距。CanNm 和 CanIf 均在释放自身独占区后调用对方。
+- 不适用（归属：AUTOSAR 上游需求映射）：SWS_CanNm_NA_00000–00009。
+- 不适用（归属：服务调用方的初始化前置条件）：SWS_CanNm_00254、00256、00259、00261、00263、00265、00267、00269–00279、00281、00339、00345。
+- 差距 #202：SWS_CanNm_00283、00285。仍需验证目标中断上下文与多控制器回调重入。
+- 差距 #890：SWS_CanNm_00127、00336。Bus-Sleep 的接收通知与 DET 报告延后到主函数，同一周期内多帧接收只触发一次。
+- 差距 #890：SWS_CanNm_00228、00231、00253、00284、00305、00309、00312、00324–00326、00351、00512、91001。接通 LSduR 收发、确认及 TriggerTransmit，核对下层 ABI 和启动顺序。当前周期发送直调 CanIf。
+- 差距 #890：SWS_CanNm_00025、00035、00037、00086、00132、00133、00138、00159、00160、00166、00217–00220、00222、00266、00268、00327–00333、00407、00450、00501、00510。补齐 PDU 缓存、节点查询、用户数据及 PduR 回调。
+- 差距 #890：SWS_CanNm_00014、00023、00052、00069–00073、00088、00122、00156、00157、00170–00180、00215、00216、00238、00262、00264、00295、00335、00401、00402。补齐发送开关、立即确认及立即重启、减载和主动唤醒位。
+- 差距 #890：SWS_CanNm_00130、00149–00154、00181–00187、00226、00227、00249、00280、00282、00338、00340–00342、00348、00405、00406、00408。补齐网关同步、远端休眠、Car Wake-up 和同步协调位。
+- 差距 #890：SWS_CanNm_00061、00066、00344、00346、00380–00385、00409–00446、00454–00500、00502–00504、00511、00513–00523、91004–91006。补齐 PN/PNC、学习、关闭请求、PN 发送计时及通知。
+- 差距 #890：SWS_CanNm_00189–00195、00224、00244、00245、00257、00260、00316、00317、00352、00507、91002。补齐开发错误开关、被动变体的 API 可用性、DeInit 和完整错误表。
+- 差距 #890：SWS_CanNm_00006、00033、00051、00060、00074–00085、00089、00101、00110、00112、00113、00116、00117、00119、00123、00128、00137、00146、00161、00202、00203、00208–00214、00221、00223、00237、00247、00255、00447。核对各状态的超时与发送门控、休眠重启、节点检测组合及配置对实际运行的影响。
+- 差距 #890：ECUC_CanNm_00001–00028、00032–00056、00066–00097。补齐 CanNm ECUC 变体、定时、DET 开关、数据路由及配置消费的验证。
 
 ## MISRA 源码记录
 

@@ -327,8 +327,7 @@ def full(tallies: dict[str, Tally]) -> str:
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
     canvas.legend(
         cross + 92,
-        "Versions follow docs/architecture/roadmap.md. Newly landed M2 modules (CanSM, CanNm, Nm, Fls) "
-        f"receive inline SWS tagging in v0.3.0 (#868). {DISCLAIMER}",
+        f"Versions follow docs/architecture/roadmap.md. Inline SWS accounting (#868, #886). {DISCLAIMER}",
     )
     return canvas.svg()
 
@@ -393,7 +392,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.legend(
         bottom + 82,
         "Rings use the entire R24-11 SWS document as denominator (hover for in-scope share). "
-        f"M2 modules (CanSM/CanNm/Nm/Fls) receive inline SWS tagging in v0.3.0 (#868). {DISCLAIMER}",
+        f"Inline SWS accounting (#868, #886). {DISCLAIMER}",
     )
     return canvas.svg()
 

@@ -67,7 +67,6 @@ jobs:
             TR_Methodology TPS_SystemTemplate TPS_SoftwareComponentTemplate TPS_BSWModuleDescriptionTemplate
             TPS_ECUConfiguration SWS_StandardTypes SWS_PlatformTypes SWS_CommunicationStackTypes
             SWS_MemoryMapping
-            SWS_CANStateManager
         run: |
           status=0
           for catalog in core/resources/requirements/*.json; do

@@ -174,3 +174,101 @@ fn nm_rejects_sleep_master_and_generic_bus_configuration() {
         "/Configuration/Nm/Channel0/Bus/Generic",
     );
 }
+
+#[test]
+fn cansm_rejects_unsupported_options_at_the_network_configuration() {
+    let selected = crate::support::nm::sources(1, 1, false, false);
+    assert!(build(&selected).is_ok());
+    let general = "/AUTOSAR/EcucDefs/CanSM/CanSMGeneral";
+    let configuration = "/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration";
+    for (owner, definition, field, value, code, object) in [
+        // Rejects: ECUC_CanSM_00311 => SWS_CanSM_00024, 00374
+        // Rejects[CanSM]: ECUC_CanSM_00311 => SWS_BSW_00052, 00064, 00164
+        (
+            "General",
+            general,
+            "CanSMVersionInfoApi",
+            "BOOLEAN:true",
+            "NM_CONFIGURATION",
+            "/Configuration/CanSM/General",
+        ),
+        // Rejects: ECUC_CanSM_00133
+        (
+            "General",
+            general,
+            "CanSMDevErrorDetect",
+            "BOOLEAN:false",
+            "NM_CONFIGURATION",
+            "/Configuration/CanSM/General",
+        ),
+        // Rejects: ECUC_CanSM_00335
+        (
+            "Config",
+            configuration,
+            "CanSMModeRequestRepetitionMax",
+            "INTEGER:3",
+            "CANSM_MODE_RETRY_UNSUPPORTED",
+            "/Configuration/CanSM/Config",
+        ),
+        // Rejects: ECUC_CanSM_00336
+        (
+            "Config",
+            configuration,
+            "CanSMModeRequestRepetitionTime",
+            "FLOAT:0.005",
+            "CANSM_MODE_RETRY_UNSUPPORTED",
+            "/Configuration/CanSM/Config",
+        ),
+    ] {
+        let mut unsupported = selected.clone();
+        add_to_container(&mut unsupported, owner, definition, field, value, "");
+        rejected_at(&unsupported, code, "ecuc.arxml", object);
+    }
+
+    // Rejects: ECUC_CanSM_00339 => SWS_CanSM_00497
+    let mut unsupported = selected;
+    parameter(
+        &mut unsupported,
+        "Network0",
+        "CanSMBorTxConfirmationPolling",
+        "true",
+    );
+    rejected_at(
+        &unsupported,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/CanSM/Config/Network0",
+    );
+}
+
+#[test]
+fn cannm_rejects_immediate_cycle_and_pn_transmit_timeout_at_the_channel() {
+    let selected = crate::support::nm::sources(1, 1, false, false);
+    assert!(build(&selected).is_ok());
+    let definition = "/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig/CanNmChannelConfig";
+    for (field, code) in [
+        // Rejects: ECUC_CanNm_00057 => ECUC_CanNm_00057
+        (
+            "CanNmImmediateNmCycleTime",
+            "NM_IMMEDIATE_TRANSMISSION_UNSUPPORTED",
+        ),
+        // Rejects: ECUC_CanNm_00030 => ECUC_CanNm_00030, SWS_CanNm_00064, 00065
+        ("CanNmMsgTimeoutTime", "NM_PARTIAL_NETWORKING_UNSUPPORTED"),
+    ] {
+        let mut unsupported = selected.clone();
+        add_to_container(
+            &mut unsupported,
+            "Channel0",
+            definition,
+            field,
+            "FLOAT:0.002",
+            "",
+        );
+        rejected_at(
+            &unsupported,
+            code,
+            "ecuc.arxml",
+            "/Configuration/CanNm/Global/Channel0",
+        );
+    }
+}
