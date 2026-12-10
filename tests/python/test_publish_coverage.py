@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
@@ -444,6 +445,30 @@ class PublishCoverageTests(unittest.TestCase):
             self.assertIn(f"reports%23v1/cov%20data/{slug}/", inspector.anchors)
         redirect_inspector = self._inspect_and_verify_html(output / "index.html")
         self.assertIn("../../", redirect_inspector.anchors)
+
+    def test_portal_brand_and_both_favicons_use_the_canonical_svg(self) -> None:
+        source = (ROOT / "ui/public/logo-app.svg").read_text(encoding="utf-8")
+        self.assertIn("M 64.00 48.56", source)
+        self.assertIn("M 86.97 67.28", source)
+        site = self.scratch / "site"
+        updated_svg = source.replace("#FF9500", "#FFA000")
+        self.assertNotEqual(updated_svg, source)
+        logo = self.scratch / "logo-app.svg"
+        logo.write_text(updated_svg, encoding="utf-8")
+        for svg, asset in (
+            (source, nullcontext()),
+            (updated_svg, mock.patch.object(publish_coverage, "BRAND_LOGO_PATH", logo)),
+        ):
+            with self.subTest(updated=svg != source), asset:
+                index = publish_coverage.assemble(self.reports, site / "coverage", allow_partial=True)
+                portal = index.read_text(encoding="utf-8")
+                self.assertIn(f'<span class="brand-mark" aria-hidden="true">{svg}</span>', portal)
+                self.assertNotIn("M16 6L25 25", portal)
+                for page in (portal, (site / "coverage/index.html").read_text(encoding="utf-8")):
+                    inspector = _HtmlLinkInspector()
+                    inspector.feed(page)
+                    icons = [unquote(href) for rel, href in inspector.links if rel == "icon"]
+                    self.assertEqual(icons, [f"data:image/svg+xml,{svg}"])
 
     def test_non_coverage_output_writes_portal_in_output_directory(self) -> None:
         _populate_all_reports(self.reports)

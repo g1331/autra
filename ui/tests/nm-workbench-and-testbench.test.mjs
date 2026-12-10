@@ -647,6 +647,7 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     const canNm = arch.modules.CanNm;
     const canSm = arch.modules.CanSM;
     expect(canNm.present).toBe(false);
+    expect(arch.modules.Nm.present).toBe(false);
     expect(canNm.planned).toBeFalsy();
     expect(canSm.present).toBe(false);
     expect(canSm.planned).toBeFalsy();
@@ -683,7 +684,7 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     const controller = mockController({ workspace: mockWorkspace(), projection });
     const view = render(React.createElement(ArchitectureCanvas, { controller }));
 
-    for (const modName of ['CanNm', 'CanSM', 'ComM']) {
+    for (const modName of ['CanNm', 'CanSM', 'ComM', 'Nm']) {
       const card = view.container.querySelector(`[data-mod="${modName}"]`);
       expect(card).toBeTruthy();
       expect(card.dataset.present).toBe('true');
@@ -725,8 +726,8 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(view.container.querySelector('[data-edge="CanSM->Dem"]')).toBeTruthy();
     expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
 
-    // Clicking CanNm jumps directly to CommunicationView nm subTab
-    fireEvent.click(canNmCard);
+    // The Nm facade opens the same network-management view as CanNm.
+    fireEvent.click(view.container.querySelector('[data-mod="Nm"]'));
     expect(controller.setCommFocus).toHaveBeenCalledWith({ subTab: 'nm' });
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });

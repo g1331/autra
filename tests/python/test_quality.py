@@ -871,6 +871,27 @@ class QualityTests(unittest.TestCase):
             self.assertTrue(any("Fls" in e and "planned: true" in e for e in ui_errors), ui_errors)
             self.assertTrue(any("CanTrcv" in e and "planned: true" in e for e in ui_errors), ui_errors)
 
+    def test_readme_gate_forbids_internal_names_in_both_languages(self):
+        self.assertEqual(quality.readme_internal_name_errors(), [])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "README.md").write_text(
+                "Virtual ECU\nUses `HostBatchV2` and `HostBatchV3`.\n", encoding="utf-8"
+            )
+            (root / "README.zh-CN.md").write_text(
+                "使用虚拟 NOR。\n验证 `host-emulated-nv-store`。\n", encoding="utf-8"
+            )
+            (root / "README.internal.md").write_text("HostBatchV2", encoding="utf-8")
+            guidance = "describe product capability directly instead"
+            self.assertEqual(
+                quality.readme_internal_name_errors(root),
+                [
+                    f"README.md:2: forbidden internal name HostBatchV2; {guidance}",
+                    f"README.md:2: forbidden internal name HostBatchV3; {guidance}",
+                    f"README.zh-CN.md:2: forbidden internal name host-emulated-nv-store; {guidance}",
+                ],
+            )
+
     def test_ui_i18n_issue_leak_gate_forbids_internal_tracker_numbers(self):
         self.assertEqual(quality.ui_i18n_issue_leak_errors(), [])
 

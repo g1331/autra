@@ -350,7 +350,7 @@
 
 /* Hover Path Highlight States */
 .arch-canvas-wrap.has-hover .mod-card {
-  opacity: 0.34;
+  opacity: 0.78;
 }
 .arch-canvas-wrap.has-hover .mod-card.planned {
   opacity: 0.22;

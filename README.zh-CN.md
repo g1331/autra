@@ -45,7 +45,7 @@
 - **确定性虚拟 ECU（Host SIL）— 真协议栈运行，而非前端 Mock**：
   - **真 C99 协议栈 + 真 FreeRTOS SC1 内核与独立任务栈水位监测** — 直接通过 `CMake + Ninja` 编译运行生成的 C99 `Com / PduR / LSduR / CanIf / CanTp / CanSM / CanNm / Nm / ComM / Dcm / Dem / NvM / Fee / Fls / Crc` 协议栈与 FreeRTOS 任务，配套原生执行栈保护页、水位监测、纯 C `Unity` 单元测试（`just test-c`）与全目录 `clangd` 编译数据库。
   - **毫秒级确定性受控逻辑时钟** — 完全解耦宿主 OS 墙钟抖动，让多帧 ISO-TP、`S3Server` 会话超时、`0x27` 安全锁死/冷却、`CanSM` L1/L2 Bus-Off 恢复、`CanNm` 休眠唤醒定时与故障去抖阈值跨机稳定复现，并可在数毫秒内快进数秒虚拟窗口。
-  - **严格 `SchM` 独占区违规检测与双 Bank `Fee → Fls` 掉电持久化** — 在主机侧直接捕获持锁跨模块调用与重入隐患，并通过 `host-emulated-nv-store` 在双 Bank `Fee` 与异步虚拟 NOR `Fls` 之上验证 `ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` 热重启与冷复位差异。
+  - **严格 `SchM` 独占区违规检测与双 Bank `Fee → Fls` 掉电持久化** — 在主机侧直接捕获持锁跨模块调用与重入隐患，并在双 Bank `Fee` 与异步虚拟 NOR `Fls` 之上验证 `ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` 热重启与冷复位持久化差异。
 
 ---
 
@@ -65,7 +65,7 @@
 
 ### 交互式虚拟 ECU 运行与 UDS 诊断测试台
 
-在工作台内直接编译并运行生成的 C99 + FreeRTOS SC1 确定性虚拟 ECU——在毫秒级确定性受控逻辑时钟下执行真实协议栈，并启用严格 `SchM` 独占区违规检测与任务栈监测。支持信号滑块与物理值激励、实时编码负载预览、虚拟时间步进与快进、跨通道网关转发观测、控制器模式切换，以及 5 页签 UDS 控制台（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）、ISO 14229-1 8-bit DTC 状态解析与 `host-emulated-nv-store` 热重启/冷复位持久化验证。
+在工作台内直接编译并运行生成的 C99 + FreeRTOS SC1 确定性虚拟 ECU——在毫秒级确定性受控逻辑时钟下执行真实协议栈，并启用严格 `SchM` 独占区违规检测与任务栈监测。支持信号滑块与物理值激励、实时编码负载预览、虚拟时间步进与快进、跨通道网关转发观测、控制器模式切换，以及 5 页签 UDS 控制台（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）、ISO 14229-1 8-bit DTC 状态解析与基于虚拟 NOR 镜像的热重启/冷复位持久化验证。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
@@ -130,8 +130,8 @@ Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当�
 | **核心协议栈（19 个 BSW / MCAL + RTE）** | 自有 C99 Classic AUTOSAR R24-11 运行时，累计交付 **19 个 BSW / MCAL 模块 + RTE**：`Os`（定制 FreeRTOS SC1 单核，含原生执行栈保护与水位监测）、`BswM`、`Det`、`Dcm`、`Dem`、`NvM`、`Fee`（硬件无关双 Bank）、`Fls`（异步虚拟 NOR）、`Crc`、`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm` 与 `Can`，配套宿主启动／下电适配模块 `Ecu_Target` 及 `RTE / SchM`（严格独占区违规检测） |
 | **CAN / CAN FD 与网络管理** | 主机多路 CAN 通道、11／29 位混合 ID、Classical CAN 与 CAN FD 数据通路（最高 64 字节填充）、8／16／32 位有符号／无符号 Intel 与 Motorola 信号布局、跨通道直通 `PduR / LSduR` I-PDU 网关，以及 `CanSM / CanNm / Nm / ComM` 网络管理与 L1/L2 Bus-Off 恢复 |
 | **DBC 与 ARXML** | 多文件 `.arxml` 导入、分层基座／项目覆盖／变体配置、Git 风格差异预览与保字节保存、无损 DBC 差量对比合入（`#785`）与按通道 `.dbc` 导出、工作区步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`） |
-| **诊断与掉电持久存储** | 物理 Classical DoCAN UDS 服务（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）与完整 ISO 14229-1 NRC、`Dem` 故障事件管理与 8-bit DTC 状态解析、`NvM / Fee / Fls / Crc` 双 Bank 虚拟 NOR 掉电持久化（`host-emulated-nv-store` `ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` 热重启与冷复位），配套 4 页签诊断视图与 5 页签测试台 UDS 控制台 |
-| **确定性虚拟 ECU（Host SIL）与 C 研发流** | 离线独立 `CMakeLists.txt + Ninja + CTest` C99 工程包（接收方无需 Python）、纯 C `Unity` 单元测试支架（`just test-c`）与全目录 `clangd` 编译数据库，以及工作台内确定性虚拟 ECU（`HostBatchV2`／`HostBatchV3`）：真 C99 协议栈 + 真 FreeRTOS SC1 内核、毫秒级确定性受控逻辑时钟、严格 `SchM` 独占区违规检测与掉电镜像持久化 |
+| **诊断与掉电持久存储** | 物理 Classical DoCAN UDS 服务（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）与完整 ISO 14229-1 NRC、`Dem` 故障事件管理与 8-bit DTC 状态解析、`NvM / Fee / Fls / Crc` 双 Bank 虚拟 NOR 掉电持久化（`ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` 热重启与冷复位），配套 4 页签诊断视图与 5 页签测试台 UDS 控制台 |
+| **确定性虚拟 ECU（Host SIL）与 C 研发流** | 离线独立 `CMakeLists.txt + Ninja + CTest` C99 工程包（接收方无需 Python）、纯 C `Unity` 单元测试支架（`just test-c`）与全目录 `clangd` 编译数据库，以及工作台内确定性虚拟 ECU：真 C99 协议栈 + 真 FreeRTOS SC1 内核、毫秒级确定性受控逻辑时钟、严格 `SchM` 独占区违规检测与掉电镜像持久化 |
 | **工作台体验与发布** | 现代 IDE 壳层（四档深色／浅色主题、全局缩放、克制动效、标签拖拽与状态栏通知中心）、简体中文／English 独立语言切换、交互式架构全景导航、一键 Toolchain Doctor（`#786`）、版本化 Nightly / Stable 发布及带实时进度的签名 OTA 更新 |
 
 ### 演进路线（M2–M5）
