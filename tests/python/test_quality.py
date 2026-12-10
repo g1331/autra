@@ -126,7 +126,10 @@ typedef unsigned char State;
                     paths.append(path / "Own.h")
             self.assertEqual(
                 c_layout.runtime_errors(root),
-                [f"{path.relative_to(root)}:1: missing canonical C header section banner" for path in sorted(paths)],
+                [
+                    f"{path.relative_to(root).as_posix()}:1: missing canonical C header section banner"
+                    for path in sorted(paths)
+                ],
             )
             (paths[0].parent / "Own_MemMap.h").write_text(
                 "#if defined(OWN_START_SEC_CODE)\ntypedef int Type;\n#endif\n",
