@@ -528,6 +528,9 @@ class QualityTests(unittest.TestCase):
         handle_mira = "cc " + "bot:" + "Mira"
         session_id = "from " + "orca_" + "session_id:1234"
         worker_id = "task " + "struct" + "worker_abc"
+        slang_guard = "独占区" + "违章" + "抓拍"
+        slang_can = "量产" + "全血 CAN"
+        slang_gold = "30 个" + "黄金" + "模块"
 
         files = {
             "docs/clean.md": (
@@ -544,6 +547,7 @@ class QualityTests(unittest.TestCase):
             "docs/leak_bots.md": (
                 f"{handle_nolan}\n{handle_mira}\n{session_id}\n{worker_id}\n"
             ).encode(),
+            "docs/leak_slang.md": f"{slang_guard}\n{slang_can}\n{slang_gold}\n".encode(),
             "assets/binary.bin": b"\x00\x01" + host_home.encode(),
             "tools/python/src/autosar_tooling/quality.py": f"{host_home}\n".encode(),
             "tests/python/test_quality.py": f"{session_id}\n".encode(),
@@ -555,13 +559,14 @@ class QualityTests(unittest.TestCase):
                 (root / name).write_bytes(content)
             with patch.object(quality, "ROOT", root):
                 errors = quality.text_leak_errors([Path(name) for name in files])
-        self.assertEqual(len(errors), 11, errors)
+        self.assertEqual(len(errors), 14, errors)
         self.assertTrue(any(e.startswith("docs/leak_home.md:1:") for e in errors), errors)
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_dev_unix.md:")), 2, errors)
         self.assertTrue(any(e.startswith("docs/leak_orca.md:1:") for e in errors), errors)
         self.assertTrue(any(e.startswith("docs/leak_t3.md:1:") for e in errors), errors)
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_win.md:")), 2, errors)
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_bots.md:")), 4, errors)
+        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_slang.md:")), 3, errors)
         self.assertFalse(any("clean.md" in e or "binary.bin" in e for e in errors), errors)
         self.assertFalse(any("quality.py" in e for e in errors), errors)
 
@@ -630,6 +635,155 @@ class QualityTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 errors = quality.check('base', scope='tooling')
             self.assertEqual(errors, ['docs/bad.md:1: forbidden host home path'])
+
+    def test_module_capability_ssot_gate_catches_runtime_coverage_and_ui_drift(self):
+        from autosar_tooling import coverage
+
+        self.assertEqual(quality.module_capability_errors(), [])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for rel in (
+                "runtime/bsw/src/Com.c",
+                "runtime/bsw/src/LSduR.c",
+                "runtime/mcal/src/Can.c",
+                "runtime/mcal/src/Fls.c",
+                "runtime/os/src/Os.c",
+                "runtime/ecu/src/Ecu_Target.c",
+            ):
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("/** @file stub */\n", encoding="utf-8")
+
+            model_file = root / quality.UI_ARCH_MODEL_PATH
+            model_file.parent.mkdir(parents=True, exist_ok=True)
+            clean_model = (
+                "function buildArchitectureModel() {\n"
+                "  const modules: Record<string, ArchModuleNode> = {\n"
+                "    RTE: makeModule('Rte', 'teal', '', 'scheduling'),\n"
+                "    Os: makeModule('Os', 'teal', '', 'scheduling'),\n"
+                "    EcuM: makeModule('EcuM', 'teal', '', 'configuration'),\n"
+                "    Com: makeModule('Com', 'blue', '', 'communication'),\n"
+                "    LSduR: makeModule('LSduR', 'blue', '', 'communication', { planned: false }),\n"
+                "    Can: makeModule('Can', 'blue', '', 'communication'),\n"
+                "    Fls: makeModule('Fls', 'teal', '', 'diagnostics', { planned: false }),\n"
+                "    CanTrcv: makeModule('CanTrcv', 'neutral', '', 'planned', { planned: true, plannedTag: 'M4' }),\n"
+                "    CDD: { id: 'CDD', planned: false },\n"
+                "  };\n"
+                "  return modules;\n"
+                "}\n"
+            )
+            model_file.write_text(clean_model, encoding="utf-8")
+
+            bsw = [
+                coverage.d("Com", "COM"),
+                coverage.d("LSduR", "LSduRouter"),
+                coverage.d("Can", "CANDriver"),
+                coverage.d("Fls", "FlashDriver"),
+                coverage.d("Os", "OS"),
+                coverage.m("EcuM", "ECUStateManager", "v0.4.0", coverage.SUBSTITUTE),
+                coverage.m("CanTrcv", "CANTransceiverDriver", "v0.4.0"),
+            ]
+            self.assertEqual(
+                quality.module_capability_errors(root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"}),
+                [],
+            )
+
+            # Drift 1: coverage.py misses a delivered runtime module and claims an undelivered one
+            drifted_bsw = [
+                coverage.d("Com", "COM"),
+                coverage.d("Can", "CANDriver"),
+                coverage.d("Os", "OS"),
+                coverage.d("CanTrcv", "CANTransceiverDriver"),
+                coverage.m("EcuM", "ECUStateManager", "v0.4.0", coverage.SUBSTITUTE),
+            ]
+            cov_errors = quality.module_capability_errors(
+                root, bsw_modules=drifted_bsw, substitutes={"EcuM": "Ecu_Target"},
+            )
+            self.assertTrue(any("Fls" in e and "LSduR" in e for e in cov_errors), cov_errors)
+            self.assertTrue(any("CanTrcv" in e for e in cov_errors), cov_errors)
+
+            # Drift 2: UI marks delivered Fls as planned: true and undelivered CanTrcv as delivered
+            drifted_model = clean_model.replace(
+                "Fls: makeModule('Fls', 'teal', '', 'diagnostics', { planned: false }),",
+                "Fls: makeModule('Fls', 'neutral', '', 'planned', { planned: true, plannedTag: 'M5' }),",
+            ).replace(
+                "CanTrcv: makeModule('CanTrcv', 'neutral', '', 'planned', { planned: true, plannedTag: 'M4' }),",
+                "CanTrcv: makeModule('CanTrcv', 'blue', 'Host Normal', 'communication'),",
+            )
+            model_file.write_text(drifted_model, encoding="utf-8")
+            ui_errors = quality.module_capability_errors(
+                root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"},
+            )
+            self.assertEqual(len(ui_errors), 2, ui_errors)
+            self.assertTrue(any("Fls" in e and "planned: true" in e for e in ui_errors), ui_errors)
+            self.assertTrue(any("CanTrcv" in e and "planned: true" in e for e in ui_errors), ui_errors)
+
+    def test_ui_i18n_issue_leak_gate_forbids_internal_tracker_numbers(self):
+        self.assertEqual(quality.ui_i18n_issue_leak_errors(), [])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            i18n_dir = root / "ui" / "src" / "i18n"
+            i18n_dir.mkdir(parents=True)
+            (i18n_dir / "clean.ts").write_text(
+                "export const clean = { a: 'Single-core SC1 schedule', color: '#111827' };\n",
+                encoding="utf-8",
+            )
+            (i18n_dir / "leaked.ts").write_text(
+                "export const bad = {\n"
+                "  a: 'Tracked in Issue #198',\n"
+                "  b: 'see issue #42 for details',\n"
+                "};\n",
+                encoding="utf-8",
+            )
+            errors = quality.ui_i18n_issue_leak_errors(root)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertTrue(errors[0].startswith("ui/src/i18n/leaked.ts:2:"), errors)
+            self.assertTrue(errors[1].startswith("ui/src/i18n/leaked.ts:3:"), errors)
+
+    def test_clippy_config_anti_shadowing_gate(self):
+        self.assertEqual(quality.clippy_config_errors(), [])
+
+        root_toml = (
+            "allow-unwrap-in-tests = true\n"
+            "allow-expect-in-tests = true\n"
+            'doc-valid-idents = ["..", "AUTOSAR", "LSduR", "Fls"]\n'
+            'disallowed-methods = [\n'
+            '    { path = "std::mem::forget", reason = "no leaks" },\n'
+            ']\n'
+            'disallowed-macros = [\n'
+            '    { path = "std::dbg", reason = "no dbg" },\n'
+            ']\n'
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "core").mkdir()
+            (root / "clippy.toml").write_text(root_toml, encoding="utf-8")
+            # Superset in core/clippy.toml passes cleanly
+            (root / "core" / "clippy.toml").write_text(
+                root_toml.replace(
+                    'disallowed-macros = [\n',
+                    'disallowed-macros = [\n    { path = "std::include_str", reason = "assets" },\n',
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(quality.clippy_config_errors(root), [])
+
+            # Missing flag, missing ident, missing disallowed method & macro all fail
+            (root / "core" / "clippy.toml").write_text(
+                "allow-unwrap-in-tests = true\n"
+                'doc-valid-idents = ["..", "AUTOSAR"]\n'
+                "disallowed-methods = []\n"
+                "disallowed-macros = []\n",
+                encoding="utf-8",
+            )
+            errors = quality.clippy_config_errors(root)
+            self.assertEqual(len(errors), 4, errors)
+            self.assertTrue(any("allow-expect-in-tests" in e for e in errors), errors)
+            self.assertTrue(any("Fls" in e and "LSduR" in e for e in errors), errors)
+            self.assertTrue(any("std::mem::forget" in e for e in errors), errors)
+            self.assertTrue(any("std::dbg" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

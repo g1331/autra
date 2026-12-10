@@ -1136,11 +1136,37 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(c.setCommFocus).toHaveBeenCalledWith({ subTab: 'nm' });
   expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
-  // Clicking planned M2 module (IoHwAb) opens right help drawer instead of fake editor
-  fireEvent.click(view.container.querySelector('[data-mod="IoHwAb"]'));
+  // Delivered LSduR & Fls cards are active and interactive; CanTrcv & IoHwAb carry M4 planned badges
+  const lsdurCard = view.container.querySelector('[data-mod="LSduR"]');
+  expect(lsdurCard.dataset.present).toBe('true');
+  expect(lsdurCard.dataset.role).toBe('blue');
+  expect(lsdurCard.className).not.toContain('planned');
+  expect(lsdurCard.textContent).toContain('PduR / CanTp ↔ CanIf');
+  fireEvent.mouseEnter(lsdurCard);
+  expect(view.container.querySelector('[data-edge="PduR->LSduR"]')).toBeTruthy();
+  expect(view.container.querySelector('[data-edge="LSduR->CanIf"]')).toBeTruthy();
+  fireEvent.mouseLeave(lsdurCard);
+
+  const canIfCard = view.container.querySelector('[data-mod="CanIf"]');
+  fireEvent.mouseEnter(canIfCard);
+  expect(view.container.querySelector('[data-edge="CanIf->Can"]')).toBeTruthy();
+  expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
+  fireEvent.mouseLeave(canIfCard);
+
+  // Clicking planned M4 modules (IoHwAb & CanTrcv) opens right help drawer instead of fake editor
+  const ioHwAbCard = view.container.querySelector('[data-mod="IoHwAb"]');
+  expect(ioHwAbCard.className).toContain('planned');
+  expect(ioHwAbCard.textContent).toContain('M4');
+  fireEvent.click(ioHwAbCard);
   expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'IoHwAb' }));
   expect(c.setInspectorTab).toHaveBeenCalledWith('help');
   expect(c.setInspectorVisible).toHaveBeenCalledWith(true);
+
+  const canTrcvCard = view.container.querySelector('[data-mod="CanTrcv"]');
+  expect(canTrcvCard.className).toContain('planned');
+  expect(canTrcvCard.textContent).toContain('M4');
+  fireEvent.click(canTrcvCard);
+  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'CanTrcv' }));
 
   // Clicking Dem opens DiagnosticsView focused on the Dem sub-tab
   fireEvent.click(view.container.querySelector('[data-mod="Dem"]'));
@@ -1500,11 +1526,13 @@ test('DiagnosticsView shows uppercase hex for decimal-stored UDS CAN IDs and DID
   expect(didInput.value).toBe('0x1234');
 });
 
-test('SchedulingView renders SC1 #198 boundary, stages application period, keeps priority read-only, and jumps from SWC port to CommView', () => {
+test('SchedulingView renders SC1 boundary without internal issue numbers, stages application period, keeps priority read-only, and jumps from SWC port to CommView', () => {
   const c = makeRichController();
   const view = render(React.createElement(SchedulingView, { controller: c }));
 
-  expect(view.getByTestId('sched-boundary-notice').textContent).toContain('#198');
+  const noticeText = view.getByTestId('sched-boundary-notice').textContent;
+  expect(noticeText).toContain('SC1');
+  expect(noticeText).not.toMatch(/Issue\s*#\d+|#\d+/i);
   const periodInput = view.container.querySelector('[data-field-id="f-app-period"]');
   expect(periodInput).not.toBeNull();
   fireEvent.change(periodInput, { target: { value: '20' } });

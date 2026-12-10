@@ -1266,7 +1266,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                     <div className="kv-cell">
                       <span className="kv-label">{t('editor.diag.nvmHostDriver')}</span>
                       <div className="kv-val">
-                        <span className="mono kv-readonly-val">Fee (host_fee_image.bin)</span>
+                        <span className="mono kv-readonly-val">
+                          Dual-Bank Fee → Fls (Virtual NOR)
+                        </span>
                       </div>
                     </div>
                     <div className="kv-cell">

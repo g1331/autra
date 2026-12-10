@@ -693,10 +693,16 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     }
     // Stale M2 badges and legend are completely retired across the entire canvas
     expect(view.container.textContent).not.toContain('M2');
-    expect(view.container.querySelector('[data-mod="IoHwAb"]').textContent).toContain('M5');
+    expect(view.container.querySelector('[data-mod="IoHwAb"]').textContent).toContain('M4');
+    expect(view.container.querySelector('[data-mod="CanTrcv"]').textContent).toContain('M4');
+    expect(view.container.querySelector('[data-mod="CanTrcv"]').className).toContain('planned');
     expect(view.container.querySelector('[data-mod="MemIf"]').textContent).toContain('M5');
-    expect(view.container.querySelector('[data-mod="Fls"]').textContent).toContain('M5');
-    expect(view.container.querySelector('[data-mod="LSduR"]').textContent).toMatch(/规划|Planned/);
+    expect(view.container.querySelector('[data-mod="Fls"]').className).not.toContain('planned');
+    const lsdurCard = view.container.querySelector('[data-mod="LSduR"]');
+    expect(lsdurCard.className).not.toContain('planned');
+    expect(lsdurCard.dataset.present).toBe('true');
+    expect(lsdurCard.dataset.role).toBe('blue');
+    expect(lsdurCard.textContent).toContain('PduR / CanTp ↔ CanIf');
 
     // Hover CanNm -> direct CanNm -> CanIf -> Can -> VHOST, ZERO PduR / LSduR
     const canNmCard = view.container.querySelector('[data-mod="CanNm"]');
@@ -712,11 +718,12 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(view.container.querySelector('[data-edge="CanNm->PduR"]')).toBeNull();
     expect(view.container.querySelector('[data-edge="PduR->CanNm"]')).toBeNull();
 
-    // Hover CanSM -> includes CanSM -> Dem
+    // Hover CanSM -> includes CanSM -> Dem and omits planned CanTrcv edge
     const canSmCard = view.container.querySelector('[data-mod="CanSM"]');
     fireEvent.mouseEnter(canSmCard);
     expect(view.container.querySelector('[data-mod="Dem"]').className).toContain('path-active');
     expect(view.container.querySelector('[data-edge="CanSM->Dem"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
 
     // Clicking CanNm jumps directly to CommunicationView nm subTab
     fireEvent.click(canNmCard);

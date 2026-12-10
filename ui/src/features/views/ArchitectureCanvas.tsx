@@ -587,7 +587,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 <span className="bsw-col-title">Memory</span>
                 <span
                   className={
-                    arch.modules.NvM.present || arch.modules.Fee.present
+                    arch.modules.NvM.present || arch.modules.Fee.present || arch.modules.Fls.present
                       ? 'role-tag role-teal'
                       : 'role-tag'
                   }
@@ -602,14 +602,16 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               })}
               {renderModuleCard('Fee', {
                 metricOverride: arch.modules.Fee.present
-                  ? 'host_fee_image.bin'
+                  ? arch.modules.Fee.metric
                   : t('editor.arch.notConfigured'),
               })}
               {renderModuleCard('MemIf', {
                 metricOverride: t('editor.arch.plannedShort.MemIf'),
               })}
               {renderModuleCard('Fls', {
-                metricOverride: t('editor.arch.plannedShort.Fls'),
+                metricOverride: arch.modules.Fls.present
+                  ? arch.modules.Fls.metric
+                  : t('editor.arch.notConfigured'),
               })}
             </div>
 
@@ -673,7 +675,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 })}
                 {renderModuleCard('CanTp')}
                 {renderModuleCard('LSduR', {
-                  metricOverride: t('editor.arch.plannedShort.LSduR'),
+                  metricOverride: arch.modules.LSduR.present
+                    ? arch.modules.LSduR.metric
+                    : t('editor.arch.notConfigured'),
                 })}
               </div>
 
@@ -686,7 +690,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   }),
                 })}
                 {renderModuleCard('CanTrcv', {
-                  metricOverride: t('editor.arch.cantrcvMetric'),
+                  metricOverride: arch.modules.CanTrcv.present
+                    ? t('editor.arch.cantrcvMetric')
+                    : t('editor.arch.plannedShort.CanTrcv'),
                 })}
               </div>
 

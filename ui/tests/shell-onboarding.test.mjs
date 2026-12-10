@@ -241,14 +241,28 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
     [
       'zh-CN',
       '开始使用',
-      ['0x10–0x85', 'Dem', 'NvM/Fee/Crc', 'FreeRTOS SC1', 'SchM', 'CMake + Ninja + CTest'],
-      ['Host SIL', 'CanSM/CanNm', 'LIN'],
+      [
+        '0x10–0x85',
+        'Dem/NvM/Fee/Fls/Crc',
+        'CanSM/CanNm/Nm',
+        'FreeRTOS SC1',
+        'SchM',
+        'CMake + Ninja + CTest',
+      ],
+      ['Host SIL', 'CanSM/CanNm', 'Dem/NvM/Fee/Fls', 'LIN'],
     ],
     [
       'en',
       'Get Started',
-      ['0x10–0x85', 'Dem', 'NvM/Fee/Crc', 'FreeRTOS SC1', 'SchM', 'CMake + Ninja + CTest'],
-      ['Host deterministic SIL', 'CanSM/CanNm', 'LIN'],
+      [
+        '0x10–0x85',
+        'Dem/NvM/Fee/Fls/Crc',
+        'CanSM/CanNm/Nm',
+        'FreeRTOS SC1',
+        'SchM',
+        'CMake + Ninja + CTest',
+      ],
+      ['Host SIL', 'CanSM/CanNm', 'Dem/NvM/Fee/Fls', 'LIN'],
     ],
   ]) {
     previewLanguage(language);

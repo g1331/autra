@@ -34,6 +34,10 @@ DOCUMENT_SIZE_EXEMPT = (
 )
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
 PAIRED_TOOLS = ("clang-format", "clang-tidy")
+UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model.ts")
+UI_ARCH_NON_RUNTIME_MODULES = frozenset({"RTE", "EcuM", "CDD"})
+UI_I18N_DIR = Path("ui/src/i18n")
+UI_I18N_ISSUE_REF = re.compile(r"\bIssue\s*#\d+", re.IGNORECASE)
 
 COMMIT_TITLE = re.compile(
     r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore)"
@@ -72,6 +76,9 @@ TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("internal orchestration handle", re.compile(r"(?i:bot:" + "Mira)")),
     ("internal orchestration session ID", re.compile(r"(?i:orca_" + "session_id:)")),
     ("internal orchestration worker ID", re.compile(r"(?i:struct" + "worker_)")),
+    ("colloquial metaphor in docs", re.compile("违章" + "抓拍")),
+    ("colloquial metaphor in docs", re.compile("量产" + "全血")),
+    ("colloquial metaphor in docs", re.compile("黄金" + "模块")),
 )
 TEXT_LEAK_COMBINED = re.compile(
     "|".join(f"(?:{pattern.pattern})" for _, pattern in TEXT_LEAK_RULES),
@@ -295,6 +302,243 @@ def paired_tool_errors(lock: Path | None = None) -> list[str]:
         return []
     found = ", ".join(f"{name} {versions.get(name, 'missing')}" for name in PAIRED_TOOLS)
     return [f"uv.lock: {found}; upgrade clang-format and clang-tidy together to the same LLVM release"]
+
+
+def _extract_ui_arch_modules(source: str) -> dict[str, bool] | None:
+    """Parse top-level entries of `const modules: Record<string, ArchModuleNode> = { ... }`."""
+    match = re.search(
+        r"const\s+modules\s*:\s*Record<\s*string\s*,\s*ArchModuleNode\s*>\s*=\s*\{",
+        source,
+    )
+    if match is None:
+        return None
+    brace_depth = 1
+    paren_depth = 0
+    bracket_depth = 0
+    in_quote: str | None = None
+    in_line_comment = False
+    in_block_comment = False
+    index = match.end()
+    entry_start = index
+    entries: list[str] = []
+    length = len(source)
+    while index < length and brace_depth > 0:
+        char = source[index]
+        nxt = source[index + 1] if index + 1 < length else ""
+        if in_line_comment:
+            if char == "\n":
+                in_line_comment = False
+            index += 1
+            continue
+        if in_block_comment:
+            if char == "*" and nxt == "/":
+                in_block_comment = False
+                index += 2
+            else:
+                index += 1
+            continue
+        if in_quote is not None:
+            if char == "\\":
+                index += 2
+                continue
+            if char == in_quote:
+                in_quote = None
+            index += 1
+            continue
+        if char == "/" and nxt == "/":
+            in_line_comment = True
+            index += 2
+            continue
+        if char == "/" and nxt == "*":
+            in_block_comment = True
+            index += 2
+            continue
+        if char in ("'", '"', "`"):
+            in_quote = char
+            index += 1
+            continue
+        if char == "{":
+            brace_depth += 1
+        elif char == "}":
+            brace_depth -= 1
+            if brace_depth == 0:
+                entries.append(source[entry_start:index])
+                break
+        elif char == "(":
+            paren_depth += 1
+        elif char == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif char == "[":
+            bracket_depth += 1
+        elif char == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+        elif char == "," and brace_depth == 1 and paren_depth == 0 and bracket_depth == 0:
+            entries.append(source[entry_start:index])
+            entry_start = index + 1
+        index += 1
+    if brace_depth != 0:
+        return None
+    result: dict[str, bool] = {}
+    for raw in entries:
+        chunk = raw.strip()
+        if not chunk:
+            continue
+        entry_match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:(.*)$", chunk, re.DOTALL)
+        if entry_match is None:
+            continue
+        mod_id, body = entry_match.group(1), entry_match.group(2)
+        result[mod_id] = bool(re.search(r"\bplanned\s*:\s*true\b", body))
+    return result
+
+
+def module_capability_errors(
+    root: Path | None = None,
+    *,
+    bsw_modules: list | None = None,
+    substitutes: dict[str, str] | None = None,
+) -> list[str]:
+    """Verify runtime C modules, coverage.py inventory, and UI ArchitectureCanvas stay in sync."""
+    from autosar_tooling import coverage
+
+    base = ROOT if root is None else root
+    errors: list[str] = []
+    bsw_dir = base / "runtime" / "bsw" / "src"
+    mcal_dir = base / "runtime" / "mcal" / "src"
+    os_file = base / "runtime" / "os" / "src" / "Os.c"
+    delivered_runtime = (
+        ({p.stem for p in bsw_dir.glob("*.c")} if bsw_dir.is_dir() else set())
+        | ({p.stem for p in mcal_dir.glob("*.c")} if mcal_dir.is_dir() else set())
+    )
+    if os_file.is_file():
+        delivered_runtime.add("Os")
+
+    modules_table = coverage.BSW if bsw_modules is None else bsw_modules
+    sub_map = coverage.SUBSTITUTES if substitutes is None else substitutes
+    coverage_delivered = {item.label for item in modules_table if item.status == coverage.DELIVERED}
+    missing_in_coverage = sorted(delivered_runtime - coverage_delivered)
+    if missing_in_coverage:
+        errors.append(
+            "tools/python/src/autosar_tooling/coverage.py: delivered runtime modules missing "
+            f"from coverage.BSW DELIVERED set: {', '.join(missing_in_coverage)}"
+        )
+    missing_in_runtime = sorted(coverage_delivered - delivered_runtime)
+    if missing_in_runtime:
+        errors.append(
+            "tools/python/src/autosar_tooling/coverage.py: modules marked DELIVERED have no "
+            f"runtime C source in runtime/{{bsw,mcal,os}}/src: {', '.join(missing_in_runtime)}"
+        )
+    for item in modules_table:
+        if item.status != coverage.SUBSTITUTE:
+            continue
+        substitute_name = sub_map.get(item.label)
+        if not substitute_name or not (
+            (base / "runtime" / "ecu" / "src" / f"{substitute_name}.c").is_file()
+            or (base / "runtime" / "host" / "src" / f"{substitute_name}.c").is_file()
+        ):
+            errors.append(
+                f"tools/python/src/autosar_tooling/coverage.py: substitute module {item.label} "
+                f"is missing runtime C implementation ({substitute_name or 'unmapped'})"
+            )
+
+    model_path = base / UI_ARCH_MODEL_PATH
+    if not model_path.is_file():
+        errors.append(f"{UI_ARCH_MODEL_PATH.as_posix()}: architecture view model is missing")
+        return errors
+    arch_modules = _extract_ui_arch_modules(model_path.read_text(encoding="utf-8"))
+    if not arch_modules:
+        errors.append(
+            f"{UI_ARCH_MODEL_PATH.as_posix()}: could not parse ArchModuleNode map in buildArchitectureModel"
+        )
+        return errors
+    for mod_id, is_planned in sorted(arch_modules.items()):
+        if mod_id in delivered_runtime and is_planned:
+            errors.append(
+                f"{UI_ARCH_MODEL_PATH.as_posix()}: delivered runtime module {mod_id} "
+                "must not be marked planned: true"
+            )
+        elif (
+            mod_id not in delivered_runtime
+            and mod_id not in UI_ARCH_NON_RUNTIME_MODULES
+            and not is_planned
+        ):
+            errors.append(
+                f"{UI_ARCH_MODEL_PATH.as_posix()}: undelivered module {mod_id} "
+                "must be marked planned: true"
+            )
+    return errors
+
+
+def ui_i18n_issue_leak_errors(root: Path | None = None) -> list[str]:
+    """Forbid internal tracker references (`Issue #<n>`) in end-user UI i18n bundles."""
+    base = ROOT if root is None else root
+    i18n_dir = base / UI_I18N_DIR
+    if not i18n_dir.is_dir():
+        return [f"{UI_I18N_DIR.as_posix()}: UI i18n directory is missing"]
+    errors: list[str] = []
+    for path in sorted(i18n_dir.rglob("*.ts*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(base).as_posix()
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if UI_I18N_ISSUE_REF.search(line):
+                errors.append(
+                    f"{rel}:{lineno}: forbidden internal issue reference in UI i18n; "
+                    "describe product capability directly instead"
+                )
+    return errors
+
+
+def clippy_config_errors(root: Path | None = None) -> list[str]:
+    """Ensure core/clippy.toml preserves all workspace guardrails from root clippy.toml."""
+    base = ROOT if root is None else root
+    root_path = base / "clippy.toml"
+    core_path = base / "core" / "clippy.toml"
+    errors: list[str] = []
+    for path in (root_path, core_path):
+        if not path.is_file():
+            errors.append(f"{path.relative_to(base).as_posix()}: missing clippy.toml")
+    if errors:
+        return errors
+    try:
+        root_cfg = tomllib.loads(root_path.read_text(encoding="utf-8"))
+        core_cfg = tomllib.loads(core_path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        return [f"clippy.toml: invalid TOML syntax: {error}"]
+
+    for key, value in sorted(root_cfg.items()):
+        if key.startswith("allow-") and key.endswith("-in-tests") and core_cfg.get(key) != value:
+            errors.append(
+                f"core/clippy.toml: must preserve root clippy.toml flag {key} = {value!r} "
+                f"(found {core_cfg.get(key)!r})"
+            )
+
+    root_idents = set(root_cfg.get("doc-valid-idents", []))
+    core_idents = set(core_cfg.get("doc-valid-idents", []))
+    missing_idents = sorted(root_idents - core_idents)
+    if missing_idents:
+        errors.append(
+            "core/clippy.toml: missing root clippy.toml doc-valid-idents: "
+            + ", ".join(missing_idents)
+        )
+
+    for section in ("disallowed-methods", "disallowed-macros"):
+        root_paths = {
+            entry["path"]
+            for entry in root_cfg.get(section, [])
+            if isinstance(entry, dict) and "path" in entry
+        }
+        core_paths = {
+            entry["path"]
+            for entry in core_cfg.get(section, [])
+            if isinstance(entry, dict) and "path" in entry
+        }
+        missing_paths = sorted(root_paths - core_paths)
+        if missing_paths:
+            errors.append(
+                f"core/clippy.toml: missing root clippy.toml {section} path(s): "
+                + ", ".join(missing_paths)
+            )
+    return errors
 
 
 def changed_files(base: str) -> set[Path]:
@@ -774,12 +1018,18 @@ def check(
     errors.extend(documents)
     leaks = text_leak_errors()
     errors.extend(leaks)
+    i18n_leaks = ui_i18n_issue_leak_errors()
+    errors.extend(i18n_leaks)
+    module_drift = module_capability_errors()
+    errors.extend(module_drift)
+    clippy_drift = clippy_config_errors()
+    errors.extend(clippy_drift)
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; module ssot={len(module_drift)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
