@@ -185,6 +185,16 @@ pub(crate) fn ecu_coverage_build_command(project: &Path, output: &Path) -> Comma
     cmake_build_command(project, output, "host-batch", None, None, true)
 }
 
+/// Opt behavioral fixtures into coverage without instrumenting production binary oracles.
+pub(crate) fn ecu_behavior_build_command(
+    project: &Path,
+    output: &Path,
+    mode: &str,
+    control: Option<&Path>,
+) -> Command {
+    cmake_build_command(project, output, mode, control, None, c_coverage())
+}
+
 fn cmake_build_command(
     project: &Path,
     output: &Path,

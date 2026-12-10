@@ -21,8 +21,8 @@ fn dem_survives_restart_only_after_the_configured_storage_trigger() {
     .unwrap();
     let build_dir = scratch.0.join("build");
     let output = tooling::run_public_command(
-        tooling::ecu_production_build_command(&project, &build_dir, "host-batch", None)
-            .env("CFLAGS", "-DFLS_HOST_STORE_TESTS=1"),
+        tooling::ecu_behavior_build_command(&project, &build_dir, "host-batch", None)
+            .arg("-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "dem-build",
         Duration::from_secs(120),
@@ -97,12 +97,8 @@ fn dem_survives_restart_only_after_the_configured_storage_trigger() {
     run("both-copies-corrupt", "", true, "dem-start=50,50");
     let errors_probe = fixtures.join("dem_errors.c");
     let build = tooling::run_public_command(
-        &mut tooling::ecu_production_build_command(
-            &project,
-            &build_dir,
-            "probe",
-            Some(&errors_probe),
-        ),
+        tooling::ecu_behavior_build_command(&project, &build_dir, "probe", Some(&errors_probe))
+            .arg("-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "dem-det-build",
         Duration::from_secs(120),

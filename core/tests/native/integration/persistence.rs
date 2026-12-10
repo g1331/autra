@@ -50,7 +50,8 @@ fn assert_persistence_rejections(project: &Path, build_dir: &Path, scratch: &Pat
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bsw-contracts/persistence_errors.c");
     let build = tooling::run_public_command(
-        &mut tooling::ecu_production_build_command(project, build_dir, "probe", Some(&source)),
+        tooling::ecu_behavior_build_command(project, build_dir, "probe", Some(&source))
+            .arg("-DFLS_HOST_STORE_TESTS=1"),
         scratch,
         "build-persistence-errors",
         Duration::from_secs(120),
@@ -107,8 +108,8 @@ fn host_emulated_store_round_trips_and_recovers() {
 
     let build_dir = scratch.0.join("build");
     let output = tooling::run_public_command(
-        tooling::ecu_production_build_command(&project, &build_dir, "host-batch", None)
-            .env("CFLAGS", "-DFLS_HOST_STORE_TESTS=1"),
+        tooling::ecu_behavior_build_command(&project, &build_dir, "host-batch", None)
+            .arg("-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "persistence-build",
         Duration::from_secs(120),
