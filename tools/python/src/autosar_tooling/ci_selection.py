@@ -24,10 +24,11 @@ PYTHON_PREFIXES = (
     ".github/workflows/",
 )
 PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
-CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/", "fuzz/")
+CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/freertos/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
 C_UNIT_PREFIXES = ("tests/c/", "runtime/", "third_party/unity/")
 C_UNIT_FILES = {
+    ".clangd",
     ".github/actions/native-analysis-compiler/action.yml",
     ".github/workflows/checks.yml",
     "justfile",
@@ -36,7 +37,7 @@ C_NATIVE_PREFIXES = (
     "core/",
     "core-assets/",
     "runtime/",
-    "third_party/",
+    "third_party/freertos/",
     "tests/python/native/",
     ".github/actions/",
 )
@@ -48,7 +49,7 @@ C_NATIVE_FILES = CORE_FILES | {
 }
 C_NATIVE_WINDOWS_PREFIXES = (
     "runtime/",
-    "third_party/",
+    "third_party/freertos/",
     "core-assets/",
     "core/src/integration/",
     "core/src/generator/",

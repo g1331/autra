@@ -626,6 +626,38 @@ class FreeRtosTests(unittest.TestCase):
             self.assertEqual(json.loads((kernel / "source-manifest.json").read_text()), manifest)
 
 
+class UnityManifestTests(unittest.TestCase):
+    def test_source_and_license_drift_are_rejected(self):
+        vendor = Path("third_party/unity")
+        manifest = vendor / "source-manifest.json"
+        manifest_bytes = (ROOT / manifest).read_bytes()
+        files = json.loads(manifest_bytes)["files"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in [manifest, *(vendor / relative for relative in files)]:
+                copy = root / path
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes((ROOT / path).read_bytes())
+            quality.check_unity_manifest(root)
+            for relative in files:
+                with self.subTest(file=relative):
+                    path = vendor / relative
+                    (root / path).write_bytes(b"changed upstream")
+                    with self.assertRaisesRegex(ValueError, re.escape(path.as_posix())):
+                        quality.check_unity_manifest(root)
+                    (root / path).write_bytes((ROOT / path).read_bytes())
+            self.assertEqual((root / manifest).read_bytes(), manifest_bytes)
+
+    def test_missing_manifest_entry_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "third_party/unity/source-manifest.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{"files": {}}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "all three source files"):
+                quality.check_unity_manifest(root)
+
+
 class AssetLineEndingTests(unittest.TestCase):
     def test_checkout_obeys_fixed_line_endings(self):
         quality.check_line_endings()

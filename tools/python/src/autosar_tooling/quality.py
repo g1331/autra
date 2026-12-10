@@ -636,6 +636,21 @@ def check_line_endings(root: Path = ROOT) -> None:
             raise ValueError(f"Line endings violate eol={value.decode()}: {relative}")
 
 
+def check_unity_manifest(root: Path) -> None:
+    vendor = "third_party/unity"
+    manifest_path = f"{vendor}/source-manifest.json"
+    manifest = json.loads((root / manifest_path).read_text(encoding="utf-8"))
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, dict) or files.keys() != {
+        "LICENSE.txt", "src/unity.c", "src/unity.h", "src/unity_internals.h",
+    }:
+        raise ValueError(f"{manifest_path}: expected the Unity license and all three source files")
+    for relative, expected in files.items():
+        path = f"{vendor}/{relative}"
+        if freertos.digest(root, path) != expected:
+            raise ValueError(f"Modified upstream source: {path}; restore the pinned Unity bytes")
+
+
 def check(
     base: str, *, all_format: bool = False, scope: str = "all", c_samples: Path | None = None,
     commit_head: str = "HEAD",
@@ -645,6 +660,11 @@ def check(
         try:
             freertos.check(ROOT)
         except ValueError as error:
+            errors.append(str(error))
+    if scope == "all":
+        try:
+            check_unity_manifest(ROOT)
+        except (OSError, ValueError) as error:
             errors.append(str(error))
     untracked = set(source_paths(untracked_only=True))
     renamed = {} if all_format else renamed_sources(base)

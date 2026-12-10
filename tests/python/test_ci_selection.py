@@ -65,7 +65,15 @@ class CiSelectionTests(unittest.TestCase):
         self.assertTrue(selected["c_unit"])
 
     def test_standalone_c_changes_select_the_pure_c_job(self):
-        for path in ("tests/c/CMakeLists.txt", "tests/c/fixtures/Com_Cfg.h", "justfile"):
+        for path in (
+            ".clangd",
+            "tests/c/CMakeLists.txt",
+            "tests/c/fixtures/Com_Cfg.h",
+            "third_party/unity/README.md",
+            "third_party/unity/source-manifest.json",
+            "third_party/unity/src/unity.c",
+            "justfile",
+        ):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])
                 self.assertTrue(selected["c_unit"])
