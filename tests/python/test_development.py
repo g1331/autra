@@ -26,8 +26,8 @@ from xml.etree import ElementTree
 from autosar_tooling import (
     ROOT,
     archive_path,
-    assets,
     coverage,
+    freertos,
     official,
     quality,
     requirements,
@@ -553,13 +553,13 @@ class QualityScopeTests(unittest.TestCase):
             self.assertEqual(quality.check("HEAD", scope="ui"), [])
 
 
-class AssetTests(unittest.TestCase):
+class FreeRtosTests(unittest.TestCase):
     def test_missing_and_traversal_assets_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name in ("../outside", "/absolute", "missing"):
                 with self.assertRaises(ValueError):
-                    assets.digest(root, name)
+                    freertos.digest(root, name)
 
     def test_linked_files_and_directories_are_rejected(self):
         for directory_link in (False, True):
@@ -584,10 +584,10 @@ class AssetTests(unittest.TestCase):
                 relative = "linked/owned" if directory_link else "linked"
                 try:
                     self.assertEqual((root / relative).read_bytes(), b"original")
-                    self.assertEqual(assets.digest(root, "target/owned"),
+                    self.assertEqual(freertos.digest(root, "target/owned"),
                                      hashlib.sha256(b"original").hexdigest())
                     with self.assertRaises(ValueError) as caught:
-                        assets.digest(root, relative)
+                        freertos.digest(root, relative)
                     self.assertEqual(str(caught.exception), f"Linked asset path: {relative}")
                     self.assertEqual(source.read_bytes(), b"original")
                 finally:
@@ -595,88 +595,6 @@ class AssetTests(unittest.TestCase):
                         link.rmdir()
                     else:
                         link.unlink()
-
-    def test_invalid_inventory_is_refused_without_modifying_files(self):
-        cases = (
-            ("format", "Invalid asset inventory format"),
-            ("missing-field", "Invalid asset fields: owned"),
-            ("extra-field", "Invalid asset fields: owned"),
-            ("duplicate", "Duplicate asset: owned"),
-            *((field, "Invalid asset metadata: owned") for field in
-              ("license", "responsibility", "role", "targets-empty", "targets-unknown", "profiles")),
-        )
-        for case, reason in cases:
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                for folder in ("third_party/freertos", "runtime/contracts"):
-                    (root / folder).mkdir(parents=True)
-                for name in ("source-manifest.json", "posix-source-manifest.json"):
-                    source = root / "third_party/freertos" / (name + ".c")
-                    source.write_bytes(b"upstream")
-                    (source.parent / name).write_text(json.dumps({"files": {
-                        source.name: hashlib.sha256(b"upstream").hexdigest(),
-                    }}))
-                (root / "owned").write_bytes(b"original")
-                item = {"path": "owned", "license": "Apache-2.0",
-                        "targets": ["linux-x64-controlled-v1"], "profiles": ["ecu"],
-                        "role": "bsw", "responsibility": "workbench"}
-                inventory = {"format": "autosar-asset-inventory-v2", "assets": [item]}
-                manifest = root / "runtime/contracts/assets.json"
-                manifest.write_text(json.dumps(inventory))
-                with redirect_stdout(io.StringIO()):
-                    self.assertEqual(assets.maintain(root=root), 0)
-                if case == "format":
-                    inventory["format"] = "retired-format"
-                elif case == "missing-field":
-                    del item["role"]
-                elif case == "extra-field":
-                    item["sha256"] = "0" * 64
-                elif case == "duplicate":
-                    inventory["assets"].append(dict(item))
-                else:
-                    field = "targets" if case.startswith("targets-") else case
-                    item[field] = {"license": "MIT", "responsibility": "", "role": "unknown",
-                                   "targets-empty": [], "targets-unknown": ["unknown"],
-                                   "profiles": ["legacy"]}[case]
-                manifest.write_text(json.dumps(inventory))
-                before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
-                with self.assertRaises(ValueError) as caught:
-                    assets.maintain(root=root)
-                self.assertEqual(str(caught.exception), reason)
-                self.assertEqual({path: path.read_bytes() for path in root.rglob("*") if path.is_file()}, before)
-
-    def test_asset_check_is_read_only_across_owned_source_edits(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for folder in (
-                "third_party/freertos",
-                "runtime/contracts",
-            ):
-                (root / folder).mkdir(parents=True)
-            for name in ("source-manifest.json", "posix-source-manifest.json"):
-                (root / "third_party/freertos" / name).write_text('{"files": {}}')
-            source = root / "owned"
-            source.write_bytes(b"original")
-            manifest = root / "runtime/contracts/assets.json"
-            manifest.write_text(
-                json.dumps(
-                    {
-                        "format": "autosar-asset-inventory-v2",
-                        "assets": [{
-                            "path": "owned", "license": "Apache-2.0",
-                            "targets": ["linux-x64-controlled-v1"], "profiles": ["ecu"],
-                            "role": "bsw", "responsibility": "workbench",
-                        }]
-                    }
-                )
-            )
-            before = manifest.read_bytes()
-            with redirect_stdout(io.StringIO()):
-                self.assertEqual(assets.maintain(root=root), 0)
-                self.assertEqual(manifest.read_bytes(), before)
-                source.write_bytes(b"reviewed change")
-                self.assertEqual(assets.maintain(root=root), 0)
-                self.assertEqual(manifest.read_bytes(), before)
 
     def test_upstream_change_is_rejected_without_modifying_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -687,7 +605,7 @@ class AssetTests(unittest.TestCase):
             manifest = {"files": {"tasks.c": "0" * 64}}
             (kernel / "source-manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "Modified upstream"):
-                assets.maintain(root=root)
+                freertos.check(root)
             self.assertEqual(
                 json.loads((kernel / "source-manifest.json").read_text()), manifest
             )
@@ -704,23 +622,23 @@ class AssetTests(unittest.TestCase):
             manifest = {"files": {}, "patches": {relative: "0" * 64}}
             (kernel / "source-manifest.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, re.escape(relative)):
-                assets.maintain(root=root)
+                freertos.check(root)
             self.assertEqual(json.loads((kernel / "source-manifest.json").read_text()), manifest)
 
 
 class AssetLineEndingTests(unittest.TestCase):
     def test_checkout_obeys_fixed_line_endings(self):
-        assets.check_line_endings()
+        quality.check_line_endings()
 
     def test_missing_git_is_reported_before_querying_or_writing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "owned"
             source.write_bytes(b"original\r\n")
-            with patch("autosar_tooling.assets.shutil.which", return_value=None), patch(
-                "autosar_tooling.assets.run_bounded"
+            with patch("autosar_tooling.quality.shutil.which", return_value=None), patch(
+                "autosar_tooling.quality.run_bounded"
             ) as run, self.assertRaises(ValueError) as caught:
-                assets.check_line_endings(root)
+                quality.check_line_endings(root)
             self.assertEqual(str(caught.exception), "Asset line endings require Git on PATH")
             run.assert_not_called()
             self.assertEqual(list(root.iterdir()), [source])
@@ -737,8 +655,8 @@ class AssetLineEndingTests(unittest.TestCase):
                     path = root / name
                     path.write_bytes(good)
                     subprocess.run(["git", "add", name], cwd=root, check=True)
-                    assets.check_line_endings(root)
+                    quality.check_line_endings(root)
                     path.write_bytes(bad)
                     with self.assertRaisesRegex(ValueError, re.escape(name)):
-                        assets.check_line_endings(root)
+                        quality.check_line_endings(root)
                     path.write_bytes(good)

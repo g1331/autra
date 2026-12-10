@@ -16,7 +16,8 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from autosar_tooling import ROOT
+from autosar_tooling import ROOT, freertos
+from autosar_tooling.process import ProcessSpec, run_bounded
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
@@ -602,11 +603,49 @@ def scoped_paths(scope: str) -> list[Path]:
     return [path for path in source_paths() if path.as_posix().startswith(prefixes)]
 
 
+def check_line_endings(root: Path = ROOT) -> None:
+    """Check fixed checkout bytes, including CRLF exceptions, through Git attributes."""
+    git = shutil.which("git")
+    if git is None:
+        raise ValueError("Asset line endings require Git on PATH")
+    with tempfile.TemporaryDirectory() as temporary:
+        logs = Path(temporary)
+        paths = run_bounded(ProcessSpec.seconds(
+            [git, "ls-files", "-z"], root, 30, logs, "assets: tracked-files",
+        )).stdout.read_bytes()
+        input_file = logs / "paths.bin"
+        input_file.write_bytes(paths)
+        attributes = run_bounded(ProcessSpec.seconds(
+            [git, "check-attr", "-z", "--stdin", "text", "eol"], root, 30,
+            logs, "assets: line-ending-attributes", stdin_file=input_file,
+        )).stdout.read_bytes().split(b"\0")
+    for index in range(0, len(attributes) - 1, 6):
+        name, _, text, _, _, value = attributes[index:index + 6]
+        if text == b"unset" or value not in (b"lf", b"crlf"):
+            continue
+        relative = name.decode("utf-8")
+        path = root / relative
+        if not path.is_file():
+            continue
+        contents = path.read_bytes()
+        invalid = b"\r" in contents if value == b"lf" else (
+            b"\n" in contents.replace(b"\r\n", b"")
+            or b"\r" in contents.replace(b"\r\n", b"")
+        )
+        if invalid:
+            raise ValueError(f"Line endings violate eol={value.decode()}: {relative}")
+
+
 def check(
     base: str, *, all_format: bool = False, scope: str = "all", c_samples: Path | None = None,
     commit_head: str = "HEAD",
 ) -> list[str]:
     errors = commit_range_errors(base, commit_head)
+    if scope in {"all", "runtime"}:
+        try:
+            freertos.check(ROOT)
+        except ValueError as error:
+            errors.append(str(error))
     untracked = set(source_paths(untracked_only=True))
     renamed = {} if all_format else renamed_sources(base)
     modified = set() if all_format else (changed_files(base) | untracked | set(renamed))

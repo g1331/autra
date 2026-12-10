@@ -932,7 +932,6 @@ mod delivery_path_tests {
             .map(|target| crate::integration::ecu::source_assets(target).unwrap())
             .collect();
         let mut seen = std::collections::BTreeSet::new();
-        let mut checked = 0;
         for asset in crate::resources::AssetInventory::embedded().entries() {
             let path = asset.relative_path;
             if let Some(&(producer, output)) = generated.get(path) {
@@ -963,10 +962,13 @@ mod delivery_path_tests {
             });
             if let Some(expected) = expected {
                 assert_eq!(super::deliver_path(asset).unwrap(), expected);
-                checked += 1;
+                if crate::integration::template_of(asset).is_none() {
+                    for original in &originals {
+                        assert_eq!(original[&expected].relative_path, path);
+                    }
+                }
             }
         }
-        assert_eq!(checked, 135);
         assert_eq!(seen, generated.keys().copied().collect());
         for original in &originals {
             for (delivered, source) in [
@@ -997,12 +999,8 @@ mod delivery_path_tests {
                 version.relative_path,
                 "runtime/bsw/include/Autsaro_Version.h"
             );
-            assert_eq!(version.role, "bsw");
-            assert_eq!(version.responsibility, "workbench");
             let header = original.get("bsw/src/CanTp_Internal.h").unwrap();
             assert_eq!(header.relative_path, "runtime/bsw/src/CanTp_Internal.h");
-            assert_eq!(header.role, "bsw");
-            assert_eq!(header.responsibility, "workbench");
         }
     }
 }

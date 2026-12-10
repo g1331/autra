@@ -1,6 +1,5 @@
 //! Mainline workspace initialization, reopening and source safety.
 use super::*;
-use std::path::Path;
 
 /// The sealed package path of a live `application/<SWC>.c`.
 fn app(logical: &str) -> String {
@@ -201,26 +200,6 @@ fn pipeline_workspace_reopen_rejects_incomplete_unknown_and_wrong_slot_membershi
         Workspace::open_project_manifest(&root.join("workbench-project.json"), &root.join("cache"))
             .unwrap();
     assert!(reopened.saved_integration_plan().is_err());
-}
-
-#[test]
-fn tampered_trusted_runtime_asset_is_refused_by_identity() {
-    use autosar_config_core::resources::AssetInventory;
-    let scratch = Scratch::new();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    for tampered in ["runtime/bsw/src/Can.c", "runtime/contracts/assets.json"] {
-        let destination = scratch.0.join(tampered);
-        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
-        let mut bytes = std::fs::read(root.join(tampered)).unwrap();
-        std::fs::write(&destination, &bytes).unwrap();
-        AssetInventory::verify_directory_asset(&scratch.0, tampered).unwrap();
-        bytes[0] ^= 1;
-        std::fs::write(&destination, &bytes).unwrap();
-        let error = AssetInventory::verify_directory_asset(&scratch.0, tampered).unwrap_err();
-        let wire = serde_json::to_value(&error).unwrap();
-        assert_eq!(wire["key"], "backend.resources.identity_differs");
-        assert_eq!(wire["params"]["path"], tampered);
-    }
 }
 
 #[test]

@@ -14,5 +14,5 @@
 | `src-tauri/` 或 IPC DTO | `just test-desktop`、`just ipc-check` |
 | `runtime/` 或 C emitter | `just test-core`、`just test-native`、Cppcheck MISRA 检查（见 [generated-c.md](generated-c.md)） |
 | `tools/python/` 或 `tests/python/` | `just test-py`、`uv run --locked ruff check tools tests/python scripts` |
-| `runtime/contracts/` 或交付资产 | `uv run --locked python -m autosar_tooling assets check` |
+| 交付资产 | `cargo test --locked -p autosar-config-assets -p autosar-config-core`、`uv run --locked python -m autosar_tooling quality --scope all` |
 | `docs/standards/` 条款处置 | `uv run --locked python -m autosar_tooling requirements` |

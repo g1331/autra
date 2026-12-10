@@ -25,10 +25,10 @@
 | 位置 | 职责 | 不负责 |
 | --- | --- | --- |
 | `core/` | Rust 核心：ARXML 解析与源安全、对象／引用图、内置规则与模块定义、跨模块校验、私有验证计划、C 生成、交付与交接、受管外部进程 | 界面状态；用户算法 |
-| `core-assets/` | 构建期嵌入与校验 `runtime/` 及固定 `third_party/freertos/` 资产清单 | 业务语义 |
+| `core-assets/` | 构建期扫描并嵌入运行时资产，核验固定 FreeRTOS 源码 | 业务语义 |
 | `src-tauri/` | 桌面后端：`AppState`／`Session`／`Operation`、IPC、设置、受管长任务 | 配置语义（只调用核心） |
 | `ui/` | React 工作台：唯一 `useWorkbench` reducer、菜单／树／文档／检查器、预览与确认 | 业务身份、校验结论、配置副本 |
-| `runtime/` | 随生成工程交付的 C99 运行时：自有 BSW、OS 语义层与 FreeRTOS backend、ECU 执行适配、主机适配、模板、交付资产清单 | 配置解析；在构建时取浮动依赖 |
+| `runtime/` | 随生成工程交付的 C99 运行时：自有 BSW、OS 语义层与 FreeRTOS backend、ECU 执行适配、主机适配与模板 | 配置解析；在构建时取浮动依赖 |
 | `third_party/freertos/` | 固定 FreeRTOS 内核源码、来源摘要与 MIT 许可 | 汽车 OS 语义 |
 | `tools/python/src/` | `autosar_tooling`（质量检查、MISRA C 分析、进程监督与开发 CLI） | 产品配置语义 |
 | `tests/` | Python 普通／进程／原生测试与桌面测试 | — |

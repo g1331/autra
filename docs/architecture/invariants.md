@@ -26,7 +26,7 @@
 12. **create-only 初始化。** 初始化只创建尚不存在的 live 成员，并与 manifest 接纳同一事务；目标已存在不覆盖，失败不留下部分成员。
 13. **预览确认失效。** 预览绑定全部 ARXML、manifest、live C、规则与定义身份；任一变化使旧确认失效，必须重读、重预览。生成改变使已有 build／run 结果失效，旧结果不冒充新配置的验证。
 14. **目录所有权与交付边界拒绝。** 交付包按目录分层隔离所有权（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：`generated/`、`bsw/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器刷新，`app/` 归用户所有并在重复生成时保留；向无关目录、源内路径或符号链接／reparse point 写入一律拒绝。交接重开核验 `meta/handoff.json` 与 `target.json` 的格式、profile、规则身份及输入快照摘要；交接元数据不写源机器绝对路径，不打包密钥、运行状态或官方规范。
-15. **ABI 与第三方身份单独审阅。** `core-assets` 在构建期计算并嵌入运行时与固定内核资产摘要，安装资源按构建时身份检查；`assets check` 核对 `runtime/contracts/assets.json` 与上游固定 FreeRTOS 清单。公开签名、布局、句柄语义、wire 或交付格式变化须审阅并写入 CHANGELOG，不能用摘要重算代替契约审阅。资产测试核对 `.gitattributes` 规定的固定换行。
+15. **ABI 与第三方身份单独审阅。** `core-assets` 在构建时扫描运行时资产，计算并嵌入其字节摘要，同时按 FreeRTOS 来源清单核对已经合入补丁的内核文件。`quality` 也核对来源清单列出的固定文件，以及清单声明的补丁摘要。公开签名、布局、句柄语义、wire 或交付格式变化须审阅并写入 CHANGELOG，不能用摘要重算代替契约审阅。资产测试核对 `.gitattributes` 规定的固定换行。
 
 ## 工作台状态
 

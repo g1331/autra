@@ -7,7 +7,7 @@
 1. **BSW 模块基线**：新增或重构 BSW 模块横向对齐 `CanIf / Com / Dcm`，具备独立 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`、`SWS_BSW_00036` 版本互检、`Det_ReportError`，以及 `docs/standards/<mod>.md`（含显式省略清单）。
 2. **禁止主机耦合**：`runtime/bsw/` 严禁新增 `#include "*Host*"`（由 `quality` 只减不增白名单守门）。
 3. **状态机约束注释**：`.c` 内部承载状态机的枚举／结构体若含非自解释字段（如裸布尔状态位、条件有效字段），须配简短行尾 `/**< ... */` 约束注释。
-4. **交付资产同步**：增删交付文件须同步登记 [assets.json](contracts/assets.json) 并通过 `uv run --locked python -m autosar_tooling assets check`。
+4. **交付资产**：Cargo 自动发现受控目录中的 C 源码和头文件。文件归属与验证入口见[交付资产](../docs/development/assets.md)。
 
 ## 必跑验证
 

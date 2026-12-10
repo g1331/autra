@@ -175,7 +175,7 @@ impl EcuOutputs {
                         || name.starts_with("Nm")
                         || name == "ComM_Nm.h"))
         };
-        for asset in crate::resources::AssetInventory::embedded().selected(target, "ecu") {
+        for asset in crate::resources::AssetInventory::embedded().selected(target) {
             if !selected(asset.relative_path) {
                 continue;
             }

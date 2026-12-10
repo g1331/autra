@@ -254,6 +254,8 @@
 
 ### Changed
 
+- Cargo discovers runtime delivery assets at build time. Runtime source and header changes no longer require editing a separate inventory, and the quality check verifies the pinned FreeRTOS files. (#830)
+
 - Local verification uses the root `justfile` recipes and the standalone `quality` and `requirements` gates. The duplicate Python verification command was removed. (#832)
 
 - Linux and Windows controlled deliveries use a smaller FreeRTOS project patch series. Regenerate and rebuild to pick up the new patch, kernel, asset and package seal identities. The FreeRTOS V11.3.1 upstream tag and source bytes, static object layouts, linked kernel ABI and host port bytes stay the same. Optional upstream kernel declarations are visible again, while their configured-out definitions remain absent (#599)

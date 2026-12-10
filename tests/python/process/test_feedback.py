@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from autosar_tooling import assets
+from autosar_tooling import quality
 from autosar_tooling.process.owner import OwnershipError
 from autosar_tooling.process.process import ProcessSpec, run_bounded
 
@@ -49,8 +49,8 @@ class FeedbackTests(unittest.TestCase):
                         return self.hung(spec)
                     return SimpleNamespace(stdout=paths)
 
-                with patch.object(assets, "run_bounded", side_effect=execute):
-                    self.assert_failure(lambda root=root: assets.check_line_endings(root), stage)
+                with patch.object(quality, "run_bounded", side_effect=execute):
+                    self.assert_failure(lambda root=root: quality.check_line_endings(root), stage)
                 self.assertIn("git", Path(self.commands[0][0]).stem)
 
     def test_expected_analyzer_exit_does_not_accept_hangs(self):

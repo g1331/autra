@@ -5,11 +5,7 @@
 pub struct AssetEntry {
     pub relative_path: &'static str,
     pub sha256: &'static str,
-    pub license: &'static str,
-    pub role: &'static str,
-    pub responsibility: &'static str,
     pub targets: &'static [&'static str],
-    pub profiles: &'static [&'static str],
     pub bytes: &'static [u8],
 }
 
