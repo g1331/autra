@@ -5,7 +5,9 @@ use super::super::{
     PlanDescription, PlanDiagnostic, c_layout, can_runtime, com, composition, outputs, short_name,
     signals, symbolic_names,
 };
-use super::configuration_data::{config_data, init_data, periods, row, values};
+use super::configuration_data::{
+    RuntimeConfigSource, config_callbacks, config_data, init_data, periods, row, values,
+};
 use super::headers::header;
 
 fn configured_reference<'a>(
@@ -78,11 +80,9 @@ pub(super) fn init_runtime_config_and_can(
     description: &PlanDescription,
     composition: &composition::CompositionContract,
     communication: &can_runtime::CommunicationRuntimeContract,
-) -> String {
-    let mut config = String::from(
-        r#"/** @file Source-derived immutable communication configurations and owner dispatch. */
-#define RTE_CORE
-#include "Ecu_TargetConfig.h"
+) -> RuntimeConfigSource {
+    let mut config = RuntimeConfigSource {
+        includes: r#"#include "Ecu_TargetConfig.h"
 #include "Ecu_Target.h"
 #include "Ecu_Config.h"
 #include "Can_Host.h"
@@ -92,8 +92,6 @@ pub(super) fn init_runtime_config_and_can(
 #include "CanIf_Cfg.h"
 #include "PduR_Cfg.h"
 #include "LSduR_Cfg.h"
-#include "Det.h"
-#include "Det_Externals.h"
 #include "CanTp.h"
 #include "Com.h"
 #include "Ecu_ComRejection.h"
@@ -118,13 +116,17 @@ pub(super) fn init_runtime_config_and_can(
 #include "LSduR_PduR.h"
 #include "Rte_Main.h"
 #include "Rte_Com.h"
-#include "SchM_Can.h"
+"#
+        .into(),
+        scheduler_includes: r#"#include "SchM_Can.h"
 #include "SchM_CanTp.h"
 #include "SchM_Com.h"
 #include "SchM_ComM.h"
 #include "SchM_Dcm.h"
-"#,
-    );
+"#
+        .into(),
+        ..RuntimeConfigSource::default()
+    };
     for (header, prefix) in [
         ("Can_Cfg.h", "CAN"),
         ("CanIf.h", "CANIF"),
@@ -161,31 +163,31 @@ pub(super) fn init_runtime_config_and_can(
         ("SchM_ComM.h", "RTE"),
         ("SchM_Dcm.h", "RTE"),
     ] {
-        config.push_str(&c_layout::release_check(
+        config.versions.push_str(&c_layout::release_check(
             "Ecu_RuntimeConfig.c",
             header,
             prefix,
         ));
     }
     if description.diagnostic_transport.is_some() {
-        config.push_str(
+        config.includes.push_str(
             r#"#include "PduR_CanTp.h"
 #include "LSduR_CanTp.h"
 "#,
         );
-        config.push_str(&c_layout::release_check(
+        config.versions.push_str(&c_layout::release_check(
             "Ecu_RuntimeConfig.c",
             "PduR_CanTp.h",
             "PDUR",
         ));
-        config.push_str(&c_layout::release_check(
+        config.versions.push_str(&c_layout::release_check(
             "Ecu_RuntimeConfig.c",
             "LSduR_CanTp.h",
             "LSDUR",
         ));
     }
     for component in &composition.components {
-        config.push_str(&format!(
+        config.includes.push_str(&format!(
             "#include \"{}\"\n",
             component.header.trim_start_matches("include/")
         ));
@@ -195,21 +197,11 @@ pub(super) fn init_runtime_config_and_can(
         .as_ref()
         .is_some_and(|mode| mode.channels.iter().any(|channel| !channel.can_bus))
     {
-        config.push_str(&format!(
-            "{}{}\n{}",
-            c_layout::section("RTE_Ecu", "Rte", "CODE", true),
-            c_layout::signature(
-                "static RTE_Ecu_CODE Std_ReturnType",
-                "Ecu_BswMAction",
-                &[
-                    "NetworkHandleType channel".into(),
-                    "ComM_ModeType requested".into()
-                ],
-                ";",
-                true
-            ),
-            c_layout::section("RTE_Ecu", "Rte", "CODE", false)
-        ));
+        config_callbacks(
+            &mut config.private_data,
+            "Ecu",
+            "static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
+        );
     }
     let controllers = communication
         .channels
@@ -226,7 +218,7 @@ pub(super) fn init_runtime_config_and_can(
         })
         .collect::<Vec<_>>();
     config_data(
-        &mut config,
+        &mut config.private_data,
         "Can",
         "static const Can_ControllerConfigType can_controllers[]",
         &controllers,
@@ -246,13 +238,13 @@ pub(super) fn init_runtime_config_and_can(
         })
         .collect::<Vec<_>>();
     config_data(
-        &mut config,
+        &mut config.private_data,
         "Can",
         "static const Can_HohConfigType can_hardware[]",
         &hardware,
     );
     config_data(
-        &mut config,
+        &mut config.private_data,
         "Can",
         "static const Can_ConfigType ecu_can_driver",
         &values(&format!(
@@ -262,7 +254,7 @@ pub(super) fn init_runtime_config_and_can(
         )),
     );
     config_data(
-        &mut config,
+        &mut config.public_data,
         "Ecu",
         "const EcuPolicyConfig Ecu_Policy",
         &values("ECU_TX_QUEUED, &ecu_can_driver, &Can_HostInjectChannel"),
@@ -273,14 +265,12 @@ pub(super) fn init_runtime_config_and_can(
 pub(super) fn build_signal_and_gateway_routes(
     description: &PlanDescription,
     com: &com::ComRuntimeContract,
-    config: &mut String,
+    config: &mut RuntimeConfigSource,
 ) -> Result<RoutingTables, Vec<PlanDiagnostic>> {
     let routing_headers = r#"#include "Com_Cfg.h"
 #include "CanIf_Cfg.h"
 #include "CanTp_Cfg.h"
 #include "Dcm_Cfg.h"
-#include "LSduR_Cfg.h"
-#include "PduR_Cfg.h"
 #include "Com.h"
 #include "Ecu_ComRejection.h"
 #include "Dcm.h"
@@ -293,25 +283,36 @@ pub(super) fn build_signal_and_gateway_routes(
 "#;
     let mut pd_configuration = format!(
         r#"/** @file Source-derived selected PduR configuration. */
-#include "PduR_Cfg.h"
-{routing_headers}"#
-    );
-    let ls_configuration = format!(
-        r#"/** @file Source-derived selected LSduR configuration. */
+{includes}#include "PduR_Cfg.h"
 #include "LSduR_Cfg.h"
-{routing_headers}"#
+{routing_headers}"#,
+        includes = c_layout::banner("Includes"),
     );
-    let mut can_if_configuration = r#"/** @file Source-derived selected CanIf configuration. */
+    let mut ls_configuration = format!(
+        r#"/** @file Source-derived selected LSduR configuration. */
+{includes}#include "LSduR_Cfg.h"
+#include "PduR_Cfg.h"
+{routing_headers}"#,
+        includes = c_layout::banner("Includes"),
+    );
+    let mut can_if_configuration = format!(
+        r#"/** @file Source-derived selected CanIf configuration. */
+{includes}#include "CanIf_Cfg.h"
 #include "Can_Cfg.h"
-#include "CanIf_Cfg.h"
 #include "Ecu_HostBusSM.h"
-"#
-    .to_owned();
+"#,
+        includes = c_layout::banner("Includes"),
+    );
+    if !description.ecu_mode()?.network.can_sm.is_empty() {
+        can_if_configuration.push_str("#include \"CanSM.h\"\n");
+    }
+    can_if_configuration.push_str(&c_layout::banner("Version Checks"));
     can_if_configuration.push_str(&c_layout::release_check(
         "CanIf_PBcfg.c",
         "Can_Cfg.h",
         "CAN",
     ));
+    pd_configuration.push_str(&c_layout::banner("Version Checks"));
     for (header, prefix) in [
         ("Com_Cfg.h", "COM"),
         ("CanIf_Cfg.h", "CANIF"),
@@ -325,6 +326,13 @@ pub(super) fn build_signal_and_gateway_routes(
         ("LSduR_PduR.h", "LSDUR"),
     ] {
         pd_configuration.push_str(&c_layout::release_check("PduR_PBcfg.c", header, prefix));
+    }
+    for source in [
+        &mut can_if_configuration,
+        &mut ls_configuration,
+        &mut pd_configuration,
+    ] {
+        source.push_str(&c_layout::banner("Private Data"));
     }
     let mut receive = Vec::new();
     let mut transmit = Vec::new();
@@ -462,19 +470,19 @@ pub(super) fn build_signal_and_gateway_routes(
         )));
     }
     config_data(
-        config,
+        &mut config.private_data,
         "Com",
         "static const Com_PduConfigType com_pdus[]",
         &pdus,
     );
     config_data(
-        config,
+        &mut config.private_data,
         "Com",
         "static const Com_SignalConfigType com_signals[]",
         &signal_rows,
     );
     init_data(
-        config,
+        &mut config.private_data,
         "Com",
         "static const Com_ConfigType com_config",
         &values(&format!(
@@ -555,11 +563,7 @@ pub(super) fn emit_post_build_modules(
         (true, true) => "Ecu_HostBusSM",
         (true, false) => "Ecu",
     };
-    if !mode.network.can_sm.is_empty() {
-        routing
-            .can_if_configuration
-            .push_str("#include \"CanSM.h\"\n");
-    }
+    let mut can_if_callbacks = String::new();
     if callback_owner == "Ecu" {
         let ids = mode
             .channels
@@ -575,10 +579,13 @@ pub(super) fn emit_post_build_modules(
             "static const uint8 cansm_controllers[]",
             &ids,
         );
-        routing
-            .can_if_configuration
-            .push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
-        routing.can_if_configuration.push_str(r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
+        config_callbacks(
+            &mut routing.can_if_configuration,
+            "Ecu",
+            "static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
+        );
+        can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+        can_if_callbacks.push_str(r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
 {
     boolean uses_cansm = FALSE;
     for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {
@@ -606,10 +613,11 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
     }
 }
 "#);
-        routing
-            .can_if_configuration
-            .push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+        can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
     }
+    routing
+        .can_if_configuration
+        .push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut routing.can_if_configuration,
         "CanIf",
@@ -621,6 +629,9 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             controllers.len()
         )),
     );
+    routing
+        .ls_configuration
+        .push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut routing.ls_configuration,
         "LSduR",
@@ -638,6 +649,9 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         .find_map(|record| record.parameters.get(configuration_id))
         .and_then(|values| values.first())
         .ok_or_else(|| PlanDiagnostic::plan_premise(configuration_id))?;
+    routing
+        .pd_configuration
+        .push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut routing.pd_configuration,
         "PduR",
@@ -653,6 +667,11 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             },
             routing.tp_routes.len()
         )),
+    );
+    c_layout::append_banner(
+        &mut routing.can_if_configuration,
+        "Private Functions",
+        &can_if_callbacks,
     );
     // Post-build sets live in <Mip>_PBcfg.c (SWS_BSW_00015).
     for (module, ty, source) in [

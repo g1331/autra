@@ -1,4 +1,6 @@
 /** @file HostBatchV2 and HostBatchV3 execution: admit, drive ticks and write the receipt. */
+
+/* === Includes =========================================================== */
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ComRejection.h"
@@ -6,17 +8,19 @@
 #include "Ecu_ProfileConfig.h"
 #include "Os_Host.h"
 
+/* === Private Types ====================================================== */
 typedef struct {
     Os_HostHandleType cancel;
     uint64_t started;
 } Ecu_HostWatchType;
 
+/* === Private Data ======================================================= */
 static Ecu_HostWatchType
     host_watch; /**< Sole producer joins its observer before reuse; no Init reset. */
 
+/* === Private Functions ================================================== */
 #define ECU_HOSTBRIDGE_START_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"
-
 static ECU_HOSTBRIDGE_CODE Os_HostThreadResultType watch(void *argument)
 {
     uint64_t elapsed = Os_HostMonotonicMs() - host_watch.started;
@@ -205,7 +209,12 @@ static ECU_HOSTBRIDGE_CODE void run_admitted_batch(
     bridge_require((Os_HostMonotonicMs() - host_watch.started) < ECU_BATCH_WATCHDOG_MS);
     bridge_require(sink(NULL, batch, status, context) != 0);
 }
+#define ECU_HOSTBRIDGE_STOP_SEC_CODE
+#include "Ecu_HostBridge_MemMap.h"
 
+/* === Public Functions & Callbacks ======================================= */
+#define ECU_HOSTBRIDGE_START_SEC_CODE
+#include "Ecu_HostBridge_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
 ECU_HOSTBRIDGE_CODE StatusType
 Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context)

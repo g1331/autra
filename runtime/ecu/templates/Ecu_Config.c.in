@@ -1,13 +1,18 @@
+/** @file Static OS configuration and the single generated ECU owner task. */
+
+/* === Includes =========================================================== */
+#include "Ecu_Config.h"
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
-#include "Ecu_Config.h"
 #include "Os_Mailbox.h"
 
+/* === Private Data ======================================================= */
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-@TASK@
+OS_CODE void OS_TASK_ENTRY(@TASK_SYMBOL@)(void);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
+
 #define OS_START_SEC_CONFIG_DATA_PREBUILD_8
 #include "Os_MemMap.h"
 OS_MEMMAP static const uint8 task_name[] = @TASK_NAME@;
@@ -58,6 +63,12 @@ OS_MEMMAP static const Os_TimeConfigType time_config = {
 OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {
     .priorities = {[OS_INPUT_INTERRUPT] = 1u},
 };
+#define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
+#include "Os_MemMap.h"
+
+/* === Public Data ======================================================== */
+#define OS_START_SEC_CONFIG_DATA_PREBUILD_64
+#include "Os_MemMap.h"
 OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
     .tasks = ecu_tasks,
     .task_count = 1u,
@@ -76,4 +87,11 @@ OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
 };
 
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
+#include "Os_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+@TASK@
+#define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

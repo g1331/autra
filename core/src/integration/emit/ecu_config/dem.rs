@@ -156,10 +156,10 @@ fn source(config: &DemContract) -> String {
         conditions.push_str("    {0u, FALSE},\n");
     }
     format!(
-        r#"#include "Dem_Cfg.h"
+        r#"/** @file Dem event tables and the diagnostic image committed by the ECU owner. */
+{includes}#include "Dem_Cfg.h"
 #include "Fls_HostStoreControl.h"
-
-#define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
+{public_data}#define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -175,12 +175,14 @@ DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Condition
 DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {{ {refs} }};
 #define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-
-#define DEM_START_SEC_CODE
+{public_functions}#define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 DEM_CODE Std_ReturnType Dem_CommitNvStore(void) {{ return Fls_HostStoreCommit(); }}
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
-"#
+"#,
+        includes = c_layout::banner("Includes"),
+        public_data = c_layout::banner("Public Data"),
+        public_functions = c_layout::banner("Public Functions & Callbacks"),
     )
 }

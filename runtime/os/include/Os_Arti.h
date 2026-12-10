@@ -13,8 +13,6 @@
 #include "Os_Target.h"
 #include "Os_Hooks.h"
 #include "Os_Service.h"
-#define OS_START_SEC_VAR_CLEARED_64
-#include "Os_MemMap.h"
 /** Task transition selectors mapped to standard ARTI task events by Os_ArtiTask. */
 typedef enum {
     OS_ARTI_TASK_ACTIVATE, /**< Activation admitted. */
@@ -46,6 +44,9 @@ typedef struct {
     uint32 next;     /**< Successor table index; OS_MAX_SCHEDULE_TABLES means none. */
     uint32 previous; /**< Predecessor table index; OS_MAX_SCHEDULE_TABLES means none. */
 } Os_ArtiScheduleStateType;
+
+#define OS_START_SEC_VAR_CLEARED_64
+#include "Os_MemMap.h"
 /* Task observations are refreshed from native kernel state while its mutex is
  * owned. None of these cells is consulted by scheduling or public OS services.
  * The other pointers expose the original authoritative storage read-only. */

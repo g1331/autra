@@ -2,6 +2,8 @@
  * Each module enters only its own area and makes cross-module calls outside it.
  * Configured exclusive-area declarations/provenance belong to full generation.
  */
+
+/* === Includes =========================================================== */
 #include "SchM_ComM.h"
 #include "SchM_BswM.h"
 #include "Can_HostLock.h"
@@ -12,11 +14,16 @@
 #if (ECU_CANNM_ENABLED == STD_ON)
 #include "SchM_CanNm.h"
 #endif
+
+/* === Public Functions & Callbacks ======================================= */
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Enter_ComM_COMM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_COMM); }
+
 RTE_Rte_CODE void SchM_Exit_ComM_COMM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_COMM); }
+
 RTE_Rte_CODE void SchM_Enter_BswM_BSWM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_BSWM); }
+
 RTE_Rte_CODE void SchM_Exit_BswM_BSWM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_BSWM); }
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
@@ -24,6 +31,7 @@ RTE_Rte_CODE void SchM_Exit_BswM_BSWM_STATE(void) { Can_HostAreaExit(CAN_HOST_AR
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Enter_CanSM_CANSM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_CANSM); }
+
 RTE_Rte_CODE void SchM_Exit_CanSM_CANSM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_CANSM); }
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
@@ -32,10 +40,12 @@ RTE_Rte_CODE void SchM_Exit_CanSM_CANSM_STATE(void) { Can_HostAreaExit(CAN_HOST_
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Enter_CanNm_CANNM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_CANNM); }
+
 RTE_Rte_CODE void SchM_Exit_CanNm_CANNM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_CANNM); }
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "SchM_Mode_Host.c -> Rte_MemMap.h: missing AUTOSAR release"

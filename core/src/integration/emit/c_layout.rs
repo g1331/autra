@@ -4,6 +4,23 @@
 //! simulating LLVM `clang-format` penalty heuristics; `.clang-format` remains
 //! enforced on handwritten `runtime/` C sources.
 
+/// A 78-column divider shared with the handwritten C layout checked by quality.
+pub(crate) fn banner(title: &str) -> String {
+    format!(
+        "\n/* === {title} {:=<width$} */\n",
+        "",
+        width = 67 - title.len()
+    )
+}
+
+/// Omit a section when the selected configuration produces no content.
+pub(crate) fn append_banner(output: &mut String, title: &str, body: &str) {
+    if !body.is_empty() {
+        output.push_str(&banner(title));
+        output.push_str(body);
+    }
+}
+
 /// One side of a module's repeated-include memory-section protocol.
 pub(crate) fn section(prefix: &str, module: &str, segment: &str, start: bool) -> String {
     let edge = if start { "START" } else { "STOP" };

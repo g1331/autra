@@ -1,8 +1,19 @@
 /** @file Stateless CRC calculations with R24-11 initial and final values. */
+
+/* === Includes =========================================================== */
 #include "Crc.h"
+
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
+#error "Crc.c -> Crc.h: missing AUTOSAR release"
+#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Crc.c -> Crc.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Functions ================================================== */
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-
 static CRC_CODE uint32
 Crc_Forward(const uint8 *data, uint32 length, uint32 initial, uint32 polynomial, uint32 width)
 {
@@ -19,7 +30,19 @@ Crc_Forward(const uint8 *data, uint32 length, uint32 initial, uint32 polynomial,
     }
     return crc;
 }
+#define CRC_STOP_SEC_CODE
+#include "Crc_MemMap.h"
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Crc.c -> Crc_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Crc.c -> Crc_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
+#define CRC_START_SEC_CODE
+#include "Crc_MemMap.h"
 CRC_CODE uint8
 Crc_CalculateCRC8(const uint8 *DataPtr, uint32 Length, uint8 StartValue8, boolean IsFirstCall)
 {
@@ -57,20 +80,5 @@ Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 StartValue32, boo
     }
     return crc ^ 0xFFFFFFFFu;
 }
-
 #define CRC_STOP_SEC_CODE
 #include "Crc_MemMap.h"
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
-#error "Crc.c -> Crc.h: missing AUTOSAR release"
-#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Crc.c -> Crc.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Crc.c -> Crc_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Crc.c -> Crc_MemMap.h: incompatible AUTOSAR release"
-#endif

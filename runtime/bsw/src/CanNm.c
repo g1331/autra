@@ -1,33 +1,39 @@
-/** @file CanNm channel timing, wake-up, repeat requests and cyclic transmission. */
+/** @file CanNm channel timing, wake-up, repeat requests and cyclic transmission.
+ * CANNM_STATE serializes channel state and cyclic transmission decisions.
+ */
+
+/* === Includes =========================================================== */
 #include "CanNm.h"
+#include "CanNm_Cfg.h"
+#include "CanIf.h"
+#include "Det.h"
+#include "SchM_CanNm.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> CanNm.h: missing AUTOSAR release"
 #elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanNm.c -> CanNm.h: incompatible AUTOSAR release"
 #endif
-#include "CanNm_Cfg.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> CanNm_Cfg.h: missing AUTOSAR release"
 #elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanNm.c -> CanNm_Cfg.h: incompatible AUTOSAR release"
 #endif
-#include "CanIf.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANIF_AR_RELEASE_MAJOR_VERSION) || !defined(CANIF_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> CanIf.h: missing AUTOSAR release"
 #elif (CANIF_AR_RELEASE_MAJOR_VERSION != 4U) || (CANIF_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanNm.c -> CanIf.h: incompatible AUTOSAR release"
 #endif
-#include "Det.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanNm.c -> Det.h: incompatible AUTOSAR release"
 #endif
-#include "SchM_CanNm.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> SchM_CanNm.h: missing AUTOSAR release"
@@ -35,6 +41,7 @@
 #error "CanNm.c -> SchM_CanNm.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Macros ===================================================== */
 #define CANNM_SID_INIT          0x00u
 #define CANNM_SID_PASSIVE_START 0x01u
 #define CANNM_SID_REQUEST       0x02u
@@ -54,6 +61,7 @@
 #define CANNM_REPEAT_BIT        0x01u
 #define CANNM_UNUSED_BYTE       0xffu
 
+/* === Private Types ====================================================== */
 typedef struct {
     Nm_StateType state;       /**< Updated only by main function after Init. */
     uint32 state_time;        /**< Repeat Message or Prepare Bus-Sleep time remaining. */
@@ -76,6 +84,7 @@ typedef enum {
     CANNM_NOTICE_TIMEOUT
 } CanNm_NoticeType;
 
+/* === Private Data ======================================================= */
 #define CANNM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanNm_MemMap.h"
 static CANNM_VAR_CLEARED const CanNm_ConfigType
@@ -84,6 +93,7 @@ static CANNM_VAR_CLEARED CanNm_ChannelStateType
     cannm_state[CANNM_CHANNEL_CAPACITY]; /**< CANNM_STATE protects all fields; Init resets. */
 #define CANNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanNm_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> CanNm_MemMap.h: missing AUTOSAR release"
@@ -91,9 +101,9 @@ static CANNM_VAR_CLEARED CanNm_ChannelStateType
 #error "CanNm.c -> CanNm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Functions ================================================== */
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-
 static CANNM_CODE void CanNm_Report(uint8 service, uint8 error)
 {
     if (error != 0u) {
@@ -141,20 +151,6 @@ static CANNM_CODE boolean CanNm_ValidConfig(const CanNm_ConfigType *config)
     return valid;
 }
 
-CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
-{
-    if (!CanNm_ValidConfig(cannmConfigPtr)) {
-        CanNm_Report(CANNM_SID_INIT, CANNM_E_INIT_FAILED);
-    } else {
-        SchM_Enter_CanNm_CANNM_STATE();
-        for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
-            cannm_state[i] = (CanNm_ChannelStateType){.state = NM_STATE_BUS_SLEEP};
-        }
-        cannm_config = cannmConfigPtr;
-        SchM_Exit_CanNm_CANNM_STATE();
-    }
-}
-
 static CANNM_CODE boolean CanNm_CanRepeat(const CanNm_ChannelStateType *state)
 {
     return (state->state == NM_STATE_NORMAL_OPERATION) || (state->state == NM_STATE_READY_SLEEP);
@@ -192,26 +188,6 @@ static CANNM_CODE Std_ReturnType CanNm_Request(NetworkHandleType channel, uint8 
     return status;
 }
 
-CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
-{
-    return CanNm_Request(nmChannelHandle, CANNM_SID_PASSIVE_START);
-}
-
-CANNM_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle)
-{
-    return CanNm_Request(nmChannelHandle, CANNM_SID_REQUEST);
-}
-
-CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle)
-{
-    return CanNm_Request(nmChannelHandle, CANNM_SID_RELEASE);
-}
-
-CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle)
-{
-    return CanNm_Request(nmChannelHandle, CANNM_SID_REPEAT);
-}
-
 static CANNM_CODE Nm_ModeType CanNm_Mode(Nm_StateType state)
 {
     Nm_ModeType mode = NM_MODE_NETWORK;
@@ -223,25 +199,6 @@ static CANNM_CODE Nm_ModeType CanNm_Mode(Nm_StateType state)
         /* All other initialized states are within Network Mode. */
     }
     return mode;
-}
-
-CANNM_CODE Std_ReturnType
-CanNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
-{
-    uint8 error = 0u;
-    SchM_Enter_CanNm_CANNM_STATE();
-    const uint16 slot = CanNm_Channel(nmChannelHandle, &error);
-    if (slot < CANNM_CHANNEL_CAPACITY) {
-        if ((nmStatePtr == NULL_PTR) || (nmModePtr == NULL_PTR)) {
-            error = CANNM_E_PARAM_POINTER;
-        } else {
-            *nmStatePtr = cannm_state[slot].state;
-            *nmModePtr = CanNm_Mode(*nmStatePtr);
-        }
-    }
-    SchM_Exit_CanNm_CANNM_STATE();
-    CanNm_Report(CANNM_SID_GET_STATE, error);
-    return (error == 0u) ? E_OK : E_NOT_OK;
 }
 
 static CANNM_CODE uint16 CanNm_ReceiveChannel(PduIdType pdu, uint8 *error)
@@ -260,79 +217,6 @@ static CANNM_CODE uint16 CanNm_ReceiveChannel(PduIdType pdu, uint8 *error)
         }
     }
     return slot;
-}
-
-CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
-{
-    uint8 error = 0u;
-    SchM_Enter_CanNm_CANNM_STATE();
-    const uint16 slot = CanNm_ReceiveChannel(RxPduId, &error);
-    if (slot < CANNM_CHANNEL_CAPACITY) {
-        const CanNm_ChannelConfigType *config = &cannm_config->channels[slot];
-        CanNm_ChannelStateType *state = &cannm_state[slot];
-        if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
-            error = CANNM_E_PARAM_POINTER;
-        } else if (PduInfoPtr->SduLength == config->length) {
-            const uint8 cbv = (uint8)config->cbv;
-            state->rx_pending = TRUE;
-            if (config->node_detection && (config->cbv != CANNM_PDU_OFF) &&
-                (cbv < config->length) &&
-                ((PduInfoPtr->SduDataPtr[cbv] & CANNM_REPEAT_BIT) != 0u)) {
-                state->received_repeat = TRUE;
-            }
-        } else {
-            /* Exact NM payload length is part of the selected route. */
-        }
-    }
-    SchM_Exit_CanNm_CANNM_STATE();
-    CanNm_Report(CANNM_SID_RX, error);
-}
-
-CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
-{
-    uint8 error = CANNM_E_INVALID_PDUID;
-    boolean failed = FALSE;
-    NetworkHandleType network = 0u;
-    SchM_Enter_CanNm_CANNM_STATE();
-    if (cannm_config == NULL_PTR) {
-        error = CANNM_E_UNINIT;
-    } else if (!cannm_config->passive) {
-        for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
-            if (cannm_config->channels[i].confirmation == TxPduId) {
-                CanNm_ChannelStateType *state = &cannm_state[i];
-                state->tx_confirmed = state->tx_confirmed || (result == E_OK);
-                failed = result != E_OK;
-                network = cannm_config->channels[i].network;
-                error = 0u;
-                break;
-            }
-        }
-    } else {
-        /* Passive mode owns no transmit handles. */
-    }
-    SchM_Exit_CanNm_CANNM_STATE();
-    CanNm_Report(CANNM_SID_TX_CONFIRM, error);
-    if (failed) {
-        Nm_TxTimeoutException(network);
-    }
-}
-
-CANNM_CODE boolean CanNm_ConfirmationId(PduIdType id, PduIdType *confirmation)
-{
-    boolean found = FALSE;
-    SchM_Enter_CanNm_CANNM_STATE();
-    if ((confirmation != NULL_PTR) && (cannm_config != NULL_PTR) && (!cannm_config->passive)) {
-        for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
-            const CanNm_ChannelConfigType *channel = &cannm_config->channels[i];
-            if (channel->transmit == id) {
-                *confirmation = channel->confirmation;
-                found = TRUE;
-                break;
-            }
-        }
-    }
-    SchM_Exit_CanNm_CANNM_STATE();
-    return found;
 }
 
 static CANNM_CODE boolean CanNm_Elapsed(uint32 *remaining)
@@ -485,6 +369,137 @@ static CANNM_CODE void CanNm_RunChannel(const CanNm_ConfigType *config, uint16 s
     if (send) {
         CanNm_TransmitPdu(channel, cbv);
     }
+}
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
+{
+    if (!CanNm_ValidConfig(cannmConfigPtr)) {
+        CanNm_Report(CANNM_SID_INIT, CANNM_E_INIT_FAILED);
+    } else {
+        SchM_Enter_CanNm_CANNM_STATE();
+        for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
+            cannm_state[i] = (CanNm_ChannelStateType){.state = NM_STATE_BUS_SLEEP};
+        }
+        cannm_config = cannmConfigPtr;
+        SchM_Exit_CanNm_CANNM_STATE();
+    }
+}
+
+CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
+{
+    return CanNm_Request(nmChannelHandle, CANNM_SID_PASSIVE_START);
+}
+
+CANNM_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle)
+{
+    return CanNm_Request(nmChannelHandle, CANNM_SID_REQUEST);
+}
+
+CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle)
+{
+    return CanNm_Request(nmChannelHandle, CANNM_SID_RELEASE);
+}
+
+CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle)
+{
+    return CanNm_Request(nmChannelHandle, CANNM_SID_REPEAT);
+}
+
+CANNM_CODE Std_ReturnType
+CanNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
+{
+    uint8 error = 0u;
+    SchM_Enter_CanNm_CANNM_STATE();
+    const uint16 slot = CanNm_Channel(nmChannelHandle, &error);
+    if (slot < CANNM_CHANNEL_CAPACITY) {
+        if ((nmStatePtr == NULL_PTR) || (nmModePtr == NULL_PTR)) {
+            error = CANNM_E_PARAM_POINTER;
+        } else {
+            *nmStatePtr = cannm_state[slot].state;
+            *nmModePtr = CanNm_Mode(*nmStatePtr);
+        }
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    CanNm_Report(CANNM_SID_GET_STATE, error);
+    return (error == 0u) ? E_OK : E_NOT_OK;
+}
+
+CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+{
+    uint8 error = 0u;
+    SchM_Enter_CanNm_CANNM_STATE();
+    const uint16 slot = CanNm_ReceiveChannel(RxPduId, &error);
+    if (slot < CANNM_CHANNEL_CAPACITY) {
+        const CanNm_ChannelConfigType *config = &cannm_config->channels[slot];
+        CanNm_ChannelStateType *state = &cannm_state[slot];
+        if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
+            error = CANNM_E_PARAM_POINTER;
+        } else if (PduInfoPtr->SduLength == config->length) {
+            const uint8 cbv = (uint8)config->cbv;
+            state->rx_pending = TRUE;
+            if (config->node_detection && (config->cbv != CANNM_PDU_OFF) &&
+                (cbv < config->length) &&
+                ((PduInfoPtr->SduDataPtr[cbv] & CANNM_REPEAT_BIT) != 0u)) {
+                state->received_repeat = TRUE;
+            }
+        } else {
+            /* Exact NM payload length is part of the selected route. */
+        }
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    CanNm_Report(CANNM_SID_RX, error);
+}
+
+CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    uint8 error = CANNM_E_INVALID_PDUID;
+    boolean failed = FALSE;
+    NetworkHandleType network = 0u;
+    SchM_Enter_CanNm_CANNM_STATE();
+    if (cannm_config == NULL_PTR) {
+        error = CANNM_E_UNINIT;
+    } else if (!cannm_config->passive) {
+        for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
+            if (cannm_config->channels[i].confirmation == TxPduId) {
+                CanNm_ChannelStateType *state = &cannm_state[i];
+                state->tx_confirmed = state->tx_confirmed || (result == E_OK);
+                failed = result != E_OK;
+                network = cannm_config->channels[i].network;
+                error = 0u;
+                break;
+            }
+        }
+    } else {
+        /* Passive mode owns no transmit handles. */
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    CanNm_Report(CANNM_SID_TX_CONFIRM, error);
+    if (failed) {
+        Nm_TxTimeoutException(network);
+    }
+}
+
+CANNM_CODE boolean CanNm_ConfirmationId(PduIdType id, PduIdType *confirmation)
+{
+    boolean found = FALSE;
+    SchM_Enter_CanNm_CANNM_STATE();
+    if ((confirmation != NULL_PTR) && (cannm_config != NULL_PTR) && (!cannm_config->passive)) {
+        for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i) {
+            const CanNm_ChannelConfigType *channel = &cannm_config->channels[i];
+            if (channel->transmit == id) {
+                *confirmation = channel->confirmation;
+                found = TRUE;
+                break;
+            }
+        }
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    return found;
 }
 
 CANNM_CODE void CanNm_MainFunction(void)

@@ -1,10 +1,28 @@
-/** @file Bounded asynchronous job processing for virtual NOR flash. */
-#include "Fls.h"
-#include "Det.h"
-#include "Fls_HostSector.h"
-#include "SchM_Fls.h"
-#include <string.h>
+/** @file Bounded asynchronous job processing for virtual NOR flash.
+ * FLS_STATE serializes job admission and reserves the backend for one Init or job step.
+ */
 
+/* === Includes =========================================================== */
+#include "Fls.h"
+#include "Fls_HostSector.h"
+#include <string.h>
+#include "Det.h"
+#include "SchM_Fls.h"
+
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "Fls.c -> Det.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.c -> Det.h: incompatible AUTOSAR release"
+#endif
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "Fls.c -> SchM_Fls.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.c -> SchM_Fls.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Macros ===================================================== */
 #define FLS_INIT_ID               0x00u
 #define FLS_ERASE_ID              0x01u
 #define FLS_WRITE_ID              0x02u
@@ -26,18 +44,7 @@
 #define FLS_E_WRITE_FAILED        0x02u
 #define FLS_E_UNEXPECTED_FLASH_ID 0x05u
 
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
-#error "Fls.c -> Det.h: missing AUTOSAR release"
-#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.c -> Det.h: incompatible AUTOSAR release"
-#endif
-#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
-#error "Fls.c -> SchM_Fls.h: missing AUTOSAR release"
-#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.c -> SchM_Fls.h: incompatible AUTOSAR release"
-#endif
-
+/* === Private Types ====================================================== */
 typedef struct {
     Fls_AddressType address; /**< Start offset of the accepted interval. */
     Fls_LengthType length;   /**< Nonzero only for an accepted request. */
@@ -53,6 +60,7 @@ typedef struct {
     Fls_LengthType count;           /**< Maximum bytes borrowed by this step. */
 } Fls_StepType;
 
+/* === Private Data ======================================================= */
 #define FLS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 static const Fls_ConfigType *configuration FLS_VAR_CLEARED; /**< NULL_PTR when uninitialized. */
@@ -67,9 +75,16 @@ static boolean cancel_pending FLS_VAR_CLEARED; /**< Cancel requested while a ste
 #define FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Fls.c -> Fls_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.c -> Fls_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Functions ================================================== */
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-
 static FLS_CODE boolean valid_mode(MemIf_ModeType requested)
 {
     return (requested == MEMIF_MODE_SLOW) || (requested == MEMIF_MODE_FAST);
@@ -88,42 +103,6 @@ static FLS_CODE boolean valid_config(const Fls_ConfigType *config)
         ((config->total_size % config->sector_size) == 0u) &&
         ((config->sector_size % config->page_size) == 0u) && valid_mode(config->default_mode) &&
         valid_budget(&config->slow) && valid_budget(&config->fast);
-}
-
-FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
-{
-    uint8 error = 0u;
-    boolean busy = FALSE;
-    SchM_Enter_Fls_FLS_STATE();
-    if (init_in_flight) {
-        busy = TRUE;
-    } else if ((configuration != NULL_PTR) && !media_fault) {
-        error = FLS_E_ALREADY_INITIALIZED;
-    } else if (!valid_config(ConfigPtr)) {
-        error = FLS_E_PARAM_CONFIG;
-    } else {
-        init_in_flight = TRUE;
-    }
-    SchM_Exit_Fls_FLS_STATE();
-    if (error != 0u) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_INIT_ID, error);
-    } else if (busy) {
-        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_BUSY);
-    } else {
-        const Std_ReturnType opened = Fls_HostSectorOpen(ConfigPtr->storage, ConfigPtr->total_size);
-        SchM_Enter_Fls_FLS_STATE();
-        if (opened == E_OK) {
-            configuration = ConfigPtr;
-            mode = ConfigPtr->default_mode;
-            result = MEMIF_JOB_OK;
-            media_fault = FALSE;
-        }
-        init_in_flight = FALSE;
-        SchM_Exit_Fls_FLS_STATE();
-        if (opened != E_OK) {
-            (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_UNEXPECTED_FLASH_ID);
-        }
-    }
 }
 
 /* Called under FLS_STATE with an installed configuration. */
@@ -187,39 +166,6 @@ static FLS_CODE Std_ReturnType enqueue(const Fls_JobType *request)
     return accepted;
 }
 
-FLS_CODE Std_ReturnType Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType Length)
-{
-    const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_ERASE_ID};
-    return enqueue(&request);
-}
-
-FLS_CODE Std_ReturnType
-Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length)
-{
-    const Fls_JobType request = {TargetAddress, Length, SourceAddressPtr, NULL_PTR, FLS_WRITE_ID};
-    return enqueue(&request);
-}
-
-FLS_CODE Std_ReturnType
-Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length)
-{
-    const Fls_JobType request = {SourceAddress, Length, NULL_PTR, TargetAddressPtr, FLS_READ_ID};
-    return enqueue(&request);
-}
-
-FLS_CODE Std_ReturnType
-Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_LengthType Length)
-{
-    const Fls_JobType request = {SourceAddress, Length, TargetAddressPtr, NULL_PTR, FLS_COMPARE_ID};
-    return enqueue(&request);
-}
-
-FLS_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length)
-{
-    const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_BLANK_CHECK_ID};
-    return enqueue(&request);
-}
-
 static FLS_CODE void finish_job(MemIf_JobResultType outcome)
 {
     const Fls_JobType empty = {0u, 0u, NULL_PTR, NULL_PTR, 0u};
@@ -227,74 +173,6 @@ static FLS_CODE void finish_job(MemIf_JobResultType outcome)
     job = empty;
     processed = 0u;
     cancel_pending = FALSE;
-}
-
-FLS_CODE void Fls_Cancel(void)
-{
-    Fls_NotificationType notify = NULL_PTR;
-    SchM_Enter_Fls_FLS_STATE();
-    const boolean ready = configuration != NULL_PTR;
-    if (ready && (result == MEMIF_JOB_PENDING)) {
-        if (step_in_flight) {
-            cancel_pending = TRUE;
-        } else {
-            notify = configuration->job_error;
-            finish_job(MEMIF_JOB_CANCELED);
-        }
-    }
-    SchM_Exit_Fls_FLS_STATE();
-    if (!ready) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_CANCEL_ID, FLS_E_UNINIT);
-    }
-    if (notify != NULL_PTR) {
-        notify();
-    }
-}
-
-FLS_CODE MemIf_StatusType Fls_GetStatus(void)
-{
-    MemIf_StatusType status = MEMIF_UNINIT;
-    SchM_Enter_Fls_FLS_STATE();
-    if (configuration != NULL_PTR) {
-        status = (result == MEMIF_JOB_PENDING) ? MEMIF_BUSY : MEMIF_IDLE;
-    }
-    SchM_Exit_Fls_FLS_STATE();
-    return status;
-}
-
-FLS_CODE MemIf_JobResultType Fls_GetJobResult(void)
-{
-    SchM_Enter_Fls_FLS_STATE();
-    const boolean ready = configuration != NULL_PTR;
-    const MemIf_JobResultType current = ready ? result : MEMIF_JOB_FAILED;
-    SchM_Exit_Fls_FLS_STATE();
-    if (!ready) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_GET_RESULT_ID, FLS_E_UNINIT);
-    }
-    return current;
-}
-
-FLS_CODE void Fls_SetMode(MemIf_ModeType Mode)
-{
-    uint8 error = 0u;
-    boolean busy = FALSE;
-    SchM_Enter_Fls_FLS_STATE();
-    if (configuration == NULL_PTR) {
-        error = FLS_E_UNINIT;
-    } else if (init_in_flight || (result == MEMIF_JOB_PENDING)) {
-        busy = TRUE;
-    } else if (!valid_mode(Mode)) {
-        error = FLS_E_PARAM_CONFIG;
-    } else {
-        mode = Mode;
-    }
-    SchM_Exit_Fls_FLS_STATE();
-    if (error != 0u) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_SET_MODE_ID, error);
-    }
-    if (busy) {
-        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_SET_MODE_ID, FLS_E_BUSY);
-    }
 }
 
 static FLS_CODE Fls_LengthType step_length(void)
@@ -395,6 +273,148 @@ static FLS_CODE void settle_step(
         notify();
     }
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
+{
+    uint8 error = 0u;
+    boolean busy = FALSE;
+    SchM_Enter_Fls_FLS_STATE();
+    if (init_in_flight) {
+        busy = TRUE;
+    } else if ((configuration != NULL_PTR) && !media_fault) {
+        error = FLS_E_ALREADY_INITIALIZED;
+    } else if (!valid_config(ConfigPtr)) {
+        error = FLS_E_PARAM_CONFIG;
+    } else {
+        init_in_flight = TRUE;
+    }
+    SchM_Exit_Fls_FLS_STATE();
+    if (error != 0u) {
+        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_INIT_ID, error);
+    } else if (busy) {
+        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_BUSY);
+    } else {
+        const Std_ReturnType opened = Fls_HostSectorOpen(ConfigPtr->storage, ConfigPtr->total_size);
+        SchM_Enter_Fls_FLS_STATE();
+        if (opened == E_OK) {
+            configuration = ConfigPtr;
+            mode = ConfigPtr->default_mode;
+            result = MEMIF_JOB_OK;
+            media_fault = FALSE;
+        }
+        init_in_flight = FALSE;
+        SchM_Exit_Fls_FLS_STATE();
+        if (opened != E_OK) {
+            (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_UNEXPECTED_FLASH_ID);
+        }
+    }
+}
+
+FLS_CODE Std_ReturnType Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType Length)
+{
+    const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_ERASE_ID};
+    return enqueue(&request);
+}
+
+FLS_CODE Std_ReturnType
+Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length)
+{
+    const Fls_JobType request = {TargetAddress, Length, SourceAddressPtr, NULL_PTR, FLS_WRITE_ID};
+    return enqueue(&request);
+}
+
+FLS_CODE Std_ReturnType
+Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length)
+{
+    const Fls_JobType request = {SourceAddress, Length, NULL_PTR, TargetAddressPtr, FLS_READ_ID};
+    return enqueue(&request);
+}
+
+FLS_CODE Std_ReturnType
+Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_LengthType Length)
+{
+    const Fls_JobType request = {SourceAddress, Length, TargetAddressPtr, NULL_PTR, FLS_COMPARE_ID};
+    return enqueue(&request);
+}
+
+FLS_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length)
+{
+    const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_BLANK_CHECK_ID};
+    return enqueue(&request);
+}
+
+FLS_CODE void Fls_Cancel(void)
+{
+    Fls_NotificationType notify = NULL_PTR;
+    SchM_Enter_Fls_FLS_STATE();
+    const boolean ready = configuration != NULL_PTR;
+    if (ready && (result == MEMIF_JOB_PENDING)) {
+        if (step_in_flight) {
+            cancel_pending = TRUE;
+        } else {
+            notify = configuration->job_error;
+            finish_job(MEMIF_JOB_CANCELED);
+        }
+    }
+    SchM_Exit_Fls_FLS_STATE();
+    if (!ready) {
+        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_CANCEL_ID, FLS_E_UNINIT);
+    }
+    if (notify != NULL_PTR) {
+        notify();
+    }
+}
+
+FLS_CODE MemIf_StatusType Fls_GetStatus(void)
+{
+    MemIf_StatusType status = MEMIF_UNINIT;
+    SchM_Enter_Fls_FLS_STATE();
+    if (configuration != NULL_PTR) {
+        status = (result == MEMIF_JOB_PENDING) ? MEMIF_BUSY : MEMIF_IDLE;
+    }
+    SchM_Exit_Fls_FLS_STATE();
+    return status;
+}
+
+FLS_CODE MemIf_JobResultType Fls_GetJobResult(void)
+{
+    SchM_Enter_Fls_FLS_STATE();
+    const boolean ready = configuration != NULL_PTR;
+    const MemIf_JobResultType current = ready ? result : MEMIF_JOB_FAILED;
+    SchM_Exit_Fls_FLS_STATE();
+    if (!ready) {
+        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_GET_RESULT_ID, FLS_E_UNINIT);
+    }
+    return current;
+}
+
+FLS_CODE void Fls_SetMode(MemIf_ModeType Mode)
+{
+    uint8 error = 0u;
+    boolean busy = FALSE;
+    SchM_Enter_Fls_FLS_STATE();
+    if (configuration == NULL_PTR) {
+        error = FLS_E_UNINIT;
+    } else if (init_in_flight || (result == MEMIF_JOB_PENDING)) {
+        busy = TRUE;
+    } else if (!valid_mode(Mode)) {
+        error = FLS_E_PARAM_CONFIG;
+    } else {
+        mode = Mode;
+    }
+    SchM_Exit_Fls_FLS_STATE();
+    if (error != 0u) {
+        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_SET_MODE_ID, error);
+    }
+    if (busy) {
+        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_SET_MODE_ID, FLS_E_BUSY);
+    }
+}
 
 FLS_CODE void Fls_MainFunction(void)
 {
@@ -413,12 +433,5 @@ FLS_CODE void Fls_MainFunction(void)
         settle_step(step.count, mutation, outcome);
     }
 }
-
 #define FLS_STOP_SEC_CODE
 #include "Fls_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Fls.c -> Fls_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.c -> Fls_MemMap.h: incompatible AUTOSAR release"
-#endif

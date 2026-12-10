@@ -11,7 +11,74 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from autosar_tooling import quality
+from autosar_tooling import c_layout, quality
+
+
+class CSectionLayoutTests(unittest.TestCase):
+    INCLUDES = "/* === Includes =========================================================== */"
+    VERSIONS = "/* === Version Checks ===================================================== */"
+    DATA = "/* === Private Data ======================================================= */"
+
+    def test_optional_includes_and_version_checks_with_mapped_data(self):
+        source = f"""\
+{self.INCLUDES}
+#include "Own.h"
+#if OPTIONAL
+#include "Dependency.h"
+#endif
+{self.VERSIONS}
+#if OPTIONAL
+#if !defined(DEPENDENCY_AR_RELEASE_MAJOR_VERSION)
+#error "Missing release"
+#endif
+#endif
+{self.DATA}
+#define OWN_START_SEC_VAR_CLEARED_8
+#include "Own_MemMap.h"
+/* This comment mentions typedef. */
+static uint8 state OWN_VAR_CLEARED_8;
+#define OWN_STOP_SEC_VAR_CLEARED_8
+#include "Own_MemMap.h"
+"""
+        self.assertEqual(c_layout.section_errors("Own.c", source, banners=True), [])
+        source = source.replace('#include "Dependency.h"', '#error "Early"\n#include "Dependency.h"')
+        errors = c_layout.section_errors("Own.c", source, banners=True)
+        self.assertTrue(any("#error before the last ordinary include" in error for error in errors))
+
+    def test_banners_have_exact_shape_and_nonempty_ordered_bodies(self):
+        malformed = self.DATA.replace("== */", "= */")
+        source = f'{self.INCLUDES}\n#include "Own.h"\n{self.DATA}\n/* empty */\n{malformed}\n{self.VERSIONS}\n#error "Wrong release"\n'
+        errors = c_layout.section_errors("Own.c", source, banners=True)
+        for expected in ("empty Private Data", "canonical 78-column", "Version Checks section is out of order"):
+            self.assertTrue(any(expected in error for error in errors), errors)
+
+    def test_typedef_token_is_rejected_inside_variable_mapping_in_inactive_branches(self):
+        source = """\
+#if OPTIONAL
+# define OWN_START_SEC_VAR_INIT_8
+# include "Own_MemMap.h"
+typedef
+    unsigned char State;
+# define OWN_STOP_SEC_VAR_INIT_8
+# include "Own_MemMap.h"
+#endif
+typedef unsigned char Other;
+"""
+        self.assertEqual(
+            c_layout.section_errors("Own.h", source),
+            ["Own.h:4: typedef inside a MemMap variable section"],
+        )
+
+    def test_quality_checks_emitted_sources_in_selected_projects(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            samples = Path(temporary)
+            project = samples / "profile"
+            source = project / "generated/src/Own.c"
+            source.parent.mkdir(parents=True)
+            (project / "target.json").write_text("{}", encoding="utf-8")
+            source.write_text('#include "Own.h"\n', encoding="utf-8")
+            errors = c_layout.generated_errors(samples)
+            self.assertIn("profile/generated/src/Own.c:1: missing canonical Includes section", errors)
 
 
 class PythonEncodingTests(unittest.TestCase):

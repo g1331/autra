@@ -1,7 +1,7 @@
 //! Emit the CAN state manager and direct NM route configuration.
 use super::super::{PlanDescription, PlanDiagnostic, c_layout, outputs, symbolic_names::name};
 use super::communication::{RoutingTables, can_if_route};
-use super::configuration_data::{config_data, row, values};
+use super::configuration_data::{RuntimeConfigSource, config_data, row, values};
 use crate::integration::ModeRuntimeContract;
 use outputs::ECU;
 
@@ -99,7 +99,7 @@ fn channel(path: &str) -> String {
 
 fn emit_can_sm(
     mode: &ModeRuntimeContract,
-    config: &mut String,
+    config: &mut RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let rows = mode
@@ -130,8 +130,10 @@ fn emit_can_sm(
         outputs,
     )?;
     sch_m("CanSM", outputs)?;
-    let mut source = String::from(
-        "/** @file Selected CanSM network and recovery timing tables. */\n#include \"CanSM_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
+    let mut source = format!(
+        "/** @file Selected CanSM network and recovery timing tables. */\n{}",
+        c_layout::banner("Includes")
+            + "#include \"CanSM_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
     );
     if mode
         .network
@@ -140,14 +142,17 @@ fn emit_can_sm(
         .any(|network| network.dem.is_some())
     {
         source.push_str("#include \"Dem.h\"\n");
+        source.push_str(&c_layout::banner("Version Checks"));
         source.push_str(&c_layout::release_check("CanSM_PBcfg.c", "Dem.h", "DEM"));
     }
+    source.push_str(&c_layout::banner("Private Data"));
     config_data(
         &mut source,
         "CanSM",
         "static const CanSM_NetworkType cansm_networks[]",
         &rows,
     );
+    source.push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut source,
         "CanSM",
@@ -155,7 +160,10 @@ fn emit_can_sm(
         &values(&format!("cansm_networks, {}u", rows.len())),
     );
     outputs.emit(ECU, "src/CanSM_PBcfg.c", source)?;
-    config.push_str("#include \"CanSM_Cfg.h\"\n#include \"SchM_CanSM.h\"\n");
+    config.includes.push_str("#include \"CanSM_Cfg.h\"\n");
+    config
+        .scheduler_includes
+        .push_str("#include \"SchM_CanSM.h\"\n");
     Ok(())
 }
 
@@ -193,7 +201,7 @@ fn emit_nm(
     description: &PlanDescription,
     mode: &ModeRuntimeContract,
     routing: &mut RoutingTables,
-    config: &mut String,
+    config: &mut RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let mut receive = Vec::new();
@@ -247,9 +255,12 @@ fn emit_nm(
     )?;
     config_header("Nm", &[], outputs)?;
     sch_m("CanNm", outputs)?;
-    let mut source = String::from(
-        "/** @file Selected CanNm channel and PDU tables. */\n#include \"CanNm_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
+    let mut source = format!(
+        "/** @file Selected CanNm channel and PDU tables. */\n{}",
+        c_layout::banner("Includes")
+            + "#include \"CanNm_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
     );
+    source.push_str(&c_layout::banner("Private Data"));
     config_data(
         &mut source,
         "CanNm",
@@ -267,6 +278,7 @@ fn emit_nm(
     } else {
         "FALSE"
     };
+    source.push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut source,
         "CanNm",
@@ -277,15 +289,18 @@ fn emit_nm(
         )),
     );
     outputs.emit(ECU, "src/CanNm_PBcfg.c", source)?;
-    let mut source = String::from(
-        "/** @file Selected Nm channel bindings. */\n#include \"Nm_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
+    let mut source = format!(
+        "/** @file Selected Nm channel bindings. */\n{}",
+        c_layout::banner("Includes") + "#include \"Nm_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
     );
+    source.push_str(&c_layout::banner("Private Data"));
     config_data(
         &mut source,
         "Nm",
         "static const NetworkHandleType nm_channels[]",
         &dispatch,
     );
+    source.push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut source,
         "Nm",
@@ -293,7 +308,12 @@ fn emit_nm(
         &values(&format!("nm_channels, {count}u")),
     );
     outputs.emit(ECU, "src/Nm_PBcfg.c", source)?;
-    config.push_str("#include \"CanNm_Cfg.h\"\n#include \"Nm_Cfg.h\"\n#include \"SchM_CanNm.h\"\n");
+    config
+        .includes
+        .push_str("#include \"CanNm_Cfg.h\"\n#include \"Nm_Cfg.h\"\n");
+    config
+        .scheduler_includes
+        .push_str("#include \"SchM_CanNm.h\"\n");
     Ok(())
 }
 
@@ -301,7 +321,7 @@ pub(super) fn emit(
     description: &PlanDescription,
     mode: &ModeRuntimeContract,
     routing: &mut RoutingTables,
-    config: &mut String,
+    config: &mut RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     if !mode.network.can_sm.is_empty() {
@@ -316,7 +336,9 @@ pub(super) fn emit(
         .iter()
         .any(|entity| entity.symbol == "BswM_MainFunction")
     {
-        config.push_str("#include \"SchM_BswM.h\"\n");
+        config
+            .scheduler_includes
+            .push_str("#include \"SchM_BswM.h\"\n");
     }
     Ok(())
 }

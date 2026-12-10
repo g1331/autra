@@ -1,4 +1,6 @@
 /** @file Controlled GCC x64 adapter; no automotive time or scheduling. */
+
+/* === Includes =========================================================== */
 #include "Det_Platform.h"
 #if defined(_WIN32)
 /* Import process primitives without unrelated RPC boolean declarations. */
@@ -7,8 +9,10 @@
 #include <unistd.h>
 #endif
 
+/* === Private Macros ===================================================== */
 #define DET_HOST_FATAL_STATUS 134
 
+/* === Private Data ======================================================= */
 /* Same controlled GCC native TLS mechanism as the delivered OS hook context.
  * Each reporting thread has its own recursion boundary; independent threads
  * may report concurrently. Development reporting never returns to clear it.
@@ -22,6 +26,7 @@ DET_VAR_CLEARED_8 static __thread boolean
 #define DET_STOP_SEC_VAR_CLEARED_8
 #include "Det_MemMap.h"
 
+/* === Public Functions & Callbacks ======================================= */
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
 DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)
@@ -35,7 +40,6 @@ DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)
 }
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"
-
 #if defined(_WIN32)
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
@@ -58,5 +62,4 @@ DET_CODE void Det_PlatformHalt(void)
 }
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"
-
 #endif

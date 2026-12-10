@@ -1,7 +1,17 @@
-/** @file Atomic checkpoints of the host Fls RAM image. */
+/** @file Atomic checkpoints of the host Fls RAM image.
+ * The ECU owner serializes checkpoints of the process image.
+ */
+
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
+
+#ifdef _WIN32
+/* Exclude RPC headers that declare their own boolean type. */
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+/* === Includes =========================================================== */
 #include "Fls_HostStoreControl.h"
 #include "Fls_HostSector.h"
 
@@ -9,10 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 #ifdef _WIN32
-/* Exclude RPC headers that declare their own boolean type. */
-#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <io.h>
 #else
@@ -20,8 +27,10 @@
 #include <unistd.h>
 #endif
 
+/* === Private Macros ===================================================== */
 #define FLS_IMAGE_NAME "host_fee_image.bin"
 
+/* === Private Data ======================================================= */
 static const char
     *store_directory;      /**< Borrowed process-lifetime directory or NULL for volatile storage. */
 static uint8 *store_image; /**< Generated process image selected by the startup task. */
@@ -29,40 +38,10 @@ static uint32 store_size;  /**< Configured byte length of the process image. */
 static char store_path[4096];               /**< Resolved image path, set before processing jobs. */
 static char store_temp[sizeof(store_path)]; /**< Scratch path for the serialized checkpoint. */
 
-void Fls_HostStoreDirectory(const char *directory) { store_directory = directory; }
-
+/* === Private Functions ================================================== */
 static void report(const char *status)
 {
     (void)fprintf(stderr, "host-emulated-nv-store: %s\n", status);
-}
-
-void Fls_HostStoreLoad(uint8 *image, uint32 size)
-{
-    store_image = image;
-    store_size = size;
-    if (store_directory != NULL_PTR) {
-        const int length =
-            snprintf(store_path, sizeof(store_path), "%s/" FLS_IMAGE_NAME, store_directory);
-        if ((length < 0) || ((size_t)length >= sizeof(store_path))) {
-            store_path[0] = '\0';
-            report("directory path too long");
-        } else {
-            FILE *file = fopen(store_path, "rb");
-            if (file != NULL) {
-                const boolean loaded = (fread(image, 1u, size, file) == size) &&
-                    (fgetc(file) == EOF) && (ferror(file) == 0);
-                const int closed = fclose(file);
-                if (!loaded || (closed != 0)) {
-                    (void)memset(image, FLS_HOST_ERASED, size);
-                    report("invalid image size or read failure; using erased flash");
-                }
-            } else if (errno != ENOENT) {
-                report("image open failed; using erased flash");
-            } else {
-                /* Fls_Init already initialized this image to the erased value. */
-            }
-        }
-    }
 }
 
 static FILE *open_temp(char *path, size_t capacity)
@@ -115,6 +94,38 @@ static int publish(const char *temp)
     const int closed = close(dir);
     return saved && (closed == 0);
 #endif
+}
+
+/* === Public Functions & Callbacks ======================================= */
+void Fls_HostStoreDirectory(const char *directory) { store_directory = directory; }
+
+void Fls_HostStoreLoad(uint8 *image, uint32 size)
+{
+    store_image = image;
+    store_size = size;
+    if (store_directory != NULL_PTR) {
+        const int length =
+            snprintf(store_path, sizeof(store_path), "%s/" FLS_IMAGE_NAME, store_directory);
+        if ((length < 0) || ((size_t)length >= sizeof(store_path))) {
+            store_path[0] = '\0';
+            report("directory path too long");
+        } else {
+            FILE *file = fopen(store_path, "rb");
+            if (file != NULL) {
+                const boolean loaded = (fread(image, 1u, size, file) == size) &&
+                    (fgetc(file) == EOF) && (ferror(file) == 0);
+                const int closed = fclose(file);
+                if (!loaded || (closed != 0)) {
+                    (void)memset(image, FLS_HOST_ERASED, size);
+                    report("invalid image size or read failure; using erased flash");
+                }
+            } else if (errno != ENOENT) {
+                report("image open failed; using erased flash");
+            } else {
+                /* Fls_Init already initialized this image to the erased value. */
+            }
+        }
+    }
 }
 
 Std_ReturnType Fls_HostStoreCommit(void)

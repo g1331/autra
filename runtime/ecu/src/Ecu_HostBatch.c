@@ -1,13 +1,17 @@
 /** @file HostBatchV2 line parser and bounded staging, with no automotive state access. */
+
+/* === Includes =========================================================== */
 #include "Ecu_HostBatch.h"
 #include "Can_GeneralTypes.h"
 #include <string.h>
 
+/* === Private Types ====================================================== */
 typedef struct {
     const char *data;
     size_t length;
 } Ecu_BatchTokenType;
 
+/* === Private Functions ================================================== */
 static int equals(Ecu_BatchTokenType token, const char *word, size_t length)
 {
     int result = 0;
@@ -320,6 +324,7 @@ static StatusType dispatch_batch_command(
     return status;
 }
 
+/* === Public Functions & Callbacks ======================================= */
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
 StatusType Ecu_HostBatchParse(
     Ecu_HostBatchType *batch,

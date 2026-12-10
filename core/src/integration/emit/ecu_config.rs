@@ -64,7 +64,7 @@ pub(in crate::integration) fn files(
     network_management::emit(description, mode, &mut routing, &mut config, &mut outputs)?;
     emit_post_build_modules(description, &symbolic, &mut routing, &mut outputs)?;
     append_comm_and_bswm_tables(description, composition, com, mode, &mut config)?;
-    append_bswm_action_and_startup(mode, &mut config)?;
+    append_bswm_action_and_startup(mode, &mut config.private_functions)?;
     append_stack_lifecycle(description, com, &mut config)?;
     emit_host_frame_policy(description, composition, communication, &mut outputs)?;
     let readme = emit_schm_main_and_package_outputs(

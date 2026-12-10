@@ -981,6 +981,12 @@ def check(
         errors.extend(changed_format_errors(path, source, formatted, changed))
     if changed_c or scope == "runtime" or all_format:
         errors.extend(c_syntax_errors())
+    if scope in {"all", "runtime"} or c_samples is not None or all_format:
+        from autosar_tooling import c_layout
+
+        errors.extend(c_layout.runtime_errors(ROOT))
+        if c_samples is not None:
+            errors.extend(c_layout.generated_errors(c_samples))
     if changed_c or scope == "runtime" or c_samples is not None or all_format:
         from autosar_tooling.c_standard import (
             baseline_errors,

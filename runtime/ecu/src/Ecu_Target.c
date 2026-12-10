@@ -1,4 +1,6 @@
 /** @file Single-owner ECU target: lifecycle, input mailbox and output tickets on native hosts. */
+
+/* === Includes =========================================================== */
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_Execution.h"
@@ -18,7 +20,6 @@
 #include "LSduR.h"
 #include "Os_Mailbox.h"
 #include "PduR.h"
-#include "SchM_Can.h"
 #include "Rte_Main.h"
 #if (ECU_CANSM_ENABLED == STD_ON)
 #include "BswM_CanSM.h"
@@ -29,7 +30,14 @@
 #endif
 #endif
 #include <string.h>
+#include "Ecu_HostPolicyTypes.h"
+#include "Ecu_HostFramePolicy.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#include "Ecu_HostNetworkPolicy.h"
+#endif
+#include "SchM_Can.h"
 
+/* === Private Types ====================================================== */
 typedef struct {
     uint64_t epoch;
     uint64_t output_ticket;
@@ -52,6 +60,7 @@ typedef struct {
     Ecu_ProtocolRecordType record;
 } Ecu_ProtocolSlotType;
 
+/* === Private Data ======================================================= */
 /* Process-local target: zero-initialized once; Prepare never resets these queues.
  * Atomic lifecycle/native-owner and slot states publish cross-thread payloads.
  * Native identity is immutable after native_owner reaches 2. Output slots advance
@@ -87,12 +96,18 @@ static Ecu_ProtocolSlotType
     protocol_failures[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic failure slots. */
 /* Highest generated bootstrap stage that began; retirement undoes only those. */
 static uint8 bootstrap_reached; /**< Startup writes; stopped-owner shutdown reads. */
+#if (ECU_CANSM_ENABLED == STD_ON)
+static boolean
+    bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Indexed by controller slot, written by ECU owner. */
+#endif
 
+/* === Private Functions ================================================== */
 static void fail(void)
 {
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
     ShutdownOS(E_OS_STATE);
 }
+
 static Os_Atomic32Type load(volatile Os_Atomic32Type *value) { return Os_HostAtomicLoad(value); }
 
 /* Owner-only writer; a full queue closes the target instead of dropping a record. */
@@ -109,71 +124,7 @@ static void record_protocol_failure(Ecu_StatusType status)
     protocol_write = (protocol_write + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
     (void)Os_HostAtomicExchange(&slot->state, 1);
 }
-void Ecu_TargetReportTransportTimeout(void)
-{
-    if (Ecu_TargetIsOwner() == 0) {
-        fail();
-    } else {
-        record_protocol_failure(ECU_ERR_TP_TIMEOUT);
-    }
-}
-uint8_t Ecu_TargetState(void)
-{
-    Os_Atomic32Type state = load(&lifecycle);
-    if (state == (Os_Atomic32Type)ECU_TARGET_READY) {
-        if (Os_TargetReady() == 0) {
-            state = (Os_Atomic32Type)ECU_TARGET_INITIALIZING;
-        }
-    }
-    return (uint8_t)state;
-}
-int Ecu_TargetIsOwner(void)
-{
-    int owned = 0;
-    if (load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) {
-        if (initialization_thread != 0u) {
-            owned = (Os_HostThreadIdentity() == initialization_thread) ? 1 : 0;
-        }
-#if (ECU_TARGET_PERSISTENCE == STD_ON)
-        if (owned == 0) {
-            owned = (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1) ? 1 : 0;
-        }
-#endif
-    } else {
-        if (Ecu_TargetState() == ECU_TARGET_READY) {
-            owned = (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1) ? 1 : 0;
-        }
-    }
-    return owned;
-}
-void Ecu_TargetAssertOwner(void)
-{
-    if (Ecu_TargetIsOwner() == 0) {
-        fail();
-    }
-}
-Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting)
-{
-    const Os_HookPhaseType phase = Os_HookContext();
-#if (ECU_TARGET_PERSISTENCE == STD_ON)
-    const boolean at_startup = (phase == OS_HOOK_STARTUP) ||
-        ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) &&
-         (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
-#else
-    const boolean at_startup = phase == OS_HOOK_STARTUP;
-#endif
-    return (((starting == TRUE) && at_startup) ||
-            ((starting == FALSE) && (phase == OS_HOOK_SHUTDOWN)))
-        ? E_OK
-        : E_NOT_OK;
-}
-/* MR12 RULE 8.7 VIOLATION: Retain the owner-checked clock export for delivered control programs;
- * callers must own this target; the private logical epoch remains owner-only. */
-uint64_t Ecu_TargetNow(void)
-{
-    Ecu_TargetAssertOwner();
-    return epoch;
-}
+
 static StatusType native_context(void)
 {
     static volatile Os_Atomic32Type
@@ -200,43 +151,6 @@ static StatusType native_context(void)
     }
     return status;
 }
-
-StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record)
-{
-    static unsigned
-        protocol_read; /**< Native-only next failure consumption slot; initially zero. */
-    StatusType status;
-    Ecu_ProtocolSlotType *slot = &protocol_failures[protocol_read];
-    if (record == NULL) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    status = native_context();
-    if (status == E_OK) {
-        if (Os_HostAtomicCompareExchange(&slot->state, 2, 1) == 1) {
-            *record = slot->record;
-            (void)Os_HostAtomicExchange(&slot->state, 0);
-            protocol_read = (protocol_read + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
-        } else {
-            status = E_OS_NOFUNC;
-        }
-    }
-    return status;
-}
-StatusType Ecu_TargetPrepare(void)
-{
-    StatusType status;
-    if (Os_HostAtomicCompareExchange(
-            &lifecycle,
-            (Os_Atomic32Type)ECU_TARGET_INITIALIZING,
-            (Os_Atomic32Type)ECU_TARGET_UNPREPARED) != (Os_Atomic32Type)ECU_TARGET_UNPREPARED) {
-        return E_OS_STATE;
-    }
-    status = Os_TargetPrepare(&Ecu_OsConfig);
-    if (status != E_OK) {
-        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
-    }
-    return status;
-}
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
 static void stage(unsigned number)
 {
@@ -245,6 +159,7 @@ static void stage(unsigned number)
     }
 }
 #endif
+
 static void bootstrap(void)
 {
     if (Ecu_StackBootstrap(&bootstrap_reached) != E_OK) {
@@ -267,87 +182,6 @@ static void prepare_startup(void)
 #endif
 }
 
-#define OS_START_SEC_CODE
-#include "Os_MemMap.h"
-void StartupHook(void) { prepare_startup(); }
-#define OS_STOP_SEC_CODE
-#include "Os_MemMap.h"
-
-#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
-#define OS_START_SEC_CODE
-#include "Os_MemMap.h"
-void ShutdownHook(StatusType Error)
-{
-    Os_Atomic32Type state =
-        (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
-    if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK) {
-        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
-        Os_HostExit(E_OS_STATE);
-    }
-    (void)Os_HostAtomicExchange(&lifecycle, state);
-    Ecu_TargetTestShutdown(Error);
-}
-#define OS_STOP_SEC_CODE
-#include "Os_MemMap.h"
-#else
-#define OS_START_SEC_CODE
-#include "Os_MemMap.h"
-void ShutdownHook(StatusType Error)
-{
-    Os_Atomic32Type state =
-        (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
-    if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK) {
-        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
-        Os_HostExit(E_OS_STATE);
-    }
-    (void)Os_HostAtomicExchange(&lifecycle, state);
-}
-#define OS_STOP_SEC_CODE
-#include "Os_MemMap.h"
-#endif
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
-StatusType Ecu_TargetPostFrame(
-    uint64_t at,
-    uint32_t id,
-    uint8_t dlc,
-    const uint8_t data[8],
-    uint64_t *ticket)
-{
-    Ecu_InputType input = {0};
-    StatusType status;
-    if ((data == NULL) || (ticket == NULL)) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    if ((!Can_IsClassicalId(id)) || (dlc == 0u) || (dlc > 8u)) {
-        return E_OS_VALUE;
-    }
-    status = native_context();
-    if (status == E_OK) {
-        Os_TickCompletionType completed;
-        if (at < native_input_epoch) {
-            return E_OS_VALUE;
-        }
-        status = Os_TargetTickCompletion(at, &completed);
-        if ((status == E_OS_ID) && (at != UINT64_C(0))) {
-            status = Os_TargetTickCompletion(at - UINT64_C(1), &completed);
-        }
-        if (status != E_OK) {
-            return (status == E_OS_ID) ? E_OS_VALUE
-                                       : ((status == E_OS_NOFUNC) ? E_OS_STATE : status);
-        }
-        input.kind = 1u;
-        input.epoch = at;
-        input.can_id = id;
-        input.dlc = dlc;
-        (void)memcpy(input.data, data, dlc);
-        status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), ticket);
-        if (status == E_OK) {
-            native_input_epoch = at;
-        }
-    }
-    return status;
-}
 static StatusType batch_time(uint64_t at, Os_TickCompletionType *completed)
 {
     StatusType status;
@@ -360,15 +194,6 @@ static StatusType batch_time(uint64_t at, Os_TickCompletionType *completed)
     }
     return (status == E_OS_ID) ? E_OS_VALUE : ((status == E_OS_NOFUNC) ? E_OS_STATE : status);
 }
-typedef struct {
-    Can_IdType id;    /**< Encoded configured identifier. */
-    uint8 channel;    /**< Driver controller for this endpoint. */
-    uint8 length;     /**< Configured payload length. */
-    boolean receive;  /**< TRUE for an admissible Rx endpoint. */
-    boolean dual;     /**< TRUE for Classical and FD with the same format. */
-    boolean variable; /**< TRUE for a variable-length CanTp FD endpoint. */
-} Ecu_HostFramePolicyType;
-#include "Ecu_HostFramePolicy.h"
 
 static uint16_t host_controller_slot(uint8_t driver)
 {
@@ -381,27 +206,7 @@ static uint16_t host_controller_slot(uint8_t driver)
     }
     return slot;
 }
-
 #if (ECU_CANSM_ENABLED == STD_ON)
-typedef struct {
-    NetworkHandleType network; /**< ComM channel. */
-    uint8_t driver;            /**< CAN controller used by native commands. */
-    uint8_t can_if;            /**< Abstract CanIf controller for status. */
-    ComM_UserHandleType user;  /**< Dedicated single-channel user, or COMM_NOT_USED_USER_ID. */
-    boolean nm;                /**< TRUE when Nm owns the network. */
-} Ecu_HostNetworkType;
-#if (ECU_CANNM_ENABLED == STD_ON)
-typedef struct {
-    uint32_t id;               /**< Encoded NM receive CAN identifier. */
-    uint8_t driver;            /**< Native driver controller owning the route. */
-    NetworkHandleType network; /**< Associated ComM network. */
-} Ecu_HostNmWakeType;
-#endif
-#include "Ecu_HostNetworkPolicy.h"
-
-static boolean
-    bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Indexed by controller slot, written by ECU owner. */
-
 static const Ecu_HostNetworkType *find_network(uint8_t handle, boolean by_controller)
 {
     const Ecu_HostNetworkType *network = NULL_PTR;
@@ -414,47 +219,6 @@ static const Ecu_HostNetworkType *find_network(uint8_t handle, boolean by_contro
     }
     return network;
 }
-
-StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state)
-{
-    if (ordinal >= (sizeof(host_networks) / sizeof(host_networks[0]))) {
-        return E_OS_NOFUNC;
-    }
-    if (state == NULL_PTR) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    const Ecu_HostNetworkType *network = &host_networks[ordinal];
-    ComM_StateType comm_state;
-    ComM_ModeType comm_mode;
-    uint8 cansm;
-    uint8 bor_count;
-    uint8 nm_state = 0u;
-    if ((ComM_ReadNetwork(network->network, &comm_state, &comm_mode) != E_OK) ||
-        (BswM_GetCanSMState(network->network, &cansm) != E_OK) ||
-        (CanSM_GetBusOffCount(network->network, &bor_count) != E_OK)) {
-        return E_OS_STATE;
-    }
-#if (ECU_CANNM_ENABLED == STD_ON)
-    if (network->nm) {
-        Nm_StateType current;
-        Nm_ModeType mode;
-        if (Nm_GetState(network->network, &current, &mode) != E_OK) {
-            return E_OS_STATE;
-        }
-        nm_state = (uint8)current;
-    }
-#endif
-    *state = (Ecu_HostNetworkStateType){
-        network->network,
-        network->driver,
-        comm_state,
-        comm_mode,
-        cansm,
-        nm_state,
-        bor_count};
-    return E_OK;
-}
-
 #if (ECU_CANNM_ENABLED == STD_ON)
 static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
 {
@@ -545,232 +309,6 @@ static int host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
     return result;
 }
 
-StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count)
-{
-    uint16_t index;
-    if ((frames == NULL) && (count != 0u)) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    if (count > ECU_BATCH_CAPACITY) {
-        return E_OS_LIMIT;
-    }
-    for (index = 0u; index < count; ++index) {
-        const Ecu_BatchFrameType *frame = &frames[index];
-        uint8 controller;
-        if (frame->kind == ECU_BATCH_FRAME) {
-            if (host_frame_shape(frame->channel, frame->id, frame->dlc) == 0) {
-                return E_OS_VALUE;
-            }
-        } else if ((frame->kind >= ECU_BATCH_STOPPED) && (frame->kind <= ECU_BATCH_STARTED)) {
-            if (!host_can_if_controller(frame->channel, &controller)) {
-                return E_OS_VALUE;
-            }
-#if (ECU_CANSM_ENABLED == STD_ON)
-        } else if (valid_network_command(frame)) {
-            /* The immutable policy proved the selected controller or ComM user. */
-#endif
-        } else {
-            return E_OS_VALUE;
-        }
-    }
-    return E_OK;
-}
-void Ecu_TargetAbortNative(StatusType reason)
-{
-    StatusType failure = (reason == E_OK) ? E_OS_STATE : reason;
-    (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
-    Os_BackendRequestShutdown(failure);
-    /* Fault controllers normally close first; blocked host IO must not keep
-     * this failed process alive after the native watchdog has expired. */
-    Os_HostSleepMs(600u);
-    Os_HostExit((uint32_t)failure);
-}
-StatusType Ecu_TargetPostBatch(
-    uint64_t at,
-    const Ecu_BatchFrameType *frames,
-    uint16_t count,
-    uint64_t *ticket)
-{
-    Os_TickCompletionType completed;
-    Ecu_InputType input = {0};
-    uint64_t mailbox_ticket;
-    StatusType status;
-    if (ticket == NULL) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    status = Ecu_TargetValidateFrames(frames, count);
-    if (status != E_OK) {
-        return status;
-    }
-    status = native_context();
-    if (status != E_OK) {
-        return status;
-    }
-    status = batch_time(at, &completed);
-    if (status != E_OK) {
-        return status;
-    }
-    if (native_batch_ticket == UINT64_MAX) {
-        return E_OS_LIMIT;
-    }
-    if (Os_HostAtomicCompareExchange(&batch_state, 1, 0) != 0) {
-        return E_OS_STATE;
-    }
-    batch_epoch = at;
-    batch_count = count;
-    batch_needs_tick = (at != completed.epoch) ? 1u : 0u;
-    if (count != 0u) {
-        (void)memcpy((void *)batch_frames, (const void *)frames, (size_t)count * sizeof(frames[0]));
-    }
-    batch_completion.ticket = native_batch_ticket + UINT64_C(1);
-    batch_completion.epoch = at;
-    batch_completion.input_count = count;
-    batch_completion.input_status = ECU_OK;
-    input.kind = 3u;
-    input.epoch = at;
-    input.output_ticket = batch_completion.ticket;
-    (void)Os_HostAtomicExchange(&batch_state, 2);
-    status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), &mailbox_ticket);
-    if (status == E_OK) {
-        native_batch_ticket = batch_completion.ticket;
-        native_input_epoch = at;
-        *ticket = native_batch_ticket;
-    } else {
-        (void)Os_HostAtomicExchange(&batch_state, 0);
-    }
-    return status;
-}
-StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result)
-{
-    StatusType status;
-    if (result == NULL) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    status = native_context();
-    if (status != E_OK) {
-        return status;
-    }
-    if ((ticket == UINT64_C(0)) || (ticket != native_batch_ticket)) {
-        return E_OS_ID;
-    }
-    if (load(&batch_state) != 5) {
-        return E_OS_NOFUNC;
-    }
-    *result = batch_completion;
-    (void)Os_HostAtomicExchange(&batch_state, 0);
-    return E_OK;
-}
-sint32 Os_IntegrationTimingAuthorized(void) { return (Ecu_SchMTimingActive() == TRUE) ? 1 : 0; }
-void Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType predicate)
-{
-    if ((id == ECU_TARGET_TASK) && (pending == 0u) && ((predicate & ECU_TARGET_EVENT_IO) != 0u)) {
-        if ((Os_MailboxQuiescent() != 0) && (output_pending == 0u)) {
-            if ((load(&batch_state) == 4) &&
-                ((batch_needs_tick == 0u) || (processed_tick == batch_epoch))) {
-                (void)Os_HostAtomicCompareExchange(&batch_state, 5, 4);
-            }
-        }
-    }
-}
-Ecu_StatusType Ecu_TargetEnqueueTransmit(
-    uint8 controller,
-    PduIdType pdu,
-    uint32_t id,
-    uint8_t dlc,
-    const uint8_t *data,
-    boolean brs,
-    uint32 data_phase_bitrate)
-{
-    static uint64_t
-        next_output_ticket;       /**< Owner-only monotonic output identity; initially zero. */
-    static unsigned output_write; /**< Owner-only next publication slot; initially zero. */
-    Ecu_OutputSlotType *slot = &outputs[output_write];
-    if (Ecu_TargetIsOwner() == 0) {
-        return ECU_ERR_IO;
-    }
-    boolean writable = Can_IsWireLength(id, dlc) && (data != NULL) && Can_IsValidId(id) &&
-        (next_output_ticket != UINT64_MAX);
-    if (writable) {
-        writable = load(&slot->state) == 0;
-    }
-    if (!writable) {
-        fail();
-        return ECU_ERR_IO;
-    }
-    slot->driver_token = Can_HostTransmitTokenFor(controller);
-    if (slot->driver_token == UINT64_C(0)) {
-        fail();
-        return ECU_ERR_IO;
-    }
-    ++next_output_ticket;
-    slot->record.ticket = next_output_ticket;
-    slot->record.epoch = epoch;
-    slot->record.pdu = pdu;
-    slot->record.channel = controller;
-    slot->record.can_id = id;
-    slot->record.dlc = dlc;
-    slot->record.brs = brs;
-    slot->record.data_phase_bitrate = data_phase_bitrate;
-    (void)memset(slot->record.data, 0, sizeof(slot->record.data));
-    if (dlc != 0u) {
-        (void)memcpy(slot->record.data, data, dlc);
-    }
-    ++output_pending;
-    output_write = (output_write + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
-    (void)Os_HostAtomicExchange(&slot->state, 1);
-    /* The tick cannot complete before this confirmation; a failed wake only delays it
-     * to the host's timed wait, and a signal failure already closes the target. */
-    (void)Os_TargetNotifyNative();
-    return ECU_OK;
-}
-StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record)
-{
-    static unsigned output_read; /**< Native-only next take slot; initially zero. */
-    StatusType status;
-    Ecu_OutputSlotType *slot = &outputs[output_read];
-    if (record == NULL) {
-        return E_OS_ILLEGAL_ADDRESS;
-    }
-    status = native_context();
-    if (status == E_OK) {
-        if (Os_HostAtomicCompareExchange(&slot->state, 2, 1) != 1) {
-            status = E_OS_NOFUNC;
-        } else {
-            *record = slot->record;
-            output_read = (output_read + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
-        }
-    }
-    return status;
-}
-StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
-{
-    static unsigned output_confirm; /**< Native-only next confirmation slot; initially zero. */
-    Ecu_OutputSlotType *slot = &outputs[output_confirm];
-    Ecu_InputType input = {0};
-    uint64_t mailbox_ticket;
-    StatusType status = native_context();
-    if (status != E_OK) {
-        return status;
-    }
-    if ((load(&slot->state) != 2) || (slot->record.ticket != ticket) || (slot->record.pdu != pdu)) {
-        return E_OS_ID;
-    }
-    if (Os_HostAtomicCompareExchange(&slot->state, 3, 2) != 2) {
-        return E_OS_STATE;
-    }
-    input.kind = 2u;
-    input.output_ticket = ticket;
-    input.pdu = pdu;
-    status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), &mailbox_ticket);
-    if (status == E_OK) {
-        output_confirm = (output_confirm + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
-    } else if (Os_HostAtomicCompareExchange(&slot->state, 2, 3) != 3) {
-        fail();
-    } else {
-        /* Mailbox refusal keeps the taken output available for a retry. */
-    }
-    return status;
-}
 /* Completes the oldest confirmed output; its ticket and PDU are already proven. */
 static void retire_output(void)
 {
@@ -788,6 +326,7 @@ static void retire_output(void)
     }
     Can_MainFunction_Write();
 }
+
 static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
 {
     Ecu_StatusType status = ECU_OK;
@@ -846,6 +385,7 @@ static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
     }
     return status;
 }
+
 static void consume(const Ecu_InputType *input)
 {
     if (input->kind == 1u) {
@@ -908,6 +448,7 @@ static void consume(const Ecu_InputType *input)
         fail();
     }
 }
+
 static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
 {
     EventMaskType events = hints;
@@ -953,6 +494,474 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
         retire_output();
     }
 }
+
+/* === Public Functions & Callbacks ======================================= */
+void Ecu_TargetReportTransportTimeout(void)
+{
+    if (Ecu_TargetIsOwner() == 0) {
+        fail();
+    } else {
+        record_protocol_failure(ECU_ERR_TP_TIMEOUT);
+    }
+}
+
+uint8_t Ecu_TargetState(void)
+{
+    Os_Atomic32Type state = load(&lifecycle);
+    if (state == (Os_Atomic32Type)ECU_TARGET_READY) {
+        if (Os_TargetReady() == 0) {
+            state = (Os_Atomic32Type)ECU_TARGET_INITIALIZING;
+        }
+    }
+    return (uint8_t)state;
+}
+
+int Ecu_TargetIsOwner(void)
+{
+    int owned = 0;
+    if (load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) {
+        if (initialization_thread != 0u) {
+            owned = (Os_HostThreadIdentity() == initialization_thread) ? 1 : 0;
+        }
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+        if (owned == 0) {
+            owned = (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1) ? 1 : 0;
+        }
+#endif
+    } else {
+        if (Ecu_TargetState() == ECU_TARGET_READY) {
+            owned = (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1) ? 1 : 0;
+        }
+    }
+    return owned;
+}
+
+void Ecu_TargetAssertOwner(void)
+{
+    if (Ecu_TargetIsOwner() == 0) {
+        fail();
+    }
+}
+
+Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting)
+{
+    const Os_HookPhaseType phase = Os_HookContext();
+#if (ECU_TARGET_PERSISTENCE == STD_ON)
+    const boolean at_startup = (phase == OS_HOOK_STARTUP) ||
+        ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) &&
+         (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
+#else
+    const boolean at_startup = phase == OS_HOOK_STARTUP;
+#endif
+    return (((starting == TRUE) && at_startup) ||
+            ((starting == FALSE) && (phase == OS_HOOK_SHUTDOWN)))
+        ? E_OK
+        : E_NOT_OK;
+}
+
+/* MR12 RULE 8.7 VIOLATION: Retain the owner-checked clock export for delivered control programs;
+ * callers must own this target; the private logical epoch remains owner-only. */
+uint64_t Ecu_TargetNow(void)
+{
+    Ecu_TargetAssertOwner();
+    return epoch;
+}
+
+StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record)
+{
+    static unsigned
+        protocol_read; /**< Native-only next failure consumption slot; initially zero. */
+    StatusType status;
+    Ecu_ProtocolSlotType *slot = &protocol_failures[protocol_read];
+    if (record == NULL) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    status = native_context();
+    if (status == E_OK) {
+        if (Os_HostAtomicCompareExchange(&slot->state, 2, 1) == 1) {
+            *record = slot->record;
+            (void)Os_HostAtomicExchange(&slot->state, 0);
+            protocol_read = (protocol_read + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
+        } else {
+            status = E_OS_NOFUNC;
+        }
+    }
+    return status;
+}
+
+StatusType Ecu_TargetPrepare(void)
+{
+    StatusType status;
+    if (Os_HostAtomicCompareExchange(
+            &lifecycle,
+            (Os_Atomic32Type)ECU_TARGET_INITIALIZING,
+            (Os_Atomic32Type)ECU_TARGET_UNPREPARED) != (Os_Atomic32Type)ECU_TARGET_UNPREPARED) {
+        return E_OS_STATE;
+    }
+    status = Os_TargetPrepare(&Ecu_OsConfig);
+    if (status != E_OK) {
+        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
+    }
+    return status;
+}
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+void StartupHook(void) { prepare_startup(); }
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+void ShutdownHook(StatusType Error)
+{
+    Os_Atomic32Type state =
+        (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
+    if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK) {
+        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
+        Os_HostExit(E_OS_STATE);
+    }
+    (void)Os_HostAtomicExchange(&lifecycle, state);
+    Ecu_TargetTestShutdown(Error);
+}
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+#else
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+void ShutdownHook(StatusType Error)
+{
+    Os_Atomic32Type state =
+        (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
+    if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK) {
+        (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
+        Os_HostExit(E_OS_STATE);
+    }
+    (void)Os_HostAtomicExchange(&lifecycle, state);
+}
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+#endif
+
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
+ * controls. */
+StatusType Ecu_TargetPostFrame(
+    uint64_t at,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t data[8],
+    uint64_t *ticket)
+{
+    Ecu_InputType input = {0};
+    StatusType status;
+    if ((data == NULL) || (ticket == NULL)) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    if ((!Can_IsClassicalId(id)) || (dlc == 0u) || (dlc > 8u)) {
+        return E_OS_VALUE;
+    }
+    status = native_context();
+    if (status == E_OK) {
+        Os_TickCompletionType completed;
+        if (at < native_input_epoch) {
+            return E_OS_VALUE;
+        }
+        status = Os_TargetTickCompletion(at, &completed);
+        if ((status == E_OS_ID) && (at != UINT64_C(0))) {
+            status = Os_TargetTickCompletion(at - UINT64_C(1), &completed);
+        }
+        if (status != E_OK) {
+            return (status == E_OS_ID) ? E_OS_VALUE
+                                       : ((status == E_OS_NOFUNC) ? E_OS_STATE : status);
+        }
+        input.kind = 1u;
+        input.epoch = at;
+        input.can_id = id;
+        input.dlc = dlc;
+        (void)memcpy(input.data, data, dlc);
+        status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), ticket);
+        if (status == E_OK) {
+            native_input_epoch = at;
+        }
+    }
+    return status;
+}
+#if (ECU_CANSM_ENABLED == STD_ON)
+StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state)
+{
+    if (ordinal >= (sizeof(host_networks) / sizeof(host_networks[0]))) {
+        return E_OS_NOFUNC;
+    }
+    if (state == NULL_PTR) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    const Ecu_HostNetworkType *network = &host_networks[ordinal];
+    ComM_StateType comm_state;
+    ComM_ModeType comm_mode;
+    uint8 cansm;
+    uint8 bor_count;
+    uint8 nm_state = 0u;
+    if ((ComM_ReadNetwork(network->network, &comm_state, &comm_mode) != E_OK) ||
+        (BswM_GetCanSMState(network->network, &cansm) != E_OK) ||
+        (CanSM_GetBusOffCount(network->network, &bor_count) != E_OK)) {
+        return E_OS_STATE;
+    }
+#if (ECU_CANNM_ENABLED == STD_ON)
+    if (network->nm) {
+        Nm_StateType current;
+        Nm_ModeType mode;
+        if (Nm_GetState(network->network, &current, &mode) != E_OK) {
+            return E_OS_STATE;
+        }
+        nm_state = (uint8)current;
+    }
+#endif
+    *state = (Ecu_HostNetworkStateType){
+        network->network,
+        network->driver,
+        comm_state,
+        comm_mode,
+        cansm,
+        nm_state,
+        bor_count};
+    return E_OK;
+}
+#endif
+
+StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count)
+{
+    uint16_t index;
+    if ((frames == NULL) && (count != 0u)) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    if (count > ECU_BATCH_CAPACITY) {
+        return E_OS_LIMIT;
+    }
+    for (index = 0u; index < count; ++index) {
+        const Ecu_BatchFrameType *frame = &frames[index];
+        uint8 controller;
+        if (frame->kind == ECU_BATCH_FRAME) {
+            if (host_frame_shape(frame->channel, frame->id, frame->dlc) == 0) {
+                return E_OS_VALUE;
+            }
+        } else if ((frame->kind >= ECU_BATCH_STOPPED) && (frame->kind <= ECU_BATCH_STARTED)) {
+            if (!host_can_if_controller(frame->channel, &controller)) {
+                return E_OS_VALUE;
+            }
+#if (ECU_CANSM_ENABLED == STD_ON)
+        } else if (valid_network_command(frame)) {
+            /* The immutable policy proved the selected controller or ComM user. */
+#endif
+        } else {
+            return E_OS_VALUE;
+        }
+    }
+    return E_OK;
+}
+
+void Ecu_TargetAbortNative(StatusType reason)
+{
+    StatusType failure = (reason == E_OK) ? E_OS_STATE : reason;
+    (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
+    Os_BackendRequestShutdown(failure);
+    /* Fault controllers normally close first; blocked host IO must not keep
+     * this failed process alive after the native watchdog has expired. */
+    Os_HostSleepMs(600u);
+    Os_HostExit((uint32_t)failure);
+}
+
+StatusType Ecu_TargetPostBatch(
+    uint64_t at,
+    const Ecu_BatchFrameType *frames,
+    uint16_t count,
+    uint64_t *ticket)
+{
+    Os_TickCompletionType completed;
+    Ecu_InputType input = {0};
+    uint64_t mailbox_ticket;
+    StatusType status;
+    if (ticket == NULL) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    status = Ecu_TargetValidateFrames(frames, count);
+    if (status != E_OK) {
+        return status;
+    }
+    status = native_context();
+    if (status != E_OK) {
+        return status;
+    }
+    status = batch_time(at, &completed);
+    if (status != E_OK) {
+        return status;
+    }
+    if (native_batch_ticket == UINT64_MAX) {
+        return E_OS_LIMIT;
+    }
+    if (Os_HostAtomicCompareExchange(&batch_state, 1, 0) != 0) {
+        return E_OS_STATE;
+    }
+    batch_epoch = at;
+    batch_count = count;
+    batch_needs_tick = (at != completed.epoch) ? 1u : 0u;
+    if (count != 0u) {
+        (void)memcpy((void *)batch_frames, (const void *)frames, (size_t)count * sizeof(frames[0]));
+    }
+    batch_completion.ticket = native_batch_ticket + UINT64_C(1);
+    batch_completion.epoch = at;
+    batch_completion.input_count = count;
+    batch_completion.input_status = ECU_OK;
+    input.kind = 3u;
+    input.epoch = at;
+    input.output_ticket = batch_completion.ticket;
+    (void)Os_HostAtomicExchange(&batch_state, 2);
+    status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), &mailbox_ticket);
+    if (status == E_OK) {
+        native_batch_ticket = batch_completion.ticket;
+        native_input_epoch = at;
+        *ticket = native_batch_ticket;
+    } else {
+        (void)Os_HostAtomicExchange(&batch_state, 0);
+    }
+    return status;
+}
+
+StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result)
+{
+    StatusType status;
+    if (result == NULL) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    status = native_context();
+    if (status != E_OK) {
+        return status;
+    }
+    if ((ticket == UINT64_C(0)) || (ticket != native_batch_ticket)) {
+        return E_OS_ID;
+    }
+    if (load(&batch_state) != 5) {
+        return E_OS_NOFUNC;
+    }
+    *result = batch_completion;
+    (void)Os_HostAtomicExchange(&batch_state, 0);
+    return E_OK;
+}
+
+sint32 Os_IntegrationTimingAuthorized(void) { return (Ecu_SchMTimingActive() == TRUE) ? 1 : 0; }
+
+void Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType predicate)
+{
+    if ((id == ECU_TARGET_TASK) && (pending == 0u) && ((predicate & ECU_TARGET_EVENT_IO) != 0u)) {
+        if ((Os_MailboxQuiescent() != 0) && (output_pending == 0u)) {
+            if ((load(&batch_state) == 4) &&
+                ((batch_needs_tick == 0u) || (processed_tick == batch_epoch))) {
+                (void)Os_HostAtomicCompareExchange(&batch_state, 5, 4);
+            }
+        }
+    }
+}
+
+Ecu_StatusType Ecu_TargetEnqueueTransmit(
+    uint8 controller,
+    PduIdType pdu,
+    uint32_t id,
+    uint8_t dlc,
+    const uint8_t *data,
+    boolean brs,
+    uint32 data_phase_bitrate)
+{
+    static uint64_t
+        next_output_ticket;       /**< Owner-only monotonic output identity; initially zero. */
+    static unsigned output_write; /**< Owner-only next publication slot; initially zero. */
+    Ecu_OutputSlotType *slot = &outputs[output_write];
+    if (Ecu_TargetIsOwner() == 0) {
+        return ECU_ERR_IO;
+    }
+    boolean writable = Can_IsWireLength(id, dlc) && (data != NULL) && Can_IsValidId(id) &&
+        (next_output_ticket != UINT64_MAX);
+    if (writable) {
+        writable = load(&slot->state) == 0;
+    }
+    if (!writable) {
+        fail();
+        return ECU_ERR_IO;
+    }
+    slot->driver_token = Can_HostTransmitTokenFor(controller);
+    if (slot->driver_token == UINT64_C(0)) {
+        fail();
+        return ECU_ERR_IO;
+    }
+    ++next_output_ticket;
+    slot->record.ticket = next_output_ticket;
+    slot->record.epoch = epoch;
+    slot->record.pdu = pdu;
+    slot->record.channel = controller;
+    slot->record.can_id = id;
+    slot->record.dlc = dlc;
+    slot->record.brs = brs;
+    slot->record.data_phase_bitrate = data_phase_bitrate;
+    (void)memset(slot->record.data, 0, sizeof(slot->record.data));
+    if (dlc != 0u) {
+        (void)memcpy(slot->record.data, data, dlc);
+    }
+    ++output_pending;
+    output_write = (output_write + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
+    (void)Os_HostAtomicExchange(&slot->state, 1);
+    /* The tick cannot complete before this confirmation; a failed wake only delays it
+     * to the host's timed wait, and a signal failure already closes the target. */
+    (void)Os_TargetNotifyNative();
+    return ECU_OK;
+}
+
+StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record)
+{
+    static unsigned output_read; /**< Native-only next take slot; initially zero. */
+    StatusType status;
+    Ecu_OutputSlotType *slot = &outputs[output_read];
+    if (record == NULL) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    status = native_context();
+    if (status == E_OK) {
+        if (Os_HostAtomicCompareExchange(&slot->state, 2, 1) != 1) {
+            status = E_OS_NOFUNC;
+        } else {
+            *record = slot->record;
+            output_read = (output_read + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
+        }
+    }
+    return status;
+}
+
+StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
+{
+    static unsigned output_confirm; /**< Native-only next confirmation slot; initially zero. */
+    Ecu_OutputSlotType *slot = &outputs[output_confirm];
+    Ecu_InputType input = {0};
+    uint64_t mailbox_ticket;
+    StatusType status = native_context();
+    if (status != E_OK) {
+        return status;
+    }
+    if ((load(&slot->state) != 2) || (slot->record.ticket != ticket) || (slot->record.pdu != pdu)) {
+        return E_OS_ID;
+    }
+    if (Os_HostAtomicCompareExchange(&slot->state, 3, 2) != 2) {
+        return E_OS_STATE;
+    }
+    input.kind = 2u;
+    input.output_ticket = ticket;
+    input.pdu = pdu;
+    status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), &mailbox_ticket);
+    if (status == E_OK) {
+        output_confirm = (output_confirm + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
+    } else if (Os_HostAtomicCompareExchange(&slot->state, 2, 3) != 3) {
+        fail();
+    } else {
+        /* Mailbox refusal keeps the taken output available for a retry. */
+    }
+    return status;
+}
+
 void Ecu_TargetTask(void)
 {
     const EventMaskType mask = ECU_TARGET_EVENT_PERIODIC | ECU_TARGET_EVENT_IO;

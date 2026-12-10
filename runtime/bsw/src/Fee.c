@@ -1,9 +1,42 @@
-/** @file Asynchronous, dual-bank flash EEPROM emulation over the Fls service. */
+/** @file Asynchronous, dual-bank flash EEPROM emulation over the Fls service.
+ * FEE_STATE protects job admission; MainFunction owns the flash engine.
+ */
+
+/* === Includes =========================================================== */
 #include "Fee.h"
-#include "Det.h"
 #include "Fls.h"
+#include "Det.h"
 #include "SchM_Fee.h"
 
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
+#error "Fee.c -> Fee.h: missing AUTOSAR release"
+#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.c -> Fee.h: incompatible AUTOSAR release"
+#endif
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "Fee.c -> Det.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.c -> Det.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
+#error "Fee.c -> Fls.h: missing AUTOSAR release"
+#elif (FLS_AR_RELEASE_MAJOR_VERSION != 4U) || (FLS_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.c -> Fls.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "Fee.c -> SchM_Fee.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.c -> SchM_Fee.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Macros ===================================================== */
 #define FEE_API_INIT             0x00u
 #define FEE_API_READ             0x02u
 #define FEE_API_WRITE            0x03u
@@ -16,17 +49,6 @@
 #define FEE_E_PARAM_POINTER     0x04u
 #define FEE_E_INVALID_BLOCK_LEN 0x05u
 #define FEE_E_BUSY              0x06u
-
-typedef enum { FEE_IDLE, FEE_READ, FEE_WRITE, FEE_INVALIDATE } Fee_OperationType;
-typedef struct {
-    uint16 index;        /**< Configured block index once the request is admitted. */
-    uint8 *destination;  /**< Read buffer, valid through completion of FEE_READ. */
-    const uint8 *source; /**< Write buffer for FEE_WRITE; NULL for invalidation. */
-    uint16 offset;       /**< Byte offset used only for FEE_READ. */
-    uint16 length;       /**< Byte count used only for FEE_READ. */
-    Fee_OperationType operation;
-} Fee_JobType;
-
 /* Metadata is five little-endian words: magic, two fields and their complements.
  * The bank metadata marks RECEIVING. A separate all-zero page publishes ACTIVE.
  * Records have the same metadata shape, then padded data, then a separate all-zero page.
@@ -37,6 +59,16 @@ typedef struct {
 #define FEE_ERASED_BYTE  0xffu
 #define FEE_NO_BANK      2u
 
+/* === Private Types ====================================================== */
+typedef enum { FEE_IDLE, FEE_READ, FEE_WRITE, FEE_INVALIDATE } Fee_OperationType;
+typedef struct {
+    uint16 index;        /**< Configured block index once the request is admitted. */
+    uint8 *destination;  /**< Read buffer, valid through completion of FEE_READ. */
+    const uint8 *source; /**< Write buffer for FEE_WRITE; NULL for invalidation. */
+    uint16 offset;       /**< Byte offset used only for FEE_READ. */
+    uint16 length;       /**< Byte count used only for FEE_READ. */
+    Fee_OperationType operation;
+} Fee_JobType;
 typedef enum {
     FEE_PROBE_BANK,
     FEE_SELECT_BANK,
@@ -78,6 +110,7 @@ typedef struct {
     uint32 length;         /**< Current record payload length, zero for an invalidation. */
 } Fee_EngineType;
 
+/* === Private Data ======================================================= */
 #define FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
 static const Fee_ConfigType *fee_config FEE_VAR_CLEARED; /**< Borrowed until the next Init. */
@@ -88,9 +121,16 @@ static Fee_EngineType fee_engine FEE_VAR_CLEARED;      /**< Engine state owned b
 #define FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Fee.c -> Fee_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.c -> Fee_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Functions ================================================== */
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-
 static FEE_CODE uint32 Fee_Align(uint32 bytes, uint32 page)
 {
     return ((bytes + page - 1u) / page) * page;
@@ -151,26 +191,6 @@ static FEE_CODE uint8 Fee_CheckConfig(const Fee_ConfigType *config)
     return error;
 }
 
-FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr)
-{
-    const uint8 error = Fee_CheckConfig(ConfigPtr);
-    if (error != 0u) {
-        (void)Det_ReportError(FEE_MODULE_ID, 0u, FEE_API_INIT, error);
-    } else {
-        const Fee_EngineType initial = {.phase = FEE_PROBE_BANK, .active = FEE_NO_BANK};
-        for (uint16 i = 0u; i < ConfigPtr->count; ++i) {
-            ConfigPtr->index[i] = 0u;
-        }
-        SchM_Enter_Fee_FEE_STATE();
-        fee_config = ConfigPtr;
-        fee_engine = initial;
-        fee_job.operation = FEE_IDLE;
-        fee_result = MEMIF_JOB_PENDING;
-        fee_starting = TRUE;
-        SchM_Exit_Fee_FEE_STATE();
-    }
-}
-
 static FEE_CODE uint8 Fee_CheckJob(const Fee_JobType *job, const Fee_BlockType *block)
 {
     uint8 error = 0u;
@@ -221,51 +241,6 @@ static FEE_CODE Std_ReturnType Fee_Queue(uint8 api, uint16 number, Fee_JobType j
         /* Accepted. */
     }
     return accepted;
-}
-
-FEE_CODE Std_ReturnType
-Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length)
-{
-    const Fee_JobType job = {0u, DataBufferPtr, NULL_PTR, BlockOffset, Length, FEE_READ};
-    return Fee_Queue(FEE_API_READ, BlockNumber, job);
-}
-
-FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr)
-{
-    const Fee_JobType job = {0u, NULL_PTR, DataBufferPtr, 0u, 0u, FEE_WRITE};
-    return Fee_Queue(FEE_API_WRITE, BlockNumber, job);
-}
-
-FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber)
-{
-    const Fee_JobType job = {0u, NULL_PTR, NULL_PTR, 0u, 0u, FEE_INVALIDATE};
-    return Fee_Queue(FEE_API_INVALIDATE_BLOCK, BlockNumber, job);
-}
-
-FEE_CODE MemIf_StatusType Fee_GetStatus(void)
-{
-    MemIf_StatusType status = MEMIF_UNINIT;
-    SchM_Enter_Fee_FEE_STATE();
-    if (fee_config != NULL_PTR) {
-        status = fee_starting ? MEMIF_BUSY_INTERNAL : MEMIF_IDLE;
-        if (fee_job.operation != FEE_IDLE) {
-            status = MEMIF_BUSY;
-        }
-    }
-    SchM_Exit_Fee_FEE_STATE();
-    return status;
-}
-
-FEE_CODE MemIf_JobResultType Fee_GetJobResult(void)
-{
-    SchM_Enter_Fee_FEE_STATE();
-    const boolean initialized = fee_config != NULL_PTR;
-    const MemIf_JobResultType result = initialized ? fee_result : MEMIF_JOB_FAILED;
-    SchM_Exit_Fee_FEE_STATE();
-    if (!initialized) {
-        (void)Det_ReportError(FEE_MODULE_ID, 0u, FEE_API_GET_JOB_RESULT, FEE_E_UNINIT);
-    }
-    return result;
 }
 
 static FEE_CODE void Fee_Complete(MemIf_JobResultType result)
@@ -768,6 +743,76 @@ static FEE_CODE void Fee_Tick(const Fee_JobType *job)
         }
     }
 }
+#define FEE_STOP_SEC_CODE
+#include "Fee_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define FEE_START_SEC_CODE
+#include "Fee_MemMap.h"
+FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr)
+{
+    const uint8 error = Fee_CheckConfig(ConfigPtr);
+    if (error != 0u) {
+        (void)Det_ReportError(FEE_MODULE_ID, 0u, FEE_API_INIT, error);
+    } else {
+        const Fee_EngineType initial = {.phase = FEE_PROBE_BANK, .active = FEE_NO_BANK};
+        for (uint16 i = 0u; i < ConfigPtr->count; ++i) {
+            ConfigPtr->index[i] = 0u;
+        }
+        SchM_Enter_Fee_FEE_STATE();
+        fee_config = ConfigPtr;
+        fee_engine = initial;
+        fee_job.operation = FEE_IDLE;
+        fee_result = MEMIF_JOB_PENDING;
+        fee_starting = TRUE;
+        SchM_Exit_Fee_FEE_STATE();
+    }
+}
+
+FEE_CODE Std_ReturnType
+Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length)
+{
+    const Fee_JobType job = {0u, DataBufferPtr, NULL_PTR, BlockOffset, Length, FEE_READ};
+    return Fee_Queue(FEE_API_READ, BlockNumber, job);
+}
+
+FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr)
+{
+    const Fee_JobType job = {0u, NULL_PTR, DataBufferPtr, 0u, 0u, FEE_WRITE};
+    return Fee_Queue(FEE_API_WRITE, BlockNumber, job);
+}
+
+FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber)
+{
+    const Fee_JobType job = {0u, NULL_PTR, NULL_PTR, 0u, 0u, FEE_INVALIDATE};
+    return Fee_Queue(FEE_API_INVALIDATE_BLOCK, BlockNumber, job);
+}
+
+FEE_CODE MemIf_StatusType Fee_GetStatus(void)
+{
+    MemIf_StatusType status = MEMIF_UNINIT;
+    SchM_Enter_Fee_FEE_STATE();
+    if (fee_config != NULL_PTR) {
+        status = fee_starting ? MEMIF_BUSY_INTERNAL : MEMIF_IDLE;
+        if (fee_job.operation != FEE_IDLE) {
+            status = MEMIF_BUSY;
+        }
+    }
+    SchM_Exit_Fee_FEE_STATE();
+    return status;
+}
+
+FEE_CODE MemIf_JobResultType Fee_GetJobResult(void)
+{
+    SchM_Enter_Fee_FEE_STATE();
+    const boolean initialized = fee_config != NULL_PTR;
+    const MemIf_JobResultType result = initialized ? fee_result : MEMIF_JOB_FAILED;
+    SchM_Exit_Fee_FEE_STATE();
+    if (!initialized) {
+        (void)Det_ReportError(FEE_MODULE_ID, 0u, FEE_API_GET_JOB_RESULT, FEE_E_UNINIT);
+    }
+    return result;
+}
 
 FEE_CODE void Fee_MainFunction(void)
 {
@@ -791,38 +836,3 @@ FEE_CODE void Fee_MainFunction(void)
 }
 #define FEE_STOP_SEC_CODE
 #include "Fee_MemMap.h"
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
-#error "Fee.c -> Fee.h: missing AUTOSAR release"
-#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.c -> Fee.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Fee.c -> Fee_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.c -> Fee_MemMap.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
-#error "Fee.c -> Det.h: missing AUTOSAR release"
-#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.c -> Det.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
-#error "Fee.c -> Fls.h: missing AUTOSAR release"
-#elif (FLS_AR_RELEASE_MAJOR_VERSION != 4U) || (FLS_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.c -> Fls.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
-#error "Fee.c -> SchM_Fee.h: missing AUTOSAR release"
-#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.c -> SchM_Fee.h: incompatible AUTOSAR release"
-#endif

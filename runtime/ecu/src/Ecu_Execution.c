@@ -1,6 +1,10 @@
 /** @file Forward ECU transmission to the controlled target. */
+
+/* === Includes =========================================================== */
 #include "Ecu_Execution.h"
 #include "Ecu_Target.h"
+
+/* === Public Functions & Callbacks ======================================= */
 Ecu_StatusType Ecu_ExecutionTransmit(
     Can_TxSinkType sink,
     uint8 controller,
