@@ -804,7 +804,10 @@ class NativeFacilitySyncTests(unittest.TestCase):
                         source = host.read_text(encoding="utf-8")
                         selected = "(reserve > OS_HOST_DEFAULT_STACK) ? reserve : OS_HOST_DEFAULT_STACK"
                         self.assertEqual(source.count(selected), 1)
-                        host.write_text(source.replace(selected, "OS_HOST_DEFAULT_STACK"), encoding="utf-8")
+                        host.write_text(
+                            source.replace(selected, "((void)reserve, OS_HOST_DEFAULT_STACK)"),
+                            encoding="utf-8",
+                        )
                         mutant_output = directory / "small-shadow-output"
                         mutant_output.mkdir(mode=0o700)
                         mutant, _ = os_suites.build(
