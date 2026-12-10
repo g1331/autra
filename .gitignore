@@ -23,6 +23,18 @@ build/
 .orca/
 .scratch/autosar-platform/research/*.tmp.zip
 
+# 本地 IDE 配置、索引与系统文件。
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.user
+cmake-build-*/
+.cache/
+.DS_Store
+Thumbs.db
+
 # Per-machine CodeGraph index; initialize locally with `codegraph init`.
 .codegraph/
 .cortexkit/
