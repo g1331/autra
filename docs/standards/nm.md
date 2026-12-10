@@ -1,12 +1,14 @@
 # Nm
 
-固定依据为 [AUTOSAR CP R24-11 Network Management Interface](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf)。每个 `NmChannelConfig` 通过 `NmComMChannelRef` 与 ComM 和 CanNm 共享通道句柄，采用 `NM_BUSNM_CANNM`。Nm 被动参数与 CanNm 的 ECU 级开关一致（ECUC_Nm_00242）。CAN/NONE 与 CDD/NONE 通道无 Nm 映射。
+固定依据为 [AUTOSAR CP R24-11 Network Management Interface](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_NetworkManagementInterface.pdf)。
 
-Nm 分派主动请求、释放、被动启动和状态查询，并向 ComM 转发 Network Start、Network、Prepare Bus-Sleep 与 Bus-Sleep 通知。ComM 的 SILENT 阶段保持 CanIf 接收，最后关闭控制器。CanIf 报告 NM 发送失败时，经 Nm 转发给目标运行时跟踪。Nm 通道独立运行，高层通过现有主机协调关机入口复用 `Ecu_HostGoDown`。正常关闭按 `Dem_Shutdown`、`NvM_WriteAll` 和存储提交的顺序完成有界落盘。
-
-选定配置范围为单 ECU 的独立 CAN 网络。集群 coordinator、同步 PNC 关闭、PNC 学习和动态映射、其他总线 Nm、远端睡眠 API、硬件 ECU 唤醒和睡眠目标路径属于 #774／#769 后续范围。
-
-HostBatchV3 的 `COMM <ComMChannelId> FULL`／`NO` 使用配置中专属于该通道的 ComM 用户。`MODE <CanControllerId> BUS_OFF_HOLD` 在控制器每次重启后再次注入 Bus-Off，`BUS_OFF_CLEAR` 解除该控制。每个接受的批次在原回执前发布逐网络 `NM_STATE` 行，以批次编号和 epoch 关联。HostBatchV2 协商继续可用。
+- 不适用（归属：AUTOSAR Nm 规范的上游需求映射）：SWS_Nm_NA_00999。
+- 不适用（归属：AUTOSAR Nm 规范的实现方式说明）：SWS_Nm_00091。该条允许选择宏实现。
+- 差距 #202：SWS_Nm_00028。回调的目标中断入口仍需实测。
+- 差距 #876：SWS_Nm_00117、00247、00274–00276、00283。补齐标准类型头及导入类型，裁决初始化指针契约。
+- 差距 #876：SWS_Nm_00037–00040、00130、00132、00166、00289、00495–00498。补齐 PDU、节点标识及重复请求接口，在 Nm 边界拒绝被动通道的主动请求。
+- 差距 #876：ECUC_Nm_00196、00198、00199、00201、00203、00243、00245。补齐全局配置、计数、DET、链接期变体及分区引用。
+- 差距 #876：SWS_Nm_00055、00243、00484–00486。补齐可配置的协调器和 DET 开关，以及真实分区绑定与跨分区调用。
 
 ## MISRA 源码记录
 

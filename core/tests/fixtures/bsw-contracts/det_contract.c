@@ -81,7 +81,8 @@ int main(int argc, char **argv)
 {
     /* R24-11 BSWGeneral Appendix A.2 and the module API tables, independent of runtime. */
     assert(DET_MODULE_ID == 15u);
-    /* Verifies: SWS_Det_00008, SWS_Det_00009, SWS_Det_00010, SWS_Det_01001 */
+    /* Verifies: SWS_Det_00015
+     * Verifies: SWS_Det_00008, SWS_Det_00009, SWS_Det_00010, SWS_Det_01001 */
     /* Verifies: SWS_Det_00014, SWS_Det_00018, SWS_Det_00019, SWS_Det_00020 */
     /* Verifies: SWS_Det_00024, SWS_Det_00025, SWS_Det_00026, SWS_Det_00035 */
     /* Verifies: SWS_Det_00207, SWS_Det_00208, SWS_Det_00501, SWS_Det_00503 */

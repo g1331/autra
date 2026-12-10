@@ -40,13 +40,19 @@ R24-11 中标记为 DRAFT 的条款（例如 LSduR 全文，`SWS_Com_91019／910
 
 ## 5. 条款处置与核算
 
-各模块篇是条款处置在文档一侧的记录（[ADR 0017](../adr/0017-requirement-disposition-in-tests-and-standards.md)）。模块整改以 `AUTOSAR_CP_MOD_SpecificationsARXML.zip` 中该模块文档的全部条目为清单（不从 PDF 抓编号，含 `ECUC_`、`CONSTR`、`NA` 前缀），以模块在所选配置下的适用义务为边界，不因示例未使用而省略必需能力，也不无条件扩展到所有可选变体。只有紧跟显式标记、且写在对应来源中的编号才计入处置；未对照原文的编号不能写成已核对。测试在注释中写 `Verifies: <编号>`。模块篇中写以下几种：`已核对（<核对方式>）：` 记录审阅确认、在所选配置下已满足的条目，核对方式在括号中写出具体证据（函数、类型、测试或生成样本对象），不让多行共用泛泛说明，尚未实现或移交的部分不能写成已核对；`不适用（配置：<ECUC 参数编号>[=<值>]）：` 记录产品不支持的配置下才适用的条目，理由中的每个参数都须有带 `Rejects: <ECUC 参数编号>` 注释的拒绝测试；`不适用（归属：<承担者>）：` 记录属于其他模块、集成方或配置工具的条目；`差距 #<Issue>：` 记录差距。分组处置可写成表格，但每个编号单元格须以标记开头。`SWS_BSWGeneral` 的条款对每个模块各自成立，其标记在冒号前写模块缩写，如 `Verifies[CanIf]:`、`差距 #59[CanIf]：`；覆盖全部已交付模块的检查或对所有模块成立的结论写 `[*]`。其他模块的标记和不带限定的标记都不替本模块处置。核算用下面的命令现算，结果不入库：
+以 R24-11 SpecificationsARXML 的文档清单为准。条款的实现证据随可执行测试维护，详见 [ADR 0017](../adr/0017-requirement-disposition-in-tests-and-standards.md)。
+
+- 单条款测试使用 `test_<编号>_<行为>`。多条款测试使用 `Verifies: <编号列表>`。
+- 生成前拒绝的配置使用 `Rejects: ECUC_<编号> => <受控条款列表>`，由原位测试同时记录拒绝条件和受控条款。
+- 模块篇记录归属、开放差距、规范冲突裁决和 MISRA 记录。旧模块的源码核对与配置表行仍由工具读取，迁移时以可执行证据替换。
+- 通用义务使用 `Verifies[CanIf]:`、`Rejects[CanIf]:` 等模块限定。覆盖全部已交付模块的检查用 `[*]`。
 
 ```powershell
 uv run --locked python -m autosar_tooling requirements SWS_CANInterface
+uv run --locked python -m autosar_tooling requirements
 ```
 
-参数为文档名（`AUTOSAR_CP_<文档名>.pdf`）。命令输出各类别的条目数，并列出未处置条目（标注 draft／obsolete）、缺少拒绝测试的配置条件与失效引用。失效引用指带有该文档的前缀、但 R24-11 中没有的编号；未加标记的编号也会检查。三者任一非空即失败；`--stale-only` 只检查失效引用。模块整改完成后（`requirements <文档>` 的未处置条目与失效引用均为零），运行 `requirements --update <文档>` 把该文档的编号清单写入 `core/resources/requirements/` 并提交，同时将其从 `acceptance.yml` 的 `STALE_ONLY` 移除，必需检查随后按清单核算（不带文档参数的 `requirements`，不需要档案）。`SWS_BSWGeneral` 按模块核算：`requirements SWS_BSWGeneral --module <模块缩写>`，整改完成后用 `requirements --update SWS_BSWGeneral --module <模块缩写>` 把模块登记到该文档的清单。一个标记后可列多个完整编号，用 `、`、`,`、`／` 或空格分隔，编号可加反引号；同前缀的后续编号可用 `／`、`,` 续写，或用 `–` 表示范围，如 `不适用（<理由>）：SWS_<Mod>_00001／00003、SWS_<Mod>_00907–00910`（示例中的 `<Mod>` 不构成引用）。一个标记只连续计入同一文档、仅以分隔符相连的编号：说明写进标记括号（`已核对（源码：…）：`），引用另一文档时另起标记。格式化工具会把超长注释行折到下一行，使编号脱离 `Verifies:` 标记、不再计入；标记行保持在列宽以内，格式化测试文件后重新核算。
+第一条从固定档案核算指定文档，第二条离线核算提交的全部清单。失效引用、未处置条目或无拒绝证据的配置条件均使核算失败。新增文档用 `requirements --update <文档>` 写入清单，通用文档用 `--module <Mip>` 登记后按模块核算。
 
 `python -m autosar_tooling coverage --output <目录>` 用同一核算为每个已交付模块计数，生成 README 与[产品与技术路线](../architecture/roadmap.md)对应的架构图（`architecture.svg`、`architecture-full.svg`）；它要求模块表与档案中的 SWS 文档逐份一致。master 上由 `Coverage reports` 工作流生成，与测试覆盖率报告一起发布到 GitHub Pages，结果不提交。
 
@@ -54,7 +60,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 
 ## 6. 模块义务索引
 
-每个模块一篇，记录所用文档的文件身份、已定位条款、义务要点、条款处置和该模块的已知差距。
+各模块篇保留规范来源、归属边界、差距、规范冲突裁决和 MISRA 记录。
 
 | 篇 | 范围 |
 | --- | --- |
@@ -67,6 +73,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 | [OS](os/README.md) | AUTOSAR OS 与 OSEK/VDX OS 2.2.3 |
 | [COM](com.md)、[PduR](pdur.md)、[LSduR](lsdur.md) | 信号与 PDU 路由 |
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md) | CAN 接口、驱动与传输层 |
+| [Crc](crc.md) | CRC 计算与供应方发布缺口 |
 | [Fls](fls.md) | 异步 Flash 驱动与主机虚拟 NOR 扇区 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
@@ -78,7 +85,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 
 以下跨模块事项不能由现有记录推定为已完成，也不能以“主机专属”为由延期；各项退出条件是取得合法正文、完成对应模块的全文核对与独立验收。
 
-- **逐条全文审计未完成。** 除 Can、CanIf、CanTp、Dcm、LSduR、PduR、Com、ComM 与 BswM 已逐条处置外，各模块篇中的条款是已定位条款，不是完整适用矩阵；各模块全部必需 API、状态、错误、回调、BSWMD、配置语义与可选条件须在模块整改时闭合，未处置条目以 [§5](#5-条款处置与核算) 的核算命令为准。
+- **逐条全文审计未完成。** 除已提交编号清单的模块外，各模块篇中的条款是已定位条款，不是完整适用矩阵；各模块全部必需 API、状态、错误、回调、BSWMD、配置语义与可选条件须在模块整改时闭合，未处置条目以 [§5](#5-条款处置与核算) 的核算命令为准。
 - **主机持久化**：[Crc](crc.md)、[Fee](fee.md)、[NvM](nvm.md) 与 [Dem](dem.md) 记录所选接口、出错行为及主机文件边界。Security 待接入主线。
 - **MISRA**：221 项 assessment 当前均为 `not_assessed`，生成工程源码分析 `passed=false`；固定 addon 的已知限制（R21.8 仍报告 `getenv`，终止函数清单缺 `_Exit`／`quick_exit`，errno／mmap 模型差异）只作核查线索。另见[未覆盖66项的冻结人工记录](os/native-facilities/storage-interrupts.md#人工评估的配置与证据范围)，与有checker的155项独立汇总；D4.7仅按#399的具体COM拒绝消费闭包补评；不自动评估当前seal，分类不代表正式偏离完成或总体符合性，retained及其他义务保持。
 - **资料可用性**：部分工作树只有官方资料索引而无原件；R24-11 `TR_ChangeDocumentation.zip` 不在官方清单内且未取得；`AUTOSAR_CP_TR_ModelingShowCases.pdf` 已引用（跨源 ARPackage 片段合法）但未加入已匹配 SHA-256 的文件身份声明。

@@ -1,12 +1,10 @@
 """Account one specification's official requirement IDs against their dispositions.
 
 The official items are the TRACE and TRACEABLE-TABLE elements of the document in
-AUTOSAR_CP_MOD_SpecificationsARXML.zip. An item is disposed of only by IDs that follow
-a disposition marker (ADR 0017): Verifies: in the test trees; 已核对, 不适用 or 差距 in
-the documents under docs/standards/. A configuration-conditional 不适用 holds only while
-a Rejects: test proves that the product refuses each named ECUC parameter. Every mention,
-marked or not, is checked for stale IDs. The result is computed on each run and never
-written to the repository.
+AUTOSAR_CP_MOD_SpecificationsARXML.zip. Test function names and Verifies: mark verified
+items, and Rejects: ECUC_... => SWS_... marks configuration exclusions (ADR 0017).
+The standards documents record ownership and gaps, and can still account legacy
+review and configuration markers. Every citation is checked for stale IDs.
 
 SWS_BSWGeneral obligates every BSW module, so its items are accounted per module: a marker
 disposes of them only with a module qualifier before its colon, Verifies[CanIf]: for one
@@ -59,11 +57,31 @@ DOCUMENT_MARKER = re.compile(
     rf"|(?P<owner>不适用（归属[：:][ \t]*[^）\n]+）)|(?P<gap>差距[ \t]*#\d+)){QUALIFIER}[：:][ \t]*`?"
 )
 # A Rejects: test proves that the product refuses a configuration before generation.
-REJECTS = re.compile(r"Rejects:[ \t]*`?")
-PARAMETER = re.compile(r"(?<![A-Za-z0-9_])ECUC_[A-Za-z0-9]+_\d+(?!\d)", re.IGNORECASE)
+REJECTS = re.compile(rf"Rejects{QUALIFIER}:[ \t]*`?")
+PARAMETER = re.compile(r"(?<![A-Za-z0-9_])(ECUC_[A-Za-z0-9]+_)(\d+)(?![A-Za-z0-9_])", re.IGNORECASE)
 # Between the full IDs after one marker: spaces or backticks on the same line, or a list
 # separator that may continue on the next comment line (CRLF in a Windows checkout).
 SEPARATOR = re.compile(r"`?(?:[ \t]*[,，、／/][ \t]*(?:\r?\n[ \t]*(?://|\*|#)?[ \t]*)?|[ \t]+)`?|`")
+COMMENT_SPACE = r"[ \t]*(?:\r?\n[ \t]*(?://|\*|#)[ \t]*)?"
+REJECTS_ARROW = re.compile(rf"`?{COMMENT_SPACE}=>{COMMENT_SPACE}`?")
+# Match definitions in the test languages, excluding C prototypes and call sites.
+TEST_DEFINITION = {
+    ".c": re.compile(r"(?m)^[ \t]*(?:static\s+)?void\s+(test_[A-Za-z0-9_]+)\s*\(\s*(?:void\s*)?\)\s*\{"),
+    ".rs": re.compile(
+        r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?fn\s+(test_[A-Za-z0-9_]+)\s*\([^;{}]*\)[^;{}]*\{"
+        r"|^[ \t]*#\[\s*test\s*\]\s*(?:#\[[^\n]*\]\s*)*(?:pub\s+)?fn\s+([A-Za-z0-9_]+)\s*\([^;{}]*\)[^;{}]*\{"
+    ),
+    ".py": re.compile(r"(?m)^[ \t]*(?:async[ \t]+)?def[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\("),
+}
+DOUBLE_QUOTED = r'"(?:\\[\s\S]|[^"\\])*"'
+QUOTED = DOUBLE_QUOTED + r"|'(?:\\[\s\S]|[^'\\])*'"
+C_NON_CODE = re.compile(r"/\*[\s\S]*?\*/|//[^\n]*|" + QUOTED)
+RUST_NON_CODE = re.compile(
+    r"""r(?P<hashes>#*)"[\s\S]*?"(?P=hashes)|/\*[\s\S]*?\*/|//[^\n]*|'(?:\\.|[^'\\\n])'|"""
+    + DOUBLE_QUOTED
+)
+PYTHON_NON_CODE = re.compile(r"""\x22{3}[\s\S]*?\x22{3}|'{3}[\s\S]*?'{3}|\#[^\n]*|""" + QUOTED)
+NON_CODE = {".c": C_NON_CODE, ".rs": RUST_NON_CODE, ".py": PYTHON_NON_CODE}
 CATEGORIES = {
     "verified": "verified",
     "inspected": "inspected",
@@ -161,55 +179,93 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
     # A few items have no number (SWS_LSduR_NA): their "prefix" is the whole ID, cited as a word.
     numbered = sorted((item for item in prefixes if item.endswith("_")), key=len, reverse=True)
     whole = sorted((item for item in prefixes if not item.endswith("_")), key=len, reverse=True)
-    alternatives = "|".join(re.escape(item) for item in numbered) or "(?!)"
-    # The ID must start a word: "CONSTR_" (a TPS prefix) must not match inside "SWS_CANIF_CONSTR_00001".
-    head = re.compile(rf"(?<![A-Za-z0-9_])({alternatives})(\d+)(?!\d)", re.IGNORECASE)
+    document = path.startswith(f"{STANDARDS}/")
+    test = path.startswith(("tests/", "core/tests/"))
+    alternatives = [re.escape(item) for item in numbered]
+    # Follow mixed-module lists without emitting another catalog's IDs as citations.
+    # This also consumes a module-specific constraint before a bare CONSTR_ can match.
+    if test:
+        alternatives.append(r"(?:CP_)?SWS_[A-Za-z0-9]+_(?:CONSTR_|NA_)?|ECUC_[A-Za-z0-9]+_")
+    left = r"(?<![A-Za-z0-9_])" if not test else r"(?<![A-Za-z0-9])"
+    right = r"(?!\d)" if not test else r"(?![A-Za-z0-9])"
+    head = re.compile(rf"{left}({'|'.join(alternatives) or '(?!)'})(\d+){right}", re.IGNORECASE)
     groups = {}
-    if whole:
-        bare = re.compile(rf"(?<![A-Za-z0-9_])({'|'.join(map(re.escape, whole))})(?![A-Za-z0-9_])", re.IGNORECASE)
-        for match in bare.finditer(text):
-            groups[match.start()] = (match.end(), [match.group(1).upper()], [False])
-    for match in head.finditer(text):
-        stem, width = match.group(1).upper(), len(match.group(2))
-        # A range yields its endpoints and the numbers between.
-        numbers = [(int(match.group(2)), False)]
+    relevant = set()
+
+    def numbered_ids(match: re.Match[str]) -> tuple[int, list[str], list[bool]]:
+        stem, digits = match.group(1).upper(), match.group(2)
+        width = len(digits)
+        numbers = [(int(digits), False)]
         position = match.end()
         while (more := CONTINUATION.match(text, position)) and len(more.group(2)) == width:
             if more.group(1):
                 numbers.extend((number, True) for number in range(numbers[-1][0] + 1, int(more.group(2))))
             numbers.append((int(more.group(2)), False))
             position = more.end()
-        groups[match.start()] = (position, [f"{stem}{number:0{width}d}" for number, _ in numbers], [interior for _, interior in numbers])
+        return position, [f"{stem}{number:0{width}d}" for number, _ in numbers], [interior for _, interior in numbers]
+
+    if whole:
+        bare = re.compile(rf"(?<![A-Za-z0-9_])({'|'.join(map(re.escape, whole))})(?![A-Za-z0-9_])", re.IGNORECASE)
+        for match in bare.finditer(text):
+            groups[match.start()] = (match.end(), [match.group(1).upper()], [False])
+            relevant.add(match.start())
+    for match in head.finditer(text):
+        if match.group(1).upper() in numbered:
+            relevant.add(match.start())
+        groups[match.start()] = numbered_ids(match)
     groups = dict(sorted(groups.items()))
 
     def line(position: int) -> int:
         return text.count("\n", 0, position) + 1
 
-    document = path.startswith(f"{STANDARDS}/")
     categories, conditions, rejected = {}, [], set()
-    for marker in (DOCUMENT_MARKER if document else TEST_MARKER).finditer(text):
-        category = next(name for name in CATEGORIES if marker.groupdict().get(name))
-        position, listed = marker.end(), []
+
+    def list_ids(position: int) -> list[int]:
+        listed = []
         while position in groups:
             listed.append(position)
             if not (separator := SEPARATOR.match(text, groups[position][0])):
                 break
             position = separator.end()
+        return listed
+
+    suffix = Path(path).suffix
+    if test and relevant and (definition_pattern := TEST_DEFINITION.get(suffix)) and definition_pattern.search(text):
+        # Blank comments and strings without moving citation offsets.
+        code = NON_CODE[suffix].sub(lambda match: re.sub(r"[^\n]", " ", match.group()), text)
+        for definition in definition_pattern.finditer(code):
+            start, end = definition.span(definition.lastindex)
+            categories.update(dict.fromkeys((pos for pos in relevant if start <= pos < end), ("verified", None)))
+
+    for marker in (DOCUMENT_MARKER if document else TEST_MARKER).finditer(text):
+        category = next(name for name in CATEGORIES if marker.groupdict().get(name))
+        listed = list_ids(marker.end())
         categories.update(dict.fromkeys(listed, (category, marker.group("module"))))
         if category == "configuration" and listed:
-            parameters = tuple(item.upper() for item in PARAMETER.findall(marker.group("governing")))
+            parameters = tuple(item.group().upper() for item in PARAMETER.finditer(marker.group("governing")))
             conditions.append(Condition(path, line(marker.start()), parameters))
     if not document:
         for marker in REJECTS.finditer(text):
             position = marker.end()
+            parameters = []
             while parameter := PARAMETER.match(text, position):
-                rejected.add(parameter.group().upper())
-                if not (separator := SEPARATOR.match(text, parameter.end())):
+                position, identifiers, _ = numbered_ids(parameter)
+                parameters.extend(identifiers)
+                if REJECTS_ARROW.match(text, position):
+                    break
+                if not (separator := SEPARATOR.match(text, position)):
                     break
                 position = separator.end()
+            rejected.update(parameters)
+            if arrow := REJECTS_ARROW.match(text, position):
+                listed = list_ids(arrow.end())
+                if relevant.intersection(listed):
+                    categories.update(dict.fromkeys(listed, ("configuration", marker.group("module"))))
+                    conditions.append(Condition(path, line(marker.start()), tuple(parameters)))
     citations = [
         Citation(identifier, path, line(start), interior, *categories.get(start, (None, None)))
         for start, (_, identifiers, interiors) in groups.items()
+        if start in relevant
         for identifier, interior in zip(identifiers, interiors, strict=True)
     ]
     return Scan(citations, conditions, rejected)
@@ -220,7 +276,7 @@ def collect(root: Path, prefixes: set[str]) -> Scan:
     for source in SOURCES:
         location = root / source
         for path in sorted([location] if location.is_file() else location.rglob("*")):
-            if path.is_file():
+            if path.is_file() and path.suffix != ".pyc":
                 text = path.read_bytes().decode("utf-8", errors="replace")
                 part = scan(text, path.relative_to(root).as_posix(), prefixes)
                 found.citations += part.citations
@@ -288,8 +344,7 @@ def pinned(root: Path) -> dict:
     return next(item for item in records if item["environment"] == ARCHIVE_VARIABLE)
 
 
-def report(document: str, specification: Specification, root: Path, stale_only: bool, module: str | None = None) -> int:
-    found = collect(root, {prefix(key) for key in specification.items})
+def report(document: str, specification: Specification, found: Scan, stale_only: bool, module: str | None = None) -> int:
     counts, undisposed, stale, unproven = account(specification, found, module)
     scope = "" if module is None else " for every module" if module == EVERY_MODULE else f" for {module}"
     print(
@@ -343,14 +398,15 @@ def check(document: str, root: Path = ROOT, stale_only: bool = False, update: bo
         elif catalog.read_text(encoding="utf-8") != expected:
             print(f"error: {CATALOGS}/{catalog.name} differs from {archive.name}; run `python -m autosar_tooling requirements --update {document_name(document)}`", file=sys.stderr)
             status = 1
+    found = collect(root, {prefix(key) for key in specification.items})
     if not general:
-        return report(document, specification, root, stale_only) | status
+        return report(document, specification, found, stale_only) | status
     modules = [module] if module else registered
     if not modules and not stale_only:
         print(f"error: {document} is accounted per module; name one with --module <Mip>", file=sys.stderr)
         return 1
     for item in modules or [EVERY_MODULE]:
-        status |= report(document, specification, root, stale_only, item)
+        status |= report(document, specification, found, stale_only, item)
     return status
 
 
@@ -371,12 +427,13 @@ def check_catalogs(root: Path = ROOT) -> int:
         if source != digest:
             print(f"error: {CATALOGS}/{path.name} comes from archive {source}, but official.json pins {digest}; run `python -m autosar_tooling requirements --update {path.stem}`", file=sys.stderr)
             status = 1
+        found = collect(root, {prefix(key) for key in specification.items})
         if path.stem not in GENERAL:
-            status |= report(path.stem, specification, root, stale_only=False)
+            status |= report(path.stem, specification, found, stale_only=False)
             continue
         if not modules:
             print(f"error: {CATALOGS}/{path.name} registers no module", file=sys.stderr)
             status = 1
         for module in modules:
-            status |= report(path.stem, specification, root, stale_only=False, module=module)
+            status |= report(path.stem, specification, found, stale_only=False, module=module)
     return status

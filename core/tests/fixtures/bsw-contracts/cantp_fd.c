@@ -1,6 +1,7 @@
 /** Byte-level FD and connection contracts through the public CanTp interfaces.
  * Verifies: SWS_CanTp_00248, SWS_CanTp_00314, SWS_CanTp_00349, SWS_CanTp_00350
  * Verifies: SWS_CanTp_00351, SWS_CanTp_00354
+ * Verifies: SWS_CanTp_00120, 00121, 00122, 00190, 00287, 00035, 00328
  */
 #include "CanTp.h"
 #include "Det.h"

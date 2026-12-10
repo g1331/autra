@@ -44,7 +44,7 @@ fn det_configuration_selects_the_delivered_runtime_notification() {
 
 #[test]
 fn det_optional_features_are_refused_at_their_configuration_object() {
-    // Rejects: ECUC_Det_00003
+    // Rejects: ECUC_Det_00003 => SWS_Det_00011, 00052, 00301
     let mut sources = inputs();
     parameter(&mut sources, "General", "DetVersionInfoApi", "true");
     rejected_at(
@@ -53,7 +53,7 @@ fn det_optional_features_are_refused_at_their_configuration_object() {
         "ecuc.arxml",
         "/Configuration/Det/General",
     );
-    // Rejects: ECUC_Det_00006
+    // Rejects: ECUC_Det_00006 => SWS_Det_00034, 91002
     let mut sources = inputs();
     add_to_container(
         &mut sources,
@@ -69,7 +69,7 @@ fn det_optional_features_are_refused_at_their_configuration_object() {
         "ecuc.arxml",
         "/Configuration/Det/General",
     );
-    // Rejects: ECUC_Det_00005
+    // Rejects: ECUC_Det_00005 => SWS_Det_00181
     let mut sources = inputs();
     add_to_container(
         &mut sources,
@@ -119,7 +119,7 @@ fn det_optional_features_are_refused_at_their_configuration_object() {
 
 #[test]
 fn det_service_instances_are_refused_instead_of_losing_their_rte_binding() {
-    // Rejects: ECUC_Det_00008
+    // Rejects: ECUC_Det_00008 => SWS_Det_00200, 00202–00206
     // Verifies: ECUC_Det_00007
     let mut sources = inputs();
     let configuration = "<ECUC-CONTAINER-VALUE><SHORT-NAME>Config</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/Det/DetConfigSet</DEFINITION-REF></ECUC-CONTAINER-VALUE>";

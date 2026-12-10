@@ -2,23 +2,11 @@
 
 本篇属于[标准与规范基线](README.md)。依据为 [AUTOSAR CP R24-11 CRC Routines，文档 16](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CRCLibrary.pdf)。
 
-## 所选配置与条款处置
-
-| 范围 | 处置 |
-| --- | --- |
-| CRC8 SAE-J1850 | 已核对（Crc_CalculateCRC8 的签名与多项式）：SWS_Crc_00031、SWS_Crc_00073 |
-| CRC8H2F | 已核对（Crc_CalculateCRC8H2F 的签名与多项式）：SWS_Crc_00043、SWS_Crc_00075 |
-| CRC16 CCITT-FALSE | 已核对（Crc_CalculateCRC16 的签名与多项式）：SWS_Crc_00019、SWS_Crc_00077 |
-| CRC32 IEEE 802.3 | 已核对（Crc_CalculateCRC32 的签名与多项式）：SWS_Crc_00020、SWS_Crc_00081 |
-| 分段与向量 | `nvm_application.c` 在主机 ECU 上检查四种算法的固定向量，并比较分段 CRC32 和期望值。 |
-| 错误检测 | §7.6.1 无开发错误，§8.3 将有效参数交由调用方保证。非空数据范围须可读，计算服务不依赖 DET。 |
-| 版本与映射 | 独立 `Crc_Version.h` 和 `Crc_MemMap.h`，按 SWS_BSW_00036 检查导入的主／次版本。 |
-
-当前计算使用逐位软件算法。NvM 选择 CRC8、CRC16 或 CRC32，并在块尾存入小端校验值。CRC8H2F 作为独立库接口交付。持久化镜像保留既有 CRC32 布局校验，见 [Fee](fee.md)。
-
-## 省略与后续范围
-
-本阶段省略 `Crc_GetVersionInfo`、`Crc_CalculateCRC16ARC`、`Crc_CalculateCRC32P4`、`Crc_CalculateCRC32P76`、`Crc_CalculateCRC64` 及查表／硬件后端。扩展时按所需算法核对 §7 与 §8 的配置、固定向量和分段计算。版本 API 启用前须确定正式供应方身份（#59）。
+- 不适用（归属：AUTOSAR Crc 规范的上游需求映射）：SWS_Crc_NA_00051。
+- 差距 #875：SWS_Crc_00013。生成工程只链接被调用的计算例程，仍需验证最终链接产物。
+- 差距 #875：SWS_Crc_00056–00059、00061–00064、00067–00069、00071、00079、00080、00083–00092。缺 CRC-16/ARC、CRC32P4、CRC64 和草案 CRC32P76。
+- 差距 #875：SWS_Crc_00011、00017、00021、00048、00050。版本服务和 BSWMD 发布仍待闭合，正式供应方身份另由分配方提供。
+- 差距 #875：ECUC_Crc_00006、00025、00026、00030–00036。当前实现未消费独立 Crc 模块的配置。
 
 ## MISRA 记录
 

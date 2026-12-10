@@ -158,10 +158,19 @@ void setUp(void)
     observed.frame_count = 0u;
     observed.confirmation_count = 0u;
     observed.error_count = 0u;
-    CanTp_Init(&config);
 }
 
 void tearDown(void) {}
+
+static void test_SWS_CanTp_00267_public_version_macros(void)
+{
+    TEST_ASSERT_EQUAL_UINT(4u, CANTP_AR_RELEASE_MAJOR_VERSION);
+    TEST_ASSERT_EQUAL_UINT(10u, CANTP_AR_RELEASE_MINOR_VERSION);
+    TEST_ASSERT_EQUAL_UINT(0u, CANTP_AR_RELEASE_REVISION_VERSION);
+    TEST_ASSERT_EQUAL_UINT(AUTSARO_SW_MAJOR_VERSION, CANTP_SW_MAJOR_VERSION);
+    TEST_ASSERT_EQUAL_UINT(AUTSARO_SW_MINOR_VERSION, CANTP_SW_MINOR_VERSION);
+    TEST_ASSERT_EQUAL_UINT(AUTSARO_SW_PATCH_VERSION, CANTP_SW_PATCH_VERSION);
+}
 
 static void start_segmented_transmission(void)
 {
@@ -173,12 +182,13 @@ static void start_segmented_transmission(void)
     CanTp_TxConfirmation(TX_NPDU, E_OK);
 }
 
-static void cantp_waits_for_flow_control_and_pads_the_last_frame(void)
+static void test_SWS_CanTp_00282_waits_for_flow_control_and_pads_the_last_frame(void)
 {
     uint8 flow[] = {0x30u, 0u, 0u, PADDING, PADDING, PADDING, PADDING, PADDING};
     const PduInfoType received = {.SduDataPtr = flow, .SduLength = sizeof(flow)};
     const uint8 last[] = {0x21u, 0xA7u, 0xA8u, PADDING, PADDING, PADDING, PADDING, PADDING};
 
+    CanTp_Init(&config);
     start_segmented_transmission();
     CanTp_MainFunction();
     TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
@@ -196,6 +206,7 @@ static void cantp_waits_for_flow_control_and_pads_the_last_frame(void)
 
 static void cantp_times_out_without_flow_control(void)
 {
+    CanTp_Init(&config);
     start_segmented_transmission();
     for (uint8 tick = 1u; tick < FLOW_CONTROL_TIMEOUT_TICKS; ++tick) {
         CanTp_MainFunction();
@@ -212,10 +223,28 @@ static void cantp_times_out_without_flow_control(void)
     TEST_ASSERT_EQUAL_HEX8(CANTP_TX_COMMUNICATION_ERROR, observed.error_id);
 }
 
+/* Verifies: SWS_CanTp_00340 */
+static void test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuration(void)
+{
+    const PduInfoType request = {.SduLength = sizeof(payload)};
+    const CanTp_ConfigType invalid = {.connections = NULL_PTR, .connection_count = 1u};
+
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
+    CanTp_Init(&invalid);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
+    TEST_ASSERT_EQUAL_UINT(0u, observed.frame_count);
+    CanTp_Init(&config);
+    start_segmented_transmission();
+    CanTp_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
-    RUN_TEST(cantp_waits_for_flow_control_and_pads_the_last_frame);
+    RUN_TEST(test_SWS_CanTp_00267_public_version_macros);
+    RUN_TEST(test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuration);
+    RUN_TEST(test_SWS_CanTp_00282_waits_for_flow_control_and_pads_the_last_frame);
     RUN_TEST(cantp_times_out_without_flow_control);
     return UNITY_END();
 }
