@@ -1268,10 +1268,21 @@ fn source_preparation_is_target_complete_without_native_tools() {
             .join("tests/fixtures/component-pipeline/applications/Ingress.c"),
     }];
     let mut targets = Vec::new();
+    let scratch = crate::support::workspace::Scratch::new();
     for target in BuildTarget::ALL {
         let first = prepare_ecu_project_with_applications(&plan, target, &applications).unwrap();
         let repeated = prepare_ecu_project_with_applications(&plan, target, &applications).unwrap();
         assert_eq!(first.fingerprint(), repeated.fingerprint());
+        let preview = repeated.preview(&scratch.0.join("package")).unwrap();
+        for path in ["mcal/src/Can.c", "mcal/src/Fls.c"] {
+            let file = preview.files.iter().find(|file| file.path == path).unwrap();
+            assert_eq!(file.owner.as_deref(), Some("product"), "{path}");
+            assert_eq!(
+                file.producer_id.as_deref(),
+                Some("autosar-product"),
+                "{path}"
+            );
+        }
         assert_eq!(first.preflight().status, PreflightStatus::NotRun);
         assert_eq!(first.preflight().fingerprint, first.fingerprint());
         assert!(first.preflight().logs.is_empty());
