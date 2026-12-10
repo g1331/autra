@@ -169,6 +169,11 @@ int main(int argc, char **argv)
             if (ReleaseMutex(owned) == FALSE) {
                 return 29;
             }
+            if ((depth < 31u) &&
+                (pthread_sigmask(SIG_SETMASK, NULL, &current) != 0 ||
+                 sigismember(&current, SIGRTMIN) != 1)) {
+                return 29;
+            }
         }
         if (ReleaseMutex(owned) != FALSE || pthread_sigmask(SIG_SETMASK, NULL, &current) != 0 ||
             sigismember(&original, SIGRTMIN) != sigismember(&current, SIGRTMIN) ||
