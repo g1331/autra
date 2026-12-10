@@ -94,10 +94,21 @@ def _populate_c_report(reports: Path) -> None:
 
 
 def _populate_rust_report(reports: Path) -> None:
-    rust_core = reports / "coverage-rust-linux/core"
-    _write_html(rust_core / "html/index.html", "Rust core coverage")
+    rust = reports / "coverage-rust-linux"
+    _write_html(rust / "html/index.html", "Rust workspace coverage")
+    _write_json(rust / "coverage.json", {"data": [{"files": [
+        {"filename": "/checkout/core/src/lib.rs", "summary": {
+            "lines": {"count": 100, "covered": 90}, "functions": {"count": 10, "covered": 9},
+        }},
+        {"filename": "/checkout/src-tauri/src/main.rs", "summary": {
+            "lines": {"count": 200, "covered": 80}, "functions": {"count": 20, "covered": 10},
+        }},
+        {"filename": "/checkout/src-tauri/src/commands.rs", "summary": {
+            "lines": {"count": 100, "covered": 70}, "functions": {"count": 5, "covered": 5},
+        }},
+    ]}]})
     _write_json(
-        rust_core / "coverage.json",
+        rust / "core/coverage.json",
         {
             "data": [
                 {
@@ -523,6 +534,11 @@ class PublishCoverageTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         portal = (self.scratch / "site/index.html").read_text(encoding="utf-8")
+        self.assertIn("Desktop (src-tauri)", portal)
+        self.assertIn("<dt>Desktop lines</dt><dd><span>50.00%</span>", portal)
+        self.assertIn("<dt>Desktop functions</dt><dd><span>60.00%</span>", portal)
+        self.assertIn("Rust workspace coverage",
+                      (self.scratch / "site/coverage/rust/index.html").read_text(encoding="utf-8"))
         for floor in (70.0, 83.0, 80.0, 73.0):
             self.assertIn(f"Ratchet floor: ≥ {floor:.1f}%", portal)
         self.assertFalse((self.scratch / "summary.md").exists())
