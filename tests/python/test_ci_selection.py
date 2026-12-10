@@ -36,6 +36,7 @@ class CiSelectionTests(unittest.TestCase):
                 "desktop": False,
                 "c_native": False,
                 "c_native_windows": False,
+                "c_unit": False,
                 "workflows": False,
                 "dependencies": False,
             },
@@ -61,6 +62,16 @@ class CiSelectionTests(unittest.TestCase):
         self.assertFalse(selected["ui"])
         self.assertFalse(selected["desktop"])
         self.assertFalse(selected["python"])
+        self.assertTrue(selected["c_unit"])
+
+    def test_standalone_c_changes_select_the_pure_c_job(self):
+        for path in ("tests/c/CMakeLists.txt", "tests/c/fixtures/Com_Cfg.h", "justfile"):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["c_unit"])
+                self.assertFalse(selected["core"])
+                self.assertFalse(selected["c_native"])
+                self.assertFalse(selected["c_native_windows"])
 
     def test_core_assets_and_narrow_windows_native_selection(self):
         assets_selected = select_changes([{"filename": "core-assets/build.rs", "status": "modified"}])

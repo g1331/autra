@@ -33,6 +33,7 @@ jobs:
       ui: ${{ steps.detect.outputs.ui }}
       desktop: ${{ steps.detect.outputs.desktop }}
       c_native: ${{ steps.detect.outputs.c_native }}
+      c_unit: ${{ steps.detect.outputs.c_unit }}
       c_native_windows: >-
         ${{ steps.detect.outputs.c_native_windows == 'true' &&
             (github.event_name == 'pull_request' ||
@@ -394,9 +395,40 @@ jobs:
         if: always() && matrix.shard != 'contracts'
         run: ccache -s
 
+  c-unit:
+    name: Pure C unit tests (${{ matrix.compiler }}, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.c_unit == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            compiler: gcc
+          - os: ubuntu-24.04
+            compiler: clang
+          - os: windows-2025-vs2026
+            compiler: gcc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-analysis-compiler
+        if: runner.os == 'Windows'
+      - name: Configure, build and run Unity tests
+        shell: bash
+        env:
+          CC: ${{ matrix.compiler }}
+        run: |
+          cmake -S tests/c -B build/c-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/c-tests
+          ctest --test-dir build/c-tests --output-on-failure
+
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-analysis-linux, c-native-linux, native-windows]
+    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-analysis-linux, c-native-linux, c-unit, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -422,6 +454,7 @@ jobs:
               'desktop-linux': 'desktop',
               'c-analysis-linux': 'c_native',
               'c-native-linux': 'c_native',
+              'c-unit': 'c_unit',
               'native-windows': 'c_native_windows',
           }
           failed = {}

@@ -19,6 +19,9 @@ cargo test --locked -p autosar-config-core
 # Rust 原生 C99 / 虚拟 ECU 集成测试（需 gcc + cmake + ninja）
 cargo test --locked -p autosar-config-core --features native-tests --test native
 
+# C99 BSW 单元测试（需 C 编译器 + CMake + Ninja）
+just test-c
+
 # 桌面后端测试与 IPC 绑定校验
 cargo test --locked --profile dev -p autosar-config-desktop
 npm --prefix ui run ipc:check
@@ -36,6 +39,7 @@ uv run --locked python -B -m unittest discover -s tests/python
 
 - [最小有效反馈](feedback.md)：按改动路径选择最小验证集合。
 - [生成 C 的静态检查](generated-c.md)：Cppcheck 2.21.0 MISRA 行内豁免、单树 0 告警与 SARIF 输出。
+- [纯 C BSW 单元测试](native.md#纯-c-bsw-单元测试)：Unity、CTest、clangd 跳转及断点调试，Linux GCC／Clang 和 Windows MinGW-w64 作业纳入 `CI required`。
 - [进程与原生行为](native.md)：CMake + Ninja + CTest 交付验证、OS 原生测试与进程监督。
 - [桌面场景](desktop.md)：Tauri 桌面应用端到端验收。
 - [官方对照](official.md)：`official-oracles` 特性与官方 AUTOSAR 档案核验。

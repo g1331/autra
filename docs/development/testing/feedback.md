@@ -13,6 +13,7 @@
 | `core/` 配置与生成器 | `just test-core`，按 `just lint` 中的核心 Clippy 命令检查 |
 | `src-tauri/` 或 IPC DTO | `just test-desktop`、`just ipc-check` |
 | `runtime/` 或 C emitter | `just test-core`、`just test-native`、Cppcheck MISRA 检查（见 [generated-c.md](generated-c.md)） |
+| BSW 算法、状态机或 `tests/c/` | `just test-c`（见[纯 C BSW 单元测试](native.md#纯-c-bsw-单元测试)） |
 | `tools/python/` 或 `tests/python/` | `just test-py`、`uv run --locked ruff check tools tests/python scripts` |
 | 交付资产 | `cargo test --locked -p autosar-config-assets -p autosar-config-core`、`uv run --locked python -m autosar_tooling quality --scope all` |
 | `docs/standards/` 条款处置 | `uv run --locked python -m autosar_tooling requirements` |

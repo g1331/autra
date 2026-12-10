@@ -26,6 +26,12 @@ PYTHON_PREFIXES = (
 PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
 CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
+C_UNIT_PREFIXES = ("tests/c/", "runtime/", "third_party/unity/")
+C_UNIT_FILES = {
+    ".github/actions/native-analysis-compiler/action.yml",
+    ".github/workflows/checks.yml",
+    "justfile",
+}
 C_NATIVE_PREFIXES = (
     "core/",
     "core-assets/",
@@ -124,6 +130,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "desktop": True,
             "c_native": True,
             "c_native_windows": True,
+            "c_unit": True,
             "workflows": True,
             "dependencies": True,
         }
@@ -148,6 +155,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "desktop": True,
             "c_native": True,
             "c_native_windows": True,
+            "c_unit": True,
             "workflows": workflows or True,
             "dependencies": dependencies or True,
         }
@@ -161,6 +169,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "desktop": False,
             "c_native": False,
             "c_native_windows": False,
+            "c_unit": False,
             "workflows": workflows,
             "dependencies": dependencies,
         }
@@ -170,10 +179,11 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
     core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
     c_native = _matches(non_doc, C_NATIVE_PREFIXES, C_NATIVE_FILES)
     c_native_windows = _matches(non_doc, C_NATIVE_WINDOWS_PREFIXES, C_NATIVE_WINDOWS_FILES)
+    c_unit = _matches(non_doc, C_UNIT_PREFIXES, C_UNIT_FILES)
     python = _matches(non_doc, PYTHON_PREFIXES, PYTHON_FILES)
 
     # Unknown top-level code changes fall back safely to running core + python.
-    known = ui or desktop or core or c_native or c_native_windows or python or workflows or dependencies
+    known = ui or desktop or core or c_native or c_native_windows or c_unit or python or workflows or dependencies
     if not known:
         core = True
         python = True
@@ -185,6 +195,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
         "desktop": desktop,
         "c_native": c_native,
         "c_native_windows": c_native_windows,
+        "c_unit": c_unit,
         "workflows": workflows,
         "dependencies": dependencies,
     }
