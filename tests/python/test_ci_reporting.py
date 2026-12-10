@@ -45,7 +45,7 @@ class CiReportingTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn(
                 "Failed test: test_real_failure (test_probe.Probe.test_real_failure)",
-                output.read_text(),
+                output.read_text(encoding="utf-8"),
             )
             self.assertIn("AssertionError: 1 != 2", result.stdout)
             with mock.patch.dict(os.environ, env):
@@ -54,8 +54,8 @@ class CiReportingTests(unittest.TestCase):
                 )
                 output.unlink()
                 self.assertEqual(report.run([sys.executable, "-c", "pass"]), 0)
-            self.assertIn("Exit status: 0", output.read_text())
-            self.assertNotIn("Failed test", output.read_text())
+            self.assertIn("Exit status: 0", output.read_text(encoding="utf-8"))
+            self.assertNotIn("Failed test", output.read_text(encoding="utf-8"))
 
     def test_failure_formats_and_requirement_identifiers(self):
         self.assertEqual(
@@ -103,7 +103,7 @@ Stale citations (not an official item of R24-11):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "runtime").mkdir()
-            (root / "runtime/test.c").write_text("bad();\n")
+            (root / "runtime/test.c").write_text("bad();\n", encoding="utf-8")
             artifact = root / "tidy.json"
             artifact.write_text(
                 json.dumps(
@@ -117,17 +117,17 @@ Stale citations (not an official item of R24-11):
                         }
                     ]
                     * 2
-                )
+                ), encoding="utf-8"
             )
             output = root / "summary"
             with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}):
                 rows = report.clang_tidy(artifact, root / "samples", root, "failure")
             self.assertEqual(len(rows), 1)
-            self.assertIn("report may be partial", output.read_text())
+            self.assertIn("report may be partial", output.read_text(encoding="utf-8"))
             self.assertIn(
-                "clang-tidy finding [readability-test]", output.read_text()
+                "clang-tidy finding [readability-test]", output.read_text(encoding="utf-8")
             )
-            self.assertIn("runtime/test.c:1", output.read_text())
+            self.assertIn("runtime/test.c:1", output.read_text(encoding="utf-8"))
 
     def test_raw_foreign_findings_survive_and_in_scope_findings_use_columns(
         self,
@@ -141,7 +141,7 @@ Stale citations (not an official item of R24-11):
             ):
                 source = root / name
                 source.parent.mkdir(parents=True, exist_ok=True)
-                source.write_text("bad();\n")
+                source.write_text("bad();\n", encoding="utf-8")
             base = {
                 "rule": "test-rule",
                 "file": "runtime/test.c",
@@ -162,14 +162,14 @@ Stale citations (not an official item of R24-11):
                 },
             ]
             artifact = root / "tidy.json"
-            artifact.write_text(json.dumps(raw))
+            artifact.write_text(json.dumps(raw), encoding="utf-8")
             output = root / "summary"
             with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}):
                 rows = report.clang_tidy(artifact, root / "samples", root, "success")
                 self.assertEqual(len(rows), 4)
-                self.assertIn("raw findings: 5; in-scope findings: 2", output.read_text())
-                self.assertIn("runtime/test.c:1:1: clang-tidy finding", output.read_text())
-                self.assertIn("runtime/test.c:1:9: clang-tidy finding", output.read_text())
+                self.assertIn("raw findings: 5; in-scope findings: 2", output.read_text(encoding="utf-8"))
+                self.assertIn("runtime/test.c:1:1: clang-tidy finding", output.read_text(encoding="utf-8"))
+                self.assertIn("runtime/test.c:1:9: clang-tidy finding", output.read_text(encoding="utf-8"))
 
     def test_merged_quality_producer_and_consumer_share_raw_identity_and_origin_mapping(
         self,
@@ -188,7 +188,7 @@ Stale citations (not an official item of R24-11):
             ):
                 source = root / name
                 source.parent.mkdir(parents=True, exist_ok=True)
-                source.write_text("int x;\n")
+                source.write_text("int x;\n", encoding="utf-8")
             (project / "meta").mkdir()
             (project / "meta/integration.json").write_text(
                 json.dumps(
@@ -198,7 +198,7 @@ Stale citations (not an official item of R24-11):
                             "third_party/kernel.h": "kernel/test.h",
                         }
                     }
-                )
+                ), encoding="utf-8"
             )
             (project / "target.json").write_text(
                 json.dumps(
@@ -210,7 +210,7 @@ Stale citations (not an official item of R24-11):
                         "entries": {},
                         "compilerFlags": ["-std=c99"],
                     }
-                )
+                ), encoding="utf-8"
             )
             output = "".join(
                 f"{project}/unit.c:1:{column}: warning: Runtime [test-rule]\n"
@@ -239,9 +239,9 @@ Stale citations (not an official item of R24-11):
                     "runtime/Test.c:1:2: clang-tidy finding [test-rule]: Runtime",
                     "runtime/Test.c:1:3: clang-tidy finding [test-rule]: Runtime",
                 ])
-                self.assertEqual(len(json.loads(artifact.read_text())), 5)
+                self.assertEqual(len(json.loads(artifact.read_text(encoding="utf-8"))), 5)
                 rows = report.clang_tidy(artifact, project.parent, root, "success")
-            self.assertIn("raw findings: 5; in-scope findings: 2", summary.read_text())
+            self.assertIn("raw findings: 5; in-scope findings: 2", summary.read_text(encoding="utf-8"))
             self.assertEqual(
                 {row["file"] for row in rows},
                 {"runtime/Test.c", "third_party/kernel.h", "samples/sample/bsw/Test.h"},
@@ -255,7 +255,7 @@ Stale citations (not an official item of R24-11):
             source = root / "runtime/a.c"
             source.parent.mkdir()
             source.write_text(
-                "typedef void *BadPtr; /**< A documented pointer type. */\n"
+                "typedef void *BadPtr; /**< A documented pointer type. */\n", encoding="utf-8"
             )
             artifact = root / "tidy.json"
             artifact.write_text(
@@ -270,16 +270,16 @@ Stale citations (not an official item of R24-11):
                             "sample": "probe",
                         }
                     ]
-                )
+                ), encoding="utf-8"
             )
             output = root / "summary"
             with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(output)}):
                 rows = report.clang_tidy(artifact, root / "samples", root, "success")
             self.assertIn(
                 "runtime/a.c:1:15: clang-tidy finding [readability-identifier-naming]: invalid case style",
-                output.read_text(),
+                output.read_text(encoding="utf-8"),
             )
-            self.assertIn("runtime/a.c:1", output.read_text())
+            self.assertIn("runtime/a.c:1", output.read_text(encoding="utf-8"))
             self.assertEqual(
                 report.sarif(rows, "clang-tidy")["runs"][0]["results"][0]["locations"][
                     0
@@ -292,7 +292,7 @@ Stale citations (not an official item of R24-11):
             root = Path(directory)
             source = root / "samples/probe/probe.c"
             source.parent.mkdir(parents=True)
-            source.write_text("bad();\n")
+            source.write_text("bad();\n", encoding="utf-8")
             artifact = root / "tidy.json"
             artifact.write_text(
                 json.dumps(
@@ -305,7 +305,7 @@ Stale citations (not an official item of R24-11):
                             "sample": "probe",
                         }
                     ]
-                )
+                ), encoding="utf-8"
             )
             with mock.patch("os.getcwd", return_value=str(root)):
                 rows = report.clang_tidy(artifact, Path("samples"), root, "success")
@@ -320,7 +320,7 @@ Stale citations (not an official item of R24-11):
             physical = Path(directory) / "physical"
             source = physical / "samples/probe/probe.c"
             source.parent.mkdir(parents=True)
-            source.write_text("bad();\n")
+            source.write_text("bad();\n", encoding="utf-8")
             alias = Path(directory) / "alias"
             try:
                 alias.symlink_to(physical, target_is_directory=True)
@@ -338,7 +338,7 @@ Stale citations (not an official item of R24-11):
                             "sample": "probe",
                         }
                     ]
-                )
+                ), encoding="utf-8"
             )
             with mock.patch("os.getcwd", return_value=str(alias)):
                 rows = report.clang_tidy(artifact, Path("samples"), alias, "success")
@@ -350,5 +350,5 @@ Stale citations (not an official item of R24-11):
             path = Path(directory) / "summary"
             with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(path)}):
                 report.summary("<title>", ["<script>bad</script>"])
-            self.assertNotIn("<script>", path.read_text())
-            self.assertIn("&lt;script&gt;", path.read_text())
+            self.assertNotIn("<script>", path.read_text(encoding="utf-8"))
+            self.assertIn("&lt;script&gt;", path.read_text(encoding="utf-8"))

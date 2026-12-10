@@ -476,308 +476,312 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           ) : (
             <>
               {/* Filter & Collapse Toolbar */}
-          <div className="comm-filter-bar">
-            <label className="comm-search-wrap">
-              <Search size={iconSize.inline} aria-hidden="true" />
-              <input
-                type="text"
-                className="comm-search-input"
-                aria-label={t('editor.comm.searchPlaceholder')}
-                value={search}
-                onChange={(event) => {
-                  if (c.commFocus) c.setCommFocus(null);
-                  setSearch(event.target.value);
-                }}
-                placeholder={t('editor.comm.searchPlaceholder')}
-              />
-            </label>
-            <div className="seg-group" role="group" aria-label={t('editor.overview.direction')}>
-              {(['ALL', 'TX', 'RX'] as const).map((dir) => (
-                <button
-                  key={dir}
-                  type="button"
-                  className={`seg-btn${dirFilter === dir ? ' active' : ''}`}
-                  aria-pressed={dirFilter === dir}
-                  onClick={() => {
-                    if (c.commFocus) c.setCommFocus(null);
-                    setDirFilter(dir);
-                  }}
+              <div className="comm-filter-bar">
+                <label className="comm-search-wrap">
+                  <Search size={iconSize.inline} aria-hidden="true" />
+                  <input
+                    type="text"
+                    className="comm-search-input"
+                    aria-label={t('editor.comm.searchPlaceholder')}
+                    value={search}
+                    onChange={(event) => {
+                      if (c.commFocus) c.setCommFocus(null);
+                      setSearch(event.target.value);
+                    }}
+                    placeholder={t('editor.comm.searchPlaceholder')}
+                  />
+                </label>
+                <div className="seg-group" role="group" aria-label={t('editor.overview.direction')}>
+                  {(['ALL', 'TX', 'RX'] as const).map((dir) => (
+                    <button
+                      key={dir}
+                      type="button"
+                      className={`seg-btn${dirFilter === dir ? ' active' : ''}`}
+                      aria-pressed={dirFilter === dir}
+                      onClick={() => {
+                        if (c.commFocus) c.setCommFocus(null);
+                        setDirFilter(dir);
+                      }}
+                    >
+                      {dir === 'ALL' ? t('editor.comm.allDirections') : dir}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className="seg-group"
+                  role="group"
+                  aria-label={t('editor.comm.canIdFormat')}
+                  data-testid="can-id-radix-toggle"
                 >
-                  {dir === 'ALL' ? t('editor.comm.allDirections') : dir}
-                </button>
-              ))}
-            </div>
-            <div
-              className="seg-group"
-              role="group"
-              aria-label={t('editor.comm.canIdFormat')}
-              data-testid="can-id-radix-toggle"
-            >
-              {(['hex', 'dec'] as const).map((radix) => (
+                  {(['hex', 'dec'] as const).map((radix) => (
+                    <button
+                      key={radix}
+                      type="button"
+                      className={`seg-btn mono${idRadix === radix ? ' active' : ''}`}
+                      aria-pressed={idRadix === radix}
+                      onClick={() => setIdRadix(radix)}
+                    >
+                      {radix.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                <div className="comm-filter-spacer" />
                 <button
-                  key={radix}
                   type="button"
-                  className={`seg-btn mono${idRadix === radix ? ' active' : ''}`}
-                  aria-pressed={idRadix === radix}
-                  onClick={() => setIdRadix(radix)}
+                  onClick={() => setFramesCollapsed((prev) => !prev)}
+                  data-testid="toggle-frame-list"
                 >
-                  {radix.toUpperCase()}
+                  {framesCollapsed ? (
+                    <>
+                      <ChevronDown size={iconSize.inline} aria-hidden="true" />
+                      {t('editor.comm.expandFrames')}
+                    </>
+                  ) : (
+                    <>
+                      <ChevronUp size={iconSize.inline} aria-hidden="true" />
+                      {t('editor.comm.collapseFrames')}
+                    </>
+                  )}
                 </button>
-              ))}
-            </div>
-            <div className="comm-filter-spacer" />
-            <button
-              type="button"
-              onClick={() => setFramesCollapsed((prev) => !prev)}
-              data-testid="toggle-frame-list"
-            >
-              {framesCollapsed ? (
-                <>
-                  <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                  {t('editor.comm.expandFrames')}
-                </>
-              ) : (
-                <>
-                  <ChevronUp size={iconSize.inline} aria-hidden="true" />
-                  {t('editor.comm.collapseFrames')}
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Upper Pane 1: Collapsible Compact Message Table */}
-          {framesCollapsed && activeFrame ? (
-            <div className="collapsed-frame-strip" data-testid="collapsed-frame-strip">
-              <div className="collapsed-frame-info">
-                <span className="secondary">{t('editor.comm.currentFrame')}</span>
-                <span className="mono cell-strong" title={activeFrame.name}>
-                  {activeFrame.name}
-                </span>
-                <span className="role-tag mono">
-                  {formatIdentifier(
-                    activeFrame.canIdRaw,
-                    idRadix,
-                    activeFrame.idType === '29-bit' ? 8 : 3,
-                  )}{' '}
-                  · {activeFrame.isFd ? 'FD' : 'Classic'} {activeFrame.dlc} B
-                </span>
-                <span className={`dir-badge ${activeFrame.direction.toLowerCase()}`}>
-                  {activeFrame.direction}
-                </span>
               </div>
-              <button
-                type="button"
-                className="ghost-button comm-locate-btn"
-                onClick={() => setFramesCollapsed(false)}
-              >
-                {t('editor.comm.expandAllFrames', { count: filteredFrames.length })}
-              </button>
-            </div>
-          ) : (
-            <div className="eng-table-wrap comm-frame-table-wrap">
-              <table className="eng-table">
-                <thead>
-                  <tr>
-                    <th scope="col" className="col-frame-name">
-                      {t('editor.comm.frameName')}
-                    </th>
-                    <th scope="col" className="col-can-id">
-                      CAN ID
-                    </th>
-                    <th scope="col" className="col-format">
-                      {t('editor.comm.format')}
-                    </th>
-                    <th scope="col" className="col-dlc">
-                      DLC
-                    </th>
-                    <th scope="col" className="col-dir">
-                      {t('editor.overview.direction')}
-                    </th>
-                    <th scope="col" className="col-period">
-                      {t('editor.comm.periodTimeout')}
-                    </th>
-                    <th scope="col" className="col-count">
-                      {t('editor.comm.signalCount')}
-                    </th>
-                    <th scope="col" className="col-layout-status">
-                      {t('editor.comm.layoutStatus')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredFrames.length ? (
-                    filteredFrames.map((frame) => {
-                      const hasOverlap = frame.analysis.overlaps.length > 0;
-                      const hasOverflow = frame.analysis.overflows.length > 0;
-                      const hasErr = hasOverlap || hasOverflow || frame.ecucErrors > 0;
-                      const isSel = activeFrame?.id === frame.id;
-                      const canEditId = Boolean(frame.canIdField?.writable && !editBlocked);
-                      const canEditDlc = Boolean(frame.dlcField?.writable && !editBlocked);
-                      const dlcChoices = (frame.isFd
-                        ? FD_DLC_OPTIONS
-                        : CLASSIC_DLC_OPTIONS
-                      ).includes(frame.dlc)
-                        ? frame.isFd
-                          ? FD_DLC_OPTIONS
-                          : CLASSIC_DLC_OPTIONS
-                        : [...(frame.isFd ? FD_DLC_OPTIONS : CLASSIC_DLC_OPTIONS), frame.dlc].sort(
-                            (a, b) => a - b,
-                          );
 
-                      return (
-                        <tr
-                          key={frame.id}
-                          data-frame-row={frame.id}
-                          className={[
-                            isSel ? 'selected' : '',
-                            hasErr
-                              ? 'row-error'
-                              : frame.staged || frame.modified
-                                ? 'row-modified'
-                                : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                          onClick={() => chooseFrame(frame)}
-                        >
-                          <td className="mono cell-strong" title={frame.name}>
-                            <span className="cell-ellipsis">{frame.name}</span>
-                          </td>
-                          <td onClick={(event) => event.stopPropagation()}>
-                            {(() => {
-                              const minHexDigits = frame.idType === '29-bit' ? 8 : 3;
-                              const altRadix: IdentifierRadix = idRadix === 'hex' ? 'dec' : 'hex';
-                              const altDisplay = formatIdentifier(
-                                frame.canIdRaw,
-                                altRadix,
-                                minHexDigits,
-                              );
-                              const radixTitle =
-                                altDisplay && altDisplay !== '—'
-                                  ? `${altRadix.toUpperCase()}: ${altDisplay}`
-                                  : undefined;
-                              return canEditId && frame.canIdField ? (
-                                <input
-                                  type="text"
-                                  className="cell-input cell-hex"
-                                  aria-label={`${frame.name} CAN ID`}
-                                  data-field-id={frame.canIdField.fieldId}
-                                  title={radixTitle}
-                                  value={equivDrafts.displayIdentifierValue(
-                                    frame.canIdField,
-                                    c.changes,
-                                    idRadix,
-                                    minHexDigits,
-                                  )}
-                                  readOnly={Boolean(c.busy)}
-                                  onFocus={() => c.setActiveFieldId(frame.canIdField!.fieldId)}
-                                  onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
-                                  onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
-                                  onChange={(event) =>
-                                    equivDrafts.stageIdentifier(
-                                      c,
-                                      frame.canIdField!,
-                                      event.target.value,
-                                      minHexDigits,
-                                    )
-                                  }
-                                />
-                              ) : (
-                                <span className="mono" title={radixTitle}>
-                                  {formatIdentifier(frame.canIdRaw, idRadix, minHexDigits)}
-                                </span>
-                              );
-                            })()}
-                          </td>
-                          <td>
-                            <span
-                              className="role-tag mono"
-                              title={
-                                !frame.isFd && frame.acceptsFd
-                                  ? t('editor.comm.rxAcceptsFdHint')
-                                  : undefined
-                              }
+              {/* Upper Pane 1: Collapsible Compact Message Table */}
+              {framesCollapsed && activeFrame ? (
+                <div className="collapsed-frame-strip" data-testid="collapsed-frame-strip">
+                  <div className="collapsed-frame-info">
+                    <span className="secondary">{t('editor.comm.currentFrame')}</span>
+                    <span className="mono cell-strong" title={activeFrame.name}>
+                      {activeFrame.name}
+                    </span>
+                    <span className="role-tag mono">
+                      {formatIdentifier(
+                        activeFrame.canIdRaw,
+                        idRadix,
+                        activeFrame.idType === '29-bit' ? 8 : 3,
+                      )}{' '}
+                      · {activeFrame.isFd ? 'FD' : 'Classic'} {activeFrame.dlc} B
+                    </span>
+                    <span className={`dir-badge ${activeFrame.direction.toLowerCase()}`}>
+                      {activeFrame.direction}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost-button comm-locate-btn"
+                    onClick={() => setFramesCollapsed(false)}
+                  >
+                    {t('editor.comm.expandAllFrames', { count: filteredFrames.length })}
+                  </button>
+                </div>
+              ) : (
+                <div className="eng-table-wrap comm-frame-table-wrap">
+                  <table className="eng-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="col-frame-name">
+                          {t('editor.comm.frameName')}
+                        </th>
+                        <th scope="col" className="col-can-id">
+                          CAN ID
+                        </th>
+                        <th scope="col" className="col-format">
+                          {t('editor.comm.format')}
+                        </th>
+                        <th scope="col" className="col-dlc">
+                          DLC
+                        </th>
+                        <th scope="col" className="col-dir">
+                          {t('editor.overview.direction')}
+                        </th>
+                        <th scope="col" className="col-period">
+                          {t('editor.comm.periodTimeout')}
+                        </th>
+                        <th scope="col" className="col-count">
+                          {t('editor.comm.signalCount')}
+                        </th>
+                        <th scope="col" className="col-layout-status">
+                          {t('editor.comm.layoutStatus')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredFrames.length ? (
+                        filteredFrames.map((frame) => {
+                          const hasOverlap = frame.analysis.overlaps.length > 0;
+                          const hasOverflow = frame.analysis.overflows.length > 0;
+                          const hasErr = hasOverlap || hasOverflow || frame.ecucErrors > 0;
+                          const isSel = activeFrame?.id === frame.id;
+                          const canEditId = Boolean(frame.canIdField?.writable && !editBlocked);
+                          const canEditDlc = Boolean(frame.dlcField?.writable && !editBlocked);
+                          const dlcChoices = (frame.isFd
+                            ? FD_DLC_OPTIONS
+                            : CLASSIC_DLC_OPTIONS
+                          ).includes(frame.dlc)
+                            ? frame.isFd
+                              ? FD_DLC_OPTIONS
+                              : CLASSIC_DLC_OPTIONS
+                            : [
+                                ...(frame.isFd ? FD_DLC_OPTIONS : CLASSIC_DLC_OPTIONS),
+                                frame.dlc,
+                              ].sort((a, b) => a - b);
+
+                          return (
+                            <tr
+                              key={frame.id}
+                              data-frame-row={frame.id}
+                              className={[
+                                isSel ? 'selected' : '',
+                                hasErr
+                                  ? 'row-error'
+                                  : frame.staged || frame.modified
+                                    ? 'row-modified'
+                                    : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              onClick={() => chooseFrame(frame)}
                             >
-                              {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
-                            </span>
-                          </td>
-                          <td onClick={(event) => event.stopPropagation()}>
-                            {canEditDlc && frame.dlcField ? (
-                              <SelectField
-                                variant="cell"
-                                className="comm-select-dlc"
-                                ariaLabel={`${frame.name} DLC`}
-                                value={String(frame.dlc)}
-                                disabled={Boolean(c.busy)}
-                                onFocus={() => c.setActiveFieldId(frame.dlcField!.fieldId)}
-                                onKeyDown={handleFieldKeyDown(frame.dlcField.fieldId)}
-                                onValueChange={(next) => stageFieldLexeme(c, frame.dlcField!, next)}
-                                options={dlcChoices.map((bytes) => ({
-                                  value: String(bytes),
-                                  label: `${bytes} B`,
-                                }))}
-                              />
-                            ) : (
-                              <span className="mono">{frame.dlc} B</span>
-                            )}
-                          </td>
-                          <td>
-                            <span className={`dir-badge ${frame.direction.toLowerCase()}`}>
-                              {frame.direction}
-                            </span>
-                          </td>
-                          <td className="mono secondary">{frame.periodText}</td>
-                          <td className="mono">{frame.signals.length}</td>
-                          <td>
-                            {hasOverlap ? (
-                              <span className="status-pill-err">
-                                {t('editor.comm.statusOverlap')}
-                              </span>
-                            ) : hasOverflow ? (
-                              <span className="status-pill-err">
-                                {t('editor.comm.statusOverflow')}
-                              </span>
-                            ) : frame.ecucErrors > 0 ? (
-                              <span className="status-pill-err">
-                                {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
-                              </span>
-                            ) : (
-                              <span className="status-ok-inline">
-                                <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
-                                <span>{t('editor.comm.statusNormal')}</span>
-                              </span>
-                            )}
+                              <td className="mono cell-strong" title={frame.name}>
+                                <span className="cell-ellipsis">{frame.name}</span>
+                              </td>
+                              <td onClick={(event) => event.stopPropagation()}>
+                                {(() => {
+                                  const minHexDigits = frame.idType === '29-bit' ? 8 : 3;
+                                  const altRadix: IdentifierRadix =
+                                    idRadix === 'hex' ? 'dec' : 'hex';
+                                  const altDisplay = formatIdentifier(
+                                    frame.canIdRaw,
+                                    altRadix,
+                                    minHexDigits,
+                                  );
+                                  const radixTitle =
+                                    altDisplay && altDisplay !== '—'
+                                      ? `${altRadix.toUpperCase()}: ${altDisplay}`
+                                      : undefined;
+                                  return canEditId && frame.canIdField ? (
+                                    <input
+                                      type="text"
+                                      className="cell-input cell-hex"
+                                      aria-label={`${frame.name} CAN ID`}
+                                      data-field-id={frame.canIdField.fieldId}
+                                      title={radixTitle}
+                                      value={equivDrafts.displayIdentifierValue(
+                                        frame.canIdField,
+                                        c.changes,
+                                        idRadix,
+                                        minHexDigits,
+                                      )}
+                                      readOnly={Boolean(c.busy)}
+                                      onFocus={() => c.setActiveFieldId(frame.canIdField!.fieldId)}
+                                      onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
+                                      onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
+                                      onChange={(event) =>
+                                        equivDrafts.stageIdentifier(
+                                          c,
+                                          frame.canIdField!,
+                                          event.target.value,
+                                          minHexDigits,
+                                        )
+                                      }
+                                    />
+                                  ) : (
+                                    <span className="mono" title={radixTitle}>
+                                      {formatIdentifier(frame.canIdRaw, idRadix, minHexDigits)}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                              <td>
+                                <span
+                                  className="role-tag mono"
+                                  title={
+                                    !frame.isFd && frame.acceptsFd
+                                      ? t('editor.comm.rxAcceptsFdHint')
+                                      : undefined
+                                  }
+                                >
+                                  {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
+                                </span>
+                              </td>
+                              <td onClick={(event) => event.stopPropagation()}>
+                                {canEditDlc && frame.dlcField ? (
+                                  <SelectField
+                                    variant="cell"
+                                    className="comm-select-dlc"
+                                    ariaLabel={`${frame.name} DLC`}
+                                    value={String(frame.dlc)}
+                                    disabled={Boolean(c.busy)}
+                                    onFocus={() => c.setActiveFieldId(frame.dlcField!.fieldId)}
+                                    onKeyDown={handleFieldKeyDown(frame.dlcField.fieldId)}
+                                    onValueChange={(next) =>
+                                      stageFieldLexeme(c, frame.dlcField!, next)
+                                    }
+                                    options={dlcChoices.map((bytes) => ({
+                                      value: String(bytes),
+                                      label: `${bytes} B`,
+                                    }))}
+                                  />
+                                ) : (
+                                  <span className="mono">{frame.dlc} B</span>
+                                )}
+                              </td>
+                              <td>
+                                <span className={`dir-badge ${frame.direction.toLowerCase()}`}>
+                                  {frame.direction}
+                                </span>
+                              </td>
+                              <td className="mono secondary">{frame.periodText}</td>
+                              <td className="mono">{frame.signals.length}</td>
+                              <td>
+                                {hasOverlap ? (
+                                  <span className="status-pill-err">
+                                    {t('editor.comm.statusOverlap')}
+                                  </span>
+                                ) : hasOverflow ? (
+                                  <span className="status-pill-err">
+                                    {t('editor.comm.statusOverflow')}
+                                  </span>
+                                ) : frame.ecucErrors > 0 ? (
+                                  <span className="status-pill-err">
+                                    {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
+                                  </span>
+                                ) : (
+                                  <span className="status-ok-inline">
+                                    <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
+                                    <span>{t('editor.comm.statusNormal')}</span>
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={8} className="empty-table-cell">
+                            {t('editor.comm.noFrames')}
                           </td>
                         </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={8} className="empty-table-cell">
-                        {t('editor.comm.noFrames')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
-          {/* Upper Pane 2 + Lower Pane: Signals Table & 8/64-Byte Colored Bit Grid */}
-          {activeFrame ? (
-            <FrameSignalsAndBitGrid
-              controller={c}
-              frame={activeFrame}
-              selectedSignal={activeSignal}
-              onSelectSignal={chooseSignal}
-              compactEmptyBytes={compactEmptyBytes}
-              onToggleCompactEmpty={() => setCompactEmptyBytes((prev) => !prev)}
-              editBlocked={editBlocked}
-              handleFieldKeyDown={handleFieldKeyDown}
-              equivDrafts={equivDrafts}
-              idRadix={idRadix}
-            />
-          ) : null}
+              {/* Upper Pane 2 + Lower Pane: Signals Table & 8/64-Byte Colored Bit Grid */}
+              {activeFrame ? (
+                <FrameSignalsAndBitGrid
+                  controller={c}
+                  frame={activeFrame}
+                  selectedSignal={activeSignal}
+                  onSelectSignal={chooseSignal}
+                  compactEmptyBytes={compactEmptyBytes}
+                  onToggleCompactEmpty={() => setCompactEmptyBytes((prev) => !prev)}
+                  editBlocked={editBlocked}
+                  handleFieldKeyDown={handleFieldKeyDown}
+                  equivDrafts={equivDrafts}
+                  idRadix={idRadix}
+                />
+              ) : null}
             </>
           )}
         </>

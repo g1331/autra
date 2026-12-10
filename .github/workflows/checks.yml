@@ -1,7 +1,6 @@
 name: Development checks
-# Parallel Linux PR checks and Windows Native C for selected changes. Native OS
-# and Windows desktop checks run after merge on master. Coverage, fuzzing,
-# official oracles and extended matrices run nightly.
+# Linux, Windows desktop and Native C checks run for selected PR changes.
+# Coverage, fuzzing, official oracles and extended matrices run nightly.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -32,6 +31,10 @@ jobs:
       core: ${{ steps.detect.outputs.core }}
       ui: ${{ steps.detect.outputs.ui }}
       desktop: ${{ steps.detect.outputs.desktop }}
+      desktop_windows: >-
+        ${{ steps.detect.outputs.desktop_windows == 'true' &&
+            (github.event_name == 'pull_request' ||
+             (github.event_name == 'push' && github.ref == 'refs/heads/master')) && 'true' || 'false' }}
       c_native: ${{ steps.detect.outputs.c_native }}
       c_unit: ${{ steps.detect.outputs.c_unit }}
       c_native_windows: >-
@@ -424,12 +427,12 @@ jobs:
         run: |
           cmake -S tests/c --preset default
           cmake --build build/c-tests
-          cmake --build build/c-tests --target runtime_ide_index
+          cmake --build build/c-tests --target runtime_ide_index fuzz_ide_index
           ctest --test-dir build/c-tests --output-on-failure
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, desktop-linux, c-analysis-linux, c-native-linux, c-unit, native-windows]
+    needs: [changes, lint, python, rust-core, ui, desktop-linux, desktop-windows, c-analysis-linux, c-native-linux, c-unit, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -453,6 +456,7 @@ jobs:
               'rust-core': 'core',
               'ui': 'ui',
               'desktop-linux': 'desktop',
+              'desktop-windows': 'desktop_windows',
               'c-analysis-linux': 'c_native',
               'c-native-linux': 'c_native',
               'c-unit': 'c_unit',
@@ -563,6 +567,7 @@ jobs:
                   command.extend(['--skip', prefix])
           elif shard == 'integration':
               command.extend(groups['integration'])
+              command.append('links::')
               for prefix in groups['protocol'] + groups['projects']:
                   command.extend(['--skip', prefix])
           else:
@@ -610,7 +615,7 @@ jobs:
   desktop-windows:
     name: Desktop build & tests (Windows)
     needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: needs.changes.outputs.desktop_windows == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 25
     steps:
@@ -623,6 +628,10 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - uses: ./.github/actions/core-build-dependencies
+      - uses: ./.github/actions/native-analysis-compiler
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -631,8 +640,19 @@ jobs:
             target
           key: desktop-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}
           restore-keys: desktop-cargo-windows-
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: just@1.21.0
       - run: npm ci --prefix ui
+      - name: Check Windows formatting recipe
+        run: just fmt
+      - run: git diff --exit-code
+      - name: Check Windows IPC recipe
+        run: just ipc-check
       - run: npm run build --prefix ui
+      - run: cargo test --locked -p autosar-config-core --lib --test it
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: uv run --locked python -X utf8 -B -m unittest discover -s tests/python
       - run: cargo test --locked --profile dev -p autosar-config-desktop
       - run: cargo build --locked -p autosar-config-desktop
 

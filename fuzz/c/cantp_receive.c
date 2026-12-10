@@ -406,33 +406,62 @@ static void behave(uint8 value)
     confirm_inside = ((value & 0x40u) != 0u) ? TRUE : FALSE;
     confirm_inside_result = ((value & 0x80u) != 0u) ? E_NOT_OK : E_OK;
 }
+static boolean receive_input(uint8 value)
+{
+    uint8 frame[8];
+    const PduLengthType length = (PduLengthType)(1u + (value & 7u));
+    PduLengthType i;
+    boolean complete = TRUE;
+    for (i = 0u; (i < length) && complete; ++i) {
+        complete = take(&frame[i]);
+    }
+    if (complete) {
+        receive(
+            (value & 0x80u) != 0u ? (PduIdType)(RX_NPDU + 1u) : RX_NPDU,
+            frame,
+            length,
+            (value & 0x40u) != 0u);
+    }
+    return complete;
+}
+
+static boolean set_receive_behavior(uint8 value)
+{
+    uint8 space = 0u;
+    const boolean complete = take(&space);
+    if (complete) {
+        behave(value);
+        /* A buffer already offered to a reception never shrinks. */
+        if (!rx_open) {
+            free_space = space;
+        }
+    }
+    return complete;
+}
+
+static void shutdown(void)
+{
+    /* No notification about pending sessions (SWS_CanTp_00200). */
+    CanTp_Shutdown();
+    running = FALSE;
+    overflow_owed = FALSE;
+    close_reception();
+    tx_open = FALSE;
+}
+
 static void operate(void)
 {
     uint8 op = 0u;
-    while (take(&op)) {
-        uint8 value = 0u;
-        uint8 frame[8];
-        if (!take(&value)) {
-            break;
-        }
+    uint8 value = 0u;
+    while (take(&op) && take(&value)) {
         switch (op % 11u) {
             case 0u:
             case 1u:
-            case 2u: {
-                const PduLengthType length = (PduLengthType)(1u + (value & 7u));
-                PduLengthType i;
-                for (i = 0u; i < length; ++i) {
-                    if (!take(&frame[i])) {
-                        return;
-                    }
+            case 2u:
+                if (!receive_input(value)) {
+                    return;
                 }
-                receive(
-                    (value & 0x80u) != 0u ? (PduIdType)(RX_NPDU + 1u) : RX_NPDU,
-                    frame,
-                    length,
-                    (value & 0x40u) != 0u);
                 break;
-            }
             case 3u: {
                 uint8 i;
                 for (i = 0u; i <= (value & 3u); ++i) {
@@ -455,18 +484,11 @@ static void operate(void)
                 transmit((PduLengthType)((((uint32)value << 8u) | low) % 264u));
                 break;
             }
-            case 6u: {
-                uint8 space = 0u;
-                if (!take(&space)) {
+            case 6u:
+                if (!set_receive_behavior(value)) {
                     return;
                 }
-                behave(value);
-                /* A buffer already offered to a reception never shrinks. */
-                if (!rx_open) {
-                    free_space = space;
-                }
                 break;
-            }
             case 7u:
                 free_space = (PduLengthType)(free_space + value);
                 if (free_space > FREE_LIMIT) {
@@ -484,12 +506,7 @@ static void operate(void)
                 restart();
                 break;
             default:
-                /* No notification about pending sessions (SWS_CanTp_00200). */
-                CanTp_Shutdown();
-                running = FALSE;
-                overflow_owed = FALSE;
-                close_reception();
-                tx_open = FALSE;
+                shutdown();
                 break;
         }
     }

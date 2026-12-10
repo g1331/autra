@@ -26,7 +26,7 @@ PYTHON_PREFIXES = (
 PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
 CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/freertos/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
-C_UNIT_PREFIXES = ("tests/c/", "runtime/", "third_party/unity/", "third_party/freertos/")
+C_UNIT_PREFIXES = ("tests/c/", "runtime/", "fuzz/c/", "third_party/unity/", "third_party/freertos/")
 C_UNIT_FILES = {
     ".clangd",
     ".github/actions/native-analysis-compiler/action.yml",
@@ -87,6 +87,17 @@ DESKTOP_FILES = {
     "core/src/project_model.rs",
     "core/src/messages.json",
 }
+DESKTOP_WINDOWS_PREFIXES = (
+    "core/",
+    "tools/python/",
+    "tests/python/",
+    ".github/actions/core-build-dependencies/",
+    ".github/actions/native-analysis-compiler/",
+)
+DESKTOP_WINDOWS_FILES = {
+    ".gitattributes", ".python-version", "justfile", "pyproject.toml", "uv.lock",
+    ".github/workflows/checks.yml",
+}
 
 
 def git_diff_rows(data: bytes) -> list[dict]:
@@ -129,6 +140,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "core": True,
             "ui": True,
             "desktop": True,
+            "desktop_windows": True,
             "c_native": True,
             "c_native_windows": True,
             "c_unit": True,
@@ -154,6 +166,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "core": True,
             "ui": True,
             "desktop": True,
+            "desktop_windows": True,
             "c_native": True,
             "c_native_windows": True,
             "c_unit": True,
@@ -168,6 +181,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "core": False,
             "ui": False,
             "desktop": False,
+            "desktop_windows": False,
             "c_native": False,
             "c_native_windows": False,
             "c_unit": False,
@@ -177,6 +191,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
 
     ui = _matches(non_doc, UI_PREFIXES, UI_FILES)
     desktop = _matches(non_doc, DESKTOP_PREFIXES, DESKTOP_FILES)
+    desktop_windows = desktop or _matches(non_doc, DESKTOP_WINDOWS_PREFIXES, DESKTOP_WINDOWS_FILES)
     core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
     c_native = _matches(non_doc, C_NATIVE_PREFIXES, C_NATIVE_FILES)
     c_native_windows = _matches(non_doc, C_NATIVE_WINDOWS_PREFIXES, C_NATIVE_WINDOWS_FILES)
@@ -194,6 +209,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
         "core": core,
         "ui": ui,
         "desktop": desktop,
+        "desktop_windows": desktop_windows,
         "c_native": c_native,
         "c_native_windows": c_native_windows,
         "c_unit": c_unit,

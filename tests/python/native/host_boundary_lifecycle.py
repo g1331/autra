@@ -56,7 +56,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                     "-I" + str(ROOT / "runtime/bsw/include"), str(harness),
                     "-Wl,--wrap=prctl", "-o", str(binary),
                 ], case, 30, case, name)).wait()
-                self.assertTrue(built.success, built.stderr.read_text())
+                self.assertTrue(built.success, built.stderr.read_text(encoding="utf-8"))
                 for entry in ("backend", "request", "abort", "abort-zero", "secondary",
                               "first-failure", "other"):
                     with self.subTest(variant=name, entry=entry):
@@ -73,9 +73,9 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                                 while time.monotonic() < deadline:
                                     # Read the phase marker before state, so a stale first
                                     # stop cannot satisfy the second observation.
-                                    output = Path(process.registration["stdout"]).read_text()
+                                    output = Path(process.registration["stdout"]).read_text(encoding="utf-8")
                                     try:
-                                        status = Path(f"/proc/{pid}/status").read_text()
+                                        status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
                                     except FileNotFoundError:
                                         break
                                     stopped = "\nState:\tT " in status
@@ -83,7 +83,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                                             or "\nState:\tZ " in status):
                                         break
                                     os.sched_yield()
-                                output = Path(process.registration["stdout"]).read_text()
+                                output = Path(process.registration["stdout"]).read_text(encoding="utf-8")
                                 self.assertEqual(stopped, wanted_stop)
                                 if stopped:
                                     prefix = expected_output
@@ -97,7 +97,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                                             and entry not in ("other", "secondary") else "D")
                             if entry == "first-failure":
                                 final_output = "PRPD" if name != "missing-ptrace" else "RD"
-                            self.assertEqual(result.stdout.read_text(), final_output)
+                            self.assertEqual(result.stdout.read_text(encoding="utf-8"), final_output)
                             # Both mutants violate the control's before-delegation observation.
                             if name != "control" and entry != "other":
                                 self.assertFalse(stopped and output == "P")
@@ -391,7 +391,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                     target = directory / "target"
                     shutil.copytree(os_suites.TARGET, target)
                     source = target / "src/Os_Lifecycle.c"
-                    text = source.read_text()
+                    text = source.read_text(encoding="utf-8")
                     anchor = "#include <string.h>\n"
                     self.assertEqual(text.count(anchor), 1)
                     text = text.replace(anchor, anchor + "void Os_TestBeforeReasonStore(StatusType value);\n"
@@ -406,7 +406,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                         return (indent + "Os_TestBeforeReasonStore(" + value + ");\n"
                                 + indent + operation + "\n" + indent + "Os_TestAfterReasonStore(" + value + ");")
 
-                    source.write_text(re.sub(pattern, handshake, text))
+                    source.write_text(re.sub(pattern, handshake, text), encoding="utf-8")
                     shutil.copy2(ROOT / "tests/fixtures/os_shutdown_reason.c", target / "tests/shutdown_reason.c")
                     build = directory / "build"
                     build.mkdir()
@@ -465,7 +465,7 @@ void Os_TestAfterFaultReader(void)
                     target = directory / "target"
                     shutil.copytree(os_suites.TARGET, target)
                     stack = target / "src/host/linux/Os_StackLinux.c"
-                    text = stack.read_text()
+                    text = stack.read_text(encoding="utf-8")
                     anchor = '#include "Os_Backend.h"\n'
                     self.assertEqual(text.count(anchor), 1)
                     text = text.replace(anchor, anchor + "void Os_TestBeforeFirstSnapshot(void);\nvoid Os_TestAfterFirstSnapshot(void);\n", 1)
@@ -473,9 +473,9 @@ void Os_TestAfterFaultReader(void)
                     after = "        __atomic_store_n(&Os_Fault.published, 1, __ATOMIC_RELEASE);\n"
                     self.assertEqual((text.count(before), text.count(after)), (1, 1))
                     stack.write_text(text.replace(before, "        Os_TestBeforeFirstSnapshot();\n" + before)
-                                     .replace(after, "        Os_TestAfterFirstSnapshot();\n" + after))
+                                     .replace(after, "        Os_TestAfterFirstSnapshot();\n" + after), encoding="utf-8")
                     backend = target / "src/Os_Lifecycle.c"
-                    text = backend.read_text()
+                    text = backend.read_text(encoding="utf-8")
                     anchor = "#include <string.h>\n"
                     self.assertEqual(text.count(anchor), 1)
                     text = text.replace(anchor, anchor + "void Os_TestBeforeFaultReader(void);\nvoid Os_TestAfterFaultReader(void);\n", 1)
@@ -487,9 +487,9 @@ void Os_TestAfterFaultReader(void)
                     else:
                         replacement = read
                     backend.write_text(text.replace(read, "                Os_TestBeforeFaultReader();\n" + replacement
-                                                     + "                Os_TestAfterFaultReader();\n", 1))
+                                                     + "                Os_TestAfterFaultReader();\n", 1), encoding="utf-8")
                     fixture = target / "tests/native_stack.c"
-                    text = fixture.read_text()
+                    text = fixture.read_text(encoding="utf-8")
                     start = text.index("void Os_StackTestBeforeClose(void)")
                     stop = text.index("\nvoid StartupHook(void)", start)
                     # This case deliberately proceeds after the second local fault; the normal suite retains its count==2 oracle.
@@ -497,7 +497,7 @@ void Os_TestAfterFaultReader(void)
                     old = "current->thread_id == Os_Fault.thread_id"
                     self.assertEqual(text.count(old), 1)
                     text = text.replace(old, "Os_StackThreadHasFault(current->thread_id) != 0", 1)
-                    fixture.write_text('#include "Os_HostIo.h"\n' + text + helpers)
+                    fixture.write_text('#include "Os_HostIo.h"\n' + text + helpers, encoding="utf-8")
                     build = directory / "build"
                     build.mkdir()
                     with os_suites.native_session(directory, "fault-snapshot"):

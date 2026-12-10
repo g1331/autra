@@ -63,7 +63,7 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(len(errors), 2)
         self.assertIn("missing link target", errors[0])
         self.assertIn("leaves repository", errors[1])
-        (root / "gone.md").write_text("# Local ignored copy")
+        (root / "gone.md").write_text("# Local ignored copy", encoding="utf-8")
         self.assertEqual(len(docs.link_errors(root, [Path("README.md")])), 2)
 
     def test_duplicate_setext_explicit_and_unicode_anchors(self):
@@ -105,7 +105,7 @@ class DocumentationTests(unittest.TestCase):
             }
         )
         self.assertEqual(docs.link_errors(root, paths), [])
-        with root.joinpath("README.md").open("a") as output:
+        with root.joinpath("README.md").open("a", encoding="utf-8") as output:
             output.write("[bad](#_hello_) [bad](#hidden)\n")
         errors = docs.link_errors(root, paths)
         self.assertEqual(len(errors), 2, errors)
@@ -262,23 +262,23 @@ class DocumentationTests(unittest.TestCase):
         git("add", ".")
         git("commit", "--quiet", "-m", "base")
         base = git("rev-parse", "HEAD")
-        (root / "README.md").write_text("# Updated\n")
+        (root / "README.md").write_text("# Updated\n", encoding="utf-8")
         git("add", "README.md")
         git("commit", "--quiet", "-m", "topic")
         with patch.object(quality, "ROOT", root):
             self.assertEqual(len(docs.check(base)), 1)
-            (root / "README.zh-CN.md").write_text("# 更新\n")
+            (root / "README.zh-CN.md").write_text("# 更新\n", encoding="utf-8")
             self.assertEqual(docs.check(base), [])
             (root / "CHANGELOG.md").write_text(
-                "# Changelog\n- old\n### Fixed\n- Good (#174)\n"
+                "# Changelog\n- old\n### Fixed\n- Good (#174)\n", encoding="utf-8"
             )
             self.assertEqual(docs.check(base), [])
-            (root / "AUTOSAR_CP_Test.pdf").write_text("not committed yet")
+            (root / "AUTOSAR_CP_Test.pdf").write_text("not committed yet", encoding="utf-8")
             self.assertEqual(len(docs.check(base)), 1)
             (root / "AUTOSAR_CP_Test.pdf").unlink()
             (root / "README.zh-CN.md").unlink()
             self.assertEqual(docs.check(base), [])
-            (root / "README.md").write_text("# Hello\n")
+            (root / "README.md").write_text("# Hello\n", encoding="utf-8")
             # Deleting only the Chinese half cannot erase the known baseline pair.
             self.assertEqual(len(docs.check(base)), 1)
 

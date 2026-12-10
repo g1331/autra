@@ -80,7 +80,7 @@ class OfficialArchiveTests(unittest.TestCase):
             "url": self.URL,
             "sha256": hashlib.sha256(content).hexdigest(),
         }
-        (root / "core/resources/official.json").write_text(json.dumps([entry]))
+        (root / "core/resources/official.json").write_text(json.dumps([entry]), encoding="utf-8")
         return root / "official/a.zip"
 
     def test_download_is_installed_only_with_the_pinned_digest(self):
@@ -256,7 +256,7 @@ class RequirementTests(unittest.TestCase):
         (root / "core/resources").mkdir(parents=True)
         digest = hashlib.sha256((root / "official/spec.zip").read_bytes()).hexdigest()
         (root / "core/resources/official.json").write_text(
-            json.dumps([{"environment": requirements.ARCHIVE_VARIABLE, "path": "official/spec.zip", "sha256": digest}])
+            json.dumps([{"environment": requirements.ARCHIVE_VARIABLE, "path": "official/spec.zip", "sha256": digest}]), encoding="utf-8"
         )
         (root / "docs/standards").mkdir(parents=True)
         (root / "docs/standards/demo.md").write_text(standards, encoding="utf-8")
@@ -412,7 +412,7 @@ class RequirementTests(unittest.TestCase):
                 self.assertIn("  SWS_DEMO_00007\n", output.getvalue())
                 (root / "core/tests/demo.c").write_text("// Verifies: SWS_DEMO_00005, 00007\n", encoding="utf-8")
                 official_json = root / "core/resources/official.json"
-                official_json.write_text(official_json.read_text().replace('"sha256": "', '"sha256": "0'))
+                official_json.write_text(official_json.read_text(encoding="utf-8").replace('"sha256": "', '"sha256": "0'), encoding="utf-8")
                 self.assertEqual(requirements.check_catalogs(root), 1)
                 self.assertIn("comes from archive", errors.getvalue())
 
@@ -603,11 +603,11 @@ class FreeRtosTests(unittest.TestCase):
             kernel.mkdir(parents=True)
             (kernel / "tasks.c").write_bytes(b"changed upstream")
             manifest = {"files": {"tasks.c": "0" * 64}}
-            (kernel / "source-manifest.json").write_text(json.dumps(manifest))
+            (kernel / "source-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Modified upstream"):
                 freertos.check(root)
             self.assertEqual(
-                json.loads((kernel / "source-manifest.json").read_text()), manifest
+                json.loads((kernel / "source-manifest.json").read_text(encoding="utf-8")), manifest
             )
 
     def test_controlled_patch_change_is_rejected_without_modifying_manifest(self):
@@ -620,10 +620,10 @@ class FreeRtosTests(unittest.TestCase):
             patch_file.parent.mkdir(parents=True)
             patch_file.write_bytes(b"changed patch")
             manifest = {"files": {}, "patches": {relative: "0" * 64}}
-            (kernel / "source-manifest.json").write_text(json.dumps(manifest))
+            (kernel / "source-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, re.escape(relative)):
                 freertos.check(root)
-            self.assertEqual(json.loads((kernel / "source-manifest.json").read_text()), manifest)
+            self.assertEqual(json.loads((kernel / "source-manifest.json").read_text(encoding="utf-8")), manifest)
 
 
 class UnityManifestTests(unittest.TestCase):
@@ -680,7 +680,7 @@ class AssetLineEndingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             subprocess.run(["git", "init", "--quiet", str(root)], check=True)
-            (root / ".gitattributes").write_text("*.c text eol=crlf\n*.py text eol=lf\n")
+            (root / ".gitattributes").write_text("*.c text eol=crlf\n*.py text eol=lf\n", encoding="utf-8")
             for name, good, bad in (("runtime.c", b"a\r\n", b"a\n"),
                                     ("tool.py", b"a\n", b"a\r\n")):
                 with self.subTest(name=name):

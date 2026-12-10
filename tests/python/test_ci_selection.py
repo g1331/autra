@@ -34,6 +34,7 @@ class CiSelectionTests(unittest.TestCase):
                 "core": False,
                 "ui": False,
                 "desktop": False,
+                "desktop_windows": False,
                 "c_native": False,
                 "c_native_windows": False,
                 "c_unit": False,
@@ -119,10 +120,31 @@ class CiSelectionTests(unittest.TestCase):
                 selected = select_changes([{"filename": path, "status": "modified"}])
                 self.assertTrue(selected["c_native_windows"])
 
+    def test_fuzz_drivers_select_the_pure_c_job(self):
+        selected = select_changes([{"filename": "fuzz/c/replay.c", "status": "modified"}])
+        self.assertTrue(selected["c_unit"])
+
+    def test_windows_desktop_covers_core_python_and_checkout_inputs(self):
+        for path in (
+            "core/tests/it/workspace.rs",
+            "tools/python/src/autosar_tooling/cli.py",
+            "tests/python/test_documentation.py",
+            "justfile",
+            ".gitattributes",
+            ".github/workflows/checks.yml",
+            ".github/actions/core-build-dependencies/action.yml",
+            ".github/actions/native-analysis-compiler/action.yml",
+        ):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["desktop_windows"])
+                self.assertFalse(selected["desktop"])
+
     def test_ui_change_runs_ui_and_desktop_without_core_or_native(self):
         selected = select_changes([{"filename": "ui/src/App.tsx", "status": "modified"}])
         self.assertTrue(selected["ui"])
         self.assertTrue(selected["desktop"])
+        self.assertTrue(selected["desktop_windows"])
         self.assertFalse(selected["core"])
         self.assertFalse(selected["c_native"])
         self.assertFalse(selected["python"])

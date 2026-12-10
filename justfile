@@ -1,5 +1,6 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
 # Transparent everyday commands for Autra (ADR 0034).
-# Every recipe invokes the underlying standard toolchain directly.
 
 default:
     @just --list
@@ -8,7 +9,7 @@ test-core:
     cargo test --locked -p autosar-config-core
 
 test-native:
-    cargo test --locked -p autosar-config-core --features native-tests --lib --test native
+    uv run --locked python -X utf8 -m autosar_tooling test-native
 
 test-c:
     cmake -S tests/c -B build/c-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
@@ -22,16 +23,16 @@ test-ui:
     npm run test --prefix ui
 
 test-py:
-    uv run --locked python -B -m unittest discover -s tests/python
+    uv run --locked python -X utf8 -B -m unittest discover -s tests/python
 
 test-fuzz:
     cargo test --locked --manifest-path fuzz/Cargo.toml
 
 quality base="origin/master":
-    uv run --locked python -m autosar_tooling quality --scope all --merge-base {{base}}
+    uv run --locked python -X utf8 -m autosar_tooling quality --scope all --merge-base "{{base}}"
 
 fetch-official:
-    uv run --locked python -m autosar_tooling fetch-official
+    uv run --locked python -X utf8 -m autosar_tooling fetch-official
 
 ipc-generate:
     npm run ipc:generate --prefix ui
@@ -47,7 +48,7 @@ lint:
 
 fmt:
     cargo fmt --all
-    npm exec --prefix ui -- prettier --config .prettierrc.json --write src tests
+    npm exec --prefix ui -- prettier --config ui/.prettierrc.json --write ui/src ui/tests
 
 dev:
     npm run tauri --prefix ui -- dev

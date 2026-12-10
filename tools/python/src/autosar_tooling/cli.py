@@ -3,12 +3,36 @@
 from __future__ import annotations
 
 import argparse
+import os
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
+
+
+def test_native() -> int:
+    from autosar_tooling import ROOT
+
+    env = {**os.environ, "AUTOSAR_PYTHON": sys.executable, "PYTHONUTF8": "1"}
+    if os.name == "nt":
+        # Use one absolute spelling for Rust, Python, and native build tooling,
+        # even when the inherited TEMP or TMP uses a Windows 8.3 alias.
+        temp = str(Path(tempfile.gettempdir()).resolve())
+        env.update(TEMP=temp, TMP=temp)
+    result = subprocess.run(
+        ["cargo", "test", "--locked", "-p", "autosar-config-core",
+         "--features", "native-tests", "--lib", "--test", "native"],
+        cwd=ROOT,
+        env=env,
+        check=False,
+    )
+    return result.returncode
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("test-native", help="Run the native Rust tests with the project's Python")
     quality = commands.add_parser(
         "quality", help="Check source hygiene and incremental formatting"
     )
@@ -58,6 +82,8 @@ def main() -> int:
     )
     coverage.add_argument("--output", type=Path, required=True, help="Directory for architecture.svg and architecture-full.svg")
     args = parser.parse_args()
+    if args.command == "test-native":
+        return test_native()
     if args.command == "coverage":
         from autosar_tooling.coverage import generate
         return generate(args.output)

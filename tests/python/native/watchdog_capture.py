@@ -41,7 +41,7 @@ def build(owner, receipt, directory):
     binary = directory / "ecu_probe"
     argv[argv.index("-o") + 1] = str(binary)
     argv += [str(OBSERVER), *(f"-Wl,--wrap={name}" for name in WRAPPERS)]
-    (directory / "compile-command.json").write_text(json.dumps(argv, indent=2) + "\n")
+    (directory / "compile-command.json").write_text(json.dumps(argv, indent=2) + "\n", encoding="utf-8")
     command(owner, argv, directory, "watchdog observer build")
     return binary
 
@@ -68,7 +68,7 @@ def tasks(pid):
         record = {}
         for name in ("stat", "schedstat", "status", "wchan"):
             try:
-                record[name] = (thread / name).read_text()
+                record[name] = (thread / name).read_text(encoding="utf-8")
             except OSError as error:
                 record[name] = {"errno": error.errno, "error": str(error)}
         result[thread.name] = record
@@ -90,7 +90,7 @@ class Observation:
         self.pie = int.from_bytes(header[16:18], "little") == 3
 
     def locate(self):
-        maps = (Path("/proc") / str(self.pid) / "maps").read_text()
+        maps = (Path("/proc") / str(self.pid) / "maps").read_text(encoding="utf-8")
         for line in maps.splitlines():
             if str(self.binary) in line and line.split()[2] == "00000000":
                 relocation = int(line.split("-")[0], 16) if self.pie else 0
@@ -173,7 +173,7 @@ def replay(owner, gdb, setarch, binary, script, directory, layout):
         "input_sha256": digest(script), "observer_source_sha256": digest(OBSERVER),
         "state_script_sha256": digest(FIELDS_SCRIPT),
         "started_wall_ns": time.time_ns(), "started_monotonic_ns": time.monotonic_ns(),
-        "sched_schedstats": Path("/proc/sys/kernel/sched_schedstats").read_text(),
+        "sched_schedstats": Path("/proc/sys/kernel/sched_schedstats").read_text(encoding="utf-8"),
         "cpu_affinity": sorted(os.sched_getaffinity(0)),
         "nice": os.getpriority(os.PRIO_PROCESS, 0),
         "status": "incomplete",
@@ -187,10 +187,10 @@ def replay(owner, gdb, setarch, binary, script, directory, layout):
                 stdout=output, stderr=errors,
             )
             metadata["pid"] = process.pid
-            (directory / "owner.json").write_text(json.dumps(metadata, indent=2) + "\n")
+            (directory / "owner.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
             observation = Observation(process.pid, binary, layout)
-            with (directory / "interval.jsonl").open("w") as intervals, \
-                    (directory / "batches.jsonl").open("w") as batches:
+            with (directory / "interval.jsonl").open("w", encoding="utf-8") as intervals, \
+                    (directory / "batches.jsonl").open("w", encoding="utf-8") as batches:
                 timeline = Timeline(directory / "stdout", batches)
                 deadline = time.monotonic() + 30
                 while process.poll() is None:
@@ -203,7 +203,7 @@ def replay(owner, gdb, setarch, binary, script, directory, layout):
                         for task in record.get("tasks", {}).values()
                     )
                     if stopped:
-                        (directory / "pre-attach.json").write_text(json.dumps(record, indent=2))
+                        (directory / "pre-attach.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
                         snapshot = debugger(owner, gdb, binary, directory, "snapshot", process.pid)
                         if record.get("closing") != 0 or not snapshot["before_close"]:
                             raise RuntimeError(
@@ -229,7 +229,7 @@ def replay(owner, gdb, setarch, binary, script, directory, layout):
                 process.wait()
             metadata["returncode"] = process.returncode
         metadata["ended_monotonic_ns"] = time.monotonic_ns()
-        (directory / "result.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        (directory / "result.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
 
 def main():

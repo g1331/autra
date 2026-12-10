@@ -42,7 +42,7 @@ def _records(path: Path, count: int) -> list[tuple[str, int, int]]:
                 return records
         time.sleep(0.01)
     raise AssertionError(
-        f"only {path.read_text() if path.exists() else 'no'} PID records"
+        f"only {path.read_text(encoding="utf-8") if path.exists() else 'no'} PID records"
     )
 
 
@@ -73,7 +73,7 @@ def _gone(pid: int) -> bool:
         try:
             # A nested owner root may leave a stopped child to its outer
             # subreaper; a zombie cannot execute and is reaped at root close.
-            if status.read_text().rsplit(")", 1)[-1].split()[0] == "Z":
+            if status.read_text(encoding="utf-8").rsplit(")", 1)[-1].split()[0] == "Z":
                 return True
         except (FileNotFoundError, ProcessLookupError):
             return True
@@ -136,7 +136,7 @@ raise SystemExit(owner.main())
                         owner = Owner.start()
                     except OwnershipError as error:
                         logs = Path(directory).glob("ecu-owner-*/supervisor.log")
-                        self.fail(f"{error}\n" + "\n".join(log.read_text() for log in logs))
+                        self.fail(f"{error}\n" + "\n".join(log.read_text(encoding="utf-8") for log in logs))
                 process = owner.process
                 self.assertIsNotNone(process)
                 try:
@@ -244,7 +244,7 @@ raise SystemExit(owner.main())
                     result = OwnedProcess(spec, owner=owner).wait()
                     self.assertTrue(result.success)
                     self.assertEqual(
-                        result.stdout.read_text().strip(), "authenticated-ready"
+                        result.stdout.read_text(encoding="utf-8").strip(), "authenticated-ready"
                     )
                 self.assertFalse(directory.exists())
 
@@ -273,7 +273,7 @@ raise SystemExit(owner.main())
                     result = OwnedProcess(spec, owner=owner).wait()
                     self.assertTrue(result.success)
                     self.assertEqual(
-                        result.stdout.read_text().strip(), "long-path-owner"
+                        result.stdout.read_text(encoding="utf-8").strip(), "long-path-owner"
                     )
                 self.assertFalse(directory.exists())
                 with self.assertRaises(OSError):
@@ -522,7 +522,7 @@ raise SystemExit(owner.main())
                 _assert_closed(self, _records(path, 3))
                 if code:
                     self.assertIn(
-                        "probe failure with live descendants", result.stderr.read_text()
+                        "probe failure with live descendants", result.stderr.read_text(encoding="utf-8")
                     )
 
     def test_tool_reclamation_does_not_close_live_sibling(self) -> None:
@@ -703,7 +703,7 @@ raise SystemExit(owner.main())
                 "        os._exit(0)\n"
                 "    record=Path(sys.argv[1])\n"
                 "    pending=record.with_suffix('.pending')\n"
-                "    pending.write_text(str(adopted))\n"
+                "    pending.write_text(str(adopted), encoding='utf-8')\n"
                 "    pending.replace(record)\n"
                 "    os._exit(0)\n"
                 "os.waitpid(child,0)\n"
@@ -733,8 +733,8 @@ raise SystemExit(owner.main())
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
                     if zombie_record.exists():
-                        zombie = int(zombie_record.read_text())
-                        stat = Path(f"/proc/{zombie}/stat").read_text()
+                        zombie = int(zombie_record.read_text(encoding="utf-8"))
+                        stat = Path(f"/proc/{zombie}/stat").read_text(encoding="utf-8")
                         fields = stat.rsplit(")", 1)[-1].split()
                         if fields[0] == "Z" and int(fields[1]) == owner.process.pid:
                             break

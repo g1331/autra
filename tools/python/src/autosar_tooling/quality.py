@@ -21,7 +21,7 @@ from autosar_tooling.process import ProcessSpec, run_bounded
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
-SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
+SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "fuzz/c/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 # ADR 0034: keep AGENTS.md concise (<= 8 KiB) so agents do not truncate project guidance;
 # ordinary Markdown documents allow up to 64 KiB before splitting.
@@ -591,13 +591,35 @@ def clang_tidy_errors(samples: Path) -> list[str]:
     return sorted(findings)
 
 
+def fuzz_clang_tidy_errors() -> list[str]:
+    """Analyze the handwritten fuzz drivers with their CMake compile commands."""
+    tidy = shutil.which("clang-tidy")
+    if tidy is None:
+        raise RuntimeError("clang-tidy is missing; run uv sync --locked")
+    with tempfile.TemporaryDirectory() as scratch:
+        configure = run(["cmake", "-S", "tests/c", "-B", scratch, "-G", "Ninja"])
+        if configure.returncode:
+            raise RuntimeError(f"Cannot configure the fuzz compile database:\n{configure.stderr}")
+        units = sorted((ROOT / "fuzz/c").glob("*.c"))
+        # The generated-sample gate owns runtime headers. This gate owns fuzz/c/.
+        errors = []
+        for unit in units:
+            result = run([
+                tidy, "--quiet", r"--header-filter=(^|[/\\])fuzz[/\\]c[/\\]",
+                "--warnings-as-errors=*", "-p", scratch, str(unit),
+            ], timeout=600)
+            if result.returncode:
+                errors.append(f"Fuzz clang-tidy check failed:\n{result.stderr}")
+    return errors
+
+
 def scoped_paths(scope: str) -> list[Path]:
     prefixes = {
         "ui": ("ui/",),
         "tooling": ("tools/", "tests/python/", "tests/desktop/", "scripts/"),
         "core": ("core/", "core-assets/"),
         "desktop": ("src-tauri/", "core/", "core-assets/"),
-        "runtime": ("runtime/",),
+        "runtime": ("runtime/", "fuzz/c/"),
         "all": (*SOURCE_ROOTS, "ui/vite.config.ts", "ui/vitest.config.ts"),
     }[scope]
     return [path for path in source_paths() if path.as_posix().startswith(prefixes)]
@@ -728,6 +750,17 @@ def check(
         errors.extend(bsw_errors)
     tidy = clang_tidy_errors(c_samples) if c_samples is not None else []
     errors.extend(tidy)
+    fuzz_tidy_status = "not requested"
+    if scope in {"all", "runtime"} and (
+        all_format or any(
+            path.as_posix().startswith("fuzz/c/")
+            or path.as_posix() in {".clang-tidy", "tests/c/CMakeLists.txt"}
+            for path in modified
+        )
+    ):
+        fuzz_tidy = fuzz_clang_tidy_errors()
+        fuzz_tidy_status = "failed" if fuzz_tidy else "clean"
+        errors.extend(fuzz_tidy)
     oversized = document_size_errors()
     errors.extend(oversized)
     from autosar_tooling import documentation
@@ -739,7 +772,9 @@ def check(
     paired = paired_tool_errors()
     errors.extend(paired)
     print(
-        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
+        f"fuzz clang-tidy={fuzz_tidy_status}; "
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
@@ -794,7 +829,12 @@ def main(argv: list[str] | None = None) -> int:
         return int(bool(errors))
     base = arguments.base or "HEAD"
     if arguments.merge_base:
-        fork = run(["git", "merge-base", "HEAD", arguments.merge_base])
+        revision = arguments.merge_base
+        if revision.startswith("base=") and run(
+            ["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"]
+        ).returncode:
+            revision = revision.removeprefix("base=")
+        fork = run(["git", "merge-base", "HEAD", revision])
         if fork.returncode:
             print(
                 f"No merge base with {arguments.merge_base}: {fork.stderr.strip()}",

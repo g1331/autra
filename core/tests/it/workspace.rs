@@ -2220,7 +2220,7 @@ fn incomplete_creation_save_reopen_repair_and_plan_recovery() {
 fn accepted_extension_creation_recurses_and_writes_repeated_defaults() {
     use sha2::{Digest, Sha256};
     let scratch = Scratch::new();
-    let path = author_extension(&scratch.0.join("extension"));
+    let path = author_extension(&scratch.0.join("extension_catalog"));
     let source = path.parent().unwrap().join("custom.arxml");
     let text = fs::read_to_string(&source).unwrap()
         .replace("<SHORT-NAME>Config</SHORT-NAME><LOWER-MULTIPLICITY>0</LOWER-MULTIPLICITY>", "<SHORT-NAME>Config</SHORT-NAME><LOWER-MULTIPLICITY>1</LOWER-MULTIPLICITY>")

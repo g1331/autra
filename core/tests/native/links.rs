@@ -27,11 +27,24 @@ fn link_directory(link: &Path, target: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
 }
 
-fn link_file(link: &Path, target: &Path) {
+fn link_file(link: &Path, target: &Path) -> bool {
     #[cfg(windows)]
-    std::os::windows::fs::symlink_file(target, link).unwrap();
+    if let Err(error) = std::os::windows::fs::symlink_file(target, link) {
+        const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+        if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
+            use std::io::Write as _;
+            let _ = writeln!(
+                std::io::stderr().lock(),
+                "Skipping file symlink assertions for {}: enable Windows Developer Mode or grant symbolic link privilege ({error})",
+                link.display()
+            );
+            return false;
+        }
+        panic!("cannot create file symlink {}: {error}", link.display());
+    }
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, link).unwrap();
+    true
 }
 
 fn unlink(link: &Path) {
@@ -77,7 +90,9 @@ fn project_and_source_links_are_refused_at_the_link() {
     let member = root.join("ingress.arxml");
     let external = scratch.0.join("external.arxml");
     fs::rename(&member, &external).unwrap();
-    link_file(&member, &external);
+    if !link_file(&member, &external) {
+        return;
+    }
     refused(
         Workspace::open_project_manifest(
             &root.join("workbench-project.json"),
@@ -117,7 +132,9 @@ fn application_member_link_refuses_initialization_reopen_and_generation() {
     let external = scratch.0.join("external.c");
     let bytes = b"/* external user source */\n";
     fs::write(&external, bytes).unwrap();
-    link_file(&source, &external);
+    if !link_file(&source, &external) {
+        return;
+    }
     refused(
         workspace
             .initialize_application_previewed(&preview)
@@ -143,7 +160,9 @@ fn application_member_link_refuses_initialization_reopen_and_generation() {
         prepare_ecu_project_for_workspace(&workspace, &plan, native_delivery_target(), true)
             .unwrap();
     fs::remove_file(&source).unwrap();
-    link_file(&source, &external);
+    if !link_file(&source, &external) {
+        return;
+    }
     refused(
         Workspace::open_project_manifest(&root.join("workbench-project.json"), &root.join("cache"))
             .err()
@@ -240,7 +259,9 @@ fn generation_refuses_linked_outputs_and_entries_without_touching_their_targets(
     let file = output.join("bsw/src/Com.c");
     let moved = scratch.0.join("Com.c");
     fs::rename(&file, &moved).unwrap();
-    link_file(&file, &moved);
+    if !link_file(&file, &moved) {
+        return;
+    }
     refused(
         prepare().generate(&output).unwrap_err(),
         "backend.generation.output_link_refused",

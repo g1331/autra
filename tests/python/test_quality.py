@@ -1,5 +1,6 @@
 """Protect the incremental format gate from hiding changed-line violations."""
 
+import ast
 import json
 import os
 import shlex
@@ -13,7 +14,46 @@ from unittest.mock import patch
 from autosar_tooling import quality
 
 
+class PythonEncodingTests(unittest.TestCase):
+    def test_path_text_calls_declare_encoding(self):
+        missing = []
+        for directory in ("tools/python", "tests/python"):
+            for path in sorted((quality.ROOT / directory).rglob("*.py")):
+                for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
+                    if (
+                        isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and node.func.attr in {"read_text", "write_text"}
+                        and not any(keyword.arg == "encoding" for keyword in node.keywords)
+                    ):
+                        missing.append(f"{path.relative_to(quality.ROOT)}:{node.lineno}")
+        self.assertEqual(missing, [], "Specify encoding='utf-8' for text files")
+
+
 class CommitMessageTests(unittest.TestCase):
+    def test_merge_base_accepts_make_style_argument_and_preserves_literal_refs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                    cwd=root, encoding="utf-8", stderr=subprocess.STDOUT,
+                ).strip()
+
+            git("init", "--quiet", "-b", "master")
+            git("commit", "--quiet", "--allow-empty", "-m", "test: base")
+            base = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/master", base)
+            git("commit", "--quiet", "--allow-empty", "-m", "test: topic")
+            head = git("rev-parse", "HEAD")
+            with patch.object(quality, "ROOT", root), patch.object(quality, "check", return_value=[]) as check:
+                self.assertEqual(quality.main(["--merge-base", "base=origin/master"]), 0)
+                self.assertEqual(check.call_args.args, (base,))
+                git("branch", "base=origin/master")
+                self.assertEqual(quality.main(["--merge-base", "base=origin/master"]), 0)
+                self.assertEqual(check.call_args.args, (head,))
+
     def test_source_quality_propagates_commit_failures(self):
         from contextlib import ExitStack
 
@@ -81,14 +121,14 @@ class CommitMessageTests(unittest.TestCase):
             git('commit', '--quiet', '--allow-empty', '-m', 'legacy title')
             base = git('rev-parse', 'HEAD')
             git('switch', '--quiet', '-c', 'topic')
-            (root / 'topic-file').write_text('topic\n')
+            (root / 'topic-file').write_text('topic\n', encoding="utf-8")
             git('add', 'topic-file')
             git('commit', '--quiet', '--allow-empty', '-m', 'invalid title')
             invalid = git('rev-parse', 'HEAD')
             git('commit', '--quiet', '--allow-empty', '-m', 'test: cover messages')
             head = git('rev-parse', 'HEAD')
             git('switch', '--quiet', 'master')
-            (root / 'target-file').write_text('target\n')
+            (root / 'target-file').write_text('target\n', encoding="utf-8")
             git('add', 'target-file')
             git('commit', '--quiet', '--allow-empty', '-m', 'unrelated legacy target')
             target = git('rev-parse', 'HEAD')
@@ -108,7 +148,7 @@ class CommitMessageTests(unittest.TestCase):
             git('revert', '--no-edit', '-m', '1', 'HEAD')
             with patch.object(quality, 'ROOT', root):
                 self.assertEqual(quality.commit_range_errors(merge), [])
-            (root / 'file').write_text('content\n')
+            (root / 'file').write_text('content\n', encoding="utf-8")
             git('add', 'file')
             git('commit', '--quiet', '-m', 'test: add file')
             before_revert = git('rev-parse', 'HEAD')
@@ -119,7 +159,7 @@ class CommitMessageTests(unittest.TestCase):
     def test_installed_commit_msg_hook_uses_quality_cli(self):
         import yaml
 
-        config = yaml.safe_load((quality.ROOT / '.pre-commit-config.yaml').read_text())
+        config = yaml.safe_load((quality.ROOT / '.pre-commit-config.yaml').read_text(encoding="utf-8"))
         hook = next(h for h in config['repos'][0]['hooks'] if h['id'] == 'commit-message')
         self.assertEqual(
             hook['entry'], 'uv run --locked python -m autosar_tooling quality --commit-msg',
@@ -152,9 +192,9 @@ class CommitMessageTests(unittest.TestCase):
                 if not valid:
                     self.assertIn('COMMIT_EDITMSG', result.stdout + result.stderr)
             merge_path = root / '.git/MERGE_HEAD'
-            merge_path.write_text('a' * 40 + '\n')
+            merge_path.write_text('a' * 40 + '\n', encoding="utf-8")
             message_file = root / '.git/COMMIT_EDITMSG'
-            message_file.write_text("Merge branch 'topic'\n\nCloses #12\n")
+            message_file.write_text("Merge branch 'topic'\n\nCloses #12\n", encoding="utf-8")
             with patch.object(quality, 'ROOT', root):
                 self.assertEqual(quality.main(['--commit-msg', str(message_file)]), 0)
 
@@ -210,8 +250,8 @@ class QualityTests(unittest.TestCase):
             (project / "target.json").write_text(json.dumps({
                 "target": "linux-test", "kernelPatches": [], "includePaths": ["."],
                 "sources": ["unit.c"], "entries": {}, "compilerFlags": ["-std=c99"],
-            }))
-            (project / "meta/integration.json").write_text('{"originalBswSources":{}}')
+            }), encoding="utf-8")
+            (project / "meta/integration.json").write_text('{"originalBswSources":{}}', encoding="utf-8")
             with patch.object(quality.subprocess, "run", return_value=subprocess.CompletedProcess(
                 ["clang-tidy"], 23, b"producer stdout", b"producer stderr",
             )), self.assertRaises(RuntimeError) as failure:
@@ -583,7 +623,7 @@ class ClangTidyReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / 'sample').mkdir()
-            (root / 'sample/target.json').write_text('{}')
+            (root / 'sample/target.json').write_text('{}', encoding="utf-8")
             destination = root / 'reports/tidy.json'
             raw = {'rule': 'readability-test', 'file': 'runtime/test.h', 'line': 7, 'message': 'raw message'}
             def analyze(project, tidy, *, report=None):
@@ -592,13 +632,13 @@ class ClangTidyReportTests(unittest.TestCase):
                 return {quality.clang_tidy_message(raw)}
             with patch.dict(os.environ, {'AUTOSAR_CLANG_TIDY_REPORT': str(destination)}), patch.object(quality.shutil, 'which', return_value='tidy'), patch.object(quality, 'clang_tidy_project', side_effect=analyze):
                 self.assertEqual(quality.clang_tidy_errors(root), [quality.clang_tidy_message(raw)])
-                self.assertEqual(json.loads(destination.read_text()), [raw])
+                self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), [raw])
             def fail(project, tidy, *, report=None):
                 report.append(raw)
                 raise RuntimeError('analysis failed')
             with patch.dict(os.environ, {'AUTOSAR_CLANG_TIDY_REPORT': str(destination)}), patch.object(quality.shutil, 'which', return_value='tidy'), patch.object(quality, 'clang_tidy_project', side_effect=fail), self.assertRaisesRegex(RuntimeError, 'analysis failed'):
                 quality.clang_tidy_errors(root)
-            self.assertEqual(json.loads(destination.read_text()), [raw])
+            self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), [raw])
 
     def test_raw_report_keeps_generated_naming_and_gate_keeps_distinct_columns(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -606,13 +646,13 @@ class ClangTidyReportTests(unittest.TestCase):
             (project / 'kernel').mkdir(parents=True)
             (project / 'meta').mkdir()
             (project / 'bsw').mkdir()
-            (project / 'bsw/Test.h').write_text('int generated;\n')
-            (project / 'unit.c').write_text('int runtime;\n')
+            (project / 'bsw/Test.h').write_text('int generated;\n', encoding="utf-8")
+            (project / 'unit.c').write_text('int runtime;\n', encoding="utf-8")
             (project / 'target.json').write_text(json.dumps({
                 'target': 'linux-test', 'kernelPatches': [], 'includePaths': ['.'],
                 'sources': ['unit.c'], 'entries': {}, 'compilerFlags': ['-std=c99'],
-            }))
-            (project / 'meta/integration.json').write_text(json.dumps({'originalBswSources': {'runtime/Test.c': 'unit.c'}}))
+            }), encoding="utf-8")
+            (project / 'meta/integration.json').write_text(json.dumps({'originalBswSources': {'runtime/Test.c': 'unit.c'}}), encoding="utf-8")
             output = f'{project}/unit.c:1:2: warning: Runtime message [check-one]\n{project}/bsw/Test.h:1:1: warning: Generated message [readability-identifier-naming]\n'
             output += f'{project}/unit.c:1:3: warning: Other column [check-one]\n{project}/unit.c:1:2: warning: Runtime message [check-one]\n'
             report = []

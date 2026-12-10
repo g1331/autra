@@ -75,7 +75,7 @@ class HostBoundaryTests(unittest.TestCase):
 
     def test_all_production_locks_serialize_real_threads(self):
         result = self.execute([str(self.production_lock), "parallel"], "parallel")
-        self.assertTrue(result.success, result.stderr.read_text())
+        self.assertTrue(result.success, result.stderr.read_text(encoding="utf-8"))
 
     def test_production_fatal_stops_without_signal_handler_or_crt_cleanup(self):
         for case in ("nest-strict", "nest-same", "nest-driver", "exit-driver", "exit-area",
@@ -83,7 +83,7 @@ class HostBoundaryTests(unittest.TestCase):
                      "invalid-enter", "negative-enter", "invalid-exit", "negative-exit"):
             with self.subTest(case=case):
                 result = self.execute([str(self.production_lock), case], "production-" + case)
-                self.assertEqual(result.exit_code, 134, result.stdout.read_text())
+                self.assertEqual(result.exit_code, 134, result.stdout.read_text(encoding="utf-8"))
                 self.assertEqual(result.stdout.read_bytes(), b"")
                 self.assertEqual(result.stderr.read_bytes(), b"")
 
@@ -97,11 +97,11 @@ class HostBoundaryTests(unittest.TestCase):
                                str(ROOT / "tests/fixtures/host_status_names.c"),
                                "-o", str(binary)],
                               "status-names-build")
-        self.assertEqual(result.exit_code, 0, (result.stdout.read_text(), result.stderr.read_text()))
+        self.assertEqual(result.exit_code, 0, (result.stdout.read_text(encoding="utf-8"), result.stderr.read_text(encoding="utf-8")))
         result = self.execute([str(binary)], "status-names-run")
-        self.assertEqual(result.exit_code, 0, (result.stdout.read_text(), result.stderr.read_text()))
-        self.assertEqual(result.stderr.read_text(), "")
-        self.assertEqual(result.stdout.read_text().splitlines(), [
+        self.assertEqual(result.exit_code, 0, (result.stdout.read_text(encoding="utf-8"), result.stderr.read_text(encoding="utf-8")))
+        self.assertEqual(result.stderr.read_text(encoding="utf-8"), "")
+        self.assertEqual(result.stdout.read_text(encoding="utf-8").splitlines(), [
             "OK", "CONFIG", "SIGNAL_ID", "SIGNAL_VALUE", "DIRECTION", "FRAME_ID", "FRAME_DLC",
             "CONTROLLER", "TIME", "TP_SEQUENCE", "TP_TIMEOUT", "TP_LENGTH", "TP_FLOW", "TP_BUSY",
             "IO", "NVM", "CAN_BUSY", "INTERNAL",
@@ -109,13 +109,13 @@ class HostBoundaryTests(unittest.TestCase):
 
     def test_driver_lock_and_areas_admit_sequential_use(self):
         result = self.execute([str(self.lock), "normal"], "normal")
-        self.assertTrue(result.success, result.stdout.read_text())
+        self.assertTrue(result.success, result.stdout.read_text(encoding="utf-8"))
 
     @unittest.skipUnless(os.name == "nt", "Windows self-termination refusal")
     def test_refused_self_termination_selects_trap_without_returning(self):
         result = self.execute([str(self.lock), "terminate-refused"], "terminate-refused")
-        self.assertEqual(result.exit_code, 92, result.stdout.read_text())
-        self.assertIn("LOCK_TRAP", result.stdout.read_text())
+        self.assertEqual(result.exit_code, 92, result.stdout.read_text(encoding="utf-8"))
+        self.assertIn("LOCK_TRAP", result.stdout.read_text(encoding="utf-8"))
 
     def test_invalid_owners_and_areas_are_fatal(self):
         for case in ("nest-strict", "nest-same", "nest-driver", "exit-driver", "exit-area",
@@ -123,7 +123,7 @@ class HostBoundaryTests(unittest.TestCase):
                      "invalid-enter", "negative-enter", "invalid-exit", "negative-exit"):
             with self.subTest(case=case):
                 result = self.execute([str(self.lock), case], case)
-                output = result.stdout.read_text()
+                output = result.stdout.read_text(encoding="utf-8")
                 self.assertEqual(result.exit_code, 91, output)
                 self.assertIn("LOCK_FATAL", output)
                 self.assertNotIn("UNEXPECTED_LOCK", output)
@@ -135,7 +135,7 @@ class HostBoundaryTests(unittest.TestCase):
         for case, instance in ((case, instance) for case in cases for instance in ("fatal", "area")):
             with self.subTest(case=case, instance=instance):
                 result = self.execute([str(self.lock), case, instance], case + "-" + instance)
-                output = result.stdout.read_text()
+                output = result.stdout.read_text(encoding="utf-8")
                 self.assertEqual(result.exit_code, 91, output)
                 self.assertIn("LOCK_FATAL", output)
                 self.assertNotIn("UNEXPECTED_UNLOCK", output)
