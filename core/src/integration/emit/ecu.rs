@@ -851,13 +851,86 @@ pub(in crate::integration) fn os_configuration(
             .to_owned(),
         ),
         ("SCHEDULE_COUNT", table_groups.len().to_string()),
-    ]
-    .map(|(key, value)| (format!("@{key}@"), value));
+    ];
+    render_os_config(template, &values)
+}
+
+fn render_os_config(
+    template: &str,
+    values: &[(&str, String)],
+) -> Result<String, Vec<PlanDiagnostic>> {
+    use super::outputs::Edit;
+
+    let anchors: Vec<_> = values.iter().map(|(key, _)| format!("@{key}@")).collect();
     let edits: Vec<_> = values
         .iter()
-        .map(|(key, value)| super::outputs::Edit::Every(key, value))
+        .zip(&anchors)
+        .map(|((key, value), anchor)| match *key {
+            "TASK_SYMBOL" | "COUNTER_SYMBOL" => Edit::Every(anchor, value),
+            _ => Edit::Once(anchor, value),
+        })
         .collect();
-    super::outputs::render(template, "src/Ecu_Config.c", &edits)
+    super::outputs::render(template, ECU_CONFIG, &edits)
+}
+
+#[cfg(test)]
+mod os_config_tests {
+    use super::*;
+
+    #[test]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "inject missing and duplicate template anchors"
+    )]
+    fn os_config_checks_each_new_single_use_anchor() {
+        let outputs = super::super::outputs::EcuOutputs::new(
+            BuildTarget::LinuxX64ControlledV1,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        let template = outputs
+            .template(super::super::outputs::OS, ECU_CONFIG)
+            .unwrap();
+        let values = [
+            ("TASK_DECLARATIONS", "OS_CODE void entry(void);"),
+            (
+                "TASK_NAMES",
+                "OS_MEMMAP static const uint8 task_name[] = \"Test\";",
+            ),
+            ("TASK_ROWS", "    {.id = 0u, .entry = &entry},"),
+            ("TASK_COUNT", "1"),
+            ("INTERNAL_RESOURCE_PTR", "ecu_internal_resources"),
+            ("INTERNAL_RESOURCE_COUNT", "2"),
+        ]
+        .map(|(name, value)| (name, value.to_owned()));
+        let rendered = render_os_config(template, &values).unwrap();
+        for (key, value) in &values {
+            let anchor = format!("@{key}@");
+            assert!(!rendered.contains(&anchor));
+            assert_eq!(
+                rendered
+                    .matches(
+                        &template
+                            .lines()
+                            .find(|line| line.contains(&anchor))
+                            .unwrap()
+                            .replace(&anchor, value)
+                    )
+                    .count(),
+                1,
+                "{anchor}"
+            );
+            for malformed in [template.replace(&anchor, ""), format!("{template}{anchor}")] {
+                let diagnostics = render_os_config(&malformed, &values).unwrap_err();
+                assert_eq!(diagnostics.len(), 1);
+                assert_eq!(diagnostics[0].code, "TEMPLATE_ANCHOR");
+                assert_eq!(diagnostics[0].object.as_deref(), Some(ECU_CONFIG));
+                assert!(diagnostics[0].message.to_string().contains(&anchor));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

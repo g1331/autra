@@ -112,6 +112,9 @@ fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
         "OS_TASK_RESOURCE" => crate::product_message!("backend.integration.os_tasks.task_resource"),
         "OS_OBJECT_UNUSED" => crate::product_message!("backend.integration.os_tasks.event_unused"),
         "EVENT_MASK" => crate::product_message!("backend.integration.os_tasks.event_mask"),
+        "EVENT_MASK_SEARCH_LIMIT" => {
+            crate::product_message!("backend.integration.os_tasks.event_mask_search_limit")
+        }
         _ => {
             crate::product_message!("backend.integration.composition.contract_invalid", "code" => code)
         }
@@ -432,11 +435,71 @@ fn resources(
     Ok((resources, internal_resources))
 }
 
+struct Event {
+    index: usize,
+    access: u16,
+    mask: u32,
+}
+
+enum MaskAllocationError {
+    Conflict(usize),
+    SearchLimit(usize),
+}
+
+fn assign_auto_masks(
+    events: &mut [Event],
+    used: &mut [u16; 32],
+    remaining: &mut usize,
+) -> Result<(), MaskAllocationError> {
+    // Events are sorted by source path. min_by_key retains the first on ties.
+    let Some((event, mut candidates)) = events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| event.mask == 0)
+        .map(|(index, event)| {
+            let candidates = used.iter().enumerate().fold(0u32, |bits, (bit, tasks)| {
+                bits | (u32::from(tasks & event.access == 0) << bit)
+            });
+            (index, candidates)
+        })
+        .min_by_key(|(_, candidates)| candidates.count_ones())
+    else {
+        return Ok(());
+    };
+    let Event { index, access, .. } = events[event];
+    while candidates != 0 {
+        let bit = candidates.trailing_zeros() as usize;
+        let mask = 1u32 << bit;
+        candidates &= !mask;
+        // Identical occupancy gives identical constraints for every remaining event.
+        if used[..bit].contains(&used[bit]) {
+            continue;
+        }
+        if *remaining == 0 {
+            return Err(MaskAllocationError::SearchLimit(index));
+        }
+        *remaining -= 1;
+        used[bit] |= access;
+        events[event].mask = mask;
+        let result = assign_auto_masks(events, used, remaining);
+        if result.is_ok() {
+            return Ok(());
+        }
+        events[event].mask = 0;
+        used[bit] &= !access;
+        if matches!(result, Err(MaskAllocationError::SearchLimit(_))) {
+            return result;
+        }
+    }
+    Err(MaskAllocationError::Conflict(index))
+}
+
 pub(super) fn events(
     graph: &Graph,
     tasks: &[Task],
 ) -> Result<Vec<EventAssignment>, Vec<PlanDiagnostic>> {
     let mut nodes = Vec::new();
+    let mut used = [0u16; 32];
     for index in containers(graph, "OsEvent") {
         let path = &graph.elements[index].object;
         let access = tasks
@@ -454,10 +517,6 @@ pub(super) fn events(
                     .ok_or_else(|| reject(graph, index, "EVENT_MASK"))
             })
             .transpose()?;
-        nodes.push((index, access, explicit));
-    }
-    let mut used = [0u16; 32];
-    for &(index, access, explicit) in &nodes {
         if let Some(mask) = explicit {
             let slot = &mut used[mask.trailing_zeros() as usize];
             if *slot & access != 0 {
@@ -465,27 +524,89 @@ pub(super) fn events(
             }
             *slot |= access;
         }
+        nodes.push(Event {
+            index,
+            access,
+            mask: explicit.unwrap_or_default(),
+        });
     }
-    nodes
+    // The finite search distinguishes a proven conflict from a budget cutoff.
+    let mut remaining = 16_384;
+    assign_auto_masks(&mut nodes, &mut used, &mut remaining).map_err(|error| match error {
+        MaskAllocationError::Conflict(index) => reject(graph, index, "EVENT_MASK"),
+        MaskAllocationError::SearchLimit(index) => reject(graph, index, "EVENT_MASK_SEARCH_LIMIT"),
+    })?;
+    Ok(nodes
         .into_iter()
         .enumerate()
-        .map(|(handle, (index, access, explicit))| {
-            let mask = match explicit {
-                Some(mask) => mask,
-                None => {
-                    let bit = used
-                        .iter()
-                        .position(|used| used & access == 0)
-                        .ok_or_else(|| reject(graph, index, "EVENT_MASK"))?;
-                    used[bit] |= access;
-                    1 << bit
-                }
-            };
-            Ok(EventAssignment {
-                path: graph.elements[index].object.clone(),
-                handle: handle as u16,
-                mask,
-            })
+        .map(|(handle, event)| EventAssignment {
+            path: graph.elements[event.index].object.clone(),
+            handle: handle as u16,
+            mask: event.mask,
         })
-        .collect()
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_event_with_one_available_bit_is_allocated_before_first_path() {
+        // Sorted paths: AFirst belongs to A, ZShared belongs to both A and B.
+        let mut events = [
+            Event {
+                index: 0,
+                access: 0b01,
+                mask: 0,
+            },
+            Event {
+                index: 1,
+                access: 0b11,
+                mask: 0,
+            },
+        ];
+        // B has explicit events on bits 1 through 31.
+        let mut used = [0b10; 32];
+        used[0] = 0;
+        assert!(assign_auto_masks(&mut events, &mut used, &mut 8).is_ok());
+        assert_eq!(events.map(|event| event.mask), [2, 1]);
+        assert_eq!(used[0], 0b11);
+        assert_eq!(used[1], 0b11);
+        assert!(used[2..].iter().all(|&mask| mask == 0b10));
+    }
+
+    #[test]
+    fn equal_candidate_counts_can_require_backtracking() {
+        // All three events share one task. The extra task for the first event
+        // allows bits 0/1, while the extra task for the others allows bits 0/2.
+        let mut events = [
+            Event {
+                index: 0,
+                access: 0b011,
+                mask: 0,
+            },
+            Event {
+                index: 1,
+                access: 0b101,
+                mask: 0,
+            },
+            Event {
+                index: 2,
+                access: 0b101,
+                mask: 0,
+            },
+        ];
+        let mut used = [0b001; 32];
+        used[..3].copy_from_slice(&[0, 0b100, 0b010]);
+        let mut remaining = 2;
+        assert!(matches!(
+            assign_auto_masks(&mut events, &mut used, &mut remaining),
+            Err(MaskAllocationError::SearchLimit(0))
+        ));
+        assert!(events.iter().all(|event| event.mask == 0));
+        assert_eq!(&used[..3], &[0, 0b100, 0b010]);
+        assert!(assign_auto_masks(&mut events, &mut used, &mut 8).is_ok());
+        assert_eq!(events.map(|event| event.mask), [2, 1, 4]);
+    }
 }

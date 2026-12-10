@@ -1,6 +1,7 @@
 {
   "zh-CN": {
     "backend.integration.os_tasks.event_mask": "事件需要一个在每个引用它的任务中都未占用的掩码位。",
+    "backend.integration.os_tasks.event_mask_search_limit": "自动事件位搜索已达到上限。请为部分事件显式指定掩码。",
     "backend.integration.os_tasks.event_unused": "请将此事件绑定到任务，或将它从所选配置中移除。",
     "backend.integration.os_tasks.mode_capacity": "主机 OS 最多支持两个应用模式。请保留 OSDEFAULTAPPMODE 和至多一个自定义模式。",
     "backend.integration.os_tasks.owner_autostart": "负责 ECU 输入和 RTE 调度的任务必须在每个配置的应用模式中自动启动。",
@@ -1500,6 +1501,7 @@
   },
   "en": {
     "backend.integration.os_tasks.event_mask": "The event requires a mask bit available in every task that references it.",
+    "backend.integration.os_tasks.event_mask_search_limit": "Event mask allocation reached the search limit. Assign explicit masks to some events.",
     "backend.integration.os_tasks.event_unused": "Bind this event to a task or remove it from the selected configuration.",
     "backend.integration.os_tasks.mode_capacity": "The host OS supports OSDEFAULTAPPMODE and one additional application mode.",
     "backend.integration.os_tasks.owner_autostart": "The task responsible for ECU input and RTE scheduling must autostart in every configured application mode.",
