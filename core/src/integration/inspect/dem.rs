@@ -185,6 +185,7 @@ fn debounce(
         .ok_or_else(|| reject(graph, counter, "DEM_DEBOUNCE_REFERENCE"))?;
     let field = |name| value(graph, class, name, false);
     let invalid = || reject(graph, class, "DEM_DEBOUNCE_CONFIGURATION");
+    // Rejects: ECUC_Dem_00791 => SWS_Dem_00674–00676
     if [
         "DemDebounceCounterJumpDown",
         "DemDebounceCounterJumpUp",
@@ -253,6 +254,7 @@ pub(super) fn inspect(
     let configs = graph.descendants(module, "ECUC-CONTAINER-VALUE");
     let general = one(graph, module, &configs, "DemGeneral")?;
     let profile = |name| value(graph, general, name, false);
+    // Rejects: ECUC_Dem_00721 => SWS_Dem_00177
     let unsupported_features = [
         "DemDebounceTimeBasedSupport",
         "DemGeneralInterfaceSupport",

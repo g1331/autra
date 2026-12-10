@@ -70,6 +70,13 @@ class BswSourceContracts(unittest.TestCase):
         source = (self.bsw / "src/CanNm.c").read_text(encoding="utf-8")
         self.assertRegex(source, r'(?m)^#include "Det\.h"$')
 
+    def test_dem_source_imports_its_public_memory_mapping_and_scheduler_headers(self):
+        # Verifies[Dem]: SWS_BSW_00005–00007
+        source = (self.bsw / "src/Dem.c").read_text(encoding="utf-8")
+        for header in ("Dem.h", "Dem_MemMap.h", "SchM_Dem.h"):
+            with self.subTest(header=header):
+                self.assertRegex(source, rf'(?m)^#include "{re.escape(header)}"$')
+
     def test_persistence_source_headers_and_mapping(self):
         # Verifies[Fls]: SWS_BSW_00004–00007, 00020, 00024
         # Verifies[Fee]: SWS_BSW_00004–00007, 00020, 00024
