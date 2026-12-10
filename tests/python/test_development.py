@@ -490,21 +490,28 @@ class CoverageTests(unittest.TestCase):
             coverage.check_table(official)
 
     def test_readme_architecture_shows_delivered_persistence_and_network_management(self):
-        modules = ("Crc", "Fee", "NvM", "Dem", "ComM", "LSduR", "CanSM", "CanNm")
-        for label in (*modules, "Nm"):
+        modules = ("Crc", "Fee", "NvM", "Dem", "ComM", "LSduR", "CanSM", "CanNm", "Nm")
+        for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
+        self.assertNotIn("CanSM", coverage.SUBSTITUTES)
+        self.assertEqual(coverage.BY_LABEL["E2E"].note, "v0.3.0")
+        self.assertEqual(coverage.BY_LABEL["Fls"].note, "v0.3.0 virt")
+        self.assertEqual(coverage.BY_LABEL["LinIf"].note, "v0.4.0")
+        self.assertEqual(coverage.BY_LABEL["IoHwAb"].note, "v0.4.0")
+        self.assertEqual(coverage.BY_LABEL["CanTrcv"].note, "v1.0.0")
         for render in (coverage.focused, coverage.full):
             svg = render({module.document: coverage.Tally(1, 1, 0, 0) for module in coverage.TABLE if module.status == coverage.DELIVERED})
             for label in modules:
                 self.assertIn(f">{label}</text>", svg)
             self.assertNotRegex(svg, r"\bR\d{1,2}\b(?!-11)")
-            self.assertIn("v0.2.0", svg)
+            self.assertNotIn("v0.2.0", svg)
             self.assertIn("v0.3.0", svg)
+            self.assertIn("v0.4.0", svg)
             self.assertIn("v1.0.0", svg)
             if render is coverage.focused:
                 self.assertRegex(svg, r">Mcu · Gpt · Wdg</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
-            else:
-                self.assertIn(">Nm</text>", svg)
+                self.assertIn(">CDD BusSM</text>", svg)
+                self.assertNotIn("CanSM substitute", svg)
 
     def test_tally_counts_verified_gaps_and_unreviewed_items(self):
         with tempfile.TemporaryDirectory() as directory:
