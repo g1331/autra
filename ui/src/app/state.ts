@@ -8,6 +8,7 @@ import { initialSettingsState } from '../features/settings/state';
 import type { SettingsState } from '../features/settings/state';
 import { initialShellState } from './shellState';
 import type { ShellState } from './shellState';
+import { recordNotification } from './notifications';
 
 export type WorkbenchState = ProjectState &
   EditingState &
@@ -38,9 +39,23 @@ export function workbenchSnapshot({
   return { ...project, ...editing, ...delivery, ...settings, ...shell };
 }
 
-function acceptedPatch(patch: WorkbenchPatch): WorkbenchPatch {
+function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): WorkbenchPatch {
+  let notificationPatch: Partial<ShellState> | undefined;
+  if (Object.hasOwn(patch, 'notice') && patch.notice !== undefined) {
+    if (patch.notice === null) {
+      if (!Object.hasOwn(patch, 'activeNoticeId')) {
+        notificationPatch = { activeNoticeId: null };
+      }
+    } else if (
+      !Object.is(state.shell.notice, patch.notice) &&
+      !Object.hasOwn(patch, 'notifications')
+    ) {
+      notificationPatch = recordNotification(state.shell, patch.notice);
+    }
+  }
   return {
     ...patch,
+    ...(notificationPatch ?? {}),
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
     ...(patch.toolWindow !== undefined && patch.toolWindow !== null
@@ -61,7 +76,7 @@ function patchDomain<S extends object>(state: S, patch: Partial<S>): S {
 
 /** All domains accept the same transaction before any consumer sees the new snapshot. */
 export function reduceWorkbench(state: WorkbenchDomains, patch: WorkbenchPatch): WorkbenchDomains {
-  const accepted = acceptedPatch(patch);
+  const accepted = acceptedPatch(state, patch);
   return {
     project: patchDomain(state.project, accepted),
     editing: patchDomain(state.editing, accepted),

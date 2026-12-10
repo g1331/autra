@@ -24,6 +24,13 @@ import { workbenchCommands } from './commands';
 import { problemSummary } from './feedback';
 import { writePersistedTreeVisible } from './layoutPersistence';
 import {
+  collapseNotificationItem,
+  markAllNotificationsReadList,
+  markNotificationReadById,
+  removeNotificationById,
+  writePersistedNotificationsMuted,
+} from './notifications';
+import {
   DEFAULT_UI_ZOOM_PERCENT,
   sanitizeUiZoomPercent,
   stepUiZoomPercent,
@@ -346,6 +353,85 @@ function useWorkbenchController() {
     setGenerationPreviewPath: field('generationPreviewPath'),
     setGenerationKind: field('generationKind'),
     setNotice: field('notice'),
+    collapseActiveNotice: () => {
+      const current = session.stateRef.current;
+      if (!current.notice && !current.activeNoticeId) return;
+      session.patchState({
+        notice: null,
+        activeNoticeId: null,
+        notifications: collapseNotificationItem(current.notifications, current.activeNoticeId),
+      });
+    },
+    dismissActiveNotice: () => {
+      const current = session.stateRef.current;
+      if (!current.notice && !current.activeNoticeId) return;
+      session.patchState({
+        notice: null,
+        activeNoticeId: null,
+        notifications: markNotificationReadById(current.notifications, current.activeNoticeId),
+      });
+    },
+    setNotificationCenterOpen: (next: boolean | ((previous: boolean) => boolean)) => {
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.notificationCenterOpen) : next;
+      const inWorkspace =
+        Boolean(current.workspace) && current.activeDocument.kind !== 'project-entry';
+      session.patchState({
+        notificationCenterOpen: resolved,
+        ...(!resolved && inWorkspace && current.notice
+          ? { notice: null, activeNoticeId: null }
+          : {}),
+      });
+    },
+    markNotificationRead: (id: string) => {
+      const current = session.stateRef.current;
+      const next = markNotificationReadById(current.notifications, id);
+      if (next !== current.notifications) session.patchState({ notifications: next });
+    },
+    markAllNotificationsRead: () => {
+      const current = session.stateRef.current;
+      const next = markAllNotificationsReadList(current.notifications);
+      if (next !== current.notifications) session.patchState({ notifications: next });
+    },
+    removeNotification: (id: string) => {
+      const current = session.stateRef.current;
+      const next = removeNotificationById(current.notifications, id);
+      session.patchState({
+        notifications: next,
+        ...(current.activeNoticeId === id ? { notice: null, activeNoticeId: null } : {}),
+      });
+    },
+    clearNotifications: () => {
+      const current = session.stateRef.current;
+      if (current.notifications.length === 0 && !current.notice && !current.activeNoticeId) return;
+      session.patchState({
+        notifications: [],
+        notice: null,
+        activeNoticeId: null,
+      });
+    },
+    setNotificationsMuted: (next: boolean | ((previous: boolean) => boolean)) => {
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.notificationsMuted) : next;
+      writePersistedNotificationsMuted(resolved);
+      session.patchState({
+        notificationsMuted: resolved,
+        ...(!resolved && current.notice && current.notice.tone !== 'error'
+          ? { notice: null, activeNoticeId: null }
+          : {}),
+      });
+    },
+    toggleNotificationsMuted: () => {
+      const current = session.stateRef.current;
+      const resolved = !current.notificationsMuted;
+      writePersistedNotificationsMuted(resolved);
+      session.patchState({
+        notificationsMuted: resolved,
+        ...(!resolved && current.notice && current.notice.tone !== 'error'
+          ? { notice: null, activeNoticeId: null }
+          : {}),
+      });
+    },
     setPreviewPath: field('previewPath'),
   };
 }

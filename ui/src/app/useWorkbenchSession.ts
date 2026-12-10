@@ -12,6 +12,7 @@ import { errorText } from '../shared/ui/forms';
 import { useLanguagePreview } from '../features/settings/useLanguagePreview';
 import { normalizeToolDraft } from '../features/settings/state';
 import { useWindowTitle } from './useWindowTitle';
+import { writePersistedNotifications } from './notifications';
 import { applyUiZoom } from './uiZoom';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
@@ -42,6 +43,12 @@ export function useWorkbenchSession(): WorkbenchSession & {
   useLayoutEffect(() => {
     void applyUiZoom(state.uiZoom);
   }, [state.uiZoom]);
+  const persistedNotificationsRef = useRef(state.notifications);
+  useEffect(() => {
+    if (persistedNotificationsRef.current === state.notifications) return;
+    persistedNotificationsRef.current = state.notifications;
+    writePersistedNotifications(state.notifications);
+  }, [state.notifications]);
 
   const capabilitiesRef = useRef<WorkbenchCapabilities | null>(null);
   const capabilitiesVersion = useRef(0);
