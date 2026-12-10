@@ -42,10 +42,10 @@ const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
     .dtc = DTC,
     .id = EVENT_ID,
     .condition_count = 1u,
-    .passed_threshold = -2,
-    .failed_threshold = 2,
-    .increment = 1u,
-    .decrement = 1u,
+    .passed_threshold = -3,
+    .failed_threshold = 3,
+    .increment = 2u,
+    .decrement = 3u,
     .confirmation = 1u,
     .policy = DEM_DURING_SHUTDOWN,
 }};
@@ -195,6 +195,74 @@ static void expect_development_error(uint16 module, uint8 service, uint8 error)
     observed.reports = 0u;
 }
 
+static void expect_event_status(uint8 expected)
+{
+    Dem_UdsStatusByteType status = 0xffu;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
+    TEST_ASSERT_EQUAL_HEX8(expected, status);
+}
+
+/* Verifies: SWS_Dem_00169 */
+static void test_SWS_Dem_00179_preinit_accepts_a_bsw_report(void)
+{
+    Dem_UdsStatusByteType status = 0xffu;
+    Dem_NvRam[0] = 0u;
+    Dem_NvRam[1] = 0u;
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
+    expect_development_error(DEM_MODULE_ID, 0xB6u, 0x20u);
+    TEST_ASSERT_EQUAL_HEX8(0xffu, status);
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x2fu);
+}
+
+static void test_SWS_Dem_00182_shutdown_stops_reporting_until_reinitialized(void)
+{
+    Dem_NvRam[0] = 0u;
+    Dem_NvRam[1] = 0u;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x50u);
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    expect_development_error(DEM_MODULE_ID, 0x04u, 0x20u);
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x50u);
+}
+
+/* Verifies: SWS_Dem_00419, 01276 */
+static void test_SWS_Dem_00418_counter_qualifies_at_both_configured_limits(void)
+{
+    Dem_NvRam[0] = 0u;
+    Dem_NvRam[1] = 0u;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x50u);
+
+    /* +2, -1 and then -4 saturated to -3. Only the last report completes the test. */
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    expect_event_status(0x50u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    expect_event_status(0x00u);
+
+    /* From -3, three increments reach +3. Starting at -4 would leave TestFailed clear. */
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    expect_event_status(0x00u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    expect_event_status(0x2fu);
+
+    /* Overshoot +3, then check that two decrements from the saturated value reach -3. */
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    expect_event_status(0x2fu);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    expect_event_status(0x2eu);
+}
+
 static void nvm_rejects_requests_before_init(void)
 {
     NvM_RequestResultType result = NVM_REQ_PENDING;
@@ -277,11 +345,16 @@ static void finish_clear_write(void)
     Dem_MainFunction();
 }
 
-static void dem_clear_reports_commit_failure_and_allows_a_retry(void)
+/* Verifies: SWS_Dem_00385, 00572 */
+static void test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry(void)
 {
     NvM_Init(NULL_PTR);
+    Dem_NvRam[0] = 0u;
+    Dem_NvRam[1] = 0u;
     Dem_PreInit();
     Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    expect_event_status(0x2fu);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ClearDTC(DEM_CLIENT_ID));
     select_dtc();
     TEST_ASSERT_EQUAL_UINT(DEM_PENDING, Dem_ClearDTC(DEM_CLIENT_ID));
@@ -300,6 +373,7 @@ static void dem_clear_reports_commit_failure_and_allows_a_retry(void)
     finish_clear_write();
     TEST_ASSERT_EQUAL_UINT(2u, observed.commits);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_ClearDTC(DEM_CLIENT_ID));
+    expect_event_status(0x50u);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ClearDTC(DEM_CLIENT_ID));
     TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
 }
@@ -356,7 +430,10 @@ int main(void)
     RUN_TEST(nvm_rejects_requests_before_init);
     RUN_TEST(nvm_preserves_pending_read_and_restores_defaults_after_both_crc_failures);
     RUN_TEST(dem_rejects_invalid_calls_and_preserves_the_event_status);
-    RUN_TEST(dem_clear_reports_commit_failure_and_allows_a_retry);
+    RUN_TEST(test_SWS_Dem_00179_preinit_accepts_a_bsw_report);
+    RUN_TEST(test_SWS_Dem_00182_shutdown_stops_reporting_until_reinitialized);
+    RUN_TEST(test_SWS_Dem_00418_counter_qualifies_at_both_configured_limits);
+    RUN_TEST(test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry);
     RUN_TEST(dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests);
     return UNITY_END();
 }

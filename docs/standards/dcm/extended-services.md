@@ -19,7 +19,7 @@ DcmDsdServiceTable 选择启用的服务与子功能，DcmDsp 提供各服务专
 
 Dcm 在 DCM_STATE 内更新 TP 所有权、会话、安全等级、冷却和例程状态。应用、Dem、Det 和 TP 的调用均在独占区外进行；过期的应用完成不能提交新的安全等级或例程状态。安全访问的种子和解锁归当前连接。冷却在会话切换后继续，同一会话的第二个请求会等异步清除完成。
 
-生成样本 host-uds 进入生成 C 的编译、clang-tidy 和 Cppcheck MISRA 流程。原生用例 uds_services_execute_over_generated_can_tp_and_survive_restart 从 HostBatchV2 注入 CAN 帧，验证正负响应、DTC 抑制与恢复、Dem 持久化读取、清除 pending、写入失败及重启后状态。独立 NvM 持久化样例覆盖应用级 NvM 跨重启存储。测试应用中的种子和密钥仅作为确定性的测试数据。
+生成样本 host-uds 进入生成 C 的编译、clang-tidy 和 Cppcheck MISRA 流程。原生用例 `test_SWS_Dem_00061_uds_services_execute_over_generated_can_tp_and_survive_restart` 从 HostBatchV2 注入 CAN 帧，验证正负响应、DTC 抑制与恢复、Dem 持久化读取、清除 pending、写入失败及重启后状态。独立 NvM 持久化样例覆盖应用级 NvM 跨重启存储。测试应用中的种子和密钥仅作为确定性的测试数据。
 
 ## 显式省略
 

@@ -2,6 +2,47 @@ use super::*;
 use autosar_config_core::target::BuildTarget;
 
 #[test]
+fn dem_refuses_nonvolatile_debounce_counter_storage() {
+    let mut sources = crate::support::dem::sources();
+    // Rejects: ECUC_Dem_00791 => SWS_Dem_00674–00676
+    parameter(
+        &mut sources,
+        "DebounceClass",
+        "DemDebounceCounterStorage",
+        "true",
+    );
+    let issues = build(&sources).err().unwrap();
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "DEM_DEBOUNCE_CONFIGURATION"
+                && issue
+                    .object
+                    .as_deref()
+                    .is_some_and(|path| path.ends_with("/Dem/Config/DebounceClass"))),
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn dem_refuses_the_optional_version_info_api() {
+    let mut sources = crate::support::dem::sources();
+    // Rejects: ECUC_Dem_00721 => SWS_Dem_00177
+    parameter(&mut sources, "General", "DemVersionInfoApi", "true");
+    let issues = build(&sources).err().unwrap();
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "DEM_RUNTIME_PROFILE"
+                && issue
+                    .object
+                    .as_deref()
+                    .is_some_and(|path| path.ends_with("/Dem/General"))),
+        "{issues:?}"
+    );
+}
+
+#[test]
 fn dem_configuration_is_resolved_before_emission() {
     let sources = crate::support::dem::sources();
     let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));

@@ -73,6 +73,7 @@ ECU state／owner、输出槽、等待发布及 tick 完成路径的原子查询
 | [CanTp](cantp.md) | 全部 150 条，标记带 `[CanTp]` |
 | [CanSM 与 CanNm](can-network-management.md) | 按模块核算，标记带 `[CanSM]`／`[CanNm]` |
 | [Fls、Fee 与 NvM](persistence.md) | 按模块核算，标记带 `[Fls]`／`[Fee]`／`[NvM]` |
+| [Dem](dem.md) | 按模块核算，标记带 `[Dem]` |
 | [Dcm](dcm.md) | 全部 150 条，标记带 `[Dcm]` |
 | [ComM](comm.md) | 全部 150 条，标记带 `[ComM]` |
 | [BswM](bswm.md) | 全部 150 条，标记带 `[BswM]` |

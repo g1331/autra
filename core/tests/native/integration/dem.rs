@@ -2,8 +2,9 @@ use super::*;
 use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::{ffi::OsString, fs, path::Path, time::Duration};
 
+// Verifies: SWS_Dem_01238, 00341, 00388, 01183
 #[test]
-fn dem_survives_restart_only_after_the_configured_storage_trigger() {
+fn test_SWS_Dem_01237_survives_restart_only_after_the_configured_storage_trigger() {
     let scratch = Scratch::new();
     let plan = build(&crate::support::dem::sources()).unwrap();
     let project = scratch.0.join("project");
