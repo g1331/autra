@@ -720,19 +720,22 @@ pub(crate) fn metadata(
 
 /// Standard CMake + Ninja + ctest instructions (zero Python required).
 pub(crate) fn native_build_prerequisites(target: BuildTarget) -> String {
-    let (platform, commands) = if target == BuildTarget::WindowsX64ControlledV1 {
-        (
-            "Windows x64 (MinGW GCC + CMake + Ninja)",
-            "```powershell\ncmake -S . -B ../ecu-build -G Ninja -DCMAKE_C_COMPILER=gcc\ncmake --build ../ecu-build\nctest --test-dir ../ecu-build --output-on-failure\n```",
-        )
+    let (platform, shell) = if target == BuildTarget::WindowsX64ControlledV1 {
+        ("Windows x64 (MinGW GCC + CMake + Ninja)", "powershell")
     } else {
-        (
-            "Linux x64 (GCC + CMake + Ninja)",
-            "```sh\ncmake -S . -B ../ecu-build -G Ninja -DCMAKE_C_COMPILER=gcc\ncmake --build ../ecu-build\nctest --test-dir ../ecu-build --output-on-failure\n```",
-        )
+        ("Linux x64 (GCC + CMake + Ninja)", "sh")
     };
     format!(
-        "Build and test offline on {platform} using standard CMake + Ninja + CTest. No Python, Git, Rust, Node or repository checkout is required.\n\n{commands}\n\nUse a separate build directory such as `../ecu-build` or `build/`. `CMakeLists.txt` exports `compile_commands.json` and builds `ecu_host_batch` and `ecu_probe`.\n"
+        r#"Build and test offline on {platform} using standard CMake + Ninja + CTest. No Python, Git, Rust, Node or repository checkout is required.
+
+```{shell}
+cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=gcc
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+The generated `.clangd` directs clangd to `build/compile_commands.json` when you open this project. To build out of tree, replace `build` with a directory such as `../ecu-build` in the three commands and point clangd to that directory.
+"#
     )
 }
 
@@ -744,7 +747,7 @@ pub(crate) fn add_native_readme(
     slots: &[ApplicationSlotDescriptor],
 ) -> Result<(), crate::LocalizedText> {
     let mut description = String::from(
-        "Directories are separated by ownership: `generated/`, `bsw/`, `os/`, `kernel/`, `integration/`, `inputs/`, and `meta/` are owned by the generator and refreshed on regeneration. `app/` is user-owned. Existing application files, Git and IDE settings, and build directories stay in place during regeneration.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
+        "Regeneration refreshes `generated/`, `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`, `inputs/`, `meta/` and generator-owned root files such as `CMakeLists.txt` and `.clangd`. `app/` is user-owned. Existing application files, Git and IDE settings, and build directories stay in place during regeneration.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
     );
     for slot in slots {
         for logical in &slot.source_paths {

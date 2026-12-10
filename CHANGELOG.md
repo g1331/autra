@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate ECU packages and reconfigure builds that use the generated CMake project. The object library is now `autra_ecu` and the CMake variables use the `AUTRA_*` prefix. The generated README uses `build/` by default, and the generated `.clangd` reads the compilation database from there. (#897)
+
 - Delivered C typedefs `CanMode`, `EcuStatus`, `Arti_AddressCapture` and `Arti_Event` are now `Can_HostModeType`, `Ecu_StatusType`, `Arti_AddressCaptureType` and `Arti_EventType`. Append `Type` to `Ecu_HostBatch`, `Ecu_BatchCommand`, `Ecu_BatchFrame`, `Ecu_OutputRecord`, `Ecu_ProtocolRecord`, `Ecu_BatchCompletion` and `Ecu_HostSink`. In `Os_ErrorParametersType`, use snake_case snapshot fields such as `service_activate_task` and the `source_table_id` and `successor_table_id` members of `service_next_schedule_table`. Update direct C consumers' declarations, designated initializers and member accesses before regenerating ECU packages and rebuilding. (#788)
 
 - Regenerate ECU packages and rebuild direct ComM configuration consumers for the new NM variant and callback fields. CDD consumers use `COMM_NM_NONE` and `NULL_PTR`. CAN network management packages advertise HostBatchV3 and accept HostBatchV2 negotiation. ECU integration remains v4. (#774)

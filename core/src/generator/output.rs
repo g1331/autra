@@ -240,7 +240,16 @@ const OWNED_ROOT_FILES: &[&str] = &[
     "LICENSE",
     "NOTICE",
 ];
+const CLANGD: &str = ".clangd";
 const GITIGNORE: &str = ".gitignore";
+
+fn owned_layers(emits_clangd: bool) -> impl Iterator<Item = &'static str> {
+    OWNED_DIRECTORIES
+        .iter()
+        .chain(OWNED_ROOT_FILES)
+        .copied()
+        .chain(emits_clangd.then_some(CLANGD))
+}
 
 fn metadata_if_present(path: &Path) -> io::Result<Option<fs::Metadata>> {
     match fs::symlink_metadata(path) {
@@ -252,7 +261,7 @@ fn metadata_if_present(path: &Path) -> io::Result<Option<fs::Metadata>> {
 
 /// Check ownership before touching an existing package. User and IDE layers
 /// are left in place and are never traversed.
-fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
+fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::LocalizedText> {
     let Some(metadata) = metadata_if_present(dir).map_err(|error| error.to_string())? else {
         return Ok(());
     };
@@ -276,12 +285,7 @@ fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
             crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
         );
     }
-    for name in OWNED_DIRECTORIES
-        .iter()
-        .chain(OWNED_ROOT_FILES)
-        .copied()
-        .chain(["app"])
-    {
+    for name in owned_layers(emits_clangd).chain(["app"]) {
         let path = dir.join(name);
         if let Some(metadata) = metadata_if_present(&path).map_err(|error| error.to_string())? {
             if is_reparse_point(&metadata) {
@@ -351,7 +355,7 @@ fn refresh_owned_layers(
     let mut installed = Vec::new();
     let mut created_dirs = Vec::new();
     let refresh = (|| {
-        for name in OWNED_DIRECTORIES.iter().chain(OWNED_ROOT_FILES) {
+        for name in owned_layers(names.iter().any(|name| name == CLANGD)) {
             let live = output.join(name);
             let previous = backup.join(name);
             let next = stage.join(name);
@@ -447,7 +451,7 @@ fn inspect_prepared(
         guard.verify(Some(output))?;
     }
     let output = output_path(output)?;
-    verify_output_directory(&output)?;
+    verify_output_directory(&output, files.iter().any(|(name, _)| name == CLANGD))?;
     let target_id = files
         .iter()
         .find(|(path, _)| path == "target.json")

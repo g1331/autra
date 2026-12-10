@@ -27,7 +27,7 @@ fn handoff_readme_supports_both_native_targets_without_build_tools() {
         assert!(!text.contains("ecu-tool.py"), "{text}");
         for expected in [
             "app/` is user-owned",
-            "ctest --test-dir ../ecu-build --output-on-failure",
+            "ctest --test-dir build --output-on-failure",
             "compile_commands.json",
         ] {
             assert!(text.contains(expected), "missing {expected}");

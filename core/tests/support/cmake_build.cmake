@@ -14,7 +14,7 @@ if(NINJA)
   list(APPEND config_args -G Ninja "-DCMAKE_MAKE_PROGRAM=${NINJA}")
 endif()
 if(CONTROL)
-  list(APPEND config_args "-DAUTSARO_CONTROL_SOURCE=${CONTROL}")
+  list(APPEND config_args "-DAUTRA_CONTROL_SOURCE=${CONTROL}")
 endif()
 
 set(c_flags "")

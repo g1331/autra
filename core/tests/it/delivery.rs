@@ -85,6 +85,38 @@ fn builtin_handoff_reconstructs_independent_authoritative_members() {
     assert_eq!(payload(&output), payload(&reproduced));
 }
 
+#[test]
+fn regeneration_owns_clangd_only_for_the_ecu_project() {
+    let scratch = Scratch::new();
+    let workspace = signals(&scratch.0.join("Live"));
+    let plan = workspace.saved_integration_plan().unwrap();
+    let contract = plan.component_contract_files().unwrap();
+    let contract_dir = scratch.0.join("contract");
+    let preview = contract.preview(&contract_dir).unwrap();
+    contract
+        .generate_previewed(&contract_dir, &preview.revision)
+        .unwrap();
+
+    let custom = b"CompileFlags:\n  CompilationDatabase: custom\n";
+    let contract_clangd = contract_dir.join(".clangd");
+    fs::write(&contract_clangd, custom).unwrap();
+    let preview = contract.preview(&contract_dir).unwrap();
+    let report = contract
+        .generate_previewed(&contract_dir, &preview.revision)
+        .unwrap();
+    assert_eq!(fs::read(&contract_clangd).unwrap(), custom);
+    let backup = report.previous_output_directory.unwrap();
+    assert!(!Path::new(&backup).join(".clangd").exists());
+
+    let ecu_dir = scratch.0.join("ecu");
+    prepare(&workspace, false).generate(&ecu_dir).unwrap();
+    let ecu_clangd = ecu_dir.join(".clangd");
+    let generated = fs::read(&ecu_clangd).unwrap();
+    fs::write(&ecu_clangd, custom).unwrap();
+    prepare(&workspace, false).generate(&ecu_dir).unwrap();
+    assert_eq!(fs::read(&ecu_clangd).unwrap(), generated);
+}
+
 /// A configuration change rewrites only its `inputs/` snapshot, `generated/`,
 /// `app/`, `meta/` and the root build/README files; a hand edit to any other
 /// directory is refused.
@@ -114,7 +146,7 @@ fn regeneration_changes_only_generated_directories() {
                 .any(|directory| path.starts_with(directory))
                 || matches!(
                     path.as_str(),
-                    "README.md" | "target.json" | "CMakeLists.txt"
+                    "README.md" | "target.json" | "CMakeLists.txt" | ".clangd"
                 ),
             "{path}"
         );
@@ -138,6 +170,12 @@ fn regeneration_changes_only_generated_directories() {
     let gen_file = output.join("generated/src/Ecu_Config.c");
     let original_gen = fs::read(&gen_file).unwrap();
     fs::write(&gen_file, b"/* stale generated edit */\n").unwrap();
+    let clangd = output.join(".clangd");
+    fs::write(
+        &clangd,
+        b"CompileFlags:\n  CompilationDatabase: old-build\n",
+    )
+    .unwrap();
 
     let defaults = output.join(".gitignore");
     assert_eq!(
@@ -192,12 +230,19 @@ fn regeneration_changes_only_generated_directories() {
     assert!(preview.files.iter().any(|change| {
         change.path == "generated/src/Ecu_Config.c" && change.status == "changed"
     }));
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|change| change.path == ".clangd" && change.status == "changed")
+    );
     prepared(&sources, &scratch.0, target)
         .generate_previewed(&output, &preview.revision)
         .unwrap();
     assert_eq!(fs::read(&user_file).unwrap(), custom_bytes);
     assert_eq!(fs::read(&custom_extra).unwrap(), b"/* user helper */\n");
     assert_eq!(fs::read(&gen_file).unwrap(), original_gen);
+    assert_eq!(fs::read(&clangd).unwrap(), before[".clangd"]);
     for (name, bytes) in user_state {
         assert_eq!(fs::read(output.join(name)).unwrap(), *bytes, "{name}");
     }
@@ -412,7 +457,7 @@ fn builtin_ecu_delivers_project_license_and_preserves_kernel_notice() {
         let text = fs::read_to_string(output.join("README.md")).unwrap();
         assert!(
             text.contains("CMake + Ninja + CTest")
-                && text.contains("ctest --test-dir ../ecu-build --output-on-failure")
+                && text.contains("ctest --test-dir build --output-on-failure")
                 && text.contains("app/` is user-owned")
                 && text.contains("Apache-2.0")
                 && !text.contains("ecu-tool.py")

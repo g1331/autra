@@ -472,31 +472,31 @@ foreach(layer IN ITEMS {reserved_dirs} app)
   endif()
 endforeach()
 
-project(autsaro_ecu LANGUAGES C)
+project(autra_ecu LANGUAGES C)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(AUTSARO_FLAGS {flags})
-set(AUTSARO_LINK_LIBRARIES {libraries})
-set(AUTSARO_EXTRA_INCLUDES "" CACHE STRING "Optional extra include directories")
-set(AUTSARO_CONTROL_SOURCE "" CACHE FILEPATH "Optional native control C source overriding ecu_probe")
-set(AUTSARO_EXTRA_SOURCES "" CACHE STRING "Optional extra C sources for ecu_probe")
+set(AUTRA_FLAGS {flags})
+set(AUTRA_LINK_LIBRARIES {libraries})
+set(AUTRA_EXTRA_INCLUDES "" CACHE STRING "Optional extra include directories")
+set(AUTRA_CONTROL_SOURCE "" CACHE FILEPATH "Optional native control C source overriding ecu_probe")
+set(AUTRA_EXTRA_SOURCES "" CACHE STRING "Optional extra C sources for ecu_probe")
 
-add_compile_options(${{AUTSARO_FLAGS}})
-add_link_options(${{AUTSARO_FLAGS}})
+add_compile_options(${{AUTRA_FLAGS}})
+add_link_options(${{AUTRA_FLAGS}})
 include_directories({includes}
-  ${{AUTSARO_EXTRA_INCLUDES}}
+  ${{AUTRA_EXTRA_INCLUDES}}
 )
-add_library(autsaro_ecu OBJECT{units}
+add_library(autra_ecu OBJECT{units}
 )
-add_executable(ecu_host_batch "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_host_batch.c" $<TARGET_OBJECTS:autsaro_ecu>)
-target_link_libraries(ecu_host_batch PRIVATE ${{AUTSARO_LINK_LIBRARIES}})
-if(AUTSARO_CONTROL_SOURCE)
-  set(AUTSARO_PROBE_ENTRY "${{AUTSARO_CONTROL_SOURCE}}")
+add_executable(ecu_host_batch "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_host_batch.c" $<TARGET_OBJECTS:autra_ecu>)
+target_link_libraries(ecu_host_batch PRIVATE ${{AUTRA_LINK_LIBRARIES}})
+if(AUTRA_CONTROL_SOURCE)
+  set(AUTRA_PROBE_ENTRY "${{AUTRA_CONTROL_SOURCE}}")
 else()
-  set(AUTSARO_PROBE_ENTRY "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_probe.c")
+  set(AUTRA_PROBE_ENTRY "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_probe.c")
 endif()
-add_executable(ecu_probe "${{AUTSARO_PROBE_ENTRY}}" ${{AUTSARO_EXTRA_SOURCES}} $<TARGET_OBJECTS:autsaro_ecu>)
-target_link_libraries(ecu_probe PRIVATE ${{AUTSARO_LINK_LIBRARIES}})
+add_executable(ecu_probe "${{AUTRA_PROBE_ENTRY}}" ${{AUTRA_EXTRA_SOURCES}} $<TARGET_OBJECTS:autra_ecu>)
+target_link_libraries(ecu_probe PRIVATE ${{AUTRA_LINK_LIBRARIES}})
 
 include(CTest)
 if(BUILD_TESTING)
@@ -602,6 +602,14 @@ fn finish<'a>(
         &mut files,
         "CMakeLists.txt".into(),
         Cow::Owned(cmake.into_bytes()),
+        None,
+    )?;
+    insert(
+        &mut files,
+        ".clangd".into(),
+        Cow::Borrowed(
+            b"CompileFlags:\n  CompilationDatabase: build\nDiagnostics:\n  UnusedIncludes: None\n",
+        ),
         None,
     )?;
     insert(
