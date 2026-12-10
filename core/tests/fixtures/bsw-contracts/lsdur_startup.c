@@ -1,4 +1,6 @@
-/* Actual generated startup must publish LSduR's immutable routes. */
+/* Actual generated startup must publish LSduR's immutable routes.
+ * Verifies: CP_SWS_LSduR_00035, 91016
+ */
 #include "Ecu_Target.h"
 #include "Os_Host.h"
 #include "LSduR_Cfg.h"

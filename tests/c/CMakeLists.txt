@@ -90,9 +90,23 @@ add_library(unity STATIC "${unity}/unity.c")
 target_include_directories(unity PUBLIC "${unity}")
 
 enable_testing()
-add_executable(test_crc test_crc.c)
-target_link_libraries(test_crc PRIVATE bsw_reference unity)
+add_executable(test_crc test_crc.c "${bsw}/src/Crc.c")
+target_include_directories(test_crc PRIVATE "${bsw}/include")
+target_link_libraries(test_crc PRIVATE unity)
 add_test(NAME crc COMMAND test_crc)
+
+add_executable(test_det test_det.c)
+target_include_directories(test_det PRIVATE "${bsw}/src")
+target_link_libraries(test_det PRIVATE bsw_reference unity)
+add_test(NAME det COMMAND test_det)
+
+add_executable(test_lsdur test_lsdur.c)
+target_link_libraries(test_lsdur PRIVATE bsw_reference unity)
+add_test(NAME lsdur COMMAND test_lsdur)
+
+add_executable(test_nm test_nm.c)
+target_link_libraries(test_nm PRIVATE bsw_reference unity)
+add_test(NAME nm COMMAND test_nm)
 
 add_executable(test_cantp test_cantp.c)
 target_link_libraries(test_cantp PRIVATE bsw_reference unity)

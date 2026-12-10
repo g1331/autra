@@ -187,7 +187,7 @@ int main(void) {{
 /// The OFF selection belongs to the derived delivery, independently of source-module refusal.
 #[test]
 fn generated_lsdur_off_consumers_and_startup() {
-    // Verifies: ECUC_LSduR_00004
+    // Verifies: ECUC_LSduR_00004, CP_SWS_LSduR_00001, 00003, 91007
     // Verifies[LSduR]: SWS_BSW_00051、00236
     let scratch = Scratch::new();
     let samples = match std::env::var_os("AUTOSAR_C_ANALYSIS_SAMPLES") {
@@ -257,6 +257,11 @@ fn lsdur_off_consumer(project: &Path, consumer: &Path, header: &str) {
         &source,
         format!(
             r#"#include "{header}"
+#if !defined(LSDUR_AR_RELEASE_MAJOR_VERSION) || !defined(LSDUR_AR_RELEASE_MINOR_VERSION) || \
+    !defined(LSDUR_AR_RELEASE_REVISION_VERSION) || !defined(LSDUR_SW_MAJOR_VERSION) || \
+    !defined(LSDUR_SW_MINOR_VERSION) || !defined(LSDUR_SW_PATCH_VERSION)
+#error Missing LSduR release identity
+#endif
 #include "LSduR_Cfg.h"
 #include "CanIf.h"
 #include "SchM_LSduR.h"

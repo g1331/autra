@@ -783,6 +783,7 @@ fn signal_processing_matches_actual_immediate_notification_contract() {
 
 #[test]
 fn actual_partition_owns_all_instances_and_all_com_producers() {
+    // Verifies: SWS_LSduR_CONSTR_00001
     let plan = build(&inputs()).unwrap();
     let partition = &plan
         .description()

@@ -11,6 +11,7 @@ mod diagnostics;
 mod handoff;
 mod linked_edits;
 mod modes;
+mod nm;
 mod os;
 mod os_configuration;
 mod persistence;

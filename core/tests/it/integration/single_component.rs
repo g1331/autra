@@ -94,6 +94,57 @@ fn cantp_fd_configuration_checks_wire_length_and_physical_route_identity() {
     );
 }
 
+#[test]
+fn cantp_transport_configuration_is_derived_from_arxml() {
+    // Verifies: SWS_CanTp_00146, 00147, 00286, 00289
+    let mut sources = crate::support::multichannel::multichannel_diagnostic_sources();
+    parameter(&mut sources, "DiagRequest", "CanTpNar", "0.037");
+    parameter(&mut sources, "DiagResponse", "CanTpNcs", "0.053");
+    let plan = build(&sources).unwrap();
+    let transport = plan.description().diagnostic_transport.as_ref().unwrap();
+    assert_eq!(transport.n_ar_ms, 37);
+    assert_eq!(transport.n_cs_ms, 53);
+    let files = prepared_pipeline_files(&plan);
+    let delivered = |path| {
+        std::str::from_utf8(&files.iter().find(|(name, _)| name == path).unwrap().1).unwrap()
+    };
+    assert!(
+        delivered("generated/include/Ecu_ProfileConfig.h")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .windows(3)
+            .any(|tokens| tokens == ["#define", "CANTP_CONNECTION_CAPACITY", "2u"])
+    );
+    let runtime = delivered("generated/src/Ecu_RuntimeConfig.c");
+    let initializer = |name| {
+        let (_, declaration) = runtime.split_once(name).unwrap();
+        let (_, initializer) = declaration.split_once('=').unwrap();
+        initializer.split_once(';').unwrap().0
+    };
+    assert_eq!(
+        initializer("tp_config")
+            .split(|character: char| character.is_whitespace() || "{}, ".contains(character))
+            .filter(|token| !token.is_empty())
+            .collect::<Vec<_>>(),
+        ["tp_connections", "2u"]
+    );
+    let first_connection = initializer("tp_connections[]").split_once('}').unwrap().0;
+    let fields: Vec<_> = first_connection
+        .trim_start_matches(['{', ' ', '\r', '\n'])
+        .split(',')
+        .map(str::trim)
+        .collect();
+    assert_eq!(fields[6], "37u"); // N_Ar
+    assert_eq!(fields[10], "53u"); // N_Cs
+
+    parameter(&mut sources, "DiagRequest", "CanTpNar", "0.001");
+    assert!(build(&sources).err().unwrap().iter().any(|issue| {
+        issue.code == "DIAGNOSTIC_TIMING"
+            && issue.object.as_deref()
+                == Some("/Configuration/CanTp/Config/PhysicalChannel/DiagRequest")
+    }));
+}
+
 /// Verifies: ECUC_Can_00473, ECUC_Can_00475, ECUC_Can_00481, ECUC_Can_00485
 #[test]
 fn fd_configuration_requires_the_selected_controller_and_preserves_brs_and_padding() {
@@ -2312,7 +2363,8 @@ fn second_can_read_write_period_is_refused() {
 #[test]
 fn link_time_and_post_build_variants_are_refused_at_the_module() {
     // Rejects: ECUC_CanIf_00244, ECUC_PduR_00293, ECUC_Com_00540, ECUC_Can_00489
-    // Rejects: ECUC_CanTp_00306, ECUC_Dcm_01082
+    // Rejects: ECUC_CanTp_00306 => SWS_CanTp_00169
+    // Rejects: ECUC_Dcm_01082
     for (module, variant) in [
         ("Can", "VARIANT-POST-BUILD"),
         ("CanIf", "VARIANT-LINK-TIME"),
@@ -2344,7 +2396,10 @@ fn link_time_and_post_build_variants_are_refused_at_the_module() {
 /// module is refused where it is declared.
 #[test]
 fn lsdur_module_configuration_is_refused_at_the_module() {
-    // Rejects: ECUC_LSduR_00001
+    // The supported route plan is derived; these options require a standalone LSduR module.
+    // Rejects: ECUC_LSduR_00001 => ECUC_LSduR_00001–00003, 00005–00024,
+    // CP_SWS_LSduR_00004, 00009, 00010, 00013, 00014, 00024, 00025, 00032–00034,
+    // 00037–00056, 91001, 91002, 91012, 91020
     for value in ["false", "true"] {
         let mut sources = single_component_sources();
         let module =
@@ -3068,33 +3123,33 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
     );
     // (owner, definition below the owner's, "" for a container or "KIND:value", codes)
     for (owner, name, value, codes) in [
-        // Rejects: ECUC_CanTp_00302
+        // Rejects: ECUC_CanTp_00302 => ECUC_CanTp_00302
         ("General", "CanTpDynIdSupport", "BOOLEAN:false", unknown),
-        // Rejects: ECUC_CanTp_00305
+        // Rejects: ECUC_CanTp_00305 => ECUC_CanTp_00305
         (
             "General",
             "CanTpFlexibleDataRateSupport",
             "BOOLEAN:false",
             unknown,
         ),
-        // Rejects: ECUC_CanTp_00303
+        // Rejects: ECUC_CanTp_00303 => SWS_CanTp_00330–00337, ECUC_CanTp_00303
         (
             "General",
             "CanTpGenericConnectionSupport",
             "BOOLEAN:false",
             unknown,
         ),
-        // Rejects: ECUC_CanTp_00307
+        // Rejects: ECUC_CanTp_00307 => SWS_CanTp_00291, 00361–00370, ECUC_CanTp_00307–00317
         ("General", "CanTpDemEventParameterRefs", "", unknown),
-        // Rejects: ECUC_CanTp_00319
+        // Rejects: ECUC_CanTp_00319 => ECUC_CanTp_00319–00329
         ("General", "CanTpEnableSecurityEventRefs", "", unknown),
-        // Rejects: ECUC_CanTp_00304
+        // Rejects: ECUC_CanTp_00304 => ECUC_CanTp_00304
         ("Config", "CanTpMaxChannelCnt", "INTEGER:1", unknown),
-        // Rejects: ECUC_CanTp_00139
+        // Rejects: ECUC_CanTp_00139 => ECUC_CanTp_00139, 00255
         ("DiagRequest", "CanTpNTa", "", unknown),
-        // Rejects: ECUC_CanTp_00253
+        // Rejects: ECUC_CanTp_00253 => ECUC_CanTp_00253, 00254
         ("DiagRequest", "CanTpNSa", "", unknown),
-        // Rejects: ECUC_CanTp_00284
+        // Rejects: ECUC_CanTp_00284 => ECUC_CanTp_00284, 00285
         ("DiagResponse", "CanTpNAe", "", unknown),
     ] {
         let (_, path, object) = owners.iter().find(|row| row.0 == owner).unwrap();
@@ -3107,26 +3162,30 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
         };
         rejected_with(&sources, codes, "ecuc.arxml", &object);
     }
+    // Rejects: ECUC_CanTp_00239, ECUC_CanTp_00318 => SWS_CanTp_00217
+    // Rejects: ECUC_CanTp_00250, ECUC_CanTp_00270 => SWS_CanTp_00092, 00093
+    // Rejects: ECUC_CanTp_00281, ECUC_CanTp_00262, ECUC_CanTp_00139, ECUC_CanTp_00284
+    // => SWS_CanTp_00094, 00095, 00281, 00283, 00284
     // (owner, parameter, value outside the selection, codes)
     for (owner, name, value, codes) in [
-        // Rejects: ECUC_CanTp_00299
+        // Rejects: ECUC_CanTp_00299 => SWS_CanTp_00091, 00302–00304, 00338
         ("General", "CanTpChangeParameterApi", "true", disabled),
-        // Rejects: ECUC_CanTp_00239
+        // Rejects: ECUC_CanTp_00239 => SWS_CanTp_00031, 00254, 00260, 00293, 00305, 00319, 00321–00322,
+        // 00324, 00356–00360
         ("General", "CanTpDevErrorDetect", "true", disabled),
-        // Rejects: ECUC_CanTp_00318
+        // Rejects: ECUC_CanTp_00318 => SWS_CanTp_00371–00383
         (
             "General",
             "CanTpEnableSecurityEventReporting",
             "true",
             disabled,
         ),
-        // Rejects: ECUC_CanTp_00300
+        // Rejects: ECUC_CanTp_00300 => SWS_CanTp_00323
         ("General", "CanTpReadParameterApi", "true", disabled),
-        // Rejects: ECUC_CanTp_00283
+        // Rejects: ECUC_CanTp_00283 => SWS_CanTp_00210
         ("General", "CanTpVersionInfoApi", "true", disabled),
         // Rejects: ECUC_CanTp_00298
         ("General", "CanTpPaddingByte", "256", unsupported),
-        // Rejects: ECUC_CanTp_00281
         (
             "DiagRequest",
             "CanTpRxAddressingFormat",
@@ -3140,20 +3199,18 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
             "CANTP_OFF",
             unsupported,
         ),
-        // Rejects: ECUC_CanTp_00250
         (
             "DiagRequest",
             "CanTpRxTaType",
             "CANTP_FUNCTIONAL",
             unsupported,
         ),
-        // Rejects: ECUC_CanTp_00276
+        // Rejects: ECUC_CanTp_00276 => SWS_CanTp_00278, 00325
         ("DiagRequest", "CanTpBs", "1", unsupported),
         // Rejects: ECUC_CanTp_00252
         ("DiagRequest", "CanTpSTmin", "0.001", unsupported),
         // Rejects: ECUC_CanTp_00251
         ("DiagRequest", "CanTpRxWftMax", "1", unsupported),
-        // Rejects: ECUC_CanTp_00262
         (
             "DiagResponse",
             "CanTpTxAddressingFormat",
@@ -3167,14 +3224,13 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
             "CANTP_OFF",
             unsupported,
         ),
-        // Rejects: ECUC_CanTp_00270
         (
             "DiagResponse",
             "CanTpTxTaType",
             "CANTP_FUNCTIONAL",
             unsupported,
         ),
-        // Rejects: ECUC_CanTp_00282
+        // Rejects: ECUC_CanTp_00282 => SWS_CanTp_00243, 00255, 00256
         ("DiagResponse", "CanTpTc", "true", unsupported),
     ] {
         let (_, _, object) = owners.iter().find(|row| row.0 == owner).unwrap();
