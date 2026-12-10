@@ -9,23 +9,41 @@ export function buildArchitecturePaths(
   {
     demPresent,
     nvmPresent,
+    crcPresent,
     feePresent,
     flsPresent,
     lsdurPresent,
     commPresent,
     canNmPresent,
+    nmPresent,
     canTrcvPresent,
   }: {
     demPresent: boolean;
     nvmPresent: boolean;
+    crcPresent: boolean;
     feePresent: boolean;
     flsPresent: boolean;
     lsdurPresent: boolean;
     commPresent: boolean;
     canNmPresent: boolean;
+    nmPresent: boolean;
     canTrcvPresent: boolean;
   },
 ): Record<string, ArchPathSpec> {
+  const crcNodes = nvmPresent && crcPresent ? ['Crc'] : [];
+  const crcEdges: ArchPathSpec['edges'] = nvmPresent && crcPresent ? [['NvM', 'Crc']] : [];
+  const nmBusNodes = canNmPresent ? ['CanNm', 'CanIf', 'Can', 'VHOST'] : [];
+  const nmBusEdges: ArchPathSpec['edges'] = canNmPresent
+    ? [
+        ['CanNm', 'CanIf'],
+        ['CanIf', 'Can'],
+        ['Can', 'VHOST'],
+      ]
+    : [];
+  const nmEdges: ArchPathSpec['edges'] = [
+    ...(nmPresent && commPresent ? [['ComM', 'Nm'] as [string, string]] : []),
+    ...(nmPresent && canNmPresent ? [['Nm', 'CanNm'] as [string, string]] : []),
+  ];
   const paths: Record<string, ArchPathSpec> = {
     RTE: {
       labelKey: 'editor.arch.flow.RTE',
@@ -117,6 +135,7 @@ export function buildArchitecturePaths(
               'Dem',
               'Dcm',
               ...(nvmPresent ? ['NvM'] : []),
+              ...crcNodes,
               ...(feePresent ? ['Fee'] : []),
               ...(flsPresent ? ['Fls'] : []),
               'VHOST',
@@ -126,6 +145,7 @@ export function buildArchitecturePaths(
               ['RTE', 'Dem'],
               ['Dem', 'Dcm'],
               ...(nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...crcEdges,
               ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
               ...(feePresent && flsPresent
                 ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
@@ -143,12 +163,14 @@ export function buildArchitecturePaths(
             nodes: [
               ...(demPresent ? ['Dem'] : []),
               'NvM',
+              ...crcNodes,
               ...(feePresent ? ['Fee'] : []),
               ...(flsPresent ? ['Fls'] : []),
               'VHOST',
             ],
             edges: [
               ...(demPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...crcEdges,
               ...(feePresent
                 ? [
                     ['NvM', 'Fee'] as [string, string],
@@ -168,6 +190,7 @@ export function buildArchitecturePaths(
             nodes: [
               ...(demPresent ? ['Dem'] : []),
               ...(nvmPresent ? ['NvM'] : []),
+              ...crcNodes,
               'Fee',
               ...(flsPresent ? ['Fls'] : []),
               'VHOST',
@@ -175,6 +198,7 @@ export function buildArchitecturePaths(
             edges: [
               ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
               ...(nvmPresent ? [['NvM', 'Fee'] as [string, string]] : []),
+              ...crcEdges,
               ...(flsPresent
                 ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
                 : [['Fee', 'VHOST'] as [string, string]]),
@@ -189,6 +213,7 @@ export function buildArchitecturePaths(
             nodes: [
               ...(demPresent ? ['Dem'] : []),
               ...(nvmPresent ? ['NvM'] : []),
+              ...crcNodes,
               ...(feePresent ? ['Fee'] : []),
               'Fls',
               'VHOST',
@@ -196,6 +221,7 @@ export function buildArchitecturePaths(
             edges: [
               ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
               ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
+              ...crcEdges,
               ...(feePresent ? [['Fee', 'Fls'] as [string, string]] : []),
               ['Fls', 'VHOST'],
             ],
@@ -270,11 +296,19 @@ export function buildArchitecturePaths(
       ? {
           ComM: {
             labelKey: 'editor.arch.flow.ComM',
-            nodes: ['RTE', 'ComM', 'CanSM', ...(canNmPresent ? ['CanNm'] : []), 'BswM', 'EcuM'],
+            nodes: [
+              'RTE',
+              'ComM',
+              'CanSM',
+              ...(nmPresent ? ['Nm', ...nmBusNodes] : []),
+              'BswM',
+              'EcuM',
+            ],
             edges: [
               ['RTE', 'ComM'],
               ['ComM', 'CanSM'],
-              ...(canNmPresent ? [['ComM', 'CanNm'] as [string, string]] : []),
+              ...nmEdges,
+              ...(nmPresent ? nmBusEdges : []),
               ['ComM', 'BswM'],
               ['BswM', 'EcuM'],
             ],
@@ -285,14 +319,17 @@ export function buildArchitecturePaths(
       ? {
           CanNm: {
             labelKey: 'editor.arch.flow.CanNm',
-            nodes: ['CanNm', 'CanIf', 'Can', 'VHOST', 'ComM', 'BswM', 'EcuM'],
+            nodes: [
+              ...nmBusNodes,
+              ...(nmPresent ? ['Nm'] : []),
+              ...(commPresent ? ['ComM', 'BswM', 'EcuM'] : []),
+            ],
             edges: [
-              ['CanNm', 'CanIf'],
-              ['CanIf', 'Can'],
-              ['Can', 'VHOST'],
-              ['CanNm', 'ComM'],
-              ['ComM', 'BswM'],
-              ['BswM', 'EcuM'],
+              ...nmBusEdges,
+              ...nmEdges,
+              ...(commPresent
+                ? [['ComM', 'BswM'] as [string, string], ['BswM', 'EcuM'] as [string, string]]
+                : []),
             ],
           },
         }
@@ -381,6 +418,20 @@ export function buildArchitecturePaths(
       ],
     },
   };
+
+  if (crcPresent) {
+    paths.Crc = {
+      ...(paths.NvM ?? { nodes: ['Crc'], edges: [] }),
+      labelKey: 'editor.arch.flow.Crc',
+    };
+  }
+  if (nmPresent) {
+    paths.Nm = {
+      nodes: [...(commPresent ? ['ComM'] : []), 'Nm', ...nmBusNodes],
+      edges: [...nmEdges, ...nmBusEdges],
+      labelKey: 'editor.arch.flow.Nm',
+    };
+  }
 
   for (const swcId of swcIds) {
     paths[swcId] = {

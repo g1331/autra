@@ -1346,10 +1346,23 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     expect(flsCard.textContent).not.toContain('M5');
     expect(flsCard.textContent).not.toContain('M2');
     expect(crcCard.dataset.present).toBe('true');
+    for (const [activate, deactivate] of [
+      [fireEvent.mouseEnter, fireEvent.mouseLeave],
+      [fireEvent.focus, fireEvent.blur],
+    ]) {
+      activate(crcCard);
+      expect(crcCard.classList.contains('path-origin')).toBe(true);
+      expect(arch.container.querySelector('[data-edge="NvM->Crc"]')).toBeTruthy();
+      expect(arch.container.querySelector('[data-edge="NvM->Fee"]')).toBeTruthy();
+      expect(arch.container.querySelector('[data-edge="Fls->VHOST"]')).toBeTruthy();
+      deactivate(crcCard);
+      expect(crcCard.classList.contains('path-origin')).toBe(false);
+    }
     fireEvent.click(crcCard);
     expect(archC.setDiagFocus).toHaveBeenLastCalledWith({ tab: 'nvm' });
     expect(archC.openDocument).toHaveBeenLastCalledWith({ kind: 'diagnostics' });
     fireEvent.mouseEnter(flsCard);
+    expect(arch.container.querySelector('[data-edge="NvM->Crc"]')).toBeTruthy();
     expect(arch.container.querySelector('[data-edge="Fee->Fls"]')).toBeTruthy();
     expect(arch.container.querySelector('[data-edge="Fls->VHOST"]')).toBeTruthy();
     fireEvent.click(flsCard);

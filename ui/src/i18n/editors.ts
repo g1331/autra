@@ -218,6 +218,7 @@ export const editorResources: {
     'editor.arch.flow.Dem':
       '故障事件与存储链路：监控事件 (BSW / 应用) → Dem → Dcm / NvM → Fee → Fls → Virtual Host',
     'editor.arch.flow.NvM': '掉电持久化链路：Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Crc': '持久化校验链路：NvM 使用 Crc 计算数据块校验值',
     'editor.arch.flow.Fee': '双 Bank Flash 仿真链路：NvM → Fee → Fls → Virtual Host',
     'editor.arch.flow.Fls': '异步虚拟 NOR Flash 驱动：Dem / App → NvM → Fee → Fls → Virtual Host',
     'editor.arch.flow.PduR':
@@ -226,9 +227,10 @@ export const editorResources: {
       'DoCAN 传输层：Dcm ↔ PduR ↔ CanTp ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.LSduR': '低层 SDU 路由：PduR / CanTp ↔ LSduR ↔ CanIf ↔ Can',
     'editor.arch.flow.CanSM': 'CAN 状态管理：ComM / BswM ↔ CanSM ↔ CanIf ↔ Can（故障直报 Dem）',
-    'editor.arch.flow.ComM': '通信模式管理：RTE ↔ ComM ↔ CanSM / CanNm ↔ BswM ↔ EcuM',
+    'editor.arch.flow.ComM': '通信模式管理：RTE ↔ ComM · CanSM 状态管理与 Nm 网络管理',
+    'editor.arch.flow.Nm': '网络管理接口：ComM ↔ Nm ↔ CanNm ↔ CanIf ↔ Can',
     'editor.arch.flow.CanNm':
-      'CAN 网络管理直连：CanNm ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 CanNm ↔ ComM ↔ BswM ↔ EcuM',
+      'CAN 网络管理直连：CanNm ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 CanNm ↔ Nm ↔ ComM',
     'editor.arch.flow.CanIf':
       'CAN 接口抽象层：PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.CanTrcv': 'CAN 收发器抽象：CanIf ↔ CanTrcv ↔ Virtual Host 总线',
@@ -1158,6 +1160,7 @@ export const editorResources: {
     'editor.arch.flow.Dem':
       'Fault & DTC path: Monitor events (BSW / App) → Dem → Dcm / NvM → Fee → Fls → Virtual Host',
     'editor.arch.flow.NvM': 'NV persistence path: Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Crc': 'Persistence checksum path: NvM uses Crc to calculate block checksums',
     'editor.arch.flow.Fee': 'Dual-bank flash emulation path: NvM → Fee → Fls → Virtual Host',
     'editor.arch.flow.Fls':
       'Async virtual NOR flash driver: Dem / App → NvM → Fee → Fls → Virtual Host',
@@ -1168,9 +1171,11 @@ export const editorResources: {
     'editor.arch.flow.LSduR': 'Lower-layer SDU router: PduR / CanTp ↔ LSduR ↔ CanIf ↔ Can',
     'editor.arch.flow.CanSM':
       'CAN state manager: ComM / BswM ↔ CanSM ↔ CanIf ↔ Can (Bus-Off to Dem)',
-    'editor.arch.flow.ComM': 'Communication mode: RTE ↔ ComM ↔ CanSM / CanNm ↔ BswM ↔ EcuM',
+    'editor.arch.flow.ComM':
+      'Communication mode: RTE ↔ ComM · CanSM state and Nm network management',
+    'editor.arch.flow.Nm': 'Network management interface: ComM ↔ Nm ↔ CanNm ↔ CanIf ↔ Can',
     'editor.arch.flow.CanNm':
-      'CAN NM direct path: CanNm ↔ CanIf ↔ Can ↔ Virtual Host · control CanNm ↔ ComM ↔ BswM ↔ EcuM',
+      'CAN NM direct path: CanNm ↔ CanIf ↔ Can ↔ Virtual Host · control CanNm ↔ Nm ↔ ComM',
     'editor.arch.flow.CanIf':
       'CAN interface: PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.CanTrcv': 'CAN transceiver abstraction: CanIf ↔ CanTrcv ↔ Virtual Host bus',

@@ -412,11 +412,13 @@ export function buildArchitectureModel(
     {
       demPresent,
       nvmPresent,
+      crcPresent: modules.Crc.present,
       feePresent,
       flsPresent,
       lsdurPresent,
       commPresent,
       canNmPresent,
+      nmPresent: modules.Nm.present,
       canTrcvPresent: modules.CanTrcv.present,
     },
   );
