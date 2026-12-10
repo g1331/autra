@@ -17,7 +17,7 @@
 
 - **`stable`**：推送 `v*.*.*` 标签（排除 `v*-nightly.*`）或手动 `channel=stable` 发布正式 Release（`latest`），客户端默认检测 `releases/latest/download/latest.json`。
 - **`nightly`**：每日两次巡检（`23 0,12 * * *`），仅当 `master` HEAD 相对最近已发布 `v*-nightly.*` 有新提交时触发。生成不可变版本 `<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>`，先以 Draft 收集双平台产物后公开，再校验并更新固定 `nightly` OTA 指针的 `latest.json`（绝不删除或强推 `nightly` 标签），滚动保留最近 15 个已发布 Nightly。
-- **应用内签名更新**：配置仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（及可选口令）与 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`；未配置私钥时仅跳过 `.sig` 与 `latest.json`，照常构建安装包。正式发版须同步 `core/Cargo.toml`、`src-tauri/Cargo.toml`、`ui/package.json`、`pyproject.toml` 与 `src-tauri/tauri.conf.json`。
+- **应用内签名更新**：配置仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（及可选口令）与 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`；未配置私钥时仅跳过 `.sig` 与 `latest.json`，照常构建安装包。正式发版须同步 `core/Cargo.toml`、`src-tauri/Cargo.toml`、`Cargo.lock`、`ui/package.json`、`ui/package-lock.json`、`pyproject.toml`、`uv.lock` 与 `src-tauri/tauri.conf.json`。
 
 ## 许可与分发
 

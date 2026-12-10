@@ -7,7 +7,7 @@
 ## 决策与不变量
 
 1. 随软件交付**产品原创**的版本化校验代码与不可变模块定义（`BuiltinRuleSet`、`DefinitionCatalog`），不内嵌官方 XSD/MOD 副本。
-2. `RuleSetIdentity = {release, rulesVersion, sha256}` 固定规范版次、规则版号与确定性打包摘要；配置/定义变动须发布新身份，不可由环境或用户设置替换。
+2. `RuleSetIdentity = {release, rulesVersion, sha256}` 固定规范版次、规则版号与确定性打包摘要，仅在内置规则、覆盖清单或规则 metadata 变化时更新身份（普通 ARXML 配置编辑不改变 `RuleSetIdentity`，扩展定义各自使用独立 catalog 指纹），不可由环境或用户设置替换。
 3. 内置规则仅声明实际覆盖范围（未覆盖语义记为 `unsupported`）；新建、导入、编辑、保存、校验与源码生成不依赖官方档案、编译器或网络。
 4. 第三方扩展定义经显式校验后存入工程隔离目录，仅约束实际消费者，不覆盖内置定义。
 5. 官方档案仅作研发期独立对照测试（`official-oracles`）使用（旧外部档案模式已随 [ADR 0012](archive/0012-remove-external-xsd-mod-mode.md) 移除）。

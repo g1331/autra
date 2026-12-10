@@ -48,8 +48,10 @@ def load_catalog(root: Path = ROOT) -> tuple[dict, list[dict]]:
             raise ValueError(f"Invalid category: {entry['id']}")
         if entry["introduced"] not in VALID_REVISIONS:
             raise ValueError(f"Invalid introduction revision: {entry['id']}")
-        if not entry.get("reference_url") or not entry.get("guidance_file"):
+        if not entry.get("reference_url") or not entry.get("group") or not entry.get("guidance_file"):
             raise ValueError(f"Missing reference metadata: {entry['id']}")
+        if not (root / entry["guidance_file"]).is_file():
+            raise ValueError(f"Missing guidance file for {entry['id']}: {entry['guidance_file']}")
     traps = root / "references/c99-autosar-traps.md"
     if not traps.is_file() or not traps.read_text(encoding="utf-8").strip():
         raise ValueError("Missing or empty references/c99-autosar-traps.md")
@@ -74,7 +76,7 @@ def main() -> int:
     validate.add_argument("--official-file", type=Path)
     query = sub.add_parser("query")
     query.add_argument("--id", action="append", default=[])
-    query.add_argument("--group", help="Guidance filename stem, e.g. libraries")
+    query.add_argument("--group", help="Guidance group name, e.g. libraries")
     args = parser.parse_args()
     try:
         index, rows = load_catalog()
@@ -85,7 +87,7 @@ def main() -> int:
         elif args.command == "query":
             if args.id and set(args.id) - expected_ids():
                 raise ValueError(f"Unknown guideline identifiers: {sorted(set(args.id) - expected_ids())}")
-            selected = [row for row in rows if (not args.id or row["id"] in args.id) and (not args.group or Path(row["guidance_file"]).stem == args.group)]
+            selected = [row for row in rows if (not args.id or row["id"] in args.id) and (not args.group or row["group"] == args.group)]
             if not selected:
                 raise ValueError("No guidelines match the requested filter")
             print(json.dumps(selected, ensure_ascii=False, indent=2))

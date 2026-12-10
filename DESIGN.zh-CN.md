@@ -222,5 +222,5 @@ components:
 
 - **禁止原生 `<select>`**：全站下拉统一使用基于 `radix-ui` 的 `SelectField`（配 `autra-overlay-in/out` 与 `transform-origin`），禁止零动画裸浮层。
 - **折叠与提示原语**：非虚拟化折叠区复用 `<Disclosure>` / `<CollapsiblePanel>`（CSS Grid `0fr → 1fr` + 单旋转箭头 + `aria-hidden` + `inert`），禁止 `{open && ...}` 硬切、原生 `<details>` 与 `::details-content`；所有 `<Tooltip>` 共享根级 `<TooltipProvider>`，禁止局部新建 `Tooltip.Provider`。
-- **防折行与防越界**：所有角标、按钮、面包屑与进度条项强制 `white-space: nowrap; flex-shrink: 0`；长文本左容器加 `min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`（如表格列保底：字节序 `≥ 132px`、符号类型 `≥ 108px`、允许会话 `≥ 172px`）。
+- **防折行与防越界**：所有角标、按钮、面包屑与进度条项强制 `white-space: nowrap; flex-shrink: 0`；截断的面包屑段与单行长标识符左容器加 `min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap` 并通过 `title`/tooltip 展示完整文本（表格列保底：字节序 `≥ 132px`、符号类型 `≥ 108px`、允许会话 `≥ 172px`）。
 - **视觉克制**：禁止暗底彩色渐变、发光描边、毛玻璃、套娃圆角卡片与“正常/就绪”彩色药丸；不在正常界面输出负向自证或教学口水文案。

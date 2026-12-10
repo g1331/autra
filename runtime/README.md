@@ -32,10 +32,10 @@
 握手：`READY HostBatchV2|V3` → 客户端发送 `PROTOCOL HostBatchV2|V3` → 收到 `PROTOCOL_OK HostBatchV2|V3` 后方可执行 `BEGIN <epoch>` … `COMMIT`：
 
 - **帧输入 / 输出字段（`RX` 与 `OUT`）**：
-  - `RX <channel> <format> <fd> <id> <length> <data>`：`channel` 为通信通道索引，`format` 为 `STANDARD` 或 `EXTENDED`，`fd` 为 `0`（Classical 0–8B）或 `1`（FD 0–64B），`id` 为十进制裸数值，`length` 为线帧字节数，`data` 为 `length×2` 小写十六进制（0 字节用 `-`）。
+  - `RX <channel> <format> <fd> <id> <length> <data>`：`channel` 为通信通道索引，`format` 为 `STANDARD` 或 `EXTENDED`，`fd` 为 `0`（Classical `0–8` 字节）或 `1`（FD 合法线帧长度 `0–8, 12, 16, 20, 24, 32, 48, 64` 字节，按 `Can_IsWireLength` 校验），`id` 为十进制裸数值，`length` 为线帧字节数，`data` 为 `length×2` 小写十六进制（0 字节用 `-`）。
   - `OUT epoch=<n> sequence=<n> ticket=<n> pdu=<id> channel=<id> format=<STANDARD|EXTENDED> fd=<0|1> id=<dec> length=<n> data=<hex_or_->`：记录 `CanFdPaddingValue` 填充后的实际线帧。
 - **控制与状态命令（与帧字段独立）**：
-  - `MODE <CanControllerId> <mode>`：按 `CanControllerId` 切换控制器或故障模式（V2 支持 `STOPPED|OFFLINE|BUS_OFF|STARTED`；V3 支持 `BUS_OFF|BUS_OFF_HOLD|BUS_OFF_CLEAR`）。
+  - `MODE <CanControllerId> <mode>`：按 `CanControllerId` 切换控制器或故障模式（V2 支持 `STOPPED|OFFLINE|BUS_OFF|STARTED`；V3 支持 `STOPPED|OFFLINE|STARTED|BUS_OFF|BUS_OFF_HOLD|BUS_OFF_CLEAR`）。
   - `COMM <ComMChannelId> FULL|NO`（仅 V3）：请求 ComM 通道通信模式；V3 批次在 `COMMIT_OK` 前发布 `NM_STATE epoch=<n> batch=<n> channel=<id> controller=<id> comm_state=<n> comm_mode=<n> cansm=<n> cannm=<n> bor_count=<n>`。
 - **`ecu_probe`**：随记录报告 `channel`，对 FD 控制器同时输出 `brs` 与 `data_bitrate`（bit/s）。
 

@@ -10,6 +10,7 @@
 | `src-tauri/` 或 IPC | `just test-desktop`、`just ipc-check` |
 | `runtime/` 或 C emitter | `just test-core`、`just test-native`、Cppcheck MISRA（见 [generated-c.md](generated-c.md)） |
 | BSW 算法或 `tests/c/` | `just test-c`（见[纯 C BSW 单元测试](native.md#纯-c-bsw-单元测试)） |
-| `tools/python/` 或 `tests/` | `just test-py`、`uv run --locked ruff check tools tests/python scripts` |
+| `tools/python/` 或 `tests/python/` | `just test-py`、`uv run --locked ruff check tools tests/python scripts` |
+| `tests/desktop/` | `node --test tests/desktop/unit/*.test.mjs` 及对应桌面端到端场景（见 [desktop.md](desktop.md)） |
 | 交付资产 | `cargo test --locked -p autosar-config-assets -p autosar-config-core`、`just quality` |
 | `docs/standards/` | `uv run --locked python -m autosar_tooling requirements` |

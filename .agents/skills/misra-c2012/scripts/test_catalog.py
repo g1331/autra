@@ -24,6 +24,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(categories["R17.5"], "Required")
         self.assertEqual(categories["R21.11"], "Advisory")
         self.assertEqual(categories["R21.12"], "Required")
+        self.assertTrue(all(row["group"] and (catalog.ROOT / row["guidance_file"]).is_file() for row in self.rows))
 
     def assert_catalog_mutation_rejected(self, mutate):
         with tempfile.TemporaryDirectory(prefix="misra-catalog-test-") as directory:
@@ -38,6 +39,22 @@ class CatalogTests(unittest.TestCase):
         self.assert_catalog_mutation_rejected(
             lambda root: (root / "references/c99-autosar-traps.md").write_text("  \n", encoding="utf-8")
         )
+
+        def missing_group(root):
+            p = root / "references/baseline-index.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data["guideline_metadata"][0]["group"] = ""
+            p.write_text(json.dumps(data), encoding="utf-8")
+
+        self.assert_catalog_mutation_rejected(missing_group)
+
+        def dangling_guidance(root):
+            p = root / "references/baseline-index.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data["guideline_metadata"][0]["guidance_file"] = "references/deleted.md"
+            p.write_text(json.dumps(data), encoding="utf-8")
+
+        self.assert_catalog_mutation_rejected(dangling_guidance)
 
     def test_duplicate_identifier_is_rejected(self):
         def mutate(root):
@@ -85,12 +102,29 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)
         self.assertEqual({row["id"] for row in rows}, {"R17.3", "R21.4"})
-        self.assertTrue(all(row["category"] and row["introduced"] and row["reference_url"] and row["guidance_file"] for row in rows))
+        self.assertTrue(
+            all(
+                row["category"]
+                and row["introduced"]
+                and row["reference_url"]
+                and row["group"]
+                and (catalog.ROOT / row["guidance_file"]).is_file()
+                for row in rows
+            )
+        )
 
     def test_query_intersects_group_and_identifier(self):
         result = self.run_catalog("query", "--group", "libraries", "--id", "R21.6", "--id", "R17.3")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([row["id"] for row in json.loads(result.stdout)], ["R21.6"])
+        rows = json.loads(result.stdout)
+        self.assertEqual([row["id"] for row in rows], ["R21.6"])
+        self.assertTrue(all((catalog.ROOT / row["guidance_file"]).is_file() for row in rows))
+
+        libraries_all = self.run_catalog("query", "--group", "libraries")
+        self.assertEqual(libraries_all.returncode, 0, libraries_all.stderr)
+        lib_rows = json.loads(libraries_all.stdout)
+        self.assertTrue(lib_rows)
+        self.assertTrue(all(row["group"] == "libraries" and (catalog.ROOT / row["guidance_file"]).is_file() for row in lib_rows))
 
     def test_query_rejects_unknown_identifier_and_empty_selection(self):
         for arguments in (("--id", "R99.1"), ("--group", "missing")):
