@@ -217,7 +217,7 @@ fn check_no_links(dir: &Path, root: &Path) -> Result<(), crate::LocalizedText> {
 
 // Include both current package layouts and legacy delivery layers so obsolete
 // generated files disappear even when their layer is no longer emitted.
-const OWNED_LAYERS: &[&str] = &[
+pub(crate) const OWNED_DIRECTORIES: &[&str] = &[
     "generated",
     "bsw",
     "os",
@@ -230,6 +230,8 @@ const OWNED_LAYERS: &[&str] = &[
     "runtime",
     "third_party",
     "cmake",
+];
+const OWNED_ROOT_FILES: &[&str] = &[
     "CMakeLists.txt",
     "target.json",
     "contract.json",
@@ -273,7 +275,12 @@ fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
             crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
         );
     }
-    for name in OWNED_LAYERS.iter().copied().chain(["app"]) {
+    for name in OWNED_DIRECTORIES
+        .iter()
+        .chain(OWNED_ROOT_FILES)
+        .copied()
+        .chain(["app"])
+    {
         let path = dir.join(name);
         if let Some(metadata) = metadata_if_present(&path).map_err(|error| error.to_string())? {
             if is_reparse_point(&metadata) {
@@ -319,11 +326,17 @@ fn install_user_file(
     if let Some(parent) = target.parent() {
         ensure_directory(parent, created_dirs)?;
     }
-    match fs::hard_link(source, target) {
-        Ok(()) => installed.push(target.to_owned()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+    let mut destination = match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
         Err(error) => return Err(error),
-    }
+    };
+    installed.push(target.to_owned());
+    io::copy(&mut fs::File::open(source)?, &mut destination)?;
     Ok(())
 }
 
@@ -337,7 +350,7 @@ fn refresh_owned_layers(
     let mut installed = Vec::new();
     let mut created_dirs = Vec::new();
     let refresh = (|| {
-        for name in OWNED_LAYERS {
+        for name in OWNED_DIRECTORIES.iter().chain(OWNED_ROOT_FILES) {
             let live = output.join(name);
             let previous = backup.join(name);
             let next = stage.join(name);
@@ -930,10 +943,40 @@ fn check_build_output(output: &Path) -> Result<BuildOutputState, crate::Localize
 
 #[cfg(test)]
 mod localization_tests {
-    use super::{fs, output_path, refresh_owned_layers, reserve_directory};
+    use super::{fs, install_user_file, output_path, refresh_owned_layers, reserve_directory};
     use crate::LocalizedText;
     use std::ffi::OsStr;
     use std::path::Path;
+
+    #[test]
+    fn user_file_install_records_failed_seeds_and_preserves_existing_files() {
+        let scratch = reserve_directory(
+            &std::env::temp_dir(),
+            "user-file-test",
+            OsStr::new("output"),
+        )
+        .unwrap();
+        let existing = scratch.join(".gitignore");
+        let missing_source = scratch.join("missing");
+        fs::write(&existing, b"user settings").unwrap();
+        let mut directories = Vec::new();
+        let mut installed = Vec::new();
+
+        install_user_file(&missing_source, &existing, &mut directories, &mut installed).unwrap();
+        assert!(installed.is_empty());
+        assert_eq!(fs::read(&existing).unwrap(), b"user settings");
+
+        let target = scratch.join("app/Component/Component.c");
+        assert!(
+            install_user_file(&missing_source, &target, &mut directories, &mut installed).is_err()
+        );
+        assert_eq!(installed, [target]);
+        assert_eq!(
+            directories,
+            [scratch.join("app"), scratch.join("app/Component")]
+        );
+        fs::remove_dir_all(scratch).unwrap();
+    }
 
     #[test]
     fn a_late_layer_rename_failure_restores_earlier_layers() {

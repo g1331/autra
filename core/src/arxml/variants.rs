@@ -300,7 +300,6 @@ impl Workspace {
                 .then_some((relative, file.text.as_bytes()))
         }));
         if digest != layers.base.reference.source_sha256
-            || layers.base.rules != crate::rules::rule_set_identity()?
             || layers.base.extensions != self.catalog.accepted_extensions()
             || self.catalog.has_missing_extensions()
         {

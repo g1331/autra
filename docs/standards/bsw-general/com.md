@@ -28,9 +28,9 @@
 | 跨模块版本检查与发布信息 |  | 已核对（`Com.h`／`Com.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[Com]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[Com]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Com]：SWS_BSW_00162 |
 | MISRA |  | 差距 #58[Com]：SWS_BSW_00115 |
 | 交付描述 Com 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[Com]：SWS_BSW_00001 |
-| 交付描述 Com 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[Com]：SWS_BSW_00002 |
+| 交付描述 Com 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[Com]：SWS_BSW_00002 |
 | 交付描述 Com 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 Com 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[Com]：SWS_BSW_00038 |
-| 交付描述 Com 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[Com]：SWS_BSW_00061 |
+| 交付描述 Com 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[Com]：SWS_BSW_00061 |
 | 交付描述 Com 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[Com]：SWS_BSW_00054 |
 | Symbolic Name Value | Com_Cfg.h 唯一导出所选配置符号；生成配置从实际提供方的配置头导入，symbolic_handles_compile_link_and_run_renamed_nondefault_mapping 编译、链接并运行。已核对（生成头与真实消费者）[Com]：SWS_BSW_00200 |
 | 开发错误 |  | 不适用（配置：ECUC_Com_00141）[Com]：SWS_BSW_00255、00201、00203、00045、00243、00049、00212、00050 |

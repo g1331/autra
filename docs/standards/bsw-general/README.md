@@ -81,7 +81,7 @@ ECU state／owner、输出槽、等待发布及 tick 完成路径的原子查询
 ## 已知差距
 
 - **`SWS_BSW_00036` 跨模块头文件版本检查**：当前静态／生成公共头取得所属 owner 的 release，适用直接外部头逐边检查 major/minor；独立编译拒绝见 `core/tests/native/integration/release_contracts.rs`。正式身份与完整发布信息仍归 #59。
-- **当前交付说明**：选定实现的 Host_Implementation.arxml 从实际交付公开头和不可变计划描述入口、独占区及调度。模块 API 由交付头声明，参数定义由 ECUC 提供，本目录记录实现约束、集成要求和已知差距。服务端口支持边界仍由 #187／#195 跟踪，版本身份仍由 #59 跟踪。
+- **当前交付说明**：选定实现的 Host_Implementation.arxml 从实际交付公开头和不可变计划描述入口、独占区及调度。模块 API 由交付头声明，参数定义由 ECUC 提供，本目录记录实现约束、集成要求和已知差距。服务端口支持边界由 #187／#195 跟踪，版本身份由 #59 跟踪，完整实现参考手册及其配置章节由 [#64](https://github.com/g1331/autra/issues/64) 跟踪。
 - **Symbolic Name Value**：提供方的配置头按 TPS_ECUC_02108 唯一导出所选句柄，生成配置包含提供方头并使用这些符号；LSduR 保持由路由计划合成的配置边界。
 
 ## Det 报告身份

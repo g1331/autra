@@ -3,7 +3,7 @@ use super::*;
 use std::path::Path;
 
 #[test]
-fn generated_ecu_builds_in_ide_subdirectories_and_refuses_the_source_root() {
+fn generated_ecu_builds_in_ide_subdirectories_and_refuses_reserved_paths() {
     let scratch = Scratch::new();
     let project = scratch.0.join("project");
     let workspace = initialized_pipeline_workspace(&scratch.0.join("live"));
@@ -38,22 +38,28 @@ fn generated_ecu_builds_in_ide_subdirectories_and_refuses_the_source_root() {
         assert!(tooling::native_binary(&build, "ecu_probe").is_file());
     }
 
-    let root_configure = tooling::run_public_command(
-        std::process::Command::new(tooling::cmake_executable())
-            .args(["-G", "Ninja", "-S"])
-            .arg(&project)
-            .arg("-B")
-            .arg(&project),
-        &scratch.0,
-        "root-configure",
-        std::time::Duration::from_secs(30),
-    );
-    assert!(!root_configure.status.success(), "{root_configure:?}");
-    assert!(
-        String::from_utf8_lossy(&root_configure.stderr)
-            .contains("Use a build directory distinct from the ECU source root"),
-        "{root_configure:?}"
-    );
+    let mut reserved = vec!["", "cmake", "generated", "meta/nested/build", "app/build"];
+    if cfg!(windows) {
+        reserved.push("CMaKe/nested");
+    }
+    for directory in reserved {
+        let rejected = tooling::run_public_command(
+            std::process::Command::new(tooling::cmake_executable())
+                .args(["-G", "Ninja", "-S"])
+                .arg(&project)
+                .arg("-B")
+                .arg(project.join(directory)),
+            &scratch.0,
+            "reserved-build",
+            std::time::Duration::from_secs(30),
+        );
+        assert!(!rejected.status.success(), "{directory}: {rejected:?}");
+        let stderr = String::from_utf8_lossy(&rejected.stderr);
+        assert!(
+            stderr.contains("Use -B build or -B cmake-build-debug"),
+            "{directory}: {stderr}"
+        );
+    }
 }
 
 #[test]

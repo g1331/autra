@@ -43,12 +43,12 @@ SetEvent沿既有源级别名绑定Os_SetEvent，与Win32同名API分离；Os_Ar
 | 发布版本信息 | 已核对（`Os.h`／`Os.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[Os]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[Os]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Os]：SWS_BSW_00162 |
 | MISRA | 差距 #58[Os]：SWS_BSW_00115 |
 | 交付描述 Os 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，五个 OS hooks 由 integration/src/Ecu_OsHooks.c／Ecu_Target.c 提供，Os expectedEntry 与集成层 implementedEntry 引用同一入口；constr_4016 限定的实体类型配对由描述测试核验；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[Os]：SWS_BSW_00001 |
-| 交付描述 Os 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[Os]：SWS_BSW_00002 |
-| 交付描述 Os 00003 | 已核对（随包模块手册指向实际 target.json 的目标、编译器版本／选项与库；控制目标为 x64 主机，不虚构 MCU 厂商、系列、型号或掩膜版本）[Os]：SWS_BSW_00003 |
+| 交付描述 Os 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[Os]：SWS_BSW_00002 |
+| 交付描述 Os 00003 | 已核对（随包 target.json、CMakeLists.txt 与 README.md 记录受控 x64 主机目标、编译工具链、编译选项及链接库）[Os]：SWS_BSW_00003 |
 | 交付描述 Os 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 Os 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[Os]：SWS_BSW_00038 |
 | 交付描述 Os 00041 | 已核对（Os.h 与 Os_Hooks.h 的已交付入口和源清单已描述；当前选定 OS 模块没有硬件 ISR，主机中断分发及应用 ISR 的调用契约在公开头与主机资源说明中区分）[Os]：SWS_BSW_00041 |
 | 交付描述 Os 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[Os]：SWS_BSW_00054 |
-| 交付描述 Os 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[Os]：SWS_BSW_00061 |
+| 交付描述 Os 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[Os]：SWS_BSW_00061 |
 | BSWMD 模式组 | OS 的 BSWMD 没有 providedModeGroup。 已核对（BSWMD 生成）[Os]：SWS_BSW_00238 |
 | Symbolic Name Value | Ecu_TargetConfig.h 包含 Os_Cfg.h，owner task 使用该头唯一生产的 OS_TASK_ID_*；计数器继续从 Os_Counter.h 导入。已核对（配置记录与实际生成头／消费者）[Os]：SWS_BSW_00200 |
 

@@ -28,13 +28,13 @@
 | 跨模块版本检查与发布信息 |  | 不适用（归属：SWS_LSduR_NA 排除 SRS_BSW_00004 的消费者义务）[LSduR]：SWS_BSW_00036；头 release 已发布，完整发布信息仍为差距 #59[LSduR]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[LSduR]：SWS_BSW_00162；已核对（`PduR.h`／`PduR.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[PduR]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[PduR]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[PduR]：SWS_BSW_00162 |
 | MISRA |  | 差距 #58[LSduR]：SWS_BSW_00115；差距 #58[PduR]：SWS_BSW_00115 |
 | 交付描述 LSduR 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[LSduR]：SWS_BSW_00001 |
-| 交付描述 LSduR 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[LSduR]：SWS_BSW_00002 |
+| 交付描述 LSduR 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[LSduR]：SWS_BSW_00002 |
 | 交付描述 LSduR 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 LSduR 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[LSduR]：SWS_BSW_00038 |
-| 交付描述 LSduR 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[LSduR]：SWS_BSW_00061 |
+| 交付描述 LSduR 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[LSduR]：SWS_BSW_00061 |
 | 交付描述 PduR 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[PduR]：SWS_BSW_00001 |
-| 交付描述 PduR 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[PduR]：SWS_BSW_00002 |
+| 交付描述 PduR 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[PduR]：SWS_BSW_00002 |
 | 交付描述 PduR 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 PduR 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[PduR]：SWS_BSW_00038 |
-| 交付描述 PduR 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[PduR]：SWS_BSW_00061 |
+| 交付描述 PduR 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[PduR]：SWS_BSW_00061 |
 | Symbolic Name Value | PduR_Cfg.h 与 LSduR_Cfg.h 唯一生产各自符号；LSduR 仅导出由已验证路由合成的公开入口句柄，目的 ID 从实际提供模块导入，不接纳独立 LSduR ECUC。PBcfg 消费者包含提供方头，非等 ID／改名工程实际运行 | 已核对（symbolic_handles_compile_link_and_run_renamed_nondefault_mapping）[LSduR]：SWS_BSW_00200；已核对（symbolic_handles_compile_link_and_run_renamed_nondefault_mapping）[PduR]：SWS_BSW_00200 |
 | 开发错误 |  | 不适用（配置：ECUC_PduR_00302=true）[PduR]：SWS_BSW_00255、00201、00203、00045、00243、00049、00212、00050；不适用（配置：ECUC_LSduR_00001）[LSduR]：SWS_BSW_00255、00201、00203、00045、00243、00049、00212、00050 |
 | 运行时错误 |  | 不适用（配置：ECUC_PduR_00291、ECUC_PduR_00356）[PduR]：SWS_BSW_00219、00222；不适用（配置：ECUC_LSduR_00001）[LSduR]：SWS_BSW_00219、00222 |
