@@ -256,6 +256,7 @@ pub(in crate::integration) fn inspect_events(
     let task_events: BTreeSet<_> = os.tasks[0].events.iter().map(String::as_str).collect();
     let default_mode = os.modes[0].path.as_str();
     let mut entities = Vec::new();
+    let mut event_modes = BTreeMap::new();
     let mut event_set = BTreeSet::new();
     let mut positions = BTreeSet::new();
     let mut synchronous = Vec::new();
@@ -541,6 +542,17 @@ pub(in crate::integration) fn inspect_events(
                 crate::product_message!(
                     "backend.integration.schedule.periodic_alarm_owner_task_autostart_mode_mismatch"
                 ),
+            ));
+        }
+        let modes = event_modes
+            .entry(os_event)
+            .or_insert_with(|| alarm_modes.clone());
+        if *modes != alarm_modes {
+            return Err(reject(
+                graph,
+                mapping,
+                "SCHEDULE_NOT_UNIQUE",
+                crate::product_message!("backend.integration.schedule.shared_event_mode_mismatch"),
             ));
         }
         let expiry_offset = using_table

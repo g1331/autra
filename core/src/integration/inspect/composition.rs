@@ -10,7 +10,9 @@ pub(in crate::integration) use bsw_targets::zero_seconds;
 pub(in crate::integration) use dcm_services::{
     DCM_MODES, dcm_data_type_names, dcm_mode_definitions,
 };
-pub(in crate::integration) use symbols::{data_symbol, reserved_memory_scope, symbols};
+pub(in crate::integration) use symbols::{
+    data_symbol, reserved_memory_scope, runtime_namespace, seed_reserved_namespace, symbols,
+};
 
 use super::component::{DataPort, one, referenced};
 use super::graph::Graph;

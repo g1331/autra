@@ -53,7 +53,7 @@ pub(in crate::integration) fn data_symbol(component: &Component, port: &DataPort
 
 // These are the actual delivered OS/target and locked FreeRTOS symbol families.
 // Source component names cannot claim a producer in those existing namespaces.
-fn runtime_namespace(name: &str) -> bool {
+pub(in crate::integration) fn runtime_namespace(name: &str) -> bool {
     [
         // Generated OS counter service producers (os_service.rs):
         // OsService_<Counter>_<Operation> and its Rte_Call_OsService_ port API.
@@ -141,7 +141,7 @@ pub(in crate::integration) fn reserved_memory_scope(name: &str) -> bool {
     )
 }
 
-fn seed_reserved_namespace(
+pub(in crate::integration) fn seed_reserved_namespace(
     graph: &Graph,
     plan: &CompositionContract,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Vec<PlanDiagnostic>> {

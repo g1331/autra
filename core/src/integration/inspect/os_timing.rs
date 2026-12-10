@@ -12,6 +12,13 @@ const MAX_POINTS: usize = 32;
 const MAX_ACTIONS: usize = 16;
 const HOST_TICK_NS: u64 = 1_000_000;
 
+pub(in crate::integration) const COUNTER_CONVERSIONS: [(&str, &str, u32); 4] = [
+    ("NS", "Ns", 1),
+    ("US", "Us", 1_000),
+    ("MS", "Ms", 1_000_000),
+    ("SEC", "Sec", 1_000_000_000),
+];
+
 type Checked<T> = Result<T, Vec<PlanDiagnostic>>;
 
 #[derive(Clone, Debug, Serialize)]
@@ -32,6 +39,42 @@ pub struct Counter {
 impl Counter {
     pub(in crate::integration) fn symbol(&self) -> String {
         format!("OS_COUNTER_ID_{}", short_name(&self.path))
+    }
+
+    pub(in crate::integration) fn macros(&self) -> Vec<(String, String)> {
+        let counter_name = short_name(&self.path);
+        let symbol = self.symbol();
+        let mut macros = vec![
+            (symbol.clone(), format!("{}u", self.id)),
+            (
+                format!("OSMAXALLOWEDVALUE_{counter_name}"),
+                format!("UINT64_C({})", self.maximum),
+            ),
+            (
+                format!("OSTICKSPERBASE_{counter_name}"),
+                format!("UINT64_C({})", self.ticks_per_base),
+            ),
+            (
+                format!("OSMINCYCLE_{counter_name}"),
+                format!("UINT64_C({})", self.minimum_cycle),
+            ),
+        ];
+        for constant in ["OSMAXALLOWEDVALUE", "OSTICKSPERBASE", "OSMINCYCLE"] {
+            macros.push((
+                format!("{constant}_{symbol}"),
+                format!("{constant}_{counter_name}"),
+            ));
+        }
+        if self.id == 0 {
+            for constant in ["OSMAXALLOWEDVALUE", "OSTICKSPERBASE", "OSMINCYCLE"] {
+                macros.push((constant.to_owned(), format!("{constant}_{counter_name}")));
+            }
+            macros.push((
+                "OSTICKDURATION".to_owned(),
+                format!("UINT64_C({})", self.tick_nanoseconds.unwrap_or_default()),
+            ));
+        }
+        macros
     }
 }
 
@@ -103,6 +146,130 @@ pub struct OsTimingConfiguration {
     pub counters: Vec<Counter>,
     pub alarms: Vec<Alarm>,
     pub tables: Vec<ScheduleTable>,
+}
+
+impl OsTimingConfiguration {
+    pub(super) fn validate_names(
+        &self,
+        graph: &Graph,
+        os: &OsTaskConfiguration,
+        composition: &super::composition::CompositionContract,
+        producers: &BTreeSet<String>,
+    ) -> Checked<()> {
+        let mut names = BTreeSet::new();
+        for counter in &self.counters {
+            let mut counter_names: Vec<_> =
+                counter.macros().into_iter().map(|(name, _)| name).collect();
+            if counter.tick_nanoseconds.is_some() {
+                for (unit, function, _) in COUNTER_CONVERSIONS {
+                    let name = short_name(&counter.path);
+                    counter_names.push(format!("OS_TICKS2{unit}_{name}"));
+                    counter_names.push(format!("Os_TicksTo{function}_{name}"));
+                }
+            }
+            if counter_names.into_iter().any(|name| !names.insert(name)) {
+                return Err(error(
+                    graph,
+                    graph.index(&counter.path)?,
+                    "OS_COUNTER_MACRO_COLLISION",
+                ));
+            }
+        }
+
+        let constants = self.counters.iter().flat_map(|counter| &counter.constants);
+        let callbacks = self.alarms.iter().filter_map(|alarm| match &alarm.action {
+            Action::Callback { symbol } => Some((&alarm.path, symbol)),
+            _ => None,
+        });
+        if constants.clone().next().is_none() && callbacks.clone().next().is_none() {
+            return Ok(());
+        }
+        let (_, reserved) = super::composition::seed_reserved_namespace(graph, composition)?;
+        names.extend(reserved);
+        names.extend(producers.iter().cloned());
+        names.extend(os.tasks.iter().map(|task| task.symbol()));
+        names.extend(os.resources.iter().map(|resource| resource.symbol()));
+        for (prefix, paths) in [
+            (
+                "OS_APP_MODE",
+                os.modes[1..]
+                    .iter()
+                    .map(|mode| mode.path.as_str())
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "OS_INTERNAL_RESOURCE_ID",
+                os.internal_resources
+                    .iter()
+                    .map(|resource| resource.path.as_str())
+                    .collect(),
+            ),
+            (
+                "OS_EVENT_MASK",
+                os.tasks[1..]
+                    .iter()
+                    .flat_map(|task| task.events.iter().map(String::as_str))
+                    .collect(),
+            ),
+            (
+                "OS_ALARM_ID",
+                self.alarms
+                    .iter()
+                    .map(|alarm| alarm.path.as_str())
+                    .collect(),
+            ),
+            (
+                "OS_SCHEDULE_TABLE_ID",
+                self.tables
+                    .iter()
+                    .map(|table| table.path.as_str())
+                    .collect(),
+            ),
+        ] {
+            names.extend(
+                paths
+                    .into_iter()
+                    .map(|path| format!("{prefix}_{}", short_name(path))),
+            );
+        }
+        names.extend("ecu_tasks ecu_counters configured_alarms schedule_tables scheduler_resource ecu_resources ecu_internal_resources ecu_hooks time_config ecu_interrupts task_name AUTOSAR_OS_CFG_H AUTOSAR_GENERATED_OS_COUNTER_H OS_STATUS_EXTENDED OS_USE_GET_SERVICE_ID OS_USE_PARAMETER_ACCESS TASK ISR ALARMCALLBACK".split_whitespace().map(str::to_owned));
+        names.extend(
+            os.tasks[1..]
+                .iter()
+                .map(|task| format!("task_name_{}", task.id)),
+        );
+        for (id, table) in self.tables.iter().enumerate() {
+            names.insert(format!("table_points_{id}"));
+            names
+                .extend((0..table.points.len()).map(|point| format!("table_actions_{id}_{point}")));
+        }
+        for constant in constants {
+            let name = short_name(&constant.path);
+            if !super::catalog::c_identifier(name)
+                || super::contracts::reserved_identifier(name)
+                || !names.insert(name.into())
+            {
+                return Err(error(
+                    graph,
+                    graph.index(&constant.path)?,
+                    "OS_TIME_CONSTANT_NAME",
+                ));
+            }
+        }
+        for (path, symbol) in callbacks {
+            if super::contracts::reserved_identifier(symbol)
+                || super::composition::runtime_namespace(symbol)
+                || names.contains(symbol)
+            {
+                return Err(error(
+                    graph,
+                    alarm_action(graph, graph.index(path)?)?,
+                    "OS_ALARM_CALLBACK",
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 fn error(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
@@ -277,8 +444,10 @@ fn task_action(
             task: task.id,
             event: event.into(),
         })
-    } else {
+    } else if task.id != 0 {
         Ok(Action::ActivateTask { task: task.id })
+    } else {
+        Err(invalid())
     }
 }
 
@@ -326,6 +495,31 @@ fn autostart(
     })
 }
 
+fn alarm_action(graph: &Graph, index: usize) -> Checked<usize> {
+    let choice = children(graph, index, "OsAlarmAction");
+    let direct: Vec<_> = children(graph, index, "")
+        .into_iter()
+        .filter(|child| {
+            [
+                "OsAlarmActivateTask",
+                "OsAlarmSetEvent",
+                "OsAlarmCallback",
+                "OsAlarmIncrementCounter",
+            ]
+            .iter()
+            .any(|kind| definition_is(graph, *child, kind))
+        })
+        .collect();
+    match (choice.as_slice(), direct.as_slice()) {
+        ([], [action]) => Ok(*action),
+        ([choice], []) => match children(graph, *choice, "").as_slice() {
+            [action] => Ok(*action),
+            _ => Err(error(graph, *choice, "OS_ALARM_ACTION")),
+        },
+        _ => Err(error(graph, index, "OS_ALARM_ACTION")),
+    }
+}
+
 fn alarm(
     graph: &Graph,
     index: usize,
@@ -333,40 +527,32 @@ fn alarm(
     os: &OsTaskConfiguration,
 ) -> Checked<Alarm> {
     let counter = counter_reference(graph, index, "OsAlarmCounterRef", counters)?;
-    let invalid = || error(graph, index, "OS_ALARM_ACTION");
-    let choice = children(graph, index, "OsAlarmAction");
-    let [choice] = choice.as_slice() else {
-        return Err(invalid());
-    };
-    let actions = children(graph, *choice, "");
-    let [action] = actions.as_slice() else {
-        return Err(error(graph, *choice, "OS_ALARM_ACTION"));
-    };
-    let action = if definition_is(graph, *action, "OsAlarmActivateTask") {
-        task_action(graph, *action, "OsAlarmActivateTaskRef", None, os)?
-    } else if definition_is(graph, *action, "OsAlarmSetEvent") {
+    let action = alarm_action(graph, index)?;
+    let action = if definition_is(graph, action, "OsAlarmActivateTask") {
+        task_action(graph, action, "OsAlarmActivateTaskRef", None, os)?
+    } else if definition_is(graph, action, "OsAlarmSetEvent") {
         task_action(
             graph,
-            *action,
+            action,
             "OsAlarmSetEventTaskRef",
             Some("OsAlarmSetEventRef"),
             os,
         )?
-    } else if definition_is(graph, *action, "OsAlarmCallback") {
-        let symbol = value(graph, *action, "OsAlarmCallbackName", false)
+    } else if definition_is(graph, action, "OsAlarmCallback") {
+        let symbol = value(graph, action, "OsAlarmCallbackName", false)
             .filter(|name| super::catalog::c_identifier(name))
-            .ok_or_else(|| error(graph, *action, "OS_ALARM_CALLBACK"))?;
+            .ok_or_else(|| error(graph, action, "OS_ALARM_CALLBACK"))?;
         Action::Callback {
             symbol: symbol.into(),
         }
-    } else if definition_is(graph, *action, "OsAlarmIncrementCounter") {
-        let dest = counter_reference(graph, *action, "OsAlarmIncrementCounterRef", counters)?;
+    } else if definition_is(graph, action, "OsAlarmIncrementCounter") {
+        let dest = counter_reference(graph, action, "OsAlarmIncrementCounterRef", counters)?;
         if dest.hardware {
-            return Err(error(graph, *action, "OS_ALARM_INCREMENT_HARDWARE"));
+            return Err(error(graph, action, "OS_ALARM_INCREMENT_HARDWARE"));
         }
         Action::IncrementCounter { counter: dest.id }
     } else {
-        return Err(error(graph, *action, "OS_ALARM_ACTION"));
+        return Err(error(graph, action, "OS_ALARM_ACTION"));
     };
     let starts = children(graph, index, "OsAlarmAutostart");
     let (autostart, cycle) = match starts.as_slice() {
@@ -589,17 +775,6 @@ pub(super) fn inspect(
     }
     for point in tables.iter().flat_map(|table| &table.points) {
         check_owner_events(graph, &point.path, &point.actions, entities)?;
-    }
-    let mut names = BTreeSet::new();
-    for constant in counters.iter().flat_map(|counter| &counter.constants) {
-        let name = short_name(&constant.path);
-        if !super::catalog::c_identifier(name) || !names.insert(name) {
-            return Err(error(
-                graph,
-                graph.index(&constant.path)?,
-                "OS_TIME_CONSTANT_NAME",
-            ));
-        }
     }
     Ok(OsTimingConfiguration {
         counters,

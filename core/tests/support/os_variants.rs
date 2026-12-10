@@ -245,7 +245,7 @@ pub(crate) fn sc1_tasks_variant() -> Vec<InputSource> {
     sources
 }
 
-fn owner_service_mode(sources: &mut [InputSource], mode: &str) {
+pub(crate) fn owner_service_mode(sources: &mut [InputSource], mode: &str) {
     xml_edit(
         sources,
         "ecuc.arxml",

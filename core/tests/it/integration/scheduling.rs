@@ -80,6 +80,65 @@ fn shared_os_event_accepts_distinct_equivalent_alarm_and_table_triggers() {
 }
 
 #[test]
+fn shared_periodic_event_requires_equal_autostart_mode_sets() {
+    for (tables, triggers) in [
+        (false, &["Alarm_App", "Alarm_Process"][..]),
+        (true, &["Table_Process", "Table_Observe", "Alarm_App"][..]),
+    ] {
+        let mut sources = equivalent_schedule_triggers(tables);
+        insert_os(
+            &mut sources,
+            r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>Service</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Os/OsAppMode</DEFINITION-REF></ECUC-CONTAINER-VALUE>"#,
+        );
+        owner_service_mode(&mut sources, "Service");
+        let include_service = |sources: &mut [autosar_config_core::integration::InputSource],
+                               trigger: &str| {
+            let kind = if trigger.starts_with("Table_") {
+                "OsScheduleTable"
+            } else {
+                "OsAlarm"
+            };
+            xml_edit(
+                sources,
+                "ecuc.arxml",
+                |node| {
+                    named(node, "ECUC-CONTAINER-VALUE", "Autostart")
+                        && node
+                            .ancestors()
+                            .any(|parent| named(parent, "ECUC-CONTAINER-VALUE", trigger))
+                },
+                |text| {
+                    text.replacen("</REFERENCE-VALUES>", &format!(
+                    r#"<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Os/{kind}/{kind}Autostart/{kind}AppModeRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Os/Service</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES>"#
+                ), 1)
+                },
+            );
+        };
+        include_service(&mut sources, triggers[0]);
+        rejects_in_both(&sources, "SCHEDULE_NOT_UNIQUE");
+        let diagnostics = build(&sources)
+            .err()
+            .expect("different modes shared an event");
+        assert!(
+            diagnostics.iter().any(|issue| issue.message
+                == autosar_config_core::product_message!(
+                    "backend.integration.schedule.shared_event_mode_mismatch"
+                )
+                && issue.file.as_deref() == Some("ecuc.arxml")
+                && issue
+                    .object
+                    .as_deref()
+                    .is_some_and(|path| path.starts_with("/Configuration/Rte/"))),
+            "{diagnostics:?}"
+        );
+        for trigger in &triggers[1..] {
+            include_service(&mut sources, trigger);
+        }
+        build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    }
+}
+
+#[test]
 fn network_freshness_and_runnable_execution_constraints_are_explicit() {
     let mut sources = inputs();
     change(

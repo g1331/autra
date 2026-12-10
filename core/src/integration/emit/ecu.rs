@@ -1,7 +1,9 @@
 use super::c_layout::{self, Item};
 use super::component::c_name;
 use super::{DiagnosticCategory, PlanDiagnostic, ValidatedIntegrationPlan};
-use crate::integration::inspect::os_timing::{Action, Autostart, Counter, OsTimingConfiguration};
+use crate::integration::inspect::os_timing::{
+    Action, Autostart, COUNTER_CONVERSIONS, OsTimingConfiguration,
+};
 use crate::resources::AssetInventory;
 use crate::target::BuildTarget;
 use crate::{GenerationPreview, GenerationReport, generator};
@@ -337,12 +339,7 @@ pub(in crate::integration) struct OsGeneration {
 fn counter_conversions(counter_name: &str, tick_ns: u32) -> (String, String) {
     let mut conversions = String::new();
     let mut conversion_macros = String::new();
-    for (unit, function, divisor) in [
-        ("NS", "Ns", 1),
-        ("US", "Us", 1_000),
-        ("MS", "Ms", 1_000_000),
-        ("SEC", "Sec", 1_000_000_000),
-    ] {
+    for (unit, function, divisor) in COUNTER_CONVERSIONS {
         let result = if tick_ns.is_multiple_of(divisor) {
             format!("(PhysicalTimeType)ticks * UINT64_C({})", tick_ns / divisor)
         } else if divisor.is_multiple_of(tick_ns) {
@@ -394,42 +391,6 @@ fn counter_conversions(counter_name: &str, tick_ns: u32) -> (String, String) {
     (conversions, conversion_macros)
 }
 
-fn counter_macros(counter: &Counter) -> Vec<(String, String)> {
-    let counter_name = super::short_name(&counter.path);
-    let symbol = counter.symbol();
-    let mut macros = vec![
-        (symbol.clone(), format!("{}u", counter.id)),
-        (
-            format!("OSMAXALLOWEDVALUE_{counter_name}"),
-            format!("UINT64_C({})", counter.maximum),
-        ),
-        (
-            format!("OSTICKSPERBASE_{counter_name}"),
-            format!("UINT64_C({})", counter.ticks_per_base),
-        ),
-        (
-            format!("OSMINCYCLE_{counter_name}"),
-            format!("UINT64_C({})", counter.minimum_cycle),
-        ),
-    ];
-    for constant in ["OSMAXALLOWEDVALUE", "OSTICKSPERBASE", "OSMINCYCLE"] {
-        macros.push((
-            format!("{constant}_{symbol}"),
-            format!("{constant}_{counter_name}"),
-        ));
-    }
-    if counter.id == 0 {
-        for constant in ["OSMAXALLOWEDVALUE", "OSTICKSPERBASE", "OSMINCYCLE"] {
-            macros.push((constant.to_owned(), format!("{constant}_{counter_name}")));
-        }
-        macros.push((
-            "OSTICKDURATION".to_owned(),
-            format!("UINT64_C({})", counter.tick_nanoseconds.unwrap_or_default()),
-        ));
-    }
-    macros
-}
-
 pub(in crate::integration) fn configure_os(
     plan: &super::PlanDescription,
     outputs: &mut super::outputs::EcuOutputs,
@@ -446,7 +407,7 @@ pub(in crate::integration) fn configure_os(
             conversions.push_str(&functions);
             conversion_macros.push_str(&defines);
         }
-        let entries = counter_macros(counter);
+        let entries = counter.macros();
         let retained = entries[1..]
             .iter()
             .map(|(name, _)| name.as_str())

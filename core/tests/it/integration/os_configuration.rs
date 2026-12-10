@@ -3,6 +3,7 @@
 use super::single_component::{add_to_container, rejected_at, rejected_with};
 use super::*;
 use autosar_config_core::integration::InputSource;
+use autosar_config_core::target::BuildTarget;
 
 const OS: &str = "/AUTOSAR/EcucDefs/Os";
 
@@ -139,6 +140,14 @@ fn os_policy_values_outside_the_profile_are_rejected() {
             "OperatingSystem",
             "OsScalabilityClass",
             "SC2",
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "/Configuration/Os/OperatingSystem",
+        ),
+        (
+            false,
+            "OperatingSystem",
+            "OsScalabilityClass",
+            "SC3",
             "TARGET_PARAMETER_UNSUPPORTED",
             "/Configuration/Os/OperatingSystem",
         ),
@@ -797,4 +806,204 @@ fn sc1_timing_capacity_and_indirect_increment_cycles_are_rejected() {
             &format!("/Configuration/Os/{alarm}"),
         );
     }
+}
+
+#[test]
+fn counter_macros_keep_compatibility_aliases_and_reject_colliding_names() {
+    let mut sources = sc1_timing_variant();
+    let scratch = Scratch::new();
+    let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
+    let header = file(&files, "generated/include/Os_Counter.h");
+    for prefix in ["OSMAXALLOWEDVALUE", "OSTICKSPERBASE", "OSMINCYCLE"] {
+        assert!(header.contains(&format!(
+            "#define {prefix}_OS_COUNTER_ID_Hardware {prefix}_Hardware"
+        )));
+    }
+    copy_os_container(&mut sources, "Hardware", "OS_COUNTER_ID_Hardware");
+    rejected_at(
+        &sources,
+        "OS_COUNTER_MACRO_COLLISION",
+        "ecuc.arxml",
+        "/Configuration/Os/OS_COUNTER_ID_Hardware",
+    );
+}
+
+#[test]
+fn time_constants_cannot_shadow_generated_os_names() {
+    for name in [
+        "OS_COUNTER_ID_Secondary",
+        "OSMAXALLOWEDVALUE_Secondary",
+        "OSTICKSPERBASE_OS_COUNTER_ID_Secondary",
+        "OSTICKDURATION",
+        "OS_TICKS2MS_Secondary",
+        "OS_ALARM_ID_Alarm_Manual",
+        "OS_SCHEDULE_TABLE_ID_Table_Once",
+        "OS_TASK_ID_Task_Once",
+        "OS_EVENT_MASK_Ev_First",
+        "OS_APP_MODE_Service",
+    ] {
+        let sources = replaced(
+            &sc1_timing_variant(),
+            "<SHORT-NAME>SecondaryThreshold</SHORT-NAME>",
+            &format!("<SHORT-NAME>{name}</SHORT-NAME>"),
+        );
+        rejected_at(
+            &sources,
+            "OS_TIME_CONSTANT_NAME",
+            "ecuc.arxml",
+            &format!("/Configuration/Os/Secondary/{name}"),
+        );
+    }
+    let mut sources = sc1_tasks_variant();
+    let constant = subtree(
+        &sc1_timing_variant(),
+        "ecuc.arxml",
+        "ECUC-CONTAINER-VALUE",
+        "SecondaryThreshold",
+    );
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "SystemCounter"),
+        |text| {
+            let constant = constant.replace("SecondaryThreshold", "OS_RESOURCE_ID_Gate");
+            text.replace(
+                "</PARAMETER-VALUES>",
+                &format!("</PARAMETER-VALUES><SUB-CONTAINERS>{constant}</SUB-CONTAINERS>"),
+            )
+        },
+    );
+    rejected_at(
+        &sources,
+        "OS_TIME_CONSTANT_NAME",
+        "ecuc.arxml",
+        "/Configuration/Os/SystemCounter/OS_RESOURCE_ID_Gate",
+    );
+}
+
+#[test]
+fn alarm_callbacks_reserve_os_symbols_and_may_share_an_application_body() {
+    for name in [
+        "GetCounterValue",
+        "StartOS",
+        "Os_TaskEntry_OS_TASK_ID_Task_Ecu",
+        "configured_alarms",
+        "Ingress_Periodic",
+    ] {
+        let mut sources = sc1_timing_variant();
+        parameter(&mut sources, "Callback", "OsAlarmCallbackName", name);
+        rejected_at(
+            &sources,
+            "OS_ALARM_CALLBACK",
+            "ecuc.arxml",
+            "/Configuration/Os/Alarm_Manual/Action/Callback",
+        );
+    }
+    let mut sources = sc1_timing_variant();
+    copy_os_container(&mut sources, "Alarm_Manual", "Alarm_SharedCallback");
+    let scratch = Scratch::new();
+    let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
+    let config = file(&files, "generated/src/Ecu_Config.c");
+    assert_eq!(
+        config.matches("OS_CODE void TimingCallback(void);").count(),
+        1
+    );
+    assert_eq!(config.matches("&TimingCallback").count(), 2);
+}
+
+#[test]
+fn long_decimal_trailing_zeros_preserve_counter_resolution_and_rounding() {
+    let mut sources = sc1_timing_variant();
+    let padding = "0".repeat(80);
+    parameter(
+        &mut sources,
+        "SystemCounter",
+        "OsSecondsPerTick",
+        &format!("0.001{padding}"),
+    );
+    parameter(
+        &mut sources,
+        "SecondaryThreshold",
+        "OsTimeValue",
+        &format!("625{padding}e-85"),
+    );
+    let plan = build(&sources).unwrap();
+    assert_eq!(
+        plan.description().schedule.timing.counters[0].tick_nanoseconds,
+        Some(1_000_000)
+    );
+    assert_eq!(
+        plan.description().schedule.timing.counters[2].constants[0].ticks,
+        3
+    );
+}
+
+#[test]
+fn alarms_and_tables_cannot_reactivate_the_resident_ecu_owner() {
+    for (container, from, path) in [
+        (
+            "Alarm_Activation",
+            "Task_Activation",
+            "Alarm_Activation/Action/Activate",
+        ),
+        ("Table_Once", "Task_Once", "Table_Once/First/Activate"),
+    ] {
+        let mut sources = sc1_timing_variant();
+        xml_edit(
+            &mut sources,
+            "ecuc.arxml",
+            |node| named(node, "ECUC-CONTAINER-VALUE", container),
+            |text| {
+                text.replace(
+                    &format!("/Configuration/Os/{from}</VALUE-REF>"),
+                    "/Configuration/Os/Task_Ecu</VALUE-REF>",
+                )
+            },
+        );
+        rejected_at(
+            &sources,
+            "OS_TIMING_TASK_ACTION",
+            "ecuc.arxml",
+            &format!("/Configuration/Os/{path}"),
+        );
+    }
+}
+
+#[test]
+fn alarm_actions_accept_direct_and_wrapped_forms_but_refuse_mixed_forms() {
+    let wrapped = single_component_sources();
+    let plan = build(&wrapped).unwrap();
+    let wrapper = |node: roxmltree::Node<'_, '_>| {
+        named(node, "ECUC-CONTAINER-VALUE", "Action")
+            && node
+                .ancestors()
+                .any(|ancestor| named(ancestor, "ECUC-CONTAINER-VALUE", "Alarm_Work"))
+    };
+    let contents = |text: &str| {
+        text.split_once("<SUB-CONTAINERS>")
+            .unwrap()
+            .1
+            .rsplit_once("</SUB-CONTAINERS>")
+            .unwrap()
+            .0
+            .to_owned()
+    };
+    let mut direct = wrapped.clone();
+    xml_edit(&mut direct, "ecuc.arxml", wrapper, contents);
+    let direct_plan = build(&direct).unwrap();
+    assert_eq!(
+        serde_json::to_value(&direct_plan.description().schedule.timing).unwrap(),
+        serde_json::to_value(&plan.description().schedule.timing).unwrap()
+    );
+
+    let mut mixed = wrapped;
+    xml_edit(&mut mixed, "ecuc.arxml", wrapper, |text| {
+        format!("{text}{}", contents(text))
+    });
+    rejected_with(
+        &mixed,
+        ("OS_ALARM_ACTION", "MULTIPLICITY"),
+        "ecuc.arxml",
+        "/Configuration/Os/Alarm_Work",
+    );
 }

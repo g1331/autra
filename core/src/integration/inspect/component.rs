@@ -155,10 +155,13 @@ pub(super) fn decimal_parts(value: &str) -> Option<(u128, i32)> {
     if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    Some((
-        digits.parse().ok()?,
-        exponent.checked_sub(i32::try_from(fraction.len()).ok()?)?,
-    ))
+    let significant = digits.trim_end_matches('0');
+    if significant.is_empty() {
+        return Some((0, 0));
+    }
+    let power = i64::from(exponent) + i64::try_from(digits.len() - significant.len()).ok()?
+        - i64::try_from(fraction.len()).ok()?;
+    Some((significant.parse().ok()?, i32::try_from(power).ok()?))
 }
 
 pub(super) fn decimal_scaled(value: &str, precision: i32) -> Option<u128> {

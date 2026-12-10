@@ -17,7 +17,7 @@ SC1 的任务、事件、资源、计数器、闹钟、调度表、中断、hook
 | --- | --- |
 | OSEK OS API 兼容 | 已核对（`Os.h`：OSEK OS 2.2.3 §13 的任务、中断、资源、事件、闹钟、执行控制与 hook 服务签名，`DeclareTask`／`DeclareResource`／`DeclareEvent`／`DeclareAlarm`、`TASK`／`ISR`／`ALARMCALLBACK` 宏，`OSDEFAULTAPPMODE`、`OSErrorGetServiceId` 与 `OSMAXALLOWEDVALUE`／`OSTICKSPERBASE`／`OSMINCYCLE`／`OSTICKDURATION`；`public_compatibility` 以独立 C99 消费者编译这些声明与 StatusType 编码）：SWS_Os_00001 |
 | 高等级特性的接口 | 已核对（`Os_Types.h`／`Os.h`：SC1 同时提供的高等级类型与中断源服务按 R24-11 签名声明，`public_types` 与 `public_compatibility` 按独立约束编译；不支持的高等级服务不声明）：SWS_Os_00240 |
-| Alarm callback 只用于 SC1 | 已核对（配置：OsAlarmCallback 由 `unselected_os_features_have_no_definition` 拒绝，SC2–SC4 由 `os_policy_values_outside_the_profile_are_rejected` 拒绝，生成的工程不含 callback）：SWS_Os_00242 |
+| Alarm callback 只用于 SC1 | 已核对（SC1 接受 OsAlarmCallback，`Ecu_Config.c` 在 OS 代码段声明回调并把函数地址写入闹钟配置。双模式原生测试执行该回调。SC2–SC4 仍由 `os_policy_values_outside_the_profile_are_rejected` 在配置校验时拒绝）：SWS_Os_00242 |
 | OS 自用定时器 | 已核对（主机目标没有 GPT 驱动；固定 FreeRTOS 端口补丁 `runtime/os/patches/0007-controlled-tick.patch` 与 `runtime/os/patches/linux/0001-controlled-posix-port.patch` 由 OS 安装受控 tick 中断，`Os_Time.c` `Os_TimeTick` 驱动系统计数器）：SWS_Os_00374 |
 | Expiry point 与计数器 | 已核对（`Os_Time.h`：`Os_ExpiryPointType.offset` 为相对表起点的 tick，`Os_ScheduleTableConfigType.counter` 为唯一驱动计数器，`Os_Schedule.c` 拒绝未配置的计数器；生成器按 OsScheduleTblExpPointOffset 排序并绑定每张表的 OsScheduleTableCounterRef）：SWS_Os_00404、00409 |
 | 自动启动顺序 | 已核对（`Os_Backend.c` 启动序列：先激活自动启动任务，再 `Os_TimeAutostart`，最后 `Os_ScheduleAutostart`）：SWS_Os_00510 |

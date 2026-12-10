@@ -505,6 +505,9 @@ pub(in crate::integration) fn inspect_composition(
             return Err(vec![graph.diagnostic(graph.index(&composition.composition)?, DiagnosticCategory::Input, "SYMBOL_PRODUCER_DUPLICATE", crate::product_message!("backend.integration.plan.external_c_symbol_invalid_or_multiple_producers", "value0" => symbol.symbol), crate::product_message!("backend.integration.plan.resolve_c_symbol_and_producer_conflicts"))]);
         }
     }
+    schedule
+        .timing
+        .validate_names(graph, &schedule.os, &composition, &names)?;
     let mut handles = Vec::new();
     for (domain, paths) in [
         (
