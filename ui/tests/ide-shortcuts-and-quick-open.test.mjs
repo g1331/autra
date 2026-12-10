@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import {
   buildQuickOpenItems,
@@ -774,6 +774,17 @@ function setupMockAppBackend({ integrationCandidate = true, dirtyInitial = true 
   };
 }
 
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/features/views/CommunicationView'),
+    import('../src/features/views/DiagnosticsView'),
+    import('../src/features/editing/ContainerView'),
+    import('../src/app/CommandPalette'),
+    import('../src/app/PreviewDialogs'),
+  ]);
+});
+
 async function openMockApp(options) {
   localStorage.setItem('autra.language', 'en');
   previewLanguage('en');
@@ -917,7 +928,7 @@ test('Ctrl+P Quick Open jumps to CAN signal with commFocus and ECUC object with 
   await waitFor(() => expect(findPaletteOption(palette, /VehicleSpeed/)).toBeTruthy());
   fireEvent.keyDown(input, { key: 'Enter' });
 
-  await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('communication-view')).not.toBeNull());
   expect(view.queryByTestId('command-palette')).toBeNull();
   expect(
     view.container.querySelector('[data-frame-row="canif-rx"]')?.classList.contains('selected'),

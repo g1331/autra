@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { PreviewDialogs } from '../src/app/PreviewDialogs';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { workbenchCommands } from '../src/app/commands';
@@ -283,12 +283,19 @@ function makeDialogController(overrides = {}) {
   };
 }
 
-test('DbcDeltaDialog renders structured change summary, preserved items, red/green ARXML diff, and uses zero native <select>', () => {
+beforeAll(async () => {
+  await import('../src/features/project/DbcDeltaDialog');
+});
+
+test('DbcDeltaDialog renders structured change summary, preserved items, red/green ARXML diff, and uses zero native <select>', async () => {
   const controller = makeDialogController();
   render(React.createElement(PreviewDialogs, { controller }));
 
-  const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog).not.toBeNull();
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
   expect(dialog.querySelectorAll('select').length).toBe(0);
 
   expect(within(dialog).getByTestId('dbc-delta-msg-VehicleSpeed').textContent).toContain(
@@ -316,14 +323,17 @@ test('DbcDeltaDialog renders structured change summary, preserved items, red/gre
   expect(controller.confirmDbcDeltaUpdate).toHaveBeenCalledTimes(1);
 });
 
-test('DbcDeltaDialog displays blocking reference impacts and disables confirm merge button', () => {
+test('DbcDeltaDialog displays blocking reference impacts and disables confirm merge button', async () => {
   const controller = makeDialogController({
     dbcDeltaPreview: makeDeltaPreview({ blocking: true }),
   });
   render(React.createElement(PreviewDialogs, { controller }));
 
-  const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog).not.toBeNull();
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
   expect(within(dialog).getByTestId('dbc-delta-blocking-banner')).not.toBeNull();
   const impacts = within(dialog).getByTestId('dbc-delta-ref-impacts');
   expect(impacts.textContent).toContain('/Configuration/Dcm/DidLegacyFlag');
@@ -333,13 +343,17 @@ test('DbcDeltaDialog displays blocking reference impacts and disables confirm me
   expect(confirmBtn.disabled).toBe(true);
 });
 
-test('DbcDeltaDialog shows no-op state and disables confirm when updated DBC is semantically equivalent', () => {
+test('DbcDeltaDialog shows no-op state and disables confirm when updated DBC is semantically equivalent', async () => {
   const controller = makeDialogController({
     dbcDeltaPreview: makeDeltaPreview({ hasChanges: false }),
   });
   render(React.createElement(PreviewDialogs, { controller }));
 
-  const dialog = document.querySelector('[role="dialog"]');
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
   expect(within(dialog).getByTestId('dbc-delta-noop')).not.toBeNull();
   expect(within(dialog).getByTestId('dbc-delta-confirm-btn').disabled).toBe(true);
 });
@@ -709,7 +723,7 @@ test('stale DBC delta preview clears on channel/path/ECU change or failed previe
     dbcDeltaPreviewInputs: null,
   });
   const view = render(React.createElement(PreviewDialogs, { controller: mismatchedController }));
-  expect(view.getByTestId('dbc-delta-confirm-btn').disabled).toBe(true);
+  expect((await view.findByTestId('dbc-delta-confirm-btn')).disabled).toBe(true);
 });
 
 test('confirmDbcDeltaUpdate reloads active ARXML source tab text after merge', async () => {
@@ -822,7 +836,7 @@ test('confirmDbcDeltaUpdate reloads active ARXML source tab text after merge', a
   expect(readSourceCalls).toEqual(['src-extract', 'src-extract']);
 });
 
-test('DbcDeltaDialog disambiguates duplicate channel names by clusterPath', () => {
+test('DbcDeltaDialog disambiguates duplicate channel names by clusterPath', async () => {
   const duplicateChannels = [
     {
       channelName: 'CanBus',
@@ -859,7 +873,7 @@ test('DbcDeltaDialog disambiguates duplicate channel names by clusterPath', () =
     },
   });
   const view = render(React.createElement(PreviewDialogs, { controller }));
-  const dialog = view.getByRole('dialog');
+  const dialog = await view.findByRole('dialog');
   expect(dialog.textContent).toContain('/PkgB/CanBus');
   expect(within(dialog).getByTestId('dbc-delta-confirm-btn').disabled).toBe(false);
 });

@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { message, previewLanguage, translate } from '../src/i18n';
@@ -306,6 +306,13 @@ test('undo safely falls back selection when created object disappears, clears di
   expect(result.current.canRedo).toBe(false);
 });
 
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/features/settings/SettingsPage'),
+  ]);
+});
+
 test('global Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y leave text inputs, textareas, contenteditable, and modals alone', async () => {
   const harness = makeUndoRedoHarness();
   const view = render(React.createElement(App));
@@ -373,8 +380,11 @@ test('global Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y leave text inputs, textareas, conten
   fireEvent.click(
     view.container.querySelector(`button[aria-label="${translate('shell.settings.title')}"]`),
   );
-  const settingsDialog = document.querySelector('[role="dialog"]');
-  expect(settingsDialog).toBeTruthy();
+  const settingsDialog = await waitFor(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    return dialog;
+  });
   fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true });
   expect(harness.getStats().undoCalls).toBe(0);
   fireEvent.keyDown(settingsDialog, { key: 'Escape' });

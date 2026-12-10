@@ -180,7 +180,7 @@ test('startup check runs silently and exposes a gentle statusbar entry and setti
   expect(view.getByTestId('settings-update-dot')).toBeTruthy();
 
   fireEvent.click(statusEntry);
-  const dialog = view.getByRole('dialog');
+  const dialog = await view.findByRole('dialog');
   const updatesTab = within(dialog).getByRole('tab', {
     name: translate('shell.settings.updates'),
   });
@@ -776,7 +776,7 @@ test('installUpdate clears stale updateCheck on noUpdate while preserving fresh 
   const statusEntry = await view.findByTestId('statusbar-update-entry');
   fireEvent.click(statusEntry);
 
-  const dialog = view.getByRole('dialog');
+  const dialog = await view.findByRole('dialog');
   const installBtn = within(dialog).getByRole('button', {
     name: translate('action.installUpdate'),
   });
@@ -822,7 +822,7 @@ test('statusbar polite live region announces phase transitions and failure after
   const statusEntry = await view.findByTestId('statusbar-update-entry');
   fireEvent.click(statusEntry);
 
-  const dialog = view.getByRole('dialog');
+  const dialog = await view.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: translate('action.installUpdate') }));
   await waitFor(() => expect(within(dialog).getByTestId('update-progress')).toBeTruthy());
 

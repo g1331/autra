@@ -3,7 +3,7 @@ import React from 'react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { computeAccessibleName } from 'dom-accessibility-api';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import backendCatalog from '../../core/src/messages.json';
 import {
   composedMessage,
@@ -251,6 +251,16 @@ async function openWorkbench(language) {
   return view;
 }
 
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/app/CommandPalette'),
+    import('../src/features/settings/SettingsPage'),
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/features/editing/ContainerView'),
+    import('../src/features/editing/IntegrationPanel'),
+  ]);
+});
+
 /** Visible label text of a form control: its <label> text without nested controls. */
 function visibleLabel(control) {
   const label = control.closest('label');
@@ -340,8 +350,14 @@ test.each(languages)(
     ])
       expect(menuItems).toContain(translate(key));
 
-    fireEvent.click(view.getByRole('button', { name: /Ctrl\+K/ }));
-    const palette = view.getByRole('dialog');
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: /Ctrl\+K/ }));
+    });
+    const palette = await waitFor(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      return dialog;
+    });
     // The palette also lists unavailable commands, so its name does not say "available".
     expect(
       within(palette).getByRole('combobox', { name: translate('shell.app.searchPlaceholder') }),
@@ -359,8 +375,14 @@ test.each(languages)(
     expectLabelsMatchNames(palette, 'palette');
     fireEvent.keyDown(palette, { key: 'Escape' });
 
-    fireEvent.click(view.getByRole('button', { name: translate('shell.settings.title') }));
-    const settings = view.getByRole('dialog');
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: translate('shell.settings.title') }));
+    });
+    const settings = await waitFor(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      return dialog;
+    });
     for (const category of ['appearance', 'definitions', 'tools']) {
       fireEvent.click(
         within(settings).getByRole('tab', { name: translate(`shell.settings.${category}`) }),
@@ -369,22 +391,26 @@ test.each(languages)(
     }
     fireEvent.click(within(settings).getByRole('button', { name: translate('action.cancel') }));
 
-    fireEvent.click(
-      openMenu(view, 'view').getByRole('menuitem', {
-        name: translate('shell.document.configuration'),
-      }),
-    );
+    const configItem = openMenu(view, 'view').getByRole('menuitem', {
+      name: translate('shell.document.configuration'),
+    });
+    await act(async () => {
+      fireEvent.click(configItem);
+    });
     // The configuration page names the profile, never shows its identifier.
-    expect(view.container.querySelector('.document-heading').textContent).toContain(
-      `${translate('shell.profile.unrecognized')} · R24-11`,
+    await waitFor(() =>
+      expect(view.container.querySelector('.document-heading')?.textContent).toContain(
+        `${translate('shell.profile.unrecognized')} · R24-11`,
+      ),
     );
 
-    fireEvent.click(
-      openMenu(view, 'view').getByRole('menuitem', {
-        name: translate('shell.document.integration'),
-      }),
-    );
-    await waitFor(() => expect(view.getByDisplayValue('10')));
+    const integrationItem = openMenu(view, 'view').getByRole('menuitem', {
+      name: translate('shell.document.integration'),
+    });
+    await act(async () => {
+      fireEvent.click(integrationItem);
+    });
+    await waitFor(() => expect(view.queryByDisplayValue('10')).not.toBeNull());
     expectLabelsMatchNames(view.container, 'standard inputs');
     // Each CAN ID field is named by its own port, and the period keeps its unit.
     expect(

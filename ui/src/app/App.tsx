@@ -1,6 +1,8 @@
 import { message, useLocale } from '../i18n';
 import { displayPath } from '../pathDisplay';
 import {
+  Suspense,
+  lazy,
   useEffect,
   useEffectEvent,
   useId,
@@ -49,23 +51,14 @@ import {
 import { projectNeedsSave } from '../features/project/state';
 import { useWorkbench } from './useWorkbench';
 import { WorkbenchStoreContext } from './workbenchStore';
-import { IntegrationPanel } from '../features/editing/IntegrationPanel';
 import { IntegrationDelivery } from '../features/delivery/IntegrationDelivery';
-import { SettingsPage } from '../features/settings/SettingsPage';
 import { computeProgressPercent, updatePhaseLabelKey } from '../features/settings/updateFormat';
 import { ProjectTree } from '../features/project/ProjectTree';
 import { ObjectInspector } from '../features/editing/ObjectEditor';
-import { ConfigurationDocument } from '../features/editing/ContainerView';
-import { ArchitectureCanvas } from '../features/views/ArchitectureCanvas';
-import { CommunicationView } from '../features/views/CommunicationView';
-import { DiagnosticsView } from '../features/views/DiagnosticsView';
-import { SchedulingView } from '../features/views/SchedulingView';
-import { TestbenchView } from '../features/views/TestbenchView';
-import { PreviewDialogs } from './PreviewDialogs';
 import { CopyText, Dialog, rememberDialogOpener, TextSnapshot } from '../shared/ui/Dialog';
 import { KeyValueList, KeyValueRow } from '../shared/ui/Primitives';
 import { WorkspaceNoticeToast } from './NoticeToast';
-import { CommandPalette, type PaletteMode } from './CommandPalette';
+import type { PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
 import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
 import { matchUiZoomShortcut } from './uiZoom';
@@ -85,6 +78,57 @@ import type { Command } from './commands';
 import { CommandButton, CommandReasons, reasonIdFor } from './CommandActions';
 import { Tooltip } from '../shared/ui/Tooltip';
 import type { DocumentTab } from '../features/project/projectTypes';
+
+const ArchitectureCanvas = lazy(() =>
+  import('../features/views/ArchitectureCanvas').then((m) => ({
+    default: m.ArchitectureCanvas,
+  })),
+);
+const CommunicationView = lazy(() =>
+  import('../features/views/CommunicationView').then((m) => ({
+    default: m.CommunicationView,
+  })),
+);
+const DiagnosticsView = lazy(() =>
+  import('../features/views/DiagnosticsView').then((m) => ({
+    default: m.DiagnosticsView,
+  })),
+);
+const SchedulingView = lazy(() =>
+  import('../features/views/SchedulingView').then((m) => ({
+    default: m.SchedulingView,
+  })),
+);
+const TestbenchView = lazy(() =>
+  import('../features/views/TestbenchView').then((m) => ({
+    default: m.TestbenchView,
+  })),
+);
+const ConfigurationDocument = lazy(() =>
+  import('../features/editing/ContainerView').then((m) => ({
+    default: m.ConfigurationDocument,
+  })),
+);
+const IntegrationPanel = lazy(() =>
+  import('../features/editing/IntegrationPanel').then((m) => ({
+    default: m.IntegrationPanel,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((m) => ({
+    default: m.SettingsPage,
+  })),
+);
+const PreviewDialogs = lazy(() =>
+  import('./PreviewDialogs').then((m) => ({
+    default: m.PreviewDialogs,
+  })),
+);
+const CommandPalette = lazy(() =>
+  import('./CommandPalette').then((m) => ({
+    default: m.CommandPalette,
+  })),
+);
 
 // Fields whose keys belong to text entry; global shortcuts leave them alone.
 const editableFields =
@@ -509,6 +553,7 @@ export default function App() {
     c.applicationPreview ||
     c.handoffImportOpen,
   );
+  const hasActivePreviewDialog = previewOpen || c.dbcDeltaOpen;
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
@@ -1480,57 +1525,75 @@ export default function App() {
                   className="document-content"
                   {...tabPanelProps('documents', tabKey(activeDocument))}
                 >
-                  {activeDocument.kind === 'architecture' ? (
-                    <ArchitectureCanvas controller={c} />
-                  ) : null}
-                  {activeDocument.kind === 'communication' ? (
-                    <CommunicationView controller={c} />
-                  ) : null}
-                  {activeDocument.kind === 'diagnostics' ? (
-                    <DiagnosticsView controller={c} />
-                  ) : null}
-                  {activeDocument.kind === 'scheduling' ? <SchedulingView controller={c} /> : null}
-                  {activeDocument.kind === 'testbench' ? <TestbenchView controller={c} /> : null}
-                  {activeDocument.kind === 'project-entry' ? (
-                    <SourceEntry controller={c} logo={logo} />
-                  ) : null}
-                  {activeDocument.kind === 'configuration' ? (
-                    <ConfigurationDocument controller={c} />
-                  ) : null}
-                  {activeDocument.kind === 'integration' ? (
-                    <IntegrationPanel controller={c} />
-                  ) : null}
-                  {activeDocument.kind === 'delivery' ? (
-                    <IntegrationDelivery controller={c} active />
-                  ) : null}
-                  {activeDocument.kind === 'source' ? (
-                    <div className="source-document stage-fluid">
-                      <header className="source-heading">
-                        <h2>{labelFromPath(source?.path ?? '')}</h2>
-                        <span className="mono source-path" title={displayPath(source?.path ?? '')}>
-                          {displayPath(source?.path ?? '')}
-                        </span>
-                        {source ? (
-                          <CopyText text={displayPath(source.path)} label={t('action.copyPath')} />
-                        ) : null}
-                        <span className="role-tag">{t('editor.common.readonly')}</span>
-                      </header>
-                      <p className="field-help">
-                        {source?.readonly
-                          ? t('shell.app.sourceReadonly')
-                          : t('shell.app.sourceTransaction')}
-                      </p>
-                      {source && c.activeSourceId === source.sourceId && c.sourceText !== null ? (
-                        <TextSnapshot
-                          key={source?.sourceId}
-                          text={c.sourceText}
-                          label={t('shell.app.fullSource')}
-                        />
-                      ) : (
-                        <p>{t('shell.app.noSource')}</p>
-                      )}
-                    </div>
-                  ) : null}
+                  <Suspense
+                    fallback={
+                      <div
+                        className="document-view-fallback"
+                        aria-busy="true"
+                        data-testid="document-view-fallback"
+                      />
+                    }
+                  >
+                    {activeDocument.kind === 'architecture' ? (
+                      <ArchitectureCanvas controller={c} />
+                    ) : null}
+                    {activeDocument.kind === 'communication' ? (
+                      <CommunicationView controller={c} />
+                    ) : null}
+                    {activeDocument.kind === 'diagnostics' ? (
+                      <DiagnosticsView controller={c} />
+                    ) : null}
+                    {activeDocument.kind === 'scheduling' ? (
+                      <SchedulingView controller={c} />
+                    ) : null}
+                    {activeDocument.kind === 'testbench' ? <TestbenchView controller={c} /> : null}
+                    {activeDocument.kind === 'project-entry' ? (
+                      <SourceEntry controller={c} logo={logo} />
+                    ) : null}
+                    {activeDocument.kind === 'configuration' ? (
+                      <ConfigurationDocument controller={c} />
+                    ) : null}
+                    {activeDocument.kind === 'integration' ? (
+                      <IntegrationPanel controller={c} />
+                    ) : null}
+                    {activeDocument.kind === 'delivery' ? (
+                      <IntegrationDelivery controller={c} active />
+                    ) : null}
+                    {activeDocument.kind === 'source' ? (
+                      <div className="source-document stage-fluid">
+                        <header className="source-heading">
+                          <h2>{labelFromPath(source?.path ?? '')}</h2>
+                          <span
+                            className="mono source-path"
+                            title={displayPath(source?.path ?? '')}
+                          >
+                            {displayPath(source?.path ?? '')}
+                          </span>
+                          {source ? (
+                            <CopyText
+                              text={displayPath(source.path)}
+                              label={t('action.copyPath')}
+                            />
+                          ) : null}
+                          <span className="role-tag">{t('editor.common.readonly')}</span>
+                        </header>
+                        <p className="field-help">
+                          {source?.readonly
+                            ? t('shell.app.sourceReadonly')
+                            : t('shell.app.sourceTransaction')}
+                        </p>
+                        {source && c.activeSourceId === source.sourceId && c.sourceText !== null ? (
+                          <TextSnapshot
+                            key={source?.sourceId}
+                            text={c.sourceText}
+                            label={t('shell.app.fullSource')}
+                          />
+                        ) : (
+                          <p>{t('shell.app.noSource')}</p>
+                        )}
+                      </div>
+                    ) : null}
+                  </Suspense>
                 </div>
               </>
             ) : (
@@ -1691,18 +1754,28 @@ export default function App() {
             }
           />
         ) : null}
-        {c.settingsOpen ? <SettingsPage controller={c} /> : null}
-        <PreviewDialogs controller={c} />
+        {c.settingsOpen ? (
+          <Suspense fallback={null}>
+            <SettingsPage controller={c} />
+          </Suspense>
+        ) : null}
+        {hasActivePreviewDialog ? (
+          <Suspense fallback={null}>
+            <PreviewDialogs controller={c} />
+          </Suspense>
+        ) : null}
         {paletteMode ? (
-          <CommandPalette
-            mode={paletteMode}
-            onModeChange={setPaletteMode}
-            commands={commands}
-            quickOpenItems={quickOpenItems}
-            onRun={dispatchCommand}
-            onSelectItem={handleQuickOpenSelect}
-            onClose={() => setPaletteMode(null)}
-          />
+          <Suspense fallback={null}>
+            <CommandPalette
+              mode={paletteMode}
+              onModeChange={setPaletteMode}
+              commands={commands}
+              quickOpenItems={quickOpenItems}
+              onRun={dispatchCommand}
+              onSelectItem={handleQuickOpenSelect}
+              onClose={() => setPaletteMode(null)}
+            />
+          </Suspense>
         ) : null}
         {help ? (
           <Dialog title={t('shell.command.help')} onClose={() => setHelp(false)}>
