@@ -6,4 +6,3 @@
 | --- | --- |
 | [Components](components.md) | 按钮、标签、容器、输入、导航与配置编辑器 |
 | [Identity](identity.md) | A 图形、浅深变体与资产规则 |
-| [交互规格](EXPERIENCE/README.md) | 行为：壳层、命令、状态、流程与无障碍 |

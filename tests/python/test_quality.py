@@ -463,13 +463,16 @@ class QualityTests(unittest.TestCase):
     def test_oversized_documents_fail_outside_exempt_records(self):
         limit = quality.DOCUMENT_LIMIT
         agents_limit = quality.AGENTS_LIMIT
+        adr_limit = quality.ACTIVE_ADR_LIMIT
         files = {
             "docs/large.md": b"x" * (limit + 1),
             "AGENTS.md": b"x" * (agents_limit + 1),
             "docs/limit.md": b"x" * limit,
             # CRLF line ends of a Windows checkout do not count.
             "docs/crlf.md": b"x\r\n" * (limit // 2),
-            "docs/adr/0001-record.md": b"x" * (limit + 1),
+            "docs/adr/0001-record.md": b"x" * (adr_limit + 1),
+            "docs/adr/0002-within-limit.md": b"x" * adr_limit,
+            "docs/adr/archive/0011-archived.md": b"x" * (limit + 1),
             "CHANGELOG.md": b"x" * (limit + 1),
             "docs/large.txt": b"x" * (limit + 1),
         }
@@ -480,9 +483,10 @@ class QualityTests(unittest.TestCase):
                 (root / name).write_bytes(content)
             with patch.object(quality, "ROOT", root):
                 errors = quality.document_size_errors([Path(name) for name in files])
-        self.assertEqual(len(errors), 2, errors)
+        self.assertEqual(len(errors), 3, errors)
         self.assertTrue(errors[0].startswith(f"docs/large.md: {limit + 1} bytes exceeds"), errors)
         self.assertTrue(errors[1].startswith(f"AGENTS.md: {agents_limit + 1} bytes exceeds"), errors)
+        self.assertTrue(errors[2].startswith(f"docs/adr/0001-record.md: {adr_limit + 1} bytes exceeds"), errors)
 
     def test_runtime_c_files_open_with_the_file_description(self):
         files = {

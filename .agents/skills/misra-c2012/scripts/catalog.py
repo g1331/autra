@@ -15,6 +15,8 @@ LOCKED_DIGEST = "2880302f294925feec62b25d53cd976ff24809710f77c64d993a76707265414
 REVISION_DIGEST = "918701df0498b8b03c4ee6cfc77e15e30d25e642c112b518dfc04a5d32450f2f"
 RULE_COUNTS = (5, 8, 2, 2, 9, 3, 6, 17, 7, 8, 10, 6, 6, 4, 7, 7, 13, 10, 2, 14, 26, 20, 8)
 DIR_COUNTS = {1: 1, 2: 1, 3: 1, 4: 15, 5: 3}
+VALID_CATEGORIES = frozenset({"Mandatory", "Required", "Advisory"})
+VALID_REVISIONS = frozenset({"2012", "AMD1", "AMD2", "AMD3", "AMD4"})
 
 
 def expected_ids() -> set[str]:
@@ -25,7 +27,7 @@ def expected_ids() -> set[str]:
 
 
 def load_catalog(root: Path = ROOT) -> tuple[dict, list[dict]]:
-    """Reject inventory drift, duplicates, mismatched categories and missing guidance."""
+    """Reject inventory drift, duplicates, mismatched categories and missing traps reference."""
     index = json.loads((root / "references/baseline-index.json").read_text(encoding="utf-8"))
     metadata = index["guideline_metadata"]
     ids = [entry["id"] for entry in metadata]
@@ -41,46 +43,28 @@ def load_catalog(root: Path = ROOT) -> tuple[dict, list[dict]]:
     revision_digest = hashlib.sha256("\n".join(f"{r['id']}:{r['category']}:{r['introduced']}" for r in metadata).encode()).hexdigest()
     if revision_digest != REVISION_DIGEST:
         raise ValueError("Per-guideline introduction revision mismatch")
-    rows = {}
-    for path in sorted((root / "references").glob("*.md")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if not re.match(r"^\| \[[DR]\d+\.\d+\]", line):
-                continue
-            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-            if len(cells) != 6 or any(not cell for cell in cells):
-                raise ValueError(f"Malformed or empty guidance row: {path.name}")
-            match = re.fullmatch(r"\[([DR]\d+\.\d+)\]\((https://[^)]+)\)", cells[0])
-            if match is None:
-                raise ValueError(f"Invalid guideline source: {path.name}")
-            ident, url = match.groups()
-            if ident in rows:
-                raise ValueError(f"Duplicate guidance: {ident}")
-            rows[ident] = dict(id=ident, category=cells[1], introduced=cells[2], condition=cells[3], action=cells[4], check=cells[5], reference_url=url, guidance_file=path.relative_to(root).as_posix())
-    if set(rows) != expected_ids():
-        raise ValueError(f"Guidance coverage mismatch: missing={sorted(expected_ids() - set(rows))}; extra={sorted(set(rows) - expected_ids())}")
     for entry in metadata:
-        row = rows[entry["id"]]
-        for field in ("category", "introduced", "reference_url", "guidance_file"):
-            if row[field] != entry[field]:
-                raise ValueError(f"Metadata/guidance mismatch: {entry['id']} {field}")
-        if entry["introduced"] not in {"2012", "AMD1", "AMD2", "AMD3", "AMD4"}:
+        if entry["category"] not in VALID_CATEGORIES:
+            raise ValueError(f"Invalid category: {entry['id']}")
+        if entry["introduced"] not in VALID_REVISIONS:
             raise ValueError(f"Invalid introduction revision: {entry['id']}")
-    return index, [rows[ident] for ident in ids]
+        if not entry.get("reference_url") or not entry.get("guidance_file"):
+            raise ValueError(f"Missing reference metadata: {entry['id']}")
+    traps = root / "references/c99-autosar-traps.md"
+    if not traps.is_file() or not traps.read_text(encoding="utf-8").strip():
+        raise ValueError("Missing or empty references/c99-autosar-traps.md")
+    return index, metadata
 
 
 def compare_official(path: Path, rows: list[dict]) -> None:
     """Read the user's local, unmodified official file without redistributing it."""
     source = path.read_text(encoding="utf-8-sig")
-    entries = re.findall(r"^(Dir|Rule)\s+(\d+\.\d+)\s+(Mandatory|Required|Advisory)\s*$", source, re.M)
-    pairs = [(('D' if kind == 'Dir' else 'R') + number, category) for kind, number, category in entries]
+    entries = re.findall(r"^(Dir|Rule)\s+(\d+\.\d+)\s+(Mandatory|Required|Advisory)\s*$", source, re.MULTILINE)
+    pairs = [(("D" if kind == "Dir" else "R") + number, category) for kind, number, category in entries]
     if len(pairs) != 221 or len(dict(pairs)) != 221:
         raise ValueError("Official file is not the expected complete 221-item edition")
     if dict(pairs) != {row["id"]: row["category"] for row in rows}:
         raise ValueError("Official identifier/category comparison failed")
-
-
-
-
 
 
 def main() -> int:

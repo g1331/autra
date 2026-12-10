@@ -1,54 +1,23 @@
 # Components
 
-本篇属于[设计系统](README.md)。取值来自根目录 [DESIGN.zh-CN.md](../../../DESIGN.zh-CN.md) 的 token，行为来自[交互规格](EXPERIENCE/README.md)。
+本篇属于[设计系统](README.md)，token 取值见 [DESIGN.zh-CN.md](../../../DESIGN.zh-CN.md)。
 
-## Buttons
+## 基础控件与共享原语
 
-克制、可扫描。主按钮用单一钴蓝主色与白色文字，权重 600，仅保留给唯一主行动；品牌珊瑚红只留给应用 Logo，不铺到按钮。次按钮采用 `control` 底与 `border-control` 边界，高度 26px、5px 圆角。幽灵按钮透明，用于菜单、标签条和行内操作；图标按钮见方紧凑，带 14–16px 单色图标与提示。危险按钮用于破坏性确认：`control` 底、`error` 文字与边框，悬停用 `error-bg`。不可用命令保留焦点并在动作组下方列出原因。键盘焦点为 2px `blue` 轮廓。
+- **Buttons**：唯一主行动用 `primary`（钴蓝白字，600 权），品牌珊瑚红仅保留给 Logo；次按钮用 `control` + `border-control`（26px 高、5px 圆角）；幽灵/图标按钮透明紧凑；危险按钮用 `control` + `error`；禁用命令保留焦点并在下方说明原因；键盘焦点为 2px `blue` 轮廓。
+- **Shared Primitives**（`ui/src/shared/ui/Primitives.tsx`）：`KeyValueList`/`KeyValueRow`（1px 横分隔表单）、`CopyInline`（等宽截断 + 不折行复制）、`Disclosure`（`aria-expanded` + 单旋转箭头折叠）、`FileQueue`（多文件导入队列）。
+- **Chips / Cards / Inputs**：角色标签用 `shell` 底 + `tag` 圆角（不把角色色当状态结果）；固定面板用 `surface`、主舞台用 `canvas`、仅浮层用阴影；输入框用 `canvas` + `border-strong`；自绘复选框 16px。
+- **全站禁用原生 `<select>`**：所有下拉选择统一基于 `radix-ui` `Select` 按自有 token 封装（`overlay` 底、`1px line` 边框、`menu` 圆角、`shadow-menu`，支持视口翻转与键盘导航）。
 
-## Shared Primitives
+## Navigation 与核心业务原语
 
-`ui/src/shared/ui/Primitives.tsx` 提供统一工程原语，取代散落的原生标签与卡片套娃：
+- **外壳结构**：40px 融合顶栏（左品牌/菜单/单行面包屑，中 4 段阶段条 `配置→校验→生成→运行`，右脏态胶囊、`Cmd/Ctrl+K`、抽屉开关与主行动）+ 可折叠轻导航轨（46px ↔ 186px）+ Islands 主舞台 + 按需右侧抽屉（320px）。侧栏与树选中用单色 `selection`，表格修改/冲突行在起始边加 2px 语义竖条。长文本行左置 `min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`，右侧徽章 `flex-shrink: 0`，严禁折行或越界。
+- **Architecture Module Card**：左侧 2px 角色竖条（`blue`/`gold`/`purple`/`teal`），头部等宽模块名与状态指示，副行显示实时摘要；规划模块用低对比虚线卡与里程碑标签；悬停高亮端到端链路。
+- **Signal Bit Grid**：按 `b7 → b0` 展示 8/64 字节位图，标示 `L`/`M` 与 `←`（Intel）/ `→`（Motorola）走向、重叠错误警示与 CAN FD 连续空白字节折叠。
+- **Git Diff 预览**：按文件分组显示 `+N/-M`、双列行号与红绿行内高亮，支持切换“ARXML Diff ↔ 语义摘要”与“统一 ↔ 分栏”。
 
-- **`KeyValueList` / `KeyValueRow`**：单像素水平分隔线的对齐表单与属性列表，用于设置页与检查器。
-- **`CopyInline`**：等宽截断显示（如 SHA-256 或长路径）配不折行行内复制按钮。
-- **`Disclosure`**：带语义 `aria-expanded` 与描边箭头的轻量折叠行，取代原生 `<details>` 三角。
-- **`FileQueue`**：多文件 ARXML 导入队列（文件名、路径、单行移除），取代多行路径文本框。
+## Configuration Editor（[ADR 0020](../../adr/archive/0020-module-container-editing-model.md)）
 
-## Chips
-
-角色标签采用 shell 底、tag 圆角与小字号；类别只改变文字色。标签不是主按钮，也不将对象类别误写成验证结果。
-
-## Cards / Containers
-
-固定工程面板采用 surface、细边界与面板内距，中心编辑器用 canvas；不是装饰卡片。临时菜单和模态层才使用 Elevation 的阴影与对应圆角。
-
-## Inputs / Fields
-
-画布底、`border-strong` 边界与 control 圆角；内距见 input token。复选框自绘，16px、tag 圆角、`border-strong` 边界；勾选时为 `blue` 填充与画布色勾。插入符使用 primary，占位文字用 muted；禁用输入用 shell 底与 secondary 文字。焦点沿用按钮轮廓，错误上下文使用带文字的语义提示，不编造未出现的输入错误边框。
-
-- **自定义下拉选择（全站禁用原生 `<select>`）**：所有视图、表格行内编辑与模态向导中的下拉选择，统一基于仓库已安装的 `radix-ui`（`Select` 原语）按 `DESIGN.zh-CN.md` token 封装，**禁止使用浏览器原生 `<select>`**。触发器在表格内默认透明边框、悬停/展开时显式边框与主色焦点环，内含单行截断标签与 `text-secondary` 描边箭头；浮层使用 `overlay` 底、`1px line` 边框、`menu` 圆角与 `shadow-menu` 阴影，自动执行视口碰撞翻转，支持方向键/Enter/Escape，当前选中项配勾选图标与 `selection` 底色。
-
-## Navigation
-
-单层 40px 融合顶栏、可折叠左侧轻导航轨（46px 图标态 ↔ 186px 展开态）、Islands 双面层居中主舞台与默认完全隐藏的按需右侧辅助抽屉（320px）保持精密工程密度。
-
-- **顶栏结构**：左置品牌、工程切换与严格单行面包屑（含同级视图下拉切换与一键返回架构全景）；居中放置极简 4 段式阶段进度条（`配置 → 校验 → 生成 → 运行`）；右置 `Cmd/Ctrl+K` 命令入口、按需抽屉开关（引用 / 差异 / 帮助）、主题切换与唯一钴蓝主行动按钮。
-- **选中态与防越界纪律**：侧栏与树选中态采用中性单色 `selection` 底，不对圆角导航胶囊叠加内侧竖条；表格选中行与已修改/冲突行在起始边使用 2px 语义竖条（Git gutter 风格）。所有行项（卡片头、树节点、引用链行、差异行、命令面板行）严格执行左侧 `min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`（配 hover 完整提示）与右侧 `flex-shrink: 0; white-space: nowrap`，严禁文字或标签越界压住父容器边框。所有标签遵循键盘标签模式：一个 Tab 停靠点、方向键、Home、End。
-
-## M1 Core Business Primitives
-
-- **交互式分层架构模块卡（Architecture Module Card）**：左侧 2px 角色语义竖条（`blue` 通信、`gold` 诊断、`purple` 应用、`teal` 系统/RTE），头部展示等宽模块名与状态指示（正常态为安静圆点，错误/告警态为单行不折行语义角标），副行仅展示当前工程实时摘要（通道/报文/信号/DID/任务数），不放静态完成率百分比。未启用或规划模块采用低对比度虚线描边卡与里程碑标签；悬停任意已启用模块时平滑点亮端到端数据/调度链路并柔和降低非关联模块透明度。
-- **8/64 字节信号位图网格（Signal Bit Grid）**：紧贴通信信号表正下方，按 `b7 (MSB) → b0 (LSB)` 展示每个位，采用浅/深主题独立的克制工程色板区分信号，标注 `L`（LSB）、`M`（MSB）与 `←`（Intel）/ `→`（Motorola）位走向；位重叠格采用 `--error` 边框配斜线警示纹，DLC 越界在位图顶部显式提示。针对 24–64 字节 CAN FD 大帧，默认支持**折叠连续未占用空白区段与空白尾部字节**（附一键“展开全部 64 B”切换，全展开时采用双列并排视图），并支持顶部**折叠/展开上方报文列表**，保障首屏高度清晰可控。
-- **Git Diff 风格保存差异预览**：采用 GitHub / VS Code 工程风格按受影响文件分组展示（含 `+N / -M` 变更统计），提供双列行号、未变更上下文行、红底删除行（`-`）、绿底新增行（`+`）与行内改词高亮；顶部支持切换“真实 ARXML Git Diff ↔ 业务语义摘要”以及“统一视图 ↔ 分栏对比”。
-
-## Configuration Editor
-
-编辑模型由 [ADR 0020](../../adr/0020-module-container-editing-model.md) 决定：左侧模块 → 容器树，中心容器视图，检查器用于阅读。
-
-- **树的分组**是第一层树行，标签用 section 字重，成员数用 label 字号，不给图标着色。模块与对象图标用其对象角色色。行尾元数据（`small`）以图标加数字显示错误数与警告数（`error`／`warning`），其后是 text-secondary 的“已修改”圆点；计数不取代行名。
-- **容器视图**自上而下为标题（名称用 title 字号，角色标签，text-secondary 等宽路径）、子容器表、参数网格，用 section 标题分隔，不做卡片。两张表都遵循下方的表格规则。
-- **参数网格**中值列紧跟参数名并占最大宽度；单位、默认值、范围与多重性用紧凑 text-secondary，数值与标识符用等宽字体。值单元格是表格密度的输入框（内距 4px 8px，control 圆角），只在悬停、聚焦或出错时显示边框，使一列值读起来像文字。有说明的参数在名称后带帮助开关（图标按钮，`aria-expanded`），展开后在名称下方以 text-secondary 内联显示说明，未展开时每个参数仍占一行，不挤密集网格。整数的另一种进制与类型提示放在值右侧，用 label 字号。未应用的单元格起始边为 `warning` 竖条并带“未应用”字样；与默认值不同的值带 text-secondary 的“非默认”标记；错误用 `error` 文字与图标，消息在悬停和聚焦时显示。
-- **表格**采用紧凑字号、surface 表头（9px 10px）和逐行细分隔；行内距 11px 10px，参数网格因输入框决定行高改为 6px 10px。选中行用 selection 加起始边 2px 竖条，悬停用 hover，选中优先于悬停。可排序表头以图标和 `aria-sort` 表示排序方向。
-- **检查器**采用同一对象色和 panel 内距，不另建配色世界。参数说明紧跟参数名，位于定义信息之前，无说明时不留空栏；定义信息以紧凑字号的“标签／值”成对呈现，长路径换行且可选取。
-- **问题表**位于底部工具窗口，列为严重度图标与文字、模块、对象或参数、消息、文件。筛选位于表上方同一行：严重度为按下式切换按钮，模块为下拉框，另有文字筛选。定位后焦点移到编辑区，被定位的行保持选中。
+- **树**：按 ECUC/AUTOSAR 类别分组（隐藏空组），节点尾部展示错误/警告计数与修改圆点。
+- **容器视图与参数网格**：顶部名称/角色/路径，其下为子容器表与参数网格；参数网格直接行内编辑（Enter 单字段应用、Escape 撤回草稿），旁显另一进制、非默认/未应用标记及内联说明；只读属性与定义详情移至按需检查器。
+- **表格与问题窗**：表头 `9px 10px`、普通行 `11px 10px`、参数行 `6px 10px`，选中用 `selection` + 2px 起始竖条；底部问题表支持严重度/模块/文字筛选与定位直达焦点单元格。

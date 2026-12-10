@@ -86,7 +86,7 @@ standard-ecu／user-application／component-pipeline／no-diagnostic、各自 ho
 D4.7的COM增量另以[#399](https://github.com/g1331/autra/issues/399)交付为界：`cbc86f82`冻结类型化observer及ECU发布，`d66a83ff`补齐正常verify→probe消费，接续上述冻结记录；Linux实际拒绝、Task/ISR、容量、未发布writer、多writer、去重和输出失败由下表所列正常测试验证，Windows同head回归以本项PR必需CI收据为准。此增量只关闭这两处丢弃lower错误的缺口，不追认其他来源或新seal。
 
 原文为 March2013 主文＋AMD1–4／TC1–2，七份收到字节均已通过 SHA256SUMS；身份入口见
-[规范来源](../../../../.agents/skills/misra-c2012/references/standard-baseline.md#原文定位与身份)。
+[规范来源](../../../../.agents/skills/misra-c2012/references/c99-autosar-traps.md#基线与原文边界)。
 下表主文页为印刷页，PDF页加8；AMD1／AMD3加8，AMD2／AMD4加7，TC1／TC2加6。
 AMD2.14／27的语言扩展不改变 C99 义务；每项另列实质修订。表格是既有主题的人工结论，不是新的诊断基线或偏离审批表。
 

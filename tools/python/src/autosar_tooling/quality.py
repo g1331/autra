@@ -24,12 +24,14 @@ FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
 SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "fuzz/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
 RUST_ARGUMENT_COUNT_LINT = re.compile(rb"\btoo_many_arguments\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
-# ADR 0034: keep AGENTS.md concise (<= 8 KiB) so agents do not truncate project guidance;
-# ordinary Markdown documents allow up to 64 KiB before splitting.
+# ADR 0034 / #862: keep AGENTS.md and active ADRs concise (<= 8 KiB) so agents do not
+# truncate project guidance or accumulate implementation specs; ordinary Markdown
+# documents allow up to 64 KiB before splitting.
 AGENTS_LIMIT = 8 * 1024
+ACTIVE_ADR_LIMIT = 8 * 1024
 DOCUMENT_LIMIT = 64 * 1024
 DOCUMENT_SIZE_EXEMPT = (
-    "CHANGELOG.md", "docs/adr/",
+    "CHANGELOG.md", "docs/adr/archive/",
     "third_party/",
 )
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
@@ -286,7 +288,12 @@ def document_size_errors(paths: list[Path] | None = None) -> list[str]:
             continue
         # A Windows checkout with CRLF line ends measures the same as the repository.
         size = len((ROOT / path).read_bytes().replace(b"\r\n", b"\n"))
-        limit = AGENTS_LIMIT if name == "AGENTS.md" else DOCUMENT_LIMIT
+        if name == "AGENTS.md":
+            limit = AGENTS_LIMIT
+        elif name.startswith("docs/adr/"):
+            limit = ACTIVE_ADR_LIMIT
+        else:
+            limit = DOCUMENT_LIMIT
         if size > limit:
             errors.append(
                 f"{name}: {size} bytes exceeds the {limit}-byte document limit; "

@@ -1,35 +1,33 @@
 # 状态与所有权不变量
 
-本篇属于[架构](README.md)：标注“目标（实施中）”的内容尚未在 `master` 落地，其余描述当前代码；决定的背景与取舍见 [ADR](../adr/)。
-
-以下约束当前有效，修改相关代码时不得削弱。
+本篇属于[架构](README.md)，以下约束当前有效，修改相关代码时不得削弱。
 
 ## 配置与身份
 
-1. **原字节是唯一配置权威**（[ADR 0003](../adr/0003-original-bytes-and-single-validated-plan.md)）。R24-11 多文件 ARXML 原字节与工程 manifest 是唯一持久配置；对象图、定义索引、表格和投影都可重建，不序列化回 XML，不建第二个持久配置库。未修改的文件不重写，未支持但有效的元素、属性、值和引用原样保留。
-2. **稳定身份由后台分配。** `workspaceEpoch`、`sourceId`、`objectId`、`fieldId` 是不透明字符串；`objectId` 是实例身份，不是 SHORT-NAME 或路径。改名保留 ID，删除的 ID 不复用，重开或切换工程更换 epoch。前台只回显，不生成业务 ID。`ChangeSet.inputFingerprint` 取当前 `capabilities.fingerprint`；`Reply.inputFingerprint` 只是请求回显。
-3. **原子 ChangeSet 是唯一配置变化入口。** `prepareChange` 不改 Workspace 或磁盘，返回完整影响与 `changeRevision`；`applyChange` 在串行 gate 内重核全部身份后一次发布。改名同步更新全部可核定入站引用；无法确定影响、新增或恶化约束即拒绝，旧 Workspace 不变。
-4. **安全保存。** 保存经 PreparedSave：原文摘要、`create_new` staging、备份与恢复；manifest 成员变化与源集合保存同一事务。外部修改、规则／定义变化或未恢复备份使旧确认失效；不能恢复时保留备份与具体状态，不报告 clean。
-5. **规则身份。** `RuleSetIdentity={release,rulesVersion,sha256}` 绑定产品内置规则实现、覆盖清单和内置模块 metadata（[ADR 0006](../adr/0006-builtin-rules-without-official-archives.md)）。规则或覆盖变化必须发布新身份；构建和启动核对可信身份，用户设置或环境变量不能替换。扩展定义按 `{catalogId,release,version,sha256}` 显式接纳，只约束实际消费者，不覆盖内置定义。
-6. **诊断分范围、分状态。** 每条诊断属于 `source-safety`、`schema`、`definition`、`target-generation` 之一，携带 ruleId 与稳定 subject；结果区分 passed、failed、unsupported、not_run。编辑允许保留完全未变的旧 definition 违规，新增或恶化的拒绝；保存拒绝实际 schema 错误；生成要求目标消费闭包内全部检查通过。
+1. **原字节是唯一配置权威**（[ADR 0003](../adr/0003-original-bytes-and-single-validated-plan.md)）：多文件 R24-11 ARXML 原字节与工程 manifest 是唯一持久配置；对象图与索引为可重建派生物，不序列化回 XML。未修改文件不重写，未支持但有效内容原样保留。
+2. **稳定身份由后台分配**：`workspaceEpoch`、`sourceId`、`objectId`、`fieldId` 为不透明字符串（`objectId` 跨改名保持，删除不复用）；前台仅回显，不生成业务 ID。
+3. **原子 ChangeSet 唯一入口**：`prepareChange` 只读返回影响与 `changeRevision`；`applyChange` 在串行 gate 内重核身份后原子发布，改名同步更新入站引用，无法确定影响或恶化约束即拒绝。
+4. **安全保存**：经 `PreparedSave`（原文摘要、`create_new` staging、备份与恢复）与 manifest 同事务提交；外部修改或规则变化使旧确认失效；恢复失败保留备份与错误状态，不报 clean。
+5. **规则身份**：`RuleSetIdentity={release,rulesVersion,sha256}` 绑定内置规则与模块定义（[ADR 0006](../adr/0006-builtin-rules-without-official-archives.md)），不可由设置或环境替换；扩展定义 `{catalogId,release,version,sha256}` 仅约束实际消费者。
+6. **诊断分范围与状态**：分为 `source-safety`、`schema`、`definition`、`target-generation`，状态区分 `passed`/`failed`/`unsupported`/`not_run`。编辑保留未变的旧 definition 违规（含 `MULTIPLICITY_LOWER`），新增或恶化即拒绝；生成要求目标闭包全通过。
 
 ## 计划与生成
 
-7. **唯一验证计划。** 所有生成器只消费同一份私有、不可变的 `ValidatedIntegrationPlan`，不重新解析 XML、不补默认关系。对象以完整 AUTOSAR 路径加实例身份关联，数值句柄由计划确定分配；重复短名不是同一对象。每个外部符号和产物恰有一个生产者，所有消费者、类型与目标必须闭合。
-8. **身份分层。** 模板 ID、集成 profile、交接格式和 target 是不同身份，不能从一个推断另一个。组件身份为（完整 type 路径，完整 composition prototype 路径），端点为（实例，端口，数据元素／操作）。本地 S/R 存储与网络传输分开保留，网络映射另带 network／channel／SystemSignal／ComSignal／PDU／frame 身份；应用类型、实现类型与总线位宽／字节序分别核对。
-9. **调度关系在计划内核定。** 每个周期实体恰有一个调度调用者；周期、相位、任务位置与先后在计划中固定。同一 OS event 分派多个实体时，核定整个调度关系的周期与相位一致，不以单条 mapping 合法代替。生成 C 的名字检查覆盖参数与函数体实际引用的运行时函数、宏和状态名。
-10. **生成是确定性的纯函数。** 相同输入两次生成字节一致；普通生成不运行编译器、不读官方档案、不联网。目标选择与执行结果不反写为配置参数。
+7. **唯一验证计划**：所有生成器仅消费私有不可变 `ValidatedIntegrationPlan`，不重解析 XML 或补默认关系；对象以完整路径＋实例关联，句柄与符号确定性分配，外部符号与产物恰有一个生产者。
+8. **身份分层**：模板、profile、交接格式与 target 互不推导；组件身份为（类型路径，composition 原型路径），网络映射显式对齐信号/PDU/帧/通道边界。
+9. **调度核定**：每个周期实体恰有一个调度调用者，同 OS event 下核定周期与相位一致；C 名字检查覆盖参数与函数体引用的运行时符号。
+10. **生成确定性纯函数**：同输入生成同字节；普通生成不运行编译器、不读官方档案、不联网。
 
 ## 应用源码、预览与交付
 
-11. **live 与 sealed 分离**（[ADR 0007](../adr/0007-live-and-sealed-application-source.md)）。用户 live 应用源属于用户，永远不在生成器可写集内；封存工程中的应用文件是不可变快照，`snapshotOf` 指向已声明源成员。再生成从 live 源重新快照；被改动的封存快照一律拒绝。
-12. **create-only 初始化。** 初始化只创建尚不存在的 live 成员，并与 manifest 接纳同一事务；目标已存在不覆盖，失败不留下部分成员。
-13. **预览确认失效。** 预览绑定全部 ARXML、manifest、live C、规则与定义身份；任一变化使旧确认失效，必须重读、重预览。生成改变使已有 build／run 结果失效，旧结果不冒充新配置的验证。
-14. **目录所有权与交付边界拒绝。** 交付包按目录分层隔离所有权（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：`generated/`、`bsw/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器刷新，输出根目录及用户文件（含 `app/`、Git、IDE 设置与构建目录）保持原位；向无关目录、源内路径或符号链接／reparse point 写入一律拒绝。交接重开从 `meta/handoff.json` 核验格式、profile 与输入快照摘要，并用当前规则重建计划；交接元数据不写源机器绝对路径，不打包密钥、运行状态或官方规范。
-15. **ABI 与第三方身份单独审阅。** `core-assets` 在构建时扫描运行时资产，计算并嵌入其字节摘要，同时按 FreeRTOS 来源清单核对已经合入补丁的内核文件。`quality` 也核对来源清单列出的固定文件，以及清单声明的补丁摘要。公开签名、布局、句柄语义、wire 或交付格式变化须审阅并写入 CHANGELOG，不能用摘要重算代替契约审阅。资产测试核对 `.gitattributes` 规定的固定换行。
+11. **live 与 sealed 分离**（[ADR 0007](../adr/0007-live-and-sealed-application-source.md)）：live 源属用户，永不在生成器可写集内；交付包 `app/` 为不可变快照，被篡改快照一律拒绝。
+12. **create-only 初始化**：仅创建尚不存在的 live 成员，已有文件绝不覆盖。
+13. **预览确认失效**：绑定 ARXML、manifest、live C、规则与定义身份；任一变化使旧确认与旧 build/run 结果失效。
+14. **目录所有权与交付边界拒绝**（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：`generated/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器管理，用户 `app/`、`.git/`、IDE 与构建目录原位保留；拒绝写入无关目录、源内路径或符号链接/reparse point。交接元数据不写绝对路径、密钥或官方规范。
+15. **ABI 与第三方身份审阅**：`core-assets` 构建期嵌入资产与 FreeRTOS 摘要；公开 ABI、布局与交付格式变化须审阅并写入 CHANGELOG，不以摘要重算替代契约审阅。
 
 ## 工作台状态
 
-16. **两个状态所有者。** 后台 `Session` 与前台 reducer 各自唯一拥有自己的状态；immutable snapshot 与序列化 staging 阻止过期发布。草稿按 epoch／objectId／文档类型归属，表面组件不持配置副本；菜单、工具条、树和快捷键共用动作与能力原因。
-17. **长任务受管。** 长任务走既有 Operation 归属与串行 mutating gate；取消先使结果失效，再等待 `ProcessOwner` 实际关闭进程树。解析、校验和扫描不在 GUI 线程，单输入上限 50 MiB，路径与 XML 防护不因新界面放宽。
-18. **状态分层呈现。** 已保存、已校验、已生成、已构建、主机已运行、目标已验证分别呈现，后者不由前者推断。
+16. **双所有者**：后台 `Session` 与前台 reducer 各自唯一拥有状态，immutable snapshot + 序列化 staging 阻止过期发布；表面组件不持配置副本。
+17. **长任务受管**：长任务走 `Operation` 串行 mutating gate；取消先使结果失效再等待 `ProcessOwner` 关闭进程树；解析校验不在 GUI 线程（单输入上限 50 MiB）。
+18. **状态分层呈现**：已保存、已校验、已生成、已构建、主机已运行、目标已验证独立呈现，互不外推。

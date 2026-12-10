@@ -1,7 +1,6 @@
 """Exercise inventory mutations and the read-only catalog command contract."""
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -34,26 +33,28 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 catalog.load_catalog(root)
 
-    def test_missing_guidance_is_rejected(self):
-        def mutate(root):
-            p = root / "references/directives.md"
-            p.write_text(re.sub(r"^\| \[D3\.1\].*\n", "", p.read_text(encoding="utf-8"), flags=re.MULTILINE), encoding="utf-8")
-        self.assert_catalog_mutation_rejected(mutate)
+    def test_missing_or_empty_traps_reference_is_rejected(self):
+        self.assert_catalog_mutation_rejected(lambda root: (root / "references/c99-autosar-traps.md").unlink())
+        self.assert_catalog_mutation_rejected(
+            lambda root: (root / "references/c99-autosar-traps.md").write_text("  \n", encoding="utf-8")
+        )
 
-    def test_duplicate_guidance_is_rejected(self):
+    def test_duplicate_identifier_is_rejected(self):
         def mutate(root):
-            p = root / "references/directives.md"
-            s = p.read_text(encoding="utf-8")
-            row = next(line for line in s.splitlines() if line.startswith("| [D3.1]"))
-            p.write_text(s + row + "\n", encoding="utf-8")
+            p = root / "references/baseline-index.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data["guideline_metadata"].append(dict(data["guideline_metadata"][0]))
+            p.write_text(json.dumps(data), encoding="utf-8")
         self.assert_catalog_mutation_rejected(mutate)
 
     def test_wrong_category_is_rejected(self):
         def mutate(root):
-            p = root / "references/control-flow.md"
-            s = p.read_text(encoding="utf-8")
-            s = re.sub(r"(^\| \[R17\.5\].*?)\| Required \|", r"\1| Advisory |", s, flags=re.MULTILINE)
-            p.write_text(s, encoding="utf-8")
+            p = root / "references/baseline-index.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            for row in data["guideline_metadata"]:
+                if row["id"] == "R17.5":
+                    row["category"] = "Advisory"
+            p.write_text(json.dumps(data), encoding="utf-8")
         self.assert_catalog_mutation_rejected(mutate)
 
     def test_baseline_identifier_tampering_is_rejected(self):
@@ -62,18 +63,6 @@ class CatalogTests(unittest.TestCase):
             data = json.loads(p.read_text(encoding="utf-8"))
             data["guideline_metadata"][0]["id"] = "D99.1"
             p.write_text(json.dumps(data), encoding="utf-8")
-        self.assert_catalog_mutation_rejected(mutate)
-
-    def test_empty_guidance_is_rejected(self):
-        def mutate(root):
-            p = root / "references/directives.md"
-            lines = p.read_text(encoding="utf-8").splitlines()
-            for i, line in enumerate(lines):
-                if line.startswith("| [D3.1]"):
-                    cells = line.split("|")
-                    cells[5] = " "
-                    lines[i] = "|".join(cells)
-            p.write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.assert_catalog_mutation_rejected(mutate)
 
     def test_revision_swap_is_rejected_even_if_counts_are_unchanged(self):
@@ -96,7 +85,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)
         self.assertEqual({row["id"] for row in rows}, {"R17.3", "R21.4"})
-        self.assertTrue(all(row["condition"] and row["action"] and row["check"] for row in rows))
+        self.assertTrue(all(row["category"] and row["introduced"] and row["reference_url"] and row["guidance_file"] for row in rows))
 
     def test_query_intersects_group_and_identifier(self):
         result = self.run_catalog("query", "--group", "libraries", "--id", "R21.6", "--id", "R17.3")
