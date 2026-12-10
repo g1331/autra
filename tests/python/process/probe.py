@@ -21,7 +21,7 @@ PROBE = str(Path(__file__).resolve())
 def _record(path: Path, role: str) -> None:
     group = os.getpgid(0) if os.name != "nt" else 0
     with os.fdopen(
-        os.open(path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600), "w"
+        os.open(path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600), "w", encoding="utf-8"
     ) as output:
         output.write(f"{role} {os.getpid()} {group}\n")
 

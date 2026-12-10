@@ -6,6 +6,10 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(WIN32)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+endif()
+
 if(MSVC)
     add_compile_options(/W4 /WX)
 else()
@@ -74,6 +78,13 @@ if(WIN32 OR UNIX)
         target_compile_options(runtime_ide_index PRIVATE -fexceptions)
     endif()
 endif()
+
+file(GLOB fuzz_ide_sources CONFIGURE_DEPENDS "${repo}/fuzz/c/*.c")
+add_library(fuzz_ide_index OBJECT EXCLUDE_FROM_ALL ${fuzz_ide_sources})
+target_link_libraries(fuzz_ide_index PRIVATE bsw_reference)
+# The real replay executable selects its driver at link time.
+set_source_files_properties("${repo}/fuzz/c/replay.c" PROPERTIES
+    COMPILE_DEFINITIONS FUZZ_ENTRY=CanTpFuzz_TestOneInput)
 
 add_library(unity STATIC "${unity}/unity.c")
 target_include_directories(unity PUBLIC "${unity}")

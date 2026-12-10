@@ -31,7 +31,7 @@ def digest(root: Path, relative: str) -> str:
 
 def check(root: Path = ROOT) -> None:
     for name in ("source-manifest.json", "posix-source-manifest.json"):
-        upstream = json.loads((root / "third_party/freertos" / name).read_text())
+        upstream = json.loads((root / "third_party/freertos" / name).read_text(encoding="utf-8"))
         for relative, expected in upstream["files"].items():
             if digest(root, f"third_party/freertos/{relative}") != expected:
                 raise ValueError(

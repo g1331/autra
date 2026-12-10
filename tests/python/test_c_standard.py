@@ -838,14 +838,14 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                 source.write_text(marker + "\nvoid Test_Run(void) {}", encoding="utf-8")
                 self.assertIn("deviation-format", {key[0] for key in c_standard.deviation_findings(root)})
             source.write_text("/* MR12 RULE 8.7 VIOLATION: required API. */\nvoid Test_Run(void) {}", encoding="utf-8")
-            approved = document.read_text()
+            approved = document.read_text(encoding="utf-8")
             document.write_text(approved + approved, encoding="utf-8")
             self.assertIn("deviation-duplicate", {key[0] for key in c_standard.deviation_findings(root)})
             document.write_text(approved, encoding="utf-8")
             document.write_text(approved.replace("Approved by maintainer", "Pending"), encoding="utf-8")
             self.assertEqual({key[0] for key in c_standard.deviation_findings(root)}, {"deviation-unrecorded"})
             document.write_text(approved, encoding="utf-8")
-            document.write_text(document.read_text().replace("Test_Run", "Test_Other"), encoding="utf-8")
+            document.write_text(document.read_text(encoding="utf-8").replace("Test_Run", "Test_Other"), encoding="utf-8")
             self.assertEqual({key[0] for key in c_standard.deviation_findings(root)}, {"deviation-unrecorded", "deviation-uncommented"})
 
     def test_bsw_host_include_gate_allows_repository_and_comments_but_ratchets(self):

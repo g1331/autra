@@ -35,9 +35,9 @@ class CMakeBuildTests(unittest.TestCase):
             def execute(argv, stage, stdin=None):
                 result = OwnedProcess(ProcessSpec.seconds(argv, directory, 300, directory, stage,
                                                           env=env, stdin_file=stdin)).wait()
-                output = result.stdout.read_text(errors="replace") + result.stderr.read_text(errors="replace")
+                output = result.stdout.read_text(errors="replace", encoding="utf-8") + result.stderr.read_text(errors="replace", encoding="utf-8")
                 self.assertTrue(result.success, f"{stage}: {output}")
-                return result.stdout.read_text(errors="replace")
+                return result.stdout.read_text(errors="replace", encoding="utf-8")
 
             project = directory / "package"
             shutil.copytree(Path(samples) / "user-application", project)

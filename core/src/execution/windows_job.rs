@@ -16,7 +16,7 @@ mod console_host;
 mod evidence;
 mod system_snapshot;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native-tests"))]
 pub(super) fn inspect_identity(pid: u32) -> serde_json::Value {
     evidence::member(pid, std::ptr::null_mut())
 }

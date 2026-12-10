@@ -1,3 +1,11 @@
+* text=auto eol=lf
+
+# Keep binary assets out of text conversion and validation.
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+
 # Preserve dependency and patch bytes for offline SHA-256 verification.
 /third_party/freertos/** -text -whitespace
 /third_party/unity/LICENSE.txt -text -whitespace

@@ -371,6 +371,63 @@ static void configure(void)
         config.max_did_to_read = (uint16)(((uint32)value >> 3u) & 3u);
     }
 }
+static boolean start_input(uint8 value)
+{
+    uint8 low = 0u;
+    uint8 bytes[7];
+    PduInfoType info = {bytes, NULL_PTR, 0u};
+    PduLengthType length;
+    boolean complete = take(&low);
+    if (complete) {
+        length = (PduLengthType)((((uint32)value << 8u) | low) % 300u);
+        info.SduLength = (PduLengthType)(((uint32)low & 7u) <= length ? (low & 7u) : 0u);
+        complete = take_bytes(bytes, info.SduLength);
+        if (complete) {
+            start(
+                ((value & 0x80u) != 0u) ? (PduIdType)(RX + 1u) : RX,
+                length,
+                ((low & 8u) != 0u) ? NULL_PTR : &info);
+        }
+    }
+    return complete;
+}
+
+static boolean copy_input(uint8 value)
+{
+    uint8 kind = 0u;
+    uint8 count = 0u;
+    const boolean complete = take(&kind) && take(&count);
+    if (complete) {
+        RetryInfoType retry = {TP_DATACONF, count};
+        const uint8 retry_kind = (uint8)(kind % 5u);
+        if (retry_kind != 0u) {
+            retry.TpDataState = (TpDataStateType)(retry_kind - 1u);
+        }
+        (void)copy(
+            ((kind & 0x80u) != 0u) ? (PduIdType)(TX + 1u) : TX,
+            value,
+            (retry_kind == 0u) ? NULL_PTR : &retry);
+    }
+    return complete;
+}
+
+static void update_session(uint8 value)
+{
+    if ((value & 1u) != 0u) {
+        CHECK(Dcm_ResetToDefaultSession() == E_OK);
+    } else {
+        CHECK(Dcm_SetActiveDiagnostic(((value & 2u) != 0u) ? TRUE : FALSE) == E_OK);
+    }
+}
+
+static void run_periods(uint8 value)
+{
+    uint8 i;
+    for (i = 0u; i <= (value & 3u); ++i) {
+        main_function();
+    }
+}
+
 static void operate(void)
 {
     uint8 op = 0u;
@@ -378,24 +435,11 @@ static void operate(void)
     uint8 bytes[256];
     while (take(&op) && take(&value)) {
         switch (op % 12u) {
-            case 0u: {
-                uint8 low = 0u;
-                PduInfoType info = {bytes, NULL_PTR, 0u};
-                PduLengthType length;
-                if (!take(&low)) {
+            case 0u:
+                if (!start_input(value)) {
                     return;
                 }
-                length = (PduLengthType)((((uint32)value << 8u) | low) % 300u);
-                info.SduLength = (PduLengthType)(((uint32)low & 7u) <= length ? (low & 7u) : 0u);
-                if (!take_bytes(bytes, info.SduLength)) {
-                    return;
-                }
-                start(
-                    ((value & 0x80u) != 0u) ? (PduIdType)(RX + 1u) : RX,
-                    length,
-                    ((low & 8u) != 0u) ? NULL_PTR : &info);
                 break;
-            }
             case 1u:
                 if (!take_bytes(bytes, value)) {
                     return;
@@ -407,28 +451,14 @@ static void operate(void)
                     ((value & 2u) != 0u) ? (PduIdType)(RX + 1u) : RX,
                     ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
                 break;
-            case 3u: {
-                uint8 i;
-                for (i = 0u; i <= (value & 3u); ++i) {
-                    main_function();
-                }
+            case 3u:
+                run_periods(value);
                 break;
-            }
-            case 4u: {
-                uint8 kind = 0u;
-                uint8 count = 0u;
-                RetryInfoType retry = {TP_DATACONF, 0u};
-                if (!take(&kind) || !take(&count)) {
+            case 4u:
+                if (!copy_input(value)) {
                     return;
                 }
-                retry.TpDataState = (TpDataStateType)((kind % 5u) - 1u);
-                retry.TxTpDataCnt = count;
-                (void)copy(
-                    ((kind & 0x80u) != 0u) ? (PduIdType)(TX + 1u) : TX,
-                    value,
-                    ((kind % 5u) == 0u) ? NULL_PTR : &retry);
                 break;
-            }
             case 5u:
                 confirm(
                     ((value & 2u) != 0u) ? (PduIdType)(TX + 1u) : TX,
@@ -440,11 +470,7 @@ static void operate(void)
                     ((value & 0x80u) != 0u) ? (NetworkHandleType)(CHANNEL + 1u) : CHANNEL);
                 break;
             case 7u:
-                if ((value & 1u) != 0u) {
-                    CHECK(Dcm_ResetToDefaultSession() == E_OK);
-                } else {
-                    CHECK(Dcm_SetActiveDiagnostic(((value & 2u) != 0u) ? TRUE : FALSE) == E_OK);
-                }
+                update_session(value);
                 break;
             case 8u:
                 behave(value);

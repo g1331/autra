@@ -1,6 +1,12 @@
 If:
-  PathMatch: ^(runtime|tests/c|third_party)/.*
+  PathMatch: ^(runtime|tests/c|fuzz/c|third_party)/.*
 CompileFlags:
   CompilationDatabase: build/c-tests
+  Add: [-D_CRT_SECURE_NO_WARNINGS]
 Diagnostics:
   UnusedIncludes: None
+---
+If:
+  PathMatch: '^runtime/.*/([A-Za-z0-9]+_)?MemMap\.h$'
+Diagnostics:
+  Suppress: [pp_hash_error]

@@ -154,7 +154,7 @@ class DependencyTests(unittest.TestCase):
         for module, prefix, constant in (("CanTp", "CANTP", "CANTP_E_PADDING"),
                                          ("Dcm", "DCM", "DCM_BUFFER_CAPACITY")):
             with self.subTest(module=module):
-                source = (os_suites.ROOT / "runtime/bsw/src" / (module + ".c")).read_text()
+                source = (os_suites.ROOT / "runtime/bsw/src" / (module + ".c")).read_text(encoding="utf-8")
                 directives = "\n".join(token.text for token in os_suites.lex(source)
                                        if token.text.lstrip().startswith("#"))
                 directives = directives.replace(prefix + "_START_SEC_", "OS_START_SEC_")
@@ -181,7 +181,7 @@ class DependencyTests(unittest.TestCase):
              "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)"),
         ):
             with self.subTest(source=name):
-                source = (os_suites.ROOT / name).read_text()
+                source = (os_suites.ROOT / name).read_text(encoding="utf-8")
                 directives = "\n".join(token.text for token in os_suites.lex(source)
                                        if token.text.lstrip().startswith("#"))
                 directives = directives.replace(prefix + "_START_SEC_", "OS_START_SEC_")

@@ -41,7 +41,7 @@ class CAnalysisUnitTests(unittest.TestCase):
             out = root / "filtered.json"
             count = c_check.filter_compile_commands(db, root, out)
             self.assertEqual(count, 3)
-            kept = [Path(e["file"]).relative_to(root).as_posix() for e in json.loads(out.read_text())]
+            kept = [Path(e["file"]).relative_to(root).as_posix() for e in json.loads(out.read_text(encoding="utf-8"))]
             self.assertEqual(kept, ["bsw/src/Com.c", "generated/src/Rte.c", "os/src/Os_Backend.c"])
 
     def test_parse_xml_filters_excluded_and_external_locations_and_formats_sarif(self):

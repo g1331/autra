@@ -146,7 +146,7 @@ def run_native(
 
 
 def verify_sources(kernel: Path = KERNEL) -> dict:
-    manifest = json.loads((kernel / "source-manifest.json").read_text())
+    manifest = json.loads((kernel / "source-manifest.json").read_text(encoding="utf-8"))
     if manifest["commit"] != "054e14f3397023aa83813a65aa065fc4597d481b":
         raise ValueError("fixed kernel identity mismatch")
     for name, expected in manifest["files"].items():
