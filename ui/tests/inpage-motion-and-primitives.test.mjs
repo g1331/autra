@@ -110,6 +110,36 @@ test('Tooltip renders cleanly standalone (fallback Provider) and under shared To
   expect(shared.getByRole('button', { name: 'Two' })).toBeTruthy();
 });
 
+function mockDialogAnimations() {
+  const realGetComputedStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const base = realGetComputedStyle(el, pseudo);
+    if (
+      el instanceof HTMLElement &&
+      (el.classList.contains('workbench-dialog') || el.classList.contains('modal-backdrop'))
+    ) {
+      const isDialog = el.classList.contains('workbench-dialog');
+      return new Proxy(base, {
+        get(target, prop) {
+          if (prop === 'animationName') {
+            const closed = el.getAttribute('data-state') === 'closed';
+            if (isDialog) return closed ? 'autra-dialog-out' : 'autra-dialog-in';
+            return closed ? 'autra-backdrop-out' : 'autra-backdrop-in';
+          }
+          if (prop === 'animationDuration') {
+            const closed = el.getAttribute('data-state') === 'closed';
+            if (isDialog) return closed ? '0.095s' : '0.14s';
+            return closed ? '0.095s' : '0.145s';
+          }
+          const value = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    }
+    return base;
+  });
+}
+
 test('Dialog useAnimatedDismiss closes synchronously in jsdom and animates cleanly when CSS animation is active', () => {
   // 1. Default jsdom (no computed animation): synchronous 0ms close
   const onCloseSync = vi.fn();
@@ -123,22 +153,13 @@ test('Dialog useAnimatedDismiss closes synchronously in jsdom and animates clean
   const closeBtn = syncView.getByRole('button', { name: /Sync dialog/ });
   fireEvent.click(closeBtn);
   expect(onCloseSync).toHaveBeenCalledTimes(1);
+  // A vetoed synchronous close must not lock out a subsequent close attempt.
+  fireEvent.click(closeBtn);
+  expect(onCloseSync).toHaveBeenCalledTimes(2);
   syncView.unmount();
 
-  // 2. Simulated browser with active CSS animation: sets data-state="closed", waits for animationend
-  const realGetComputedStyle = window.getComputedStyle.bind(window);
-  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-    const base = realGetComputedStyle(el, pseudo);
-    if (el instanceof HTMLElement && el.classList.contains('workbench-dialog')) {
-      return {
-        ...base,
-        animationName: 'autra-dialog-in',
-        animationDuration: '0.14s',
-        getPropertyValue: (prop) => base.getPropertyValue(prop),
-      };
-    }
-    return base;
-  });
+  // 2. Simulated browser with active CSS animation: sets data-state="closed", inert, and resets if onClose vetoes
+  mockDialogAnimations();
 
   const onCloseAnim = vi.fn();
   const animView = render(
@@ -150,9 +171,16 @@ test('Dialog useAnimatedDismiss closes synchronously in jsdom and animates clean
   );
   const dialogEl = animView.getByRole('dialog');
   const animCloseBtn = animView.getByRole('button', { name: /Animated dialog/ });
+  expect(dialogEl.getAttribute('data-state')).toBe('open');
+  expect(dialogEl.hasAttribute('inert')).toBe(false);
 
-  // Double-click close button: idempotent requestClose, waits for exit animation
+  // Double-click close button: idempotent requestClose, keeps dialog mounted+inert during exit animation
+  animCloseBtn.focus();
   fireEvent.click(animCloseBtn);
+  expect(dialogEl.isConnected).toBe(true);
+  expect(dialogEl.getAttribute('data-state')).toBe('closed');
+  expect(dialogEl.hasAttribute('inert')).toBe(true);
+  expect(document.activeElement).not.toBe(animCloseBtn);
   fireEvent.click(animCloseBtn);
   expect(onCloseAnim).not.toHaveBeenCalled();
 
@@ -161,6 +189,22 @@ test('Dialog useAnimatedDismiss closes synchronously in jsdom and animates clean
     dialogEl.dispatchEvent(ev);
   });
   expect(onCloseAnim).toHaveBeenCalledTimes(1);
+
+  // Because onCloseAnim was a no-op that left <Dialog> mounted (vetoed close),
+  // <Dialog> must restore open interactive state instead of staying hidden/inert.
+  const restoredDialog = animView.getByRole('dialog');
+  expect(restoredDialog.getAttribute('data-state')).toBe('open');
+  expect(restoredDialog.hasAttribute('inert')).toBe(false);
+
+  // A subsequent close attempt must still work cleanly.
+  fireEvent.click(animView.getByRole('button', { name: /Animated dialog/ }));
+  expect(restoredDialog.isConnected).toBe(true);
+  expect(restoredDialog.getAttribute('data-state')).toBe('closed');
+  expect(restoredDialog.hasAttribute('inert')).toBe(true);
+  act(() => {
+    restoredDialog.dispatchEvent(new Event('animationend', { bubbles: true }));
+  });
+  expect(onCloseAnim).toHaveBeenCalledTimes(2);
   animView.unmount();
 
   // 3. Fallback timeout fires if animationend never arrives
@@ -197,19 +241,7 @@ test('Dialog useAnimatedDismiss closes synchronously in jsdom and animates clean
 });
 
 test('CommandPalette bypasses animated exit on direct command execution while animating Escape dismiss', () => {
-  const realGetComputedStyle = window.getComputedStyle.bind(window);
-  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
-    const base = realGetComputedStyle(el, pseudo);
-    if (el instanceof HTMLElement && el.classList.contains('workbench-dialog')) {
-      return {
-        ...base,
-        animationName: 'autra-dialog-in',
-        animationDuration: '0.14s',
-        getPropertyValue: (prop) => base.getPropertyValue(prop),
-      };
-    }
-    return base;
-  });
+  mockDialogAnimations();
 
   const onRun = vi.fn();
   const onClose = vi.fn();
@@ -231,18 +263,39 @@ test('CommandPalette bypasses animated exit on direct command execution while an
   expect(onClose).not.toHaveBeenCalled();
   runView.unmount();
 
-  // Pressing Escape enters closing animation and finishes on timeout
+  // Pressing Escape enters closing animation, marks palette inert, blocks diagnostic/quick-open selection, and finishes on timeout
   vi.useFakeTimers();
+  const onSelectItem = vi.fn();
+  const onRunWhileClosing = vi.fn();
+  const quickItems = [
+    {
+      id: 'diag:did-f190',
+      kind: 'diag-did',
+      title: 'DID 0xF190 VIN',
+      subtitle: 'DcmDspDid',
+      badge: '0xF190',
+      searchText: 'f190 vin',
+      target: { kind: 'diagnostics' },
+    },
+  ];
   const escView = render(
     React.createElement(CommandPalette, {
-      mode: 'commands',
+      mode: 'quick-open',
       commands,
-      onRun,
+      quickOpenItems: quickItems,
+      onRun: onRunWhileClosing,
+      onSelectItem,
       onClose,
     }),
   );
   const paletteDialog = escView.getByTestId('command-palette');
+  expect(paletteDialog.hasAttribute('inert')).toBe(false);
   fireEvent.keyDown(paletteDialog, { key: 'Escape' });
+  expect(paletteDialog.hasAttribute('inert')).toBe(true);
+  fireEvent.click(escView.getByText('DID 0xF190 VIN'));
+  fireEvent.click(escView.getByText('Open Settings'));
+  expect(onSelectItem).not.toHaveBeenCalled();
+  expect(onRunWhileClosing).not.toHaveBeenCalled();
   expect(onClose).not.toHaveBeenCalled();
   act(() => {
     vi.advanceTimersByTime(125);
@@ -269,6 +322,8 @@ test('Zero native <details> remain in ui/src and motion primitives/governance ru
   expect(rawTooltipProviderHits).toEqual([]);
 
   const styles = workbenchStyles();
+  expect(styles).toMatch(/--motion-control:\s*120ms;/);
+  expect(styles).toMatch(/--motion-control:\s*0ms;/);
   expect(styles).toMatch(/@keyframes autra-overlay-in[\s\S]*scaleX\(0\.98\)\s*scaleY\(0\.93\)/);
   expect(styles).toMatch(/@keyframes autra-view-fade[\s\S]*opacity:\s*0\.45/);
   expect(styles).toMatch(/\.select-trigger\[data-state='open'\]\s+\.select-trigger-icon/);

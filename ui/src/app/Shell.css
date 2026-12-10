@@ -532,8 +532,8 @@
   cursor: default;
   outline: none;
   transition:
-    background-color 80ms ease-out,
-    color 80ms ease-out;
+    background-color var(--motion-instant) var(--motion-ease-out),
+    color var(--motion-instant) var(--motion-ease-out);
 }
 .menu-item > kbd {
   margin-left: auto;

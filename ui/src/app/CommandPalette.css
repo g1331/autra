@@ -26,9 +26,9 @@
   font-size: 11.5px;
   color: var(--secondary);
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out,
-    border-color 120ms ease-out;
+    background-color var(--motion-control) var(--motion-ease-out),
+    color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
 }
 .palette-mode-btn kbd {
   font-size: 10.5px;

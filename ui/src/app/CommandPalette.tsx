@@ -99,6 +99,7 @@ export function CommandPalette({
             className="workbench-dialog command-palette"
             data-testid="command-palette"
             data-palette-mode={effectiveMode}
+            inert={closing || undefined}
             aria-describedby={undefined}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
@@ -226,7 +227,9 @@ export function CommandPalette({
                               key={item.id}
                               value={item.id}
                               className="palette-quick-item"
-                              onSelect={() => onSelectItem?.(item)}
+                              onSelect={() => {
+                                if (!closing) onSelectItem?.(item);
+                              }}
                             >
                               <span className="palette-item-main">
                                 {item.kind === 'diag-did' ? (
@@ -325,7 +328,9 @@ export function CommandPalette({
                             key={command.id}
                             value={`cmd:${command.id}`}
                             disabled={Boolean(command.reason)}
-                            onSelect={() => onRun(command.id)}
+                            onSelect={() => {
+                              if (!closing) onRun(command.id);
+                            }}
                           >
                             <span>{text(command.label)}</span>
                             {command.reason ? <small>{text(command.reason)}</small> : null}

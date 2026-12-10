@@ -140,10 +140,18 @@ export function useFocusReturn() {
 export function useAnimatedDismiss(onClose: () => void, contentRef: RefObject<HTMLElement | null>) {
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
+  const mountedRef = useRef(true);
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!closing) return;
@@ -153,6 +161,11 @@ export function useAnimatedDismiss(onClose: () => void, contentRef: RefObject<HT
       if (settled) return;
       settled = true;
       onCloseRef.current();
+      // If `onClose()` vetoed closing and left the dialog mounted, restore visible interactive state.
+      if (mountedRef.current) {
+        closingRef.current = false;
+        setClosing(false);
+      }
     };
     const onAnimationEnd = (event: AnimationEvent) => {
       if (event.target !== node) return;
@@ -185,11 +198,18 @@ export function useAnimatedDismiss(onClose: () => void, contentRef: RefObject<HT
           return Boolean(name && name !== 'none' && Number.isFinite(duration) && duration > 0);
         })(),
       );
-    closingRef.current = true;
     if (!hasAnimation) {
       onCloseRef.current();
       return;
     }
+    if (
+      el &&
+      document.activeElement instanceof HTMLElement &&
+      el.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+    }
+    closingRef.current = true;
     setClosing(true);
   }, [contentRef]);
 
@@ -245,6 +265,7 @@ export function Dialog({
           <Primitive.Content
             ref={contentRef}
             className={['workbench-dialog', size, className].filter(Boolean).join(' ')}
+            inert={closing || undefined}
             onOpenAutoFocus={(event) => {
               const initial = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
                 '[data-initial-focus]',

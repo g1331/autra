@@ -82,6 +82,7 @@
   --stage-width-reading: 1040px;
   --stage-width-form: 720px;
   --motion-instant: 95ms;
+  --motion-control: 120ms;
   --motion-overlay: 145ms;
   --motion-panel: 165ms;
   --motion-reorder: 140ms;
@@ -161,6 +162,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-instant: 0ms;
+    --motion-control: 0ms;
     --motion-overlay: 0ms;
     --motion-panel: 0ms;
     --motion-reorder: 0ms;
@@ -169,6 +171,7 @@
 }
 :root[data-reduced-motion='true'] {
   --motion-instant: 0ms;
+  --motion-control: 0ms;
   --motion-overlay: 0ms;
   --motion-panel: 0ms;
   --motion-reorder: 0ms;
@@ -426,9 +429,9 @@ textarea {
 input:not([type='checkbox']):not([type='radio']):not([type='range']),
 textarea {
   transition:
-    border-color 120ms ease-out,
-    box-shadow 120ms ease-out,
-    background-color 120ms ease-out;
+    border-color var(--motion-control) var(--motion-ease-out),
+    box-shadow var(--motion-control) var(--motion-ease-out),
+    background-color var(--motion-control) var(--motion-ease-out);
 }
 input:focus,
 select:focus,
@@ -465,8 +468,8 @@ input[type='checkbox'] {
   background-size: 12px;
   cursor: pointer;
   transition:
-    background-color 110ms ease-out,
-    border-color 110ms ease-out;
+    background-color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
 }
 input[type='checkbox']:checked {
   background-color: var(--blue);

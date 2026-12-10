@@ -116,9 +116,9 @@
   color: var(--secondary);
   white-space: nowrap;
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out,
-    border-color 120ms ease-out;
+    background-color var(--motion-control) var(--motion-ease-out),
+    color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
 }
 .seg-btn:hover:not(:disabled) {
   background: var(--hover);

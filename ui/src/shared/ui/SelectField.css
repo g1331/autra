@@ -19,9 +19,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    border-color 120ms ease-out,
-    background-color 120ms ease-out,
-    box-shadow 120ms ease-out;
+    border-color var(--motion-control) var(--motion-ease-out),
+    background-color var(--motion-control) var(--motion-ease-out),
+    box-shadow var(--motion-control) var(--motion-ease-out);
 }
 label > .select-trigger {
   margin-top: 6px;
@@ -88,7 +88,7 @@ label > .select-trigger {
   flex: none;
   transition:
     transform var(--motion-overlay) var(--motion-ease-out),
-    color 120ms ease-out;
+    color var(--motion-control) var(--motion-ease-out);
 }
 .select-trigger[data-state='open'] .select-trigger-icon {
   transform: rotate(180deg);
@@ -153,8 +153,8 @@ label > .select-trigger {
   user-select: none;
   min-width: 0;
   transition:
-    background-color 80ms ease-out,
-    color 80ms ease-out;
+    background-color var(--motion-instant) var(--motion-ease-out),
+    color var(--motion-instant) var(--motion-ease-out);
 }
 .select-item[data-highlighted] {
   background: var(--hover);

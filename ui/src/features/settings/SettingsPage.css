@@ -41,9 +41,9 @@
   white-space: normal;
   line-height: 1.35;
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out,
-    border-color 120ms ease-out;
+    background-color var(--motion-control) var(--motion-ease-out),
+    color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
 }
 .settings-layout [role='tab'] > span {
   min-width: 0;
