@@ -1,9 +1,26 @@
-import { CircleAlert, CircleCheck, Info, ScrollText, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import {
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  Info,
+  ScrollText,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { useLocale } from '../i18n';
 import type { Notice } from '../shared/ui/forms';
 import { CopyText } from '../shared/ui/Dialog';
 import { Disclosure } from '../shared/ui/Primitives';
+import { Tooltip } from '../shared/ui/Tooltip';
 import { iconSize } from '../shared/ui/icons';
+import {
+  AUTO_COLLAPSE_RESUME_GRACE_MS,
+  formatNoticeContent,
+  MAX_SESSION_DETAIL_LENGTH,
+  NOTICE_AUTO_COLLAPSE_MS,
+} from './notifications';
 
 const toastIcons = {
   error: CircleAlert,
@@ -19,13 +36,96 @@ const toastTitleKeys = {
   success: 'shell.toast.titleSuccess',
 } as const;
 
+type ExitAction = 'collapse' | 'dismiss';
+
+function prefersReducedMotion(): boolean {
+  return (
+    document.documentElement.dataset.reducedMotion === 'true' ||
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
+function hasComputedAnimation(node: HTMLElement | null): boolean {
+  if (!node || prefersReducedMotion()) return false;
+  const style = window.getComputedStyle(node);
+  const duration = Number.parseFloat(style.animationDuration);
+  return Boolean(
+    style.animationName &&
+    style.animationName !== 'none' &&
+    Number.isFinite(duration) &&
+    duration > 0,
+  );
+}
+
+/**
+ * Pausable remaining-time auto-collapse state machine backed strictly by standard
+ * `window.setTimeout` / `window.clearTimeout` for deterministic fake-timer testing.
+ */
+function useAutoCollapseTimer({
+  durationMs,
+  resetKey,
+  paused,
+  onExpire,
+}: {
+  durationMs: number;
+  resetKey: string;
+  paused: boolean;
+  onExpire: () => void;
+}) {
+  const onExpireRef = useRef(onExpire);
+  useLayoutEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
+
+  const remainingRef = useRef(durationMs);
+  const startedAtRef = useRef<number | null>(null);
+  const hasPausedRef = useRef(false);
+  const lastResetKeyRef = useRef(resetKey);
+  const lastDurationRef = useRef(durationMs);
+
+  useEffect(() => {
+    if (lastResetKeyRef.current !== resetKey || lastDurationRef.current !== durationMs) {
+      lastResetKeyRef.current = resetKey;
+      lastDurationRef.current = durationMs;
+      remainingRef.current = durationMs;
+      startedAtRef.current = null;
+      hasPausedRef.current = false;
+    }
+    if (durationMs <= 0 || paused) return;
+    const delay = hasPausedRef.current
+      ? Math.max(remainingRef.current, AUTO_COLLAPSE_RESUME_GRACE_MS)
+      : remainingRef.current;
+    remainingRef.current = delay;
+    startedAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      startedAtRef.current = null;
+      remainingRef.current = 0;
+      onExpireRef.current();
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      if (startedAtRef.current !== null) {
+        const elapsed = Math.max(0, Date.now() - startedAtRef.current);
+        remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+        startedAtRef.current = null;
+        hasPausedRef.current = true;
+      }
+    };
+  }, [durationMs, resetKey, paused]);
+}
+
 /**
  * IDE-style bottom-right floating notification card anchored above the statusbar.
- * Never compresses the main stage; long build/tool errors scroll comfortably and
- * expose one-click copy plus quick links to Problems and Operation Log.
+ * Supports tiered auto-collapse, anti-hijack pause on hover/focus/details-expand,
+ * consecutive repeat count badge, and animated exit toward the statusbar bell.
  */
 export function WorkspaceNoticeToast({
   notice,
+  noticeId,
+  noticeSeq = 0,
+  count = 1,
+  autoHideMs,
+  onCollapse,
   onDismiss,
   onDetails,
   onOpenProblems,
@@ -33,6 +133,12 @@ export function WorkspaceNoticeToast({
   hasProblems = false,
 }: {
   notice: NonNullable<Notice>;
+  noticeId?: string | null;
+  noticeSeq?: number;
+  count?: number;
+  /** Override tiered auto-collapse duration in ms; pass 0 to disable auto-collapse. */
+  autoHideMs?: number;
+  onCollapse?: () => void;
   onDismiss: () => void;
   onDetails?: () => void;
   onOpenProblems?: () => void;
@@ -40,38 +146,159 @@ export function WorkspaceNoticeToast({
   hasProblems?: boolean;
 }) {
   const { t, text } = useLocale();
+  const asideRef = useRef<HTMLElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const detailsKey = noticeId ?? notice.tone;
+  const [detailsOpenKey, setDetailsOpenKey] = useState<string | null>(null);
+  const detailsOpen = detailsOpenKey === detailsKey;
+  const resetKey = `${noticeId ?? ''}:${noticeSeq}:${notice.tone}`;
+  const [closingKey, setClosingKey] = useState<string | null>(null);
+  const closing = closingKey === resetKey;
+  const closingKeyRef = useRef<string | null>(null);
+  const pendingActionRef = useRef<ExitAction | null>(null);
+  const mountedRef = useRef(true);
+
+  const onCollapseRef = useRef(onCollapse);
+  const onDismissRef = useRef(onDismiss);
+  useLayoutEffect(() => {
+    onCollapseRef.current = onCollapse;
+    onDismissRef.current = onDismiss;
+    closingKeyRef.current = closing ? resetKey : null;
+  }, [onCollapse, onDismiss, closing, resetKey]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const effectiveAutoHideMs =
+    autoHideMs !== undefined ? autoHideMs : onCollapse ? NOTICE_AUTO_COLLAPSE_MS[notice.tone] : 0;
+
+  const commitExit = useCallback((action: ExitAction) => {
+    if (action === 'collapse' && onCollapseRef.current) {
+      onCollapseRef.current();
+    } else {
+      onDismissRef.current();
+    }
+  }, []);
+
+  const requestExit = useCallback(
+    (action: ExitAction) => {
+      if (closingKeyRef.current === resetKey) return;
+      const node = asideRef.current;
+      if (!hasComputedAnimation(node)) {
+        commitExit(action);
+        return;
+      }
+      closingKeyRef.current = resetKey;
+      pendingActionRef.current = action;
+      setClosingKey(resetKey);
+    },
+    [commitExit, resetKey],
+  );
+
+  useEffect(() => {
+    if (!closing) return;
+    const node = asideRef.current;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      const action = pendingActionRef.current ?? 'dismiss';
+      pendingActionRef.current = null;
+      commitExit(action);
+      if (mountedRef.current) {
+        closingKeyRef.current = null;
+        setClosingKey(null);
+      }
+    };
+    const onAnimationEnd = (event: AnimationEvent) => {
+      if (event.target !== node) return;
+      if (!event.animationName || event.animationName === 'autra-toast-out') {
+        finish();
+      }
+    };
+    node?.addEventListener('animationend', onAnimationEnd);
+    const timer = window.setTimeout(finish, 125);
+    return () => {
+      node?.removeEventListener('animationend', onAnimationEnd);
+      window.clearTimeout(timer);
+    };
+  }, [closing, commitExit]);
+
+  const paused = hovered || focused || detailsOpen || closing;
+  useAutoCollapseTimer({
+    durationMs: effectiveAutoHideMs,
+    resetKey,
+    paused,
+    onExpire: () => requestExit('collapse'),
+  });
+
   const Icon = toastIcons[notice.tone];
-  const full = text(notice.text);
-  const headline = full.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+[:：]\s*/g, '');
-  const detail =
-    notice.detail === undefined ? (headline === full ? '' : full) : text(notice.detail);
-  const hasSeparateDetail = Boolean(detail && detail !== headline);
-  const isLongHeadline = headline.length > 220;
-  const copyPayload = detail || full;
+  const fullText = text(notice.text);
+  const rawDetail = notice.detail === undefined ? undefined : text(notice.detail);
+  const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload } =
+    formatNoticeContent(fullText, rawDetail);
   const isErrorOrWarning = notice.tone === 'error' || notice.tone === 'warning';
+  const countLabel = count > 99 ? '×99+' : `×${count}`;
 
   return (
     <aside
+      ref={asideRef}
       className={`notice-toast toast-${notice.tone}`}
       data-testid="workspace-notice-toast"
       data-tone={notice.tone}
+      data-state={closing ? 'closed' : 'open'}
+      data-paused={paused ? 'true' : 'false'}
       role={notice.tone === 'error' ? 'alert' : 'status'}
       aria-live={notice.tone === 'error' ? 'assertive' : 'polite'}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false);
+        }
+      }}
     >
       <div className="notice-toast-head">
         <span className="notice-toast-title">
           <Icon size={iconSize.control} className="notice-toast-icon" aria-hidden="true" />
           <strong>{t(toastTitleKeys[notice.tone])}</strong>
+          {count > 1 ? (
+            <span className="notice-count-badge mono" data-testid="notice-toast-count">
+              {countLabel}
+            </span>
+          ) : null}
         </span>
-        <button
-          type="button"
-          className="icon-button notice-toast-close"
-          aria-label={t('editor.dialog.dismiss')}
-          title={t('editor.dialog.dismiss')}
-          onClick={onDismiss}
-        >
-          <X size={iconSize.inline} aria-hidden="true" />
-        </button>
+        <span className="notice-toast-head-actions">
+          {onCollapse ? (
+            <Tooltip side="top" label={t('shell.notifications.collapse')}>
+              <button
+                type="button"
+                className="icon-button notice-toast-collapse"
+                data-testid="notice-toast-collapse"
+                aria-label={t('shell.notifications.collapse')}
+                onClick={() => requestExit('collapse')}
+              >
+                <ChevronDown size={iconSize.inline} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          ) : null}
+          <Tooltip side="top" label={t('editor.dialog.dismiss')}>
+            <button
+              type="button"
+              className="icon-button notice-toast-close"
+              aria-label={t('editor.dialog.dismiss')}
+              onClick={() => requestExit('dismiss')}
+            >
+              <X size={iconSize.inline} aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </span>
       </div>
       <div className="notice-toast-body">
         <p className="notice-toast-message" title={headline.slice(0, 3000)}>
@@ -79,11 +306,13 @@ export function WorkspaceNoticeToast({
         </p>
         {hasSeparateDetail || isLongHeadline ? (
           <Disclosure
+            key={detailsKey}
             variant="inline"
             className="notice-toast-details"
             label={t('editor.dialog.details')}
+            onOpenChange={(nextOpen) => setDetailsOpenKey(nextOpen ? detailsKey : null)}
           >
-            <pre>{(hasSeparateDetail ? detail : full).slice(0, 12000)}</pre>
+            <pre>{(hasSeparateDetail ? detail : full).slice(0, MAX_SESSION_DETAIL_LENGTH)}</pre>
           </Disclosure>
         ) : null}
       </div>
@@ -105,6 +334,16 @@ export function WorkspaceNoticeToast({
           </button>
         ) : null}
       </div>
+      {effectiveAutoHideMs > 0 ? (
+        <span
+          key={resetKey}
+          className="notice-toast-progress"
+          data-testid="notice-toast-progress"
+          data-paused={paused ? 'true' : 'false'}
+          style={{ '--toast-duration': `${effectiveAutoHideMs}ms` } as CSSProperties}
+          aria-hidden="true"
+        />
+      ) : null}
     </aside>
   );
 }

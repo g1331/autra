@@ -55,6 +55,7 @@ import { ProjectTree } from '../features/project/ProjectTree';
 import { ObjectInspector } from '../features/editing/ObjectEditor';
 import { CopyText, Dialog, rememberDialogOpener, TextSnapshot } from '../shared/ui/Dialog';
 import { KeyValueList, KeyValueRow } from '../shared/ui/Primitives';
+import { NotificationCenter } from './NotificationCenter';
 import { WorkspaceNoticeToast } from './NoticeToast';
 import type { PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
@@ -319,17 +320,6 @@ export default function App() {
       ?.setAttribute('content', effectiveTheme === 'dark' ? '#121316' : '#e4e7ec');
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', logo);
   }, [effectiveTheme, logo]);
-  const notice = c.notice;
-  const setNotice = c.setNotice;
-  useEffect(() => {
-    if (notice?.tone !== 'success') return;
-    // Success needs no action; errors and warnings stay until dismissed or superseded.
-    const timer = window.setTimeout(
-      () => setNotice((current) => (current === notice ? null : current)),
-      6000,
-    );
-    return () => window.clearTimeout(timer);
-  }, [notice, setNotice]);
   const startupUpdateChecked = useRef(false);
   const checkStartupUpdate = useEffectEvent(() => {
     void c.checkForUpdate({ silent: true });
@@ -875,6 +865,29 @@ export default function App() {
   const settingsTooltip = availableUpdateVersion
     ? `${t('shell.settings.title')} (Ctrl+,) · ${t('shell.app.updateAvailableShort', { version: availableUpdateVersion })}`
     : `${t('shell.settings.title')} (Ctrl+,)`;
+  const notifications = c.notifications ?? [];
+  const notificationsMuted = c.notificationsMuted ?? false;
+  const notificationCenterOpen = c.notificationCenterOpen ?? false;
+  const activeNoticeId = c.activeNoticeId ?? null;
+  const activeNoticeSeq = c.activeNoticeSeq ?? 0;
+  const activeNotification = activeNoticeId
+    ? notifications.find((item) => item.id === activeNoticeId)
+    : undefined;
+  const showFloatingToast =
+    Boolean(c.notice) &&
+    Boolean(activeNoticeId) &&
+    !previewOpen &&
+    !c.settingsOpen &&
+    !startSurface &&
+    !notificationCenterOpen &&
+    (!notificationsMuted || c.notice?.tone === 'error');
+  const openRejectionDetails = () => {
+    c.setToolWindow('problems');
+    requestAnimationFrame(() =>
+      // preventScroll: focusing would also scroll the fixed shell.
+      document.getElementById('rejection-details')?.focus({ preventScroll: true }),
+    );
+  };
   const copyPathWithFeedback = (value: string) => {
     const clipboard = navigator.clipboard;
     if (!clipboard?.writeText) {
@@ -1733,27 +1746,42 @@ export default function App() {
                 ? t('shell.app.nativeExecution')
                 : t('shell.app.noNativeExecution')}
             </span>
-          </footer>
-          {c.notice && !previewOpen && !c.settingsOpen && !startSurface ? (
-            <WorkspaceNoticeToast
-              notice={c.notice}
+            <NotificationCenter
+              items={notifications}
+              open={notificationCenterOpen}
+              muted={notificationsMuted}
+              hasWorkspace={Boolean(c.workspace)}
               hasProblems={c.problemCount > 0}
-              onDismiss={() => c.setNotice(null)}
+              activeRejectionId={c.rejection ? (c.rejectionNoticeId ?? null) : null}
+              onOpenChange={(next) => c.setNotificationCenterOpen?.(next)}
+              onToggleMuted={() => c.toggleNotificationsMuted?.()}
+              onMarkRead={(id) => c.markNotificationRead?.(id)}
+              onMarkAllRead={() => c.markAllNotificationsRead?.()}
+              onRemove={(id) => c.removeNotification?.(id)}
+              onClearAll={() => c.clearNotifications?.()}
               onOpenProblems={() => c.setToolWindow('problems')}
               onOpenLog={() => c.setToolWindow('log')}
-              onDetails={
-                c.notice.rejected && c.rejection
-                  ? () => {
-                      c.setToolWindow('problems');
-                      requestAnimationFrame(() =>
-                        // preventScroll: focusing would also scroll the fixed shell.
-                        document
-                          .getElementById('rejection-details')
-                          ?.focus({ preventScroll: true }),
-                      );
-                    }
-                  : undefined
-              }
+              onOpenRejectionDetails={openRejectionDetails}
+            />
+          </footer>
+          {showFloatingToast && c.notice ? (
+            <WorkspaceNoticeToast
+              notice={c.notice}
+              noticeId={activeNoticeId}
+              noticeSeq={activeNoticeSeq}
+              count={activeNotification?.count ?? 1}
+              hasProblems={c.problemCount > 0}
+              onCollapse={() => {
+                if (c.collapseActiveNotice) c.collapseActiveNotice();
+                else c.setNotice(null);
+              }}
+              onDismiss={() => {
+                if (c.dismissActiveNotice) c.dismissActiveNotice();
+                else c.setNotice(null);
+              }}
+              onOpenProblems={() => c.setToolWindow('problems')}
+              onOpenLog={() => c.setToolWindow('log')}
+              onDetails={c.notice.rejected && c.rejection ? openRejectionDetails : undefined}
             />
           ) : null}
           {c.settingsOpen ? (

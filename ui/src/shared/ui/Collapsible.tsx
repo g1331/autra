@@ -40,6 +40,7 @@ export function Disclosure({
   label,
   meta,
   defaultOpen = false,
+  onOpenChange,
   variant = 'default',
   className,
   triggerClassName,
@@ -49,6 +50,7 @@ export function Disclosure({
   label: ReactNode;
   meta?: ReactNode;
   defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   variant?: 'default' | 'inline';
   className?: string;
   triggerClassName?: string;
@@ -57,6 +59,13 @@ export function Disclosure({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
+  const toggle = () => {
+    setOpen((current) => {
+      const next = !current;
+      onOpenChange?.(next);
+      return next;
+    });
+  };
   return (
     <div
       className={['disclosure', variant === 'inline' ? 'is-inline' : '', className]
@@ -69,7 +78,7 @@ export function Disclosure({
         className={['disclosure-trigger', triggerClassName].filter(Boolean).join(' ')}
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggle}
       >
         <span className="disclosure-label">
           <ChevronRight

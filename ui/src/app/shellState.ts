@@ -6,6 +6,11 @@ import {
   type NavigationHistory,
 } from '../features/project/navigationHistory';
 import { readPersistedTreeVisible } from './layoutPersistence';
+import {
+  readPersistedNotifications,
+  readPersistedNotificationsMuted,
+  type NotificationItem,
+} from './notifications';
 import { readPersistedUiZoom, type UiZoomPercent } from './uiZoom';
 
 export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
@@ -46,6 +51,12 @@ export type ShellState = {
   operationGeneration: number;
   busy: Text | null;
   notice: Notice;
+  notifications: NotificationItem[];
+  notificationsMuted: boolean;
+  notificationCenterOpen: boolean;
+  activeNoticeId: string | null;
+  activeNoticeSeq: number;
+  rejectionNoticeId: string | null;
   operationLog: { command: string; outcome: 'done' | 'failed'; detail: Text }[];
   toolWindow: ToolWindow | null;
   lastToolWindow: ToolWindow;
@@ -82,6 +93,12 @@ export function initialShellState(): ShellState {
     operationGeneration: 0,
     busy: null,
     notice: null,
+    notifications: readPersistedNotifications(),
+    notificationsMuted: readPersistedNotificationsMuted(),
+    notificationCenterOpen: false,
+    activeNoticeId: null,
+    activeNoticeSeq: 0,
+    rejectionNoticeId: null,
     operationLog: [],
     toolWindow: null,
     lastToolWindow: 'problems',

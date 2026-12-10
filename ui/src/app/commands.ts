@@ -408,6 +408,30 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.setToolWindow('host'),
     },
     {
+      id: 'notifications-toggle',
+      group: 'tool-windows',
+      label: c.notificationCenterOpen
+        ? message('shell.command.notificationsClose')
+        : message('shell.command.notificationsOpen'),
+      menu: 'view',
+      reason: '',
+      run: () => c.setNotificationCenterOpen?.(!c.notificationCenterOpen),
+    },
+    {
+      id: 'notifications-clear',
+      label: message('action.clearNotifications'),
+      reason: (c.notifications?.length ?? 0) === 0 ? message('shell.reason.noNotifications') : '',
+      run: () => c.clearNotifications?.(),
+    },
+    {
+      id: 'notifications-toggle-dnd',
+      label: c.notificationsMuted
+        ? message('action.disableNotificationsDnd')
+        : message('action.enableNotificationsDnd'),
+      reason: '',
+      run: () => c.toggleNotificationsMuted?.(),
+    },
+    {
       id: 'validate',
       group: 'check',
       label: message('action.validate'),

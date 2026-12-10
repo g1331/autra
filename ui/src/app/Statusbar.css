@@ -62,3 +62,51 @@
 .statusbar-unsaved-btn:hover:not(:disabled) {
   color: var(--text);
 }
+.statusbar-notif-trigger {
+  height: 20px;
+  min-height: 20px;
+  padding: 0 5px;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--secondary);
+  border-radius: 4px;
+}
+.statusbar-notif-trigger:hover:not(:disabled),
+.statusbar-notif-trigger.is-open {
+  background: var(--hover);
+  color: var(--text);
+}
+.statusbar-notif-trigger.is-muted:not(.is-warning):not(.is-error) {
+  color: var(--muted);
+}
+.statusbar-notif-trigger.is-warning {
+  color: var(--warning);
+}
+.statusbar-notif-trigger.is-error {
+  color: var(--error);
+}
+.statusbar-notif-icon {
+  flex: none;
+}
+.statusbar-notif-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  min-width: 15px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  flex: none;
+  white-space: nowrap;
+}
+.statusbar-notif-trigger.is-warning .statusbar-notif-badge {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+}
+.statusbar-notif-trigger.is-error .statusbar-notif-badge {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 20%, transparent);
+}
