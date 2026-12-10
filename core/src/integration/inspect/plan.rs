@@ -148,6 +148,7 @@ pub(in crate::integration) struct CompositionInputs {
     diagnostic_transport: Option<super::diagnostic::DiagnosticTransportContract>,
     routes: Vec<PduRoute>,
     configuration: configuration::Configuration,
+    events: Vec<EventAssignment>,
     handles: Vec<HandleAssignment>,
     symbols: Vec<SymbolContract>,
 }
@@ -399,7 +400,8 @@ pub(in crate::integration) fn inspect_composition(
         diagnostic_transport.as_ref(),
         dem.as_ref(),
     )?;
-    let configuration = configuration::inspect_native(graph, definition_catalog)?;
+    let configuration = configuration::inspect_native(graph, definition_catalog, &schedule.task)?;
+    let events = super::os_tasks::events(graph, &schedule.os.tasks)?;
     let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime);
     let mut symbols = catalog::inspect(graph, &selected_runtime)?;
     composition.bind_bsw(graph, &symbols, &selected_runtime)?;
@@ -456,15 +458,19 @@ pub(in crate::integration) fn inspect_composition(
     }
     let mut handles = Vec::new();
     for (domain, paths) in [
-        ("os_task", vec![schedule.task.clone()]),
+        (
+            "os_task",
+            schedule
+                .os
+                .tasks
+                .iter()
+                .map(|task| task.path.clone())
+                .collect(),
+        ),
         ("os_counter", vec![schedule.counter.clone()]),
         (
             "os_event",
-            configuration
-                .events
-                .iter()
-                .map(|event| event.path.clone())
-                .collect(),
+            events.iter().map(|event| event.path.clone()).collect(),
         ),
         (
             "os_alarm",
@@ -499,7 +505,15 @@ pub(in crate::integration) fn inspect_composition(
                 .collect(),
         ),
     ] {
-        let paths: BTreeSet<String> = paths.into_iter().collect();
+        let paths = if domain == "os_task" {
+            paths
+        } else {
+            paths
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
         for (handle, path) in paths.into_iter().enumerate() {
             if domain == "com_signal" && handle >= usize::from(u16::MAX) {
                 return Err(super::signals::field(
@@ -672,6 +686,7 @@ pub(in crate::integration) fn inspect_composition(
         diagnostic_transport,
         routes,
         configuration,
+        events,
         handles,
         symbols,
     })
@@ -774,6 +789,7 @@ fn assemble_composition(
         diagnostic_transport,
         routes,
         configuration,
+        events,
         handles,
         symbols,
     } = inspect_composition(&inspection.graph, &inspection.definition_catalog)?;
@@ -797,7 +813,7 @@ fn assemble_composition(
             diagnostic_transport,
             routes,
             configuration: configuration.records,
-            events: configuration.events,
+            events,
             handles,
             symbols,
             runtime_sources: catalog::runtime_source_identities(),

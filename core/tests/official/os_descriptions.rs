@@ -26,7 +26,7 @@ fn official_descriptions() {
             .unwrap()
     };
     // Every emitted ArtiHardware/ArtiOs container, parameter and reference of the
-    // four variants, checked against the official MOD multiplicities and targets;
+    // variants, checked against the official MOD multiplicities and targets;
     // each verified definition is emitted by at least one variant.
     // Verifies: ECUC_Arti_00055, 00056, 00057, 00058, 00059, 00060, 00061, 00062, 00063, 00068,
     // 00069, 00071, 00072, 00073, 00074, 00075, 00079, 00080, 00081, 00086, 00087, 00088,
@@ -41,6 +41,7 @@ fn official_descriptions() {
         ("renamed", "OsAlt", renamed_os_variant()),
         ("tables", "Os", schedule_table_variant()),
         ("scheduler", "Os", scheduler_variant("true", false)),
+        ("sc1-tasks", "Os", sc1_tasks_variant()),
     ] {
         let directory = scratch.0.join(label);
         std::fs::create_dir(&directory).unwrap();
@@ -160,6 +161,7 @@ fn official_descriptions() {
         "ArtiOsResourceClassLockerRef",
         "ArtiOsResourceClassStateRef",
         "ArtiOsResourceInstancePriority",
+        "ArtiOsResourceInstanceEcuCRef",
         "ArtiOsResourceInstanceStateRef",
         "ArtiOsResourceInstanceLockerRef",
         "ArtiOsResourceInstanceValidRef",

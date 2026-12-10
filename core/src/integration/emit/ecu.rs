@@ -331,7 +331,6 @@ pub(crate) fn application_slots_from_sources(
 pub(in crate::integration) struct OsGeneration {
     pub counter_symbol: String,
     pub task_symbol: String,
-    pub use_res_scheduler: bool,
 }
 
 pub(in crate::integration) fn configure_os(
@@ -536,23 +535,51 @@ pub(in crate::integration) fn configure_os(
 #define OS_STATUS_EXTENDED STD_OFF
 #endif"#
     };
-    let task_symbol = format!("OS_TASK_ID_{}", super::short_name(&plan.schedule.task));
-    let use_res_scheduler = plan
-        .configuration
-        .iter()
-        .find(|record| record.definition == "/AUTOSAR/EcucDefs/Os/OsOS")
-        .and_then(|record| {
-            record
-                .parameters
-                .get("/AUTOSAR/EcucDefs/Os/OsOS/OsUseResScheduler")
-                .and_then(|values| values.first())
-        })
-        .map(|value| matches!(value.as_str(), "true" | "1"))
-        .ok_or_else(|| {
-            reject(crate::product_message!(
-                "backend.integration.ecu.validated_os_scheduler_resource_config_missing"
-            ))
-        })?;
+    let os = &plan.schedule.os;
+    let task_symbol = os.tasks[0].symbol();
+    let mut handles = format!("#define {task_symbol} 0u /**< Generated owner task handle. */\n");
+    for task in &os.tasks[1..] {
+        handles.push_str(&format!(
+            "#define {} {}u /**< Configured task handle. */\n",
+            task.symbol(),
+            task.id
+        ));
+    }
+    for mode in &os.modes[1..] {
+        handles.push_str(&format!(
+            "#define OS_APP_MODE_{} {}u /**< Configured startup mode. */\n",
+            super::short_name(&mode.path),
+            mode.bit
+        ));
+    }
+    for resource in &os.resources {
+        let symbol = resource.symbol();
+        if symbol != "RES_SCHEDULER" {
+            handles.push_str(&format!(
+                "#define {symbol} {}u /**< Configured resource handle. */\n",
+                resource.id
+            ));
+        }
+    }
+    for resource in &os.internal_resources {
+        handles.push_str(&format!(
+            "#define OS_INTERNAL_RESOURCE_ID_{} {}u /**< Internal resource ID. */\n",
+            super::short_name(&resource.path),
+            resource.id
+        ));
+    }
+    for event in &plan.events {
+        if os.tasks[1..]
+            .iter()
+            .any(|task| task.events.contains(&event.path))
+        {
+            handles.push_str(&format!(
+                "#define OS_EVENT_MASK_{} {}u /**< Configured task event. */\n",
+                super::short_name(&event.path),
+                event.mask
+            ));
+        }
+    }
     let path = "include/Os_Cfg.h";
     let configuration = super::outputs::render(
         outputs.template(super::outputs::OS, path)?,
@@ -578,17 +605,13 @@ pub(in crate::integration) fn configure_os(
             ),
             super::outputs::Edit::Once(&service_id.0, &service_id.1),
             super::outputs::Edit::Once(&parameter_access.0, &parameter_access.1),
-            super::outputs::Edit::BeforeGuardEnd(&format!(
-                r#"#define {task_symbol} 0u /**< Generated owner task handle. */
-"#
-            )),
+            super::outputs::Edit::BeforeGuardEnd(&handles),
         ],
     )?;
     outputs.emit_rendered(super::outputs::OS, path, configuration)?;
     Ok(OsGeneration {
         counter_symbol,
         task_symbol,
-        use_res_scheduler,
     })
 }
 
@@ -601,7 +624,6 @@ pub(in crate::integration) fn os_configuration(
     outputs: &mut super::outputs::EcuOutputs,
     counter_symbol: &str,
     task_symbol: &str,
-    use_res_scheduler: bool,
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let mut groups = BTreeMap::new();
     let mut table_groups = BTreeMap::new();
@@ -631,7 +653,6 @@ pub(in crate::integration) fn os_configuration(
     let binding = "src/Os_Arti.c";
     let (description, binding_text) = super::arti::files(
         plan,
-        use_res_scheduler,
         &groups.keys().cloned().collect::<Vec<_>>(),
         &table_groups.keys().cloned().collect::<Vec<_>>(),
         outputs.template(super::outputs::ARTI, binding)?,
@@ -678,19 +699,104 @@ pub(in crate::integration) fn os_configuration(
             &table_entries,
         ));
     }
-    if use_res_scheduler {
+    let os = &plan.schedule.os;
+    let resource_items = |resource: &crate::integration::inspect::os_tasks::Resource| {
+        vec![
+            resource.symbol(),
+            format!("{}u", resource.ceiling),
+            format!("{}u", resource.access),
+            "UINT32_C(0)".into(),
+            format!("{}u", u8::from(resource.link.is_some())),
+            format!("{}u", resource.link.unwrap_or(0)),
+        ]
+    };
+    let resources = match os.resources.as_slice() {
+        [] => "NULL",
+        [resource] if os.use_res_scheduler => {
+            let items = resource_items(resource)
+                .into_iter()
+                .map(Item::Value)
+                .collect::<Vec<_>>();
+            objects.push(c_layout::initializer(
+                "OS_MEMMAP static const Os_ResourceConfigType scheduler_resource",
+                "",
+                &items,
+            ));
+            "&scheduler_resource"
+        }
+        resources => {
+            let rows = resources
+                .iter()
+                .map(|resource| Item::Row(resource_items(resource)))
+                .collect::<Vec<_>>();
+            objects.push(c_layout::initializer(
+                "OS_MEMMAP static const Os_ResourceConfigType ecu_resources[]",
+                "",
+                &rows,
+            ));
+            "ecu_resources"
+        }
+    };
+    let internal_resources = if os.internal_resources.is_empty() {
+        "NULL"
+    } else {
+        let rows = os
+            .internal_resources
+            .iter()
+            .map(|resource| {
+                Item::Row(vec![
+                    format!(
+                        "OS_INTERNAL_RESOURCE_ID_{}",
+                        super::short_name(&resource.path)
+                    ),
+                    format!("{}u", resource.ceiling),
+                ])
+            })
+            .collect::<Vec<_>>();
         objects.push(c_layout::initializer(
-            "OS_MEMMAP static const Os_ResourceConfigType scheduler_resource",
+            "OS_MEMMAP static const Os_InternalResourceConfigType ecu_internal_resources[]",
             "",
-            &[
-                Item::Value("RES_SCHEDULER".into()),
-                Item::Value(format!("{}u", plan.schedule.task_priority)),
-                Item::Value("1u".into()),
-                Item::Value("UINT32_C(0)".into()),
-                Item::Value("0u".into()),
-                Item::Value("0u".into()),
-            ],
+            &rows,
         ));
+        "ecu_internal_resources"
+    };
+    let mut declarations = Vec::new();
+    let mut names = Vec::new();
+    let mut rows = Vec::new();
+    for task in &os.tasks {
+        let symbol = task.symbol();
+        let name = if task.id == 0 {
+            "task_name".into()
+        } else {
+            format!("task_name_{}", task.id)
+        };
+        declarations.push(format!("OS_CODE void OS_TASK_ENTRY({symbol})(void);"));
+        names.push(format!(
+            "OS_MEMMAP static const uint8 {name}[] = {};",
+            serde_json::Value::from(super::short_name(&task.path))
+        ));
+        let mode = match (task.modes, os.modes.get(1)) {
+            (2 | 3, Some(mode)) => {
+                let custom = format!("OS_APP_MODE_{}", super::short_name(&mode.path));
+                if task.modes == 2 {
+                    custom
+                } else {
+                    format!("1u | {custom}")
+                }
+            }
+            (mask, _) => format!("{mask}u"),
+        };
+        let kind = if task.events.is_empty() {
+            "OS_BASIC_TASK"
+        } else {
+            "OS_EXTENDED_TASK"
+        };
+        let schedule = if task.nonpreemptive {
+            "OS_SCHEDULE_NON"
+        } else {
+            "OS_SCHEDULE_FULL"
+        };
+        rows.push(format!("    {{\n        .id = {symbol},\n        .name = {name},\n        .entry = &OS_TASK_ENTRY({symbol}),\n        .priority = {}u,\n        .autostart_modes = {mode},\n        .kind = {kind},\n        .activation_limit = {}u,\n        .schedule = {schedule},\n        .internal_resource = {}u,\n    }},", task.priority, task.activation, task.internal_resource));
     }
     let template = outputs.template(super::outputs::OS, ECU_CONFIG)?;
     let values = [
@@ -699,22 +805,21 @@ pub(in crate::integration) fn os_configuration(
             "TASK",
             c_layout::short_function(&format!("TASK({task_symbol})"), "Ecu_TargetTask();"),
         ),
+        ("TASK_DECLARATIONS", declarations.join("\n")),
+        ("TASK_NAMES", names.join("\n")),
+        ("TASK_ROWS", rows.join("\n")),
+        ("TASK_COUNT", os.tasks.len().to_string()),
+        ("RESOURCE_PTR", resources.into()),
+        ("RESOURCE_COUNT", os.resources.len().to_string()),
+        ("INTERNAL_RESOURCE_PTR", internal_resources.into()),
         (
-            "TASK_NAME",
-            serde_json::Value::from(super::short_name(&plan.schedule.task)).to_string(),
+            "INTERNAL_RESOURCE_COUNT",
+            os.internal_resources.len().to_string(),
         ),
-        ("TASK_PRIORITY", plan.schedule.task_priority.to_string()),
         (
-            "RESOURCE_PTR",
-            if use_res_scheduler {
-                "&scheduler_resource"
-            } else {
-                "NULL"
-            }
-            .to_owned(),
+            "USE_RES_SCHEDULER",
+            u8::from(os.use_res_scheduler).to_string(),
         ),
-        ("RESOURCE_COUNT", usize::from(use_res_scheduler).to_string()),
-        ("USE_RES_SCHEDULER", u8::from(use_res_scheduler).to_string()),
         ("COUNTER_MAX", plan.schedule.counter_maximum.to_string()),
         ("COUNTER_SYMBOL", counter_symbol.to_owned()),
         (

@@ -43,7 +43,7 @@ OsAlarmAlarmTime OsAlarmAutostartType OsAlarmCycleTime OsCounterMaxAllowedValue 
 OsScheduleTableDuration OsScheduleTableRepeating OsScheduleTableAutostartType OsScheduleTableStartValue OsScheduleTblExpPointOffset OsScheduleTblSyncStrategy
 OsCounterTicksPerBase OsCounterType OsSecondsPerTick OsEventMask OsErrorHook OsPostTaskHook
 OsPreTaskHook OsProtectionHook OsShutdownHook OsStartupHook OsScalabilityClass OsStatus
-OsLockTrustedFunctionCall OsStackMonitoring OsUseArti OsUseGetServiceId OsUseParameterAccess OsUseResScheduler OsTaskActivation OsTaskPriority OsTaskSchedule
+OsLockTrustedFunctionCall OsStackMonitoring OsUseArti OsUseGetServiceId OsUseParameterAccess OsUseResScheduler OsTaskActivation OsTaskPriority OsTaskSchedule OsResourceProperty
 PduRConfigurationId PduRDestPduHandleId PduRTransmissionConfirmation PduRSourcePduHandleId PduRSrcPduUpTxConf PduRDestPduDataProvision
 RteBswPositionInTask RtePositionInTask RteEventIsMappedToTask RteBswEventIsMappedToTask";
 
@@ -67,7 +67,7 @@ DcmDsdSidTabSessionLevelRef DcmDsdSidTabSecurityLevelRef DcmDemClientRef
 DcmDspDidWriteSessionRef DcmDspDidWriteSecurityLevelRef DcmDspCommonAuthorizationSessionRef
 DcmDspCommonAuthorizationSecurityLevelRef DcmDspStartRoutineCommonAuthorizationRef
 DcmDspStopRoutineCommonAuthorizationRef DcmDspRequestRoutineResultsCommonAuthorizationRef
-OsAlarmSetEventRef OsAlarmSetEventTaskRef OsTaskAppModeRef OsTaskEventRef OsMemoryMappingCodeLocationRef
+OsAlarmSetEventRef OsAlarmSetEventTaskRef OsTaskAppModeRef OsTaskEventRef OsTaskResourceRef OsResourceLinkedResourceRef OsMemoryMappingCodeLocationRef
 PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
@@ -89,13 +89,12 @@ pub struct ConfigurationRecord {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct EventAssignment {
     pub path: String,
-    pub handle: u8,
+    pub handle: u16,
     pub mask: u32,
 }
 
 pub(in crate::integration) struct Configuration {
     pub records: Vec<ConfigurationRecord>,
-    pub events: Vec<EventAssignment>,
 }
 
 fn reject(
@@ -392,13 +391,15 @@ fn det(graph: &Graph, module: usize) -> Result<(), Vec<PlanDiagnostic>> {
 pub(in crate::integration) fn inspect_native(
     graph: &Graph,
     catalog: &crate::definitions::DefinitionCatalog,
+    owner_task: &str,
 ) -> Result<Configuration, Vec<PlanDiagnostic>> {
-    inspect_with_catalog(graph, Some(catalog))
+    inspect_with_catalog(graph, Some(catalog), owner_task)
 }
 
 fn inspect_with_catalog(
     graph: &Graph,
     catalog: Option<&crate::definitions::DefinitionCatalog>,
+    owner_task: &str,
 ) -> Result<Configuration, Vec<PlanDiagnostic>> {
     let mut allowed: BTreeSet<_> = SUPPORTED_PARAMETERS.split_whitespace().collect();
     allowed.extend(RUNTIME_PARAMETERS.split_ascii_whitespace());
@@ -535,6 +536,11 @@ fn inspect_with_catalog(
         .into_iter()
         .filter(|index| definition_is(graph, *index, "OsTask"))
     {
+        if graph.elements[task].object != owner_task
+            && values(graph, task, "OsMemoryMappingCodeLocationRef", true).is_empty()
+        {
+            continue;
+        }
         let method = reference(graph, task, "OsMemoryMappingCodeLocationRef")?;
         if graph.elements[method].tag != "SW-ADDR-METHOD"
             || graph.text(method, "SHORT-NAME") != Some("CODE")
@@ -633,24 +639,15 @@ fn inspect_with_catalog(
         {
             continue;
         }
-        if definition_is(graph, container, "OsResource") {
-            if matches!(
+        // The virtual scheduler descriptor replaces this explicit instance.
+        if definition_is(graph, container, "OsResource")
+            && graph.text(container, "SHORT-NAME") == Some("RES_SCHEDULER")
+            && matches!(
                 value(graph, os, "OsUseResScheduler", false),
                 Some("true" | "1")
-            ) && graph.text(container, "SHORT-NAME") == Some("RES_SCHEDULER")
-            {
-                // SWS_Os_00850: the virtual scheduler instance replaces this
-                // configured definition, including its declared properties.
-                continue;
-            }
-            return Err(reject(
-                graph,
-                container,
-                "OS_RESOURCE_PROFILE",
-                crate::product_message!(
-                    "backend.integration.configuration.explicit_scheduler_resource_unsupported"
-                ),
-            ));
+            )
+        {
+            continue;
         }
         let mut parameters = BTreeMap::<String, Vec<String>>::new();
         let mut references = BTreeMap::<String, Vec<String>>::new();
@@ -873,94 +870,5 @@ fn inspect_with_catalog(
             }
         }
     }
-    let tasks: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "OsTask"))
-        .collect();
-    let task = tasks.first().copied().ok_or_else(|| {
-        reject(
-            graph,
-            context,
-            "TASK_PROFILE",
-            crate::product_message!("backend.integration.configuration.ecu_owner_task_missing"),
-        )
-    })?;
-    let task_events: BTreeSet<_> = values(graph, task, "OsTaskEventRef", true)
-        .into_iter()
-        .collect();
-    let mut event_nodes: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| {
-            definition_is(graph, *index, "OsEvent")
-                && task_events.contains(graph.elements[*index].object.as_str())
-        })
-        .collect();
-    event_nodes.sort_by(|left, right| {
-        graph.elements[*left]
-            .object
-            .cmp(&graph.elements[*right].object)
-    });
-    let mut assigned = BTreeMap::new();
-    let mut used = 0u32;
-    for event in &event_nodes {
-        // R24-11 MOD ECUC_Os_00034: OIL AUTO is represented by omitting
-        // this optional integer parameter, never by an XML string value.
-        if let Some(text) = value(graph, *event, "OsEventMask", false) {
-            let mask = text
-                .parse::<u32>()
-                .ok()
-                .filter(|mask| mask.count_ones() == 1)
-                .ok_or_else(|| {
-                    reject(
-                        graph,
-                        *event,
-                        "EVENT_MASK",
-                        crate::product_message!(
-                            "backend.integration.configuration.event_mask_single_bit_required"
-                        ),
-                    )
-                })?;
-            if used & mask != 0 {
-                return Err(reject(
-                    graph,
-                    *event,
-                    "EVENT_MASK",
-                    crate::product_message!(
-                        "backend.integration.configuration.owner_event_mask_bit_duplicate"
-                    ),
-                ));
-            }
-            used |= mask;
-            assigned.insert(*event, mask);
-        }
-    }
-    let mut events = Vec::new();
-    for (handle, event) in event_nodes.into_iter().enumerate() {
-        let mask = if let Some(mask) = assigned.get(&event) {
-            *mask
-        } else {
-            let bit = (0..32)
-                .find(|bit| used & (1u32 << bit) == 0)
-                .ok_or_else(|| {
-                    reject(
-                        graph,
-                        event,
-                        "EVENT_MASK",
-                        crate::product_message!(
-                            "backend.integration.configuration.auto_event_bits_exhausted"
-                        ),
-                    )
-                })?;
-            used |= 1u32 << bit;
-            1u32 << bit
-        };
-        events.push(EventAssignment {
-            path: graph.elements[event].object.clone(),
-            handle: handle as u8,
-            mask,
-        });
-    }
-    Ok(Configuration { records, events })
+    Ok(Configuration { records })
 }

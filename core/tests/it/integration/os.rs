@@ -169,7 +169,7 @@ fn scheduler_configuration_rejections() {
             .unwrap_or_else(|issues| panic!("{value}: {issues:?}"));
     }
     // With OsUseResScheduler FALSE an explicit RES_SCHEDULER is an ordinary
-    // resource (SWS_Os_00854), which the selected profile does not accept.
+    // resource (SWS_Os_00854). This fixture leaves it without accessors.
     assert_rejected(&scheduler_variant("0", true), "OS_RESOURCE_PROFILE");
     // XSD boolean literals are case-sensitive; other integers are outside it.
     let mut upper = single_component_sources();

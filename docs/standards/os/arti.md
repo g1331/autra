@@ -6,6 +6,8 @@
 
 工具绑定的 `ARTI_MODULE_ID` 与 `Arti_GetVersionInfo` 返回 module5（BSWGeneral 附录 A.2 p95）；既有 catalog／BSWMD 已为5，独立 consumer 从哨兵值断言返回字段。软件版本初值保持1.0.0，唯一数值 owner 为 `Arti_Version.h`，API、BSWMD 与模块手册均从它取得三个分量；`Arti_GetVersionInfo` 采用具名参数、原型形式的头内 inline 实现（BSWGeneral §7.1.10），保留类型检查、函数指针调用和相同原子错误写入；不再导出该函数的外部定义。`release_contracts::arti_software_api_observes_each_owner_component_and_each_assignment` 独立修改每个分量观察返回值，并删除每个源赋值验证哨兵拒绝。vendor0仍是未分配占位。正式身份与其他 ARTI 义务不由此修复推定完成。
 
+多任务配置按生成的任务 ID 实例化任务、栈和上下文，模式映射使用实际 `AppModeType` 位值。STANDARD／LINKED 资源的观察表达式都读取其根描述槽的所有者，LINKED 名称保留自己的 ECUC 引用。INTERNAL 资源发布 ECUC 对象和静态天花板，运行时的资源所有者数组只记录外部资源。
+
 ## SWS_OS 中的 ARTI 条款
 
 应用上下文中的每个服务调用都产生 AR_CP_OS_SERVICECALLS 的进出事件，包括 GetCoreID；原生 `arti_consumer` 核对 hook 中各服务调用的事件与参数（`SWS_Os_00843` 由 `check_arti` 的 `Verifies:` 处置）。

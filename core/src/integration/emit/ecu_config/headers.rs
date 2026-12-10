@@ -315,13 +315,8 @@ pub(super) fn emit_os_and_cfg_headers(
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<ecu::OsGeneration, Vec<PlanDiagnostic>> {
     let os = ecu::configure_os(description, outputs)?;
-    let os_config = ecu::os_configuration(
-        description,
-        outputs,
-        &os.counter_symbol,
-        &os.task_symbol,
-        os.use_res_scheduler,
-    )?;
+    let os_config =
+        ecu::os_configuration(description, outputs, &os.counter_symbol, &os.task_symbol)?;
     outputs.emit_rendered(outputs::OS, ecu::ECU_CONFIG, os_config)?;
     outputs.emit_all(ECU, can_runtime::type_headers(communication))?;
     let configured_count = |kind| {

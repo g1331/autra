@@ -1,5 +1,6 @@
 use super::component::milliseconds;
 use super::graph::Graph;
+use super::os_tasks::{self, OsTaskConfiguration};
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,6 +42,7 @@ impl ScheduledEntity {
 pub struct ScheduleContract {
     pub task: String,
     pub task_priority: u8,
+    pub os: OsTaskConfiguration,
     pub input_event: String,
     pub counter: String,
     pub counter_maximum: u32,
@@ -184,11 +186,27 @@ pub(in crate::integration) fn inspect_events(
     server_runnables: &[String],
 ) -> Result<ScheduleContract, Vec<PlanDiagnostic>> {
     let behavior = graph.index(components[0].1)?;
-    let task = container(graph, "OsTask", behavior)?;
+    // Periodic RTE mappings select the sole ECU owner. Other OS tasks do not
+    // participate in this mapping contract.
+    let task = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .find_map(|mapping| {
+            let reference_name = if definition_is(graph, mapping, "RteEventToTaskMapping") {
+                "RteMappedToTaskRef"
+            } else if definition_is(graph, mapping, "RteBswEventToTaskMapping") {
+                "RteBswMappedToTaskRef"
+            } else {
+                return None;
+            };
+            reference(graph, mapping, reference_name)
+                .ok()
+                .filter(|index| definition_is(graph, *index, "OsTask"))
+        })
+        .map_or_else(|| container(graph, "OsTask", behavior), Ok)?;
     let counter = container(graph, "OsCounter", behavior)?;
-    let priority = value(graph, task, "OsTaskPriority", false)
-        .and_then(|value| value.parse::<u8>().ok())
-        .filter(|value| (1..=30).contains(value));
+    let os = os_tasks::inspect(graph, task)?;
+    let priority = os.tasks[0].priority;
     let task_profile = || {
         reject(
             graph,
@@ -199,20 +217,6 @@ pub(in crate::integration) fn inspect_events(
             ),
         )
     };
-    let Some(priority) = priority else {
-        return Err(task_profile());
-    };
-    if value(graph, task, "OsTaskActivation", false) != Some("1")
-        || value(graph, task, "OsTaskSchedule", false) != Some("FULL")
-        || graph
-            .descendants(task, "ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| definition_is(graph, *index, "OsTaskAutostart"))
-            .count()
-            != 1
-    {
-        return Err(task_profile());
-    }
     let maximum = value(graph, counter, "OsCounterMaxAllowedValue", false)
         .and_then(crate::definitions::unsigned_integer)
         .filter(|value| *value <= 65535);
@@ -241,57 +245,10 @@ pub(in crate::integration) fn inspect_events(
     {
         return Err(counter_profile(graph, counter));
     }
-    let event_refs = values(graph, task, "OsTaskEventRef", true);
-    let task_events: BTreeSet<_> = event_refs.iter().copied().collect();
-    let task_autostart = graph
-        .descendants(task, "ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .find(|index| definition_is(graph, *index, "OsTaskAutostart"))
-        .ok_or_else(task_profile)?;
-    let modes: BTreeSet<_> = values(graph, task_autostart, "OsTaskAppModeRef", true)
-        .into_iter()
-        .collect();
-    if modes.len() != 1
-        || !modes.iter().all(|path| {
-            graph
-                .objects
-                .get(*path)
-                .is_some_and(|index| definition_is(graph, *index, "OsAppMode"))
-        })
-    {
-        return Err(reject(
-            graph,
-            task_autostart,
-            "TASK_PROFILE",
-            crate::product_message!(
-                "backend.integration.schedule.owner_task_autostart_application_mode_required"
-            ),
-        ));
-    }
-    // ECUC_Os_00022: an OsAppMode called OSDEFAULTAPPMODE must always be there; it is
-    // the single generated mode, StartOS(OSDEFAULTAPPMODE).
-    if let Some(index) = modes
-        .iter()
-        .filter_map(|path| graph.objects.get(*path).copied())
-        .find(|index| graph.text(*index, "SHORT-NAME") != Some("OSDEFAULTAPPMODE"))
-    {
-        return Err(reject(
-            graph,
-            index,
-            "OS_DEFAULT_APP_MODE_REQUIRED",
-            crate::product_message!("backend.integration.schedule.default_app_mode_required"),
-        ));
-    }
-    if task_events.len() != event_refs.len() {
-        return Err(reject(
-            graph,
-            task,
-            "TASK_PROFILE",
-            crate::product_message!(
-                "backend.integration.schedule.owner_task_event_references_must_be_distinct"
-            ),
-        ));
-    }
+    let task_events: BTreeSet<_> = os.tasks[0].events.iter().map(String::as_str).collect();
+    // The existing ECU alarms and schedule tables still auto-start only in
+    // the default mode. Additional task autostarts are independent of timing.
+    let modes = BTreeSet::from([os.modes[0].path.as_str()]);
     let mut entities = Vec::new();
     let mut event_set = BTreeSet::new();
     let mut positions = BTreeSet::new();
@@ -860,28 +817,20 @@ pub(in crate::integration) fn inspect_events(
     {
         return Err(task_profile());
     }
-    for (kind, used) in [
-        ("OsAlarm", &mapped_alarms),
-        ("OsEvent", &task_events),
-        ("OsAppMode", &modes),
-    ] {
-        if let Some(unused) = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .find(|index| {
-                definition_is(graph, *index, kind)
-                    && !used.contains(graph.elements[*index].object.as_str())
-            })
-        {
-            return Err(reject(
-                graph,
-                unused,
-                "OS_OBJECT_UNUSED",
-                crate::product_message!(
-                    "backend.integration.schedule.unused_os_object_unsupported"
-                ),
-            ));
-        }
+    if let Some(unused) = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .find(|index| {
+            definition_is(graph, *index, "OsAlarm")
+                && !mapped_alarms.contains(graph.elements[*index].object.as_str())
+        })
+    {
+        return Err(reject(
+            graph,
+            unused,
+            "OS_OBJECT_UNUSED",
+            crate::product_message!("backend.integration.schedule.unused_os_object_unsupported"),
+        ));
     }
     let configured_symbol = |kind: &str, prefix: &str| {
         graph
@@ -991,6 +940,7 @@ pub(in crate::integration) fn inspect_events(
         task: graph.elements[task].object.clone(),
         task_priority: priority,
         input_event: input_event.into(),
+        os,
         counter: graph.elements[counter].object.clone(),
         counter_maximum: maximum,
         counter_ticks_per_base,

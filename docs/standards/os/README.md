@@ -8,9 +8,9 @@
 
 ## 已选配置
 
-单核 SC1，固定一个后端（FreeRTOS 内核加本项目的 OS 适配层）。ECU 只有一个所属任务、一个软件计数器（1 ms／tick）、一个名为 OSDEFAULTAPPMODE 的应用模式；周期触发来自 RELATIVE 自动启动的闹钟或重复、不同步的调度表，动作只有对所属任务的 SetEvent；资源只有可选的虚拟 RES_SCHEDULER。Error／Pre／Post／Startup／Shutdown hook、栈检测与 ARTI 始终启用。
+单核 SC1，使用 FreeRTOS 内核和本项目的 OS 适配层。生成 ECU 可配置最多 16 个任务，保留一个负责 RTE 周期调度与主机输入的所属任务。应用源码可定义其他 Basic／Extended 任务，包括 Basic 任务多次激活、NON 调度和资源绑定。应用模式使用运行时现有的两个模式位，支持 OSDEFAULTAPPMODE 及一个自定义模式。标准、内部和链接资源随配置生成。Error／Pre／Post／Startup／Shutdown hook、栈检测与 ARTI 始终启用。
 
-OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHook、外设区域与调度表同步不属于 SC1，在生成前于源对象位置拒绝，相应条款按配置不适用。运行时还实现了更一般的 SC1 能力（多任务与多计数器、ActivateTask／callback／IncrementCounter 闹钟动作、绝对起点、单次与多点调度表、配置资源与 LINKED 资源、ISR），并有原生测试；生成器只接受上述参考形态，其余取值同样在源位置拒绝，依赖它们的条款按配置不适用，每个参数都有 `Rejects:` 测试。放开生成器由 [#198](https://github.com/g1331/autra/issues/198) 跟踪。生成的 OS 只包含调度实际使用的对象，未使用的 OsAlarm、OsEvent、OsAppMode 或调度表同样拒绝，不会静默丢弃。
+OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHook、外设区域与调度表同步在生成前于源对象位置拒绝。当前仍生成一个 1 ms 软件计数器，周期触发来自默认模式下 RELATIVE 自动启动的闹钟或重复、不同步的单点调度表，动作仅为向所属任务 SetEvent。运行时已有的通用计数器、闹钟、调度表和 ISR 能力由 [#198](https://github.com/g1331/autra/issues/198) 后续阶段接入生成器。未绑定的 OsAlarm、OsEvent 或调度表仍在源对象位置拒绝。
 
 ## 处置与证据
 

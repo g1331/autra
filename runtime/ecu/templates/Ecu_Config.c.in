@@ -9,29 +9,19 @@
 /* === Private Data ======================================================= */
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_CODE void OS_TASK_ENTRY(@TASK_SYMBOL@)(void);
+@TASK_DECLARATIONS@
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_CONFIG_DATA_PREBUILD_8
 #include "Os_MemMap.h"
-OS_MEMMAP static const uint8 task_name[] = @TASK_NAME@;
+@TASK_NAMES@
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_8
 #include "Os_MemMap.h"
 #define OS_START_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 OS_MEMMAP static const Os_TaskConfigType ecu_tasks[] = {
-    {
-        .id = @TASK_SYMBOL@,
-        .name = task_name,
-        .entry = &OS_TASK_ENTRY(@TASK_SYMBOL@),
-        .priority = @TASK_PRIORITY@u,
-        .autostart_modes = 1u,
-        .kind = OS_EXTENDED_TASK,
-        .activation_limit = 1u,
-        .schedule = OS_SCHEDULE_FULL,
-        .internal_resource = 0u,
-    },
+@TASK_ROWS@
 };
 OS_MEMMAP static const Os_CounterConfigType ecu_counters[] = {
     {
@@ -71,12 +61,12 @@ OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {
 #include "Os_MemMap.h"
 OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
     .tasks = ecu_tasks,
-    .task_count = 1u,
+    .task_count = @TASK_COUNT@u,
     .host_stack_reserve = 262144u,
     .resources = @RESOURCE_PTR@,
     .resource_count = @RESOURCE_COUNT@u,
-    .internal_resources = NULL,
-    .internal_resource_count = 0u,
+    .internal_resources = @INTERNAL_RESOURCE_PTR@,
+    .internal_resource_count = @INTERNAL_RESOURCE_COUNT@u,
     .category1_isrs = 0u,
     .input_task = @TASK_SYMBOL@,
     .input_event = ECU_TARGET_EVENT_IO,
