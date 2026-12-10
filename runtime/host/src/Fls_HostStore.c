@@ -26,7 +26,8 @@ static const char
     *store_directory;      /**< Borrowed process-lifetime directory or NULL for volatile storage. */
 static uint8 *store_image; /**< Generated process image selected by the startup task. */
 static uint32 store_size;  /**< Configured byte length of the process image. */
-static char store_path[4096]; /**< Resolved image path, set before processing jobs. */
+static char store_path[4096];               /**< Resolved image path, set before processing jobs. */
+static char store_temp[sizeof(store_path)]; /**< Scratch path for the serialized checkpoint. */
 
 void Fls_HostStoreDirectory(const char *directory) { store_directory = directory; }
 
@@ -118,7 +119,6 @@ static int publish(const char *temp)
 
 Std_ReturnType Fls_HostStoreCommit(void)
 {
-    char temp[sizeof(store_path)] = {0};
     if (store_directory == NULL) {
         return E_OK;
     }
@@ -128,17 +128,20 @@ Std_ReturnType Fls_HostStoreCommit(void)
         return E_NOT_OK;
     }
 #endif
-    FILE *file = (store_path[0] != '\0') ? open_temp(temp, sizeof(temp)) : NULL;
+    store_temp[0] = '\0';
+    FILE *file = (store_path[0] != '\0') ? open_temp(store_temp, sizeof(store_temp)) : NULL;
     if (file != NULL) {
         const int written = (fwrite(store_image, 1u, store_size, file) == store_size) &&
             (fflush(file) == 0) && sync_file(file);
         const int closed = fclose(file);
-        if (written && (closed == 0) && publish(temp)) {
+        if (written && (closed == 0) && publish(store_temp)) {
+            store_temp[0] = '\0';
             return E_OK;
         }
     }
-    if (temp[0] != '\0') {
-        (void)remove(temp);
+    if (store_temp[0] != '\0') {
+        (void)remove(store_temp);
+        store_temp[0] = '\0';
     }
     report("image commit failed");
     return E_NOT_OK;
