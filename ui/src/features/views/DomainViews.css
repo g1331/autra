@@ -12,7 +12,7 @@
   margin-bottom: 14px;
 }
 .kv-cell {
-  background: var(--surface);
+  background: var(--card);
   padding: 9px 12px;
   display: flex;
   flex-direction: column;

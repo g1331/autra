@@ -56,6 +56,7 @@ const actions = [
   'cycleDocumentTab',
   'readSource',
   'setToolWindow',
+  'toggleBottomPanel',
   'inspectIntegration',
   'validateProject',
   'previewApplicationInitialization',
@@ -210,8 +211,19 @@ test('an available command runs from the page and the tool window alike', () => 
   expect(controller.verifyEcu).toHaveBeenCalledTimes(2);
 });
 
-test('the toolbar save button is disabled with the workspace reason and validate is not duplicated', () => {
+test('the toolbar save button appears only when dirty, carries the workspace reason when disabled, and validate is not duplicated', () => {
   workbench({ disabled: true, capabilities: { ruleError: 'rules unavailable' } });
+  render(React.createElement(App));
+  const cleanToolbar = within(document.querySelector('.context-toolbar'));
+  expect(cleanToolbar.queryByRole('button', { name: translate('action.validate') })).toBeNull();
+  expect(cleanToolbar.queryByRole('button', { name: translate('action.save') })).toBeNull();
+  cleanup();
+
+  workbench({
+    disabled: true,
+    unapplied: true,
+    capabilities: { ruleError: 'rules unavailable' },
+  });
   render(React.createElement(App));
   const toolbar = within(document.querySelector('.context-toolbar'));
   expect(toolbar.queryByRole('button', { name: translate('action.validate') })).toBeNull();
@@ -221,8 +233,8 @@ test('the toolbar save button is disabled with the workspace reason and validate
   fireEvent.click(save);
   expect(controller.saveDirect).not.toHaveBeenCalled();
   cleanup();
-  // While busy, the toolbar's own operation status is the reason.
-  workbench({ disabled: true, busy: message('activity.build') });
+  // While busy in dirty state, the toolbar's own operation status is the reason.
+  workbench({ disabled: true, unapplied: true, busy: message('activity.build') });
   render(React.createElement(App));
   const busy = within(document.querySelector('.context-toolbar')).getByRole('button', {
     name: translate('action.save'),

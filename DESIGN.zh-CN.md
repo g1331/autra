@@ -2,25 +2,27 @@
 name: Autra
 description: 炭黑钴蓝／瑞士纸白双主题、单色克制与 Islands 工程工作台视觉基线
 colors:
-  shell: '#eceef1'
+  shell: '#e4e7ec'
+  well: '#ecedf1'
+  surface: '#eff1f5'
   canvas: '#ffffff'
-  surface: '#f5f6f8'
+  card: '#f7f8fa'
   overlay: '#ffffff'
   control: '#ffffff'
   input: '#ffffff'
-  hover: '#e6e8ec'
-  active: '#dcdfe5'
-  line: '#dfe2e7'
-  border-control: '#cfd4dc'
-  border-strong: '#7e8490'
-  text-primary: '#17191e'
-  text-secondary: '#5b616e'
-  text-muted: '#747b89'
+  hover: '#e2e6ed'
+  active: '#d7dce5'
+  line: '#d8dde6'
+  border-control: '#c5cbd6'
+  border-strong: '#767d8a'
+  text-primary: '#16181d'
+  text-secondary: '#565d6a'
+  text-muted: '#707786'
   primary: '#2762d9'
   primary-hover: '#1f55c4'
   primary-text: '#ffffff'
-  selection: '#e5e8ee'
-  selection-text: '#17191e'
+  selection: '#dfe4ec'
+  selection-text: '#16181d'
   blue: '#2762d9'
   teal: '#0f766e'
   purple: '#6d28d9'
@@ -31,25 +33,27 @@ colors:
   error-bg: '#fdf0f0'
   warning-bg: '#fdf6e9'
   success-bg: '#edf7f1'
-  dark-shell: '#16171a'
-  dark-canvas: '#1c1d21'
-  dark-surface: '#191a1e'
-  dark-overlay: '#212328'
-  dark-control: '#23252a'
-  dark-input: '#151619'
-  dark-hover: '#26282e'
-  dark-active: '#2e3138'
-  dark-line: '#2b2d33'
-  dark-border-control: '#353840'
-  dark-border-strong: '#6e737d'
-  dark-text-primary: '#e8e9ec'
-  dark-text-secondary: '#9296a0'
-  dark-text-muted: '#727782'
+  dark-shell: '#121316'
+  dark-well: '#16171b'
+  dark-surface: '#17181c'
+  dark-canvas: '#1f2127'
+  dark-card: '#252830'
+  dark-overlay: '#24272f'
+  dark-control: '#272a32'
+  dark-input: '#141519'
+  dark-hover: '#2a2d36'
+  dark-active: '#323642'
+  dark-line: '#2d3039'
+  dark-border-control: '#3a3e4a'
+  dark-border-strong: '#6e7482'
+  dark-text-primary: '#eceef2'
+  dark-text-secondary: '#989da8'
+  dark-text-muted: '#767b87'
   dark-primary: '#3b74e8'
   dark-primary-hover: '#4b82f0'
   dark-primary-text: '#ffffff'
-  dark-selection: '#292b32'
-  dark-selection-text: '#f0f1f4'
+  dark-selection: '#2c303b'
+  dark-selection-text: '#f2f4f8'
   dark-blue: '#5c92f7'
   dark-teal: '#56b8c4'
   dark-purple: '#a78bfa'
@@ -201,7 +205,7 @@ components:
 
 ### Primary
 
-- **单一交互钴蓝**：`primary`／`primary-text` 用于唯一主行动、活动编辑标签底线与键盘焦点；品牌珊瑚红严格保留在应用 Logo 图形本身，与工作区交互控件彻底解耦，避免与错误/警告色冲突。
+- **单一交互钴蓝**：`primary`／`primary-text` 仅用于唯一主行动与键盘焦点；品牌珊瑚红严格保留在应用 Logo 图形本身，与工作区交互控件彻底解耦，避免与错误/警告色冲突。全站文档标签、底部工具条与侧栏子标签均不使用蓝色粗底条，改用无缝表面连通与中性选中面表达激活态。
 - **单色选中面**：`selection`／`selection-text` 采用中性灰白面层标示侧栏、工程树与列表的选中项，保持 95% 工作区单色克制，不再大面积染蓝；`blue` 用于链接与焦点轮廓。
 
 ### Secondary
@@ -211,7 +215,12 @@ components:
 
 ### Neutral
 
-- `shell` 为外围壳层，`canvas` 为主编辑面，`surface` 为工程树、检查器及表头，`overlay` 为菜单与对话框。深色各层从 shell、surface、canvas 到 overlay 依次变亮。`hover` 为控件和行的悬停反馈，`active` 为按下反馈。
+- **四级表面明暗色阶（4-Tier Contrast Hierarchy）**：
+  - **L0 一体底壳（`shell`）**：顶栏、岛间外缘留白与无顶边线的底状态栏共用，构成连续环绕外框底座；
+  - **L1 凹陷槽与侧栏浮岛（`well` / `surface`）**：`well` 用于文档标签底槽、底部工具条与左导航轨微凹面，`surface` 用于左侧合一独立圆角岛（包裹左导航轨与工程树，内部零接缝）、右侧辅助抽屉岛、表头与架构列底；
+  - **L2 抬升主舞台（`canvas`）**：中央主工作区浮岛与激活文档标签共用，使激活标签自然打断 1px 槽底线并与下方内容区物理连通；
+  - **L3 舞台内卡片与控件（`card` / `control` / `overlay`）**：架构模块卡、测试台子面板、摘要条及菜单/对话框浮层；`input` 保持内凹边界以区分文本输入区。
+  - 深色主题下从 L0 (`#121316`) → L1 (`#16171b` / `#17181c`) → L2 (`#1f2127`) → L3 (`#252830`) 逐级变亮；浅色主题以冷灰 L0 (`#e4e7ec`) → 浅灰 L1 (`#ecedf1` / `#eff1f5`) 衬托纯白 L2 主舞台 (`#ffffff`) 与 L3 内层卡片 (`#f7f8fa`)。`hover` 为悬停反馈，`active` 为按下反馈。
 - `text-primary` 表示任务主体，`text-secondary` 表示路径与说明，`text-muted` 表示弱元信息。`line` 用于分隔线以及按钮、面板、菜单和对话框的边界；`border-strong` 用于输入框、下拉框、复选框边界和滚动条滑块，两套主题下与所有背景的对比度都不低于 3:1（WCAG 1.4.11）。
 
 **The Role Before Decoration Rule.** 对象色、选择色和状态色各司其职；同一种对象在树、表和检查器中保持同一角色，状态不能只靠颜色表达。
@@ -244,7 +253,7 @@ components:
 
 M1 基线采用**“左侧可折叠轻导航轨 + 中央宽阔主舞台 + 按需滑出右侧辅助抽屉”**的 Islands 工程布局，取消常驻右侧属性检查器，将核心编辑视觉重心 100% 收拢在中央主舞台。
 
-- **固定壳层尺寸**：单层融合顶栏 40px（左：品牌与工程切换 + 严格单行面包屑；中：4 段式阶段进度条 `配置 → 校验 → 生成 → 运行`；右：`Cmd/Ctrl+K` 搜索、按需抽屉开关、主题切换与唯一主行动按钮）；左侧轻导航轨收起 46px / 展开 186px；底部可折叠问题抽屉折叠态 30px / 展开态 196–210px；右侧辅助抽屉默认完全隐藏，按需触发（引用关系 / 改动差异 / 字段帮助）时滑出 320px。
+- **固定壳层尺寸与一体环绕结构**：单层融合顶栏 40px（左：品牌与菜单 + 严格单行面包屑；中：4 段式阶段进度条 `配置 → 校验 → 生成 → 运行`；右：仅脏态平滑浮现的保存/差异预览胶囊、`Cmd/Ctrl+K` 紧凑命令框、「左工程树 / 底面板 / 右抽屉」三联布局开关与设置入口）；顶栏、岛间外缘留白与去掉顶边线的 24px 底状态栏构成完整 L0 底座；左侧导航轨（46px / 186px）与工程树收拢在单一无接缝 8px 圆角岛 `.left-sidebar-island` 内，工程树收起时平滑退化为紧凑导航圆角岛；底部可折叠工具面板折叠态 30px（最右侧常驻对称 `⌃ / ⌄` 开关）/ 展开态 196–230px；右侧辅助抽屉默认完全隐藏，按需滑出 320px 独立圆角岛。
 - **3+1 档自适应主舞台宽度**：不再全站共用单一固定宽度上限，按视图信息密度与扫描习惯采用 3+1 档语义容器（token 定义在 `ui/src/shared/ui/base.css`，由 `Workspace.css` 统一提供）：
   - **Tier A — `.stage-fluid`（`--stage-width-fluid: 2240px`，内距 `clamp(16px, 1.5vw, 26px) clamp(20px, 2.2vw, 36px)`）**：架构全景、通信矩阵与位图、双栏交互测试台、源码查看器。1080p 与 2K @ 125%（2048px）下充分利用主舞台宽度，2560×1440 下保留均衡两侧呼吸边距，超宽带鱼屏封顶 2240px。
   - **Tier B — `.stage-wide`（`--stage-width-wide: 1680px`，内距 `20px clamp(20px, 2vw, 32px)`）**：诊断配置表、组件与 OS 调度、集成与交付。让 6–8 列工程表在 1080p / 2K 下零横向滚动展开，同时控制左右眼动扫视距离；内部路径输入表单保持 `--stage-width-form: 720px` 上限。
@@ -272,7 +281,7 @@ M1 基线采用**“左侧可折叠轻导航轨 + 中央宽阔主舞台 + 按需
 
 深色背景上阴影不可见，因此两套主题下菜单和对话框都在 `overlay` 底上另加 1px `line` 边框。
 
-活动编辑标签的 `inset 0 -2px` 主色标线是状态指示，不是容器升起。
+激活文档标签采用主舞台同色 `canvas` 直接覆盖底部 1px 槽线，与下方主舞台物理连通，不使用蓝色粗底条；底部工具栏与侧栏子标签同步采用中性表面／分段胶囊激活态。
 
 ### Motion
 

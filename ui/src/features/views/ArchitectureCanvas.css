@@ -237,7 +237,7 @@
 /* Module Cards (Strict Redlines: min-width: 0, nowrap badges, zero overflow) */
 .mod-card {
   width: 100%;
-  background: var(--canvas);
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 5px;
   padding: 7px 10px;
@@ -253,12 +253,15 @@
   overflow: hidden;
   font-weight: 400;
 }
+:root:not([data-theme='dark']) .bsw-column .mod-card:not(.planned) {
+  background: var(--canvas);
+}
 .mod-card.is-flex-fill {
   flex: 1;
 }
 .mod-card:hover:not(:disabled) {
   border-color: var(--primary);
-  background: var(--surface);
+  background: var(--hover);
 }
 .mod-card.wide-bar {
   flex-direction: row;
@@ -273,7 +276,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 12px;
-  background: var(--surface);
+  background: var(--card);
   border-color: var(--border-control);
 }
 .mod-card.host-bar:hover:not(:disabled) {
@@ -361,7 +364,7 @@
   opacity: 1;
   border-color: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);
-  background: var(--canvas);
+  background: var(--card);
 }
 
 .mod-head {

@@ -8,20 +8,36 @@
 .tool-tabs {
   display: flex;
   align-items: stretch;
-  height: 32px;
-  overflow-x: auto;
+  height: 30px;
+  background: var(--well);
+  overflow: hidden;
 }
-.tool-tabs > button {
+.tool-tabs-list {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tool-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+.tool-tabs-list > button {
   border-radius: 0;
-  padding: 5px 13px;
+  padding: 4px 13px;
   white-space: nowrap;
   color: var(--secondary);
 }
-.tool-tabs > button[aria-pressed='true'],
-.tool-tabs > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):hover {
+.tool-tabs-list > button:hover:not(:disabled):not([aria-disabled='true']) {
   color: var(--text);
-  background: var(--canvas);
-  box-shadow: inset 0 2px var(--primary);
+}
+.tool-tabs-list > button[aria-pressed='true'],
+.tool-tabs-list > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):hover {
+  color: var(--text);
+  background: var(--surface);
+  font-weight: 600;
+  box-shadow: none;
 }
 .tool-tabs small {
   padding: 0 5px;
@@ -29,6 +45,18 @@
   border-radius: 3px;
   white-space: nowrap;
   flex-shrink: 0;
+}
+.tool-tabs-toggle {
+  width: 26px;
+  height: 24px;
+  min-height: 24px;
+  align-self: center;
+  margin: 0 4px 0 auto;
+  flex: none;
+  color: var(--secondary);
+}
+.tool-tabs-toggle:hover:not(:disabled):not([aria-disabled='true']) {
+  color: var(--text);
 }
 .tool-content {
   height: var(--panel-tools-height, 230px);
@@ -83,6 +111,7 @@
 }
 .panel-resize-tree {
   right: 0;
+  width: 5px;
 }
 .panel-resize-inspector {
   left: 0;

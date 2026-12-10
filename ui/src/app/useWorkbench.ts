@@ -222,6 +222,12 @@ function useWorkbenchController() {
     },
     setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
     setToolWindow: field('toolWindow'),
+    toggleBottomPanel: () => {
+      const current = session.stateRef.current;
+      session.patchState({
+        toolWindow: current.toolWindow !== null ? null : (current.lastToolWindow ?? 'problems'),
+      });
+    },
     setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {
       const resolved =
         typeof next === 'function' ? next(session.stateRef.current.treeVisible) : next;

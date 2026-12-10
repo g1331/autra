@@ -48,6 +48,7 @@ export type ShellState = {
   notice: Notice;
   operationLog: { command: string; outcome: 'done' | 'failed'; detail: Text }[];
   toolWindow: ToolWindow | null;
+  lastToolWindow: ToolWindow;
   treeVisible: boolean;
   navExpanded: boolean;
   uiZoom: UiZoomPercent;
@@ -83,6 +84,7 @@ export function initialShellState(): ShellState {
     notice: null,
     operationLog: [],
     toolWindow: null,
+    lastToolWindow: 'problems',
     treeVisible: readPersistedTreeVisible(),
     navExpanded: initialNavExpanded(),
     uiZoom: readPersistedUiZoom(),

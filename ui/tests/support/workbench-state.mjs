@@ -112,6 +112,7 @@ export function mockController(overrides = {}) {
     restoreAllDrafts: vi.fn(),
     setNotice: vi.fn(),
     setToolWindow: vi.fn(),
+    toggleBottomPanel: vi.fn(),
     setSettingsOpen: vi.fn(),
     setSettingsCategory: vi.fn(),
     setTreeVisible: vi.fn(),

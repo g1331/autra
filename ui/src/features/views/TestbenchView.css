@@ -203,7 +203,7 @@
 .tb-pane {
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--canvas);
+  background: var(--card);
   overflow: hidden;
   min-width: 0;
 }

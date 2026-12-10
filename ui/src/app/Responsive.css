@@ -41,6 +41,7 @@
   .modal-backdrop,
   .workbench-dialog,
   .notice-toast,
+  .toolbar-dirty-actions,
   .batch-bar {
     animation: none !important;
   }
@@ -62,19 +63,26 @@
 :root[data-reduced-motion='true'] .modal-backdrop,
 :root[data-reduced-motion='true'] .workbench-dialog,
 :root[data-reduced-motion='true'] .notice-toast,
+:root[data-reduced-motion='true'] .toolbar-dirty-actions,
 :root[data-reduced-motion='true'] .batch-bar {
   animation: none !important;
 }
-@media (max-width: 1460px) {
-  .toolbar-search-label,
-  .toolbar-search > kbd {
+/* 4-step responsive & high-zoom topbar degradation ladder */
+@media (max-width: 1380px) {
+  .toolbar-search-label {
     display: none;
   }
   .toolbar-search {
-    min-width: 26px;
+    min-width: 88px;
+    width: auto;
+    padding: 0 7px;
+  }
+  .toolbar-save-label {
+    display: none;
+  }
+  .toolbar-action-save {
     width: 26px;
     padding: 0;
-    justify-content: center;
   }
 }
 @media (max-width: 1280px) {
@@ -141,9 +149,6 @@
     gap: 4px;
     font-size: 11px;
   }
-  .toolbar-action-history {
-    width: 24px;
-  }
   .menubar.is-busy .toolbar-busy-text {
     max-width: 96px;
   }
@@ -174,6 +179,20 @@
     padding: 9px 8px;
   }
 }
+@media (max-width: 1220px) {
+  .toolbar-search > kbd {
+    display: none;
+  }
+  .toolbar-search {
+    min-width: 26px;
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+  .topbar-drag-spacer {
+    min-width: 8px;
+  }
+}
 @media (max-width: 1180px) {
   /* At minimum 1080px width, keep menus + nav history + clean drag space instead of crushed 1-char crumbs. */
   .breadcrumb-bar .crumb-sep,
@@ -185,18 +204,9 @@
     display: none;
   }
 }
-@media (max-width: 1140px) {
-  .menubar.is-busy .toolbar-history-group,
-  .menubar.is-busy .toolbar-action-save,
-  .menubar.is-busy .toolbar-action-preview-save {
-    display: none;
-  }
-  .menubar.is-busy .topbar-drawer-group {
-    display: none;
-  }
-}
-@media (max-width: 960px) {
-  /* High-zoom desktop viewports (e.g. 1480x920 @ 175% -> ~845px CSS width): keep all 5 menus unclipped. */
+@media (max-width: 1020px) {
+  /* High-zoom desktop viewports (e.g. 1440x900 @ 150-175% -> 823-960px CSS width):
+     keep menus, active pipeline stage, 3-panel toggles, settings & window controls unclipped. */
   .menubar {
     gap: 2px;
     padding-left: 6px;
@@ -208,8 +218,14 @@
     padding: 0 4px;
   }
   .pipe-step {
-    padding: 0 4px;
+    padding: 0 5px;
     gap: 3px;
+  }
+  .pipe-step:not(.is-active) {
+    padding: 0 4px;
+  }
+  .pipe-step:not(.is-active) .pipe-label {
+    display: none;
   }
   .window-control {
     width: 34px;
@@ -217,5 +233,12 @@
   .topbar-left .nav-history-group,
   .topbar-left .breadcrumb-bar {
     display: none;
+  }
+  .topbar-right {
+    gap: 3px;
+    padding-right: 4px;
+  }
+  .topbar-drawer-group {
+    padding-left: 4px;
   }
 }
