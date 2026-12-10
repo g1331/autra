@@ -1,0 +1,7 @@
+{
+  "cmake.sourceDirectory": "${workspaceFolder}/tests/c",
+  "cmake.buildDirectory": "${workspaceFolder}/build/c-tests",
+  "cmake.configureOnOpen": true,
+  "clangd.arguments": ["--compile-commands-dir=${workspaceFolder}/build/c-tests"],
+  "C_Cpp.intelliSenseEngine": "disabled"
+}

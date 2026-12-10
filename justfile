@@ -27,6 +27,12 @@ test-py:
 test-fuzz:
     cargo test --locked --manifest-path fuzz/Cargo.toml
 
+quality base="origin/master":
+    uv run --locked python -m autosar_tooling quality --scope all --merge-base {{base}}
+
+fetch-official:
+    uv run --locked python -m autosar_tooling fetch-official
+
 ipc-generate:
     npm run ipc:generate --prefix ui
 

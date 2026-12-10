@@ -15,6 +15,10 @@ endif()
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(bsw "${repo}/runtime/bsw")
 set(mcal "${repo}/runtime/mcal")
+set(ecu "${repo}/runtime/ecu")
+set(host "${repo}/runtime/host")
+set(os "${repo}/runtime/os")
+set(freertos "${repo}/third_party/freertos")
 set(unity "${repo}/third_party/unity/src")
 
 # Compile every BSW and MCAL module for clangd. The linker pulls only the modules
@@ -22,16 +26,54 @@ set(unity "${repo}/third_party/unity/src")
 file(GLOB bsw_sources CONFIGURE_DEPENDS "${bsw}/src/*.c")
 file(GLOB mcal_sources CONFIGURE_DEPENDS "${mcal}/src/*.c")
 add_library(bsw_reference STATIC ${bsw_sources} ${mcal_sources}
-    "${repo}/runtime/host/src/Fls_HostSector.c")
+    "${host}/src/Fls_HostSector.c")
 target_include_directories(bsw_reference PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     "${bsw}/include"
     "${mcal}/include"
     "${mcal}/src"
-    "${repo}/runtime/ecu/include"
-    "${repo}/runtime/ecu/src"
-    "${repo}/runtime/host/include"
+    "${ecu}/include"
+    "${ecu}/src"
+    "${host}/include"
 )
+
+# Export compile commands at configure time without adding OS and ECU objects to
+# the default Unity build. CI compiles this target separately with warnings as errors.
+if(WIN32 OR UNIX)
+    if(WIN32)
+        set(os_host "${os}/src/host/windows")
+        set(kernel_port "${freertos}/portable/MSVC-MingW")
+    else()
+        set(os_host "${os}/src/host/linux")
+        set(kernel_port "${freertos}/portable/ThirdParty/GCC/Posix")
+    endif()
+    file(GLOB runtime_ide_sources CONFIGURE_DEPENDS
+        "${ecu}/src/*.c"
+        "${host}/src/*.c"
+        "${os}/src/*.c"
+        "${os}/src/host/common/*.c"
+        "${os_host}/*.c"
+    )
+    add_library(runtime_ide_index OBJECT EXCLUDE_FROM_ALL ${runtime_ide_sources})
+    target_link_libraries(runtime_ide_index PRIVATE bsw_reference)
+    target_include_directories(runtime_ide_index PRIVATE
+        "${bsw}/src"
+        "${os}"
+        "${os}/include"
+        "${os}/src"
+        "${os}/src/host/common"
+        "${os_host}"
+        "${freertos}/include"
+        "${kernel_port}"
+    )
+    if(UNIX)
+        target_include_directories(runtime_ide_index PRIVATE "${kernel_port}/utils")
+        target_compile_options(runtime_ide_index PRIVATE -pthread)
+    endif()
+    if(NOT MSVC)
+        target_compile_options(runtime_ide_index PRIVATE -fexceptions)
+    endif()
+endif()
 
 add_library(unity STATIC "${unity}/unity.c")
 target_include_directories(unity PUBLIC "${unity}")

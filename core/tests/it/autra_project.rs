@@ -48,10 +48,11 @@ fn new_project_and_save_as_create_autra_manifest_and_gitignore() {
     assert!(manifest_path.is_file());
     assert_same_path(workspace.project_manifest_path().unwrap(), &manifest_path);
     assert_same_path(workspace.project_root().unwrap(), &dir);
-    assert_eq!(
-        fs::read_to_string(dir.join(GITIGNORE_FILE)).unwrap(),
-        DEFAULT_GITIGNORE
-    );
+    let gitignore = fs::read_to_string(dir.join(GITIGNORE_FILE)).unwrap();
+    assert_eq!(gitignore, DEFAULT_GITIGNORE);
+    for pattern in [".vscode/", ".idea/", ".cache/", ".DS_Store", "Thumbs.db"] {
+        assert!(gitignore.lines().any(|line| line == pattern), "{pattern}");
+    }
 
     let json: serde_json::Value =
         serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();

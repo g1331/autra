@@ -16,6 +16,13 @@ build/
 *.autosar-config-*.tmp
 *.autosar-config-*.bak
 *.autosar-config-*.rollback
+
+# Local IDE and OS files
+.vscode/
+.idea/
+.cache/
+.DS_Store
+Thumbs.db
 ";
 
 /// Derives the default `<ProjectName>.autra` filename for a project name.

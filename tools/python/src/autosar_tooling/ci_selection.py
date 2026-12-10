@@ -26,7 +26,7 @@ PYTHON_PREFIXES = (
 PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
 CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/freertos/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
-C_UNIT_PREFIXES = ("tests/c/", "runtime/", "third_party/unity/")
+C_UNIT_PREFIXES = ("tests/c/", "runtime/", "third_party/unity/", "third_party/freertos/")
 C_UNIT_FILES = {
     ".clangd",
     ".github/actions/native-analysis-compiler/action.yml",

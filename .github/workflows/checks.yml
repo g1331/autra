@@ -422,8 +422,9 @@ jobs:
         env:
           CC: ${{ matrix.compiler }}
         run: |
-          cmake -S tests/c -B build/c-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake -S tests/c --preset default
           cmake --build build/c-tests
+          cmake --build build/c-tests --target runtime_ide_index
           ctest --test-dir build/c-tests --output-on-failure
 
   required:

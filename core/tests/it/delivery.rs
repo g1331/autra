@@ -142,7 +142,7 @@ fn regeneration_changes_only_generated_directories() {
     let defaults = output.join(".gitignore");
     assert_eq!(
         fs::read(&defaults).unwrap(),
-        b"build*/\ncmake-build-*/\n.cache/\n"
+        b"build*/\ncmake-build-*/\n.cache/\n.vscode/\n.idea/\n.DS_Store\nThumbs.db\n"
     );
     let user_state: &[(&str, &[u8])] = &[
         (".git/HEAD", b"ref: refs/heads/main\n"),

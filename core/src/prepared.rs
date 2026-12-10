@@ -607,7 +607,9 @@ fn finish<'a>(
     insert(
         &mut files,
         ".gitignore".into(),
-        Cow::Borrowed(b"build*/\ncmake-build-*/\n.cache/\n"),
+        Cow::Borrowed(
+            b"build*/\ncmake-build-*/\n.cache/\n.vscode/\n.idea/\n.DS_Store\nThumbs.db\n",
+        ),
         None,
     )?;
     let mut digest = Sha256::new();

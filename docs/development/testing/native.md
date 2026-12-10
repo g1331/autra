@@ -18,10 +18,14 @@ ctest --test-dir build/c-tests --output-on-failure
 
 ### clangd 跳转
 
-`just test-c` 生成 `build/c-tests/compile_commands.json`，覆盖每个 `runtime/bsw/src/*.c`。在 VS Code 从仓库根目录打开工作区、启用 clangd 扩展。若其他 C 扩展也发布诊断，可关闭其 IntelliSense。根目录 `.clangd` 会指向编译数据库。在 CLion 中可打开 `tests/c/CMakeLists.txt` 并选择 Ninja，或载入仓库生成的 `compile_commands.json`。首次生成数据库后如仍见旧诊断，重启 clangd。可在命令行复查：
+CMake 配置时即生成 `build/c-tests/compile_commands.json`，覆盖 `runtime/{bsw,mcal,ecu,host,os}` 的运行时源码，OS 使用当前 Linux 或 Windows 的端口。日常 `just test-c` 构建并运行 Unity 用例。要单独检查全量运行时编译，可执行 `cmake --build build/c-tests --target runtime_ide_index`。
+
+在 VS Code 打开仓库根目录并安装工作区推荐的 clangd 和 CMake Tools 扩展。`.vscode/` 会在打开时配置 `tests/c`，并让 clangd 读取同一个编译数据库。在 CLion 打开 `tests/c/CMakeLists.txt` 作为项目，使用 `tests/c/CMakePresets.json` 中的 `default` 预设。预设需要 CMake 3.21+、Ninja，以及 PATH 中的 C 编译器（Windows 使用 MinGW-w64）。
+
+根目录 `.clangd` 关闭了 `UnusedIncludes`，保留编译器和 clang-tidy 诊断。可在命令行复查头文件解析：
 
 ```sh
-clangd --check=runtime/bsw/src/CanTp.c
+clangd --check=runtime/bsw/include/CanTp.h
 ```
 
 ### 单步调试

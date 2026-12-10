@@ -53,6 +53,7 @@ class CiSelectionTests(unittest.TestCase):
         self.assertTrue(selected["core"])
         self.assertTrue(selected["c_native"])
         self.assertTrue(selected["c_native_windows"])
+        self.assertTrue(selected["c_unit"])
 
     def test_runtime_c_change_runs_core_and_native_without_desktop_or_ui(self):
         selected = select_changes([{"filename": "runtime/mcal/src/Can.c", "status": "modified"}])
@@ -68,6 +69,7 @@ class CiSelectionTests(unittest.TestCase):
         for path in (
             ".clangd",
             "tests/c/CMakeLists.txt",
+            "tests/c/CMakePresets.json",
             "tests/c/fixtures/Com_Cfg.h",
             "third_party/unity/README.md",
             "third_party/unity/source-manifest.json",

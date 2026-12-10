@@ -1,4 +1,6 @@
 If:
-  PathMatch: ^(runtime/(bsw|mcal)|tests/c|third_party/unity)/.*
+  PathMatch: ^(runtime|tests/c|third_party)/.*
 CompileFlags:
   CompilationDatabase: build/c-tests
+Diagnostics:
+  UnusedIncludes: None
