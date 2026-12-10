@@ -26,6 +26,6 @@ uv run --locked python -B -m unittest discover -s tests/python -p test_developme
 
 FreeRTOS 升级是独立改动：核对来源、许可、上游 commit/tag 及 `third_party/freertos/` 中的两份 source manifest（`source-manifest.json`、`posix-source-manifest.json`），审阅补丁兼容性并完整执行原生消费者。
 
-按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，受控生产补丁已直接合入 `third_party/freertos/` 源码（`patches/` 归档仅用于上游升级对照），Cargo 构建与离线交付包构建均不依赖 `git` 或 `git apply`。`core-assets/build.rs` 直接校验并嵌入固定内核字节摘要，生成器将结果写入 `target.json`（`autosar-build-target-v4`）的 `kernelSha256`。`quality` 核验来源清单列出的文件和归档补丁摘要。
+按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，受控生产补丁已直接合入 `third_party/freertos/` 源码（`patches/` 归档仅用于上游升级对照），Cargo 构建与离线交付包构建均不依赖 `git` 或 `git apply`。`core-assets/build.rs` 直接校验并嵌入补丁合入后的内核字节摘要，生成器将结果写入 `target.json`（`autosar-build-target-v4`）的 `kernelSha256`。`quality` 也核验来源清单列出的文件，并在清单声明补丁摘要时核验对应补丁。
 
 链接检查以所选包根／构建输出及内核根为边界，根本身和树内的 symlink／reparse point 仍拒绝；宿主祖先目录的系统别名（如 macOS `/var`、`/tmp`）不属于交付树。不要通过 resolve 树内成员或仅调整测试临时目录来绕过链接检查。
