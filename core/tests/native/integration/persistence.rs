@@ -210,7 +210,7 @@ fn host_emulated_store_round_trips_and_recovers() {
         assert_eq!(fs::read(&image).unwrap(), saved, "{name}");
     }
 
-    // Verifies: SWS_NvM_00199, 00202, 00279
+    // Verifies: SWS_NvM_00199, 00279
     let mut damaged = saved.clone();
     damaged[fee_payload(&saved, 2)] ^= 0x80;
     fs::write(&image, &damaged).unwrap();

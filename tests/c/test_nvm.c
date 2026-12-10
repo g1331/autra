@@ -103,9 +103,9 @@ void tearDown(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
 }
 
-static void test_SWS_NvM_00334_writes_payload_and_crc_before_reporting_success(void)
+static void test_SWS_NvM_00410_writes_payload_and_crc_before_reporting_success(void)
 {
-    /* Verifies: SWS_NvM_00015, 00185, 00208, 00210, 00212, 00256, 00270, 00280, 00346, 00410 */
+    /* Verifies: SWS_NvM_00015, 00185, 00208, 00210, 00212, 00256, 00270, 00280, 00346 */
     uint8 stored[sizeof(transfer)] = {0u};
     TEST_ASSERT_EQUAL_UINT(E_OK, NvM_WriteBlock(BLOCK_ID, payload));
     TEST_ASSERT_EQUAL_INT(NVM_REQ_PENDING, block_result());
@@ -160,7 +160,7 @@ static void test_SWS_NvM_00898_reads_into_permanent_ram_for_null_destination(voi
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_SWS_NvM_00334_writes_payload_and_crc_before_reporting_success);
+    RUN_TEST(test_SWS_NvM_00410_writes_payload_and_crc_before_reporting_success);
     RUN_TEST(test_SWS_NvM_00898_reads_into_permanent_ram_for_null_destination);
     return UNITY_END();
 }
