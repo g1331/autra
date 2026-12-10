@@ -63,6 +63,7 @@ typedef enum {
 
 typedef struct {
     Fee_PhaseType phase;
+    boolean running;       /**< MainFunction ownership, protected by FEE_STATE. */
     boolean waiting;       /**< Fls owns the shared buffer while this is set. */
     boolean scanning;      /**< Standby preparation leads to scan instead of transfer. */
     boolean copying;       /**< Current record is a live copy from the old bank. */
@@ -83,8 +84,7 @@ static const Fee_ConfigType *fee_config FEE_VAR_CLEARED; /**< Borrowed until the
 static Fee_JobType fee_job FEE_VAR_CLEARED; /**< Admission and buffer ownership under FEE_STATE. */
 static MemIf_JobResultType fee_result FEE_VAR_CLEARED; /**< Last accepted job, under FEE_STATE. */
 static boolean fee_starting FEE_VAR_CLEARED;           /**< Startup in progress, under FEE_STATE. */
-static boolean fee_running FEE_VAR_CLEARED;       /**< MainFunction ownership, under FEE_STATE. */
-static Fee_EngineType fee_engine FEE_VAR_CLEARED; /**< Only the MainFunction owner mutates it. */
+static Fee_EngineType fee_engine FEE_VAR_CLEARED;      /**< Engine state owned by MainFunction. */
 #define FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
 
@@ -772,10 +772,10 @@ static FEE_CODE void Fee_Tick(const Fee_JobType *job)
 FEE_CODE void Fee_MainFunction(void)
 {
     SchM_Enter_Fee_FEE_STATE();
-    const boolean run = (fee_config != NULL_PTR) && !fee_running;
+    const boolean run = (fee_config != NULL_PTR) && !fee_engine.running;
     const Fee_JobType job = fee_job;
     if (run) {
-        fee_running = TRUE;
+        fee_engine.running = TRUE;
     }
     SchM_Exit_Fee_FEE_STATE();
     if (run) {
@@ -785,7 +785,7 @@ FEE_CODE void Fee_MainFunction(void)
             Fee_Tick(&job);
         }
         SchM_Enter_Fee_FEE_STATE();
-        fee_running = FALSE;
+        fee_engine.running = FALSE;
         SchM_Exit_Fee_FEE_STATE();
     }
 }
