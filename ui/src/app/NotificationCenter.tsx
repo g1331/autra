@@ -33,6 +33,13 @@ const itemIcons = {
   success: CircleCheck,
 };
 
+const itemToneTitleKeys = {
+  error: 'shell.toast.titleError',
+  warning: 'shell.toast.titleWarning',
+  info: 'shell.toast.titleInfo',
+  success: 'shell.toast.titleSuccess',
+} as const;
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }
@@ -71,7 +78,7 @@ export function NotificationCenter({
   muted,
   hasWorkspace,
   hasProblems,
-  hasRejection,
+  activeRejectionId,
   onOpenChange,
   onToggleMuted,
   onMarkRead,
@@ -87,7 +94,7 @@ export function NotificationCenter({
   muted: boolean;
   hasWorkspace: boolean;
   hasProblems: boolean;
-  hasRejection: boolean;
+  activeRejectionId: string | null;
   onOpenChange: (open: boolean) => void;
   onToggleMuted: () => void;
   onMarkRead: (id: string) => void;
@@ -144,8 +151,13 @@ export function NotificationCenter({
 
   useEffect(() => {
     if (!open) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
+    const tick = () => setNow(Date.now());
+    const immediate = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 30_000);
+    return () => {
+      window.clearTimeout(immediate);
+      window.clearInterval(timer);
+    };
   }, [open]);
 
   const alertItems = useMemo(() => items.filter((item) => isAlertTone(item.tone)), [items]);
@@ -154,7 +166,6 @@ export function NotificationCenter({
   const showFilterBar = items.length > 0 && hasAlertItems && hasInfoItems;
   const effectiveFilter = showFilterBar ? filter : 'all';
   const visibleItems = effectiveFilter === 'alerts' ? alertItems : items;
-  const latestRejectedId = useMemo(() => items.find((item) => item.rejected)?.id ?? null, [items]);
 
   const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
   const bellTooltip = muted
@@ -372,8 +383,12 @@ export function NotificationCenter({
                 const isUnreadVisual = !item.read || unreadSnapshotIds.has(item.id);
                 const alertItem = isAlertTone(item.tone);
                 const countLabel = item.count > 99 ? '×99+' : `×${item.count}`;
-                const showRejectionAction =
-                  Boolean(item.rejected) && hasRejection && item.id === latestRejectedId;
+                const showRejectionAction = Boolean(
+                  item.rejected && activeRejectionId && item.id === activeRejectionId,
+                );
+                const statusAnnouncement = isUnreadVisual
+                  ? `${t(itemToneTitleKeys[item.tone])} · ${t('shell.notifications.unreadStatus')}`
+                  : t(itemToneTitleKeys[item.tone]);
                 return (
                   <li
                     key={item.id}
@@ -396,6 +411,7 @@ export function NotificationCenter({
                             aria-hidden="true"
                           />
                         ) : null}
+                        <span className="visually-hidden">{statusAnnouncement}</span>
                       </span>
                       <p className="notification-item-message" title={headline.slice(0, 3000)}>
                         {headline.slice(0, 3000)}

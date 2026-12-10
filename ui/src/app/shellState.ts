@@ -56,6 +56,7 @@ export type ShellState = {
   notificationCenterOpen: boolean;
   activeNoticeId: string | null;
   activeNoticeSeq: number;
+  rejectionNoticeId: string | null;
   operationLog: { command: string; outcome: 'done' | 'failed'; detail: Text }[];
   toolWindow: ToolWindow | null;
   lastToolWindow: ToolWindow;
@@ -97,6 +98,7 @@ export function initialShellState(): ShellState {
     notificationCenterOpen: false,
     activeNoticeId: null,
     activeNoticeSeq: 0,
+    rejectionNoticeId: null,
     operationLog: [],
     toolWindow: null,
     lastToolWindow: 'problems',

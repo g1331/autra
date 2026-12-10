@@ -875,6 +875,7 @@ export default function App() {
     : undefined;
   const showFloatingToast =
     Boolean(c.notice) &&
+    Boolean(activeNoticeId) &&
     !previewOpen &&
     !c.settingsOpen &&
     !startSurface &&
@@ -1751,7 +1752,7 @@ export default function App() {
               muted={notificationsMuted}
               hasWorkspace={Boolean(c.workspace)}
               hasProblems={c.problemCount > 0}
-              hasRejection={Boolean(c.rejection)}
+              activeRejectionId={c.rejection ? (c.rejectionNoticeId ?? null) : null}
               onOpenChange={(next) => c.setNotificationCenterOpen?.(next)}
               onToggleMuted={() => c.toggleNotificationsMuted?.()}
               onMarkRead={(id) => c.markNotificationRead?.(id)}

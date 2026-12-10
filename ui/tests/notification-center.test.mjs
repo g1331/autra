@@ -682,7 +682,7 @@ describe('Full App Notification Center integration (counterexamples #1-#8)', () 
         muted: false,
         hasWorkspace: true,
         hasProblems: true,
-        hasRejection: false,
+        activeRejectionId: null,
         onOpenChange,
         onToggleMuted: vi.fn(),
         onMarkRead: vi.fn(),
@@ -700,6 +700,10 @@ describe('Full App Notification Center integration (counterexamples #1-#8)', () 
     expect(within(popover).getByTestId('notification-item-count').textContent).toBe('×99+');
     // Filter bar hidden when only alert items exist
     expect(within(popover).queryByTestId('notifications-filter-bar')).toBeNull();
+    // Visually-hidden status announces localized tone title + unread status for screen readers
+    expect(popover.querySelector('.notification-item-lead .visually-hidden')?.textContent).toBe(
+      `${translate('shell.toast.titleError')} · ${translate('shell.notifications.unreadStatus')}`,
+    );
 
     fireEvent.click(
       within(popover).getByRole('button', { name: translate('shell.toast.openProblems') }),
@@ -717,5 +721,244 @@ describe('Full App Notification Center integration (counterexamples #1-#8)', () 
 
     fireEvent.click(within(popover).getByTestId('notifications-clear-all'));
     expect(onClearAll).toHaveBeenCalledOnce();
+  });
+
+  test('skips out-of-range Date timestamps like 1e20 in localStorage and avoids false merging when details share a >200-char prefix', () => {
+    localStorage.setItem(
+      NOTIFICATIONS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        items: [
+          {
+            id: 'oob-updated',
+            tone: 'error',
+            fallbackText: 'Out of range updatedAt',
+            count: 1,
+            createdAt: 1_700_000_000_000,
+            updatedAt: 1e20,
+            read: false,
+          },
+          {
+            id: 'oob-created',
+            tone: 'warning',
+            fallbackText: 'Out of range createdAt',
+            count: 1,
+            createdAt: 1e20,
+            updatedAt: 1_700_000_000_000,
+            read: false,
+          },
+          {
+            id: 'valid-ts',
+            tone: 'info',
+            fallbackText: 'Valid timestamp entry',
+            count: 1,
+            createdAt: 1_700_000_000_000,
+            updatedAt: 1_700_000_000_000,
+            read: true,
+          },
+        ],
+      }),
+    );
+    const restored = readPersistedNotifications();
+    expect(restored.map((item) => item.id)).toEqual(['valid-ts']);
+
+    // Rendering restored items in NotificationCenter never throws RangeError
+    const view = render(
+      React.createElement(NotificationCenter, {
+        items: restored,
+        open: true,
+        muted: false,
+        hasWorkspace: true,
+        hasProblems: false,
+        activeRejectionId: null,
+        onOpenChange: vi.fn(),
+        onToggleMuted: vi.fn(),
+        onMarkRead: vi.fn(),
+        onMarkAllRead: vi.fn(),
+        onRemove: vi.fn(),
+        onClearAll: vi.fn(),
+        onOpenProblems: vi.fn(),
+        onOpenLog: vi.fn(),
+        onOpenRejectionDetails: vi.fn(),
+      }),
+    );
+    expect(view.getByTestId('notification-center-popover').textContent).toContain(
+      'Valid timestamp entry',
+    );
+    view.unmount();
+
+    // Two distinct failures sharing a >220-char prefix must remain separate entries
+    const sharedPrefix = 'DIAG_PREFIX_'.repeat(20); // 240 chars > 200
+    let shell = { notifications: [], activeNoticeSeq: 0 };
+    shell = recordNotification(
+      shell,
+      {
+        tone: 'error',
+        text: 'Validation failed',
+        detail: `${sharedPrefix} /Configuration/Com/PduA invalid period`,
+      },
+      1_700_000_001_000,
+    );
+    shell = recordNotification(
+      shell,
+      {
+        tone: 'error',
+        text: 'Validation failed',
+        detail: `${sharedPrefix} /Configuration/Com/PduB missing signal`,
+      },
+      1_700_000_002_000,
+    );
+    expect(shell.notifications).toHaveLength(2);
+    expect(shell.notifications.map((n) => n.count)).toEqual([1, 1]);
+  });
+
+  test('refreshes relative timestamps immediately when opened programmatically (Ctrl+K / View menu)', () => {
+    vi.useFakeTimers();
+    const baseTime = new Date('2026-12-10T10:00:00Z').getTime();
+    vi.setSystemTime(baseTime);
+
+    const items = [
+      {
+        id: 't-1',
+        tone: 'info',
+        fallbackText: 'Timestamp test notice',
+        count: 1,
+        createdAt: baseTime,
+        updatedAt: baseTime,
+        read: true,
+      },
+    ];
+    const props = {
+      items,
+      open: false,
+      muted: false,
+      hasWorkspace: true,
+      hasProblems: false,
+      activeRejectionId: null,
+      onOpenChange: vi.fn(),
+      onToggleMuted: vi.fn(),
+      onMarkRead: vi.fn(),
+      onMarkAllRead: vi.fn(),
+      onRemove: vi.fn(),
+      onClearAll: vi.fn(),
+      onOpenProblems: vi.fn(),
+      onOpenLog: vi.fn(),
+      onOpenRejectionDetails: vi.fn(),
+    };
+    const view = render(React.createElement(NotificationCenter, props));
+
+    // Advance clock 3 minutes while closed, then open via prop (simulating Ctrl+K or View menu)
+    vi.setSystemTime(baseTime + 180_000);
+    view.rerender(React.createElement(NotificationCenter, { ...props, open: true }));
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    const popover = view.getByTestId('notification-center-popover');
+    expect(popover.querySelector('.notification-item-time')?.textContent).toBe(
+      translate('shell.notifications.minutesAgo', { minutes: 3 }),
+    );
+    expect(popover.querySelector('.notification-item-lead .visually-hidden')?.textContent).toBe(
+      translate('shell.toast.titleInfo'),
+    );
+  });
+
+  test('binds rejection details action strictly to the active rejection notification and hides it on older rejected items when newer is deleted', () => {
+    const { view, getCtrl } = renderStatefulApp();
+    const mockRejection = {
+      action: 'apply',
+      summary: 'Rejected change',
+      diagnostics: [],
+    };
+
+    // Record rejected notification A, then rejected notification B
+    act(() => {
+      getCtrl().store.patch({
+        rejection: mockRejection,
+        notice: { tone: 'error', text: 'Rejected change A', rejected: true },
+      });
+    });
+    act(() => {
+      getCtrl().store.patch({
+        rejection: mockRejection,
+        notice: { tone: 'error', text: 'Rejected change B', rejected: true },
+      });
+    });
+
+    fireEvent.click(view.getByTestId('statusbar-notifications-trigger'));
+    const popover = view.getByTestId('notification-center-popover');
+    const itemsBefore = within(popover).getAllByTestId('notification-item');
+    expect(itemsBefore).toHaveLength(2);
+    // Only B (newest, index 0) shows "查看详情"; older A (index 1) must NOT show it
+    expect(
+      within(itemsBefore[0]).queryByRole('button', { name: translate('action.viewDetails') }),
+    ).not.toBeNull();
+    expect(
+      within(itemsBefore[1]).queryByRole('button', { name: translate('action.viewDetails') }),
+    ).toBeNull();
+
+    // Deleting B clears rejectionNoticeId so A still must NOT gain "查看详情" pointing to B's rejection
+    fireEvent.click(within(itemsBefore[0]).getByTestId('notification-item-remove'));
+    const itemsAfter = within(popover).getAllByTestId('notification-item');
+    expect(itemsAfter).toHaveLength(1);
+    expect(itemsAfter[0].textContent).toContain('Rejected change A');
+    expect(
+      within(itemsAfter[0]).queryByRole('button', { name: translate('action.viewDetails') }),
+    ).toBeNull();
+  });
+
+  test('decouples activeNoticeId from inline project-entry NoticeBanner so closing Notification Center or toggling DND never re-pops floating toasts after switching views', () => {
+    const { view, getCtrl } = renderStatefulApp();
+
+    // 1. Switch to project-entry (startSurface) with an active warning notice (inline NoticeBanner visible)
+    act(() => {
+      getCtrl().store.patch({
+        activeDocument: { kind: 'project-entry' },
+        notice: { tone: 'warning', text: 'Project entry inline warning' },
+      });
+    });
+    expect(view.getByText('Project entry inline warning')).toBeTruthy();
+    expect(view.queryByTestId('workspace-notice-toast')).toBeNull();
+
+    // Open and close Notification Center while on project-entry:
+    // inline NoticeBanner must stay visible (c.notice preserved), while activeNoticeId is cleared!
+    fireEvent.click(view.getByTestId('statusbar-notifications-trigger'));
+    fireEvent.click(view.getByTestId('notifications-close'));
+    expect(view.getByText('Project entry inline warning')).toBeTruthy();
+    expect(getCtrl().activeNoticeId).toBeNull();
+
+    // Switching away from project-entry to architecture must NOT retroactively pop the floating toast
+    act(() => {
+      getCtrl().store.patch({ activeDocument: { kind: 'architecture' } });
+    });
+    expect(view.queryByTestId('workspace-notice-toast')).toBeNull();
+
+    // 2. Notice recorded while Notification Center is open sets activeNoticeId: null directly
+    fireEvent.click(view.getByTestId('statusbar-notifications-trigger'));
+    act(() => {
+      getCtrl().setNotice({ tone: 'error', text: 'Arrived while center open' });
+    });
+    expect(getCtrl().activeNoticeId).toBeNull();
+    expect(view.queryByTestId('workspace-notice-toast')).toBeNull();
+    fireEvent.click(view.getByTestId('notifications-close'));
+    expect(view.queryByTestId('workspace-notice-toast')).toBeNull();
+
+    // 3. On project-entry, toggling DND keeps inline NoticeBanner while clearing activeNoticeId
+    act(() => {
+      getCtrl().store.patch({
+        activeDocument: { kind: 'project-entry' },
+        notice: { tone: 'info', text: 'Inline info before DND' },
+      });
+    });
+    expect(view.getByText('Inline info before DND')).toBeTruthy();
+    act(() => {
+      getCtrl().toggleNotificationsMuted();
+    });
+    expect(view.getByText('Inline info before DND')).toBeTruthy();
+    expect(getCtrl().activeNoticeId).toBeNull();
+    act(() => {
+      getCtrl().toggleNotificationsMuted();
+      getCtrl().store.patch({ activeDocument: { kind: 'architecture' } });
+    });
+    expect(view.queryByTestId('workspace-notice-toast')).toBeNull();
   });
 });

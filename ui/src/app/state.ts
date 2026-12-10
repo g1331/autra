@@ -40,22 +40,47 @@ export function workbenchSnapshot({
 }
 
 function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): WorkbenchPatch {
-  let notificationPatch: Partial<ShellState> | undefined;
+  const notificationPatch: Partial<ShellState> = {};
+  let hasNotificationPatch = false;
+  const centerOpen = patch.notificationCenterOpen ?? state.shell.notificationCenterOpen;
+  const muted = patch.notificationsMuted ?? state.shell.notificationsMuted;
+  let recordedRejectionNoticeId: string | null = null;
+
   if (Object.hasOwn(patch, 'notice') && patch.notice !== undefined) {
     if (patch.notice === null) {
       if (!Object.hasOwn(patch, 'activeNoticeId')) {
-        notificationPatch = { activeNoticeId: null };
+        notificationPatch.activeNoticeId = null;
+        hasNotificationPatch = true;
       }
     } else if (
       !Object.is(state.shell.notice, patch.notice) &&
       !Object.hasOwn(patch, 'notifications')
     ) {
-      notificationPatch = recordNotification(state.shell, patch.notice);
+      const recorded = recordNotification(state.shell, patch.notice);
+      const suppressFloating = centerOpen || (muted && patch.notice.tone !== 'error');
+      notificationPatch.notifications = recorded.notifications;
+      notificationPatch.activeNoticeSeq = recorded.activeNoticeSeq;
+      notificationPatch.activeNoticeId = suppressFloating ? null : recorded.activeNoticeId;
+      if (patch.notice.rejected || (patch.rejection !== undefined && patch.rejection !== null)) {
+        recordedRejectionNoticeId = recorded.activeNoticeId;
+        notificationPatch.rejectionNoticeId = recorded.activeNoticeId;
+      }
+      hasNotificationPatch = true;
     }
   }
+
+  if (
+    recordedRejectionNoticeId === null &&
+    !Object.hasOwn(patch, 'rejectionNoticeId') &&
+    (patch.rejection === null || patch.projection === null)
+  ) {
+    notificationPatch.rejectionNoticeId = null;
+    hasNotificationPatch = true;
+  }
+
   return {
     ...patch,
-    ...(notificationPatch ?? {}),
+    ...(hasNotificationPatch ? notificationPatch : {}),
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
     ...(patch.toolWindow !== undefined && patch.toolWindow !== null

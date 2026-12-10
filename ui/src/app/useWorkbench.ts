@@ -374,12 +374,14 @@ function useWorkbenchController() {
     setNotificationCenterOpen: (next: boolean | ((previous: boolean) => boolean)) => {
       const current = session.stateRef.current;
       const resolved = typeof next === 'function' ? next(current.notificationCenterOpen) : next;
-      const inWorkspace =
-        Boolean(current.workspace) && current.activeDocument.kind !== 'project-entry';
+      const startSurface = !current.workspace || current.activeDocument.kind === 'project-entry';
       session.patchState({
         notificationCenterOpen: resolved,
-        ...(!resolved && inWorkspace && current.notice
-          ? { notice: null, activeNoticeId: null }
+        ...(!resolved
+          ? {
+              activeNoticeId: null,
+              ...(!startSurface && current.notice ? { notice: null } : {}),
+            }
           : {}),
       });
     },
@@ -399,36 +401,55 @@ function useWorkbenchController() {
       session.patchState({
         notifications: next,
         ...(current.activeNoticeId === id ? { notice: null, activeNoticeId: null } : {}),
+        ...(current.rejectionNoticeId === id ? { rejectionNoticeId: null } : {}),
       });
     },
     clearNotifications: () => {
       const current = session.stateRef.current;
-      if (current.notifications.length === 0 && !current.notice && !current.activeNoticeId) return;
+      if (
+        current.notifications.length === 0 &&
+        !current.notice &&
+        !current.activeNoticeId &&
+        !current.rejectionNoticeId
+      ) {
+        return;
+      }
       session.patchState({
         notifications: [],
         notice: null,
         activeNoticeId: null,
+        rejectionNoticeId: null,
       });
     },
     setNotificationsMuted: (next: boolean | ((previous: boolean) => boolean)) => {
       const current = session.stateRef.current;
       const resolved = typeof next === 'function' ? next(current.notificationsMuted) : next;
+      const startSurface = !current.workspace || current.activeDocument.kind === 'project-entry';
+      const clearNonErrorNotice = Boolean(current.notice && current.notice.tone !== 'error');
       writePersistedNotificationsMuted(resolved);
       session.patchState({
         notificationsMuted: resolved,
-        ...(!resolved && current.notice && current.notice.tone !== 'error'
-          ? { notice: null, activeNoticeId: null }
+        ...(clearNonErrorNotice
+          ? {
+              activeNoticeId: null,
+              ...(!startSurface ? { notice: null } : {}),
+            }
           : {}),
       });
     },
     toggleNotificationsMuted: () => {
       const current = session.stateRef.current;
       const resolved = !current.notificationsMuted;
+      const startSurface = !current.workspace || current.activeDocument.kind === 'project-entry';
+      const clearNonErrorNotice = Boolean(current.notice && current.notice.tone !== 'error');
       writePersistedNotificationsMuted(resolved);
       session.patchState({
         notificationsMuted: resolved,
-        ...(!resolved && current.notice && current.notice.tone !== 'error'
-          ? { notice: null, activeNoticeId: null }
+        ...(clearNonErrorNotice
+          ? {
+              activeNoticeId: null,
+              ...(!startSurface ? { notice: null } : {}),
+            }
           : {}),
       });
     },

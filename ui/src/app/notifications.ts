@@ -137,7 +137,7 @@ export function notificationSignature(
   renderedDetail?: string,
 ): string {
   const normalizedHeadline = renderedText.trim();
-  const normalizedDetail = (renderedDetail ?? '').trim().slice(0, 200);
+  const normalizedDetail = (renderedDetail ?? '').trim();
   return `${tone}\0${normalizedHeadline}\0${normalizedDetail}`;
 }
 
@@ -322,16 +322,22 @@ export function serializePersistedNotifications(items: readonly NotificationItem
   return encoded;
 }
 
+function isValidTimestamp(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    !Number.isNaN(new Date(value).getTime())
+  );
+}
+
 function parsePersistedNotificationItem(raw: unknown): NotificationItem | null {
   if (!isPlainRecord(raw)) return null;
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
   if (typeof raw.tone !== 'string' || !VALID_TONES.has(raw.tone as NoticeTone)) return null;
   if (typeof raw.fallbackText !== 'string' || !raw.fallbackText.trim()) return null;
   if (typeof raw.read !== 'boolean') return null;
-  if (typeof raw.createdAt !== 'number' || !Number.isFinite(raw.createdAt) || raw.createdAt <= 0) {
-    return null;
-  }
-  if (typeof raw.updatedAt !== 'number' || !Number.isFinite(raw.updatedAt) || raw.updatedAt <= 0) {
+  if (!isValidTimestamp(raw.createdAt) || !isValidTimestamp(raw.updatedAt)) {
     return null;
   }
   if (typeof raw.count !== 'number' || !Number.isFinite(raw.count) || raw.count < 1) {
