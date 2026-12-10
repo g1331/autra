@@ -270,6 +270,9 @@ class PublishCoverageTests(unittest.TestCase):
             "3,708 / 4,850",
             "86f2bc8",
             "2026-12-09 08:33 UTC",
+            "entire R24-11 SWS document",
+            "CanSM, CanNm, Nm, Fls",
+            "v0.3.0 (#868)",
         ):
             self.assertIn(expected, content)
 

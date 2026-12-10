@@ -494,10 +494,33 @@ class CoverageTests(unittest.TestCase):
         for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
         self.assertNotIn("CanSM", coverage.SUBSTITUTES)
-        self.assertEqual(coverage.BY_LABEL["E2E"].note, "v0.3.0")
-        self.assertEqual(coverage.BY_LABEL["LinIf"].note, "v0.4.0")
-        self.assertEqual(coverage.BY_LABEL["IoHwAb"].note, "v0.4.0")
-        self.assertEqual(coverage.BY_LABEL["CanTrcv"].note, "v1.0.0")
+        self.assertEqual(coverage.BY_LABEL["EcuM"].status, coverage.SUBSTITUTE)
+        expected_stages = {
+            "E2E": "v0.3.0",
+            "EcuM": "v0.4.0",
+            "WdgM": "v0.4.0",
+            "WdgIf": "v0.4.0",
+            "CanTrcv": "v0.4.0",
+            "LinIf": "v0.4.0",
+            "LinSM": "v0.4.0",
+            "LinTrcv": "v0.4.0",
+            "Lin": "v0.4.0",
+            "IoHwAb": "v0.4.0",
+            "Dio": "v0.4.0",
+            "Adc": "v0.4.0",
+            "Pwm": "v0.4.0",
+            "Wdg": "v0.4.0",
+            "Mcu": "v1.0.0",
+            "Port": "v1.0.0",
+            "Gpt": "v1.0.0",
+            "Icu": "v1.0.0",
+            "Ocu": "v1.0.0",
+            "Spi": "v1.0.0",
+            "I2c": "v1.0.0",
+        }
+        for label, stage in expected_stages.items():
+            with self.subTest(module=label):
+                self.assertEqual(coverage.BY_LABEL[label].note, stage)
         for render in (coverage.focused, coverage.full):
             svg = render({module.document: coverage.Tally(1, 1, 0, 0) for module in coverage.TABLE if module.status == coverage.DELIVERED})
             for label in modules:
@@ -508,10 +531,45 @@ class CoverageTests(unittest.TestCase):
                 self.assertIn("v0.3.0", svg)
             self.assertIn("v0.4.0", svg)
             self.assertIn("v1.0.0", svg)
+            self.assertIn("entire R24-11 SWS document", svg)
+            self.assertIn("#868", svg)
             if render is coverage.focused:
-                self.assertRegex(svg, r">Mcu · Gpt · Wdg</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
+                self.assertRegex(svg, r">Mcu · Port · Gpt</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
+                self.assertRegex(svg, r">Wdg</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
+                self.assertRegex(svg, r">WdgM</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
+                self.assertRegex(svg, r">CanTrcv</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
+                self.assertRegex(svg, r">Dio</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
                 self.assertIn(">CDD BusSM</text>", svg)
                 self.assertNotIn("CanSM substitute", svg)
+
+    def test_svg_module_boxes_never_overlap_and_stay_in_bounds(self):
+        ns = {"svg": "http://www.w3.org/2000/svg"}
+        tallies = {module.document: coverage.Tally(200, 50, 10, 20) for module in coverage.TABLE if module.status == coverage.DELIVERED}
+        for render in (coverage.focused, coverage.full):
+            with self.subTest(render=render.__name__):
+                root = ElementTree.fromstring(render(tallies))
+                width = float(root.attrib["width"])
+                height = float(root.attrib["height"])
+                boxes: list[tuple[str, float, float, float, float]] = []
+                for group in root.findall("svg:g", ns):
+                    rect = group.find("svg:rect", ns)
+                    if rect is None:
+                        continue
+                    title = group.findtext("svg:title", default="", namespaces=ns)
+                    x = float(rect.attrib["x"])
+                    y = float(rect.attrib["y"])
+                    w = float(rect.attrib["width"])
+                    h = float(rect.attrib["height"])
+                    self.assertGreaterEqual(x, 0.0, title)
+                    self.assertGreaterEqual(y, 0.0, title)
+                    self.assertLessEqual(x + w, width, title)
+                    self.assertLessEqual(y + h, height, title)
+                    boxes.append((title, x, y, w, h))
+                self.assertGreater(len(boxes), 20)
+                for index, (label_a, ax, ay, aw, ah) in enumerate(boxes):
+                    for label_b, bx, by, bw, bh in boxes[index + 1:]:
+                        overlaps = ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
+                        self.assertFalse(overlaps, f"overlapping SVG boxes: {label_a!r} and {label_b!r}")
 
     def test_tally_counts_verified_gaps_and_unreviewed_items(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -521,10 +579,19 @@ class CoverageTests(unittest.TestCase):
             )
             archive = root / "official/spec.zip"
             self.assertEqual(coverage.documents(archive), {"Demo", "DemoTT"})
-            self.assertEqual(coverage.tally(archive, root, "Demo"), coverage.Tally(total=8, verified=3, gap=1, open=4))
+            result = coverage.tally(archive, root, "Demo")
+            self.assertEqual(result, coverage.Tally(total=8, verified=3, gap=1, open=4))
+            self.assertEqual(result.in_scope, 8)
+            self.assertEqual(result.in_scope_percent, 38)
+            out_of_scope_only = coverage.Tally(total=50, verified=0, gap=0, open=0)
+            self.assertEqual(out_of_scope_only.in_scope, 0)
+            self.assertEqual(out_of_scope_only.in_scope_percent, 0)
 
     def test_ring_segments_follow_the_counts_in_order(self):
         tallies = {module.document: coverage.Tally(200, 50, 10, 20) for module in coverage.TABLE if module.status == coverage.DELIVERED}
+        self.assertEqual(tallies["CANInterface"].percent, 25)
+        self.assertEqual(tallies["CANInterface"].in_scope, 80)
+        self.assertEqual(tallies["CANInterface"].in_scope_percent, 62)
         canvas = coverage.Canvas(100, 100, tallies)
         canvas.ring(50, 50, "CANInterface", 10)
         circumference = 2 * math.pi * 10
@@ -537,6 +604,15 @@ class CoverageTests(unittest.TestCase):
         for render in (coverage.focused, coverage.full):
             svg = render(tallies)
             ElementTree.fromstring(svg)
+            self.assertIn(
+                "CanIf: SWS_CANInterface, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items); "
+                "known gaps 10, not yet reviewed 20, outside the supported configuration 120",
+                svg,
+            )
+            self.assertIn(
+                "RTE: SWS_RTE, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items);",
+                svg,
+            )
         self.assertIn("Delivered: 19 of 123 BSW modules", svg)
 
 

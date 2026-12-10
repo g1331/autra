@@ -8,8 +8,10 @@ Two SVG files come from one module table and one accounting run:
 
 A delivered module's ring spans all items of its SWS: verified (Verifies: and 已核对),
 known gaps, items not reviewed yet, and the rest (not applicable to the supported
-configuration) as the track. The number is the verified share. The figures are computed
-from the archive on each run, like the requirements command, and are never committed.
+configuration) as the track. The ring percentage uses the full SWS document as its
+denominator, while tooltips also report the verified share among in-scope items. The
+figures are computed from the archive on each run, like the requirements command, and
+are never committed.
 """
 
 from __future__ import annotations
@@ -47,8 +49,8 @@ def d(label: str, document: str) -> Module:
 GROUPS: list[tuple[str, list[Module]]] = [
     ("System Services", [
         d("Os", "OS"), d("BswM", "BSWModeManager"), d("Det", "DefaultErrorTracer"),
-        m("EcuM", "ECUStateManager", "v1.0.0", SUBSTITUTE), m("WdgM", "WatchdogManager"),
-        m("WdgIf", "WatchdogInterface"), m("FiM", "FunctionInhibitionManager"),
+        m("EcuM", "ECUStateManager", "v0.4.0", SUBSTITUTE), m("WdgM", "WatchdogManager", "v0.4.0"),
+        m("WdgIf", "WatchdogInterface", "v0.4.0"), m("FiM", "FunctionInhibitionManager"),
         m("HwTm", "HWTestManager"), m("StbM", "SynchronizedTimeBaseManager"),
         m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
         m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
@@ -69,7 +71,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
         d("CanSM", "CANStateManager"), d("CanNm", "CANNetworkManagement"),
-        m("CanTrcv", "CANTransceiverDriver", "v1.0.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
+        m("CanTrcv", "CANTransceiverDriver", "v0.4.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
         m("CanTSyn", "TimeSyncOverCAN"), m("J1939Tp", "SAEJ1939TransportLayer"),
         m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),
         m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol"), m("TtcanIf", "TTCANInterface", "—")]),
@@ -111,9 +113,9 @@ MCAL = [
     m("Lin", "LINDriver", "v0.4.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
     m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
     m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
-    m("Dio", "DIODriver", "v1.0.0"), m("Adc", "ADCDriver", "v1.0.0"), m("Gpt", "GPTDriver", "v1.0.0"),
-    m("Pwm", "PWMDriver", "v1.0.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
-    m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), m("Wdg", "WatchdogDriver", "v1.0.0"),
+    m("Dio", "DIODriver", "v0.4.0"), m("Adc", "ADCDriver", "v0.4.0"), m("Gpt", "GPTDriver", "v1.0.0"),
+    m("Pwm", "PWMDriver", "v0.4.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
+    m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), m("Wdg", "WatchdogDriver", "v0.4.0"),
     d("Fls", "FlashDriver"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
     m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
 ]
@@ -146,7 +148,15 @@ class Tally:
 
     @property
     def percent(self) -> int:
-        return round(100 * self.verified / self.total)
+        return round(100 * self.verified / self.total) if self.total else 0
+
+    @property
+    def in_scope(self) -> int:
+        return self.verified + self.gap + self.open
+
+    @property
+    def in_scope_percent(self) -> int:
+        return round(100 * self.verified / self.in_scope) if self.in_scope else 0
 
 
 def documents(archive: Path) -> set[str]:
@@ -206,15 +216,26 @@ class Canvas:
             start += length
         self.text(cx, cy + r / 4.5, f"{counts.percent}%" if r > 15 else str(counts.percent), r / 1.7, "#111827", "700", "middle")
 
+    def _delivered_title(self, label: str, document: str) -> str:
+        counts = self.tallies[document]
+        outside = counts.total - counts.in_scope
+        return (
+            f"{escape(label)}: SWS_{document}, {counts.total} items; "
+            f"verified {counts.verified} ({counts.percent}% of full SWS, "
+            f"{counts.in_scope_percent}% of {counts.in_scope} in-scope items); "
+            f"known gaps {counts.gap}, not yet reviewed {counts.open}, "
+            f"outside the supported configuration {outside}"
+        )
+
+    def titled_ring(self, cx: float, cy: float, module: Module, r: float) -> None:
+        self.parts.append(f"<g><title>{self._delivered_title(module.label, module.document)}</title>")
+        self.ring(cx, cy, module.document, r)
+        self.parts.append("</g>")
+
     def module(self, x: float, y: float, w: float, module: Module, large: bool) -> None:
         if module.status == DELIVERED:
-            counts = self.tallies[module.document]
             h = 56 if large else 36
-            self.parts.append(
-                f"<g><title>{escape(module.label)}: SWS_{module.document}, {counts.total} items; verified {counts.verified}, "
-                f"known gaps {counts.gap}, not yet reviewed {counts.open}, outside the supported configuration "
-                f"{counts.total - counts.verified - counts.gap - counts.open}</title>"
-            )
+            self.parts.append(f"<g><title>{self._delivered_title(module.label, module.document)}</title>")
             self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h}" rx="7" fill="#ffffff" stroke="#9ca3af"/>')
             self.text(x + 10, y + h / 2 + 5, module.label, 15 if large else 13, "#111827", "700")
             self.ring(x + w - (30 if large else 20), y + h / 2, module.document, 19 if large else 13)
@@ -223,7 +244,11 @@ class Canvas:
         substitute = module.status == SUBSTITUTE
         fill, stroke, ink = ("#eef4ff", "#6b8fd6", "#1e3a8a") if substitute else ("#f3f4f6", "#d1d5db", "#6b7280")
         h = 56 if large else 22
-        self.parts.append(f"<g><title>{escape(module.label)}: SWS_{module.document}, {'host substitute' if substitute else 'not provided'}</title>")
+        status_text = "host substitute" if substitute else "not provided"
+        if module.note and module.note != "—":
+            status_text = f"{status_text}, planned {module.note}"
+        doc_prefix = f"SWS_{module.document}, " if module.document else ""
+        self.parts.append(f"<g><title>{escape(module.label)}: {doc_prefix}{escape(status_text)}</title>")
         self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-dasharray="3 2"/>')
         if large:
             if substitute:
@@ -271,12 +296,18 @@ def full(tallies: dict[str, Tally]) -> str:
     cross = micro + 54
     canvas = Canvas(width, cross + 160, tallies)
     canvas.text(20, 30, "AUTOSAR Classic Platform R24-11 — module coverage", 18, "#111827", "700")
-    canvas.text(20, 52, f"{summary()} Each ring spans every item of the module's SWS; the number is the verified percentage.", 13, "#4b5563")
+    canvas.text(
+        20,
+        52,
+        f"{summary()} Each ring's percentage uses the entire R24-11 SWS document as its denominator (hover for in-scope share).",
+        13,
+        "#4b5563",
+    )
     canvas.panel(20, 66, width - 40, 34)
     canvas.text(width / 2, 88, "Application Layer — multiple SWCs: sender/receiver, synchronous client/server", 13, weight="700", anchor="middle")
     canvas.panel(20, 106, width - 40, 34, fill="#fff7f2", stroke="#f0b49a")
     canvas.text(width / 2, 128, "Runtime Environment (RTE + BSW Scheduler)", 13, weight="700", anchor="middle")
-    canvas.ring(width - 44, 123, RTE.document, 13)
+    canvas.titled_ring(width - 44, 123, RTE, 13)
     x = 20.0
     for title, items in GROUPS:
         canvas.panel(x, body, column + 16, body_h, title)
@@ -294,7 +325,11 @@ def full(tallies: dict[str, Tally]) -> str:
     canvas.panel(20, cross, width - 40, 62, "Cross-cutting specifications")
     for index, item in enumerate(CROSS):
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
-    canvas.legend(cross + 92, f"Versions follow docs/architecture/roadmap.md. {DISCLAIMER}")
+    canvas.legend(
+        cross + 92,
+        "Versions follow docs/architecture/roadmap.md. Newly landed M2 modules (CanSM, CanNm, Nm, Fls) "
+        f"receive inline SWS tagging in v0.3.0 (#868). {DISCLAIMER}",
+    )
     return canvas.svg()
 
 
@@ -310,13 +345,21 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.text(width / 2, 74, "Application Layer — multiple SWCs: sender/receiver, synchronous client/server", 16, weight="700", anchor="middle")
     canvas.panel(20, 108, width - 40, 56, fill="#fff7f2", stroke="#f0b49a")
     canvas.text(width / 2, 142, "Runtime Environment (RTE + BSW Scheduler)", 16, weight="700", anchor="middle")
-    canvas.ring(width - 60, 136, RTE.document, 19)
+    canvas.titled_ring(width - 60, 136, RTE, 19)
     top, row1, row2, bottom = 176, 432, 536, 640
     canvas.panel(20, top, 320, bottom - top - 12, "System Services")
-    for label, x, y in (("Os", 36, 36), ("BswM", 184, 36), ("Det", 36, 104), ("EcuM", 184, 104), ("Dem", 36, 172)):
+    for label, x, y in (
+        ("Os", 36, 36),
+        ("BswM", 184, 36),
+        ("Det", 36, 104),
+        ("EcuM", 184, 104),
+        ("Dem", 36, 172),
+        ("WdgM", 184, 172),
+    ):
         place(label, x, top + y)
     canvas.panel(30, row2, 300, 92, "Microcontroller Drivers", fill="#ffffff")
-    canvas.module(46, row2 + 30, 268, Module("Mcu · Gpt · Wdg", "", ABSENT, "v1.0.0"), True)
+    canvas.module(40, row2 + 30, 154, Module("Mcu · Port · Gpt", "", ABSENT, "v1.0.0"), True)
+    place("Wdg", 204, row2 + 30, 116)
     x = 352
     canvas.panel(x, top, 164, row1 - top - 12, "Memory Services & CRC")
     place("NvM", x + 16, top + 36)
@@ -349,8 +392,8 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.text(width / 2, bottom + 30, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in v1.0.0", 15, weight="700", anchor="middle")
     canvas.legend(
         bottom + 82,
-        "Each ring spans every item of the module's R24-11 SWS; the number is the verified share. "
-        f"Most of each standard lies outside the supported configuration. {DISCLAIMER}",
+        "Rings use the entire R24-11 SWS document as denominator (hover for in-scope share). "
+        f"M2 modules (CanSM/CanNm/Nm/Fls) receive inline SWS tagging in v0.3.0 (#868). {DISCLAIMER}",
     )
     return canvas.svg()
 
@@ -374,5 +417,9 @@ def generate(output: Path, root: Path = ROOT) -> int:
     for item in TABLE:
         if item.status == DELIVERED:
             counts = tallies[item.document]
-            print(f"  {item.label}: {counts.verified}/{counts.total} verified, {counts.gap} gaps, {counts.open} not yet reviewed")
+            print(
+                f"  {item.label}: {counts.verified}/{counts.total} verified ({counts.percent}% full SWS, "
+                f"{counts.in_scope_percent}% of {counts.in_scope} in-scope), "
+                f"{counts.gap} gaps, {counts.open} not yet reviewed"
+            )
     return 0
