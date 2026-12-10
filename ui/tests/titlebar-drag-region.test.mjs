@@ -2,7 +2,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import { BreadcrumbBar } from '../src/app/BreadcrumbBar';
 import { previewLanguage, translate } from '../src/i18n';
@@ -151,6 +151,13 @@ test('BreadcrumbBar marks current document title draggable when no object is sel
   expect(active.getAttribute('title')).toBe(translate('shell.document.architecture'));
   expect(active.querySelector('span').hasAttribute('data-tauri-drag-region')).toBe(true);
   expectNoDragInsideButtons(nav);
+});
+
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/app/CommandPalette'),
+  ]);
 });
 
 test('opened project topbar exposes drag regions across all blank containers without breaking buttons', async () => {
@@ -318,8 +325,11 @@ test('opened project topbar exposes drag regions across all blank containers wit
   expect(referencesBtn.getAttribute('aria-pressed')).toBe('true');
 
   fireEvent.click(header.querySelector('.toolbar-search'));
-  const paletteDialog = document.querySelector('[role="dialog"]');
-  expect(paletteDialog).toBeTruthy();
+  const paletteDialog = await waitFor(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    return dialog;
+  });
   fireEvent.keyDown(paletteDialog, { key: 'Escape' });
 
   fireEvent.click(

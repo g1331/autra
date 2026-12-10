@@ -1,6 +1,6 @@
 # 覆盖率报告
 
-覆盖率用于定位未执行路径，不设百分比门槛，也不能单凭相同行覆盖率删除测试。先准备[平台依赖](../environment.md)，从仓库根目录运行：
+覆盖率用于定位未执行路径。`Coverage reports` 工作流为四套报告设置覆盖率下限，单凭行覆盖率相同仍无法判断测试能否删除。先准备[平台依赖](../environment.md)，从仓库根目录运行：
 
 ```powershell
 cargo install cargo-llvm-cov --version 0.9.1 --locked
@@ -40,7 +40,30 @@ uv run --locked --group coverage python -m autosar_tooling.c_coverage
 
 GCC 13 偶尔输出负计数。gcovr 会逐处告警并继续生成报告，在日志和工件中的 `gcov-warnings.txt` 保留源码位置与原始数值。分诊拒绝或错误分支前，先核对对应位置是否有计数告警。
 
-独立的 `Coverage reports`（`test-coverage.yml`）在每日定时（UTC 19:30）及手动运行时生成四份 Linux 工件，保留 14 天。其他分支手动运行时可生成 Rust、UI 和 Python 工件。该工作流独立于 PR 和 `CI required`。测试失败仍使报告作业失败，可渲染的数据会随工件上传。查看失败运行时，先核对运行结果、提交和测试范围，再结合源码解释 JSON 中的未执行路径。
+## 覆盖率下限
 
+初始下限取自 [`master` 的覆盖率运行 48447367455](https://github.com/g1331/autra/actions/runs/48447367455)，预留约 2.5–3.0 个百分点。默认值由 [`scripts/publish_coverage.py`](../../../scripts/publish_coverage.py) 中的 `COVERAGE_FLOORS` 统一维护。门户卡片在主指标下方显示对应的 `Ratchet floor`，发布脚本检查表中的全部指标。
 
-master 上的四份报告和架构图均生成成功后，工作流将同次运行的 HTML 与徽章一起部署到 GitHub Pages。Rust 徽章引用从工作区测量中筛出的 `core/` 行覆盖报告，工作区完整报告仍保存在 Rust 工件中。UI 徽章取 Vitest 汇总 JSON 的行覆盖率，Python 徽章取 coverage.py 合计语句和分支后显示的百分比，C 的两枚徽章取 gcovr 汇总 JSON 的行、分支覆盖率。任一报告或架构图未生成成功时，Pages 保留上次成功发布的内容。
+| 套件 | 主指标下限（基线实测） | 第二项指标下限（基线实测） |
+| --- | --- | --- |
+| C 运行时与生成 C | 行 70.0%（72.6%） | 分支 49.0%（51.9%） |
+| Rust Core | 行 83.0%（85.87%） | 函数 78.0%（80.67%） |
+| TypeScript UI | 行 80.0%（82.65%） | 分支 72.0%（74.6%） |
+| Python 工具 | 语句与分支合计 73.0%（75.6%） | 分支 68.0%（70.6%） |
+
+在本地可下载一次工作流运行的工件，再用同一入口组装门户和检查下限。例如，从仓库根目录在 Bash 中运行：
+
+```bash
+gh run download 48447367455 -R g1331/autra -p 'coverage-*-linux' -D build/coverage/ratchet/reports
+python3 scripts/publish_coverage.py build/coverage/ratchet/reports build/coverage/ratchet/site/coverage
+```
+
+默认要求四份报告齐全。`--allow-partial` 为缺失报告显示 `Unavailable`，并检查其余报告。`--no-check-thresholds` 仅用于生成门户，卡片仍显示配置下限。`--thresholds PATH` 可替换整张下限表，JSON 必须使用 `COVERAGE_FLOORS` 的套件和指标键，每项为 0 到 100 之间的有限数值。
+
+脚本按源报告中的数值比较，等于下限即通过。只要有指标低于下限，脚本会先写出门户、HTML 报告和徽章，再输出套件、指标、实测值、下限和差值，返回退出码 1。GitHub Actions 也将这张表写入运行摘要。覆盖率稳定提升后应提高对应下限。删除大块遗留或样板代码确实改变覆盖率时，允许在 PR 中用测量结果和明确理由说明下调。
+
+## 工作流与发布
+
+独立的 `Coverage reports`（`test-coverage.yml`）在每日定时（UTC 19:30）及手动运行时检查 `master` 的四套 Linux 报告。在其他分支手动运行时检查 Rust Core、UI 和 Python。工作流独立于 PR 和 `CI required`。各测试作业继续上传可渲染的报告，工件保留 14 天。下限检查失败时，可从失败运行下载 `coverage-portal` 工件，打开 `index.html` 查看该次报告。
+
+`master` 上的四份报告和架构图均生成成功且下限检查通过后，工作流将同次运行的 HTML 与徽章部署到 GitHub Pages。某项失败时，Pages 保留上次成功发布的内容。Rust 卡片和徽章使用从工作区测量中筛出的 `core/` 数据，工作区完整报告仍保存在 Rust 工件中。UI 徽章取 Vitest 汇总 JSON 的行覆盖率，Python 徽章取 coverage.py 合计语句和分支后显示的百分比，C 的两枚徽章取 gcovr 汇总 JSON 的行、分支覆盖率。

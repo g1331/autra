@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import {
   buildQuickOpenItems,
@@ -774,6 +774,17 @@ function setupMockAppBackend({ integrationCandidate = true, dirtyInitial = true 
   };
 }
 
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/features/views/CommunicationView'),
+    import('../src/features/views/DiagnosticsView'),
+    import('../src/features/editing/ContainerView'),
+    import('../src/app/CommandPalette'),
+    import('../src/app/PreviewDialogs'),
+  ]);
+});
+
 async function openMockApp(options) {
   localStorage.setItem('autra.language', 'en');
   previewLanguage('en');
@@ -917,7 +928,7 @@ test('Ctrl+P Quick Open jumps to CAN signal with commFocus and ECUC object with 
   await waitFor(() => expect(findPaletteOption(palette, /VehicleSpeed/)).toBeTruthy());
   fireEvent.keyDown(input, { key: 'Enter' });
 
-  await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('communication-view')).not.toBeNull());
   expect(view.queryByTestId('command-palette')).toBeNull();
   expect(
     view.container.querySelector('[data-frame-row="canif-rx"]')?.classList.contains('selected'),
@@ -999,7 +1010,7 @@ test('Ctrl+P Quick Open jumps to diagnostic DID, DTC/Dem event, 0x31 routine, an
   await waitFor(() => expect(findPaletteOption(didPalette, /VinDid/)).toBeTruthy());
   fireEvent.keyDown(didInput, { key: 'Enter' });
 
-  await waitFor(() => expect(view.getByTestId('diag-panel-did')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('diag-panel-did')).not.toBeNull());
   expect(
     view.container.querySelector('[data-did-row="dcm-did-vin"]')?.getAttribute('data-highlighted'),
   ).toBe('true');
@@ -1016,7 +1027,7 @@ test('Ctrl+P Quick Open jumps to diagnostic DID, DTC/Dem event, 0x31 routine, an
   await waitFor(() => expect(findPaletteOption(dtcPalette, /DemEvent_CanBusOff/)).toBeTruthy());
   fireEvent.keyDown(dtcInput, { key: 'Enter' });
 
-  await waitFor(() => expect(view.getByTestId('diag-panel-dem')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('diag-panel-dem')).not.toBeNull());
   expect(
     view.container
       .querySelector('[data-dem-event-row="dem-ev-busoff"]')
@@ -1076,7 +1087,7 @@ test('Repeated Quick Open selection re-scrolls the highlighted diagnostic row an
   );
   expect(diagNavBtn).toBeTruthy();
   fireEvent.click(diagNavBtn);
-  await waitFor(() => expect(view.getByTestId('diag-panel-did')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('diag-panel-did')).not.toBeNull());
 
   // Jump via Quick Open to Dem event 0xC07388
   fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
@@ -1085,7 +1096,7 @@ test('Repeated Quick Open selection re-scrolls the highlighted diagnostic row an
   fireEvent.change(input1, { target: { value: 'c07388' } });
   await waitFor(() => expect(findPaletteOption(palette1, /DemEvent_CanBusOff/)).toBeTruthy());
   fireEvent.keyDown(input1, { key: 'Enter' });
-  await waitFor(() => expect(view.getByTestId('diag-panel-dem')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('diag-panel-dem')).not.toBeNull());
 
   const demRow = view.container.querySelector('[data-dem-event-row="dem-ev-busoff"]');
   expect(demRow?.getAttribute('data-highlighted')).toBe('true');
@@ -1103,7 +1114,7 @@ test('Repeated Quick Open selection re-scrolls the highlighted diagnostic row an
 
   // Alt+Left back to the unfocused diagnostics history entry restores the default did tab
   fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
-  await waitFor(() => expect(view.getByTestId('diag-panel-did')).toBeTruthy());
+  await waitFor(() => expect(view.queryByTestId('diag-panel-did')).not.toBeNull());
 
   // Desktop sourceSurface selector: with collapsed left nav rail (`button[aria-label="Project tree"]`
   // preceding `aside[aria-label="Project tree"]`), scoping to `aside[aria-label=...]` finds the

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, CircleX, Info, ListChecks, TriangleAlert } from 'lucide-react';
 import { message, useLocale } from '../i18n';
@@ -31,12 +31,134 @@ export type LocateTarget = {
   sourceId: string | null;
 };
 
+const LOCATE_WAIT_TIMEOUT_MS = 5000;
+
+function findLocateElements(objectId: string, fieldId: string | null) {
+  const field = fieldId
+    ? (Array.from(document.querySelectorAll<HTMLElement>('[data-field-id]')).find(
+        (element) => element.dataset.fieldId === fieldId,
+      ) ?? null)
+    : null;
+  const title =
+    Array.from(document.querySelectorAll<HTMLElement>('[data-object-title]')).find(
+      (element) => element.dataset.objectTitle === objectId,
+    ) ?? null;
+  return { field, title };
+}
+
+function applyLocateFocus(field: HTMLElement | null, title: HTMLElement | null) {
+  const focus = field ?? title;
+  focus?.scrollIntoView({ block: 'nearest' });
+  focus?.focus({ preventScroll: true });
+  const row = field?.closest<HTMLElement>('[data-parameter-row]');
+  if (row) {
+    row.classList.remove('is-locate-highlight');
+    void row.offsetWidth;
+    row.classList.add('is-locate-highlight');
+    window.setTimeout(() => row.classList.remove('is-locate-highlight'), 2200);
+  }
+}
+
+/**
+ * Waits across lazy ConfigurationDocument chunk resolution before focusing, scrolling,
+ * and highlighting the located parameter cell or container title.
+ */
+function scheduleLocateFocus(objectId: string, fieldId: string | null): () => void {
+  let cancelled = false;
+  let rafId = 0;
+  let observer: MutationObserver | null = null;
+  let timeoutId = 0;
+
+  const cleanup = () => {
+    cancelled = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    if (timeoutId) {
+      window.clearTimeout(timeoutId);
+      timeoutId = 0;
+    }
+  };
+
+  const ensureObserver = () => {
+    if (cancelled || observer) return;
+    const root = document.querySelector('.document-content') ?? document.body;
+    observer = new MutationObserver(() => {
+      scheduleAttempt();
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    timeoutId = window.setTimeout(cleanup, LOCATE_WAIT_TIMEOUT_MS);
+  };
+
+  const attempt = () => {
+    rafId = 0;
+    if (cancelled) return;
+
+    // Lazy ConfigurationDocument chunk is still resolving; stay armed until it mounts.
+    if (document.querySelector('[data-testid="document-view-fallback"]')) {
+      ensureObserver();
+      return;
+    }
+
+    // Abort if the user navigated away from the configuration tab while waiting.
+    const configDocTab = document.getElementById(tabId('documents', 'configuration-'));
+    if (observer && configDocTab?.getAttribute('aria-selected') === 'false') {
+      cleanup();
+      return;
+    }
+
+    // The parameter cell exists only in the container view.
+    const containerTab = document.getElementById(tabId('configuration-view', 'container'));
+    if (containerTab?.getAttribute('aria-selected') === 'false') {
+      containerTab.click();
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (cancelled) return;
+        const { field, title } = findLocateElements(objectId, fieldId);
+        applyLocateFocus(field, title);
+        cleanup();
+      });
+      return;
+    }
+
+    const { field, title } = findLocateElements(objectId, fieldId);
+    if (field || (!fieldId && title) || (containerTab && title)) {
+      applyLocateFocus(field, title);
+      cleanup();
+      return;
+    }
+
+    ensureObserver();
+  };
+
+  const scheduleAttempt = () => {
+    if (cancelled || rafId) return;
+    rafId = requestAnimationFrame(attempt);
+  };
+
+  scheduleAttempt();
+  return cleanup;
+}
+
 /**
  * The problem locate relay (interaction spec): handle drafts, reveal the tree node, show the
  * object in the container view, then focus the parameter cell, else the container title, else
  * open the source file.
  */
 export function useLocate(c: ProblemsView) {
+  const cancelLocateRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      cancelLocateRef.current?.();
+      cancelLocateRef.current = null;
+    },
+    [],
+  );
   const targets = useMemo(
     () => ({
       objects: new Map(c.projection?.objects.map((object) => [object.objectId, object])),
@@ -77,34 +199,12 @@ export function useLocate(c: ProblemsView) {
       c.setTreeFilter('');
       c.setObjectFilter('');
       if (target.objectId) {
+        const objectId = target.objectId;
         if (current) c.openDocument({ kind: 'configuration' });
-        else await c.selectObject(target.objectId);
+        else await c.selectObject(objectId);
         if (target.fieldId) c.setActiveFieldId(target.fieldId);
-        requestAnimationFrame(() => {
-          // The parameter cell exists only in the container view.
-          const containerTab = document.getElementById(tabId('configuration-view', 'container'));
-          if (containerTab?.getAttribute('aria-selected') === 'false') containerTab.click();
-          requestAnimationFrame(() => {
-            const field = target.fieldId
-              ? Array.from(document.querySelectorAll<HTMLElement>('[data-field-id]')).find(
-                  (element) => element.dataset.fieldId === target.fieldId,
-                )
-              : null;
-            const title = Array.from(
-              document.querySelectorAll<HTMLElement>('[data-object-title]'),
-            ).find((element) => element.dataset.objectTitle === target.objectId);
-            const focus = field ?? title;
-            focus?.scrollIntoView({ block: 'nearest' });
-            focus?.focus({ preventScroll: true });
-            const row = field?.closest<HTMLElement>('[data-parameter-row]');
-            if (row) {
-              row.classList.remove('is-locate-highlight');
-              void row.offsetWidth;
-              row.classList.add('is-locate-highlight');
-              window.setTimeout(() => row.classList.remove('is-locate-highlight'), 2200);
-            }
-          });
-        });
+        cancelLocateRef.current?.();
+        cancelLocateRef.current = scheduleLocateFocus(objectId, target.fieldId);
       } else if (target.sourceId) await c.readSource(target.sourceId);
     };
     if (current) await run();

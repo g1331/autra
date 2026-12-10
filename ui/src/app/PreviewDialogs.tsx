@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useLocale } from '../i18n';
 import type { Workbench } from './useWorkbench';
 import {
@@ -7,7 +7,6 @@ import {
   renderProjectPreview,
   renderDbcExportPreview,
 } from '../features/project/ProjectDialogs';
-import { DbcDeltaDialog } from '../features/project/DbcDeltaDialog';
 import { renderChangePreview } from '../features/editing/ChangePreviewDialog';
 import {
   renderApplicationPreview,
@@ -15,6 +14,12 @@ import {
   renderGenerationPreview,
   renderHandoffImport,
 } from '../features/delivery/DeliveryDialogs';
+
+const DbcDeltaDialog = lazy(() =>
+  import('../features/project/DbcDeltaDialog').then((m) => ({
+    default: m.DbcDeltaDialog,
+  })),
+);
 
 export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
   const locale = useLocale();
@@ -28,7 +33,19 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
     renderApplicationPreview(c, locale, applicationFile, setApplicationFile) ??
     renderProjectPreview(c, locale, projectFile, setProjectFile) ??
     renderDbcExportPreview(c, locale, dbcChannel, setDbcChannel) ??
-    (c.dbcDeltaOpen ? <DbcDeltaDialog controller={c} locale={locale} /> : null) ??
+    (c.dbcDeltaOpen ? (
+      <Suspense
+        fallback={
+          <div
+            className="modal-loading-shield"
+            aria-busy="true"
+            data-testid="modal-loading-shield"
+          />
+        }
+      >
+        <DbcDeltaDialog controller={c} locale={locale} />
+      </Suspense>
+    ) : null) ??
     renderSavePreview(c, locale) ??
     renderGenerationPreview(c, locale) ??
     renderHandoffImport(c, locale)

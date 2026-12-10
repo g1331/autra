@@ -14,6 +14,14 @@
 .modal-backdrop[data-state='closed'] {
   animation: autra-backdrop-out var(--motion-instant) var(--motion-ease-exit) forwards;
 }
+/* Transparent viewport shield blocking background clicks while a lazy modal chunk resolves. */
+.modal-loading-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: transparent;
+  pointer-events: auto;
+}
 .workbench-dialog {
   width: min(720px, 96vw);
   max-height: min(90dvh, calc(100dvh - 24px));
