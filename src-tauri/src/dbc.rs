@@ -4,8 +4,9 @@ use crate::workbench::{
     StoredRecentProject, display_path_string,
 };
 use autosar_config_core::dbc::{
-    DbcChannelInput, DbcDeltaApplyOutcome, DbcDeltaPreview, DbcDeltaRequest, DbcExportBundle,
-    DbcExportReport, DbcInspectionReport, DbcProjectCreationPreview, DbcProjectCreationRequest,
+    DbcChannelAdditionPreview, DbcChannelAdditionRequest, DbcChannelAdditionStats, DbcChannelInput,
+    DbcDeltaApplyOutcome, DbcDeltaPreview, DbcDeltaRequest, DbcExportBundle, DbcExportReport,
+    DbcInspectionReport, DbcProjectCreationPreview, DbcProjectCreationRequest,
     WorkspaceDbcChannelInfo, inspect_dbc_files,
 };
 use autosar_config_core::{Workspace, WorkspaceView};
@@ -271,6 +272,79 @@ pub(crate) async fn apply_dbc_delta_update(
 ) -> Result<Reply<DbcDeltaApplyOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         run_apply_dbc_delta_update(&state, &fingerprint, &request, &revision)
+    })
+    .await
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct DbcChannelAdditionApplyResult {
+    workspace: WorkspaceView,
+    stats: DbcChannelAdditionStats,
+    history_depth: u32,
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn preview_dbc_channel_addition(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: DbcChannelAdditionRequest,
+) -> Result<Reply<DbcChannelAdditionPreview>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        let operation = state.begin(
+            &fingerprint,
+            autosar_config_core::product_message!("backend.operation.preview_dbc_channel_addition"),
+            OperationKind::Read,
+        )?;
+        let preview = operation
+            .snapshot
+            .workspace()?
+            .preview_dbc_channel_addition(&request)?;
+        operation.commit(|session| {
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Dbc,
+                Path::new(request.dbc_path.trim()),
+            );
+            Ok(preview)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn apply_dbc_channel_addition(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: DbcChannelAdditionRequest,
+    revision: String,
+) -> Result<Reply<DbcChannelAdditionApplyResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        let operation = state.begin(
+            &fingerprint,
+            autosar_config_core::product_message!("backend.operation.apply_dbc_channel_addition"),
+            OperationKind::Edit,
+        )?;
+        let mut workspace = operation.snapshot.workspace()?.clone();
+        let stats = workspace.apply_dbc_channel_addition(&request, &revision)?;
+        let result = DbcChannelAdditionApplyResult {
+            workspace: workspace.view(),
+            stats,
+            history_depth: workspace.history_state().undo_depth,
+        };
+        operation.commit(move |session| {
+            session.invalidate()?;
+            session.workspace = Some(Arc::new(workspace));
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Dbc,
+                Path::new(request.dbc_path.trim()),
+            );
+            Ok(result)
+        })
     })
     .await
 }

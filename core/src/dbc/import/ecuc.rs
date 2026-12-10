@@ -28,7 +28,7 @@ fn extract_ecuc_module<'a>(
         .ok_or_else(|| format!("missing standard ECUC module {name}").into())
 }
 
-pub(super) fn render_ecuc(
+pub(in crate::dbc) fn render_ecuc(
     channels: &[PlannedChannel<'_>],
     tx_period_ms: u32,
     diag_req_id: u32,

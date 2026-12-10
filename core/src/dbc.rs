@@ -6,6 +6,7 @@
 //! Standard DBC exchange boundary: inspection, AUTOSAR R24-11 project import,
 //! and per-channel DBC export derived from the AUTOSAR model as Single Source of Truth.
 
+mod channel_add;
 mod diff_merge;
 mod export;
 mod import;
@@ -19,6 +20,11 @@ use crate::project_model::ProjectProjection;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub use channel_add::{
+    DbcChannelAdditionPreview, DbcChannelAdditionRequest, DbcChannelAdditionStats, DbcNameRemap,
+    DbcNameRemapKind, apply_dbc_channel_addition, apply_dbc_channel_addition_text,
+    preview_dbc_channel_addition, preview_dbc_channel_addition_text, suggest_next_dbc_channel_name,
+};
 pub use diff_merge::{
     apply_dbc_delta_update, apply_dbc_delta_update_text, list_workspace_dbc_channels,
     preview_dbc_delta_update, preview_dbc_delta_update_text,
@@ -83,6 +89,8 @@ pub enum DbcNoticeSeverity {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum DbcFindingCode {
     DuplicateChannelName,
+    InvalidChannelName,
+    EcuNodeRequired,
     InvalidCanId,
     DuplicateCanId,
     InvalidFrameLength,
@@ -452,6 +460,42 @@ pub(crate) fn signal_source_id(
 }
 
 impl Workspace {
+    pub fn suggest_next_dbc_channel_name(&self) -> Result<String, LocalizedText> {
+        suggest_next_dbc_channel_name(self)
+    }
+
+    pub fn preview_dbc_channel_addition(
+        &self,
+        request: &DbcChannelAdditionRequest,
+    ) -> Result<DbcChannelAdditionPreview, LocalizedText> {
+        preview_dbc_channel_addition(self, request)
+    }
+
+    pub fn preview_dbc_channel_addition_text(
+        &self,
+        request: &DbcChannelAdditionRequest,
+        input: &DbcTextInput,
+    ) -> Result<DbcChannelAdditionPreview, LocalizedText> {
+        preview_dbc_channel_addition_text(self, request, input)
+    }
+
+    pub fn apply_dbc_channel_addition(
+        &mut self,
+        request: &DbcChannelAdditionRequest,
+        revision: &str,
+    ) -> Result<DbcChannelAdditionStats, LocalizedText> {
+        apply_dbc_channel_addition(self, request, revision)
+    }
+
+    pub fn apply_dbc_channel_addition_text(
+        &mut self,
+        request: &DbcChannelAdditionRequest,
+        input: &DbcTextInput,
+        revision: &str,
+    ) -> Result<DbcChannelAdditionStats, LocalizedText> {
+        apply_dbc_channel_addition_text(self, request, input, revision)
+    }
+
     /// Preview creating a standard AUTOSAR R24-11 project from one or more DBC files.
     pub fn preview_dbc_project_creation(
         request: &DbcProjectCreationRequest,

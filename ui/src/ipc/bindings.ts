@@ -78,6 +78,21 @@ export const commands = {
       request,
       revision,
     }),
+  previewDbcChannelAddition: (fingerprint: string, request: DbcChannelAdditionRequest) =>
+    __TAURI_INVOKE<Reply<DbcChannelAdditionPreview>>('preview_dbc_channel_addition', {
+      fingerprint,
+      request,
+    }),
+  applyDbcChannelAddition: (
+    fingerprint: string,
+    request: DbcChannelAdditionRequest,
+    revision: string,
+  ) =>
+    __TAURI_INVOKE<Reply<DbcChannelAdditionApplyResult_Serialize>>('apply_dbc_channel_addition', {
+      fingerprint,
+      request,
+      revision,
+    }),
   previewSaveAsProject: (fingerprint: string, directory: string) =>
     __TAURI_INVOKE<Reply<ProjectCreationPreview>>('preview_save_as_project', {
       fingerprint,
@@ -645,6 +660,62 @@ export type DataPort = {
   aliveTimeoutMs: number | null;
 };
 
+export type DbcChannelAdditionApplyResult =
+  DbcChannelAdditionApplyResult_Serialize | DbcChannelAdditionApplyResult_Deserialize;
+
+export type DbcChannelAdditionApplyResult_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  stats: DbcChannelAdditionStats;
+  historyDepth: number;
+};
+
+export type DbcChannelAdditionApplyResult_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  stats: DbcChannelAdditionStats;
+  historyDepth: number;
+};
+
+export type DbcChannelAdditionPreview = {
+  revision: string;
+  canApply: boolean;
+  channelName: string;
+  suggestedChannelName: string;
+  assignedControllerId: number;
+  assignedCanIfCtrlId: number;
+  availableNodes: string[];
+  selectedEcuNode: string | null;
+  matchedWorkspaceEcuNode: boolean;
+  inferredFd: boolean;
+  effectiveFdEnabled: boolean;
+  effectiveNominalBitrate: number;
+  effectiveDataBitrate: number | null;
+  rxFrameCount: number;
+  txFrameCount: number;
+  mappedSignalCount: number;
+  messages: DbcMessageSummary[];
+  remappedNames: DbcNameRemap[];
+  findings: DbcFinding[];
+  preserved: DbcPreservedSummary;
+  files: SavePreviewFile[];
+};
+
+export type DbcChannelAdditionRequest = {
+  dbcPath: string;
+  channelName: string;
+  ecuNode: string | null;
+  fdEnabled: boolean | null;
+  nominalBitrate: number | null;
+  dataBitrate: number | null;
+};
+
+export type DbcChannelAdditionStats = {
+  channelName: string;
+  clusterPath: string;
+  addedFrames: number;
+  addedSignals: number;
+  remappedCount: number;
+};
+
 /**  One CAN channel input backed by a `.dbc` file on disk. */
 export type DbcChannelInput = {
   channelName: string;
@@ -766,6 +837,8 @@ export type DbcFinding = {
 /**  Machine-readable category for transparent unsupported items and conflicts. */
 export type DbcFindingCode =
   | 'duplicateChannelName'
+  | 'invalidChannelName'
+  | 'ecuNodeRequired'
   | 'invalidCanId'
   | 'duplicateCanId'
   | 'invalidFrameLength'
@@ -833,6 +906,15 @@ export type DbcMessageSummary = {
   totalSignalCount: number;
   signals: DbcSignalSummary[];
 };
+
+export type DbcNameRemap = {
+  kind: DbcNameRemapKind;
+  originalName: string;
+  generatedName: string;
+  conflictChannel: string | null;
+};
+
+export type DbcNameRemapKind = 'frame' | 'signal' | 'pdu' | 'port';
 
 /**  Severity of an unsupported feature or validation finding in DBC inspection. */
 export type DbcNoticeSeverity = 'error' | 'warning' | 'info';
@@ -2531,6 +2613,21 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyDbcDeltaUpdate>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyDbcDeltaUpdate>>;
+  };
+  preview_dbc_channel_addition: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewDbcChannelAddition>[0];
+      request: Parameters<typeof commands.previewDbcChannelAddition>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewDbcChannelAddition>>;
+  };
+  apply_dbc_channel_addition: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyDbcChannelAddition>[0];
+      request: Parameters<typeof commands.applyDbcChannelAddition>[1];
+      revision: Parameters<typeof commands.applyDbcChannelAddition>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyDbcChannelAddition>>;
   };
   preview_save_as_project: {
     args: {

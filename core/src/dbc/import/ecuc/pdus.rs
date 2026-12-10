@@ -248,16 +248,18 @@ pub(super) fn render_pdur_module(channels: &[PlannedChannel<'_>]) -> String {
             next_handle = next_handle.max(frame.pdur_handle + 1);
         }
     }
-    routes.push_str(&pdur_route_xml(
-        "DiagRequest",
-        "DiagRequestSdu",
-        next_handle,
-    ));
-    routes.push_str(&pdur_route_xml(
-        "DiagResponse",
-        "DiagResponseSdu",
-        next_handle + 1,
-    ));
+    if channels.first().is_some_and(|channel| channel.index == 0) {
+        routes.push_str(&pdur_route_xml(
+            "DiagRequest",
+            "DiagRequestSdu",
+            next_handle,
+        ));
+        routes.push_str(&pdur_route_xml(
+            "DiagResponse",
+            "DiagResponseSdu",
+            next_handle + 1,
+        ));
+    }
 
     format!(
         r#"<ECUC-MODULE-CONFIGURATION-VALUES>
