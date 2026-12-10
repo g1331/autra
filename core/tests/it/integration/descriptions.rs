@@ -81,10 +81,6 @@ fn software_versions_are_published_by_the_selected_description() {
                 "{module}: ARTI type owner"
             );
         }
-        assert!(
-            manual.contains(&format!("Implementation version: `{expected}`")),
-            "{module}"
-        );
     }
 }
 

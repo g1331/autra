@@ -37,7 +37,7 @@ Dcm 使用自己的 `DCM_STATE`，跨模块调用与应用回调都在区外。�
 | 交付描述 Dcm 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[Dcm]：SWS_BSW_00002 |
 | 交付描述 Dcm 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 Dcm 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[Dcm]：SWS_BSW_00038 |
 | SW-C 服务接口 | DCMServices 服务端口不由本次描述补全提供，保持原支持边界。差距 #187[Dcm]：SWS_BSW_00040 |
-| 交付描述 Dcm 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 OS 的 handle_width_and_schedule_order）[Dcm]：SWS_BSW_00054 |
+| 交付描述 Dcm 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[Dcm]：SWS_BSW_00054 |
 | 交付描述 Dcm 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[Dcm]：SWS_BSW_00061 |
 | 交付描述 Dcm 00238 | 已核对（artifacts 的 providedModeGroup 与 SwcBswMapping 保留 #186/#213 已交付关系；dcm_entities_declare_both_modes_for_every_possible_publisher 核对两个模式组及发布实体）[Dcm]：SWS_BSW_00238 |
 | Symbolic Name Value | Dcm_Cfg.h 导出所选接收／发送／连接／会话及协议符号；Ecu_RuntimeConfig.c 从 PduR_Cfg.h／ComM_Cfg.h 导入对端句柄。已核对（生成头与真实消费者）[Dcm]：SWS_BSW_00200 |

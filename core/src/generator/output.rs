@@ -226,6 +226,7 @@ const OWNED_LAYERS: &[&str] = &[
     "inputs",
     "meta",
     "include",
+    "tools",
     "runtime",
     "third_party",
     "cmake",

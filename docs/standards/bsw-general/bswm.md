@@ -37,7 +37,7 @@ BswM 只有一个 IMMEDIATE 的 ComM 模式输入和三条规则，动作是静�
 | 交付描述 BswM 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[BswM]：SWS_BSW_00001 |
 | 交付描述 BswM 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[BswM]：SWS_BSW_00002 |
 | 交付描述 BswM 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 BswM 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[BswM]：SWS_BSW_00038 |
-| 交付描述 BswM 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 OS 的 handle_width_and_schedule_order）[BswM]：SWS_BSW_00054 |
+| 交付描述 BswM 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[BswM]：SWS_BSW_00054 |
 | 交付描述 BswM 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[BswM]：SWS_BSW_00061 |
 | BSWMD 模式组 | BswM 的 BSWMD 没有 providedModeGroup，因此没有需要映射的 synchronizedModeGroup。 已核对（BSWMD 生成）[BswM]：SWS_BSW_00238 |
 | Symbolic Name Value | 配置、动作与通道比较包含 ComM_Cfg.h 并使用 ComMConf_ComMChannel_*；独立非默认句柄生成工程实际运行。已核对（生成头与真实消费者）[BswM]：SWS_BSW_00200 |

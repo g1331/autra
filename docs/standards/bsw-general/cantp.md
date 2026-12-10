@@ -33,7 +33,7 @@
 | 交付描述 CanTp 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #831[CanTp]：SWS_BSW_00002 |
 | 交付描述 CanTp 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 CanTp 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[CanTp]：SWS_BSW_00038 |
 | 交付描述 CanTp 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #831[CanTp]：SWS_BSW_00061 |
-| 交付描述 CanTp 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 OS 的 handle_width_and_schedule_order）[CanTp]：SWS_BSW_00054 |
+| 交付描述 CanTp 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[CanTp]：SWS_BSW_00054 |
 | Symbolic Name Value | CanTp_Cfg.h 唯一导出所选配置符号；生成配置从实际提供方的配置头导入，symbolic_handles_compile_link_and_run_renamed_nondefault_mapping 编译、链接并运行。已核对（生成头与真实消费者）[CanTp]：SWS_BSW_00200 |
 | 开发错误 |  | 不适用（配置：ECUC_CanTp_00239=true）[CanTp]：SWS_BSW_00255、00201、00203、00045、00243、00049、00212、00050 |
 | 扩展生产错误 | CanTp SWS 第 7 章按模板记录扩展生产错误；只有配置了 Dem 事件引用时才报告 | 已核对（规范原文）[CanTp]：SWS_BSW_00204；不适用（配置：ECUC_CanTp_00307）[CanTp]：SWS_BSW_00205、00143、00046、00066、00206、00207、00208 |
