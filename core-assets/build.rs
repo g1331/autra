@@ -164,7 +164,13 @@ fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     let mut rows = BTreeMap::new();
     check_runtime_directory(&root.join("runtime"));
-    for directory in ["runtime/bsw", "runtime/host", "runtime/ecu", "runtime/os"] {
+    for directory in [
+        "runtime/bsw",
+        "runtime/mcal",
+        "runtime/host",
+        "runtime/ecu",
+        "runtime/os",
+    ] {
         scan_runtime(root, directory, &mut rows);
     }
     for relative in ["LICENSE", "NOTICE"] {

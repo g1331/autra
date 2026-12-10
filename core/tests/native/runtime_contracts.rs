@@ -96,6 +96,8 @@ fn det_consumer(scratch: &Path, fixture: &str) -> PathBuf {
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
         .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
+        .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
         .arg(root.join("runtime/bsw/src"))
@@ -202,6 +204,8 @@ fn det_reports_concurrently_without_changing_callout_results() {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
+        .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
         .arg("-I")
         .arg(root.join("runtime/bsw/src"))
         .arg("-c")
@@ -401,6 +405,8 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
         .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
+        .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
         .arg(root.join("runtime/bsw/src"))
@@ -579,7 +585,11 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
     let sources = scratch.join("src");
     std::fs::create_dir(&include).unwrap();
     std::fs::create_dir(&sources).unwrap();
-    for family in ["runtime/bsw/include", "runtime/host/include"] {
+    for family in [
+        "runtime/bsw/include",
+        "runtime/mcal/include",
+        "runtime/host/include",
+    ] {
         for entry in std::fs::read_dir(root.join(family)).unwrap() {
             let entry = entry.unwrap();
             if entry.file_type().unwrap().is_file() {
@@ -689,7 +699,7 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(include);
-    for family in ["runtime/bsw/src", "runtime/host/src"] {
+    for family in ["runtime/bsw/src", "runtime/mcal/src", "runtime/host/src"] {
         for entry in std::fs::read_dir(root.join(family)).unwrap() {
             let entry = entry.unwrap();
             if entry
@@ -717,7 +727,7 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
         "runtime/host/src/SchM_Diagnostic_Host.c",
         "runtime/bsw/src/Det.c",
         "runtime/host/src/Det_Host.c",
-        "runtime/bsw/src/Can.c",
+        "runtime/mcal/src/Can.c",
         "runtime/host/src/Can_Host.c",
         "runtime/host/src/Can_HostLock.c",
         "core/tests/fixtures/bsw-contracts/execution_sink.c",

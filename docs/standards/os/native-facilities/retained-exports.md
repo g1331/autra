@@ -12,7 +12,7 @@ R8.7为Advisory/System；保留具名native控制／观察出口和ARTI视图的
 
 | 规则 | 精确范围 | 形态、范围及技术理由 | 原授权 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7 | `runtime/bsw/src/Can.c` 中 `Can_InternalRxIndication` | shape=`CAN_CODE Ecu_StatusType Can_InternalRxIndication ( uint32 id , uint8 dlc , const uint8 data [ 8 ] , uint64 now_ms ) {`; 范围 `All/Both/Both`；保留现有库／控制／观察出口；签名、原有参数／状态／同步与实际消费者合同保持。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 8.7 | `runtime/mcal/src/Can.c` 中 `Can_InternalRxIndication` | shape=`CAN_CODE Ecu_StatusType Can_InternalRxIndication ( uint32 id , uint8 dlc , const uint8 data [ 8 ] , uint64 now_ms ) {`; 范围 `All/Both/Both`；保留现有库／控制／观察出口；签名、原有参数／状态／同步与实际消费者合同保持。 | 维护者 2026-10-30精确124键决定 |
 | MISRA C:2012 Rule 8.7 | `runtime/ecu/src/Ecu_HostBatch.c` 中 `Ecu_HostBatchParse` | shape=`StatusType Ecu_HostBatchParse ( Ecu_HostBatchType * batch , const char * line , size_t length , Ecu_BatchCommandType * command ) {`; 范围 `All/Both/probe`；保留现有库／控制／观察出口；签名、原有参数／状态／同步与实际消费者合同保持。 | 维护者 2026-10-30精确124键决定 |
 | MISRA C:2012 Rule 8.7 | `runtime/ecu/src/Ecu_HostBridge.c` 中 `Ecu_HostBatchExecute` | shape=`ECU_HOSTBRIDGE_CODE StatusType Ecu_HostBatchExecute ( Ecu_HostBatchType * batch , Ecu_HostSinkType sink , void * context ) {`; 范围 `All/Both/probe`；保留现有库／控制／观察出口；签名、原有参数／状态／同步与实际消费者合同保持。 | 维护者 2026-10-30精确124键决定 |
 | MISRA C:2012 Rule 8.7 | `runtime/ecu/src/Ecu_Target.c` 中 `Ecu_TargetPostFrame` | shape=`StatusType Ecu_TargetPostFrame ( uint64_t at , uint32_t id , uint8_t dlc , const uint8_t data [ 8 ] , uint64_t * ticket ) {`; 范围 `All/Both/Both`；保留现有库／控制／观察出口；签名、原有参数／状态／同步与实际消费者合同保持。 | 维护者 2026-10-30精确124键决定 |

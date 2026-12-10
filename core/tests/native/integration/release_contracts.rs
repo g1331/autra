@@ -145,6 +145,7 @@ fn isolated(source: &str, consumer: &str, dependency: &str, prefix: &str, poison
 #[test]
 fn direct_external_headers_refuse_only_missing_or_wrong_major_minor() {
     // Verifies[Can]: SWS_BSW_00036
+    // Verifies[Fls]: SWS_BSW_00036
     // Verifies[CanIf]: SWS_BSW_00036
     // Verifies[CanTp]: SWS_BSW_00036
     // Verifies[Com]: SWS_BSW_00036
@@ -243,6 +244,13 @@ fn direct_external_headers_refuse_only_missing_or_wrong_major_minor() {
         ("Can.c", "Det.h", "DET"),
         ("Can.c", "SchM_Can.h", "RTE"),
         ("Can.h", "Can_MemMap.h", "MEMMAP"),
+        ("Fls.c", "Det.h", "DET"),
+        ("Fls.c", "SchM_Fls.h", "RTE"),
+        ("Fls.c", "Fls_MemMap.h", "MEMMAP"),
+        ("Fls.h", "Fls_Version.h", "FLS"),
+        ("Fls.h", "Fls_MemMap.h", "MEMMAP"),
+        ("Fls.h", "MemIf_Types.h", "MEMIF_TYPES"),
+        ("Fls.h", "Std_Types.h", "STD_TYPES"),
         ("BswM.h", "BswM_MemMap.h", "MEMMAP"),
         ("BswM_ComM.h", "BswM_MemMap.h", "MEMMAP"),
         ("CanIf.h", "CanIf_MemMap.h", "MEMMAP"),

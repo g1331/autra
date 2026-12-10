@@ -174,7 +174,7 @@ class DependencyTests(unittest.TestCase):
     def test_configuration_conditionals_surround_complete_memory_mapping_pairs(self):
         # Verifies: SWS_MemMap_00003. Configuration selection encloses the complete pair.
         for name, prefix, header, conditional in (
-            ("runtime/bsw/src/Can.c", "CAN", "Can", "#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)"),
+            ("runtime/mcal/src/Can.c", "CAN", "Can", "#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)"),
             ("runtime/host/src/Det_Host.c", "DET", "Det", "#if defined(_WIN32)"),
             ("runtime/os/src/Os_PortRestart.h", "OS", "Os", "#ifndef _WIN32"),
             ("runtime/ecu/src/Ecu_Target.c", "OS", "Os",

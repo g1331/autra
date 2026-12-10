@@ -330,7 +330,7 @@ fn differently_named_service_calls_the_real_selected_bsw_entry() {
                 "-fdata-sections",
             ])
             .arg("generated/src/Rte.c")
-            .arg("bsw/src/Can.c")
+            .arg("mcal/src/Can.c")
             .arg(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("tests/fixtures/bsw-contracts/rte_bsw_contract.c"),

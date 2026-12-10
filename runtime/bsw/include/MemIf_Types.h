@@ -1,6 +1,15 @@
 /** @file R24-11 memory abstraction status and job result types. */
 #ifndef MEMIF_TYPES_H
 #define MEMIF_TYPES_H
+
+#define MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION 4U  /**< R24-11 release major. */
+#define MEMIF_TYPES_AR_RELEASE_MINOR_VERSION 10U /**< R24-11 release minor. */
+
+/** Select normal or fast processing budgets. */
+typedef enum {
+    MEMIF_MODE_SLOW, /**< Normal processing budget. */
+    MEMIF_MODE_FAST  /**< Fast processing budget. */
+} MemIf_ModeType;
 /** State of the selected memory device. */
 typedef enum {
     MEMIF_UNINIT,       /**< Device initialization has not completed. */

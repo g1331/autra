@@ -1287,7 +1287,7 @@ fn source_preparation_is_target_complete_without_native_tools() {
             .collect();
         // The mainline owns every BSW producer, including the host CAN driver.
         for asset in [
-            "runtime/bsw/src/Can.c",
+            "runtime/mcal/src/Can.c",
             "runtime/bsw/src/Com.c",
             "runtime/bsw/src/Dcm.c",
         ] {

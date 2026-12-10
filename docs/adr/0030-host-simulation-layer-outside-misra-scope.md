@@ -21,6 +21,7 @@
 | `runtime/host/`（`Can_Host*`、`Det_Host*`、`SchM_*_Host.c`、`Ecu_HostBusSM*`、`Ecu_Status.h`） | `integration/` | 逐文件 | 规则 2 |
 | `runtime/ecu/src`、`runtime/ecu/include`（HostBatch、`Ecu_Target`、`ecu_probe.c` 等） | `integration/` | 逐文件 | 规则 2 |
 | `runtime/ecu/templates/` 渲染出的文件 | `generated/` | 范围内 | 生成 C 是自有目标代码 |
+| `runtime/mcal/` （Can、Fls） | `mcal/` | 范围内 | 目标翻译单元与头文件 |
 | `runtime/bsw/`、`runtime/os/` 其余文件（含 `os/include/`、`os/src/` 顶层） | `bsw/`、`os/` | 范围内 | 见“已知边界” |
 | FreeRTOS 内核其余文件及补丁中落在这些文件的改动 | `kernel/` | 范围内 | 规则 3 |
 | R10 的 MCU port 与驱动 | 待定 | 范围内 | 目标代码 |
@@ -37,7 +38,7 @@
 
 ### 三个真实例子
 
-**共用头文件：`Det_Platform.h`。** `runtime/bsw/src/Det.c` 包含 `Det_Platform.h`（位于 `runtime/bsw/src`）并调用其中声明的 `Det_PlatformHalt`。`Det.c` 是目标翻译单元，所以 `Det_Platform.h` 在闭包里，留在范围内（规则 2）；`Det_Host.c` 是退出码 134 的主机实现，没有人包含它，范围外。目标构建需要给同一个声明提供自己的实现，这个接缝在范围内。同类的还有 `Can_Host.h`（经 `bsw/src/Can_Internal.h`、`ecu/src/Ecu_Execution.h` 被 `Can.c` 包含）和 `Ecu_Status.h`（被 `bsw/include/Can_CfgTypes.h` 包含）。
+**共用头文件：`Det_Platform.h`。** `runtime/bsw/src/Det.c` 包含 `Det_Platform.h`（位于 `runtime/bsw/src`）并调用其中声明的 `Det_PlatformHalt`。`Det.c` 是目标翻译单元，所以 `Det_Platform.h` 在闭包里，留在范围内（规则 2）；`Det_Host.c` 是退出码 134 的主机实现，没有人包含它，范围外。目标构建需要给同一个声明提供自己的实现，这个接缝在范围内。同类的还有 `Can_Host.h`（经 `mcal/src/Can_Internal.h`、`ecu/src/Ecu_Execution.h` 被 `Can.c` 包含）、`Ecu_Status.h`（被 `mcal/include/Can_CfgTypes.h` 包含）及 `Fls_HostSector.h`（被 `mcal/src/Fls.c` 包含）。`Fls_HostSector.c` 的文件实现属于主机仿真层。
 
 **host 专用的 SchM 实现：`SchM_CanIf_Host.c`。** 它实现 `SchM_Enter_*`／`SchM_Exit_*`，声明在 `bsw/include/SchM_Can.h` 等范围内头文件里，实现用主机互斥锁 `Can_HostLock`。它是 `runtime/host/src` 里的 `.c`，没有被任何文件包含，范围外；目标构建换成中断锁实现。`Can_HostLock.h` 则被生成的 `SchM_Main.c.in` 包含，留在范围内，`Can_HostLock.c` 范围外。`SchM_Diagnostic_Host.c`、`SchM_Mode_Host.c` 同理。
 

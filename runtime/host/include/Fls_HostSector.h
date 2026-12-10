@@ -1,0 +1,59 @@
+/** @file Storage and fault injection for the virtual NOR flash driver. */
+#ifndef FLS_HOST_SECTOR_H
+#define FLS_HOST_SECTOR_H
+#include "Fls.h"
+
+#define FLS_HOST_ERASED 0xFFu /**< Erased NOR byte. */
+
+/** Storage for the virtual flash target. */
+struct Fls_Storage {
+    uint8 *image;             /**< Exclusive mirror with at least total_size bytes. */
+    const char *backing_file; /**< Optional path to an exclusively owned raw image. */
+};
+
+/** Result of one backend mutation. */
+typedef enum {
+    FLS_HOST_COMMITTED, /**< Entire step completed. */
+    FLS_HOST_FAILED,    /**< An illegal program or media error stopped the step. */
+    FLS_HOST_POWER_LOSS /**< Test cut triggered after the committed prefix. */
+} Fls_HostResultType;
+
+/** Load or initialize the exclusive RAM mirror.
+ * @param[in] storage Target mirror and optional file.
+ * @param[in] size Configured flash size.
+ * @return E_OK on successful load or creation, E_NOT_OK on file failure.
+ * Preconditions: The mirror has space for size bytes and the backing path is exclusively owned.
+ * Context: Driver initialization with FLS_STATE held.
+ * Reentrancy: Non-reentrant.
+ * Ownership: The mirror may remain borrowed across a simulated power cycle.
+ */
+Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size);
+
+/** Commit a range in the RAM mirror and optional file.
+ * @param[in] storage Target mirror and optional file.
+ * @param[in] offset Byte offset in the mirror and file.
+ * @param[in] source Bytes to program, or NULL_PTR to erase.
+ * @param[in] length Number of bytes in the scheduled step.
+ * @return The mutation result, including simulated power loss.
+ * Preconditions: The complete interval is inside the mirror and disjoint from the source.
+ * Context: Driver main function with FLS_STATE held.
+ * Reentrancy: Non-reentrant.
+ * Ownership: The source is borrowed for this call.
+ */
+Fls_HostResultType Fls_HostSectorCommit(
+    const Fls_StorageType *storage,
+    uint32 offset,
+    const uint8 *source,
+    uint32 length);
+
+/** Arm a one-shot cut after exactly the specified number of mutated bytes.
+ * @param[in] remaining_bytes Number of bytes to commit before the cut (zero cuts before mutation).
+ * @par Return
+ * None.
+ * Preconditions: Call outside exclusive areas.
+ * Context: Host test control. The countdown spans write and erase ticks and is cleared by Init.
+ * Reentrancy: Serialized by FLS_STATE.
+ * Ownership: No caller storage is retained.
+ */
+void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes);
+#endif

@@ -220,6 +220,7 @@ fn check_no_links(dir: &Path, root: &Path) -> Result<(), crate::LocalizedText> {
 pub(crate) const OWNED_DIRECTORIES: &[&str] = &[
     "generated",
     "bsw",
+    "mcal",
     "os",
     "kernel",
     "integration",

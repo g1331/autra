@@ -297,6 +297,7 @@ pub(crate) fn deliver_path(asset: &AssetEntry) -> Result<String, crate::Localize
     if let Some(path) = path.strip_prefix("runtime/") {
         for (family, delivered) in [
             ("bsw/", "bsw"),
+            ("mcal/", "mcal"),
             ("host/", "integration"),
             ("ecu/", "integration"),
         ] {
@@ -374,8 +375,9 @@ impl NativePreparation {
 pub(crate) const TARGET_FORMAT: &str = "autosar-build-target-v4";
 pub(crate) const CAN_FRAME_PROFILE: &str = "classical-and-fd";
 /// Directories whose C files are the package's translation units.
-const SOURCE_ROOTS: [&str; 5] = [
+const SOURCE_ROOTS: [&str; 6] = [
     "bsw/src/",
+    "mcal/src/",
     "integration/src/",
     "generated/src/",
     "os/src/",
@@ -528,6 +530,8 @@ fn finish<'a>(
     let mut include_paths = vec![
         "bsw/include",
         "bsw/src",
+        "mcal/include",
+        "mcal/src",
         "integration/include",
         "integration/src",
         "generated/include",
@@ -856,7 +860,12 @@ mod localization_tests {
 mod include_name_tests {
     #[test]
     fn a_header_name_may_occur_under_one_include_path_only() {
-        let paths = ["bsw/include", "bsw/src", "generated/include"];
+        let paths = [
+            "bsw/include",
+            "bsw/src",
+            "mcal/include",
+            "generated/include",
+        ];
         let files = |names: &[&str]| {
             names
                 .iter()
@@ -866,7 +875,7 @@ mod include_name_tests {
         let unique = files(&[
             "bsw/include/Com.h",
             "bsw/src/Com_Internal.h",
-            "bsw/include/Can.h",
+            "mcal/include/Can.h",
             "kernel/include/list.h",
         ]);
         assert!(super::unique_include_names(unique.iter(), &paths).is_ok());
@@ -874,6 +883,7 @@ mod include_name_tests {
             ["bsw/include/Com.h", "generated/include/Com.h"],
             // Quoted includes on case-insensitive file systems (SWS_BSW_00171).
             ["bsw/include/Com.h", "bsw/src/com.H"],
+            ["mcal/include/Can.h", "generated/include/can.h"],
         ] {
             let error = super::unique_include_names(files(&clash).iter(), &paths).unwrap_err();
             assert_eq!(
@@ -969,6 +979,7 @@ mod delivery_path_tests {
             }
             let expected = [
                 ("runtime/bsw/", "bsw/"),
+                ("runtime/mcal/", "mcal/"),
                 ("runtime/host/", "integration/"),
                 ("runtime/ecu/src/", "integration/src/"),
                 ("runtime/ecu/include/", "integration/include/"),
@@ -994,6 +1005,8 @@ mod delivery_path_tests {
                 ("bsw/src/CanNm.c", "runtime/bsw/src/CanNm.c"),
                 ("bsw/src/Nm.c", "runtime/bsw/src/Nm.c"),
                 ("bsw/src/NvM.c", "runtime/bsw/src/NvM.c"),
+                ("mcal/src/Can.c", "runtime/mcal/src/Can.c"),
+                ("mcal/src/Fls.c", "runtime/mcal/src/Fls.c"),
                 (
                     "integration/src/Fee_HostStorage.c",
                     "runtime/host/src/Fee_HostStorage.c",

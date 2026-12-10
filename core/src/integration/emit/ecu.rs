@@ -223,7 +223,7 @@ start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_U
 }
 
 /// The same delivery selection drives rendering, provenance and ledger checks:
-/// the shared ECU driver/OS/kernel plus the mainline BSW, each delivered
+/// the shared ECU driver/OS/kernel plus the mainline BSW and MCAL, each delivered
 /// verbatim. Template assets reach the package only through their emitter.
 pub(crate) fn source_assets(
     target: BuildTarget,

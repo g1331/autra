@@ -300,7 +300,7 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
     result: collections.Counter[Key] = collections.Counter()
     lines = source.splitlines()
     tokens = lex(source)
-    bsw = name.startswith("runtime/bsw/") if bsw is None else bsw
+    bsw = name.startswith(("runtime/bsw/", "runtime/mcal/")) if bsw is None else bsw
     public = name.endswith(".h") and "include" in Path(name).parts
 
     def add(rule: str, token: Token) -> None:
@@ -840,7 +840,11 @@ def generated_findings(samples: Path) -> collections.Counter[Key]:
     projects = sorted(p for p in samples.iterdir() if (p / "target.json").is_file())
     if not projects:
         raise RuntimeError(f"No generated samples in {samples}")
-    bsw_modules = {p.stem.split("_", 1)[0] for p in (ROOT / "runtime/bsw/include").glob("*.h")}
+    bsw_modules = {
+        path.stem.split("_", 1)[0]
+        for layer in ("bsw", "mcal")
+        for path in (ROOT / "runtime" / layer / "include").glob("*.h")
+    }
     for project in projects:
         integration = json.loads((project / "meta/integration.json").read_text(encoding="utf-8"))
         copies = set(integration["originalBswSources"].values())
@@ -886,7 +890,6 @@ def documentation_findings(output: str, project: Path, *, foreign_roots: tuple[P
 
 
 BSW_HOST_INCLUDE_ALLOWLIST: dict[tuple[str, str], str] = {
-    ("runtime/bsw/src/Can_Internal.h", "Can_Host.h"): "#800",
     ("runtime/bsw/src/Fee.c", "Fee_HostStorage.h"): "#800",
 }
 
@@ -931,13 +934,13 @@ def bsw_module_header_errors(
     *,
     allowlist: dict[str, str] = BSW_MEMMAP_VERSION_ALLOWLIST,
 ) -> list[str]:
-    """Require independent <Mip>_MemMap.h and <Mip>_Version.h for every runtime/bsw/src/*.c module."""
-    src_dir = root / "runtime" / "bsw" / "src"
-    include_dir = root / "runtime" / "bsw" / "include"
+    """Require separate MemMap and Version headers for modules in BSW and MCAL."""
     violating: set[str] = set()
     errors: list[str] = []
-    if src_dir.is_dir():
-        for path in sorted(src_dir.glob("*.c")):
+    for layer in ("bsw", "mcal"):
+        layer_dir = root / "runtime" / layer
+        include_dir = layer_dir / "include"
+        for path in sorted((layer_dir / "src").glob("*.c")):
             if not path.is_file():
                 continue
             mip = path.stem.split("_", 1)[0]
@@ -953,9 +956,9 @@ def bsw_module_header_errors(
             )
             reasons: list[str] = []
             if not (include_dir / expected_memmap).is_file():
-                reasons.append(f"missing runtime/bsw/include/{expected_memmap}")
+                reasons.append(f"missing runtime/{layer}/include/{expected_memmap}")
             if not (include_dir / expected_version).is_file():
-                reasons.append(f"missing runtime/bsw/include/{expected_version}")
+                reasons.append(f"missing runtime/{layer}/include/{expected_version}")
             if "Rte_MemMap.h" in headers:
                 reasons.append(f"borrows Rte_MemMap.h instead of {expected_memmap}")
             elif expected_memmap not in headers:

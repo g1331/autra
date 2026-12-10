@@ -422,7 +422,7 @@ def changed_format_errors(
 # the checking platform. The sources also need generated configuration headers, so they are
 # compiled with generated projects (c-check, native, clang-tidy below).
 CONFIGURATION = ROOT / "core" / "tests" / "fixtures" / "bsw-contracts"
-PUBLIC_INCLUDES = [ROOT / "runtime" / name / "include" for name in ("bsw", "host", "ecu", "os")]
+PUBLIC_INCLUDES = [ROOT / "runtime" / name / "include" for name in ("bsw", "mcal", "host", "ecu", "os")]
 OS_PRIVATE = [ROOT / "runtime/os/src", ROOT / "runtime/os/src/host/common",
               ROOT / "runtime/os/src/host" / ("windows" if os.name == "nt" else "linux")]
 

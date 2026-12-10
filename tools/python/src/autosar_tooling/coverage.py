@@ -114,7 +114,7 @@ MCAL = [
     m("Dio", "DIODriver", "v1.0.0"), m("Adc", "ADCDriver", "v1.0.0"), m("Gpt", "GPTDriver", "v1.0.0"),
     m("Pwm", "PWMDriver", "v1.0.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
     m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), m("Wdg", "WatchdogDriver", "v1.0.0"),
-    m("Fls", "FlashDriver", "v0.3.0 virt"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
+    d("Fls", "FlashDriver"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
     m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
 ]
 # The project code that stands in for a standard module on the host targets.

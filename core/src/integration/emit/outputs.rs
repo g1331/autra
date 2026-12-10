@@ -523,7 +523,7 @@ mod tests {
             "runtime/os/include/Os_Cfg.h",
             "runtime/os/src/Os_Arti.c",
             "runtime/os/include/Os_MemMap.h",
-            "runtime/bsw/include/Can_MemMap.h",
+            "runtime/mcal/include/Can_MemMap.h",
         ] {
             assert!(!original.contains_key(asset), "{asset}");
         }
@@ -533,9 +533,9 @@ mod tests {
                 .any(|path| path == "generated/include/Can_MemMap.h")
         );
         assert!(
-            !outputs
-                .paths()
-                .any(|path| path.starts_with("bsw/include/") && path.ends_with("_MemMap.h"))
+            !outputs.paths().any(|path| (path.starts_with("bsw/include/")
+                || path.starts_with("mcal/include/"))
+                && path.ends_with("_MemMap.h"))
         );
         // The Dcm mode templates were never rendered.
         assert_eq!(outputs.finish().unwrap_err()[0].code, "OUTPUT_MISSING");

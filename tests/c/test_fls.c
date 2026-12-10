@@ -1,0 +1,330 @@
+/** @file Exercise async virtual flash through the public driver and raw backing image. */
+#include "Det.h"
+#include "Fls.h"
+#include "Fls_Cfg.h"
+#include "Fls_HostSector.h"
+#include "SchM_Fls.h"
+#include "unity.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static const char image_path[] = "fls-unity-image.bin";
+static uint8 image[TEST_FLS_TOTAL_SIZE];
+static const uint8 payload[] = {0xA0u, 0xB1u, 0xC2u, 0xD3u, 0xE4u, 0x75u, 0x66u, 0x57u};
+static struct {
+    unsigned success;
+    unsigned failed;
+    unsigned det_dev;
+    unsigned det_runtime;
+    uint8 service;
+    uint8 error;
+    boolean held;
+} events; /**< Test observations and lock state, reset before each case. */
+
+static void job_end(void)
+{
+    TEST_ASSERT_FALSE(events.held);
+    TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+    ++events.success;
+}
+
+static void job_error(void)
+{
+    TEST_ASSERT_FALSE(events.held);
+    TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
+    TEST_ASSERT_NOT_EQUAL(MEMIF_JOB_PENDING, Fls_GetJobResult());
+    ++events.failed;
+}
+
+static const Fls_StorageType storage = {image, image_path};
+static const Fls_StorageType ram_storage = {image, NULL_PTR};
+static const Fls_ConfigType config = {
+    .total_size = TEST_FLS_TOTAL_SIZE,
+    .sector_size = TEST_FLS_SECTOR_SIZE,
+    .page_size = TEST_FLS_PAGE_SIZE,
+    .slow = {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE},
+    .fast = {TEST_FLS_FAST_READ, TEST_FLS_FAST_WRITE},
+    .default_mode = MEMIF_MODE_SLOW,
+    .job_end = job_end,
+    .job_error = job_error,
+    .storage = &storage};
+
+void SchM_Enter_Fls_FLS_STATE(void)
+{
+    TEST_ASSERT_FALSE(events.held);
+    events.held = TRUE;
+}
+
+void SchM_Exit_Fls_FLS_STATE(void)
+{
+    TEST_ASSERT_TRUE(events.held);
+    events.held = FALSE;
+}
+
+Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+{
+    TEST_ASSERT_FALSE(events.held);
+    TEST_ASSERT_EQUAL_UINT(FLS_MODULE_ID, ModuleId);
+    TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
+    ++events.det_dev;
+    events.service = ApiId;
+    events.error = ErrorId;
+    return E_OK;
+}
+
+Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+{
+    TEST_ASSERT_FALSE(events.held);
+    TEST_ASSERT_EQUAL_UINT(FLS_MODULE_ID, ModuleId);
+    TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
+    ++events.det_runtime;
+    events.service = ApiId;
+    events.error = ErrorId;
+    return E_OK;
+}
+
+void setUp(void)
+{
+    (void)memset(&events, 0, sizeof(events));
+    (void)remove(image_path);
+}
+
+void tearDown(void)
+{
+    if (Fls_GetStatus() != MEMIF_UNINIT) {
+        Fls_Cancel();
+        Fls_HostInjectPowerLossAfterBytes(0u);
+        TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(0u, TEST_FLS_SECTOR_SIZE));
+        Fls_MainFunction();
+        TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
+    }
+    (void)remove(image_path);
+}
+
+static void initialize(void)
+{
+    Fls_Init(&config);
+    TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+}
+
+static void assert_pending(void)
+{
+    TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, Fls_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fls_GetJobResult());
+}
+
+static void assert_erased(const uint8 *bytes, unsigned length)
+{
+    for (unsigned i = 0u; i < length; ++i) {
+        TEST_ASSERT_EQUAL_HEX8(0xFFu, bytes[i]);
+    }
+}
+
+static void verify_backing(const uint8 *expected)
+{
+    uint8 file_bytes[TEST_FLS_TOTAL_SIZE];
+    FILE *file = fopen(image_path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+    const size_t count = fread(file_bytes, 1u, sizeof(file_bytes), file);
+    const int closed = fclose(file);
+    TEST_ASSERT_EQUAL_UINT(sizeof(file_bytes), count);
+    TEST_ASSERT_EQUAL_INT(0, closed);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, file_bytes, sizeof(file_bytes));
+}
+
+static void test_jobs_progress_only_in_bounded_ticks(void)
+{
+    uint8 readback[sizeof(payload)] = {0u};
+    initialize();
+    assert_erased(image, TEST_FLS_TOTAL_SIZE);
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
+    assert_pending();
+    assert_erased(image, sizeof(payload));
+    Fls_MainFunction();
+    assert_pending();
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, TEST_FLS_PAGE_SIZE);
+    assert_erased(&image[TEST_FLS_PAGE_SIZE], TEST_FLS_PAGE_SIZE);
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, events.success);
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Read(0u, readback, sizeof(readback)));
+    TEST_ASSERT_EQUAL_HEX8(0u, readback[0]);
+    Fls_MainFunction();
+    assert_pending();
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, readback, TEST_FLS_SLOW_READ);
+    TEST_ASSERT_EQUAL_HEX8(0u, readback[TEST_FLS_SLOW_READ]);
+    Fls_MainFunction();
+    assert_pending();
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, readback, sizeof(payload));
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Compare(0u, readback, sizeof(readback)));
+    Fls_MainFunction();
+    assert_pending();
+    Fls_MainFunction();
+    assert_pending();
+    Fls_MainFunction();
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(0u, TEST_FLS_TOTAL_SIZE));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, sizeof(payload));
+    Fls_MainFunction();
+    assert_pending();
+    assert_erased(image, TEST_FLS_SECTOR_SIZE);
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(4u, events.success);
+    TEST_ASSERT_EQUAL_UINT(0u, events.failed);
+}
+
+static void test_validation_keeps_queue_and_result(void)
+{
+    TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
+    Fls_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_HEX8(0x01u, events.error);
+    TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
+    initialize();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Erase(1u, TEST_FLS_SECTOR_SIZE));
+    TEST_ASSERT_EQUAL_HEX8(0x02u, events.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Erase(0u, TEST_FLS_SECTOR_SIZE - 1u));
+    TEST_ASSERT_EQUAL_HEX8(0x03u, events.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Write(1u, payload, sizeof(payload)));
+    TEST_ASSERT_EQUAL_HEX8(0x02u, events.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Compare(TEST_FLS_TOTAL_SIZE, payload, sizeof(payload)));
+    TEST_ASSERT_EQUAL_HEX8(0x02u, events.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Compare(1u, payload, UINT32_MAX));
+    TEST_ASSERT_EQUAL_HEX8(0x03u, events.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Read(0u, NULL_PTR, sizeof(payload)));
+    TEST_ASSERT_EQUAL_HEX8(0x04u, events.error);
+    TEST_ASSERT_EQUAL_UINT(7u, events.det_dev);
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(0u, TEST_FLS_SECTOR_SIZE));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Write(0u, payload, sizeof(payload)));
+    TEST_ASSERT_EQUAL_UINT(1u, events.det_runtime);
+    TEST_ASSERT_EQUAL_HEX8(0x02u, events.service);
+    TEST_ASSERT_EQUAL_HEX8(0x06u, events.error);
+    assert_pending();
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, events.success);
+}
+
+static void test_nor_programming_and_comparison(void)
+{
+    const uint8 illegal[] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    initialize();
+    Fls_SetMode(MEMIF_MODE_FAST);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
+    Fls_MainFunction();
+    assert_pending();
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, illegal, sizeof(illegal)));
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_FAILED, Fls_GetJobResult());
+    TEST_ASSERT_EQUAL_HEX8(0x02u, events.error);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, sizeof(payload));
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Compare(0u, illegal, sizeof(illegal)));
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_BLOCK_INCONSISTENT, Fls_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_BlankCheck(1u, sizeof(illegal)));
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_BLOCK_INCONSISTENT, Fls_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_BlankCheck(TEST_FLS_SECTOR_SIZE, sizeof(illegal)));
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(3u, events.failed);
+    TEST_ASSERT_EQUAL_UINT(1u, events.det_runtime);
+}
+
+static void test_cancel_commits_only_completed_ticks(void)
+{
+    initialize();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
+    Fls_MainFunction();
+    Fls_Cancel();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_CANCELED, Fls_GetJobResult());
+    Fls_Cancel();
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, events.failed);
+    TEST_ASSERT_EQUAL_UINT(0u, events.success);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, TEST_FLS_PAGE_SIZE);
+    assert_erased(&image[TEST_FLS_PAGE_SIZE], TEST_FLS_PAGE_SIZE);
+}
+
+static void test_torn_write_survives_reinitialization(void)
+{
+    uint8 expected[TEST_FLS_TOTAL_SIZE];
+    (void)memset(expected, 0xFF, sizeof(expected));
+    (void)memcpy(expected, payload, 5u);
+    initialize();
+    Fls_HostInjectPowerLossAfterBytes(5u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
+    Fls_MainFunction();
+    assert_pending();
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
+    TEST_ASSERT_EQUAL_UINT(0u, events.failed);
+    TEST_ASSERT_EQUAL_UINT(0u, events.success);
+    verify_backing(expected);
+    (void)memset(image, 0u, sizeof(image));
+    initialize();
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, image, sizeof(image));
+}
+
+static void test_torn_erase_survives_reinitialization(void)
+{
+    uint8 expected[TEST_FLS_TOTAL_SIZE] = {0u};
+    initialize();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, expected, sizeof(expected)));
+    for (unsigned tick = 0u; tick < (sizeof(expected) / TEST_FLS_PAGE_SIZE); ++tick) {
+        Fls_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+    const unsigned cut = TEST_FLS_SECTOR_SIZE + 3u;
+    Fls_HostInjectPowerLossAfterBytes(cut);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(0u, TEST_FLS_TOTAL_SIZE));
+    Fls_MainFunction();
+    assert_pending();
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
+    (void)memset(expected, 0xFF, cut);
+    verify_backing(expected);
+    initialize();
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, image, sizeof(image));
+}
+
+static void test_torn_ram_only_write_survives_simulated_reset(void)
+{
+    static Fls_ConfigType volatile_config;
+    volatile_config = config;
+    volatile_config.storage = &ram_storage;
+    Fls_Init(&volatile_config);
+    TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
+    Fls_HostInjectPowerLossAfterBytes(2u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
+    Fls_Init(&volatile_config);
+    TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, 2u);
+    assert_erased(&image[2], TEST_FLS_TOTAL_SIZE - 2u);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_jobs_progress_only_in_bounded_ticks);
+    RUN_TEST(test_validation_keeps_queue_and_result);
+    RUN_TEST(test_nor_programming_and_comparison);
+    RUN_TEST(test_cancel_commits_only_completed_ticks);
+    RUN_TEST(test_torn_write_survives_reinitialization);
+    RUN_TEST(test_torn_erase_survives_reinitialization);
+    RUN_TEST(test_torn_ram_only_write_survives_simulated_reset);
+    return UNITY_END();
+}

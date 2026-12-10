@@ -11,6 +11,7 @@ area:bsw:
   - changed-files:
       - any-glob-to-any-file:
           - runtime/bsw/**
+          - runtime/mcal/**
           - core/src/integration/inspect/can_id.rs
           - core/src/integration/inspect/com.rs
           - core/src/integration/inspect/comm_service.rs

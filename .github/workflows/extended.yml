@@ -73,7 +73,7 @@ jobs:
                       'core/src/project_model.rs', 'runtime/bsw/src/CanTp', 'runtime/bsw/src/Dcm',
                       'runtime/host/src/SchM_Diagnostic_Host.c', 'runtime/host/src/SchM_CanIf_Host.c',
                       'runtime/host/src/Can_HostLock.c', 'core/src/integration/', 'core/src/rules',
-                      'core/resources/', 'core/Cargo.toml', 'core/build.rs', 'runtime/bsw/include/', 'runtime/host/',
+                      'core/resources/', 'core/Cargo.toml', 'core/build.rs', 'runtime/bsw/include/', 'runtime/mcal/', 'runtime/host/',
                       'core/tests/fixtures/bsw-contracts/', '.github/actions/core-build-dependencies/'),
               }
           # Development checks runs automatic desktop coverage on master.

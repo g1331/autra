@@ -134,8 +134,8 @@ pub(in crate::integration) fn bsw_catalog(
         "Can",
         "void",
         &[("Config", "const Can_ConfigType *", "IN")],
-        "runtime/bsw/include/Can.h",
-        "runtime/bsw/src/Can.c",
+        "runtime/mcal/include/Can.h",
+        "runtime/mcal/src/Can.c",
     );
     // SchM_Can.h is RTE-generated (SWS_Rte_07501), delivered under generated/.
     for symbol in [
@@ -151,7 +151,7 @@ pub(in crate::integration) fn bsw_catalog(
             "void",
             &[],
             "include/SchM_Can.h",
-            "runtime/bsw/src/Can.c",
+            "runtime/mcal/src/Can.c",
         );
     }
     for (module, config) in [
@@ -378,6 +378,7 @@ pub(in crate::integration) fn counter_entries() -> Vec<SymbolContract> {
 pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
     match module {
         "Can" => Some(80),
+        "Fls" => Some(92),
         "Det" => Some(15),
         "CanIf" => Some(60),
         "CanSM" => Some(140),
@@ -555,6 +556,7 @@ pub(in crate::integration) fn runtime_source_identities() -> BTreeMap<String, St
         .iter()
         .filter(|asset| {
             asset.relative_path.starts_with("runtime/bsw/")
+                || asset.relative_path.starts_with("runtime/mcal/")
                 || asset.relative_path.starts_with("runtime/host/")
         })
         .map(|asset| (asset.relative_path.into(), asset.sha256.into()))

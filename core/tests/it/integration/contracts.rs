@@ -20,7 +20,7 @@ fn explicit_bsw_mapping_keeps_one_runtime_producer_and_application_servers() {
         .unwrap();
     let target = runnable.bsw_target.as_ref().unwrap();
     assert_eq!(target.contract.symbol, "Can_MainFunction_Wakeup");
-    assert_eq!(target.contract.definition_owner, "runtime/bsw/src/Can.c");
+    assert_eq!(target.contract.definition_owner, "runtime/mcal/src/Can.c");
     assert_eq!(
         plan.description()
             .symbols

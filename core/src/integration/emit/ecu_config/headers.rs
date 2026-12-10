@@ -370,6 +370,7 @@ pub(super) fn emit_schm_and_target_headers(
         ("PduR", "PDUR"),
         ("LSduR", "LSDUR"),
         ("Fee", "FEE"),
+        ("Fls", "FLS"),
         ("NvM", "NVM"),
     ]
     .into_iter()
@@ -430,7 +431,8 @@ pub(super) fn emit_schm_and_target_headers(
         ),
     )?;
     for module in [
-        "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "PduR", "LSduR", "Fee", "NvM",
+        "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "PduR", "LSduR", "Fee",
+        "Fls", "NvM",
     ]
     .into_iter()
     .chain(description.dem.as_ref().map(|_| "Dem"))
