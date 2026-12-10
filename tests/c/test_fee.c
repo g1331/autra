@@ -246,6 +246,19 @@ static void test_multiple_rotations_preserve_live_blocks(void)
     }
 }
 
+static void test_equal_write_keeps_flash_unchanged(void)
+{
+    uint8 before[IMAGE_BYTES];
+    uint8 after[IMAGE_BYTES];
+    initialize();
+    settle();
+    write_data(BLOCK_A, previous);
+    snapshot(before);
+    write_data(BLOCK_A, previous);
+    snapshot(after);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(before, after, IMAGE_BYTES);
+}
+
 static void check_record_cuts(boolean invalidate)
 {
     uint8 saved[IMAGE_BYTES];
@@ -305,6 +318,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_blank_slice_overwrite_and_invalidate);
     RUN_TEST(test_multiple_rotations_preserve_live_blocks);
+    RUN_TEST(test_equal_write_keeps_flash_unchanged);
     RUN_TEST(test_every_append_and_invalidation_cut);
     RUN_TEST(test_every_rotation_cut);
     return UNITY_END();

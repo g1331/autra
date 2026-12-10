@@ -46,8 +46,9 @@ typedef enum {
     FEE_SCAN_HEADER,
     FEE_SCAN_RECORD,
     FEE_SCAN_COMMIT,
+    FEE_SCAN_TAIL,
     FEE_READY,
-    FEE_CHECK_APPEND,
+    FEE_CHECK_EQUAL,
     FEE_COPY_NEXT,
     FEE_PROGRAM_PAYLOAD,
     FEE_WRITE_PAYLOAD,
@@ -440,6 +441,12 @@ static FEE_CODE void Fee_ScanHeader(void)
     }
 }
 
+static FEE_CODE void Fee_SealTail(void)
+{
+    fee_engine.cursor = Fee_Bank(fee_engine.active) + fee_config->bank_size;
+    Fee_EndScan();
+}
+
 static FEE_CODE void Fee_ScanRecord(void)
 {
     const uint8 *bytes = fee_config->buffer;
@@ -447,7 +454,9 @@ static FEE_CODE void Fee_ScanRecord(void)
     const uint32 length = Fee_LoadWord(&bytes[8]);
     const uint16 index = Fee_Find(fee_config, number);
     if (Fee_IsFilled(bytes, FEE_META_BYTES, FEE_ERASED_BYTE)) {
-        Fee_EndScan();
+        Fee_Issue(
+            Fls_BlankCheck(fee_engine.cursor, Fee_Remaining(fee_engine.active)),
+            FEE_SCAN_TAIL);
     } else if (
         Fee_Metadata(FEE_RECORD_MAGIC, number, length) && (index < fee_config->count) &&
         ((length == 0u) || (length == fee_config->blocks[index].length)) &&
@@ -459,8 +468,7 @@ static FEE_CODE void Fee_ScanRecord(void)
             FEE_SCAN_COMMIT);
     } else {
         /* The extent of a torn header is unknown. Never resynchronize through payload bytes. */
-        fee_engine.cursor = Fee_Bank(fee_engine.active) + fee_config->bank_size;
-        Fee_EndScan();
+        Fee_SealTail();
     }
 }
 
@@ -486,6 +494,31 @@ static FEE_CODE void Fee_Rotate(void)
     fee_engine.phase = FEE_CHECK_STANDBY;
 }
 
+static FEE_CODE void Fee_WriteHeader(void)
+{
+    Fee_Encode(FEE_RECORD_MAGIC, fee_config->blocks[fee_engine.record].number, fee_engine.length);
+    Fee_Issue(
+        Fls_Write(fee_engine.cursor, fee_config->buffer, Fee_HeaderSpan()),
+        FEE_WRITE_PAYLOAD);
+}
+
+static FEE_CODE void Fee_StartAppend(const Fee_JobType *job)
+{
+    const uint32 length =
+        (job->operation == FEE_INVALIDATE) ? 0u : fee_config->blocks[job->index].length;
+    const uint32 bytes = Fee_RecordSize(fee_config, length);
+    fee_engine.record = job->index;
+    fee_engine.length = length;
+    fee_engine.copying = FALSE;
+    if (bytes > Fee_Remaining(fee_engine.active)) {
+        Fee_Rotate();
+    } else {
+        fee_engine.target = fee_engine.active;
+        /* Startup checked the tail. Each successful append consumes a disjoint prefix. */
+        Fee_WriteHeader();
+    }
+}
+
 static FEE_CODE void Fee_StartJob(const Fee_JobType *job)
 {
     if (job->operation == FEE_READ) {
@@ -497,30 +530,28 @@ static FEE_CODE void Fee_StartJob(const Fee_JobType *job)
                 Fls_Read(address + job->offset, job->destination, job->length),
                 FEE_READ_DONE);
         }
+    } else if ((job->operation == FEE_WRITE) && (fee_config->index[job->index] != 0u)) {
+        Fee_Issue(
+            Fls_Compare(
+                fee_config->index[job->index],
+                job->source,
+                fee_config->blocks[job->index].length),
+            FEE_CHECK_EQUAL);
     } else if (job->operation != FEE_IDLE) {
-        const uint32 length =
-            (job->operation == FEE_INVALIDATE) ? 0u : fee_config->blocks[job->index].length;
-        const uint32 bytes = Fee_RecordSize(fee_config, length);
-        fee_engine.record = job->index;
-        fee_engine.length = length;
-        fee_engine.copying = FALSE;
-        if (bytes > Fee_Remaining(fee_engine.active)) {
-            Fee_Rotate();
-        } else {
-            fee_engine.target = fee_engine.active;
-            Fee_Issue(Fls_BlankCheck(fee_engine.cursor, bytes), FEE_CHECK_APPEND);
-        }
+        Fee_StartAppend(job);
     } else {
         /* No upper-layer request. */
     }
 }
 
-static FEE_CODE void Fee_WriteHeader(void)
+static FEE_CODE void Fee_CheckEqual(const Fee_JobType *job, MemIf_JobResultType result)
 {
-    Fee_Encode(FEE_RECORD_MAGIC, fee_config->blocks[fee_engine.record].number, fee_engine.length);
-    Fee_Issue(
-        Fls_Write(fee_engine.cursor, fee_config->buffer, Fee_HeaderSpan()),
-        FEE_WRITE_PAYLOAD);
+    if (result == MEMIF_JOB_OK) {
+        fee_engine.phase = FEE_READY;
+        Fee_Complete(MEMIF_JOB_OK);
+    } else {
+        Fee_StartAppend(job);
+    }
 }
 
 static FEE_CODE void Fee_CopyNext(const Fee_JobType *job)
@@ -548,6 +579,16 @@ static FEE_CODE void Fee_CopyNext(const Fee_JobType *job)
     }
 }
 
+static FEE_CODE void Fee_ProgramPayload(void)
+{
+    Fee_Issue(
+        Fls_Write(
+            fee_engine.cursor + Fee_HeaderSpan(),
+            fee_config->buffer,
+            Fee_Align(fee_engine.length, fee_config->page_size)),
+        FEE_WRITE_COMMIT);
+}
+
 static FEE_CODE void Fee_WritePayload(const Fee_JobType *job)
 {
     if (fee_engine.length == 0u) {
@@ -565,7 +606,7 @@ static FEE_CODE void Fee_WritePayload(const Fee_JobType *job)
             for (uint32 i = 0u; i < fee_engine.length; ++i) {
                 fee_config->buffer[i] = job->source[i];
             }
-            fee_engine.phase = FEE_PROGRAM_PAYLOAD;
+            Fee_ProgramPayload();
         }
     }
 }
@@ -643,6 +684,13 @@ static FEE_CODE void Fee_AdvanceStartup(MemIf_JobResultType result)
         case FEE_SCAN_COMMIT:
             Fee_ScanCommit();
             break;
+        case FEE_SCAN_TAIL:
+            if (result == MEMIF_BLOCK_INCONSISTENT) {
+                Fee_SealTail();
+            } else {
+                Fee_EndScan();
+            }
+            break;
         default:
             Fee_Fail();
             break;
@@ -655,23 +703,14 @@ static FEE_CODE void Fee_AdvanceJob(const Fee_JobType *job, MemIf_JobResultType 
         case FEE_READY:
             Fee_StartJob(job);
             break;
-        case FEE_CHECK_APPEND:
-            if (result == MEMIF_BLOCK_INCONSISTENT) {
-                Fee_Rotate();
-            } else {
-                Fee_WriteHeader();
-            }
+        case FEE_CHECK_EQUAL:
+            Fee_CheckEqual(job, result);
             break;
         case FEE_COPY_NEXT:
             Fee_CopyNext(job);
             break;
         case FEE_PROGRAM_PAYLOAD:
-            Fee_Issue(
-                Fls_Write(
-                    fee_engine.cursor + Fee_HeaderSpan(),
-                    fee_config->buffer,
-                    Fee_Align(fee_engine.length, fee_config->page_size)),
-                FEE_WRITE_COMMIT);
+            Fee_ProgramPayload();
             break;
         case FEE_WRITE_PAYLOAD:
             Fee_WritePayload(job);
@@ -720,9 +759,9 @@ static FEE_CODE void Fee_Tick(const Fee_JobType *job)
         }
     }
     if (!fee_engine.waiting) {
-        const boolean checking_blank =
-            (fee_engine.phase == FEE_PREPARE_BANK) || (fee_engine.phase == FEE_CHECK_APPEND);
-        if ((result != MEMIF_JOB_OK) && !(checking_blank && (result == MEMIF_BLOCK_INCONSISTENT))) {
+        const boolean comparing = (fee_engine.phase == FEE_PREPARE_BANK) ||
+            (fee_engine.phase == FEE_SCAN_TAIL) || (fee_engine.phase == FEE_CHECK_EQUAL);
+        if ((result != MEMIF_JOB_OK) && !(comparing && (result == MEMIF_BLOCK_INCONSISTENT))) {
             Fee_Fail();
         } else {
             Fee_AdvanceJob(job, result);
