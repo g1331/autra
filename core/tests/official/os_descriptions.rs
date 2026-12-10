@@ -42,6 +42,7 @@ fn official_descriptions() {
         ("tables", "Os", schedule_table_variant()),
         ("scheduler", "Os", scheduler_variant("true", false)),
         ("sc1-tasks", "Os", sc1_tasks_variant()),
+        ("sc1-timing", "Os", sc1_timing_variant()),
     ] {
         let directory = scratch.0.join(label);
         std::fs::create_dir(&directory).unwrap();

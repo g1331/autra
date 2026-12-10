@@ -289,8 +289,6 @@ fn selected<'a>(records: &'a [ConfigurationRecord], name: &str) -> Option<&'a Co
 /// template for the selected OS instance name.
 pub(in crate::integration) fn files(
     plan: &PlanDescription,
-    alarms: &[String],
-    tables: &[String],
     binding_template: &str,
 ) -> Result<(Vec<u8>, String), Vec<super::PlanDiagnostic>> {
     let (os, name) = selected_os(plan).map_err(super::ecu::reject)?;
@@ -299,7 +297,7 @@ pub(in crate::integration) fn files(
         "os/src/Os_Arti.c",
         &[super::outputs::Edit::Token("Os", name)],
     )?;
-    let xml = description(plan, alarms, tables, os, name, &binding).map_err(super::ecu::reject)?;
+    let xml = description(plan, os, name, &binding).map_err(super::ecu::reject)?;
     Ok((xml, binding))
 }
 
@@ -327,8 +325,6 @@ fn selected_os(
 
 fn description(
     plan: &PlanDescription,
-    alarms: &[String],
-    tables: &[String],
     os: &ConfigurationRecord,
     name: &str,
     binding: &str,
@@ -520,14 +516,15 @@ fn description(
             "ECUC-ENUMERATION-PARAM-DEF",
         )],
     );
-    if !alarms.is_empty() {
+    let timing = &plan.schedule.timing;
+    if !timing.alarms.is_empty() {
         d.class("Alarm", &[("State", None)]);
     }
-    for (index, path) in alarms.iter().enumerate() {
+    for (index, alarm) in timing.alarms.iter().enumerate() {
         d.instance(
             "Alarm",
             &format!("Alarm{index}"),
-            Some(path),
+            Some(&alarm.path),
             None,
             &[
                 ("State", format!("Os_ArtiAlarms[{index}].active")),
@@ -537,29 +534,32 @@ fn description(
             ],
             &[(
                 "Counter",
-                plan.schedule.counter.clone(),
+                timing.counters[usize::from(alarm.counter)].path.clone(),
                 "ECUC-STRING-PARAM-DEF",
             )],
         );
     }
-    if !tables.is_empty() {
+    if !timing.tables.is_empty() {
         d.class(
             "ScheduleTable",
             &[("CurrentState", Some("ScheduleTableStates"))],
         );
     }
-    for (index, path) in tables.iter().enumerate() {
+    for (index, table) in timing.tables.iter().enumerate() {
         d.instance(
             "ScheduleTable",
             &format!("ScheduleTable{index}"),
-            Some(path),
+            Some(&table.path),
             None,
             &[
                 (
                     "CurrentState",
                     format!("Os_ArtiScheduleTables[{index}].status"),
                 ),
-                ("CounterValue", "Os_ArtiCounters[0]".into()),
+                (
+                    "CounterValue",
+                    format!("Os_ArtiCounters[{}]", table.counter),
+                ),
                 (
                     "ExpiryTime",
                     format!("Os_ArtiScheduleTables[{index}].remaining"),
@@ -708,31 +708,38 @@ fn description(
             "",
         ),
     ));
-    d.property("Counter0Value", "Os_ArtiCounters[0]");
-    let generic_instance = format!("{DEF}/ArtiGeneric/ArtiGenericComponentInstance");
-    let instance_parameter = format!("{generic_instance}/ArtiGenericComponentInstanceParameter");
-    let generic_refs = reference(
-        &format!("{generic_instance}/ArtiGenericComponentInstanceClassRef"),
-        &format!("{ROOT}/Generic/CounterClass"),
-    );
-    let value_refs = reference(
-        &format!("{instance_parameter}/ArtiGenericComponentInstanceParameterClassParameterRef"),
-        &format!("{ROOT}/Generic/CounterClass/Value"),
-    ) + &reference(
-        &format!("{instance_parameter}/ArtiGenericComponentInstanceParameterExpressionRef"),
-        &format!("{ROOT}/Values/Counter0ValueExpression"),
-    );
-    d.generic.push_str(&container(
-        "Counter0",
-        &generic_instance,
-        &parameter(
-            &format!("{generic_instance}/ArtiGenericComponentInstanceName"),
-            super::short_name(&plan.schedule.counter),
-            "ECUC-STRING-PARAM-DEF",
-        ),
-        &generic_refs,
-        &container("Value", &instance_parameter, "", &value_refs, ""),
-    ));
+    for counter in &timing.counters {
+        let id = counter.id;
+        d.property(
+            &format!("Counter{id}Value"),
+            &format!("Os_ArtiCounters[{id}]"),
+        );
+        let generic_instance = format!("{DEF}/ArtiGeneric/ArtiGenericComponentInstance");
+        let instance_parameter =
+            format!("{generic_instance}/ArtiGenericComponentInstanceParameter");
+        let generic_refs = reference(
+            &format!("{generic_instance}/ArtiGenericComponentInstanceClassRef"),
+            &format!("{ROOT}/Generic/CounterClass"),
+        );
+        let value_refs = reference(
+            &format!("{instance_parameter}/ArtiGenericComponentInstanceParameterClassParameterRef"),
+            &format!("{ROOT}/Generic/CounterClass/Value"),
+        ) + &reference(
+            &format!("{instance_parameter}/ArtiGenericComponentInstanceParameterExpressionRef"),
+            &format!("{ROOT}/Values/Counter{id}ValueExpression"),
+        );
+        d.generic.push_str(&container(
+            &format!("Counter{id}"),
+            &generic_instance,
+            &parameter(
+                &format!("{generic_instance}/ArtiGenericComponentInstanceName"),
+                super::short_name(&counter.path),
+                "ECUC-STRING-PARAM-DEF",
+            ),
+            &generic_refs,
+            &container("Value", &instance_parameter, "", &value_refs, ""),
+        ));
+    }
     d.values.push_str(&hook_values);
     let children = container("Values", &format!("{DEF}/ArtiValues"), "", "", &d.values)
         + &container("Os", &format!("{DEF}/ArtiOs"), "", "", &d.objects)

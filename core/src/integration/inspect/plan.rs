@@ -46,6 +46,8 @@ pub struct PlanDescription {
     pub dem: Option<super::dem::DemContract>,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_counter_services: Vec<super::composition::Component>,
     pub signals: Vec<SignalChannel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostic: Option<DiagnosticContract>,
@@ -66,6 +68,12 @@ pub struct PlanDescription {
 /// ECU generation needs the component composition and its runtime contracts;
 /// a plan without them only supports component contracts.
 impl PlanDescription {
+    pub(in crate::integration) fn counter_services(
+        &self,
+    ) -> impl Iterator<Item = &super::composition::Component> {
+        std::iter::once(&self.counter_service).chain(&self.additional_counter_services)
+    }
+
     pub(in crate::integration) fn ecu_composition(
         &self,
     ) -> Result<&super::composition::CompositionContract, Vec<PlanDiagnostic>> {
@@ -443,11 +451,52 @@ pub(in crate::integration) fn inspect_composition(
     if diagnostic_transport.is_none() {
         // Preserve the raw source descriptors, but the effective selected plan
         // schedules only initialized producers with an actual routing path.
+        let removed: BTreeSet<_> = schedule
+            .entities
+            .iter()
+            .filter(|entity| {
+                matches!(
+                    entity.symbol.as_str(),
+                    "CanTp_MainFunction" | "Dcm_MainFunction"
+                )
+            })
+            .map(|entity| (entity.trigger().to_owned(), entity.os_event.clone()))
+            .collect();
         schedule.entities.retain(|entity| {
             !matches!(
                 entity.symbol.as_str(),
                 "CanTp_MainFunction" | "Dcm_MainFunction"
             )
+        });
+        let retained: BTreeSet<_> = schedule
+            .entities
+            .iter()
+            .map(|entity| (entity.trigger(), entity.os_event.as_str()))
+            .collect();
+        let effective = |path: &str, action: &super::os_timing::Action| {
+            if let super::os_timing::Action::SetEvent { task: 0, event } = action {
+                retained.contains(&(path, event.as_str()))
+                    || !removed
+                        .iter()
+                        .any(|(trigger, configured)| trigger == path && configured == event)
+            } else {
+                true
+            }
+        };
+        schedule
+            .timing
+            .alarms
+            .retain(|alarm| effective(&alarm.path, &alarm.action));
+        // Any pruned RTE table fires every millisecond. Its single zero-offset
+        // point either retains other actions or leaves the table empty.
+        schedule.timing.tables.retain_mut(|table| {
+            table.points.retain_mut(|point| {
+                point
+                    .actions
+                    .retain(|action| effective(&point.path, action));
+                !point.actions.is_empty()
+            });
+            !table.points.is_empty()
         });
     }
     let mut names = BTreeSet::new();
@@ -465,9 +514,17 @@ pub(in crate::integration) fn inspect_composition(
                 .tasks
                 .iter()
                 .map(|task| task.path.clone())
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "os_counter",
+            schedule
+                .timing
+                .counters
+                .iter()
+                .map(|counter| counter.path.clone())
                 .collect(),
         ),
-        ("os_counter", vec![schedule.counter.clone()]),
         (
             "os_event",
             events.iter().map(|event| event.path.clone()).collect(),
@@ -475,26 +532,29 @@ pub(in crate::integration) fn inspect_composition(
         (
             "os_alarm",
             schedule
-                .entities
+                .timing
+                .alarms
                 .iter()
-                .filter(|entity| entity.expiry_point.is_none())
-                .map(|entity| entity.alarm.clone())
+                .map(|alarm| alarm.path.clone())
                 .collect(),
         ),
         (
             "os_schedule_table",
             schedule
-                .entities
+                .timing
+                .tables
                 .iter()
-                .filter_map(|entity| entity.schedule_table.clone())
+                .map(|table| table.path.clone())
                 .collect(),
         ),
         (
             "os_expiry_point",
             schedule
-                .entities
+                .timing
+                .tables
                 .iter()
-                .filter_map(|entity| entity.expiry_point.clone())
+                .flat_map(|table| &table.points)
+                .map(|point| point.path.clone())
                 .collect(),
         ),
         (
@@ -505,7 +565,10 @@ pub(in crate::integration) fn inspect_composition(
                 .collect(),
         ),
     ] {
-        let paths = if domain == "os_task" {
+        let paths = if matches!(
+            domain,
+            "os_task" | "os_counter" | "os_alarm" | "os_schedule_table"
+        ) {
             paths
         } else {
             paths
@@ -804,7 +867,14 @@ fn assemble_composition(
             com_runtime: Some(com_runtime),
             communication_runtime: Some(communication_runtime),
             mode_runtime: Some(mode_runtime),
-            counter_service: super::os_service::contract(super::short_name(&schedule.counter)),
+            counter_service: super::os_service::contract(super::short_name(&schedule.counter), 0),
+            additional_counter_services: schedule.timing.counters[1..]
+                .iter()
+                .filter(|counter| counter.resolution_configured)
+                .map(|counter| {
+                    super::os_service::contract(super::short_name(&counter.path), counter.id)
+                })
+                .collect(),
             persistence,
             dem,
             schedule,

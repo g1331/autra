@@ -86,6 +86,8 @@
 
 ### Added
 
+- Generate SC1 ECU packages with multiple software and internally timed hardware counters, tick-valued time constants, all four alarm actions, and multi-point single-shot or repeating schedule tables. Alarms and tables support relative and absolute autostart per application mode. The v4 integration metadata adds `schedule.timing` and, where configured, `additionalCounterServices`. (#198)
+
 - Generated ECU packages describe configured OS tasks, application modes, and resources under `plan.schedule.os` in `meta/integration.json`. Events may reuse a mask bit when they have no tasks in common. (#198)
 
 - Generated ECUs can configure UDS WriteDataByIdentifier, SecurityAccess, RoutineControl, ReadDTCInformation, ClearDiagnosticInformation and ControlDTCSetting. Multiple fixed-length DIDs, seed/key and routines use synchronous RTE connections. DTC services use the Dem primary memory and preserve clear completion across host restarts. (#773)

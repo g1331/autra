@@ -24,13 +24,7 @@ OS_MEMMAP static const Os_TaskConfigType ecu_tasks[] = {
 @TASK_ROWS@
 };
 OS_MEMMAP static const Os_CounterConfigType ecu_counters[] = {
-    {
-        .id = @COUNTER_SYMBOL@,
-        .maximum = @COUNTER_MAX@u,
-        .ticks_per_base = @COUNTER_BASE@u,
-        .minimum_cycle = @COUNTER_MIN_CYCLE@u,
-        .software = 1u,
-    },
+@COUNTER_ROWS@
 };
 @OS_OBJECTS@
 OS_MEMMAP static const Os_HookConfigType ecu_hooks = {
@@ -40,7 +34,7 @@ OS_MEMMAP static const Os_HookConfigType ecu_hooks = {
 };
 OS_MEMMAP static const Os_TimeConfigType time_config = {
     .counters = ecu_counters,
-    .counter_count = 1u,
+    .counter_count = @COUNTER_COUNT@u,
     .alarms = @ALARM_PTR@,
     .alarm_count = @ALARM_COUNT@u,
     .system_counter = @COUNTER_SYMBOL@,

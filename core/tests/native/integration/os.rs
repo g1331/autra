@@ -100,6 +100,33 @@ fn sc1_tasks_and_resources_run_in_both_application_modes() {
     }
 }
 
+/// Verifies: ECUC_Os_00002, 00007, 00008, 00011, 00012, 00014, 00015, 00026,
+/// 00028, 00029, 00056, 00059, 00066, 00067, 00087, 00143, 00144, 00255,
+/// 00302, 00386, SWS_Os_00301, 00402, 00413, 00476
+#[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
+#[test]
+fn sc1_timing_actions_and_tables_run_in_both_application_modes() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    sc1_timing_project(&scratch.0, tooling::native_target())
+        .generate(&project)
+        .unwrap();
+    let source = scratch.0.join("sc1_timing_main.c");
+    std::fs::copy(fixture("os/sc1_timing_main.c"), &source).unwrap();
+    arti_expression_probe(&project, &scratch.0.join("Arti_ExpressionProbe.h"));
+    let binary = build_ecu(&project, &scratch.0.join("build"), "test", Some(&source));
+    for mode in ["default", "service"] {
+        let output = run(&binary, &[mode]);
+        assert!(
+            output.contains("sc1_timing: four alarm actions and both tables verified"),
+            "{mode}: {output}"
+        );
+    }
+    let batch = super::sealed_builds::host_batch(&project, &scratch.0.join("batch-build"));
+    let output = super::protocol::run(&batch, &scratch.0.join("batch-run"), b"BEGIN 9\nCOMMIT\n");
+    assert!(output.contains("COMMIT_OK batch=1 epoch=9 "), "{output}");
+}
+
 /// Conversion macros and the ECUC counter constants, checked by
 /// the independent literal oracle `ecu_counter_time.c` and by header mutants
 /// that the oracle must reject (exit 1: scale, 2: double evaluation, 3: constant).

@@ -20,10 +20,7 @@ fn add_os_container(sources: &mut [InputSource], name: &str, definition: &str, c
     );
 }
 
-/// Containers and parameters of unselected OS features (OS-Applications, ISRs,
-/// IOC, memory/timing protection, spinlocks, multicore, alarm actions other
-/// than SetEvent, hardware counter drivers, adjustable or precision-bound
-/// schedule tables) have no definition in the selected catalog.
+/// Unselected OS features have no definition in the selected catalog.
 #[test]
 fn unselected_os_features_have_no_definition() {
     for (name, definition) in [
@@ -84,42 +81,6 @@ fn unselected_os_features_have_no_definition() {
             "OsDriver",
             "",
         ),
-        // Rejects: ECUC_Os_00386
-        (
-            false,
-            "SystemCounter",
-            "OsCounter",
-            "/Configuration/Os/SystemCounter",
-            "OsTimeConstant",
-            "",
-        ),
-        // Rejects: ECUC_Os_00007
-        (
-            false,
-            "Action",
-            "OsAlarm/OsAlarmAction",
-            "/Configuration/Os/Alarm_Work/Action",
-            "OsAlarmActivateTask",
-            "",
-        ),
-        // Rejects: ECUC_Os_00014
-        (
-            false,
-            "Action",
-            "OsAlarm/OsAlarmAction",
-            "/Configuration/Os/Alarm_Work/Action",
-            "OsAlarmCallback",
-            "",
-        ),
-        // Rejects: ECUC_Os_00302
-        (
-            false,
-            "Action",
-            "OsAlarm/OsAlarmAction",
-            "/Configuration/Os/Alarm_Work/Action",
-            "OsAlarmIncrementCounter",
-            "",
-        ),
         // Rejects: ECUC_Os_00068
         (
             true,
@@ -168,7 +129,7 @@ fn unselected_os_features_have_no_definition() {
 
 /// Values outside the selected profile are refused at the owning container:
 /// SC1 only, no ProtectionHook, stack monitoring and ARTI always on, a
-/// software counter, relative autostart and unsynchronized schedule tables.
+/// software system counter and unsynchronized schedule tables.
 #[test]
 fn os_policy_values_outside_the_profile_are_rejected() {
     for (tables, owner, name, value, code, object) in [
@@ -225,29 +186,12 @@ fn os_policy_values_outside_the_profile_are_rejected() {
             "COUNTER_PROFILE",
             "/Configuration/Os/SystemCounter",
         ),
-        // Rejects: ECUC_Os_00011
-        (
-            false,
-            "Autostart",
-            "OsAlarmAutostartType",
-            "ABSOLUTE",
-            "TARGET_PARAMETER_UNSUPPORTED",
-            "/Configuration/Os/Alarm_Work/Autostart",
-        ),
         // Rejects: ECUC_Os_00056
         (
             true,
             "Autostart",
             "OsScheduleTableAutostartType",
             "SYNCHRON",
-            "TARGET_PARAMETER_UNSUPPORTED",
-            "/Configuration/Os/Table_Work/Autostart",
-        ),
-        (
-            true,
-            "Autostart",
-            "OsScheduleTableAutostartType",
-            "ABSOLUTE",
             "TARGET_PARAMETER_UNSUPPORTED",
             "/Configuration/Os/Table_Work/Autostart",
         ),
@@ -286,27 +230,6 @@ fn os_policy_values_outside_the_profile_are_rejected() {
         "false",
     );
     build(&unlocked).unwrap_or_else(|issues| panic!("{issues:?}"));
-}
-
-/// Phase two still owns schedule-table task activation.
-#[test]
-fn schedule_table_task_activation_is_rejected() {
-    let mut sources = schedule_table_variant();
-    // Rejects: ECUC_Os_00066
-    add_to_container(
-        &mut sources,
-        "Point",
-        &format!("{OS}/OsScheduleTable/OsScheduleTableExpiryPoint"),
-        "OsScheduleTableTaskActivation",
-        "",
-        "",
-    );
-    rejected_with(
-        &sources,
-        ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
-        "ecuc.arxml",
-        "/Configuration/Os/Table_Work/Point/OsScheduleTableTaskActivation",
-    );
 }
 
 /// Appends a copy of the OS container `original` named `copy`.
@@ -542,37 +465,15 @@ fn invalid_sc1_task_and_resource_configurations_are_rejected() {
 #[test]
 fn unsupported_sc1_timing_shapes_are_rejected() {
     const TASK: &str = "/Configuration/Os/Task_Ecu";
-    const COUNTER: &str = "/Configuration/Os/SystemCounter";
-    for (owner, name, value, code, object) in [
-        // Rejects: ECUC_Os_00028
-        (
-            "SystemCounter",
-            "OsCounterMinCycle",
-            "2",
-            "COUNTER_PROFILE",
-            COUNTER,
-        ),
-        // Rejects: ECUC_Os_00029
-        (
-            "SystemCounter",
-            "OsCounterTicksPerBase",
-            "2",
-            "COUNTER_PROFILE",
-            COUNTER,
-        ),
-        // Rejects: ECUC_Os_00030
-        (
-            "SystemCounter",
-            "OsSecondsPerTick",
-            "0.01",
-            "COUNTER_PROFILE",
-            COUNTER,
-        ),
-    ] {
-        let mut sources = single_component_sources();
-        parameter(&mut sources, owner, name, value);
-        rejected_at(&sources, code, "ecuc.arxml", object);
-    }
+    // Rejects: ECUC_Os_00030
+    let mut sources = single_component_sources();
+    parameter(&mut sources, "SystemCounter", "OsSecondsPerTick", "0.01");
+    rejected_at(
+        &sources,
+        "COUNTER_PROFILE",
+        "ecuc.arxml",
+        "/Configuration/Os/SystemCounter",
+    );
     // The alarm period is the period of the RTE events mapped to it; a cycle
     // that differs is refused at the mapped event.
     // Rejects: ECUC_Os_00012
@@ -583,15 +484,6 @@ fn unsupported_sc1_timing_shapes_are_rejected() {
         "PERIOD_ALARM_CONFLICT",
         "bsw.arxml",
         "/AUTOSAR_Can/Can/Behavior/Can_MainFunction_BusOff_1ms",
-    );
-    // Rejects: ECUC_Os_00026
-    let mut sources = single_component_sources();
-    copy_os_container(&mut sources, "SystemCounter", "SpareCounter");
-    rejected_at(
-        &sources,
-        "SCHEDULE_NOT_UNIQUE",
-        "ecuc.arxml",
-        "/Configuration/Os/SpareCounter",
     );
     // Rejects: ECUC_Os_00078
     let mut sources = single_component_sources();
@@ -627,7 +519,6 @@ fn unsupported_sc1_timing_shapes_are_rejected() {
         "ecuc.arxml",
         "/Configuration/Os/Alarm_Work",
     );
-    // Rejects: ECUC_Os_00144
     let mut sources = schedule_table_variant();
     parameter(
         &mut sources,
@@ -641,23 +532,13 @@ fn unsupported_sc1_timing_shapes_are_rejected() {
         "ecuc.arxml",
         "/Configuration/Os/Table_Work",
     );
-    // Rejects: ECUC_Os_00143
     let mut sources = schedule_table_variant();
     copy_os_container(&mut sources, "Point", "SecondPoint");
     rejected_at(
         &sources,
-        "PERIOD_SCHEDULE_TABLE_CONFLICT",
+        "OS_EXPIRY_OFFSET",
         "ecuc.arxml",
-        "/Configuration/Os/Table_Work",
-    );
-    // Rejects: ECUC_Os_00059
-    let mut sources = schedule_table_variant();
-    copy_os_container(&mut sources, "SetEvent", "SecondSetEvent");
-    rejected_at(
-        &sources,
-        "PERIOD_ALARM_CONFLICT",
-        "ecuc.arxml",
-        "/Configuration/Os/Table_Work/Point",
+        "/Configuration/Os/Table_Work/SecondPoint",
     );
 }
 
@@ -680,15 +561,17 @@ fn default_application_mode_is_required() {
     );
 }
 
-/// Unused alarms, events and timing tables still fail at their source.
 #[test]
-fn unused_os_objects_are_rejected() {
-    for (original, extra) in [("Alarm_Work", "Alarm_Spare"), ("Ev_Work", "Ev_Spare")] {
+fn unused_events_and_unmapped_triggers_for_the_ecu_owner_are_rejected() {
+    for (original, extra, code) in [
+        ("Alarm_Work", "Alarm_Spare", "OS_TIMING_OWNER_EVENT"),
+        ("Ev_Work", "Ev_Spare", "OS_OBJECT_UNUSED"),
+    ] {
         let mut sources = single_component_sources();
         copy_os_container(&mut sources, original, extra);
         rejected_at(
             &sources,
-            "OS_OBJECT_UNUSED",
+            code,
             "ecuc.arxml",
             &format!("/Configuration/Os/{extra}"),
         );
@@ -697,8 +580,221 @@ fn unused_os_objects_are_rejected() {
     copy_os_container(&mut sources, "Table_Work", "Table_Spare");
     rejected_at(
         &sources,
-        "SCHEDULE_TABLE_UNBOUND",
+        "OS_TIMING_OWNER_EVENT",
         "ecuc.arxml",
-        "/Configuration/Os/Table_Spare",
+        "/Configuration/Os/Table_Spare/Point",
     );
+}
+
+#[test]
+fn sc1_general_timing_is_part_of_the_validated_plan() {
+    let sources = sc1_timing_variant();
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    let description = plan.description();
+    let timing = &description.schedule.timing;
+    let counters = timing
+        .counters
+        .iter()
+        .map(|counter| {
+            (
+                counter.path.rsplit('/').next().unwrap(),
+                counter.id,
+                counter.hardware,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        counters,
+        [
+            ("SystemCounter", 0, false),
+            ("Hardware", 1, true),
+            ("Secondary", 2, false)
+        ]
+    );
+    assert_eq!(timing.counters[2].constants[0].ticks, 3);
+    assert_eq!(timing.alarms.len(), 6);
+    assert_eq!(timing.tables.len(), 2);
+    assert_eq!(
+        timing.tables[0]
+            .points
+            .iter()
+            .map(|point| point.offset)
+            .collect::<Vec<_>>(),
+        [0, 2]
+    );
+    assert_eq!(timing.tables[0].points[0].actions.len(), 2);
+    assert_eq!(timing.tables[1].autostart.as_ref().unwrap().modes, 3);
+    assert_eq!(description.additional_counter_services.len(), 2);
+    for (id, counter) in timing.counters.iter().enumerate() {
+        assert!(
+            description
+                .handles
+                .iter()
+                .any(|handle| handle.domain == "os_counter"
+                    && handle.path == counter.path
+                    && handle.handle as usize == id)
+        );
+    }
+}
+
+#[test]
+fn invalid_general_os_timing_is_rejected_at_the_source() {
+    for (owner, field, value, code, object) in [
+        (
+            "Secondary",
+            "OsCounterMinCycle",
+            "32",
+            "COUNTER_PROFILE",
+            "Secondary",
+        ),
+        (
+            "Hardware",
+            "OsSecondsPerTick",
+            "0.002",
+            "COUNTER_PROFILE",
+            "Hardware",
+        ),
+        (
+            "SecondaryThreshold",
+            "OsTimeValue",
+            "0",
+            "OS_TIME_CONSTANT",
+            "Secondary/SecondaryThreshold",
+        ),
+        (
+            "SecondaryThreshold",
+            "OsTimeValue",
+            "0.0001",
+            "OS_TIME_CONSTANT",
+            "Secondary/SecondaryThreshold",
+        ),
+        (
+            "SecondaryThreshold",
+            "OsTimeValue",
+            "0.08",
+            "OS_TIME_CONSTANT",
+            "Secondary/SecondaryThreshold",
+        ),
+        (
+            "Alarm_Activation",
+            "OsAlarmAlarmTime",
+            "32",
+            "OS_TIMING_AUTOSTART",
+            "Alarm_Activation/Autostart",
+        ),
+        (
+            "Alarm_Activation",
+            "OsAlarmCycleTime",
+            "1",
+            "OS_ALARM_CYCLE",
+            "Alarm_Activation/Autostart",
+        ),
+        (
+            "Table_Repeat",
+            "OsScheduleTableDuration",
+            "3",
+            "OS_SCHEDULE_FINAL_DELAY",
+            "Table_Repeat",
+        ),
+        (
+            "RepeatLast",
+            "OsScheduleTblExpPointOffset",
+            "1",
+            "OS_EXPIRY_OFFSET",
+            "Table_Repeat/RepeatLast",
+        ),
+    ] {
+        let mut sources = sc1_timing_variant();
+        parameter(&mut sources, owner, field, value);
+        rejected_at(
+            &sources,
+            code,
+            "ecuc.arxml",
+            &format!("/Configuration/Os/{object}"),
+        );
+    }
+    let sources = sc1_timing_variant();
+    let source = |name| format!("/Configuration/Os/{name}</VALUE-REF>");
+    for (before, after, code, object) in [
+        (
+            "Task_Observer",
+            "Task_Activation",
+            "OS_TIMING_TASK_ACTION",
+            "Alarm_Observer/Action/SetEvent",
+        ),
+        (
+            "Secondary",
+            "Hardware",
+            "OS_ALARM_INCREMENT_HARDWARE",
+            "Alarm_Drive/Action/Increment",
+        ),
+        // Verifies: SWS_Os_00303
+        ("Secondary", "SystemCounter", "SWS_Os_00303", "Alarm_Drive"),
+    ] {
+        let mut changed = sources.clone();
+        let container = if before == "Task_Observer" {
+            "Alarm_Observer"
+        } else {
+            "Alarm_Drive"
+        };
+        xml_edit(
+            &mut changed,
+            "ecuc.arxml",
+            |node| named(node, "ECUC-CONTAINER-VALUE", container),
+            |text| text.replace(&source(before), &source(after)),
+        );
+        rejected_at(
+            &changed,
+            code,
+            "ecuc.arxml",
+            &format!("/Configuration/Os/{object}"),
+        );
+    }
+}
+
+#[test]
+fn sc1_timing_capacity_and_indirect_increment_cycles_are_rejected() {
+    for (original, count, code) in [
+        ("Hardware", 6, "OS_COUNTER_CAPACITY"),
+        ("Alarm_Manual", 11, "OS_ALARM_CAPACITY"),
+    ] {
+        let mut sources = sc1_timing_variant();
+        for index in 0..count {
+            copy_os_container(&mut sources, original, &format!("ZTiming{index:02}"));
+        }
+        rejected_at(
+            &sources,
+            code,
+            "ecuc.arxml",
+            &format!("/Configuration/Os/ZTiming{:02}", count - 1),
+        );
+    }
+
+    let mut sources = sc1_timing_variant();
+    copy_os_container(&mut sources, "Alarm_Drive", "Alarm_Return");
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "Alarm_Return"),
+        |text| {
+            text.replace("/Configuration/Os/SystemCounter", "/Configuration/Os/Swap")
+                .replace(
+                    "/Configuration/Os/Secondary",
+                    "/Configuration/Os/SystemCounter",
+                )
+                .replace("/Configuration/Os/Swap", "/Configuration/Os/Secondary")
+                .replace(
+                    "/OsAlarmCycleTime</DEFINITION-REF><VALUE>1</VALUE>",
+                    "/OsAlarmCycleTime</DEFINITION-REF><VALUE>2</VALUE>",
+                )
+        },
+    );
+    for alarm in ["Alarm_Drive", "Alarm_Return"] {
+        rejected_at(
+            &sources,
+            "SWS_Os_00303",
+            "ecuc.arxml",
+            &format!("/Configuration/Os/{alarm}"),
+        );
+    }
 }

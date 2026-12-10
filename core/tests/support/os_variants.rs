@@ -100,8 +100,17 @@ fn setting(kind: &str, name: &str, value: &str, integer: bool) -> String {
     } else {
         ("TEXTUAL", "ENUMERATION")
     };
+    typed_setting(kind, name, value, format, definition)
+}
+
+fn typed_setting(kind: &str, name: &str, value: &str, format: &str, definition: &str) -> String {
+    let dest = if definition == "FUNCTION-NAME" {
+        "ECUC-FUNCTION-NAME-DEF".into()
+    } else {
+        format!("ECUC-{definition}-PARAM-DEF")
+    };
     format!(
-        "<ECUC-{format}-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-{definition}-PARAM-DEF\">{OS}/{kind}/{name}</DEFINITION-REF><VALUE>{value}</VALUE></ECUC-{format}-PARAM-VALUE>"
+        "<ECUC-{format}-PARAM-VALUE><DEFINITION-REF DEST=\"{dest}\">{OS}/{kind}/{name}</DEFINITION-REF><VALUE>{value}</VALUE></ECUC-{format}-PARAM-VALUE>"
     )
 }
 
@@ -232,8 +241,13 @@ pub(crate) fn sc1_tasks_variant() -> Vec<InputSource> {
         ),
     ];
     insert_os(&mut sources, &objects.concat());
+    owner_service_mode(&mut sources, mode);
+    sources
+}
+
+fn owner_service_mode(sources: &mut [InputSource], mode: &str) {
     xml_edit(
-        &mut sources,
+        sources,
         "ecuc.arxml",
         |node| {
             named(node, "ECUC-CONTAINER-VALUE", "Autostart")
@@ -252,7 +266,6 @@ pub(crate) fn sc1_tasks_variant() -> Vec<InputSource> {
             )
         },
     );
-    sources
 }
 
 pub(crate) fn sc1_tasks_project(
@@ -265,6 +278,251 @@ pub(crate) fn sc1_tasks_project(
         root,
         target,
         include_str!("../fixtures/os/sc1_tasks_application.c"),
+    )
+}
+
+fn timing_counter(name: &str, hardware: bool, seconds: &str, children: &str) -> String {
+    let def = "OsCounter";
+    let kind = if hardware { "HARDWARE" } else { "SOFTWARE" };
+    let parameters = [
+        setting(def, "OsCounterType", kind, false),
+        setting(def, "OsCounterMaxAllowedValue", "31", true),
+        setting(def, "OsCounterMinCycle", "2", true),
+        setting(def, "OsCounterTicksPerBase", "7", true),
+        typed_setting(def, "OsSecondsPerTick", seconds, "NUMERICAL", "FLOAT"),
+    ]
+    .concat();
+    container(
+        name,
+        def,
+        &format!("<PARAMETER-VALUES>{parameters}</PARAMETER-VALUES>{children}"),
+    )
+}
+
+fn timing_start(
+    kind: &str,
+    style: &str,
+    start: &str,
+    cycle: Option<&str>,
+    modes: &[&str],
+) -> String {
+    let def = format!("{kind}/{kind}Autostart");
+    let (start_field, cycle) = if let Some(cycle) = cycle {
+        (
+            "OsAlarmAlarmTime",
+            setting(&def, "OsAlarmCycleTime", cycle, true),
+        )
+    } else {
+        ("OsScheduleTableStartValue", String::new())
+    };
+    let style = setting(&def, &format!("{kind}AutostartType"), style, false);
+    let start = setting(&def, start_field, start, true);
+    let refs: String = modes
+        .iter()
+        .map(|mode| reference(&def, &format!("{kind}AppModeRef"), mode))
+        .collect();
+    container(
+        "Autostart",
+        &def,
+        &format!(
+            "<PARAMETER-VALUES>{style}{start}{cycle}</PARAMETER-VALUES><REFERENCE-VALUES>{refs}</REFERENCE-VALUES>"
+        ),
+    )
+}
+
+fn timing_alarm(name: &str, counter: &str, action: &str, autostart: &str) -> String {
+    let def = "OsAlarm";
+    let choice = format!(
+        "<ECUC-CONTAINER-VALUE><SHORT-NAME>Action</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">{OS}/OsAlarm/OsAlarmAction</DEFINITION-REF><SUB-CONTAINERS>{action}</SUB-CONTAINERS></ECUC-CONTAINER-VALUE>"
+    );
+    let counter = reference(def, "OsAlarmCounterRef", counter);
+    container(
+        name,
+        def,
+        &format!(
+            "<REFERENCE-VALUES>{counter}</REFERENCE-VALUES><SUB-CONTAINERS>{autostart}{choice}</SUB-CONTAINERS>"
+        ),
+    )
+}
+
+fn timing_table(name: &str, counter: &str, repeat: bool, modes: &[&str], task: &str) -> String {
+    let def = "OsScheduleTable";
+    let point_def = "OsScheduleTable/OsScheduleTableExpiryPoint";
+    let task_def = "OsScheduleTable/OsScheduleTableExpiryPoint/OsScheduleTableTaskActivation";
+    let activate = container(
+        "Activate",
+        task_def,
+        &format!(
+            "<REFERENCE-VALUES>{}</REFERENCE-VALUES>",
+            reference(task_def, "OsScheduleTableActivateTaskRef", task)
+        ),
+    );
+    // Exercise sorting from source offsets, independent of XML declaration order.
+    let points: String = [(if repeat { "RepeatLast" } else { "Last" }, "2"), ("First", "0")].into_iter().map(|(point, offset)| {
+        let offset = setting(point_def, "OsScheduleTblExpPointOffset", offset, true);
+        let mut actions = activate.clone();
+        if !repeat && point == "First" {
+            let field = "OsScheduleTable/OsScheduleTableExpiryPoint/OsScheduleTableEventSetting";
+            let task = reference(field, "OsScheduleTableSetEventTaskRef", "Task_Observer");
+            let event = reference(field, "OsScheduleTableSetEventRef", "Ev_First");
+            actions.push_str(&container("Signal", field, &format!("<REFERENCE-VALUES>{task}{event}</REFERENCE-VALUES>")));
+        }
+        container(point, point_def, &format!(
+            "<PARAMETER-VALUES>{offset}</PARAMETER-VALUES><SUB-CONTAINERS>{actions}</SUB-CONTAINERS>"
+        ))
+    }).collect();
+    let start = timing_start(
+        def,
+        if repeat { "ABSOLUTE" } else { "RELATIVE" },
+        "1",
+        None,
+        modes,
+    );
+    let duration = setting(
+        def,
+        "OsScheduleTableDuration",
+        if repeat { "4" } else { "2" },
+        true,
+    );
+    let repeating = typed_setting(
+        def,
+        "OsScheduleTableRepeating",
+        if repeat { "true" } else { "false" },
+        "NUMERICAL",
+        "BOOLEAN",
+    );
+    let counter = reference(def, "OsScheduleTableCounterRef", counter);
+    container(
+        name,
+        def,
+        &format!(
+            "<PARAMETER-VALUES>{duration}{repeating}</PARAMETER-VALUES><REFERENCE-VALUES>{counter}</REFERENCE-VALUES><SUB-CONTAINERS>{start}{points}</SUB-CONTAINERS>"
+        ),
+    )
+}
+
+pub(crate) fn sc1_timing_variant() -> Vec<InputSource> {
+    let mut sources = counter_variant(false, 65535);
+    let modes = ["OSDEFAULTAPPMODE", "Service"];
+    let tc = "OsCounter/OsTimeConstant";
+    let time_constant = container(
+        "SecondaryThreshold",
+        tc,
+        &format!(
+            "<PARAMETER-VALUES>{}</PARAMETER-VALUES>",
+            typed_setting(tc, "OsTimeValue", "0.00625", "NUMERICAL", "FLOAT")
+        ),
+    );
+    let activate = "OsAlarm/OsAlarmAction/OsAlarmActivateTask";
+    let event = "OsAlarm/OsAlarmAction/OsAlarmSetEvent";
+    let callback = "OsAlarm/OsAlarmAction/OsAlarmCallback";
+    let increment = "OsAlarm/OsAlarmAction/OsAlarmIncrementCounter";
+    let reference_action = |name, def, refs: String| {
+        container(
+            name,
+            def,
+            &format!("<REFERENCE-VALUES>{refs}</REFERENCE-VALUES>"),
+        )
+    };
+    let objects = [
+        container("Service", "OsAppMode", ""),
+        container("Ev_Timing", "OsEvent", ""),
+        container("Ev_First", "OsEvent", ""),
+        task(
+            "Task_Observer",
+            "20",
+            "1",
+            "FULL",
+            Some("Ev_Timing"),
+            &[],
+            &modes,
+        )
+        .replacen(
+            "<REFERENCE-VALUES>",
+            &format!(
+                "<REFERENCE-VALUES>{}",
+                reference("OsTask", "OsTaskEventRef", "Ev_First")
+            ),
+            1,
+        ),
+        task("Task_Activation", "21", "1", "FULL", None, &[], &[]),
+        task("Task_Once", "22", "1", "FULL", None, &[], &[]),
+        task("Task_Repeat", "23", "1", "FULL", None, &[], &[]),
+        timing_counter("Hardware", true, "0.001", ""),
+        timing_counter(
+            "Secondary",
+            false,
+            "0.0025",
+            &format!("<SUB-CONTAINERS>{time_constant}</SUB-CONTAINERS>"),
+        ),
+        timing_alarm(
+            "Alarm_Drive",
+            "SystemCounter",
+            &reference_action(
+                "Increment",
+                increment,
+                reference(increment, "OsAlarmIncrementCounterRef", "Secondary"),
+            ),
+            &timing_start("OsAlarm", "RELATIVE", "1", Some("1"), &modes),
+        ),
+        timing_alarm(
+            "Alarm_Activation",
+            "Hardware",
+            &reference_action(
+                "Activate",
+                activate,
+                reference(activate, "OsAlarmActivateTaskRef", "Task_Activation"),
+            ),
+            &timing_start("OsAlarm", "ABSOLUTE", "2", Some("0"), &modes),
+        ),
+        timing_alarm(
+            "Alarm_Observer",
+            "Secondary",
+            &reference_action(
+                "SetEvent",
+                event,
+                reference(event, "OsAlarmSetEventTaskRef", "Task_Observer")
+                    + &reference(event, "OsAlarmSetEventRef", "Ev_Timing"),
+            ),
+            &timing_start("OsAlarm", "ABSOLUTE", "3", Some("0"), &modes[1..]),
+        ),
+        timing_alarm(
+            "Alarm_Manual",
+            "Secondary",
+            &container(
+                "Callback",
+                callback,
+                &format!(
+                    "<PARAMETER-VALUES>{}</PARAMETER-VALUES>",
+                    typed_setting(
+                        callback,
+                        "OsAlarmCallbackName",
+                        "TimingCallback",
+                        "TEXTUAL",
+                        "FUNCTION-NAME"
+                    )
+                ),
+            ),
+            "",
+        ),
+        timing_table("Table_Once", "Secondary", false, &modes, "Task_Once"),
+        timing_table("Table_Repeat", "Hardware", true, &modes, "Task_Repeat"),
+    ];
+    insert_os(&mut sources, &objects.concat());
+    owner_service_mode(&mut sources, "Service");
+    sources
+}
+
+pub(crate) fn sc1_timing_project(
+    root: &Path,
+    target: BuildTarget,
+) -> autosar_config_core::prepared::PreparedProject<'static> {
+    std::fs::create_dir_all(root).unwrap();
+    prepare_with_task_bodies(
+        &sc1_timing_variant(),
+        root,
+        target,
+        include_str!("../fixtures/os/sc1_timing_application.c"),
     )
 }
 

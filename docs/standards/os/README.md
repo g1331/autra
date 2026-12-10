@@ -10,7 +10,7 @@
 
 单核 SC1，使用 FreeRTOS 内核和本项目的 OS 适配层。生成 ECU 可配置最多 16 个任务，保留一个负责 RTE 周期调度与主机输入的所属任务。应用源码可定义其他 Basic／Extended 任务，包括 Basic 任务多次激活、NON 调度和资源绑定。应用模式使用运行时现有的两个模式位，支持 OSDEFAULTAPPMODE 及一个自定义模式。标准、内部和链接资源随配置生成。Error／Pre／Post／Startup／Shutdown hook、栈检测与 ARTI 始终启用。
 
-OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHook、外设区域与调度表同步在生成前于源对象位置拒绝。当前仍生成一个 1 ms 软件计数器，周期触发来自默认模式下 RELATIVE 自动启动的闹钟或重复、不同步的单点调度表，动作仅为向所属任务 SetEvent。运行时已有的通用计数器、闹钟、调度表和 ISR 能力由 [#198](https://github.com/g1331/autra/issues/198) 后续阶段接入生成器。未绑定的 OsAlarm、OsEvent 或调度表仍在源对象位置拒绝。
+OS-Application、IOC、多核、spinlock、时间／内存保护、ProtectionHook、外设区域与调度表同步在生成前于源对象位置拒绝。主机 ECU 保留 RTE 所属任务及其 1 ms 软件计数器，并支持附加软件计数器和由内部 1 ms 定时器驱动的硬件计数器。生成器也支持四种闹钟动作、手动与单次闹钟、多点单次或重复调度表，以及按应用模式相对或绝对启动。GPT 驱动绑定和 ISR 配置仍在源位置拒绝。ISR 能力由 [#198](https://github.com/g1331/autra/issues/198) 后续阶段接入。
 
 ## 处置与证据
 
