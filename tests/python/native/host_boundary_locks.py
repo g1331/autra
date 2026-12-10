@@ -35,6 +35,7 @@ class HostBoundaryTests(unittest.TestCase):
             "extern const EcuPolicyConfig Ecu_Policy;\n#endif\n", encoding="utf-8")
         cls.flags = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
                      "-I" + str(ROOT / "runtime/bsw/src"), "-I" + str(ROOT / "runtime/bsw/include"),
+                     "-I" + str(ROOT / "runtime/mcal/include"), "-I" + str(ROOT / "runtime/mcal/src"),
                      "-I" + str(ROOT / "runtime/host/src"), "-I" + str(ROOT / "runtime/host/include"),
                      "-I" + str(ROOT / "runtime/ecu/src"),
                      # The mainline CAN headers use the generated ComStack_Cfg.h widths.
@@ -48,7 +49,7 @@ class HostBoundaryTests(unittest.TestCase):
                               str(ROOT / "runtime/host/src/Can_HostLock.c"), "-o", str(obj)], "compile-lock")
         if not result.success:
             raise RuntimeError(result.stderr.read_text(encoding="utf-8", errors="replace"))
-        sources = [ROOT / "runtime/bsw/src/Can.c", ROOT / "runtime/bsw/src/Det.c"]
+        sources = [ROOT / "runtime/mcal/src/Can.c", ROOT / "runtime/bsw/src/Det.c"]
         sources += [ROOT / "runtime/host/src" / name for name in ("Can_Host.c", "Det_Host.c", "SchM_CanIf_Host.c")]
         sources.append(ROOT / "core/tests/fixtures/bsw-contracts/execution_sink.c")
         result = cls.execute([cls.compiler, *cls.flags, str(obj), str(ROOT / "tests/fixtures/host_lock_faults.c"),

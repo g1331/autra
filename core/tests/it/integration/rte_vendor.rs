@@ -90,7 +90,8 @@ fn code_user_vendor_input_reaches_only_rte_implementation_and_contract() {
             implementations.remove("RteHostImplementation").unwrap(),
             expected.to_string()
         );
-        assert_eq!(implementations.len(), 16);
+        assert_eq!(implementations.len(), 17);
+        assert_eq!(implementations.get("FlsHostImplementation"), Some(&"0"));
         assert!(implementations.values().all(|value| *value == "0"));
         // Changing the code user changes neither C/headers nor supplier ABI.
         assert_eq!(code(&files), code(&control));

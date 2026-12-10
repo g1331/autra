@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 fn main() {
     println!("cargo:rerun-if-changed=c");
     println!("cargo:rerun-if-changed=../runtime/bsw");
+    println!("cargo:rerun-if-changed=../runtime/mcal");
     println!("cargo:rerun-if-changed=../runtime/host");
     println!("cargo:rerun-if-changed=../core/tests/fixtures/bsw-contracts");
     println!("cargo:rerun-if-env-changed=CC");
@@ -41,6 +42,7 @@ fn main() {
         }
         for directory in [
             "runtime/bsw/include",
+            "runtime/mcal/include",
             "runtime/host/include",
             "runtime/bsw/src",
             "runtime/host/src",

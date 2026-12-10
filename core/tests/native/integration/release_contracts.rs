@@ -145,6 +145,7 @@ fn isolated(source: &str, consumer: &str, dependency: &str, prefix: &str, poison
 #[test]
 fn direct_external_headers_refuse_only_missing_or_wrong_major_minor() {
     // Verifies[Can]: SWS_BSW_00036
+    // Verifies[Fls]: SWS_BSW_00036
     // Verifies[CanIf]: SWS_BSW_00036
     // Verifies[CanTp]: SWS_BSW_00036
     // Verifies[Com]: SWS_BSW_00036
@@ -243,6 +244,13 @@ fn direct_external_headers_refuse_only_missing_or_wrong_major_minor() {
         ("Can.c", "Det.h", "DET"),
         ("Can.c", "SchM_Can.h", "RTE"),
         ("Can.h", "Can_MemMap.h", "MEMMAP"),
+        ("Fls.c", "Det.h", "DET"),
+        ("Fls.c", "SchM_Fls.h", "RTE"),
+        ("Fls.c", "Fls_MemMap.h", "MEMMAP"),
+        ("Fls.h", "Fls_Version.h", "FLS"),
+        ("Fls.h", "Fls_MemMap.h", "MEMMAP"),
+        ("Fls.h", "MemIf_Types.h", "MEMIF_TYPES"),
+        ("Fls.h", "Std_Types.h", "STD_TYPES"),
         ("BswM.h", "BswM_MemMap.h", "MEMMAP"),
         ("BswM_ComM.h", "BswM_MemMap.h", "MEMMAP"),
         ("CanIf.h", "CanIf_MemMap.h", "MEMMAP"),
@@ -558,6 +566,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                     "Det" => "DET",
                     "Crc" => "CRC",
                     "Fee" if matches!(name, "Fee.h" | "Fee_Version.h") => "FEE",
+                    "Fls" => "FLS",
                     "NvM" => "NVM",
                     "Os" => "OS",
                     "Arti" => "ARTI",
@@ -587,6 +596,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                 "DET" => Some(15),
                 "CRC" => Some(201),
                 "FEE" => Some(21),
+                "FLS" => Some(92),
                 "NVM" => Some(20),
                 "ARTI" => Some(5),
                 _ => None,
@@ -631,6 +641,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                 "Det",
                 "Crc",
                 "Fee",
+                "Fls",
                 "NvM",
                 "PduR",
                 "LSduR",

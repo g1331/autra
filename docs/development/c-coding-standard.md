@@ -9,7 +9,7 @@
 | MISRA C:2012 修订基线 | [ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md)／[ADR 0023](../adr/0023-autosar-required-conflict-disposition.md)、[misra-c2012 指导](../../.agents/skills/misra-c2012/SKILL.md) | C99；偏离见下文 [MISRA 偏离注释](#misra-偏离注释)；`c-check` 的用法见[生成 C 的静态检查](testing/generated-c.md) |
 | BSW 命名 | SWS BSWGeneral R24-11 | API `<Mip>_<Sn>`（`SRS_BSW_00310`）；主函数 `<Mip>_MainFunction[<Sd>]`（`SWS_BSW_00153`）；类型 `<Ma>_<Tn>Type`，平台基本类型除外（`SWS_BSW_00146`）；宏、枚举字面值与状态值 `<MIP>_<SN>`，全大写，`E_OK`／`E_NOT_OK` 除外（`SWS_BSW_00124`）；错误值 `<MIP>_E_<EN>`（`SWS_BSW_00125`）；全局变量 `<Mip>_<Vn>`（`SWS_BSW_00130`），只读的加 `const`（`SWS_BSW_00131`） |
 | BSW 文件 | SWS BSWGeneral R24-11 | 文件名 `<Mip>[_<Ie>]*.*`（`SWS_BSW_00103`）；区分大小写，且不能只靠大小写区分（`SWS_BSW_00170`／`00171`）；实现源包含 `<Mip>_MemMap.h`（`SWS_BSW_00006`）；只引入需要的头、只导出其他模块需要的内容（`SWS_BSW_00104`／`00105`）；全局变量定义在实现源中（`SWS_BSW_00129`） |
-| 数据类型 | `SWS_BSW_00120`、MISRA Dir 4.6 | BSW 模块（`runtime/bsw`）不用 C 原生类型（`int`、`unsigned`、`char` 等），用 `Platform_Types.h` 的 AUTOSAR 类型（`uint8`、`sint16`、`boolean` 等），经 `Std_Types.h` 引入；`Platform_Types.h` 自身的定义除外。OS 的模块代码同样使用 AUTOSAR 类型，配置计数使用有界 AUTOSAR 整数，文本字节使用 `uint8`，仅在原生 API 调用边界转换字符指针；主机适配（`runtime/host`、`runtime/ecu` 及 OS 主机后端）对接平台 API 时按其签名 |
+| 数据类型 | `SWS_BSW_00120`、MISRA Dir 4.6 | BSW 与 MCAL 模块（`runtime/bsw`、`runtime/mcal`）不用 C 原生类型（`int`、`unsigned`、`char` 等），用 `Platform_Types.h` 的 AUTOSAR 类型（`uint8`、`sint16`、`boolean` 等），经 `Std_Types.h` 引入；`Platform_Types.h` 自身的定义除外。OS 的模块代码同样使用 AUTOSAR 类型，配置计数使用有界 AUTOSAR 整数，文本字节使用 `uint8`，仅在原生 API 调用边界转换字符指针；主机适配（`runtime/host`、`runtime/ecu` 及 OS 主机后端）对接平台 API 时按其签名 |
 | 编译开关 | `SWS_BSW_00123` | 与定义值比较（`#if (X == STD_ON)`），不用 `#ifdef` 判断开关 |
 | 独占区 | [ADR 0018](../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md) | 模块只进入自己的区；持区期间不调用其他模块、回调或平台 API；区不嵌套 |
 | 格式 | 手写 C 以 `.clang-format` 为准 | 参数、实参和运算表达式换行时使用续行缩进，宏续行符左对齐，连续行尾注释成列对齐。生成 C 由 emitter 直接排版（[ADR 0014](../adr/0014-emitter-rules.md)） |
@@ -157,14 +157,14 @@ Dir4.10仅限`.h`：范围写`@file`，MR12并入首个`/** @file ... */`。
 
 ### BSW 分层与模块头文件
 
-`runtime/bsw/` 严禁新增 `#include "*Host*"` 平台耦合，且每个 BSW 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。剩余历史 Host 引用（`Can_Internal.h`、`Fee.c`）由 `#800` 收口，并由 `quality` 只减不增白名单守门。
+`runtime/bsw/` 严禁新增 `#include "*Host*"` 平台耦合，且 BSW 与 MCAL 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。剩余历史 Host 引用（`Fee.c`）由 `#800` 第二阶段处理，并由 `quality` 只减不增白名单守门。
 
 ## 自动检查
 
 | 检查 | 范围 | 入口 |
 | --- | --- | --- |
 | MemMap 模式 | runtime 与生成样本的全部自有 C／头，每个包含请求和完整开闭 | `quality`；生成样本由 `--c-samples` 纳入，共用原 memory-mapping 协议检查 |
-| BSW 边界与模块头 | `runtime/bsw/` 禁增 `*Host*` 引用；`src/*.c` 具备并自用 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（只减不增白名单） | `quality` |
+| BSW 边界与模块头 | `runtime/bsw/` 禁增 `*Host*` 引用；BSW 与 MCAL 的 `src/*.c` 具备并自用 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（只减不增白名单） | `quality` |
 | 文件头 | `runtime/` 的 `.c`／`.h` 第一行为 `/** @file` | `quality` |
 | 公开头自包含 | `runtime/{bsw,host,ecu,os}/include` 的全部头文件单独以 C99 编译；MemMap 头按成对段使用 | `quality`：C 文件有改动、`--scope runtime` 或 `--all-format` 时运行 |
 | 契约与可判定源码规则 | runtime 公开头的函数、typedef、成员、枚举值与宏注释，文件状态注释，BSW 原生类型、开关写法及偏离记录双向对应 | 每次 `quality`；`--c-samples` 同时检查实际生成的公开头 |

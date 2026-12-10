@@ -1268,10 +1268,21 @@ fn source_preparation_is_target_complete_without_native_tools() {
             .join("tests/fixtures/component-pipeline/applications/Ingress.c"),
     }];
     let mut targets = Vec::new();
+    let scratch = crate::support::workspace::Scratch::new();
     for target in BuildTarget::ALL {
         let first = prepare_ecu_project_with_applications(&plan, target, &applications).unwrap();
         let repeated = prepare_ecu_project_with_applications(&plan, target, &applications).unwrap();
         assert_eq!(first.fingerprint(), repeated.fingerprint());
+        let preview = repeated.preview(&scratch.0.join("package")).unwrap();
+        for path in ["mcal/src/Can.c", "mcal/src/Fls.c"] {
+            let file = preview.files.iter().find(|file| file.path == path).unwrap();
+            assert_eq!(file.owner.as_deref(), Some("product"), "{path}");
+            assert_eq!(
+                file.producer_id.as_deref(),
+                Some("autosar-product"),
+                "{path}"
+            );
+        }
         assert_eq!(first.preflight().status, PreflightStatus::NotRun);
         assert_eq!(first.preflight().fingerprint, first.fingerprint());
         assert!(first.preflight().logs.is_empty());
@@ -1279,15 +1290,13 @@ fn source_preparation_is_target_complete_without_native_tools() {
         let selected: Vec<_> = first
             .files()
             .iter()
-            .filter_map(|file| {
-                file.source
-                    .filter(|asset| asset.relative_path.starts_with("runtime/bsw/"))
-                    .map(|asset| asset.relative_path)
-            })
+            .filter_map(|file| file.source.map(|asset| asset.relative_path))
             .collect();
-        // The mainline owns every BSW producer, including the host CAN driver.
+        // Both BSW and MCAL producers, and the Fls host adapter, are delivered.
         for asset in [
-            "runtime/bsw/src/Can.c",
+            "runtime/mcal/src/Can.c",
+            "runtime/mcal/src/Fls.c",
+            "runtime/host/src/Fls_HostSector.c",
             "runtime/bsw/src/Com.c",
             "runtime/bsw/src/Dcm.c",
         ] {
@@ -1314,11 +1323,6 @@ fn source_preparation_is_target_complete_without_native_tools() {
         // Every runtime producer/consumer named by the contract is a selected source.
         let contract: serde_json::Value =
             serde_json::from_slice(&delivered("meta/contract.json").bytes).unwrap();
-        let selected_sources: Vec<_> = first
-            .files()
-            .iter()
-            .filter_map(|file| file.source.map(|asset| asset.relative_path))
-            .collect();
         for symbol in contract["symbols"].as_array().unwrap() {
             let owners = ["declarationOwner", "definitionOwner"]
                 .into_iter()
@@ -1331,11 +1335,7 @@ fn source_preparation_is_target_complete_without_native_tools() {
                         .filter_map(|value| value.as_str()),
                 );
             for owner in owners.filter(|owner| owner.starts_with("runtime/")) {
-                assert!(
-                    selected_sources.contains(&owner),
-                    "{}: {owner}",
-                    symbol["symbol"]
-                );
+                assert!(selected.contains(&owner), "{}: {owner}", symbol["symbol"]);
             }
         }
         let service = contract["symbols"]
@@ -1426,7 +1426,15 @@ fn source_preparation_is_target_complete_without_native_tools() {
                 "{name}"
             );
         }
-        targets.push((selected, first.fingerprint().to_owned()));
+        let shared_runtime: Vec<_> = selected
+            .into_iter()
+            .filter(|path| {
+                ["runtime/bsw/", "runtime/mcal/", "runtime/host/"]
+                    .iter()
+                    .any(|prefix| path.starts_with(prefix))
+            })
+            .collect();
+        targets.push((shared_runtime, first.fingerprint().to_owned()));
     }
     assert_eq!(targets[0].0, targets[1].0);
     assert_ne!(targets[0].1, targets[1].1);

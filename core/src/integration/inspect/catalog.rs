@@ -134,8 +134,8 @@ pub(in crate::integration) fn bsw_catalog(
         "Can",
         "void",
         &[("Config", "const Can_ConfigType *", "IN")],
-        "runtime/bsw/include/Can.h",
-        "runtime/bsw/src/Can.c",
+        "runtime/mcal/include/Can.h",
+        "runtime/mcal/src/Can.c",
     );
     // SchM_Can.h is RTE-generated (SWS_Rte_07501), delivered under generated/.
     for symbol in [
@@ -151,7 +151,7 @@ pub(in crate::integration) fn bsw_catalog(
             "void",
             &[],
             "include/SchM_Can.h",
-            "runtime/bsw/src/Can.c",
+            "runtime/mcal/src/Can.c",
         );
     }
     for (module, config) in [
@@ -378,6 +378,7 @@ pub(in crate::integration) fn counter_entries() -> Vec<SymbolContract> {
 pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
     match module {
         "Can" => Some(80),
+        "Fls" => Some(92),
         "Det" => Some(15),
         "CanIf" => Some(60),
         "CanSM" => Some(140),
@@ -480,6 +481,8 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Dem_SetEnableCondition"
                 | "Det_ReportError"
                 | "Det_ReportRuntimeError"
+                | "Fls_GetStatus"
+                | "Fls_GetJobResult"
                 | "LSduR_GetConfigurationId"
                 | "PduR_GetConfigurationId"
                 | "PduR_EnableRouting"
@@ -545,6 +548,11 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Can_SetControllerMode"
                 | "CanIf_SetControllerMode"
                 | "ComM_BusSM_ModeIndication"
+                | "Fls_Erase"
+                | "Fls_Write"
+                | "Fls_Read"
+                | "Fls_Compare"
+                | "Fls_BlankCheck"
         ),
     )
 }
@@ -555,6 +563,7 @@ pub(in crate::integration) fn runtime_source_identities() -> BTreeMap<String, St
         .iter()
         .filter(|asset| {
             asset.relative_path.starts_with("runtime/bsw/")
+                || asset.relative_path.starts_with("runtime/mcal/")
                 || asset.relative_path.starts_with("runtime/host/")
         })
         .map(|asset| (asset.relative_path.into(), asset.sha256.into()))

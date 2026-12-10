@@ -337,7 +337,7 @@ Target: `{}`. Caller application sources are sealed under `app/`; the source-der
 ## Independent native build
 
 {}
-`CMakeLists.txt` is the single standard build and test entry point. It compiles `bsw/`, `os/`, `kernel/`, `integration/`, `generated/`, and `app/` in parallel via an `OBJECT` library (`autsaro_ecu`), exports `compile_commands.json`, builds `ecu_host_batch` and `ecu_probe`, and registers `ecu_probe` under CTest (`ctest --test-dir <build> --output-on-failure`).
+`CMakeLists.txt` is the single standard build and test entry point. It compiles `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`, `generated/`, and `app/` in parallel via an `OBJECT` library (`autsaro_ecu`), exports `compile_commands.json`, builds `ecu_host_batch` and `ecu_probe`, and registers `ecu_probe` under CTest (`ctest --test-dir <build> --output-on-failure`).
 
 COM lower refusals preserve Trigger returns, other PDUs and the next periodic execution without retries. Both native entries publish `COM_TX_REJECT pdu=<decimal> result=<decimal>` on stderr and terminate with `COM_TX_REJECT_END count=<delivered>`.
 
@@ -345,7 +345,7 @@ COM lower refusals preserve Trigger returns, other PDUs and the next periodic ex
 
 The selected implementation description is [Host_Implementation.arxml](generated/descriptions/Host_Implementation.arxml); input BSW descriptions remain source provenance.
 
-`bsw/` holds the static BSW, `integration/` the host adapters and both mains, `os/` and `kernel/` the OS adaptation and patched FreeRTOS kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is user-owned and preserved when regenerating into this directory; `inputs/` holds the configuration snapshot and `meta/` holds package metadata.
+`bsw/` holds the static BSW, `mcal/` the Can and Fls drivers, `integration/` the host adapters and both mains, `os/` and `kernel/` the OS adaptation and patched FreeRTOS kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is user-owned and preserved when regenerating into this directory; `inputs/` holds the configuration snapshot and `meta/` holds package metadata.
 {}"#,
         target.spec().id,
         crate::generator::delivery::native_build_prerequisites(target),

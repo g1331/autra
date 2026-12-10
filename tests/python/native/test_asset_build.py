@@ -47,13 +47,13 @@ class AssetBuildTests(unittest.TestCase):
 
             before = scan()
             added = {
-                "runtime/bsw/src/AssetScanProbe.c": f"{WINDOWS},{LINUX}",
+                "runtime/mcal/src/AssetScanProbe.c": f"{WINDOWS},{LINUX}",
                 "runtime/bsw/include/AssetScanProbe.h": f"{WINDOWS},{LINUX}",
                 "runtime/os/src/host/linux/asset_scan_probe/Probe.c": LINUX,
                 "runtime/os/src/host/windows/asset_scan_probe/Probe.c": WINDOWS,
             }
             excluded = ("runtime/os/tests/AssetScanProbe.c", "runtime/bsw/README.md",
-                        "runtime/bsw/src/AssetScanProbe.c.bak", "runtime/bsw/src/.Probe.c")
+                        "runtime/mcal/src/AssetScanProbe.c.bak", "runtime/bsw/src/.Probe.c")
             contents = b"/* Asset scan probe. */\n"
             for relative in (*added, *excluded):
                 file = root / relative
@@ -65,8 +65,8 @@ class AssetBuildTests(unittest.TestCase):
             self.assertEqual(scan(), expected)
             self.assertEqual(scan(), expected)
 
-            source = "runtime/bsw/src/AssetScanProbe.c"
-            moved = "runtime/bsw/src/RenamedProbe.c"
+            source = "runtime/mcal/src/AssetScanProbe.c"
+            moved = "runtime/mcal/src/RenamedProbe.c"
             removed = "runtime/bsw/include/AssetScanProbe.h"
             (root / source).rename(root / moved)
             expected[moved] = expected.pop(source)

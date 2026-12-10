@@ -67,6 +67,7 @@ uv run --locked python -m autosar_tooling requirements SWS_CANInterface
 | [OS](os/README.md) | AUTOSAR OS 与 OSEK/VDX OS 2.2.3 |
 | [COM](com.md)、[PduR](pdur.md)、[LSduR](lsdur.md) | 信号与 PDU 路由 |
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md) | CAN 接口、驱动与传输层 |
+| [Fls](fls.md) | 异步 Flash 驱动与主机虚拟 NOR 扇区 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
 | [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |

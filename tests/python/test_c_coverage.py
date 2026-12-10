@@ -25,18 +25,19 @@ class CoverageSourceTests(unittest.TestCase):
         path.write_bytes((ROOT / original).read_bytes() + suffix)
         return path
 
-    def test_flat_bsw_and_host_copies_map_to_the_runtime(self):
+    def test_flat_bsw_mcal_and_host_copies_map_to_the_runtime(self):
         for original, relative, report in (
-            ("runtime/bsw/src/Can.c", "src/Can.c", "runtime/bsw/Can/src/Can.c"),
+            ("runtime/bsw/src/Crc.c", "src/Crc.c", "runtime/bsw/Crc/src/Crc.c"),
+            ("runtime/mcal/src/Can.c", "src/Can.c", "runtime/mcal/Can/src/Can.c"),
             ("runtime/host/src/Can_HostLock.c", "src/Can_HostLock.c", "runtime/host/src/Can_HostLock.c"),
-            ("runtime/bsw/include/Can.h", "include/Can.h", "runtime/bsw/Can/include/Can.h"),
+            ("runtime/mcal/include/Can.h", "include/Can.h", "runtime/mcal/Can/include/Can.h"),
         ):
             with self.subTest(original=original):
                 path = self.copy_source(original, f"native/chain/{relative}")
                 self.assertEqual(report_source(path, self.scratch), Path(report))
 
     def test_flat_runtime_names_do_not_admit_different_bytes(self):
-        path = self.copy_source("runtime/bsw/src/Can.c", "native/chain/src/Can.c", b"\n")
+        path = self.copy_source("runtime/mcal/src/Can.c", "native/chain/src/Can.c", b"\n")
         self.assertIsNone(report_source(path, self.scratch))
 
     def test_copies_outside_the_flat_layout_remain_excluded(self):
@@ -47,16 +48,16 @@ class CoverageSourceTests(unittest.TestCase):
             "other/chain/src/Can.c",
         ):
             with self.subTest(destination=destination):
-                path = self.copy_source("runtime/bsw/src/Can.c", destination)
+                path = self.copy_source("runtime/mcal/src/Can.c", destination)
                 self.assertIsNone(report_source(path, self.scratch))
 
     def test_delivered_sources_still_require_matching_bytes(self):
         metadata = self.scratch / "native/delivery/meta/integration.json"
         metadata.parent.mkdir(parents=True)
-        metadata.write_text('{"originalBswSources": {"runtime/bsw/src/Can.c": "bsw/src/Can.c"}}',
+        metadata.write_text('{"originalBswSources": {"runtime/mcal/src/Can.c": "mcal/src/Can.c"}}',
                             encoding="utf-8")
-        path = self.copy_source("runtime/bsw/src/Can.c", "native/delivery/bsw/src/Can.c")
-        self.assertEqual(report_source(path, self.scratch), Path("runtime/bsw/Can/src/Can.c"))
+        path = self.copy_source("runtime/mcal/src/Can.c", "native/delivery/mcal/src/Can.c")
+        self.assertEqual(report_source(path, self.scratch), Path("runtime/mcal/Can/src/Can.c"))
         with path.open("ab") as original:
             original.write(b"\n")
         self.assertIsNone(report_source(path, self.scratch))
@@ -78,8 +79,8 @@ class CoverageSourceTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "gcovr collection uses Linux paths")
     def test_render_collects_flat_copies_and_separates_branch_layouts(self):
-        first = self.copy_source("runtime/bsw/src/Can.c", "native/chain-a/src/Can.c")
-        second = self.copy_source("runtime/bsw/src/Can.c", "native/chain-b/src/Can.c")
+        first = self.copy_source("runtime/mcal/src/Can.c", "native/chain-a/src/Can.c")
+        second = self.copy_source("runtime/mcal/src/Can.c", "native/chain-b/src/Can.c")
         host_batch = self.copy_source(
             "runtime/ecu/src/Ecu_HostBatch.c", "native/delivery/integration/src/Ecu_HostBatch.c",
         )
@@ -94,7 +95,7 @@ class CoverageSourceTests(unittest.TestCase):
         inputs = {
             str(self.scratch / "native/chain-a/consumer.gcda"): [
                 (first, [1, 0]), (ROOT / "runtime/host/src/Can_HostLock.c", []),
-                (ROOT / "runtime/os/src/Os.c", []),
+                (ROOT / "runtime/os/src/Os.c", []), (ROOT / "runtime/bsw/src/Crc.c", []),
             ],
             str(self.scratch / "native/chain-b/consumer.gcda"): [(second, [0, 1, 2])],
             str(self.scratch / "native/delivery/consumer.gcda"): [(host_batch, []), (generated, [])],
@@ -125,13 +126,13 @@ class CoverageSourceTests(unittest.TestCase):
             [[1, 0], [0, 1, 2]],
         )
         for entry in can:
-            self.assertTrue(entry["file"].startswith("runtime/bsw/Can/src/Can/"))
+            self.assertTrue(entry["file"].startswith("runtime/mcal/Can/src/Can/"))
 
     def test_default_entry_selects_schm_and_host_lock_fatal_tests(self):
         with patch.object(c_coverage.subprocess, "run", return_value=CompletedProcess([], 0)) as run:
             status = c_coverage.run_tests(self.scratch, self.scratch / "profiles", self.scratch / "errors")
         self.assertEqual(status, 0)
-        cargo, _, host_lock = [call.args[0] for call in run.call_args_list]
+        cargo, _, host_lock, configure, build, ctest = [call.args[0] for call in run.call_args_list]
         self.assertIn(
             "integration::generated_c::generated_schm_lifecycle_refuses_misordered_repeated_and_foreign_calls",
             cargo[cargo.index("--") + 1:],
@@ -140,3 +141,6 @@ class CoverageSourceTests(unittest.TestCase):
             "-p", "test_host_boundaries.py",
             "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup",
         ])
+        self.assertIn("-DCMAKE_C_FLAGS=--coverage", configure)
+        self.assertEqual(build[:2], ["cmake", "--build"])
+        self.assertEqual(ctest[:2], ["ctest", "--test-dir"])

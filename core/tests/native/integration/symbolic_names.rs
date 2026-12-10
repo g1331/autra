@@ -161,9 +161,7 @@ int main(void)
     let binary = tooling::native_binary(&scratch.0, "consumer");
     let mut compiler = tooling::c_compiler();
     compiler.args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"]);
-    for include in ["generated/include", "bsw/include", "os/include"] {
-        compiler.arg("-I").arg(project.join(include));
-    }
+    tooling::project_includes(&mut compiler, &project);
     compiler.arg(&consumer).arg("-o").arg(&binary);
     let result = tooling::run_public_command(
         &mut compiler,

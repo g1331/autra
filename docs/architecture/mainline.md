@@ -6,7 +6,7 @@
 
 ## 单一生成主线
 
-新生成的工程全部走同一条 ECU 主线，单组件是 SWC 数为 1 的特例，不按组件数分派链路（[ADR 0010](../adr/0010-single-generation-mainline.md)）。主线按职责命名，不再称 multi。主线已拥有全部 BSW 来源：程序闭包只取自主线运行时目录（目前为 `runtime/bsw`），producer 身份与实际字节一致；已按配置选装 `Crc / Fee / NvM / EcuM` 主机持久层，Dem 与 Security 暂不在主线程序中。不同 target 独立选择，不同时链接互斥的 OS／RTE／BSW producer；`host-batch`、`probe`、`test` 的实际程序闭包分别核验。
+新生成的工程全部走同一条 ECU 主线，单组件是 SWC 数为 1 的特例，不按组件数分派链路（[ADR 0010](../adr/0010-single-generation-mainline.md)）。主线按职责命名，不再称 multi。主线已拥有全部 BSW 来源：程序闭包只取自主线运行时目录（`runtime/bsw` 与 `runtime/mcal`），producer 身份与实际字节一致；已按配置选装 `Crc / Fee / NvM / EcuM` 主机持久层，Dem 与 Security 暂不在主线程序中。不同 target 独立选择，不同时链接互斥的 OS／RTE／BSW producer；`host-batch`、`probe`、`test` 的实际程序闭包分别核验。
 
 ## 稳定版本前不保留兼容
 
@@ -79,7 +79,7 @@ tools/python/src/  tests/python/  tests/desktop/
   CMakeLists.txt  target.json   标准离线构建入口（CMake + Ninja + CTest）与目标元数据
 ```
 
-文件归属严格按目录层划分（`bsw/`、`os/`、`kernel/`、`integration/` 源自运行时与内核资产，`generated/` 源自配置 emitter，`inputs/` 与 `meta/` 为输入与包元数据，`app/` 归用户所有）。`{Mip}_MemMap.h`（`[SWS_MemMap_00032]`）和 RTE 生成头（`[SWS_Rte_07501]`、`[SWS_Rte_07120]`）由生成方交付。所有 include 目录中的头文件名不区分大小写唯一（`[SWS_BSW_00171]`），生成 `target.json` 时检查。向已有交付目录重新生成时，逐层替换生成器所属目录和根文件，失败时回滚已替换层。输出根目录、`app/`、`.git/`、IDE 设置、构建目录及已有 `.gitignore` 保留原位。向无关目录或经受控层符号链接写入会被拒绝。`CMakeLists.txt` 是唯一标准离线构建与 `ctest` 入口，默认导出 `compile_commands.json`，支持 `build/`、`cmake-build-debug/` 等独立构建子目录，接收方无需 Python、Git、Rust、Node 或源码仓库，并由 CI 在 Linux 与 Windows 双平台验证。主机目标的 MemMap 头归入 `generated/`；接入 MCU 时由集成层显式配置覆盖，不手改生成文件。SWC 的 `{componentTypeName}_MemMap.h`（`[SWS_MemMap_00029]`）随 RTE 段约定一起由 [#51](https://github.com/g1331/autra/issues/51) 承接。
+文件归属严格按目录层划分（`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/` 源自运行时与内核资产，`generated/` 源自配置 emitter，`inputs/` 与 `meta/` 为输入与包元数据，`app/` 归用户所有）。`{Mip}_MemMap.h`（`[SWS_MemMap_00032]`）和 RTE 生成头（`[SWS_Rte_07501]`、`[SWS_Rte_07120]`）由生成方交付。所有 include 目录中的头文件名不区分大小写唯一（`[SWS_BSW_00171]`），生成 `target.json` 时检查。向已有交付目录重新生成时，逐层替换生成器所属目录和根文件，失败时回滚已替换层。输出根目录、`app/`、`.git/`、IDE 设置、构建目录及已有 `.gitignore` 保留原位。向无关目录或经受控层符号链接写入会被拒绝。`CMakeLists.txt` 是唯一标准离线构建与 `ctest` 入口，默认导出 `compile_commands.json`，支持 `build/`、`cmake-build-debug/` 等独立构建子目录，接收方无需 Python、Git、Rust、Node 或源码仓库，并由 CI 在 Linux 与 Windows 双平台验证。主机目标的 MemMap 头归入 `generated/`；接入 MCU 时由集成层显式配置覆盖，不手改生成文件。SWC 的 `{componentTypeName}_MemMap.h`（`[SWS_MemMap_00029]`）随 RTE 段约定一起由 [#51](https://github.com/g1331/autra/issues/51) 承接。
 
 交接格式 v5 使用 `meta/handoff.json` 保存成员与快照身份。工作台按当前规则校验兼容包，工程清单读取 v1 和 v2。详见[交付与离线接收](targets-and-delivery.md#交付与离线接收)。
 

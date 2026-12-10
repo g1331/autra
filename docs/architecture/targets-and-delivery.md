@@ -22,7 +22,7 @@
 
 ## 交付与离线接收
 
-交付工程按目录所有权包含生成源码（`generated/`）、受信运行时资产（`bsw/`、`os/`、`kernel/`、`integration/`）、用户输入快照（`inputs/`、`meta/`）、用户自维护应用目录（`app/`）、`target.json` 与标准 `CMakeLists.txt`。`CMakeLists.txt` 默认导出 `compile_commands.json` 并注册 `ecu_probe` 的 CTest 用例。接收方仅需 C 编译器、CMake 和 Ninja 即可在独立构建目录完成编译与 `ctest`，无需 Python、Git、Rust、Node 或源码仓库。可在交付根目录下用 `cmake -S . -B build -G Ninja` 配置，IDE 也可使用 `cmake-build-debug/`；CMake 拒绝将构建目录设为源码根、生成器管理的目录或 `app/`，也拒绝在这些受控目录下构建。详见 [runtime/README.md](../../runtime/README.md)。
+交付工程按目录所有权包含生成源码（`generated/`）、受信运行时资产（`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`）、用户输入快照（`inputs/`、`meta/`）、用户自维护应用目录（`app/`）、`target.json` 与标准 `CMakeLists.txt`。`CMakeLists.txt` 默认导出 `compile_commands.json` 并注册 `ecu_probe` 的 CTest 用例。接收方仅需 C 编译器、CMake 和 Ninja 即可在独立构建目录完成编译与 `ctest`，无需 Python、Git、Rust、Node 或源码仓库。可在交付根目录下用 `cmake -S . -B build -G Ninja` 配置，IDE 也可使用 `cmake-build-debug/`；CMake 拒绝将构建目录设为源码根、生成器管理的目录或 `app/`，也拒绝在这些受控目录下构建。详见 [runtime/README.md](../../runtime/README.md)。
 
 重生成时保留交付根目录，逐层替换生成器管理的文件与目录，并移除其中的过期工件。发布失败时恢复已替换的层。已有 `app/` 源码和 `.gitignore` 保持原位，`.git/`、IDE 设置、构建树及其他用户目录由用户维护。缺少 `.gitignore` 时，交付默认忽略 `build*/`、`cmake-build-*/` 和 `.cache/`。实现描述保留在 `generated/descriptions/` 的 ARXML 文件中，模块说明见[仓库标准文档](../standards/bsw-general/README.md)。
 

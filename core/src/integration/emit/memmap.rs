@@ -111,6 +111,8 @@ pub(in crate::integration) fn persistence_sections()
         ("CRC", "CODE"),
         ("FEE", "CODE"),
         ("FEE", "VAR_CLEARED_UNSPECIFIED"),
+        ("FLS", "CODE"),
+        ("FLS", "VAR_CLEARED_UNSPECIFIED"),
         ("NVM", "CODE"),
         ("NVM", "VAR_CLEARED_UNSPECIFIED"),
         ("NVM", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),

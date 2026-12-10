@@ -135,14 +135,14 @@ fn generated_c_analysis_samples() {
     );
     analysis_samples::generate(&output, &scratch);
     for (sample, id, length, mapping_count) in [
-        ("standard-ecu", "UINT16", "UINT16", 19),
-        ("user-application", "UINT16", "UINT16", 19),
-        ("component-pipeline", "UINT8", "UINT32", 21),
-        ("no-diagnostic", "UINT8", "UINT8", 20),
-        ("host-persistence", "UINT16", "UINT16", 19),
-        ("host-dem", "UINT16", "UINT16", 21),
-        ("host-uds", "UINT16", "UINT16", 21),
-        ("host-nm", "UINT16", "UINT16", 24),
+        ("standard-ecu", "UINT16", "UINT16", 20),
+        ("user-application", "UINT16", "UINT16", 20),
+        ("component-pipeline", "UINT8", "UINT32", 22),
+        ("no-diagnostic", "UINT8", "UINT8", 21),
+        ("host-persistence", "UINT16", "UINT16", 20),
+        ("host-dem", "UINT16", "UINT16", 22),
+        ("host-uds", "UINT16", "UINT16", 22),
+        ("host-nm", "UINT16", "UINT16", 25),
     ] {
         let include = output.join(sample).join("generated/include");
         // The bridge uses the host .text section and runs only in the host delivery layer.
@@ -182,6 +182,18 @@ fn generated_c_analysis_samples() {
             &std::fs::read(output.join(sample).join("target.json")).unwrap(),
         )
         .unwrap();
+        let sources = target["sources"].as_array().unwrap();
+        for path in [
+            "mcal/src/Can.c",
+            "mcal/src/Fls.c",
+            "integration/src/Fls_HostSector.c",
+            "integration/src/SchM_Fls_Host.c",
+        ] {
+            assert!(
+                sources.iter().any(|source| source == path),
+                "{sample}: {path}"
+            );
+        }
         let flags = target["compilerFlags"].as_array().unwrap();
         assert!(
             flags.iter().any(|flag| flag == "-fexceptions"),

@@ -1,6 +1,6 @@
 # 交付资产
 
-`core-assets/build.rs` 递归扫描 `runtime/{bsw,host,ecu,os}`，按相对路径排序并嵌入文件字节及 SHA-256。扫描收录 `.c`、`.h`、`.cmake`、`CMakeLists.txt`、`ecu/templates/` 下的 `.c.in` 与 `.h.in`，以及随 OS 交付的 `os/README.md`。扫描跳过隐藏成员和 `tests/` 目录。
+`core-assets/build.rs` 递归扫描 `runtime/{bsw,mcal,host,ecu,os}`，按相对路径排序并嵌入文件字节及 SHA-256。扫描收录 `.c`、`.h`、`.cmake`、`CMakeLists.txt`、`ecu/templates/` 下的 `.c.in` 与 `.h.in`，以及随 OS 交付的 `os/README.md`。扫描跳过隐藏成员和 `tests/` 目录。
 
 `runtime/os/src/host/linux/` 与 `runtime/os/src/host/windows/` 分别用于对应目标，其余运行时资产供两个目标选用。新增、删除、改名或编辑上述文件后，Cargo 会重新构建资产表。哪些源文件参与 CMake 编译仍由目标的源码配置决定。
 

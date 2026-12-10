@@ -3,6 +3,55 @@ use super::*;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn fls_retains_the_job_until_unlocked_file_io_returns() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = Scratch::new();
+    let binary = tooling::native_binary(&scratch.0, "fls-io-window");
+    let mut compiler = tooling::c_compiler();
+    compiler.args([
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+        "-pthread",
+    ]);
+    for path in [
+        "tests/c/fixtures",
+        "runtime/bsw/include",
+        "runtime/mcal/include",
+        "runtime/host/include",
+    ] {
+        compiler.arg("-I").arg(root.join(path));
+    }
+    for path in [
+        "runtime/mcal/src/Fls.c",
+        "runtime/host/src/Fls_HostSector.c",
+        "runtime/host/src/SchM_Fls_Host.c",
+        "runtime/host/src/Can_HostLock.c",
+        "core/tests/fixtures/bsw-contracts/fls_io_window.c",
+    ] {
+        compiler.arg(root.join(path));
+    }
+    compiler.args(["-Wl,--wrap=fopen", "-o"]).arg(&binary);
+    let output = tooling::run_public_command(
+        &mut compiler,
+        &scratch.0,
+        "fls-io-window-compile",
+        std::time::Duration::from_secs(30),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let output = tooling::run_public_command(
+        Command::new(binary).current_dir(&scratch.0),
+        &scratch.0,
+        "fls-io-window-run",
+        std::time::Duration::from_secs(30),
+    );
+    assert!(output.status.success(), "{output:?}");
+}
+
 #[test]
 fn diagnostic_public_length_boundaries_use_real_generated_types() {
     for width in ["UINT8", "UINT16", "UINT32"] {
@@ -95,6 +144,8 @@ fn det_consumer(scratch: &Path, fixture: &str) -> PathBuf {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
+        .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
         .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
@@ -202,6 +253,8 @@ fn det_reports_concurrently_without_changing_callout_results() {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
+        .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
         .arg("-I")
         .arg(root.join("runtime/bsw/src"))
         .arg("-c")
@@ -357,8 +410,8 @@ fn det_generated_callout_preserves_timeout_identity_and_its_own_section() {
     }
 }
 
-/// Builds a consumer of one delivered module (`runtime/bsw/src/<module>.c`) with the
-/// delivered host areas; `flags` add linker wraps.
+/// Builds a consumer of one runtime module with the delivered host areas;
+/// `flags` add linker wraps.
 fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let executable = tooling::native_binary(scratch, "strict-consumer");
@@ -384,22 +437,26 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
             .arg(root.join("runtime/ecu/src"))
             .arg("-I")
             .arg(root.join("runtime/ecu/include"))
+            .arg("-I")
+            .arg(root.join("runtime/mcal/src"))
             .arg(root.join("runtime/bsw/src/CanIf.c"))
             .arg(root.join("runtime/host/src/Can_Host.c"));
     }
     if matches!(module, "ComM" | "BswM") {
         command.arg(root.join("runtime/host/src/SchM_Mode_Host.c"));
     }
-    let source_directory = if module == "Ecu_HostBusSM" {
-        "runtime/host/src"
-    } else {
-        "runtime/bsw/src"
+    let source_directory = match module {
+        "Ecu_HostBusSM" => "runtime/host/src",
+        "Can" => "runtime/mcal/src",
+        _ => "runtime/bsw/src",
     };
     let output = command
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .args(flags)
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
+        .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
         .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
@@ -579,7 +636,11 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
     let sources = scratch.join("src");
     std::fs::create_dir(&include).unwrap();
     std::fs::create_dir(&sources).unwrap();
-    for family in ["runtime/bsw/include", "runtime/host/include"] {
+    for family in [
+        "runtime/bsw/include",
+        "runtime/mcal/include",
+        "runtime/host/include",
+    ] {
         for entry in std::fs::read_dir(root.join(family)).unwrap() {
             let entry = entry.unwrap();
             if entry.file_type().unwrap().is_file() {
@@ -689,7 +750,7 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(include);
-    for family in ["runtime/bsw/src", "runtime/host/src"] {
+    for family in ["runtime/bsw/src", "runtime/mcal/src", "runtime/host/src"] {
         for entry in std::fs::read_dir(root.join(family)).unwrap() {
             let entry = entry.unwrap();
             if entry
@@ -717,7 +778,7 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
         "runtime/host/src/SchM_Diagnostic_Host.c",
         "runtime/bsw/src/Det.c",
         "runtime/host/src/Det_Host.c",
-        "runtime/bsw/src/Can.c",
+        "runtime/mcal/src/Can.c",
         "runtime/host/src/Can_Host.c",
         "runtime/host/src/Can_HostLock.c",
         "core/tests/fixtures/bsw-contracts/execution_sink.c",

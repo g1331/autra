@@ -20,6 +20,8 @@ fn host_batch_codec_keeps_boundaries_numeric_sequence_and_recovery() {
         .arg("-I")
         .arg(root.join("runtime/bsw/include"))
         .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
+        .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
         .arg(root.join("core/tests/fixtures/bsw-contracts"))
@@ -257,6 +259,8 @@ Std_ReturnType (*write_frame)(uint16_t, const Can_PduType *) = Can_Write;
             .arg("-I")
             .arg(root.join("runtime/bsw/include"))
             .arg("-I")
+            .arg(root.join("runtime/mcal/include"))
+            .arg("-I")
             .arg(root.join("runtime/host/include"))
             .arg("-I")
             .arg(root.join("core/tests/fixtures/bsw-contracts"))
@@ -287,6 +291,8 @@ Std_ReturnType (*write_frame)(uint16_t, const Can_PduType *) = Can_Write;
         let mut command = Command::new(&identity.compiler);
         command.args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
             .arg("-I").arg(root.join("runtime/bsw/include"))
+        .arg("-I")
+        .arg(root.join("runtime/mcal/include"))
             .arg("-I").arg(root.join("runtime/host/include"))
             .arg("-I").arg(root.join("core/tests/fixtures/bsw-contracts")).arg(&source);
         if !allowed { command.arg("-c"); }

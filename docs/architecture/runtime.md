@@ -52,6 +52,10 @@ flowchart LR
 
 两个模块不得拥有同一可变状态；拆分文件时保留各自的独占区与请求结算协议。
 
+## MCAL 驱动
+
+`runtime/mcal/` 持有 Can 和 Fls，主机总线与文件适配位于 `runtime/host/`。交付工程分别使用 `mcal/` 与 `integration/`，驱动源文件和其头文件闭包按 ADR 0030 进入 C 分析。Fls 使用独立的 `FLS_STATE`，在主函数内逐页或逐扇区推进，释放独占区后发布回调。配置与失效行为见 [Fls](../standards/fls.md)。
+
 ## 独占区协议
 
 独占区遵循 [ADR 0018](../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md)：模块只进入自己的区，持区期间不调用其他模块、不嵌套；主机适配检测嵌套并让测试失败。

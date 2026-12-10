@@ -58,7 +58,20 @@ def run_tests(scratch: Path, profiles: Path, errors: Path) -> int:
          "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup"],
         cwd=ROOT, env=env, check=False,
     )
-    return native_status.returncode or os_status.returncode or host_lock_status.returncode
+    unity_build = scratch / "unity"
+    unity_commands = [
+        ["cmake", "-S", "tests/c", "-B", str(unity_build), "-G", "Ninja",
+         f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}", "-DCMAKE_C_FLAGS=--coverage",
+         "-DCMAKE_BUILD_TYPE=Debug"],
+        ["cmake", "--build", str(unity_build)],
+        ["ctest", "--test-dir", str(unity_build), "--output-on-failure"],
+    ]
+    unity_status = 0
+    for command in unity_commands:
+        unity_status = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+        if unity_status:
+            break
+    return native_status.returncode or os_status.returncode or host_lock_status.returncode or unity_status
 
 
 def restore_profiles(scratch: Path, profiles: Path) -> None:
@@ -81,8 +94,8 @@ def gcovr(*args: str) -> str:
 
 def runtime_path(relative: Path) -> Path:
     _, family, *rest = relative.parts
-    if family == "bsw":
-        return Path("runtime", "bsw", relative.stem.split("_", 1)[0], *rest)
+    if family in {"bsw", "mcal"}:
+        return Path("runtime", family, relative.stem.split("_", 1)[0], *rest)
     if family == "os" and rest[:2] == ["src", "host"]:
         return Path("runtime", "host", "os", *rest[2:])
     return relative
@@ -97,8 +110,8 @@ def original_sources(project: Path) -> dict[str, str]:
 def flat_runtime_source(source: Path, relative: Path) -> Path | None:
     if len(relative.parts) != 2 or relative.parts[0] not in {"src", "include"}:
         return None
-    # The independent chain consumers copy BSW and host files into flat directories.
-    originals = [Path("runtime", family) / relative for family in ("bsw", "host")]
+    # The independent chain consumers copy BSW, MCAL and host files into flat directories.
+    originals = [Path("runtime", family) / relative for family in ("bsw", "mcal", "host")]
     matches = [original for original in originals
                if (ROOT / original).is_file() and (ROOT / original).read_bytes() == source.read_bytes()]
     return runtime_path(matches[0]) if len(matches) == 1 else None
@@ -194,11 +207,11 @@ def render(scratch: Path, output: Path) -> None:
     # gcovr needs source paths under its report root. The checkout and the
     # temporary ECU projects have different roots until the paths are mapped.
     for inputs in coverage_builds(scratch):
-        roots = [(ROOT, rf"{runtime}/(?:bsw|ecu|host|os)/(?:src|include)/")]
+        roots = [(ROOT, rf"{runtime}/(?:bsw|mcal|ecu|host|os)/(?:src|include)/")]
         if Path(inputs[0]).is_relative_to(scratch / "native"):
             roots.append((
                 scratch,
-                rf"{native}/(?:.*/(?:bsw|generated|integration|os)|[^/]+)/(?:src|include)/",
+                rf"{native}/(?:.*/(?:bsw|mcal|generated|integration|os)|[^/]+)/(?:src|include)/",
             ))
         for root, source_filter in roots:
             trace, warnings = collect(scratch, root, source_filter, inputs)
@@ -242,7 +255,7 @@ def render(scratch: Path, output: Path) -> None:
         (output / "gcov-warnings.txt").write_text(
             "\n".join(sorted(negative_counts)) + "\n", encoding="utf-8",
         )
-    for prefix in ("runtime/bsw/", "runtime/os/", "runtime/host/", "generated/",
+    for prefix in ("runtime/bsw/", "runtime/mcal/", "runtime/os/", "runtime/host/", "generated/",
                    "runtime/ecu/src/"):
         if not any(path.startswith(prefix) for path in executed):
             raise ValueError(f"No executed C coverage recorded for {prefix}")

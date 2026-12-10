@@ -25,6 +25,7 @@
 | 位置 | 职责 | 不负责 |
 | --- | --- | --- |
 | `core/` | Rust 核心：ARXML 解析与源安全、对象／引用图、内置规则与模块定义、跨模块校验、私有验证计划、C 生成、交付与交接、受管外部进程 | 界面状态；用户算法 |
+| `runtime/mcal/` | Can 与 Fls 驱动、接口与段映射，交付至 `mcal/` | 上层 BSW、主机适配 |
 | `core-assets/` | 构建期扫描并嵌入运行时资产，核验固定 FreeRTOS 源码 | 业务语义 |
 | `src-tauri/` | 桌面后端：`AppState`／`Session`／`Operation`、IPC、设置、受管长任务 | 配置语义（只调用核心） |
 | `ui/` | React 工作台：唯一 `useWorkbench` reducer、菜单／树／文档／检查器、预览与确认 | 业务身份、校验结论、配置副本 |
