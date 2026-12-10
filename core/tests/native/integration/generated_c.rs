@@ -21,7 +21,7 @@ fn generated_ecu_builds_in_ide_subdirectories_and_refuses_the_source_root() {
     for directory in ["build", "cmake-build-debug"] {
         let build = project.join(directory);
         let output = tooling::run_public_command(
-            &mut tooling::ecu_build_command(&project, &build, "probe"),
+            &mut tooling::ecu_build_command(&project, &build, "probe", None),
             &scratch.0,
             directory,
             std::time::Duration::from_secs(180),
