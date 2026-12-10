@@ -364,8 +364,20 @@ pub(crate) fn render_manifest(
 pub(crate) fn parse_project_manifest(
     bytes: &[u8],
 ) -> Result<ProjectManifest, crate::message::LocalizedText> {
-    let mut manifest: ProjectManifest =
-        serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    let mut manifest: ProjectManifest = serde_json::from_slice(bytes).map_err(|error| {
+        // Report a future version even when its other fields no longer match this layout.
+        if let Ok(header) = serde_json::from_slice::<serde_json::Value>(bytes)
+            && let Some(version) = header["formatVersion"].as_u64()
+            && version > u64::from(PROJECT_FORMAT)
+        {
+            crate::product_message!(
+                "backend.arxml.project.format_version_unsupported",
+                "version" => version
+            )
+        } else {
+            error.to_string().into()
+        }
+    })?;
     // V1 used the same source and slot bindings, before layered projects.
     if manifest.format_version == 1 && manifest.layers.is_none() {
         manifest.format_version = PROJECT_FORMAT;
