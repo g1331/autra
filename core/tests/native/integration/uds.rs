@@ -124,7 +124,7 @@ fn build_host_batch(
 
 // Verifies: SWS_Dem_00216, 00572, 01057
 #[test]
-fn test_SWS_Dem_00061_uds_services_execute_over_generated_can_tp_and_survive_restart() {
+fn test_sws_dem_00061_uds_services_execute_over_generated_can_tp_and_survive_restart() {
     let scratch = Scratch::new();
     let plan = build(&crate::support::uds::sources()).unwrap();
     let binary = build_host_batch(&scratch.0, &plan);
