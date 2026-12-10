@@ -1,0 +1,629 @@
+import type {
+  ConfigurationChange,
+  FieldDescriptor,
+  IntegrationInspection,
+  ObjectProjection,
+  ProjectProjection,
+} from '../../../ipc/types';
+import type { ObjectMarks } from '../../project/projectGroups';
+import { parseCanIfIdType } from '../../../shared/canIdType';
+import {
+  analyzeFrameBitLayout,
+  endianFromLexeme,
+  formatHexIdentifier,
+  parseNonNegativeInt,
+} from '../bitLayout';
+import type { BitSignalInput, FrameBitAnalysis, SignalEndianness } from '../bitLayout';
+import {
+  collectCanChannels,
+  physicalChannelDisplayName,
+  resolveChannelForCanIfPdu,
+} from './canChannels';
+import type { CommChannelInfo } from './canChannels';
+import { formatSignalScaling, lookupSignalScaling } from './signalScaling';
+import type { SignalScalingMeta } from './signalScaling';
+import {
+  effectiveFieldLexeme,
+  findStagedChange,
+  formatSecondsOrMs,
+  getField,
+  getFieldOnDescendant,
+  indexProjection,
+  shortDefName,
+} from './shared';
+
+export type CommSignalView = BitSignalInput & {
+  objectId: string | null;
+  comSignalPath: string | null;
+  port: string | null;
+  signed: boolean;
+  signalTypeLexeme: string;
+  initValue: string;
+  unit: string;
+  scaleText: string;
+  scalingMeta: SignalScalingMeta | null;
+  timeoutMs: number | null;
+  startBitField: FieldDescriptor | null;
+  bitLengthField: FieldDescriptor | null;
+  endianField: FieldDescriptor | null;
+  signalTypeField: FieldDescriptor | null;
+  initValueField: FieldDescriptor | null;
+  timeoutField: FieldDescriptor | null;
+  staged: boolean;
+  modified: boolean;
+};
+
+export type CommFrameView = {
+  id: string;
+  channelId: string;
+  name: string;
+  canIdDisplay: string;
+  canIdRaw: string;
+  idType: '11-bit' | '29-bit';
+  isFd: boolean;
+  acceptsFd: boolean;
+  dlc: number;
+  direction: 'TX' | 'RX';
+  periodText: string;
+  objectId: string | null;
+  comPduObjectId: string | null;
+  canIdField: FieldDescriptor | null;
+  idTypeField: FieldDescriptor | null;
+  dlcField: FieldDescriptor | null;
+  periodField: FieldDescriptor | null;
+  signals: CommSignalView[];
+  analysis: FrameBitAnalysis;
+  ecucErrors: number;
+  staged: boolean;
+  modified: boolean;
+};
+
+export type GatewayRouteView = {
+  id: string;
+  path: string;
+  pduName: string;
+  sourceChannel: string;
+  sourceCanId: string;
+  targetChannel: string;
+  targetCanId: string;
+  length: number | null;
+  mode: 'gateway' | 'local';
+  sourceModule: string;
+  destinationModule: string;
+  objectId: string | null;
+};
+
+export type CommunicationModel = {
+  channels: CommChannelInfo[];
+  frames: CommFrameView[];
+  routes: GatewayRouteView[];
+  gatewayCount: number;
+  totalFrames: number;
+  totalSignals: number;
+  totalBitIssues: number;
+};
+
+function isSignedType(lexeme: string, nativeType?: string): boolean {
+  const combined = `${lexeme} ${nativeType ?? ''}`.toUpperCase();
+  return /\bSINT\d*\b|\bINT\d+_T\b|\bSIGNED\b/.test(combined);
+}
+
+export function buildCommunicationModel(
+  projection: ProjectProjection | null,
+  inspection: IntegrationInspection | null,
+  changes: readonly ConfigurationChange[],
+  marks: ReadonlyMap<string, ObjectMarks>,
+  savedValues: Readonly<Record<string, string>> | null,
+  scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
+): CommunicationModel {
+  if (!projection) {
+    return {
+      channels: [],
+      frames: [],
+      routes: [],
+      gatewayCount: 0,
+      totalFrames: 0,
+      totalSignals: 0,
+      totalBitIssues: 0,
+    };
+  }
+  const lookup = indexProjection(projection);
+  const plan = inspection?.description ?? null;
+
+  const { channelMap, channelNameByPhysicalPath, resolvePhysicalChannelId } = collectCanChannels(
+    projection,
+    plan,
+    lookup,
+    changes,
+  );
+
+  // Map CanIf PDU path -> real channel ID from composition network endpoints when available.
+  const channelByCanIfPdu = new Map<string, string>();
+  const signalPlanByComSignal = new Map<string, NonNullable<typeof plan>['signals'][number]>();
+  const signalPlanByCanIfPdu = new Map<string, NonNullable<typeof plan>['signals'][number][]>();
+
+  if (plan) {
+    const endpointChannel = new Map<string, string>();
+    for (const ep of plan.composition?.networkEndpoints ?? []) {
+      const resolvedId =
+        resolvePhysicalChannelId(ep.channel) ??
+        physicalChannelDisplayName(ep.channel, ep.network, ep.channel);
+      endpointChannel.set(ep.transport.canIfPdu, resolvedId);
+    }
+    for (const sig of plan.signals) {
+      signalPlanByComSignal.set(sig.comSignal, sig);
+      let list = signalPlanByCanIfPdu.get(sig.canIfPdu);
+      if (!list) signalPlanByCanIfPdu.set(sig.canIfPdu, (list = []));
+      list.push(sig);
+      const ch = endpointChannel.get(sig.canIfPdu);
+      if (ch) channelByCanIfPdu.set(sig.canIfPdu, ch);
+    }
+  }
+
+  // Map global EcuC Pdu objectId -> ComIPdu objectId
+  const comPduByGlobalPdu = new Map<string, ObjectProjection>();
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'ComIPdu') continue;
+    const globalRef = lookup.referencesByObject.get(obj.objectId)?.get('ComPduIdRef')?.[0];
+    if (globalRef) comPduByGlobalPdu.set(globalRef, obj);
+  }
+
+  // Helper to build a CommSignalView from a real ComSignal object (and optional Plan signal).
+  const isFieldModified = (field: FieldDescriptor | null) => {
+    if (!field || !savedValues) return false;
+    const cur = JSON.stringify([
+      field.current,
+      field.reference?.state === 'explicit' ? field.reference.rawPath : null,
+    ]);
+    return savedValues[field.fieldId] !== cur;
+  };
+
+  const buildSignalFromEcuc = (
+    sigObj: ObjectProjection,
+    planSig?: NonNullable<typeof plan>['signals'][number],
+  ): CommSignalView => {
+    const startBitField = getField(lookup, sigObj.objectId, 'ComBitPosition');
+    const bitLengthField = getField(lookup, sigObj.objectId, 'ComBitSize');
+    const endianField = getField(lookup, sigObj.objectId, 'ComSignalEndianness');
+    const signalTypeField = getField(lookup, sigObj.objectId, 'ComSignalType');
+    const initValueField = getField(lookup, sigObj.objectId, 'ComSignalInitValue');
+    const timeoutField = getField(lookup, sigObj.objectId, 'ComTimeout');
+
+    const startBitLex = effectiveFieldLexeme(startBitField, changes);
+    const bitLenLex = effectiveFieldLexeme(bitLengthField, changes);
+    const endianLex = effectiveFieldLexeme(endianField, changes);
+    const sigTypeLex = effectiveFieldLexeme(signalTypeField, changes);
+    const initLex = effectiveFieldLexeme(initValueField, changes);
+    const timeoutLex = effectiveFieldLexeme(timeoutField, changes);
+
+    const startBit = parseNonNegativeInt(startBitLex) ?? planSig?.startBit ?? 0;
+    const bitLength = parseNonNegativeInt(bitLenLex) ?? planSig?.bitLength ?? 8;
+    const endian: SignalEndianness = endianFromLexeme(endianLex, planSig?.bigEndian ?? false);
+    const signed = isSignedType(sigTypeLex, planSig?.nativeType);
+
+    const fields = [
+      startBitField,
+      bitLengthField,
+      endianField,
+      signalTypeField,
+      initValueField,
+      timeoutField,
+    ].filter((f): f is FieldDescriptor => f !== null);
+    const staged = fields.some((f) => Boolean(findStagedChange(changes, f.fieldId)));
+    const modified = fields.some((f) => isFieldModified(f));
+
+    let timeoutMs: number | null = planSig?.deadlineMs ?? null;
+    const parsedTimeout = Number.parseFloat(timeoutLex);
+    if (Number.isFinite(parsedTimeout) && parsedTimeout > 0) {
+      timeoutMs =
+        parsedTimeout <= 10 ? Math.round(parsedTimeout * 1000) : Math.round(parsedTimeout);
+    }
+
+    const scalingMeta = lookupSignalScaling(scalingBySignal, sigObj.shortName, planSig);
+    return {
+      id: sigObj.objectId,
+      objectId: sigObj.objectId,
+      comSignalPath: sigObj.path,
+      port: planSig?.port ?? null,
+      name: sigObj.shortName,
+      startBit,
+      bitLength,
+      endian,
+      signed,
+      signalTypeLexeme: sigTypeLex || (planSig?.nativeType ?? (signed ? 'SINT32' : 'UINT32')),
+      initValue: initLex || (planSig !== undefined ? String(planSig.initialValue) : '0'),
+      unit: scalingMeta?.unit || startBitField?.unit || 'raw',
+      scaleText: formatSignalScaling(scalingMeta, planSig?.nativeType),
+      scalingMeta,
+      timeoutMs,
+      startBitField,
+      bitLengthField,
+      endianField,
+      signalTypeField,
+      initValueField,
+      timeoutField,
+      staged,
+      modified,
+    };
+  };
+
+  // Identify diagnostic CanIf PDUs so we don't confuse them or can keep CAN frames focused on communication
+  const diagCanIfPaths = new Set<string>();
+  if (plan?.diagnosticTransport) {
+    // Diagnostic PDUs are still real CanIf PDUs; we keep Com-linked frames and CanIf frames without ComIPdu
+    // unless they are CanTp N-PDUs.
+    if (plan.diagnosticTransport.rxNpdu) diagCanIfPaths.add(plan.diagnosticTransport.rxNpdu);
+    if (plan.diagnosticTransport.txNpdu) diagCanIfPaths.add(plan.diagnosticTransport.txNpdu);
+  }
+
+  const frames: CommFrameView[] = [];
+  const defaultChannelId = [...channelMap.keys()][0] ?? 'CAN0';
+  const ensureChannel = (id: string, isFd: boolean) => {
+    if (!channelMap.has(id)) {
+      channelMap.set(id, {
+        id,
+        name: id,
+        fdEnabled: isFd,
+        nominalBitrate: 500_000,
+        dataBitrate: isFd ? 2_000_000 : null,
+        maxDlc: isFd ? 64 : 8,
+        frameCount: 0,
+        signalCount: 0,
+        hasConflict: false,
+        controllerObjectId: null,
+      });
+    } else if (isFd) {
+      const ch = channelMap.get(id)!;
+      ch.fdEnabled = true;
+      ch.maxDlc = 64;
+    }
+    return id;
+  };
+
+  for (const obj of projection.objects) {
+    const defTail = shortDefName(obj.definitionId);
+    const isTx = defTail === 'CanIfTxPduCfg';
+    const isRx = defTail === 'CanIfRxPduCfg';
+    if (!isTx && !isRx) continue;
+
+    // Skip pure CanTp diagnostic PDUs and CanNm NM PDUs from the Com signal matrix
+    const ulField = getField(
+      lookup,
+      obj.objectId,
+      'CanIfTxPduUserTxConfirmationUL',
+      'CanIfRxPduUserRxIndicationUL',
+    );
+    const ulLex = effectiveFieldLexeme(ulField, changes).toUpperCase();
+    if (ulLex === 'CAN_TP' || ulLex === 'CAN_NM' || diagCanIfPaths.has(obj.path)) continue;
+
+    const canIdField = getField(lookup, obj.objectId, 'CanIfTxPduCanId', 'CanIfRxPduCanId');
+    const idTypeField = getField(
+      lookup,
+      obj.objectId,
+      'CanIfTxPduCanIdType',
+      'CanIfRxPduCanIdType',
+    );
+    const dlcField = getField(
+      lookup,
+      obj.objectId,
+      'CanIfTxPduDataLength',
+      'CanIfRxPduDataLength',
+      'CanIfTxPduDlc',
+      'CanIfRxPduDlc',
+    );
+
+    const globalPduId = lookup.referencesByObject
+      .get(obj.objectId)
+      ?.get(isTx ? 'CanIfTxPduRef' : 'CanIfRxPduRef')?.[0];
+    const comPduObj = globalPduId ? (comPduByGlobalPdu.get(globalPduId) ?? null) : null;
+    const globalPduLengthField = globalPduId ? getField(lookup, globalPduId, 'PduLength') : null;
+    const effectiveDlcField = dlcField ?? globalPduLengthField;
+
+    const planSigs = signalPlanByCanIfPdu.get(obj.path) ?? [];
+    const primaryPlanSig = planSigs[0];
+
+    const idTypeLex = effectiveFieldLexeme(idTypeField, changes);
+    const { isFd, isExtended, acceptsFd } = parseCanIfIdType(idTypeLex, isRx, primaryPlanSig);
+
+    const canIdRaw =
+      effectiveFieldLexeme(canIdField, changes) ||
+      (primaryPlanSig ? String(primaryPlanSig.canId) : '');
+    const canIdDisplay = formatHexIdentifier(canIdRaw, isExtended ? 8 : 3);
+
+    const dlcParsed = parseNonNegativeInt(effectiveFieldLexeme(effectiveDlcField, changes));
+    const dlc = Math.max(1, Math.min(64, dlcParsed ?? primaryPlanSig?.dlc ?? 8));
+
+    // Resolve channel
+    const resolvedChannel =
+      channelByCanIfPdu.get(obj.path) ??
+      resolveChannelForCanIfPdu(lookup, obj.objectId, isTx) ??
+      defaultChannelId;
+    const channelId = ensureChannel(resolvedChannel, isFd);
+
+    // Collect signals from ComIPdu -> ComIPduSignalRef
+    const signals: CommSignalView[] = [];
+    const seenSigIds = new Set<string>();
+    const comSigRefIds = comPduObj
+      ? (lookup.referencesByObject.get(comPduObj.objectId)?.get('ComIPduSignalRef') ?? [])
+      : [];
+    for (const sigObjId of comSigRefIds) {
+      const sigObj = lookup.objectById.get(sigObjId);
+      if (!sigObj || seenSigIds.has(sigObj.objectId)) continue;
+      seenSigIds.add(sigObj.objectId);
+      signals.push(buildSignalFromEcuc(sigObj, signalPlanByComSignal.get(sigObj.path)));
+    }
+    // Include any plan signals linked to this CanIf PDU not already found via ComIPduSignalRef
+    for (const pSig of planSigs) {
+      const sigObj = lookup.objectByPath.get(pSig.comSignal);
+      if (sigObj && !seenSigIds.has(sigObj.objectId)) {
+        seenSigIds.add(sigObj.objectId);
+        signals.push(buildSignalFromEcuc(sigObj, pSig));
+      } else if (!sigObj) {
+        const pName = pSig.comSignal.split('/').at(-1) ?? pSig.port.split('/').at(-1) ?? pSig.port;
+        const scalingMeta = lookupSignalScaling(scalingBySignal, pName, pSig);
+        signals.push({
+          id: `plan:${pSig.port}`,
+          objectId: null,
+          comSignalPath: pSig.comSignal,
+          port: pSig.port,
+          name: pName,
+          startBit: pSig.startBit,
+          bitLength: pSig.bitLength,
+          endian: pSig.bigEndian ? 'Motorola' : 'Intel',
+          signed: isSignedType('', pSig.nativeType),
+          signalTypeLexeme: pSig.nativeType,
+          initValue: String(pSig.initialValue),
+          unit: scalingMeta?.unit || 'raw',
+          scaleText: formatSignalScaling(scalingMeta, pSig.nativeType),
+          scalingMeta,
+          timeoutMs: pSig.deadlineMs,
+          startBitField: null,
+          bitLengthField: null,
+          endianField: null,
+          signalTypeField: null,
+          initValueField: null,
+          timeoutField: null,
+          staged: false,
+          modified: false,
+        });
+      }
+    }
+
+    signals.sort((a, b) => a.startBit - b.startBit || a.name.localeCompare(b.name));
+
+    // Period / timeout
+    const periodField = comPduObj
+      ? getFieldOnDescendant(lookup, comPduObj.objectId, 'ComTxModeTimePeriod')
+      : null;
+    let periodText = '—';
+    if (isTx) {
+      const periodLex = effectiveFieldLexeme(periodField, changes);
+      if (periodLex) periodText = formatSecondsOrMs(periodLex);
+      else if (primaryPlanSig?.transmitPeriodMs)
+        periodText = `${primaryPlanSig.transmitPeriodMs} ms`;
+    } else {
+      const rxTimeout =
+        signals.find((s) => s.timeoutMs !== null)?.timeoutMs ?? primaryPlanSig?.deadlineMs ?? null;
+      if (rxTimeout) periodText = `T: ${rxTimeout} ms`;
+    }
+
+    const analysis = analyzeFrameBitLayout(dlc, signals);
+    const frameFields = [canIdField, idTypeField, effectiveDlcField, periodField].filter(
+      (f): f is FieldDescriptor => f !== null,
+    );
+    const frameStaged =
+      frameFields.some((f) => Boolean(findStagedChange(changes, f.fieldId))) ||
+      signals.some((s) => s.staged);
+    const frameModified =
+      frameFields.some((f) => isFieldModified(f)) || signals.some((s) => s.modified);
+    const ecucErrors =
+      (marks.get(obj.objectId)?.errors ?? 0) +
+      (comPduObj ? (marks.get(comPduObj.objectId)?.errors ?? 0) : 0);
+
+    frames.push({
+      id: obj.objectId,
+      channelId,
+      name: comPduObj?.shortName ?? obj.shortName,
+      canIdDisplay,
+      canIdRaw,
+      idType: isExtended ? '29-bit' : '11-bit',
+      isFd,
+      acceptsFd,
+      dlc,
+      direction: isTx ? 'TX' : 'RX',
+      periodText,
+      objectId: obj.objectId,
+      comPduObjectId: comPduObj?.objectId ?? null,
+      canIdField,
+      idTypeField,
+      dlcField: effectiveDlcField,
+      periodField,
+      signals,
+      analysis,
+      ecucErrors,
+      staged: frameStaged,
+      modified: frameModified,
+    });
+  }
+
+  // Fallback for projects with plan signals but no CanIfTxPduCfg/CanIfRxPduCfg containers
+  if (!frames.length && plan?.signals?.length) {
+    const byFrame = new Map<string, NonNullable<typeof plan>['signals']>();
+    for (const sig of plan.signals) {
+      const frameKey = sig.frame || sig.canIfPdu || sig.port || `frame:${sig.canId}`;
+      let list = byFrame.get(frameKey);
+      if (!list) byFrame.set(frameKey, (list = []));
+      list.push(sig);
+    }
+    for (const [framePath, list] of byFrame.entries()) {
+      const first = list[0];
+      const channelId = ensureChannel(
+        (first.canIfPdu ? channelByCanIfPdu.get(first.canIfPdu) : undefined) ?? defaultChannelId,
+        Boolean(first.fd),
+      );
+      const signals: CommSignalView[] = list.map((sig) => {
+        const sName =
+          sig.comSignal?.split('/').at(-1) ?? sig.port?.split('/').at(-1) ?? sig.port ?? 'Signal';
+        const scalingMeta = lookupSignalScaling(scalingBySignal, sName, sig);
+        return {
+          id: `plan:${sig.port}`,
+          objectId: sig.comSignal
+            ? (lookup.objectByPath.get(sig.comSignal)?.objectId ?? null)
+            : null,
+          comSignalPath: sig.comSignal ?? null,
+          port: sig.port ?? null,
+          name: sName,
+          startBit: sig.startBit ?? 0,
+          bitLength: sig.bitLength ?? 8,
+          endian: sig.bigEndian ? 'Motorola' : 'Intel',
+          signed: isSignedType('', sig.nativeType),
+          signalTypeLexeme: sig.nativeType ?? 'UINT32',
+          initValue: String(sig.initialValue ?? 0),
+          unit: scalingMeta?.unit || 'raw',
+          scaleText: formatSignalScaling(scalingMeta, sig.nativeType),
+          scalingMeta,
+          timeoutMs: sig.deadlineMs ?? null,
+          startBitField: null,
+          bitLengthField: null,
+          endianField: null,
+          signalTypeField: null,
+          initValueField: null,
+          timeoutField: null,
+          staged: false,
+          modified: false,
+        };
+      });
+      const dlc = Math.max(1, Math.min(64, first.dlc || 8));
+      const analysis = analyzeFrameBitLayout(dlc, signals);
+      frames.push({
+        id: framePath,
+        channelId,
+        name: framePath.split('/').at(-1) ?? framePath,
+        canIdDisplay: formatHexIdentifier(first.canId, first.extended ? 8 : 3),
+        canIdRaw: String(first.canId ?? ''),
+        idType: first.extended ? '29-bit' : '11-bit',
+        isFd: Boolean(first.fd),
+        acceptsFd: Boolean(first.receive && !first.fd && first.acceptsFd),
+        dlc,
+        direction: first.receive ? 'RX' : 'TX',
+        periodText: first.transmitPeriodMs
+          ? `${first.transmitPeriodMs} ms`
+          : first.deadlineMs
+            ? `T: ${first.deadlineMs} ms`
+            : '—',
+        objectId: first.canIfPdu
+          ? (lookup.objectByPath.get(first.canIfPdu)?.objectId ?? null)
+          : null,
+        comPduObjectId: first.comPdu
+          ? (lookup.objectByPath.get(first.comPdu)?.objectId ?? null)
+          : null,
+        canIdField: null,
+        idTypeField: null,
+        dlcField: null,
+        periodField: null,
+        signals,
+        analysis,
+        ecucErrors: 0,
+        staged: false,
+        modified: false,
+      });
+    }
+  }
+
+  // Populate channel counters & conflict indicators
+  let totalBitIssues = 0;
+  let totalSignals = 0;
+  for (const frame of frames) {
+    const ch = channelMap.get(frame.channelId);
+    const hasBitErr = frame.analysis.overlaps.length > 0 || frame.analysis.overflows.length > 0;
+    if (hasBitErr)
+      totalBitIssues += frame.analysis.overlaps.length + frame.analysis.overflows.length;
+    totalSignals += frame.signals.length;
+    if (ch) {
+      ch.frameCount += 1;
+      ch.signalCount += frame.signals.length;
+      if (hasBitErr || frame.ecucErrors > 0) ch.hasConflict = true;
+    }
+  }
+
+  // Build PduR routes & cross-channel gateway routes
+  const routes: GatewayRouteView[] = [];
+  if (plan?.routes?.length) {
+    for (const route of plan.routes) {
+      const routeObj = lookup.objectByPath.get(route.path);
+      if (route.gateway) {
+        routes.push({
+          id: route.path,
+          path: route.path,
+          pduName: route.pdu.split('/').at(-1) ?? route.pdu,
+          sourceChannel:
+            channelNameByPhysicalPath.get(route.gateway.receive.channel) ??
+            physicalChannelDisplayName(
+              route.gateway.receive.channel,
+              null,
+              route.gateway.receive.channel,
+            ),
+          sourceCanId: formatHexIdentifier(route.gateway.receive.canId),
+          targetChannel:
+            channelNameByPhysicalPath.get(route.gateway.transmit.channel) ??
+            physicalChannelDisplayName(
+              route.gateway.transmit.channel,
+              null,
+              route.gateway.transmit.channel,
+            ),
+          targetCanId: formatHexIdentifier(route.gateway.transmit.canId),
+          length: route.gateway.receive.length,
+          mode: 'gateway',
+          sourceModule: route.source,
+          destinationModule: route.destination,
+          objectId: routeObj?.objectId ?? null,
+        });
+      } else {
+        routes.push({
+          id: route.path,
+          path: route.path,
+          pduName: route.pdu.split('/').at(-1) ?? route.pdu,
+          sourceChannel: route.source,
+          sourceCanId: '—',
+          targetChannel: route.destination,
+          targetCanId: '—',
+          length: null,
+          mode: 'local',
+          sourceModule: route.source,
+          destinationModule: route.destination,
+          objectId: routeObj?.objectId ?? null,
+        });
+      }
+    }
+  } else {
+    for (const obj of projection.objects) {
+      if (shortDefName(obj.definitionId) !== 'PduRRoutingPath') continue;
+      routes.push({
+        id: obj.objectId,
+        path: obj.path,
+        pduName: obj.shortName,
+        sourceChannel: 'PduR',
+        sourceCanId: '—',
+        targetChannel: 'PduR',
+        targetCanId: '—',
+        length: null,
+        mode: 'local',
+        sourceModule: 'PduR',
+        destinationModule: 'PduR',
+        objectId: obj.objectId,
+      });
+    }
+  }
+
+  const gatewayCount = routes.filter((route) => route.mode === 'gateway').length;
+
+  return {
+    channels: [...channelMap.values()],
+    frames,
+    routes,
+    gatewayCount,
+    totalFrames: frames.length,
+    totalSignals,
+    totalBitIssues,
+  };
+}
