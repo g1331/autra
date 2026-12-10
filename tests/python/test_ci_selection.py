@@ -132,6 +132,8 @@ class CiSelectionTests(unittest.TestCase):
             "justfile",
             ".gitattributes",
             ".github/workflows/checks.yml",
+            ".github/actions/core-build-dependencies/action.yml",
+            ".github/actions/native-analysis-compiler/action.yml",
         ):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])

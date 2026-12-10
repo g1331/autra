@@ -567,6 +567,7 @@ jobs:
                   command.extend(['--skip', prefix])
           elif shard == 'integration':
               command.extend(groups['integration'])
+              command.append('links::')
               for prefix in groups['protocol'] + groups['projects']:
                   command.extend(['--skip', prefix])
           else:

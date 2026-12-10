@@ -87,7 +87,13 @@ DESKTOP_FILES = {
     "core/src/project_model.rs",
     "core/src/messages.json",
 }
-DESKTOP_WINDOWS_PREFIXES = ("core/", "tools/python/", "tests/python/")
+DESKTOP_WINDOWS_PREFIXES = (
+    "core/",
+    "tools/python/",
+    "tests/python/",
+    ".github/actions/core-build-dependencies/",
+    ".github/actions/native-analysis-compiler/",
+)
 DESKTOP_WINDOWS_FILES = {
     ".gitattributes", ".python-version", "justfile", "pyproject.toml", "uv.lock",
     ".github/workflows/checks.yml",
