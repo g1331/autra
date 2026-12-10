@@ -44,3 +44,28 @@ class BswSourceContracts(unittest.TestCase):
                 (self.bsw / relative).read_text(encoding="utf-8"),
                 rf'(?m)^#include[ \t]+"{re.escape(header)}"$',
             )
+
+    def test_can_network_management_source_headers_and_scheduler_declarations(self):
+        # Verifies[CanSM]: SWS_BSW_00004–00007, 00020
+        # Verifies[CanNm]: SWS_BSW_00004–00007, 00020
+        # Verifies: SWS_CanSM_00065, SWS_CanNm_00234
+        for module in ("CanSM", "CanNm"):
+            with self.subTest(module=module):
+                source = (self.bsw / f"src/{module}.c").read_text(encoding="utf-8")
+                self.assertRegex(source, rf'(?m)^#include "{module}\.h"$')
+                self.assertRegex(source, rf'(?m)^#include "SchM_{module}\.h"$')
+                for section in ("CODE", "VAR_CLEARED_UNSPECIFIED"):
+                    for operation in ("START", "STOP"):
+                        self.assertIn(
+                            f'#define {module.upper()}_{operation}_SEC_{section}\n#include "{module}_MemMap.h"',
+                            source,
+                        )
+                scheduler = (ROOT / f"tests/c/fixtures/SchM_{module}.h").read_text(encoding="utf-8")
+                self.assertIn(f"void {module}_MainFunction(void);", scheduler)
+                self.assertRegex(source, rf"(?m)^{module.upper()}_CODE void {module}_MainFunction\(void\)")
+                header = (self.bsw / f"include/{module}.h").read_text(encoding="utf-8")
+                self.assertIn(f"#ifndef {module.upper()}_H\n#define {module.upper()}_H", header)
+
+    def test_SWS_CanNm_00308_imports_the_det_interface(self):
+        source = (self.bsw / "src/CanNm.c").read_text(encoding="utf-8")
+        self.assertRegex(source, r'(?m)^#include "Det\.h"$')

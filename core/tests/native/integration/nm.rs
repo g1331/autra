@@ -322,6 +322,7 @@ fn active_network_cycles_and_persists_bus_off_dtc() {
         !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
         "{trace}"
     );
+    // Verifies: SWS_CanNm_00111 (Ready Sleep at 40, RMR RX moves to Repeat at 41).
     for (epoch, expected) in [
         (0, 1),
         (5, 5),
@@ -426,6 +427,11 @@ fn independent_channels_and_v3_rejection() {
         ],
         None,
     );
+    // Verifies: SWS_CanSM_00167, 00266
+    assert_eq!(state(&trace, 30, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 30, 1, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 90, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 90, 1, "comm_mode"), 0, "{trace}");
     assert_eq!(state(&trace, 30, 0, "cannm"), 4, "{trace}");
     assert_eq!(state(&trace, 30, 1, "cannm"), 4, "{trace}");
     assert_eq!(state(&trace, 90, 0, "cannm"), 4, "{trace}");

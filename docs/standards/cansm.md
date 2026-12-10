@@ -1,16 +1,16 @@
 # CanSM
 
-固定依据为 [AUTOSAR CP R24-11 CAN State Manager](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf)。配置通过 `CanSMManagerNetwork` 把一个 `ComMChannel` 绑定到一个 `CanIfCtrlCfg`。同一 ECU 可配置多个网络，控制器和恢复状态分别归属各自的网络。
+固定依据为 [AUTOSAR CP R24-11 CAN State Manager](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf)。
 
-| 行为 | 实现与边界 |
-| --- | --- |
-| No、Silent、Full Communication | ComM 请求由周期函数执行，按 CanIf 控制器指示完成 STOPPED、SLEEP 或 STARTED 切换。SILENT 保持接收并阻止发送。依据 §7.2、图 7.1、7.3、7.5、7.7。 |
-| Bus-Off | CanIf 回调先关闭发送。CanSM 按序向 BswM 发布 `CANSM_BSWM_BUS_OFF`、向 ComM 发布 SILENT，并向配置的 Dem 事件提交 `DEM_EVENT_STATUS_PREFAILED`。依据 SWS_CanSM_00508／00521／00522、图 7.8。 |
-| L1／L2 恢复 | 控制器重启且从最后一次 Bus-Off 起经过所选等待时间后恢复发送。连续次数达到阈值即选 L2。恢复发送后经过 TxEnsured 才清零并向配置的 Dem 事件报告 PASSED。依据 SWS_CanSM_00511／00514／00515／00496／00498。 |
-
-计时以配置的 `CanSM_MainFunction` 周期为单位。配置校验拒绝多控制器归属、非整周期和 Tx confirmation polling。受控主机通过标准 CanIf 和逻辑时钟验证状态机。CAN 收发器、选择性唤醒、硬件 Bus-Off ISR、波特率切换、Icom、ECU passive Tx mode、控制器模式重试超时策略和目标时序属于后续目标范围，跟踪 #774 与 #769。HostBatch 的状态查询是项目接口。
-
-本主机剖面在 CanIf 完成 Tx 关闭后发布 BswM 的 SILENT 状态，并在控制器确认 SLEEP 后发布 NO 状态。SWS_CanSM_00434／00541 和 00431 分别把 BswM 通知放在对应的发送门控和预休眠动作前。
+- 不适用（归属：AUTOSAR 上游需求映射）：SWS_CanSM_NA_00001–00003。
+- 差距 #873：SWS_CanSM_00399–00401、00413–00422、00436–00462、00472–00486、00607–00634。补齐 CanTrcv 的模式、唤醒标志和 PN 回调，并接通 EcuM 唤醒验证。
+- 差距 #890：SWS_CanSM_00023、00062、00063、00182、00186、00282–00369、00371、00423、00425–00435、00464–00471、00487–00494、00499、00538–00541、00550–00560、00635、00638、00651、00658、00660、91001。补齐初始化收尾、DeInit、最新请求的守卫及 NO／SILENT 进入顺序。CanSM 当前先关 Tx 再通知 BswM，并在 SLEEP 确认后通知 NO。
+- 差距 #890：SWS_CanSM_00064、00189–00235、00385–00398、00500、00510、00512、00600–00606、00653、00654、00656、00664、00666。补齐控制器确认失败后的限次重试、超时与 SILENT 下 Bus-Off 恢复。多控制器网络还需停掉同网络的其他控制器。
+- 差距 #890：SWS_CanSM_00502–00507、00524–00535、00542、00543、00561–00570、00639–00642。实现波特率切换及其失败回退。
+- 差距 #890：SWS_CanSM_00410–00412、00546、00576–00584、00636、00637、00644–00650、00655、00667–00670、91004。实现 Tx 超时恢复、附加 Bus-Off 延迟、ECU passive 以及控制器 PN 通知（草案）。
+- 差距 #890：SWS_CanSM_00008、00243、00597、00598、91002、91003。补齐标准头、导入类型及上下层接口契约。
+- 差距 #873：ECUC_CanSM_00137、00344。提供收发器引用与选择性唤醒配置。
+- 差距 #890：ECUC_CanSM_00070–00133、00141–00343、00346–00352。补齐 CanSM ECUC 的组合、变体、可选功能和参数到实际运行的验证。
 
 ## MISRA 源码记录
 

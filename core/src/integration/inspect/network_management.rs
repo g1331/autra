@@ -147,12 +147,14 @@ pub(super) fn inspect_can_sm(
         "CanSM_MainFunction",
         schedule,
     )?;
+    // Rejects: ECUC_CanSM_00311 => SWS_CanSM_00024, 00374
     if flag(graph, general, "CanSMVersionInfoApi") == Some(true)
         || flag(graph, general, "CanSMDevErrorDetect") == Some(false)
     {
         return Err(invalid(graph, general));
     }
     let config = one(graph, "CanSMConfiguration")?;
+    // Rejects: ECUC_CanSM_00335, 00336 => ECUC_CanSM_00335, 00336
     if [
         "CanSMModeRequestRepetitionMax",
         "CanSMModeRequestRepetitionTime",
@@ -179,6 +181,7 @@ pub(super) fn inspect_can_sm(
             .iter()
             .any(|entry| &entry.can_if_controller == controller)
             || !controllers.insert(controller)
+            // Rejects: ECUC_CanSM_00339 => SWS_CanSM_00497
             || flag(graph, network, "CanSMBorTxConfirmationPolling") == Some(true)
         {
             return Err(invalid(graph, network));
@@ -333,11 +336,14 @@ fn nm_timing(
     period: u32,
     passive: bool,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    // Rejects: ECUC_CanNm_00056 => SWS_CanNm_00334
+    // Rejects: ECUC_CanNm_00057 => ECUC_CanNm_00057
     if number::<u8>(graph, index, "CanNmImmediateNmTransmissions") != Some(0)
         || value(graph, index, "CanNmImmediateNmCycleTime", false).is_some()
     {
         return Err(fail(graph, index, "NM_IMMEDIATE_TRANSMISSION_UNSUPPORTED"));
     }
+    // Rejects: ECUC_CanNm_00030 => ECUC_CanNm_00030, SWS_CanNm_00064, 00065
     if value(graph, index, "CanNmMsgTimeoutTime", false).is_some() {
         return Err(fail(graph, index, "NM_PARTIAL_NETWORKING_UNSUPPORTED"));
     }

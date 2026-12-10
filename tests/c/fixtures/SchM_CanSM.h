@@ -4,6 +4,7 @@
 
 #include "Rte_Version.h"
 
+void CanSM_MainFunction(void);
 void SchM_Enter_CanSM_CANSM_STATE(void);
 void SchM_Exit_CanSM_CANSM_STATE(void);
 
