@@ -1,6 +1,6 @@
 # Agent 开发指南
 
-极简入口目录（≤ 3 KB）。开工前核对目标分支与工作区并保留用户修改；详细流程见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。
+极简入口目录（≤ 4 KB）。开工前核对目标分支与工作区并保留用户修改；详细流程见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。
 
 ## 结构与入口
 
@@ -25,7 +25,7 @@ uv run --locked python -m autosar_tooling requirements
 | 独占区与并发 | [运行时架构 · 独占区协议](docs/architecture/runtime.md#独占区协议) |
 | CMake 交付／原生／进程 | [原生测试](docs/development/testing/native.md)、[Windows 进程](docs/development/testing/windows-processes.md) |
 | 环境／CI／反馈 | [环境](docs/development/environment.md)、[测试说明](docs/development/testing/README.md)、[最小反馈](docs/development/testing/feedback.md) |
-| 界面／桌面测试 | [ui/AGENTS.md](ui/AGENTS.md)、[DESIGN.zh-CN.md](DESIGN.zh-CN.md)、[交互规格](docs/architecture/design/EXPERIENCE/README.md)、[桌面测试](docs/development/testing/desktop.md) |
+| 界面／桌面测试 | [ui/AGENTS.md](ui/AGENTS.md)、[DESIGN.zh-CN.md](DESIGN.zh-CN.md)、[组件规范](docs/architecture/design/components.md)、[桌面测试](docs/development/testing/desktop.md) |
 | 资产／官方对照／发行 | [资产](docs/development/assets.md)、[官方对照](docs/development/testing/official.md)、[发行](docs/development/releasing.md) |
 
 ## 核心原则
@@ -36,3 +36,5 @@ uv run --locked python -m autosar_tooling requirements
 - **原文与实证**：标准结论以固定版次原文为准；验证在正常入口实测，不放宽断言或超时。
 - **容量按配置生成**：不由测试样本数硬编码产品上限。
 - **聚焦与客观**：避免过度防御与无关重构；UI 变更 PR 须附 Before / After 外部托管对比截图（不入库）。
+- **终端输出降噪**：抑制全量测试冗长日志输出，过滤仅保留失败断言或汇总行。
+- **摘要压缩后重读源码**：经历长会话摘要或上下文压缩后，编辑前**必须**重新读取当前目标源码文件与 `git diff`。

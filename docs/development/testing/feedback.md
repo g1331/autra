@@ -1,19 +1,16 @@
 # 最小有效反馈
 
-改动代码后优先按受影响范围运行最小检查集，快速确认回归后再提交。
+按受影响范围运行最小验证集合（`just --list` 查看全部快捷命令；`just check` 运行核心测试、IPC 校验与 lint）：
 
-运行 `just --list` 查看根目录 [justfile](../../../justfile) 提供的配方。`just check` 运行常用测试、IPC 检查与 lint。按下表运行受影响范围的配方及独立检查。
-
-## 按改动范围选择检查
-
-| 改动位置 | 推荐本地命令 |
+| 改动范围 | 推荐本地命令 |
 | --- | --- |
-| 仅文档（`*.md`） | `uv run --locked python -m autosar_tooling quality --scope all --merge-base origin/master` |
+| 仅文档（`*.md`） | `just quality` |
 | `ui/` 前端 | `just test-ui`、`npm --prefix ui run build` |
-| `core/` 配置与生成器 | `just test-core`，按 `just lint` 中的核心 Clippy 命令检查 |
-| `src-tauri/` 或 IPC DTO | `just test-desktop`、`just ipc-check` |
-| `runtime/` 或 C emitter | `just test-core`、`just test-native`、Cppcheck MISRA 检查（见 [generated-c.md](generated-c.md)） |
-| BSW 算法、状态机或 `tests/c/` | `just test-c`（见[纯 C BSW 单元测试](native.md#纯-c-bsw-单元测试)） |
+| `core/` 配置与生成 | `just test-core` + `just lint` 中的 core Clippy 命令 |
+| `src-tauri/` 或 IPC | `just test-desktop`、`just ipc-check` |
+| `runtime/` 或 C emitter | `just test-core`、`just test-native`、Cppcheck MISRA（见 [generated-c.md](generated-c.md)） |
+| BSW 算法或 `tests/c/` | `just test-c`（见[纯 C BSW 单元测试](native.md#纯-c-bsw-单元测试)） |
 | `tools/python/` 或 `tests/python/` | `just test-py`、`uv run --locked ruff check tools tests/python scripts` |
-| 交付资产 | `cargo test --locked -p autosar-config-assets -p autosar-config-core`、`uv run --locked python -m autosar_tooling quality --scope all` |
-| `docs/standards/` 条款处置 | `uv run --locked python -m autosar_tooling requirements` |
+| `tests/desktop/` | `node --test tests/desktop/unit/*.test.mjs` 及对应桌面端到端场景（见 [desktop.md](desktop.md)） |
+| 交付资产 | `cargo test --locked -p autosar-config-assets -p autosar-config-core`、`just quality` |
+| `docs/standards/` | `uv run --locked python -m autosar_tooling requirements` |

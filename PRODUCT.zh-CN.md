@@ -53,7 +53,7 @@ Vector MICROSAR Classic＋DaVinci Configurator、EB tresos AutoCore＋Studio 是
 
 ### 已确认方向与待决边界
 
-- 统一 Configurator 采用内置规则，范围见[架构](docs/architecture/README.md)与[交互规格](docs/architecture/design/EXPERIENCE/README.md)。单核多组件应用——由真实 OS 调度多个 SWC、目录所有权保护 `app/` 用户源码、在工作区编辑并独立交接——在[架构](docs/architecture/README.md)所述范围内支持。推进顺序见[产品与技术路线](docs/architecture/roadmap.md)，任务状态见 GitHub Milestones。
+- 统一 Configurator 采用内置规则，范围见[架构](docs/architecture/README.md)与[设计规范](DESIGN.zh-CN.md)。单核多组件应用——由真实 OS 调度多个 SWC、目录所有权保护 `app/` 用户源码、在工作区编辑并独立交接——在[架构](docs/architecture/README.md)所述范围内支持。推进顺序见[产品与技术路线](docs/architecture/roadmap.md)，任务状态见 GitHub Milestones。
 - 优先扩大主机功能与工程能力并发展交互式仿真与可视化，真实 MCU 接入可后移（[ADR 0022](docs/adr/0022-reference-ecu-before-mcu.md)）。首条通用 CAN＋诊断产品链包含配置工具、OS／RTE、通信、存储、生命周期、驱动软件接口与模型；最小示例不代替功能覆盖，硬件日期不反向缩减范围。
 - 长期逐阶段扩大所选 Classic 版次的有效模块与目标覆盖，不要求每个 ECU 启用全部模块，不用历史 story 数量计算未经定义的完成率。
 - 首个 MCU 板卡、驱动及许可、工具链、具体诊断／网络管理剖面、输入覆盖与迁移规则仍按对应产品规划决定。当前没有真实 MCU 验证，不预先宣布硬件支持。
@@ -64,7 +64,7 @@ Vector MICROSAR Classic＋DaVinci Configurator、EB tresos AutoCore＋Studio 是
 ## Brand Commitments
 
 - 当前产品与桌面应用主名为 **Autra**，中文对外介绍语搭配“车控基础软件与虚拟 ECU 工作台”。长期产品方向是更完整的 AUTOSAR Classic 车控基础软件与虚拟 ECU 工程平台。
-- 当前正式图标位于 `ui/public` 和 `src-tauri/icons`，交互规格位于 [UX 基线](docs/architecture/design/EXPERIENCE/README.md)。不使用 AUTOSAR 官方商标。
+- 当前正式图标位于 `ui/public` 和 `src-tauri/icons`，品牌与组件规范见 [设计规范](DESIGN.zh-CN.md) 与 [Identity](docs/architecture/design/identity.md)。不使用 AUTOSAR 官方商标。
 - 图标须能识别汽车电子，同时灵动、有当代桌面品牌的图形性。用户偏好平面 A（1＞3＞2），要求它与工程界面更协调；明确否决绿色适配，并要求有质感的渐变。JetBrains／VS Code 作为层次参考，不复制其橙粉紫配色；当前保留 A 形体，以珊瑚色系建立光色和深浅，界面主行动用克制珊瑚实色。2026-10-03 用户确认当前透明珊瑚材质图标与界面基线“暂时定稿”；设计快照不作为当前软件实施或发行状态记录。
 - 身份图形采用真实透明背景，不保留白色承载底；车身轮廓与珊瑚色层在明暗主题一致，灯位按有效主题切换为石墨／暖白色。跟随系统时同步图形，不丢弃未应用的设置。通用桌面图标兼顾明暗背景，但不声称原生 ICO／ICNS 会自动跟随主题。
 - 当前界面以简体中文表达任务，保留标准术语、模块名、标识符、命令和原始错误的准确含义。能力描述必须具体、可核对，不把研发目标包装成可用功能。

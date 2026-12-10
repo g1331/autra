@@ -50,5 +50,5 @@ just --list
 ## 5. 文档与发布
 
 - **目录收口**：活跃文档统一放在 `docs/architecture/`、`docs/development/`、`docs/standards/`、`docs/adr/`（另有 `docs/official/` 存放本地官方档案入口、`docs/images/` 存放 README 实机截图）。仅对外根目录文档 `README` 与 `SECURITY` 保持中英双语。
-- **写作风格**：采用短段落、列表／表格与正向表达，写清楚当前事实与用法；不堆砌历史事故流水账。`AGENTS.md` 保持在 3 KB 以内，单篇普通文档不超过 64 KiB。
+- **写作风格**：采用短段落、列表／表格与正向表达，写清楚当前事实与用法；不堆砌历史事故流水账（文档长度上限由 `autosar_tooling quality` 自动拦截）。
 - **双通道发行与许可**：`stable`（`v*` 标签）与 `nightly`（滚动预发布）流程见 [发行说明](docs/development/releasing.md)；开源许可与第三方声明见 [许可说明](docs/development/licensing.md)。
