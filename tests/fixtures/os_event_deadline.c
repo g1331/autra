@@ -27,6 +27,8 @@ static HANDLE mutex;
 static unsigned armed;
 static unsigned proceed;
 static unsigned mode;
+/* Written by the actor and reported by main after joining it. */
+static int deadline_error;
 static DWORD wait_result;
 static uint64_t finished_at;
 /* The suspend signal handler can also reach the wrapped futex on this thread. */
@@ -41,20 +43,24 @@ static void require(int accepted, int stage)
     }
 }
 
-static bool before_native_wait(void)
+static WaitPhase before_native_wait(void)
 {
     const WaitPhase phase = __atomic_load_n(&wait_phase, __ATOMIC_RELAXED);
-    /* After the expired native wait, the actor should return without another wait. */
-    require(phase != AFTER_TARGET_WAIT, 57);
     if (phase == BEFORE_TARGET_WAIT) {
         __atomic_store_n(&wait_phase, IN_TARGET_WAIT, __ATOMIC_RELAXED);
         __atomic_store_n(&armed, 1u, __ATOMIC_RELEASE);
         while (__atomic_load_n(&proceed, __ATOMIC_ACQUIRE) == 0u) {
             (void)sched_yield();
         }
-        return true;
     }
-    return false;
+    return phase;
+}
+
+static int reject_poll(int stage)
+{
+    deadline_error = stage;
+    errno = EINVAL;
+    return -1;
 }
 
 static DWORD actor(void *argument)
@@ -81,16 +87,24 @@ int __real_Os_LinuxFutexWait(
 
 int __wrap_poll(struct pollfd *fds, nfds_t count, int timeout)
 {
-    const bool target = before_native_wait();
-    if (target) {
+    const WaitPhase phase = before_native_wait();
+    if (phase == AFTER_TARGET_WAIT) {
+        /* After expiry the actor should return without entering another native wait. */
+        return reject_poll(57);
+    }
+    if (phase == BEFORE_TARGET_WAIT) {
+        if ((timeout != -1) || (count != ((mode == 1u) ? 3u : 2u))) {
+            return reject_poll(54);
+        }
         /* The original absolute timer must already be readable when poll starts. */
-        require((timeout == -1) && (count == ((mode == 1u) ? 3u : 2u)), 54);
         struct pollfd expiry = fds[count - 1u];
         const int ready = __real_poll(&expiry, 1u, 0);
-        require((ready == 1) && (expiry.revents == POLLIN), 55);
+        if ((ready != 1) || (expiry.revents != POLLIN)) {
+            return reject_poll(55);
+        }
     }
     const int result = __real_poll(fds, count, timeout);
-    if (target) {
+    if (phase == BEFORE_TARGET_WAIT) {
         __atomic_store_n(&wait_phase, AFTER_TARGET_WAIT, __ATOMIC_RELAXED);
     }
     return result;
@@ -101,11 +115,25 @@ int __wrap_Os_LinuxFutexWait(
     int32_t expected,
     const struct timespec *interval)
 {
-    const bool target = before_native_wait();
+    const WaitPhase phase = before_native_wait();
+    if (phase == AFTER_TARGET_WAIT) {
+        deadline_error = 57;
+        return -EINVAL;
+    }
+    if (phase == BEFORE_TARGET_WAIT) {
+        /* Refuse a matching generation before the mutant can enter a relative wait. */
+        if (__atomic_load_n(address, __ATOMIC_SEQ_CST) == expected) {
+            deadline_error = 56;
+            return -EINVAL;
+        }
+    }
     const int result = __real_Os_LinuxFutexWait(address, expected, interval);
-    if (target) {
+    if (phase == BEFORE_TARGET_WAIT) {
         /* Suspend must invalidate the saved generation before the futex can sleep. */
-        require(result == -EAGAIN, 56);
+        if (result != -EAGAIN) {
+            deadline_error = 56;
+            return -EINVAL;
+        }
         __atomic_store_n(&wait_phase, AFTER_TARGET_WAIT, __ATOMIC_RELAXED);
     }
     return result;
@@ -140,6 +168,7 @@ int main(int argc, char **argv)
     __atomic_store_n(&proceed, 1u, __ATOMIC_RELEASE);
     require(ResumeThread(thread) == 1u, 30);
     require(WaitForSingleObject(thread, 2000u) == WAIT_OBJECT_0, 31);
+    require(deadline_error == 0, deadline_error);
     const uint64_t after = finished_at - resumed_at;
     printf(
         "deadline mode=%s result=%lu after_resume_ms=%llu paused_ms=%llu budget_ms=%u\n",
