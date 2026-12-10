@@ -841,8 +841,7 @@ fn register_dcm_and_rte_entries(
 fn merge_delivered_header_contracts(
     delivered: &BTreeMap<&str, &[u8]>,
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
-) -> Result<BTreeMap<String, String>, Vec<PlanDiagnostic>> {
-    let mut public_contracts = BTreeMap::new();
+) -> Result<(), Vec<PlanDiagnostic>> {
     for (&path, bytes) in delivered {
         if path == "bsw/include/Fee_HostStorage.h"
             || (path == "bsw/include/EcuM.h" && !entries.contains_key("EcuM"))
@@ -911,7 +910,6 @@ fn merge_delivered_header_contracts(
             } else {
                 contract.push(signature);
             }
-            public_contracts.insert(name, declaration.documentation);
         }
     }
     for contracts in entries.values_mut() {
@@ -940,16 +938,9 @@ fn merge_delivered_header_contracts(
                     });
                 }
             }
-            if entries
-                .values()
-                .flatten()
-                .any(|entry| entry.symbol == declaration.name)
-            {
-                public_contracts.insert(declaration.name, declaration.documentation);
-            }
         }
     }
-    Ok(public_contracts)
+    Ok(())
 }
 
 fn render_native_base_types(
@@ -1621,12 +1612,9 @@ fn render_module_package(
     composition: &super::composition::CompositionContract,
     entries: &BTreeMap<String, Vec<SymbolContract>>,
     types: &BTreeMap<String, usize>,
-    public_contracts: &BTreeMap<String, String>,
     elements: &mut String,
     selected_packages: &mut String,
     private_entries: &mut String,
-    manuals: &mut BTreeMap<String, Vec<u8>>,
-    docs: &mut String,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let package = if module == "Ecu_HostBusSM" {
         "Autsaro_HostBusSM".into()
@@ -1791,22 +1779,6 @@ fn render_module_package(
     };
     selected_packages.push_str(&format!("<AR-PACKAGE><SHORT-NAME>{package}</SHORT-NAME><ELEMENTS>{body}</ELEMENTS>{entry_package}</AR-PACKAGE>"));
 
-    let manual = super::module_documentation::module(
-        plan,
-        module,
-        &paths,
-        contracts,
-        public_contracts,
-        manuals,
-    )?;
-    docs.push_str(&format!(
-        "| {manual} | {} |\n",
-        paths
-            .iter()
-            .map(|p| format!("`{p}`"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    ));
     Ok(())
 }
 
@@ -1855,11 +1827,8 @@ pub(in crate::integration) fn files(
     if plan.persistence.is_some() {
         entries.entry("EcuM".into()).or_default();
     }
-    let public_contracts = merge_delivered_header_contracts(delivered, &mut entries)?;
+    merge_delivered_header_contracts(delivered, &mut entries)?;
     let (types, mut elements) = render_native_base_types(plan, delivered, &entries)?;
-    let mut docs = String::from(
-        "# Generated host module implementation\n\nThis is the selected single-core C99 host profile. The native target is recorded in target.json. The R24-11 BSW/RTE description locates delivered code and selected actual contracts; it does not certify a complete standard module API or MISRA compliance. Unassigned vendor identity is 0. RTE implementation version follows the latest configuration revision (0.0.0 without a usable revision); other host implementation versions follow this workbench and Arti uses its actual 1.0.0 version API. Source paths are relative to this project. Engineering-object SHORT-LABEL is the filename; DOMAIN maps directory components with dots (os.src means os/src).\n\n| Module | Delivered code and headers |\n| --- | --- |\n",
-    );
     let modules: &[&str] = &[
         "Can",
         "Crc",
@@ -1881,7 +1850,6 @@ pub(in crate::integration) fn files(
     ];
     let composition = plan.ecu_composition()?;
     let mut selected_packages = String::new();
-    let mut manuals = BTreeMap::new();
     let mut private_entries = String::new();
     for module in modules
         .iter()
@@ -1901,16 +1869,12 @@ pub(in crate::integration) fn files(
             composition,
             &entries,
             &types,
-            &public_contracts,
             &mut elements,
             &mut selected_packages,
             &mut private_entries,
-            &mut manuals,
-            &mut docs,
         )?;
     }
     append_swc_bsw_mappings(plan, &mut elements)?;
-    docs.push_str("\nRte_Start/Stop and SchM_Init/Start/StartTiming/Deinit own the actual local/freshness resources and authorize the OS bootstrap release. Ordinary RTE calls run on the one owner task. COM/ComM configured mains are defined in Ecu_RuntimeConfig.c and scheduled by the same source-derived rows as their BSW entries. Partially reentrant communication APIs permit concurrent calls on different PduIds/signals; the same object requires synchronization. Com_SendSignal is asynchronous; Rte_COMCbk and Rte_COMCbkRxTOut are synchronous and non-reentrant. Input BSW descriptions remain source provenance, while this file describes selected delivered producers.\n");
 
     if !private_entries.is_empty() {
         selected_packages.push_str(&format!("<AR-PACKAGE><SHORT-NAME>Autsaro_Rte</SHORT-NAME><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>BswModuleEntrys</SHORT-NAME><ELEMENTS>{private_entries}</ELEMENTS></AR-PACKAGE></AR-PACKAGES></AR-PACKAGE>"));
@@ -1920,17 +1884,10 @@ pub(in crate::integration) fn files(
 <AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>HostArtifacts</SHORT-NAME><ELEMENTS>{elements}</ELEMENTS></AR-PACKAGE>{selected_packages}</AR-PACKAGES></AUTOSAR>
 "#
     );
-    manuals.extend([
-        (
-            "generated/descriptions/Host_Implementation.arxml".into(),
-            description.into_bytes(),
-        ),
-        (
-            "generated/descriptions/MODULES.md".into(),
-            docs.into_bytes(),
-        ),
-    ]);
-    Ok(manuals)
+    Ok(BTreeMap::from([(
+        "generated/descriptions/Host_Implementation.arxml".into(),
+        description.into_bytes(),
+    )]))
 }
 
 #[cfg(test)]

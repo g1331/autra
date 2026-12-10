@@ -1,4 +1,4 @@
-//! Public declarations of the trusted, delivered C99 headers, shared by BSWMD and manuals.
+//! Public declarations of the trusted, delivered C99 headers, used by BSWMD.
 use super::{ContractArgument, PlanDiagnostic};
 
 #[derive(Debug)]
@@ -6,7 +6,6 @@ pub(in crate::integration) struct Entry {
     pub name: String,
     pub result: String,
     pub arguments: Vec<ContractArgument>,
-    pub documentation: String,
     pub inline_implementation: bool,
 }
 
@@ -253,8 +252,8 @@ pub(in crate::integration) fn declarations(
             name: name.into(),
             result,
             arguments,
-            documentation: std::mem::take(&mut comment),
         });
+        comment.clear();
     }
     Ok(entries)
 }
@@ -292,7 +291,6 @@ OS_MEMMAP void Stop(void);
         assert_eq!(entries[0].result, "StatusType");
         assert_eq!(entries[0].arguments[1].native_type, "uint32 *");
         assert_eq!(entries[0].arguments[1].direction, "OUT");
-        assert!(entries[0].documentation.contains("Fetch a value."));
         assert_eq!(entries[1].name, "Stop");
         assert_eq!(entries[1].result, "void");
         for (linkage, section) in [
@@ -306,7 +304,6 @@ OS_MEMMAP void Stop(void);
             .unwrap();
             assert_eq!(entries[0].result, "void");
             assert_eq!(entries[0].name, "Poll");
-            assert!(entries[0].documentation.contains("Poll the module."));
         }
         let inline = declarations(
             "/** Read a version. */\nOS_MEMMAP static inline void Version(uint8 *value);\n\

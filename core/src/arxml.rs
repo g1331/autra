@@ -33,7 +33,8 @@ pub use project::{
     resolve_project_manifest_path,
 };
 pub(crate) use project::{
-    build_and_validate_preview, publish_preview, read_bounded as read_bounded_file, safe_path,
+    build_and_validate_preview, parse_project_manifest, publish_preview,
+    read_bounded as read_bounded_file, safe_path,
 };
 
 pub use persistence::{PreparedSave, SaveFailure};

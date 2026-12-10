@@ -3,6 +3,60 @@ use super::*;
 use std::path::Path;
 
 #[test]
+fn generated_ecu_builds_in_ide_subdirectories_and_refuses_the_source_root() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    let workspace = initialized_pipeline_workspace(&scratch.0.join("live"));
+    let plan = workspace.saved_integration_plan().unwrap();
+    autosar_config_core::prepared::prepare_ecu_project_for_workspace(
+        &workspace,
+        &plan,
+        tooling::native_target(),
+        true,
+    )
+    .unwrap()
+    .generate(&project)
+    .unwrap();
+
+    for directory in ["build", "cmake-build-debug"] {
+        let build = project.join(directory);
+        let output = tooling::run_public_command(
+            &mut tooling::ecu_build_command(&project, &build, "probe"),
+            &scratch.0,
+            directory,
+            std::time::Duration::from_secs(180),
+        );
+        assert!(output.status.success(), "{output:?}");
+        let commands: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(build.join("compile_commands.json")).unwrap())
+                .unwrap();
+        assert!(commands.iter().any(|entry| {
+            entry["file"]
+                .as_str()
+                .is_some_and(|file| file.ends_with("Ecu_Config.c"))
+        }));
+        assert!(tooling::native_binary(&build, "ecu_probe").is_file());
+    }
+
+    let root_configure = tooling::run_public_command(
+        std::process::Command::new(tooling::cmake_executable())
+            .args(["-G", "Ninja", "-S"])
+            .arg(&project)
+            .arg("-B")
+            .arg(&project),
+        &scratch.0,
+        "root-configure",
+        std::time::Duration::from_secs(30),
+    );
+    assert!(!root_configure.status.success(), "{root_configure:?}");
+    assert!(
+        String::from_utf8_lossy(&root_configure.stderr)
+            .contains("Use a build directory distinct from the ECU source root"),
+        "{root_configure:?}"
+    );
+}
+
+#[test]
 fn generated_bswm_action_reconciles_rejected_mode_and_recovers() {
     let scratch = Scratch::new();
     let plan = build(&comm_service_inputs()).unwrap();

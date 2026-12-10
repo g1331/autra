@@ -451,14 +451,12 @@ fn cmake_lists(
 # User-owned sources under app/ are preserved across regenerations.
 # CMAKE_C_FLAGS or CFLAGS set by the caller are added by CMake on top of these flags.
 cmake_minimum_required(VERSION 3.20)
-project(autsaro_ecu LANGUAGES C)
-
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-cmake_path(IS_PREFIX CMAKE_SOURCE_DIR "${{CMAKE_BINARY_DIR}}" NORMALIZE inside)
-if(inside)
-  message(FATAL_ERROR "Use a build directory outside this source package")
+if(CMAKE_BINARY_DIR STREQUAL CMAKE_SOURCE_DIR)
+  message(FATAL_ERROR "Use a build directory distinct from the ECU source root (for example, -B build)")
 endif()
+
+project(autsaro_ecu LANGUAGES C)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(AUTSARO_FLAGS {flags})
 set(AUTSARO_LINK_LIBRARIES {libraries})
@@ -569,7 +567,6 @@ fn finish<'a>(
         "handoff": handoff,
         "inputSha256": native.preparation_identity,
         "scope": "source-only preparation; native preflight not run",
-        "nativeDelivery": native.metadata,
         "definitionFingerprint": native.definition_fingerprint,
     }))
     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
@@ -586,6 +583,12 @@ fn finish<'a>(
         &mut files,
         "CMakeLists.txt".into(),
         Cow::Owned(cmake.into_bytes()),
+        None,
+    )?;
+    insert(
+        &mut files,
+        ".gitignore".into(),
+        Cow::Borrowed(b"build*/\ncmake-build-*/\n.cache/\n"),
         None,
     )?;
     let mut digest = Sha256::new();

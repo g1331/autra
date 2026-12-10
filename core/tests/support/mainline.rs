@@ -1178,7 +1178,7 @@ pub(crate) fn native_delivery_target() -> autosar_config_core::target::BuildTarg
 /// Handoff validation rejections checked by the workbench importer.
 pub(crate) const HANDOFF_FORGERIES: [(&str, &str); 4] = [
     ("application", "mapped_snapshot_changed"),
-    ("identity", "rule_identity_changed"),
+    ("profile", "native_identity_unsupported"),
     ("format", "handoff_format_unsupported"),
     ("manifest-version", "format_version_unsupported"),
 ];
@@ -1208,26 +1208,16 @@ pub(crate) fn forged_handoff(
             manifest["formatVersion"] = 99.into();
             std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
         }
-        "identity" | "format" => {
-            let mut target: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(package.join("target.json")).unwrap())
-                    .unwrap();
+        "profile" | "format" => {
+            let path = package.join("meta/handoff.json");
+            let mut metadata: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             if case == "format" {
-                target["nativeDelivery"]["format"] = "autosar-workbench-handoff-v99".into();
+                metadata["format"] = "autosar-workbench-handoff-v99".into();
             } else {
-                target["nativeDelivery"]["resourceIdentities"]["ruleSetIdentity"]["rulesVersion"] =
-                    "unrecognized-rule-version".into();
+                metadata["profileId"] = "unrecognized-profile".into();
             }
-            std::fs::write(
-                package.join("meta/handoff.json"),
-                serde_json::to_vec_pretty(&target["nativeDelivery"]).unwrap(),
-            )
-            .unwrap();
-            std::fs::write(
-                package.join("target.json"),
-                serde_json::to_vec_pretty(&target).unwrap(),
-            )
-            .unwrap();
+            std::fs::write(path, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
         }
         _ => unreachable!(),
     }

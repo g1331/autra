@@ -139,6 +139,47 @@ fn regeneration_changes_only_generated_directories() {
     let original_gen = fs::read(&gen_file).unwrap();
     fs::write(&gen_file, b"/* stale generated edit */\n").unwrap();
 
+    let defaults = output.join(".gitignore");
+    assert_eq!(
+        fs::read(&defaults).unwrap(),
+        b"build*/\ncmake-build-*/\n.cache/\n"
+    );
+    let user_state: &[(&str, &[u8])] = &[
+        (".git/HEAD", b"ref: refs/heads/main\n"),
+        (
+            ".vscode/settings.json",
+            br#"{"cmake.buildDirectory":"build"}"#,
+        ),
+        (".idea/workspace.xml", b"<project/>"),
+        ("build/compile_commands.json", b"[]"),
+        ("cmake-build-debug/build.ninja", b"# locally built"),
+        (".gitignore", b"/local-notes\n"),
+    ];
+    for (name, bytes) in user_state {
+        let path = output.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    for name in [
+        "generated/descriptions/modules/Os/README.md",
+        "generated/descriptions/MODULES.md",
+        "meta/os-generation-timing.json",
+        "bsw/stale.c",
+    ] {
+        let path = output.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"obsolete generated file").unwrap();
+    }
+    let expected = payload(&output);
+    let preview = prepared(&sources, &scratch.0, target)
+        .preview(&output)
+        .unwrap();
+    let staged = prepared(&sources, &scratch.0, target)
+        .stage_previewed(&output, &preview.revision)
+        .unwrap();
+    drop(staged);
+    assert_eq!(payload(&output), expected);
+
     let preview = prepared(&sources, &scratch.0, target)
         .preview(&output)
         .unwrap();
@@ -157,6 +198,23 @@ fn regeneration_changes_only_generated_directories() {
     assert_eq!(fs::read(&user_file).unwrap(), custom_bytes);
     assert_eq!(fs::read(&custom_extra).unwrap(), b"/* user helper */\n");
     assert_eq!(fs::read(&gen_file).unwrap(), original_gen);
+    for (name, bytes) in user_state {
+        assert_eq!(fs::read(output.join(name)).unwrap(), *bytes, "{name}");
+    }
+    for name in [
+        "generated/descriptions/modules",
+        "generated/descriptions/MODULES.md",
+        "meta/os-generation-timing.json",
+        "bsw/stale.c",
+    ] {
+        assert!(!output.join(name).exists(), "{name}");
+    }
+    let actual = payload(&output);
+    for (path, bytes) in before {
+        if path != ".gitignore" && !path.starts_with("app/") {
+            assert_eq!(actual[&path], bytes, "{path}");
+        }
+    }
 
     // Generating into an unrelated non-empty directory is refused without modifying it.
     let unrelated = scratch.0.join("unrelated");
@@ -176,33 +234,78 @@ fn regeneration_changes_only_generated_directories() {
 }
 
 #[test]
-fn builtin_resealed_rule_identity_is_not_a_trusted_native_resource() {
+fn builtin_handoff_revalidates_across_producer_and_rule_versions() {
+    use sha2::{Digest, Sha256};
+
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
     let output = scratch.0.join("package");
     prepare(&workspace, true).generate(&output).unwrap();
-    for path in ["meta/handoff.json", "target.json"] {
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&fs::read(output.join(path)).unwrap()).unwrap();
-        let metadata = if path == "target.json" {
-            &mut value["nativeDelivery"]
-        } else {
-            &mut value
-        };
-        metadata["resourceIdentities"]["ruleSetIdentity"]["rulesVersion"] =
-            "untrusted-version".into();
-        fs::write(
-            output.join(path),
-            serde_json::to_vec_pretty(&value).unwrap(),
-        )
-        .unwrap();
+    let path = output.join(delivery::HANDOFF_PATH);
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    metadata["producerVersion"] = "0.0.1".into();
+    metadata["resourceIdentities"]["ruleSetIdentity"]["rulesVersion"] = "prior-rules".into();
+    metadata["resourceIdentities"]["ruleSetIdentity"]["sha256"] = "a".repeat(64).into();
+    fs::write(&path, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
+
+    let target_path = output.join("target.json");
+    let mut target: serde_json::Value =
+        serde_json::from_slice(&fs::read(&target_path).unwrap()).unwrap();
+    assert!(target.get("nativeDelivery").is_none());
+    let catalog = DefinitionCatalog::builtin().unwrap();
+    for legacy in [false, true] {
+        if legacy {
+            target["nativeDelivery"] = metadata.clone();
+            fs::write(&target_path, serde_json::to_vec_pretty(&target).unwrap()).unwrap();
+        }
+        let receiver = scratch.0.join(format!("receiver-{legacy}"));
+        let imported = delivery::open_handoff(&output, &receiver, &catalog).unwrap();
+        assert_eq!(imported.metadata.producer_version, "0.0.1");
+        assert_eq!(
+            imported
+                .workspace
+                .saved_integration_plan()
+                .unwrap()
+                .description()
+                .rule_set_identity,
+            autosar_config_core::rules::rule_set_identity().unwrap(),
+        );
     }
-    let receiver = scratch.0.join("Receiver");
+
+    // A resealed but invalid counter configuration must still be checked against current rules.
+    let (member, config_path, config) = metadata["inputSnapshots"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .filter(|member| member["kind"] == "arxml")
+        .find_map(|member| {
+            let config_path = output.join(member["packagePath"].as_str().unwrap());
+            let config = fs::read_to_string(&config_path).unwrap();
+            config
+                .contains("OsSecondsPerTick")
+                .then_some((member, config_path, config))
+        })
+        .unwrap();
+    let mut config = config;
+    let parameter = config.find("OsSecondsPerTick</DEFINITION-REF>").unwrap();
+    let baseline = "<VALUE>0.001</VALUE>";
+    let value = parameter + config[parameter..].find(baseline).unwrap();
+    config.replace_range(value..value + baseline.len(), "<VALUE>0.002</VALUE>");
+    member["sha256"] = hex::encode(Sha256::digest(config.as_bytes())).into();
+    fs::write(config_path, config).unwrap();
+    fs::write(path, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
+    let refused = scratch.0.join("invalid-receiver");
+    let error = delivery::open_handoff(&output, &refused, &catalog)
+        .err()
+        .unwrap();
     assert!(
-        delivery::open_handoff(&output, &receiver, &DefinitionCatalog::builtin().unwrap()).is_err()
+        serde_json::to_string(&error)
+            .unwrap()
+            .contains("COUNTER_PROFILE"),
+        "{error:?}"
     );
-    assert!(!receiver.exists());
-    workspace.generation_snapshot().unwrap();
+    assert!(!refused.exists());
 }
 
 #[test]
@@ -431,22 +534,11 @@ fn builtin_handoff_rejects_forged_declared_extension_identity_without_publishing
         "catalogId": "not-explicitly-accepted", "release": "R24-11",
         "version": "1.0.0", "sha256": "a".repeat(64),
     });
-    for path in ["meta/handoff.json", "target.json"] {
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&fs::read(output.join(path)).unwrap()).unwrap();
-        let metadata = if path == "target.json" {
-            &mut value["nativeDelivery"]
-        } else {
-            &mut value
-        };
-        metadata["resourceIdentities"]["requiredExtensionDefinitions"] =
-            serde_json::json!([identity]);
-        fs::write(
-            output.join(path),
-            serde_json::to_vec_pretty(&value).unwrap(),
-        )
-        .unwrap();
-    }
+    let path = output.join(delivery::HANDOFF_PATH);
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    metadata["resourceIdentities"]["requiredExtensionDefinitions"] = serde_json::json!([identity]);
+    fs::write(path, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
     let receiver = scratch.0.join("Receiver");
     let before = workspace.generation_snapshot().unwrap();
     assert!(
@@ -961,7 +1053,7 @@ fn unsupported_project_identities_are_refused_without_loading_or_rewriting() {
         );
         assert_eq!(fs::read(&manifest_path).unwrap(), bytes);
     }
-    for version in [0, 1, 3] {
+    for version in [0, 3, 99] {
         let mut value = current_value.clone();
         value["formatVersion"] = version.into();
         let bytes = serde_json::to_vec_pretty(&value).unwrap();
@@ -983,26 +1075,41 @@ fn unsupported_project_identities_are_refused_without_loading_or_rewriting() {
 }
 
 #[test]
+fn legacy_manifest_defaults_optional_fields_and_retains_application_bindings() {
+    let scratch = Scratch::new();
+    let workspace = signals(&scratch.0.join("Live"));
+    let source = workspace.project_manifest_path().unwrap();
+    let path = source.with_file_name("workbench-project.json");
+    let mut legacy: serde_json::Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
+    let current = workspace.project_manifest().unwrap();
+    legacy["formatVersion"] = 1.into();
+    for key in ["name", "$schema", "delivery", "layers"] {
+        legacy.as_object_mut().unwrap().remove(key);
+    }
+    let legacy = serde_json::to_vec_pretty(&legacy).unwrap();
+    fs::write(&path, &legacy).unwrap();
+    let opened = Workspace::open_project_manifest(&path, &scratch.0.join("cache")).unwrap();
+    let upgraded = opened.project_manifest().unwrap();
+    assert_eq!(upgraded.format_version, current.format_version);
+    assert!(upgraded.delivery.is_none());
+    assert!(upgraded.layers.is_none());
+    assert_eq!(upgraded.inputs, current.inputs);
+    assert_eq!(upgraded.application_inputs, current.application_inputs);
+    assert_eq!(fs::read(path).unwrap(), legacy);
+    opened.saved_integration_plan().unwrap();
+}
+
+#[test]
 fn unsupported_delivery_profiles_are_refused_before_import() {
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
     let output = scratch.0.join("package");
     prepare(&workspace, true).generate(&output).unwrap();
-    for path in ["meta/handoff.json", "target.json"] {
-        let mut value: serde_json::Value =
-            serde_json::from_slice(&fs::read(output.join(path)).unwrap()).unwrap();
-        let metadata = if path == "target.json" {
-            &mut value["nativeDelivery"]
-        } else {
-            &mut value
-        };
-        metadata["profileId"] = "unknown-profile-v1".into();
-        fs::write(
-            output.join(path),
-            serde_json::to_vec_pretty(&value).unwrap(),
-        )
-        .unwrap();
-    }
+    let path = output.join(delivery::HANDOFF_PATH);
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    metadata["profileId"] = "unknown-profile-v1".into();
+    fs::write(path, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
     assert_unsupported_package(&output, &scratch.0.join("Receiver"));
 
     let output = scratch.0.join("non-ecu-package");

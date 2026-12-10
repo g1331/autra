@@ -22,23 +22,26 @@
 
 ## 交付与离线接收
 
-交付工程按目录所有权包含生成源码（`generated/`）、受信运行时资产（`bsw/`、`os/`、`kernel/`、`integration/`）、用户输入快照（`inputs/`、`meta/`）、用户自维护应用目录（`app/`）、`target.json` 与标准 `CMakeLists.txt`。`CMakeLists.txt` 默认导出 `compile_commands.json` 并注册 `ecu_probe` 的 CTest 用例。接收方仅需 C 编译器、CMake 和 Ninja 即可在源码外目录完成编译与 `ctest`，无需 Python、Git、Rust、Node 或源码仓库；重新生成时自动保留 `app/` 下用户改动。详见 [runtime/README.md](../../runtime/README.md)。
+交付工程按目录所有权包含生成源码（`generated/`）、受信运行时资产（`bsw/`、`os/`、`kernel/`、`integration/`）、用户输入快照（`inputs/`、`meta/`）、用户自维护应用目录（`app/`）、`target.json` 与标准 `CMakeLists.txt`。`CMakeLists.txt` 默认导出 `compile_commands.json` 并注册 `ecu_probe` 的 CTest 用例。接收方仅需 C 编译器、CMake 和 Ninja 即可在独立构建目录完成编译与 `ctest`，无需 Python、Git、Rust、Node 或源码仓库。可在交付根目录下用 `cmake -S . -B build -G Ninja` 配置，IDE 也可使用 `cmake-build-debug/`；CMake 拒绝将构建目录设为源码根。详见 [runtime/README.md](../../runtime/README.md)。
+
+重生成时保留交付根目录，逐层替换生成器管理的文件与目录，并移除其中的过期工件。发布失败时恢复已替换的层。已有 `app/` 源码和 `.gitignore` 保持原位，`.git/`、IDE 设置、构建树及其他用户目录由用户维护。缺少 `.gitignore` 时，交付默认忽略 `build*/`、`cmake-build-*/` 和 `.cache/`。实现描述保留在 `generated/descriptions/` 的 ARXML 文件中，模块说明见[仓库标准文档](../standards/bsw-general/README.md)。
 
 `core-assets` 构建时扫描运行时源码目录，从 OS 主机端口路径推导目标归属，并按路径排序嵌入资产字节和 SHA-256。FreeRTOS 内核、端口和许可证文件按各自的固定清单核验。详见[交付资产](../development/assets.md)。
 
-当前交接格式为 `autosar-workbench-handoff-v5`。它封存工程清单 v2、规则身份、原始配置成员和启用及未启用的应用源码。其他交接格式在导入时拒绝，其 ARXML 源文件可导入新工程。
+当前交接格式为 `autosar-workbench-handoff-v5`，交接元数据以 `meta/handoff.json` 为准。旧 v5 包的 `target.json` 可能包含一份重复字段，导入时读取独立的交接元数据。生产者版本和规则表摘要用于追溯。导入校验成员路径、快照摘要（含 `app/`）及扩展定义，再用当前工作台规则重建计划。未知交接格式可通过原始 ARXML 建立新工程。
 
-只有持久化、交付或协议格式带版本。格式的结构或取值域变化时版本加一，版本号不回收；旧版本按身份明确拒绝，不迁移。模板 ID、生成方 ID 和消息键等内部标识不带版本。
+工程清单支持 v1 和 v2。v1 原有的 ARXML 成员、应用槽位及扩展接受声明按 v2 结构读入，新增可选字段使用缺省值。打开保留原件，重新写出清单时使用当前格式。v2 的未知顶层扩展字段会保留，未知格式版本会明确拒绝。
+
+持久化、交付或协议格式的结构或取值域发生不兼容变化时分配新版本号。模板 ID、生成方 ID 和消息键等内部标识保持稳定。
 
 | 格式 | 载体 | 版本 |
 | --- | --- | --- |
-| `autosar-workbench-handoff` | 包内 `meta/handoff.json`、`target.json` 的 `nativeDelivery` | v5 |
+| `autosar-workbench-handoff` | 包内 `meta/handoff.json` | v5 |
 | `autosar-ecu-integration`；计划描述 `formatVersion` | 包内 `meta/integration.json` | v4；4 |
 | `autosar-component-contract` | 组件契约包 `contract.json`、ECU 包 `meta/contract.json` | v2 |
 | `autosar-build-target` | 包内 `target.json` | v4 |
 | `autosar-ecu-test-inputs` | 包内 `meta/verification-inputs.json` | v2 |
-| `autosar-os-generation-timing` | 包内 `meta/os-generation-timing.json` | v1 |
-| 工程清单 `formatVersion` | 用户工程 `workbench-project.json` | 2 |
+| 工程清单 `formatVersion` | 用户工程 `workbench-project.json` 或 `.autra` 清单 | 写入 2，读取 1／2 |
 | 扩展目录 `formatVersion` | 外部 `catalog.json` | 1 |
 | profile `singlecore-ecu-v1`；target `windows-x64-controlled-v1`、`linux-x64-controlled-v1` | 工程、设置、交付包 | v1 |
 | `HostBatchV2`、`HostBatchV3` | 主机批处理协议 | v2、v3 |

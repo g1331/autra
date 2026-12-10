@@ -13,12 +13,11 @@ fn codes(sources: &[InputSource]) -> Vec<String> {
         .collect()
 }
 
-/// The generator's report of OS-internal timers and the counter profile
-/// accepted by the selected controlled-time target: one logical millisecond
+/// The generated timer configuration and counter profile for the controlled-time target: one logical millisecond
 /// per tick (ECUC OsSecondsPerTick 0.001), base 1, minimum cycle 1.
 /// Verifies: SWS_Os_00370
 #[test]
-fn counter_timing_report_and_profile() {
+fn generated_counter_timebase_and_kernel_timer_configuration() {
     for (renamed, maximum) in [(false, 65535u32), (true, 65535), (false, 4095)] {
         let sources = counter_variant(renamed, maximum);
         let plan = build(&sources).unwrap();
@@ -28,30 +27,36 @@ fn counter_timing_report_and_profile() {
         assert_eq!(schedule.counter_minimum_cycle, 1);
         let scratch = Scratch::new();
         let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
-        let report: serde_json::Value =
-            serde_json::from_str(file(&files, "meta/os-generation-timing.json")).unwrap();
         let counter = if renamed {
             "RenamedCounter"
         } else {
             "SystemCounter"
         };
-        assert_eq!(report["counter"]["name"], counter);
-        assert_eq!(report["counter"]["tickNanoseconds"], 1_000_000);
-        assert_eq!(report["counter"]["maximum"], maximum);
-        assert_eq!(report["internalPeriodicTimers"], serde_json::json!([]));
-        assert_eq!(report["kernelSoftwareTimers"]["enabled"], false);
-        assert_eq!(report["kernelSoftwareTimers"]["configUSE_TIMERS"], 0);
-        assert_eq!(report["kernelTick"]["periodicHostThread"], false);
-        assert_eq!(report["kernelTick"]["logicalMillisecondsPerRequest"], 1);
-        assert_eq!(
-            report["hostTimeouts"][0]["rangeMilliseconds"],
-            serde_json::json!([1, 5000])
+        assert_eq!(schedule.counter.rsplit('/').next(), Some(counter));
+        assert_eq!(schedule.counter_maximum, maximum);
+
+        let kernel_config = file(&files, "os/FreeRTOSConfig.h");
+        for (key, value) in [("configUSE_TIMERS", "0"), ("configTICK_RATE_HZ", "1000")] {
+            assert!(
+                kernel_config
+                    .lines()
+                    .any(|line| { line.split_whitespace().eq(["#define", key, value]) }),
+                "{key}"
+            );
+        }
+        let target: serde_json::Value = serde_json::from_str(file(&files, "target.json")).unwrap();
+        assert_eq!(target["logicalClock"], "explicit controlled 1ms tick");
+        assert!(
+            !target["kernelSources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|path| path == "timers.c")
         );
-        assert_eq!(report["hostTimeouts"][0]["advancesAutomotiveTime"], false);
-        assert_eq!(report["hostTimeouts"][1]["limitMilliseconds"], 5000);
-        assert_eq!(report["hostTimeouts"][1]["advancesAutomotiveTime"], false);
         let header = file(&files, "generated/include/Os_Counter.h");
         assert!(header.contains(&format!("OS_TICKS2NS_{counter}(ticks)")));
+        assert!(header.contains("return (PhysicalTimeType)ticks * UINT64_C(1000000);"));
+        assert!(header.contains(&format!("OSMAXALLOWEDVALUE_{counter}")));
         if renamed {
             assert!(!header.contains("SystemCounter"), "{header}");
         }

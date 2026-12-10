@@ -167,7 +167,7 @@ fn rte_generation_options_are_explicit_and_unsupported_values_are_refused() {
     }
 }
 
-fn description_with_revisions(revisions: &str) -> (String, String) {
+fn description_with_revisions(revisions: &str) -> String {
     let mut sources = inputs();
     if !revisions.is_empty() {
         xml_edit(
@@ -196,10 +196,7 @@ fn description_with_revisions(revisions: &str) -> (String, String) {
         )
         .unwrap()
     };
-    (
-        text("generated/descriptions/Host_Implementation.arxml"),
-        text("generated/descriptions/modules/Rte/README.md"),
-    )
+    text("generated/descriptions/Host_Implementation.arxml")
 }
 
 #[test]
@@ -253,12 +250,7 @@ fn rte_bswmd_uses_source_revision_and_describes_allocations_and_each_api_depende
             None,
         ),
     ] {
-        let (xml, manual) = description_with_revisions(&revisions);
-        assert!(manual.contains(&format!("Implementation version: `{expected}`")));
-        assert!(
-            manual.contains("RTE header software macros identify generator implementation 0.1.0")
-        );
-        assert!(manual.contains("both generator and input configuration"));
+        let xml = description_with_revisions(&revisions);
         let document = roxmltree::Document::parse(&xml).unwrap();
         let implementation = document
             .descendants()

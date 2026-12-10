@@ -91,12 +91,6 @@ fn only_identity_stamps(path: &str, before: &[u8], after: &[u8]) -> bool {
             "target.json" => {
                 object.remove("inputSha256");
                 object.remove("definitionFingerprint");
-                if let Some(delivery) = object
-                    .get_mut("nativeDelivery")
-                    .and_then(serde_json::Value::as_object_mut)
-                {
-                    remove_delivery_stamps(delivery);
-                }
             }
             crate::generator::delivery::HANDOFF_PATH => remove_delivery_stamps(object),
             "meta/integration.json" => {
