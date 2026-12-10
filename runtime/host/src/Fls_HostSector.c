@@ -84,10 +84,24 @@ static int seek_offset(FILE *file, uint32 offset)
 #endif
 }
 
+#define FLS_HOST_ERASED_16                                                                   \
+    FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED,     \
+        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
+        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
+        FLS_HOST_ERASED
+
 static boolean write_erased(FILE *file, uint32 length)
 {
-    uint8 erased[128];
-    (void)memset(erased, FLS_HOST_ERASED, sizeof(erased));
+    static const uint8 erased[128] = {
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+        FLS_HOST_ERASED_16,
+    };
     boolean written = TRUE;
     while ((length != 0u) && written) {
         const uint32 capacity = (uint32)sizeof(erased);

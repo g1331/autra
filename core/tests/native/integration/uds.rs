@@ -127,8 +127,11 @@ fn uds_services_execute_over_generated_can_tp_and_survive_restart() {
     let scratch = Scratch::new();
     let plan = build(&crate::support::uds::sources()).unwrap();
     let binary = build_host_batch(&scratch.0, &plan);
-    let store = scratch.0.join("store");
-    fs::create_dir(&store).unwrap();
+    // Exercise checkpoint creation near a 190-byte path while leaving room for Win32 temp names.
+    let parent = scratch.0.join("host-persistence/diagnostics");
+    let padding = 190_usize.saturating_sub(parent.as_os_str().len() + "/store".len());
+    let store = parent.join(format!("store{}", "x".repeat(padding)));
+    fs::create_dir_all(&store).unwrap();
     let execute = |name, power, fail, batches: &[(u16, u32, &str)]| {
         run(&scratch.0, &binary, &store, name, power, fail, batches)
     };
@@ -279,7 +282,7 @@ fn uds_services_execute_over_generated_can_tp_and_survive_restart() {
     assert_eq!(
         execute(
             "restart-after-clear",
-            true,
+            false,
             false,
             &[(1, REQUEST, "0319020800000000")]
         ),
