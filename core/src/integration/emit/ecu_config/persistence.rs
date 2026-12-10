@@ -78,11 +78,12 @@ pub(super) fn emit(
     let block_count = blocks.len();
     let capacity = block_count.max(1);
     let header = format!(
-        r#"#include "Std_Types.h"
+        r#"{includes}#include "Std_Types.h"
 #include "NvM.h"
-#define NVM_RESULT_CAPACITY {capacity}u /**< Number of allocated per-block results. */
+#include "MemMap_Version.h"
+{versions}{checks}{macros}#define NVM_RESULT_CAPACITY {capacity}u /**< Number of allocated per-block results. */
 #define NVM_BLOCK_COUNT {block_count}u /**< Number of configured block descriptors. */
-/** Generated permanent RAM and physical slot association for one NvM block. */
+{types}/** Generated permanent RAM and physical slot association for one NvM block. */
 typedef struct {{
     NvM_BlockIdType id; /**< Application block identifier. */
     uint16 slot_a; /**< First logical Fee block number. */
@@ -92,18 +93,22 @@ typedef struct {{
     uint8 *ram; /**< Permanent RAM for lifecycle reads and writes. */
     const uint8 *rom; /**< Configured defaults for recovery. */
 }} NvM_BlockType;
-#define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+{data}#define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
 extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
 /** Selected transfer workspace, generated to fit the largest Fee slot. */
 extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
 #define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
-"#
+"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("NvM_Cfg.h", "NvM.h", "NVM")
+            + &c_layout::release_check("NvM_Cfg.h", "NvM_MemMap.h", "MEMMAP"),
+        macros = c_layout::banner("Public Macros"),
+        types = c_layout::banner("Public Types"),
+        data = c_layout::banner("Public Data"),
     );
-    let header = header
-        + &c_layout::release_check("NvM_Cfg.h", "NvM.h", "NVM")
-        + &c_layout::release_check("NvM_Cfg.h", "NvM_MemMap.h", "MEMMAP");
     outputs.emit(
         ECU,
         "include/NvM_Cfg.h",

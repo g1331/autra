@@ -1,11 +1,15 @@
 /** @file Process-lifetime COM lower-refusal records and sole native stderr reader. */
 #ifndef ECU_COM_REJECTION_H
 #define ECU_COM_REJECTION_H
+
+/* === Includes =========================================================== */
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
+/* === Public Macros ====================================================== */
 #define ECU_COM_REJECTION_CAPACITY 4096u /**< Append-only process-lifetime slots; never reused. */
 
+/* === Public Functions & Callbacks ======================================= */
 /** Copy one actual lower refusal into independently published immutable storage.
  * @param[in] id Original COM PDU handle.
  * @param[in] result Original non-E_OK lower result.
@@ -29,4 +33,5 @@ void Ecu_ComRecordRejection(PduIdType id, Std_ReturnType result);
  * also required for a complete diagnostic stream; a partial/failed stream is never complete.
  */
 int Ecu_ComDrainRejections(boolean final);
+
 #endif

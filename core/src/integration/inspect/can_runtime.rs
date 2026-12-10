@@ -761,14 +761,17 @@ pub(in crate::integration) fn profile_header(
         "include/Ecu_ProfileConfig.h".into(),
         format!(
             r#"/** @file Generated communication selection. */
-{guard_start}#include "Std_Types.h"
+{guard_start}{includes}#include "Std_Types.h"
 #include "Can_Cfg.h"
 #include "CanIf_Cfg.h"
-{checks}/** ECUC CanRxProcessing, CanTxProcessing and CanBusoffProcessing select POLLING.
+{versions}{checks}{macros}/** ECUC CanRxProcessing, CanTxProcessing and CanBusoffProcessing select POLLING.
  * The generated host target owns queued completion and the controller/HOH handles.
  */
 {profile}#endif
 "#,
+            includes = c_layout::banner("Includes"),
+            versions = c_layout::banner("Version Checks"),
+            macros = c_layout::banner("Public Macros"),
             checks = [
                 ("Std_Types.h", "STD_TYPES"),
                 ("Can_Cfg.h", "CAN"),
@@ -797,17 +800,20 @@ pub(in crate::integration) fn type_headers(
         "include/ComStack_Cfg.h",
         format!(
             r#"/** @file EcuC-selected communication widths. */
-{guard_start}#include "ComStack_Version.h"
+{guard_start}{includes}#include "ComStack_Version.h"
 #include "Platform_Types.h"
-/** PDU handle width selected by EcuC PduIdTypeEnum. */
+{types}/** PDU handle width selected by EcuC PduIdTypeEnum. */
 typedef {} PduIdType;
+
 /** PDU byte-count width selected by EcuC PduLengthTypeEnum. */
 typedef {} PduLengthType;
 #endif
 "#,
             integer(communication.pdu_id_type),
             integer(communication.pdu_length_type),
-            guard_start = c_layout::header_start("COMSTACK_CFG_H")
+            guard_start = c_layout::header_start("COMSTACK_CFG_H"),
+            includes = c_layout::banner("Includes"),
+            types = c_layout::banner("Public Types"),
         ),
     ));
     files

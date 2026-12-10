@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from autosar_tooling import c_standard
+from autosar_tooling import c_layout, c_standard
 
 CONTRACT = """/** Read the selected object.
  * @param[in] id Object index, borrowed for this call.
@@ -24,7 +24,7 @@ class CStandardTests(unittest.TestCase):
     def rules(self, source, name="runtime/bsw/include/Test.h"):
         return [rule for rule, _, _ in c_standard.findings(name, source)]
 
-    def test_owned_headers_begin_mapping_before_c_declarations(self):
+    def test_owned_headers_begin_mapping_before_data_and_function_declarations(self):
         from autosar_tooling import ROOT
 
         for relative in (
@@ -36,16 +36,31 @@ class CStandardTests(unittest.TestCase):
             "runtime/bsw/include/SchM_BswM.h",
         ):
             source = (ROOT / relative).read_text(encoding="utf-8")
-            tokens = c_standard.lex(source)
-            for token in tokens:
+            # A type declaration has no storage or code placement. The first
+            # mapped object or function still requires the normal START command.
+            in_typedef = False
+            braces = 0
+            for token in c_standard.lex(source):
                 if c_standard.is_comment(token):
                     continue
-                self.assertTrue(token.text.lstrip().startswith("#"), (relative, token.text))
-                if "_MemMap.h" in token.text:
+                text = token.text.strip()
+                if text == "typedef":
+                    in_typedef = True
+                if in_typedef:
+                    if text == "{":
+                        braces += 1
+                    elif text == "}":
+                        braces -= 1
+                    elif text == ";" and braces == 0:
+                        in_typedef = False
+                    continue
+                self.assertTrue(text.startswith("#"), (relative, text))
+                if "_MemMap.h" in text:
                     break
             else:
                 self.fail(f"{relative}: no memory mapping include")
             c_standard.verify_memory_mapping_pattern(source)
+            self.assertEqual(c_layout.section_errors(relative, source), [])
 
     def test_memory_mapping_protocol_and_mutations(self):
         source = ('#if ENABLED\n#define RTE_Com_START_SEC_CODE\n'

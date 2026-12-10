@@ -123,8 +123,6 @@
 #define OSServiceId_GetScheduleTableStatus                                                \
     ((OSServiceIdType)0xeu) /**< Failed-service identity for GetScheduleTableStatus. OSEK \
                                OS 2.2.3 13.8.3. */
-#define OS_START_SEC_CODE
-#include "Os_MemMap.h"
 /** Static optional ErrorHook/Task-hook bindings, retained with Os_TargetConfigType for the process.
  */
 typedef struct {
@@ -272,6 +270,9 @@ typedef struct {
             ScheduleStatus; /**< Original table-state output pointer; may be NULL on refusal. */
     } service_get_schedule_table_status; /**< Failed GetScheduleTableStatus parameter snapshot. */
 } Os_ErrorParametersType;
+
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
 /** Current failed-service snapshot; meaningful only within ErrorHook.
  * @return Current failed-service arguments, or the immutable empty snapshot outside ErrorHook.
  * Preconditions: called while ErrorHook is active; otherwise returns an empty snapshot.

@@ -1,10 +1,24 @@
 /** @file Standard configured CanIf callbacks to LSduR. */
 #ifndef LSDUR_CANIF_H
 #define LSDUR_CANIF_H
+
+/* === Includes =========================================================== */
 #include "LSduR_Version.h"
 #include "LSduR.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "LSduR_CanIf.h -> LSduR_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "LSduR_CanIf.h -> LSduR_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
+
 /** Synchronously route a matching CanIf reception (CP_SWS_LSduR_91011).
  * @param[in] RxPduId A configured lower Rx handle.
  * @param[in] PduInfoPtr Non-NULL borrowed receive descriptor and payload; the upper callback
@@ -17,6 +31,7 @@
  * Ownership: The descriptor and payload are forwarded before return; this router retains neither.
  */
 LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
 /** Forward a lower result using the configured upper handle (CP_SWS_LSduR_91013).
  * @param[in] TxPduId A configured lower Tx handle.
  * @param[in] result E_OK for a successful frame, E_NOT_OK for failure.
@@ -28,6 +43,7 @@ LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *Pd
  * Ownership: None.
  */
 LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+
 /** Ask the upper callback to fill the lower buffer (CP_SWS_LSduR_91014).
  * @param[in] TxPduId A configured lower Tx handle.
  * @param[in,out] PduInfoPtr Non-NULL borrowed descriptor; input SduLength is capacity, output
@@ -40,12 +56,8 @@ LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType resu
  * on success or refusal.
  */
 LSDUR_CODE Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+
 #define LSDUR_STOP_SEC_CODE
 #include "LSduR_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "LSduR_CanIf.h -> LSduR_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "LSduR_CanIf.h -> LSduR_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

@@ -1,10 +1,30 @@
 /** @file DTC query, clear and setting control for Dcm. */
 #ifndef DEM_DCM_H
 #define DEM_DCM_H
-#include "Dem_Types.h"
 
+/* === Includes =========================================================== */
+#include "Dem_Types.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
+#error "Dem_Dcm.h -> Dem_Types.h: missing AUTOSAR release"
+#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem_Dcm.h -> Dem_Types.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Dem_Dcm.h -> Dem_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem_Dcm.h -> Dem_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
+
 /** * Take a status snapshot for a client to enumerate.
  * @param[in] ClientId Configured Dem client handle.
  * @param[in] DTCStatusMask Requested UDS status bits, zero to include every configured DTC.
@@ -27,6 +47,7 @@ DEM_CODE Std_ReturnType Dem_SetDTCFilter(
     boolean FilterWithSeverity,
     Dem_DTCSeverityType DTCSeverityMask,
     boolean FilterForFaultDetectionCounter);
+
 /** * Count DTCs in the current filter snapshot.
  * @param[in] ClientId Configured Dem client handle.
  * @param[out] NumberOfFilteredDTC Non-null destination for the count.
@@ -37,6 +58,7 @@ DEM_CODE Std_ReturnType Dem_SetDTCFilter(
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId, uint16 *NumberOfFilteredDTC);
+
 /** * Advance enumeration of a filter snapshot.
  * @param[in] ClientId Configured Dem client handle.
  * @param[out] DTC Non-null destination for the UDS DTC.
@@ -48,6 +70,7 @@ DEM_CODE Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId, uint16 *Numbe
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus);
+
 /** * Read the supported UDS status bits for primary memory.
  * @param[in] ClientId Configured Dem client handle.
  * @param[out] DTCStatusMask Non-null destination for supported status bits.
@@ -62,6 +85,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
     uint8 ClientId,
     Dem_UdsStatusByteType *DTCStatusMask,
     Dem_DTCOriginType DTCOrigin);
+
 /** * Select a configured UDS DTC or the all-DTC group.
  * @param[in] ClientId Configured Dem client handle.
  * @param[in] DTC UDS DTC or DEM_DTC_GROUP_ALL_DTCS.
@@ -75,6 +99,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
  */
 DEM_CODE Std_ReturnType
 Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOriginType DTCOrigin);
+
 /** * Clear the selected DTC or group and await nonvolatile completion.
  * @param[in] ClientId Configured Dem client handle.
  * @return DEM_PENDING while storing, E_OK on success, or an error result.
@@ -84,6 +109,7 @@ Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOr
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId);
+
 /** * Stop processing further diagnostic monitor reports.
  * @param[in] ClientId Configured Dem client handle.
  * @return E_OK on success, E_NOT_OK for invalid use.
@@ -93,6 +119,7 @@ DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId);
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId);
+
 /** * Resume processing diagnostic monitor reports.
  * @param[in] ClientId Configured Dem client handle.
  * @return E_OK on success, E_NOT_OK for invalid use.
@@ -105,18 +132,5 @@ DEM_CODE Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId);
 
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
-#error "Dem_Dcm.h -> Dem_Types.h: missing AUTOSAR release"
-#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem_Dcm.h -> Dem_Types.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Dem_Dcm.h -> Dem_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem_Dcm.h -> Dem_MemMap.h: incompatible AUTOSAR release"
-#endif
 
 #endif

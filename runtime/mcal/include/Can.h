@@ -1,10 +1,15 @@
 /** @file R24-11 Can Driver services for one polled CAN controller on the host. */
 #ifndef CAN_H
 #define CAN_H
+
+/* === Includes =========================================================== */
 #include "Can_Version.h"
 #include "Can_GeneralTypes.h"
 #include "Can_CfgTypes.h"
 #include "Std_Types.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Can.h -> Std_Types.h: missing AUTOSAR release"
@@ -12,10 +17,20 @@
 #error "Can.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Can.h -> Can_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Can.h -> Can_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Macros ====================================================== */
 #define CAN_SID_MAIN_FUNCTION_READ 0x08u /**< SWS_Can_00226: service ID. */
 
+/* === Public Functions & Callbacks ======================================= */
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
+
 /** Initialize the driver and set the controller to STOPPED (SWS_Can_00259).
  * @param[in] Config Host controller configuration; NULL or a missing synchronous sink is ignored.
  * @par Return
@@ -26,6 +41,7 @@
  * Ownership: the configuration must stay valid until Can_DeInit.
  */
 CAN_CODE void Can_Init(const Can_ConfigType *Config);
+
 /** De-initialize the driver and return the controller to UNINIT (SWS_Can_91010).
  * @par Return
  * None.
@@ -35,6 +51,7 @@ CAN_CODE void Can_Init(const Can_ConfigType *Config);
  * Ownership: pending transmissions and indications are cancelled.
  */
 CAN_CODE void Can_DeInit(void);
+
 /** Request a software transition of the controller state machine (SWS_Can_00017).
  * @param[in] Controller Driver controller identifier from CanControllerId.
  * @param[in] Transition CAN_CS_STARTED from STOPPED, CAN_CS_STOPPED from any initialized state,
@@ -48,6 +65,7 @@ CAN_CODE void Can_DeInit(void);
  * Ownership: none.
  */
 CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+
 /** Read the controller state (SWS_Can_91015).
  * @param[in] Controller Driver controller identifier from CanControllerId.
  * @param[out] ControllerModePtr Receives STARTED, STOPPED or SLEEP.
@@ -59,6 +77,7 @@ CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerSt
  */
 CAN_CODE Std_ReturnType
 Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+
 /** Read the controller error state (SWS_Can_91008).
  * @param[in] ControllerId Driver controller identifier from CanControllerId.
  * @param[out] ErrorStatePtr Receives ACTIVE or BUSOFF; the virtual controller has no error-passive
@@ -71,6 +90,7 @@ Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModeP
  */
 CAN_CODE Std_ReturnType
 Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+
 /** Query the Rx error counter, which the virtual controller does not have (SWS_Can_00511).
  * @param[in] ControllerId Driver controller identifier.
  * @param[out] RxErrorCounterPtr Unchanged.
@@ -82,6 +102,7 @@ Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePt
  */
 CAN_CODE Std_ReturnType
 Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
+
 /** Query the Tx error counter, which the virtual controller does not have (SWS_Can_00516).
  * @param[in] ControllerId Driver controller identifier.
  * @param[out] TxErrorCounterPtr Unchanged.
@@ -93,6 +114,7 @@ Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
  */
 CAN_CODE Std_ReturnType
 Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
+
 /** Count one nested disable of the controller interrupts; the polled controller uses none.
  * @param[in] Controller Driver controller identifier; other values are ignored.
  * @par Return
@@ -103,6 +125,7 @@ Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
  * Ownership: none.
  */
 CAN_CODE void Can_DisableControllerInterrupts(uint8 Controller);
+
 /** Undo one counted disable; no action when none is outstanding (SWS_Can_00208).
  * @param[in] Controller Driver controller identifier; other values are ignored.
  * @par Return
@@ -113,6 +136,7 @@ CAN_CODE void Can_DisableControllerInterrupts(uint8 Controller);
  * Ownership: none.
  */
 CAN_CODE void Can_EnableControllerInterrupts(uint8 Controller);
+
 /** Check for a bus wakeup; the selected controller has no wakeup support.
  * @param[in] Controller Driver controller identifier.
  * @return E_NOT_OK: no wakeup can be detected.
@@ -126,6 +150,7 @@ CAN_CODE static inline Std_ReturnType Can_CheckWakeup(uint8 Controller)
     (void)Controller;
     return E_NOT_OK;
 }
+
 /** Copy one L-PDU into the transmit object without waiting for output (SWS_Can_00212).
  * @param[in] Hth Configured hardware transmit handle.
  * @param[in] PduInfo Caller-owned L-SDU of up to 8 Classical or 64 FD bytes. Without valid FD
@@ -138,12 +163,8 @@ CAN_CODE static inline Std_ReturnType Can_CheckWakeup(uint8 Controller)
  * Ownership: the SDU is copied before return and not kept.
  */
 CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Can.h -> Can_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Can.h -> Can_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

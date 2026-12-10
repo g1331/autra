@@ -13,18 +13,24 @@ fn config_header(
     let upper = module.to_ascii_uppercase();
     let path = format!("include/{module}_Cfg.h");
     let mapping = format!("RTE_{module}");
-    let mut body = format!("#include \"{module}.h\"\n");
+    let mut body = format!(
+        "{}#include \"{module}.h\"\n{}",
+        c_layout::banner("Includes"),
+        c_layout::banner("Version Checks"),
+    );
     body.push_str(&c_layout::release_check(
         &format!("{module}_Cfg.h"),
         &format!("{module}.h"),
         &upper,
     ));
     if !defines.is_empty() {
+        body.push_str(&c_layout::banner("Public Macros"));
         body.push_str(&c_layout::commented_defines(
             defines,
             "Selected runtime configuration.",
         ));
     }
+    body.push_str(&c_layout::banner("Public Data"));
     body.push_str(&c_layout::section(
         &mapping,
         "Rte",
@@ -51,7 +57,13 @@ fn sch_m(module: &str, outputs: &mut outputs::EcuOutputs) -> Result<(), Vec<Plan
     let upper = module.to_ascii_uppercase();
     let path = format!("include/SchM_{module}.h");
     let header = format!("SchM_{module}.h");
-    let mut content = format!("#include \"Rte_Version.h\"\n#include \"{module}_Version.h\"\n");
+    let mut content = format!(
+        "{}#include \"Rte_Version.h\"\n#include \"{module}_Version.h\"\n#include \"MemMap_Version.h\"\n{}{}{}",
+        c_layout::banner("Includes"),
+        c_layout::banner("Version Checks"),
+        c_layout::release_check(&header, "Rte_MemMap.h", "MEMMAP"),
+        c_layout::banner("Public Functions & Callbacks"),
+    );
     content.push_str(&c_layout::section(&upper, module, "CODE", true));
     content.push_str(&format!(
         r#"/** Advance the configured {module} channel state machines.
@@ -68,6 +80,9 @@ fn sch_m(module: &str, outputs: &mut outputs::EcuOutputs) -> Result<(), Vec<Plan
     content.push_str(&c_layout::section(&upper, module, "CODE", false));
     content.push_str(&c_layout::section("RTE_Rte", "Rte", "CODE", true));
     for (boundary, action) in [("Enter", "Acquire"), ("Exit", "Release")] {
+        if boundary == "Exit" {
+            content.push('\n');
+        }
         content.push_str(&format!(
             r#"/** {action} the {module} exclusive area.
  * @par Return
@@ -82,7 +97,6 @@ RTE_Rte_CODE void SchM_{boundary}_{module}_{upper}_STATE(void);
         ));
     }
     content.push_str(&c_layout::section("RTE_Rte", "Rte", "CODE", false));
-    content.push_str(&c_layout::release_check(&header, "Rte_MemMap.h", "MEMMAP"));
     outputs.emit(
         ECU,
         path,

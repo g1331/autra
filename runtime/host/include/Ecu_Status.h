@@ -4,6 +4,7 @@
 #ifndef ECU_STATUS_H
 #define ECU_STATUS_H
 
+/* === Public Types ======================================================= */
 /** @brief Result codes used by the host virtual ECU runtime. */
 typedef enum {
     ECU_OK = 0,           /**< Operation completed. */
@@ -25,6 +26,7 @@ typedef enum {
     ECU_ERR_CAN_BUSY      /**< Host CAN transmit object has no free slot. */
 } Ecu_StatusType;
 
+/* === Public Functions & Callbacks ======================================= */
 /** @brief Return a stable text name for a host status code.
  * @param[in] status Status value to describe.
  * @return Static text owned by the runtime.

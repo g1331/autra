@@ -1,9 +1,11 @@
 /** @file Explicit host injection and output adapter; no driver storage. */
 #ifndef CAN_HOST_H
 #define CAN_HOST_H
+
+/* === Includes =========================================================== */
 #include "Can.h"
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
+
+/* === Public Types ======================================================= */
 /** @brief State of the host virtual CAN controller. */
 typedef enum {
     CAN_STOPPED = 0, /**< Controller is stopped. */
@@ -11,6 +13,10 @@ typedef enum {
     CAN_BUS_OFF = 2, /**< Controller rejects frame traffic after a bus-off event. */
     CAN_SLEEP = 3    /**< Logical sleep state for the virtual controller. */
 } Can_HostModeType;
+
+/* === Public Functions & Callbacks ======================================= */
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
 
 /** Set the virtual mode of a configured driver controller.
  * @param[in] controller Configured driver identifier.
@@ -23,6 +29,7 @@ typedef enum {
  * Ownership: No pointer retained.
  */
 CAN_CODE void Can_HostSetControllerMode(uint8 controller, Can_HostModeType mode);
+
 /** Inject a wire frame on the specified driver controller's channel.
  * @param[in] controller Configured driver identifier.
  * @param[in] id Encoded CAN identifier.
@@ -36,6 +43,7 @@ CAN_CODE void Can_HostSetControllerMode(uint8 controller, Can_HostModeType mode)
  */
 CAN_CODE Ecu_StatusType
 Can_HostInjectChannel(uint8 controller, uint32 id, uint8 dlc, const uint8 *data);
+
 /** Capture the queued token during this controller's output callback.
  * @param[in] controller Driver identifier supplied with the actual output.
  * @return Nonzero token for the current queued transmission, zero otherwise.
@@ -45,6 +53,7 @@ Can_HostInjectChannel(uint8 controller, uint32 id, uint8 dlc, const uint8 *data)
  * Ownership: Returns the token by value.
  */
 CAN_CODE uint64 Can_HostTransmitTokenFor(uint8 controller);
+
 /** Report physical completion using the controller and token stored with the output.
  * @param[in] controller Actual driver identifier from the output.
  * @param[in] handle Actual software PDU handle from the same output.
@@ -69,6 +78,7 @@ Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token);
  * Ownership: No pointer retained; may publish mode/bus-off callbacks after unlocking.
  */
 CAN_CODE void Can_InternalSetMode(Can_HostModeType mode);
+
 /** @brief Driver implementation: Read the virtual controller state.
  * @return Current controller state.
  * Preconditions: None; before initialization returns CAN_STOPPED.
@@ -77,6 +87,7 @@ CAN_CODE void Can_InternalSetMode(Can_HostModeType mode);
  * Ownership: Returns a value; no pointer retained.
  */
 CAN_CODE Can_HostModeType Can_InternalGetMode(void);
+
 /** @brief Driver implementation: Send a host frame while retaining its generated CanIf PDU handle.
  * @param[in] pdu_id Generated CanIf transmit PDU identifier.
  * @param[in] id Encoded CAN identifier.
@@ -99,6 +110,7 @@ Can_InternalTransmitPdu(PduIdType pdu_id, uint32 id, uint8 dlc, const uint8 *dat
  * Ownership: Snapshots driver payload; sink borrows it only during callback outside CAN_STATE.
  */
 CAN_CODE Ecu_StatusType Can_HostFlush(void);
+
 /** @brief Capture the actual queued transmission token inside the host sink.
  * @return Nonzero lifetime token only during the current queued driver flush;
  * zero when the selected profile does not enable queued completion.
@@ -108,6 +120,7 @@ CAN_CODE Ecu_StatusType Can_HostFlush(void);
  * Ownership: Returns scalar token; retains no caller storage.
  */
 CAN_CODE uint64_t Can_HostTransmitToken(void);
+
 /** @brief Publish a physically completed, owner-verified queued output.
  * @param[in] handle Actual swPduHandle stored with the output ticket.
  * @param[in] token Token captured during that output's driver flush.
@@ -132,6 +145,7 @@ CAN_CODE Std_ReturnType Can_HostCompleteTransmit(PduIdType handle, uint64_t toke
  * Ownership: No pointer retained; may publish mode/bus-off callbacks after unlocking.
  */
 CAN_CODE static inline void Can_SetMode(Can_HostModeType mode) { Can_InternalSetMode(mode); }
+
 /** @brief Read the virtual controller state.
  * @return Current controller state.
  * Preconditions: None; before initialization returns CAN_STOPPED.
@@ -140,6 +154,7 @@ CAN_CODE static inline void Can_SetMode(Can_HostModeType mode) { Can_InternalSet
  * Ownership: Returns a value; no pointer retained.
  */
 CAN_CODE static inline Can_HostModeType Can_GetMode(void) { return Can_InternalGetMode(); }
+
 /** @brief Send a host frame while retaining its generated CanIf PDU handle.
  * @param[in] pdu_id Generated CanIf transmit PDU identifier.
  * @param[in] id Encoded CAN identifier.
@@ -159,6 +174,7 @@ CAN_CODE static inline Ecu_StatusType Can_TransmitPdu(
 {
     return Can_InternalTransmitPdu(pdu_id, id, dlc, data);
 }
+
 /** @brief Inject one received frame into the host CAN stack.
  * @param[in] id Encoded CAN identifier.
  * @param[in] dlc Number of valid payload bytes, 0..64.
@@ -176,4 +192,5 @@ CAN_CODE Ecu_StatusType Can_Inject(uint32_t id, uint8_t dlc, const uint8_t *data
 
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
+
 #endif

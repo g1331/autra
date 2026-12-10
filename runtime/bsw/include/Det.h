@@ -1,17 +1,28 @@
 /** @file R24-11 Default Error Tracer; no DLT, persistent log or version API. */
 #ifndef DET_H
 #define DET_H
+
+/* === Includes =========================================================== */
 #include "Det_Version.h"
 #include "Std_Types.h"
-#define DET_START_SEC_CODE
-#include "Det_MemMap.h"
+#include "MemMap_Version.h"
 
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Det.h -> Det_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Det.h -> Det_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Types ======================================================= */
 /** SWS_Det_00180/00181/00184: synchronous, reentrant report notification.
  * Callouts receive the original identity and should return E_OK. Det ignores
  * their return values, so a misbehaving callout cannot suppress later ones.
  */
 typedef Std_ReturnType (
     *Det_ErrorHookType)(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
+
 /** SWS_Det_00210: immutable configuration; concurrent Init calls are not allowed.
  * Arrays and their targets remain alive until all reports using them finish.
  */
@@ -21,6 +32,10 @@ typedef struct {
     const Det_ErrorHookType *runtime_callouts; /**< Ordered runtime callouts; NULL if count is 0. */
     uint16 runtime_callout_count;              /**< Number of runtime callouts, 0..65535. */
 } Det_ConfigType;
+
+/* === Public Functions & Callbacks ======================================= */
+#define DET_START_SEC_CODE
+#include "Det_MemMap.h"
 
 /** Reset and select the reporting configuration (SWS_Det_00008/00020).
  * @param[in] ConfigPtr Caller-owned immutable configuration; NULL selects no hooks.
@@ -32,6 +47,7 @@ typedef struct {
  * Ownership: Keeps ConfigPtr and its referenced arrays; no copies or allocation.
  */
 DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr);
+
 /** Start reporting; no startup-dependent storage is selected (SWS_Det_00025).
  * @par Return
  * None.
@@ -41,6 +57,7 @@ DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr);
  * Ownership: No parameters or retained storage.
  */
 DET_CODE void Det_Start(void);
+
 /** Notify every runtime callout in order (SWS_Det_01001/00503).
  * @param[in] ModuleId Calling module identifier, 0..65535.
  * @param[in] InstanceId Calling instance, 0..255; 0 for single-instance modules.
@@ -54,6 +71,7 @@ DET_CODE void Det_Start(void);
  */
 DET_CODE Std_ReturnType
 Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
+
 /** Notify development hooks, then halt execution (SWS_Det_00009/00026/00208).
  * @param[in] ModuleId Calling module identifier, 0..65535.
  * @param[in] InstanceId Calling instance, 0..255; 0 for single-instance modules.
@@ -68,12 +86,8 @@ Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 Err
  */
 DET_CODE Std_ReturnType
 Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
+
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Det.h -> Det_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Det.h -> Det_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

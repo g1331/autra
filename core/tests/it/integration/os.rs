@@ -473,7 +473,7 @@ fn handle_width_and_schedule_order() {
 
 /// The public OS/RTE type headers are delivered byte-identical to the runtime.
 #[test]
-fn public_headers_are_delivered_unchanged() {
+fn public_os_headers_are_delivered_unchanged_and_rte_types_have_an_includes_banner() {
     let scratch = Scratch::new();
     let (_, files) = project(
         &single_component_sources(),
@@ -484,18 +484,21 @@ fn public_headers_are_delivered_unchanged() {
         .parent()
         .unwrap()
         .join("runtime/os/include");
-    // Rte_Os_Type.h is an RTE-generated header (SWS_Rte_07120), delivered by the RTE emitter.
-    for (header, directory) in [
-        ("Os.h", "os/include"),
-        ("Os_Types.h", "os/include"),
-        ("Rte_Os_Type.h", "generated/include"),
-    ] {
+    for header in ["Os.h", "Os_Types.h"] {
         assert_eq!(
-            file(&files, &format!("{directory}/{header}")).as_bytes(),
+            file(&files, &format!("os/include/{header}")).as_bytes(),
             std::fs::read(runtime.join(header)).unwrap(),
             "{header}"
         );
     }
+    // The RTE-generated header (SWS_Rte_07120) retains the exact declarations
+    // from the OS template with a canonical Includes banner added at emission.
+    let template = std::fs::read_to_string(runtime.join("Rte_Os_Type.h")).unwrap();
+    let expected = template.replace(
+        "#include \"Rte_Version.h\"",
+        "\n/* === Includes =========================================================== */\n#include \"Rte_Version.h\"",
+    );
+    assert_eq!(file(&files, "generated/include/Rte_Os_Type.h"), expected);
 }
 
 /// Every generated Task (and ISR) body is wrapped in the OS code section markers,

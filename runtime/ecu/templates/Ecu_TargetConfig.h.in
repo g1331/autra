@@ -1,13 +1,38 @@
 /** @file Generated from the selected source contract. */
 #ifndef ECU_TARGET_CONFIG_H
 #define ECU_TARGET_CONFIG_H
+
+/* === Includes =========================================================== */
 #include "Ecu_ProfileConfig.h"
 #include "Os_Target.h"
-@DEFINES@#define OS_START_SEC_CONFIG_DATA_PREBUILD_64
+#include "Os_Cfg.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(OS_AR_RELEASE_MAJOR_VERSION) || !defined(OS_AR_RELEASE_MINOR_VERSION)
+#error "Ecu_TargetConfig.h -> Os_Cfg.h: missing AUTOSAR release"
+#elif (OS_AR_RELEASE_MAJOR_VERSION != 4U) || (OS_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Ecu_TargetConfig.h -> Os_Cfg.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Ecu_TargetConfig.h -> Rte_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Ecu_TargetConfig.h -> Rte_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Macros ====================================================== */
+@DEFINES@
+/* === Public Data ======================================================== */
+#define OS_START_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 OS_MEMMAP extern const Os_TargetConfigType Ecu_OsConfig;
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
 #define RTE_Ecu_START_SEC_CODE
 #include "Rte_MemMap.h"
 /** Initialize the generated communication stack in dependency order.
@@ -24,6 +49,7 @@ OS_MEMMAP extern const Os_TargetConfigType Ecu_OsConfig;
  * Ownership: No pointer is retained.
  */
 RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);
+
 /** Dispatch the configured owner events and flush outgoing frames.
  * @param[in] events Owner event mask; configured work, application and I/O bits select dispatch.
  * @return E_OK after successful dispatch/flush; E_NOT_OK for invalid context or lower failure.
@@ -37,6 +63,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);
  * Ownership: No pointer is retained.
  */
 RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
+
 /** Retire supported begun stages, newest first; Det and routing tables have no DeInit.
  * @param[in] reached Last stage begun by Bootstrap, 0..8; zero retires none.
  * @param[in] reason Shutdown reason supplied by the OS.
@@ -68,12 +95,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackPrepare(uint8 *reached);
 #define RTE_Ecu_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Ecu_TargetConfig.h -> Rte_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Ecu_TargetConfig.h -> Rte_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
 /** Test provider: select a bootstrap failure at this stage.
  * @param[in] stage Initialization stage, 1..8.
@@ -88,6 +110,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackPrepare(uint8 *reached);
  * Ownership: No pointer is retained.
  */
 int Ecu_TargetTestFailStage(unsigned stage);
+
 /** Test provider: observe retirement of one stage.
  * @param[in] stage Initialization stage being retired, 1..8.
  * @par Return
@@ -102,6 +125,7 @@ int Ecu_TargetTestFailStage(unsigned stage);
  * Ownership: No pointer is retained.
  */
 void Ecu_TargetTestRetire(unsigned stage);
+
 /** Test provider: observe OS shutdown.
  * @param[in] reason OS shutdown status.
  * @par Return

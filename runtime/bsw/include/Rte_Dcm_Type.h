@@ -2,16 +2,20 @@
  * RTE. */
 #ifndef RTE_DCM_TYPE_H
 #define RTE_DCM_TYPE_H
+
+/* === Includes =========================================================== */
 #include "Dcm_Version.h"
 #include "Std_Types.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Rte_Dcm_Type.h -> Std_Types.h: missing AUTOSAR release"
 #elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Rte_Dcm_Type.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
-/** SWS_Dcm_00984: standard public Dcm_OpStatusType. */
-typedef uint8 Dcm_OpStatusType;
+
+/* === Public Macros ====================================================== */
 /** SWS_Dcm_00984: First invocation of an operation.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
@@ -28,8 +32,6 @@ typedef uint8 Dcm_OpStatusType;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define DCM_FORCE_RCRRP_OK 0x03u
-/** SWS_Dcm_00983: standard public Dcm_ConfirmationStatusType. */
-typedef uint8 Dcm_ConfirmationStatusType;
 /** SWS_Dcm_00983: Positive response transmitted successfully.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
@@ -46,8 +48,6 @@ typedef uint8 Dcm_ConfirmationStatusType;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define DCM_RES_NEG_NOT_OK 0x03u
-/** SWS_Dcm_00979: standard public Dcm_ProtocolType. */
-typedef uint8 Dcm_ProtocolType;
 /** SWS_Dcm_00979: OBD protocol over CAN.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
@@ -164,8 +164,6 @@ typedef uint8 Dcm_ProtocolType;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define DCM_SUPPLIER_15 0xFEu
-/** SWS_Dcm_00980: standard public Dcm_NegativeResponseCodeType. */
-typedef uint8 Dcm_NegativeResponseCodeType;
 /** SWS_Dcm_00980: Positive diagnostic result.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
@@ -374,11 +372,6 @@ typedef uint8 Dcm_NegativeResponseCodeType;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define DCM_E_VMSCNC_E 0xFEu
-/** SWS_Dcm_00977: selected SecurityAccess level; only the locked value is
- * active. */
-typedef uint8 Dcm_SecLevelType;
-/** SWS_Dcm_00978: UDS session ID, distinct from the mode declaration value. */
-typedef uint8 Dcm_SesCtrlType;
 /** Standard UDS values (SWS_Dcm_00977, SWS_Dcm_00978); sessions 2/4 are not
  * selected. */
 /** SWS_Dcm_00977: Security level before access is granted. */
@@ -399,8 +392,6 @@ typedef uint8 Dcm_SesCtrlType;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define DCM_SAFETY_SYSTEM_DIAGNOSTIC_SESSION 4u
-/** SWS_Dcm_91019: explicit-order session mode; startup/default is 0. */
-typedef uint8 Rte_ModeType_DcmDiagnosticSessionControl;
 /** SWS_Dcm_91019: session modes and the transition sentinel. */
 /** SWS_Dcm_91019: Mode declaration value; distinct from the UDS service
  * encoding. */
@@ -422,12 +413,6 @@ typedef uint8 Rte_ModeType_DcmDiagnosticSessionControl;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define RTE_TRANSITION_DcmDiagnosticSessionControl 255u
-/* Declaration-only modes: their optional diagnostic services are not selected.
- */
-/** SWS_Dcm_91021: declaration-only mode; its service is not selected.
- * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
- */
-typedef uint8 Rte_ModeType_DcmEcuReset;
 /** SWS_Dcm_91021: Mode declaration value; distinct from the UDS service
  * encoding.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
@@ -467,10 +452,6 @@ typedef uint8 Rte_ModeType_DcmEcuReset;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define RTE_TRANSITION_DcmEcuReset 255u
-/** SWS_Dcm_91023: declaration-only mode; its service is not selected.
- * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
- */
-typedef uint8 Rte_ModeType_DcmModeRapidPowerShutDown;
 /** SWS_Dcm_91023: Mode declaration value; distinct from the UDS service
  * encoding.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
@@ -485,10 +466,6 @@ typedef uint8 Rte_ModeType_DcmModeRapidPowerShutDown;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define RTE_TRANSITION_DcmModeRapidPowerShutDown 255u
-/** SWS_Dcm_91027: declaration-only mode; its service is not selected.
- * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
- */
-typedef uint8 Rte_ModeType_DcmControlDTCSetting;
 /** SWS_Dcm_91027: Mode declaration value; distinct from the UDS service
  * encoding.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
@@ -503,10 +480,6 @@ typedef uint8 Rte_ModeType_DcmControlDTCSetting;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define RTE_TRANSITION_DcmControlDTCSetting 255u
-/** SWS_Dcm_91031: declaration-only mode; its service is not selected.
- * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
- */
-typedef uint8 Rte_ModeType_DcmSecurityAccess;
 /** SWS_Dcm_91031: Mode declaration value; distinct from the UDS service
  * encoding.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
@@ -516,4 +489,50 @@ typedef uint8 Rte_ModeType_DcmSecurityAccess;
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define RTE_TRANSITION_DcmSecurityAccess 255u
+
+/* === Public Types ======================================================= */
+/** SWS_Dcm_00984: standard public Dcm_OpStatusType. */
+typedef uint8 Dcm_OpStatusType;
+
+/** SWS_Dcm_00983: standard public Dcm_ConfirmationStatusType. */
+typedef uint8 Dcm_ConfirmationStatusType;
+
+/** SWS_Dcm_00979: standard public Dcm_ProtocolType. */
+typedef uint8 Dcm_ProtocolType;
+
+/** SWS_Dcm_00980: standard public Dcm_NegativeResponseCodeType. */
+typedef uint8 Dcm_NegativeResponseCodeType;
+
+/** SWS_Dcm_00977: selected SecurityAccess level; only the locked value is
+ * active. */
+typedef uint8 Dcm_SecLevelType;
+
+/** SWS_Dcm_00978: UDS session ID, distinct from the mode declaration value. */
+typedef uint8 Dcm_SesCtrlType;
+
+/** SWS_Dcm_91019: explicit-order session mode; startup/default is 0. */
+typedef uint8 Rte_ModeType_DcmDiagnosticSessionControl;
+
+/* Declaration-only modes: their optional diagnostic services are not selected.
+ */
+/** SWS_Dcm_91021: declaration-only mode; its service is not selected.
+ * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
+ */
+typedef uint8 Rte_ModeType_DcmEcuReset;
+
+/** SWS_Dcm_91023: declaration-only mode; its service is not selected.
+ * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
+ */
+typedef uint8 Rte_ModeType_DcmModeRapidPowerShutDown;
+
+/** SWS_Dcm_91027: declaration-only mode; its service is not selected.
+ * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
+ */
+typedef uint8 Rte_ModeType_DcmControlDTCSetting;
+
+/** SWS_Dcm_91031: declaration-only mode; its service is not selected.
+ * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
+ */
+typedef uint8 Rte_ModeType_DcmSecurityAccess;
+
 #endif

@@ -1,10 +1,14 @@
 /** @file Storage and fault injection for the virtual NOR flash driver. */
 #ifndef FLS_HOST_SECTOR_H
 #define FLS_HOST_SECTOR_H
+
+/* === Includes =========================================================== */
 #include "Fls.h"
 
+/* === Public Macros ====================================================== */
 #define FLS_HOST_ERASED 0xFFu /**< Erased NOR byte. */
 
+/* === Public Types ======================================================= */
 /** Storage for the virtual flash target. */
 struct Fls_Storage {
     uint8 *image;             /**< Exclusive mirror with at least total_size bytes. */
@@ -19,6 +23,7 @@ typedef enum {
     FLS_HOST_POWER_LOSS    /**< Test cut triggered after the committed prefix. */
 } Fls_HostResultType;
 
+/* === Public Functions & Callbacks ======================================= */
 /** Load or initialize the exclusive RAM mirror.
  * @param[in] storage Target mirror and optional file.
  * @param[in] size Configured flash size.
@@ -58,4 +63,5 @@ Fls_HostResultType Fls_HostSectorCommit(
  * Ownership: No caller storage is retained.
  */
 void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes);
+
 #endif

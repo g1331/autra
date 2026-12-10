@@ -1,15 +1,23 @@
 /** @file One physical UDS connection with synchronous reads and caller-owned configuration. */
 #ifndef DCM_H
 #define DCM_H
+
+/* === Includes =========================================================== */
 #include "Dcm_Version.h"
 #include "Std_Types.h"
+#include "ComStack_Types.h"
+#include "Rte_Dcm_Type.h"
+#include "Dcm_DspTypes.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Dcm.h -> Std_Types.h: missing AUTOSAR release"
 #elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dcm.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
-#include "ComStack_Types.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -18,23 +26,33 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dcm.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
-#include "Rte_Dcm_Type.h"
-#include "Dcm_DspTypes.h"
-#define DCM_START_SEC_CODE
-#include "Dcm_MemMap.h"
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Dcm.h -> Dcm_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Types ======================================================= */
 /** SWS_Dcm_00989: one diagnostic payload byte. */
 typedef uint8 Dcm_MsgItemType;
+
 /** SWS_Dcm_00990: mutable diagnostic payload. */
 typedef Dcm_MsgItemType *Dcm_MsgType;
+
 /** SWS_Dcm_00991: payload length in bytes, excluding the service identifier. */
 typedef uint32 Dcm_MsgLenType;
+
 /** SWS_Dcm_00993: request/confirmation context identity within one protocol. */
 typedef uint8 Dcm_IdContextType;
+
 /** SWS_Dcm_00992: request attributes; the selected connection is always physical. */
 typedef struct {
     uint8 reqType : 1;             /**< 0 physical, 1 functional, at LSB+0. */
     uint8 suppressPosResponse : 1; /**< 1 suppresses a positive response, at LSB+1. */
 } Dcm_MsgAddInfoType;
+
 /** SWS_Dcm_00994: call-local DSL/DSD/DSP message; payloads exclude the SID.
  * Dcm retains its own request/response arrays until this execution returns and
  * copies only a current request's completed response into the transport buffer.
@@ -49,8 +67,10 @@ typedef struct {
     Dcm_IdContextType idContext;   /**< 0 for the selected single protocol context. */
     PduIdType dcmRxPduId;          /**< Receiving Dcm PDU ID. */
 } Dcm_MsgContextType;
+
 /** Generated connection-specific SchM publisher; no authentication service is selected. */
 typedef void (*Ecu_DcmAuthenticationModeType)(uint8 state);
+
 /** One physical connection of the Dcm UDS protocol. */
 typedef struct {
     PduIdType receive;         /**< Dcm Rx ID (DcmDslProtocolRxPduId). */
@@ -77,6 +97,11 @@ typedef struct {
     uint16 max_did_to_read;       /**< DcmDspMaxDidToRead; 0 means absent, with no count limit. */
     const Dcm_UdsConfigType *uds; /**< Optional extensions; NULL retains the read-only profile. */
 } Dcm_ConfigType;
+
+/* === Public Functions & Callbacks ======================================= */
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+
 /** Initialize the connection, default session and deauthenticated mode (SWS_Dcm_00037).
  * @param[in] ConfigPtr Immutable selected configuration; NULL or an invalid configuration
  * leaves the module unchanged. Buffers must hold 8 bytes through the generated capacity,
@@ -93,6 +118,7 @@ typedef struct {
  * until any calls already using them have returned.
  */
 DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
+
 /** Read the active security level (SWS_Dcm_00338).
  * @param[out] SecLevel Receives the active level when initialized and non-NULL.
  * @return E_OK, including before Init or for NULL (DevErrorDetect is false).
@@ -102,6 +128,7 @@ DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
  * Ownership: output is written before return; no pointer is retained.
  */
 DCM_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel);
+
 /** Read the active diagnostic session (SWS_Dcm_00339).
  * @param[out] SesCtrlType Receives session 1 or 3 when initialized and non-NULL.
  * @return E_OK, including before Init or for NULL (DevErrorDetect is false).
@@ -111,6 +138,7 @@ DCM_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel);
  * Ownership: output is written before return; no pointer is retained.
  */
 DCM_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType);
+
 /** Reset the session and veto an older request's queued session change (SWS_Dcm_00520).
  * @return E_OK.
  * Preconditions: None; before Init no action is taken.
@@ -119,6 +147,7 @@ DCM_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType);
  * Ownership: None.
  */
 DCM_CODE Std_ReturnType Dcm_ResetToDefaultSession(void);
+
 /** Enable or disable future ComM active-diagnostic notifications (SWS_Dcm_01068).
  * @param[in] active FALSE disables ActiveDiagnostic, TRUE enables it; inactive
  * notifications and the FullCom transmit gate remain effective in either state.
@@ -129,6 +158,7 @@ DCM_CODE Std_ReturnType Dcm_ResetToDefaultSession(void);
  * Ownership: None.
  */
 DCM_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active);
+
 /** Reserve the connection's receive buffer (SWS_Dcm_00094).
  * @param[in] id The configured Dcm Rx ID.
  * @param[in] info Optional first payload information; NULL is allowed. Metadata must be
@@ -149,6 +179,7 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
     const PduInfoType *info,
     PduLengthType TpSduLength,
     PduLengthType *bufferSizePtr);
+
 /** Copy the next segment into the reserved Rx buffer (SWS_Dcm_00556).
  * @param[in] id The configured Dcm Rx ID.
  * @param[in] info Non-NULL; SduLength 0 queries capacity and allows NULL SduDataPtr.
@@ -163,6 +194,7 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
  */
 DCM_CODE BufReq_ReturnType
 Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr);
+
 /** Complete the reserved Rx message (SWS_Dcm_00093).
  * @param[in] id The configured Dcm Rx ID; other IDs are ignored.
  * @param[in] result E_OK publishes a complete request; any other value discards it.
@@ -174,6 +206,7 @@ Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizeP
  * Ownership: the request stays Dcm-owned until completion; no pointer is retained.
  */
 DCM_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result);
+
 /** Copy/retry the immutable response owned by an accepted TP transmission (SWS_Dcm_00092).
  * @param[in] id The configured Dcm confirmation ID.
  * @param[in] info Non-NULL destination description; SduLength 0 allows NULL SduDataPtr.
@@ -192,6 +225,7 @@ DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
     const PduInfoType *info,
     const RetryInfoType *retry,
     PduLengthType *availableDataPtr);
+
 /** Complete the outstanding TP transmission exactly once (SWS_Dcm_00351).
  * @param[in] id The reserved Dcm confirmation ID; other IDs are ignored.
  * @param[in] result E_OK commits an uncancelled session change; other values discard it.
@@ -203,12 +237,8 @@ DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
  * Ownership: releases the response buffer; no pointer is retained.
  */
 DCM_CODE void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result);
+
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Dcm.h -> Dcm_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

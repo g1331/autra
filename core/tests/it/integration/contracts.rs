@@ -2330,6 +2330,7 @@ fn canif_header_declares_only_standard_services() {
             "#include \"Std_Types.h\"",
             "#include \"ComStack_Types.h\"",
             "#include \"Can_GeneralTypes.h\"",
+            "#include \"MemMap_Version.h\"",
             "#include \"CanIf_MemMap.h\"",
             "#include \"CanIf_MemMap.h\""
         ]

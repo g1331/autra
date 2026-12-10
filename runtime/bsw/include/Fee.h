@@ -1,10 +1,36 @@
 /** @file Flash EEPROM emulation APIs for the configured logical slots. */
 #ifndef FEE_H
 #define FEE_H
+
+/* === Includes =========================================================== */
 #include "Fee_Version.h"
 #include "MemIf_Types.h"
 #include "Std_Types.h"
+#include "MemMap_Version.h"
 
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
+#error "Fee.h -> Fee_Version.h: missing AUTOSAR release"
+#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.h -> Fee_Version.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
+#error "Fee.h -> Std_Types.h: missing AUTOSAR release"
+#elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.h -> Std_Types.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Fee.h -> Fee_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fee.h -> Fee_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Types ======================================================= */
 /** Persistent identity and length of a logical block. */
 typedef struct {
     uint16 number; /**< Unique logical Fee block number. */
@@ -30,6 +56,7 @@ typedef struct {
     uint32 buffer_size;          /**< Bytes in buffer, enough for padded payload or bank header. */
 } Fee_ConfigType;
 
+/* === Public Functions & Callbacks ======================================= */
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 
@@ -43,6 +70,7 @@ typedef struct {
  * Ownership: Borrows the configuration and exclusively uses its workspace.
  */
 FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
+
 /** Queue a slice read.
  * @param[in] BlockNumber Configured logical block number.
  * @param[in] BlockOffset Offset inside the block.
@@ -56,6 +84,7 @@ FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
  */
 FEE_CODE Std_ReturnType
 Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
+
 /** Queue a full slot write.
  * @param[in] BlockNumber Configured logical block number.
  * @param[in] DataBufferPtr Source containing the full configured block.
@@ -66,6 +95,7 @@ Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Le
  * Ownership: The caller keeps the source stable until completion.
  */
 FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr);
+
 /** Queue logical invalidation.
  * @param[in] BlockNumber Configured logical block number.
  * @return E_OK when queued, E_NOT_OK for an invalid block or occupied queue.
@@ -75,6 +105,7 @@ FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr
  * Ownership: No caller storage is retained.
  */
 FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
+
 /** Observe initialization and execution state.
  * @return MEMIF_UNINIT, MEMIF_BUSY_INTERNAL during startup, MEMIF_IDLE or MEMIF_BUSY.
  * Preconditions: May be called before initialization.
@@ -83,6 +114,7 @@ FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
  * Ownership: No caller storage is retained.
  */
 FEE_CODE MemIf_StatusType Fee_GetStatus(void);
+
 /** Observe completion of the last accepted job.
  * @return The most recent job result. Before initialization, reports FEE_E_UNINIT.
  * Preconditions: Fee initialized.
@@ -91,6 +123,7 @@ FEE_CODE MemIf_StatusType Fee_GetStatus(void);
  * Ownership: No caller storage is retained.
  */
 FEE_CODE MemIf_JobResultType Fee_GetJobResult(void);
+
 /** Advance startup, a logical block job or bank rotation over Fls.
  * @par Return
  * None.
@@ -104,24 +137,4 @@ FEE_CODE void Fee_MainFunction(void);
 #define FEE_STOP_SEC_CODE
 #include "Fee_MemMap.h"
 
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
-#error "Fee.h -> Fee_Version.h: missing AUTOSAR release"
-#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.h -> Fee_Version.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
-#error "Fee.h -> Std_Types.h: missing AUTOSAR release"
-#elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.h -> Std_Types.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Fee.h -> Fee_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fee.h -> Fee_MemMap.h: incompatible AUTOSAR release"
-#endif
 #endif

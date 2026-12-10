@@ -5,15 +5,21 @@
  */
 #ifndef CANTP_H
 #define CANTP_H
+
+/* === Includes =========================================================== */
 #include "CanTp_Version.h"
 #include "Std_Types.h"
+#include "ComStack_Types.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.h -> Std_Types.h: missing AUTOSAR release"
 #elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
-#include "ComStack_Types.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -22,12 +28,21 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "CanTp.h -> CanTp_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanTp.h -> CanTp_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Macros ====================================================== */
 #define CANTP_SID_MAIN_FUNCTION   0x06u /**< SWS_CanTp_00213: service ID. */
 #define CANTP_SID_RX_INDICATION   0x42u /**< SWS_CanTp_00214: service ID. */
 #define CANTP_SID_CANCEL_TRANSMIT 0x4au /**< SWS_CanTp_00246: service ID. */
 #define CANTP_SID_CANCEL_RECEIVE  0x4cu /**< SWS_CanTp_00257: service ID. */
-#define CANTP_START_SEC_CODE
-#include "CanTp_MemMap.h"
+
+/* === Public Types ======================================================= */
 /** One physical, padded, standard-addressed connection. N-SDU IDs belong to CanTp,
  * N-PDU IDs to the CanTp/LSduR interface, and upper IDs to PduR. The N-PDU IDs
  * identify routes including their physical channel. Each row maps Rx data and Rx FC
@@ -60,6 +75,11 @@ typedef struct {
     const CanTp_ConnectionConfigType *connections; /**< Connection table retained by CanTp. */
     uint32 connection_count;                       /**< Number of entries in connections. */
 } CanTp_ConfigType;
+
+/* === Public Functions & Callbacks ======================================= */
+#define CANTP_START_SEC_CODE
+#include "CanTp_MemMap.h"
+
 /** Start the module with a generated configuration and drop all connections without
  * notification (SWS_CanTp_00208, 00273).
  * @param[in] CfgPtr Generated table with Tx capacity of at least eight bytes representable by
@@ -73,6 +93,7 @@ typedef struct {
  * Ownership: the connection table is kept until CanTp_Shutdown or the next CanTp_Init.
  */
 CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr);
+
 /** Stop the module and drop all connections without notification (SWS_CanTp_00200).
  * @par Return
  * None.
@@ -82,6 +103,7 @@ CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr);
  * Ownership: the configuration is released.
  */
 CANTP_CODE void CanTp_Shutdown(void);
+
 /** Request transmission of an N-SDU whose data is copied later via PduR (SWS_CanTp_00212).
  * @param[in] TxPduId The configured Tx N-SDU.
  * @param[in] PduInfoPtr Caller-owned; only SduLength (1 to the configured maximum) is read and
@@ -95,6 +117,7 @@ CANTP_CODE void CanTp_Shutdown(void);
  * Ownership: PduInfoPtr is not kept; the first frame may be sent before return.
  */
 CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+
 /** CanTpTc is false, so no transmission can be cancelled (SWS_CanTp_00242, 00246).
  * @param[in] TxPduId Any ID; the configured Tx N-SDU also reports CANTP_E_OPER_NOT_SUPPORTED
  * as a runtime error.
@@ -105,6 +128,7 @@ CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *P
  * Ownership: None.
  */
 CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
+
 /** Abort the reception of an N-SDU and notify PduR with E_NOT_OK (SWS_CanTp_00257, 00263).
  * @param[in] RxPduId The configured Rx N-SDU.
  * @return E_OK when the reception was aborted. E_NOT_OK for an unknown ID, while an SF or
@@ -117,6 +141,7 @@ CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
  * Ownership: None; an FC still in flight keeps the Tx N-PDU until its confirmation.
  */
 CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
+
 /** Indicate reception of an N-PDU (SWS_CanTp_00214).
  * @param[in] RxPduId The configured Rx N-PDU; other IDs are ignored.
  * @param[in] PduInfoPtr Lower-layer-owned frame of 1 to 64 bytes without metadata; others
@@ -131,6 +156,7 @@ CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
  * Ownership: the frame is copied before return and not kept.
  */
 CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
 /** Confirm transmission of the N-PDU last passed to LSduR_CanTpTransmit (SWS_CanTp_00215).
  * @param[in] TxPduId The configured Tx N-PDU; other IDs are ignored.
  * @param[in] result E_OK when sent; otherwise the connection that sent it is aborted.
@@ -143,12 +169,8 @@ CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
  * Ownership: None.
  */
 CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+
 #define CANTP_STOP_SEC_CODE
 #include "CanTp_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "CanTp.h -> CanTp_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "CanTp.h -> CanTp_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

@@ -4,6 +4,7 @@
 #ifndef ECU_TARGET_H
 #define ECU_TARGET_H
 
+/* === Includes =========================================================== */
 #include "ComStack_Types.h"
 #include "Ecu_Status.h"
 #include "Ecu_HostBatch.h"
@@ -12,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* === Public Macros ====================================================== */
 #define ECU_TARGET_UNPREPARED      0u   /**< Process-local target not prepared. */
 #define ECU_TARGET_INITIALIZING    1u   /**< Preparation/startup in progress. */
 #define ECU_TARGET_READY           2u   /**< Bootstrap and OS release complete. */
@@ -19,6 +21,7 @@
 #define ECU_TARGET_CLOSED          4u   /**< Orderly terminal shutdown. */
 #define ECU_TARGET_OUTPUT_CAPACITY 256u /**< Slots per copied output/failure queue. */
 
+/* === Public Types ======================================================= */
 /** One immutable copied output; acknowledgment includes both identity fields. */
 typedef struct {
     uint64_t ticket;           /**< Monotonic nonzero output or batch identity. */
@@ -38,6 +41,26 @@ typedef struct {
     Ecu_StatusType status; /**< Actual transport failure at this epoch. */
 } Ecu_ProtocolRecordType;
 
+/** Completion published at the real owner waiting/empty boundary. */
+typedef struct {
+    uint64_t ticket;             /**< Monotonic nonzero output or batch identity. */
+    uint64_t epoch;              /**< Owner logical time in milliseconds. */
+    uint16_t input_count;        /**< Number of frames admitted, 0..256. */
+    Ecu_StatusType input_status; /**< First input refusal, or ECU_OK. */
+} Ecu_BatchCompletionType;
+
+/** Observable network state at a completed batch boundary. */
+typedef struct {
+    uint8_t network;    /**< ComM channel identifier. */
+    uint8_t controller; /**< Driver controller identifier. */
+    uint8_t comm_state; /**< ComM state and substate. */
+    uint8_t comm_mode;  /**< Last actual bus mode seen by ComM. */
+    uint8_t cansm;      /**< Latest CanSM state published to BswM. */
+    uint8_t cannm;      /**< Nm_StateType, or NM_STATE_UNINIT if unconfigured. */
+    uint8_t bor_count;  /**< Consecutive bus-off incidents. */
+} Ecu_HostNetworkStateType;
+
+/* === Public Functions & Callbacks ======================================= */
 /** Copy and retire the next transport failure on the sole native consumer.
  * @param[out] record Caller-owned storage, unchanged on empty/context refusal.
  * @return E_OK, E_OS_NOFUNC or standard context/pointer errors.
@@ -48,6 +71,7 @@ typedef struct {
  * Ownership: Copies the record only on success; no caller pointer is retained.
  */
 StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record);
+
 /** Record a transport timeout at the current epoch from the owner context.
  * A call outside the owner or with a full queue closes the target.
  * @par Return
@@ -59,14 +83,6 @@ StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record);
  */
 void Ecu_TargetReportTransportTimeout(void);
 
-/** Completion published at the real owner waiting/empty boundary. */
-typedef struct {
-    uint64_t ticket;             /**< Monotonic nonzero output or batch identity. */
-    uint64_t epoch;              /**< Owner logical time in milliseconds. */
-    uint16_t input_count;        /**< Number of frames admitted, 0..256. */
-    Ecu_StatusType input_status; /**< First input refusal, or ECU_OK. */
-} Ecu_BatchCompletionType;
-
 /** Validate every immutable frame before any automotive time/state change.
  * @param[in] frames Caller-owned array; NULL only for count zero.
  * @param[in] count Zero through 256.
@@ -77,6 +93,7 @@ typedef struct {
  * Ownership: Array is borrowed only until return; never retained.
  */
 StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count);
+
 /** Native fault control for failed host output or its watchdog.
  * @param[in] reason Standard non-success shutdown reason.
  * Does not return; requests existing shutdown and bounds failed host cleanup.
@@ -97,6 +114,7 @@ void Ecu_TargetAbortNative(StatusType reason);
  * Ownership: Uses immutable generated configuration for process lifetime; no caller pointer.
  */
 StatusType Ecu_TargetPrepare(void);
+
 /** Read initialization/ready/failure publication from native control.
  * @return READY only when both initialization and OS release are complete.
  * Preconditions: None.
@@ -105,6 +123,7 @@ StatusType Ecu_TargetPrepare(void);
  * Ownership: No pointer is retained or output written.
  */
 uint8_t Ecu_TargetState(void);
+
 /** Validate the current initialization thread or generated owner Task.
  * @return Nonzero only for the sole BSW/SWC owner.
  * Preconditions: None.
@@ -113,6 +132,7 @@ uint8_t Ecu_TargetState(void);
  * Ownership: No pointer is retained or output written.
  */
 int Ecu_TargetIsOwner(void);
+
 /** Enforce the single-owner proof at an internal BSW/SchM boundary.
  * @par Return
  * None.
@@ -122,6 +142,7 @@ int Ecu_TargetIsOwner(void);
  * Ownership: No pointer is retained.
  */
 void Ecu_TargetAssertOwner(void);
+
 /** Check trusted startup (TRUE) or shutdown (FALSE) OS hook context.
  * @param[in] starting TRUE requires StartupHook; FALSE requires ShutdownHook.
  * @return E_OK for the matching hook context; E_NOT_OK without changing lifecycle state.
@@ -131,6 +152,7 @@ void Ecu_TargetAssertOwner(void);
  * Ownership: No pointer is retained or output written.
  */
 Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting);
+
 /** Read the owner's explicitly delivered logical epoch.
  * @return Logical milliseconds; caller must own the ECU state.
  * Preconditions: Caller owns ECU state; otherwise closes target.
@@ -139,6 +161,7 @@ Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting);
  * Ownership: No pointer is retained or output written.
  */
 uint64_t Ecu_TargetNow(void);
+
 /** Copy a frame from native control into the existing OS input mailbox.
  * @param[in] at Last completed logical epoch or its successor, never below an
  * already accepted frame epoch. Frames refuse while a tick is unconfirmed.
@@ -158,6 +181,7 @@ StatusType Ecu_TargetPostFrame(
     uint8_t dlc,
     const uint8_t data[8],
     uint64_t *ticket);
+
 /** Copy one complete batch before notifying the automotive owner.
  * @param[in] at Last completed logical epoch or its successor.
  * @param[in] frames Caller-owned frames; NULL allowed only for count zero.
@@ -174,6 +198,7 @@ StatusType Ecu_TargetPostBatch(
     const Ecu_BatchFrameType *frames,
     uint16_t count,
     uint64_t *ticket);
+
 /** Read a completed batch after the owner is waiting with no pending IO.
  * @param[in] ticket Accepted batch identity.
  * @param[out] result Complete immutable record; unchanged until completion.
@@ -184,6 +209,7 @@ StatusType Ecu_TargetPostBatch(
  * Ownership: Copies result only on success and releases the batch slot; retains no pointer.
  */
 StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result);
+
 /** Copy the next published output from the sole native control consumer.
  * @param[out] record Caller-owned output, unchanged when empty or rejected.
  * @return E_OK, E_OS_NOFUNC, E_OS_ACCESS, E_OS_STATE, E_OS_ILLEGAL_ADDRESS, or
@@ -194,6 +220,7 @@ StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *r
  * Ownership: Copies one immutable record on success; caller owns its copy after return.
  */
 StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record);
+
 /** Submit a successful native output confirmation, in output order.
  * @param[in] ticket Previously taken output ticket.
  * @param[in] pdu Matching software PDU handle.
@@ -204,6 +231,7 @@ StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record);
  * Ownership: Queues identity only; mailbox refusal leaves the taken output retryable.
  */
 StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu);
+
 /** Publish a copy on the owner; called by the target Can Driver variant.
  * @param[in] pdu Software PDU handle retained by Can_Write.
  * @param[in] id CAN identifier.
@@ -226,6 +254,7 @@ Ecu_StatusType Ecu_TargetEnqueueTransmit(
     const uint8_t *data,
     boolean brs,
     uint32 data_phase_bitrate);
+
 /** Generated sole extended Task entry.
  * @par Return
  * None.
@@ -236,16 +265,6 @@ Ecu_StatusType Ecu_TargetEnqueueTransmit(
  */
 void Ecu_TargetTask(void);
 
-/** Observable network state at a completed batch boundary. */
-typedef struct {
-    uint8_t network;    /**< ComM channel identifier. */
-    uint8_t controller; /**< Driver controller identifier. */
-    uint8_t comm_state; /**< ComM state and substate. */
-    uint8_t comm_mode;  /**< Last actual bus mode seen by ComM. */
-    uint8_t cansm;      /**< Latest CanSM state published to BswM. */
-    uint8_t cannm;      /**< Nm_StateType, or NM_STATE_UNINIT if unconfigured. */
-    uint8_t bor_count;  /**< Consecutive bus-off incidents. */
-} Ecu_HostNetworkStateType;
 /** Read one configured CAN network's state for HostBatchV3.
  * @param[in] ordinal Zero-based position in the generated CAN network list.
  * @param[out] state Caller storage, written only on success.
