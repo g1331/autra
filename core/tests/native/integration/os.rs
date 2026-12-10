@@ -71,6 +71,35 @@ fn run(binary: &Path, arguments: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+#[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
+#[test]
+fn sc1_tasks_and_resources_run_in_both_application_modes() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    sc1_tasks_project(&scratch.0, tooling::native_target())
+        .generate(&project)
+        .unwrap();
+    let binary = build_ecu(
+        &project,
+        &scratch.0.join("build"),
+        "test",
+        Some(&fixture("os/sc1_tasks_main.c")),
+    );
+    for mode in ["default", "service"] {
+        let output = run(&binary, &[mode]);
+        assert!(
+            output
+                .lines()
+                .any(|line| line == "sc1_tasks: scheduler and resources verified"),
+            "{mode}: {output}"
+        );
+        assert!(
+            output.contains("lifecycle=Closed state=Ready reason=0"),
+            "{mode}: {output}"
+        );
+    }
+}
+
 /// Conversion macros and the ECUC counter constants, checked by
 /// the independent literal oracle `ecu_counter_time.c` and by header mutants
 /// that the oracle must reject (exit 1: scale, 2: double evaluation, 3: constant).

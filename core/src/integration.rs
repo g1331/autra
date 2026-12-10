@@ -47,6 +47,7 @@ pub use inspect::composition::{
 pub use inspect::configuration::{ConfigurationRecord, EventAssignment};
 pub use inspect::diagnostic::DiagnosticContract;
 pub use inspect::mode::{ModeChannel, ModeRule, ModeRuntimeContract, ModeUser};
+pub use inspect::os_tasks::{AppMode, InternalResource, OsTaskConfiguration, Resource, Task};
 pub use inspect::plan::{
     HandleAssignment, PlanDescription, ValidatedIntegrationPlan, build_plan_native,
 };

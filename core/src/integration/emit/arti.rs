@@ -161,24 +161,33 @@ impl Description {
         }
         (definition, params, refs)
     }
-    fn pointer_map(&mut self, name: &str, expression: &str, target: &str) {
-        let property = format!("{name}Address");
-        self.property(&property, expression);
+    fn pointer_map(&mut self, name: &str, entries: &[(String, String)]) {
         let def = format!("{DEF}/ArtiValues/ArtiParameterTypeMap/ArtiParameterTypeMapPair");
-        let refs = reference(
-            &format!("{def}/ArtiParameterTypeMapPairInputExpressionRef"),
-            &format!("{ROOT}/Values/{property}Expression"),
-        ) + &reference_of(
-            "ECUC-CHOICE-REFERENCE-DEF",
-            &format!("{def}/ArtiParameterTypeMapPairOutputRef"),
-            target,
-        );
+        let mut pairs = String::new();
+        for (index, (expression, target)) in entries.iter().enumerate() {
+            let pair = if entries.len() == 1 {
+                "Address".into()
+            } else {
+                format!("Address{index}")
+            };
+            let property = format!("{name}{pair}");
+            self.property(&property, expression);
+            let refs = reference(
+                &format!("{def}/ArtiParameterTypeMapPairInputExpressionRef"),
+                &format!("{ROOT}/Values/{property}Expression"),
+            ) + &reference_of(
+                "ECUC-CHOICE-REFERENCE-DEF",
+                &format!("{def}/ArtiParameterTypeMapPairOutputRef"),
+                target,
+            );
+            pairs.push_str(&container(&pair, &def, "", &refs, ""));
+        }
         self.values.push_str(&container(
             name,
             &format!("{DEF}/ArtiValues/ArtiParameterTypeMap"),
             "",
             "",
-            &container("Address", &def, "", &refs, ""),
+            &pairs,
         ));
     }
     fn type_map(&mut self, name: &str, entries: &[(usize, String)]) {
@@ -280,7 +289,6 @@ fn selected<'a>(records: &'a [ConfigurationRecord], name: &str) -> Option<&'a Co
 /// template for the selected OS instance name.
 pub(in crate::integration) fn files(
     plan: &PlanDescription,
-    scheduler: bool,
     alarms: &[String],
     tables: &[String],
     binding_template: &str,
@@ -291,8 +299,7 @@ pub(in crate::integration) fn files(
         "os/src/Os_Arti.c",
         &[super::outputs::Edit::Token("Os", name)],
     )?;
-    let xml = description(plan, scheduler, alarms, tables, os, name, &binding)
-        .map_err(super::ecu::reject)?;
+    let xml = description(plan, alarms, tables, os, name, &binding).map_err(super::ecu::reject)?;
     Ok((xml, binding))
 }
 
@@ -320,7 +327,6 @@ fn selected_os(
 
 fn description(
     plan: &PlanDescription,
-    scheduler: bool,
     alarms: &[String],
     tables: &[String],
     os: &ConfigurationRecord,
@@ -372,10 +378,15 @@ fn description(
         "",
         &states,
     ));
-    let mode = selected(&plan.configuration, "OsAppMode").ok_or(crate::product_message!(
-        "backend.integration.arti.arti_selected_application_mode_required"
-    ))?;
-    d.type_map("AppModes", &[(1, mode.path.clone())]);
+    let tasks = &plan.schedule.os.tasks;
+    let modes = plan
+        .schedule
+        .os
+        .modes
+        .iter()
+        .map(|mode| (usize::from(mode.bit), mode.path.clone()))
+        .collect::<Vec<_>>();
+    d.type_map("AppModes", &modes);
     d.class("", &[("AppMode", Some("AppModes"))]);
     // Hooks attach to the OS instance rather than to a parallel manifest.
     let (hook_values, hook_refs) = hooks(name, binding)?;
@@ -397,16 +408,19 @@ fn description(
         &(refs + &hook_refs),
         "",
     ));
-    d.pointer_map(
-        "TaskStacks",
-        "Os_ArtiTaskStacks[0]",
-        &format!("{ROOT}/Os/Task0Stack"),
-    );
-    d.pointer_map(
-        "TaskContexts",
-        "Os_ArtiTaskContexts[0]",
-        &format!("{ROOT}/Os/Task0Context"),
-    );
+    for (name, property) in [("TaskStacks", "Stack"), ("TaskContexts", "Context")] {
+        let entries = tasks
+            .iter()
+            .map(|task| {
+                let id = task.id;
+                (
+                    format!("Os_Arti{name}[{id}]"),
+                    format!("{ROOT}/Os/Task{id}{property}"),
+                )
+            })
+            .collect::<Vec<_>>();
+        d.pointer_map(name, &entries);
+    }
     d.class(
         "Task",
         &[
@@ -416,33 +430,63 @@ fn description(
             ("Context", Some("TaskContexts")),
         ],
     );
-    d.instance(
-        "Task",
-        "Task0",
-        Some(&plan.schedule.task),
-        Some(0),
-        &[
-            ("CurrentTaskState", "Os_ArtiTasks[0].state".into()),
-            ("Priority", "Os_ArtiTasks[0].priority".into()),
-            ("CurrentActivations", "Os_ArtiTasks[0].activations".into()),
-            ("Stack", "Os_ArtiTaskStacks[0]".into()),
-            ("Context", "Os_ArtiTaskContexts[0]".into()),
-            ("Valid", "*Os_ArtiOsReady != 0".into()),
-        ],
-        &[(
-            "Function",
-            format!(
-                "Os_TaskEntry_OS_TASK_ID_{}",
-                super::short_name(&plan.schedule.task)
-            ),
-            "ECUC-FUNCTION-NAME-DEF",
-        )],
-    );
     d.class("Stack", &[]);
-    d.instance("Stack", "Task0Stack", None, None, &[
-        ("BaseAddress", "Os_ArtiTaskStacks[0] == 0 ? 0 : Os_ArtiTaskStacks[0]->high".into()),
-        ("Size", "Os_ArtiTaskStacks[0] == 0 ? 0 : Os_ArtiTaskStacks[0]->high - Os_ArtiTaskStacks[0]->reserve_low".into()),
-        ("Valid", "Os_ArtiTaskStacks[0] != 0".into())], &[("Direction", "DOWN".into(), "ECUC-STRING-PARAM-DEF")]);
+    d.class("Context", &[]);
+    for task in tasks {
+        let id = task.id;
+        let stack = format!("Os_ArtiTaskStacks[{id}]");
+        let context = format!("Os_ArtiTaskContexts[{id}]");
+        let task_state = format!("Os_ArtiTasks[{id}]");
+        d.instance(
+            "Task",
+            &format!("Task{id}"),
+            Some(&task.path),
+            Some(usize::from(id)),
+            &[
+                ("CurrentTaskState", format!("{task_state}.state")),
+                ("Priority", format!("{task_state}.priority")),
+                ("CurrentActivations", format!("{task_state}.activations")),
+                ("Stack", stack.clone()),
+                ("Context", context.clone()),
+                ("Valid", "*Os_ArtiOsReady != 0".into()),
+            ],
+            &[(
+                "Function",
+                format!("Os_TaskEntry_{}", task.symbol()),
+                "ECUC-FUNCTION-NAME-DEF",
+            )],
+        );
+        d.instance(
+            "Stack",
+            &format!("Task{id}Stack"),
+            None,
+            None,
+            &[
+                ("BaseAddress", format!("{stack} == 0 ? 0 : {stack}->high")),
+                (
+                    "Size",
+                    format!("{stack} == 0 ? 0 : {stack}->high - {stack}->reserve_low"),
+                ),
+                ("Valid", format!("{stack} != 0")),
+            ],
+            &[("Direction", "DOWN".into(), "ECUC-STRING-PARAM-DEF")],
+        );
+        d.instance(
+            "Context",
+            &format!("Task{id}Context"),
+            None,
+            None,
+            &[
+                ("Address", context),
+                ("Size", "Os_ArtiNativeContextSize".into()),
+                (
+                    "Valid",
+                    format!("{stack} != 0 && {stack}->context_valid != 0"),
+                ),
+            ],
+            &[],
+        );
+    }
     // Os_StackInit registers the native dispatcher before creating any actors.
     // Its record is the actual shared Cat2 execution stack, not a kernel buffer.
     d.instance(
@@ -459,22 +503,6 @@ fn description(
             ("Valid", "Os_ArtiStacks[0].thread_id != 0".into()),
         ],
         &[("Direction", "DOWN".into(), "ECUC-STRING-PARAM-DEF")],
-    );
-    d.class("Context", &[]);
-    d.instance(
-        "Context",
-        "Task0Context",
-        None,
-        None,
-        &[
-            ("Address", "Os_ArtiTaskContexts[0]".into()),
-            ("Size", "Os_ArtiNativeContextSize".into()),
-            (
-                "Valid",
-                "Os_ArtiTaskStacks[0] != 0 && Os_ArtiTaskStacks[0]->context_valid != 0".into(),
-            ),
-        ],
-        &[],
     );
     d.class("Isr", &[]);
     d.instance(
@@ -548,30 +576,65 @@ fn description(
             &[],
         );
     }
-    if scheduler {
-        d.type_map("ResourceOwners", &[(1, format!("{ROOT}/Os/Task0"))]);
+    let os_config = &plan.schedule.os;
+    let task_ids = tasks
+        .iter()
+        .map(|task| (usize::from(task.id), format!("{ROOT}/Os/Task{}", task.id)))
+        .collect::<Vec<_>>();
+    if !os_config.resources.is_empty() {
+        let owners = task_ids
+            .iter()
+            .map(|(id, task)| (id + 1, task.clone()))
+            .collect::<Vec<_>>();
+        d.type_map("ResourceOwners", &owners);
         d.class(
             "Resource",
             &[("State", None), ("Locker", Some("ResourceOwners"))],
         );
+    } else if !os_config.internal_resources.is_empty() {
+        d.class("Resource", &[]);
+    }
+    for resource in &os_config.resources {
+        let slot = resource.root_slot;
+        let locker = format!("Os_ArtiResourceOwners[{slot}]");
+        let symbol = resource.symbol();
+        let path = if os_config.use_res_scheduler && symbol == "RES_SCHEDULER" {
+            None
+        } else {
+            resource.path.as_deref()
+        };
         d.instance(
             "Resource",
-            "RES_SCHEDULER",
-            None,
+            &symbol,
+            path,
             None,
             &[
-                ("State", "Os_ArtiResourceOwners[0] != 0".into()),
-                ("Locker", "Os_ArtiResourceOwners[0]".into()),
+                ("State", format!("{locker} != 0")),
+                ("Locker", locker),
                 ("Valid", "*Os_ArtiOsReady != 0".into()),
             ],
             &[(
                 "Priority",
-                plan.schedule.task_priority.to_string(),
+                resource.ceiling.to_string(),
                 "ECUC-STRING-PARAM-DEF",
             )],
         );
     }
-    d.type_map("TaskIds", &[(0, format!("{ROOT}/Os/Task0"))]);
+    for resource in &os_config.internal_resources {
+        d.instance(
+            "Resource",
+            &format!("InternalResource{}", resource.id),
+            Some(&resource.path),
+            None,
+            &[("Valid", "*Os_ArtiOsReady != 0".into())],
+            &[(
+                "Priority",
+                resource.ceiling.to_string(),
+                "ECUC-STRING-PARAM-DEF",
+            )],
+        );
+    }
+    d.type_map("TaskIds", &task_ids);
     d.type_map("CoreIds", &[(0, format!("{ROOT}/Hardware/Core0"))]);
     d.type_map("IsrIds", &[(30, format!("{ROOT}/Os/HostInputIsr"))]);
     let hw_class = format!("{DEF}/ArtiHardware/ArtiHardwareCoreClass");

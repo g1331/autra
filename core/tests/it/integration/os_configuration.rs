@@ -66,15 +66,6 @@ fn unselected_os_features_have_no_definition() {
             "OsTaskPeriod",
             "FLOAT:0.01",
         ),
-        // Rejects: ECUC_Os_00079
-        (
-            false,
-            "Task_Ecu",
-            "OsTask",
-            "/Configuration/Os/Task_Ecu",
-            "OsTaskResourceRef",
-            "REFERENCE:/Configuration/Os/OSDEFAULTAPPMODE",
-        ),
         // Rejects: ECUC_Os_01019
         (
             false,
@@ -297,26 +288,9 @@ fn os_policy_values_outside_the_profile_are_rejected() {
     build(&unlocked).unwrap_or_else(|issues| panic!("{issues:?}"));
 }
 
-/// Explicit resources other than the virtual RES_SCHEDULER and schedule-table
-/// task activation are refused at their own container.
+/// Phase two still owns schedule-table task activation.
 #[test]
-fn explicit_resources_and_table_task_activation_are_rejected() {
-    let mut sources = single_component_sources();
-    // Rejects: ECUC_Os_00252
-    add_os_container(
-        &mut sources,
-        "UserResource",
-        "OsResource",
-        &format!(
-            "<PARAMETER-VALUES><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">{OS}/OsResource/OsResourceProperty</DEFINITION-REF><VALUE>STANDARD</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES>"
-        ),
-    );
-    rejected_at(
-        &sources,
-        "OS_RESOURCE_PROFILE",
-        "ecuc.arxml",
-        "/Configuration/Os/UserResource",
-    );
+fn schedule_table_task_activation_is_rejected() {
     let mut sources = schedule_table_variant();
     // Rejects: ECUC_Os_00066
     add_to_container(
@@ -352,23 +326,224 @@ fn copy_os_container(sources: &mut [InputSource], original: &str, copy: &str) {
     );
 }
 
-/// The generator accepts the single-task SC1 shape of the reference ECU: one
-/// Extended, fully preemptive task with one activation, three events and one
-/// application mode; one 1 ms software counter; autostarted cyclic SetEvent
-/// alarms or repeating one-point schedule tables. Other values of these
-/// parameters are refused at the owning container.
 #[test]
-fn sc1_shapes_outside_the_reference_ecu_are_rejected() {
+fn sc1_tasks_modes_and_resource_links_are_validated_and_emitted() {
+    use crate::support::os_variants;
+    let sources = os_variants::sc1_tasks_variant();
+    let plan = build(&sources).unwrap();
+    let description = plan.description();
+    let os = &description.schedule.os;
+    assert_eq!(description.schedule.task, "/Configuration/Os/Task_Ecu");
+    assert_eq!(
+        os.tasks
+            .iter()
+            .map(|task| (
+                task.priority,
+                task.activation,
+                task.modes,
+                task.nonpreemptive
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (1, 1, 3, false),
+            (2, 1, 1, false),
+            (3, 1, 2, true),
+            (5, 1, 3, false),
+            (4, 2, 0, false)
+        ]
+    );
+    assert_eq!(
+        os.resources
+            .iter()
+            .map(|resource| (
+                resource.ceiling,
+                resource.access,
+                resource.link,
+                resource.root_slot
+            ))
+            .collect::<Vec<_>>(),
+        [(5, 12, None, 0), (5, 0, Some(0), 0), (5, 20, Some(1), 0)]
+    );
+    assert_eq!(
+        (
+            os.internal_resources[0].id,
+            os.internal_resources[0].ceiling
+        ),
+        (1, 4)
+    );
+    let files = prepared_pipeline_files(&plan);
+    let arti = os_variants::file(&files, "generated/descriptions/Os_Arti.arxml");
+    let xml = roxmltree::Document::parse(arti).unwrap();
+    for (name, value) in [
+        (
+            "Task4CurrentActivationsExpression",
+            "Os_ArtiTasks[4].activations",
+        ),
+        ("TaskStacksAddress4Expression", "Os_ArtiTaskStacks[4]"),
+        (
+            "OS_RESOURCE_ID_GateServiceLockerExpression",
+            "Os_ArtiResourceOwners[0]",
+        ),
+    ] {
+        let item = xml
+            .descendants()
+            .find(|node| named(*node, "ECUC-CONTAINER-VALUE", name))
+            .unwrap();
+        assert!(
+            item.descendants().any(|node| node.text() == Some(value)),
+            "{name}"
+        );
+    }
+    assert!(arti.contains("/Configuration/Os/WorkGroup"));
+    assert!(arti.contains("/Configuration/Os/Service"));
+}
+
+#[test]
+fn invalid_sc1_task_and_resource_configurations_are_rejected() {
+    use crate::support::os_variants::{insert_os, replaced, resource, sc1_tasks_variant, task};
+    for (name, activation, event) in [
+        ("Task_Overflow", "33", None),
+        ("Task_Extended", "2", Some("Ev_Work")),
+    ] {
+        let mut sources = single_component_sources();
+        insert_os(
+            &mut sources,
+            &task(name, "0", activation, "NON", event, &[], &[]),
+        );
+        rejected_at(
+            &sources,
+            "TASK_PROFILE",
+            "ecuc.arxml",
+            &format!("/Configuration/Os/{name}"),
+        );
+    }
+    let mut sources = single_component_sources();
+    let extra: String = (1..=15)
+        .map(|id| {
+            task(
+                &format!("Task_Spare_{id:02}"),
+                "4294967295",
+                "1",
+                "FULL",
+                None,
+                &[],
+                &[],
+            )
+        })
+        .collect();
+    insert_os(&mut sources, &extra);
+    assert_eq!(
+        build(&sources)
+            .unwrap()
+            .description()
+            .schedule
+            .os
+            .tasks
+            .len(),
+        16
+    );
+    insert_os(
+        &mut sources,
+        &task("Task_Spare_16", "0", "1", "FULL", None, &[], &[]),
+    );
+    rejected_at(
+        &sources,
+        "OS_TASK_CAPACITY",
+        "ecuc.arxml",
+        "/Configuration/Os/Task_Spare_16",
+    );
+    let mut sources = sc1_tasks_variant();
+    add_os_container(&mut sources, "ZThirdMode", "OsAppMode", "");
+    rejected_at(
+        &sources,
+        "OS_APP_MODE_CAPACITY",
+        "ecuc.arxml",
+        "/Configuration/Os/ZThirdMode",
+    );
+
+    let mut sources = sc1_tasks_variant();
+    parameter(&mut sources, "Task_Worker", "OsTaskSchedule", "NON");
+    rejected_at(
+        &sources,
+        "OS_TASK_RESOURCE",
+        "ecuc.arxml",
+        "/Configuration/Os/Task_Worker",
+    );
+    let mut sources = single_component_sources();
+    insert_os(
+        &mut sources,
+        &task(
+            "Task_BadPriority",
+            "4294967296",
+            "1",
+            "FULL",
+            None,
+            &[],
+            &[],
+        ),
+    );
+    rejected_at(
+        &sources,
+        "VALUE_RANGE",
+        "ecuc.arxml",
+        "/Configuration/Os/Task_BadPriority",
+    );
+
+    let sources = sc1_tasks_variant();
+    for (from, to) in [("Gate", "GateService"), ("Gate", "WorkGroup")] {
+        let changed = replaced(
+            &sources,
+            &resource("GateAlias", "LINKED", Some(from)),
+            &resource("GateAlias", "LINKED", Some(to)),
+        );
+        rejected_at(
+            &changed,
+            "OS_RESOURCE_LINK",
+            "ecuc.arxml",
+            "/Configuration/Os/GateAlias",
+        );
+    }
+    let changed = replaced(
+        &sources,
+        &resource("GateAlias", "LINKED", Some("Gate")),
+        &resource("GateAlias", "LINKED", None),
+    );
+    rejected_at(
+        &changed,
+        "OS_RESOURCE_LINK",
+        "ecuc.arxml",
+        "/Configuration/Os/GateAlias",
+    );
+    let mut sources = single_component_sources();
+    let excess: String = (0..3)
+        .map(|index| resource(&format!("Internal{index}"), "INTERNAL", None))
+        .collect();
+    insert_os(&mut sources, &excess);
+    rejected_at(
+        &sources,
+        "OS_RESOURCE_CAPACITY",
+        "ecuc.arxml",
+        "/Configuration/Os/Internal2",
+    );
+    let mut sources = single_component_sources();
+    let excess: String = (0..9)
+        .map(|index| resource(&format!("Standard{index}"), "STANDARD", None))
+        .collect();
+    insert_os(&mut sources, &excess);
+    rejected_at(
+        &sources,
+        "OS_RESOURCE_CAPACITY",
+        "ecuc.arxml",
+        "/Configuration/Os/Standard8",
+    );
+}
+
+/// The phase-two timing boundaries and the ECU owner input role still apply.
+#[test]
+fn unsupported_sc1_timing_shapes_are_rejected() {
     const TASK: &str = "/Configuration/Os/Task_Ecu";
     const COUNTER: &str = "/Configuration/Os/SystemCounter";
     for (owner, name, value, code, object) in [
-        // Rejects: ECUC_Os_00074
-        ("Task_Ecu", "OsTaskActivation", "2", "TASK_PROFILE", TASK),
-        // Rejects: ECUC_Os_00075
-        ("Task_Ecu", "OsTaskPriority", "0", "TASK_PROFILE", TASK),
-        ("Task_Ecu", "OsTaskPriority", "31", "TASK_PROFILE", TASK),
-        // Rejects: ECUC_Os_00076
-        ("Task_Ecu", "OsTaskSchedule", "NON", "TASK_PROFILE", TASK),
         // Rejects: ECUC_Os_00028
         (
             "SystemCounter",
@@ -409,15 +584,6 @@ fn sc1_shapes_outside_the_reference_ecu_are_rejected() {
         "bsw.arxml",
         "/AUTOSAR_Can/Can/Behavior/Can_MainFunction_BusOff_1ms",
     );
-    // Rejects: ECUC_Os_00073
-    let mut sources = single_component_sources();
-    copy_os_container(&mut sources, "Task_Ecu", "Task_Spare");
-    rejected_at(
-        &sources,
-        "SCHEDULE_NOT_UNIQUE",
-        "ecuc.arxml",
-        "/Configuration/Os/Task_Spare",
-    );
     // Rejects: ECUC_Os_00026
     let mut sources = single_component_sources();
     copy_os_container(&mut sources, "SystemCounter", "SpareCounter");
@@ -442,23 +608,6 @@ fn sc1_shapes_outside_the_reference_ecu_are_rejected() {
         |_| String::new(),
     );
     rejected_at(&sources, "TASK_PROFILE", "ecuc.arxml", TASK);
-    // Rejects: ECUC_Os_00081
-    let mut sources = single_component_sources();
-    copy_os_container(&mut sources, "OSDEFAULTAPPMODE", "ServiceMode");
-    add_to_container(
-        &mut sources,
-        "Autostart",
-        &format!("{OS}/OsTask/OsTaskAutostart"),
-        "OsTaskAppModeRef",
-        "REFERENCE:/Configuration/Os/ServiceMode",
-        "",
-    );
-    rejected_at(
-        &sources,
-        "TASK_PROFILE",
-        "ecuc.arxml",
-        "/Configuration/Os/Task_Ecu/Autostart",
-    );
     // Rejects: ECUC_Os_00003
     let mut sources = single_component_sources();
     xml_edit(
@@ -512,8 +661,7 @@ fn sc1_shapes_outside_the_reference_ecu_are_rejected() {
     );
 }
 
-/// The single application mode is the mandatory OSDEFAULTAPPMODE that the
-/// generated ECU passes to StartOS; a mode under any other name is refused.
+/// The default application mode is mandatory even when custom modes are configured.
 // Verifies: ECUC_Os_00022
 #[test]
 fn default_application_mode_is_required() {
@@ -532,33 +680,12 @@ fn default_application_mode_is_required() {
     );
 }
 
-/// The generated OS holds only the scheduled alarms and tables, the owner
-/// task's events and its autostart mode; any other object is refused at its
-/// source rather than silently dropped.
+/// Unused alarms, events and timing tables still fail at their source.
 #[test]
 fn unused_os_objects_are_rejected() {
-    let copy = |sources: &mut [InputSource], original: &str, copy: &str| {
-        xml_edit(
-            sources,
-            "ecuc.arxml",
-            |node| named(node, "ECUC-CONTAINER-VALUE", original),
-            |text| {
-                let renamed = text.replacen(
-                    &format!("<SHORT-NAME>{original}</SHORT-NAME>"),
-                    &format!("<SHORT-NAME>{copy}</SHORT-NAME>"),
-                    1,
-                );
-                format!("{text}{renamed}")
-            },
-        );
-    };
-    for (original, extra) in [
-        ("Alarm_Work", "Alarm_Spare"),
-        ("Ev_Work", "Ev_Spare"),
-        ("OSDEFAULTAPPMODE", "ServiceMode"),
-    ] {
+    for (original, extra) in [("Alarm_Work", "Alarm_Spare"), ("Ev_Work", "Ev_Spare")] {
         let mut sources = single_component_sources();
-        copy(&mut sources, original, extra);
+        copy_os_container(&mut sources, original, extra);
         rejected_at(
             &sources,
             "OS_OBJECT_UNUSED",
@@ -567,7 +694,7 @@ fn unused_os_objects_are_rejected() {
         );
     }
     let mut sources = schedule_table_variant();
-    copy(&mut sources, "Table_Work", "Table_Spare");
+    copy_os_container(&mut sources, "Table_Work", "Table_Spare");
     rejected_at(
         &sources,
         "SCHEDULE_TABLE_UNBOUND",

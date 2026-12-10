@@ -131,7 +131,10 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     let plan = super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap();
     let (package, _) = super::mainline::single_component_project_from(&scratch.0, target, &plan);
     fs::rename(package, output.join("host-nm")).unwrap();
-    assert_eq!(fs::read_dir(output).unwrap().count(), 8);
+    super::os_variants::sc1_tasks_project(&scratch.0.join("sc1-tasks"), target)
+        .generate(&output.join("sc1-tasks"))
+        .unwrap();
+    assert_eq!(fs::read_dir(output).unwrap().count(), 9);
 }
 
 /// The fixture application sources for each component slot of `plan`.

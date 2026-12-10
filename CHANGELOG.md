@@ -86,6 +86,8 @@
 
 ### Added
 
+- Generated ECU packages describe configured OS tasks, application modes, and resources under `plan.schedule.os` in `meta/integration.json`. Events may reuse a mask bit when they have no tasks in common. (#198)
+
 - Generated ECUs can configure UDS WriteDataByIdentifier, SecurityAccess, RoutineControl, ReadDTCInformation, ClearDiagnosticInformation and ControlDTCSetting. Multiple fixed-length DIDs, seed/key and routines use synchronous RTE connections. DTC services use the Dem primary memory and preserve clear completion across host restarts. (#773)
 
 - ECU projects with Dem configuration can report diagnostic events through the RTE, query and clear DTCs through the Dem client API, and retain selected diagnostic status across host restarts. The existing HostBatchV2 and ECU integration v4 formats support this profile. (#773)

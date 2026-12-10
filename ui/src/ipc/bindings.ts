@@ -309,6 +309,11 @@ export type ActionCapability = {
   reason: LocalizedText | null;
 };
 
+export type AppMode = {
+  path: string;
+  bit: number;
+};
+
 export type Appearance = 'light' | 'dark' | 'system';
 
 export type ApplicationInitializationOutcome = {
@@ -1341,6 +1346,12 @@ export type IntegrationInspection_Serialize = {
   diagnostics: PlanDiagnostic[];
 };
 
+export type InternalResource = {
+  path: string;
+  id: number;
+  ceiling: number;
+};
+
 export type Issue = Issue_Serialize | Issue_Deserialize;
 
 export type Issue_Deserialize = {
@@ -1500,6 +1511,14 @@ export type Operation = {
 export type OperationView = {
   id: number;
   stage: LocalizedText;
+};
+
+export type OsTaskConfiguration = {
+  tasks: Task[];
+  modes: AppMode[];
+  resources: Resource[];
+  internalResources: InternalResource[];
+  useResScheduler: boolean;
 };
 
 export type OwnedFailure = {
@@ -1748,6 +1767,15 @@ export type ResolvedProjectPaths = {
   hasLocalOverride: boolean;
 };
 
+export type Resource = {
+  path: string | null;
+  id: number;
+  ceiling: number;
+  access: number;
+  link: number | null;
+  rootSlot: number;
+};
+
 export type RteDataType = {
   path: string;
   symbol: string;
@@ -1821,6 +1849,7 @@ export type ScheduleContract = ScheduleContract_Serialize | ScheduleContract_Des
 export type ScheduleContract_Deserialize = {
   task: string;
   taskPriority: number;
+  os: OsTaskConfiguration;
   inputEvent: string;
   counter: string;
   counterMaximum: number;
@@ -1834,6 +1863,7 @@ export type ScheduleContract_Deserialize = {
 export type ScheduleContract_Serialize = {
   task: string;
   taskPriority: number;
+  os: OsTaskConfiguration;
   inputEvent: string;
   counter: string;
   counterMaximum: number;
@@ -1934,6 +1964,17 @@ export type SymbolContract = {
   declarationOwner: string;
   definitionOwner: string;
   consumers: string[];
+};
+
+export type Task = {
+  path: string;
+  id: number;
+  priority: number;
+  activation: number;
+  nonpreemptive: boolean;
+  modes: number;
+  events: string[];
+  internalResource: number;
 };
 
 export type TestbenchBuildReport = {

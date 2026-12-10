@@ -12,8 +12,8 @@
 | OsScalabilityClass | 已核对（`configuration.rs` 固定策略只接受 SC1；`os_policy_values_outside_the_profile_are_rejected` 拒绝 SC2–SC4）：ECUC_Os_00259 |
 | OsUseResScheduler | 已核对（`configuration.rs` 要求显式布尔值；`ecu.rs` 为 true 时生成虚拟 RES_SCHEDULER，并忽略同名配置资源；原生 `scheduler_resource_runs` 运行四种取值）：ECUC_Os_00049 |
 | OsHooks | 已核对（`configuration.rs` 固定策略：Error／Pre／Post／Startup／Shutdown hook 为 true，生成 `Os_Hooks.h` 回调；ProtectionHook 只接受 false）：ECUC_Os_00035、00036、00037、00038、00039、00040、00214 |
-| OsAppMode | 已核对（`schedule.rs`：唯一 OsAppMode 必须名为 OSDEFAULTAPPMODE，否则以 `OS_DEFAULT_APP_MODE_REQUIRED` 在该模式拒绝，由 `default_application_mode_is_required` 核对；任务、闹钟和调度表的自动启动都引用它，生成的 ECU 调用 `StartOS(OSDEFAULTAPPMODE)`；其余模式以 `OS_OBJECT_UNUSED` 拒绝；`arti.rs` 把它写入 ARTI OS 实例）：ECUC_Os_00022 |
-| OsEvent | 已核对（`configuration.rs` 为所属任务的事件分配单比特 mask，省略 OsEventMask 时自动分配；未被所属任务引用的事件以 `OS_OBJECT_UNUSED` 拒绝）：ECUC_Os_00033、00034 |
+| OsAppMode | 已核对（`os_tasks.rs` 要求 OSDEFAULTAPPMODE，使用运行时的模式位 1，可配置一个使用模式位 2 的自定义模式。第三个模式以 `OS_APP_MODE_CAPACITY` 拒绝。`Os_Cfg.h` 发布自定义模式，ARTI 映射两个模式，原生测试分别启动两种模式。现有主机批处理仍调用 `StartOS(OSDEFAULTAPPMODE)`）：ECUC_Os_00022 |
+| OsEvent | 已核对（`os_tasks.rs` 分配单比特 mask，省略 OsEventMask 时自动分配。无共同任务的事件可以复用同一位，共享任务的事件不得冲突。未被任何任务引用的事件以 `OS_OBJECT_UNUSED` 拒绝）：ECUC_Os_00033、00034 |
 | 调度表同步 | 已核对（`configuration.rs` 固定策略：OsScheduleTableSync 只接受 OsScheduleTblSyncStrategy=NONE，IMPLICIT／EXPLICIT 由 `os_policy_values_outside_the_profile_are_rejected` 在所属容器拒绝；同步属于 SC2／SC4，见 [SC1 以外的能力](extensions.md)）：ECUC_Os_00063、00065 |
 | OS-Application 及其访问授权 | 不适用（配置：ECUC_Os_00114）：ECUC_Os_00004、00020、00021、00031、00054、00077、00114、00115、00116、00124、00125、00213、00221、00230、00231、00234、00254、00392、00394、00395、00402、00408 |
 | 多核 | 不适用（配置：ECUC_Os_01019）：ECUC_Os_01019 |
@@ -27,13 +27,15 @@
 
 ## Task、Counter、Alarm 与 ScheduleTable
 
-生成器只接受参考 ECU 的形态：一个 Extended、全抢占、激活上限 1、引用三个事件和 OSDEFAULTAPPMODE 的所属任务；一个 SOFTWARE、TicksPerBase 与 MinCycle 为 1、1 ms／tick 的计数器；RELATIVE 自动启动、周期等于映射事件周期的 SetEvent 闹钟，或单点、重复、不同步的调度表。其余容器在源位置以 `DEFINITION_UNKNOWN`／`REFERENCE_UNRESOLVED`／`OS_RESOURCE_PROFILE` 拒绝，其余取值以下表所列代码在所属容器（闹钟周期在映射的 RTE 事件）拒绝；`sc1_shapes_outside_the_reference_ecu_are_rejected`、`os_policy_values_outside_the_profile_are_rejected` 与 `unselected_os_features_have_no_definition` 逐项注入并断言代码与对象。依赖被拒形态的条款按配置不适用。运行时本身支持更一般的 SC1 配置并有原生测试；让生成器接受它们由 [#198](https://github.com/g1331/autra/issues/198) 跟踪。
+ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式自动启动，并保留不同的 I/O 与周期事件。其他任务在已登记的 `app/` 源码中定义 `TASK(OS_TASK_ID_<ShortName>)`，可按需引用一个或两个模式，也可以由应用显式激活。应用代码可使用 `Os_Cfg.h` 中的任务、应用模式、事件和资源宏。主机 ECU 的时序对象仍使用默认模式，计数器、闹钟、调度表与 ISR 的其余取值由 [#198](https://github.com/g1331/autra/issues/198) 后续阶段处理。
+
+`sc1_tasks_modes_and_resource_links_are_validated_and_emitted` 核对验证计划和 ARTI 对象。原生测试 `sc1_tasks_and_resources_run_in_both_application_modes` 使用正常交付入口生成 ECU，经 CMake 构建，分别启动默认和自定义模式，检查 NON 调度点、两次 Basic 激活、Extended 事件唤醒、内部资源天花板以及链接资源共享锁。
 
 | 对象／条件 | 处置 |
 | --- | --- |
-| OsTask | 已核对（`schedule.rs` `inspect_events`：唯一 OsTask，OsTaskActivation 为 1、OsTaskSchedule 为 FULL、OsTaskPriority 在 1–30、恰好三个 OsTaskEventRef、唯一 OsTaskAutostart 引用唯一应用模式，其余以 `TASK_PROFILE`／`SCHEDULE_NOT_UNIQUE` 拒绝；`Ecu_Config.c.in` 写入优先级、事件掩码与自动启动模式）：ECUC_Os_00073、00074、00075、00076、00078、00080、00081 |
+| OsTask | 已核对（`os_tasks.rs`：最多 16 个任务，无事件引用的为 Basic，激活上限 1–32。引用事件的为 Extended，激活上限为 1。相对优先级接受 0–4294967295，原值均在 1–30 时保留，否则按相对次序映射，等优先级映射相同。FULL、NON 和自动启动掩码进入 `Ecu_Config.c`，NON 禁止显式内部资源。超出容量、激活限制和重复引用在源位置拒绝）：ECUC_Os_00073、00074、00075、00076、00078、00080、00081 |
 | OsCounter | 已核对（`schedule.rs`：唯一 OsCounter，SOFTWARE、OsCounterTicksPerBase 与 OsCounterMinCycle 为 1、OsSecondsPerTick 为 0.001，其余以 `COUNTER_PROFILE`／`SCHEDULE_NOT_UNIQUE` 拒绝；OsCounterMaxAllowedValue 生成 `OSMAXALLOWEDVALUE_<Counter>` 与运行时模数，`counter_service_description` 用 15 核对）：ECUC_Os_00026、00027、00028、00029、00030、00255 |
-| OsAlarm 及其自动启动与 SetEvent 动作 | 已核对（`schedule.rs`：每个闹钟绑定一个周期 RTE 事件，OsAlarmCounterRef 指向唯一计数器，唯一 OsAlarmAutostart 为 RELATIVE、OsAlarmAlarmTime 与 OsAlarmCycleTime 等于事件周期、OsAlarmAppModeRef 与所属任务模式一致，唯一动作 OsAlarmSetEvent 设置所属任务的事件；缺少自动启动以 `PERIOD_ALARM_CONFLICT` 在闹钟拒绝，周期不符在映射事件拒绝；`ecu.rs` 生成 `OS_ALARM_EVENT` 闹钟）：ECUC_Os_00003、00005、00006、00009、00010、00011、00012、00013、00016、00017、00018 |
+| OsAlarm 及其自动启动与 SetEvent 动作 | 已核对（`schedule.rs`：每个闹钟绑定一个周期 RTE 事件，OsAlarmCounterRef 指向唯一计数器，唯一 OsAlarmAutostart 为 RELATIVE、OsAlarmAlarmTime 与 OsAlarmCycleTime 等于事件周期、OsAlarmAppModeRef 引用默认模式，唯一动作 OsAlarmSetEvent 设置所属任务的事件；缺少自动启动以 `PERIOD_ALARM_CONFLICT` 在闹钟拒绝，周期不符在映射事件拒绝；`ecu.rs` 生成 `OS_ALARM_EVENT` 闹钟）：ECUC_Os_00003、00005、00006、00009、00010、00011、00012、00013、00016、00017、00018 |
 | OsScheduleTable 及其自动启动与 SetEvent 动作 | 已核对（`schedule.rs`：调度表绑定周期 RTE 组，OsScheduleTableCounterRef 指向唯一计数器，Duration 等于周期，唯一 expiry point 带唯一 OsScheduleTableEventSetting、OsScheduleTableRepeating 为 true，RELATIVE 自动启动的 StartValue 与 offset 之和等于周期；表自身形态以 `PERIOD_SCHEDULE_TABLE_CONFLICT` 在表拒绝，多个事件动作以 `PERIOD_ALARM_CONFLICT` 在 expiry point 拒绝；`ecu.rs` 生成重复、不同步的 `Os_ScheduleTableConfigType`）：ECUC_Os_00053、00056、00057、00058、00059、00060、00061、00062、00141、00143、00144、00145、00335 |
 | ActivateTask 闹钟动作 | 不适用（配置：ECUC_Os_00007）：ECUC_Os_00007、00008 |
 | Alarm callback | 不适用（配置：ECUC_Os_00014）：ECUC_Os_00014、00087、00409 |
@@ -41,8 +43,8 @@
 | 调度表任务激活 | 不适用（配置：ECUC_Os_00066）：ECUC_Os_00066、00067 |
 | 时间常量 | 不适用（配置：ECUC_Os_00386）：ECUC_Os_00002、00386 |
 | 硬件计数器驱动 | 不适用（配置：ECUC_Os_00371）：ECUC_Os_00032、00371 |
-| 配置资源（虚拟 RES_SCHEDULER 之外） | 不适用（配置：ECUC_Os_00252）：ECUC_Os_00050、00051、00052、00252 |
-| 任务资源引用 | 不适用（配置：ECUC_Os_00079）：ECUC_Os_00079 |
+| 配置资源 | 已核对（`os_tasks.rs` 和 `ecu.rs`：生成 STANDARD、INTERNAL、LINKED 描述。外部资源最多八个槽，保留 ID 7 给 RES_SCHEDULER，内部资源最多两个。链接链须到达 STANDARD 根，缺失链接、指向内部资源或形成环都报 `OS_RESOURCE_LINK`。链接组保留每个名称的任务访问掩码，共享根锁，并取组内所有访问任务的最高映射优先级作为天花板。没有访问任务的资源组拒绝生成）：ECUC_Os_00050、00051、00052、00252 |
+| 任务资源引用 | 已核对（`OsTaskResourceRef` 驱动资源访问掩码和任务的内部资源 ID。每个 FULL 任务至多绑定一个 INTERNAL，内部资源天花板取绑定任务的最高映射优先级）：ECUC_Os_00079 |
 | ISR 及其时间保护 | 不适用（配置：ECUC_Os_00041）：ECUC_Os_00041、00042、00043、00222、00223、00229、00326、00387、00388、00389、00390、00403 |
 
 ## 生成

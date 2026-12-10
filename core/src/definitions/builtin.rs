@@ -1122,6 +1122,13 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
         "INTERNAL LINKED STANDARD",
         1,
     )?;
+    a.reference(
+        "Os/OsResource",
+        "OsResourceLinkedResourceRef",
+        "Os/OsResource",
+        0,
+        Some(1),
+    )?;
     let task = "Os/OsTask";
     a.container(task, 0, None)?;
     a.foreign(
@@ -1135,6 +1142,7 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     a.integers(task, "OsTaskPriority", "0", U32, 1)?;
     a.enumeration(task, "OsTaskSchedule", "FULL NON", 1)?;
     a.reference(task, "OsTaskEventRef", "Os/OsEvent", 0, None)?;
+    a.reference(task, "OsTaskResourceRef", "Os/OsResource", 0, None)?;
     let autostart = "Os/OsTask/OsTaskAutostart";
     a.container(autostart, 0, Some(1))?;
     a.reference(autostart, "OsTaskAppModeRef", "Os/OsAppMode", 1, None)?;

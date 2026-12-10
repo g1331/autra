@@ -103,15 +103,15 @@ OS_MEMMAP static StatusType validate_resource(
         ((resource->isr_access & 3u) != 0u) || (root == config->resource_count) ||
         (config->resources[root].ceiling != resource->ceiling) ||
         ((config->resources[root].isr_access == 0u) != (resource->isr_access == 0u)) ||
-        ((resource->task_access == 0u) && (resource->isr_access == 0u)) ||
         (((uint32)resource->task_access & ~task_mask) != 0u) ||
         ((resource->isr_access & config->category1_isrs) != 0u)) {
         status = E_OS_VALUE;
     }
     if (status == E_OK) {
+        /* An alias can be the only name accessed by tasks in this group. */
         status = group_access(config, root, &group_tasks, &highest_access);
     }
-    if ((status == E_OK) && (resource->ceiling < highest_access)) {
+    if ((status == E_OK) && ((highest_access == 0u) || (resource->ceiling < highest_access))) {
         status = E_OS_VALUE;
     }
     if ((status == E_OK) && (config->use_res_scheduler != 0u) && (resource->id == RES_SCHEDULER) &&
