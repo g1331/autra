@@ -53,6 +53,7 @@ static Fls_JobType job FLS_VAR_CLEARED; /**< Valid only while result is MEMIF_JO
 static Fls_LengthType processed FLS_VAR_CLEARED;   /**< Completed bytes of the active job. */
 static MemIf_ModeType mode FLS_VAR_CLEARED;        /**< Valid while configuration is installed. */
 static MemIf_JobResultType result FLS_VAR_CLEARED; /**< Last accepted job or Init result. */
+static boolean media_fault FLS_VAR_CLEARED; /**< File state is uncertain until a successful Init. */
 #define FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 
@@ -84,7 +85,7 @@ FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
     uint8 error = 0u;
     boolean media_failed = FALSE;
     SchM_Enter_Fls_FLS_STATE();
-    if (configuration != NULL_PTR) {
+    if ((configuration != NULL_PTR) && !media_fault) {
         error = FLS_E_ALREADY_INITIALIZED;
     } else if (!valid_config(ConfigPtr)) {
         error = FLS_E_PARAM_CONFIG;
@@ -94,6 +95,7 @@ FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
         configuration = ConfigPtr;
         mode = ConfigPtr->default_mode;
         result = MEMIF_JOB_OK;
+        media_fault = FALSE;
     }
     SchM_Exit_Fls_FLS_STATE();
     if (error != 0u) {
@@ -137,13 +139,15 @@ static FLS_CODE uint8 request_error(const Fls_JobType *request)
 static FLS_CODE Std_ReturnType enqueue(const Fls_JobType *request)
 {
     uint8 error = 0u;
-    boolean busy = FALSE;
+    uint8 runtime_error = 0u;
     Std_ReturnType accepted = E_NOT_OK;
     SchM_Enter_Fls_FLS_STATE();
     if (configuration == NULL_PTR) {
         error = FLS_E_UNINIT;
+    } else if (media_fault) {
+        runtime_error = FLS_E_UNEXPECTED_FLASH_ID;
     } else if (result == MEMIF_JOB_PENDING) {
-        busy = TRUE;
+        runtime_error = FLS_E_BUSY;
     } else {
         error = request_error(request);
         if (error == 0u) {
@@ -157,8 +161,8 @@ static FLS_CODE Std_ReturnType enqueue(const Fls_JobType *request)
     if (error != 0u) {
         (void)Det_ReportError(FLS_MODULE_ID, 0u, request->service, error);
     }
-    if (busy) {
-        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, request->service, FLS_E_BUSY);
+    if (runtime_error != 0u) {
+        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, request->service, runtime_error);
     }
     return accepted;
 }
@@ -329,7 +333,8 @@ FLS_CODE void Fls_MainFunction(void)
             if (step == FLS_HOST_POWER_LOSS) {
                 configuration = NULL_PTR;
                 outcome = MEMIF_JOB_FAILED;
-            } else if (step == FLS_HOST_FAILED) {
+            } else if (step != FLS_HOST_COMMITTED) {
+                media_fault = (step == FLS_HOST_MEDIA_FAILED);
                 error = (job.service == FLS_WRITE_ID) ? FLS_E_WRITE_FAILED : FLS_E_ERASE_FAILED;
                 outcome = MEMIF_JOB_FAILED;
             } else {

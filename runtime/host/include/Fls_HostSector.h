@@ -13,9 +13,10 @@ struct Fls_Storage {
 
 /** Result of one backend mutation. */
 typedef enum {
-    FLS_HOST_COMMITTED, /**< Entire step completed. */
-    FLS_HOST_FAILED,    /**< An illegal program or media error stopped the step. */
-    FLS_HOST_POWER_LOSS /**< Test cut triggered after the committed prefix. */
+    FLS_HOST_COMMITTED,    /**< Entire step completed. */
+    FLS_HOST_FAILED,       /**< The step attempted to program a zero bit back to one. */
+    FLS_HOST_MEDIA_FAILED, /**< File I/O failed; reload before accepting new jobs. */
+    FLS_HOST_POWER_LOSS    /**< Test cut triggered after the committed prefix. */
 } Fls_HostResultType;
 
 /** Load or initialize the exclusive RAM mirror.

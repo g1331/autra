@@ -77,6 +77,20 @@ static int seek_offset(FILE *file, uint32 offset)
 #endif
 }
 
+static boolean write_erased(FILE *file, uint32 length)
+{
+    uint8 erased[128];
+    (void)memset(erased, FLS_HOST_ERASED, sizeof(erased));
+    boolean written = TRUE;
+    while ((length != 0u) && written) {
+        const uint32 capacity = (uint32)sizeof(erased);
+        const uint32 chunk = (length < capacity) ? length : capacity;
+        written = fwrite(erased, 1u, chunk, file) == chunk;
+        length -= chunk;
+    }
+    return written;
+}
+
 static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint32 length)
 {
     boolean written = TRUE;
@@ -84,8 +98,10 @@ static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint
         FILE *file = fopen(path, "r+b");
         written = FALSE;
         if (file != NULL) {
-            written =
-                (seek_offset(file, offset) == 0) && (fwrite(bytes, 1u, length, file) == length);
+            if (seek_offset(file, offset) == 0) {
+                written = (bytes == NULL_PTR) ? write_erased(file, length)
+                                              : (fwrite(bytes, 1u, length, file) == length);
+            }
             if (fclose(file) != 0) {
                 written = FALSE;
             }
@@ -105,26 +121,28 @@ Fls_HostResultType Fls_HostSectorCommit(
     uint8 *target = &image[offset];
     const boolean cut = cut_armed && (bytes_until_cut <= length);
     const uint32 count = cut ? bytes_until_cut : length;
-    Fls_HostResultType result = FLS_HOST_FAILED;
-    if ((source == NULL_PTR) || can_program(target, source, count)) {
+    Fls_HostResultType result;
+    if ((source != NULL_PTR) && !can_program(target, source, count)) {
+        result = FLS_HOST_FAILED;
+    } else if (!persist(path, source, offset, count)) {
+        result = FLS_HOST_MEDIA_FAILED;
+    } else {
         if (source == NULL_PTR) {
             (void)memset(target, FLS_HOST_ERASED, count);
         } else {
             (void)memcpy(target, source, count);
         }
-        if (persist(path, target, offset, count)) {
-            result = FLS_HOST_COMMITTED;
-            if (cut) {
-                cut_armed = FALSE;
-                if (path == NULL_PTR) {
-                    interrupted_image = image;
-                }
-                result = FLS_HOST_POWER_LOSS;
-            } else if (cut_armed) {
-                bytes_until_cut -= count;
-            } else {
-                /* Fault injection is inactive. */
+        result = FLS_HOST_COMMITTED;
+        if (cut) {
+            cut_armed = FALSE;
+            if (path == NULL_PTR) {
+                interrupted_image = image;
             }
+            result = FLS_HOST_POWER_LOSS;
+        } else if (cut_armed) {
+            bytes_until_cut -= count;
+        } else {
+            /* Fault injection is inactive. */
         }
     }
     return result;

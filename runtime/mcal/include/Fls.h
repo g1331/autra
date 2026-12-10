@@ -41,7 +41,7 @@ typedef struct {
  * @param[in] ConfigPtr Immutable configuration borrowed while initialized.
  * @par Return
  * None.
- * Preconditions: The device is uninitialized and the backing path is exclusively owned.
+ * Preconditions: The device is uninitialized or recovering from a file I/O failure.
  * Context: Startup, outside exclusive areas.
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows the configuration, image and optional path.

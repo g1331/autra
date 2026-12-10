@@ -316,6 +316,28 @@ static void test_torn_ram_only_write_survives_simulated_reset(void)
     assert_erased(&image[2], TEST_FLS_TOTAL_SIZE - 2u);
 }
 
+static void test_file_failure_refuses_further_jobs_until_reload(void)
+{
+    uint8 readback[sizeof(payload)] = {0u};
+    initialize();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
+    TEST_ASSERT_EQUAL_INT(0, remove(image_path));
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_FAILED, Fls_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(1u, events.failed);
+    assert_erased(image, TEST_FLS_TOTAL_SIZE);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Read(0u, readback, sizeof(readback)));
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_FAILED, Fls_GetJobResult());
+
+    initialize();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Read(0u, readback, sizeof(readback)));
+    for (unsigned i = 0u; i < 3u; ++i) {
+        Fls_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+    assert_erased(readback, sizeof(readback));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -326,5 +348,6 @@ int main(void)
     RUN_TEST(test_torn_write_survives_reinitialization);
     RUN_TEST(test_torn_erase_survives_reinitialization);
     RUN_TEST(test_torn_ram_only_write_survives_simulated_reset);
+    RUN_TEST(test_file_failure_refuses_further_jobs_until_reload);
     return UNITY_END();
 }
