@@ -1,6 +1,49 @@
 use super::super::c_layout::Item;
 use super::super::{PlanDiagnostic, c_layout};
 
+#[derive(Default)]
+pub(super) struct RuntimeConfigSource {
+    pub includes: String,
+    pub scheduler_includes: String,
+    pub versions: String,
+    pub private_data: String,
+    pub public_data: String,
+    pub private_functions: String,
+    pub public_functions: String,
+}
+
+impl RuntimeConfigSource {
+    pub fn render(self) -> String {
+        let mut output = String::from(
+            "/** @file Immutable communication configuration and single-owner stack dispatch. */\n#define RTE_CORE\n",
+        );
+        for (title, body) in [
+            (
+                "Includes",
+                self.includes
+                    + "#include \"Det.h\"\n#include \"Det_Externals.h\"\n"
+                    + &self.scheduler_includes,
+            ),
+            ("Version Checks", self.versions),
+            ("Private Data", self.private_data),
+            ("Public Data", self.public_data),
+            ("Private Functions", self.private_functions),
+            ("Public Functions & Callbacks", self.public_functions),
+        ] {
+            c_layout::append_banner(&mut output, title, &body);
+        }
+        output
+    }
+}
+
+/// Declare mapped callbacks before the configuration tables that take their addresses.
+pub(super) fn config_callbacks(output: &mut String, scope: &str, declarations: &str) {
+    let prefix = format!("RTE_{scope}");
+    output.push_str(&c_layout::section(&prefix, "Rte", "CODE", true));
+    output.push_str(declarations);
+    output.push_str(&c_layout::section(&prefix, "Rte", "CODE", false));
+}
+
 /// Writes one constant in its module's pre-build configuration data section.
 pub(super) fn config_data(output: &mut String, scope: &str, declaration: &str, items: &[Item]) {
     config_data_with_reason(output, scope, declaration, items, false);

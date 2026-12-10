@@ -1,26 +1,32 @@
-/** @file Nm dispatches selected CAN channels between ComM and CanNm. */
+/** @file Nm dispatches selected CAN channels between ComM and CanNm.
+ * Init publishes the immutable channel configuration before requests begin.
+ */
+
+/* === Includes =========================================================== */
 #include "Nm.h"
+#include "CanNm.h"
+#include "ComM_Nm.h"
+#include "Det.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(NM_AR_RELEASE_MAJOR_VERSION) || !defined(NM_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> Nm.h: missing AUTOSAR release"
 #elif (NM_AR_RELEASE_MAJOR_VERSION != 4U) || (NM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Nm.c -> Nm.h: incompatible AUTOSAR release"
 #endif
-#include "CanNm.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> CanNm.h: missing AUTOSAR release"
 #elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Nm.c -> CanNm.h: incompatible AUTOSAR release"
 #endif
-#include "ComM_Nm.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> ComM_Nm.h: missing AUTOSAR release"
 #elif (COMM_AR_RELEASE_MAJOR_VERSION != 4U) || (COMM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Nm.c -> ComM_Nm.h: incompatible AUTOSAR release"
 #endif
-#include "Det.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> Det.h: missing AUTOSAR release"
@@ -28,6 +34,7 @@
 #error "Nm.c -> Det.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Macros ===================================================== */
 #define NM_SID_INIT          0x00u
 #define NM_SID_PASSIVE_START 0x01u
 #define NM_SID_REQUEST       0x02u
@@ -43,11 +50,13 @@
 #define NM_E_PARAM_POINTER   0x02u
 #define NM_E_TX_TIMEOUT      0x80u
 
+/* === Private Data ======================================================= */
 #define NM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Nm_MemMap.h"
 static NM_VAR_CLEARED const Nm_ConfigType *nm_config; /**< Written only during Init. */
 #define NM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Nm_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> Nm_MemMap.h: missing AUTOSAR release"
@@ -55,9 +64,9 @@ static NM_VAR_CLEARED const Nm_ConfigType *nm_config; /**< Written only during I
 #error "Nm.c -> Nm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Functions ================================================== */
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
-
 static NM_CODE boolean Nm_Check(NetworkHandleType network, uint8 service)
 {
     boolean valid = FALSE;
@@ -76,7 +85,12 @@ static NM_CODE boolean Nm_Check(NetworkHandleType network, uint8 service)
     }
     return valid;
 }
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
 
+/* === Public Functions & Callbacks ======================================= */
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_CODE void Nm_Init(const Nm_ConfigType *ConfigPtr)
 {
     if (ConfigPtr == NULL_PTR) {

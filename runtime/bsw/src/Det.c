@@ -1,9 +1,14 @@
-/** @file R24-11 reporting behavior for the selected no-storage DET. */
-#include "Det.h"
-#include "Det_Platform.h"
-#include "SchM_Det.h"
-#include <stddef.h>
+/** @file R24-11 reporting behavior for the selected no-storage DET.
+ * DET_STATE protects configuration publication; reporting invokes hooks outside the area.
+ */
 
+/* === Includes =========================================================== */
+#include "Det_Platform.h"
+#include <stddef.h>
+#include "Det.h"
+#include "SchM_Det.h"
+
+/* === Private Data ======================================================= */
 #define DET_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h"
 static const Det_ConfigType *det_configuration DET_VAR_CLEARED; /**< DET_STATE; reset by Init. */
@@ -11,6 +16,7 @@ static boolean det_ready DET_VAR_CLEARED; /**< DET_STATE; Init publishes configu
 #define DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h"
 
+/* === Private Functions ================================================== */
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
 static DET_CODE boolean Det_ValidConfig(const Det_ConfigType *ConfigPtr)
@@ -36,7 +42,12 @@ static DET_CODE boolean Det_ValidConfig(const Det_ConfigType *ConfigPtr)
     }
     return valid;
 }
+#define DET_STOP_SEC_CODE
+#include "Det_MemMap.h"
 
+/* === Public Functions & Callbacks ======================================= */
+#define DET_START_SEC_CODE
+#include "Det_MemMap.h"
 DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr)
 {
     SchM_Enter_Det_DET_STATE();

@@ -1,42 +1,72 @@
-/** @file Standard CanIf for configured CAN controllers and immutable routes. */
+/** @file Standard CanIf for configured CAN controllers and immutable routes.
+ * CANIF_STATE protects controller modes and Tx ledgers; driver and upper-layer calls run outside
+ * it.
+ */
+
+/* === Includes =========================================================== */
 #include "CanIf.h"
 #include "Can.h"
+#include "LSduR_CanIf.h"
+#include "Ecu_ProfileConfig.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
+#include "CanNm.h"
+#endif
+#include "Det.h"
+#include "SchM_CanIf.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> Can.h: missing AUTOSAR release"
 #elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.c -> Can.h: incompatible AUTOSAR release"
 #endif
-#include "Det.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.c -> Det.h: incompatible AUTOSAR release"
 #endif
-#include "LSduR_CanIf.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LSDUR_AR_RELEASE_MAJOR_VERSION) || !defined(LSDUR_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> LSduR_CanIf.h: missing AUTOSAR release"
 #elif (LSDUR_AR_RELEASE_MAJOR_VERSION != 4U) || (LSDUR_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.c -> LSduR_CanIf.h: incompatible AUTOSAR release"
 #endif
-#include "SchM_CanIf.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> SchM_CanIf.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.c -> SchM_CanIf.h: incompatible AUTOSAR release"
 #endif
-#include "Ecu_ProfileConfig.h"
 #if (ECU_CANNM_ENABLED == STD_ON)
-#include "CanNm.h"
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> CanNm.h: missing AUTOSAR release"
 #elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.c -> CanNm.h: incompatible AUTOSAR release"
 #endif
 #endif
+
+/* === Private Types ====================================================== */
+typedef struct {
+    Can_ControllerStateType mode; /**< Latest indicated controller mode. */
+    CanIf_PduModeType pdu_mode;   /**< Channel-local admission mode. */
+    uint32 stops;                 /**< Number of cancellations, preserved across Init. */
+    uint32 mode_writes;           /**< PDU-mode revision. */
+} CanIf_ControllerStateType;
+typedef struct {
+    Can_PduType pdu;      /**< Driver request. */
+    Can_HwHandleType hoh; /**< Driver transmit handle. */
+    uint16 route;         /**< Ledger index, or CANIF_TX_CAPACITY when refused. */
+    uint16 slot;          /**< Owner's controller state index. */
+    uint32 lifetime;      /**< Configuration lifetime at admission. */
+    uint32 stops;         /**< Owner's stop revision at admission. */
+    uint8 frame_offset;   /**< Mapped byte offset captured at admission. */
+    uint8 frame_length;   /**< Mapped frame length captured at admission. */
+    uint8 errors[2];      /**< Runtime errors delivered outside CANIF_STATE. */
+} CanIf_TxAdmissionType;
+
+/* === Private Data ======================================================= */
 #define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanIf_MemMap.h"
 /* CANIF_STATE protects every object below. Init and DeInit clear the configuration/controller state
@@ -44,39 +74,35 @@
  * preserved. */
 static const CanIf_ConfigType *canif_configuration
     CANIF_VAR_CLEARED; /**< Init installs or clears; DeInit clears. */
-typedef struct {
-    Can_ControllerStateType mode; /**< Latest indicated controller mode. */
-    CanIf_PduModeType pdu_mode;   /**< Channel-local admission mode. */
-    uint32 stops;                 /**< Number of cancellations, preserved across Init. */
-    uint32 mode_writes;           /**< PDU-mode revision. */
-} CanIf_ControllerStateType;
-static CanIf_ControllerStateType
-    canif_controllers[CANIF_CONTROLLER_CAPACITY] CANIF_VAR_CLEARED; /**< Controller-local state,
-                                                                       reset by Init and DeInit. */
+/** Controller-local state, reset by Init and DeInit. */
+static CanIf_ControllerStateType canif_controllers[CANIF_CONTROLLER_CAPACITY] CANIF_VAR_CLEARED;
 /* Tx ledger per L-PDU. Driver calls run outside the area, so a request is
  * reserved before Can_Write and settled after it: `writing` counts reservations whose
  * Can_Write has not returned, `early` the confirmations that already answered one of
  * them, `accepted` settled requests awaiting their result, and `owed` E_NOT_OK results of
  * cancelled requests still to be delivered. A request gets exactly one result. */
-static uint32 canif_accepted[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Accepted requests per L-PDU;
-                                                                      Init resets. */
+/** Accepted requests per L-PDU; Init resets. */
+static uint32 canif_accepted[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED;
 static uint32
     owed[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Cancelled results owed; Init resets. */
 static uint8
     writing[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Unsettled driver calls; Init resets. */
-static uint8 early[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Confirmations before driver return;
-                                                            Init resets. */
+/** Confirmations before driver return; Init resets. */
+static uint8 early[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED;
 /* Init/DeInit end every request silently; a stop cancels what was accepted before it;
  * every PDU mode write lets a check-then-set request detect a newer decision. */
 static uint32 canif_generation CANIF_VAR_CLEARED; /**< Configuration lifetime; Init increments. */
 #define CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanIf_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> CanIf_MemMap.h: missing AUTOSAR release"
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.c -> CanIf_MemMap.h: incompatible AUTOSAR release"
 #endif
+
+/* === Private Functions ================================================== */
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 static CANIF_CODE boolean CanIf_Matches(const CanIf_RxPduConfigType *route, Can_IdType id)
@@ -186,6 +212,7 @@ static CANIF_CODE boolean CanIf_Valid(const CanIf_ConfigType *config)
     }
     return valid;
 }
+
 /* Called inside the area: start a new lifetime with no request outstanding. */
 static CANIF_CODE void CanIf_Reset(void)
 {
@@ -203,6 +230,7 @@ static CANIF_CODE void CanIf_Reset(void)
         early[i] = 0u;
     }
 }
+
 /* Called inside the area: the controller stopped, so every accepted request fails once
  * (SWS_CANIF_00739); requests still in Can_Write settle against the stop count. */
 static CANIF_CODE void CanIf_CancelAccepted(uint8 controller, CanIf_ControllerStateType *state)
@@ -294,25 +322,7 @@ static CANIF_CODE void CanIf_DeliverOwed(uint8 controller)
         }
     }
 }
-/* An invalid set leaves CanIf uninitialized, never on a previous set (SWS_CANIF_00661). */
-CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
-{
-    SchM_Enter_CanIf_CANIF_STATE();
-    if (CanIf_Valid(ConfigPtr) == TRUE) {
-        canif_configuration = ConfigPtr;
-    } else {
-        canif_configuration = NULL_PTR;
-    }
-    CanIf_Reset();
-    SchM_Exit_CanIf_CANIF_STATE();
-}
-CANIF_CODE void CanIf_DeInit(void)
-{
-    SchM_Enter_CanIf_CANIF_STATE();
-    canif_configuration = NULL_PTR;
-    CanIf_Reset();
-    SchM_Exit_CanIf_CANIF_STATE();
-}
+
 /* Called inside the area: the driver controller of a configured CanIf controller. */
 static CANIF_CODE uint8 CanIf_Driver(uint8 ControllerId, uint8 *driver)
 {
@@ -324,166 +334,6 @@ static CANIF_CODE uint8 CanIf_Driver(uint8 ControllerId, uint8 *driver)
     }
     return valid;
 }
-CANIF_CODE Std_ReturnType
-CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode)
-{
-    Std_ReturnType result = E_NOT_OK;
-    uint8 driver = 0u;
-    uint8 valid;
-    uint32 decision = 0u;
-    SchM_Enter_CanIf_CANIF_STATE();
-    valid = CanIf_Driver(ControllerId, &driver);
-    const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
-    if (slot < CANIF_CONTROLLER_CAPACITY) {
-        decision = canif_controllers[slot].mode_writes;
-    }
-    SchM_Exit_CanIf_CANIF_STATE();
-    if (valid != 0u) {
-        result = Can_SetControllerMode(driver, ControllerMode);
-    }
-    if ((result == E_OK) && (slot < CANIF_CONTROLLER_CAPACITY)) {
-        SchM_Enter_CanIf_CANIF_STATE();
-        /* A PDU mode decided while the driver call ran is newer than this one. */
-        CanIf_ControllerStateType *state = &canif_controllers[slot];
-        if (decision == state->mode_writes) {
-            if (ControllerMode == CAN_CS_STOPPED) {
-                state->pdu_mode = CANIF_TX_OFFLINE;
-                ++state->mode_writes;
-            } else if (ControllerMode == CAN_CS_SLEEP) {
-                state->pdu_mode = CANIF_OFFLINE;
-                ++state->mode_writes;
-            } else {
-                /* STARTED leaves the PDU mode to its completion. */
-            }
-        }
-        SchM_Exit_CanIf_CANIF_STATE();
-    }
-    return result;
-}
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr)
-{
-    Std_ReturnType result = E_NOT_OK;
-    uint8 driver = 0u;
-    uint8 valid;
-    SchM_Enter_CanIf_CANIF_STATE();
-    valid = CanIf_Driver(ControllerId, &driver);
-    SchM_Exit_CanIf_CANIF_STATE();
-    if ((valid != 0u) && (ControllerModePtr != NULL_PTR)) {
-        result = Can_GetControllerMode(driver, ControllerModePtr);
-    }
-    return result;
-}
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr)
-{
-    Std_ReturnType result = E_NOT_OK;
-    uint8 driver = 0u;
-    uint8 valid;
-    SchM_Enter_CanIf_CANIF_STATE();
-    valid = CanIf_Driver(ControllerId, &driver);
-    SchM_Exit_CanIf_CANIF_STATE();
-    if ((valid != 0u) && (ErrorStatePtr != NULL_PTR)) {
-        result = Can_GetControllerErrorState(driver, ErrorStatePtr);
-    }
-    return result;
-}
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr)
-{
-    Std_ReturnType result = E_NOT_OK;
-    uint8 driver = 0u;
-    uint8 valid;
-    SchM_Enter_CanIf_CANIF_STATE();
-    valid = CanIf_Driver(ControllerId, &driver);
-    SchM_Exit_CanIf_CANIF_STATE();
-    if ((valid != 0u) && (RxErrorCounterPtr != NULL_PTR)) {
-        result = Can_GetControllerRxErrorCounter(driver, RxErrorCounterPtr);
-    }
-    return result;
-}
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr)
-{
-    Std_ReturnType result = E_NOT_OK;
-    uint8 driver = 0u;
-    uint8 valid;
-    SchM_Enter_CanIf_CANIF_STATE();
-    valid = CanIf_Driver(ControllerId, &driver);
-    SchM_Exit_CanIf_CANIF_STATE();
-    if ((valid != 0u) && (TxErrorCounterPtr != NULL_PTR)) {
-        result = Can_GetControllerTxErrorCounter(driver, TxErrorCounterPtr);
-    }
-    return result;
-}
-CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest)
-{
-    Std_ReturnType result = E_NOT_OK;
-    uint8 retry = 1u;
-    while (retry != 0u) {
-        Can_ControllerStateType actual_mode = CAN_CS_UNINIT;
-        uint8 driver = 0u;
-        uint8 valid;
-        uint32 decision = 0u;
-        uint32 lifetime;
-        retry = 0u;
-        SchM_Enter_CanIf_CANIF_STATE();
-        valid = CanIf_Driver(ControllerId, &driver);
-        const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
-        if (slot < CANIF_CONTROLLER_CAPACITY) {
-            decision = canif_controllers[slot].mode_writes;
-        }
-        lifetime = canif_generation;
-        SchM_Exit_CanIf_CANIF_STATE();
-        if ((valid != 0u) && (slot < CANIF_CONTROLLER_CAPACITY)) {
-            if ((Can_GetControllerMode(driver, &actual_mode) == E_OK) &&
-                (actual_mode == CAN_CS_STARTED) &&
-                ((PduModeRequest == CANIF_OFFLINE) || (PduModeRequest == CANIF_TX_OFFLINE) ||
-                 (PduModeRequest == CANIF_ONLINE))) {
-                SchM_Enter_CanIf_CANIF_STATE();
-                if (lifetime != canif_generation) {
-                    /* Reinitialized meanwhile: the request belonged to the old lifetime. */
-                } else if (decision != canif_controllers[slot].mode_writes) {
-                    /* A mode change interleaved: decide again against the actual controller. */
-                    retry = 1u;
-                } else {
-                    canif_controllers[slot].pdu_mode = PduModeRequest;
-                    ++canif_controllers[slot].mode_writes;
-                    result = E_OK;
-                }
-                SchM_Exit_CanIf_CANIF_STATE();
-            }
-        }
-    }
-    return result;
-}
-CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr)
-{
-    Std_ReturnType result = E_NOT_OK;
-    SchM_Enter_CanIf_CANIF_STATE();
-    const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
-    if ((slot < CANIF_CONTROLLER_CAPACITY) && (PduModePtr != NULL_PTR)) {
-        *PduModePtr = canif_controllers[slot].pdu_mode;
-        result = E_OK;
-    }
-    SchM_Exit_CanIf_CANIF_STATE();
-    return result;
-}
-typedef struct {
-    Can_PduType pdu;      /**< Driver request. */
-    Can_HwHandleType hoh; /**< Driver transmit handle. */
-    uint16 route;         /**< Ledger index, or CANIF_TX_CAPACITY when refused. */
-    uint16 slot;          /**< Owner's controller state index. */
-    uint32 lifetime;      /**< Configuration lifetime at admission. */
-    uint32 stops;         /**< Owner's stop revision at admission. */
-    uint8 frame_offset;   /**< Mapped byte offset captured at admission. */
-    uint8 frame_length;   /**< Mapped frame length captured at admission. */
-    uint8 errors[2];      /**< Runtime errors delivered outside CANIF_STATE. */
-} CanIf_TxAdmissionType;
 
 /* Called under CANIF_STATE with an installed configuration and a valid route index. */
 static CANIF_CODE void CanIf_ReserveTx(
@@ -548,6 +398,188 @@ static CANIF_CODE void CanIf_SettleTx(const CanIf_TxAdmissionType *request, Std_
     }
     SchM_Exit_CanIf_CANIF_STATE();
 }
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+/* An invalid set leaves CanIf uninitialized, never on a previous set (SWS_CANIF_00661). */
+CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
+{
+    SchM_Enter_CanIf_CANIF_STATE();
+    if (CanIf_Valid(ConfigPtr) == TRUE) {
+        canif_configuration = ConfigPtr;
+    } else {
+        canif_configuration = NULL_PTR;
+    }
+    CanIf_Reset();
+    SchM_Exit_CanIf_CANIF_STATE();
+}
+
+CANIF_CODE void CanIf_DeInit(void)
+{
+    SchM_Enter_CanIf_CANIF_STATE();
+    canif_configuration = NULL_PTR;
+    CanIf_Reset();
+    SchM_Exit_CanIf_CANIF_STATE();
+}
+
+CANIF_CODE Std_ReturnType
+CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 driver = 0u;
+    uint8 valid;
+    uint32 decision = 0u;
+    SchM_Enter_CanIf_CANIF_STATE();
+    valid = CanIf_Driver(ControllerId, &driver);
+    const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
+    if (slot < CANIF_CONTROLLER_CAPACITY) {
+        decision = canif_controllers[slot].mode_writes;
+    }
+    SchM_Exit_CanIf_CANIF_STATE();
+    if (valid != 0u) {
+        result = Can_SetControllerMode(driver, ControllerMode);
+    }
+    if ((result == E_OK) && (slot < CANIF_CONTROLLER_CAPACITY)) {
+        SchM_Enter_CanIf_CANIF_STATE();
+        /* A PDU mode decided while the driver call ran is newer than this one. */
+        CanIf_ControllerStateType *state = &canif_controllers[slot];
+        if (decision == state->mode_writes) {
+            if (ControllerMode == CAN_CS_STOPPED) {
+                state->pdu_mode = CANIF_TX_OFFLINE;
+                ++state->mode_writes;
+            } else if (ControllerMode == CAN_CS_SLEEP) {
+                state->pdu_mode = CANIF_OFFLINE;
+                ++state->mode_writes;
+            } else {
+                /* STARTED leaves the PDU mode to its completion. */
+            }
+        }
+        SchM_Exit_CanIf_CANIF_STATE();
+    }
+    return result;
+}
+
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 driver = 0u;
+    uint8 valid;
+    SchM_Enter_CanIf_CANIF_STATE();
+    valid = CanIf_Driver(ControllerId, &driver);
+    SchM_Exit_CanIf_CANIF_STATE();
+    if ((valid != 0u) && (ControllerModePtr != NULL_PTR)) {
+        result = Can_GetControllerMode(driver, ControllerModePtr);
+    }
+    return result;
+}
+
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 driver = 0u;
+    uint8 valid;
+    SchM_Enter_CanIf_CANIF_STATE();
+    valid = CanIf_Driver(ControllerId, &driver);
+    SchM_Exit_CanIf_CANIF_STATE();
+    if ((valid != 0u) && (ErrorStatePtr != NULL_PTR)) {
+        result = Can_GetControllerErrorState(driver, ErrorStatePtr);
+    }
+    return result;
+}
+
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
+ * controls. */
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 driver = 0u;
+    uint8 valid;
+    SchM_Enter_CanIf_CANIF_STATE();
+    valid = CanIf_Driver(ControllerId, &driver);
+    SchM_Exit_CanIf_CANIF_STATE();
+    if ((valid != 0u) && (RxErrorCounterPtr != NULL_PTR)) {
+        result = Can_GetControllerRxErrorCounter(driver, RxErrorCounterPtr);
+    }
+    return result;
+}
+
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
+ * controls. */
+CANIF_CODE Std_ReturnType
+CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 driver = 0u;
+    uint8 valid;
+    SchM_Enter_CanIf_CANIF_STATE();
+    valid = CanIf_Driver(ControllerId, &driver);
+    SchM_Exit_CanIf_CANIF_STATE();
+    if ((valid != 0u) && (TxErrorCounterPtr != NULL_PTR)) {
+        result = Can_GetControllerTxErrorCounter(driver, TxErrorCounterPtr);
+    }
+    return result;
+}
+
+CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 retry = 1u;
+    while (retry != 0u) {
+        Can_ControllerStateType actual_mode = CAN_CS_UNINIT;
+        uint8 driver = 0u;
+        uint8 valid;
+        uint32 decision = 0u;
+        uint32 lifetime;
+        retry = 0u;
+        SchM_Enter_CanIf_CANIF_STATE();
+        valid = CanIf_Driver(ControllerId, &driver);
+        const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
+        if (slot < CANIF_CONTROLLER_CAPACITY) {
+            decision = canif_controllers[slot].mode_writes;
+        }
+        lifetime = canif_generation;
+        SchM_Exit_CanIf_CANIF_STATE();
+        if ((valid != 0u) && (slot < CANIF_CONTROLLER_CAPACITY)) {
+            if ((Can_GetControllerMode(driver, &actual_mode) == E_OK) &&
+                (actual_mode == CAN_CS_STARTED) &&
+                ((PduModeRequest == CANIF_OFFLINE) || (PduModeRequest == CANIF_TX_OFFLINE) ||
+                 (PduModeRequest == CANIF_ONLINE))) {
+                SchM_Enter_CanIf_CANIF_STATE();
+                if (lifetime != canif_generation) {
+                    /* Reinitialized meanwhile: the request belonged to the old lifetime. */
+                } else if (decision != canif_controllers[slot].mode_writes) {
+                    /* A mode change interleaved: decide again against the actual controller. */
+                    retry = 1u;
+                } else {
+                    canif_controllers[slot].pdu_mode = PduModeRequest;
+                    ++canif_controllers[slot].mode_writes;
+                    result = E_OK;
+                }
+                SchM_Exit_CanIf_CANIF_STATE();
+            }
+        }
+    }
+    return result;
+}
+
+CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr)
+{
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_CanIf_CANIF_STATE();
+    const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
+    if ((slot < CANIF_CONTROLLER_CAPACITY) && (PduModePtr != NULL_PTR)) {
+        *PduModePtr = canif_controllers[slot].pdu_mode;
+        result = E_OK;
+    }
+    SchM_Exit_CanIf_CANIF_STATE();
+    return result;
+}
 
 CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
@@ -602,6 +634,7 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
     }
     return result;
 }
+
 CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId)
 {
     uint8 deliver = 0u;
@@ -636,6 +669,7 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId)
         CanIf_NotifyTx(CanTxPduId, E_OK);
     }
 }
+
 CANIF_CODE void CanIf_ControllerModeIndication(
     uint8 ControllerId,
     Can_ControllerStateType ControllerMode)
@@ -666,6 +700,7 @@ CANIF_CODE void CanIf_ControllerModeIndication(
         notify(ControllerId, ControllerMode);
     }
 }
+
 CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId)
 {
     CanIf_BusOffNotificationType notify = NULL_PTR;
@@ -704,6 +739,7 @@ CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId)
         notify(ControllerId);
     }
 }
+
 CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
 {
     uint8 deliver = 0u;

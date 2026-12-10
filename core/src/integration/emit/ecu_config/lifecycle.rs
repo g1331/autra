@@ -3,6 +3,7 @@ use super::super::{
     PlanDescription, PlanDiagnostic, ValidatedIntegrationPlan, artifacts, c_layout, can_runtime,
     com, composition, handoff, memmap, mode_binding, outputs,
 };
+use super::configuration_data::RuntimeConfigSource;
 use super::failure;
 use crate::integration::INTEGRATION_FORMAT;
 use crate::target::BuildTarget;
@@ -225,14 +226,15 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
 pub(super) fn append_stack_lifecycle(
     description: &PlanDescription,
     com: &com::ComRuntimeContract,
-    config: &mut String,
+    source: &mut RuntimeConfigSource,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     if description.persistence.is_some() {
-        config.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"NvM.h\"\n");
+        source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"NvM.h\"\n");
     }
     if description.dem.is_some() {
-        config.push_str("#include \"Dem.h\"\n");
+        source.includes.push_str("#include \"Dem.h\"\n");
     }
+    let config = &mut source.public_functions;
     for testing in [true, false] {
         config.push_str(if testing {
             "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)\n"
@@ -253,7 +255,7 @@ pub(super) fn emit_schm_main_and_package_outputs(
     composition: &composition::CompositionContract,
     communication: &can_runtime::CommunicationRuntimeContract,
     authentication_group: &str,
-    mut config: String,
+    mut config: RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let description = plan.description();
@@ -262,30 +264,30 @@ pub(super) fn emit_schm_main_and_package_outputs(
             "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state)",
             &format!("(void)SchM_Switch_Dcm_{authentication_group}(state);"),
         );
-        config.push_str(&format!(
+        config.private_functions.push_str(&format!(
             r#"{start_code}{function}
 {stop_code}"#,
             start_code = c_layout::section("RTE_Dcm", "Rte", "CODE", true),
             stop_code = c_layout::section("RTE_Dcm", "Rte", "CODE", false)
         ));
     }
-    config.push_str(&c_layout::release_check(
+    config.private_data.push_str(&c_layout::release_check(
         "Ecu_RuntimeConfig.c",
         "Rte_MemMap.h",
         "MEMMAP",
     ));
-    outputs.emit(ECU, "src/Ecu_RuntimeConfig.c", config)?;
+    outputs.emit(ECU, "src/Ecu_RuntimeConfig.c", config.render())?;
     let mode_scope = memmap::dcm_scope(composition);
     let path = "src/SchM_Main.c";
+    let (mode_data, mode_functions) =
+        mode_binding::storage(composition, mode_scope, authentication_group);
     let lifecycle = outputs::render(
         outputs.template(ECU, path)?,
         path,
         &[
             outputs::Edit::Every("@PARTITION@", &communication.partition.id.to_string()),
-            outputs::Edit::Once(
-                "@MODES@",
-                &mode_binding::storage(composition, mode_scope, authentication_group),
-            ),
+            outputs::Edit::Once("@MODE_DATA@", &mode_data),
+            outputs::Edit::Once("@MODE_FUNCTIONS@", &mode_functions),
             outputs::Edit::Once(
                 "@MODE_INCLUDES@",
                 &composition

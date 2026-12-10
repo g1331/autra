@@ -1,7 +1,10 @@
 /** @file ARTI trace context and event emission for OS tasks, ISRs, hooks and services. */
+
+/* === Includes =========================================================== */
 #include "Os_Arti.h"
 #include <assert.h>
 
+/* === Private Data ======================================================= */
 #define OS_START_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 OS_MEMMAP static OS_THREAD_LOCAL uint32
@@ -11,152 +14,23 @@ OS_MEMMAP static OS_THREAD_LOCAL uint32
     os_arti_service_depth; /**< Actor TLS service depth; CallerSave resets, not Init. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Os_Arti.c -> Os_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Os_Arti.c -> Os_MemMap.h: incompatible AUTOSAR release"
-#endif
 #define OS_START_SEC_VAR_CLEARED_TLS_8
 #include "Os_MemMap.h"
 OS_MEMMAP static OS_THREAD_LOCAL StatusType
     os_arti_access_status; /**< Actor TLS access result; CallerSave resets, not Init. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_8
 #include "Os_MemMap.h"
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Os_Arti.c -> Os_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Os_Arti.c -> Os_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Functions ================================================== */
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_ArtiAccessResult(StatusType status) { os_arti_access_status = status; }
-
-OS_MEMMAP sint32 Os_ArtiAccessValid(void) { return (os_arti_access_status == E_OK) ? 1 : 0; }
-
-OS_MEMMAP StatusType Os_ArtiAccessStatus(void) { return os_arti_access_status; }
-
-OS_MEMMAP Os_ArtiCallerType Os_ArtiCallerSave(void)
-{
-    const Arti_AddressCaptureType address = Arti_SaveAddressCapture();
-    const Os_ArtiCallerType previous =
-        {os_arti_internal_depth, os_arti_service_depth, os_arti_access_status, address};
-    os_arti_internal_depth = 0u;
-    os_arti_service_depth = 0u;
-    os_arti_access_status = E_OK;
-    return previous;
-}
-
-OS_MEMMAP void Os_ArtiCallerRestore(Os_ArtiCallerType caller)
-{
-    os_arti_internal_depth = caller.internal_depth;
-    os_arti_service_depth = caller.service_depth;
-    os_arti_access_status = caller.access_status;
-    Arti_RestoreAddressCapture(caller.address);
-}
-
-OS_MEMMAP void Os_ArtiInternalEnter(void) { ++os_arti_internal_depth; }
-
-OS_MEMMAP void Os_ArtiInternalLeave(void)
-{
-    assert(os_arti_internal_depth != 0u);
-    --os_arti_internal_depth;
-}
-
-OS_MEMMAP sint32 Os_ArtiServiceEnter(void)
-{
-    const sint32 application =
-        ((os_arti_internal_depth == 0u) && (os_arti_service_depth == 0u)) ? 1 : 0;
-    ++os_arti_service_depth;
-    os_arti_access_status = E_OK;
-    return application;
-}
-
-OS_MEMMAP void Os_ArtiServiceLeave(void)
-{
-    assert(os_arti_service_depth != 0u);
-    --os_arti_service_depth;
-}
-
-OS_MEMMAP void Os_ArtiTask(Os_ArtiTaskEventType event, TaskType task)
-{
-    boolean valid = TRUE;
-    switch (event) {
-        case OS_ARTI_TASK_ACTIVATE:
-            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Activate, (uint32)task);
-            break;
-        case OS_ARTI_TASK_START:
-            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Start, (uint32)task);
-            break;
-        case OS_ARTI_TASK_PREEMPT:
-            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Preempt, (uint32)task);
-            break;
-        case OS_ARTI_TASK_WAIT:
-            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Wait, (uint32)task);
-            break;
-        case OS_ARTI_TASK_RELEASE:
-            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Release, (uint32)task);
-            break;
-        case OS_ARTI_TASK_TERMINATE:
-            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Terminate, (uint32)task);
-            break;
-        default:
-            valid = FALSE;
-            break;
-    }
-    if (valid == FALSE) {
-        assert(0);
-    }
-}
-
-OS_MEMMAP void Os_ArtiIsr(ISRType isr, sint32 returning)
-{
-    if (returning != 0) {
-        ARTI_TRACE(NOSUSP, AR_CP_OS_CAT2ISR, Os, 0u, OsCat2Isr_Stop, (uint32)isr);
-    } else {
-        ARTI_TRACE(NOSUSP, AR_CP_OS_CAT2ISR, Os, 0u, OsCat2Isr_Start, (uint32)isr);
-    }
-}
-
-OS_MEMMAP void Os_ArtiHook(Os_HookPhaseType hook, StatusType error, sint32 returning)
-{
-    switch (hook) {
-        case OS_HOOK_ERROR:
-            if (returning != 0) {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ErrorHook_Return, 0u);
-            } else {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ErrorHook_Start, (uint32)error);
-            }
-            break;
-        case OS_HOOK_PRE:
-            if (returning != 0) {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PreTaskHook_Return, 0u);
-            } else {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PreTaskHook_Start, 0u);
-            }
-            break;
-        case OS_HOOK_POST:
-            if (returning != 0) {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PostTaskHook_Return, 0u);
-            } else {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PostTaskHook_Start, 0u);
-            }
-            break;
-        case OS_HOOK_STARTUP:
-            if (returning != 0) {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_StartupHook_Return, 0u);
-            } else {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_StartupHook_Start, 0u);
-            }
-            break;
-        case OS_HOOK_SHUTDOWN:
-            if (returning != 0) {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ShutdownHook_Return, 0u);
-            } else {
-                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ShutdownHook_Start, (uint32)error);
-            }
-            break;
-        default:
-            /* AlarmCallback and NONE have no OS Hook events in this class. */
-            break;
-    }
-}
-
 OS_MEMMAP static boolean os_arti_start_core_task(OSServiceIdType service, uint32 p)
 {
     boolean handled = TRUE;
@@ -806,6 +680,143 @@ OS_MEMMAP static boolean os_arti_return_os_interrupts(OSServiceIdType service, u
             break;
     }
     return handled;
+}
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+OS_MEMMAP void Os_ArtiAccessResult(StatusType status) { os_arti_access_status = status; }
+
+OS_MEMMAP sint32 Os_ArtiAccessValid(void) { return (os_arti_access_status == E_OK) ? 1 : 0; }
+
+OS_MEMMAP StatusType Os_ArtiAccessStatus(void) { return os_arti_access_status; }
+
+OS_MEMMAP Os_ArtiCallerType Os_ArtiCallerSave(void)
+{
+    const Arti_AddressCaptureType address = Arti_SaveAddressCapture();
+    const Os_ArtiCallerType previous =
+        {os_arti_internal_depth, os_arti_service_depth, os_arti_access_status, address};
+    os_arti_internal_depth = 0u;
+    os_arti_service_depth = 0u;
+    os_arti_access_status = E_OK;
+    return previous;
+}
+
+OS_MEMMAP void Os_ArtiCallerRestore(Os_ArtiCallerType caller)
+{
+    os_arti_internal_depth = caller.internal_depth;
+    os_arti_service_depth = caller.service_depth;
+    os_arti_access_status = caller.access_status;
+    Arti_RestoreAddressCapture(caller.address);
+}
+
+OS_MEMMAP void Os_ArtiInternalEnter(void) { ++os_arti_internal_depth; }
+
+OS_MEMMAP void Os_ArtiInternalLeave(void)
+{
+    assert(os_arti_internal_depth != 0u);
+    --os_arti_internal_depth;
+}
+
+OS_MEMMAP sint32 Os_ArtiServiceEnter(void)
+{
+    const sint32 application =
+        ((os_arti_internal_depth == 0u) && (os_arti_service_depth == 0u)) ? 1 : 0;
+    ++os_arti_service_depth;
+    os_arti_access_status = E_OK;
+    return application;
+}
+
+OS_MEMMAP void Os_ArtiServiceLeave(void)
+{
+    assert(os_arti_service_depth != 0u);
+    --os_arti_service_depth;
+}
+
+OS_MEMMAP void Os_ArtiTask(Os_ArtiTaskEventType event, TaskType task)
+{
+    boolean valid = TRUE;
+    switch (event) {
+        case OS_ARTI_TASK_ACTIVATE:
+            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Activate, (uint32)task);
+            break;
+        case OS_ARTI_TASK_START:
+            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Start, (uint32)task);
+            break;
+        case OS_ARTI_TASK_PREEMPT:
+            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Preempt, (uint32)task);
+            break;
+        case OS_ARTI_TASK_WAIT:
+            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Wait, (uint32)task);
+            break;
+        case OS_ARTI_TASK_RELEASE:
+            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Release, (uint32)task);
+            break;
+        case OS_ARTI_TASK_TERMINATE:
+            ARTI_TRACE(NOSUSP, AR_CP_OS_TASK, Os, 0u, OsTask_Terminate, (uint32)task);
+            break;
+        default:
+            valid = FALSE;
+            break;
+    }
+    if (valid == FALSE) {
+        assert(0);
+    }
+}
+
+OS_MEMMAP void Os_ArtiIsr(ISRType isr, sint32 returning)
+{
+    if (returning != 0) {
+        ARTI_TRACE(NOSUSP, AR_CP_OS_CAT2ISR, Os, 0u, OsCat2Isr_Stop, (uint32)isr);
+    } else {
+        ARTI_TRACE(NOSUSP, AR_CP_OS_CAT2ISR, Os, 0u, OsCat2Isr_Start, (uint32)isr);
+    }
+}
+
+OS_MEMMAP void Os_ArtiHook(Os_HookPhaseType hook, StatusType error, sint32 returning)
+{
+    switch (hook) {
+        case OS_HOOK_ERROR:
+            if (returning != 0) {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ErrorHook_Return, 0u);
+            } else {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ErrorHook_Start, (uint32)error);
+            }
+            break;
+        case OS_HOOK_PRE:
+            if (returning != 0) {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PreTaskHook_Return, 0u);
+            } else {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PreTaskHook_Start, 0u);
+            }
+            break;
+        case OS_HOOK_POST:
+            if (returning != 0) {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PostTaskHook_Return, 0u);
+            } else {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_PostTaskHook_Start, 0u);
+            }
+            break;
+        case OS_HOOK_STARTUP:
+            if (returning != 0) {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_StartupHook_Return, 0u);
+            } else {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_StartupHook_Start, 0u);
+            }
+            break;
+        case OS_HOOK_SHUTDOWN:
+            if (returning != 0) {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ShutdownHook_Return, 0u);
+            } else {
+                ARTI_TRACE(SPRVSR, AR_CP_OS_HOOK, Os, 0u, OsHook_ShutdownHook_Start, (uint32)error);
+            }
+            break;
+        default:
+            /* AlarmCallback and NONE have no OS Hook events in this class. */
+            break;
+    }
 }
 
 OS_MEMMAP void Os_ArtiService(OSServiceIdType service, uint32 parameter, sint32 returning)

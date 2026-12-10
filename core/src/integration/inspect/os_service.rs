@@ -127,8 +127,11 @@ pub(in crate::integration) fn files(
     );
     let mut clients = String::new();
     let mut source = format!(
-        r#"#include "Rte_Os.h"
-{start_code}"#,
+        r#"/** @file Forward synchronous RTE counter calls to the OS, which serializes counter state. */
+{includes}#include "Rte_Os.h"
+{functions}{start_code}"#,
+        includes = c_layout::banner("Includes"),
+        functions = c_layout::banner("Public Functions & Callbacks"),
         start_code = c_layout::section("RTE_Rte", "Rte", "CODE", true),
     );
     for binding in &contract.operations {

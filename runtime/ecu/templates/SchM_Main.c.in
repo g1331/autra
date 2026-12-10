@@ -1,23 +1,41 @@
+/** @file SchM lifecycle under the ECU owner and mode state under the SchM lock. */
+
+/* === Includes =========================================================== */
 #include "Rte_Main.h"
 #include "Ecu_Target.h"
-#include "SchM_Dcm.h"
 #include "Can_HostLock.h"
+#include "SchM_Dcm.h"
 @MODE_INCLUDES@
+/* === Private Macros ===================================================== */
+
 #define SCHM_LIFECYCLE_UNALLOCATED 0U
 #define SCHM_LIFECYCLE_INITIALIZED 1U
 #define SCHM_LIFECYCLE_STARTED     2U
 #define SCHM_LIFECYCLE_TIMING      3U
 #define SCHM_LIFECYCLE_RETIRED     4U
+
+/* === Private Data ======================================================= */
 #define RTE_Rte_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
 static uint8 schm_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
 #define RTE_Rte_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "SchM_Main.c -> Rte_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "SchM_Main.c -> Rte_MemMap.h: incompatible AUTOSAR release"
+#endif
+@MODE_DATA@
+/* === Public Data ======================================================== */
 #define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
 const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECIFIED = {@PARTITION@u};
 #define RTE_Rte_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
@@ -57,9 +75,4 @@ RTE_Rte_CODE boolean Ecu_SchMReady(void)
 RTE_Rte_CODE boolean Ecu_SchMTimingActive(void) { return schm_lifecycle == SCHM_LIFECYCLE_TIMING; }
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
-@MODES@/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "SchM_Main.c -> Rte_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "SchM_Main.c -> Rte_MemMap.h: incompatible AUTOSAR release"
-#endif
+@MODE_FUNCTIONS@

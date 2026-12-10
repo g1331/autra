@@ -1,11 +1,58 @@
-/** @file Asynchronous single-device NvM using configured permanent RAM and ROM defaults. */
+/** @file Asynchronous single-device NvM using configured permanent RAM and ROM defaults.
+ * NVM_STATE protects admission and progress of the single outstanding job.
+ */
+
+/* === Includes =========================================================== */
 #include "NvM.h"
 #include "Crc.h"
-#include "Det.h"
 #include "Fee.h"
 #include "NvM_Cfg.h"
+#include "Det.h"
 #include "SchM_NvM.h"
 
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> NvM.h: missing AUTOSAR release"
+#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> NvM.h: incompatible AUTOSAR release"
+#endif
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> Crc.h: missing AUTOSAR release"
+#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> Crc.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> Det.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> Det.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> Fee.h: missing AUTOSAR release"
+#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> Fee.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> NvM_Cfg.h: missing AUTOSAR release"
+#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> NvM_Cfg.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> SchM_NvM.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> SchM_NvM.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Macros ===================================================== */
 #define NVM_API_GET_ERROR_STATUS 0x04u
 #define NVM_API_READ_BLOCK       0x06u
 #define NVM_API_WRITE_BLOCK      0x07u
@@ -18,6 +65,7 @@
 #define NVM_E_BLOCK_PENDING  0x15u
 #define NVM_E_QUEUE_FULL     0xA0u
 
+/* === Private Types ====================================================== */
 typedef enum { NVM_NO_REQUEST, NVM_READ, NVM_WRITE } NvM_OperationType;
 typedef struct {
     NvM_OperationType operation;
@@ -29,13 +77,13 @@ typedef struct {
     boolean waiting;     /**< TRUE after Fee accepted this copy; poll before advancing. */
 } NvM_JobType;
 
+/* === Private Data ======================================================= */
 #define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
 static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint16 nvm_block_count =
     NVM_BLOCK_COUNT; /**< Number of configured block descriptors. */
 #define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
-
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 static NVM_VAR_CLEARED boolean
@@ -54,6 +102,14 @@ static NVM_VAR_CLEARED NvM_RequestResultType
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> NvM_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> NvM_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Functions ================================================== */
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
 static NVM_CODE uint16 NvM_Find(NvM_BlockIdType id)
@@ -63,21 +119,6 @@ static NVM_CODE uint16 NvM_Find(NvM_BlockIdType id)
         ++index;
     }
     return index;
-}
-
-NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr)
-{
-    SchM_Enter_NvM_NVM_STATE();
-    if (ConfigPtr == NULL_PTR) {
-        nvm_initialized = TRUE;
-        nvm_multi = NVM_NO_REQUEST;
-        nvm_multi_result = NVM_REQ_OK;
-        nvm_job.operation = NVM_NO_REQUEST;
-        for (uint16 i = 0u; i < NVM_RESULT_CAPACITY; ++i) {
-            nvm_result[i] = NVM_REQ_OK;
-        }
-    }
-    SchM_Exit_NvM_NVM_STATE();
 }
 
 static NVM_CODE void NvM_QueueAll(uint8 api, NvM_OperationType operation)
@@ -94,10 +135,6 @@ static NVM_CODE void NvM_QueueAll(uint8 api, NvM_OperationType operation)
         (void)Det_ReportError(NVM_MODULE_ID, 0u, api, NVM_E_UNINIT);
     }
 }
-
-NVM_CODE void NvM_ReadAll(void) { NvM_QueueAll(NVM_API_READ_ALL, NVM_READ); }
-
-NVM_CODE void NvM_WriteAll(void) { NvM_QueueAll(NVM_API_WRITE_ALL, NVM_WRITE); }
 
 static NVM_CODE Std_ReturnType NvM_Queue(uint8 api, NvM_BlockIdType id, NvM_JobType request)
 {
@@ -126,42 +163,6 @@ static NVM_CODE Std_ReturnType NvM_Queue(uint8 api, NvM_BlockIdType id, NvM_JobT
         (void)Det_ReportError(NVM_MODULE_ID, 0u, api, error);
     } else {
         /* Accepted. */
-    }
-    return result;
-}
-
-NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr)
-{
-    const NvM_JobType request = {NVM_READ, 0u, DstPtr, NULL_PTR, FALSE, FALSE, FALSE};
-    return NvM_Queue(NVM_API_READ_BLOCK, BlockId, request);
-}
-
-NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr)
-{
-    const NvM_JobType request = {NVM_WRITE, 0u, NULL_PTR, SrcPtr, FALSE, FALSE, FALSE};
-    return NvM_Queue(NVM_API_WRITE_BLOCK, BlockId, request);
-}
-
-NVM_CODE Std_ReturnType
-NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr)
-{
-    const uint16 index = NvM_Find(BlockId);
-    Std_ReturnType result = E_NOT_OK;
-    uint8 error = 0u;
-    SchM_Enter_NvM_NVM_STATE();
-    if (!nvm_initialized) {
-        error = NVM_E_UNINIT;
-    } else if ((BlockId != 0u) && (index == nvm_block_count)) {
-        error = NVM_E_PARAM_BLOCK_ID;
-    } else if (RequestResultPtr == NULL_PTR) {
-        error = NVM_E_PARAM_DATA;
-    } else {
-        *RequestResultPtr = (BlockId == 0u) ? nvm_multi_result : nvm_result[index];
-        result = E_OK;
-    }
-    SchM_Exit_NvM_NVM_STATE();
-    if (error != 0u) {
-        (void)Det_ReportError(NVM_MODULE_ID, 0u, NVM_API_GET_ERROR_STATUS, error);
     }
     return result;
 }
@@ -282,6 +283,66 @@ static NVM_CODE NvM_JobType NvM_Claim(void)
     SchM_Exit_NvM_NVM_STATE();
     return job;
 }
+#define NVM_STOP_SEC_CODE
+#include "NvM_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define NVM_START_SEC_CODE
+#include "NvM_MemMap.h"
+NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr)
+{
+    SchM_Enter_NvM_NVM_STATE();
+    if (ConfigPtr == NULL_PTR) {
+        nvm_initialized = TRUE;
+        nvm_multi = NVM_NO_REQUEST;
+        nvm_multi_result = NVM_REQ_OK;
+        nvm_job.operation = NVM_NO_REQUEST;
+        for (uint16 i = 0u; i < NVM_RESULT_CAPACITY; ++i) {
+            nvm_result[i] = NVM_REQ_OK;
+        }
+    }
+    SchM_Exit_NvM_NVM_STATE();
+}
+
+NVM_CODE void NvM_ReadAll(void) { NvM_QueueAll(NVM_API_READ_ALL, NVM_READ); }
+
+NVM_CODE void NvM_WriteAll(void) { NvM_QueueAll(NVM_API_WRITE_ALL, NVM_WRITE); }
+
+NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr)
+{
+    const NvM_JobType request = {NVM_READ, 0u, DstPtr, NULL_PTR, FALSE, FALSE, FALSE};
+    return NvM_Queue(NVM_API_READ_BLOCK, BlockId, request);
+}
+
+NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr)
+{
+    const NvM_JobType request = {NVM_WRITE, 0u, NULL_PTR, SrcPtr, FALSE, FALSE, FALSE};
+    return NvM_Queue(NVM_API_WRITE_BLOCK, BlockId, request);
+}
+
+NVM_CODE Std_ReturnType
+NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr)
+{
+    const uint16 index = NvM_Find(BlockId);
+    Std_ReturnType result = E_NOT_OK;
+    uint8 error = 0u;
+    SchM_Enter_NvM_NVM_STATE();
+    if (!nvm_initialized) {
+        error = NVM_E_UNINIT;
+    } else if ((BlockId != 0u) && (index == nvm_block_count)) {
+        error = NVM_E_PARAM_BLOCK_ID;
+    } else if (RequestResultPtr == NULL_PTR) {
+        error = NVM_E_PARAM_DATA;
+    } else {
+        *RequestResultPtr = (BlockId == 0u) ? nvm_multi_result : nvm_result[index];
+        result = E_OK;
+    }
+    SchM_Exit_NvM_NVM_STATE();
+    if (error != 0u) {
+        (void)Det_ReportError(NVM_MODULE_ID, 0u, NVM_API_GET_ERROR_STATUS, error);
+    }
+    return result;
+}
 
 NVM_CODE void NvM_MainFunction(void)
 {
@@ -311,52 +372,3 @@ NVM_CODE void NvM_MainFunction(void)
 }
 #define NVM_STOP_SEC_CODE
 #include "NvM_MemMap.h"
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> NvM.h: missing AUTOSAR release"
-#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> NvM.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> NvM_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> NvM_MemMap.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> Crc.h: missing AUTOSAR release"
-#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> Crc.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> Det.h: missing AUTOSAR release"
-#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> Det.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> Fee.h: missing AUTOSAR release"
-#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> Fee.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> NvM_Cfg.h: missing AUTOSAR release"
-#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> NvM_Cfg.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> SchM_NvM.h: missing AUTOSAR release"
-#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> SchM_NvM.h: incompatible AUTOSAR release"
-#endif

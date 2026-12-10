@@ -446,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn schm_template_preserves_both_partition_uses_and_requires_one_mode_insertion() {
+    fn schm_template_preserves_partition_uses_and_separates_mode_state_from_functions() {
         let outputs = outputs();
         let path = "src/SchM_Main.c";
         let template = outputs.template(ECU, path).unwrap();
@@ -457,20 +457,29 @@ mod tests {
                 Edit::Every("@PARTITION@", "65535"),
                 Edit::Once("@MODE_INCLUDES@", ""),
                 Edit::Once("@INIT_MODES@", ""),
-                Edit::Once("@MODES@", "/* modes */\n"),
+                Edit::Once("@MODE_DATA@", "/* mode state */\n"),
+                Edit::Once("@MODE_FUNCTIONS@", "/* mode services */\n"),
             ],
         )
         .unwrap();
         assert!(text.contains("= {65535u};"));
         assert!(text.contains("ConfigPtr->partition != 65535u"));
-        assert_eq!(text.matches("/* modes */\n").count(), 1);
-        assert!(text.contains("/* modes */\n/* SWS_BSW_00036:"));
-        assert!(!text.contains('@'));
-        let duplicate = format!("{template}@MODES@");
-        for source in [duplicate.as_str(), "missing template anchors"] {
-            let error = render(source, path, &[Edit::Once("@MODES@", "")]).unwrap_err();
-            assert_eq!(error[0].code, "TEMPLATE_ANCHOR");
-            assert_eq!(error[0].object.as_deref(), Some(path));
+        assert_eq!(text.matches("/* mode state */\n").count(), 1);
+        assert_eq!(text.matches("/* mode services */\n").count(), 1);
+        assert!(text.find("/* mode state */").unwrap() < text.find("Ecu_SchMConfig").unwrap());
+        assert!(text.find("SchM_Init").unwrap() < text.find("/* mode services */").unwrap());
+        assert!(
+            ["@PARTITION@", "@MODE_", "@INIT_MODES@"]
+                .iter()
+                .all(|anchor| !text.contains(anchor))
+        );
+        for anchor in ["@MODE_DATA@", "@MODE_FUNCTIONS@"] {
+            let duplicate = format!("{template}{anchor}");
+            for source in [duplicate.as_str(), "missing template anchors"] {
+                let error = render(source, path, &[Edit::Once(anchor, "")]).unwrap_err();
+                assert_eq!(error[0].code, "TEMPLATE_ANCHOR");
+                assert_eq!(error[0].object.as_deref(), Some(path));
+            }
         }
     }
 

@@ -1,71 +1,33 @@
 /** @file Raw file and RAM mirror for the controlled virtual NOR flash. */
+
+/* === Includes =========================================================== */
 #include "Fls_HostSector.h"
-#include "SchM_Fls.h"
 
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include "SchM_Fls.h"
 
+/* === Private Macros ===================================================== */
+#define FLS_HOST_ERASED_16                                                                   \
+    FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED,     \
+        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
+        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
+        FLS_HOST_ERASED
+
+/* === Private Types ====================================================== */
 typedef struct {
     boolean armed;    /**< Active for the current mutation. */
     uint32 remaining; /**< Committed bytes left before the test cut. */
 } Fls_HostCutType;
 
+/* === Private Data ======================================================= */
 static boolean cut_armed;        /**< A test cut is armed; protected by FLS_STATE. */
 static uint32 bytes_until_cut;   /**< Countdown protected by FLS_STATE. */
 static uint8 *interrupted_image; /**< RAM-only mirror borrowed across a simulated power cycle. */
 static uint32 image_size; /**< Size of the last successful open, including across a test cut. */
 
-void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
-{
-    SchM_Enter_Fls_FLS_STATE();
-    cut_armed = TRUE;
-    bytes_until_cut = remaining_bytes;
-    SchM_Exit_Fls_FLS_STATE();
-}
-
-Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
-{
-    const char *path = storage->backing_file;
-    uint8 *image = storage->image;
-    Std_ReturnType result = E_NOT_OK;
-    SchM_Enter_Fls_FLS_STATE();
-    cut_armed = FALSE;
-    SchM_Exit_Fls_FLS_STATE();
-    if (path == NULL_PTR) {
-        if ((image != interrupted_image) || (size != image_size)) {
-            (void)memset(image, FLS_HOST_ERASED, size);
-        }
-        result = E_OK;
-    } else {
-        FILE *file = fopen(path, "rb");
-        if (file != NULL) {
-            if ((fread(image, 1u, size, file) == size) && (fgetc(file) == EOF) &&
-                (ferror(file) == 0)) {
-                result = E_OK;
-            }
-        } else if (errno == ENOENT) {
-            file = fopen(path, "wb");
-            if (file != NULL) {
-                (void)memset(image, FLS_HOST_ERASED, size);
-                if (fwrite(image, 1u, size, file) == size) {
-                    result = E_OK;
-                }
-            }
-        } else {
-            /* Preserve existing data on access failure. */
-        }
-        if ((file != NULL) && (fclose(file) != 0)) {
-            result = E_NOT_OK;
-        }
-    }
-    interrupted_image = NULL_PTR;
-    if (result == E_OK) {
-        image_size = size;
-    }
-    return result;
-}
-
+/* === Private Functions ================================================== */
 static boolean can_program(const uint8 *current, const uint8 *source, uint32 length)
 {
     boolean valid = TRUE;
@@ -83,12 +45,6 @@ static int seek_offset(FILE *file, uint32 offset)
     return fseek(file, (long)offset, SEEK_SET);
 #endif
 }
-
-#define FLS_HOST_ERASED_16                                                                   \
-    FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED,     \
-        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
-        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
-        FLS_HOST_ERASED
 
 static boolean write_erased(FILE *file, uint32 length)
 {
@@ -149,6 +105,57 @@ static void retain_cut(uint32 remaining)
         bytes_until_cut = remaining;
     }
     SchM_Exit_Fls_FLS_STATE();
+}
+
+/* === Public Functions & Callbacks ======================================= */
+void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
+{
+    SchM_Enter_Fls_FLS_STATE();
+    cut_armed = TRUE;
+    bytes_until_cut = remaining_bytes;
+    SchM_Exit_Fls_FLS_STATE();
+}
+
+Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
+{
+    const char *path = storage->backing_file;
+    uint8 *image = storage->image;
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_Fls_FLS_STATE();
+    cut_armed = FALSE;
+    SchM_Exit_Fls_FLS_STATE();
+    if (path == NULL_PTR) {
+        if ((image != interrupted_image) || (size != image_size)) {
+            (void)memset(image, FLS_HOST_ERASED, size);
+        }
+        result = E_OK;
+    } else {
+        FILE *file = fopen(path, "rb");
+        if (file != NULL) {
+            if ((fread(image, 1u, size, file) == size) && (fgetc(file) == EOF) &&
+                (ferror(file) == 0)) {
+                result = E_OK;
+            }
+        } else if (errno == ENOENT) {
+            file = fopen(path, "wb");
+            if (file != NULL) {
+                (void)memset(image, FLS_HOST_ERASED, size);
+                if (fwrite(image, 1u, size, file) == size) {
+                    result = E_OK;
+                }
+            }
+        } else {
+            /* Preserve existing data on access failure. */
+        }
+        if ((file != NULL) && (fclose(file) != 0)) {
+            result = E_NOT_OK;
+        }
+    }
+    interrupted_image = NULL_PTR;
+    if (result == E_OK) {
+        image_size = size;
+    }
+    return result;
 }
 
 Fls_HostResultType Fls_HostSectorCommit(

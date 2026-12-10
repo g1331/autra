@@ -1,40 +1,46 @@
-/** @file CAN controller communication modes and bus-off recovery for configured networks. */
+/** @file CAN controller communication modes and bus-off recovery for configured networks.
+ * CANSM_STATE serializes recovery and mode transitions for each configured network.
+ */
+
+/* === Includes =========================================================== */
 #include "CanSM.h"
+#include "CanSM_Cfg.h"
+#include "BswM_CanSM.h"
+#include "ComM.h"
+#include "Det.h"
+#include "SchM_CanSM.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANSM_AR_RELEASE_MAJOR_VERSION) || !defined(CANSM_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> CanSM.h: missing AUTOSAR release"
 #elif (CANSM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANSM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanSM.c -> CanSM.h: incompatible AUTOSAR release"
 #endif
-#include "CanSM_Cfg.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANSM_AR_RELEASE_MAJOR_VERSION) || !defined(CANSM_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> CanSM_Cfg.h: missing AUTOSAR release"
 #elif (CANSM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANSM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanSM.c -> CanSM_Cfg.h: incompatible AUTOSAR release"
 #endif
-#include "BswM_CanSM.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(BSWM_AR_RELEASE_MAJOR_VERSION) || !defined(BSWM_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> BswM_CanSM.h: missing AUTOSAR release"
 #elif (BSWM_AR_RELEASE_MAJOR_VERSION != 4U) || (BSWM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanSM.c -> BswM_CanSM.h: incompatible AUTOSAR release"
 #endif
-#include "ComM.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> ComM.h: missing AUTOSAR release"
 #elif (COMM_AR_RELEASE_MAJOR_VERSION != 4U) || (COMM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanSM.c -> ComM.h: incompatible AUTOSAR release"
 #endif
-#include "Det.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanSM.c -> Det.h: incompatible AUTOSAR release"
 #endif
-#include "SchM_CanSM.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> SchM_CanSM.h: missing AUTOSAR release"
@@ -42,6 +48,7 @@
 #error "CanSM.c -> SchM_CanSM.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Macros ===================================================== */
 #define CANSM_SID_INIT           0x00u
 #define CANSM_SID_REQUEST        0x02u
 #define CANSM_SID_GET            0x03u
@@ -55,6 +62,7 @@
 #define CANSM_E_PARAM_CONTROLLER 0x04u
 #define CANSM_BUS_OFF_COUNT_MAX  255u
 
+/* === Private Types ====================================================== */
 typedef enum {
     CANSM_BOR_IDLE,  /**< No recovery in progress. */
     CANSM_BOR_WAIT,  /**< Tx blocked until the controller restarts and the L1/L2 delay expires. */
@@ -72,6 +80,7 @@ typedef struct {
     uint8 pending_bus_off;              /**< Indications still owed to the main-function owner. */
 } CanSM_StateType;
 
+/* === Private Data ======================================================= */
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h"
 static CANSM_VAR_CLEARED const CanSM_ConfigType *sm_config; /**< Selected at startup. */
@@ -79,6 +88,7 @@ static CANSM_VAR_CLEARED CanSM_StateType
     sm_states[CANSM_NETWORK_CAPACITY]; /**< CANSM_STATE protects all fields; Init resets. */
 #define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> CanSM_MemMap.h: missing AUTOSAR release"
@@ -86,9 +96,9 @@ static CANSM_VAR_CLEARED CanSM_StateType
 #error "CanSM.c -> CanSM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Functions ================================================== */
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
-
 static CANSM_CODE void CanSM_Report(uint8 service, uint8 error)
 {
     if (error != 0u) {
@@ -114,102 +124,6 @@ static CANSM_CODE uint16 CanSM_Network(uint8 handle, boolean controller, uint8 *
         }
     }
     return slot;
-}
-
-CANSM_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
-{
-    if ((ConfigPtr == NULL_PTR) || (ConfigPtr->network_count != CANSM_NETWORK_CAPACITY)) {
-        CanSM_Report(CANSM_SID_INIT, CANSM_E_PARAM_POINTER);
-    } else {
-        SchM_Enter_CanSM_CANSM_STATE();
-        for (uint16 i = 0u; i < CANSM_NETWORK_CAPACITY; ++i) {
-            sm_states[i] = (CanSM_StateType){.controller = CAN_CS_STOPPED};
-        }
-        sm_config = ConfigPtr;
-        SchM_Exit_CanSM_CANSM_STATE();
-    }
-}
-
-CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode)
-{
-    uint8 error = 0u;
-    Std_ReturnType result = E_NOT_OK;
-    SchM_Enter_CanSM_CANSM_STATE();
-    const uint16 slot = CanSM_Network(network, FALSE, &error);
-    if (slot < CANSM_NETWORK_CAPACITY) {
-        if ((comm_mode == COMM_FULL_COMMUNICATION) || (comm_mode == COMM_NO_COMMUNICATION) ||
-            ((comm_mode == COMM_SILENT_COMMUNICATION) &&
-             (sm_states[slot].requested != COMM_NO_COMMUNICATION))) {
-            sm_states[slot].requested = comm_mode;
-            result = E_OK;
-        }
-    }
-    SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(CANSM_SID_REQUEST, error);
-    return result;
-}
-
-CANSM_CODE Std_ReturnType
-CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr)
-{
-    uint8 error = 0u;
-    SchM_Enter_CanSM_CANSM_STATE();
-    const uint16 slot = CanSM_Network(network, FALSE, &error);
-    if (slot < CANSM_NETWORK_CAPACITY) {
-        if (comm_mode_ptr != NULL_PTR) {
-            *comm_mode_ptr = sm_states[slot].indicated;
-        } else {
-            error = CANSM_E_PARAM_POINTER;
-        }
-    }
-    SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(CANSM_SID_GET, error);
-    return (error == 0u) ? E_OK : E_NOT_OK;
-}
-
-CANSM_CODE void CanSM_ControllerModeIndication(
-    uint8 ControllerId,
-    Can_ControllerStateType ControllerMode)
-{
-    uint8 error = 0u;
-    SchM_Enter_CanSM_CANSM_STATE();
-    const uint16 slot = CanSM_Network(ControllerId, TRUE, &error);
-    if (slot < CANSM_NETWORK_CAPACITY) {
-        sm_states[slot].controller = ControllerMode;
-        ++sm_states[slot].mode_revision;
-    }
-    SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(CANSM_SID_INDICATION, error);
-}
-
-CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId)
-{
-    uint8 error = 0u;
-    uint32 revision = 0u;
-    SchM_Enter_CanSM_CANSM_STATE();
-    const uint16 slot = CanSM_Network(ControllerId, TRUE, &error);
-    if (slot < CANSM_NETWORK_CAPACITY) {
-        CanSM_StateType *state = &sm_states[slot];
-        revision = state->mode_revision;
-        if (state->pending_bus_off < CANSM_BUS_OFF_COUNT_MAX) {
-            ++state->pending_bus_off;
-        }
-    }
-    SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(CANSM_SID_BUS_OFF, error);
-    if (slot < CANSM_NETWORK_CAPACITY) {
-        /* CanIf has already disabled transmission. A delayed bus-off indication
-         * can arrive after restart, so resolve the actual mode without inventing
-         * a STOPPED transition or replacing a concurrent mode indication. */
-        Can_ControllerStateType actual;
-        if (CanIf_GetControllerMode(ControllerId, &actual) == E_OK) {
-            SchM_Enter_CanSM_CANSM_STATE();
-            if (sm_states[slot].mode_revision == revision) {
-                sm_states[slot].controller = actual;
-            }
-            SchM_Exit_CanSM_CANSM_STATE();
-        }
-    }
 }
 
 static CANSM_CODE void CanSM_Notify(
@@ -370,6 +284,107 @@ static CANSM_CODE void CanSM_RunNetwork(const CanSM_NetworkType *config, uint16 
         ((snapshot.requested == COMM_SILENT_COMMUNICATION) &&
          (snapshot.controller != CAN_CS_STARTED))) {
         CanSM_ApplyMode(config, slot, &snapshot);
+    }
+}
+#define CANSM_STOP_SEC_CODE
+#include "CanSM_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define CANSM_START_SEC_CODE
+#include "CanSM_MemMap.h"
+CANSM_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr)
+{
+    if ((ConfigPtr == NULL_PTR) || (ConfigPtr->network_count != CANSM_NETWORK_CAPACITY)) {
+        CanSM_Report(CANSM_SID_INIT, CANSM_E_PARAM_POINTER);
+    } else {
+        SchM_Enter_CanSM_CANSM_STATE();
+        for (uint16 i = 0u; i < CANSM_NETWORK_CAPACITY; ++i) {
+            sm_states[i] = (CanSM_StateType){.controller = CAN_CS_STOPPED};
+        }
+        sm_config = ConfigPtr;
+        SchM_Exit_CanSM_CANSM_STATE();
+    }
+}
+
+CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode)
+{
+    uint8 error = 0u;
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_CanSM_CANSM_STATE();
+    const uint16 slot = CanSM_Network(network, FALSE, &error);
+    if (slot < CANSM_NETWORK_CAPACITY) {
+        if ((comm_mode == COMM_FULL_COMMUNICATION) || (comm_mode == COMM_NO_COMMUNICATION) ||
+            ((comm_mode == COMM_SILENT_COMMUNICATION) &&
+             (sm_states[slot].requested != COMM_NO_COMMUNICATION))) {
+            sm_states[slot].requested = comm_mode;
+            result = E_OK;
+        }
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_REQUEST, error);
+    return result;
+}
+
+CANSM_CODE Std_ReturnType
+CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr)
+{
+    uint8 error = 0u;
+    SchM_Enter_CanSM_CANSM_STATE();
+    const uint16 slot = CanSM_Network(network, FALSE, &error);
+    if (slot < CANSM_NETWORK_CAPACITY) {
+        if (comm_mode_ptr != NULL_PTR) {
+            *comm_mode_ptr = sm_states[slot].indicated;
+        } else {
+            error = CANSM_E_PARAM_POINTER;
+        }
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_GET, error);
+    return (error == 0u) ? E_OK : E_NOT_OK;
+}
+
+CANSM_CODE void CanSM_ControllerModeIndication(
+    uint8 ControllerId,
+    Can_ControllerStateType ControllerMode)
+{
+    uint8 error = 0u;
+    SchM_Enter_CanSM_CANSM_STATE();
+    const uint16 slot = CanSM_Network(ControllerId, TRUE, &error);
+    if (slot < CANSM_NETWORK_CAPACITY) {
+        sm_states[slot].controller = ControllerMode;
+        ++sm_states[slot].mode_revision;
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_INDICATION, error);
+}
+
+CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId)
+{
+    uint8 error = 0u;
+    uint32 revision = 0u;
+    SchM_Enter_CanSM_CANSM_STATE();
+    const uint16 slot = CanSM_Network(ControllerId, TRUE, &error);
+    if (slot < CANSM_NETWORK_CAPACITY) {
+        CanSM_StateType *state = &sm_states[slot];
+        revision = state->mode_revision;
+        if (state->pending_bus_off < CANSM_BUS_OFF_COUNT_MAX) {
+            ++state->pending_bus_off;
+        }
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_BUS_OFF, error);
+    if (slot < CANSM_NETWORK_CAPACITY) {
+        /* CanIf has already disabled transmission. A delayed bus-off indication
+         * can arrive after restart, so resolve the actual mode without inventing
+         * a STOPPED transition or replacing a concurrent mode indication. */
+        Can_ControllerStateType actual;
+        if (CanIf_GetControllerMode(ControllerId, &actual) == E_OK) {
+            SchM_Enter_CanSM_CANSM_STATE();
+            if (sm_states[slot].mode_revision == revision) {
+                sm_states[slot].controller = actual;
+            }
+            SchM_Exit_CanSM_CANSM_STATE();
+        }
     }
 }
 

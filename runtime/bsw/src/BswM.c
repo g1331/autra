@@ -1,19 +1,32 @@
 /** @file BswM with IMMEDIATE ComM mode inputs and generated actions, run in caller context.
  * BSWM_STATE protects module data only; the action runs outside it.
  */
+
+/* === Includes =========================================================== */
 #include "BswM.h"
 #include "BswM_ComM.h"
+#include "Ecu_ProfileConfig.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#include "BswM_CanSM.h"
+#endif
 #include "SchM_BswM.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "BswM.c -> SchM_BswM.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "BswM.c -> SchM_BswM.h: incompatible AUTOSAR release"
 #endif
-#include "Ecu_ProfileConfig.h"
-#if (ECU_CANSM_ENABLED == STD_ON)
-#include "BswM_CanSM.h"
-#endif
+
+/* === Private Types ====================================================== */
+typedef struct {
+    ComM_ModeType mode; /**< Latest indication for this port. */
+    uint32 postponed;   /**< Inputs awaiting arbitration. */
+    uint8 cansm;        /**< Independent CanSM input, reset by Init. */
+} BswM_PortType;
+
+/* === Private Data ======================================================= */
 #define BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
 /* All BSWM_STATE. Postponed inputs imply processing: an input received while an action
@@ -24,23 +37,20 @@
  * input checks configuration and Deinit drops postponed inputs, so they also imply a
  * configuration. */
 static const BswM_ConfigType *bswm_configuration BSWM_VAR_CLEARED; /**< NULL when uninitialized. */
-typedef struct {
-    ComM_ModeType mode; /**< Latest indication for this port. */
-    uint32 postponed;   /**< Inputs awaiting arbitration. */
-    uint8 cansm;        /**< Independent CanSM input, reset by Init. */
-} BswM_PortType;
-static BswM_PortType
-    bswm_ports[COMM_CHANNEL_CAPACITY] BSWM_VAR_CLEARED; /**< Port states in configuration order;
-                                                           cleared by Init or Deinit. */
-static boolean processing BSWM_VAR_CLEARED;             /**< An arbitration is in flight. */
+/** Port states in configuration order; cleared by Init or Deinit. */
+static BswM_PortType bswm_ports[COMM_CHANNEL_CAPACITY] BSWM_VAR_CLEARED;
+static boolean processing BSWM_VAR_CLEARED; /**< An arbitration is in flight. */
 #define BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "BswM.c -> BswM_MemMap.h: missing AUTOSAR release"
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "BswM.c -> BswM_MemMap.h: incompatible AUTOSAR release"
 #endif
+
+/* === Private Functions ================================================== */
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_CODE void BswM_ResetPorts(void)
@@ -51,6 +61,7 @@ static BSWM_CODE void BswM_ResetPorts(void)
         bswm_ports[i].cansm = 0u;
     }
 }
+
 static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
@@ -65,31 +76,7 @@ static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
     }
     return valid;
 }
-BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr)
-{
-    if (BswM_Valid(ConfigPtr)) {
-        SchM_Enter_BswM_BSWM_STATE();
-        bswm_configuration = ConfigPtr;
-        BswM_ResetPorts();
-        SchM_Exit_BswM_BSWM_STATE();
-    }
-}
-BSWM_CODE void BswM_Deinit(void)
-{
-    SchM_Enter_BswM_BSWM_STATE();
-    bswm_configuration = NULL_PTR;
-    BswM_ResetPorts();
-    SchM_Exit_BswM_BSWM_STATE();
-}
-/* MR12 RULE 8.7 VIOLATION: standard main function (SWS_BswM_00053) that the selected
- * all-IMMEDIATE profile does not schedule; see the BswM deviation record. */
-BSWM_CODE void BswM_MainFunction(void)
-{
-    /* SWS_BswM_00075 evaluates rules with DEFERRED inputs here. The selected
-     * configuration contains only IMMEDIATE inputs, evaluated in their actual
-     * callbacks. There is no deferred work and no added periodic arbitration.
-     */
-}
+
 /* Called by the claimed processor only; arbitrates postponed inputs until none is left. */
 static BSWM_CODE void BswM_Process(void)
 {
@@ -128,6 +115,59 @@ static BSWM_CODE void BswM_Process(void)
         }
     }
 }
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#if (ECU_CANSM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
+{
+    uint16 slot = COMM_CHANNEL_CAPACITY;
+    if (bswm_configuration != NULL_PTR) {
+        for (uint16 i = 0u; i < bswm_configuration->channel_count; ++i) {
+            if (network == bswm_configuration->channels[i]) {
+                slot = i;
+                break;
+            }
+        }
+    }
+    return slot;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr)
+{
+    if (BswM_Valid(ConfigPtr)) {
+        SchM_Enter_BswM_BSWM_STATE();
+        bswm_configuration = ConfigPtr;
+        BswM_ResetPorts();
+        SchM_Exit_BswM_BSWM_STATE();
+    }
+}
+
+BSWM_CODE void BswM_Deinit(void)
+{
+    SchM_Enter_BswM_BSWM_STATE();
+    bswm_configuration = NULL_PTR;
+    BswM_ResetPorts();
+    SchM_Exit_BswM_BSWM_STATE();
+}
+
+/* MR12 RULE 8.7 VIOLATION: standard main function (SWS_BswM_00053) that the selected
+ * all-IMMEDIATE profile does not schedule; see the BswM deviation record. */
+BSWM_CODE void BswM_MainFunction(void)
+{
+    /* SWS_BswM_00075 evaluates rules with DEFERRED inputs here. The selected
+     * configuration contains only IMMEDIATE inputs, evaluated in their actual
+     * callbacks. There is no deferred work and no added periodic arbitration.
+     */
+}
+
 BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMode)
 {
     boolean owner = FALSE;
@@ -158,20 +198,6 @@ BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType Re
 #if (ECU_CANSM_ENABLED == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
-{
-    uint16 slot = COMM_CHANNEL_CAPACITY;
-    if (bswm_configuration != NULL_PTR) {
-        for (uint16 i = 0u; i < bswm_configuration->channel_count; ++i) {
-            if (network == bswm_configuration->channels[i]) {
-                slot = i;
-                break;
-            }
-        }
-    }
-    return slot;
-}
-
 BSWM_CODE void BswM_CanSM_CurrentState(
     NetworkHandleType Network,
     CanSM_BswMCurrentStateType CurrentState)

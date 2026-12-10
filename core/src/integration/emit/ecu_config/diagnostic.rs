@@ -1,7 +1,9 @@
 use super::super::symbolic_names::name;
 use super::super::{PlanDescription, PlanDiagnostic, c_layout, symbolic_names};
 use super::communication::{RoutingTables, can_if_route};
-use super::configuration_data::{config_data, init_data, periods, row, values};
+use super::configuration_data::{
+    RuntimeConfigSource, config_callbacks, config_data, init_data, periods, row, values,
+};
 use crate::integration::inspect::diagnostic::uds::{Access, UdsContract};
 
 pub(super) fn append_diagnostic_transport_config(
@@ -9,8 +11,9 @@ pub(super) fn append_diagnostic_transport_config(
     mode: &crate::integration::ModeRuntimeContract,
     symbolic: &symbolic_names::Names,
     routing: &mut RoutingTables,
-    config: &mut String,
+    source: &mut RuntimeConfigSource,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let config = &mut source.private_data;
     let transport = &description.diagnostic_transport;
     let mut tp_connections = Vec::new();
     let mut dcm_connections = Vec::new();
@@ -115,25 +118,24 @@ pub(super) fn append_diagnostic_transport_config(
             [legacy] if legacy.length == 4 => (legacy.id, format!("&{}", legacy.symbol)),
             _ => (0, "NULL_PTR".to_string()),
         };
-        config.push_str(&format!(
-            "{}{}\n{}",
-            c_layout::section("RTE_Dcm", "Rte", "CODE", true),
-            c_layout::signature(
-                "static RTE_Dcm_CODE void",
-                "Ecu_DcmAuthenticationMode",
-                &["uint8 state".into()],
-                ";",
-                true
-            ),
-            c_layout::section("RTE_Dcm", "Rte", "CODE", false)
-        ));
+        config_callbacks(
+            config,
+            "Dcm",
+            "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state);\n",
+        );
         config_data(
             config,
             "Dcm",
             "static const Dcm_ConnectionConfigType dcm_connections[]",
             &dcm_connections,
         );
-        let uds = append_uds(config, &tp.uds, period, ticks(tp.p2_star_ms)?);
+        let uds = append_uds(
+            config,
+            &mut source.private_functions,
+            &tp.uds,
+            period,
+            ticks(tp.p2_star_ms)?,
+        );
         init_data(
             config,
             "Dcm",
@@ -159,6 +161,7 @@ fn access(value: Access) -> String {
 
 fn append_uds(
     config: &mut String,
+    private_functions: &mut String,
     uds: &UdsContract,
     period: u32,
     p2_star_ticks: u32,
@@ -172,6 +175,7 @@ fn append_uds(
     }
     let mut routine_rows = Vec::new();
     let mut adapters = String::new();
+    let mut declarations = String::new();
     for routine in &uds.routines {
         let mut entries = Vec::new();
         for action in &routine.actions {
@@ -189,6 +193,7 @@ fn append_uds(
                     "",
                     true,
                 );
+                declarations.push_str(&format!("{signature};\n"));
                 adapters.push_str(&format!("{signature}\n{{\n"));
                 let mut arguments = Vec::new();
                 if action.request_length == 0 {
@@ -221,9 +226,10 @@ fn append_uds(
         ]));
     }
     if !adapters.is_empty() {
-        config.push_str(&c_layout::section("RTE_Dcm", "Rte", "CODE", true));
-        config.push_str(&adapters);
-        config.push_str(&c_layout::section("RTE_Dcm", "Rte", "CODE", false));
+        config_callbacks(config, "Dcm", &declarations);
+        private_functions.push_str(&c_layout::section("RTE_Dcm", "Rte", "CODE", true));
+        private_functions.push_str(&adapters);
+        private_functions.push_str(&c_layout::section("RTE_Dcm", "Rte", "CODE", false));
     }
     let service_rows = uds
         .services

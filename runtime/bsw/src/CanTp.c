@@ -4,43 +4,49 @@
  * own CANTP_STATE area and calls PduR, LSduR and Det outside it: events are
  * recorded in the area, and one context at a time makes the calls they require.
  */
+
+/* === Includes =========================================================== */
 #include "CanTp_Internal.h"
 #include "PduR_CanTp.h"
+#include "LSduR_CanTp.h"
+#include "Can_GeneralTypes.h"
+#include "Ecu_ProfileConfig.h"
+#include "SchM_CanTp.h"
+#include "Det.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PDUR_AR_RELEASE_MAJOR_VERSION) || !defined(PDUR_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> PduR_CanTp.h: missing AUTOSAR release"
 #elif (PDUR_AR_RELEASE_MAJOR_VERSION != 4U) || (PDUR_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.c -> PduR_CanTp.h: incompatible AUTOSAR release"
 #endif
-#include "LSduR_CanTp.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LSDUR_AR_RELEASE_MAJOR_VERSION) || !defined(LSDUR_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> LSduR_CanTp.h: missing AUTOSAR release"
 #elif (LSDUR_AR_RELEASE_MAJOR_VERSION != 4U) || (LSDUR_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.c -> LSduR_CanTp.h: incompatible AUTOSAR release"
 #endif
-#include "SchM_CanTp.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> SchM_CanTp.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.c -> SchM_CanTp.h: incompatible AUTOSAR release"
 #endif
-#include "Det.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.c -> Det.h: incompatible AUTOSAR release"
 #endif
-#include "Can_GeneralTypes.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> Can_GeneralTypes.h: missing AUTOSAR release"
 #elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanTp.c -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
-#include "Ecu_ProfileConfig.h"
+
+/* === Private Macros ===================================================== */
 /* Runtime error values (SWS_CanTp_00352); zero means none. */
 #define CANTP_E_PADDING       0x70u
 #define CANTP_E_OPER_NOT_SUPP 0xa0u
@@ -63,9 +69,7 @@
 #define CANTP_RX_QUEUE  4u
 #define CANTP_TIMER_MIN 2u
 
-#define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
-#include "CanTp_MemMap.h"
-
+/* === Private Types ====================================================== */
 typedef enum {
     CANTP_TX_IDLE,
     CANTP_TX_COPY,
@@ -165,6 +169,15 @@ typedef struct {
     uint8 queue_head;
     uint8 queue_count;
 } CanTp_ConnectionType;
+typedef struct {
+    uint32 total;
+    uint8 pci;
+} CanTp_StartType;
+typedef enum { CANTP_TX_SDU, CANTP_RX_SDU, CANTP_RX_PDU } CanTp_IdDomainType;
+
+/* === Private Data ======================================================= */
+#define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanTp_MemMap.h"
 static CanTp_ConnectionType
     connections[CANTP_CONNECTION_CAPACITY] CANTP_VAR_CLEARED; /**< Connection state. */
 static uint32 connection_count CANTP_VAR_CLEARED;             /**< Inactive when zero. */
@@ -174,6 +187,7 @@ static boolean cantp_running CANTP_VAR_CLEARED;                /**< A runner is 
 static CanTp_ReceiveOrderType receive_order CANTP_VAR_CLEARED; /**< Owner's receive ordering. */
 #define CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> CanTp_MemMap.h: missing AUTOSAR release"
@@ -181,6 +195,7 @@ static CanTp_ReceiveOrderType receive_order CANTP_VAR_CLEARED; /**< Owner's rece
 #error "CanTp.c -> CanTp_MemMap.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Functions ================================================== */
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h"
 static CANTP_CODE void CanTp_Report(uint8 ApiId, uint8 ErrorId)
@@ -189,12 +204,14 @@ static CANTP_CODE void CanTp_Report(uint8 ApiId, uint8 ErrorId)
         (void)Det_ReportRuntimeError(CANTP_MODULE_ID, 0u, ApiId, ErrorId);
     }
 }
+
 /* The helpers below up to CanTp_Run run inside CANTP_STATE. */
 static CANTP_CODE void CanTp_StartTimer(CanTp_TimerType *timer, uint32 periods)
 {
     timer->remaining = periods;
     timer->reloaded_before_main = (receive_order == CANTP_RECEIVE_BEFORE_MAIN);
 }
+
 static CANTP_CODE boolean CanTp_TimerElapsed(CanTp_TimerType *timer)
 {
     if (timer->reloaded_before_main) {
@@ -213,18 +230,21 @@ static CANTP_CODE void CanTp_TxFinish(CanTp_ConnectionType *connection, Std_Retu
     connection->tx.result = result;
     ++connection->tx.generation;
 }
+
 static CANTP_CODE void CanTp_RxFinish(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     connection->rx.state = CANTP_RX_DONE;
     connection->rx.result = result;
     ++connection->rx.generation;
 }
+
 /* Ends a reception the upper layer never accepted: no indication (SWS_CanTp_00081). */
 static CANTP_CODE void CanTp_RxDrop(CanTp_ConnectionType *connection)
 {
     connection->rx.state = CANTP_RX_IDLE;
     ++connection->rx.generation;
 }
+
 static CANTP_CODE void CanTp_Reset(CanTp_ConnectionType *connection)
 {
     connection->tx.state = CANTP_TX_IDLE;
@@ -232,6 +252,7 @@ static CANTP_CODE void CanTp_Reset(CanTp_ConnectionType *connection)
     CanTp_RxDrop(connection);
     connection->queue_count = 0u;
 }
+
 static CANTP_CODE boolean CanTp_Receiving(const CanTp_ConnectionType *connection)
 {
     return ((connection->rx.state == CANTP_RX_BUFFER) ||
@@ -241,19 +262,18 @@ static CANTP_CODE boolean CanTp_Receiving(const CanTp_ConnectionType *connection
         ? TRUE
         : FALSE;
 }
+
 static CANTP_CODE uint8 CanTp_WireLength(uint8 length)
 {
     return (length <= CANTP_MIN_PADDED_DL) ? CANTP_MIN_PADDED_DL
                                            : Can_FdDlcToLength(Can_FdLengthToDlc(length));
 }
+
 static CANTP_CODE uint8 CanTp_SingleCapacity(uint8 frame_length)
 {
     return (frame_length <= CANTP_MIN_PADDED_DL) ? CANTP_SHORT_SF_MAX : (frame_length - 2u);
 }
-typedef struct {
-    uint32 total;
-    uint8 pci;
-} CanTp_StartType;
+
 static CANTP_CODE CanTp_StartType CanTp_DecodeStart(const uint8 *data, uint8 length)
 {
     CanTp_StartType start = {0u, 0u};
@@ -296,12 +316,14 @@ static CANTP_CODE CanTp_StartType CanTp_DecodeStart(const uint8 *data, uint8 len
     }
     return start;
 }
+
 static CANTP_CODE void CanTp_Pad(uint8 *frame, uint8 used, uint8 length, uint8 padding)
 {
     for (uint8 i = used; i < length; ++i) {
         frame[i] = padding; /* SWS_CanTp_00351 */
     }
 }
+
 /* Ticks before the next CF: one more than STmin needs, because the first tick may follow
  * the confirmation at once and STmin is a minimum. Reserved values mean 127 ms and
  * 100-900 us one tick (ISO 15765-2). */
@@ -320,6 +342,7 @@ static CANTP_CODE uint32 CanTp_Separation(const CanTp_ConnectionType *connection
         connection->config->main_period_ms;
     return (ticks == 0u) ? 0u : (ticks + 1u);
 }
+
 /* An FC for the transmission (SWS_CanTp_00315, 00309, 00317, 00349); returns the error. */
 static CANTP_CODE uint8
 CanTp_ReceiveFlow(CanTp_ConnectionType *connection, const uint8 *data, uint8 length)
@@ -347,6 +370,7 @@ CanTp_ReceiveFlow(CanTp_ConnectionType *connection, const uint8 *data, uint8 len
     }
     return error;
 }
+
 static CANTP_CODE void CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     if (result != E_OK) {
@@ -375,6 +399,7 @@ static CANTP_CODE void CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_R
         }
     }
 }
+
 static CANTP_CODE void CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     if (connection->rx.flow == CANTP_FS_OVFLW) {
@@ -389,6 +414,7 @@ static CANTP_CODE void CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std
         CanTp_StartTimer(&connection->rx.timer, connection->config->n_cr); /* SWS_CanTp_00312 */
     }
 }
+
 static CANTP_CODE uint8 CanTp_TxTick(CanTp_ConnectionType *connection)
 {
     uint8 error = 0u;
@@ -410,6 +436,7 @@ static CANTP_CODE uint8 CanTp_TxTick(CanTp_ConnectionType *connection)
     }
     return error;
 }
+
 static CANTP_CODE uint8 CanTp_RxTick(CanTp_ConnectionType *connection)
 {
     uint8 error = 0u;
@@ -434,6 +461,7 @@ static CANTP_CODE uint8 CanTp_RxTick(CanTp_ConnectionType *connection)
     }
     return error;
 }
+
 /* Claims the Tx N-PDU for the frame of `direction`; the caller sends it after the area. */
 static CANTP_CODE void CanTp_Claim(
     CanTp_ConnectionType *connection,
@@ -457,6 +485,7 @@ static CANTP_CODE void CanTp_Claim(
     work->generation = connection->lower_generation;
     work->id = connection->pending_lower_id;
 }
+
 /* Builds the next SF, FF or CF header and asks for its data (SWS_CanTp_00086, 00231/00232). */
 static CANTP_CODE void CanTp_PrepareCopy(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
@@ -499,6 +528,7 @@ static CANTP_CODE void CanTp_PrepareCopy(CanTp_ConnectionType *connection, CanTp
     work->generation = connection->tx.generation;
     work->id = connection->config->upper_transmit;
 }
+
 static CANTP_CODE void CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     CanTp_Pad(connection->rx.frame, 3u, CANTP_MIN_PADDED_DL, connection->config->padding);
@@ -509,6 +539,7 @@ static CANTP_CODE void CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp
     connection->rx.state = CANTP_RX_FLOW_CONFIRM;
     CanTp_Claim(connection, work, CANTP_LOWER_RX);
 }
+
 /* Takes the oldest connection->queued frame. */
 static CANTP_CODE void CanTp_TakeFrame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
@@ -521,6 +552,7 @@ static CANTP_CODE void CanTp_TakeFrame(CanTp_ConnectionType *connection, CanTp_W
     connection->queue_head = (uint8)((connection->queue_head + 1u) % CANTP_RX_QUEUE);
     --connection->queue_count;
 }
+
 static CANTP_CODE CanTp_ConnectionType *CanTp_Pending(PduIdType id)
 {
     CanTp_ConnectionType *owner = NULL_PTR;
@@ -532,6 +564,7 @@ static CANTP_CODE CanTp_ConnectionType *CanTp_Pending(PduIdType id)
     }
     return owner;
 }
+
 /* Chooses the next call: owed notifications first, then received frames in arrival order;
  * a Tx copy or a frame to send on the Tx N-PDU only when `send` allows it. */
 static CANTP_CODE void CanTp_NextConnection(
@@ -587,6 +620,7 @@ static CANTP_CODE void CanTp_NextConnection(
         /* Nothing to call now. */
     }
 }
+
 static CANTP_CODE void CanTp_Copied(
     CanTp_ConnectionType *connection,
     const CanTp_WorkType *work,
@@ -607,6 +641,7 @@ static CANTP_CODE void CanTp_Copied(
     }
     SchM_Exit_CanTp_CANTP_STATE();
 }
+
 /* A refused N-PDU ends its connection (SWS_CanTp_00342, 00343). */
 static CANTP_CODE void CanTp_Refused(CanTp_ConnectionType *connection, const CanTp_WorkType *work)
 {
@@ -631,6 +666,7 @@ static CANTP_CODE void CanTp_Refused(CanTp_ConnectionType *connection, const Can
     }
     SchM_Exit_CanTp_CANTP_STATE();
 }
+
 /* Returns the error of an N_Br expiry after WFTmax FC(WAIT) (SWS_CanTp_00341). */
 static CANTP_CODE uint8 CanTp_Polled(
     CanTp_ConnectionType *connection,
@@ -663,6 +699,7 @@ static CANTP_CODE uint8 CanTp_Polled(
     SchM_Exit_CanTp_CANTP_STATE();
     return error;
 }
+
 /* Copies the rest of an admitted SF or FF; returns the error. */
 static CANTP_CODE uint8 CanTp_AdmitData(
     CanTp_ConnectionType *connection,
@@ -694,6 +731,7 @@ static CANTP_CODE uint8 CanTp_AdmitData(
     SchM_Exit_CanTp_CANTP_STATE();
     return error;
 }
+
 /* Starts a reception from a valid SF or FF (SWS_CanTp_00079, 00081, 00318, 00339, 00353). */
 static CANTP_CODE uint8 CanTp_Admit(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
@@ -729,6 +767,7 @@ static CANTP_CODE uint8 CanTp_Admit(CanTp_ConnectionType *connection, CanTp_Work
     }
     return error;
 }
+
 /* A received CF of the reception (SWS_CanTp_00269, 00271, 00314, 00346). */
 static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
@@ -777,6 +816,7 @@ static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanT
     }
     return error;
 }
+
 /* A received SF, FF or CF (SWS_CanTp_00057 table 1, 00124, 00345). */
 static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
@@ -828,6 +868,7 @@ static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_Work
     }
     return error;
 }
+
 static CANTP_CODE void CanTp_Perform(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     if (work->kind == CANTP_WORK_TX_DONE) {
@@ -853,6 +894,7 @@ static CANTP_CODE void CanTp_Perform(CanTp_ConnectionType *connection, CanTp_Wor
         CanTp_Report(CANTP_SID_MAIN_FUNCTION, CanTp_Polled(connection, work, result, available));
     }
 }
+
 /* Selects work under CANTP_STATE and releases the runner when nothing is owed. */
 static CANTP_CODE void CanTp_Next(CanTp_WorkType *work, boolean send)
 {
@@ -867,6 +909,7 @@ static CANTP_CODE void CanTp_Next(CanTp_WorkType *work, boolean send)
         cantp_running = FALSE;
     }
 }
+
 /* Makes the calls owed so far unless another context is making them; that
  * context continues until nothing is left, so no recorded event is lost. Without `send`,
  * frames wait for the next run that allows them, at the latest the main function. */
@@ -890,6 +933,7 @@ static CANTP_CODE void CanTp_Run(boolean send)
         }
     }
 }
+
 static CANTP_CODE boolean CanTp_ValidConnection(const CanTp_ConnectionConfigType *config)
 {
     return (config->maximum_length >= CANTP_MIN_PADDED_DL) &&
@@ -901,6 +945,7 @@ static CANTP_CODE boolean CanTp_ValidConnection(const CanTp_ConnectionConfigType
         Can_IsWireLength(CAN_ID_FD_FLAG, config->tx_dl) &&
         Can_IsWireLength(CAN_ID_FD_FLAG, config->rx_max_dl);
 }
+
 static CANTP_CODE void CanTp_ResetAll(void)
 {
     for (uint32 i = 0u; i < CANTP_CONNECTION_CAPACITY; ++i) {
@@ -908,6 +953,34 @@ static CANTP_CODE void CanTp_ResetAll(void)
     }
     receive_order = CANTP_RECEIVE_AFTER_MAIN;
 }
+
+static CANTP_CODE CanTp_ConnectionType *CanTp_Find(PduIdType id, CanTp_IdDomainType domain)
+{
+    CanTp_ConnectionType *connection = NULL_PTR;
+    for (uint32 i = 0u;
+         (i < CANTP_CONNECTION_CAPACITY) && (i < connection_count) && (connection == NULL_PTR);
+         ++i) {
+        const CanTp_ConnectionConfigType *config = connections[i].config;
+        PduIdType mapped = config->lower_receive;
+        if (domain == CANTP_TX_SDU) {
+            mapped = config->transmit;
+        } else if (domain == CANTP_RX_SDU) {
+            mapped = config->receive;
+        } else {
+            /* Lower Rx N-PDU. */
+        }
+        if (mapped == id) {
+            connection = &connections[i];
+        }
+    }
+    return connection;
+}
+#define CANTP_STOP_SEC_CODE
+#include "CanTp_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define CANTP_START_SEC_CODE
+#include "CanTp_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr)
 {
@@ -930,6 +1003,7 @@ CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr)
     }
     SchM_Exit_CanTp_CANTP_STATE();
 }
+
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 CANTP_CODE void CanTp_Shutdown(void)
 {
@@ -938,28 +1012,7 @@ CANTP_CODE void CanTp_Shutdown(void)
     CanTp_ResetAll(); /* No notification (SWS_CanTp_00200). */
     SchM_Exit_CanTp_CANTP_STATE();
 }
-typedef enum { CANTP_TX_SDU, CANTP_RX_SDU, CANTP_RX_PDU } CanTp_IdDomainType;
-static CANTP_CODE CanTp_ConnectionType *CanTp_Find(PduIdType id, CanTp_IdDomainType domain)
-{
-    CanTp_ConnectionType *connection = NULL_PTR;
-    for (uint32 i = 0u;
-         (i < CANTP_CONNECTION_CAPACITY) && (i < connection_count) && (connection == NULL_PTR);
-         ++i) {
-        const CanTp_ConnectionConfigType *config = connections[i].config;
-        PduIdType mapped = config->lower_receive;
-        if (domain == CANTP_TX_SDU) {
-            mapped = config->transmit;
-        } else if (domain == CANTP_RX_SDU) {
-            mapped = config->receive;
-        } else {
-            /* Lower Rx N-PDU. */
-        }
-        if (mapped == id) {
-            connection = &connections[i];
-        }
-    }
-    return connection;
-}
+
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
@@ -991,6 +1044,7 @@ CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *P
     }
     return result;
 }
+
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_CanTp_00246) that no
  * module of the selected program calls; see the CanTp deviation record. */
 CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
@@ -1005,6 +1059,7 @@ CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
     }
     return E_NOT_OK;
 }
+
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_CanTp_00257) that no
  * module of the selected program calls; see the CanTp deviation record. */
 CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId)
@@ -1036,12 +1091,14 @@ CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId)
     }
     return result;
 }
+
 CANTP_CODE void Ecu_CanTpReceptionBeforeMain(boolean pending)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     receive_order = pending ? CANTP_RECEIVE_BEFORE_MAIN : CANTP_RECEIVE_AFTER_MAIN;
     SchM_Exit_CanTp_CANTP_STATE();
 }
+
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
@@ -1074,6 +1131,7 @@ CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
     CanTp_Report(CANTP_SID_RX_INDICATION, error);
     CanTp_Run(TRUE);
 }
+
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
@@ -1100,6 +1158,7 @@ CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
      * waits for the main function, as STmin 0 allows. */
     CanTp_Run(FALSE);
 }
+
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
 CANTP_CODE void CanTp_MainFunction(void)
 {

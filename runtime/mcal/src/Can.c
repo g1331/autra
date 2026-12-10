@@ -1,29 +1,36 @@
-/** @file Standard Can driver for configured CAN controllers on the controlled host. */
+/** @file Standard Can driver for configured CAN controllers on the controlled host.
+ * CAN_STATE protects controller state; the captured driver lifetime guards callback settlement.
+ */
+
+/* === Includes =========================================================== */
 #include "Can_Internal.h"
 #include "Ecu_ProfileConfig.h"
+#include "CanIf.h"
+#include "Ecu_Execution.h"
 #include "Det.h"
+#include "SchM_Can.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Can.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Can.c -> Det.h: incompatible AUTOSAR release"
 #endif
-#include "CanIf.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANIF_AR_RELEASE_MAJOR_VERSION) || !defined(CANIF_AR_RELEASE_MINOR_VERSION)
 #error "Can.c -> CanIf.h: missing AUTOSAR release"
 #elif (CANIF_AR_RELEASE_MAJOR_VERSION != 4U) || (CANIF_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Can.c -> CanIf.h: incompatible AUTOSAR release"
 #endif
-#include "SchM_Can.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "Can.c -> SchM_Can.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Can.c -> SchM_Can.h: incompatible AUTOSAR release"
 #endif
-#include "Ecu_Execution.h"
 
+/* === Private Macros ===================================================== */
 /* Static controller options are supplied by the validated integrated configuration. */
 /* Driver IDs and callback IDs are distinct configured namespaces. */
 #ifndef CAN_CONTROLLER_CAPACITY
@@ -66,14 +73,7 @@
 #define CAN_INDICATION_MODE   0u
 #define CAN_INDICATION_BUSOFF 1u
 
-#define CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
-#include "Can_MemMap.h"
-
-/* Storage belongs to CAN_STATE, including configuration and every controller slot. */
-static uint8 can_initialized CAN_VAR_CLEARED;  /**< Init installs; DeInit clears. */
-static uint64 driver_lifetime CAN_VAR_CLEARED; /**< Successful Init count. */
-static const Can_ConfigType *can_configuration CAN_VAR_CLEARED; /**< Borrowed immutable setup. */
-
+/* === Private Types ====================================================== */
 typedef struct {
     uint8 controller;                     /**< Driver identifier; installed by Init. */
     uint8 can_if;                         /**< Callback identifier; installed by Init. */
@@ -107,14 +107,21 @@ typedef struct {
     uint8 rx_overrun_pending;                        /**< CAN_E_DATALOST to report; Init resets. */
 } Can_ControllerRuntimeType;
 
+/* === Private Data ======================================================= */
+#define CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Can_MemMap.h"
+/* Storage belongs to CAN_STATE, including configuration and every controller slot. */
+static uint8 can_initialized CAN_VAR_CLEARED;  /**< Init installs; DeInit clears. */
+static uint64 driver_lifetime CAN_VAR_CLEARED; /**< Successful Init count. */
+static const Can_ConfigType *can_configuration CAN_VAR_CLEARED; /**< Borrowed immutable setup. */
 /* In-flight flags are cleared only by the context that set them. Callback return
  * checks the captured lifetime before it changes any newly initialized state.
  * Queued sequence numbers survive initialization and are compared per controller. */
-static Can_ControllerRuntimeType
-    controllers[CAN_CONTROLLER_CAPACITY] CAN_VAR_CLEARED; /**< One reception buffer, transmit slot
-                                                             and mode machine per controller. */
+/** One reception buffer, transmit slot and mode machine per controller. */
+static Can_ControllerRuntimeType controllers[CAN_CONTROLLER_CAPACITY] CAN_VAR_CLEARED;
 #define CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Can_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Can.c -> Can_MemMap.h: missing AUTOSAR release"
@@ -122,24 +129,34 @@ static Can_ControllerRuntimeType
 #error "Can.c -> Can_MemMap.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Functions ================================================== */
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-
 static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state);
+
 static CAN_CODE Ecu_StatusType Can_AdmitTransmit(
     Can_ControllerRuntimeType *state,
     const Can_HohConfigType *hoh,
     const Can_PduType *pdu,
     const uint8 *data);
+
 static CAN_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state);
+
 static CAN_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state);
+
 static CAN_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state);
+
 static CAN_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state);
+
 static CAN_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state);
+
 static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state);
+
 static CAN_CODE Ecu_StatusType Can_DeliverRx(Can_ControllerRuntimeType *state);
+
 /* Scheduled-function bodies, also run on direct (non-polled) events (SWS_BSW_00133). */
 static CAN_CODE void Can_ConfirmTx(Can_ControllerRuntimeType *state);
+
 static CAN_CODE void Can_ReadRx(Can_ControllerRuntimeType *state);
 
 static CAN_CODE uint16 Can_ControllerCount(const Can_ConfigType *config)
@@ -208,6 +225,485 @@ static CAN_CODE boolean Can_ValidConfiguration(const Can_ConfigType *config)
     return valid;
 }
 
+static CAN_CODE Ecu_StatusType Can_StoreTransmit(
+    Can_ControllerRuntimeType *state,
+    const Can_HohConfigType *hoh,
+    const Can_PduType *pdu,
+    const uint8 *data)
+{
+    uint8 i;
+    /* SWS_Can_00486: a non-FD controller ignores the FD bit. */
+    state->tx_id = (state->fd_tx_bitrate != 0u) ? pdu->id : (pdu->id & ~CAN_ID_FD_FLAG);
+    state->tx_handle = pdu->swPduHandle;
+    state->tx_length = pdu->length;
+    if ((state->tx_id & CAN_ID_FD_FLAG) != 0u) {
+        state->tx_length = Can_FdDlcToLength(Can_FdLengthToDlc(pdu->length));
+    }
+    for (i = 0u; i < pdu->length; ++i) {
+        state->tx_payload[i] = data[i];
+    }
+    /* SWS_Can_00502: the driver owns the bytes added to reach the wire DLC. */
+    for (i = pdu->length; i < state->tx_length; ++i) {
+        state->tx_payload[i] = hoh->fd_padding;
+    }
+    state->tx_pending = 1u;
+    return ECU_OK;
+}
+
+static CAN_CODE boolean Can_HohMatchesId(uint8 format, Can_IdType id)
+{
+    return (format == CAN_HOH_ID_MIXED) ||
+        ((format == CAN_HOH_ID_EXTENDED) == ((id & CAN_ID_EXTENDED_FLAG) != 0u));
+}
+
+/* Array positions are independent of the configured identifiers. */
+static CAN_CODE boolean Can_TransmitHoh(Can_HwHandleType handle, Can_HohConfigType *hoh)
+{
+    const Can_HohConfigType *selected = NULL_PTR;
+    Can_HohConfigType standalone;
+    if (can_initialized != 0u) {
+        if (can_configuration->controller_count == 0u) {
+            if (handle == CAN_TX_HOH) {
+                standalone = (Can_HohConfigType){
+                    CAN_TX_HOH,
+                    CAN_CONTROLLER_ID,
+                    CAN_TX_ID_TYPE,
+                    FALSE,
+                    can_configuration->fd_padding};
+                selected = &standalone;
+            }
+        } else {
+            for (uint32 i = 0u; (i < CAN_HOH_CAPACITY) && (i < can_configuration->hardware_count);
+                 ++i) {
+                const Can_HohConfigType *entry = &can_configuration->hardware[i];
+                if ((entry->handle == handle) && (!entry->receive)) {
+                    selected = entry;
+                    break;
+                }
+            }
+        }
+    }
+    if (selected != NULL_PTR) {
+        *hoh = *selected;
+    }
+    return selected != NULL_PTR;
+}
+
+static CAN_CODE Ecu_StatusType
+Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
+{
+    Ecu_StatusType result = ECU_ERR_CONFIG;
+    /* The area guards data only, so Can_Write stays non-blocking (SWS_Can_00275). */
+    SchM_Enter_Can_CAN_STATE();
+    Can_HohConfigType hoh;
+    if ((pdu != NULL_PTR) && (data != NULL_PTR) && Can_TransmitHoh(hth, &hoh)) {
+        Can_ControllerRuntimeType *state = Can_Controller(hoh.controller);
+        if ((!Can_IsValidId(pdu->id)) || (!Can_HohMatchesId(hoh.format, pdu->id))) {
+            result = ECU_ERR_FRAME_ID;
+        } else if (state == NULL_PTR) {
+            /* No installed controller owns this object. */
+        } else if (
+            (pdu->length > CAN_FD_MAX_LENGTH) ||
+            ((pdu->length > CAN_CLASSICAL_MAX_LENGTH) &&
+             ((state->fd_tx_bitrate == 0u) || ((pdu->id & CAN_ID_FD_FLAG) == 0u)))) {
+            result = ECU_ERR_FRAME_DLC;
+        } else if (state->can_controller_mode != CAN_STARTED) {
+            result = ECU_ERR_CONTROLLER;
+        } else if (
+            (state->tx_pending != 0u) || (state->tx_in_flight != 0u) ||
+            (state->tx_confirmation_pending != 0u) || (state->tx_confirming != 0u)) {
+            result = ECU_ERR_CAN_BUSY;
+        } else {
+            result = Can_AdmitTransmit(state, &hoh, pdu, data);
+        }
+    }
+    SchM_Exit_Can_CAN_STATE();
+    return result;
+}
+
+static CAN_CODE Ecu_StatusType Can_Flush(Can_ControllerRuntimeType *state)
+{
+    Ecu_StatusType result = ECU_OK;
+    SchM_Enter_Can_CAN_STATE();
+    if (can_initialized == 0u) {
+        result = ECU_ERR_CONFIG;
+    } else if ((state->tx_pending != 0u) && (state->tx_in_flight == 0u)) {
+        const uint32 id = state->tx_id;
+        const uint8 length = state->tx_length;
+        const boolean fd = (id & CAN_ID_FD_FLAG) != 0u;
+        const boolean brs = fd && state->fd_tx_brs;
+        const uint32 data_phase_bitrate = fd ? state->fd_tx_bitrate : 0u;
+        const PduIdType handle = state->tx_handle;
+        const Can_TxSinkType sink = can_configuration->sink;
+        const uint8 controller = state->controller;
+        const uint64 lifetime = driver_lifetime;
+        uint8 payload[CAN_FD_MAX_LENGTH] = {0};
+        uint8 i;
+        for (i = 0u; i < length; ++i) {
+            payload[i] = state->tx_payload[i];
+        }
+        state->tx_pending = 0u;
+        state->tx_in_flight = 1u;
+        state->tx_cancelled = 0u;
+        SchM_Exit_Can_CAN_STATE();
+        result = Ecu_ExecutionTransmit(
+            sink,
+            controller,
+            handle,
+            id,
+            length,
+            payload,
+            brs,
+            data_phase_bitrate);
+        SchM_Enter_Can_CAN_STATE();
+        state->tx_in_flight = 0u;
+        if ((can_initialized != 0u) && (lifetime == driver_lifetime) &&
+            (state->can_controller_mode == CAN_STARTED) && (state->tx_cancelled == 0u) &&
+            (result == ECU_OK) && (Ecu_Policy.tx_confirmation == ECU_TX_SYNCHRONOUS)) {
+            state->tx_confirmation_handle = handle;
+            state->tx_confirmation_pending = 1u;
+        }
+    } else {
+        /* No admitted output is ready. */
+    }
+    SchM_Exit_Can_CAN_STATE();
+    (void)Can_ConfirmImmediateTx(state);
+    return result;
+}
+
+/* Mode and bus-off indications leave the driver one context at a time, in the order
+ * they were recorded: a context that finds one in delivery only records,
+ * and the delivering context (or the next main function) publishes it. `drain` keeps
+ * delivering what is recorded during a callback; polled publication stops after one. */
+static CAN_CODE void Can_PublishMode(Can_ControllerRuntimeType *state, uint8 drain)
+{
+    uint8 more = 1u;
+    while (more != 0u) {
+        Can_ControllerStateType mode = CAN_CS_STOPPED;
+        uint8 controller = 0u;
+        more = 0u;
+        SchM_Enter_Can_CAN_STATE();
+        if ((can_initialized != 0u) && (state->mode_notification_pending != 0u) &&
+            (state->indication_processing[CAN_INDICATION_MODE] == 0u)) {
+            mode = state->pending_controller_mode;
+            state->mode_notification_pending = 0u;
+            state->indication_processing[CAN_INDICATION_MODE] = 1u;
+            controller = state->can_if;
+            more = 1u;
+        }
+        SchM_Exit_Can_CAN_STATE();
+        if (more != 0u) {
+            CanIf_ControllerModeIndication(controller, mode);
+            SchM_Enter_Can_CAN_STATE();
+            state->indication_processing[CAN_INDICATION_MODE] = 0u;
+            SchM_Exit_Can_CAN_STATE();
+            more = drain;
+        }
+    }
+}
+
+static CAN_CODE void Can_PublishBusOff(Can_ControllerRuntimeType *state, uint8 drain)
+{
+    uint8 more = 1u;
+    while (more != 0u) {
+        uint8 controller = 0u;
+        more = 0u;
+        SchM_Enter_Can_CAN_STATE();
+        if ((can_initialized != 0u) && (state->busoff_notification_pending != 0u) &&
+            (state->indication_processing[CAN_INDICATION_BUSOFF] == 0u)) {
+            state->busoff_notification_pending = 0u;
+            state->indication_processing[CAN_INDICATION_BUSOFF] = 1u;
+            controller = state->can_if;
+            more = 1u;
+        }
+        SchM_Exit_Can_CAN_STATE();
+        if (more != 0u) {
+            CanIf_ControllerBusOff(controller);
+            SchM_Enter_Can_CAN_STATE();
+            state->indication_processing[CAN_INDICATION_BUSOFF] = 0u;
+            SchM_Exit_Can_CAN_STATE();
+            more = drain;
+        }
+    }
+}
+
+static CAN_CODE void Can_ConfirmTx(Can_ControllerRuntimeType *state)
+{
+    SchM_Enter_Can_CAN_STATE();
+    if ((can_initialized != 0u) && (state->tx_confirmation_pending != 0u) &&
+        (state->tx_confirming == 0u)) {
+        const PduIdType handle = state->tx_confirmation_handle;
+        state->tx_confirmation_pending = 0u;
+        state->tx_confirming = 1u;
+        SchM_Exit_Can_CAN_STATE();
+        CanIf_TxConfirmation(handle);
+        SchM_Enter_Can_CAN_STATE();
+        state->tx_confirming = 0u;
+    }
+    SchM_Exit_Can_CAN_STATE();
+}
+
+static CAN_CODE boolean Can_HasReceiveHoh(uint8 controller, uint32 id)
+{
+    const Can_ConfigType *config = can_configuration;
+    const boolean standalone = config->controller_count == 0u;
+    boolean result = standalone && Can_HohMatchesId(CAN_RX_ID_TYPE, id);
+    if (!standalone) {
+        for (uint32 i = 0u; (i < CAN_HOH_CAPACITY) && (i < config->hardware_count) && !result;
+             ++i) {
+            const Can_HohConfigType *hoh = &config->hardware[i];
+            result = hoh->receive && (hoh->controller == controller) &&
+                Can_HohMatchesId(hoh->format, id);
+        }
+    }
+    return result;
+}
+
+static CAN_CODE Ecu_StatusType
+Can_ReceiveHost(uint8 controller, uint32 id, uint8 dlc, const uint8 *data, uint8 accepted)
+{
+    Ecu_StatusType result = ECU_OK;
+    uint8 lost = 0u;
+    SchM_Enter_Can_CAN_STATE();
+    Can_ControllerRuntimeType *state = Can_Controller(controller);
+    if (!Can_IsValidId(id)) {
+        result = ECU_ERR_FRAME_ID;
+    } else if (state == NULL_PTR) {
+        result = ECU_ERR_CONTROLLER;
+    } else if (
+        (!Can_IsWireLength(id, dlc)) ||
+        (((id & CAN_ID_FD_FLAG) != 0u) && (state->fd_tx_bitrate == 0u))) {
+        result = ECU_ERR_FRAME_DLC;
+    } else if ((can_initialized == 0u) || (state->can_controller_mode != CAN_STARTED)) {
+        result = ECU_ERR_CONTROLLER;
+    } else if (data == NULL_PTR) {
+        result = ECU_ERR_CONFIG;
+    } else if (!Can_HasReceiveHoh(controller, id)) {
+        /* No receive hardware object on this controller accepts the identifier width. */
+    } else if ((state->rx_processing != 0u) || (state->rx_pending != 0u)) {
+        result = ECU_ERR_CAN_BUSY;
+        lost = accepted;
+        if (accepted != 0u) {
+            state->rx_overrun_pending = 1u;
+        }
+    } else {
+        uint8 i;
+        state->rx_id = id;
+        state->rx_length = dlc;
+        for (i = 0u; i < dlc; ++i) {
+            state->rx_payload[i] = data[i];
+        }
+        state->rx_pending = 1u;
+        result = Can_DeliverImmediateRx(state);
+    }
+    SchM_Exit_Can_CAN_STATE();
+    if (lost != 0u) {
+        (void)Can_ReadImmediateRx(state);
+    }
+    return result;
+}
+
+/* Called with the driver lock held; returns with it held. The result belongs
+ * to this snapshot, including when the callback cancels/reinitializes the driver. */
+static CAN_CODE Ecu_StatusType Can_DeliverRx(Can_ControllerRuntimeType *state)
+{
+    Ecu_StatusType result = ECU_OK;
+    if ((can_initialized != 0u) && (state->rx_processing == 0u) && (state->rx_pending != 0u)) {
+        uint32 id = state->rx_id;
+        uint8 length = state->rx_length;
+        uint8 payload[CAN_FD_MAX_LENGTH] = {0};
+        const uint64 lifetime = driver_lifetime;
+        const Can_ConfigType *config = can_configuration;
+        const uint8 controller = state->controller;
+        const uint8 can_if = state->can_if;
+        PduInfoType info = {payload, NULL_PTR, length};
+        uint8 i;
+        for (i = 0u; i < length; ++i) {
+            payload[i] = state->rx_payload[i];
+        }
+        state->rx_pending = 0u;
+        state->rx_processing = 1u;
+        if (config->controller_count == 0u) {
+            const Can_HwType mailbox = {id, CAN_RX_HOH, can_if};
+            SchM_Exit_Can_CAN_STATE();
+            CanIf_RxIndication(&mailbox, &info);
+            SchM_Enter_Can_CAN_STATE();
+        } else {
+            for (uint32 h = 0u; (h < CAN_HOH_CAPACITY) && (h < config->hardware_count); ++h) {
+                const Can_HohConfigType *hoh = &config->hardware[h];
+                if (hoh->receive && (hoh->controller == controller) &&
+                    Can_HohMatchesId(hoh->format, id)) {
+                    const Can_HwType mailbox = {id, hoh->handle, can_if};
+                    SchM_Exit_Can_CAN_STATE();
+                    CanIf_RxIndication(&mailbox, &info);
+                    SchM_Enter_Can_CAN_STATE();
+                    if ((can_initialized == 0u) || (driver_lifetime != lifetime) ||
+                        (state->can_controller_mode != CAN_STARTED)) {
+                        break;
+                    }
+                }
+            }
+        }
+        if ((can_initialized == 0u) || (driver_lifetime != lifetime)) {
+            result = ECU_ERR_CONTROLLER;
+        }
+        state->rx_processing = 0u;
+    }
+    return result;
+}
+
+static CAN_CODE void Can_ReadRx(Can_ControllerRuntimeType *state)
+{
+    uint8 lost;
+    SchM_Enter_Can_CAN_STATE();
+    lost = state->rx_overrun_pending;
+    state->rx_overrun_pending = 0u;
+    if (lost != 0u) {
+        SchM_Exit_Can_CAN_STATE();
+        /* SWS_Can_00226: report before Rx can reentrantly replace consumers. */
+        (void)Det_ReportRuntimeError(CAN_MODULE_ID, 0u, CAN_SID_MAIN_FUNCTION_READ, CAN_E_DATALOST);
+        SchM_Enter_Can_CAN_STATE();
+    }
+    (void)Can_DeliverRx(state);
+    SchM_Exit_Can_CAN_STATE();
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+/* Optional actions are selected around complete mapped definitions. */
+
+#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state)
+{
+    state->host_tx_cancelled_through = state->host_tx_sequence;
+}
+
+static CAN_CODE Ecu_StatusType Can_AdmitTransmit(
+    Can_ControllerRuntimeType *state,
+    const Can_HohConfigType *hoh,
+    const Can_PduType *pdu,
+    const uint8 *data)
+{
+    Ecu_StatusType result = ECU_ERR_CAN_BUSY;
+    if (state->host_tx_sequence != UINT64_MAX) {
+        ++state->host_tx_sequence;
+        result = Can_StoreTransmit(state, hoh, pdu, data);
+    }
+    return result;
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#else
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state)
+{
+    (void)state; /* This configuration has no queued host token to cancel. */
+}
+
+static CAN_CODE Ecu_StatusType Can_AdmitTransmit(
+    Can_ControllerRuntimeType *state,
+    const Can_HohConfigType *hoh,
+    const Can_PduType *pdu,
+    const uint8 *data)
+{
+    return Can_StoreTransmit(state, hoh, pdu, data);
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#endif
+#if (CAN_RX_POLLING == STD_ON)
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state) { state->rx_pending = 0u; }
+
+static CAN_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state)
+{
+    (void)state;
+    return ECU_OK;
+}
+
+static CAN_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state)
+{
+    (void)state;
+    /* Polling owns receive publication. */
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#else
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state)
+{
+    (void)state; /* Immediate receive has no polling buffer to retire. */
+}
+
+static CAN_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state)
+{
+    return Can_DeliverRx(state);
+}
+
+static CAN_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state) { Can_ReadRx(state); }
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#endif
+#if (CAN_TX_POLLING == STD_ON)
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
+{
+    (void)state;
+    /* Polling owns transmit confirmation. */
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#else
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
+{
+    Can_ConfirmTx(state);
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#endif
+#if (CAN_BUSOFF_POLLING == STD_ON)
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state)
+{
+    if (state->can_bus_off == 0u) {
+        state->busoff_notification_pending = 1u;
+    }
+}
+
+static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
+{
+    (void)state;
+    /* Polling owns bus-off publication. */
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#else
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+static CAN_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state)
+{
+    state->busoff_notification_pending = 1u;
+}
+
+static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
+{
+    Can_PublishBusOff(state, 1u);
+}
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
 CAN_CODE void Can_Init(const Can_ConfigType *Config)
 {
     SchM_Enter_Can_CAN_STATE();
@@ -370,102 +866,6 @@ CAN_CODE void Can_EnableControllerInterrupts(uint8 Controller)
     SchM_Exit_Can_CAN_STATE();
 }
 
-static CAN_CODE Ecu_StatusType Can_StoreTransmit(
-    Can_ControllerRuntimeType *state,
-    const Can_HohConfigType *hoh,
-    const Can_PduType *pdu,
-    const uint8 *data)
-{
-    uint8 i;
-    /* SWS_Can_00486: a non-FD controller ignores the FD bit. */
-    state->tx_id = (state->fd_tx_bitrate != 0u) ? pdu->id : (pdu->id & ~CAN_ID_FD_FLAG);
-    state->tx_handle = pdu->swPduHandle;
-    state->tx_length = pdu->length;
-    if ((state->tx_id & CAN_ID_FD_FLAG) != 0u) {
-        state->tx_length = Can_FdDlcToLength(Can_FdLengthToDlc(pdu->length));
-    }
-    for (i = 0u; i < pdu->length; ++i) {
-        state->tx_payload[i] = data[i];
-    }
-    /* SWS_Can_00502: the driver owns the bytes added to reach the wire DLC. */
-    for (i = pdu->length; i < state->tx_length; ++i) {
-        state->tx_payload[i] = hoh->fd_padding;
-    }
-    state->tx_pending = 1u;
-    return ECU_OK;
-}
-
-static CAN_CODE boolean Can_HohMatchesId(uint8 format, Can_IdType id)
-{
-    return (format == CAN_HOH_ID_MIXED) ||
-        ((format == CAN_HOH_ID_EXTENDED) == ((id & CAN_ID_EXTENDED_FLAG) != 0u));
-}
-
-/* Array positions are independent of the configured identifiers. */
-static CAN_CODE boolean Can_TransmitHoh(Can_HwHandleType handle, Can_HohConfigType *hoh)
-{
-    const Can_HohConfigType *selected = NULL_PTR;
-    Can_HohConfigType standalone;
-    if (can_initialized != 0u) {
-        if (can_configuration->controller_count == 0u) {
-            if (handle == CAN_TX_HOH) {
-                standalone = (Can_HohConfigType){
-                    CAN_TX_HOH,
-                    CAN_CONTROLLER_ID,
-                    CAN_TX_ID_TYPE,
-                    FALSE,
-                    can_configuration->fd_padding};
-                selected = &standalone;
-            }
-        } else {
-            for (uint32 i = 0u; (i < CAN_HOH_CAPACITY) && (i < can_configuration->hardware_count);
-                 ++i) {
-                const Can_HohConfigType *entry = &can_configuration->hardware[i];
-                if ((entry->handle == handle) && (!entry->receive)) {
-                    selected = entry;
-                    break;
-                }
-            }
-        }
-    }
-    if (selected != NULL_PTR) {
-        *hoh = *selected;
-    }
-    return selected != NULL_PTR;
-}
-
-static CAN_CODE Ecu_StatusType
-Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
-{
-    Ecu_StatusType result = ECU_ERR_CONFIG;
-    /* The area guards data only, so Can_Write stays non-blocking (SWS_Can_00275). */
-    SchM_Enter_Can_CAN_STATE();
-    Can_HohConfigType hoh;
-    if ((pdu != NULL_PTR) && (data != NULL_PTR) && Can_TransmitHoh(hth, &hoh)) {
-        Can_ControllerRuntimeType *state = Can_Controller(hoh.controller);
-        if ((!Can_IsValidId(pdu->id)) || (!Can_HohMatchesId(hoh.format, pdu->id))) {
-            result = ECU_ERR_FRAME_ID;
-        } else if (state == NULL_PTR) {
-            /* No installed controller owns this object. */
-        } else if (
-            (pdu->length > CAN_FD_MAX_LENGTH) ||
-            ((pdu->length > CAN_CLASSICAL_MAX_LENGTH) &&
-             ((state->fd_tx_bitrate == 0u) || ((pdu->id & CAN_ID_FD_FLAG) == 0u)))) {
-            result = ECU_ERR_FRAME_DLC;
-        } else if (state->can_controller_mode != CAN_STARTED) {
-            result = ECU_ERR_CONTROLLER;
-        } else if (
-            (state->tx_pending != 0u) || (state->tx_in_flight != 0u) ||
-            (state->tx_confirmation_pending != 0u) || (state->tx_confirming != 0u)) {
-            result = ECU_ERR_CAN_BUSY;
-        } else {
-            result = Can_AdmitTransmit(state, &hoh, pdu, data);
-        }
-    }
-    SchM_Exit_Can_CAN_STATE();
-    return result;
-}
-
 CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -481,56 +881,6 @@ CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduIn
     return result;
 }
 
-static CAN_CODE Ecu_StatusType Can_Flush(Can_ControllerRuntimeType *state)
-{
-    Ecu_StatusType result = ECU_OK;
-    SchM_Enter_Can_CAN_STATE();
-    if (can_initialized == 0u) {
-        result = ECU_ERR_CONFIG;
-    } else if ((state->tx_pending != 0u) && (state->tx_in_flight == 0u)) {
-        const uint32 id = state->tx_id;
-        const uint8 length = state->tx_length;
-        const boolean fd = (id & CAN_ID_FD_FLAG) != 0u;
-        const boolean brs = fd && state->fd_tx_brs;
-        const uint32 data_phase_bitrate = fd ? state->fd_tx_bitrate : 0u;
-        const PduIdType handle = state->tx_handle;
-        const Can_TxSinkType sink = can_configuration->sink;
-        const uint8 controller = state->controller;
-        const uint64 lifetime = driver_lifetime;
-        uint8 payload[CAN_FD_MAX_LENGTH] = {0};
-        uint8 i;
-        for (i = 0u; i < length; ++i) {
-            payload[i] = state->tx_payload[i];
-        }
-        state->tx_pending = 0u;
-        state->tx_in_flight = 1u;
-        state->tx_cancelled = 0u;
-        SchM_Exit_Can_CAN_STATE();
-        result = Ecu_ExecutionTransmit(
-            sink,
-            controller,
-            handle,
-            id,
-            length,
-            payload,
-            brs,
-            data_phase_bitrate);
-        SchM_Enter_Can_CAN_STATE();
-        state->tx_in_flight = 0u;
-        if ((can_initialized != 0u) && (lifetime == driver_lifetime) &&
-            (state->can_controller_mode == CAN_STARTED) && (state->tx_cancelled == 0u) &&
-            (result == ECU_OK) && (Ecu_Policy.tx_confirmation == ECU_TX_SYNCHRONOUS)) {
-            state->tx_confirmation_handle = handle;
-            state->tx_confirmation_pending = 1u;
-        }
-    } else {
-        /* No admitted output is ready. */
-    }
-    SchM_Exit_Can_CAN_STATE();
-    (void)Can_ConfirmImmediateTx(state);
-    return result;
-}
-
 CAN_CODE Ecu_StatusType Can_InternalHostFlush(void)
 {
     Ecu_StatusType result = ECU_OK;
@@ -538,62 +888,6 @@ CAN_CODE Ecu_StatusType Can_InternalHostFlush(void)
         result = Can_Flush(&controllers[i]);
     }
     return result;
-}
-
-/* Mode and bus-off indications leave the driver one context at a time, in the order
- * they were recorded: a context that finds one in delivery only records,
- * and the delivering context (or the next main function) publishes it. `drain` keeps
- * delivering what is recorded during a callback; polled publication stops after one. */
-static CAN_CODE void Can_PublishMode(Can_ControllerRuntimeType *state, uint8 drain)
-{
-    uint8 more = 1u;
-    while (more != 0u) {
-        Can_ControllerStateType mode = CAN_CS_STOPPED;
-        uint8 controller = 0u;
-        more = 0u;
-        SchM_Enter_Can_CAN_STATE();
-        if ((can_initialized != 0u) && (state->mode_notification_pending != 0u) &&
-            (state->indication_processing[CAN_INDICATION_MODE] == 0u)) {
-            mode = state->pending_controller_mode;
-            state->mode_notification_pending = 0u;
-            state->indication_processing[CAN_INDICATION_MODE] = 1u;
-            controller = state->can_if;
-            more = 1u;
-        }
-        SchM_Exit_Can_CAN_STATE();
-        if (more != 0u) {
-            CanIf_ControllerModeIndication(controller, mode);
-            SchM_Enter_Can_CAN_STATE();
-            state->indication_processing[CAN_INDICATION_MODE] = 0u;
-            SchM_Exit_Can_CAN_STATE();
-            more = drain;
-        }
-    }
-}
-
-static CAN_CODE void Can_PublishBusOff(Can_ControllerRuntimeType *state, uint8 drain)
-{
-    uint8 more = 1u;
-    while (more != 0u) {
-        uint8 controller = 0u;
-        more = 0u;
-        SchM_Enter_Can_CAN_STATE();
-        if ((can_initialized != 0u) && (state->busoff_notification_pending != 0u) &&
-            (state->indication_processing[CAN_INDICATION_BUSOFF] == 0u)) {
-            state->busoff_notification_pending = 0u;
-            state->indication_processing[CAN_INDICATION_BUSOFF] = 1u;
-            controller = state->can_if;
-            more = 1u;
-        }
-        SchM_Exit_Can_CAN_STATE();
-        if (more != 0u) {
-            CanIf_ControllerBusOff(controller);
-            SchM_Enter_Can_CAN_STATE();
-            state->indication_processing[CAN_INDICATION_BUSOFF] = 0u;
-            SchM_Exit_Can_CAN_STATE();
-            more = drain;
-        }
-    }
 }
 
 CAN_CODE void Can_HostSetControllerMode(uint8 controller, Can_HostModeType mode)
@@ -703,82 +997,6 @@ Can_InternalTransmitPdu(PduIdType pdu_id, uint32 id, uint8 dlc, const uint8 *dat
     return result;
 }
 
-static CAN_CODE void Can_ConfirmTx(Can_ControllerRuntimeType *state)
-{
-    SchM_Enter_Can_CAN_STATE();
-    if ((can_initialized != 0u) && (state->tx_confirmation_pending != 0u) &&
-        (state->tx_confirming == 0u)) {
-        const PduIdType handle = state->tx_confirmation_handle;
-        state->tx_confirmation_pending = 0u;
-        state->tx_confirming = 1u;
-        SchM_Exit_Can_CAN_STATE();
-        CanIf_TxConfirmation(handle);
-        SchM_Enter_Can_CAN_STATE();
-        state->tx_confirming = 0u;
-    }
-    SchM_Exit_Can_CAN_STATE();
-}
-
-static CAN_CODE boolean Can_HasReceiveHoh(uint8 controller, uint32 id)
-{
-    const Can_ConfigType *config = can_configuration;
-    const boolean standalone = config->controller_count == 0u;
-    boolean result = standalone && Can_HohMatchesId(CAN_RX_ID_TYPE, id);
-    if (!standalone) {
-        for (uint32 i = 0u; (i < CAN_HOH_CAPACITY) && (i < config->hardware_count) && !result;
-             ++i) {
-            const Can_HohConfigType *hoh = &config->hardware[i];
-            result = hoh->receive && (hoh->controller == controller) &&
-                Can_HohMatchesId(hoh->format, id);
-        }
-    }
-    return result;
-}
-
-static CAN_CODE Ecu_StatusType
-Can_ReceiveHost(uint8 controller, uint32 id, uint8 dlc, const uint8 *data, uint8 accepted)
-{
-    Ecu_StatusType result = ECU_OK;
-    uint8 lost = 0u;
-    SchM_Enter_Can_CAN_STATE();
-    Can_ControllerRuntimeType *state = Can_Controller(controller);
-    if (!Can_IsValidId(id)) {
-        result = ECU_ERR_FRAME_ID;
-    } else if (state == NULL_PTR) {
-        result = ECU_ERR_CONTROLLER;
-    } else if (
-        (!Can_IsWireLength(id, dlc)) ||
-        (((id & CAN_ID_FD_FLAG) != 0u) && (state->fd_tx_bitrate == 0u))) {
-        result = ECU_ERR_FRAME_DLC;
-    } else if ((can_initialized == 0u) || (state->can_controller_mode != CAN_STARTED)) {
-        result = ECU_ERR_CONTROLLER;
-    } else if (data == NULL_PTR) {
-        result = ECU_ERR_CONFIG;
-    } else if (!Can_HasReceiveHoh(controller, id)) {
-        /* No receive hardware object on this controller accepts the identifier width. */
-    } else if ((state->rx_processing != 0u) || (state->rx_pending != 0u)) {
-        result = ECU_ERR_CAN_BUSY;
-        lost = accepted;
-        if (accepted != 0u) {
-            state->rx_overrun_pending = 1u;
-        }
-    } else {
-        uint8 i;
-        state->rx_id = id;
-        state->rx_length = dlc;
-        for (i = 0u; i < dlc; ++i) {
-            state->rx_payload[i] = data[i];
-        }
-        state->rx_pending = 1u;
-        result = Can_DeliverImmediateRx(state);
-    }
-    SchM_Exit_Can_CAN_STATE();
-    if (lost != 0u) {
-        (void)Can_ReadImmediateRx(state);
-    }
-    return result;
-}
-
 CAN_CODE Ecu_StatusType Can_InternalInject(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms)
 {
     (void)now_ms; /* CanIf_RxIndication carries no reception time. */
@@ -802,71 +1020,6 @@ Can_InternalRxIndication(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_m
     return Can_ReceiveHost(CAN_CONTROLLER_ID, id, dlc, data, 1u);
 }
 
-/* Called with the driver lock held; returns with it held. The result belongs
- * to this snapshot, including when the callback cancels/reinitializes the driver. */
-static CAN_CODE Ecu_StatusType Can_DeliverRx(Can_ControllerRuntimeType *state)
-{
-    Ecu_StatusType result = ECU_OK;
-    if ((can_initialized != 0u) && (state->rx_processing == 0u) && (state->rx_pending != 0u)) {
-        uint32 id = state->rx_id;
-        uint8 length = state->rx_length;
-        uint8 payload[CAN_FD_MAX_LENGTH] = {0};
-        const uint64 lifetime = driver_lifetime;
-        const Can_ConfigType *config = can_configuration;
-        const uint8 controller = state->controller;
-        const uint8 can_if = state->can_if;
-        PduInfoType info = {payload, NULL_PTR, length};
-        uint8 i;
-        for (i = 0u; i < length; ++i) {
-            payload[i] = state->rx_payload[i];
-        }
-        state->rx_pending = 0u;
-        state->rx_processing = 1u;
-        if (config->controller_count == 0u) {
-            const Can_HwType mailbox = {id, CAN_RX_HOH, can_if};
-            SchM_Exit_Can_CAN_STATE();
-            CanIf_RxIndication(&mailbox, &info);
-            SchM_Enter_Can_CAN_STATE();
-        } else {
-            for (uint32 h = 0u; (h < CAN_HOH_CAPACITY) && (h < config->hardware_count); ++h) {
-                const Can_HohConfigType *hoh = &config->hardware[h];
-                if (hoh->receive && (hoh->controller == controller) &&
-                    Can_HohMatchesId(hoh->format, id)) {
-                    const Can_HwType mailbox = {id, hoh->handle, can_if};
-                    SchM_Exit_Can_CAN_STATE();
-                    CanIf_RxIndication(&mailbox, &info);
-                    SchM_Enter_Can_CAN_STATE();
-                    if ((can_initialized == 0u) || (driver_lifetime != lifetime) ||
-                        (state->can_controller_mode != CAN_STARTED)) {
-                        break;
-                    }
-                }
-            }
-        }
-        if ((can_initialized == 0u) || (driver_lifetime != lifetime)) {
-            result = ECU_ERR_CONTROLLER;
-        }
-        state->rx_processing = 0u;
-    }
-    return result;
-}
-
-static CAN_CODE void Can_ReadRx(Can_ControllerRuntimeType *state)
-{
-    uint8 lost;
-    SchM_Enter_Can_CAN_STATE();
-    lost = state->rx_overrun_pending;
-    state->rx_overrun_pending = 0u;
-    if (lost != 0u) {
-        SchM_Exit_Can_CAN_STATE();
-        /* SWS_Can_00226: report before Rx can reentrantly replace consumers. */
-        (void)Det_ReportRuntimeError(CAN_MODULE_ID, 0u, CAN_SID_MAIN_FUNCTION_READ, CAN_E_DATALOST);
-        SchM_Enter_Can_CAN_STATE();
-    }
-    (void)Can_DeliverRx(state);
-    SchM_Exit_Can_CAN_STATE();
-}
-
 CAN_CODE void Can_MainFunction_Write(void)
 {
     for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
@@ -880,32 +1033,13 @@ CAN_CODE void Can_MainFunction_Read(void)
         Can_ReadRx(&controllers[i]);
     }
 }
-
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
-
 /* Optional actions are selected around complete mapped definitions. */
 
 #if (CAN_HOST_QUEUED_COMPLETION == STD_ON)
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state)
-{
-    state->host_tx_cancelled_through = state->host_tx_sequence;
-}
-static CAN_CODE Ecu_StatusType Can_AdmitTransmit(
-    Can_ControllerRuntimeType *state,
-    const Can_HohConfigType *hoh,
-    const Can_PduType *pdu,
-    const uint8 *data)
-{
-    Ecu_StatusType result = ECU_ERR_CAN_BUSY;
-    if (state->host_tx_sequence != UINT64_MAX) {
-        ++state->host_tx_sequence;
-        result = Can_StoreTransmit(state, hoh, pdu, data);
-    }
-    return result;
-}
 CAN_CODE uint64 Can_HostTransmitTokenFor(uint8 controller)
 {
     uint64 token = UINT64_C(0);
@@ -945,23 +1079,12 @@ Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 #else
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state)
-{
-    (void)state; /* This configuration has no queued host token to cancel. */
-}
-static CAN_CODE Ecu_StatusType Can_AdmitTransmit(
-    Can_ControllerRuntimeType *state,
-    const Can_HohConfigType *hoh,
-    const Can_PduType *pdu,
-    const uint8 *data)
-{
-    return Can_StoreTransmit(state, hoh, pdu, data);
-}
 CAN_CODE uint64 Can_HostTransmitTokenFor(uint8 controller)
 {
     (void)controller;
     return UINT64_C(0);
 }
+
 CAN_CODE Std_ReturnType
 Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 {
@@ -974,7 +1097,6 @@ Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
 #endif
-
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 CAN_CODE uint64 Can_InternalHostTransmitToken(void)
@@ -988,87 +1110,3 @@ CAN_CODE Std_ReturnType Can_InternalHostCompleteTransmit(PduIdType handle, uint6
 }
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
-
-#if (CAN_RX_POLLING == STD_ON)
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-static CAN_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state) { state->rx_pending = 0u; }
-static CAN_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state)
-{
-    (void)state;
-    return ECU_OK;
-}
-static CAN_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state)
-{
-    (void)state;
-    /* Polling owns receive publication. */
-}
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#else
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-static CAN_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state)
-{
-    (void)state; /* Immediate receive has no polling buffer to retire. */
-}
-static CAN_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state)
-{
-    return Can_DeliverRx(state);
-}
-static CAN_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state) { Can_ReadRx(state); }
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#endif
-
-#if (CAN_TX_POLLING == STD_ON)
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-static CAN_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
-{
-    (void)state;
-    /* Polling owns transmit confirmation. */
-}
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#else
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-static CAN_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
-{
-    Can_ConfirmTx(state);
-}
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#endif
-
-#if (CAN_BUSOFF_POLLING == STD_ON)
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-static CAN_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state)
-{
-    if (state->can_bus_off == 0u) {
-        state->busoff_notification_pending = 1u;
-    }
-}
-static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
-{
-    (void)state;
-    /* Polling owns bus-off publication. */
-}
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#else
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-static CAN_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state)
-{
-    state->busoff_notification_pending = 1u;
-}
-static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
-{
-    Can_PublishBusOff(state, 1u);
-}
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#endif

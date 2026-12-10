@@ -1,5 +1,9 @@
 /** @file Host-facing Can_Host entry points forwarding to the private driver operations. */
+
+/* === Includes =========================================================== */
 #include "Can_Internal.h"
+
+/* === Public Functions & Callbacks ======================================= */
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 CAN_CODE Ecu_StatusType Can_HostFlush(void) { return Can_InternalHostFlush(); }

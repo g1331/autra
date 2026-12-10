@@ -52,10 +52,10 @@ pub(in crate::integration) fn files(
 ) -> Result<BTreeMap<String, Vec<u8>>, Vec<PlanDiagnostic>> {
     let description = plan.description();
     let composition = description.ecu_composition()?;
-    let mut source = String::from(
+    let mut source = format!(
         r#"/** @file Generated RTE for the checked single-owner component graph. */
 #define RTE_CORE
-#include "Rte_Main.h"
+{includes}#include "Rte_Main.h"
 #include "Rte_Cfg.h"
 #include "Rte_Com.h"
 #include "Com.h"
@@ -64,7 +64,9 @@ pub(in crate::integration) fn files(
 #include "Rte.h"
 #include "Ecu_Target.h"
 "#,
+        includes = c_layout::banner("Includes"),
     );
+    let mut versions = String::new();
     for (module, prefix) in [
         ("Com", "COM"),
         ("Os", "OS"),
@@ -72,22 +74,22 @@ pub(in crate::integration) fn files(
         ("Platform", "PLATFORM"),
         ("ComStack_Types", "COMSTACKTYPE"),
     ] {
-        source.push_str(&c_layout::condition(
+        versions.push_str(&c_layout::condition(
             "if",
             &[
                 format!("!defined({prefix}_AR_RELEASE_MAJOR_VERSION)"),
                 format!("!defined({prefix}_AR_RELEASE_MINOR_VERSION)"),
             ],
         ));
-        source.push_str(&format!("#error Missing {module} AUTOSAR release\n"));
-        source.push_str(&c_layout::condition(
+        versions.push_str(&format!("#error Missing {module} AUTOSAR release\n"));
+        versions.push_str(&c_layout::condition(
             "elif",
             &[
                 format!("({prefix}_AR_RELEASE_MAJOR_VERSION != 4U)"),
                 format!("({prefix}_AR_RELEASE_MINOR_VERSION != 10U)"),
             ],
         ));
-        source.push_str(&format!(
+        versions.push_str(&format!(
             r#"#error Incompatible {module} AUTOSAR release
 #endif
 "#
@@ -103,7 +105,7 @@ pub(in crate::integration) fn files(
     for header in headers {
         source.push_str(&format!("#include \"{header}\"\n"));
     }
-    source.push_str(&c_layout::release_check("Rte.c", "Com_Cfg.h", "COM"));
+    versions.push_str(&c_layout::release_check("Rte.c", "Com_Cfg.h", "COM"));
     if composition.components.iter().any(|component| {
         component
             .runnables
@@ -111,7 +113,13 @@ pub(in crate::integration) fn files(
             .any(|runnable| runnable.event.is_none())
     }) {
         source.push_str("#include \"Rte_Dcm_Type.h\"\n");
-        source.push_str(&c_layout::release_check("Rte.c", "Rte_Dcm_Type.h", "DCM"));
+        versions.push_str(&c_layout::release_check("Rte.c", "Rte_Dcm_Type.h", "DCM"));
+    }
+    for component in &composition.components {
+        source.push_str(&format!(
+            "#include \"{}\"\n",
+            component.header.trim_start_matches("include/")
+        ));
     }
     for module in composition
         .mode_machines
@@ -121,19 +129,16 @@ pub(in crate::integration) fn files(
     {
         source.push_str(&format!("#include \"SchM_{module}.h\"\n"));
     }
-    for component in &composition.components {
-        source.push_str(&format!(
-            "#include \"{}\"\n",
-            component.header.trim_start_matches("include/")
-        ));
-    }
+    c_layout::append_banner(&mut source, "Version Checks", &versions);
+    source.push_str(&c_layout::banner("Private Macros"));
     source.push_str(&format!(
         r#"#define RTE_LIFECYCLE_UNALLOCATED 0u
 #define RTE_LIFECYCLE_STARTED     1u
 #define RTE_LIFECYCLE_STOPPED     2u
-{start_var_cleared_unspecified}/* Owner only; Stop cannot permit a second allocation. */
+{private_data}{start_var_cleared_unspecified}/* Owner only; Stop cannot permit a second allocation. */
 static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
 "#,
+        private_data = c_layout::banner("Private Data"),
         start_var_cleared_unspecified =
             c_layout::section("RTE_Rte", "Rte", "VAR_CLEARED_UNSPECIFIED", true)
     ));
@@ -149,17 +154,9 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
         .collect();
     let scopes = super::memmap::rte_sections(description)?;
     section(&mut source, "Rte", "VAR_CLEARED_UNSPECIFIED", false);
+    source.push_str(&c_layout::release_check("Rte.c", "Rte_MemMap.h", "MEMMAP"));
     for component in &composition.components {
         let scope = super::short_name(&component.component);
-        section(&mut source, scope, "CONST_UNSPECIFIED", true);
-        // SWS_Rte_03712 names the CDS object; 03793 exposes its handle.
-        source.push_str(&c_layout::initializer(
-            &format!("const Rte_CDS_{scope} Rte_Instance_{scope}"),
-            &format!("RTE_{scope}_CONST_UNSPECIFIED"),
-            &[c_layout::Item::Value("0u".into())],
-        ));
-        source.push('\n');
-        section(&mut source, scope, "CONST_UNSPECIFIED", false);
         // Default SWC mode storage belongs to the RTE, not to the SWC application.
         if component.data_ports.iter().any(|port| port.read) {
             section(&mut source, scope, "VAR_INIT_UNSPECIFIED", true);
@@ -215,6 +212,22 @@ static boolean {name}_expired RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
             }
         }
     }
+    if !composition.components.is_empty() {
+        source.push_str(&c_layout::banner("Public Data"));
+        for component in &composition.components {
+            let scope = super::short_name(&component.component);
+            section(&mut source, scope, "CONST_UNSPECIFIED", true);
+            // SWS_Rte_03712 names the CDS object; 03793 exposes its handle.
+            source.push_str(&c_layout::initializer(
+                &format!("const Rte_CDS_{scope} Rte_Instance_{scope}"),
+                &format!("RTE_{scope}_CONST_UNSPECIFIED"),
+                &[c_layout::Item::Value("0u".into())],
+            ));
+            source.push('\n');
+            section(&mut source, scope, "CONST_UNSPECIFIED", false);
+        }
+    }
+    source.push_str(&c_layout::banner("Public Functions & Callbacks"));
     source.push_str(&format!(
         r#"{start_code}RTE_Rte_CODE Std_ReturnType Rte_Start(void)
 {{
@@ -551,7 +564,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
         source.push_str("}\n");
     }
     section(&mut source, partition, "CALLOUT_CODE", false);
-    source.push_str(&c_layout::release_check("Rte.c", "Rte_MemMap.h", "MEMMAP"));
+
     Ok(BTreeMap::from([
         // The delivered targets place all RTE code in their executable RTE section.
         (

@@ -1,4 +1,6 @@
 /** @file Host batch ECU control and network observations over standard streams. */
+
+/* === Includes =========================================================== */
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ProfileConfig.h"
@@ -9,12 +11,12 @@
 #include "Ecu_ComRejection.h"
 #include "Os_Host.h"
 #include "Os_HostIo.h"
-
 #ifndef _WIN32
 #include <errno.h>
 #include <unistd.h>
 #endif
 
+/* === Private Functions ================================================== */
 /* The only input consumer owns this private platform read boundary. */
 static int read_byte(char *byte)
 {
@@ -53,7 +55,6 @@ static void receipt(Os_HostTextType *text, const Ecu_HostBatchType *state, Statu
     Os_HostTextField(text, " transport_epoch=", state->transport_epoch);
     Os_HostTextField(text, " transport_count=", state->transport_count);
 }
-
 #if (ECU_CANSM_ENABLED == STD_ON)
 static int write_network_states(const Ecu_HostBatchType *batch)
 {
@@ -233,6 +234,7 @@ static Os_HostThreadResultType host_batch_control(void *argument)
     return 0u;
 }
 
+/* === Public Functions & Callbacks ======================================= */
 int main(int argc, char *argv[])
 {
     Os_HostHandleType thread;

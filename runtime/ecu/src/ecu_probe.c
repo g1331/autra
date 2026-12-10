@@ -1,4 +1,6 @@
 /** @file Host probe executable that confirms every output during a selected tick window. */
+
+/* === Includes =========================================================== */
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ComRejection.h"
@@ -9,42 +11,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* === Private Data ======================================================= */
 static uint32_t probe_ticks = 20u; /**< Main sets before the control thread starts. */
+#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
+static unsigned
+    failure_stage; /**< Main initializes before OS startup; hooks only read; no Init reset. */
+#endif
 
+/* === Private Functions ================================================== */
 static void probe_require(boolean condition)
 {
     if (condition == FALSE) {
         ShutdownOS(E_OS_STATE);
     }
 }
-#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
-static unsigned
-    failure_stage; /**< Main initializes before OS startup; hooks only read; no Init reset. */
-int Ecu_TargetTestFailStage(unsigned stage) { return (stage == failure_stage) ? 1 : 0; }
-void Ecu_TargetTestRetire(unsigned stage)
-{
-    char storage[64];
-    Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
-    Os_HostTextField(&text, "ecu_retire stage=", stage);
-    Os_HostTextByte(&text, '\n');
-    if (Os_HostTextWrite(&text) == 0) {
-        Os_HostExit(93u);
-    }
-}
-void Ecu_TargetTestShutdown(StatusType reason)
-{
-    char storage[128];
-    Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
-    Os_HostTextField(&text, "ecu_shutdown reason=", reason);
-    Os_HostTextField(&text, " state=", Ecu_TargetState());
-    Os_HostTextField(&text, " fail_stage=", failure_stage);
-    Os_HostTextField(&text, " schm_timing=", Ecu_SchMTimingActive());
-    Os_HostTextByte(&text, '\n');
-    if (Os_HostTextWrite(&text) == 0) {
-        Os_HostExit(93u);
-    }
-}
-#endif
+
 static void write_probe_output(const Ecu_OutputRecordType *output)
 {
     char storage[192];
@@ -62,6 +43,7 @@ static void write_probe_output(const Ecu_OutputRecordType *output)
     Os_HostTextByte(&text, '\n');
     probe_require(Os_HostTextWrite(&text) != 0);
 }
+
 static Os_HostThreadResultType probe_control(void *argument)
 {
     uint64_t step;
@@ -107,6 +89,37 @@ static Os_HostThreadResultType probe_control(void *argument)
     ShutdownOS(E_OK);
     return 0u;
 }
+
+/* === Public Functions & Callbacks ======================================= */
+#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
+int Ecu_TargetTestFailStage(unsigned stage) { return (stage == failure_stage) ? 1 : 0; }
+
+void Ecu_TargetTestRetire(unsigned stage)
+{
+    char storage[64];
+    Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
+    Os_HostTextField(&text, "ecu_retire stage=", stage);
+    Os_HostTextByte(&text, '\n');
+    if (Os_HostTextWrite(&text) == 0) {
+        Os_HostExit(93u);
+    }
+}
+
+void Ecu_TargetTestShutdown(StatusType reason)
+{
+    char storage[128];
+    Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
+    Os_HostTextField(&text, "ecu_shutdown reason=", reason);
+    Os_HostTextField(&text, " state=", Ecu_TargetState());
+    Os_HostTextField(&text, " fail_stage=", failure_stage);
+    Os_HostTextField(&text, " schm_timing=", Ecu_SchMTimingActive());
+    Os_HostTextByte(&text, '\n');
+    if (Os_HostTextWrite(&text) == 0) {
+        Os_HostExit(93u);
+    }
+}
+#endif
+
 int main(int argc, char **argv)
 {
     Os_HostHandleType thread;

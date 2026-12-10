@@ -67,6 +67,18 @@ def comment_body(comment: str) -> str:
     return re.sub(r"(?m)^\s*\* ?", "", re.sub(r"/\*+[<!]?|\*/|//[/!]?", "", comment)).strip()
 
 
+def declaration_note(source: str, tokens: list[Token], start: int, end: int) -> bool:
+    """Accept a trailing Doxygen note or one on its own line above the declaration."""
+    if trailing(source, end):
+        return True
+    note = adjacent(source, tokens, start)
+    if not note.startswith("/**") or note.startswith("/**<") or not comment_body(note):
+        return False
+    offset = source.rfind(note, 0, start)
+    line = source.rfind("\n", 0, offset) + 1
+    return not source[line:offset].strip()
+
+
 def include_scope(text: str) -> str | None:
     """Normalize directive spacing, retaining the literal header and delimiter."""
     space = r"(?:[ \t\f\v]|/\*.*?\*/)*"
@@ -468,7 +480,7 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
             continue
         if word == "}" and parens == 0:
             if (stack and stack[-1] == "enum" and statement and public
-                and not trailing(source, statement[-1].end)):
+                and not declaration_note(source, tokens, statement[0].start, statement[-1].end)):
                 add("member-comment", statement[0])
             stack_kind = stack.pop() if stack else "body"
             statement = (initializer_declaration if (not stack or stack == ["linkage"]) and stack_kind == "initializer"
@@ -479,14 +491,14 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
         statement.append(token)
         parens += (word == "(") - (word == ")")
         if word == "," and parens == 0 and stack and stack[-1] == "enum":
-            if public and not trailing(source, token.end):
+            if public and not declaration_note(source, tokens, statement[0].start, token.end):
                 add("member-comment", statement[0])
             statement = []
         if word != ";" or parens:
             continue
         words = [t.text for t in statement]
         if stack and stack[-1] in {"record", "enum"}:
-            if public and not trailing(source, token.end):
+            if public and not declaration_note(source, tokens, statement[0].start, token.end):
                 add("member-comment", statement[0])
         else:
             comment = adjacent(source, tokens, statement[0].start)
@@ -500,7 +512,7 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
             elif ("extern" not in words
                   and not (words[0] in {"struct", "union", "enum"} and len(words) == 3)
                   and not ("}" in words and words[-2] == "}")
-                  and not trailing(source, token.end)):
+                  and not declaration_note(source, tokens, statement[0].start, token.end)):
                 add("state-comment", statement[0])
         statement = []
     return result

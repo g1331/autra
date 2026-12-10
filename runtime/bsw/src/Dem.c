@@ -1,11 +1,59 @@
-/** @file Diagnostic monitor state, UDS DTC queries and asynchronous NvM storage. */
+/** @file Diagnostic monitor state, UDS DTC queries and asynchronous NvM storage.
+ * DEM_STATE protects monitor, operation-cycle and DTC state.
+ */
+
+/* === Includes =========================================================== */
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #include "Dem_Dcm.h"
-#include "Det.h"
 #include "NvM.h"
+#include "Det.h"
 #include "SchM_Dem.h"
 
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> Dem.h: missing AUTOSAR release"
+#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> Dem.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> Dem_Cfg.h: missing AUTOSAR release"
+#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> Dem_Cfg.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> Dem_Dcm.h: missing AUTOSAR release"
+#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> Dem_Dcm.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> Det.h: missing AUTOSAR release"
+#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> Det.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> NvM.h: missing AUTOSAR release"
+#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> NvM.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> SchM_Dem.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> SchM_Dem.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Macros ===================================================== */
 #define DEM_API_INIT                 0x02u
 #define DEM_API_SHUTDOWN             0x03u
 #define DEM_API_SET_EVENT_STATUS     0x04u
@@ -32,6 +80,7 @@
 #define DEM_STORED_MASK \
     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TFSLC)
 
+/* === Private Types ====================================================== */
 typedef enum { DEM_STOPPED, DEM_PREINITIALIZED, DEM_INITIALIZED } Dem_PhaseType;
 typedef enum {
     DEM_CLEAR_IDLE,
@@ -51,6 +100,7 @@ typedef struct {
     boolean active;                /**< TRUE from NvM admission through completion. */
 } Dem_WriteType;
 
+/* === Private Data ======================================================= */
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 static DEM_VAR_CLEARED Dem_MonitorType dem_monitors[DEM_EVENT_COUNT]; /**< State by event index. */
@@ -75,9 +125,16 @@ static DEM_VAR_CLEARED boolean
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> Dem_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> Dem_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Private Functions ================================================== */
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
-
 static DEM_CODE Std_ReturnType Dem_Report(uint8 api, uint8 error, Std_ReturnType result)
 {
     if (error != 0u) {
@@ -100,81 +157,6 @@ static DEM_CODE void Dem_Encode(uint8 *image, uint16 event)
     const uint32 offset = (uint32)event * 2u;
     image[offset] = (dem_monitors[event].status & DEM_STORED_MASK) ^ DEM_UDS_STATUS_TNCSLC;
     image[offset + 1u] = dem_monitors[event].failed_cycles;
-}
-
-DEM_CODE void Dem_PreInit(void)
-{
-    SchM_Enter_Dem_DEM_STATE();
-    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-        dem_monitors[event] = (Dem_MonitorType){0, 0u, DEM_INITIAL_STATUS};
-    }
-    for (uint16 cycle = 0u; cycle < DEM_CYCLE_COUNT; ++cycle) {
-        dem_cycle_active[cycle] = TRUE;
-    }
-    const uint16 condition_count = DEM_CONDITION_COUNT;
-    for (uint16 condition = 0u; condition < condition_count; ++condition) {
-        dem_conditions[condition] = Dem_Conditions[condition].initial;
-    }
-    dem_setting = TRUE;
-    dem_dirty_online = FALSE;
-    dem_write.active = FALSE;
-    dem_selected_dtc = 0u;
-    dem_clear = DEM_CLEAR_IDLE;
-    dem_filter_valid = FALSE;
-    dem_phase = DEM_PREINITIALIZED;
-    SchM_Exit_Dem_DEM_STATE();
-}
-
-DEM_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr)
-{
-    uint8 error = 0u;
-    SchM_Enter_Dem_DEM_STATE();
-    if (ConfigPtr != NULL_PTR) {
-        error = DEM_E_WRONG_CONFIGURATION;
-    } else if (dem_phase != DEM_PREINITIALIZED) {
-        error = DEM_E_UNINIT;
-    } else {
-        for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-            const uint32 offset = (uint32)event * 2u;
-            Dem_MonitorType *const monitor = &dem_monitors[event];
-            monitor->status |= Dem_NvRam[offset] & DEM_STORED_MASK & (uint8)~DEM_UDS_STATUS_TNCSLC;
-            if ((Dem_NvRam[offset] & DEM_UDS_STATUS_TNCSLC) != 0u) {
-                monitor->status &= (uint8)~DEM_UDS_STATUS_TNCSLC;
-            }
-            const uint16 failures = (uint16)monitor->failed_cycles + (uint16)Dem_NvRam[offset + 1u];
-            const uint8 threshold = Dem_Events[event].confirmation;
-            monitor->failed_cycles = (failures < threshold) ? (uint8)failures : threshold;
-            dem_immediate[offset] = Dem_NvRam[offset];
-            dem_immediate[offset + 1u] = Dem_NvRam[offset + 1u];
-            if ((monitor->failed_cycles == threshold) &&
-                ((Dem_NvRam[offset] & DEM_UDS_STATUS_CDTC) == 0u)) {
-                monitor->status |= DEM_UDS_STATUS_CDTC;
-                if (Dem_Events[event].policy == DEM_IMMEDIATE_AT_FIRST_OCCURRENCE) {
-                    Dem_Encode(dem_immediate, event);
-                    dem_dirty_online = TRUE;
-                }
-            }
-        }
-        dem_phase = DEM_INITIALIZED;
-    }
-    SchM_Exit_Dem_DEM_STATE();
-    (void)Dem_Report(DEM_API_INIT, error, E_OK);
-}
-
-DEM_CODE void Dem_Shutdown(void)
-{
-    uint8 error = 0u;
-    SchM_Enter_Dem_DEM_STATE();
-    if (dem_phase == DEM_INITIALIZED) {
-        for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-            Dem_Encode(Dem_NvRam, event);
-        }
-        dem_phase = DEM_STOPPED;
-    } else {
-        error = DEM_E_UNINIT;
-    }
-    SchM_Exit_Dem_DEM_STATE();
-    (void)Dem_Report(DEM_API_SHUTDOWN, error, E_OK);
 }
 
 static DEM_CODE boolean Dem_Enabled(uint16 event)
@@ -255,6 +237,228 @@ static DEM_CODE boolean Dem_IsSelected(uint16 event)
         (Dem_Events[event].dtc == dem_selected_dtc);
 }
 
+static DEM_CODE void Dem_FinishCycle(uint16 cycle)
+{
+    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+        if (Dem_Events[event].cycle == cycle) {
+            Dem_MonitorType *const monitor = &dem_monitors[event];
+            if ((monitor->status & (DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_TNCTOC)) == 0u) {
+                monitor->status &= (uint8)~DEM_UDS_STATUS_PDTC;
+                if ((monitor->status & DEM_UDS_STATUS_CDTC) == 0u) {
+                    monitor->failed_cycles = 0u;
+                }
+            }
+            monitor->status &= (uint8)~DEM_UDS_STATUS_TFTOC;
+            monitor->status |= DEM_UDS_STATUS_TNCTOC;
+            monitor->counter = 0;
+        }
+    }
+}
+
+static DEM_CODE Std_ReturnType
+Dem_ChangeCycle(uint8 api, uint8 id, Dem_OperationCycleStateType state, boolean restart)
+{
+    uint8 error = 0u;
+    uint16 cycle = 0u;
+    while ((cycle < DEM_CYCLE_COUNT) && (Dem_Cycles[cycle] != id)) {
+        ++cycle;
+    }
+    SchM_Enter_Dem_DEM_STATE();
+    if (dem_phase != DEM_INITIALIZED) {
+        error = DEM_E_UNINIT;
+    } else if ((cycle == DEM_CYCLE_COUNT) || (state > DEM_CYCLE_STATE_END)) {
+        error = DEM_E_PARAM_DATA;
+    } else {
+        if (dem_cycle_active[cycle] && (restart || (state == DEM_CYCLE_STATE_END))) {
+            Dem_FinishCycle(cycle);
+        }
+        dem_cycle_active[cycle] = (state == DEM_CYCLE_STATE_START);
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(api, error, (error == 0u) ? E_OK : E_NOT_OK);
+}
+
+static DEM_CODE uint8 Dem_CheckClient(uint8 client)
+{
+    uint8 error = 0u;
+    if (dem_phase != DEM_INITIALIZED) {
+        error = DEM_E_UNINIT;
+    } else if (client != DEM_CLIENT_ID) {
+        error = DEM_E_WRONG_CONFIGURATION;
+    } else {
+        /* The configured Dcm client is active. */
+    }
+    return error;
+}
+
+static DEM_CODE void Dem_SnapshotFilter(uint8 mask)
+{
+    const uint8 supported = mask & DEM_STATUS_MASK;
+    dem_filter_count = 0u;
+    dem_filter_next = 0u;
+    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+        dem_filter_status[event] = dem_monitors[event].status & DEM_STATUS_MASK;
+        dem_filter_match[event] = (Dem_Events[event].dtc != 0u) &&
+            ((mask == 0u) || ((dem_filter_status[event] & supported) != 0u));
+        if (dem_filter_match[event]) {
+            ++dem_filter_count;
+        }
+    }
+    dem_filter_valid = TRUE;
+}
+
+static DEM_CODE boolean Dem_KnownDtc(uint32 dtc)
+{
+    boolean found = dtc == DEM_DTC_GROUP_ALL_DTCS;
+    for (uint16 event = 0u; (event < DEM_EVENT_COUNT) && !found; ++event) {
+        found = Dem_Events[event].dtc == dtc;
+    }
+    return (dtc != 0u) && found;
+}
+
+static DEM_CODE void Dem_ResetSelection(void)
+{
+    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+        if (Dem_IsSelected(event)) {
+            dem_monitors[event] = (Dem_MonitorType){0, 0u, DEM_INITIAL_STATUS};
+            Dem_Encode(dem_immediate, event);
+        }
+    }
+    dem_clear = DEM_CLEAR_QUEUED;
+}
+
+static DEM_CODE Std_ReturnType Dem_Setting(uint8 api, uint8 client, boolean enabled)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    const uint8 error = Dem_CheckClient(client);
+    if (error == 0u) {
+        dem_setting = enabled;
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(api, error, (error == 0u) ? E_OK : E_NOT_OK);
+}
+
+static DEM_CODE void Dem_StartWrite(void)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    const boolean clearing = dem_clear == DEM_CLEAR_QUEUED;
+    const boolean dirty = dem_dirty_online;
+    if (clearing || dirty) {
+        for (uint32 byte = 0u; byte < DEM_IMAGE_SIZE; ++byte) {
+            dem_write.payload[byte] = dem_immediate[byte];
+        }
+        dem_dirty_online = FALSE;
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    if (clearing || dirty) {
+        const Std_ReturnType result = NvM_WriteBlock(DEM_NVM_BLOCK_ID, dem_write.payload);
+        SchM_Enter_Dem_DEM_STATE();
+        if (result == E_OK) {
+            dem_write.active = TRUE;
+            if (clearing) {
+                dem_clear = DEM_CLEAR_WRITING;
+            }
+        } else {
+            dem_dirty_online = dem_dirty_online || dirty;
+        }
+        SchM_Exit_Dem_DEM_STATE();
+    }
+}
+
+static DEM_CODE void Dem_FinishWrite(void)
+{
+    NvM_RequestResultType result;
+    if ((NvM_GetErrorStatus(DEM_NVM_BLOCK_ID, &result) == E_OK) && (result != NVM_REQ_PENDING)) {
+        const boolean saved = (result == NVM_REQ_OK) && (Dem_CommitNvStore() == E_OK);
+        SchM_Enter_Dem_DEM_STATE();
+        if (dem_clear == DEM_CLEAR_WRITING) {
+            dem_clear = saved ? DEM_CLEAR_OK : DEM_CLEAR_ERROR;
+        }
+        dem_write.active = FALSE;
+        SchM_Exit_Dem_DEM_STATE();
+    }
+}
+#define DEM_STOP_SEC_CODE
+#include "Dem_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define DEM_START_SEC_CODE
+#include "Dem_MemMap.h"
+DEM_CODE void Dem_PreInit(void)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+        dem_monitors[event] = (Dem_MonitorType){0, 0u, DEM_INITIAL_STATUS};
+    }
+    for (uint16 cycle = 0u; cycle < DEM_CYCLE_COUNT; ++cycle) {
+        dem_cycle_active[cycle] = TRUE;
+    }
+    const uint16 condition_count = DEM_CONDITION_COUNT;
+    for (uint16 condition = 0u; condition < condition_count; ++condition) {
+        dem_conditions[condition] = Dem_Conditions[condition].initial;
+    }
+    dem_setting = TRUE;
+    dem_dirty_online = FALSE;
+    dem_write.active = FALSE;
+    dem_selected_dtc = 0u;
+    dem_clear = DEM_CLEAR_IDLE;
+    dem_filter_valid = FALSE;
+    dem_phase = DEM_PREINITIALIZED;
+    SchM_Exit_Dem_DEM_STATE();
+}
+
+DEM_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr)
+{
+    uint8 error = 0u;
+    SchM_Enter_Dem_DEM_STATE();
+    if (ConfigPtr != NULL_PTR) {
+        error = DEM_E_WRONG_CONFIGURATION;
+    } else if (dem_phase != DEM_PREINITIALIZED) {
+        error = DEM_E_UNINIT;
+    } else {
+        for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+            const uint32 offset = (uint32)event * 2u;
+            Dem_MonitorType *const monitor = &dem_monitors[event];
+            monitor->status |= Dem_NvRam[offset] & DEM_STORED_MASK & (uint8)~DEM_UDS_STATUS_TNCSLC;
+            if ((Dem_NvRam[offset] & DEM_UDS_STATUS_TNCSLC) != 0u) {
+                monitor->status &= (uint8)~DEM_UDS_STATUS_TNCSLC;
+            }
+            const uint16 failures = (uint16)monitor->failed_cycles + (uint16)Dem_NvRam[offset + 1u];
+            const uint8 threshold = Dem_Events[event].confirmation;
+            monitor->failed_cycles = (failures < threshold) ? (uint8)failures : threshold;
+            dem_immediate[offset] = Dem_NvRam[offset];
+            dem_immediate[offset + 1u] = Dem_NvRam[offset + 1u];
+            if ((monitor->failed_cycles == threshold) &&
+                ((Dem_NvRam[offset] & DEM_UDS_STATUS_CDTC) == 0u)) {
+                monitor->status |= DEM_UDS_STATUS_CDTC;
+                if (Dem_Events[event].policy == DEM_IMMEDIATE_AT_FIRST_OCCURRENCE) {
+                    Dem_Encode(dem_immediate, event);
+                    dem_dirty_online = TRUE;
+                }
+            }
+        }
+        dem_phase = DEM_INITIALIZED;
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    (void)Dem_Report(DEM_API_INIT, error, E_OK);
+}
+
+DEM_CODE void Dem_Shutdown(void)
+{
+    uint8 error = 0u;
+    SchM_Enter_Dem_DEM_STATE();
+    if (dem_phase == DEM_INITIALIZED) {
+        for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+            Dem_Encode(Dem_NvRam, event);
+        }
+        dem_phase = DEM_STOPPED;
+    } else {
+        error = DEM_E_UNINIT;
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    (void)Dem_Report(DEM_API_SHUTDOWN, error, E_OK);
+}
+
 DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventStatusType EventStatus)
 {
     const uint16 event = Dem_FindEvent(EventId);
@@ -299,47 +503,6 @@ Dem_GetEventUdsStatus(Dem_EventIdType EventId, Dem_UdsStatusByteType *UdsStatusB
     return Dem_Report(DEM_API_GET_EVENT_STATUS, error, (error == 0u) ? E_OK : E_NOT_OK);
 }
 
-static DEM_CODE void Dem_FinishCycle(uint16 cycle)
-{
-    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-        if (Dem_Events[event].cycle == cycle) {
-            Dem_MonitorType *const monitor = &dem_monitors[event];
-            if ((monitor->status & (DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_TNCTOC)) == 0u) {
-                monitor->status &= (uint8)~DEM_UDS_STATUS_PDTC;
-                if ((monitor->status & DEM_UDS_STATUS_CDTC) == 0u) {
-                    monitor->failed_cycles = 0u;
-                }
-            }
-            monitor->status &= (uint8)~DEM_UDS_STATUS_TFTOC;
-            monitor->status |= DEM_UDS_STATUS_TNCTOC;
-            monitor->counter = 0;
-        }
-    }
-}
-
-static DEM_CODE Std_ReturnType
-Dem_ChangeCycle(uint8 api, uint8 id, Dem_OperationCycleStateType state, boolean restart)
-{
-    uint8 error = 0u;
-    uint16 cycle = 0u;
-    while ((cycle < DEM_CYCLE_COUNT) && (Dem_Cycles[cycle] != id)) {
-        ++cycle;
-    }
-    SchM_Enter_Dem_DEM_STATE();
-    if (dem_phase != DEM_INITIALIZED) {
-        error = DEM_E_UNINIT;
-    } else if ((cycle == DEM_CYCLE_COUNT) || (state > DEM_CYCLE_STATE_END)) {
-        error = DEM_E_PARAM_DATA;
-    } else {
-        if (dem_cycle_active[cycle] && (restart || (state == DEM_CYCLE_STATE_END))) {
-            Dem_FinishCycle(cycle);
-        }
-        dem_cycle_active[cycle] = (state == DEM_CYCLE_STATE_START);
-    }
-    SchM_Exit_Dem_DEM_STATE();
-    return Dem_Report(api, error, (error == 0u) ? E_OK : E_NOT_OK);
-}
-
 DEM_CODE Std_ReturnType
 Dem_SetOperationCycleState(uint8 OperationCycleId, Dem_OperationCycleStateType CycleState)
 {
@@ -369,35 +532,6 @@ DEM_CODE Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionId, boolean 
     }
     SchM_Exit_Dem_DEM_STATE();
     return Dem_Report(DEM_API_SET_ENABLE_CONDITION, error, (error == 0u) ? E_OK : E_NOT_OK);
-}
-
-static DEM_CODE uint8 Dem_CheckClient(uint8 client)
-{
-    uint8 error = 0u;
-    if (dem_phase != DEM_INITIALIZED) {
-        error = DEM_E_UNINIT;
-    } else if (client != DEM_CLIENT_ID) {
-        error = DEM_E_WRONG_CONFIGURATION;
-    } else {
-        /* The configured Dcm client is active. */
-    }
-    return error;
-}
-
-static DEM_CODE void Dem_SnapshotFilter(uint8 mask)
-{
-    const uint8 supported = mask & DEM_STATUS_MASK;
-    dem_filter_count = 0u;
-    dem_filter_next = 0u;
-    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-        dem_filter_status[event] = dem_monitors[event].status & DEM_STATUS_MASK;
-        dem_filter_match[event] = (Dem_Events[event].dtc != 0u) &&
-            ((mask == 0u) || ((dem_filter_status[event] & supported) != 0u));
-        if (dem_filter_match[event]) {
-            ++dem_filter_count;
-        }
-    }
-    dem_filter_valid = TRUE;
 }
 
 DEM_CODE Std_ReturnType Dem_SetDTCFilter(
@@ -491,15 +625,6 @@ DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
     return Dem_Report(DEM_API_GET_STATUS_MASK, error, (error == 0u) ? E_OK : E_NOT_OK);
 }
 
-static DEM_CODE boolean Dem_KnownDtc(uint32 dtc)
-{
-    boolean found = dtc == DEM_DTC_GROUP_ALL_DTCS;
-    for (uint16 event = 0u; (event < DEM_EVENT_COUNT) && !found; ++event) {
-        found = Dem_Events[event].dtc == dtc;
-    }
-    return (dtc != 0u) && found;
-}
-
 DEM_CODE Std_ReturnType
 Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOriginType DTCOrigin)
 {
@@ -524,17 +649,6 @@ Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOr
     }
     SchM_Exit_Dem_DEM_STATE();
     return Dem_Report(DEM_API_SELECT_DTC, error, result);
-}
-
-static DEM_CODE void Dem_ResetSelection(void)
-{
-    for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-        if (Dem_IsSelected(event)) {
-            dem_monitors[event] = (Dem_MonitorType){0, 0u, DEM_INITIAL_STATUS};
-            Dem_Encode(dem_immediate, event);
-        }
-    }
-    dem_clear = DEM_CLEAR_QUEUED;
 }
 
 DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId)
@@ -563,17 +677,6 @@ DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId)
     return Dem_Report(DEM_API_CLEAR, error, result);
 }
 
-static DEM_CODE Std_ReturnType Dem_Setting(uint8 api, uint8 client, boolean enabled)
-{
-    SchM_Enter_Dem_DEM_STATE();
-    const uint8 error = Dem_CheckClient(client);
-    if (error == 0u) {
-        dem_setting = enabled;
-    }
-    SchM_Exit_Dem_DEM_STATE();
-    return Dem_Report(api, error, (error == 0u) ? E_OK : E_NOT_OK);
-}
-
 DEM_CODE Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId)
 {
     return Dem_Setting(DEM_API_DISABLE_SETTING, ClientId, FALSE);
@@ -582,47 +685,6 @@ DEM_CODE Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId)
 DEM_CODE Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId)
 {
     return Dem_Setting(DEM_API_ENABLE_SETTING, ClientId, TRUE);
-}
-
-static DEM_CODE void Dem_StartWrite(void)
-{
-    SchM_Enter_Dem_DEM_STATE();
-    const boolean clearing = dem_clear == DEM_CLEAR_QUEUED;
-    const boolean dirty = dem_dirty_online;
-    if (clearing || dirty) {
-        for (uint32 byte = 0u; byte < DEM_IMAGE_SIZE; ++byte) {
-            dem_write.payload[byte] = dem_immediate[byte];
-        }
-        dem_dirty_online = FALSE;
-    }
-    SchM_Exit_Dem_DEM_STATE();
-    if (clearing || dirty) {
-        const Std_ReturnType result = NvM_WriteBlock(DEM_NVM_BLOCK_ID, dem_write.payload);
-        SchM_Enter_Dem_DEM_STATE();
-        if (result == E_OK) {
-            dem_write.active = TRUE;
-            if (clearing) {
-                dem_clear = DEM_CLEAR_WRITING;
-            }
-        } else {
-            dem_dirty_online = dem_dirty_online || dirty;
-        }
-        SchM_Exit_Dem_DEM_STATE();
-    }
-}
-
-static DEM_CODE void Dem_FinishWrite(void)
-{
-    NvM_RequestResultType result;
-    if ((NvM_GetErrorStatus(DEM_NVM_BLOCK_ID, &result) == E_OK) && (result != NVM_REQ_PENDING)) {
-        const boolean saved = (result == NVM_REQ_OK) && (Dem_CommitNvStore() == E_OK);
-        SchM_Enter_Dem_DEM_STATE();
-        if (dem_clear == DEM_CLEAR_WRITING) {
-            dem_clear = saved ? DEM_CLEAR_OK : DEM_CLEAR_ERROR;
-        }
-        dem_write.active = FALSE;
-        SchM_Exit_Dem_DEM_STATE();
-    }
 }
 
 DEM_CODE void Dem_MainFunction(void)
@@ -643,52 +705,3 @@ DEM_CODE void Dem_MainFunction(void)
 }
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> Dem.h: missing AUTOSAR release"
-#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> Dem.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> Dem_Cfg.h: missing AUTOSAR release"
-#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> Dem_Cfg.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> Dem_Dcm.h: missing AUTOSAR release"
-#elif (DEM_AR_RELEASE_MAJOR_VERSION != 4U) || (DEM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> Dem_Dcm.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> Det.h: missing AUTOSAR release"
-#elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> Det.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> NvM.h: missing AUTOSAR release"
-#elif (NVM_AR_RELEASE_MAJOR_VERSION != 4U) || (NVM_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> NvM.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> SchM_Dem.h: missing AUTOSAR release"
-#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> SchM_Dem.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Dem.c -> Dem_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Dem.c -> Dem_MemMap.h: incompatible AUTOSAR release"
-#endif

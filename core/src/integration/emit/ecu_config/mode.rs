@@ -3,15 +3,19 @@ use super::super::symbolic_names::name;
 use super::super::{
     PlanDescription, PlanDiagnostic, c_layout, com, comm_service, composition, short_name,
 };
-use super::configuration_data::{config_data, init_data, periods, row, values};
+use super::configuration_data::{
+    RuntimeConfigSource, config_callbacks, config_data, init_data, periods, row, values,
+};
 
 pub(super) fn append_comm_and_bswm_tables(
     description: &PlanDescription,
     composition: &composition::CompositionContract,
     com: &com::ComRuntimeContract,
     mode: &crate::integration::ModeRuntimeContract,
-    config: &mut String,
+    source: &mut RuntimeConfigSource,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let config = &mut source.private_data;
+    let functions = &mut source.private_functions;
     let bus_rows = mode
         .channels
         .iter()
@@ -47,8 +51,13 @@ pub(super) fn append_comm_and_bswm_tables(
             .find(|machine| machine.module == "ComM" && short_name(&machine.publisher.port) == port)
             .ok_or_else(|| PlanDiagnostic::plan_premise(&user.path))?;
         let callback = comm_service::callback_name(&user.path);
-        config.push_str(&c_layout::section("RTE_ComM", "Rte", "CODE", true));
-        config.push_str(&format!(
+        config_callbacks(
+            config,
+            "ComM",
+            &format!("static RTE_ComM_CODE void {callback}(ComM_ModeType mode);\n"),
+        );
+        functions.push_str(&c_layout::section("RTE_ComM", "Rte", "CODE", true));
+        functions.push_str(&format!(
             "static RTE_ComM_CODE void {callback}(ComM_ModeType mode)\n{{\n"
         ));
         // ComMMode is ALPHABETIC_ORDER; ComM_ModeType uses the C API's numeric order.
@@ -61,15 +70,15 @@ pub(super) fn append_comm_and_bswm_tables(
         .enumerate()
         {
             let prefix = if index == 0 { "    if" } else { "else if" };
-            config.push_str(&format!(
+            functions.push_str(&format!(
                 "{prefix} (mode == {declaration}) {{\n        (void){}(RTE_MODE_ComMMode_{declaration});\n    }} ",
                 machine.switch_symbol
             ));
         }
-        config.push_str(
+        functions.push_str(
             "else {\n        /* ComM publishes only declared actual bus modes. */\n    }\n}\n",
         );
-        config.push_str(&c_layout::section("RTE_ComM", "Rte", "CODE", false));
+        functions.push_str(&c_layout::section("RTE_ComM", "Rte", "CODE", false));
         let channels = comm_service::channels_name(user.handle);
         config_data(
             config,
@@ -127,8 +136,13 @@ pub(super) fn append_comm_and_bswm_tables(
         (false, false) => "&Ecu_RequestBusMode, &Ecu_GetBusMode",
     };
     if !bus_rows.is_empty() && !mode.network.can_sm.is_empty() {
-        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
-        config.push_str(
+        config_callbacks(
+            config,
+            "Ecu",
+            "static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode);\nstatic RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, ComM_ModeType *mode);\n",
+        );
+        functions.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+        functions.push_str(
             r#"static RTE_Ecu_CODE boolean Ecu_UsesCdd(NetworkHandleType channel)
 {
     boolean uses_cdd = FALSE;
@@ -154,7 +168,7 @@ static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(
 }
 "#,
         );
-        config.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+        functions.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
     }
     let nm = if mode.network.can_nm.is_empty() {
         "NULL_PTR"
@@ -225,11 +239,12 @@ static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(
             ),
         )
     }));
+    let public_functions = &mut source.public_functions;
     for (symbol, scope, body) in main_functions {
         let function =
             c_layout::short_function(&format!("RTE_{scope}_CODE void {symbol}(void)"), &body);
-        c_layout::begin_section(config, &format!("RTE_{scope}"), "Rte", "CODE");
-        config.push_str(&format!(
+        c_layout::begin_section(public_functions, &format!("RTE_{scope}"), "Rte", "CODE");
+        public_functions.push_str(&format!(
             r#"{function}
 {stop_code}"#,
             stop_code = c_layout::section(&format!("RTE_{scope}"), "Rte", "CODE", false)

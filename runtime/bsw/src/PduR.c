@@ -1,23 +1,31 @@
-/** @file Standard PduR with immutable one-to-one local and direct IF gateway routes. */
+/** @file Standard PduR with immutable one-to-one local and direct IF gateway routes.
+ * PDUR_STATE protects one-time configuration publication and pointer reads.
+ */
+
+/* === Includes =========================================================== */
 #include "PduR.h"
+#include "PduR_Com.h"
+#include "PduR_Dcm.h"
+#include "PduR_CanIf.h"
+#include "PduR_CanTp.h"
 #include "SchM_PduR.h"
+#include "Det.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "PduR.c -> SchM_PduR.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR.c -> SchM_PduR.h: incompatible AUTOSAR release"
 #endif
-#include "PduR_Com.h"
-#include "PduR_Dcm.h"
-#include "PduR_CanIf.h"
-#include "PduR_CanTp.h"
-#include "Det.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "PduR.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR.c -> Det.h: incompatible AUTOSAR release"
 #endif
+
+/* === Private Data ======================================================= */
 #define PDUR_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "PduR_MemMap.h"
 /* PDUR_STATE protects pointer publication and reads. The accepted objects are immutable. Init
@@ -26,12 +34,15 @@ static const PduR_PBConfigType *pdur_configuration
     PDUR_VAR_CLEARED; /**< First accepted route set; Init never replaces it. */
 #define PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "PduR_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "PduR.c -> PduR_MemMap.h: missing AUTOSAR release"
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR.c -> PduR_MemMap.h: incompatible AUTOSAR release"
 #endif
+
+/* === Private Functions ================================================== */
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
 static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
@@ -95,6 +106,7 @@ static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
     }
     return valid;
 }
+
 /* The area guards only the published pointer. The configuration it points to is
  * immutable and stays published, so routing reads it and calls other modules outside. */
 static PDUR_CODE const PduR_PBConfigType *PduR_Configuration(void)
@@ -105,6 +117,7 @@ static PDUR_CODE const PduR_PBConfigType *PduR_Configuration(void)
     SchM_Exit_PduR_PDUR_STATE();
     return config;
 }
+
 static PDUR_CODE const PduR_TpRouteType *PduR_Transport(PduIdType id, boolean receive)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -122,77 +135,7 @@ static PDUR_CODE const PduR_TpRouteType *PduR_Transport(PduIdType id, boolean re
     }
     return result;
 }
-PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
-    PduIdType id,
-    const PduInfoType *info,
-    PduLengthType length,
-    PduLengthType *available)
-{
-    const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
-    return (route == NULL_PTR) ? BUFREQ_E_NOT_OK
-                               : route->start(route->upper_rx, info, length, available);
-}
-PDUR_CODE BufReq_ReturnType
-PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available)
-{
-    const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
-    return (route == NULL_PTR) ? BUFREQ_E_NOT_OK : route->copy_rx(route->upper_rx, info, available);
-}
-PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
-{
-    const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
-    if (route != NULL_PTR) {
-        route->receive(route->upper_rx, result);
-    }
-}
-PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
-    PduIdType id,
-    const PduInfoType *info,
-    const RetryInfoType *retry,
-    PduLengthType *available)
-{
-    const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
-    return (route == NULL_PTR) ? BUFREQ_E_NOT_OK
-                               : route->copy_tx(route->upper_tx, info, retry, available);
-}
-PDUR_CODE void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
-{
-    const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
-    if (route != NULL_PTR) {
-        route->confirmation(route->upper_tx, result);
-    }
-}
-/* Only PDUR_UNINIT accepts a configuration: there is no PDUR_ONLINE -> PDUR_ONLINE
- * transition (SWS_PduR_00100), so routes in flight never see another configuration. */
-PDUR_CODE void PduR_Init(const PduR_PBConfigType *ConfigPtr)
-{
-    if (PduR_Valid(ConfigPtr) == TRUE) {
-        SchM_Enter_PduR_PDUR_STATE();
-        if (pdur_configuration == NULL_PTR) {
-            pdur_configuration = ConfigPtr;
-        }
-        SchM_Exit_PduR_PDUR_STATE();
-    }
-}
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
-PDUR_CODE PduR_PBConfigIdType PduR_GetConfigurationId(void)
-{
-    const PduR_PBConfigType *config = PduR_Configuration();
-    return (config == NULL_PTR) ? 0u : config->id;
-}
-/* The selected configuration has no PduRRoutingPathGroup: every id is unknown and the
- * call returns with no action (SWS_PduR_00647). */
-/* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_PduR_00615) that no
- * module of the selected program calls; see the PduR deviation record. */
-PDUR_CODE void PduR_EnableRouting(PduR_RoutingPathGroupIdType id) { (void)id; }
-/* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_PduR_00617) that no
- * module of the selected program calls; see the PduR deviation record. */
-PDUR_CODE void PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initialize)
-{
-    (void)id;
-    (void)initialize;
-}
+
 static PDUR_CODE Std_ReturnType
 PduR_Transmit(PduR_UpperType module, PduIdType id, const PduInfoType *info)
 {
@@ -210,14 +153,7 @@ PduR_Transmit(PduR_UpperType module, PduIdType id, const PduInfoType *info)
     }
     return result;
 }
-PDUR_CODE Std_ReturnType PduR_ComTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
-{
-    return PduR_Transmit(PDUR_UP_COM, TxPduId, PduInfoPtr);
-}
-PDUR_CODE Std_ReturnType PduR_DcmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
-{
-    return PduR_Transmit(PDUR_UP_DCM, TxPduId, PduInfoPtr);
-}
+
 static PDUR_CODE void PduR_Forward(const PduR_RxRouteType *route, const PduInfoType *info)
 {
     PduInfoType outgoing = *info;
@@ -228,6 +164,102 @@ static PDUR_CODE void PduR_Forward(const PduR_RxRouteType *route, const PduInfoT
     /* SWS_PduR_00256: direct IF gateway requests are never retried. */
     (void)route->forward(route->destination, &outgoing);
 }
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h"
+PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
+    PduIdType id,
+    const PduInfoType *info,
+    PduLengthType length,
+    PduLengthType *available)
+{
+    const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
+    return (route == NULL_PTR) ? BUFREQ_E_NOT_OK
+                               : route->start(route->upper_rx, info, length, available);
+}
+
+PDUR_CODE BufReq_ReturnType
+PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available)
+{
+    const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
+    return (route == NULL_PTR) ? BUFREQ_E_NOT_OK : route->copy_rx(route->upper_rx, info, available);
+}
+
+PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
+{
+    const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
+    if (route != NULL_PTR) {
+        route->receive(route->upper_rx, result);
+    }
+}
+
+PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
+    PduIdType id,
+    const PduInfoType *info,
+    const RetryInfoType *retry,
+    PduLengthType *available)
+{
+    const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
+    return (route == NULL_PTR) ? BUFREQ_E_NOT_OK
+                               : route->copy_tx(route->upper_tx, info, retry, available);
+}
+
+PDUR_CODE void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
+{
+    const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
+    if (route != NULL_PTR) {
+        route->confirmation(route->upper_tx, result);
+    }
+}
+
+/* Only PDUR_UNINIT accepts a configuration: there is no PDUR_ONLINE -> PDUR_ONLINE
+ * transition (SWS_PduR_00100), so routes in flight never see another configuration. */
+PDUR_CODE void PduR_Init(const PduR_PBConfigType *ConfigPtr)
+{
+    if (PduR_Valid(ConfigPtr) == TRUE) {
+        SchM_Enter_PduR_PDUR_STATE();
+        if (pdur_configuration == NULL_PTR) {
+            pdur_configuration = ConfigPtr;
+        }
+        SchM_Exit_PduR_PDUR_STATE();
+    }
+}
+
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
+ * controls. */
+PDUR_CODE PduR_PBConfigIdType PduR_GetConfigurationId(void)
+{
+    const PduR_PBConfigType *config = PduR_Configuration();
+    return (config == NULL_PTR) ? 0u : config->id;
+}
+
+/* The selected configuration has no PduRRoutingPathGroup: every id is unknown and the
+ * call returns with no action (SWS_PduR_00647). */
+/* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_PduR_00615) that no
+ * module of the selected program calls; see the PduR deviation record. */
+PDUR_CODE void PduR_EnableRouting(PduR_RoutingPathGroupIdType id) { (void)id; }
+
+/* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_PduR_00617) that no
+ * module of the selected program calls; see the PduR deviation record. */
+PDUR_CODE void PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initialize)
+{
+    (void)id;
+    (void)initialize;
+}
+
+PDUR_CODE Std_ReturnType PduR_ComTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    return PduR_Transmit(PDUR_UP_COM, TxPduId, PduInfoPtr);
+}
+
+PDUR_CODE Std_ReturnType PduR_DcmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    return PduR_Transmit(PDUR_UP_DCM, TxPduId, PduInfoPtr);
+}
+
 PDUR_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -246,6 +278,7 @@ PDUR_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduI
         }
     }
 }
+
 PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     /* The direct gateway has no upper completion callback (SWS_PduR_00640). */
@@ -261,6 +294,7 @@ PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result
         }
     }
 }
+
 PDUR_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();

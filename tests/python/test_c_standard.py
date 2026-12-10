@@ -261,6 +261,12 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
         source = "static uint8 state;\nvoid Run(void) { uint8 local; local = 1; }\nstatic uint8 next;"
         self.assertEqual(self.rules(source, "runtime/bsw/src/Test.c"), ["state-comment", "state-comment"])
 
+    def test_standalone_notes_belong_to_the_following_declaration(self):
+        header = "/** Record. */\ntypedef struct {\n /** Owned index. */\n uint8 id;\n} RecordType;"
+        self.assertEqual(self.rules(header), [])
+        source = "/** Owned state. */\nstatic uint8 state; /**< State only. */\nstatic uint8 next;"
+        self.assertEqual(self.rules(source, "runtime/bsw/src/Test.c"), ["state-comment"])
+
     def test_array_initializers_are_states(self):
         self.assertEqual(self.rules("static uint8 values[2] = {0, 1};", "runtime/bsw/src/Test.c"), ["state-comment"])
         self.assertEqual(self.rules("static uint8 values[2] = {0, 1}; /**< Values. */", "runtime/bsw/src/Test.c"), [])

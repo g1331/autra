@@ -3,23 +3,30 @@
  * a transmission is packed in the area and sent after leaving it; notifications are
  * recorded in the area and published in order by one context at a time.
  */
+
+/* === Includes =========================================================== */
 #include "Com.h"
 #include "Com_Cfg.h"
+#include "Com_Internal.h"
+#include <stddef.h>
+#include <string.h>
 #include "SchM_Com.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "Com.c -> SchM_Com.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Com.c -> SchM_Com.h: incompatible AUTOSAR release"
 #endif
-#include "Com_Internal.h"
-#include <stddef.h>
-#include <string.h>
 
+/* === Private Macros ===================================================== */
 #define COM_BITS_PER_BYTE 8u
 #define COM_UINT32_BITS   32u
 #define COM_BYTE_LAST_BIT 7u
 #define COM_UINT32_MAX    0xffffffffu
+
+/* === Private Data ======================================================= */
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
 /* COM_STATE protects every object below. Init and DeInit reset all flags and arrays except
@@ -27,28 +34,28 @@
  * the configured signal initial values. */
 static const Com_ConfigType *com_configuration
     COM_VAR_CLEARED; /**< Published configuration; DeInit clears. */
-static uint32 signal_values[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Signal codes extended to
-                                                                     storage width; Init reloads. */
+/** Signal codes extended to storage width; Init reloads. */
+static uint32 signal_values[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 static uint32
     com_ticks[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Rx-main periods left; Init resets. */
-static boolean com_rx_reloaded[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Reloaded in this Rx tick;
-                                                                      Init resets. */
+/** Reloaded in this Rx tick; Init resets. */
+static boolean com_rx_reloaded[COM_PDU_CAPACITY] COM_VAR_CLEARED;
 /* Notifications owed per Rx signal: every reception is acknowledged (SWS_Com_00883), repeated
  * timeouts coalesce, and the event recorded last is also delivered last, so a stale timeout
  * never follows a fresh reception. */
-static uint32 receptions_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Pending Rx notifications;
-                                                                       Init resets. */
-static boolean timeout_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Pending timeout notification;
-                                                                     Init resets. */
-static boolean timeout_last[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Timeout follows receptions;
-                                                                     Init resets. */
+/** Pending Rx notifications; Init resets. */
+static uint32 receptions_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
+/** Pending timeout notification; Init resets. */
+static boolean timeout_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
+/** Timeout follows receptions; Init resets. */
+static boolean timeout_last[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 static boolean
     signal_receives[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Rx direction; Init sets. */
 static boolean receive_started COM_VAR_CLEARED;           /**< Rx group is started; Init resets. */
 /* Tx mode FALSE selects the absent ComTxModeFalse, i.e. NONE (ECUC_Com_00496); Init
  * evaluates the TMS of the filterless PDUs to TRUE again (SWS_Com_00677, 00877). */
-static boolean tx_mode_false[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Tx mode NONE instead of
-                                                               PERIODIC; Init resets. */
+/** Tx mode NONE instead of PERIODIC; Init resets. */
+static boolean tx_mode_false[COM_PDU_CAPACITY] COM_VAR_CLEARED;
 /* Reception DM of the Rx group; independent of start and stop (SWS_Com_00772). */
 static boolean monitoring COM_VAR_CLEARED; /**< Rx deadline monitoring enabled; Init resets. */
 static boolean reception_before_main
@@ -59,6 +66,7 @@ static boolean reception_before_main
 static boolean publishing COM_VAR_CLEARED; /**< Callback in flight; Init preserves. */
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Com.c -> Com_MemMap.h: missing AUTOSAR release"
@@ -66,6 +74,7 @@ static boolean publishing COM_VAR_CLEARED; /**< Callback in flight; Init preserv
 #error "Com.c -> Com_MemMap.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Functions ================================================== */
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /* The helpers below run inside COM_STATE with an initialized configuration. */
@@ -79,6 +88,7 @@ static COM_CODE uint16 Com_FindPdu(PduIdType id, boolean receive)
     }
     return index;
 }
+
 static COM_CODE uint16 Com_FindSignal(Com_SignalIdType id)
 {
     uint16 index = 0u;
@@ -329,6 +339,7 @@ static COM_CODE void Com_RestartRx(boolean initialize)
         }
     }
 }
+
 static COM_CODE void Com_Reset(void)
 {
     uint16 index;
@@ -349,6 +360,7 @@ static COM_CODE void Com_Reset(void)
         tx_mode_false[index] = FALSE;
     }
 }
+
 /* Takes the next owed notification: its Rx signal index, or signal_count when nothing is owed. */
 static COM_CODE uint16 Com_TakeOwed(boolean *timeout)
 {
@@ -371,6 +383,7 @@ static COM_CODE uint16 Com_TakeOwed(boolean *timeout)
     }
     return taken;
 }
+
 /* Single-flight ordered publication: a context that finds another one delivering
  * only records; the delivering context keeps going until nothing is owed. */
 static COM_CODE void Com_Publish(void)
@@ -401,6 +414,7 @@ static COM_CODE void Com_Publish(void)
         }
     }
 }
+
 static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config, uint16 pdu_index)
 {
     Std_ReturnType status = E_OK;
@@ -455,6 +469,7 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
     }
     return status;
 }
+
 static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -493,6 +508,12 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
     }
     return status;
 }
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
 COM_CODE void Com_Init(const Com_ConfigType *config)
 {
     const Std_ReturnType status = Com_ValidateConfig(config);
@@ -514,12 +535,14 @@ COM_CODE void Com_Init(const Com_ConfigType *config)
     }
     SchM_Exit_Com_COM_STATE();
 }
+
 COM_CODE void Com_DeInit(void)
 {
     SchM_Enter_Com_COM_STATE();
     Com_Reset();
     SchM_Exit_Com_COM_STATE();
 }
+
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
 COM_CODE Com_StatusType Com_GetStatus(void)
@@ -530,6 +553,7 @@ COM_CODE Com_StatusType Com_GetStatus(void)
     SchM_Exit_Com_COM_STATE();
     return status;
 }
+
 COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 {
     uint8 result = COM_SERVICE_NOT_AVAILABLE;
@@ -550,6 +574,7 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
     SchM_Exit_Com_COM_STATE();
     return result;
 }
+
 COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
 {
     uint8 result = COM_SERVICE_NOT_AVAILABLE;
@@ -569,6 +594,7 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
     SchM_Exit_Com_COM_STATE();
     return result;
 }
+
 /* No ComSignalDataInvalidValue is configurable: no signal can be invalidated (SWS_Com_00643). */
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_Com_00203) that no
  * module of the selected program calls; see the Com deviation record. */
@@ -577,6 +603,7 @@ COM_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
     (void)SignalId;
     return COM_SERVICE_NOT_AVAILABLE;
 }
+
 COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initialize)
 {
     SchM_Enter_Com_COM_STATE();
@@ -587,6 +614,7 @@ COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initia
     }
     SchM_Exit_Com_COM_STATE();
 }
+
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
 COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
@@ -598,6 +626,7 @@ COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
     }
     SchM_Exit_Com_COM_STATE();
 }
+
 COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
 {
     SchM_Enter_Com_COM_STATE();
@@ -608,6 +637,7 @@ COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
     }
     SchM_Exit_Com_COM_STATE();
 }
+
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
 COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
@@ -618,12 +648,14 @@ COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
     }
     SchM_Exit_Com_COM_STATE();
 }
+
 COM_CODE void Ecu_ComReceptionBeforeMain(boolean pending)
 {
     SchM_Enter_Com_COM_STATE();
     reception_before_main = pending;
     SchM_Exit_Com_COM_STATE();
 }
+
 COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     SchM_Enter_Com_COM_STATE();
@@ -647,6 +679,7 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     SchM_Exit_Com_COM_STATE();
     Com_Publish();
 }
+
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_Com_00784) that no
  * module of the selected program calls; see the Com deviation record. */
 COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
@@ -661,6 +694,7 @@ COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
     }
     SchM_Exit_Com_COM_STATE();
 }
+
 COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -678,6 +712,7 @@ COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduI
     SchM_Exit_Com_COM_STATE();
     return result;
 }
+
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
 COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
@@ -706,6 +741,7 @@ COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
     }
     return (transmit != NULL_PTR) ? E_OK : E_NOT_OK;
 }
+
 COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     /* The selected periodic PDUs have no Tx ACK/NACK callback or Tx DM.
@@ -714,6 +750,7 @@ COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     (void)TxPduId;
     (void)result;
 }
+
 COM_CODE void Ecu_ComMainFunctionRx(void)
 {
     SchM_Enter_Com_COM_STATE();
@@ -745,6 +782,7 @@ COM_CODE void Ecu_ComMainFunctionRx(void)
     SchM_Exit_Com_COM_STATE();
     Com_Publish();
 }
+
 COM_CODE void Ecu_ComMainFunctionTx(void)
 {
     uint16 index = 0u;

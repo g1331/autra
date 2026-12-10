@@ -1,15 +1,20 @@
 /** @file Standard CanIf for one CAN controller and immutable routes. */
 #ifndef CANIF_H
 #define CANIF_H
+
+/* === Includes =========================================================== */
 #include "CanIf_Version.h"
 #include "Std_Types.h"
+#include "ComStack_Types.h"
+#include "Can_GeneralTypes.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.h -> Std_Types.h: missing AUTOSAR release"
 #elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
-#include "ComStack_Types.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -18,13 +23,14 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
-#include "Can_GeneralTypes.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.h -> Can_GeneralTypes.h: missing AUTOSAR release"
 #elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
+
+/* === Public Macros ====================================================== */
 #define CANIF_SID_TRANSMIT      0x49u /**< SWS_CANIF_00005: service ID. */
 #define CANIF_SID_RX_INDICATION 0x14u /**< SWS_CANIF_00006: service ID. */
 /* Runtime errors reported to Det (SWS_CANIF_91007). */
@@ -32,8 +38,8 @@
 #define CANIF_E_DATA_LENGTH_MISMATCH  62u /**< Transmit length exceeds the CAN frame. */
 #define CANIF_E_STOPPED               70u /**< Transmit requested on an offline PDU channel. */
 #define CANIF_E_TXPDU_LENGTH_EXCEEDED 90u /**< Transmit length exceeds the configured PDU. */
-#define CANIF_START_SEC_CODE
-#include "CanIf_MemMap.h"
+
+/* === Public Types ======================================================= */
 /** Channel activity (SWS_CANIF_00137); TX_OFFLINE_ACTIVE is not selected. */
 typedef enum {
     CANIF_OFFLINE = 0,    /**< Neither transmit nor receive is forwarded. */
@@ -61,10 +67,10 @@ typedef struct {
 } CanIf_RxPduConfigType;
 /** One fixed-ID transmit route, generated from CanIfTxPduCfg and its referenced PDU. */
 typedef struct {
-    Can_IdType can_id;    /**< Encoded transmitted ID (CanIfTxPduCanId). */
-    PduIdType pdu;        /**< CanIf Tx handle (CanIfTxPduId), used for confirmations. */
-    uint8 maximum_length; /**< Maximum logical payload bytes, 1..64, from the referenced PDU length.
-                           */
+    Can_IdType can_id; /**< Encoded transmitted ID (CanIfTxPduCanId). */
+    PduIdType pdu;     /**< CanIf Tx handle (CanIfTxPduId), used for confirmations. */
+    /** Maximum logical payload bytes, 1..64, from the referenced PDU length. */
+    uint8 maximum_length;
     uint8 controller;     /**< Abstract controller owning the transmit route. */
     Can_HwHandleType hoh; /**< Driver HTH for this route. */
     uint8 frame_offset;   /**< Byte offset of the logical PDU within the frame. */
@@ -95,6 +101,10 @@ typedef struct {
     const CanIf_ControllerConfigType *controllers; /**< Immutable controller mappings. */
     uint16 controller_count;                       /**< Number of controller mappings. */
 } CanIf_ConfigType;
+
+/* === Public Functions & Callbacks ======================================= */
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
 /** Initialize the configured controllers and reset all pending results (SWS_CANIF_00001).
  * @param[in] ConfigPtr Generated immutable configuration; invalid or NULL sets CanIf to UNINIT.
  * @par Return

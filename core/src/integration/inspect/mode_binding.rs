@@ -840,7 +840,7 @@ pub(in crate::integration) fn storage(
     plan: &CompositionContract,
     scope: &str,
     authentication: &str,
-) -> String {
+) -> (String, String) {
     let fixed: Vec<_> = [
         ("DcmDiagnosticSessionControl", "diagnostic_session_mode"),
         (authentication, "schm_authentication_mode"),
@@ -868,24 +868,26 @@ pub(in crate::integration) fn storage(
         .filter(|machine| !fixed_dcm(machine))
         .map(Storage::from)
         .collect();
-    format!(
-        "{}{}",
-        render_storage(&fixed, scope, true),
-        render_storage(&ordinary, "Rte", false)
-    )
+    let mut data = String::new();
+    let mut functions = String::new();
+    render_storage(&fixed, scope, true, &mut data, &mut functions);
+    render_storage(&ordinary, "Rte", false, &mut data, &mut functions);
+    (data, functions)
 }
 
-fn render_storage(machines: &[Storage], scope: &str, diagnostic: bool) -> String {
+fn render_storage(
+    machines: &[Storage],
+    scope: &str,
+    diagnostic: bool,
+    data: &mut String,
+    functions: &mut String,
+) {
     if machines.is_empty() {
-        return String::new();
+        return;
     }
     let prefix = format!("RTE_{scope}");
-    let mut text = String::new();
-    if diagnostic {
-        text.push('\n');
-    }
     if machines.iter().any(|machine| machine.read) {
-        text.push_str(&c_layout::section(
+        data.push_str(&c_layout::section(
             &prefix,
             "Rte",
             "VAR_CLEARED_UNSPECIFIED",
@@ -900,26 +902,26 @@ fn render_storage(machines: &[Storage], scope: &str, diagnostic: bool) -> String
             };
             let attribute = format!("{prefix}_VAR_CLEARED_UNSPECIFIED;{note}");
             if declaration.len() + attribute.len() < 100 {
-                text.push_str(&format!("{declaration} {attribute}\n"));
+                data.push_str(&format!("{declaration} {attribute}\n"));
             } else {
-                text.push_str(&format!("{declaration}\n    {attribute}\n"));
+                data.push_str(&format!("{declaration}\n    {attribute}\n"));
             }
         }
-        text.push_str(&c_layout::section(
+        data.push_str(&c_layout::section(
             &prefix,
             "Rte",
             "VAR_CLEARED_UNSPECIFIED",
             false,
         ));
     }
-    text.push_str(&c_layout::section(&prefix, "Rte", "CODE", true));
+    functions.push_str(&c_layout::section(&prefix, "Rte", "CODE", true));
     let methods: Vec<_> = if diagnostic {
         machines.iter().rev().collect()
     } else {
         machines.iter().collect()
     };
     for machine in methods {
-        text.push_str(&storage_functions(
+        functions.push_str(&storage_functions(
             machine,
             if diagnostic {
                 "RTE_CODE"
@@ -929,8 +931,7 @@ fn render_storage(machines: &[Storage], scope: &str, diagnostic: bool) -> String
             diagnostic,
         ));
     }
-    text.push_str(&c_layout::section(&prefix, "Rte", "CODE", false));
-    text
+    functions.push_str(&c_layout::section(&prefix, "Rte", "CODE", false));
 }
 
 fn storage_functions(machine: &Storage, placement: &str, diagnostic: bool) -> String {
