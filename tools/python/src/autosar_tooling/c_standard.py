@@ -889,9 +889,7 @@ def documentation_findings(output: str, project: Path, *, foreign_roots: tuple[P
     return collections.Counter(documentation_locations(output, project, foreign_roots=foreign_roots).values())
 
 
-BSW_HOST_INCLUDE_ALLOWLIST: dict[tuple[str, str], str] = {
-    ("runtime/bsw/src/Fee.c", "Fee_HostStorage.h"): "#800",
-}
+BSW_HOST_INCLUDE_ALLOWLIST: dict[tuple[str, str], str] = {}
 
 BSW_MEMMAP_VERSION_ALLOWLIST: dict[str, str] = {}
 

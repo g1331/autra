@@ -4,7 +4,7 @@
 
 - `bsw/`：CanIf、CanTp、Com、ComM、BswM、Crc、Dcm、Det、EcuM、Fee、LSduR、NvM、PduR 等 BSW 源码及其公共头文件；
 - `mcal/`：Can 与 Fls 驱动、公共接口及段映射；
-- `host/`：主机适配层（`Can_Host*`、`Can_HostLock*`、`Det_Host*`、`Fee_HostStorage.c`、`Fls_HostSector.c`、`SchM_*_Host.c`、`Ecu_HostBusSM*`、`Ecu_Status*`）；
+- `host/`：主机适配层（`Can_Host*`、`Can_HostLock*`、`Det_Host*`、`Fls_HostSector.c`、`Fls_HostStore.c`、`SchM_*_Host.c`、`Ecu_HostBusSM*`、`Ecu_Status*`）；
 - `ecu/`：主机执行 adapter、HostBatchV2／probe 入口与配置模板；
 - `os/`：受控 OS 目标（见 [os/README.md](os/README.md)）。
 
@@ -66,7 +66,7 @@ ReadData 保留请求顺序、重复 DID、`0xF186` 及不可读／unsupported D
 - **COM：** 支持非队列 S/R 的 8／16／32 位有符号／无符号整数、1–32 位网络宽度及 Intel（LE）／Motorola（BE）位布局；独立生成信号表与 PDU 表，单 I-PDU 可包含多个 `PENDING` 信号，未用位以 `ComTxIPduUnusedAreasDefault` 填充。
 - **PduR／LSduR：** 除本地一对一 IF（Com↔LSduR）与 TP（Dcm↔CanTp）路由外，支持跨 CAN 通道的一对一直通 IF I-PDU 网关（`PDUR_DIRECT`）；按目标长度转发配置范围内的原始载荷，目标发送确认由 LSduR 归还 PduR 且与 COM／CanTp 路由隔离；PduR 与 LSduR 使用生成的实际路由计数。
 - **ComM／BswM／Ecu_HostBusSM：** 使用不可变的多通道配置表（`ComM_ConfigType`、`BswM_ConfigType`、`Ecu_HostBusSM_ConfigType`）；ComM 维护用户到通道的静态映射，并按用户关联通道的最低实际模式聚合 `ComM_GetCurrentComMode`；BswM 动作通过 `Ecu_HostBusSM_ConfirmMode`／`Ecu_HostBusSM_ConfirmControllerMode` 核验实际模式并拒绝迟到指示而不覆盖 CAN 方向；完整 CanSM 与 NM 生命周期不在当前范围。
-- **Crc／Fee／NvM／EcuM：** 按需启用的主机持久层。`Crc` 提供标准 CRC8／CRC8H2F／CRC16／CRC32；`Fee` 与 `NvM` 通过 `Fee_HostStorage.c` 与独立持久化独占区（`SchM_Persistence_Host.c`）完成逻辑块读写、校验与默认值恢复；`EcuM_StartupTwo` 与 `Ecu_HostGoDown` 分别编排启动 `NvM_ReadAll` 与优雅下电 `NvM_WriteAll` 落盘。
+- **Crc／Fls／Fee／NvM／EcuM：** 按配置启用持久层。Fee 通过标准 Fls 接口在两个 Bank 轮流追加、提交和搬移记录，启动扫描恢复逻辑块索引。BSW 源码不引用主机头文件。EcuM 在启动和正常下电分别推进 NvM ReadAll 和 WriteAll，同时轮询 Fee 与 Fls。主机 `--nv-store <目录>` 用 `host_fee_image.bin` 原子保存原始 Flash 镜像。
 - **HostBatchV2 与 probe：** `HostBatchV2` 要求显式协议握手（`READY HostBatchV2`／`PROTOCOL HostBatchV2`），`RX`、`MODE` 与 `OUT` 记录携带配置的驱动 `channel`、ID 格式（`STANDARD`／`EXTENDED`）、`fd` 标志及 0–64 字节线帧长度与载荷；`ecu_probe` 输出随每条记录报告 `channel`，对 FD 控制器同时输出 `brs` 与 `data_bitrate`（bit/s）。
 
 COM 的显式触发与周期发送在真实下层非 `E_OK` 返回后，同步向类型化 observer 交付原始 PDU/result；回调在 `COM_STATE` 外，不重试、不改变 Trigger 返回或下一周期。Tx 配置必须提供 observer，配置布局改变后须重新生成并整体重编。

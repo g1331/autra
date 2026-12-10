@@ -113,7 +113,7 @@ fn build_host_batch(
     let build_dir = root.join("build");
     let output = tooling::run_public_command(
         tooling::ecu_production_build_command(&project, &build_dir, "host-batch", None)
-            .env("CFLAGS", "-DFEE_HOST_STORAGE_TESTS=1"),
+            .env("CFLAGS", "-DFLS_HOST_STORE_TESTS=1"),
         root,
         "uds-build",
         Duration::from_secs(120),

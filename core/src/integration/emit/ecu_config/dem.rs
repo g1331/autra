@@ -157,7 +157,7 @@ fn source(config: &DemContract) -> String {
     }
     format!(
         r#"#include "Dem_Cfg.h"
-#include "Fee_HostStoreControl.h"
+#include "Fls_HostStoreControl.h"
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -178,7 +178,7 @@ DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CON
 
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
-DEM_CODE Std_ReturnType Dem_CommitNvStore(void) {{ return Fee_HostStoreCommit(); }}
+DEM_CODE Std_ReturnType Dem_CommitNvStore(void) {{ return Fls_HostStoreCommit(); }}
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
 "#

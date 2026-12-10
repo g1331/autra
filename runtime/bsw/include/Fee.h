@@ -5,30 +5,42 @@
 #include "MemIf_Types.h"
 #include "Std_Types.h"
 
-/** Logical block interval in the provider image. */
+/** Persistent identity and length of a logical block. */
 typedef struct {
-    uint16 number; /**< Logical Fee block number. */
-    uint32 offset; /**< Position of the slot validity byte in the provider image. */
-    uint16 length; /**< Payload length excluding the validity byte. */
+    uint16 number; /**< Unique logical Fee block number. */
+    uint16 length; /**< Full payload length in bytes. */
 } Fee_BlockType;
 
-/** Immutable slot configuration selected at startup. */
+/** Selected layout and statically allocated workspace for two consecutive flash banks.
+ * Reserve the complete range exclusively for Fee in the configured Fls device.
+ * With H = 20 rounded up to a write page, the bank header uses H + page_size bytes.
+ * Each record uses that overhead plus the payload rounded up to a write page.
+ * Each bank must fit one complete block set and one additional largest record.
+ */
 typedef struct {
-    const Fee_BlockType *blocks; /**< Immutable table of configured slots. */
-    uint16 count;                /**< Number of configured slots. */
+    const Fee_BlockType *blocks; /**< Immutable table of configured blocks. */
+    uint16 count;                /**< Positive number of configured blocks. */
+    uint32 base;                 /**< Bank 0 byte address, erase-sector aligned. */
+    uint32 bank_size;            /**< Bytes per bank, a multiple of sector_size. */
+    uint32 sector_size;          /**< Configured Fls erase sector size in bytes. */
+    uint32 page_size;            /**< Configured Fls write page size in bytes. */
+    uint32 layout_id;            /**< Changes when the persisted layout becomes incompatible. */
+    uint32 *index;               /**< Fee-owned workspace with one address per configured block. */
+    uint8 *buffer;               /**< Fee-owned DMA-compatible transfer workspace. */
+    uint32 buffer_size;          /**< Bytes in buffer, enough for padded payload or bank header. */
 } Fee_ConfigType;
 
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 
-/** Select the logical slot configuration.
- * @param[in] ConfigPtr Non-null immutable configuration. Use count = 0 to select no slots.
+/** Select the flash layout and queue an asynchronous bank scan.
+ * @param[in] ConfigPtr Immutable layout, descriptors and writable workspace.
  * @par Return
  * None.
- * Preconditions: The provider is prepared and no job is in flight.
+ * Preconditions: Fls is initialized and no Fee/Fls servicing is concurrent with initialization.
  * Context: Serialized startup.
  * Reentrancy: Non-reentrant.
- * Ownership: Retains the configuration pointer.
+ * Ownership: Borrows the configuration and exclusively uses its workspace.
  */
 FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
 /** Queue a slice read.
@@ -64,7 +76,7 @@ FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr
  */
 FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
 /** Observe initialization and execution state.
- * @return MEMIF_UNINIT, MEMIF_IDLE or MEMIF_BUSY in this profile.
+ * @return MEMIF_UNINIT, MEMIF_BUSY_INTERNAL during startup, MEMIF_IDLE or MEMIF_BUSY.
  * Preconditions: May be called before initialization.
  * Context: Memory stack owner task.
  * Reentrancy: Non-reentrant.
@@ -79,13 +91,13 @@ FEE_CODE MemIf_StatusType Fee_GetStatus(void);
  * Ownership: No caller storage is retained.
  */
 FEE_CODE MemIf_JobResultType Fee_GetJobResult(void);
-/** Advance one job through the host provider.
+/** Advance startup, a logical block job or bank rotation over Fls.
  * @par Return
  * None.
- * Preconditions: Outside all exclusive areas. Calls the provider after leaving FEE_STATE.
+ * Preconditions: Outside all exclusive areas. Call cyclically alongside Fls_MainFunction.
  * Context: Memory stack owner task.
  * Reentrancy: Non-reentrant.
- * Ownership: No caller storage is retained.
+ * Ownership: Retains job buffers until the corresponding Fls operation settles.
  */
 FEE_CODE void Fee_MainFunction(void);
 

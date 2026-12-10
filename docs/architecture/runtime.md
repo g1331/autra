@@ -43,7 +43,7 @@ flowchart LR
 | COM | 信号值、Rx group／DM、计时、生命周期 |
 | Dcm | 会话、request／response buffer、诊断 admission |
 | ComM／BswM／Det | 通道请求与当前模式；mode 输入与规则处理；runtime 报告 |
-| Crc／Fee／NvM／EcuM | 持久层无状态 CRC（CRC8／CRC8H2F／CRC16／CRC32）、Fee 逻辑槽位与作业状态、NvM 异步块请求台账与永久 RAM 映像、EcuM 启动与优雅下电编排（经 `Fee_HostStorage` 落盘，见下文） |
+| Crc／Fls／Fee／NvM／EcuM | 持久层无状态 CRC（CRC8／CRC8H2F／CRC16／CRC32）、Fee 双 Bank 的逻辑块索引与作业状态、NvM 异步块请求台账与永久 RAM 映像、EcuM 启动与优雅下电编排（主机在持久化触发点发布 Fls 原始镜像） |
 | Dem | 监测状态、去抖和运行周期、DTC 主存储查询与清除。可配置首次确认提交或优雅下电提交 |
 | RTE | 接收端初值／last／received／expired 状态、应用快照的发布 |
 | OS／backend | 任务与汽车对象状态、调度、真实栈 |
@@ -136,7 +136,9 @@ FreeRTOS 原件固定；补丁身份随交付记录。私有 native 源码、编
 
 非当前主线 profile（`singlecore-ecu-v1`）或不受支持格式的工作台工程与交付包在打开时拒绝，不作修改。
 
-**主机持久层边界（`Crc / Fee / NvM / EcuM`）：**配置持久化块时，生成器按需纳入 `Crc`（SAE J1850 CRC8、0x2F CRC8H2F、CCITT-FALSE CRC16、IEEE 802.3 CRC32）、`Fee`、`NvM` 与 `EcuM`（`EcuM_StartupTwo` 在开放通信前初始化 `Fee` 并触发 `NvM_ReadAll` 恢复永久 RAM 块：对冗余块若主槽读取或 CRC 校验失败，优先尝试备用槽恢复；仅当全部已配置槽均失败时才回退 ROM 默认值，该单块结果记为 `NVM_REQ_RESTORED_DEFAULTS`，而在多块请求 `NvM_ReadAll` 中任一块结果非 `NVM_REQ_OK` 时 `NvM_GetErrorStatus(0, ...)` 返回 `NVM_REQ_NOT_OK`；下电路径经 `Ecu_HostGoDown` 仅在正常优雅下电（`reason == E_OK`）时触发 `NvM_WriteAll` 并由 `runtime/host/src/Fee_HostStorage.c` 原子提交主机镜像，异常下电（如未关闭批次遇到 EOF 或故障关闭）不写回）。持久层通过 `SchM_Persistence_Host.c` 使用独立独占区，其主机存储适配仅用于受控主机仿真，不声明真实 MCU Flash/EEPROM 硬件驱动或完整磨损均衡。
+**持久层边界（`NvM → Fee → Fls`）。** Fee 仅向 Fls 发出异步读、写、擦除与空白检查，`FEE_STATE` 内只管理自身状态。生成器分配两个扇区对齐的 Bank，按逻辑块长度和副本数预留轮换空间。Fee 写入记录数据后单独提交，换 Bank 时仅搬移有效记录并先完成新 Bank 激活，再擦除旧 Bank。启动扫描按世代和完整提交页恢复索引。格式和掉电测试见 [Fee](../standards/fee.md)。
+
+`EcuM_StartupTwo` 先初始化 Fls，再初始化 Fee 和 NvM，开放通信前完成 `NvM_ReadAll`。冗余块先尝试主副本，再尝试备用副本，随后才使用 ROM 默认值（`NVM_REQ_RESTORED_DEFAULTS`）。配置的 Fee 周期事件在同一所有者任务内依次驱动 Fee 和 Fls，启动及正常下电轮询也按此顺序推进。主机虚拟 Fls 在 `NvM_WriteAll` 成功或 Dem 按配置提交时发布完整 Flash 镜像，异常下电保留已发布的镜像。
 
 主线剖面的首批支持范围（平坦组合、每类型一个实例、共同周期且 offset=0、`IMMEDIATE` 信号处理、唯一 EcucPartition ID0／CoreId0、Classical／FD CAN 多通道、诊断路由全选或全不选）与拒绝边界见 [多组件剖面的已核定义务](../standards/multi-component-profile.md)。未支持的生成语义在生成前拒绝，无关有效内容原样保留。
 

@@ -29,8 +29,11 @@ Ingress_CODE void Ingress_Periodic(void)
         ++phase;
     } else if (phase == 1u) {
         const char *value = getenv("AUTRA_TEST_NVM_VALUE");
-        if ((NvM_GetErrorStatus(2u, &result) != E_OK) || (result == NVM_REQ_PENDING)) {
+        if (NvM_GetErrorStatus(2u, &result) != E_OK) {
             abort();
+        }
+        if (result == NVM_REQ_PENDING) {
+            return;
         }
         (void)fprintf(
             stderr,
@@ -48,8 +51,11 @@ Ingress_CODE void Ingress_Periodic(void)
         }
         ++phase;
     } else if (phase == 2u) {
-        if ((NvM_GetErrorStatus(2u, &result) != E_OK) || (result == NVM_REQ_PENDING)) {
+        if (NvM_GetErrorStatus(2u, &result) != E_OK) {
             abort();
+        }
+        if (result == NVM_REQ_PENDING) {
+            return;
         }
         (void)fprintf(stderr, "nv-test final=%u\n", (unsigned)result);
         ++phase;

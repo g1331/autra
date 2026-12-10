@@ -699,7 +699,7 @@ pub(super) async fn restart_virtual_ecu(
         if let Some(mut old) = old_session {
             // Perform graceful stdin shutdown outside the mutex; when preserving NV on a
             // persistence-enabled ECU, require clean exit (exit_code == 0) confirming
-            // ShutdownOS(E_OK) + NvM_WriteAll / Fee_HostStoreCommit succeeded.
+            // ShutdownOS(E_OK) + NvM_WriteAll / Fls_HostStoreCommit succeeded.
             let stop_result = if preserve_nv_store && catalog.persistence_enabled {
                 old.stop_gracefully_for_nv()
             } else {
