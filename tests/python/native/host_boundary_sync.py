@@ -433,8 +433,9 @@ class NativeFacilitySyncTests(unittest.TestCase):
         variants = (
             ("control", ("single", "any", "mutex"), 0),
             ("relative-events", ("single", "any"), 54),
-            ("missing-mutex-invalidation", ("mutex",), 54),
-            ("relative-kernel-timer", ("single",), 31),
+            ("relative-kernel-timer", ("single", "any"), 55),
+            ("missing-mutex-invalidation", ("mutex",), 56),
+            ("reset-after-poll", ("single", "any"), 57),
         )
         for sanitizer in ("", "thread"):
             for name, modes, expected in variants:
@@ -454,6 +455,10 @@ class NativeFacilitySyncTests(unittest.TestCase):
                         old = "timerfd_settime(descriptor, TFD_TIMER_ABSTIME, &expiry, NULL)"
                         self.assertEqual(text.count(old), 1)
                         text = text.replace(old, old.replace("TFD_TIMER_ABSTIME", "0"))
+                    elif name == "reset-after-poll":
+                        old = "const uint64_t after = monotonic_ms();"
+                        self.assertEqual(text.count(old), 1)
+                        text = text.replace(old, old + "\n                end = after + milliseconds;")
                     elif name == "missing-mutex-invalidation":
                         begin = text.index("OS_MEMMAP DWORD SuspendThread(")
                         end = text.index("OS_MEMMAP DWORD ResumeThread(", begin)
@@ -469,19 +474,20 @@ class NativeFacilitySyncTests(unittest.TestCase):
                             link_flags=("-Wl,--wrap=poll", "-Wl,--wrap=Os_LinuxFutexWait"),
                         )
                         for mode in modes:
-                            command = (["setarch", "x86_64", "-R"] if sanitizer else [])
-                            result = os_suites.run_native([*command, str(binary), mode], timeout=10)
-                            self.assertEqual(result.returncode, expected, result)
-                            if expected == 31:
-                                self.assertEqual(result.stdout, "", result)
-                            else:
-                                self.assertRegex(result.stdout, (
-                                    rf"deadline mode={mode} result=258 after_resume_ms=\d+ "
-                                    r"paused_ms=\d+ budget_ms=200\n"
+                            with self.subTest(mode=mode):
+                                command = ["setarch", "x86_64", "-R"] if sanitizer else []
+                                result = os_suites.run_native([*command, str(binary), mode], timeout=10)
+                                self.assertEqual(result.returncode, expected, result)
+                                if expected == 0:
+                                    self.assertRegex(result.stdout, (
+                                        rf"\Adeadline mode={mode} result=258 after_resume_ms=\d+ "
+                                        r"paused_ms=\d+ budget_ms=200\n\Z"
+                                    ), result)
+                                else:
+                                    self.assertEqual(result.stdout, "", result)
+                                self.assertEqual(result.stderr, (
+                                    "" if expected == 0 else f"deadline_rejected stage={expected}\n"
                                 ), result)
-                            self.assertEqual(result.stderr, (
-                                "" if expected == 0 else f"deadline_rejected stage={expected}\n"
-                            ), result)
 
     def test_mutex_unlock_wakes_before_and_during_native_wait(self):
         import os_suites

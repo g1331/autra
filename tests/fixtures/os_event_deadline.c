@@ -1,15 +1,26 @@
 /** @file Pause past a finite wait deadline immediately before its native blocking call. */
+/* === Includes =========================================================== */
 #include "Os.h"
 #include "Os_Host.h"
 #include "Os_LinuxNative.h"
 #include "Os_Stack.h"
+#include <errno.h>
 #include <poll.h>
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
-enum { BUDGET_MS = 200, PAUSE_MS = 300, RESUME_BOUND_MS = 50 };
+/* === Private Types ====================================================== */
+enum { BUDGET_MS = 200, PAUSE_MS = 300 };
+typedef enum {
+    OUTSIDE_TARGET_WAIT,
+    BEFORE_TARGET_WAIT,
+    IN_TARGET_WAIT,
+    AFTER_TARGET_WAIT
+} WaitPhase;
+
+/* === Private Data ======================================================= */
 static HANDLE events[2];
 static HANDLE gate;
 static HANDLE mutex;
@@ -18,16 +29,10 @@ static unsigned proceed;
 static unsigned mode;
 static DWORD wait_result;
 static uint64_t finished_at;
-static OS_HOST_THREAD_LOCAL unsigned waiting;
+/* The suspend signal handler can also reach the wrapped futex on this thread. */
+static OS_HOST_THREAD_LOCAL WaitPhase wait_phase;
 
-void StartupHook(void) {}
-void ShutdownHook(StatusType reason) { (void)reason; }
-int __real_poll(struct pollfd *fds, nfds_t count, int timeout);
-int __real_Os_LinuxFutexWait(
-    const volatile int32_t *address,
-    int32_t expected,
-    const struct timespec *interval);
-
+/* === Private Functions ================================================== */
 static void require(int accepted, int stage)
 {
     if (accepted == 0) {
@@ -36,19 +41,59 @@ static void require(int accepted, int stage)
     }
 }
 
-static void before_native_wait(void)
+static bool before_native_wait(void)
 {
-    if (waiting != 0u && __atomic_exchange_n(&armed, 1u, __ATOMIC_SEQ_CST) == 0u) {
+    const WaitPhase phase = __atomic_load_n(&wait_phase, __ATOMIC_RELAXED);
+    /* After the expired native wait, the actor should return without another wait. */
+    require(phase != AFTER_TARGET_WAIT, 57);
+    if (phase == BEFORE_TARGET_WAIT) {
+        __atomic_store_n(&wait_phase, IN_TARGET_WAIT, __ATOMIC_RELAXED);
+        __atomic_store_n(&armed, 1u, __ATOMIC_RELEASE);
         while (__atomic_load_n(&proceed, __ATOMIC_ACQUIRE) == 0u) {
             (void)sched_yield();
         }
+        return true;
     }
+    return false;
 }
+
+static DWORD actor(void *argument)
+{
+    (void)argument;
+    require(WaitForSingleObject(gate, INFINITE) == WAIT_OBJECT_0, 21);
+    __atomic_store_n(&wait_phase, BEFORE_TARGET_WAIT, __ATOMIC_RELAXED);
+    wait_result = mode == 2u ? WaitForSingleObject(mutex, BUDGET_MS)
+        : mode == 1u         ? WaitForMultipleObjects(2u, events, FALSE, BUDGET_MS)
+                             : WaitForSingleObject(events[0], BUDGET_MS);
+    finished_at = GetTickCount64();
+    __atomic_store_n(&wait_phase, OUTSIDE_TARGET_WAIT, __ATOMIC_RELAXED);
+    return 0u;
+}
+
+/* === Public Functions & Callbacks ======================================= */
+void StartupHook(void) {}
+void ShutdownHook(StatusType reason) { (void)reason; }
+int __real_poll(struct pollfd *fds, nfds_t count, int timeout);
+int __real_Os_LinuxFutexWait(
+    const volatile int32_t *address,
+    int32_t expected,
+    const struct timespec *interval);
 
 int __wrap_poll(struct pollfd *fds, nfds_t count, int timeout)
 {
-    before_native_wait();
-    return __real_poll(fds, count, timeout);
+    const bool target = before_native_wait();
+    if (target) {
+        /* The original absolute timer must already be readable when poll starts. */
+        require((timeout == -1) && (count == ((mode == 1u) ? 3u : 2u)), 54);
+        struct pollfd expiry = fds[count - 1u];
+        const int ready = __real_poll(&expiry, 1u, 0);
+        require((ready == 1) && (expiry.revents == POLLIN), 55);
+    }
+    const int result = __real_poll(fds, count, timeout);
+    if (target) {
+        __atomic_store_n(&wait_phase, AFTER_TARGET_WAIT, __ATOMIC_RELAXED);
+    }
+    return result;
 }
 
 int __wrap_Os_LinuxFutexWait(
@@ -56,20 +101,14 @@ int __wrap_Os_LinuxFutexWait(
     int32_t expected,
     const struct timespec *interval)
 {
-    before_native_wait();
-    return __real_Os_LinuxFutexWait(address, expected, interval);
-}
-
-static DWORD actor(void *argument)
-{
-    (void)argument;
-    require(WaitForSingleObject(gate, INFINITE) == WAIT_OBJECT_0, 21);
-    waiting = 1u;
-    wait_result = mode == 2u ? WaitForSingleObject(mutex, BUDGET_MS)
-        : mode == 1u         ? WaitForMultipleObjects(2u, events, FALSE, BUDGET_MS)
-                             : WaitForSingleObject(events[0], BUDGET_MS);
-    finished_at = GetTickCount64();
-    return 0u;
+    const bool target = before_native_wait();
+    const int result = __real_Os_LinuxFutexWait(address, expected, interval);
+    if (target) {
+        /* Suspend must invalidate the saved generation before the futex can sleep. */
+        require(result == -EAGAIN, 56);
+        __atomic_store_n(&wait_phase, AFTER_TARGET_WAIT, __ATOMIC_RELAXED);
+    }
+    return result;
 }
 
 int main(int argc, char **argv)
@@ -108,10 +147,9 @@ int main(int argc, char **argv)
         (unsigned long)wait_result,
         (unsigned long long)after,
         (unsigned long long)(resumed_at - paused_at),
-        BUDGET_MS);
+        (unsigned)BUDGET_MS);
     require(fflush(stdout) == 0, 34);
     require(wait_result == WAIT_TIMEOUT, 53);
-    require(after <= RESUME_BOUND_MS, 54);
     if (mode == 2u) {
         require(ReleaseMutex(mutex) != 0, 32);
     }
