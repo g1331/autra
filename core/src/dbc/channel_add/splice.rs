@@ -179,8 +179,11 @@ impl ChannelPatch<'_, '_> {
                 .iter()
                 .filter_map(|(source, target)| {
                     let suffix = path.strip_prefix(source)?;
-                    (suffix.is_empty() || suffix.starts_with('/'))
-                        .then(|| (source.len(), target, suffix))
+                    (suffix.is_empty() || suffix.starts_with('/')).then_some((
+                        source.len(),
+                        target,
+                        suffix,
+                    ))
                 })
                 .max_by_key(|(len, _, _)| *len)
                 .map(|(_, target, suffix)| format!("{target}{suffix}"))
