@@ -19,7 +19,7 @@ BASELINE = Path(__file__).with_name("c_standard_baseline.txt")
 Key = tuple[str, str, str]
 TOKEN = re.compile(
     r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|'
-    r'^[ \t]*\#(?:\\\n|[^\n])*|[A-Za-z_]\w*|\d[\w.]*|[^\s]',
+    r'^[ \t]*\#(?:\\\r?\n|[^\n])*|[A-Za-z_]\w*|\d[\w.]*|[^\s]',
     re.DOTALL | re.MULTILINE,
 )
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*\Z")
@@ -96,8 +96,7 @@ def directive_scope(text: str) -> str | None:
     included = include_scope(text)
     if included is not None:
         return included
-    text = re.sub(r"\\\r?\n", "", text).strip()
-    text = re.sub(r"/\*.*?\*/|//[^\r\n]*", " ", text, flags=re.DOTALL)
+    text = strip_comments_and_splices(text)
     match = re.fullmatch(r"\s*#\s*undef\s+([A-Za-z_]\w*)\s*", text)
     return "#undef " + match[1] if match else None
 
@@ -237,7 +236,7 @@ def memory_mapping_undefs(source: str) -> dict[int, str]:
     return result
 
 
-def _strip_comments_and_splices(source: str) -> str:
+def strip_comments_and_splices(source: str) -> str:
     """Remove line splices and C comments while preserving string/char literals."""
     spliced = re.sub(r"\\\r?\n", "", source)
     return re.sub(
@@ -251,7 +250,7 @@ def _strip_comments_and_splices(source: str) -> str:
 def _included_headers(source: str) -> list[str]:
     """Return literal #include header targets after stripping splices and comments."""
     headers: list[str] = []
-    for token in lex(_strip_comments_and_splices(source)):
+    for token in lex(strip_comments_and_splices(source)):
         if token.text.lstrip().startswith("#"):
             included = include_scope(token.text)
             if included is not None:
@@ -266,7 +265,7 @@ def verify_memory_mapping_pattern(source: str) -> int:
     header = None
     count = 0
     # C removes splices and replaces comments before recognizing preprocessing lines.
-    source = _strip_comments_and_splices(source)
+    source = strip_comments_and_splices(source)
     for token in lex(source):
         text = token.text.strip()
         included = include_scope(text)

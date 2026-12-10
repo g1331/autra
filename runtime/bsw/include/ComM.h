@@ -3,8 +3,14 @@
  */
 #ifndef COMM_H
 #define COMM_H
+
+/* === Includes =========================================================== */
 #include "ComM_Version.h"
 #include "ComStack_Types.h"
+#include "Rte_ComM_Type.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -13,13 +19,22 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "ComM.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
-#include "Rte_ComM_Type.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "ComM.h -> Rte_ComM_Type.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "ComM.h -> Rte_ComM_Type.h: incompatible AUTOSAR release"
 #endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "ComM.h -> ComM_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "ComM.h -> ComM_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Macros ====================================================== */
 /** SWS_ComM_91027: Std_ReturnType extension of ComM. */
 /* MR12 RULE 2.5 VIOLATION: standard return code (SWS_ComM_91027) without mode limitation in
  * the selected profile; see the ComM deviation record. */
@@ -36,23 +51,29 @@
 #define COMM_FULL_COM_NETWORK_REQUESTED 2u /**< FULL, requested or minimum duration running. */
 #define COMM_FULL_COM_READY_SLEEP       3u /**< FULL without demand; NM NONE stays here. */
 #define COMM_SILENT_COM                 4u /**< NM Prepare Bus-Sleep communication state. */
-#define COMM_START_SEC_CODE
-#include "ComM_MemMap.h"
+
+/* === Public Types ======================================================= */
 /** SWS_ComM_00668: initialization status reported by ComM_GetStatus. */
 typedef enum {
     COMM_UNINIT = 0, /**< Not initialized, or deinitialized. */
     COMM_INIT = 1    /**< Initialized and usable. */
 } ComM_InitStatusType;
+
 /** SWS_ComM_00674: channel state and sub-state. NM NONE never enters COMM_SILENT_COM. */
 typedef uint8 ComM_StateType;
+
 /** <Bus>SM_RequestComMode of the configured CDD bus state manager (SWS_ComM_00828). */
 typedef Std_ReturnType (*ComM_BusRequestType)(NetworkHandleType Channel, ComM_ModeType ComMode);
+
 /** <Bus>SM_GetCurrentComMode of the configured CDD bus state manager (SWS_ComM_00828). */
 typedef Std_ReturnType (*ComM_BusGetType)(NetworkHandleType Channel, ComM_ModeType *ComMode);
+
 /** One Dcm_ComM_<Mode>ComModeEntered notification (SWS_ComM_00828). */
 typedef void (*ComM_DcmModeType)(uint8 NetworkId);
+
 /** RTE adapter for one user's currentMode; called outside COMM_STATE. */
 typedef void (*ComM_UserModeType)(ComM_ModeType ComMode);
+
 /** Static user-to-channel relation and optional RTE publisher (SWS_ComM_00091/00778). */
 typedef struct {
     ComM_UserHandleType user;          /**< Configured ComMUserIdentifier. */
@@ -60,20 +81,24 @@ typedef struct {
     uint16 channel_count;              /**< Number of mapped channels, at least one. */
     ComM_UserModeType notify;          /**< RTE publisher for this user's UM port, or NULL. */
 } ComM_UserModeConfigType;
+
 /** Selected ECUC ComMNmVariant. */
 typedef enum {
     COMM_NM_NONE,   /**< The channel has no network management provider. */
     COMM_NM_FULL,   /**< A local communication request holds NM awake. */
     COMM_NM_PASSIVE /**< The network can only be held awake by peers. */
 } ComM_NmVariantType;
+
 /** One Nm request function for a configured ComM network. */
 typedef Std_ReturnType (*ComM_NmRequestType)(NetworkHandleType NetworkHandle);
+
 /** Nm operations needed by the selected communication variants. */
 typedef struct {
     ComM_NmRequestType start;   /**< Nm_PassiveStartUp. */
     ComM_NmRequestType request; /**< Nm_NetworkRequest. */
     ComM_NmRequestType release; /**< Nm_NetworkRelease. */
 } ComM_NmFunctionsType;
+
 /** One configured CDD or CAN channel. */
 typedef struct {
     NetworkHandleType channel;   /**< Channel handle (ComMChannelId). */
@@ -83,6 +108,7 @@ typedef struct {
     ComM_DcmModeType dcm_full;   /**< Dcm_ComM_FullComModeEntered or NULL. */
     ComM_NmVariantType nm;       /**< Selected ComMNmVariant. */
 } ComM_ChannelConfigType;
+
 /** Implementation-defined configuration (SWS_ComM_00162), emitted as immutable comm_config. */
 typedef struct {
     const ComM_ChannelConfigType *channels; /**< Distinct configured channels. */
@@ -93,6 +119,11 @@ typedef struct {
     ComM_BusGetType current;                /**< CDD actual bus mode query (ComMCDDBusPrefix). */
     const ComM_NmFunctionsType *nm;         /**< Required for FULL/PASSIVE channels. */
 } ComM_ConfigType;
+
+/* === Public Functions & Callbacks ======================================= */
+#define COMM_START_SEC_CODE
+#include "ComM_MemMap.h"
+
 /** Start or restart every channel in COMM_NO_COM_NO_PENDING_REQUEST (SWS_ComM_00146).
  * Clears requests, Allowed and diagnostic demand, then requests NO from the bus
  * state manager without notifying the default mode (SWS_ComM_00313).
@@ -106,6 +137,7 @@ typedef struct {
  * Ownership: ConfigPtr is retained until the next Init or a successful DeInit.
  */
 COMM_CODE void ComM_Init(const ComM_ConfigType *ConfigPtr);
+
 /** Deinitialize while every channel is in COMM_NO_COM_NO_PENDING_REQUEST and the bus
  * state manager reports actual NO (SWS_ComM_00794); otherwise no action.
  * @par Return
@@ -116,6 +148,7 @@ COMM_CODE void ComM_Init(const ComM_ConfigType *ConfigPtr);
  * Ownership: None.
  */
 COMM_CODE void ComM_DeInit(void);
+
 /** Report COMM_INIT or COMM_UNINIT (SWS_ComM_00242).
  * @param[out] Status Written on E_OK.
  * @return E_OK, or E_NOT_OK for a NULL pointer.
@@ -125,6 +158,7 @@ COMM_CODE void ComM_DeInit(void);
  * Ownership: no pointer is retained.
  */
 COMM_CODE Std_ReturnType ComM_GetStatus(ComM_InitStatusType *Status);
+
 /** Report the channel inhibition status; both inhibitions are disabled, so it is 0
  * (SWS_ComM_00619).
  * @param[in] Channel Configured channel.
@@ -137,6 +171,7 @@ COMM_CODE Std_ReturnType ComM_GetStatus(ComM_InitStatusType *Status);
  */
 COMM_CODE Std_ReturnType
 ComM_GetInhibitionStatus(NetworkHandleType Channel, ComM_InhibitionStatusType *Status);
+
 /** Accept a new ECU group classification (SWS_ComM_00552). With wake-up inhibition and
  * mode limitation disabled, no channel behaviour depends on it.
  * @param[in] Status Any classification mask.
@@ -147,6 +182,7 @@ ComM_GetInhibitionStatus(NetworkHandleType Channel, ComM_InhibitionStatusType *S
  * Ownership: None.
  */
 COMM_CODE Std_ReturnType ComM_SetECUGroupClassification(ComM_InhibitionStatusType Status);
+
 /** Record a user's NO or FULL request and evaluate the channel (SWS_ComM_00110).
  * @param[in] User Configured user handle.
  * @param[in] ComMode COMM_NO_COMMUNICATION or COMM_FULL_COMMUNICATION.
@@ -157,6 +193,7 @@ COMM_CODE Std_ReturnType ComM_SetECUGroupClassification(ComM_InhibitionStatusTyp
  * Ownership: None.
  */
 COMM_CODE Std_ReturnType ComM_RequestComMode(ComM_UserHandleType User, ComM_ModeType ComMode);
+
 /** Report the user's last recorded request (SWS_ComM_00079).
  * @param[in] User Configured user handle.
  * @param[out] ComMode Written on E_OK.
@@ -167,6 +204,7 @@ COMM_CODE Std_ReturnType ComM_RequestComMode(ComM_UserHandleType User, ComM_Mode
  * Ownership: no pointer is retained.
  */
 COMM_CODE Std_ReturnType ComM_GetRequestedComMode(ComM_UserHandleType User, ComM_ModeType *ComMode);
+
 /** Report the actual mode from the bus state manager (SWS_ComM_00083, SWS_ComM_00084).
  * @param[in] User Configured user handle.
  * @param[out] ComMode Written by the bus state manager on E_OK.
@@ -178,6 +216,7 @@ COMM_CODE Std_ReturnType ComM_GetRequestedComMode(ComM_UserHandleType User, ComM
  * Ownership: no pointer is retained.
  */
 COMM_CODE Std_ReturnType ComM_GetCurrentComMode(ComM_UserHandleType User, ComM_ModeType *ComMode);
+
 /** PNC support is disabled, so no user has a PNC (SWS_ComM_91002).
  * @param[in] User Configured user handle.
  * @param[out] ComMode COMM_E_NO_PNC_ASSIGNED for a configured user, otherwise not written.
@@ -190,6 +229,7 @@ COMM_CODE Std_ReturnType ComM_GetCurrentComMode(ComM_UserHandleType User, ComM_M
  */
 COMM_CODE Std_ReturnType
 ComM_GetCurrentPNCComMode(ComM_UserHandleType User, ComM_ModeType *ComMode);
+
 /** Report FULL, as no inhibition is selected (SWS_ComM_00085).
  * @param[in] User Configured user handle.
  * @param[out] ComMode Written on E_OK.
@@ -200,6 +240,7 @@ ComM_GetCurrentPNCComMode(ComM_UserHandleType User, ComM_ModeType *ComMode);
  * Ownership: no pointer is retained.
  */
 COMM_CODE Std_ReturnType ComM_GetMaxComMode(ComM_UserHandleType User, ComM_ModeType *ComMode);
+
 /** Propagate the actual bus mode to BswM and Dcm (SWS_ComM_00675). The channel state
  * does not follow it: NM NONE has no bus-driven transition (SWS_ComM Figure 7.7).
  * @param[in] Channel Configured channel.
@@ -213,12 +254,8 @@ COMM_CODE Std_ReturnType ComM_GetMaxComMode(ComM_UserHandleType User, ComM_ModeT
  * Ownership: None.
  */
 COMM_CODE void ComM_BusSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode);
+
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "ComM.h -> ComM_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "ComM.h -> ComM_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

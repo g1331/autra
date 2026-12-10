@@ -17,10 +17,10 @@ pub(super) fn emit(
         .map(|event| event.conditions.len())
         .sum::<usize>()
         .max(1);
-    let mut header = format!(
-        r#"#include "Dem.h"
-
-#define DEM_EVENT_COUNT {events}u /**< Number of configured monitors. */
+    let header = format!(
+        r#"{includes}#include "Dem.h"
+#include "MemMap_Version.h"
+{versions}{checks}{macros}#define DEM_EVENT_COUNT {events}u /**< Number of configured monitors. */
 #define DEM_CYCLE_COUNT {cycles}u /**< Number of configured operation cycles. */
 #define DEM_CONDITION_COUNT {condition_count}u /**< Number of configured enable conditions. */
 #define DEM_CONDITION_CAPACITY {condition_capacity}u /**< Allocated condition slots. */
@@ -29,8 +29,7 @@ pub(super) fn emit(
 #define DEM_NVM_BLOCK_ID {block_id}u /**< Permanent NvM block reserved for Dem. */
 #define DEM_CLIENT_ID {client_id}u /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK {status_mask}u /**< Supported primary memory UDS status bits. */
-
-/** Select the NvM write trigger for a diagnostic event. */
+{types}/** Select the NvM write trigger for a diagnostic event. */
 typedef enum {{
     DEM_DURING_SHUTDOWN, /**< Save the event on graceful ECU shutdown. */
     DEM_IMMEDIATE_AT_FIRST_OCCURRENCE /**< Queue a write at the first confirmed failure. */
@@ -56,8 +55,7 @@ typedef struct {{
     uint8 id; /**< Configured condition handle. */
     boolean initial; /**< TRUE the condition is fulfilled at startup. */
 }} Dem_ConditionConfigType;
-
-#define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+{data}#define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT];
@@ -71,8 +69,7 @@ extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[
 extern DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
-
-#define DEM_START_SEC_CODE
+{functions}#define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 /**
  * Publish the completed NvM write using the selected ECU integration.
@@ -86,17 +83,19 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
 "#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("Dem_Cfg.h", "Dem.h", "DEM")
+            + &c_layout::release_check("Dem_Cfg.h", "Dem_MemMap.h", "MEMMAP"),
+        macros = c_layout::banner("Public Macros"),
+        types = c_layout::banner("Public Types"),
+        data = c_layout::banner("Public Data"),
+        functions = c_layout::banner("Public Functions & Callbacks"),
         image_size = events * 2,
         block_id = config.block_id,
         client_id = config.client_id,
         status_mask = config.status_mask,
     );
-    header.push_str(&c_layout::release_check("Dem_Cfg.h", "Dem.h", "DEM"));
-    header.push_str(&c_layout::release_check(
-        "Dem_Cfg.h",
-        "Dem_MemMap.h",
-        "MEMMAP",
-    ));
     outputs.emit(
         ECU,
         "include/Dem_Cfg.h",

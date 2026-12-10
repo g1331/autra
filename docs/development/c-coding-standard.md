@@ -1,6 +1,6 @@
 # C 编码规范
 
-适用于 `runtime/` 的 C99 源码、头文件及 emitter 生成 C（`third_party/` 与生成工程 `app/` 保持各自风格）。格式（`.clang-format`）、函数长度（≤ 60 行）、命名格式（`.clang-tidy`）、文件头 `/** @file`、C 文件的 78 列分区和公共头自包含由 `quality` 与 `clang-tidy` 自动强制，本篇只记录架构所有权、接口契约与非显而易见的边界。
+适用于 `runtime/` 的 C99 源码、头文件及 emitter 生成 C（`third_party/` 与生成工程 `app/` 保持各自风格）。格式（`.clang-format`）、函数长度（≤ 60 行）、命名格式（`.clang-tidy`）、文件头 `/** @file`、C 源码与接口头文件的 78 列分区和公共头自包含由 `quality` 与 `clang-tidy` 自动强制，本篇只记录架构所有权、接口契约与非显而易见的边界。
 
 ## 所有权、分层与头文件边界
 
@@ -25,7 +25,7 @@
 ## MemMap 与 Version 依据
 
 - `<Mip>_MemMap.h` 按 `SWS_MemMap_00003/00011` 实现重复包含与 `#undef` 切换，**不可**加全文件 include guard；代码与变量成对包围 `START_SEC_*` / `STOP_SEC_*`，辅助类型置于映射段外。
-- 普通依赖先放在 `Includes`，版本互检集中在 `Version Checks`。可选依赖的两处沿用同一配置条件。MemMap 版本检查放在相应映射结束后。
+- 普通依赖先放在 `Includes`，版本互检集中在 `Version Checks`。可选依赖的两处沿用同一配置条件。接口头文件在 `Includes` 导入共享的 `MemMap_Version.h`，在 `Version Checks` 独立核对各映射依赖。`*_MemMap.h` 和 `*_Version.h` 保持单用途布局。所有映射段都禁止 `typedef`。
 - `<Mip>_Version.h` 独立声明模块版本发布宏（`SWS_BSW_00059`）与跨模块兼容检查，不可为消除 `R2.5` 删去标准要求发布的版本宏。
 
 ## MISRA 偏离注释

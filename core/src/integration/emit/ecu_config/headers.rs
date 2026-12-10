@@ -6,34 +6,40 @@ use super::super::{
 
 use super::failure;
 
-pub(super) fn header(owner: &str, name: &str, body: &str) -> String {
+pub(super) fn header(owner: &str, name: &str, includes: &str, body: &str) -> String {
     format!(
         "/** @file Generated from the selected source contract. */\n{}",
-        c_layout::header(name, &format!("#include \"{owner}_Version.h\"\n{body}"))
+        c_layout::header(
+            name,
+            &format!(
+                "{}#include \"{owner}_Version.h\"\n{includes}{body}",
+                c_layout::banner("Includes")
+            ),
+        )
     )
 }
 
 /// Module interlink headers share the standard type import and C++ linkage.
 fn schm_header(module: &str, body: &str) -> String {
+    let checks = [format!("{module}_MemMap.h"), "Rte_MemMap.h".to_owned()]
+        .iter()
+        .filter(|header| body.contains(&format!("\"{header}\"")))
+        .map(|header| c_layout::release_check(&format!("SchM_{module}.h"), header, "MEMMAP"))
+        .collect::<String>();
+    let mut includes = format!("#include \"SchM_{module}_Type.h\"\n");
+    if !checks.is_empty() {
+        includes.push_str("#include \"MemMap_Version.h\"\n");
+    }
+    let mut declarations = String::new();
+    c_layout::append_banner(&mut declarations, "Version Checks", &checks);
+    declarations.push_str(c_layout::linkage(true));
+    c_layout::append_banner(&mut declarations, "Public Functions & Callbacks", body);
+    declarations.push_str(c_layout::linkage(false));
     header(
         "Rte",
         &format!("SCHM_{}_H", module.to_uppercase()),
-        &format!(
-            r#"#include "SchM_{module}_Type.h"
-{linkage_begin}{body}{memmap_check}
-{linkage_end}"#,
-            memmap_check = [format!("{module}_MemMap.h"), "Rte_MemMap.h".to_owned()]
-                .iter()
-                .filter(|header| body.contains(&format!("\"{header}\"")))
-                .map(|header| c_layout::release_check(
-                    &format!("SchM_{module}.h"),
-                    header,
-                    "MEMMAP"
-                ))
-                .collect::<String>(),
-            linkage_begin = c_layout::linkage(true),
-            linkage_end = c_layout::linkage(false)
-        ),
+        &includes,
+        &declarations,
     )
 }
 
@@ -49,7 +55,7 @@ fn void_prototype(placement: &str, symbol: &str, purpose: &str, conditions: [&st
         .map(|(field, value)| c_layout::ContractLine::Condition(field, value));
     let comment = c_layout::contract_comment(purpose, details.into_iter().chain(fields), false);
     format!(
-        "{comment}{}\n",
+        "{comment}{}\n\n",
         c_layout::signature(
             &format!("{placement} void"),
             symbol,
@@ -163,6 +169,17 @@ pub(super) fn emit_rte_and_dcm_headers(
         "include/Rte_Com.h",
         &[
             outputs::Edit::Once(
+                "#include \"ComStack_Types.h\"",
+                "#include \"ComStack_Types.h\"\n#include \"MemMap_Version.h\"",
+            ),
+            outputs::Edit::Once(
+                "#ifdef __cplusplus\nextern \"C\" {",
+                &format!(
+                    "{}\n#ifdef __cplusplus\nextern \"C\" {{",
+                    c_layout::release_check("Rte_Com.h", "Rte_MemMap.h", "MEMMAP")
+                ),
+            ),
+            outputs::Edit::Once(
                 "/** Refresh receiver",
                 &format!(
                     "{}/** Refresh receiver",
@@ -180,9 +197,8 @@ pub(super) fn emit_rte_and_dcm_headers(
             outputs::Edit::Once(
                 "#ifdef __cplusplus\n}\n",
                 &format!(
-                    "{}{}#ifdef __cplusplus\n}}\n",
+                    "{}\n#ifdef __cplusplus\n}}\n",
                     c_layout::section(&format!("RTE_{partition}"), "Rte", "CALLOUT_CODE", false),
-                    c_layout::release_check("Rte_Com.h", "Rte_MemMap.h", "MEMMAP")
                 ),
             ),
         ],
@@ -200,6 +216,16 @@ pub(super) fn emit_rte_and_dcm_headers(
             outputs.emit_rendered(outputs::RTE, &path, text)?;
         }
     }
+    let path = "include/Rte_Os_Type.h";
+    let text = outputs::render(
+        outputs.template(outputs::RTE, path)?,
+        path,
+        &[outputs::Edit::Once(
+            "#include \"Rte_Version.h\"",
+            &format!("{}#include \"Rte_Version.h\"", c_layout::banner("Includes")),
+        )],
+    )?;
+    outputs.emit_rendered(outputs::RTE, path, text)?;
     outputs.emit_verbatim(outputs::RTE)?;
     outputs.emit_verbatim(outputs::MEMMAP)?;
     // The selected authentication group's mode type and SchM declarations
@@ -209,7 +235,8 @@ pub(super) fn emit_rte_and_dcm_headers(
     let (path, addition) = (
         "include/SchM_Dcm.h",
         format!(
-            r#"/** Publish the selected connection authentication mode.
+            r#"
+/** Publish the selected connection authentication mode.
  * @param[in] mode 0 for deauthenticated, 1 for authenticated.
  * @return SCHM_E_OK after publishing the immediate mode.
  * Preconditions: initialized ECU.
@@ -218,6 +245,7 @@ pub(super) fn emit_rte_and_dcm_headers(
  * Ownership: no pointer is retained.
  */
 {}
+
 /** Read the selected connection authentication mode.
  * @return Current mode.
  * Preconditions: initialized ECU.
@@ -345,10 +373,17 @@ pub(super) fn emit_os_and_cfg_headers(
                 "Storage capacity derived from the selected COM layout.",
             ));
         }
+        let mut sections = String::new();
+        c_layout::append_banner(&mut sections, "Public Macros", &body);
         outputs.emit(
             ECU,
             format!("include/{module}_Cfg.h"),
-            header(module, &format!("{}_CFG_H", module.to_uppercase()), &body),
+            header(
+                module,
+                &format!("{}_CFG_H", module.to_uppercase()),
+                "",
+                &sections,
+            ),
         )?;
     }
     Ok(os)
@@ -443,17 +478,17 @@ pub(super) fn emit_schm_and_target_headers(
             header(
                 "Rte",
                 &format!("SCHM_{}_TYPE_H", module.to_uppercase()),
-                &format!(
-                    "#include \"Rte_Type.h\"\n{}",
-                    if module == "Dcm" {
-                        format!(
-                            "#include \"Rte_Dcm_Type.h\"\n{}",
-                            c_layout::release_check("SchM_Dcm_Type.h", "Rte_Dcm_Type.h", "DCM")
-                        )
-                    } else {
-                        String::new()
-                    }
-                ),
+                if module == "Dcm" {
+                    "#include \"Rte_Type.h\"\n#include \"Rte_Dcm_Type.h\"\n"
+                } else {
+                    "#include \"Rte_Type.h\"\n"
+                },
+                &if module == "Dcm" {
+                    c_layout::banner("Version Checks")
+                        + &c_layout::release_check("SchM_Dcm_Type.h", "Rte_Dcm_Type.h", "DCM")
+                } else {
+                    String::new()
+                },
             ),
         )?;
     }
@@ -517,8 +552,7 @@ pub(super) fn emit_schm_and_target_headers(
         &[outputs::Edit::Once(
             "@DEFINES@",
             &format!(
-                "#include \"Os_Cfg.h\"\n{}#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n{defines}",
-                c_layout::release_check("Ecu_TargetConfig.h", "Os_Cfg.h", "OS")
+                "#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n{defines}",
             ),
         )],
     )?;

@@ -679,37 +679,50 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         ("PduR", "PduR_PBConfigType", &routing.pd_configuration),
         ("LSduR", "LSduR_PBConfigType", &routing.ls_configuration),
     ] {
+        let macros = if module == "LSduR" {
+            format!(
+                "/* ECUC_LSduR_00004: fixed derived pre-compile selection. */\n{}\n{}",
+                c_layout::commented_defines(
+                    &[("LSDUR_VERSION_INFO_API", "STD_OFF")],
+                    "Version information API disabled.",
+                ),
+                c_layout::commented_defines(
+                    symbolic
+                        .headers
+                        .get(module)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                    "Generated handle.",
+                )
+            )
+        } else {
+            c_layout::required_defines(
+                symbolic
+                    .headers
+                    .get(module)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                "Generated handle.",
+                "TPS_ECUC_02108",
+            )
+        };
+        let mut body = c_layout::banner("Version Checks")
+            + &c_layout::release_check(&format!("{module}_Cfg.h"), "Rte_MemMap.h", "MEMMAP");
+        c_layout::append_banner(&mut body, "Public Macros", &macros);
+        body.push_str(&format!(
+            "{}{}extern const {ty} {module}_Config RTE_{module}_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}",
+            c_layout::banner("Public Data"),
+            c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
+            c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
+        ));
         outputs.emit(
             ECU,
             format!("include/{module}_Cfg.h"),
             header(
                 module,
                 &format!("{}_CFG_H", module.to_uppercase()),
-                &format!(
-                    "#include \"{module}.h\"\n{}{}extern const {ty} {module}_Config RTE_{module}_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}{}",
-                    if module == "LSduR" {
-                        format!(
-                            "/* ECUC_LSduR_00004: fixed derived pre-compile selection. */\n{}\n{}",
-                            c_layout::commented_defines(
-                                &[("LSDUR_VERSION_INFO_API", "STD_OFF")],
-                                "Version information API disabled.",
-                            ),
-                            c_layout::commented_defines(
-                                symbolic.headers.get(module).map(Vec::as_slice).unwrap_or_default(),
-                                "Generated handle.",
-                            )
-                        )
-                    } else {
-                        c_layout::required_defines(
-                            symbolic.headers.get(module).map(Vec::as_slice).unwrap_or_default(),
-                            "Generated handle.",
-                            "TPS_ECUC_02108",
-                        )
-                    },
-                    c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
-                    c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
-                    c_layout::release_check(&format!("{module}_Cfg.h"), "Rte_MemMap.h", "MEMMAP")
-                ),
+                &format!("#include \"{module}.h\"\n#include \"MemMap_Version.h\"\n"),
+                &body,
             ),
         )?;
         let source = if module == "LSduR" {

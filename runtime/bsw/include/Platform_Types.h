@@ -1,7 +1,13 @@
 /** @file Controlled x64 platform types for the standard multi-component stack. */
 #ifndef PLATFORM_TYPES_H
 #define PLATFORM_TYPES_H
+
+/* === Includes =========================================================== */
 #include "Autsaro_Version.h"
+#include <stdbool.h>
+#include <stdint.h>
+
+/* === Public Macros ====================================================== */
 /** Published information (SWS_BSW_00059): fixed R24-11 interface release, 4.10.0. */
 #define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
 #define PLATFORM_AR_RELEASE_MINOR_VERSION 10U
@@ -18,9 +24,6 @@
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
 #define PLATFORM_SW_PATCH_VERSION AUTSARO_SW_PATCH_VERSION
-#include <stdbool.h>
-#include <stdint.h>
-
 /* MR12 RULE 2.5 VIOLATION: published platform selectors retain their numeric preprocessing
  * contract. */
 #define CPU_TYPE_8 8u /**< SWS_Platform_00064: 8-bit register width. */
@@ -58,6 +61,7 @@
 #define FALSE false /**< SWS_Platform_00056: boolean false. */
 #endif
 
+/* === Public Types ======================================================= */
 #ifdef __cplusplus
 /** SWS_Platform_00026: Boolean value; use TRUE and FALSE. */
 typedef bool boolean;
@@ -65,66 +69,85 @@ typedef bool boolean;
 /** SWS_Platform_00026: Boolean value; use TRUE and FALSE. */
 typedef _Bool boolean;
 #endif
+
 /** SWS_Platform_00016: Signed 8-bit value.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef int8_t sint8;
+
 /** SWS_Platform_00017: Signed 16-bit value.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef int16_t sint16;
+
 /** SWS_Platform_00018: Signed 32-bit value. */
 typedef int32_t sint32;
+
 /** SWS_Platform_00067: Signed 64-bit value.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef int64_t sint64;
+
 /** SWS_Platform_00013: Unsigned 8-bit value. */
 typedef uint8_t uint8;
+
 /** SWS_Platform_00014: Unsigned 16-bit value. */
 typedef uint16_t uint16;
+
 /** SWS_Platform_00015: Unsigned 32-bit value. */
 typedef uint32_t uint32;
+
 /** SWS_Platform_00066: Unsigned 64-bit value. */
 typedef uint64_t uint64;
+
 /** SWS_Platform_00023: Signed value of at least 8 bits.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef int_least8_t sint8_least;
+
 /** SWS_Platform_00024: Signed value of at least 16 bits.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef int_least16_t sint16_least;
+
 /** SWS_Platform_00025: Signed value of at least 32 bits.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef int_least32_t sint32_least;
+
 /** SWS_Platform_00020: Unsigned value of at least 8 bits.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef uint_least8_t uint8_least;
+
 /** SWS_Platform_00021: Unsigned value of at least 16 bits.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef uint_least16_t uint16_least;
+
 /** SWS_Platform_00022: Unsigned value of at least 32 bits.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef uint_least32_t uint32_least;
+
 /** SWS_Platform_00041: IEEE 754 binary32 value.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef float float32;
+
 /** SWS_Platform_00042: IEEE 754 binary64 value.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef double float64;
+
 /** SWS_Platform_91001: Pointer to caller result storage.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef void *VoidPtr;
+
 /** SWS_Platform_91002: Pointer for read-only input access.
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
 typedef const void *ConstVoidPtr;
+
 #endif

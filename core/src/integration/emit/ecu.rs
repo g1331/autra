@@ -390,6 +390,7 @@ pub(in crate::integration) fn configure_os(
 {{
     return {result};
 }}
+
 "#
         ));
         conversion_macros.push_str(&format!(
@@ -466,11 +467,15 @@ pub(in crate::integration) fn configure_os(
  * The validated Counter resolution is {tick_ms} logical millisecond(s).
  * The largest nanosecond result fits uint64 without overflow.
  */
-{guard_start}#include "Os_Types.h"
-{conversions}{conversion_macros}
-{macros}#endif
+{guard_start}{includes}#include "Os_Types.h"
+{public_macros}{conversion_macros}
+{macros}{functions}{conversions}
+#endif
 "#,
         guard_start = c_layout::header_start("AUTOSAR_GENERATED_OS_COUNTER_H"),
+        includes = c_layout::banner("Includes"),
+        public_macros = c_layout::banner("Public Macros"),
+        functions = c_layout::banner("Public Functions & Callbacks"),
     );
     outputs.emit_all(
         "os-service",
@@ -554,6 +559,18 @@ pub(in crate::integration) fn configure_os(
         path,
         &[
             super::outputs::Edit::Once(
+                "#include \"Os_Version.h\"\n#include \"Std_Types.h\"\n",
+                &format!(
+                    "{}#include \"Os_Version.h\"\n#include \"Std_Types.h\"\n#include \"Os_Counter.h\"\n{}",
+                    c_layout::banner("Includes"),
+                    c_layout::banner("Version Checks")
+                ),
+            ),
+            super::outputs::Edit::Once(
+                "/* Both status modes",
+                &format!("{}/* Both status modes", c_layout::banner("Public Macros")),
+            ),
+            super::outputs::Edit::Once(
                 r#"#ifndef OS_STATUS_EXTENDED
 #define OS_STATUS_EXTENDED STD_ON
 #endif"#,
@@ -562,8 +579,7 @@ pub(in crate::integration) fn configure_os(
             super::outputs::Edit::Once(&service_id.0, &service_id.1),
             super::outputs::Edit::Once(&parameter_access.0, &parameter_access.1),
             super::outputs::Edit::BeforeGuardEnd(&format!(
-                r#"#include "Os_Counter.h"
-#define {task_symbol} 0u /**< Generated owner task handle. */
+                r#"#define {task_symbol} 0u /**< Generated owner task handle. */
 "#
             )),
         ],

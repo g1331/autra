@@ -116,12 +116,17 @@ pub(in crate::integration) fn files(
         r#"/** @file Generated synchronous Counter service bindings.
  * Values are OS ticks, as specified by SWS_Os_00560, despite the type name.
  */
-{guard_start}#include "Rte_Version.h"
+{guard_start}{includes}#include "Rte_Version.h"
 #include "Os.h"
 #include "Rte_Os_Type.h"
-{release_check}{linkage_begin}{start_code}"#,
+#include "MemMap_Version.h"
+{versions}{release_check}{linkage_begin}{functions}{start_code}"#,
         guard_start = c_layout::header_start("AUTOSAR_GENERATED_RTE_OS_H"),
-        release_check = c_layout::release_check("Rte_Os.h", "Os.h", "OS"),
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        release_check = c_layout::release_check("Rte_Os.h", "Os.h", "OS")
+            + &c_layout::release_check(HEADER, "Rte_MemMap.h", "MEMMAP"),
+        functions = c_layout::banner("Public Functions & Callbacks"),
         linkage_begin = c_layout::linkage(true),
         start_code = c_layout::section("RTE_Rte", "Rte", "CODE", true),
     );
@@ -207,6 +212,7 @@ pub(in crate::integration) fn files(
 {elapsed_doc} * @return Native OS result, including E_OS_ID and E_OS_VALUE for invalid elapsed input.
 {conditions} */
 {declaration}
+
 "#));
         let head = c_layout::signature(
             "static inline RTE_Rte_CODE StatusType",
@@ -228,6 +234,7 @@ pub(in crate::integration) fn files(
 {{
 {call}
 }}
+
 "#
         ));
         let head = c_layout::signature("RTE_Rte_CODE StatusType", symbol, &served, "", true);
@@ -263,10 +270,9 @@ pub(in crate::integration) fn files(
 "#
     );
     header.push_str(&format!(
-        r#"{clients}{stop_code}{release_check}{linkage_end}#endif
+        r#"{clients}{stop_code}{linkage_end}#endif
 "#,
         stop_code = c_layout::section("RTE_Rte", "Rte", "CODE", false),
-        release_check = c_layout::release_check(HEADER, "Rte_MemMap.h", "MEMMAP"),
         linkage_end = c_layout::linkage(false)
     ));
     source.push_str(&c_layout::release_check(

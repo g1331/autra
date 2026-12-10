@@ -633,15 +633,16 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
     symbols.into_values().collect()
 }
 
-pub(in crate::integration) fn type_declarations(plan: &CompositionContract) -> String {
-    let mut text = String::new();
+pub(in crate::integration) fn type_declarations(plan: &CompositionContract) -> (String, String) {
+    let mut types = String::new();
+    let mut macros = String::new();
     let mut groups = BTreeSet::new();
     for machine in &plan.mode_machines {
         if fixed_dcm(machine) || !groups.insert(&machine.group) {
             continue;
         }
-        text.push_str(&format!(
-            "/** Mode value selected by the input declaration group. */\ntypedef {} {};\n",
+        types.push_str(&format!(
+            "/** Mode value selected by the input declaration group. */\ntypedef {} {};\n\n",
             machine.base_type(),
             machine.native_type()
         ));
@@ -651,12 +652,12 @@ pub(in crate::integration) fn type_declarations(plan: &CompositionContract) -> S
             .iter()
             .map(|(name, value)| (format!("RTE_MODE_{group}_{name}"), format!("{value}u")))
             .collect();
-        text.push_str(&c_layout::commented_defines(
+        macros.push_str(&c_layout::commented_defines(
             &values,
             "Declared mode value.",
         ));
     }
-    text
+    (macros, types)
 }
 
 pub(in crate::integration) fn validate_owners(
@@ -789,7 +790,7 @@ pub(in crate::integration) fn declarations_for(plan: &CompositionContract, modul
                 ";",
                 true,
             ));
-            text.push('\n');
+            text.push_str("\n\n");
         }
     }
     if text.is_empty() {

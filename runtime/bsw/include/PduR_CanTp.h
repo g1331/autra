@@ -1,8 +1,13 @@
 /** @file Selected unbuffered CanTp-to-Dcm transport routes. */
 #ifndef PDUR_CANTP_H
 #define PDUR_CANTP_H
+
+/* === Includes =========================================================== */
 #include "PduR_Version.h"
 #include "ComStack_Types.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -11,8 +16,18 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR_CanTp.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "PduR_CanTp.h -> PduR_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "PduR_CanTp.h -> PduR_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
+
 /** Route reception admission directly to Dcm (SWS_PduR_00507, SWS_Dcm_00642).
  * @param[in] id A configured CanTp Rx N-SDU handle.
  * @param[in] info Borrowed first-frame descriptor, or NULL when no initial data is available;
@@ -31,6 +46,7 @@ PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
     const PduInfoType *info,
     PduLengthType length,
     PduLengthType *available);
+
 /** Route the next receive segment to Dcm (SWS_PduR_00512).
  * @param[in] id A configured CanTp Rx N-SDU handle.
  * @param[in] info Borrowed source segment; zero length queries capacity and permits NULL
@@ -44,6 +60,7 @@ PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
  */
 PDUR_CODE BufReq_ReturnType
 PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available);
+
 /** Forward the terminal Rx result to Dcm (SWS_PduR_00375).
  * @param[in] id A configured CanTp Rx N-SDU handle.
  * @param[in] result E_OK for completion, E_NOT_OK for failure.
@@ -55,6 +72,7 @@ PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *avail
  * Ownership: None.
  */
 PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result);
+
 /** Route a transmit-buffer request to Dcm (SWS_PduR_00518).
  * @param[in] id A configured CanTp Tx N-SDU handle.
  * @param[in] info Borrowed descriptor naming the writable destination and requested byte count;
@@ -74,6 +92,7 @@ PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
     const PduInfoType *info,
     const RetryInfoType *retry,
     PduLengthType *available);
+
 /** Forward the terminal Tx result to Dcm (SWS_PduR_00381).
  * @param[in] id A configured CanTp Tx N-SDU handle.
  * @param[in] result E_OK for completion, E_NOT_OK for failure.
@@ -85,12 +104,8 @@ PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
  * Ownership: None.
  */
 PDUR_CODE void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result);
+
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "PduR_CanTp.h -> PduR_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "PduR_CanTp.h -> PduR_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

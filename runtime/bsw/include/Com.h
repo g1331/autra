@@ -1,15 +1,21 @@
 /** @file Selected R24-11 immediate integer COM interface and immutable configuration. */
 #ifndef COM_H
 #define COM_H
+
+/* === Includes =========================================================== */
 #include "Com_Version.h"
 #include "Std_Types.h"
+#include "ComStack_Types.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Com.h -> Std_Types.h: missing AUTOSAR release"
 #elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Com.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
-#include "ComStack_Types.h"
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -18,22 +24,33 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Com.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Com.h -> Com_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Com.h -> Com_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Macros ====================================================== */
 #define COM_SERVICE_NOT_AVAILABLE 0x80u /**< Service unavailable (SWS_Com_00865). */
 /* MR12 RULE 2.5 VIOLATION: standard return code (SWS_Com_00865) that is never returned,
  * because the selected profile has no large or TP I-PDUs; see the Com deviation record. */
 #define COM_BUSY 0x81u /**< Large/TP buffer busy (SWS_Com_00865); not returned here. */
 
-#define COM_START_SEC_CODE
-#include "Com_MemMap.h"
+/* === Public Types ======================================================= */
 /** COM initialization state (SWS_Com_00819). */
 typedef enum {
     COM_UNINIT = 0, /**< No valid configuration; reset state. */
     COM_INIT = 1    /**< Configuration is valid and services are usable. */
 } Com_StatusType;
+
 /** Zero-based generated signal handle (SWS_Com_00820). */
 typedef uint16 Com_SignalIdType;
+
 /** Zero-based I-PDU group handle (SWS_Com_00822); one Rx group is selected. */
 typedef uint16 Com_IpduGroupIdType;
+
 /** Generated native scalar representation of ComSignalType. */
 typedef enum {
     COM_UINT8,  /**< Native uint8. */
@@ -43,6 +60,7 @@ typedef enum {
     COM_SINT16, /**< Native sint16. */
     COM_SINT32  /**< Native sint32. */
 } Com_IntegerType;
+
 /** Signal layout in its logical I-PDU. The generator validates the occupied bit set. */
 typedef struct {
     Com_SignalIdType signal_id;      /**< ComSignal symbolic handle. */
@@ -54,6 +72,7 @@ typedef struct {
     uint32 timeout_ticks;            /**< ComTimeout in Rx-main periods; 0 disables it. */
     CbkHandleIdType callback_handle; /**< ComUserCbkHandleId for Rx; unused for Tx. */
 } Com_SignalConfigType;
+
 /** One logical I-PDU and its signal table slice. */
 typedef struct {
     PduIdType pdu;       /**< Generated COM Rx or PduR Tx handle. */
@@ -63,15 +82,19 @@ typedef struct {
     uint16 first_signal; /**< First signal table index for this I-PDU. */
     uint16 signal_count; /**< Number of consecutive signal rows. */
 } Com_PduConfigType;
+
 /** Generated RTE receive/timeout callback; handle is ComUserCbkHandleId, called outside COM_STATE.
  */
 typedef void (*Com_NotificationType)(CbkHandleIdType handle);
+
 /** Generated PduR transmit binding; borrows the logical I-PDU snapshot only until return. */
 typedef Std_ReturnType (*Com_TransmitType)(PduIdType id, const PduInfoType *info);
+
 /** Synchronous lower-refusal observer; called once per non-E_OK transmit result, outside
  * COM_STATE, after lower return. Task/ISR safe, no retry or synchronous I/O. Values are copied;
  * callback code remains valid for the process lifetime, including in-flight reinitialization. */
 typedef void (*Com_TxRejectionType)(PduIdType id, Std_ReturnType result);
+
 /** Implementation configuration (SWS_Com_00825); counts and callback bindings are derived from the
  * validated COM/PduR plan, not independent ECUC parameters. */
 typedef struct {
@@ -89,6 +112,10 @@ typedef struct {
     Com_TxRejectionType tx_rejection; /**< Required for Tx; snapshots with transmit. */
 } Com_ConfigType;
 
+/* === Public Functions & Callbacks ======================================= */
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+
 /** Reset COM state and install the selected integer configuration (SWS_Com_00432).
  * @param[in] config Immutable configuration within generated capacity and one Rx group; invalid or
  * NULL leaves COM_UNINIT.
@@ -100,6 +127,7 @@ typedef struct {
  * remains valid for the process lifetime; signal data is copied into COM storage.
  */
 COM_CODE void Com_Init(const Com_ConfigType *config);
+
 /** Reset signal and monitoring state and release the configuration (SWS_Com_00130).
  * @par Return
  * None.
@@ -110,6 +138,7 @@ COM_CODE void Com_Init(const Com_ConfigType *config);
  * outside COM_STATE.
  */
 COM_CODE void Com_DeInit(void);
+
 /** Read whether COM has a valid configuration (SWS_Com_00194).
  * @return COM_INIT when configured, COM_UNINIT otherwise.
  * Preconditions: None.
@@ -118,6 +147,7 @@ COM_CODE void Com_DeInit(void);
  * Ownership: None.
  */
 COM_CODE Com_StatusType Com_GetStatus(void);
+
 /** Copy one integer Tx signal into COM storage (SWS_Com_00197).
  * @param[in] SignalId A configured Tx signal handle.
  * @param[in] SignalDataPtr Non-NULL caller-owned storage of the configured native integer type.
@@ -129,6 +159,7 @@ COM_CODE Com_StatusType Com_GetStatus(void);
  * return; the pointer is never retained.
  */
 COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
+
 /** Copy the current integer Rx signal to the caller (SWS_Com_00198).
  * @param[in] SignalId A configured Rx signal handle.
  * @param[out] SignalDataPtr Non-NULL caller-owned output of the configured integer type; receives
@@ -140,6 +171,7 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
  * Rx signal exists, including stopped-group status; it is not retained.
  */
 COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
+
 /** No invalid values are configured, so no signal can be invalidated (SWS_Com_00203/00643).
  * @param[in] SignalId Any signal handle; none has a configured invalid value.
  * @return COM_SERVICE_NOT_AVAILABLE without changing signal data.
@@ -149,6 +181,7 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
  * Ownership: None.
  */
 COM_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
+
 /** Start the single Rx I-PDU group (SWS_Com_91001). Starting an already started group has no
  * effect; first timeout is zero.
  * @param[in] IpduGroupId The configured Rx group ID; unknown groups are ignored.
@@ -162,6 +195,7 @@ COM_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
  * Ownership: None.
  */
 COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initialize);
+
 /** Stop the single Rx I-PDU group (SWS_Com_91002). Retain the current signal values and reset
  * receive deadlines.
  * @param[in] IpduGroupId The configured Rx group ID; unknown groups are ignored.
@@ -173,6 +207,7 @@ COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initia
  * Ownership: None.
  */
 COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
+
 /** Enable reception deadline monitoring (SWS_Com_91004). No first timeout runs until a reception;
  * enabling an enabled monitor has no effect.
  * @param[in] IpduGroupId The configured Rx group ID; unknown groups are ignored.
@@ -184,6 +219,7 @@ COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
  * Ownership: None.
  */
 COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
+
 /** Disable reception deadline monitoring (SWS_Com_91003). The group start/stop state and current
  * signal values are unchanged.
  * @param[in] IpduGroupId The configured Rx group ID; unknown groups are ignored.
@@ -195,6 +231,7 @@ COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * Ownership: None.
  */
 COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
+
 /** Update reception timing and unpack a complete configured-length signal (SWS_Com_00123).
  * @param[in] RxPduId A configured Rx I-PDU handle.
  * @param[in] PduInfoPtr Borrowed descriptor and bytes. A short PDU resets deadline monitoring and
@@ -208,6 +245,7 @@ COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * COM_STATE in recorded order.
  */
 COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
 /** Immediately send current data, without storing a deferred trigger (SWS_Com_00348/00840).
  * @param[in] PduId A configured Tx I-PDU handle; selected Tx PDUs have no group and are started by
  * Init.
@@ -219,6 +257,7 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
  * return.
  */
 COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
+
 /** Select PERIODIC for TRUE or the absent FALSE mode NONE (SWS_Com_00784).
  * @param[in] PduId A configured Tx I-PDU handle.
  * @param[in] Mode TRUE enables periodic transmission on the next Tx main call; FALSE disables it,
@@ -231,6 +270,7 @@ COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
  * Ownership: None.
  */
 COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
+
 /** Copy the current configured-length Tx PDU into a lower buffer (SWS_Com_00001).
  * @param[in] TxPduId A configured Tx I-PDU handle.
  * @param[in,out] PduInfoPtr Non-NULL caller-owned descriptor and destination; input capacity must
@@ -243,6 +283,7 @@ COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
  * Ownership: No pointer is retained; all successful output writes occur before return.
  */
 COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+
 /** Consume the result without Tx ACK/NACK callbacks or Tx deadline monitoring (SWS_Com_00124).
  * @param[in] TxPduId Any Tx I-PDU handle; selected confirmation processing has no state.
  * @param[in] result E_OK or E_NOT_OK; neither suppresses the next periodic request.
@@ -254,12 +295,8 @@ COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduI
  * Ownership: None.
  */
 COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Com.h -> Com_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Com.h -> Com_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

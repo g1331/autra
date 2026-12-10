@@ -2,24 +2,48 @@
  */
 #ifndef SCHM_DCM_H
 #define SCHM_DCM_H
+
+/* === Includes =========================================================== */
 #include "Rte_Version.h"
 #include "SchM_Dcm_Type.h"
 #include "Rte_Dcm_Type.h"
+#include "Rte.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DCM_AR_RELEASE_MAJOR_VERSION) || !defined(DCM_AR_RELEASE_MINOR_VERSION)
 #error "SchM_Dcm.h -> Rte_Dcm_Type.h: missing AUTOSAR release"
 #elif (DCM_AR_RELEASE_MAJOR_VERSION != 4U) || (DCM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "SchM_Dcm.h -> Rte_Dcm_Type.h: incompatible AUTOSAR release"
 #endif
-#include "Rte.h"
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "SchM_Dcm.h -> Rte_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "SchM_Dcm.h -> Rte_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "SchM_Dcm.h -> Dcm_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "SchM_Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Macros ====================================================== */
 /** Preserve the C ABI for C++ consumers without conditional directives in mapped sections. */
 #ifdef __cplusplus
 #define SCHM_DCM_LINKAGE extern "C" /**< C ABI for C++ consumers. */
 #else
 #define SCHM_DCM_LINKAGE /**< C declarations already have C linkage. */
 #endif
+
+/* === Public Functions & Callbacks ======================================= */
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
+
 /** Enter the Dcm state area (SWS_Rte_07250).
  * @par Return
  * None.
@@ -29,6 +53,7 @@
  * Ownership: this context holds the area until its matching Exit.
  */
 SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Enter_Dcm_DCM_STATE(void);
+
 /** Leave the Dcm state area (SWS_Rte_07253).
  * @par Return
  * None.
@@ -38,17 +63,13 @@ SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Enter_Dcm_DCM_STATE(void);
  * Ownership: releases this context's area.
  */
 SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Exit_Dcm_DCM_STATE(void);
+
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "SchM_Dcm.h -> Rte_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "SchM_Dcm.h -> Rte_MemMap.h: incompatible AUTOSAR release"
-#endif
 
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
+
 /** Process one configured main period (SWS_Dcm_00053).
  * @par Return
  * None.
@@ -60,16 +81,13 @@ SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Exit_Dcm_DCM_STATE(void);
  * storage.
  */
 SCHM_DCM_LINKAGE DCM_CODE void Dcm_MainFunction(void);
+
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "SchM_Dcm.h -> Dcm_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "SchM_Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #define RTE_Dcm_START_SEC_CODE
 #include "Rte_MemMap.h"
+
 /** Publish the session mode through the selected immediate SchM interface.
  * @param[in] mode Configured session mode, distinct from the UDS session ID.
  * @return SCHM_E_OK after publishing the immediate mode.
@@ -80,6 +98,7 @@ SCHM_DCM_LINKAGE DCM_CODE void Dcm_MainFunction(void);
  */
 SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType
 SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionControl mode);
+
 /** Read the selected session mode.
  * @return Current mode.
  * Preconditions: initialized ECU.
@@ -89,6 +108,8 @@ SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionCon
  */
 SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmDiagnosticSessionControl
 SchM_Mode_Dcm_DcmDiagnosticSessionControl(void);
+
 #define RTE_Dcm_STOP_SEC_CODE
 #include "Rte_MemMap.h"
+
 #endif

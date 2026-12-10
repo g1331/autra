@@ -6,11 +6,14 @@
 #ifndef ECU_HOST_BRIDGE_H
 #define ECU_HOST_BRIDGE_H
 
+/* === Includes =========================================================== */
 #include "Ecu_HostBatch.h"
 #include "Ecu_Target.h"
 
+/* === Public Macros ====================================================== */
 #define ECU_BATCH_WATCHDOG_MS 5000u /**< Maximum native progress wait, host milliseconds. */
 
+/* === Public Types ======================================================= */
 /** Native output operation: nonzero means the actual write/flush succeeded.
  * A NULL output is the final completed/error batch receipt.
  * @param[in] output Immutable copied frame, or NULL for final receipt.
@@ -25,6 +28,7 @@ typedef int (*Ecu_HostSinkType)(
     StatusType status,
     void *context);
 
+/* === Public Functions & Callbacks ======================================= */
 /** Execute one previously decoded complete batch on its sole native producer.
  * @param[in,out] batch Valid initialized staging in executing state.
  * @param[in] sink Actual output/receipt writer; called outside automotive tasks.

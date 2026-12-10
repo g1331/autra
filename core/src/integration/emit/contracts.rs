@@ -46,7 +46,13 @@ fn header(guard: &str, body: &str) -> Vec<u8> {
  * @brief Generated component contract; runtime implementation is separate.
  */
 {}"#,
-        c_layout::header(guard, &format!("#include \"Rte_Version.h\"\n{body}"))
+        c_layout::header(
+            guard,
+            &format!(
+                "{}#include \"Rte_Version.h\"\n{body}",
+                c_layout::banner("Includes")
+            )
+        )
     )
     .into_bytes()
 }
@@ -201,11 +207,14 @@ This delivery contains component-level declarations and selected relationships f
             .map(|diagnostic| composition.diagnostic_types(diagnostic))
             .transpose()?
             .map_or(String::new(), |types| types.0);
-        let addition = format!(
-            r#"{declarations}/** Authentication mode for the selected Dcm connection (SWS_Dcm_91067). */
+        let types = format!(
+            r#"
+{declarations}/** Authentication mode for the selected Dcm connection (SWS_Dcm_91067). */
 typedef uint8 Rte_ModeType_{group};
-/** Connection authentication modes and transition sentinel (SWS_Dcm_91067). */
-{}"#,
+"#
+        );
+        let macros = format!(
+            "\n/** Connection authentication modes and transition sentinel (SWS_Dcm_91067). */\n{}",
             c_layout::retained_defines(
                 &[
                     (format!("RTE_MODE_{group}_DCM_DEAUTHENTICATED"), "0u"),
@@ -230,11 +239,20 @@ typedef uint8 Rte_ModeType_{group};
             "include/Rte_Dcm_Type.h",
             &[
                 super::outputs::Edit::Once(
-                    "\"Std_Types.h\"",
+                    "#include \"Std_Types.h\"",
+                    "#include \"Std_Types.h\"\n#include \"Rte_Type.h\"",
+                ),
+                super::outputs::Edit::Once(
+                    c_layout::banner("Public Macros").trim_end(),
                     &format!(
-                        "\"Std_Types.h\"\n#include \"Rte_Type.h\"\n{}",
-                        c_layout::release_check("Rte_Dcm_Type.h", "Rte_Type.h", "RTE")
+                        "{}{}",
+                        c_layout::release_check("Rte_Dcm_Type.h", "Rte_Type.h", "RTE"),
+                        c_layout::banner("Public Macros").trim_end()
                     ),
+                ),
+                super::outputs::Edit::Once(
+                    c_layout::banner("Public Types").trim_end(),
+                    &format!("{macros}{}", c_layout::banner("Public Types").trim_end()),
                 ),
                 super::outputs::Edit::Once(
                     "/** SWS_Dcm_00984: standard public Dcm_OpStatusType. */",
@@ -248,7 +266,7 @@ typedef uint8 Rte_ModeType_{group};
                     "/** SWS_Dcm_00979: standard public Dcm_ProtocolType. */",
                     "/** SWS_Dcm_00979: standard public Dcm_ProtocolType.\n * MR12 RULE 2.3 VIOLATION: publish the required type even when unused by this application.\n */",
                 ),
-                super::outputs::Edit::BeforeGuardEnd(&addition),
+                super::outputs::Edit::BeforeGuardEnd(&types),
             ],
         )
     }
@@ -262,7 +280,7 @@ typedef uint8 Rte_ModeType_{group};
     ) -> Result<Vec<(String, Vec<u8>)>, Vec<PlanDiagnostic>> {
         let description = self.description();
         let application_slots = super::ecu::application_slots(composition, &description.symbols);
-        let mut types = super::mode_binding::type_declarations(composition);
+        let (mode_macros, mut types) = super::mode_binding::type_declarations(composition);
         for datatype in &composition.types {
             if datatype.symbol == datatype.native_type && datatype.array_length.is_none() {
                 continue;
@@ -272,7 +290,8 @@ typedef uint8 Rte_ModeType_{group};
                 .map(|length| format!("[{length}]"))
                 .unwrap_or_default();
             types.push_str(&format!(
-                r#"/** Application type selected by the source implementation-data-type. */
+                r#"
+/** Application type selected by the source implementation-data-type. */
 typedef {} {}{suffix};
 "#,
                 datatype.native_type, datatype.symbol
@@ -291,12 +310,18 @@ typedef {} {}{suffix};
                         super::outputs::trusted_asset("runtime/ecu/include/Rte_Cfg.h")?.bytes,
                     ),
                     "include/Rte_Cfg.h",
-                    &[super::outputs::Edit::BeforeGuardEnd(
-                        &c_layout::commented_defines(
-                            symbolic.headers.get("Rte").map_or(&[][..], Vec::as_slice),
-                            "Generated handle.",
-                        ),
-                    )],
+                    &[super::outputs::Edit::BeforeGuardEnd(&{
+                        let mut macros = String::new();
+                        c_layout::append_banner(
+                            &mut macros,
+                            "Public Macros",
+                            &c_layout::commented_defines(
+                                symbolic.headers.get("Rte").map_or(&[][..], Vec::as_slice),
+                                "Generated handle.",
+                            ),
+                        );
+                        macros
+                    })],
                 )?
                 .into_bytes(),
             ),
@@ -307,8 +332,22 @@ typedef {} {}{suffix};
                     "include/Rte_Type.h",
                     &[
                         super::outputs::Edit::Once(
-                            "#include \"Std_Types.h\"",
-                            &format!("#include \"Std_Types.h\"\n#include \"Rte.h\"\n#include \"Rte_ComM_Type.h\"{additional_types}"),
+                            "#include \"Rte_Version.h\"\n#include \"Std_Types.h\"\n",
+                            &format!("{}#include \"Rte_Version.h\"\n#include \"Std_Types.h\"\n#include \"Rte.h\"\n#include \"Rte_ComM_Type.h\"{additional_types}\n{}", c_layout::banner("Includes"), c_layout::banner("Version Checks")),
+                        ),
+                        super::outputs::Edit::Once(
+                            "/** SWS_Os_00786",
+                            &{
+                                let mut sections = String::new();
+                                c_layout::append_banner(&mut sections, "Public Macros", &mode_macros);
+                                sections.push_str(&c_layout::banner("Public Types"));
+                                sections.push_str("/** SWS_Os_00786");
+                                sections
+                            },
+                        ),
+                        super::outputs::Edit::Once(
+                            "/** SWS_Os_00794",
+                            "\n/** SWS_Os_00794",
                         ),
                         super::outputs::Edit::BeforeGuardEnd(&types),
                     ],
@@ -341,14 +380,11 @@ typedef {} {}{suffix};
             } else {
                 format!("{instance}\n    {attribute}")
             };
-            let mut body = format!(
-                r#"#include "Rte_{scope}_Type.h"
-#include "Rte_DataHandleType.h"
-
-{linkage_begin}
-struct Rte_CDS_{scope} {{
+            let types = format!(
+                r#"struct Rte_CDS_{scope} {{
     uint8 Rte_Dummy; /**< Empty CDS for the source, single-instance component. */
 }};
+
 /** Component data structure for the selected single instance. */
 typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
 #ifndef RTE_CORE
@@ -357,14 +393,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
  */
 {instance_disposition}typedef const Rte_CDS_{scope} *Rte_Instance;
 #endif
-{start_const}{instance}
-{stop_const}
-/** SWS_Rte_03793: pointer to the unique const CDS.
- * MR12 RULE 2.5 VIOLATION: retain an address-constant handle without pointer storage.
- */
-#define Rte_Inst_{scope} (&Rte_Instance_{scope})
 "#,
-                linkage_begin = c_layout::linkage(true),
                 instance_disposition = if application_slots.len() > 1
                     && application_slots
                         .iter()
@@ -374,10 +403,28 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 } else {
                     ""
                 },
-                start_const =
+            );
+            let data = format!(
+                "{start}{instance}\n{stop}",
+                start =
                     c_layout::section(&format!("RTE_{scope}"), "Rte", "CONST_UNSPECIFIED", true),
-                stop_const =
+                stop =
                     c_layout::section(&format!("RTE_{scope}"), "Rte", "CONST_UNSPECIFIED", false),
+            );
+            let mut macros = format!(
+                r#"#ifndef RTE_CORE
+#ifdef RTE_APPLICATION_HEADER_FILE
+#error Multiple application header files included.
+#endif
+/** Application-header singleton marker (SWS_Rte_01006). */
+#define RTE_APPLICATION_HEADER_FILE
+#endif
+
+/** SWS_Rte_03793: pointer to the unique const CDS.
+ * MR12 RULE 2.5 VIOLATION: retain an address-constant handle without pointer storage.
+ */
+#define Rte_Inst_{scope} (&Rte_Instance_{scope})
+"#,
             );
             let init_values: Vec<_> = component
                 .data_ports
@@ -411,20 +458,20 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 })
                 .collect();
             if !init_values.is_empty() || !runnables.is_empty() {
-                body.push_str("#ifndef RTE_CORE\n");
-                body.push_str(&c_layout::required_defines(
+                macros.push_str("#ifndef RTE_CORE\n");
+                macros.push_str(&c_layout::required_defines(
                     &init_values,
                     "Initial data element value.",
                     "SWS_Rte_05078",
                 ));
-                body.push('\n');
-                body.push_str(&c_layout::required_defines(
+                macros.push('\n');
+                macros.push_str(&c_layout::required_defines(
                     &runnables,
                     "Runnable symbol alias.",
                     "SWS_Rte_06713",
                 ));
-                body.push('\n');
-                body.push_str("#endif\n");
+                macros.push('\n');
+                macros.push_str("#endif\n");
             }
             let errors: std::collections::BTreeSet<_> = component
                 .operations
@@ -452,12 +499,12 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 .map(|(name, code)| (name.as_str(), format!("{code}U")))
                 .collect();
             if !provided_errors.is_empty() {
-                body.push_str("#ifndef RTE_CORE\n");
-                body.push_str(&c_layout::commented_defines(
+                macros.push_str("#ifndef RTE_CORE\n");
+                macros.push_str(&c_layout::commented_defines(
                     &provided_errors,
                     "Selected application error.",
                 ));
-                body.push_str("#endif\n");
+                macros.push_str("#endif\n");
             }
             let values: Vec<_> = errors
                 .iter()
@@ -467,7 +514,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 .iter()
                 .map(|(name, value)| (*name, value.as_str()))
                 .collect();
-            body.push_str(&c_layout::retained_defines(
+            macros.push_str(&c_layout::retained_defines(
                 &errors,
                 "Selected application error.",
                 if scope == "Ingress" {
@@ -476,6 +523,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     &[]
                 },
             ));
+            let mut functions = String::new();
             for symbol in description
                 .symbols
                 .iter()
@@ -596,12 +644,12 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 );
                 let scope = super::short_name(&component.component);
                 if !runnable {
-                    body.push_str(&api_visibility(component, symbol));
+                    functions.push_str(&api_visibility(component, symbol));
                 }
                 if runnable {
-                    c_layout::begin_section(&mut body, scope, scope, "CODE");
+                    c_layout::begin_section(&mut functions, scope, scope, "CODE");
                 } else {
-                    c_layout::begin_section(&mut body, &format!("RTE_{scope}"), "Rte", "CODE");
+                    c_layout::begin_section(&mut functions, &format!("RTE_{scope}"), "Rte", "CODE");
                 }
                 let parameters = if runnable && symbol.definition_owner.starts_with("application/")
                 {
@@ -632,8 +680,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 let suppression = (unnamed && !symbol.arguments.is_empty()).then_some(
                     "/* cppcheck-suppress misra-c2012-8.2 ; MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless\n * parameters; ordered parameter contracts and typed consumers preserve the interface. */",
                 );
+                functions.push('\n');
                 declaration(
-                    &mut body,
+                    &mut functions,
                     if let Some(port) = port {
                         if port.read {
                             "Read this receiver's current value and reception status."
@@ -650,13 +699,13 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     suppression,
                 );
                 if runnable {
-                    body.push_str(&format!(
+                    functions.push_str(&format!(
                         r#"{stop_code}
 "#,
                         stop_code = c_layout::section(scope, scope, "CODE", false)
                     ));
                 } else {
-                    body.push_str(&c_layout::section(
+                    functions.push_str(&c_layout::section(
                         &format!("RTE_{scope}"),
                         "Rte",
                         "CODE",
@@ -690,7 +739,8 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                                 .map(|api| api.alias.as_str())
                         });
                     if let Some(alias) = alias {
-                        body.push_str(&format!(
+                        macros.push_str(&api_visibility(component, symbol));
+                        macros.push_str(&format!(
                             r#"#ifndef RTE_CORE
 {}#endif
 "#,
@@ -704,45 +754,51 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                                 } else { &[] },
                             )
                         ));
+                        macros.push_str("#endif\n");
                     }
-                    body.push_str("#endif\n");
+                    functions.push_str("#endif\n");
                 }
             }
             let name = component
                 .header
                 .trim_start_matches("include/Rte_")
                 .trim_end_matches(".h");
-            if body.contains("_MemMap.h") {
-                body.push_str(&c_layout::release_check(
+            let mut checks =
+                c_layout::release_check(&format!("Rte_{name}.h"), "Rte_MemMap.h", "MEMMAP");
+            if functions.contains(&format!("\"{scope}_MemMap.h\"")) {
+                checks.push('\n');
+                checks.push_str(&c_layout::release_check(
                     &format!("Rte_{name}.h"),
-                    "Rte_MemMap.h",
+                    &format!("{scope}_MemMap.h"),
                     "MEMMAP",
                 ));
-                if body.contains(&format!("\"{scope}_MemMap.h\"")) {
-                    body.push_str(&c_layout::release_check(
-                        &format!("Rte_{name}.h"),
-                        &format!("{scope}_MemMap.h"),
-                        "MEMMAP",
-                    ));
-                }
             }
-            body.push_str(c_layout::linkage(false));
             let guard = format!("RTE_{}_H", name.to_uppercase());
+            let mut body = format!(
+                r#"{includes}#include "Rte_Version.h"
+#include "Rte_{scope}_Type.h"
+#include "Rte_DataHandleType.h"
+#include "MemMap_Version.h"
+{versions}{checks}"#,
+                includes = c_layout::banner("Includes"),
+                versions = c_layout::banner("Version Checks"),
+            );
+            body.push_str(&c_layout::banner("Public Macros"));
+            body.push_str(&macros);
+            body.push('\n');
+            body.push_str(c_layout::linkage(true));
+            for (title, content) in [
+                ("Public Types", types.as_str()),
+                ("Public Data", data.as_str()),
+                ("Public Functions & Callbacks", functions.as_str()),
+            ] {
+                c_layout::append_banner(&mut body, title, content);
+            }
+            body.push('\n');
+            body.push_str(c_layout::linkage(false));
             let application_header = format!(
-                r#"/** @file Application contract for {name}. */
-#ifndef {guard}
-#ifndef RTE_CORE
-#ifdef RTE_APPLICATION_HEADER_FILE
-#error Multiple application header files included.
-#endif
-/** Application-header singleton marker (SWS_Rte_01006). */
-#define RTE_APPLICATION_HEADER_FILE
-#endif
-#define {guard}
-#include "Rte_Version.h"
-{body}
-#endif
-"#
+                "/** @file Application contract for {name}. */\n{}",
+                c_layout::header(&guard, &body)
             );
             files.push((component.header.clone(), application_header.into_bytes()));
             files.push((
@@ -750,14 +806,13 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 header(
                     &format!("RTE_{name}_TYPE_H"),
                     &format!(
-                        "#include \"Rte_Type.h\"\n#include \"Rte_Dcm_Type.h\"\n{}{}{}",
+                        "#include \"Rte_Type.h\"\n#include \"Rte_Dcm_Type.h\"\n{}{}",
+                        c_layout::banner("Version Checks"),
                         c_layout::release_check(
                             &format!("Rte_{name}_Type.h"),
                             "Rte_Dcm_Type.h",
                             "DCM"
                         ),
-                        c_layout::linkage(true),
-                        c_layout::linkage(false)
                     ),
                 ),
             ));

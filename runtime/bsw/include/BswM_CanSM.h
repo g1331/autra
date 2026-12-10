@@ -1,17 +1,32 @@
 /** @file BswM interface for CanSM mode indications. */
 #ifndef BSWM_CANSM_H
 #define BSWM_CANSM_H
+
+/* === Includes =========================================================== */
 #include "BswM_Version.h"
 #include "BswM.h"
 #include "CanSM.h"
+#include "MemMap_Version.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANSM_AR_RELEASE_MAJOR_VERSION) || !defined(CANSM_AR_RELEASE_MINOR_VERSION)
 #error "BswM_CanSM.h -> CanSM.h: missing AUTOSAR release"
 #elif (CANSM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANSM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "BswM_CanSM.h -> CanSM.h: incompatible AUTOSAR release"
 #endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "BswM_CanSM.h -> BswM_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM_CanSM.h -> BswM_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Functions & Callbacks ======================================= */
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
+
 /** Record the latest CanSM mode request port value.
  * @param[in] Network Configured network handle.
  * @param[in] CurrentState CanSM state to publish.
@@ -25,6 +40,7 @@
 BSWM_CODE void BswM_CanSM_CurrentState(
     NetworkHandleType Network,
     CanSM_BswMCurrentStateType CurrentState);
+
 /** Read the current CanSM input port value.
  * @param[in] network Configured network handle.
  * @param[out] state Latest published state on success.
@@ -35,12 +51,8 @@ BSWM_CODE void BswM_CanSM_CurrentState(
  * Ownership: No pointer retained.
  */
 BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *state);
+
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "BswM_CanSM.h -> BswM_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "BswM_CanSM.h -> BswM_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

@@ -15,6 +15,7 @@
 #elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Can_CfgTypes.h -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PLATFORM_AR_RELEASE_MAJOR_VERSION) || !defined(PLATFORM_AR_RELEASE_MINOR_VERSION)
 #error "Can_CfgTypes.h -> Platform_Types.h: missing AUTOSAR release"

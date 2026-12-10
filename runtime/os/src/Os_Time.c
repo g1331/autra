@@ -23,6 +23,13 @@ OS_MEMMAP const TickType *const Os_ArtiCounters =
 #define OS_STOP_SEC_CONST_PTR
 #include "Os_MemMap.h"
 typedef Os_ArtiAlarmStateType Os_AlarmStateType;
+
+typedef struct {
+    uint32 counter;
+    uint32 alarm;
+    uint8 report;
+} Os_CounterWorkType;
+
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 OS_MEMMAP static Os_AlarmStateType
@@ -410,11 +417,6 @@ OS_MEMMAP TickType Os_TimeCounterValue(CounterType counter)
 
 OS_MEMMAP static void advance_counter(uint32 counter)
 {
-    typedef struct {
-        uint32 counter;
-        uint32 alarm;
-        uint8 report;
-    } Os_CounterWorkType;
     Os_CounterWorkType work[OS_MAX_COUNTERS];
     uint32 depth = 1u;
     const Os_TimeConfigType *config = Os_Config->timing;

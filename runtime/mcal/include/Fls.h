@@ -1,14 +1,49 @@
 /** @file Asynchronous flash driver for the controlled virtual NOR target. */
 #ifndef FLS_H
 #define FLS_H
+
+/* === Includes =========================================================== */
 #include "Fls_Version.h"
 #include "MemIf_Types.h"
 #include "Std_Types.h"
+#include "MemMap_Version.h"
 
+/* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
+#error "Fls.h -> Fls_Version.h: missing AUTOSAR release"
+#elif (FLS_AR_RELEASE_MAJOR_VERSION != 4U) || (FLS_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.h -> Fls_Version.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
+#error "Fls.h -> Std_Types.h: missing AUTOSAR release"
+#elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.h -> Std_Types.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(MEMIF_TYPES_AR_RELEASE_MINOR_VERSION)
+#error "Fls.h -> MemIf_Types.h: missing AUTOSAR release"
+#elif (MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMIF_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.h -> MemIf_Types.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "Fls.h -> Fls_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.h -> Fls_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* === Public Types ======================================================= */
 /** Byte offset from the start of the configured flash device. */
 typedef uint32 Fls_AddressType;
+
 /** Number of bytes in a flash request. */
 typedef uint32 Fls_LengthType;
+
 /** Notification called after the driver publishes the completed job. */
 typedef void (*Fls_NotificationType)(void);
 
@@ -34,6 +69,7 @@ typedef struct {
     const Fls_StorageType *storage; /**< Platform storage with at least total_size bytes. */
 } Fls_ConfigType;
 
+/* === Public Functions & Callbacks ======================================= */
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
 
@@ -163,31 +199,4 @@ FLS_CODE void Fls_MainFunction(void);
 #define FLS_STOP_SEC_CODE
 #include "Fls_MemMap.h"
 
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
-#error "Fls.h -> Fls_Version.h: missing AUTOSAR release"
-#elif (FLS_AR_RELEASE_MAJOR_VERSION != 4U) || (FLS_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.h -> Fls_Version.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
-#error "Fls.h -> Std_Types.h: missing AUTOSAR release"
-#elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.h -> Std_Types.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(MEMIF_TYPES_AR_RELEASE_MINOR_VERSION)
-#error "Fls.h -> MemIf_Types.h: missing AUTOSAR release"
-#elif (MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMIF_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.h -> MemIf_Types.h: incompatible AUTOSAR release"
-#endif
-
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "Fls.h -> Fls_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Fls.h -> Fls_MemMap.h: incompatible AUTOSAR release"
-#endif
 #endif

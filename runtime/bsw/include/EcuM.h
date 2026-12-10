@@ -1,6 +1,8 @@
 /** @file ECU Manager startup entry for the selected host persistence profile. */
 #ifndef ECUM_H
 #define ECUM_H
+
+/* === Public Functions & Callbacks ======================================= */
 #define RTE_ECUM_START_SEC_CODE
 #include "Rte_MemMap.h"
 
@@ -16,4 +18,5 @@ RTE_ECUM_CODE void EcuM_StartupTwo(void);
 
 #define RTE_ECUM_STOP_SEC_CODE
 #include "Rte_MemMap.h"
+
 #endif

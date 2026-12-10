@@ -52,22 +52,90 @@ static uint8 state OWN_VAR_CLEARED_8;
         for expected in ("empty Private Data", "canonical 78-column", "Version Checks section is out of order"):
             self.assertTrue(any(expected in error for error in errors), errors)
 
-    def test_typedef_token_is_rejected_inside_variable_mapping_in_inactive_branches(self):
-        source = """\
+    def test_header_sections_omit_empty_headings_and_separate_dependencies(self):
+        macros = "/* === Public Macros ====================================================== */"
+        types = "/* === Public Types ======================================================= */"
+        version_check = '#if !defined(DEP_AR_RELEASE_MAJOR_VERSION)\n#error "missing AUTOSAR release"\n#endif'
+        source = f"""\
+#ifndef OWN_H
+#define OWN_H
+{self.INCLUDES}
 #if OPTIONAL
-# define OWN_START_SEC_VAR_INIT_8
-# include "Own_MemMap.h"
-typedef
-    unsigned char State;
-# define OWN_STOP_SEC_VAR_INIT_8
-# include "Own_MemMap.h"
+#include "Dependency.h"
 #endif
-typedef unsigned char Other;
+{self.VERSIONS}
+#if OPTIONAL
+{version_check}
+#endif
+#ifdef __cplusplus
+extern "C" {{
+#endif
+{macros}
+#define OWN_VALUE 1
+{types}
+typedef unsigned char State;
+#ifdef __cplusplus
+}}
+#endif
+#endif
 """
-        self.assertEqual(
-            c_layout.section_errors("Own.h", source),
-            ["Own.h:4: typedef inside a MemMap variable section"],
-        )
+        self.assertEqual(c_layout.section_errors("Own.h", source, banners=True), [])
+        out_of_order = source.replace(macros, types).replace("#define OWN_VALUE 1", "typedef int Count;")
+        self.assertIn("Own.h:18: Public Types section is out of order",
+                      c_layout.section_errors("Own.h", out_of_order, banners=True))
+        interleaved = source.replace('#include "Dependency.h"', f'{version_check}\n#include "Dependency.h"')
+        errors = c_layout.section_errors("Own.h", interleaved, banners=True)
+        self.assertIn("Own.h:6: #error outside the Version Checks section", errors)
+        self.assertIn("Own.h:6: Includes accepts only ordinary includes and their conditional guards", errors)
+        outside = source.replace(version_check, "").replace("#define OWN_VALUE 1", version_check)
+        self.assertTrue(any("#error outside the Version Checks section" in error
+                            for error in c_layout.section_errors("Own.h", outside, banners=True)))
+        self.assertEqual(c_layout.section_errors("Own.h", f"{macros}\n#define X 1\n", banners=True), [])
+
+    def test_typedef_is_rejected_inside_all_memory_classes_even_in_inactive_branches(self):
+        for segment in ("CODE", "CONST_UNSPECIFIED", "VAR_INIT_8", "CONFIG_DATA_PREBUILD_64"):
+            with self.subTest(segment=segment):
+                source = (
+                    "#if OPTIONAL\n"
+                    "# define /* request */ \\\n"
+                    f"OWN_START_SEC_{segment} /* mapping */\n"
+                    '# include "Own_MemMap.h"\n'
+                    f"# define OTHER_STOP_SEC_{segment}\n"
+                    "typedef\n"
+                    "    unsigned char State;\n"
+                    f"# define OWN_STOP_SEC_{segment} // end mapping\n"
+                    '# include "Own_MemMap.h"\n'
+                    "#endif\n"
+                    "typedef unsigned char Other;\n"
+                )
+                self.assertEqual(
+                    c_layout.section_errors("Own.h", source),
+                    ["Own.h:6: typedef inside a MemMap section"],
+                )
+
+    def test_runtime_header_banners_apply_to_each_layer_and_both_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = []
+            for layer in ("bsw", "mcal", "ecu", "host"):
+                for directory in ("include", "src"):
+                    path = root / "runtime" / layer / directory
+                    path.mkdir(parents=True)
+                    for name in ("Own.h", "Own_MemMap.h", "Own_Version.h"):
+                        (path / name).write_text("#define OWN_GUARD\n", encoding="utf-8")
+                    paths.append(path / "Own.h")
+            self.assertEqual(
+                c_layout.runtime_errors(root),
+                [f"{path.relative_to(root)}:1: missing canonical C header section banner" for path in sorted(paths)],
+            )
+            (paths[0].parent / "Own_MemMap.h").write_text(
+                "#if defined(OWN_START_SEC_CODE)\ntypedef int Type;\n#endif\n",
+                encoding="utf-8",
+            )
+            self.assertIn(
+                "runtime/bsw/include/Own_MemMap.h:2: typedef inside a MemMap section",
+                c_layout.runtime_errors(root),
+            )
 
     def test_quality_checks_emitted_sources_in_selected_projects(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -77,8 +145,18 @@ typedef unsigned char Other;
             source.parent.mkdir(parents=True)
             (project / "target.json").write_text("{}", encoding="utf-8")
             source.write_text('#include "Own.h"\n', encoding="utf-8")
-            errors = c_layout.generated_errors(samples)
-            self.assertIn("profile/generated/src/Own.c:1: missing canonical Includes section", errors)
+            include = project / "generated/include"
+            include.mkdir()
+            for name in ("Own.h", "Own_MemMap.h", "Own_Version.h"):
+                (include / name).write_text("#define OWN_GUARD\n", encoding="utf-8")
+            self.assertEqual(
+                c_layout.generated_errors(samples),
+                [
+                    "profile/generated/include/Own.h:1: missing canonical C header section banner",
+                    "profile/generated/src/Own.c:1: ordinary include outside the Includes section",
+                    "profile/generated/src/Own.c:1: missing canonical Includes section",
+                ],
+            )
 
 
 class PythonEncodingTests(unittest.TestCase):

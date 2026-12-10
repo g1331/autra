@@ -21,8 +21,6 @@
 #elif (OS_AR_RELEASE_MAJOR_VERSION != 4U) || (OS_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Arti.h -> Os_HostTypes.h: incompatible AUTOSAR release"
 #endif
-#define OS_START_SEC_CODE
-#include "Os_MemMap.h"
 /** Retained tool event; read payloads only after OS shutdown/quiescence, not from reservation
  * count. */
 typedef struct {
@@ -47,6 +45,9 @@ typedef struct {
     uint32_t service_status; /**< Captured service result for the next recorded event. */
     uint8_t status_valid;    /**< Nonzero when service_status is meaningful. */
 } Arti_AddressCaptureType;
+
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
 /** @brief Lossless x64 side data for standard uint32 pointer payloads.
  * @param[in] address Native address bits captured without dereferencing the address.
  * @par Return

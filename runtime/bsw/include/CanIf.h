@@ -7,6 +7,7 @@
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "Can_GeneralTypes.h"
+#include "MemMap_Version.h"
 
 /* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -15,6 +16,7 @@
 #elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -23,11 +25,19 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.h -> Can_GeneralTypes.h: missing AUTOSAR release"
 #elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> Can_GeneralTypes.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "CanIf.h -> CanIf_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanIf.h -> CanIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
 /* === Public Macros ====================================================== */
@@ -48,11 +58,13 @@ typedef enum {
         2,           /**< Reserved standard value; SetPduMode rejects it in this profile. */
     CANIF_ONLINE = 3 /**< Transmit and receive are enabled. */
 } CanIf_PduModeType;
+
 /** Configured upper-layer destination for a CAN receive route. */
 typedef enum {
     CANIF_UL_LSDUR, /**< Forward the PDU to LSduR. */
     CANIF_UL_CANNM  /**< Forward the PDU to CanNm. */
 } CanIf_UpperLayerType;
+
 /** One software-filter route, generated from CanIfRxPduCfg and its referenced PDU. */
 typedef struct {
     Can_IdType can_id;    /**< Encoded acceptance ID (CanIfRxPduCanId). */
@@ -65,6 +77,7 @@ typedef struct {
     uint8 frame_length;   /**< Mapped frame length, or 0 for an identity mapping. */
     CanIf_UpperLayerType upper_layer; /**< Rx dispatch destination. */
 } CanIf_RxPduConfigType;
+
 /** One fixed-ID transmit route, generated from CanIfTxPduCfg and its referenced PDU. */
 typedef struct {
     Can_IdType can_id; /**< Encoded transmitted ID (CanIfTxPduCanId). */
@@ -76,17 +89,21 @@ typedef struct {
     uint8 frame_offset;   /**< Byte offset of the logical PDU within the frame. */
     uint8 frame_length;   /**< Mapped frame length, or 0 for an identity mapping. */
 } CanIf_TxPduConfigType;
+
 /** Generated dispatch callback; called after releasing CANIF_STATE with the abstract controller ID.
  */
 typedef void (*CanIf_ModeNotificationType)(uint8 controller, Can_ControllerStateType mode);
+
 /** Generated bus-off dispatch callback; called outside CANIF_STATE with the abstract controller ID.
  */
 typedef void (*CanIf_BusOffNotificationType)(uint8 controller);
+
 /** Explicit CanIfCtrlCanCtrlRef binding. */
 typedef struct {
     uint8 controller;        /**< Abstract CanIfCtrlId. */
     uint8 driver_controller; /**< Lower CanControllerId. */
 } CanIf_ControllerConfigType;
+
 /** Implementation-owned configuration (SWS_CANIF_00144). Route counts and callback pointers are
  * derived from the validated plan, not independent ECUC parameters. All storage is immutable while
  * published. */
@@ -105,6 +122,7 @@ typedef struct {
 /* === Public Functions & Callbacks ======================================= */
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
+
 /** Initialize the configured controllers and reset all pending results (SWS_CANIF_00001).
  * @param[in] ConfigPtr Generated immutable configuration; invalid or NULL sets CanIf to UNINIT.
  * @par Return
@@ -115,6 +133,7 @@ typedef struct {
  * Ownership: Configuration, route tables and callbacks remain valid until DeInit or the next Init.
  */
 CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
+
 /** Release configuration and silently end pending requests (SWS_CANIF_91002).
  * @par Return
  * None.
@@ -125,6 +144,7 @@ CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
  * requests.
  */
 CANIF_CODE void CanIf_DeInit(void);
+
 /** Request one CAN frame without CanIf buffering (SWS_CANIF_00005).
  * @param[in] TxPduId A configured Tx L-PDU handle.
  * @param[in] PduInfoPtr Non-NULL caller-owned descriptor and payload, 0 to the configured maximum
@@ -137,6 +157,7 @@ CANIF_CODE void CanIf_DeInit(void);
  * return. Completion may precede return.
  */
 CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+
 /** Request the mapped driver mode transition (SWS_CANIF_00003).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[in] ControllerMode CAN_CS_STARTED, CAN_CS_STOPPED or CAN_CS_SLEEP, subject to the driver
@@ -148,6 +169,7 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
  */
 CANIF_CODE Std_ReturnType
 CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode);
+
 /** Read the mapped driver mode (SWS_CANIF_00229).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] ControllerModePtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -159,6 +181,7 @@ CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMo
  */
 CANIF_CODE Std_ReturnType
 CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr);
+
 /** Read the mapped driver error state (SWS_CANIF_91001).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] ErrorStatePtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -170,6 +193,7 @@ CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerM
  */
 CANIF_CODE Std_ReturnType
 CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+
 /** Read the mapped driver receive error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] RxErrorCounterPtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -181,6 +205,7 @@ CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorState
  */
 CANIF_CODE Std_ReturnType
 CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
+
 /** Read the mapped driver transmit error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] TxErrorCounterPtr Non-NULL caller storage; written only when the driver returns E_OK.
@@ -192,6 +217,7 @@ CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
  */
 CANIF_CODE Std_ReturnType
 CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
+
 /** Change PDU gating on the started controller (SWS_CANIF_00008).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[in] PduModeRequest OFFLINE, TX_OFFLINE or ONLINE; TX_OFFLINE_ACTIVE is not selected.
@@ -202,6 +228,7 @@ CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
  * Ownership: None.
  */
 CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest);
+
 /** Read this controller's current PDU gating mode (SWS_CANIF_00009).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[out] PduModePtr Non-NULL caller storage; written only on E_OK.
@@ -212,6 +239,7 @@ CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType
  * Ownership: The output pointer is borrowed only for this call.
  */
 CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr);
+
 /** Filter a received frame and synchronously route accepted data (SWS_CANIF_00006).
  * @param[in] Mailbox Non-NULL descriptor of the configured CanIf controller/HRH and encoded CAN ID.
  * @param[in] PduInfoPtr Non-NULL received descriptor and payload, 0 to 64 bytes; metadata is
@@ -224,6 +252,7 @@ CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType
  * accepted data is forwarded outside CANIF_STATE, never retained.
  */
 CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr);
+
 /** Settle at most one accepted transmission (SWS_CANIF_00007).
  * @param[in] CanTxPduId Configured Tx L-PDU; unknown, duplicate or already-cancelled completions
  * are ignored.
@@ -235,6 +264,7 @@ CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType 
  * outside CANIF_STATE.
  */
 CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
+
 /** Publish a driver state transition and cancel stopped requests (SWS_CANIF_00699).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @param[in] ControllerMode Completed STARTED, STOPPED or SLEEP transition; other modes are
@@ -249,6 +279,7 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
 CANIF_CODE void CanIf_ControllerModeIndication(
     uint8 ControllerId,
     Can_ControllerStateType ControllerMode);
+
 /** Apply bus-off gating and publish the driver event (SWS_CANIF_00218).
  * @param[in] ControllerId A configured abstract CanIf controller.
  * @par Return
@@ -259,12 +290,8 @@ CANIF_CODE void CanIf_ControllerModeIndication(
  * Ownership: No storage is retained; upper callbacks run outside CANIF_STATE.
  */
 CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId);
+
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "CanIf.h -> CanIf_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "CanIf.h -> CanIf_MemMap.h: incompatible AUTOSAR release"
-#endif
+
 #endif

@@ -1,9 +1,13 @@
 /** @file Handle-bearing COM reception and timeout notifications. */
 #ifndef RTE_COM_H
 #define RTE_COM_H
+
+/* === Includes =========================================================== */
 #include "Rte_Version.h"
 #include "Rte_Type.h"
 #include "ComStack_Types.h"
+
+/* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -12,9 +16,12 @@
     (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Rte_Com.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* === Public Functions & Callbacks ======================================= */
 /** Refresh receiver values after a successful COM reception.
  * @param[in] handle Configured ComUserCbkHandleId; unknown handles are ignored.
  * @par Return
@@ -29,6 +36,7 @@ extern "C" {
  * Ownership: No pointer is retained; receiver storage remains owned by the RTE.
  */
 void Rte_COMCbk(CbkHandleIdType handle);
+
 /** Mark previously received values as expired after a COM Rx deadline.
  * @param[in] handle Configured ComUserCbkHandleId; unknown handles are ignored.
  * @par Return
@@ -43,7 +51,9 @@ void Rte_COMCbk(CbkHandleIdType handle);
  * Ownership: No pointer is retained; receiver storage remains owned by the RTE.
  */
 void Rte_COMCbkRxTOut(CbkHandleIdType handle);
+
 #ifdef __cplusplus
 }
 #endif
+
 #endif

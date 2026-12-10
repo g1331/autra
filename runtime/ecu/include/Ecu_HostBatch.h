@@ -4,12 +4,14 @@
 #ifndef ECU_HOST_BATCH_H
 #define ECU_HOST_BATCH_H
 
+/* === Includes =========================================================== */
 #include "Os_Types.h"
 #include "Ecu_Status.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
+/* === Public Macros ====================================================== */
 #define ECU_BATCH_PROTOCOL      "HostBatchV2"  /**< Exact protocol handshake token. */
 #define ECU_BATCH_PROTOCOL_NM   "HostBatchV3"  /**< Version providing NM controls and state. */
 #define ECU_BATCH_VERSION_2     2u             /**< Legacy frame and controller commands. */
@@ -18,6 +20,7 @@
 #define ECU_BATCH_MAX_SPAN      UINT64_C(1000) /**< Maximum batch time advance, ms. */
 #define ECU_BATCH_LINE_CAPACITY 160u           /**< Maximum command length in bytes. */
 
+/* === Public Types ======================================================= */
 /** Operation staged for the ECU owner. */
 typedef enum {
     ECU_BATCH_FRAME = 0,    /**< Receive a CAN frame. */
@@ -73,6 +76,7 @@ typedef struct {
     Ecu_BatchFrameType frames[ECU_BATCH_CAPACITY]; /**< Native-owned copied frame storage. */
 } Ecu_HostBatchType;
 
+/* === Public Functions & Callbacks ======================================= */
 /** Initialize caller-owned native staging with epoch/id/sequence zero.
  * @param[out] batch Caller-owned staging; NULL is ignored.
  * @par Return
@@ -88,6 +92,7 @@ static inline void Ecu_HostBatchInitialize(Ecu_HostBatchType *batch)
         (void)memset(batch, 0, sizeof(*batch));
     }
 }
+
 /** Decode one exact ASCII command without executing automotive work.
  * @param[in,out] batch Single native producer's initialized staging.
  * @param[in] line Complete caller-owned line, without CR/LF terminators.
@@ -105,6 +110,7 @@ StatusType Ecu_HostBatchParse(
     const char *line,
     size_t length,
     Ecu_BatchCommandType *command);
+
 /** Publish successful execution after a real complete/quiescent boundary.
  * @param[in,out] batch Executing single-producer staging.
  * @return E_OK or E_OS_STATE/ILLEGAL_ADDRESS; refuses a nonexecuting batch.
