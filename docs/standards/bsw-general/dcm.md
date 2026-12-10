@@ -33,12 +33,12 @@ Dcm 使用自己的 `DCM_STATE`，跨模块调用与应用回调都在区外。�
 | Post-build variation | 主线拒绝 link-time／post-build 模块变体。 不适用（配置：ECUC_Dcm_01082）[Dcm]：SWS_BSW_00226–00228 |
 | 发布版本信息 | 已核对（`Dcm.h`／`Dcm.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[Dcm]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[Dcm]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Dcm]：SWS_BSW_00162 |
 | MISRA | 差距 #58[Dcm]：SWS_BSW_00115 |
-| 交付描述 Dcm 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries_and_manuals 与固定 XSD oracle 检查实际交付 BSWMD）[Dcm]：SWS_BSW_00001 |
-| 交付描述 Dcm 00002 | 已核对（module_documentation::module 交付 modules/Dcm/README.md、API 与配置分页；descriptions::module_descriptions_include_delivered_public_entries_and_manuals 检查导航、封面、历史、文件、资源、集成、限制与实例入口）[Dcm]：SWS_BSW_00002 |
+| 交付描述 Dcm 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[Dcm]：SWS_BSW_00001 |
+| 交付描述 Dcm 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[Dcm]：SWS_BSW_00002 |
 | 交付描述 Dcm 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 Dcm 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[Dcm]：SWS_BSW_00038 |
 | SW-C 服务接口 | DCMServices 服务端口不由本次描述补全提供，保持原支持边界。差距 #187[Dcm]：SWS_BSW_00040 |
-| 交付描述 Dcm 00054 | 已核对（module_documentation 从同一 schedule.entities 交付任务、位置、周期与触发源，说明同任务到期项按 position 执行；无独立计划项不虚构调度顺序）[Dcm]：SWS_BSW_00054 |
-| 交付描述 Dcm 00061 | 已核对（module_documentation 复用 DefinitionCatalog 的说明、范围、单位及默认值和 PlanDescription 的值／引用；禁用功能复用 native_configuration::DISABLED_FEATURES；selected_configuration_manual_tracks_the_validated_input_value 检查连贯配置变化）[Dcm]：SWS_BSW_00061 |
+| 交付描述 Dcm 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[Dcm]：SWS_BSW_00054 |
+| 交付描述 Dcm 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[Dcm]：SWS_BSW_00061 |
 | 交付描述 Dcm 00238 | 已核对（artifacts 的 providedModeGroup 与 SwcBswMapping 保留 #186/#213 已交付关系；dcm_entities_declare_both_modes_for_every_possible_publisher 核对两个模式组及发布实体）[Dcm]：SWS_BSW_00238 |
 | Symbolic Name Value | Dcm_Cfg.h 导出所选接收／发送／连接／会话及协议符号；Ecu_RuntimeConfig.c 从 PduR_Cfg.h／ComM_Cfg.h 导入对端句柄。已核对（生成头与真实消费者）[Dcm]：SWS_BSW_00200 |
 

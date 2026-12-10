@@ -47,7 +47,7 @@
 
 ## 生成
 
-生成器的一致性检查即定义校验与集成计划：任一错误都使生成入口得不到计划，因而不产出 OS。`SWS_Os_00850`、`SWS_Os_00851`（虚拟 RES_SCHEDULER）、`SWS_Os_00370`（`meta/os-generation-timing.json` 中的内部定时器报告）与 `SWS_Os_00393`（`OS_TICKS2<Unit>_<Counter>` 宏）由测试的 `Verifies:` 处置。
+生成器的一致性检查即定义校验与集成计划：任一错误都使生成入口得不到计划，因而不产出 OS。`SWS_Os_00850`、`SWS_Os_00851`（虚拟 RES_SCHEDULER）、`SWS_Os_00370`（`generated_counter_timebase_and_kernel_timer_configuration` 核对所选 Counter 的时间基、生成的换算函数与交付 FreeRTOS 的定时器开关）与 `SWS_Os_00393`（`OS_TICKS2<Unit>_<Counter>` 宏）由测试的 `Verifies:` 处置。
 
 | 对象／条件 | 处置 |
 | --- | --- |

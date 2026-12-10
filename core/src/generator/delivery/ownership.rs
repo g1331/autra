@@ -67,9 +67,7 @@ pub(crate) fn classify_path(
     (FileOwner::Generated, GENERATED_PRODUCER.into(), None)
 }
 
-pub(crate) fn metadata_from_target(
-    target_bytes: &[u8],
-) -> Result<Option<HandoffMetadata>, crate::LocalizedText> {
+pub(crate) fn validate_handoff_target(target_bytes: &[u8]) -> Result<(), crate::LocalizedText> {
     let target: serde_json::Value = serde_json::from_slice(target_bytes)
         .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
     if target.get("format").and_then(serde_json::Value::as_str)
@@ -80,28 +78,17 @@ pub(crate) fn metadata_from_target(
             "backend.delivery.native_identity_unsupported"
         ));
     }
-    match target.get("nativeDelivery") {
-        Some(value) => serde_json::from_value(value.clone())
-            .map(Some)
-            .map_err(|error| crate::LocalizedText::from(error.to_string())),
-        None => Ok(None),
-    }
+    Ok(())
 }
 
 pub(crate) fn validate_metadata(metadata: &HandoffMetadata) -> Result<(), crate::LocalizedText> {
     if metadata.format != FORMAT
-        || metadata.producer_version != env!("CARGO_PKG_VERSION")
         || metadata.project_path != PROJECT_PATH
         || metadata.profile_id != crate::integration::PROFILE
         || metadata.input_snapshots.is_empty()
     {
         return Err(crate::product_message!(
             "backend.delivery.native_identity_unsupported"
-        ));
-    }
-    if metadata.resource_identities.rule_set_identity != crate::rules::rule_set_identity()? {
-        return Err(crate::product_message!(
-            "backend.delivery.rule_identity_changed"
         ));
     }
     let mut logical = std::collections::BTreeSet::new();

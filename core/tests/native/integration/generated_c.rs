@@ -3,6 +3,66 @@ use super::*;
 use std::path::Path;
 
 #[test]
+fn generated_ecu_builds_in_ide_subdirectories_and_refuses_reserved_paths() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    let workspace = initialized_pipeline_workspace(&scratch.0.join("live"));
+    let plan = workspace.saved_integration_plan().unwrap();
+    autosar_config_core::prepared::prepare_ecu_project_for_workspace(
+        &workspace,
+        &plan,
+        tooling::native_target(),
+        true,
+    )
+    .unwrap()
+    .generate(&project)
+    .unwrap();
+
+    for directory in ["build", "cmake-build-debug"] {
+        let build = project.join(directory);
+        let output = tooling::run_public_command(
+            &mut tooling::ecu_build_command(&project, &build, "probe", None),
+            &scratch.0,
+            directory,
+            std::time::Duration::from_secs(180),
+        );
+        assert!(output.status.success(), "{output:?}");
+        let commands: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(build.join("compile_commands.json")).unwrap())
+                .unwrap();
+        assert!(commands.iter().any(|entry| {
+            entry["file"]
+                .as_str()
+                .is_some_and(|file| file.ends_with("Ecu_Config.c"))
+        }));
+        assert!(tooling::native_binary(&build, "ecu_probe").is_file());
+    }
+
+    let mut reserved = vec!["", "cmake", "generated", "meta/nested/build", "app/build"];
+    if cfg!(windows) {
+        reserved.push("CMaKe/nested");
+    }
+    for directory in reserved {
+        let rejected = tooling::run_public_command(
+            std::process::Command::new(tooling::cmake_executable())
+                .args(["-G", "Ninja", "-S"])
+                .arg(&project)
+                .arg("-B")
+                .arg(project.join(directory)),
+            &scratch.0,
+            "reserved-build",
+            std::time::Duration::from_secs(30),
+        );
+        assert!(!rejected.status.success(), "{directory}: {rejected:?}");
+        let stderr = String::from_utf8_lossy(&rejected.stderr);
+        assert!(
+            stderr.contains("Use -B build or -B cmake-build-debug"),
+            "{directory}: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn generated_bswm_action_reconciles_rejected_mode_and_recovers() {
     let scratch = Scratch::new();
     let plan = build(&comm_service_inputs()).unwrap();

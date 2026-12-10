@@ -1,4 +1,4 @@
-//! Independent expectations for the delivered BSWMD/manual boundary.
+//! Independent expectations for the delivered BSWMD boundary.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -27,7 +27,7 @@ fn software_version_owner_requires_each_literal_uint8_component() {
 }
 
 #[test]
-fn software_versions_are_published_by_the_selected_description_and_manual() {
+fn software_versions_are_published_by_the_selected_description() {
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let text = |path: &str| {
         std::str::from_utf8(&files.iter().find(|(file, _)| file == path).unwrap().1).unwrap()
@@ -60,9 +60,6 @@ fn software_versions_are_published_by_the_selected_description_and_manual() {
             Some(expected),
             "{module}"
         );
-        let manual = text(&format!(
-            "generated/descriptions/modules/{module}/README.md"
-        ));
         let owner = if module == "Arti" {
             "Arti_Version.h"
         } else {
@@ -74,10 +71,6 @@ fn software_versions_are_published_by_the_selected_description_and_manual() {
                 .any(|node| node.has_tag_name("SHORT-LABEL") && node.text() == Some(owner)),
             "{module}: missing {owner}"
         );
-        assert!(
-            manual.contains(owner),
-            "{module}: missing owner documentation"
-        );
         if matches!(module, "Arti" | "Os") {
             let owns_arti_types = implementation.descendants().any(|node| {
                 node.has_tag_name("SHORT-LABEL") && node.text() == Some("Arti_Types.h")
@@ -88,10 +81,6 @@ fn software_versions_are_published_by_the_selected_description_and_manual() {
                 "{module}: ARTI type owner"
             );
         }
-        assert!(
-            manual.contains(&format!("Implementation version: `{expected}`")),
-            "{module}"
-        );
     }
 }
 
@@ -330,7 +319,7 @@ fn nondefault_mapping_headers_are_required_artifacts_of_the_using_implementation
 }
 
 #[test]
-fn module_descriptions_include_delivered_public_entries_and_manuals() {
+fn module_descriptions_include_delivered_public_entries() {
     let plan = build(&inputs()).unwrap();
     let files = prepared_pipeline_files(&plan);
     let text = |path: &str| {
@@ -630,9 +619,6 @@ fn module_descriptions_include_delivered_public_entries_and_manuals() {
                     .is_some_and(|value| value.ends_with(&format!("/{name}"))))
         );
     }
-    let rte_manual = text("generated/descriptions/modules/Rte/README.md");
-    assert!(rte_manual.contains("integration/src/Ecu_OsHooks.c"));
-    assert!(rte_manual.contains("integration/src/Ecu_Target.c"));
     let bus = xml
         .descendants()
         .find(|node| {
@@ -648,82 +634,10 @@ fn module_descriptions_include_delivered_public_entries_and_manuals() {
                 child.has_tag_name("SHORT-NAME") && child.text() == Some("CAN_HOST_AREA_BUSSM")
             })
     }));
-    for module in [
-        "Can",
-        "CanIf",
-        "CanTp",
-        "Com",
-        "Dcm",
-        "Det",
-        "PduR",
-        "LSduR",
-        "ComM",
-        "BswM",
-        "Os",
-        "Arti",
-        "Rte",
-        "Ecu_HostBusSM",
-    ] {
-        let manual = text(&format!(
-            "generated/descriptions/modules/{module}/README.md"
-        ));
-        for section in [
-            "## Overview",
-            "## History",
-            "## Files",
-            "## Resources and integration",
-            "## Configuration",
-            "## API",
-            "## Requirements and limitations",
-        ] {
-            assert!(manual.contains(section), "{module}: {section}");
-        }
-        assert!(manual.contains("2026-10-18"));
-        assert!(manual.contains("#59"));
-        assert!(
-            text("generated/descriptions/MODULES.md")
-                .contains(&format!("modules/{module}/README.md"))
-        );
-    }
-    for (path, bytes) in files.iter().filter(|(path, _)| {
-        path.starts_with("generated/descriptions/modules/") && path.ends_with(".md")
-    }) {
-        assert!(bytes.len() <= 20 * 1024, "oversized manual: {path}");
-    }
-    let manuals = files
-        .iter()
-        .filter(|(path, _)| path.starts_with("generated/descriptions/modules/"))
-        .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(manuals.contains("CanControllerBaudRate"));
-    assert!(manuals.contains("CanControllerBaseAddress"));
-    assert!(manuals.contains("definition range: false, true (0, 1)"));
-    assert!(manuals.contains("Reference destinations:"));
-    assert!(manuals.contains("target definitions:"));
-    let mode_period = manuals
-        .split("### ")
-        .find(|section| section.contains("/ `CanMainFunctionModePeriod`\n"))
-        .unwrap();
-    assert!(mode_period.contains("must equal the OS counter tick"));
-    assert!(mode_period.contains("CAN_POLLING_TIMEBASE"));
-    assert!(!mode_period.contains("Descriptor only"));
-    assert!(manuals.contains("Unit:"));
-    assert!(manuals.contains("definition range:"));
-    assert!(manuals.contains("No declared default"));
-    assert!(manuals.contains("Must be false/0; enabling is rejected"));
-    assert!(
-        manuals.contains("@param[out] SecurityLevel") || manuals.contains("@param[out] SecLevel")
-    );
-    assert!(manuals.contains(
-        "Std_ReturnType ComM_RequestComMode(ComM_UserHandleType User, ComM_ModeType ComMode)"
-    ));
-    assert!(manuals.contains("PduR_PBConfigIdType PduR_GetConfigurationId(void)"));
-    assert!(manuals.contains("Ecu_RuntimeConfig.c"));
 }
 
 #[test]
-fn selected_configuration_manual_tracks_the_validated_input_value() {
+fn selected_can_bitrate_tracks_the_validated_input_value() {
     let mut sources = inputs();
     xml_edit(
         &mut sources,
@@ -743,22 +657,16 @@ fn selected_configuration_manual_tracks_the_validated_input_value() {
         "<BAUDRATE>500000</BAUDRATE>",
         "<BAUDRATE>250000</BAUDRATE>",
     );
-    // The paired controller/cluster bitrate remains valid and is visible in the manual.
+    // The paired controller/cluster bitrate remains valid and reaches the integration plan.
     let plan = build(&sources).unwrap();
-    let files = prepared_pipeline_files(&plan);
-    let pages = files
-        .iter()
-        .filter(|(path, _)| path.starts_with("generated/descriptions/modules/Can/configuration-"))
-        .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let start = pages.find("`CanControllerBaudRate`").unwrap();
-    assert!(
-        pages[start..]
-            .split("###")
-            .next()
+    assert_eq!(
+        plan.description()
+            .communication_runtime
+            .as_ref()
             .unwrap()
-            .contains("Selected value/reference: `250`")
+            .can
+            .nominal_bitrate,
+        250_000
     );
 }
 
@@ -768,11 +676,6 @@ fn unselected_diagnostic_mains_remain_described_without_fabricated_activation() 
     assert!(plan.description().diagnostic_transport.is_none());
     let files = prepared_pipeline_files(&plan);
     for module in ["Dcm", "CanTp"] {
-        let path = format!("generated/descriptions/modules/{module}/README.md");
-        let manual =
-            std::str::from_utf8(&files.iter().find(|(file, _)| file == &path).unwrap().1).unwrap();
-        assert!(manual.contains("Diagnostic activation is disabled"));
-        assert!(manual.contains("neither initializes nor schedules this module"));
         let entry = format!("{module}_MainFunction");
         let description = files
             .iter()

@@ -138,9 +138,15 @@ fn forward_compatibility_accepts_unknown_fields_and_rejects_incompatible_major_v
     assert_eq!(rewritten["delivery"]["buildDir"], "out/ecu-build");
 
     // Incompatible major format versions are still rejected with a structured localized key
-    for unsupported in [0u32, 1, 3, 99] {
-        let mut bad = rewritten.clone();
-        bad["formatVersion"] = serde_json::json!(unsupported);
+    for unsupported in [0u32, 3, 99] {
+        let bad = if unsupported == 99 {
+            // A future schema can change even fields required by today's reader.
+            serde_json::json!({"formatVersion": unsupported, "futureRoot": {}})
+        } else {
+            let mut bad = rewritten.clone();
+            bad["formatVersion"] = serde_json::json!(unsupported);
+            bad
+        };
         fs::write(&manifest_path, serde_json::to_vec_pretty(&bad).unwrap()).unwrap();
         let error = Workspace::open_project_manifest(&manifest_path, &cache)
             .err()

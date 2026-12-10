@@ -24,8 +24,8 @@
 | MetaData | RTE 通过 Com_SendSignal/ReceiveSignal 访问信号，不引用或分配 EcuC 全局 PDU 的 MetaData；该存储属于实际 PDU producer。已核对（COM 接缝与 Rte.c）[Rte]：SWS_BSW_00239–00242 |
 | BSWMD | 当前实际 RTE entries、逐 API 依赖、MemorySections、static/constant memory、MC NONE、来源配置版本均生成；模式的 SWC-BSW 同步关系由 Dcm 的描述与映射提供。已核对（artifacts、rte_memory 与生成描述测试）[Rte]：SWS_BSW_00001、00040、00238 |
 | 跨模块共同事项 | RTE 生成头和实现的适用外部导入检查已补齐；软件实现版本由项目共享 owner 发布，配置版本保留源 DOC-REVISION；完整 published identity 仍由共同整改承接。已核对（`Rte.h`／`Rte.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[Rte]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[Rte]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Rte]：SWS_BSW_00162 |
-| 交付描述 Rte 00002 | 已核对（module_documentation::module 交付 modules/Rte/README.md、API 与配置分页；descriptions::module_descriptions_include_delivered_public_entries_and_manuals 检查导航、封面、历史、文件、资源、集成、限制与实例入口）[Rte]：SWS_BSW_00002 |
-| 交付描述 Rte 00054 | 已核对（module_documentation 从同一 schedule.entities 交付任务、位置、周期与触发源，说明同任务到期项按 position 执行；无独立计划项不虚构调度顺序）[Rte]：SWS_BSW_00054 |
-| 交付描述 Rte 00061 | 已核对（module_documentation 复用 DefinitionCatalog 的说明、范围、单位及默认值和 PlanDescription 的值／引用；禁用功能复用 native_configuration::DISABLED_FEATURES；selected_configuration_manual_tracks_the_validated_input_value 检查连贯配置变化）[Rte]：SWS_BSW_00061 |
+| 交付描述 Rte 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[Rte]：SWS_BSW_00002 |
+| 交付描述 Rte 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[Rte]：SWS_BSW_00054 |
+| 交付描述 Rte 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[Rte]：SWS_BSW_00061 |
 | Symbolic Name Value | Rte.c 包含 Com_Cfg.h，并在 signal API 与接收回调中使用其唯一生产的 ComConf_ComSignal_*；Rte_Cfg.h 唯一导出 ComUserSignal 的 ComUserCbkHandleId，COM 配置与两个 RTE 回调比较导入同一 RteConf_ComUserSignal_*。已核对（symbolic_headers_and_consumers_preserve_provider_names_and_values、改名／非默认值编译链接与 HostBatch 回归）[Rte]：SWS_BSW_00200 |
 | MISRA | 保留标准要求与原始诊断；221 项人工核对、采用代码责任与偏离审批仍未全部完成。差距 #58[Rte]：SWS_BSW_00115 |

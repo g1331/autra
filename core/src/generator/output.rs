@@ -2,6 +2,7 @@ use crate::model::{GenerationPreview, GenerationPreviewFile, GenerationReport, I
 use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -112,7 +113,7 @@ fn prune_stale_generation_backups(
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if !name.starts_with(".autosar-config-backup-") {
+        if !name.starts_with(".autosar-config-backup-layers-") {
             continue;
         }
         let Ok(meta) = fs::symlink_metadata(&path) else {
@@ -121,7 +122,7 @@ fn prune_stale_generation_backups(
         if is_reparse_point(&meta) || !meta.file_type().is_dir() {
             continue;
         }
-        if path.join(output_name).is_dir() {
+        if path.join(output_name).is_dir() && path.join(output_name).join(".complete").is_file() {
             remove_dir_all_best_effort(&path);
         }
     }
@@ -214,13 +215,45 @@ fn check_no_links(dir: &Path, root: &Path) -> Result<(), crate::LocalizedText> {
     Ok(())
 }
 
-/// Ensure an existing non-empty destination is an Autra output package (not an
-/// arbitrary user directory) and contains no symlinks.
+// Include both current package layouts and legacy delivery layers so obsolete
+// generated files disappear even when their layer is no longer emitted.
+pub(crate) const OWNED_DIRECTORIES: &[&str] = &[
+    "generated",
+    "bsw",
+    "os",
+    "kernel",
+    "integration",
+    "inputs",
+    "meta",
+    "include",
+    "tools",
+    "runtime",
+    "third_party",
+    "cmake",
+];
+const OWNED_ROOT_FILES: &[&str] = &[
+    "CMakeLists.txt",
+    "target.json",
+    "contract.json",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+];
+const GITIGNORE: &str = ".gitignore";
+
+fn metadata_if_present(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Check ownership before touching an existing package. User and IDE layers
+/// are left in place and are never traversed.
 fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
-    let metadata = match fs::symlink_metadata(dir) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.to_string().into()),
+    let Some(metadata) = metadata_if_present(dir).map_err(|error| error.to_string())? else {
+        return Ok(());
     };
     if is_reparse_point(&metadata) || !metadata.file_type().is_dir() {
         return Err(
@@ -242,30 +275,139 @@ fn verify_output_directory(dir: &Path) -> Result<(), crate::LocalizedText> {
             crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
         );
     }
-    check_no_links(dir, dir)
-}
-
-fn copy_user_app_tree(src: &Path, dst: &Path) -> Result<(), crate::LocalizedText> {
-    if !src.is_dir() {
-        return Ok(());
-    }
-    fs::create_dir_all(dst).map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-    for entry in fs::read_dir(src).map_err(|error| crate::LocalizedText::from(error.to_string()))? {
-        let entry = entry.map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        let path = entry.path();
-        let target = dst.join(entry.file_name());
-        let meta = fs::symlink_metadata(&path)
-            .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-        if meta.file_type().is_dir() {
-            copy_user_app_tree(&path, &target)?;
-        } else if meta.file_type().is_file() {
-            let modified = meta.modified().ok();
-            fs::copy(&path, &target)
-                .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-            if let Some(mtime) = modified {
-                set_file_modified_best_effort(&target, mtime);
+    for name in OWNED_DIRECTORIES
+        .iter()
+        .chain(OWNED_ROOT_FILES)
+        .copied()
+        .chain(["app"])
+    {
+        let path = dir.join(name);
+        if let Some(metadata) = metadata_if_present(&path).map_err(|error| error.to_string())? {
+            if is_reparse_point(&metadata) {
+                return Err(
+                    crate::product_message!("backend.generation.output_link_refused", "path" => name),
+                );
+            }
+            if metadata.is_dir() {
+                check_no_links(&path, dir)?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Publish a create-only file without a window in which it can overwrite
+/// a user file. Record any directories created so rollback can remove them.
+fn install_user_file(
+    source: &Path,
+    target: &Path,
+    created_dirs: &mut Vec<PathBuf>,
+    installed: &mut Vec<PathBuf>,
+) -> io::Result<()> {
+    fn ensure_directory(path: &Path, created: &mut Vec<PathBuf>) -> io::Result<()> {
+        match fs::create_dir(path) {
+            Ok(()) => created.push(path.to_owned()),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                let metadata = fs::symlink_metadata(path)?;
+                if !metadata.is_dir() || is_reparse_point(&metadata) {
+                    return Err(error);
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let parent = path.parent().ok_or(error)?;
+                ensure_directory(parent, created)?;
+                fs::create_dir(path)?;
+                created.push(path.to_owned());
+            }
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+    if let Some(parent) = target.parent() {
+        ensure_directory(parent, created_dirs)?;
+    }
+    let mut destination = match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    installed.push(target.to_owned());
+    io::copy(&mut fs::File::open(source)?, &mut destination)?;
+    Ok(())
+}
+
+fn refresh_owned_layers(
+    stage: &Path,
+    output: &Path,
+    backup: &Path,
+    names: &[String],
+) -> Result<(), crate::LocalizedText> {
+    let mut moved = Vec::new();
+    let mut installed = Vec::new();
+    let mut created_dirs = Vec::new();
+    let refresh = (|| {
+        for name in OWNED_DIRECTORIES.iter().chain(OWNED_ROOT_FILES) {
+            let live = output.join(name);
+            let previous = backup.join(name);
+            let next = stage.join(name);
+            if metadata_if_present(&live)?.is_some() {
+                retry_transient_fs(|| fs::rename(&live, &previous))?;
+                moved.push((previous, live.clone()));
+            }
+            if metadata_if_present(&next)?.is_some() {
+                retry_transient_fs(|| fs::rename(&next, &live))?;
+                moved.push((live, next));
+            }
+        }
+        for name in names
+            .iter()
+            .filter(|name| is_user_owned(name) || *name == GITIGNORE)
+        {
+            let source = stage.join(name);
+            if source.is_file() {
+                install_user_file(
+                    &source,
+                    &output.join(name),
+                    &mut created_dirs,
+                    &mut installed,
+                )?;
+            }
+        }
+        // Only completed refreshes can be pruned by a later invocation.
+        fs::write(backup.join(".complete"), b"")
+    })();
+    if let Err(error) = refresh {
+        let mut rollback = Vec::new();
+        for path in installed.iter().rev() {
+            if let Err(error) = retry_transient_fs(|| fs::remove_file(path)) {
+                rollback.push(format!("{}: {error}", path.display()));
+            }
+        }
+        for path in created_dirs.iter().rev() {
+            if let Err(error) = retry_transient_fs(|| fs::remove_dir(path)) {
+                rollback.push(format!("{}: {error}", path.display()));
+            }
+        }
+        for (from, to) in moved.iter().rev() {
+            if let Err(error) = retry_transient_fs(|| fs::rename(from, to)) {
+                rollback.push(format!("{}: {error}", from.display()));
+            }
+        }
+        if rollback.is_empty() {
+            if let Some(root) = backup.parent() {
+                remove_dir_all_best_effort(root);
+            }
+            return Err(
+                crate::product_message!("backend.generation.output_install_failed", "error" => error.to_string()),
+            );
+        }
+        return Err(
+            crate::product_message!("backend.generation.output_install_failed_backup", "error" => format!("{error}; {}", rollback.join(", ")), "path" => backup.display()),
+        );
     }
     Ok(())
 }
@@ -319,6 +461,13 @@ fn inspect_prepared(
     let mut changes = Vec::new();
     for (name, after) in files {
         let path = output.join(name);
+        if name == GITIGNORE
+            && metadata_if_present(&path)
+                .map_err(|error| error.to_string())?
+                .is_some()
+        {
+            continue;
+        }
         let before = match fs::read(&path) {
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -446,8 +595,6 @@ impl StagedGeneration {
         fs::create_dir_all(parent)
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
         let stage = reserve_directory(parent, "stage", output_name)?;
-        // Preserve existing user-owned `app/` files before writing new prepared files.
-        copy_user_app_tree(&output.join("app"), &stage.join("app"))?;
         let staged = Self {
             files,
             names,
@@ -459,7 +606,11 @@ impl StagedGeneration {
         };
         for (name, contents) in &staged.files {
             let target = stage.join(name);
-            if is_user_owned(name) && target.is_file() {
+            if (is_user_owned(name) || name == GITIGNORE)
+                && metadata_if_present(&staged.output.join(name))
+                    .map_err(|error| error.to_string())?
+                    .is_some()
+            {
                 continue;
             }
             if let Some(parent) = target.parent() {
@@ -480,6 +631,8 @@ impl StagedGeneration {
 
     /// Call while holding the workbench's fingerprint/operation commit lock.
     pub fn commit(mut self) -> Result<GenerationReport, crate::LocalizedText> {
+        static COMMIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _commit = COMMIT.lock().map_err(|error| error.to_string())?;
         if inspect_prepared(
             &self.files,
             &self.output,
@@ -514,29 +667,29 @@ impl StagedGeneration {
         if let Some(guard) = &self.guard {
             guard.verify(Some(output))?;
         }
-        let (backup_root, backup) = if existing {
-            let backup_root = reserve_directory(parent, "backup", output_name)?;
-            let preserved = backup_root.join(output_name);
-            retry_transient_fs(|| fs::rename(output, &preserved)).map_err(|e| {
-                crate::product_message!("backend.generation.previous_output_backup_failed", "path" => output.display(), "backup" => preserved.display(), "error" => e.to_string())
-            })?;
-            (Some(backup_root), Some(preserved))
-        } else {
-            (None, None)
-        };
         let stage = self
             .stage
             .as_ref()
             .ok_or_else(|| crate::product_message!("backend.generation.confirmation_stale"))?;
-        if let Err(error) = retry_transient_fs(|| fs::rename(stage, output)) {
-            return Err(if let Some(path) = &backup {
-                crate::product_message!("backend.generation.output_install_failed_backup", "error" => error.to_string(), "path" => path.display())
-            } else {
+        let backup = if existing {
+            let backup_root = reserve_directory(parent, "backup-layers", output_name)?;
+            let backup = backup_root.join(output_name);
+            if let Err(error) = fs::create_dir(&backup) {
+                remove_dir_all_best_effort(&backup_root);
+                return Err(
+                    crate::product_message!("backend.generation.previous_output_backup_failed", "path" => output.display(), "backup" => backup.display(), "error" => error.to_string()),
+                );
+            }
+            refresh_owned_layers(stage, output, &backup, &self.names)?;
+            prune_stale_generation_backups(parent, output_name, Some(&backup_root));
+            Some(backup)
+        } else {
+            retry_transient_fs(|| fs::rename(stage, output)).map_err(|error| {
                 crate::product_message!("backend.generation.output_install_failed", "error" => error.to_string())
-            });
-        }
-        self.stage = None;
-        prune_stale_generation_backups(parent, output_name, backup_root.as_deref());
+            })?;
+            self.stage = None;
+            None
+        };
         Ok(GenerationReport {
             output_directory: output.display().to_string(),
             previous_output_directory: backup.map(|path| path.display().to_string()),
@@ -790,10 +943,70 @@ fn check_build_output(output: &Path) -> Result<BuildOutputState, crate::Localize
 
 #[cfg(test)]
 mod localization_tests {
-    use super::{output_path, reserve_directory};
+    use super::{fs, install_user_file, output_path, refresh_owned_layers, reserve_directory};
     use crate::LocalizedText;
     use std::ffi::OsStr;
     use std::path::Path;
+
+    #[test]
+    fn user_file_install_records_failed_seeds_and_preserves_existing_files() {
+        let scratch = reserve_directory(
+            &std::env::temp_dir(),
+            "user-file-test",
+            OsStr::new("output"),
+        )
+        .unwrap();
+        let existing = scratch.join(".gitignore");
+        let missing_source = scratch.join("missing");
+        fs::write(&existing, b"user settings").unwrap();
+        let mut directories = Vec::new();
+        let mut installed = Vec::new();
+
+        install_user_file(&missing_source, &existing, &mut directories, &mut installed).unwrap();
+        assert!(installed.is_empty());
+        assert_eq!(fs::read(&existing).unwrap(), b"user settings");
+
+        let target = scratch.join("app/Component/Component.c");
+        assert!(
+            install_user_file(&missing_source, &target, &mut directories, &mut installed).is_err()
+        );
+        assert_eq!(installed, [target]);
+        assert_eq!(
+            directories,
+            [scratch.join("app"), scratch.join("app/Component")]
+        );
+        fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    fn a_late_layer_rename_failure_restores_earlier_layers() {
+        let scratch =
+            reserve_directory(&std::env::temp_dir(), "refresh-test", OsStr::new("output")).unwrap();
+        let output = scratch.join("output");
+        let stage = scratch.join("stage");
+        let backup = scratch.join("backup").join("output");
+        for (root, bytes) in [
+            (&output, b"old".as_slice()),
+            (&stage, b"new"),
+            (&backup, b"collision"),
+        ] {
+            fs::create_dir_all(root.join("meta")).unwrap();
+            fs::write(root.join("meta/contract.json"), bytes).unwrap();
+        }
+        for (root, bytes) in [(&output, b"old"), (&stage, b"new")] {
+            fs::create_dir(root.join("generated")).unwrap();
+            fs::write(root.join("generated/source.c"), bytes).unwrap();
+        }
+
+        let error = refresh_owned_layers(&stage, &output, &backup, &[]).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(error).unwrap()["key"],
+            "backend.generation.output_install_failed"
+        );
+        assert_eq!(fs::read(output.join("generated/source.c")).unwrap(), b"old");
+        assert_eq!(fs::read(output.join("meta/contract.json")).unwrap(), b"old");
+        fs::remove_dir_all(scratch).unwrap();
+    }
 
     #[test]
     fn unnamed_output_uses_structured_product_error() {

@@ -81,7 +81,7 @@ ECU state／owner、输出槽、等待发布及 tick 完成路径的原子查询
 ## 已知差距
 
 - **`SWS_BSW_00036` 跨模块头文件版本检查**：当前静态／生成公共头取得所属 owner 的 release，适用直接外部头逐边检查 major/minor；独立编译拒绝见 `core/tests/native/integration/release_contracts.rs`。正式身份与完整发布信息仍归 #59。
-- **当前交付说明**：选定实现的 Host_Implementation.arxml 从实际交付公开头和不可变计划描述入口、独占区及调度；MODULES.md 导航逐模块手册、API 与同源配置说明。服务端口支持边界仍由 #187／#195 跟踪，版本身份仍由 #59 跟踪。
+- **当前交付说明**：选定实现的 Host_Implementation.arxml 从实际交付公开头和不可变计划描述入口、独占区及调度。模块 API 由交付头声明，参数定义由 ECUC 提供，本目录记录实现约束、集成要求和已知差距。服务端口支持边界由 #187／#195 跟踪，版本身份由 #59 跟踪，完整实现参考手册及其配置章节由 [#64](https://github.com/g1331/autra/issues/64) 跟踪。
 - **Symbolic Name Value**：提供方的配置头按 TPS_ECUC_02108 唯一导出所选句柄，生成配置包含提供方头并使用这些符号；LSduR 保持由路由计划合成的配置边界。
 
 ## Det 报告身份
@@ -109,13 +109,13 @@ R24-11 MOD 中 Arti、BswM、Can、CanIf、CanTp、Com、ComM、Dcm、Det、LSdu
 
 ## 软件发行版本
 
-自有 BSW、OS、共享类型、MemMap 与 RTE 生成器实现统一发行，初值 **0.1.0**；唯一数值来源是交付的 `runtime/bsw/include/Autsaro_Version.h`。各所属头通过既有 owner 头发布 `<MIP>_SW_MAJOR_VERSION`／`SW_MINOR_VERSION`／`SW_PATCH_VERSION`，Rust 构建读取同一头供 BSWMD 和模块手册使用。Cargo 包版本独立，不再隐式决定 BSW 版本。这个共享头不是另一个 AUTOSAR 模块，不声明 module/vendor ID，也不产生跨模块软件版本相等义务。
+自有 BSW、OS、共享类型、MemMap 与 RTE 生成器实现统一发行，初值 **0.1.0**；唯一数值来源是交付的 `runtime/bsw/include/Autsaro_Version.h`。各所属头通过既有 owner 头发布 `<MIP>_SW_MAJOR_VERSION`／`SW_MINOR_VERSION`／`SW_PATCH_VERSION`，Rust 构建读取同一头供 BSWMD 使用。Cargo 包版本独立，不再隐式决定 BSW 版本。这个共享头不是另一个 AUTOSAR 模块，不声明 module/vendor ID，也不产生跨模块软件版本相等义务。
 
 版本由维护者在发行变更中更新，按 `SWS_BSW_00162`：双向兼容修复递增 patch、向下兼容扩展递增 minor、不兼容接口变化递增 major；递增高位时低位归零。三个分量均在 uint8 范围内（`SWS_BSW_00256`），构建拒绝缺失、重复或越界的 owner 字段。初值保留已有 Can 与实现描述的声明；它不表示原型已符合或已经稳定。ComM 源内的软件快照随发行同步更新，不能替换为头宏别名，否则 `SWS_ComM_00418` 比较成为恒真。
 
-ARTI 工具实现独立发行，初值 **1.0.0**，唯一 owner 为 `Arti_Version.h`；API、BSWMD 和手册消费该来源。RTE BSWMD／手册的配置版本仍按 `SWS_Rte_05184/05185/05186` 来自输入 DOC-REVISION，第四段只用于文档；头中生成器实现版本不是该配置版本。SchM build-version 的双输入语义见 [SchM](../schm.md)。
+ARTI 工具实现独立发行，初值 **1.0.0**，唯一 owner 为 `Arti_Version.h`；API、BSWMD 消费该来源。RTE BSWMD 的配置版本仍按 `SWS_Rte_05184/05185/05186` 来自输入 DOC-REVISION，第四段只用于文档；头中生成器实现版本不是该配置版本。SchM build-version 的双输入语义见 [SchM](../schm.md)。
 
-正常测试在 `descriptions.rs` 检查独立字面量的 BSWMD／manual，在 `release_contracts.rs` 编译所有实际公共头／重复 MemMap、逐分量破坏 ComM 一致性、接受同步升级，并运行 ARTI 哨兵消费者及逐赋值删除反例。版本 owner 的传递测试允许合法同步升级，不把固定初值当不可升级的协议。
+正常测试在 `descriptions.rs` 检查独立字面量的 BSWMD，在 `release_contracts.rs` 编译所有实际公共头／重复 MemMap、逐分量破坏 ComM 一致性、接受同步升级，并运行 ARTI 哨兵消费者及逐赋值删除反例。版本 owner 的传递测试允许合法同步升级，不把固定初值当不可升级的协议。
 
 这里只闭合软件发布来源；`SWS_BSW_00059/00256/00161` 的正式 vendor 部分仍欠缺，保留原有差距标记。项目尚未申请 vendor ID，不添加虚构 VENDOR_ID，不启用依赖真实身份的版本 API，不替代 RteCodeVendorId 的使用方身份。
 

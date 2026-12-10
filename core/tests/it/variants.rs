@@ -264,6 +264,49 @@ fn selection_invalidates_save_and_generation_and_survives_offline_reopen() {
 }
 
 #[test]
+fn layered_project_and_handoff_revalidate_with_the_current_rules() {
+    use autosar_config_core::definitions::DefinitionCatalog;
+    use autosar_config_core::generator::delivery::{HANDOFF_PATH, open_handoff};
+
+    let scratch = Scratch::new();
+    let live = scratch.0.join("live");
+    let workspace = fixture(&live, "1");
+    let mut manifest = workspace.project_manifest().unwrap().clone();
+    let layers = manifest.layers.as_mut().unwrap();
+    let current_rules = layers.base.rules.clone();
+    layers.base.rules.rules_version = "prior-rules".into();
+    layers.base.rules.sha256 = "a".repeat(64);
+    let prior_rules = layers.base.rules.clone();
+    layers.selection = selection("urgent");
+    write(&live, &manifest);
+
+    let reopened = open(&live);
+    let plan = reopened.saved_integration_plan().unwrap();
+    assert_eq!(plan.description().rule_set_identity, current_rules);
+    assert_eq!(plan.description().schedule.task_priority, 8);
+    assert_eq!(reopened.project_manifest().unwrap(), &manifest);
+
+    let package = scratch.0.join("handoff");
+    prepare(&reopened, true).generate(&package).unwrap();
+    let handoff = package.join(HANDOFF_PATH);
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(&handoff).unwrap()).unwrap();
+    metadata["producerVersion"] = "0.0.1".into();
+    metadata["resourceIdentities"]["ruleSetIdentity"] = serde_json::to_value(prior_rules).unwrap();
+    fs::write(handoff, serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
+    let imported = open_handoff(
+        &package,
+        &scratch.0.join("receiver"),
+        &DefinitionCatalog::builtin().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(imported.workspace.project_manifest().unwrap(), &manifest);
+    let received = imported.workspace.saved_integration_plan().unwrap();
+    assert_eq!(received.description().rule_set_identity, current_rules);
+    assert_eq!(received.description().schedule.task_priority, 8);
+}
+
+#[test]
 fn incomplete_selection_saves_but_does_not_generate() {
     let scratch = Scratch::new();
     let project = scratch.0.join("live");

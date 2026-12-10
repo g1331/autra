@@ -569,30 +569,6 @@ pub(in crate::integration) fn configure_os(
         ],
     )?;
     outputs.emit_rendered(super::outputs::OS, path, configuration)?;
-    let mut timer_report = serde_json::to_vec_pretty(&serde_json::json!({
-        "format": "autosar-os-generation-timing-v1",
-        "requirement": "SWS_Os_00370",
-        "counter": { "path": plan.schedule.counter, "name": counter_name,
-            "tickNanoseconds": tick_ms * 1_000_000, "maximum": plan.schedule.counter_maximum },
-        "internalPeriodicTimers": [],
-        "kernelSoftwareTimers": { "enabled": false, "configUSE_TIMERS": 0 },
-        "kernelTick": { "source": "explicit controlled interrupt1", "periodicHostThread": false,
-            "logicalMillisecondsPerRequest": 1 },
-        "hostTimeouts": [
-            { "owner": "Os_TargetWaitTick", "clock": "native monotonic milliseconds",
-                "rangeMilliseconds": [1, 5000], "advancesAutomotiveTime": false },
-            { "owner": "HostBatchV2", "clock": "native monotonic milliseconds",
-                "limitMilliseconds": 5000, "advancesAutomotiveTime": false }
-        ],
-        "scope": "Selected single-core controlled-logical-time target; no hardware timer claim."
-    }))
-    .map_err(|error| reject(error.to_string().into()))?;
-    timer_report.push(b'\n');
-    outputs.emit(
-        super::outputs::OS,
-        "meta/os-generation-timing.json",
-        timer_report,
-    )?;
     Ok(OsGeneration {
         counter_symbol,
         task_symbol,

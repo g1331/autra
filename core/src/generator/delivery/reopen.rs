@@ -3,7 +3,7 @@ use super::{
     refuse_links,
 };
 use crate::Workspace;
-use crate::arxml::ProjectManifest;
+use crate::arxml::{ProjectManifest, parse_project_manifest};
 use crate::definitions::DefinitionCatalog;
 use std::collections::BTreeMap;
 use std::fs;
@@ -81,24 +81,17 @@ fn prepare_package(
 ) -> Result<VerifiedPackage, crate::LocalizedText> {
     refuse_links(package, false)?;
     let target = read_source(&package.join("target.json"))?;
-    let metadata = super::ownership::metadata_from_target(&target)?
-        .ok_or_else(|| crate::product_message!("backend.delivery.native_identity_required"))?;
-    super::ownership::validate_metadata(&metadata)?;
+    super::ownership::validate_handoff_target(&target)?;
     let handoff_bytes = read_source(&package.join(HANDOFF_PATH))?;
-    let declared: HandoffMetadata = serde_json::from_slice(&handoff_bytes)
+    let metadata: HandoffMetadata = serde_json::from_slice(&handoff_bytes)
         .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
-    if declared != metadata {
-        return Err(crate::product_message!(
-            "backend.delivery.handoff_snapshot_mismatch"
-        ));
-    }
+    super::ownership::validate_metadata(&metadata)?;
     let selected = consumer_catalog(
         catalog,
         &metadata.resource_identities.required_extension_definitions,
     )?;
     let manifest_bytes = read_source(&package.join(PROJECT_PATH))?;
-    let manifest: ProjectManifest = serde_json::from_slice(&manifest_bytes)
-        .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
+    let manifest = parse_project_manifest(&manifest_bytes)?;
     verify_members(&manifest, &metadata)?;
     let mut payload = BTreeMap::new();
     payload.insert(PROJECT_PATH.to_owned(), manifest_bytes);

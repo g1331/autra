@@ -732,7 +732,7 @@ pub(crate) fn native_build_prerequisites(target: BuildTarget) -> String {
         )
     };
     format!(
-        "Build and test offline on {platform} using standard CMake + Ninja + CTest. No Python, Git, Rust, Node or repository checkout is required.\n\n{commands}\n\nUse an out-of-source build directory (`../ecu-build`). `CMakeLists.txt` exports `compile_commands.json` and builds `ecu_host_batch` and `ecu_probe`.\n"
+        "Build and test offline on {platform} using standard CMake + Ninja + CTest. No Python, Git, Rust, Node or repository checkout is required.\n\n{commands}\n\nUse a separate build directory such as `../ecu-build` or `build/`. `CMakeLists.txt` exports `compile_commands.json` and builds `ecu_host_batch` and `ecu_probe`.\n"
     )
 }
 
@@ -744,7 +744,7 @@ pub(crate) fn add_native_readme(
     slots: &[ApplicationSlotDescriptor],
 ) -> Result<(), crate::LocalizedText> {
     let mut description = String::from(
-        "Directories are separated by ownership: `generated/`, `bsw/`, `os/`, `kernel/`, `integration/`, `inputs/`, and `meta/` are owned by the generator and refreshed on regeneration. `app/` is user-owned and preserved when regenerating into this directory.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
+        "Directories are separated by ownership: `generated/`, `bsw/`, `os/`, `kernel/`, `integration/`, `inputs/`, and `meta/` are owned by the generator and refreshed on regeneration. `app/` is user-owned. Existing application files, Git and IDE settings, and build directories stay in place during regeneration.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
     );
     for slot in slots {
         for logical in &slot.source_paths {
