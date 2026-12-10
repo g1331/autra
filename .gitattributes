@@ -1,5 +1,7 @@
 # Preserve dependency and patch bytes for offline SHA-256 verification.
 /third_party/freertos/** -text -whitespace
+/third_party/unity/LICENSE.txt -text -whitespace
+/third_party/unity/src/** -text -whitespace
 # A unified patch uses a single space as the empty context-line marker.
 /runtime/os/** text eol=lf
 /runtime/ecu/** text eol=lf

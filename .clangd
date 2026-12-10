@@ -1,0 +1,4 @@
+If:
+  PathMatch: ^(runtime/bsw|tests/c|third_party/unity)/.*
+CompileFlags:
+  CompilationDatabase: build/c-tests

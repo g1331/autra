@@ -10,6 +10,11 @@ test-core:
 test-native:
     cargo test --locked -p autosar-config-core --features native-tests --lib --test native
 
+test-c:
+    cmake -S tests/c -B build/c-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
+    cmake --build build/c-tests
+    ctest --test-dir build/c-tests --output-on-failure
+
 test-desktop:
     cargo test --locked --profile dev -p autosar-config-desktop
 

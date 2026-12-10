@@ -7,3 +7,7 @@ License, Version 2.0. See the accompanying LICENSE file.
 Third-party components retain their own copyright notices and licenses.
 This notice does not change the license of user-provided configurations,
 application code, or third-party standards and reference materials.
+
+The source repository includes ThrowTheSwitch Unity under the MIT License.
+Copyright (c) 2007-26 Mike Karlesky, Mark VanderVoord, & Greg Williams.
+See third_party/unity/LICENSE.txt in the source repository.
