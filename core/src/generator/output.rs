@@ -3,6 +3,7 @@ use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 pub const BUILD_MARKER_FILE: &str = ".autra-build.json";
@@ -148,6 +149,8 @@ pub(crate) fn reserve_directory(
     role: &str,
     output_name: &OsStr,
 ) -> Result<PathBuf, crate::LocalizedText> {
+    static NEXT_SUFFIX: AtomicU64 = AtomicU64::new(0);
+
     #[cfg(unix)]
     let builder = {
         use std::os::unix::fs::DirBuilderExt;
@@ -157,7 +160,10 @@ pub(crate) fn reserve_directory(
     };
     #[cfg(not(unix))]
     let builder = fs::DirBuilder::new();
-    for suffix in 0u64.. {
+    // A Windows directory being removed can still reject creation at the same path.
+    while let Ok(suffix) = NEXT_SUFFIX.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+        next.checked_add(1)
+    }) {
         let candidate = parent.join(format!(
             ".autosar-config-{role}-{}-{suffix}",
             std::process::id()

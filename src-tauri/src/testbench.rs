@@ -1099,6 +1099,12 @@ mod tests {
 
         remove_dir_all_best_effort(&root_a);
         remove_dir_all_best_effort(&root_b);
+
+        let (root_c, _, _) = resolve_testbench_build_dirs(None, None).unwrap();
+        let root_c = root_c.expect("rebuild after cleanup must allocate a managed root");
+        remove_dir_all_best_effort(&root_c);
+        assert_ne!(root_a, root_c);
+        assert_ne!(root_b, root_c);
     }
 
     #[test]

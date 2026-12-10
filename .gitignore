@@ -20,6 +20,7 @@ ui/node_modules/
 dist/
 build/
 .playwright-cli/
+.orca/
 .scratch/autosar-platform/research/*.tmp.zip
 
 # Per-machine CodeGraph index; initialize locally with `codegraph init`.
