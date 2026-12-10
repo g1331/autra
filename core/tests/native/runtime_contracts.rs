@@ -361,8 +361,8 @@ fn det_generated_callout_preserves_timeout_identity_and_its_own_section() {
     }
 }
 
-/// Builds a consumer of one delivered module (`runtime/bsw/src/<module>.c`) with the
-/// delivered host areas; `flags` add linker wraps.
+/// Builds a consumer of one runtime module with the delivered host areas;
+/// `flags` add linker wraps.
 fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let executable = tooling::native_binary(scratch, "strict-consumer");
@@ -388,16 +388,18 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
             .arg(root.join("runtime/ecu/src"))
             .arg("-I")
             .arg(root.join("runtime/ecu/include"))
+            .arg("-I")
+            .arg(root.join("runtime/mcal/src"))
             .arg(root.join("runtime/bsw/src/CanIf.c"))
             .arg(root.join("runtime/host/src/Can_Host.c"));
     }
     if matches!(module, "ComM" | "BswM") {
         command.arg(root.join("runtime/host/src/SchM_Mode_Host.c"));
     }
-    let source_directory = if module == "Ecu_HostBusSM" {
-        "runtime/host/src"
-    } else {
-        "runtime/bsw/src"
+    let source_directory = match module {
+        "Ecu_HostBusSM" => "runtime/host/src",
+        "Can" => "runtime/mcal/src",
+        _ => "runtime/bsw/src",
     };
     let output = command
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
