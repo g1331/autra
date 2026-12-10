@@ -1296,7 +1296,7 @@ def _render_architecture_section(site_root: Path) -> str:
       <div class="panel-head">
         <div class="panel-head-copy">
           <h2 id="arch-heading" class="section-title">AUTOSAR Classic R24-11 Requirement Accounting</h2>
-          <p class="section-note">Each ring spans every SWS item of the module (verified, known gaps, not yet reviewed, outside supported configuration).</p>
+          <p class="section-note">Each ring's percentage uses the entire R24-11 SWS document (including FlexRay, multicore, and optional features outside the active profile) as its denominator; hover a module in the SVG for its in-scope share. Newly landed M2 modules (CanSM, CanNm, Nm, Fls) are scheduled for inline test requirement tagging in v0.3.0 (#868).</p>
         </div>
         {actions_html}
       </div>
