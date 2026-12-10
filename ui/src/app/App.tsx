@@ -1026,7 +1026,9 @@ export default function App() {
                   />
                 </div>
               ) : null}
-              <Tooltip label={`${t('shell.app.toolbarSearchPlaceholder')} (Ctrl+K / Ctrl+P)`}>
+              <Tooltip
+                label={`${t('shell.app.searchPlaceholder')} (Ctrl+K) · ${t('shell.palette.modeQuickOpen')} (Ctrl+P)`}
+              >
                 <button
                   type="button"
                   className="toolbar-search"
@@ -1036,9 +1038,7 @@ export default function App() {
                   }}
                 >
                   <Search size={iconSize.inline} aria-hidden="true" />
-                  <span className="toolbar-search-label">
-                    {t('shell.app.toolbarSearchPlaceholder')}
-                  </span>
+                  <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
                   <kbd>Ctrl+K</kbd>
                 </button>
               </Tooltip>

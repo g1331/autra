@@ -43,6 +43,9 @@ function acceptedPatch(patch: WorkbenchPatch): WorkbenchPatch {
     ...patch,
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
+    ...(patch.toolWindow !== undefined && patch.toolWindow !== null
+      ? { lastToolWindow: patch.lastToolWindow ?? patch.toolWindow }
+      : {}),
   };
 }
 

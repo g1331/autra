@@ -352,7 +352,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.app.collapseInspector': '折叠检查器',
     'shell.app.commandSearch': '命令搜索',
     'shell.app.searchPlaceholder': '搜索命令',
-    'shell.app.toolbarSearchPlaceholder': '搜索命令或对象',
     'shell.app.noCommands': '没有匹配的命令',
     'shell.palette.quickOpenPlaceholder':
       '跳转对象、CAN 帧/信号、诊断 DID/DTC、源文件，或输入 > 搜索命令',
@@ -829,7 +828,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.app.collapseInspector': 'Collapse inspector',
     'shell.app.commandSearch': 'Command search',
     'shell.app.searchPlaceholder': 'Search commands',
-    'shell.app.toolbarSearchPlaceholder': 'Search commands or objects',
     'shell.app.noCommands': 'No command matches',
     'shell.palette.quickOpenPlaceholder':
       'Go to objects, CAN frames/signals, DIDs/DTCs, source files, or type > for commands',

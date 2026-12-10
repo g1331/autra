@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
+import { initialDomains, reduceWorkbench } from '../src/app/state';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { Tabs } from '../src/features/project/Tabs';
 import { PanelResizeHandle } from '../src/shared/ui/PanelResizeHandle';
@@ -683,4 +684,30 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
   expect(uiAgents).toMatch(/ffmpeg/);
   expect(uiAgents).toMatch(/\.gif/);
   expect(uiAgents).toMatch(/\.mp4/);
+});
+
+test('reduceWorkbench automatically syncs lastToolWindow on internal toolWindow patches and preserves it across collapse', () => {
+  let domains = initialDomains();
+  expect(domains.shell.toolWindow).toBeNull();
+  expect(domains.shell.lastToolWindow).toBe('problems');
+
+  // Opening build via raw patch updates lastToolWindow
+  domains = reduceWorkbench(domains, { toolWindow: 'build' });
+  expect(domains.shell.toolWindow).toBe('build');
+  expect(domains.shell.lastToolWindow).toBe('build');
+
+  // Internal caller (e.g. deliveryActions validation issues) patches { toolWindow: 'problems' } directly
+  domains = reduceWorkbench(domains, { toolWindow: 'problems' });
+  expect(domains.shell.toolWindow).toBe('problems');
+  expect(domains.shell.lastToolWindow).toBe('problems');
+
+  // Collapsing with { toolWindow: null } preserves lastToolWindow so re-expanding restores 'problems'
+  domains = reduceWorkbench(domains, { toolWindow: null });
+  expect(domains.shell.toolWindow).toBeNull();
+  expect(domains.shell.lastToolWindow).toBe('problems');
+
+  // Explicit lastToolWindow override in a patch is respected
+  domains = reduceWorkbench(domains, { toolWindow: 'log', lastToolWindow: 'build' });
+  expect(domains.shell.toolWindow).toBe('log');
+  expect(domains.shell.lastToolWindow).toBe('build');
 });
