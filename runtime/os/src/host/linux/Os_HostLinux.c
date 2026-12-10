@@ -104,7 +104,7 @@ OS_MEMMAP static OS_HOST_THREAD_LOCAL HANDLE
 #define OS_START_SEC_VAR_CLEARED_TLS_UNSPECIFIED
 #include "Os_MemMap.h"
 OS_MEMMAP static OS_HOST_THREAD_LOCAL sigset_t
-    held_masks[32]; /**< Actor TLS prior signal masks; no Init reset. */
+    prior_gate_mask; /**< Owning thread's mask before its outermost mutex acquisition. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_32
@@ -553,18 +553,27 @@ OS_MEMMAP HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCS
     return mutex;
 }
 
-OS_MEMMAP static DWORD try_wait_mutex(HANDLE handle)
+/* Any held native mutex already defers the runtime's suspend signal. The
+ * independent terminal-stop signal stays deliverable at every depth. */
+OS_MEMMAP static bool block_suspend_for_mutex(void)
 {
-    DWORD outcome = WAIT_FAILED;
+    if (held_depth != 0u) {
+        return true;
+    }
     sigset_t blocked;
-    sigset_t previous;
     const int suspend_signal = SIGRTMIN;
     errno = 0;
     (void)sigemptyset(&blocked);
     errno = 0;
     (void)sigaddset(&blocked, suspend_signal);
+    return pthread_sigmask(SIG_BLOCK, &blocked, &prior_gate_mask) == 0;
+}
+
+OS_MEMMAP static DWORD try_wait_mutex(HANDLE handle)
+{
+    DWORD outcome = WAIT_FAILED;
     if (held_depth < 32u) {
-        if (pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0) {
+        if (block_suspend_for_mutex()) {
             const DWORD caller = GetCurrentThreadId();
             int locked = EINVAL;
             if (caller != 0u) {
@@ -581,11 +590,12 @@ OS_MEMMAP static DWORD try_wait_mutex(HANDLE handle)
                 }
             }
             if (locked == 0) {
-                held_masks[held_depth] = previous;
                 ++held_depth;
                 outcome = WAIT_OBJECT_0;
             } else {
-                (void)pthread_sigmask(SIG_SETMASK, &previous, NULL);
+                if (held_depth == 0u) {
+                    (void)pthread_sigmask(SIG_SETMASK, &prior_gate_mask, NULL);
+                }
                 outcome = (locked == EBUSY) ? WAIT_TIMEOUT : WAIT_FAILED;
             }
         }
@@ -1019,7 +1029,9 @@ OS_MEMMAP BOOL ReleaseMutex(HANDLE mutex)
             }
             if (released == 0) {
                 --held_depth;
-                (void)pthread_sigmask(SIG_SETMASK, &held_masks[held_depth], NULL);
+                if (held_depth == 0u) {
+                    (void)pthread_sigmask(SIG_SETMASK, &prior_gate_mask, NULL);
+                }
             }
         }
     }
