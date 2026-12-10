@@ -335,9 +335,8 @@
 .integration-connections {
   grid-column: 1 / -1;
 }
-.integration-connections summary {
-  cursor: pointer;
-  padding-block: 8px;
+.integration-connections > .disclosure-trigger {
+  padding-block: 6px;
 }
 .integration-fields label {
   min-width: 0;

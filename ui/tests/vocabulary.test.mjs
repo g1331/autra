@@ -153,7 +153,7 @@ test('error codes and change identifiers stay in the copyable detail, not the se
   expect(alert.querySelector('.notice-body > span').textContent).toBe(
     '构建失败：工程、规则、工具或目标已变化，本次操作未生效',
   );
-  expect(alert.querySelector('details pre').textContent).toContain('STALE_DELIVERY');
+  expect(alert.querySelector('.notice-details pre').textContent).toContain('STALE_DELIVERY');
   expect(within(alert).getByRole('button', { name: translate('action.copyDetails') })).toBeTruthy();
 
   const cause = message('backend.arxml.changes.ambiguous_instance_path_cannot_rename');

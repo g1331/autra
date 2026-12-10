@@ -24,7 +24,25 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-control: 0ms;
+  }
   button,
+  input,
+  textarea,
+  .search-field,
+  .select-trigger,
+  .select-trigger-icon,
+  .select-item,
+  .menu-item,
+  .collapsible-grid,
+  .collapsible-chevron,
+  .tree-chevron,
+  .seg-btn,
+  .panel-tabs [role='tab'],
+  .palette-mode-btn,
+  .settings-layout [role='tab'],
+  .tb-pane-head,
   .tool-rail,
   .nav-rail-label,
   .project-tree,
@@ -37,16 +55,38 @@
   }
   .menu-popup,
   .select-content,
+  .tb-doctor-popover,
   .tooltip,
   .modal-backdrop,
   .workbench-dialog,
   .notice-toast,
   .toolbar-dirty-actions,
-  .batch-bar {
+  .batch-bar,
+  .tree-row.is-just-expanded,
+  .view-fade-pane,
+  .settings-content > section:not([hidden]) {
     animation: none !important;
   }
 }
+:root[data-reduced-motion='true'] {
+  --motion-control: 0ms;
+}
 :root[data-reduced-motion='true'] button,
+:root[data-reduced-motion='true'] input,
+:root[data-reduced-motion='true'] textarea,
+:root[data-reduced-motion='true'] .search-field,
+:root[data-reduced-motion='true'] .select-trigger,
+:root[data-reduced-motion='true'] .select-trigger-icon,
+:root[data-reduced-motion='true'] .select-item,
+:root[data-reduced-motion='true'] .menu-item,
+:root[data-reduced-motion='true'] .collapsible-grid,
+:root[data-reduced-motion='true'] .collapsible-chevron,
+:root[data-reduced-motion='true'] .tree-chevron,
+:root[data-reduced-motion='true'] .seg-btn,
+:root[data-reduced-motion='true'] .panel-tabs [role='tab'],
+:root[data-reduced-motion='true'] .palette-mode-btn,
+:root[data-reduced-motion='true'] .settings-layout [role='tab'],
+:root[data-reduced-motion='true'] .tb-pane-head,
 :root[data-reduced-motion='true'] .tool-rail,
 :root[data-reduced-motion='true'] .nav-rail-label,
 :root[data-reduced-motion='true'] .project-tree,
@@ -59,12 +99,16 @@
 }
 :root[data-reduced-motion='true'] .menu-popup,
 :root[data-reduced-motion='true'] .select-content,
+:root[data-reduced-motion='true'] .tb-doctor-popover,
 :root[data-reduced-motion='true'] .tooltip,
 :root[data-reduced-motion='true'] .modal-backdrop,
 :root[data-reduced-motion='true'] .workbench-dialog,
 :root[data-reduced-motion='true'] .notice-toast,
 :root[data-reduced-motion='true'] .toolbar-dirty-actions,
-:root[data-reduced-motion='true'] .batch-bar {
+:root[data-reduced-motion='true'] .batch-bar,
+:root[data-reduced-motion='true'] .tree-row.is-just-expanded,
+:root[data-reduced-motion='true'] .view-fade-pane,
+:root[data-reduced-motion='true'] .settings-content > section:not([hidden]) {
   animation: none !important;
 }
 /* 4-step responsive & high-zoom topbar degradation ladder */

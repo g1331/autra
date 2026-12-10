@@ -1,9 +1,10 @@
 import { isMessage, message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AlertDialog, Dialog as RadixDialog } from 'radix-ui';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { Disclosure } from './Collapsible';
 import { iconSize } from './icons';
 import type { Notice } from './forms';
 
@@ -61,10 +62,13 @@ export function NoticeBanner({
       <div className="notice-body">
         <span>{headline.slice(0, 3000)}</span>
         {detail && detail !== headline ? (
-          <details>
-            <summary>{t('editor.dialog.details')}</summary>
+          <Disclosure
+            variant="inline"
+            className="notice-details"
+            label={t('editor.dialog.details')}
+          >
             <pre>{detail.slice(0, 12000)}</pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
       {detail || full.length > 3000 ? (
@@ -118,9 +122,98 @@ export function useFocusReturn() {
   const [opener] = useState(dialogOpener);
   return (event: Event) => {
     event.preventDefault();
-    if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    if (
+      document.querySelector(
+        '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])',
+      )
+    )
+      return;
     if (opener?.isConnected) opener.focus();
   };
+}
+
+/**
+ * Self-hosted controlled exit for conditionally-mounted Radix dialogs.
+ * Calls `onClose()` synchronously (0ms) under reduced-motion or jsdom (no computed CSS animation),
+ * and plays the 95ms `data-state="closed"` exit animation in real browsers before unmounting.
+ */
+export function useAnimatedDismiss(onClose: () => void, contentRef: RefObject<HTMLElement | null>) {
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const onCloseRef = useRef(onClose);
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!closing) return;
+    const node = contentRef.current;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      onCloseRef.current();
+      // If `onClose()` vetoed closing and left the dialog mounted, restore visible interactive state.
+      if (mountedRef.current) {
+        closingRef.current = false;
+        setClosing(false);
+      }
+    };
+    const onAnimationEnd = (event: AnimationEvent) => {
+      if (event.target !== node) return;
+      if (!event.animationName || event.animationName === 'autra-dialog-out') {
+        finish();
+      }
+    };
+    node?.addEventListener('animationend', onAnimationEnd);
+    const timer = window.setTimeout(finish, 120);
+    return () => {
+      node?.removeEventListener('animationend', onAnimationEnd);
+      window.clearTimeout(timer);
+    };
+  }, [closing, contentRef]);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const el = contentRef.current;
+    const hasAnimation =
+      !reduced &&
+      Boolean(
+        el &&
+        (() => {
+          const style = window.getComputedStyle(el);
+          const name = style.animationName;
+          const duration = Number.parseFloat(style.animationDuration);
+          return Boolean(name && name !== 'none' && Number.isFinite(duration) && duration > 0);
+        })(),
+      );
+    if (!hasAnimation) {
+      onCloseRef.current();
+      return;
+    }
+    if (
+      el &&
+      document.activeElement instanceof HTMLElement &&
+      el.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+    }
+    closingRef.current = true;
+    setClosing(true);
+  }, [contentRef]);
+
+  return { closing, requestClose };
 }
 
 /** DESIGN.md Layout: confirmation 480, form 720, preview 1100. */
@@ -154,21 +247,25 @@ export function Dialog({
 }) {
   const { t, text } = useLocale();
   const returnFocus = useFocusReturn();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { closing, requestClose } = useAnimatedDismiss(onClose, contentRef);
   const busyId = useId();
   const Primitive = alert ? AlertDialog : RadixDialog;
   const blocked = Boolean(busy);
   const body = <div className="dialog-body">{children}</div>;
   return (
     <Primitive.Root
-      open
+      open={!closing}
       onOpenChange={(open) => {
-        if (!open && !blocked) onClose();
+        if (!open && !blocked) requestClose();
       }}
     >
       <Primitive.Portal>
         <Primitive.Overlay className="modal-backdrop">
           <Primitive.Content
+            ref={contentRef}
             className={['workbench-dialog', size, className].filter(Boolean).join(' ')}
+            inert={closing || undefined}
             onOpenAutoFocus={(event) => {
               const initial = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
                 '[data-initial-focus]',
@@ -196,7 +293,7 @@ export function Dialog({
                 aria-describedby={blocked ? busyId : undefined}
                 aria-label={t('editor.dialog.closeLabel', { title: text(title) })}
                 title={t('editor.dialog.closeLabel', { title: text(title) })}
-                onClick={onClose}
+                onClick={requestClose}
               >
                 <X size={iconSize.control} aria-hidden="true" />
               </button>

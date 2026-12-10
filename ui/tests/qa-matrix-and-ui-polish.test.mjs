@@ -989,7 +989,7 @@ test('WorkspaceNoticeToast renders bottom-right IDE notification card with copy,
   const toast = view.getByTestId('workspace-notice-toast');
   expect(toast.getAttribute('data-tone')).toBe('error');
   expect(toast.textContent).toContain(translate('shell.toast.titleError'));
-  expect(toast.querySelector('details pre').textContent).toContain('Full stderr:');
+  expect(toast.querySelector('.notice-toast-details pre').textContent).toContain('Full stderr:');
 
   fireEvent.click(
     within(toast).getByRole('button', { name: translate('shell.toast.openProblems') }),

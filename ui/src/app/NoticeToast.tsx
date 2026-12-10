@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, Info, ScrollText, TriangleAlert, X } from 'lu
 import { useLocale } from '../i18n';
 import type { Notice } from '../shared/ui/forms';
 import { CopyText } from '../shared/ui/Dialog';
+import { Disclosure } from '../shared/ui/Primitives';
 import { iconSize } from '../shared/ui/icons';
 
 const toastIcons = {
@@ -77,10 +78,13 @@ export function WorkspaceNoticeToast({
           {headline.slice(0, 3000)}
         </p>
         {hasSeparateDetail || isLongHeadline ? (
-          <details className="notice-toast-details">
-            <summary>{t('editor.dialog.details')}</summary>
+          <Disclosure
+            variant="inline"
+            className="notice-toast-details"
+            label={t('editor.dialog.details')}
+          >
             <pre>{(hasSeparateDetail ? detail : full).slice(0, 12000)}</pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
       <div className="notice-toast-actions">

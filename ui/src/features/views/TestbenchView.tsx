@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
   ChevronDown,
-  ChevronUp,
   Copy,
   Play,
   RefreshCw,
@@ -31,6 +30,7 @@ import { useObjectMarks } from '../editing/ObjectMarks';
 import { targetLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Dialog, OwnedLog } from '../../shared/ui/Dialog';
+import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { buildCommunicationModel } from './model';
@@ -227,6 +227,7 @@ function sessionLabel(
 
 export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
+  const canPanelId = useId();
   const [canCollapsed, setCanCollapsed] = useState<boolean>(false);
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
   const [selectedFrameId, setSelectedFrameId] = useState<string>('');
@@ -894,7 +895,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       <div className="tb-split">
         {/* LEFT: CAN Stimulus + UDS Quick Panel */}
         <div className="tb-col">
-          <section className="tb-pane" aria-label={t('editor.testbench.canPaneTitle')}>
+          <section
+            className="tb-pane"
+            aria-label={t('editor.testbench.canPaneTitle')}
+            data-collapsed={canCollapsed ? 'true' : undefined}
+          >
             <div className="tb-pane-head">
               <div className="tb-uds-inline">
                 <span className="tb-pane-title">{t('editor.testbench.canPaneTitle')}</span>
@@ -902,20 +907,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   type="button"
                   className="ghost-button tb-collapse-btn"
                   aria-expanded={!canCollapsed}
+                  aria-controls={canPanelId}
                   onClick={() => setCanCollapsed((prev) => !prev)}
                   data-testid="tb-can-toggle"
                 >
-                  {canCollapsed ? (
-                    <>
-                      <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                      {t('editor.testbench.canExpand')}
-                    </>
-                  ) : (
-                    <>
-                      <ChevronUp size={iconSize.inline} aria-hidden="true" />
-                      {t('editor.testbench.canCollapse')}
-                    </>
-                  )}
+                  <ChevronDown
+                    size={iconSize.inline}
+                    className="collapsible-chevron is-flip"
+                    data-open={!canCollapsed ? 'true' : 'false'}
+                    aria-hidden="true"
+                  />
+                  {canCollapsed
+                    ? t('editor.testbench.canExpand')
+                    : t('editor.testbench.canCollapse')}
                 </button>
               </div>
               {!canCollapsed ? (
@@ -942,7 +946,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               ) : null}
             </div>
 
-            {!canCollapsed ? (
+            <CollapsiblePanel open={!canCollapsed} id={canPanelId}>
               <div className="tb-pane-body">
                 {stimulusMode === 'configured' ? (
                   activeFrame ? (
@@ -1070,19 +1074,17 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 onClick={() => setPreviewExpanded((prev) => !prev)}
                                 data-testid="tb-preview-toggle"
                               >
-                                {previewExpanded ? (
-                                  <>
-                                    <ChevronUp size={iconSize.inline} aria-hidden="true" />
-                                    {t('editor.testbench.previewCollapse')}
-                                  </>
-                                ) : (
-                                  <>
-                                    <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                                    {t('editor.testbench.previewExpand', {
+                                <ChevronDown
+                                  size={iconSize.inline}
+                                  className="collapsible-chevron is-flip"
+                                  data-open={previewExpanded ? 'true' : 'false'}
+                                  aria-hidden="true"
+                                />
+                                {previewExpanded
+                                  ? t('editor.testbench.previewCollapse')
+                                  : t('editor.testbench.previewExpand', {
                                       count: encodedPayload.bytes.length,
                                     })}
-                                  </>
-                                )}
                               </button>
                             ) : null}
                             <button
@@ -1361,7 +1363,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   </div>
                 ) : null}
               </div>
-            ) : null}
+            </CollapsiblePanel>
           </section>
 
           {/* Collapsible Network Management & Bus-Off Console (HostBatchV3 / CanSM+CanNm only) */}
@@ -1419,250 +1421,252 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               </div>
             </div>
 
-            {monitorTab === 'traces' ? (
-              <>
-                <div className="tb-trace-toolbar">
-                  <div className="seg-group">
-                    {filterChoices.map((choice) => (
+            <div key={monitorTab} className="view-fade-pane">
+              {monitorTab === 'traces' ? (
+                <>
+                  <div className="tb-trace-toolbar">
+                    <div className="seg-group">
+                      {filterChoices.map((choice) => (
+                        <button
+                          key={choice.id}
+                          type="button"
+                          className={`seg-btn${traceFilter === choice.id ? ' active' : ''}`}
+                          onClick={() => setTraceFilter(choice.id)}
+                        >
+                          {choice.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="tb-trace-toolbar-right">
+                      {!isRunning && unfilteredTraces.length > 0 ? (
+                        <span className="tb-retained-badge" data-testid="tb-retained-badge">
+                          {t('editor.testbench.retainedTraceBadge', {
+                            count: unfilteredTraces.length,
+                          })}
+                        </span>
+                      ) : null}
                       <button
-                        key={choice.id}
                         type="button"
-                        className={`seg-btn${traceFilter === choice.id ? ' active' : ''}`}
-                        onClick={() => setTraceFilter(choice.id)}
+                        className="ghost-button tb-jump-btn"
+                        onClick={() => c.clearTestbenchTraces()}
                       >
-                        {choice.label}
+                        {t('editor.testbench.clearTraces')}
                       </button>
-                    ))}
+                    </div>
                   </div>
-                  <div className="tb-trace-toolbar-right">
-                    {!isRunning && unfilteredTraces.length > 0 ? (
-                      <span className="tb-retained-badge" data-testid="tb-retained-badge">
-                        {t('editor.testbench.retainedTraceBadge', {
-                          count: unfilteredTraces.length,
-                        })}
-                      </span>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="ghost-button tb-jump-btn"
-                      onClick={() => c.clearTestbenchTraces()}
-                    >
-                      {t('editor.testbench.clearTraces')}
-                    </button>
+                  <div className="tb-table-wrap" data-testid="tb-trace-list">
+                    {visibleTraces.length > 0 ? (
+                      <table className="tb-trace-table">
+                        <thead>
+                          <tr>
+                            <th className="tb-col-epoch">{t('editor.testbench.colEpoch')}</th>
+                            <th className="tb-col-ch">{t('editor.testbench.colChannel')}</th>
+                            <th className="tb-col-dir">{t('editor.testbench.colDir')}</th>
+                            <th className="tb-col-id">{t('editor.testbench.colCanId')}</th>
+                            <th className="tb-col-dlc">{t('editor.testbench.colDlc')}</th>
+                            <th className="tb-col-payload">{t('editor.testbench.colPayload')}</th>
+                            <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleTraces.map((tr: TestbenchTraceEntry) => {
+                            const rowClass =
+                              tr.kind === 'uds_positive'
+                                ? 'tb-row-uds-pos'
+                                : tr.kind === 'uds_negative'
+                                  ? 'tb-row-uds-neg'
+                                  : tr.kind === 'reject'
+                                    ? 'tb-row-reject'
+                                    : tr.kind === 'nm'
+                                      ? 'tb-row-nm'
+                                      : tr.kind === 'gateway'
+                                        ? 'tb-row-gw'
+                                        : tr.kind === 'system'
+                                          ? 'tb-row-sys'
+                                          : undefined;
+                            const dirClass =
+                              tr.direction === 'Tx'
+                                ? 'tb-dir-tx'
+                                : tr.direction === 'Rx'
+                                  ? 'tb-dir-rx'
+                                  : 'tb-dir-sys';
+                            const canJump =
+                              tr.canId != null && (tr.kind === 'can' || tr.kind === 'gateway');
+                            return (
+                              <tr key={tr.id} className={rowClass}>
+                                <td className="mono tb-col-epoch">{tr.epochMs} ms</td>
+                                <td className="mono tb-col-ch">{tr.channelName}</td>
+                                <td className={`mono tb-col-dir ${dirClass}`}>{tr.direction}</td>
+                                <td className="mono tb-col-id">
+                                  {tr.canId != null
+                                    ? `${formatCanIdLabel(tr.canId, tr.extended)}${tr.fd ? ' FD' : ''}`
+                                    : '—'}
+                                </td>
+                                <td className="mono tb-col-dlc">
+                                  {tr.canId != null ? `${tr.dlc} B` : '—'}
+                                </td>
+                                <td className="tb-col-payload">
+                                  <div className="tb-payload-hex mono">{tr.payloadHex}</div>
+                                  <div className="tb-payload-summary">{tr.summary}</div>
+                                </td>
+                                <td className="tb-col-action">
+                                  {canJump ? (
+                                    <button
+                                      type="button"
+                                      className="ghost-button tb-jump-btn"
+                                      onClick={() =>
+                                        resolveCommJump(
+                                          tr.channelName,
+                                          tr.frameName,
+                                          tr.canId,
+                                          tr.signals[0]?.signalName,
+                                        )
+                                      }
+                                    >
+                                      {t('editor.testbench.jumpBitGrid')}
+                                    </button>
+                                  ) : (
+                                    <span className="secondary">—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    ) : unfilteredTraces.length > 0 ? (
+                      <div className="tb-empty" data-testid="tb-empty-filtered">
+                        <p>
+                          {t('editor.testbench.emptyTracesFiltered', {
+                            filter:
+                              filterChoices.find((choice) => choice.id === traceFilter)?.label ??
+                              traceFilter,
+                          })}
+                        </p>
+                        <button
+                          type="button"
+                          className="ghost-button tb-jump-btn"
+                          onClick={() => setTraceFilter('ALL')}
+                        >
+                          {t('editor.testbench.resetFilter')}
+                        </button>
+                      </div>
+                    ) : (
+                      <p
+                        className="tb-empty"
+                        data-testid={isRunning ? 'tb-empty-running' : 'tb-empty-stopped'}
+                      >
+                        {isRunning
+                          ? t('editor.testbench.emptyTracesRunning')
+                          : t('editor.testbench.emptyTracesStopped')}
+                      </p>
+                    )}
                   </div>
-                </div>
-                <div className="tb-table-wrap" data-testid="tb-trace-list">
-                  {visibleTraces.length > 0 ? (
+                </>
+              ) : null}
+
+              {monitorTab === 'signals' ? (
+                <div className="tb-table-wrap" data-testid="tb-signal-table">
+                  {signalRows.length > 0 ? (
                     <table className="tb-trace-table">
                       <thead>
                         <tr>
-                          <th className="tb-col-epoch">{t('editor.testbench.colEpoch')}</th>
+                          <th className="tb-sig-col-name">{t('editor.testbench.colSignalName')}</th>
+                          <th className="tb-sig-col-frame">{t('editor.testbench.colFrameName')}</th>
                           <th className="tb-col-ch">{t('editor.testbench.colChannel')}</th>
                           <th className="tb-col-dir">{t('editor.testbench.colDir')}</th>
-                          <th className="tb-col-id">{t('editor.testbench.colCanId')}</th>
-                          <th className="tb-col-dlc">{t('editor.testbench.colDlc')}</th>
-                          <th className="tb-col-payload">{t('editor.testbench.colPayload')}</th>
+                          <th className="tb-sig-col-val">{t('editor.testbench.colValue')}</th>
+                          <th className="tb-sig-col-type">{t('editor.testbench.colType')}</th>
+                          <th className="tb-col-epoch">{t('editor.testbench.colUpdated')}</th>
                           <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {visibleTraces.map((tr: TestbenchTraceEntry) => {
-                          const rowClass =
-                            tr.kind === 'uds_positive'
-                              ? 'tb-row-uds-pos'
-                              : tr.kind === 'uds_negative'
-                                ? 'tb-row-uds-neg'
-                                : tr.kind === 'reject'
-                                  ? 'tb-row-reject'
-                                  : tr.kind === 'nm'
-                                    ? 'tb-row-nm'
-                                    : tr.kind === 'gateway'
-                                      ? 'tb-row-gw'
-                                      : tr.kind === 'system'
-                                        ? 'tb-row-sys'
-                                        : undefined;
-                          const dirClass =
-                            tr.direction === 'Tx'
-                              ? 'tb-dir-tx'
-                              : tr.direction === 'Rx'
-                                ? 'tb-dir-rx'
-                                : 'tb-dir-sys';
-                          const canJump =
-                            tr.canId != null && (tr.kind === 'can' || tr.kind === 'gateway');
-                          return (
-                            <tr key={tr.id} className={rowClass}>
-                              <td className="mono tb-col-epoch">{tr.epochMs} ms</td>
-                              <td className="mono tb-col-ch">{tr.channelName}</td>
-                              <td className={`mono tb-col-dir ${dirClass}`}>{tr.direction}</td>
-                              <td className="mono tb-col-id">
-                                {tr.canId != null
-                                  ? `${formatCanIdLabel(tr.canId, tr.extended)}${tr.fd ? ' FD' : ''}`
-                                  : '—'}
-                              </td>
-                              <td className="mono tb-col-dlc">
-                                {tr.canId != null ? `${tr.dlc} B` : '—'}
-                              </td>
-                              <td className="tb-col-payload">
-                                <div className="tb-payload-hex mono">{tr.payloadHex}</div>
-                                <div className="tb-payload-summary">{tr.summary}</div>
-                              </td>
-                              <td className="tb-col-action">
-                                {canJump ? (
-                                  <button
-                                    type="button"
-                                    className="ghost-button tb-jump-btn"
-                                    onClick={() =>
-                                      resolveCommJump(
-                                        tr.channelName,
-                                        tr.frameName,
-                                        tr.canId,
-                                        tr.signals[0]?.signalName,
-                                      )
-                                    }
-                                  >
-                                    {t('editor.testbench.jumpBitGrid')}
-                                  </button>
-                                ) : (
-                                  <span className="secondary">—</span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {signalRows.map((sig) => (
+                          <tr key={sig.signalId}>
+                            <td className="mono tb-sig-col-name" title={sig.signalName}>
+                              {sig.signalName}
+                            </td>
+                            <td className="mono tb-sig-col-frame" title={sig.frameName}>
+                              {sig.frameName}
+                            </td>
+                            <td className="mono tb-col-ch">{sig.channelName}</td>
+                            <td
+                              className={`mono tb-col-dir ${sig.direction === 'tx' ? 'tb-dir-tx' : 'tb-dir-rx'}`}
+                            >
+                              {sig.direction === 'tx' ? 'Tx' : 'Rx'}
+                            </td>
+                            <td className="mono tb-sig-col-val">
+                              <strong>{sig.rawValue}</strong>{' '}
+                              <span className="secondary">({sig.hexValue})</span>
+                            </td>
+                            <td className="mono tb-sig-col-type">{sig.nativeType}</td>
+                            <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
+                            <td className="tb-col-action">
+                              <button
+                                type="button"
+                                className="ghost-button tb-jump-btn"
+                                onClick={() =>
+                                  resolveCommJump(
+                                    sig.channelName,
+                                    sig.frameName,
+                                    null,
+                                    sig.signalName,
+                                  )
+                                }
+                              >
+                                {t('editor.testbench.jumpBitGrid')}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
-                  ) : unfilteredTraces.length > 0 ? (
-                    <div className="tb-empty" data-testid="tb-empty-filtered">
-                      <p>
-                        {t('editor.testbench.emptyTracesFiltered', {
-                          filter:
-                            filterChoices.find((choice) => choice.id === traceFilter)?.label ??
-                            traceFilter,
-                        })}
-                      </p>
-                      <button
-                        type="button"
-                        className="ghost-button tb-jump-btn"
-                        onClick={() => setTraceFilter('ALL')}
-                      >
-                        {t('editor.testbench.resetFilter')}
-                      </button>
-                    </div>
                   ) : (
-                    <p
-                      className="tb-empty"
-                      data-testid={isRunning ? 'tb-empty-running' : 'tb-empty-stopped'}
-                    >
-                      {isRunning
-                        ? t('editor.testbench.emptyTracesRunning')
-                        : t('editor.testbench.emptyTracesStopped')}
-                    </p>
+                    <p className="tb-empty">{t('editor.testbench.emptySignals')}</p>
                   )}
                 </div>
-              </>
-            ) : null}
+              ) : null}
 
-            {monitorTab === 'signals' ? (
-              <div className="tb-table-wrap" data-testid="tb-signal-table">
-                {signalRows.length > 0 ? (
-                  <table className="tb-trace-table">
-                    <thead>
-                      <tr>
-                        <th className="tb-sig-col-name">{t('editor.testbench.colSignalName')}</th>
-                        <th className="tb-sig-col-frame">{t('editor.testbench.colFrameName')}</th>
-                        <th className="tb-col-ch">{t('editor.testbench.colChannel')}</th>
-                        <th className="tb-col-dir">{t('editor.testbench.colDir')}</th>
-                        <th className="tb-sig-col-val">{t('editor.testbench.colValue')}</th>
-                        <th className="tb-sig-col-type">{t('editor.testbench.colType')}</th>
-                        <th className="tb-col-epoch">{t('editor.testbench.colUpdated')}</th>
-                        <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {signalRows.map((sig) => (
-                        <tr key={sig.signalId}>
-                          <td className="mono tb-sig-col-name" title={sig.signalName}>
-                            {sig.signalName}
-                          </td>
-                          <td className="mono tb-sig-col-frame" title={sig.frameName}>
-                            {sig.frameName}
-                          </td>
-                          <td className="mono tb-col-ch">{sig.channelName}</td>
-                          <td
-                            className={`mono tb-col-dir ${sig.direction === 'tx' ? 'tb-dir-tx' : 'tb-dir-rx'}`}
-                          >
-                            {sig.direction === 'tx' ? 'Tx' : 'Rx'}
-                          </td>
-                          <td className="mono tb-sig-col-val">
-                            <strong>{sig.rawValue}</strong>{' '}
-                            <span className="secondary">({sig.hexValue})</span>
-                          </td>
-                          <td className="mono tb-sig-col-type">{sig.nativeType}</td>
-                          <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
-                          <td className="tb-col-action">
-                            <button
-                              type="button"
-                              className="ghost-button tb-jump-btn"
-                              onClick={() =>
-                                resolveCommJump(
-                                  sig.channelName,
-                                  sig.frameName,
-                                  null,
-                                  sig.signalName,
-                                )
-                              }
-                            >
-                              {t('editor.testbench.jumpBitGrid')}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <p className="tb-empty">{t('editor.testbench.emptySignals')}</p>
-                )}
-              </div>
-            ) : null}
+              {monitorTab === 'uds' ? (
+                <TestbenchUdsMonitor
+                  udsHistory={udsHistory}
+                  bufferBytes={diag?.bufferBytes ?? 64}
+                  canInteract={canInteract}
+                  onSendUds={handleSendUds}
+                  onStepMs={(ms) => c.stepVirtualEcu(ms)}
+                  onSelectUdsTab={setUdsConsoleTab}
+                />
+              ) : null}
 
-            {monitorTab === 'uds' ? (
-              <TestbenchUdsMonitor
-                udsHistory={udsHistory}
-                bufferBytes={diag?.bufferBytes ?? 64}
-                canInteract={canInteract}
-                onSendUds={handleSendUds}
-                onStepMs={(ms) => c.stepVirtualEcu(ms)}
-                onSelectUdsTab={setUdsConsoleTab}
-              />
-            ) : null}
-
-            {monitorTab === 'logs' ? (
-              <div className="tb-logs-body" data-testid="tb-logs-view">
-                {c.testbenchBuildLog ? (
-                  <div>
-                    <p className="tb-field-label">{t('editor.testbench.buildLogSection')}</p>
-                    <OwnedLog
-                      text={c.testbenchBuildLog}
-                      label={t('editor.testbench.buildLogSection')}
-                    />
-                  </div>
-                ) : null}
-                {snapshot?.rawLogTail.length ? (
-                  <div>
-                    <p className="tb-field-label">
-                      {t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
-                    </p>
-                    <OwnedLog
-                      text={snapshot.rawLogTail.join('\n')}
-                      label={t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
-                    />
-                  </div>
-                ) : null}
-                {!c.testbenchBuildLog && !snapshot?.rawLogTail.length ? (
-                  <p className="tb-empty">{t('editor.testbench.emptyLogs')}</p>
-                ) : null}
-              </div>
-            ) : null}
+              {monitorTab === 'logs' ? (
+                <div className="tb-logs-body" data-testid="tb-logs-view">
+                  {c.testbenchBuildLog ? (
+                    <div>
+                      <p className="tb-field-label">{t('editor.testbench.buildLogSection')}</p>
+                      <OwnedLog
+                        text={c.testbenchBuildLog}
+                        label={t('editor.testbench.buildLogSection')}
+                      />
+                    </div>
+                  ) : null}
+                  {snapshot?.rawLogTail.length ? (
+                    <div>
+                      <p className="tb-field-label">
+                        {t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
+                      </p>
+                      <OwnedLog
+                        text={snapshot.rawLogTail.join('\n')}
+                        label={t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
+                      />
+                    </div>
+                  ) : null}
+                  {!c.testbenchBuildLog && !snapshot?.rawLogTail.length ? (
+                    <p className="tb-empty">{t('editor.testbench.emptyLogs')}</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </section>
         </div>
       </div>

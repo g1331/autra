@@ -490,21 +490,28 @@
     )
   );
 }
-.menu-popup[data-side='top'] {
-  --overlay-shift: 3px;
-}
 .menu-popup[data-side='bottom'] {
-  --overlay-shift: -3px;
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: -6px;
 }
-.menu-popup[data-side='left'],
+.menu-popup[data-side='top'] {
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: 6px;
+}
 .menu-popup[data-side='right'] {
-  --overlay-shift: 0px;
+  --overlay-shift-x: -6px;
+  --overlay-shift-y: 0px;
+}
+.menu-popup[data-side='left'] {
+  --overlay-shift-x: 6px;
+  --overlay-shift-y: 0px;
 }
 .menu-popup[data-state='open'] {
   animation: autra-overlay-in var(--motion-overlay) var(--motion-ease-out);
 }
 .menu-popup[data-state='closed'] {
   animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
+  pointer-events: none;
 }
 :root[data-theme='dark'] .menu-popup {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.36);
@@ -524,6 +531,9 @@
   user-select: none;
   cursor: default;
   outline: none;
+  transition:
+    background-color var(--motion-instant) var(--motion-ease-out),
+    color var(--motion-instant) var(--motion-ease-out);
 }
 .menu-item > kbd {
   margin-left: auto;
@@ -569,6 +579,7 @@
   border: 1px solid var(--border-control);
   border-radius: 5px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
+  pointer-events: none;
 }
 .tooltip[data-side='top'] {
   --tooltip-shift: 2px;
@@ -582,10 +593,10 @@
 }
 .tooltip[data-state='delayed-open'],
 .tooltip[data-state='instant-open'] {
-  animation: autra-tooltip-in 100ms var(--motion-ease-out);
+  animation: autra-tooltip-in var(--motion-instant) var(--motion-ease-out);
 }
 .tooltip[data-state='closed'] {
-  animation: autra-tooltip-out 80ms var(--motion-ease-exit) forwards;
+  animation: autra-tooltip-out var(--motion-instant) var(--motion-ease-exit) forwards;
 }
 .command-reasons {
   display: flex;
@@ -880,13 +891,16 @@
 .notice-toast-details {
   margin-top: 6px;
 }
-.notice-toast-details > summary {
+.notice-toast-details .disclosure-trigger {
   padding: 2px 0;
   font-size: 11.5px;
   color: var(--secondary);
 }
-.notice-toast-details > pre {
-  margin: 4px 0 0;
+.notice-toast-details .disclosure-panel {
+  padding: 4px 0 0;
+}
+.notice-toast-details pre {
+  margin: 0;
   padding: 8px 10px;
   max-height: 160px;
   font-size: 11.5px;

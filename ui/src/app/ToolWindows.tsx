@@ -5,7 +5,6 @@ import { editorScopeKeys, editorStatusKeys } from '../i18n/editors';
 import type { Message } from '../i18n';
 import {
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   CircleCheck,
   CircleDashed,
@@ -18,6 +17,7 @@ import type { Workbench } from './useWorkbench';
 import type { ToolWindow } from './shellState';
 import { ProblemsTable, ProblemsValidateAction, RejectionDetails } from './Problems';
 import { CopyText, OwnedLog } from '../shared/ui/Dialog';
+import { Disclosure } from '../shared/ui/Primitives';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
 import { commandLabel } from '../shared/ui/labels';
 import { iconSize } from '../shared/ui/icons';
@@ -121,12 +121,19 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                 <div className="validation-scopes">
                   <p className="field-help">{t('editor.tools.automaticChecks')}</p>
                   {c.projection?.validation.map((scope) => (
-                    <details key={scope.scope}>
-                      <summary>
-                        <ChevronRight size={iconSize.inline} aria-hidden="true" />
-                        <ToolStatusIcon status={scope.status} />
-                        {t(editorScopeKeys[scope.scope])} · {t(editorStatusKeys[scope.status])}
-                      </summary>
+                    <Disclosure
+                      key={scope.scope}
+                      variant="inline"
+                      className="validation-scope-item"
+                      label={
+                        <span className="validation-scope-label">
+                          <ToolStatusIcon status={scope.status} />
+                          <span>
+                            {t(editorScopeKeys[scope.scope])} · {t(editorStatusKeys[scope.status])}
+                          </span>
+                        </span>
+                      }
+                    >
                       {scope.coverage.map((coverage) => (
                         <p key={coverage.ruleId}>
                           {coverage.ruleId} ·{' '}
@@ -136,7 +143,7 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                           · {text(coverage.reason ?? '')}
                         </p>
                       ))}
-                    </details>
+                    </Disclosure>
                   ))}
                 </div>
                 <RejectionDetails controller={c} />
@@ -245,15 +252,21 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                 />
                 <p className="field-help">{t('editor.tools.sessionHelp')}</p>
                 {c.operationLog.slice(-100).map((entry, index) => (
-                  <details key={`${entry.command}-${index}`}>
-                    <summary className="tool-log-summary">
-                      <ToolStatusIcon status={entry.outcome} />
-                      <span>
-                        {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
+                  <Disclosure
+                    key={`${entry.command}-${index}`}
+                    variant="inline"
+                    className="tool-log-entry"
+                    label={
+                      <span className="tool-log-summary">
+                        <ToolStatusIcon status={entry.outcome} />
+                        <span>
+                          {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
+                        </span>
                       </span>
-                    </summary>
+                    }
+                  >
                     <OwnedLog text={entry.detail} label={t('editor.dialog.details')} />
-                  </details>
+                  </Disclosure>
                 ))}
               </div>
             ) : null}

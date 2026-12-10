@@ -16,7 +16,7 @@ import { useLocale } from '../i18n';
 import type { Command } from './commands';
 import { filterCommands, filterQuickOpenItems } from './quickOpen';
 import type { QuickOpenItem } from './quickOpen';
-import { useFocusReturn } from '../shared/ui/Dialog';
+import { useAnimatedDismiss, useFocusReturn } from '../shared/ui/Dialog';
 import { iconSize } from '../shared/ui/icons';
 
 export type PaletteMode = 'commands' | 'quick-open';
@@ -44,6 +44,8 @@ export function CommandPalette({
 }) {
   const { t, text } = useLocale();
   const returnFocus = useFocusReturn();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { closing, requestClose } = useAnimatedDismiss(onClose, contentRef);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
 
@@ -84,13 +86,20 @@ export function CommandPalette({
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root
+      open={!closing}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Overlay className="modal-backdrop palette-backdrop">
           <Dialog.Content
+            ref={contentRef}
             className="workbench-dialog command-palette"
             data-testid="command-palette"
             data-palette-mode={effectiveMode}
+            inert={closing || undefined}
             aria-describedby={undefined}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
@@ -151,7 +160,9 @@ export function CommandPalette({
                       key={command.id}
                       value={`cmd:${command.id}`}
                       disabled={Boolean(command.reason)}
-                      onSelect={() => onRun(command.id)}
+                      onSelect={() => {
+                        if (!closing) onRun(command.id);
+                      }}
                     >
                       <span>{text(command.label)}</span>
                       {command.reason ? <small>{text(command.reason)}</small> : null}
@@ -167,7 +178,9 @@ export function CommandPalette({
                             key={item.id}
                             value={item.id}
                             className="palette-quick-item"
-                            onSelect={() => onSelectItem?.(item)}
+                            onSelect={() => {
+                              if (!closing) onSelectItem?.(item);
+                            }}
                           >
                             <span className="palette-item-main">
                               {item.kind === 'can-frame' ? (
@@ -214,7 +227,9 @@ export function CommandPalette({
                               key={item.id}
                               value={item.id}
                               className="palette-quick-item"
-                              onSelect={() => onSelectItem?.(item)}
+                              onSelect={() => {
+                                if (!closing) onSelectItem?.(item);
+                              }}
                             >
                               <span className="palette-item-main">
                                 {item.kind === 'diag-did' ? (
@@ -261,7 +276,9 @@ export function CommandPalette({
                             key={item.id}
                             value={item.id}
                             className="palette-quick-item"
-                            onSelect={() => onSelectItem?.(item)}
+                            onSelect={() => {
+                              if (!closing) onSelectItem?.(item);
+                            }}
                           >
                             <span className="palette-item-main">
                               <Box
@@ -286,7 +303,9 @@ export function CommandPalette({
                             key={item.id}
                             value={item.id}
                             className="palette-quick-item"
-                            onSelect={() => onSelectItem?.(item)}
+                            onSelect={() => {
+                              if (!closing) onSelectItem?.(item);
+                            }}
                           >
                             <span className="palette-item-main">
                               <FileCode2 size={iconSize.inline} aria-hidden="true" />
@@ -309,7 +328,9 @@ export function CommandPalette({
                             key={command.id}
                             value={`cmd:${command.id}`}
                             disabled={Boolean(command.reason)}
-                            onSelect={() => onRun(command.id)}
+                            onSelect={() => {
+                              if (!closing) onRun(command.id);
+                            }}
                           >
                             <span>{text(command.label)}</span>
                             {command.reason ? <small>{text(command.reason)}</small> : null}

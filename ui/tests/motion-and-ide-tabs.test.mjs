@@ -613,11 +613,12 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
   const styles = workbenchStyles();
 
   // 1. Global restraint motion tokens
-  expect(styles).toMatch(/--motion-instant:\s*90ms;/);
-  expect(styles).toMatch(/--motion-overlay:\s*120ms;/);
-  expect(styles).toMatch(/--motion-panel:\s*160ms;/);
+  expect(styles).toMatch(/--motion-instant:\s*95ms;/);
+  expect(styles).toMatch(/--motion-overlay:\s*145ms;/);
+  expect(styles).toMatch(/--motion-panel:\s*165ms;/);
   expect(styles).toMatch(/--motion-reorder:\s*140ms;/);
-  expect(styles).toMatch(/--motion-ease-out:\s*cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\);/);
+  expect(styles).toMatch(/--motion-view:\s*95ms;/);
+  expect(styles).toMatch(/--motion-ease-out:\s*cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\);/);
   expect(styles).toMatch(/--motion-ease-exit:\s*cubic-bezier\(0\.4,\s*0,\s*1,\s*1\);/);
 
   // 2. Reduced motion fallbacks (media query + explicit data-reduced-motion attribute)
