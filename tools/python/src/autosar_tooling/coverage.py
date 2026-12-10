@@ -47,7 +47,7 @@ def d(label: str, document: str) -> Module:
 GROUPS: list[tuple[str, list[Module]]] = [
     ("System Services", [
         d("Os", "OS"), d("BswM", "BSWModeManager"), d("Det", "DefaultErrorTracer"),
-        m("EcuM", "ECUStateManager", "v0.2.0", SUBSTITUTE), m("WdgM", "WatchdogManager"),
+        m("EcuM", "ECUStateManager", "v1.0.0", SUBSTITUTE), m("WdgM", "WatchdogManager"),
         m("WdgIf", "WatchdogInterface"), m("FiM", "FunctionInhibitionManager"),
         m("HwTm", "HWTestManager"), m("StbM", "SynchronizedTimeBaseManager"),
         m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
@@ -69,13 +69,13 @@ GROUPS: list[tuple[str, list[Module]]] = [
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
         d("CanSM", "CANStateManager"), d("CanNm", "CANNetworkManagement"),
-        m("CanTrcv", "CANTransceiverDriver", "v0.2.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
+        m("CanTrcv", "CANTransceiverDriver", "v1.0.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
         m("CanTSyn", "TimeSyncOverCAN"), m("J1939Tp", "SAEJ1939TransportLayer"),
         m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),
         m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol"), m("TtcanIf", "TTCANInterface", "—")]),
     ("LIN", [
-        m("LinIf", "LINInterface", "v0.3.0"), m("LinSM", "LINStateManager", "v0.3.0"),
-        m("LinTrcv", "LINTransceiverDriver", "v0.3.0")]),
+        m("LinIf", "LINInterface", "v0.4.0"), m("LinSM", "LINStateManager", "v0.4.0"),
+        m("LinTrcv", "LINTransceiverDriver", "v0.4.0")]),
     ("FlexRay", [
         m("FrIf", "FlexRayInterface"), m("FrSM", "FlexRayStateManager"),
         m("FrNm", "FlexRayNetworkManagement"), m("FrTp", "FlexRayISOTransportLayer"),
@@ -99,26 +99,26 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("V2xDm", "V2XDataManager"), m("CnV2xM", "ChineseV2XManagement"),
         m("CnV2xMsg", "ChineseV2XMessage"), m("CnV2xNet", "ChineseV2XNetwork"),
         m("CnV2xSec", "ChineseV2XSecurity"), m("ISO15118", "ISO15118Charging")]),
-    ("I/O", [m("IoHwAb", "IOHardwareAbstraction", "v0.3.0")]),
+    ("I/O", [m("IoHwAb", "IOHardwareAbstraction", "v0.4.0")]),
     ("Libraries", [
-        d("Crc", "CRCLibrary"), m("E2E", "E2ELibrary"), m("Bfx", "BFXLibrary", "—"),
+        d("Crc", "CRCLibrary"), m("E2E", "E2ELibrary", "v0.3.0"), m("Bfx", "BFXLibrary", "—"),
         m("Efx", "EFXLibrary", "—"), m("Ifl", "IFLLibrary", "—"), m("Ifx", "IFXLibrary", "—"),
         m("Mfl", "MFLLibrary", "—"), m("Mfx", "MFXLibrary", "—"), m("Msfl", "MSFLibrary", "—"),
         m("McLib", "BSWMulticoreLibrary")]),
 ]
 MCAL = [
     d("Can", "CANDriver"), m("CanXL", "CANXLDriver", "—"), m("Ttcan", "TTCANDriver", "—"),
-    m("Lin", "LINDriver", "v0.3.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
+    m("Lin", "LINDriver", "v0.4.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
     m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
-    m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v0.3.0"),
-    m("Dio", "DIODriver", "v0.3.0"), m("Adc", "ADCDriver", "v0.3.0"), m("Gpt", "GPTDriver", "v1.0.0"),
-    m("Pwm", "PWMDriver", "v0.3.0"), m("Icu", "ICUDriver", "v0.3.0"), m("Ocu", "OCUDriver", "v0.3.0"),
-    m("Spi", "SPIHandlerDriver", "v0.3.0"), m("I2c", "I2CDriver", "v0.3.0"), m("Wdg", "WatchdogDriver", "v1.0.0"),
-    m("Fls", "FlashDriver", "v1.0.0"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
+    m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
+    m("Dio", "DIODriver", "v1.0.0"), m("Adc", "ADCDriver", "v1.0.0"), m("Gpt", "GPTDriver", "v1.0.0"),
+    m("Pwm", "PWMDriver", "v1.0.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
+    m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), m("Wdg", "WatchdogDriver", "v1.0.0"),
+    m("Fls", "FlashDriver", "v0.3.0 virt"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
     m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
 ]
 # The project code that stands in for a standard module on the host targets.
-SUBSTITUTES = {"EcuM": "Ecu_Target", "CanSM": "Ecu_HostBusSM"}
+SUBSTITUTES = {"EcuM": "Ecu_Target"}
 # Specifications that are not BSW modules; BSWGeneral is accounted per module elsewhere.
 RTE = d("RTE", "RTE")
 CROSS = [
@@ -294,13 +294,13 @@ def full(tallies: dict[str, Tally]) -> str:
     canvas.panel(20, cross, width - 40, 62, "Cross-cutting specifications")
     for index, item in enumerate(CROSS):
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
-    canvas.legend(cross + 92, f"Versions follow docs/architecture/roadmap.md. v0.4.0 covers tooling and CI. {DISCLAIMER}")
+    canvas.legend(cross + 92, f"Versions follow docs/architecture/roadmap.md. {DISCLAIMER}")
     return canvas.svg()
 
 
 def focused(tallies: dict[str, Tally]) -> str:
     width = 1440
-    canvas = Canvas(width, 740, tallies)
+    canvas = Canvas(width, 768, tallies)
 
     def place(label: str, x: float, y: float, w: float = 132) -> None:
         canvas.module(x, y, w, BY_LABEL[label], True)
@@ -311,7 +311,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.panel(20, 108, width - 40, 56, fill="#fff7f2", stroke="#f0b49a")
     canvas.text(width / 2, 142, "Runtime Environment (RTE + BSW Scheduler)", 16, weight="700", anchor="middle")
     canvas.ring(width - 60, 136, RTE.document, 19)
-    top, row1, row2, bottom = 176, 404, 508, 612
+    top, row1, row2, bottom = 176, 432, 536, 640
     canvas.panel(20, top, 320, bottom - top - 12, "System Services")
     for label, x, y in (("Os", 36, 36), ("BswM", 184, 36), ("Det", 36, 104), ("EcuM", 184, 104), ("Dem", 36, 172)):
         place(label, x, top + y)
@@ -331,6 +331,7 @@ def focused(tallies: dict[str, Tally]) -> str:
         place(label, x + 16 + index * 146, top + 36)
     for index, label in enumerate(("Dcm", "ComM", "CanSM", "CanNm")):
         place(label, x + 16 + index * 146, top + 104)
+    place("Nm", x + 16, top + 172)
     canvas.panel(x, row1, 600, 92, "Communication HW Abstraction")
     place("CanIf", x + 16, row1 + 30)
     place("CanTrcv", x + 162, row1 + 30)
@@ -343,7 +344,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     place("Dio", x + 10, row2 + 30, 110)
     x = 1282
     canvas.panel(x, top, 138, bottom - top - 12, "Complex Drivers")
-    canvas.module(x + 10, top + 36, 118, Module("HostBusSM", "", SUBSTITUTE, "CanSM substitute"), True)
+    canvas.module(x + 10, top + 36, 118, Module("HostBusSM", "", SUBSTITUTE, "CDD BusSM"), True)
     canvas.panel(20, bottom, width - 40, 50, fill="#eef0f3", stroke="#9aa3af")
     canvas.text(width / 2, bottom + 30, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in v1.0.0", 15, weight="700", anchor="middle")
     canvas.legend(

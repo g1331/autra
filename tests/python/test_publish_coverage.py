@@ -13,6 +13,7 @@ import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = ROOT / "scripts/publish_coverage.py"
@@ -155,7 +156,21 @@ def _populate_all_reports(reports: Path) -> None:
 
 
 class PublishCoverageTests(unittest.TestCase):
+    GITHUB_ENV_KEYS = (
+        "GITHUB_REPOSITORY",
+        "GITHUB_REF_NAME",
+        "GITHUB_SHA",
+        "GITHUB_RUN_ID",
+        "GITHUB_SERVER_URL",
+    )
+
     def setUp(self) -> None:
+        env_patcher = mock.patch.dict(os.environ, {}, clear=False)
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
+        for key in self.GITHUB_ENV_KEYS:
+            os.environ.pop(key, None)
+
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.scratch = Path(scratch.name)
@@ -164,8 +179,10 @@ class PublishCoverageTests(unittest.TestCase):
 
     def _assert_relative_target_exists(self, base_dir: Path, target: str) -> None:
         self.assertFalse(target.startswith("/"), f"unexpected root-absolute path: {target}")
-        resolved = (base_dir / target).resolve()
-        if target.endswith("/"):
+        self.assertNotIn("#", target, f"unencoded fragment separator in relative target: {target}")
+        decoded_target = unquote(target)
+        resolved = (base_dir / decoded_target).resolve()
+        if decoded_target.endswith("/"):
             self.assertTrue((resolved / "index.html").is_file(), f"missing index.html for relative directory {target}")
         else:
             self.assertTrue(resolved.is_file(), f"missing relative asset {target}")
@@ -227,8 +244,9 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertTrue((site / "coverage/index.html").is_file())
 
         content = index_path.read_text(encoding="utf-8")
-        for token in ("#16171a", "#1c1d21", "#2b2d33", "#3b74e8", "#e8e9ec"):
+        for token in ("#16171a", "#1c1d21", "#2b2d33", "#3b74e8", "#e8e9ec", "#8b909c"):
             self.assertIn(token, content)
+        self.assertIn("flex-shrink: 1;", content)
         for expected in (
             "75.5%",
             "20,149 / 26,673",
@@ -322,10 +340,96 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertNotIn("rust/", redirect_inspector.anchors)
         self.assertNotIn("ui/", redirect_inspector.anchors)
 
-    def test_strict_default_fails_when_required_report_is_missing(self) -> None:
+    def test_strict_default_fails_without_mutating_existing_output(self) -> None:
         _populate_c_report(self.reports)
+        site = self.scratch / "site-existing"
+        output = site / "coverage"
+        sentinel_index = site / "index.html"
+        sentinel_c = output / "c/index.html"
+        sentinel_badge = output / "c-lines.svg"
+        _write_html(sentinel_index, "previous portal")
+        _write_html(sentinel_c, "previous C report")
+        sentinel_badge.parent.mkdir(parents=True, exist_ok=True)
+        sentinel_badge.write_text("<svg>previous</svg>\n", encoding="utf-8")
+
         with self.assertRaises(FileNotFoundError):
-            publish_coverage.assemble(self.reports, self.scratch / "site/coverage")
+            publish_coverage.assemble(self.reports, output)
+
+        self.assertIn("previous portal", sentinel_index.read_text(encoding="utf-8"))
+        self.assertIn("previous C report", sentinel_c.read_text(encoding="utf-8"))
+        self.assertEqual(sentinel_badge.read_text(encoding="utf-8"), "<svg>previous</svg>\n")
+
+    def test_partial_rebuild_removes_stale_suite_directory_and_badges(self) -> None:
+        _populate_all_reports(self.reports)
+        site = self.scratch / "site-rebuild"
+        output = site / "coverage"
+        publish_coverage.assemble(self.reports, output, built_at="2026-12-09 08:00 UTC")
+        self.assertTrue((output / "rust/index.html").is_file())
+        self.assertTrue((output / "rust-core.svg").is_file())
+        self.assertTrue((output / "ui/index.html").is_file())
+        self.assertTrue((output / "ui-lines.svg").is_file())
+
+        partial_reports = self.scratch / "reports-partial"
+        partial_reports.mkdir()
+        _populate_c_report(partial_reports)
+        _populate_python_report(partial_reports)
+        index_path = publish_coverage.assemble(
+            partial_reports,
+            output,
+            allow_partial=True,
+            built_at="2026-12-09 09:00 UTC",
+        )
+
+        self.assertFalse((output / "rust").exists())
+        self.assertFalse((output / "rust-core.svg").exists())
+        self.assertFalse((output / "ui").exists())
+        self.assertFalse((output / "ui-lines.svg").exists())
+        self.assertTrue((output / "c/index.html").is_file())
+        self.assertTrue((output / "python/index.html").is_file())
+        self._inspect_and_verify_html(index_path)
+
+    def test_non_default_github_repository_env_links_to_fork(self) -> None:
+        _populate_all_reports(self.reports)
+        site = self.scratch / "site-fork"
+        env = {
+            "GITHUB_REPOSITORY": "example/autra",
+            "GITHUB_SHA": "1234567890abcdef",
+            "GITHUB_RUN_ID": "999",
+            "GITHUB_SERVER_URL": "https://github.com",
+        }
+        with mock.patch.dict(os.environ, env, clear=False):
+            index_path = publish_coverage.assemble(
+                self.reports,
+                site / "coverage",
+                built_at="2026-12-09 08:33 UTC",
+            )
+
+        inspector = self._inspect_and_verify_html(
+            index_path,
+            allow_external_hosts=("https://github.com/example/autra",),
+        )
+        self.assertIn("https://github.com/example/autra", inspector.anchors)
+        self.assertIn("https://github.com/example/autra/releases", inspector.anchors)
+        self.assertIn("https://github.com/example/autra/commit/1234567890abcdef", inspector.anchors)
+        self.assertIn("https://github.com/example/autra/actions/runs/999", inspector.anchors)
+
+    def test_custom_site_root_url_encodes_special_path_segments(self) -> None:
+        _populate_all_reports(self.reports)
+        site = self.scratch / "site-encoded"
+        output = site / "reports#v1" / "cov data"
+
+        index_path = publish_coverage.assemble(
+            self.reports,
+            output,
+            site_root=site,
+            built_at="2026-12-09 08:33 UTC",
+        )
+
+        inspector = self._inspect_and_verify_html(index_path)
+        for slug in ("c", "rust", "ui", "python"):
+            self.assertIn(f"reports%23v1/cov%20data/{slug}/", inspector.anchors)
+        redirect_inspector = self._inspect_and_verify_html(output / "index.html")
+        self.assertIn("../../", redirect_inspector.anchors)
 
     def test_non_coverage_output_writes_portal_in_output_directory(self) -> None:
         _populate_all_reports(self.reports)

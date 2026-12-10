@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 DEFAULT_REPOSITORY = "g1331/autra"
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -95,7 +96,7 @@ PORTAL_CSS = """
   --border-strong: #6e737d;
   --text-primary: #e8e9ec;
   --text-secondary: #9296a0;
-  --text-muted: #727782;
+  --text-muted: #8b909c;
   --primary: #3b74e8;
   --primary-hover: #4b82f0;
   --link: #5c92f7;
@@ -561,7 +562,9 @@ a:focus-visible {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  flex-shrink: 0;
+  min-width: 0;
+  flex-shrink: 1;
+  max-width: 100%;
 }
 
 .panel-body {
@@ -663,6 +666,15 @@ class SuiteReport:
     primary_display: str | None
     metrics: tuple[MetricRow, ...]
     available: bool = True
+    display_path: str | None = None
+
+
+@dataclass(frozen=True)
+class SuitePlan:
+    report: SuiteReport
+    source: Path | None
+    badges: tuple[tuple[str, str, str], ...]
+    managed_badges: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -805,24 +817,28 @@ def _unavailable_suite(slug: str, tag: str, title: str, subtitle: str, primary_l
     )
 
 
-def _prepare_c_suite(
-    reports: Path, output: Path, coverage_prefix: str, *, allow_partial: bool
-) -> tuple[SuiteReport, list[tuple[str, str, str]]]:
+def _inspect_c_suite(
+    reports: Path, coverage_href_prefix: str, coverage_display_prefix: str, *, allow_partial: bool
+) -> SuitePlan:
     source = reports / "coverage-c-linux"
     summary_path = source / "coverage-summary.json"
     entry = source / "index.html"
     title = "C Runtime & Generated C"
     subtitle = "gcovr · BSW, OS, host & generated C"
+    managed_badges = ("c-lines", "c-branches")
 
     if not summary_path.is_file() or not entry.is_file():
         if allow_partial:
-            return _unavailable_suite("c", "C99", title, subtitle, "Line coverage"), []
+            return SuitePlan(
+                report=_unavailable_suite("c", "C99", title, subtitle, "Line coverage"),
+                source=None,
+                badges=(),
+                managed_badges=managed_badges,
+            )
         missing = summary_path if not summary_path.is_file() else entry
         raise FileNotFoundError(missing)
 
     totals = read_json(summary_path)
-    _copy_report_tree(source, output / "c")
-
     line_pct = float(totals["line_percent"])
     branch_pct = float(totals["branch_percent"])
     rows = [
@@ -847,38 +863,43 @@ def _prepare_c_suite(
         tag="C99",
         title=title,
         subtitle=subtitle,
-        href=f"{coverage_prefix}c/",
+        href=f"{coverage_href_prefix}c/",
+        display_path=f"{coverage_display_prefix}c/",
         primary_label="Line coverage",
         primary_percent=line_pct,
         primary_display=f"{line_pct:.1f}%",
         metrics=tuple(rows),
     )
-    badges = [
+    badges = (
         ("c-lines", "C lines", f"{line_pct:.1f}"),
         ("c-branches", "C branches", f"{branch_pct:.1f}"),
-    ]
-    return suite, badges
+    )
+    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
 
 
-def _prepare_rust_suite(
-    reports: Path, output: Path, coverage_prefix: str, *, allow_partial: bool
-) -> tuple[SuiteReport, list[tuple[str, str, str]]]:
+def _inspect_rust_suite(
+    reports: Path, coverage_href_prefix: str, coverage_display_prefix: str, *, allow_partial: bool
+) -> SuitePlan:
     rust = reports / "coverage-rust-linux/core"
     summary_path = rust / "coverage.json"
     source = rust / "html"
     entry = source / "index.html"
     title = "Rust Core"
     subtitle = "cargo-llvm-cov · autosar-config-core"
+    managed_badges = ("rust-core",)
 
     if not summary_path.is_file() or not entry.is_file():
         if allow_partial:
-            return _unavailable_suite("rust", "RUST", title, subtitle, "Core line coverage"), []
+            return SuitePlan(
+                report=_unavailable_suite("rust", "RUST", title, subtitle, "Core line coverage"),
+                source=None,
+                badges=(),
+                managed_badges=managed_badges,
+            )
         missing = summary_path if not summary_path.is_file() else entry
         raise FileNotFoundError(missing)
 
     totals = read_json(summary_path)["data"][0]["totals"]
-    _copy_report_tree(source, output / "rust")
-
     lines = totals["lines"]
     line_pct = float(lines["percent"])
     rows = [
@@ -908,34 +929,39 @@ def _prepare_rust_suite(
         tag="RUST",
         title=title,
         subtitle=subtitle,
-        href=f"{coverage_prefix}rust/",
+        href=f"{coverage_href_prefix}rust/",
+        display_path=f"{coverage_display_prefix}rust/",
         primary_label="Core line coverage",
         primary_percent=line_pct,
         primary_display=f"{line_pct:.2f}%",
         metrics=tuple(rows),
     )
-    badges = [("rust-core", "Rust core", f"{line_pct:.2f}")]
-    return suite, badges
+    badges = (("rust-core", "Rust core", f"{line_pct:.2f}"),)
+    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
 
 
-def _prepare_ui_suite(
-    reports: Path, output: Path, coverage_prefix: str, *, allow_partial: bool
-) -> tuple[SuiteReport, list[tuple[str, str, str]]]:
+def _inspect_ui_suite(
+    reports: Path, coverage_href_prefix: str, coverage_display_prefix: str, *, allow_partial: bool
+) -> SuitePlan:
     source = reports / "coverage-ui-linux"
     summary_path = source / "coverage-summary.json"
     entry = source / "index.html"
     title = "TypeScript Workbench UI"
     subtitle = "Vitest V8 · ui/src"
+    managed_badges = ("ui-lines",)
 
     if not summary_path.is_file() or not entry.is_file():
         if allow_partial:
-            return _unavailable_suite("ui", "UI", title, subtitle, "Line coverage"), []
+            return SuitePlan(
+                report=_unavailable_suite("ui", "UI", title, subtitle, "Line coverage"),
+                source=None,
+                badges=(),
+                managed_badges=managed_badges,
+            )
         missing = summary_path if not summary_path.is_file() else entry
         raise FileNotFoundError(missing)
 
     totals = read_json(summary_path)["total"]
-    _copy_report_tree(source, output / "ui")
-
     lines = totals["lines"]
     line_pct = float(lines["pct"])
     line_display = f"{line_pct:g}"
@@ -966,35 +992,40 @@ def _prepare_ui_suite(
         tag="UI",
         title=title,
         subtitle=subtitle,
-        href=f"{coverage_prefix}ui/",
+        href=f"{coverage_href_prefix}ui/",
+        display_path=f"{coverage_display_prefix}ui/",
         primary_label="Line coverage",
         primary_percent=line_pct,
         primary_display=f"{line_display}%",
         metrics=tuple(rows),
     )
-    badges = [("ui-lines", "UI lines", line_display)]
-    return suite, badges
+    badges = (("ui-lines", "UI lines", line_display),)
+    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
 
 
-def _prepare_python_suite(
-    reports: Path, output: Path, coverage_prefix: str, *, allow_partial: bool
-) -> tuple[SuiteReport, list[tuple[str, str, str]]]:
+def _inspect_python_suite(
+    reports: Path, coverage_href_prefix: str, coverage_display_prefix: str, *, allow_partial: bool
+) -> SuitePlan:
     python_dir = reports / "coverage-python-linux"
     summary_path = python_dir / "coverage.json"
     source = python_dir / "html"
     entry = source / "index.html"
     title = "Python Tooling"
     subtitle = "coverage.py · tools/python/src"
+    managed_badges = ("python",)
 
     if not summary_path.is_file() or not entry.is_file():
         if allow_partial:
-            return _unavailable_suite("python", "PYTHON", title, subtitle, "Combined coverage"), []
+            return SuitePlan(
+                report=_unavailable_suite("python", "PYTHON", title, subtitle, "Combined coverage"),
+                source=None,
+                badges=(),
+                managed_badges=managed_badges,
+            )
         missing = summary_path if not summary_path.is_file() else entry
         raise FileNotFoundError(missing)
 
     totals = read_json(summary_path)["totals"]
-    _copy_report_tree(source, output / "python")
-
     display_str = str(totals["percent_covered_display"])
     combined_pct = float(totals.get("percent_covered", display_str))
     rows: list[MetricRow] = []
@@ -1028,14 +1059,15 @@ def _prepare_python_suite(
         tag="PYTHON",
         title=title,
         subtitle=subtitle,
-        href=f"{coverage_prefix}python/",
+        href=f"{coverage_href_prefix}python/",
+        display_path=f"{coverage_display_prefix}python/",
         primary_label="Combined coverage",
         primary_percent=combined_pct,
         primary_display=f"{display_str}%",
         metrics=tuple(rows),
     )
-    badges = [("python", "Python", display_str)]
-    return suite, badges
+    badges = (("python", "Python", display_str),)
+    return SuitePlan(report=suite, source=source, badges=badges, managed_badges=managed_badges)
 
 
 def _render_suite_card(suite: SuiteReport) -> str:
@@ -1063,6 +1095,7 @@ def _render_suite_card(suite: SuiteReport) -> str:
       </article>"""
 
     href = html.escape(suite.href, quote=True)
+    display_path = html.escape(suite.display_path or suite.href, quote=True)
     primary_display = html.escape(suite.primary_display)
     primary_label = html.escape(suite.primary_label)
     tone = _status_tone(suite.primary_percent)
@@ -1097,7 +1130,7 @@ def _render_suite_card(suite: SuiteReport) -> str:
         </dl>
         <div class="card-foot">
           <a class="card-link" href="{href}">Open report {ARROW_RIGHT_SVG}</a>
-          <span class="card-path" title="{href}">{href}</span>
+          <span class="card-path" title="{display_path}">{display_path}</span>
         </div>
       </article>"""
 
@@ -1317,9 +1350,6 @@ def assemble(
     run_url: str | None = None,
 ) -> Path:
     resolved_site_root = resolve_site_root(output, site_root)
-    resolved_site_root.mkdir(parents=True, exist_ok=True)
-    output.mkdir(parents=True, exist_ok=True)
-
     site_abs = resolved_site_root.resolve()
     output_abs = output.resolve()
     try:
@@ -1327,17 +1357,35 @@ def assemble(
     except ValueError as error:
         raise ValueError(f"output directory {output} must reside inside site root {resolved_site_root}") from error
 
-    coverage_prefix = f"{relative_output.as_posix()}/" if relative_output.parts else ""
+    if relative_output.parts:
+        coverage_href_prefix = "/".join(quote(part, safe="") for part in relative_output.parts) + "/"
+        coverage_display_prefix = f"{relative_output.as_posix()}/"
+    else:
+        coverage_href_prefix = ""
+        coverage_display_prefix = ""
+
+    # Validate and parse all inputs before creating or mutating any files in output.
+    plans = [
+        inspect(reports, coverage_href_prefix, coverage_display_prefix, allow_partial=allow_partial)
+        for inspect in (_inspect_c_suite, _inspect_rust_suite, _inspect_ui_suite, _inspect_python_suite)
+    ]
+
+    resolved_site_root.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
 
     suites: list[SuiteReport] = []
-    badges: list[tuple[str, str, str]] = []
-    for prepare in (_prepare_c_suite, _prepare_rust_suite, _prepare_ui_suite, _prepare_python_suite):
-        suite, suite_badges = prepare(reports, output, coverage_prefix, allow_partial=allow_partial)
-        suites.append(suite)
-        badges.extend(suite_badges)
-
-    for badge_name, label, percent in badges:
-        write_badge(output, badge_name, label, percent)
+    for plan in plans:
+        suites.append(plan.report)
+        destination = output / plan.report.slug
+        if plan.report.available and plan.source is not None:
+            _copy_report_tree(plan.source, destination)
+            for badge_name, label, percent in plan.badges:
+                write_badge(output, badge_name, label, percent)
+        else:
+            if destination.exists():
+                shutil.rmtree(destination)
+            for badge_name in plan.managed_badges:
+                (output / f"{badge_name}.svg").unlink(missing_ok=True)
 
     metadata = collect_build_metadata(
         repository=repository,
