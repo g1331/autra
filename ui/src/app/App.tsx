@@ -74,7 +74,7 @@ import { StagePipeline } from './StagePipeline';
 import type { InspectorTab } from './shellState';
 import type { Command } from './commands';
 import { CommandButton, CommandReasons, reasonIdFor } from './CommandActions';
-import { Tooltip } from '../shared/ui/Tooltip';
+import { Tooltip, TooltipProvider } from '../shared/ui/Tooltip';
 import type { DocumentTab } from '../features/project/projectTypes';
 
 const ArchitectureCanvas = lazy(() =>
@@ -905,946 +905,974 @@ export default function App() {
 
   return (
     <WorkbenchStoreContext.Provider value={c.store}>
-      <div className="app-shell" data-testid="app-shell" ref={shellRef}>
-        <header className={`menubar${c.busy ? ' is-busy' : ''}`} data-tauri-drag-region>
-          <div className={`topbar-left${c.workspace ? '' : ' is-welcome'}`} data-tauri-drag-region>
-            <img
-              src={logo}
-              width="20"
-              height="20"
-              alt={t('controller.app.title')}
-              className="menubar-logo"
-              draggable={false}
+      <TooltipProvider>
+        <div className="app-shell" data-testid="app-shell" ref={shellRef}>
+          <header className={`menubar${c.busy ? ' is-busy' : ''}`} data-tauri-drag-region>
+            <div
+              className={`topbar-left${c.workspace ? '' : ' is-welcome'}`}
               data-tauri-drag-region
-            />
-            <WorkbenchMenubar
-              label={t('shell.app.menu')}
-              commands={commands}
-              run={dispatchCommand}
-            />
-            {c.workspace ? (
-              <BreadcrumbBar controller={c} />
-            ) : (
-              <>
-                <strong className="workspace-name visually-hidden" data-testid="workspace-name">
-                  {t('shell.app.noProject')}
-                </strong>
-                <div className="titlebar-drag-region" data-tauri-drag-region />
-              </>
-            )}
-          </div>
-          {c.workspace ? (
-            <>
-              <div
-                className="topbar-drag-spacer"
-                data-testid="topbar-drag-spacer-left"
+            >
+              <img
+                src={logo}
+                width="20"
+                height="20"
+                alt={t('controller.app.title')}
+                className="menubar-logo"
+                draggable={false}
                 data-tauri-drag-region
               />
-              <div className="topbar-center" data-tauri-drag-region>
-                <StagePipeline controller={c} onRunValidate={() => dispatchCommand('validate')} />
-              </div>
-              <div
-                className="topbar-drag-spacer"
-                data-testid="topbar-drag-spacer-right"
-                data-tauri-drag-region
+              <WorkbenchMenubar
+                label={t('shell.app.menu')}
+                commands={commands}
+                run={dispatchCommand}
               />
-            </>
-          ) : null}
-          <div className="topbar-right" data-tauri-drag-region>
-            <div className="context-toolbar" data-testid="context-toolbar" data-tauri-drag-region>
-              {c.busy ? (
+              {c.workspace ? (
+                <BreadcrumbBar controller={c} />
+              ) : (
                 <>
-                  <span className="busy-indicator" aria-hidden="true" data-tauri-drag-region />
-                  <span
-                    role="status"
-                    id="operation-status"
-                    className="toolbar-busy-text"
-                    title={busyStatus}
+                  <strong className="workspace-name visually-hidden" data-testid="workspace-name">
+                    {t('shell.app.noProject')}
+                  </strong>
+                  <div className="titlebar-drag-region" data-tauri-drag-region />
+                </>
+              )}
+            </div>
+            {c.workspace ? (
+              <>
+                <div
+                  className="topbar-drag-spacer"
+                  data-testid="topbar-drag-spacer-left"
+                  data-tauri-drag-region
+                />
+                <div className="topbar-center" data-tauri-drag-region>
+                  <StagePipeline controller={c} onRunValidate={() => dispatchCommand('validate')} />
+                </div>
+                <div
+                  className="topbar-drag-spacer"
+                  data-testid="topbar-drag-spacer-right"
+                  data-tauri-drag-region
+                />
+              </>
+            ) : null}
+            <div className="topbar-right" data-tauri-drag-region>
+              <div className="context-toolbar" data-testid="context-toolbar" data-tauri-drag-region>
+                {c.busy ? (
+                  <>
+                    <span className="busy-indicator" aria-hidden="true" data-tauri-drag-region />
+                    <span
+                      role="status"
+                      id="operation-status"
+                      className="toolbar-busy-text"
+                      title={busyStatus}
+                      data-tauri-drag-region
+                    >
+                      {busyStatus}
+                    </span>
+                    <button
+                      type="button"
+                      className="toolbar-cancel-btn"
+                      onClick={() => dispatchCommand('cancel')}
+                    >
+                      {t('action.cancelOperation')}
+                    </button>
+                  </>
+                ) : null}
+                {c.workspace && hasUnsavedOrDrafts ? (
+                  <div
+                    className="toolbar-dirty-actions"
+                    data-testid="toolbar-dirty-actions"
                     data-tauri-drag-region
                   >
-                    {busyStatus}
-                  </span>
-                  <button
-                    type="button"
-                    className="toolbar-cancel-btn"
-                    onClick={() => dispatchCommand('cancel')}
-                  >
-                    {t('action.cancelOperation')}
-                  </button>
-                </>
-              ) : null}
-              {c.workspace && hasUnsavedOrDrafts ? (
-                <div
-                  className="toolbar-dirty-actions"
-                  data-testid="toolbar-dirty-actions"
-                  data-tauri-drag-region
-                >
-                  <Tooltip
-                    label={`${text(command('save').label)} · ${t('shell.app.unsaved')} (Ctrl+S)`}
-                  >
-                    <CommandButton
-                      command={command('save')}
-                      run={() => dispatchCommand('save')}
-                      className="primary-button toolbar-action-primary toolbar-action-save has-unsaved"
-                      data-testid="toolbar-save"
-                      aria-label={text(command('save').label)}
-                      reasonId={
-                        text(command('save').reason) === busyStatus
-                          ? 'operation-status'
-                          : toolbarReason(command('save'))
-                      }
+                    <Tooltip
+                      label={`${text(command('save').label)} · ${t('shell.app.unsaved')} (Ctrl+S)`}
                     >
-                      <Save size={iconSize.inline} aria-hidden="true" />
-                      <span className="toolbar-save-label">{text(command('save').label)}</span>
-                      <span
-                        className="save-dirty-dot"
-                        data-testid="toolbar-save-dirty-dot"
-                        aria-hidden="true"
-                      />
-                    </CommandButton>
-                  </Tooltip>
-                  <Tooltip label={`${text(command('preview-save').label)} (Ctrl+Shift+S)`}>
-                    <CommandButton
-                      command={command('preview-save')}
-                      run={() => dispatchCommand('preview-save')}
-                      className="ghost-button icon-button toolbar-action toolbar-action-preview-save"
-                      data-testid="toolbar-preview-save"
-                      aria-label={text(command('preview-save').label)}
-                      reasonId={
-                        text(command('preview-save').reason) === busyStatus
-                          ? 'operation-status'
-                          : toolbarReason(command('preview-save'))
-                      }
-                    >
-                      <GitCompareArrows size={iconSize.inline} aria-hidden="true" />
-                    </CommandButton>
-                  </Tooltip>
-                  <CommandReasons
-                    commands={toolbarCommands}
-                    id={toolbarReasonId}
-                    className="toolbar-reasons"
-                  />
-                </div>
-              ) : null}
-              <Tooltip
-                label={`${t('shell.app.searchPlaceholder')} (Ctrl+K) · ${t('shell.palette.modeQuickOpen')} (Ctrl+P)`}
-              >
-                <button
-                  type="button"
-                  className="toolbar-search"
-                  onClick={() => {
-                    rememberDialogOpener();
-                    setPaletteMode('commands');
-                  }}
-                >
-                  <Search size={iconSize.inline} aria-hidden="true" />
-                  <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
-                  <kbd>Ctrl+K</kbd>
-                </button>
-              </Tooltip>
-              {c.workspace ? (
-                <div
-                  className="topbar-drawer-group topbar-layout-group"
-                  role="group"
-                  aria-label={t('shell.app.layoutControls')}
-                  data-tauri-drag-region
-                >
-                  <Tooltip label={t('shell.app.toggleLeftPanel')}>
-                    <button
-                      type="button"
-                      className="ghost-button icon-button drawer-toggle-btn"
-                      data-testid="layout-toggle-left"
-                      aria-label={t('shell.app.toggleLeftPanel')}
-                      aria-pressed={c.treeVisible}
-                      onClick={() => dispatchCommand('tree')}
-                    >
-                      <PanelLeft size={iconSize.inline} aria-hidden="true" />
-                    </button>
-                  </Tooltip>
-                  <Tooltip label={t('shell.app.toggleBottomPanel')}>
-                    <button
-                      type="button"
-                      className="ghost-button icon-button drawer-toggle-btn"
-                      data-testid="layout-toggle-bottom"
-                      aria-label={t('shell.app.toggleBottomPanel')}
-                      aria-pressed={c.toolWindow !== null}
-                      onClick={() => c.toggleBottomPanel()}
-                    >
-                      <PanelBottom size={iconSize.inline} aria-hidden="true" />
-                      {c.toolWindow === null && c.errorCount > 0 ? (
+                      <CommandButton
+                        command={command('save')}
+                        run={() => dispatchCommand('save')}
+                        className="primary-button toolbar-action-primary toolbar-action-save has-unsaved"
+                        data-testid="toolbar-save"
+                        aria-label={text(command('save').label)}
+                        reasonId={
+                          text(command('save').reason) === busyStatus
+                            ? 'operation-status'
+                            : toolbarReason(command('save'))
+                        }
+                      >
+                        <Save size={iconSize.inline} aria-hidden="true" />
+                        <span className="toolbar-save-label">{text(command('save').label)}</span>
                         <span
-                          className="layout-error-dot"
-                          data-testid="layout-bottom-error-dot"
+                          className="save-dirty-dot"
+                          data-testid="toolbar-save-dirty-dot"
                           aria-hidden="true"
                         />
-                      ) : null}
-                    </button>
-                  </Tooltip>
-                  <Tooltip label={t('shell.app.toggleRightDrawer')}>
-                    <button
-                      type="button"
-                      className="ghost-button icon-button drawer-toggle-btn"
-                      data-testid="layout-toggle-right"
-                      aria-label={t('shell.app.toggleRightDrawer')}
-                      aria-pressed={c.inspectorVisible}
-                      onClick={() => c.setInspectorVisible(!c.inspectorVisible)}
-                    >
-                      <PanelRight size={iconSize.inline} aria-hidden="true" />
-                      {c.changes.length > 0 || hasUnsavedOrDrafts ? (
-                        <span className="drawer-dot" aria-hidden="true" />
-                      ) : null}
-                    </button>
-                  </Tooltip>
-                </div>
-              ) : null}
-              <Tooltip label={settingsTooltip}>
-                <button
-                  type="button"
-                  className="icon-button toolbar-settings-btn"
-                  aria-label={t('shell.settings.title')}
-                  onClick={() => dispatchCommand('settings')}
-                >
-                  <Settings size={iconSize.control} aria-hidden="true" />
-                  {availableUpdateVersion ? (
-                    <span
-                      className="settings-update-dot"
-                      data-testid="settings-update-dot"
-                      aria-hidden="true"
+                      </CommandButton>
+                    </Tooltip>
+                    <Tooltip label={`${text(command('preview-save').label)} (Ctrl+Shift+S)`}>
+                      <CommandButton
+                        command={command('preview-save')}
+                        run={() => dispatchCommand('preview-save')}
+                        className="ghost-button icon-button toolbar-action toolbar-action-preview-save"
+                        data-testid="toolbar-preview-save"
+                        aria-label={text(command('preview-save').label)}
+                        reasonId={
+                          text(command('preview-save').reason) === busyStatus
+                            ? 'operation-status'
+                            : toolbarReason(command('preview-save'))
+                        }
+                      >
+                        <GitCompareArrows size={iconSize.inline} aria-hidden="true" />
+                      </CommandButton>
+                    </Tooltip>
+                    <CommandReasons
+                      commands={toolbarCommands}
+                      id={toolbarReasonId}
+                      className="toolbar-reasons"
                     />
-                  ) : null}
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-          {c.native ? (
-            <WindowControls
-              onClose={requestExit}
-              onError={(error) =>
-                c.setNotice({
-                  tone: 'error',
-                  text: message('shell.windowError', { error: String(error) }),
-                })
-              }
-            />
-          ) : null}
-        </header>
-        <main className={c.workspace ? 'workspace-frame is-islands' : 'workspace-frame is-welcome'}>
-          {c.workspace ? (
-            <div className="left-sidebar-island" data-testid="left-sidebar-island">
-              <nav
-                className={`tool-rail${c.navExpanded ? ' is-expanded' : ''}`}
-                aria-label={t('shell.app.rail')}
-              >
-                <Tooltip label={t('shell.app.architectureShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
-                    aria-pressed={activeDocument.kind === 'architecture'}
-                    onClick={() => c.openDocument({ kind: 'architecture' })}
-                  >
-                    <LayoutGrid size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.architecture')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.document.communication')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
-                    aria-pressed={activeDocument.kind === 'communication'}
-                    onClick={() => c.openDocument({ kind: 'communication' })}
-                  >
-                    <Network size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.communication')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.document.diagnostics')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
-                    aria-pressed={activeDocument.kind === 'diagnostics'}
-                    onClick={() => c.openDocument({ kind: 'diagnostics' })}
-                  >
-                    <Activity size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.diagnostics')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.document.scheduling')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
-                    aria-pressed={activeDocument.kind === 'scheduling'}
-                    onClick={() => c.openDocument({ kind: 'scheduling' })}
-                  >
-                    <Clock size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.scheduling')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.document.testbench')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.testbench')}
-                    aria-pressed={activeDocument.kind === 'testbench'}
-                    onClick={() => c.openDocument({ kind: 'testbench' })}
-                    data-testid="nav-rail-testbench"
-                  >
-                    <Cpu size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.testbench')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <span className="nav-rail-divider" aria-hidden="true" />
-                <Tooltip label={t('shell.app.treeShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.command.tree')}
-                    aria-pressed={c.treeVisible}
-                    onClick={() => dispatchCommand('tree')}
-                  >
-                    <FolderTree size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.command.tree')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.document.configuration')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.configuration')}
-                    aria-pressed={activeDocument.kind === 'configuration'}
-                    onClick={() => c.openDocument({ kind: 'configuration' })}
-                  >
-                    <Layers size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.configuration')}
-                    </span>
-                  </button>
-                </Tooltip>
-                {c.workspace.integrationCandidate ? (
-                  <Tooltip label={t('shell.document.integration')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.integration')}
-                      aria-pressed={activeDocument.kind === 'integration'}
-                      onClick={() => c.openDocument({ kind: 'integration' })}
-                    >
-                      <SlidersHorizontal size={iconSize.rail} aria-hidden="true" />
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                        {t('shell.document.integration')}
-                      </span>
-                    </button>
-                  </Tooltip>
+                  </div>
                 ) : null}
-                <Tooltip label={t('shell.document.delivery')}>
+                <Tooltip
+                  label={`${t('shell.app.searchPlaceholder')} (Ctrl+K) · ${t('shell.palette.modeQuickOpen')} (Ctrl+P)`}
+                >
                   <button
                     type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.document.delivery')}
-                    aria-pressed={activeDocument.kind === 'delivery'}
-                    onClick={() => c.openDocument({ kind: 'delivery' })}
+                    className="toolbar-search"
+                    onClick={() => {
+                      rememberDialogOpener();
+                      setPaletteMode('commands');
+                    }}
                   >
-                    <Code2 size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.document.delivery')}
-                    </span>
+                    <Search size={iconSize.inline} aria-hidden="true" />
+                    <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
+                    <kbd>Ctrl+K</kbd>
                   </button>
                 </Tooltip>
-                <span className="nav-rail-divider" aria-hidden="true" />
-                <Tooltip label={t('shell.app.problems')}>
+                {c.workspace ? (
+                  <div
+                    className="topbar-drawer-group topbar-layout-group"
+                    role="group"
+                    aria-label={t('shell.app.layoutControls')}
+                    data-tauri-drag-region
+                  >
+                    <Tooltip label={t('shell.app.toggleLeftPanel')}>
+                      <button
+                        type="button"
+                        className="ghost-button icon-button drawer-toggle-btn"
+                        data-testid="layout-toggle-left"
+                        aria-label={t('shell.app.toggleLeftPanel')}
+                        aria-pressed={c.treeVisible}
+                        onClick={() => dispatchCommand('tree')}
+                      >
+                        <PanelLeft size={iconSize.inline} aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip label={t('shell.app.toggleBottomPanel')}>
+                      <button
+                        type="button"
+                        className="ghost-button icon-button drawer-toggle-btn"
+                        data-testid="layout-toggle-bottom"
+                        aria-label={t('shell.app.toggleBottomPanel')}
+                        aria-pressed={c.toolWindow !== null}
+                        onClick={() => c.toggleBottomPanel()}
+                      >
+                        <PanelBottom size={iconSize.inline} aria-hidden="true" />
+                        {c.toolWindow === null && c.errorCount > 0 ? (
+                          <span
+                            className="layout-error-dot"
+                            data-testid="layout-bottom-error-dot"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                    </Tooltip>
+                    <Tooltip label={t('shell.app.toggleRightDrawer')}>
+                      <button
+                        type="button"
+                        className="ghost-button icon-button drawer-toggle-btn"
+                        data-testid="layout-toggle-right"
+                        aria-label={t('shell.app.toggleRightDrawer')}
+                        aria-pressed={c.inspectorVisible}
+                        onClick={() => c.setInspectorVisible(!c.inspectorVisible)}
+                      >
+                        <PanelRight size={iconSize.inline} aria-hidden="true" />
+                        {c.changes.length > 0 || hasUnsavedOrDrafts ? (
+                          <span className="drawer-dot" aria-hidden="true" />
+                        ) : null}
+                      </button>
+                    </Tooltip>
+                  </div>
+                ) : null}
+                <Tooltip label={settingsTooltip}>
                   <button
                     type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
-                    aria-pressed={c.toolWindow === 'problems'}
-                    onClick={() => dispatchCommand('problems')}
+                    className="icon-button toolbar-settings-btn"
+                    aria-label={t('shell.settings.title')}
+                    onClick={() => dispatchCommand('settings')}
                   >
-                    <CircleAlert size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('shell.app.problems')}
-                    </span>
-                    {c.errorCount > 0 ? (
-                      <span className="nav-rail-badge mono" aria-hidden="true">
-                        {c.navExpanded ? c.errorCount : ''}
-                      </span>
+                    <Settings size={iconSize.control} aria-hidden="true" />
+                    {availableUpdateVersion ? (
+                      <span
+                        className="settings-update-dot"
+                        data-testid="settings-update-dot"
+                        aria-hidden="true"
+                      />
                     ) : null}
                   </button>
                 </Tooltip>
-                <Tooltip label={t('shell.app.buildShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
-                    aria-pressed={c.toolWindow === 'build'}
-                    onClick={() => dispatchCommand('build')}
-                  >
-                    <Hammer size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('editor.tools.tab.build')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('shell.app.hostShortcut')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
-                    aria-pressed={c.toolWindow === 'host'}
-                    onClick={() => dispatchCommand('host')}
-                  >
-                    <MonitorPlay size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('editor.tools.tab.host')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('editor.tools.tab.log')}>
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('editor.tools.tab.log')}
-                    aria-pressed={c.toolWindow === 'log'}
-                    onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
-                  >
-                    <ScrollText size={iconSize.rail} aria-hidden="true" />
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t('editor.tools.tab.log')}
-                    </span>
-                  </button>
-                </Tooltip>
-                <span className="nav-rail-spacer" />
-                <Tooltip
-                  label={t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
-                >
-                  <button
-                    type="button"
-                    className="ghost-button nav-rail-item"
-                    aria-label={c.navExpanded ? undefined : t('shell.app.expandRail')}
-                    onClick={() => c.setNavExpanded((previous) => !previous)}
-                  >
-                    {c.navExpanded ? (
-                      <PanelLeftClose size={iconSize.rail} aria-hidden="true" />
-                    ) : (
-                      <PanelLeftOpen size={iconSize.rail} aria-hidden="true" />
-                    )}
-                    <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                      {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
-                    </span>
-                  </button>
-                </Tooltip>
-              </nav>
-              <ProjectTree controller={c} />
+              </div>
             </div>
-          ) : null}
-          <section className="central-workspace" data-testid="central-workspace">
+            {c.native ? (
+              <WindowControls
+                onClose={requestExit}
+                onError={(error) =>
+                  c.setNotice({
+                    tone: 'error',
+                    text: message('shell.windowError', { error: String(error) }),
+                  })
+                }
+              />
+            ) : null}
+          </header>
+          <main
+            className={c.workspace ? 'workspace-frame is-islands' : 'workspace-frame is-welcome'}
+          >
             {c.workspace ? (
-              <>
-                <div
-                  className={[
-                    'document-tabs-shell',
-                    tabOverflow.left ? 'has-overflow-left' : '',
-                    tabOverflow.right ? 'has-overflow-right' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+              <div className="left-sidebar-island" data-testid="left-sidebar-island">
+                <nav
+                  className={`tool-rail${c.navExpanded ? ' is-expanded' : ''}`}
+                  aria-label={t('shell.app.rail')}
                 >
-                  <div className="document-tabs" ref={documentTabsRef}>
-                    {/* Activation reads sources and runs draft guards, so arrows only move focus. */}
-                    <Tabs
-                      id="documents"
-                      manual
-                      label={t('shell.app.documents')}
-                      selected={activeTabKey}
-                      onReorder={c.reorderDocumentTab}
-                      onSelect={(key) => {
-                        const tab = c.tabs.find((item) => tabKey(item) === key);
-                        if (!tab) return;
-                        if (tab.kind === 'source' && tab.sourceId) void c.readSource(tab.sourceId);
-                        else c.openDocument(tab);
-                      }}
-                      items={c.tabs.map((tab, index) => {
-                        const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
-                        const tabSource =
-                          tab.kind === 'source'
-                            ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
-                            : undefined;
-                        const activeObject =
-                          tab.kind === 'configuration'
-                            ? c.projection?.objects.find(
-                                (item) => item.objectId === c.activeObjectId,
-                              )
-                            : undefined;
-                        const extraItems = tabSource
-                          ? [
-                              {
-                                key: 'copy-file-path',
-                                group: 'locate',
-                                label: t('shell.tabs.copyFilePath'),
-                                onSelect: () => copyPathWithFeedback(displayPath(tabSource.path)),
-                              },
-                              {
-                                key: 'reveal-in-tree',
-                                group: 'locate',
-                                label: t('shell.tabs.revealInTree'),
-                                onSelect: () => c.revealInProjectTree('source', tabSource.sourceId),
-                              },
-                              ...(c.native
-                                ? [
-                                    {
-                                      key: 'open-in-file-manager',
-                                      group: 'locate',
-                                      label: t('action.openInFileManager'),
-                                      onSelect: () => void c.openInFileManager(tabSource.path),
-                                    },
-                                  ]
-                                : []),
-                            ]
-                          : activeObject
+                  <Tooltip side="right" label={t('shell.app.architectureShortcut')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
+                      aria-pressed={activeDocument.kind === 'architecture'}
+                      onClick={() => c.openDocument({ kind: 'architecture' })}
+                    >
+                      <LayoutGrid size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.architecture')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.document.communication')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
+                      aria-pressed={activeDocument.kind === 'communication'}
+                      onClick={() => c.openDocument({ kind: 'communication' })}
+                    >
+                      <Network size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.communication')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.document.diagnostics')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
+                      aria-pressed={activeDocument.kind === 'diagnostics'}
+                      onClick={() => c.openDocument({ kind: 'diagnostics' })}
+                    >
+                      <Activity size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.diagnostics')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.document.scheduling')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
+                      aria-pressed={activeDocument.kind === 'scheduling'}
+                      onClick={() => c.openDocument({ kind: 'scheduling' })}
+                    >
+                      <Clock size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.scheduling')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.document.testbench')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.testbench')}
+                      aria-pressed={activeDocument.kind === 'testbench'}
+                      onClick={() => c.openDocument({ kind: 'testbench' })}
+                      data-testid="nav-rail-testbench"
+                    >
+                      <Cpu size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.testbench')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <span className="nav-rail-divider" aria-hidden="true" />
+                  <Tooltip side="right" label={t('shell.app.treeShortcut')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.command.tree')}
+                      aria-pressed={c.treeVisible}
+                      onClick={() => dispatchCommand('tree')}
+                    >
+                      <FolderTree size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.command.tree')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.document.configuration')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.configuration')}
+                      aria-pressed={activeDocument.kind === 'configuration'}
+                      onClick={() => c.openDocument({ kind: 'configuration' })}
+                    >
+                      <Layers size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.configuration')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  {c.workspace.integrationCandidate ? (
+                    <Tooltip side="right" label={t('shell.document.integration')}>
+                      <button
+                        type="button"
+                        className="ghost-button nav-rail-item"
+                        aria-label={c.navExpanded ? undefined : t('shell.document.integration')}
+                        aria-pressed={activeDocument.kind === 'integration'}
+                        onClick={() => c.openDocument({ kind: 'integration' })}
+                      >
+                        <SlidersHorizontal size={iconSize.rail} aria-hidden="true" />
+                        <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                          {t('shell.document.integration')}
+                        </span>
+                      </button>
+                    </Tooltip>
+                  ) : null}
+                  <Tooltip side="right" label={t('shell.document.delivery')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.document.delivery')}
+                      aria-pressed={activeDocument.kind === 'delivery'}
+                      onClick={() => c.openDocument({ kind: 'delivery' })}
+                    >
+                      <Code2 size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.document.delivery')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <span className="nav-rail-divider" aria-hidden="true" />
+                  <Tooltip side="right" label={t('shell.app.problems')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
+                      aria-pressed={c.toolWindow === 'problems'}
+                      onClick={() => dispatchCommand('problems')}
+                    >
+                      <CircleAlert size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('shell.app.problems')}
+                      </span>
+                      {c.errorCount > 0 ? (
+                        <span className="nav-rail-badge mono" aria-hidden="true">
+                          {c.navExpanded ? c.errorCount : ''}
+                        </span>
+                      ) : null}
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.app.buildShortcut')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
+                      aria-pressed={c.toolWindow === 'build'}
+                      onClick={() => dispatchCommand('build')}
+                    >
+                      <Hammer size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('editor.tools.tab.build')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('shell.app.hostShortcut')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
+                      aria-pressed={c.toolWindow === 'host'}
+                      onClick={() => dispatchCommand('host')}
+                    >
+                      <MonitorPlay size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('editor.tools.tab.host')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip side="right" label={t('editor.tools.tab.log')}>
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('editor.tools.tab.log')}
+                      aria-pressed={c.toolWindow === 'log'}
+                      onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
+                    >
+                      <ScrollText size={iconSize.rail} aria-hidden="true" />
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t('editor.tools.tab.log')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <span className="nav-rail-spacer" />
+                  <Tooltip
+                    side="right"
+                    label={t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
+                  >
+                    <button
+                      type="button"
+                      className="ghost-button nav-rail-item"
+                      aria-label={c.navExpanded ? undefined : t('shell.app.expandRail')}
+                      onClick={() => c.setNavExpanded((previous) => !previous)}
+                    >
+                      {c.navExpanded ? (
+                        <PanelLeftClose size={iconSize.rail} aria-hidden="true" />
+                      ) : (
+                        <PanelLeftOpen size={iconSize.rail} aria-hidden="true" />
+                      )}
+                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
+                      </span>
+                    </button>
+                  </Tooltip>
+                </nav>
+                <ProjectTree controller={c} />
+              </div>
+            ) : null}
+            <section className="central-workspace" data-testid="central-workspace">
+              {c.workspace ? (
+                <>
+                  <div
+                    className={[
+                      'document-tabs-shell',
+                      tabOverflow.left ? 'has-overflow-left' : '',
+                      tabOverflow.right ? 'has-overflow-right' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <div className="document-tabs" ref={documentTabsRef}>
+                      {/* Activation reads sources and runs draft guards, so arrows only move focus. */}
+                      <Tabs
+                        id="documents"
+                        manual
+                        label={t('shell.app.documents')}
+                        selected={activeTabKey}
+                        onReorder={c.reorderDocumentTab}
+                        onSelect={(key) => {
+                          const tab = c.tabs.find((item) => tabKey(item) === key);
+                          if (!tab) return;
+                          if (tab.kind === 'source' && tab.sourceId)
+                            void c.readSource(tab.sourceId);
+                          else c.openDocument(tab);
+                        }}
+                        items={c.tabs.map((tab, index) => {
+                          const soleHomeTab = c.tabs.length <= 1 && tab.kind === 'architecture';
+                          const tabSource =
+                            tab.kind === 'source'
+                              ? c.projection?.sources.find((item) => item.sourceId === tab.sourceId)
+                              : undefined;
+                          const activeObject =
+                            tab.kind === 'configuration'
+                              ? c.projection?.objects.find(
+                                  (item) => item.objectId === c.activeObjectId,
+                                )
+                              : undefined;
+                          const extraItems = tabSource
                             ? [
                                 {
-                                  key: 'copy-object-path',
+                                  key: 'copy-file-path',
                                   group: 'locate',
-                                  label: t('shell.tabs.copyObjectPath'),
-                                  onSelect: () => copyPathWithFeedback(activeObject.path),
+                                  label: t('shell.tabs.copyFilePath'),
+                                  onSelect: () => copyPathWithFeedback(displayPath(tabSource.path)),
                                 },
                                 {
                                   key: 'reveal-in-tree',
                                   group: 'locate',
                                   label: t('shell.tabs.revealInTree'),
                                   onSelect: () =>
-                                    c.revealInProjectTree('object', activeObject.objectId),
+                                    c.revealInProjectTree('source', tabSource.sourceId),
                                 },
+                                ...(c.native
+                                  ? [
+                                      {
+                                        key: 'open-in-file-manager',
+                                        group: 'locate',
+                                        label: t('action.openInFileManager'),
+                                        onSelect: () => void c.openInFileManager(tabSource.path),
+                                      },
+                                    ]
+                                  : []),
                               ]
-                            : [];
-                        return {
-                          key: tabKey(tab),
-                          label: tabLabel(tab),
-                          onClose: soleHomeTab ? undefined : () => void c.closeDocument(tab),
-                          closeDisabled: soleHomeTab,
-                          closeLabel: t('shell.app.closeTab', { tab: tabLabel(tab) }),
-                          closeIcon: <X size={iconSize.inline} aria-hidden="true" />,
-                          contextMenuItems: [
-                            {
-                              key: 'close',
-                              group: 'close',
-                              label: t('action.close'),
-                              shortcut: 'Ctrl+W',
-                              disabled: soleHomeTab,
-                              onSelect: () => void c.closeDocument(tab),
-                            },
-                            {
-                              key: 'close-others',
-                              group: 'close',
-                              label: t('shell.tabs.closeOthers'),
-                              disabled: c.tabs.length <= 1,
-                              onSelect: () => void c.closeOtherDocuments(tab),
-                            },
-                            {
-                              key: 'close-right',
-                              group: 'close',
-                              label: t('shell.tabs.closeToRight'),
-                              disabled: index >= c.tabs.length - 1,
-                              onSelect: () => void c.closeDocumentsToRight(tab),
-                            },
-                            {
-                              key: 'close-all',
-                              group: 'close',
-                              label: t('shell.tabs.closeAll'),
-                              disabled: soleHomeTab,
-                              onSelect: () => void c.closeAllDocuments(),
-                            },
-                            ...extraItems,
-                          ],
-                        };
-                      })}
+                            : activeObject
+                              ? [
+                                  {
+                                    key: 'copy-object-path',
+                                    group: 'locate',
+                                    label: t('shell.tabs.copyObjectPath'),
+                                    onSelect: () => copyPathWithFeedback(activeObject.path),
+                                  },
+                                  {
+                                    key: 'reveal-in-tree',
+                                    group: 'locate',
+                                    label: t('shell.tabs.revealInTree'),
+                                    onSelect: () =>
+                                      c.revealInProjectTree('object', activeObject.objectId),
+                                  },
+                                ]
+                              : [];
+                          return {
+                            key: tabKey(tab),
+                            label: tabLabel(tab),
+                            onClose: soleHomeTab ? undefined : () => void c.closeDocument(tab),
+                            closeDisabled: soleHomeTab,
+                            closeLabel: t('shell.app.closeTab', { tab: tabLabel(tab) }),
+                            closeIcon: <X size={iconSize.inline} aria-hidden="true" />,
+                            contextMenuItems: [
+                              {
+                                key: 'close',
+                                group: 'close',
+                                label: t('action.close'),
+                                shortcut: 'Ctrl+W',
+                                disabled: soleHomeTab,
+                                onSelect: () => void c.closeDocument(tab),
+                              },
+                              {
+                                key: 'close-others',
+                                group: 'close',
+                                label: t('shell.tabs.closeOthers'),
+                                disabled: c.tabs.length <= 1,
+                                onSelect: () => void c.closeOtherDocuments(tab),
+                              },
+                              {
+                                key: 'close-right',
+                                group: 'close',
+                                label: t('shell.tabs.closeToRight'),
+                                disabled: index >= c.tabs.length - 1,
+                                onSelect: () => void c.closeDocumentsToRight(tab),
+                              },
+                              {
+                                key: 'close-all',
+                                group: 'close',
+                                label: t('shell.tabs.closeAll'),
+                                disabled: soleHomeTab,
+                                onSelect: () => void c.closeAllDocuments(),
+                              },
+                              ...extraItems,
+                            ],
+                          };
+                        })}
+                      />
+                      <Tooltip label={t('shell.app.openConfiguration')}>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={t('shell.app.openConfiguration')}
+                          onClick={() => c.openDocument({ kind: 'configuration' })}
+                        >
+                          <Plus size={iconSize.control} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                      <div
+                        className="document-tabs-drag-track"
+                        data-testid="document-tabs-drag-track"
+                        data-tauri-drag-region
+                      />
+                    </div>
+                  </div>
+                  <div
+                    className="document-content"
+                    {...tabPanelProps('documents', tabKey(activeDocument))}
+                  >
+                    <Suspense
+                      fallback={
+                        <div
+                          className="document-view-fallback"
+                          aria-busy="true"
+                          data-testid="document-view-fallback"
+                        />
+                      }
+                    >
+                      {activeDocument.kind === 'architecture' ? (
+                        <ArchitectureCanvas controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'communication' ? (
+                        <CommunicationView controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'diagnostics' ? (
+                        <DiagnosticsView controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'scheduling' ? (
+                        <SchedulingView controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'testbench' ? (
+                        <TestbenchView controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'project-entry' ? (
+                        <SourceEntry controller={c} logo={logo} />
+                      ) : null}
+                      {activeDocument.kind === 'configuration' ? (
+                        <ConfigurationDocument controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'integration' ? (
+                        <IntegrationPanel controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'delivery' ? (
+                        <IntegrationDelivery controller={c} active />
+                      ) : null}
+                      {activeDocument.kind === 'source' ? (
+                        <div className="source-document stage-fluid">
+                          <header className="source-heading">
+                            <h2>{labelFromPath(source?.path ?? '')}</h2>
+                            <span
+                              className="mono source-path"
+                              title={displayPath(source?.path ?? '')}
+                            >
+                              {displayPath(source?.path ?? '')}
+                            </span>
+                            {source ? (
+                              <CopyText
+                                text={displayPath(source.path)}
+                                label={t('action.copyPath')}
+                              />
+                            ) : null}
+                            <span className="role-tag">{t('editor.common.readonly')}</span>
+                          </header>
+                          <p className="field-help">
+                            {source?.readonly
+                              ? t('shell.app.sourceReadonly')
+                              : t('shell.app.sourceTransaction')}
+                          </p>
+                          {source &&
+                          c.activeSourceId === source.sourceId &&
+                          c.sourceText !== null ? (
+                            <TextSnapshot
+                              key={source?.sourceId}
+                              text={c.sourceText}
+                              label={t('shell.app.fullSource')}
+                            />
+                          ) : (
+                            <p>{t('shell.app.noSource')}</p>
+                          )}
+                        </div>
+                      ) : null}
+                    </Suspense>
+                  </div>
+                </>
+              ) : (
+                <SourceEntry controller={c} logo={logo} />
+              )}
+              {!c.native ? <p className="notice info">{t('shell.app.browser')}</p> : null}
+              {c.capabilities?.ruleError ? (
+                <p className="notice error" role="alert">
+                  {t('shell.app.ruleError', { error: text(c.capabilities.ruleError) })}
+                </p>
+              ) : null}
+              {c.workspace ? <ToolWindows controller={c} /> : null}
+            </section>
+            {c.workspace && inspectorPhase !== 'unmounted' ? (
+              <aside
+                ref={inspectorRef}
+                className={`inspector-pane${inspectorPhase !== 'open' ? ' is-collapsed' : ''}`}
+                data-testid="auxiliary-drawer"
+                aria-label={t('shell.app.drawerControls')}
+                aria-hidden={!c.inspectorVisible || undefined}
+                inert={!c.inspectorVisible || undefined}
+              >
+                {c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
+                <div className="inspector-pane-inner">
+                  <div className="panel-tabs">
+                    <Tabs
+                      id="inspector"
+                      label={t('shell.app.inspectorViews')}
+                      selected={activeDrawerTab}
+                      onSelect={c.setInspectorTab}
+                      items={[
+                        { key: 'references', label: t('shell.app.references') },
+                        { key: 'changes', label: t('shell.app.changes') },
+                        { key: 'help', label: t('shell.app.fieldHelp') },
+                      ]}
                     />
-                    <Tooltip label={t('shell.app.openConfiguration')}>
+                    <Tooltip label={t('shell.app.collapseInspector')}>
                       <button
                         type="button"
                         className="icon-button"
-                        aria-label={t('shell.app.openConfiguration')}
-                        onClick={() => c.openDocument({ kind: 'configuration' })}
+                        aria-label={t('shell.app.collapseInspector')}
+                        onClick={() => c.setInspectorVisible(false)}
                       >
-                        <Plus size={iconSize.control} aria-hidden="true" />
+                        <ChevronRight size={iconSize.control} aria-hidden="true" />
                       </button>
                     </Tooltip>
-                    <div
-                      className="document-tabs-drag-track"
-                      data-testid="document-tabs-drag-track"
-                      data-tauri-drag-region
-                    />
+                  </div>
+                  <div
+                    className="inspector-scroll"
+                    {...tabPanelProps('inspector', activeDrawerTab)}
+                  >
+                    <ObjectInspector controller={c} />
                   </div>
                 </div>
-                <div
-                  className="document-content"
-                  {...tabPanelProps('documents', tabKey(activeDocument))}
-                >
-                  <Suspense
-                    fallback={
-                      <div
-                        className="document-view-fallback"
-                        aria-busy="true"
-                        data-testid="document-view-fallback"
-                      />
-                    }
-                  >
-                    {activeDocument.kind === 'architecture' ? (
-                      <ArchitectureCanvas controller={c} />
-                    ) : null}
-                    {activeDocument.kind === 'communication' ? (
-                      <CommunicationView controller={c} />
-                    ) : null}
-                    {activeDocument.kind === 'diagnostics' ? (
-                      <DiagnosticsView controller={c} />
-                    ) : null}
-                    {activeDocument.kind === 'scheduling' ? (
-                      <SchedulingView controller={c} />
-                    ) : null}
-                    {activeDocument.kind === 'testbench' ? <TestbenchView controller={c} /> : null}
-                    {activeDocument.kind === 'project-entry' ? (
-                      <SourceEntry controller={c} logo={logo} />
-                    ) : null}
-                    {activeDocument.kind === 'configuration' ? (
-                      <ConfigurationDocument controller={c} />
-                    ) : null}
-                    {activeDocument.kind === 'integration' ? (
-                      <IntegrationPanel controller={c} />
-                    ) : null}
-                    {activeDocument.kind === 'delivery' ? (
-                      <IntegrationDelivery controller={c} active />
-                    ) : null}
-                    {activeDocument.kind === 'source' ? (
-                      <div className="source-document stage-fluid">
-                        <header className="source-heading">
-                          <h2>{labelFromPath(source?.path ?? '')}</h2>
-                          <span
-                            className="mono source-path"
-                            title={displayPath(source?.path ?? '')}
-                          >
-                            {displayPath(source?.path ?? '')}
-                          </span>
-                          {source ? (
-                            <CopyText
-                              text={displayPath(source.path)}
-                              label={t('action.copyPath')}
-                            />
-                          ) : null}
-                          <span className="role-tag">{t('editor.common.readonly')}</span>
-                        </header>
-                        <p className="field-help">
-                          {source?.readonly
-                            ? t('shell.app.sourceReadonly')
-                            : t('shell.app.sourceTransaction')}
-                        </p>
-                        {source && c.activeSourceId === source.sourceId && c.sourceText !== null ? (
-                          <TextSnapshot
-                            key={source?.sourceId}
-                            text={c.sourceText}
-                            label={t('shell.app.fullSource')}
-                          />
-                        ) : (
-                          <p>{t('shell.app.noSource')}</p>
-                        )}
-                      </div>
-                    ) : null}
-                  </Suspense>
-                </div>
-              </>
-            ) : (
-              <SourceEntry controller={c} logo={logo} />
-            )}
-            {!c.native ? <p className="notice info">{t('shell.app.browser')}</p> : null}
-            {c.capabilities?.ruleError ? (
-              <p className="notice error" role="alert">
-                {t('shell.app.ruleError', { error: text(c.capabilities.ruleError) })}
-              </p>
+              </aside>
             ) : null}
-            {c.workspace ? <ToolWindows controller={c} /> : null}
-          </section>
-          {c.workspace && inspectorPhase !== 'unmounted' ? (
-            <aside
-              ref={inspectorRef}
-              className={`inspector-pane${inspectorPhase !== 'open' ? ' is-collapsed' : ''}`}
-              data-testid="auxiliary-drawer"
-              aria-label={t('shell.app.drawerControls')}
-              aria-hidden={!c.inspectorVisible || undefined}
-              inert={!c.inspectorVisible || undefined}
-            >
-              {c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
-              <div className="inspector-pane-inner">
-                <div className="panel-tabs">
-                  <Tabs
-                    id="inspector"
-                    label={t('shell.app.inspectorViews')}
-                    selected={activeDrawerTab}
-                    onSelect={c.setInspectorTab}
-                    items={[
-                      { key: 'references', label: t('shell.app.references') },
-                      { key: 'changes', label: t('shell.app.changes') },
-                      { key: 'help', label: t('shell.app.fieldHelp') },
-                    ]}
-                  />
-                  <Tooltip label={t('shell.app.collapseInspector')}>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('shell.app.collapseInspector')}
-                      onClick={() => c.setInspectorVisible(false)}
-                    >
-                      <ChevronRight size={iconSize.control} aria-hidden="true" />
-                    </button>
-                  </Tooltip>
-                </div>
-                <div className="inspector-scroll" {...tabPanelProps('inspector', activeDrawerTab)}>
-                  <ObjectInspector controller={c} />
-                </div>
-              </div>
-            </aside>
-          ) : null}
-        </main>
-        <footer className="statusbar" data-testid="workbench-statusbar">
-          <span>
-            {c.projection?.release ??
-              c.capabilities?.ruleSetIdentity?.release ??
-              t('shell.app.rulesNotReady')}
-          </span>
-          <span className="statusbar-item">
-            {c.unapplied ? (
-              <>
-                <TriangleAlert size={12} className="statusbar-icon is-warning" aria-hidden="true" />
-                <span>{t('shell.app.unapplied')}</span>
-              </>
-            ) : projectNeedsSave(c) ? (
-              <Tooltip label={t('shell.app.statusbarUnsavedHint')}>
-                <button
-                  type="button"
-                  className="ghost-button statusbar-status-btn statusbar-unsaved-btn"
-                  data-testid="statusbar-unsaved-btn"
-                  onClick={() => dispatchCommand('preview-save')}
-                >
+          </main>
+          <footer className="statusbar" data-testid="workbench-statusbar">
+            <span>
+              {c.projection?.release ??
+                c.capabilities?.ruleSetIdentity?.release ??
+                t('shell.app.rulesNotReady')}
+            </span>
+            <span className="statusbar-item">
+              {c.unapplied ? (
+                <>
                   <TriangleAlert
                     size={12}
                     className="statusbar-icon is-warning"
                     aria-hidden="true"
                   />
-                  <span>{t('shell.app.unsaved')}</span>
-                </button>
-              </Tooltip>
-            ) : c.workspace ? (
-              <>
-                <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
-                <span>{t('shell.stage.saved')}</span>
-              </>
-            ) : (
-              <span>{t('shell.app.noProject')}</span>
-            )}
-          </span>
-          <span className="toolbar-spacer" />
-          {c.workspace ? (
-            <button
-              type="button"
-              className="ghost-button statusbar-status-btn"
-              onClick={() => c.setToolWindow(c.busy ? 'log' : 'problems')}
-            >
-              {c.busy ? (
-                <span className="busy-indicator" aria-hidden="true" />
-              ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
-                <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
-              ) : c.stages.validate.state === 'done' ? (
-                <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
-              ) : null}
-              <span>
-                {c.busy
-                  ? t('shell.busy', { operation: text(c.busy) })
-                  : c.stages.validate.state === 'pending'
-                    ? t('shell.app.autoCheck', { count: c.errorCount })
-                    : text(c.stages.validate.detail)}
-              </span>
-            </button>
-          ) : null}
-          <span
-            className="visually-hidden"
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            data-testid="statusbar-update-live"
-          >
-            {updateStatusAnnouncement}
-          </span>
-          {c.updateInstalling || availableUpdateVersion ? (
-            <Tooltip
-              label={t('shell.app.openUpdateSettingsHint', {
-                version: c.updateProgress?.version ?? availableUpdateVersion ?? '',
-              })}
-            >
+                  <span>{t('shell.app.unapplied')}</span>
+                </>
+              ) : projectNeedsSave(c) ? (
+                <Tooltip label={t('shell.app.statusbarUnsavedHint')}>
+                  <button
+                    type="button"
+                    className="ghost-button statusbar-status-btn statusbar-unsaved-btn"
+                    data-testid="statusbar-unsaved-btn"
+                    onClick={() => dispatchCommand('preview-save')}
+                  >
+                    <TriangleAlert
+                      size={12}
+                      className="statusbar-icon is-warning"
+                      aria-hidden="true"
+                    />
+                    <span>{t('shell.app.unsaved')}</span>
+                  </button>
+                </Tooltip>
+              ) : c.workspace ? (
+                <>
+                  <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
+                  <span>{t('shell.stage.saved')}</span>
+                </>
+              ) : (
+                <span>{t('shell.app.noProject')}</span>
+              )}
+            </span>
+            <span className="toolbar-spacer" />
+            {c.workspace ? (
               <button
                 type="button"
-                className="ghost-button statusbar-status-btn statusbar-update-btn"
-                data-testid="statusbar-update-entry"
-                onClick={() => {
-                  rememberDialogOpener();
-                  c.setSettingsCategory('updates');
-                  c.setSettingsOpen(true);
-                }}
+                className="ghost-button statusbar-status-btn"
+                onClick={() => c.setToolWindow(c.busy ? 'log' : 'problems')}
               >
-                <Download size={12} className="statusbar-icon is-update" aria-hidden="true" />
-                <span>{statusbarUpdateLabel}</span>
+                {c.busy ? (
+                  <span className="busy-indicator" aria-hidden="true" />
+                ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
+                  <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
+                ) : c.stages.validate.state === 'done' ? (
+                  <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
+                ) : null}
+                <span>
+                  {c.busy
+                    ? t('shell.busy', { operation: text(c.busy) })
+                    : c.stages.validate.state === 'pending'
+                      ? t('shell.app.autoCheck', { count: c.errorCount })
+                      : text(c.stages.validate.detail)}
+                </span>
               </button>
-            </Tooltip>
-          ) : null}
-          <span>
-            {targetLabel(c.buildTarget)} ·{' '}
-            {c.capabilities?.nativeExecution
-              ? t('shell.app.nativeExecution')
-              : t('shell.app.noNativeExecution')}
-          </span>
-        </footer>
-        {c.notice && !previewOpen && !c.settingsOpen && !startSurface ? (
-          <WorkspaceNoticeToast
-            notice={c.notice}
-            hasProblems={c.problemCount > 0}
-            onDismiss={() => c.setNotice(null)}
-            onOpenProblems={() => c.setToolWindow('problems')}
-            onOpenLog={() => c.setToolWindow('log')}
-            onDetails={
-              c.notice.rejected && c.rejection
-                ? () => {
-                    c.setToolWindow('problems');
-                    requestAnimationFrame(() =>
-                      // preventScroll: focusing would also scroll the fixed shell.
-                      document.getElementById('rejection-details')?.focus({ preventScroll: true }),
-                    );
-                  }
-                : undefined
-            }
-          />
-        ) : null}
-        {c.settingsOpen ? (
-          <Suspense fallback={modalLoadingShield}>
-            <SettingsPage controller={c} />
-          </Suspense>
-        ) : null}
-        {previewOpen ? (
-          <Suspense fallback={modalLoadingShield}>
-            <PreviewDialogs controller={c} />
-          </Suspense>
-        ) : null}
-        {paletteMode ? (
-          <Suspense fallback={modalLoadingShield}>
-            <CommandPalette
-              mode={paletteMode}
-              onModeChange={setPaletteMode}
-              commands={commands}
-              quickOpenItems={quickOpenItems}
-              onRun={dispatchCommand}
-              onSelectItem={handleQuickOpenSelect}
-              onClose={() => setPaletteMode(null)}
+            ) : null}
+            <span
+              className="visually-hidden"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="statusbar-update-live"
+            >
+              {updateStatusAnnouncement}
+            </span>
+            {c.updateInstalling || availableUpdateVersion ? (
+              <Tooltip
+                label={t('shell.app.openUpdateSettingsHint', {
+                  version: c.updateProgress?.version ?? availableUpdateVersion ?? '',
+                })}
+              >
+                <button
+                  type="button"
+                  className="ghost-button statusbar-status-btn statusbar-update-btn"
+                  data-testid="statusbar-update-entry"
+                  onClick={() => {
+                    rememberDialogOpener();
+                    c.setSettingsCategory('updates');
+                    c.setSettingsOpen(true);
+                  }}
+                >
+                  <Download size={12} className="statusbar-icon is-update" aria-hidden="true" />
+                  <span>{statusbarUpdateLabel}</span>
+                </button>
+              </Tooltip>
+            ) : null}
+            <span>
+              {targetLabel(c.buildTarget)} ·{' '}
+              {c.capabilities?.nativeExecution
+                ? t('shell.app.nativeExecution')
+                : t('shell.app.noNativeExecution')}
+            </span>
+          </footer>
+          {c.notice && !previewOpen && !c.settingsOpen && !startSurface ? (
+            <WorkspaceNoticeToast
+              notice={c.notice}
+              hasProblems={c.problemCount > 0}
+              onDismiss={() => c.setNotice(null)}
+              onOpenProblems={() => c.setToolWindow('problems')}
+              onOpenLog={() => c.setToolWindow('log')}
+              onDetails={
+                c.notice.rejected && c.rejection
+                  ? () => {
+                      c.setToolWindow('problems');
+                      requestAnimationFrame(() =>
+                        // preventScroll: focusing would also scroll the fixed shell.
+                        document
+                          .getElementById('rejection-details')
+                          ?.focus({ preventScroll: true }),
+                      );
+                    }
+                  : undefined
+              }
             />
-          </Suspense>
-        ) : null}
-        {help ? (
-          <Dialog title={t('shell.command.help')} onClose={() => setHelp(false)}>
-            <h3>{t('shell.help.instructions')}</h3>
-            <ol>
-              <li>
-                <strong>{t('shell.help.openTitle')}</strong>
-                {t('shell.help.open')}
-              </li>
-              <li>
-                <strong>{t('shell.help.editTitle')}</strong>
-                {t('shell.help.edit')}
-              </li>
-              <li>
-                <strong>{t('shell.help.saveTitle')}</strong>
-                {t('shell.help.save')}
-              </li>
-              <li>
-                <strong>{t('shell.help.deliverTitle')}</strong>
-                {t('shell.help.deliver')}
-              </li>
-            </ol>
-            <p>
-              <strong>{t('shell.help.layoutTitle')}</strong>
-              {t('shell.help.layout')}
-            </p>
-            <h3>{t('shell.help.shortcuts')}</h3>
-            <KeyValueList>
-              <KeyValueRow label="Ctrl+P">
-                <span>{t('shell.help.shortcutQuickOpen')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+K">
-                <span>{t('shell.app.commandSearch')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+S">
-                <span>{t('action.save')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+Shift+S">
-                <span>{t('action.previewSave')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+N">
-                <span>{t('action.newProject')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+O">
-                <span>{t('action.importArxml')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+W">
-                <span>{t('action.closeTab')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+Tab / Ctrl+Shift+Tab">
-                <span>{t('shell.help.shortcutSwitchTabs')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+B">
-                <span>{t('shell.command.tree')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+J">
-                <span>{t('shell.command.toggleBottomPanel')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+,">
-                <span>{t('action.settings')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Alt+← / Alt+→">
-                <span>{t('shell.help.shortcutHistory')}</span>
-              </KeyValueRow>
-              <KeyValueRow label="Ctrl+= / Ctrl+- / Ctrl+0">
-                <span>{t('shell.help.shortcutZoom')}</span>
-              </KeyValueRow>
-            </KeyValueList>
-            <h3>{t('shell.help.dependencies')}</h3>
-            <p>{t('shell.help.dependencyText')}</p>
-            <h3>{t('shell.help.support')}</h3>
-            <p>{t('shell.help.coverage')}</p>
-            <p>{t('shell.help.can')}</p>
-            <p>{t('shell.help.inputs')}</p>
-            <p>{t('shell.help.extensions')}</p>
-            <p>{t('shell.help.application')}</p>
-            <p>{t('shell.help.preflight')}</p>
-          </Dialog>
-        ) : null}
-        {dragHovering ? (
-          <div className="drop-overlay" role="status" aria-live="polite" data-testid="drop-overlay">
-            <div className="drop-overlay-card">
-              <FolderTree size={28} aria-hidden="true" />
-              <strong>{t('shell.drop.title')}</strong>
-              <p>{t('shell.drop.subtitle')}</p>
+          ) : null}
+          {c.settingsOpen ? (
+            <Suspense fallback={modalLoadingShield}>
+              <SettingsPage controller={c} />
+            </Suspense>
+          ) : null}
+          {previewOpen ? (
+            <Suspense fallback={modalLoadingShield}>
+              <PreviewDialogs controller={c} />
+            </Suspense>
+          ) : null}
+          {paletteMode ? (
+            <Suspense fallback={modalLoadingShield}>
+              <CommandPalette
+                mode={paletteMode}
+                onModeChange={setPaletteMode}
+                commands={commands}
+                quickOpenItems={quickOpenItems}
+                onRun={dispatchCommand}
+                onSelectItem={handleQuickOpenSelect}
+                onClose={() => setPaletteMode(null)}
+              />
+            </Suspense>
+          ) : null}
+          {help ? (
+            <Dialog title={t('shell.command.help')} onClose={() => setHelp(false)}>
+              <h3>{t('shell.help.instructions')}</h3>
+              <ol>
+                <li>
+                  <strong>{t('shell.help.openTitle')}</strong>
+                  {t('shell.help.open')}
+                </li>
+                <li>
+                  <strong>{t('shell.help.editTitle')}</strong>
+                  {t('shell.help.edit')}
+                </li>
+                <li>
+                  <strong>{t('shell.help.saveTitle')}</strong>
+                  {t('shell.help.save')}
+                </li>
+                <li>
+                  <strong>{t('shell.help.deliverTitle')}</strong>
+                  {t('shell.help.deliver')}
+                </li>
+              </ol>
+              <p>
+                <strong>{t('shell.help.layoutTitle')}</strong>
+                {t('shell.help.layout')}
+              </p>
+              <h3>{t('shell.help.shortcuts')}</h3>
+              <KeyValueList>
+                <KeyValueRow label="Ctrl+P">
+                  <span>{t('shell.help.shortcutQuickOpen')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+K">
+                  <span>{t('shell.app.commandSearch')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+S">
+                  <span>{t('action.save')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+Shift+S">
+                  <span>{t('action.previewSave')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+N">
+                  <span>{t('action.newProject')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+O">
+                  <span>{t('action.importArxml')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+W">
+                  <span>{t('action.closeTab')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+Tab / Ctrl+Shift+Tab">
+                  <span>{t('shell.help.shortcutSwitchTabs')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+B">
+                  <span>{t('shell.command.tree')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+J">
+                  <span>{t('shell.command.toggleBottomPanel')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+,">
+                  <span>{t('action.settings')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Alt+← / Alt+→">
+                  <span>{t('shell.help.shortcutHistory')}</span>
+                </KeyValueRow>
+                <KeyValueRow label="Ctrl+= / Ctrl+- / Ctrl+0">
+                  <span>{t('shell.help.shortcutZoom')}</span>
+                </KeyValueRow>
+              </KeyValueList>
+              <h3>{t('shell.help.dependencies')}</h3>
+              <p>{t('shell.help.dependencyText')}</p>
+              <h3>{t('shell.help.support')}</h3>
+              <p>{t('shell.help.coverage')}</p>
+              <p>{t('shell.help.can')}</p>
+              <p>{t('shell.help.inputs')}</p>
+              <p>{t('shell.help.extensions')}</p>
+              <p>{t('shell.help.application')}</p>
+              <p>{t('shell.help.preflight')}</p>
+            </Dialog>
+          ) : null}
+          {dragHovering ? (
+            <div
+              className="drop-overlay"
+              role="status"
+              aria-live="polite"
+              data-testid="drop-overlay"
+            >
+              <div className="drop-overlay-card">
+                <FolderTree size={28} aria-hidden="true" />
+                <strong>{t('shell.drop.title')}</strong>
+                <p>{t('shell.drop.subtitle')}</p>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      </TooltipProvider>
     </WorkbenchStoreContext.Provider>
   );
 }

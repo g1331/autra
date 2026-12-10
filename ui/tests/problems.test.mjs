@@ -299,8 +299,8 @@ test('automatic-check caption and summaries share type and spacing while keeping
     const view = render(createElement(ToolWindows, { controller: c }));
     const strip = view.container.querySelector('.validation-scopes');
     const caption = strip.querySelector(':scope > p');
-    const summaries = [...strip.querySelectorAll('summary')];
-    expect(summaries).toHaveLength(4);
+    const triggers = [...strip.querySelectorAll('.validation-scope-item > .disclosure-trigger')];
+    expect(triggers).toHaveLength(4);
     const metrics = (node) => {
       const css = getComputedStyle(node);
       return [
@@ -312,11 +312,11 @@ test('automatic-check caption and summaries share type and spacing while keeping
         css.marginBottom,
       ];
     };
-    for (const summary of summaries) {
-      expect(metrics(summary)).toEqual(metrics(caption));
-      expect(summary.parentElement.tagName).toBe('DETAILS');
-      expect(getComputedStyle(summary.parentElement).marginTop).toBe('0px');
-      expect(summary.parentElement.textContent).toContain('Coverage detail');
+    for (const trigger of triggers) {
+      expect(metrics(trigger)).toEqual(metrics(caption));
+      expect(trigger.parentElement.classList.contains('disclosure')).toBe(true);
+      expect(getComputedStyle(trigger.parentElement).marginTop).toBe('0px');
+      expect(trigger.parentElement.textContent).toContain('Coverage detail');
     }
   } finally {
     style.remove();

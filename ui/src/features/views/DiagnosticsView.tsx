@@ -346,7 +346,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
           {/* SUB-TAB 1: DIDs (0x22 / 0x2E) */}
           {activeTab === 'did' ? (
-            <div className="eng-table-wrap" data-testid="diag-panel-did">
+            <div className="eng-table-wrap view-fade-pane" data-testid="diag-panel-did">
               <table className="eng-table diag-did-table">
                 <thead>
                   <tr>
@@ -623,7 +623,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
           {/* SUB-TAB 2: Security (0x27) & Routines (0x31) */}
           {activeTab === 'security' ? (
-            <div data-testid="diag-panel-security">
+            <div className="view-fade-pane" data-testid="diag-panel-security">
               <div className="diag-section-head">
                 <h2 className="diag-section-title">
                   {t('editor.diag.secSectionTitle')}
@@ -961,7 +961,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
           {/* SUB-TAB 3: Fault Events & DTC (Dem) */}
           {activeTab === 'dem' ? (
-            <div data-testid="diag-panel-dem">
+            <div className="view-fade-pane" data-testid="diag-panel-dem">
               {!diag.dem.available ? (
                 <div className="scope-notice" data-testid="diag-dem-unconfigured">
                   <span className="role-tag role-gold">Dem</span>
@@ -1201,7 +1201,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
           {/* SUB-TAB 4: Non-Volatile Storage (NvM / Fee / Crc) */}
           {activeTab === 'nvm' ? (
-            <div data-testid="diag-panel-nvm">
+            <div className="view-fade-pane" data-testid="diag-panel-nvm">
               {!diag.nvm.available ? (
                 <div className="scope-notice" data-testid="diag-nvm-unconfigured">
                   <span className="role-tag role-teal">NvM · Fee</span>

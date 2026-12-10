@@ -160,11 +160,7 @@
 .tool-content .workflow-page {
   padding: 8px 0;
 }
-summary {
-  cursor: pointer;
-  padding: 7px 0;
-}
-details + details {
+.tool-log-entry + .tool-log-entry {
   margin-top: 4px;
 }
 .validation-scopes {
@@ -175,33 +171,28 @@ details + details {
   font-size: 12px;
 }
 .validation-scopes > p,
-.validation-scopes summary {
+.validation-scopes .validation-scope-item > .disclosure-trigger {
   margin: 0;
   padding: 4px 0;
+  min-height: 0;
   font-size: 12px;
   line-height: 1.6;
 }
-.validation-scopes summary {
-  display: inline-flex;
-  align-items: center;
-  list-style: none;
-}
-.validation-scopes summary::-webkit-details-marker {
-  display: none;
-}
-.validation-scopes summary > svg {
-  margin: 0 4px 0 0;
-}
-.validation-scopes details[open] > summary > svg {
-  transform: rotate(90deg);
-}
-.validation-scopes > details {
+.validation-scopes .validation-scope-item {
   margin: 0;
 }
-.validation-scopes details[open] {
+.validation-scopes .validation-scope-item[data-open='true'] {
   flex-basis: 100%;
 }
-.validation-scopes details > p {
+.validation-scope-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.validation-scopes .validation-scope-item .disclosure-panel {
+  padding: 2px 0 4px;
+}
+.validation-scopes .validation-scope-item .disclosure-panel > p {
   margin: 2px 0 2px 18px;
 }
 .tool-status-line {

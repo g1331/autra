@@ -1,11 +1,10 @@
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Box,
   Braces,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsDownUp,
@@ -156,6 +155,33 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     return () => observer.disconnect();
   }, []);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['group:bsw']));
+  const [justExpandedParentKey, setJustExpandedParentKey] = useState<string | null>(null);
+  const justExpandedTimer = useRef<number | null>(null);
+  const clearJustExpanded = useCallback(() => {
+    if (justExpandedTimer.current !== null) {
+      window.clearTimeout(justExpandedTimer.current);
+      justExpandedTimer.current = null;
+    }
+    setJustExpandedParentKey(null);
+  }, []);
+  const markExpandedParent = useCallback((key: string) => {
+    if (justExpandedTimer.current !== null) {
+      window.clearTimeout(justExpandedTimer.current);
+    }
+    setJustExpandedParentKey(key);
+    justExpandedTimer.current = window.setTimeout(() => {
+      justExpandedTimer.current = null;
+      setJustExpandedParentKey(null);
+    }, 120);
+  }, []);
+  useEffect(
+    () => () => {
+      if (justExpandedTimer.current !== null) {
+        window.clearTimeout(justExpandedTimer.current);
+      }
+    },
+    [],
+  );
   const index = useMemo(() => {
     const projection = c.projection;
     const objects = projection?.objects ?? [];
@@ -321,6 +347,8 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     if (c.treeMode !== 'objects') return null;
     const toggle = (key: string, expanded: boolean) => {
       actions.current.setTreeRevealId(null);
+      if (expanded) clearJustExpanded();
+      else markExpandedParent(key);
       setCollapsed((previous) => {
         const next = new Set(previous);
         if (expanded) next.add(key);
@@ -380,7 +408,15 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           data-tree-key={node.key}
           data-parent-key={parent ?? undefined}
           data-object-id={object?.objectId}
-          className={node.type === 'group' ? 'tree-row tree-group' : 'tree-row'}
+          className={[
+            'tree-row',
+            node.type === 'group' ? 'tree-group' : '',
+            justExpandedParentKey !== null && parent === justExpandedParentKey
+              ? 'is-just-expanded'
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{
             paddingLeft: `${depth * 12}px`,
             position: 'absolute',
@@ -409,11 +445,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                 toggle(node.key, expanded);
               }}
             >
-              {expanded ? (
-                <ChevronDown size={iconSize.inline} aria-hidden="true" />
-              ) : (
-                <ChevronRight size={iconSize.inline} aria-hidden="true" />
-              )}
+              <ChevronRight size={iconSize.inline} className="tree-chevron" aria-hidden="true" />
             </button>
           ) : (
             <span className="tree-spacer" />
@@ -439,6 +471,9 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     mounted,
     language,
     t,
+    justExpandedParentKey,
+    clearJustExpanded,
+    markExpandedParent,
   ]);
   const sourceQuery = c.treeFilter.trim().toLocaleLowerCase();
   const sources =
@@ -490,6 +525,11 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       const id = active.dataset.treeKey;
       if (!id) return;
       c.setTreeRevealId(null);
+      if (event.key === 'ArrowRight' && active.getAttribute('aria-expanded') === 'false') {
+        markExpandedParent(id);
+      } else if (event.key === 'ArrowLeft') {
+        clearJustExpanded();
+      }
       setCollapsed((previous) => {
         const next = new Set(previous);
         if (event.key === 'ArrowLeft') next.add(id);
@@ -594,12 +634,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             <div
               ref={scroller}
               className="tree-content"
-              onScroll={(event) =>
+              onScroll={(event) => {
+                if (justExpandedParentKey !== null) clearJustExpanded();
                 setViewport({
                   top: event.currentTarget.scrollTop,
                   height: event.currentTarget.clientHeight || window.innerHeight,
-                })
-              }
+                });
+              }}
               onFocusCapture={(event) =>
                 setFocusedKey(
                   event.target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey ?? null,

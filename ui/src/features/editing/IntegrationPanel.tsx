@@ -3,6 +3,7 @@ import { VariantEditor } from './VariantEditor';
 import type { Workbench } from '../../app/useWorkbench';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
+import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { applicationPeriodMs } from './applicationPeriod';
 
@@ -353,8 +354,11 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                   />
                 </label>
                 {connections.length > 0 && (
-                  <details className="integration-connections">
-                    <summary>{t('shell.integration.connections')}</summary>
+                  <Disclosure
+                    variant="inline"
+                    className="integration-connections"
+                    label={t('shell.integration.connections')}
+                  >
                     <div className="integration-fields">
                       {connections.map((binding) => {
                         const same = (item: { object: string; definition: string }) =>
@@ -402,7 +406,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                         );
                       })}
                     </div>
-                  </details>
+                  </Disclosure>
                 )}
               </div>
               {plan.diagnostic && (

@@ -287,9 +287,12 @@ M1 基线采用**“左侧可折叠轻导航轨 + 中央宽阔主舞台 + 按需
 
 工作台动效采用克制工业基线（token 定义在 `ui/src/shared/ui/base.css`），全站禁止弹簧过冲（贝塞尔曲线 `y <= 1`）且单次过渡不超过 `180ms`：
 
-- **时长与曲线**：`--motion-instant: 90ms`（浮层退出／微反馈）、`--motion-overlay: 120ms`（菜单、下拉、遮罩入场）、`--motion-panel: 160ms`（左导航轨、工程树、右侧辅助抽屉与底部工具窗展开／收起）、`--motion-reorder: 140ms`（标签页重排让位、对话框与通知卡片入场）；入场曲线 `--motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1)`，退出曲线 `--motion-ease-exit: cubic-bezier(0.4, 0, 1, 1)`。
+- **时长与曲线**：`--motion-instant: 95ms`（浮层／弹窗退场、Tooltip 隐藏）、`--motion-overlay: 145ms`（下拉框、Popover、菜单轴向舒展入场）、`--motion-panel: 165ms`（左导航轨、工程树、右侧辅助抽屉、底部工具窗与内部折叠面板开合）、`--motion-reorder: 140ms`（标签页重排让位、对话框与通知卡片入场）、`--motion-view: 95ms`（子视图／设置分类切换原地微淡入，起始 `opacity: 0.45` 避免深色闪黑）；入场曲线 `--motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1)`，退出曲线 `--motion-ease-exit: cubic-bezier(0.4, 0, 1, 1)`。
+- **浮层统一接入**：所有新增下拉框、气泡（Popover）、菜单须使用 `SelectField` 或 Radix Content 并挂载 `autra-overlay-in / out`（含四向 `--overlay-shift-x / y`）与精确 `transform-origin`，禁止零动画裸浮层；对话框与命令面板通过 `useAnimatedDismiss` 受控播放 `data-state="closed"` 退场动画，执行跳转命令时 0ms 直通卸载防叠影。
+- **折叠统一复用原语**：页面内部任何非虚拟化折叠区须复用 `<Disclosure>` 或 `<CollapsiblePanel>`（纯 CSS Grid `0fr → 1fr` + 单旋转箭头 + 收起态 `aria-hidden="true"` 与 `inert`），禁止裸写 `{open && ...}` 硬切、禁止原生 `<details>` 与两枚箭头图标硬换、禁止依赖 WebKitGTK 未支持的 `::details-content`；虚拟滚动工程树保持平铺定位，采用单一旋转箭头与手动展开时的轻量子节点淡入，滚轮滚动 0 动画。
+- **禁止局部嵌套 `Tooltip.Provider`**：所有提示统一使用 `<Tooltip>` 共享根级 `<TooltipProvider delayDuration={450} skipDelayDuration={300}>`（单测孤立渲染时自动回退本地 Provider），严禁在业务组件内自行新建 `Tooltip.Provider`。
 - **零延迟与无折行护栏**：拖拽面板分割线（`.panel-resizing`）期间强制关闭面板过渡，确保 1:1 跟手；高频编辑微交互（表格筛选、行内输入、`focus-visible` 焦点环、位图点击、ECU 实时报文追加）保持 `0ms` 即时响应；导航轨展开／收起保持图标水平坐标零跳变；工程树与辅助抽屉采用外层裁切 + 内层定宽避免过渡期文字折行（`<= 1280px` 覆层抽屉走 GPU `translateX`）；工作区文档标签栏支持 Pointer Events 水平拖拽重排（`6px` 阈值、边缘自动滚屏）、滚轮横向平移、隐藏原生滚动条与 18px 边缘渐隐遮罩。
-- **减少动态效果**：`@media (prefers-reduced-motion: reduce)` 与 `:root[data-reduced-motion='true']` 将全部动效时长归零并关闭过渡／动画。
+- **双轨减少动态效果强制兼容**：所有新增动效必须引用 `--motion-*` CSS 变量并同步覆盖 `@media (prefers-reduced-motion: reduce)` 与 `:root[data-reduced-motion='true']`，确保系统设置与应用设置同步零延时降级。
 
 ## Shapes
 

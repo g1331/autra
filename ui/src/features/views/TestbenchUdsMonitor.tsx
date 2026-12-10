@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Copy, RefreshCw, RotateCcw } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { ChevronDown, Copy, RefreshCw, RotateCcw } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { UdsResponseView } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
+import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { decodeIso14229DtcStatusBits, decodePrintableAsciiFromHex } from './TestbenchDtcDecoder';
 import type { UdsConsoleTab } from './TestbenchUdsConsole';
 
@@ -35,6 +36,7 @@ export function TestbenchUdsMonitor({
   onSelectUdsTab: (tab: UdsConsoleTab) => void;
 }) {
   const { t, language } = useLocale();
+  const snapPanelId = useId();
   const [snapCollapsed, setSnapCollapsed] = useState(false);
 
   // Locate the most recent DTC read (0x59 02 / 0x59 0A) and whether a 0x54 clear followed it.
@@ -85,6 +87,7 @@ export function TestbenchUdsMonitor({
                 type="button"
                 className="ghost-button tb-jump-btn"
                 aria-expanded={!snapCollapsed}
+                aria-controls={snapPanelId}
                 aria-label={
                   snapCollapsed
                     ? t('editor.testbench.dtcSnapExpandAria')
@@ -98,11 +101,12 @@ export function TestbenchUdsMonitor({
                 onClick={() => setSnapCollapsed((prev) => !prev)}
                 data-testid="tb-dtc-snap-toggle"
               >
-                {snapCollapsed ? (
-                  <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                ) : (
-                  <ChevronUp size={iconSize.inline} aria-hidden="true" />
-                )}
+                <ChevronDown
+                  size={iconSize.inline}
+                  className="collapsible-chevron is-flip"
+                  data-open={!snapCollapsed ? 'true' : 'false'}
+                  aria-hidden="true"
+                />
               </button>
             </div>
           </div>
@@ -113,64 +117,66 @@ export function TestbenchUdsMonitor({
             </p>
           ) : null}
 
-          {!snapCollapsed ? (
-            dtcSnapshot.records.length > 0 ? (
-              <div className="eng-table-wrap">
-                <table className="eng-table tb-dtc-snap-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="col-dtc-hex">
-                        {t('editor.testbench.dtcSnapColDtc')}
-                      </th>
-                      <th scope="col" className="col-dtc-event">
-                        {t('editor.testbench.dtcSnapColEvent')}
-                      </th>
-                      <th scope="col" className="col-dtc-byte">
-                        {t('editor.testbench.dtcSnapColByte')}
-                      </th>
-                      <th scope="col" className="col-dtc-bits">
-                        {t('editor.testbench.dtcSnapColBits')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dtcSnapshot.records.map((rec) => {
-                      const bits = decodeIso14229DtcStatusBits(rec.statusByte);
-                      const byteHex = `0x${rec.statusByte.toString(16).toUpperCase().padStart(2, '0')}`;
-                      return (
-                        <tr key={`${rec.dtcHex}-${rec.statusByte}`}>
-                          <td className="mono cell-strong cell-nowrap">{rec.dtcHex}</td>
-                          <td className="mono col-dtc-event" title={rec.eventName ?? undefined}>
-                            <span className="cell-ellipsis">{rec.eventName ?? '—'}</span>
-                          </td>
-                          <td className="mono cell-nowrap">{byteHex}</td>
-                          <td className="col-dtc-bits">
-                            <div className="tb-dtc-bits">
-                              {bits.length > 0 ? (
-                                bits.map((b) => (
-                                  <span
-                                    key={b.code}
-                                    className={`tb-dtc-bit mono${b.tone === 'error' ? ' is-error' : b.tone === 'warning' ? ' is-warning' : ''}`}
-                                    title={language === 'en' ? b.en : b.zh}
-                                  >
-                                    {b.code}
-                                  </span>
-                                ))
-                              ) : (
-                                <span className="secondary mono">0x00</span>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="tb-precond-hint">{t('editor.testbench.dtcSnapEmpty')}</p>
-            )
-          ) : null}
+          <CollapsiblePanel open={!snapCollapsed} id={snapPanelId}>
+            <div className="tb-dtc-snap-body">
+              {dtcSnapshot.records.length > 0 ? (
+                <div className="eng-table-wrap">
+                  <table className="eng-table tb-dtc-snap-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="col-dtc-hex">
+                          {t('editor.testbench.dtcSnapColDtc')}
+                        </th>
+                        <th scope="col" className="col-dtc-event">
+                          {t('editor.testbench.dtcSnapColEvent')}
+                        </th>
+                        <th scope="col" className="col-dtc-byte">
+                          {t('editor.testbench.dtcSnapColByte')}
+                        </th>
+                        <th scope="col" className="col-dtc-bits">
+                          {t('editor.testbench.dtcSnapColBits')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dtcSnapshot.records.map((rec) => {
+                        const bits = decodeIso14229DtcStatusBits(rec.statusByte);
+                        const byteHex = `0x${rec.statusByte.toString(16).toUpperCase().padStart(2, '0')}`;
+                        return (
+                          <tr key={`${rec.dtcHex}-${rec.statusByte}`}>
+                            <td className="mono cell-strong cell-nowrap">{rec.dtcHex}</td>
+                            <td className="mono col-dtc-event" title={rec.eventName ?? undefined}>
+                              <span className="cell-ellipsis">{rec.eventName ?? '—'}</span>
+                            </td>
+                            <td className="mono cell-nowrap">{byteHex}</td>
+                            <td className="col-dtc-bits">
+                              <div className="tb-dtc-bits">
+                                {bits.length > 0 ? (
+                                  bits.map((b) => (
+                                    <span
+                                      key={b.code}
+                                      className={`tb-dtc-bit mono${b.tone === 'error' ? ' is-error' : b.tone === 'warning' ? ' is-warning' : ''}`}
+                                      title={language === 'en' ? b.en : b.zh}
+                                    >
+                                      {b.code}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="secondary mono">0x00</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="tb-precond-hint">{t('editor.testbench.dtcSnapEmpty')}</p>
+              )}
+            </div>
+          </CollapsiblePanel>
         </div>
       ) : null}
 

@@ -248,12 +248,16 @@ test('ChangePreviewDialog hides raw JSON and moves fingerprints/changeId into co
   });
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   const panel = document.getElementById(trigger.getAttribute('aria-controls'));
-  expect(panel.hidden).toBe(true);
+  expect(panel.getAttribute('data-open')).toBe('false');
+  expect(panel.getAttribute('aria-hidden')).toBe('true');
+  expect(panel.hasAttribute('inert')).toBe(true);
 
   // Expanding reveals inputFingerprint, definitionFingerprint, changeRevision, and changeId.
   fireEvent.click(trigger);
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  expect(panel.hidden).toBe(false);
+  expect(panel.getAttribute('data-open')).toBe('true');
+  expect(panel.getAttribute('aria-hidden')).toBeNull();
+  expect(panel.hasAttribute('inert')).toBe(false);
   expect(panel.querySelector(`[title="${inputFp}"]`)).not.toBeNull();
   expect(panel.querySelector(`[title="${defFp}"]`)).not.toBeNull();
   expect(panel.querySelector(`[title="${rev}"]`)).not.toBeNull();

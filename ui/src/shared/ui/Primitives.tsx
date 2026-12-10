@@ -1,9 +1,10 @@
-import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { CopyText } from './Dialog';
 import { iconSize } from './icons';
 import type { Text } from '../../i18n';
+
+export { CollapsiblePanel, Disclosure } from './Collapsible';
 
 export function KeyValueList({ children, className }: { children: ReactNode; className?: string }) {
   return <dl className={['kv-list', className].filter(Boolean).join(' ')}>{children}</dl>;
@@ -48,45 +49,6 @@ export function CopyInline({
       <span className="copy-inline-text">{shown}</span>
       <CopyText text={value} label={label} />
     </span>
-  );
-}
-
-export function Disclosure({
-  label,
-  meta,
-  defaultOpen = false,
-  children,
-}: {
-  label: ReactNode;
-  meta?: ReactNode;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  const panelId = useId();
-  return (
-    <div className="disclosure">
-      <button
-        type="button"
-        className="disclosure-trigger"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <span className="disclosure-label">
-          {open ? (
-            <ChevronDown size={iconSize.inline} aria-hidden="true" />
-          ) : (
-            <ChevronRight size={iconSize.inline} aria-hidden="true" />
-          )}
-          <span>{label}</span>
-        </span>
-        {meta ? <span className="disclosure-meta">{meta}</span> : null}
-      </button>
-      <div id={panelId} className="disclosure-panel" hidden={!open}>
-        {children}
-      </div>
-    </div>
   );
 }
 

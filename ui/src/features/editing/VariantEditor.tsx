@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLocale } from '../../i18n';
 import type { VariantEditor as VariantView } from '../../ipc/bindings';
+import { Disclosure } from '../../shared/ui/Primitives';
 
 export function VariantEditor({
   layers,
@@ -39,8 +40,7 @@ export function VariantEditor({
       <p>
         {layers.base} · {layers.revision}
       </p>
-      <details>
-        <summary>{t('shell.integration.overlay')}</summary>
+      <Disclosure variant="inline" label={t('shell.integration.overlay')}>
         <p className="mono path-text">{layers.baseDigest}</p>
         {layers.projectFields.map((field, index) => (
           <p key={index} className="mono path-text">
@@ -52,7 +52,7 @@ export function VariantEditor({
             {member}
           </p>
         ))}
-      </details>
+      </Disclosure>
       {Object.entries(layers.groups).map(([name, group]) => (
         <fieldset disabled={disabled} key={name}>
           <legend>{name}</legend>

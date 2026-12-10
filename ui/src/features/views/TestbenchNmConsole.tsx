@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Radio, ShieldAlert } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { ChevronDown, Radio, ShieldAlert } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchNmCatalog,
@@ -11,6 +11,7 @@ import type {
   VirtualEcuNmFrameRequest,
 } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
+import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { formatHexIdentifier } from './bitLayout';
 
 const NM_FIVE_STATES: {
@@ -83,6 +84,7 @@ export function TestbenchNmConsole({
   onStepMs: (advanceMs: number) => void;
 }) {
   const { t } = useLocale();
+  const nmPanelId = useId();
   const [collapsed, setCollapsed] = useState(false);
   const [selectedChannelId, setSelectedChannelId] = useState<number>(
     () => nmCatalog.channels[0]?.commChannelId ?? 0,
@@ -191,6 +193,7 @@ export function TestbenchNmConsole({
       className="tb-pane"
       aria-label={t('editor.testbench.nm.paneTitle')}
       data-testid="tb-nm-console"
+      data-collapsed={collapsed ? 'true' : undefined}
     >
       <div className="tb-pane-head">
         <div className="tb-uds-inline">
@@ -199,20 +202,17 @@ export function TestbenchNmConsole({
             type="button"
             className="ghost-button tb-collapse-btn"
             aria-expanded={!collapsed}
+            aria-controls={nmPanelId}
             onClick={() => setCollapsed((prev) => !prev)}
             data-testid="tb-nm-toggle"
           >
-            {collapsed ? (
-              <>
-                <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                {t('editor.testbench.nm.expand')}
-              </>
-            ) : (
-              <>
-                <ChevronUp size={iconSize.inline} aria-hidden="true" />
-                {t('editor.testbench.nm.collapse')}
-              </>
-            )}
+            <ChevronDown
+              size={iconSize.inline}
+              className="collapsible-chevron is-flip"
+              data-open={!collapsed ? 'true' : 'false'}
+              aria-hidden="true"
+            />
+            {collapsed ? t('editor.testbench.nm.expand') : t('editor.testbench.nm.collapse')}
           </button>
         </div>
         {nmCatalog.channels.length > 1 ? (
@@ -236,7 +236,7 @@ export function TestbenchNmConsole({
         )}
       </div>
 
-      {!collapsed ? (
+      <CollapsiblePanel open={!collapsed} id={nmPanelId}>
         <div className="tb-pane-body">
           {/* A. 5-State CanNm Stepper */}
           {activeChannel.canNmEnabled ? (
@@ -475,7 +475,7 @@ export function TestbenchNmConsole({
             ) : null}
           </div>
         </div>
-      ) : null}
+      </CollapsiblePanel>
     </section>
   );
 }

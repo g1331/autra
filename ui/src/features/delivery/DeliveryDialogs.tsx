@@ -2,6 +2,7 @@ import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { CopyText, Dialog, TextSnapshot } from '../../shared/ui/Dialog';
+import { Disclosure } from '../../shared/ui/Primitives';
 import { fileStatusLabel, ownerLabel, targetLabel } from '../../shared/ui/labels';
 import { GitDiffViewer } from './GitDiffViewer';
 
@@ -115,8 +116,11 @@ export function renderApplicationPreview(
             ) : null}
           </section>
         </div>
-        <details className="preview-manifest-details">
-          <summary>{t('workflow.application.manifestChanges')}</summary>
+        <Disclosure
+          variant="inline"
+          className="preview-manifest-details"
+          label={t('workflow.application.manifestChanges')}
+        >
           <div className="preview-compare">
             <section>
               <TextSnapshot
@@ -133,7 +137,7 @@ export function renderApplicationPreview(
               />
             </section>
           </div>
-        </details>
+        </Disclosure>
       </Dialog>
     );
   }

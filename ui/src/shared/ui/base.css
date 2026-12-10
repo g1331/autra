@@ -81,11 +81,12 @@
   --stage-width-wide: 1680px;
   --stage-width-reading: 1040px;
   --stage-width-form: 720px;
-  --motion-instant: 90ms;
-  --motion-overlay: 120ms;
-  --motion-panel: 160ms;
+  --motion-instant: 95ms;
+  --motion-overlay: 145ms;
+  --motion-panel: 165ms;
   --motion-reorder: 140ms;
-  --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-view: 95ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 :root[data-theme='dark'] {
@@ -163,6 +164,7 @@
     --motion-overlay: 0ms;
     --motion-panel: 0ms;
     --motion-reorder: 0ms;
+    --motion-view: 0ms;
   }
 }
 :root[data-reduced-motion='true'] {
@@ -170,26 +172,29 @@
   --motion-overlay: 0ms;
   --motion-panel: 0ms;
   --motion-reorder: 0ms;
+  --motion-view: 0ms;
 }
 /* Restraint zero-overshoot GPU motion keyframes shared across overlays and dialogs. */
 @keyframes autra-overlay-in {
   from {
     opacity: 0;
-    transform: translateY(var(--overlay-shift, -3px)) scale(0.98);
+    transform: translate3d(var(--overlay-shift-x, 0px), var(--overlay-shift-y, -6px), 0)
+      scaleX(0.98) scaleY(0.93);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
   }
 }
 @keyframes autra-overlay-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
   }
   to {
     opacity: 0;
-    transform: translateY(var(--overlay-shift, -3px)) scale(0.98);
+    transform: translate3d(var(--overlay-shift-x, 0px), var(--overlay-shift-y, -4px), 0)
+      scaleX(0.985) scaleY(0.95);
   }
 }
 @keyframes autra-tooltip-in {
@@ -257,6 +262,19 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+@keyframes autra-view-fade {
+  from {
+    opacity: 0.45;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.view-fade-pane {
+  animation: autra-view-fade var(--motion-view) var(--motion-ease-out);
 }
 /* 1:1 zero-latency tracking while dragging any PanelResizeHandle. */
 .panel-resizing .project-tree,
@@ -405,6 +423,13 @@ textarea {
   border-radius: 5px;
   caret-color: var(--primary);
 }
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+textarea {
+  transition:
+    border-color 120ms ease-out,
+    box-shadow 120ms ease-out,
+    background-color 120ms ease-out;
+}
 input:focus,
 select:focus,
 textarea:focus {
@@ -439,6 +464,9 @@ input[type='checkbox'] {
   background-repeat: no-repeat;
   background-size: 12px;
   cursor: pointer;
+  transition:
+    background-color 110ms ease-out,
+    border-color 110ms ease-out;
 }
 input[type='checkbox']:checked {
   background-color: var(--blue);

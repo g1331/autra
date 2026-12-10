@@ -40,6 +40,10 @@
   border-radius: 5px;
   white-space: normal;
   line-height: 1.35;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out;
 }
 .settings-layout [role='tab'] > span {
   min-width: 0;
@@ -61,6 +65,9 @@
 }
 .settings-content > section {
   max-width: var(--stage-width-form);
+}
+.settings-content > section:not([hidden]) {
+  animation: autra-view-fade var(--motion-view) var(--motion-ease-out);
 }
 .settings-section-title {
   margin: 0 0 8px;

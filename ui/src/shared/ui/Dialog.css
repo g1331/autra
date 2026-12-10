@@ -13,6 +13,7 @@
 }
 .modal-backdrop[data-state='closed'] {
   animation: autra-backdrop-out var(--motion-instant) var(--motion-ease-exit) forwards;
+  pointer-events: none !important;
 }
 /* Transparent viewport shield blocking background clicks while a lazy modal chunk resolves. */
 .modal-loading-shield {
@@ -38,6 +39,7 @@
 }
 .workbench-dialog[data-state='closed'] {
   animation: autra-dialog-out var(--motion-instant) var(--motion-ease-exit) forwards;
+  pointer-events: none !important;
 }
 .workbench-dialog.confirm {
   width: min(480px, 96vw);
@@ -443,14 +445,13 @@
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
-.preview-manifest-details > summary {
-  cursor: pointer;
+.preview-manifest-details > .disclosure-trigger {
   font-size: 12px;
   color: var(--secondary);
   padding: 2px 0;
 }
-.preview-manifest-details[open] > summary {
-  margin-bottom: 8px;
+.preview-manifest-details .disclosure-panel {
+  padding: 8px 0 0;
 }
 .preview-manifest-details .preview-compare {
   height: 260px;

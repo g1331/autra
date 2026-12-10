@@ -9,6 +9,11 @@
 3. **Diff 预览与无假脏**：保存／变更预览明确区分红绿增删改；等价数值改写（进制、前导零、等效小数）不得触发假脏标记。
 4. **PR 对比截图**：涉及布局、交互或视觉变更的 PR 须附外部托管 Before / After 对比截图，截图不得入库。
 5. **动态交互视频核验**：涉及过渡动效、面板／抽屉展开收起或拖拽重排的 UI 变更，须通过 Playwright `recordVideo` 与 `ffmpeg` 导出至 `/tmp/*.mp4` 与 `/tmp/*.gif`（24–30 fps）并慢放抽帧核查（导航轨图标零横向跳变、过渡期文字零折行、拖拽分割线零迟滞、`prefers-reduced-motion` 0ms 回退），严禁将 `.gif` / `.mp4` / `.webm` 等二进制媒体文件提交进 Git。
+6. **浮层与动效原语统一**：
+   - 新增下拉框、气泡（Popover）、菜单须使用 `SelectField` 或 Radix Content 并挂载 `autra-overlay-in / out` 与 `transform-origin`，禁止零动画裸浮层；
+   - 页面内部非虚拟化折叠区须复用 `<Disclosure>` 或 `<CollapsiblePanel>`（CSS Grid `0fr → 1fr` + 单旋转箭头 + 收起态 `aria-hidden` 与 `inert`），禁止裸写 `{open && ...}` 硬切、禁止原生 `<details>` 与两枚箭头硬换、禁止依赖 WebKitGTK 未支持的 `::details-content`；
+   - 所有提示统一使用 `<Tooltip>` 共享根级 `<TooltipProvider>`，严禁在业务组件内自行新建 `Tooltip.Provider`；
+   - 所有新增动效须引用 `--motion-*` CSS 变量，并同时兼容 `prefers-reduced-motion: reduce` 与 `:root[data-reduced-motion='true']` 零延时降级。
 
 ## 必跑验证
 
