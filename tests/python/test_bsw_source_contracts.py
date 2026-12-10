@@ -69,3 +69,24 @@ class BswSourceContracts(unittest.TestCase):
     def test_SWS_CanNm_00308_imports_the_det_interface(self):
         source = (self.bsw / "src/CanNm.c").read_text(encoding="utf-8")
         self.assertRegex(source, r'(?m)^#include "Det\.h"$')
+
+    def test_persistence_source_headers_and_mapping(self):
+        # Verifies[Fls]: SWS_BSW_00004–00007, 00020, 00024
+        # Verifies[Fee]: SWS_BSW_00004–00007, 00020, 00024
+        # Verifies[NvM]: SWS_BSW_00004–00007, 00020, 00024
+        for module, layer in (("Fls", "mcal"), ("Fee", "bsw"), ("NvM", "bsw")):
+            with self.subTest(module=module):
+                path = ROOT / "runtime" / layer
+                source = (path / f"src/{module}.c").read_text(encoding="utf-8")
+                header = (path / f"include/{module}.h").read_text(encoding="utf-8")
+                self.assertRegex(source, rf'(?m)^#include "{module}\.h"$')
+                self.assertRegex(source, rf'(?m)^#include "SchM_{module}\.h"$')
+                for operation in ("START", "STOP"):
+                    self.assertIn(
+                        f'#define {module.upper()}_{operation}_SEC_CODE\n#include "{module}_MemMap.h"',
+                        source,
+                    )
+                self.assertRegex(header, r'(?m)^#include "Std_Types\.h"$')
+                self.assertRegex(
+                    header, rf"\bvoid\s+{module}_Init\(const {module}_ConfigType \*ConfigPtr\);"
+                )

@@ -164,7 +164,10 @@
     "ComM",
     "Dcm",
     "Det",
+    "Fee",
+    "Fls",
     "LSduR",
+    "NvM",
     "Os",
     "PduR",
     "Rte"
