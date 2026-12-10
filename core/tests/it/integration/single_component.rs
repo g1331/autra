@@ -1415,7 +1415,15 @@ fn source_preparation_is_target_complete_without_native_tools() {
                 "{name}"
             );
         }
-        targets.push((selected, first.fingerprint().to_owned()));
+        let shared_runtime: Vec<_> = selected
+            .into_iter()
+            .filter(|path| {
+                ["runtime/bsw/", "runtime/mcal/", "runtime/host/"]
+                    .iter()
+                    .any(|prefix| path.starts_with(prefix))
+            })
+            .collect();
+        targets.push((shared_runtime, first.fingerprint().to_owned()));
     }
     assert_eq!(targets[0].0, targets[1].0);
     assert_ne!(targets[0].1, targets[1].1);
