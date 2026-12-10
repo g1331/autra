@@ -23,7 +23,7 @@ IGNORE_PATTERNS = shutil.ignore_patterns("*.json", "lcov*", "gcov-warnings.txt")
 
 # Baseline: master coverage run 48447367455. The first metric is shown on the card.
 COVERAGE_FLOORS = {
-    "c": {"line_percent": 70.0, "branch_percent": 49.0},
+    "c": {"line_percent": 71.0, "branch_percent": 49.2},
     "rust": {"lines_percent": 83.0, "functions_percent": 78.0},
     "ui": {"lines_percent": 80.0, "branches_percent": 72.0},
     "python": {"combined_percent": 73.0, "branches_percent": 68.0},
@@ -369,9 +369,7 @@ a:focus-visible {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .card-title a {
@@ -386,9 +384,8 @@ a:focus-visible {
   margin: 3px 0 0;
   font-size: 12px;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .role-tag {
@@ -430,7 +427,7 @@ a:focus-visible {
 .metric-caption {
   font-size: 11px;
   color: var(--text-muted);
-  white-space: nowrap;
+  text-align: right;
 }
 
 .metric-floor {
@@ -485,13 +482,15 @@ a:focus-visible {
 .metric-row dt {
   color: var(--text-secondary);
   min-width: 0;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .metric-row dd {
   margin: 0;
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -546,9 +545,8 @@ a:focus-visible {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .panel {
@@ -636,6 +634,12 @@ a:focus-visible {
 
 .footer-links a:hover {
   color: var(--text-primary);
+}
+
+@media (min-width: 1081px) {
+  .card-subtitle {
+    min-height: 2lh;
+  }
 }
 
 @media (max-width: 1080px) {
@@ -889,7 +893,7 @@ def _inspect_c_suite(
     summary_path = source / "coverage-summary.json"
     entry = source / "index.html"
     title = "C Runtime & Generated C"
-    subtitle = "gcovr · BSW, OS, host & generated C"
+    subtitle = "gcovr · BSW, MCAL, OS, host & generated C"
     managed_badges = ("c-lines", "c-branches")
 
     if not summary_path.is_file() or not entry.is_file():
@@ -945,15 +949,17 @@ def _inspect_c_suite(
 def _inspect_rust_suite(
     reports: Path, coverage_href_prefix: str, coverage_display_prefix: str, *, allow_partial: bool
 ) -> SuitePlan:
-    rust = reports / "coverage-rust-linux/core"
-    summary_path = rust / "coverage.json"
+    rust = reports / "coverage-rust-linux"
+    summary_path = rust / "core/coverage.json"
+    workspace_path = rust / "coverage.json"
     source = rust / "html"
     entry = source / "index.html"
-    title = "Rust Core"
-    subtitle = "cargo-llvm-cov · autosar-config-core"
+    title = "Rust Workspace"
+    subtitle = "cargo-llvm-cov · Core and Desktop (src-tauri)"
     managed_badges = ("rust-core",)
 
-    if not summary_path.is_file() or not entry.is_file():
+    missing = next((path for path in (summary_path, workspace_path, entry) if not path.is_file()), None)
+    if missing is not None:
         if allow_partial:
             return SuitePlan(
                 report=_unavailable_suite("rust", "RUST", title, subtitle, "Core line coverage"),
@@ -961,7 +967,6 @@ def _inspect_rust_suite(
                 badges=(),
                 managed_badges=managed_badges,
             )
-        missing = summary_path if not summary_path.is_file() else entry
         raise FileNotFoundError(missing)
 
     totals = read_json(summary_path)["data"][0]["totals"]
@@ -969,13 +974,13 @@ def _inspect_rust_suite(
     line_pct = float(lines["percent"])
     coverage = {"lines_percent": line_pct}
     rows = [
-        MetricRow("Lines", f"{line_pct:.2f}%", _format_ratio(lines.get("covered"), lines.get("count"))),
+        MetricRow("Core lines", f"{line_pct:.2f}%", _format_ratio(lines.get("covered"), lines.get("count"))),
     ]
     if isinstance(totals.get("regions"), dict) and "percent" in totals["regions"]:
         regions = totals["regions"]
         rows.append(
             MetricRow(
-                "Regions",
+                "Core regions",
                 f"{float(regions['percent']):.2f}%",
                 _format_ratio(regions.get("covered"), regions.get("count")),
             )
@@ -986,11 +991,24 @@ def _inspect_rust_suite(
         coverage["functions_percent"] = function_pct
         rows.append(
             MetricRow(
-                "Functions",
+                "Core functions",
                 f"{function_pct:.2f}%",
                 _format_ratio(functions.get("covered"), functions.get("count")),
             )
         )
+
+    desktop = [
+        entry["summary"] for entry in read_json(workspace_path)["data"][0]["files"]
+        if "src-tauri" in Path(entry["filename"]).parts
+    ]
+    if not desktop:
+        raise ValueError(f"No Desktop (src-tauri) files in {workspace_path}")
+    for metric in ("lines", "functions"):
+        count = sum(file[metric]["count"] for file in desktop)
+        covered = sum(file[metric]["covered"] for file in desktop)
+        rows.append(MetricRow(
+            f"Desktop {metric}", f"{100 * covered / count if count else 0.0:.2f}%", _format_ratio(covered, count),
+        ))
 
     suite = SuiteReport(
         slug="rust",
@@ -1339,7 +1357,7 @@ def render_portal_html(
     <section class="meta-strip" aria-labelledby="coverage-heading">
       <div class="meta-heading">
         <h2 id="coverage-heading" class="section-title">Coverage Reports</h2>
-        <p class="section-note">Linux coverage across C99, Rust core, UI, and Python.</p>
+        <p class="section-note">Linux coverage across C99, Rust, UI, and Python.</p>
       </div>
 {meta_container}
     </section>

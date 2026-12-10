@@ -14,14 +14,12 @@ from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-NATIVE_TESTS = (
-    "runtime_contracts::",
-    "host::",
-    "integration::generated_c::generated_rte_com_header_links_independent_handle_callbacks",
-    "integration::generated_c::generated_schm_lifecycle_refuses_misordered_repeated_and_foreign_calls",
-    # On Linux these protocol consumers run the shared, sealed HostBatch image.
-    "integration::protocol::single_component_host_batch_commits_refuses_and_closes_on_faults",
-    "integration::protocol::single_component_receive_timers_use_complete_periods",
+# Select whole behavioral suites so new cases in them are measured automatically.
+NATIVE_SUITES = ("runtime_contracts::", "host::", "integration::")
+NATIVE_SKIPS = (
+    # These verify ABI declarations and sanitizer builds rather than normal execution.
+    "integration::release_contracts::",
+    "integration::sealed_sanitizers::",
 )
 
 
@@ -46,7 +44,8 @@ def run_tests(scratch: Path, profiles: Path, errors: Path) -> int:
     env.pop("AUTOSAR_SANITIZE", None)
     cargo = ["cargo", "test", "--locked", "-p", "autosar-config-core",
              "--features", "native-tests", "--test", "native", "--no-fail-fast"]
-    native_status = subprocess.run([*cargo, "--", *NATIVE_TESTS], cwd=ROOT, env=env, check=False)
+    skips = [argument for suite in NATIVE_SKIPS for argument in ("--skip", suite)]
+    native_status = subprocess.run([*cargo, "--", *NATIVE_SUITES, *skips], cwd=ROOT, env=env, check=False)
     os_status = subprocess.run(
         [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests/python/native",
          "-p", "test_os_suites.py"],
@@ -61,7 +60,7 @@ def run_tests(scratch: Path, profiles: Path, errors: Path) -> int:
     unity_build = scratch / "unity"
     unity_commands = [
         ["cmake", "-S", "tests/c", "-B", str(unity_build), "-G", "Ninja",
-         f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}", "-DCMAKE_C_FLAGS=--coverage",
+         f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}", "-DCMAKE_C_FLAGS=-O0 -g --coverage",
          "-DCMAKE_BUILD_TYPE=Debug"],
         ["cmake", "--build", str(unity_build)],
         ["ctest", "--test-dir", str(unity_build), "--output-on-failure"],
@@ -99,6 +98,16 @@ def runtime_path(relative: Path) -> Path:
     if family == "os" and rest[:2] == ["src", "host"]:
         return Path("runtime", "host", "os", *rest[2:])
     return relative
+
+
+def require_runtime_module_coverage(executed: set[str]) -> None:
+    expected = {
+        runtime_path(source.relative_to(ROOT)).as_posix()
+        for family in ("bsw", "mcal")
+        for source in (ROOT / "runtime" / family / "src").glob("*.c")
+    }
+    if missing := sorted(expected - executed):
+        raise ValueError("No executed C coverage for runtime modules: " + ", ".join(missing))
 
 
 @cache
@@ -148,11 +157,15 @@ def coverage_builds(scratch: Path) -> list[list[str]]:
     """Keep GCC's per-executable note sets separate during collection."""
     builds = defaultdict(list)
     for note in sorted(scratch.rglob("*.gcno")):
+        data = note.with_suffix(".gcda")
+        if note.is_relative_to(scratch / "unity") and not data.is_file():
+            # The IDE archive compiles every module. Only linked objects can
+            # write counters when the Unity executables finish.
+            continue
         # Group CMake object-library/target notes under their build directory so
         # one CMake build is collected in a single gcovr pass instead of per-TU.
         if "CMakeFiles" in note.parts:
             cmake_root = Path(*note.parts[:note.parts.index("CMakeFiles")])
-            data = note.with_suffix(".gcda")
             builds[cmake_root].append(str(data if data.is_file() else note))
             continue
         # GCC prefixes a linked executable's notes with its output name.
@@ -163,7 +176,6 @@ def coverage_builds(scratch: Path) -> list[list[str]]:
             (candidate for candidate in candidates if candidate.is_file() and os.access(candidate, os.X_OK)),
             note,
         )
-        data = note.with_suffix(".gcda")
         if output == note and note.with_suffix(".o").is_file() and not data.is_file():
             # Object-only checks inspect layout without running the object.
             continue
@@ -255,8 +267,8 @@ def render(scratch: Path, output: Path) -> None:
         (output / "gcov-warnings.txt").write_text(
             "\n".join(sorted(negative_counts)) + "\n", encoding="utf-8",
         )
-    for prefix in ("runtime/bsw/", "runtime/mcal/", "runtime/os/", "runtime/host/", "generated/",
-                   "runtime/ecu/src/"):
+    require_runtime_module_coverage(executed)
+    for prefix in ("runtime/os/", "runtime/host/", "generated/", "runtime/ecu/src/"):
         if not any(path.startswith(prefix) for path in executed):
             raise ValueError(f"No executed C coverage recorded for {prefix}")
     if not sealed_host_batch_ran:

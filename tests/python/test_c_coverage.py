@@ -99,6 +99,12 @@ class CoverageSourceTests(unittest.TestCase):
             ],
             str(self.scratch / "native/chain-b/consumer.gcda"): [(second, [0, 1, 2])],
             str(self.scratch / "native/delivery/consumer.gcda"): [(host_batch, []), (generated, [])],
+            str(self.scratch / "unity/CMakeFiles/bsw_reference.dir/Crc.c.gcda"): [
+                (ROOT / "runtime/bsw/src/Crc.c", []),
+                *[(source, []) for family in ("bsw", "mcal")
+                  for source in sorted((ROOT / "runtime" / family / "src").glob("*.c"))
+                  if source.name not in {"Can.c", "Crc.c"}],
+            ],
         }
 
         def collect(_scratch, root, source_filter, paths):
@@ -127,20 +133,45 @@ class CoverageSourceTests(unittest.TestCase):
         )
         for entry in can:
             self.assertTrue(entry["file"].startswith("runtime/mcal/Can/src/Can/"))
+        crc = [entry["file"] for entry in merged["files"] if Path(entry["file"]).name == "Crc.c"]
+        self.assertEqual(crc, ["runtime/bsw/Crc/src/Crc.c"] * 2)
 
-    def test_default_entry_selects_schm_and_host_lock_fatal_tests(self):
+    def test_each_bsw_and_mcal_module_requires_executed_lines(self):
+        modules = {
+            f"runtime/{family}/{source.stem.split('_', 1)[0]}/src/{source.name}"
+            for family in ("bsw", "mcal")
+            for source in (ROOT / "runtime" / family / "src").glob("*.c")
+        }
+        self.assertIn("runtime/bsw/Dem/src/Dem.c", modules)
+        self.assertIn("runtime/mcal/Fls/src/Fls.c", modules)
+        c_coverage.require_runtime_module_coverage(modules)
+        for module in sorted(modules):
+            with self.subTest(module=module), self.assertRaisesRegex(ValueError, re.escape(module)):
+                c_coverage.require_runtime_module_coverage(modules - {module})
+
+    def test_unlinked_unity_archive_members_do_not_add_a_configuration(self):
+        objects = self.scratch / "unity/CMakeFiles/bsw_reference.dir"
+        objects.mkdir(parents=True)
+        compiler_probe = self.scratch / "unity/CMakeFiles/4.4/CompilerIdC"
+        compiler_probe.mkdir(parents=True)
+        (compiler_probe / "a-CMakeCCompilerId.gcno").touch()
+        (objects / "Can.c.gcno").touch()
+        (objects / "Crc.c.gcno").touch()
+        linked = objects / "Crc.c.gcda"
+        linked.touch()
+        self.assertEqual(c_coverage.coverage_builds(self.scratch), [[str(linked)]])
+
+    def test_default_entry_runs_behavioral_native_suites_and_instrumented_unity(self):
         with patch.object(c_coverage.subprocess, "run", return_value=CompletedProcess([], 0)) as run:
             status = c_coverage.run_tests(self.scratch, self.scratch / "profiles", self.scratch / "errors")
         self.assertEqual(status, 0)
         cargo, _, host_lock, configure, build, ctest = [call.args[0] for call in run.call_args_list]
-        self.assertIn(
-            "integration::generated_c::generated_schm_lifecycle_refuses_misordered_repeated_and_foreign_calls",
-            cargo[cargo.index("--") + 1:],
-        )
+        filters = cargo[cargo.index("--") + 1:cargo.index("--skip")]
+        self.assertEqual(filters, ["runtime_contracts::", "host::", "integration::"])
         self.assertEqual(host_lock[-4:], [
             "-p", "test_host_boundaries.py",
             "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup",
         ])
-        self.assertIn("-DCMAKE_C_FLAGS=--coverage", configure)
+        self.assertIn("-DCMAKE_C_FLAGS=-O0 -g --coverage", configure)
         self.assertEqual(build[:2], ["cmake", "--build"])
         self.assertEqual(ctest[:2], ["ctest", "--test-dir"])

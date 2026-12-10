@@ -107,3 +107,11 @@ add_executable(test_fee test_fee.c)
 target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
 add_test(NAME fee COMMAND test_fee WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
+
+add_executable(test_diagnostics test_diagnostics.c)
+target_link_libraries(test_diagnostics PRIVATE bsw_reference unity)
+add_test(NAME diagnostics COMMAND test_diagnostics)
+
+add_executable(test_routing test_routing.c)
+target_link_libraries(test_routing PRIVATE bsw_reference unity)
+add_test(NAME routing COMMAND test_routing)

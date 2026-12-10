@@ -640,9 +640,8 @@ jobs:
             target
           key: desktop-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}
           restore-keys: desktop-cargo-windows-
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
-        with:
-          tool: just@1.21.0
+      - name: Install pinned just
+        run: cargo install --locked --version 1.21.0 just
       - run: npm ci --prefix ui
       - name: Check Windows formatting recipe
         run: just fmt

@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   rust:
-    name: Rust default-test coverage (Linux)
+    name: Rust workspace coverage (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -37,27 +37,35 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/llvm-cov-target
-          key: coverage-rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v1
+          key: coverage-rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-v2
+          restore-keys: coverage-rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-
       - run: npm ci --prefix ui
       - run: npm run build --prefix ui
       - name: Start an independent measurement
         run: cargo llvm-cov clean --workspace
       - name: Run workspace default tests with instrumentation
         run: cargo llvm-cov --locked --workspace --no-fail-fast --no-report
+      - name: Exercise the native testbench with instrumentation
+        env:
+          AUTOSAR_CC: /usr/bin/gcc
+          AUTOSAR_OBJDUMP: /usr/bin/objdump
+          AUTOSAR_NM: /usr/bin/nm
+          AUTOSAR_GIT: /usr/bin/git
+          AUTOSAR_PYTHON: /usr/bin/python3
+        run: >-
+          cargo llvm-cov test --locked -p autosar-config-core --features native-tests
+          --test native --no-report -- integration::testbench::
       - name: Render HTML
         if: ${{ !cancelled() }}
         run: cargo llvm-cov report --html --output-dir build/coverage/rust
       - name: Export coverage data
         if: ${{ !cancelled() }}
         run: cargo llvm-cov report --json --output-path build/coverage/rust/coverage.json
-      - name: Render the generator core report
-        run: >-
-          cargo llvm-cov report --ignore-filename-regex '(^|/)src-tauri/'
-          --html --output-dir build/coverage/rust/core
       - name: Export generator core data
         run: >-
+          mkdir -p build/coverage/rust/core &&
           cargo llvm-cov report --ignore-filename-regex '(^|/)src-tauri/'
-          --json --output-path build/coverage/rust/core/coverage.json
+          --json --summary-only --output-path build/coverage/rust/core/coverage.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
