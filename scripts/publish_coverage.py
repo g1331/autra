@@ -29,55 +29,7 @@ COVERAGE_FLOORS = {
     "python": {"combined_percent": 73.0, "branches_percent": 68.0},
 }
 
-# Inline brand emblem derived from ui/public/logo-app.svg (no external requests).
-BRAND_MARK_SVG = """<svg class="brand-mark" viewBox="0 0 128 128" width="28" height="28" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="autra-shard-back" x1="14" y1="14" x2="114" y2="114" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0A84FF"/>
-      <stop offset="48%" stop-color="#8A1EFF"/>
-      <stop offset="100%" stop-color="#FE2857"/>
-    </linearGradient>
-    <linearGradient id="autra-shard-front" x1="12" y1="112" x2="114" y2="16" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF8C00"/>
-      <stop offset="46%" stop-color="#FE2857"/>
-      <stop offset="100%" stop-color="#B01EFF"/>
-    </linearGradient>
-    <linearGradient id="autra-core" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#14161E"/>
-      <stop offset="100%" stop-color="#050609"/>
-    </linearGradient>
-    <linearGradient id="autra-car-body" x1="33.8" y1="80.8" x2="94.2" y2="47.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FF9500"/>
-      <stop offset="42%" stop-color="#FE2857"/>
-      <stop offset="78%" stop-color="#D61E88"/>
-      <stop offset="100%" stop-color="#A020F0"/>
-    </linearGradient>
-    <linearGradient id="autra-car-lamp" x1="64" y1="65" x2="64" y2="79" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#FFE8D9"/>
-    </linearGradient>
-    <clipPath id="autra-core-clip">
-      <rect x="24" y="24" width="80" height="80" rx="16"/>
-    </clipPath>
-  </defs>
-  <g transform="translate(-9.22 -11.55) scale(1.1760)">
-    <rect x="19" y="15" width="90" height="90" rx="22" transform="rotate(-7 64 60)" fill="url(#autra-shard-back)"/>
-    <rect x="16" y="21" width="92" height="92" rx="22" transform="rotate(8 62 67)" fill="url(#autra-shard-front)"/>
-    <rect x="24" y="24" width="80" height="80" rx="16" fill="url(#autra-core)"/>
-    <g clip-path="url(#autra-core-clip)">
-      <path fill-rule="evenodd" d="M 60.28 48.69 C 62.09 48.52, 62.62 48.55, 64.00 48.59 C 65.38 48.62, 67.41 48.75, 68.92 48.91 C 70.42 49.08, 72.22 49.37, 73.41 49.61 C 74.61 49.85, 75.42 50.00, 76.39 50.43 C 77.36 50.86, 77.89 50.95, 79.45 52.29 C 81.02 53.62, 84.18 57.23, 86.17 58.79 C 88.16 60.36, 90.72 61.15, 91.90 62.06 C 93.09 62.96, 93.22 63.65, 93.58 64.46 C 93.94 65.27, 94.10 65.20, 94.14 67.11 C 94.19 69.02, 94.01 74.60, 93.88 76.38 C 93.75 78.16, 93.59 77.70, 93.33 78.23 C 93.08 78.76, 92.81 79.27, 92.28 79.72 C 91.76 80.16, 90.83 80.78, 90.03 80.98 C 89.24 81.18, 88.18 81.19, 87.32 80.99 C 86.47 80.78, 85.46 80.29, 84.69 79.68 C 83.91 79.08, 82.11 77.84, 82.46 77.21 C 82.82 76.58, 86.01 76.13, 86.91 75.75 C 87.81 75.36, 87.74 75.19, 88.10 74.83 C 88.46 74.46, 88.72 74.18, 89.15 73.49 C 89.59 72.80, 90.37 71.46, 90.81 70.51 C 91.26 69.56, 91.77 68.24, 91.93 67.54 C 92.09 66.83, 92.02 66.46, 91.82 66.08 C 91.61 65.70, 91.54 65.27, 90.63 65.17 C 89.72 65.06, 87.92 65.04, 86.14 65.41 C 84.36 65.79, 81.15 66.78, 79.52 67.52 C 77.90 68.25, 77.18 68.81, 75.97 70.01 C 74.77 71.22, 72.85 74.06, 72.00 75.04 C 71.16 76.02, 71.32 75.80, 70.72 76.15 C 70.11 76.49, 69.16 76.98, 68.24 77.19 C 67.33 77.40, 66.02 77.49, 64.98 77.45 C 63.95 77.42, 62.68 77.24, 61.80 76.98 C 60.91 76.71, 60.02 76.18, 59.46 75.80 C 58.89 75.43, 59.05 75.64, 58.24 74.62 C 57.43 73.61, 55.25 70.51, 54.40 69.47 C 53.55 68.43, 53.50 68.55, 52.93 68.13 C 52.36 67.71, 51.93 67.32, 50.84 66.84 C 49.75 66.35, 47.88 65.53, 46.11 65.10 C 44.35 64.66, 41.16 64.22, 39.81 64.13 C 38.46 64.03, 38.13 64.34, 37.68 64.49 C 37.23 64.63, 37.16 64.84, 36.99 65.06 C 36.82 65.27, 36.66 65.41, 36.64 65.84 C 36.62 66.27, 36.58 66.89, 36.86 67.74 C 37.13 68.59, 37.88 70.21, 38.37 71.15 C 38.87 72.10, 39.48 73.04, 39.95 73.65 C 40.42 74.27, 40.76 74.61, 41.29 74.98 C 41.83 75.34, 42.41 75.65, 43.29 75.94 C 44.17 76.23, 46.78 76.19, 46.79 76.78 C 46.80 77.36, 44.32 78.95, 43.36 79.59 C 42.40 80.23, 41.64 80.58, 40.76 80.79 C 39.89 81.00, 38.73 81.08, 37.90 80.90 C 37.08 80.72, 36.18 80.19, 35.61 79.68 C 35.04 79.17, 34.61 78.41, 34.32 77.73 C 34.04 77.05, 33.93 77.28, 33.84 75.41 C 33.75 73.53, 33.70 67.84, 33.76 66.03 C 33.82 64.23, 33.98 64.71, 34.22 64.12 C 34.46 63.53, 34.78 62.88, 35.24 62.33 C 35.70 61.77, 36.14 61.28, 37.09 60.66 C 38.05 60.04, 39.66 59.74, 41.20 58.45 C 42.74 57.15, 45.47 53.76, 46.70 52.56 C 47.93 51.36, 47.93 51.40, 48.89 50.94 C 49.84 50.48, 50.85 50.03, 52.67 49.67 C 54.49 49.31, 58.46 48.86, 60.28 48.69 Z M 57.03 51.50 C 59.02 51.40, 62.28 51.40, 64.14 51.46 C 65.99 51.52, 67.65 51.72, 68.64 51.86 C 69.62 52.00, 69.81 52.12, 70.28 52.32 C 70.75 52.53, 71.12 52.74, 71.58 53.12 C 72.05 53.51, 72.11 53.43, 73.21 54.74 C 74.31 56.04, 77.92 60.23, 78.45 61.29 C 78.98 62.36, 79.83 61.67, 76.52 61.38 C 73.22 61.09, 62.83 59.92, 57.80 59.49 C 52.77 59.06, 47.16 58.90, 45.07 58.69 C 42.99 58.48, 44.72 58.41, 44.77 58.18 C 44.82 57.96, 44.82 57.95, 45.38 57.28 C 45.94 56.60, 47.58 54.68, 48.27 53.98 C 48.95 53.27, 49.13 53.16, 49.68 52.86 C 50.23 52.56, 50.54 52.29, 51.71 52.08 C 52.89 51.86, 55.04 51.60, 57.03 51.50 Z" fill="url(#autra-car-body)"/>
-      <path d="M 41.03 67.28 C 41.32 67.17, 41.63 67.14, 42.19 67.20 C 42.75 67.27, 43.39 67.34, 44.52 67.68 C 45.64 68.02, 48.26 68.89, 49.21 69.31 C 50.16 69.73, 50.09 69.92, 50.47 70.31 C 50.84 70.70, 51.29 71.34, 51.55 71.76 C 51.80 72.18, 52.01 72.58, 52.08 72.91 C 52.15 73.25, 52.13 73.62, 51.96 73.84 C 51.80 74.07, 51.64 74.28, 51.05 74.33 C 50.46 74.39, 49.20 74.27, 48.26 74.18 C 47.33 74.08, 45.98 73.91, 45.21 73.73 C 44.45 73.55, 43.99 73.42, 43.48 73.08 C 42.96 72.74, 42.47 72.26, 42.00 71.61 C 41.52 70.96, 40.76 69.62, 40.50 69.02 C 40.25 68.43, 40.31 68.17, 40.39 67.89 C 40.47 67.61, 40.74 67.39, 41.03 67.28 Z M 87.53 67.82 C 88.34 67.73, 88.39 67.96, 88.58 68.19 C 88.78 68.42, 88.96 68.68, 88.74 69.28 C 88.52 69.89, 87.71 71.32, 87.23 71.99 C 86.76 72.66, 86.28 73.14, 85.78 73.49 C 85.27 73.84, 84.77 74.00, 84.08 74.18 C 83.38 74.35, 82.24 74.50, 81.41 74.59 C 80.59 74.67, 79.48 74.76, 78.94 74.71 C 78.40 74.66, 78.19 74.47, 78.02 74.25 C 77.85 74.03, 77.84 73.63, 77.88 73.33 C 77.93 73.02, 78.10 72.70, 78.31 72.35 C 78.52 71.99, 78.85 71.50, 79.19 71.12 C 79.54 70.75, 79.76 70.38, 80.46 70.00 C 81.16 69.62, 82.43 69.08, 83.56 68.73 C 84.69 68.39, 86.73 67.91, 87.53 67.82 Z" fill="url(#autra-car-lamp)"/>
-    </g>
-  </g>
-</svg>"""
-
-FAVICON_DATA_URI = (
-    "data:image/svg+xml,"
-    "%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2032%2032'%3E"
-    "%3Crect%20width%3D'32'%20height%3D'32'%20rx%3D'6'%20fill%3D'%2316171a'%2F%3E"
-    "%3Cpath%20d%3D'M16%206L25%2025H21.2L19.1%2020.4H12.9L10.8%2025H7L16%206ZM17.7%2017.2L16%2013.3L14.3%2017.2H17.7Z'%20fill%3D'%233b74e8'%2F%3E"
-    "%3C%2Fsvg%3E"
-)
+BRAND_LOGO_PATH = Path(__file__).resolve().parents[1] / "ui/public/logo-app.svg"
 
 EXTERNAL_ICON_SVG = (
     '<svg class="icon" viewBox="0 0 16 16" width="14" height="14" fill="none" '
@@ -174,6 +126,12 @@ a:focus-visible {
 .brand-mark {
   flex-shrink: 0;
   display: block;
+}
+
+.brand-mark svg {
+  display: block;
+  width: 28px;
+  height: 28px;
 }
 
 .brand-copy {
@@ -1312,6 +1270,8 @@ def render_portal_html(
     site_root: Path,
     metadata: BuildMetadata,
     thresholds: dict[str, dict[str, float]],
+    brand_svg: str,
+    favicon_data_uri: str,
 ) -> str:
     repo_url = html.escape(f"https://github.com/{metadata.repository}", quote=True)
     releases_url = html.escape(f"https://github.com/{metadata.repository}/releases", quote=True)
@@ -1330,14 +1290,14 @@ def render_portal_html(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Autra — Coverage &amp; Requirement Accounting</title>
   <meta name="description" content="Autra Classic AUTOSAR R24-11 workbench test coverage reports and requirement accounting portal.">
-  <link rel="icon" type="image/svg+xml" href="{FAVICON_DATA_URI}">
+  <link rel="icon" type="image/svg+xml" href="{favicon_data_uri}">
   <style>{PORTAL_CSS}</style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        {BRAND_MARK_SVG}
+        <span class="brand-mark" aria-hidden="true">{brand_svg}</span>
         <div class="brand-copy">
           <div class="brand-title-row">
             <h1 class="brand-title">Autra</h1>
@@ -1381,7 +1341,9 @@ def render_portal_html(
 """
 
 
-def render_coverage_redirect_html(suites: Sequence[SuiteReport], *, root_href: str) -> str:
+def render_coverage_redirect_html(
+    suites: Sequence[SuiteReport], *, root_href: str, favicon_data_uri: str
+) -> str:
     escaped_root = html.escape(root_href, quote=True)
     links = [
         f'      <li><a href="{html.escape(suite.slug, quote=True)}/">{html.escape(suite.title)}</a></li>'
@@ -1396,7 +1358,7 @@ def render_coverage_redirect_html(suites: Sequence[SuiteReport], *, root_href: s
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="refresh" content="0; url={escaped_root}">
   <title>Autra Coverage Index</title>
-  <link rel="icon" type="image/svg+xml" href="{FAVICON_DATA_URI}">
+  <link rel="icon" type="image/svg+xml" href="{favicon_data_uri}">
   <style>
     :root {{ color-scheme: dark; }}
     body {{
@@ -1472,6 +1434,8 @@ def assemble(
         for inspect in (_inspect_c_suite, _inspect_rust_suite, _inspect_ui_suite, _inspect_python_suite)
     ]
     failures = _threshold_failures(plans, thresholds) if check_thresholds else []
+    brand_svg = BRAND_LOGO_PATH.read_text(encoding="utf-8")
+    favicon_data_uri = f"data:image/svg+xml,{quote(brand_svg, safe='')}"
 
     resolved_site_root.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
@@ -1499,7 +1463,14 @@ def assemble(
     )
     index_path = resolved_site_root / "index.html"
     index_path.write_text(
-        render_portal_html(suites, site_root=resolved_site_root, metadata=metadata, thresholds=thresholds),
+        render_portal_html(
+            suites,
+            site_root=resolved_site_root,
+            metadata=metadata,
+            thresholds=thresholds,
+            brand_svg=brand_svg,
+            favicon_data_uri=favicon_data_uri,
+        ),
         encoding="utf-8",
         newline="\n",
     )
@@ -1507,7 +1478,7 @@ def assemble(
     if relative_output.parts:
         root_href = "/".join(".." for _ in relative_output.parts) + "/"
         (output / "index.html").write_text(
-            render_coverage_redirect_html(suites, root_href=root_href),
+            render_coverage_redirect_html(suites, root_href=root_href, favicon_data_uri=favicon_data_uri),
             encoding="utf-8",
             newline="\n",
         )

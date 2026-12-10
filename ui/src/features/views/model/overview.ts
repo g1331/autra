@@ -292,6 +292,11 @@ export function buildArchitectureModel(
         targetDiagTab: 'nvm',
       },
     ),
+    Crc: makeModule('Crc', 'teal', '', 'diagnostics', {
+      // The generated persistence layout uses Crc even without a separate ECUC module.
+      presentOverride: Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length),
+      targetDiagTab: 'nvm',
+    }),
     Com: makeModule('Com', 'blue', `${comm.totalFrames} / ${comm.totalSignals}`, 'communication', {
       extraErrors: comm.totalBitIssues,
     }),
@@ -339,6 +344,11 @@ export function buildArchitectureModel(
         targetCommSubTab: 'nm',
       },
     ),
+    Nm: makeModule('Nm', 'blue', '', 'communication', {
+      // The CAN network-management configuration also generates the Nm facade.
+      presentOverride: Boolean(info('Nm') || nm.hasCanNm),
+      targetCommSubTab: 'nm',
+    }),
     PduR: makeModule(
       'PduR',
       'blue',
@@ -402,11 +412,13 @@ export function buildArchitectureModel(
     {
       demPresent,
       nvmPresent,
+      crcPresent: modules.Crc.present,
       feePresent,
       flsPresent,
       lsdurPresent,
       commPresent,
       canNmPresent,
+      nmPresent: modules.Nm.present,
       canTrcvPresent: modules.CanTrcv.present,
     },
   );

@@ -613,6 +613,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   ? arch.modules.Fls.metric
                   : t('editor.arch.notConfigured'),
               })}
+              {renderModuleCard('Crc', { metricOverride: t('editor.arch.crcMetric') })}
             </div>
 
             {/* Col 3: Communication & Diagnostics Stack */}
@@ -646,7 +647,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       : t('editor.arch.notConfigured'),
                 })}
               </div>
-              <div className="comm-subrow cols-2 comm-subrow-planned">
+              <div className="comm-subrow cols-3-main comm-subrow-planned">
                 {renderModuleCard('ComM', {
                   metricOverride: arch.modules.ComM.present
                     ? t('editor.arch.commMetric', {
@@ -663,6 +664,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       })
                     : t('editor.arch.notConfigured'),
                 })}
+                {renderModuleCard('Nm', { metricOverride: t('editor.arch.nmMetric') })}
               </div>
 
               <div className="bsw-sublayer-label">{t('editor.arch.sub.router')}</div>

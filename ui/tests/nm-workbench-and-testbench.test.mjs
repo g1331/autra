@@ -647,6 +647,8 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     const canNm = arch.modules.CanNm;
     const canSm = arch.modules.CanSM;
     expect(canNm.present).toBe(false);
+    expect(arch.modules.Nm.present).toBe(false);
+    expect(arch.paths.Nm).toBeUndefined();
     expect(canNm.planned).toBeFalsy();
     expect(canSm.present).toBe(false);
     expect(canSm.planned).toBeFalsy();
@@ -683,7 +685,7 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     const controller = mockController({ workspace: mockWorkspace(), projection });
     const view = render(React.createElement(ArchitectureCanvas, { controller }));
 
-    for (const modName of ['CanNm', 'CanSM', 'ComM']) {
+    for (const modName of ['CanNm', 'CanSM', 'ComM', 'Nm']) {
       const card = view.container.querySelector(`[data-mod="${modName}"]`);
       expect(card).toBeTruthy();
       expect(card.dataset.present).toBe('true');
@@ -715,6 +717,7 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
       'path-active',
     );
     expect(view.container.querySelector('[data-edge="CanNm->CanIf"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-edge="Nm->CanNm"]')).toBeTruthy();
     expect(view.container.querySelector('[data-edge="CanNm->PduR"]')).toBeNull();
     expect(view.container.querySelector('[data-edge="PduR->CanNm"]')).toBeNull();
 
@@ -725,8 +728,21 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(view.container.querySelector('[data-edge="CanSM->Dem"]')).toBeTruthy();
     expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
 
-    // Clicking CanNm jumps directly to CommunicationView nm subTab
-    fireEvent.click(canNmCard);
+    const nmCard = view.container.querySelector('[data-mod="Nm"]');
+    for (const [activate, deactivate] of [
+      [fireEvent.mouseEnter, fireEvent.mouseLeave],
+      [fireEvent.focus, fireEvent.blur],
+    ]) {
+      activate(nmCard);
+      expect(nmCard.classList.contains('path-origin')).toBe(true);
+      for (const edge of ['ComM->Nm', 'Nm->CanNm', 'CanNm->CanIf', 'CanIf->Can']) {
+        expect(view.container.querySelector(`[data-edge="${edge}"]`)).toBeTruthy();
+      }
+      expect(view.container.querySelector('[data-edge="ComM->CanNm"]')).toBeNull();
+      deactivate(nmCard);
+      expect(nmCard.classList.contains('path-origin')).toBe(false);
+    }
+    fireEvent.click(nmCard);
     expect(controller.setCommFocus).toHaveBeenCalledWith({ subTab: 'nm' });
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });

@@ -40,6 +40,7 @@ UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model/overview.ts")
 UI_ARCH_NON_RUNTIME_MODULES = frozenset({"RTE", "EcuM", "CDD"})
 UI_I18N_DIR = Path("ui/src/i18n")
 UI_I18N_ISSUE_REF = re.compile(r"\bIssue\s*#\d+", re.IGNORECASE)
+README_INTERNAL_NAMES = re.compile(r"\b(?:HostBatchV[23]|host-emulated-nv-store)\b", re.IGNORECASE | re.ASCII)
 
 COMMIT_TITLE = re.compile(
     r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore)"
@@ -490,6 +491,24 @@ def ui_i18n_issue_leak_errors(root: Path | None = None) -> list[str]:
             if UI_I18N_ISSUE_REF.search(line):
                 errors.append(
                     f"{rel}:{lineno}: forbidden internal issue reference in UI i18n; "
+                    "describe product capability directly instead"
+                )
+    return errors
+
+
+def readme_internal_name_errors(root: Path | None = None) -> list[str]:
+    """Keep implementation names out of the two public repository READMEs."""
+    base = ROOT if root is None else root
+    errors: list[str] = []
+    for name in ("README.md", "README.zh-CN.md"):
+        path = base / name
+        if not path.is_file():
+            errors.append(f"{name}: public README is missing")
+            continue
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for match in README_INTERNAL_NAMES.finditer(line):
+                errors.append(
+                    f"{name}:{lineno}: forbidden internal name {match[0]}; "
                     "describe product capability directly instead"
                 )
     return errors
@@ -1033,6 +1052,8 @@ def check(
     errors.extend(leaks)
     i18n_leaks = ui_i18n_issue_leak_errors()
     errors.extend(i18n_leaks)
+    readme_leaks = readme_internal_name_errors()
+    errors.extend(readme_leaks)
     module_drift = module_capability_errors()
     errors.extend(module_drift)
     clippy_drift = clippy_config_errors()
@@ -1042,7 +1063,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; module ssot={len(module_drift)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; README internal names={len(readme_leaks)}; module ssot={len(module_drift)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
