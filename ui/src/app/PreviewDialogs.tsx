@@ -34,7 +34,15 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
     renderProjectPreview(c, locale, projectFile, setProjectFile) ??
     renderDbcExportPreview(c, locale, dbcChannel, setDbcChannel) ??
     (c.dbcDeltaOpen ? (
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div
+            className="modal-loading-shield"
+            aria-busy="true"
+            data-testid="modal-loading-shield"
+          />
+        }
+      >
         <DbcDeltaDialog controller={c} locale={locale} />
       </Suspense>
     ) : null) ??

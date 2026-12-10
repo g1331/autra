@@ -550,10 +550,13 @@ export default function App() {
     c.generationPreview ||
     c.projectPreview ||
     c.dbcExportPreview ||
+    c.dbcDeltaOpen ||
     c.applicationPreview ||
     c.handoffImportOpen,
   );
-  const hasActivePreviewDialog = previewOpen || c.dbcDeltaOpen;
+  const modalLoadingShield = (
+    <div className="modal-loading-shield" aria-busy="true" data-testid="modal-loading-shield" />
+  );
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
@@ -1755,17 +1758,17 @@ export default function App() {
           />
         ) : null}
         {c.settingsOpen ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={modalLoadingShield}>
             <SettingsPage controller={c} />
           </Suspense>
         ) : null}
-        {hasActivePreviewDialog ? (
-          <Suspense fallback={null}>
+        {previewOpen ? (
+          <Suspense fallback={modalLoadingShield}>
             <PreviewDialogs controller={c} />
           </Suspense>
         ) : null}
         {paletteMode ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={modalLoadingShield}>
             <CommandPalette
               mode={paletteMode}
               onModeChange={setPaletteMode}
