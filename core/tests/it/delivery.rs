@@ -85,6 +85,38 @@ fn builtin_handoff_reconstructs_independent_authoritative_members() {
     assert_eq!(payload(&output), payload(&reproduced));
 }
 
+#[test]
+fn regeneration_owns_clangd_only_for_the_ecu_project() {
+    let scratch = Scratch::new();
+    let workspace = signals(&scratch.0.join("Live"));
+    let plan = workspace.saved_integration_plan().unwrap();
+    let contract = plan.component_contract_files().unwrap();
+    let contract_dir = scratch.0.join("contract");
+    let preview = contract.preview(&contract_dir).unwrap();
+    contract
+        .generate_previewed(&contract_dir, &preview.revision)
+        .unwrap();
+
+    let custom = b"CompileFlags:\n  CompilationDatabase: custom\n";
+    let contract_clangd = contract_dir.join(".clangd");
+    fs::write(&contract_clangd, custom).unwrap();
+    let preview = contract.preview(&contract_dir).unwrap();
+    let report = contract
+        .generate_previewed(&contract_dir, &preview.revision)
+        .unwrap();
+    assert_eq!(fs::read(&contract_clangd).unwrap(), custom);
+    let backup = report.previous_output_directory.unwrap();
+    assert!(!Path::new(&backup).join(".clangd").exists());
+
+    let ecu_dir = scratch.0.join("ecu");
+    prepare(&workspace, false).generate(&ecu_dir).unwrap();
+    let ecu_clangd = ecu_dir.join(".clangd");
+    let generated = fs::read(&ecu_clangd).unwrap();
+    fs::write(&ecu_clangd, custom).unwrap();
+    prepare(&workspace, false).generate(&ecu_dir).unwrap();
+    assert_eq!(fs::read(&ecu_clangd).unwrap(), generated);
+}
+
 /// A configuration change rewrites only its `inputs/` snapshot, `generated/`,
 /// `app/`, `meta/` and the root build/README files; a hand edit to any other
 /// directory is refused.
