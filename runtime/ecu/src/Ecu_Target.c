@@ -30,6 +30,7 @@
 #endif
 #endif
 #include <string.h>
+#include "Ecu_HostPolicyTypes.h"
 #include "Ecu_HostFramePolicy.h"
 #if (ECU_CANSM_ENABLED == STD_ON)
 #include "Ecu_HostNetworkPolicy.h"

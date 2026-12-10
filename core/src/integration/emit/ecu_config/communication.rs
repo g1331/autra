@@ -846,25 +846,6 @@ pub(super) fn emit_host_frame_policy(
         let mut selected = String::from(
             "/** @file Generated host network control and admission bindings. */\n#ifndef ECU_HOST_NETWORK_POLICY_H\n#define ECU_HOST_NETWORK_POLICY_H\n#include \"Can_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
         );
-        selected.push_str(&c_layout::banner("Private Types"));
-        selected.push_str(
-            r#"typedef struct {
-    NetworkHandleType network; /**< ComM channel. */
-    uint8_t driver;            /**< CAN controller used by native commands. */
-    uint8_t can_if;            /**< Abstract CanIf controller for status. */
-    ComM_UserHandleType user;  /**< Dedicated single-channel user, or COMM_NOT_USED_USER_ID. */
-    boolean nm;                /**< TRUE when Nm owns the network. */
-} Ecu_HostNetworkType;
-#if (ECU_CANNM_ENABLED == STD_ON)
-typedef struct {
-    uint32_t id;               /**< Encoded NM receive CAN identifier. */
-    uint8_t driver;            /**< Native driver controller owning the route. */
-    NetworkHandleType network; /**< Associated ComM network. */
-} Ecu_HostNmWakeType;
-#endif
-"#,
-        );
-        selected.push_str(&c_layout::banner("Private Data"));
         selected.push_str(&c_layout::section(
             "RTE_Ecu",
             "Rte",
@@ -898,20 +879,11 @@ typedef struct {
         r#"/** @file Generated route policy private to the host batch target. */
 #ifndef ECU_HOST_FRAME_POLICY_H
 #define ECU_HOST_FRAME_POLICY_H
-{types}typedef struct {{
-    Can_IdType id;    /**< Encoded configured identifier. */
-    uint8 channel;    /**< Driver controller for this endpoint. */
-    uint8 length;     /**< Configured payload length. */
-    boolean receive;  /**< TRUE for an admissible Rx endpoint. */
-    boolean dual;     /**< TRUE for Classical and FD with the same format. */
-    boolean variable; /**< TRUE for a variable-length CanTp FD endpoint. */
-}} Ecu_HostFramePolicyType;
-{private_data}{start}{policy} /**< Configured frame identities for host admission. */
+
+{start}{policy} /**< Configured frame identities for host admission. */
 {stop}#endif
 "#,
         start = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
-        types = c_layout::banner("Private Types"),
-        private_data = c_layout::banner("Private Data"),
         policy = c_layout::initializer(
             "static const Ecu_HostFramePolicyType frame_policies[]",
             "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",

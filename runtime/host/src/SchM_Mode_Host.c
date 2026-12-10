@@ -4,6 +4,8 @@
  */
 
 /* === Includes =========================================================== */
+#include "SchM_ComM.h"
+#include "SchM_BswM.h"
 #include "Can_HostLock.h"
 #include "Ecu_ProfileConfig.h"
 #if (ECU_CANSM_ENABLED == STD_ON)
@@ -12,8 +14,6 @@
 #if (ECU_CANNM_ENABLED == STD_ON)
 #include "SchM_CanNm.h"
 #endif
-#include "SchM_ComM.h"
-#include "SchM_BswM.h"
 
 /* === Public Functions & Callbacks ======================================= */
 #define RTE_Rte_START_SEC_CODE
