@@ -90,7 +90,7 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
         cmake, "-S", str(work_project), "-B", str(build_dir), "-G", "Ninja",
         f"-DCMAKE_MAKE_PROGRAM={ninja}",
         f"-DCMAKE_C_COMPILER={cc}",
-        f"-DAUTSARO_CONTROL_SOURCE={source}",
+        f"-DAUTRA_CONTROL_SOURCE={source}",
     ]
     kinds = os.environ.get("AUTOSAR_SANITIZE")
     if kinds in ("thread", "address,undefined"):

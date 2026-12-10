@@ -233,6 +233,7 @@ pub(crate) const OWNED_DIRECTORIES: &[&str] = &[
     "cmake",
 ];
 const OWNED_ROOT_FILES: &[&str] = &[
+    ".clangd",
     "CMakeLists.txt",
     "target.json",
     "contract.json",

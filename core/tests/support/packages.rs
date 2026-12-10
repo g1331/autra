@@ -43,11 +43,17 @@ pub(crate) fn package_tree(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
 
 pub(crate) fn assert_offline_build_readme(root: &Path, windows: bool) {
     let text = fs::read_to_string(root.join("README.md")).unwrap();
+    assert_eq!(
+        text.lines().find(|line| line.starts_with("cmake -S ")),
+        Some(
+            "cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=gcc"
+        )
+    );
     for expected in [
         "CMake + Ninja + CTest",
-        "cmake -S . -B ../ecu-build -G Ninja -DCMAKE_C_COMPILER=gcc",
-        "cmake --build ../ecu-build",
-        "ctest --test-dir ../ecu-build --output-on-failure",
+        "cmake --build build",
+        "ctest --test-dir build --output-on-failure",
+        "build/compile_commands.json",
         "No Python, Git, Rust, Node or repository checkout is required",
         "app/",
     ] {
@@ -58,6 +64,24 @@ pub(crate) fn assert_offline_build_readme(root: &Path, windows: bool) {
         );
     }
     assert!(!text.contains("{{") && !text.contains("ecu-tool.py"));
+    let cmake = fs::read_to_string(root.join("CMakeLists.txt")).unwrap();
+    for expected in [
+        "project(autra_ecu LANGUAGES C)",
+        "add_library(autra_ecu OBJECT",
+        "set(AUTRA_FLAGS ",
+        "set(AUTRA_EXTRA_INCLUDES ",
+        "set(AUTRA_EXTRA_SOURCES ",
+        "set(AUTRA_CONTROL_SOURCE ",
+    ] {
+        assert!(cmake.contains(expected), "missing {expected}");
+    }
+    for artifact in [&text, &cmake] {
+        assert!(!artifact.contains("autsaro_ecu") && !artifact.contains("AUTSARO_"));
+    }
+    assert_eq!(
+        fs::read_to_string(root.join(".clangd")).unwrap(),
+        "CompileFlags:\n  CompilationDatabase: build\nDiagnostics:\n  UnusedIncludes: None\n"
+    );
     let target: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("target.json")).unwrap()).unwrap();
     let lock = &target["toolchain"];

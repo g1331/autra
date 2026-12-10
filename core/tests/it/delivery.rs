@@ -114,7 +114,7 @@ fn regeneration_changes_only_generated_directories() {
                 .any(|directory| path.starts_with(directory))
                 || matches!(
                     path.as_str(),
-                    "README.md" | "target.json" | "CMakeLists.txt"
+                    "README.md" | "target.json" | "CMakeLists.txt" | ".clangd"
                 ),
             "{path}"
         );
@@ -138,6 +138,12 @@ fn regeneration_changes_only_generated_directories() {
     let gen_file = output.join("generated/src/Ecu_Config.c");
     let original_gen = fs::read(&gen_file).unwrap();
     fs::write(&gen_file, b"/* stale generated edit */\n").unwrap();
+    let clangd = output.join(".clangd");
+    fs::write(
+        &clangd,
+        b"CompileFlags:\n  CompilationDatabase: old-build\n",
+    )
+    .unwrap();
 
     let defaults = output.join(".gitignore");
     assert_eq!(
@@ -192,12 +198,19 @@ fn regeneration_changes_only_generated_directories() {
     assert!(preview.files.iter().any(|change| {
         change.path == "generated/src/Ecu_Config.c" && change.status == "changed"
     }));
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|change| change.path == ".clangd" && change.status == "changed")
+    );
     prepared(&sources, &scratch.0, target)
         .generate_previewed(&output, &preview.revision)
         .unwrap();
     assert_eq!(fs::read(&user_file).unwrap(), custom_bytes);
     assert_eq!(fs::read(&custom_extra).unwrap(), b"/* user helper */\n");
     assert_eq!(fs::read(&gen_file).unwrap(), original_gen);
+    assert_eq!(fs::read(&clangd).unwrap(), before[".clangd"]);
     for (name, bytes) in user_state {
         assert_eq!(fs::read(output.join(name)).unwrap(), *bytes, "{name}");
     }
@@ -412,7 +425,7 @@ fn builtin_ecu_delivers_project_license_and_preserves_kernel_notice() {
         let text = fs::read_to_string(output.join("README.md")).unwrap();
         assert!(
             text.contains("CMake + Ninja + CTest")
-                && text.contains("ctest --test-dir ../ecu-build --output-on-failure")
+                && text.contains("ctest --test-dir build --output-on-failure")
                 && text.contains("app/` is user-owned")
                 && text.contains("Apache-2.0")
                 && !text.contains("ecu-tool.py")

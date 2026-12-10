@@ -9,7 +9,15 @@
 
 ## 交付包离线构建与所有权
 
-生成工程自带 `CMakeLists.txt`（导出 `compile_commands.json` 并注册 `ecu_probe` CTest）。接收方仅需 C 编译器 + CMake + Ninja（零 Python/Git/Rust/Node）：
+生成工程自带 `CMakeLists.txt`（提供 `autra_ecu` 对象库并注册 `ecu_probe` CTest）。接收方仅需 GCC + CMake + Ninja（零 Python/Git/Rust/Node）。在工程根目录运行：
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=gcc
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+生成的 `.clangd` 指向 `build/compile_commands.json`，生成的 `.gitignore` 忽略 `build/`。
 
 - `generated/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器管理；`app/` 归用户所有并在重生成时保留。
 - 拒绝源内构建（in-source build），拒绝写入非 Autra 交付目录或符号链接目录。
