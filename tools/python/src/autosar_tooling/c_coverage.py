@@ -20,6 +20,8 @@ NATIVE_SKIPS = (
     # These verify ABI declarations and sanitizer builds rather than normal execution.
     "integration::release_contracts::",
     "integration::sealed_sanitizers::",
+    # The SIGSTOP capture self-test reruns protocol cases already selected above.
+    "integration::protocol::capture::",
 )
 
 

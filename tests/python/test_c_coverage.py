@@ -166,8 +166,12 @@ class CoverageSourceTests(unittest.TestCase):
             status = c_coverage.run_tests(self.scratch, self.scratch / "profiles", self.scratch / "errors")
         self.assertEqual(status, 0)
         cargo, _, host_lock, configure, build, ctest = [call.args[0] for call in run.call_args_list]
-        filters = cargo[cargo.index("--") + 1:cargo.index("--skip")]
-        self.assertEqual(filters, ["runtime_contracts::", "host::", "integration::"])
+        self.assertEqual(cargo[cargo.index("--") + 1:], [
+            "runtime_contracts::", "host::", "integration::",
+            "--skip", "integration::release_contracts::",
+            "--skip", "integration::sealed_sanitizers::",
+            "--skip", "integration::protocol::capture::",
+        ])
         self.assertEqual(host_lock[-4:], [
             "-p", "test_host_boundaries.py",
             "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup",
