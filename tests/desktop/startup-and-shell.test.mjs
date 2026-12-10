@@ -286,20 +286,32 @@ check('owned-process-failure-and-cancel-fence', async () => {
   assert.equal(lines[20000], 'Deliberate native acceptance failure');
   const tail = actual.text.slice(-12000);
   const owned = `([...document.querySelectorAll('.owned-log')].find(node => node.querySelector('pre')?.textContent === ${json(tail)}))`;
-  const summary = await evaluate(`(() => {
-    const node = ${owned}; if (!node) throw new Error('Actual owned failure log is missing from native UI');
-    const summary = node.closest('details').querySelector('summary');
-    summary.scrollIntoView({block:'nearest'}); const box=summary.getBoundingClientRect();
-    return {x:box.x+box.width/2,y:box.y+box.height/2};
+  const trigger = await evaluate(`(() => {
+    const node = ${owned};
+    if (!node) throw new Error('Actual owned failure log is missing from native UI');
+    const trigger = node.closest('.disclosure')?.querySelector('.disclosure-trigger');
+    if (!trigger) throw new Error('Disclosure trigger for the owned failure log is missing');
+    trigger.scrollIntoView({ block: 'nearest' });
+    const box = trigger.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   })()`);
-  await pointer(summary.x, summary.y);
-  await until(`Boolean(${owned}?.getClientRects().length)`, 'actual owned failure details opened');
+  await pointer(trigger.x, trigger.y);
+  await until(
+    `(() => {
+      const log = ${owned};
+      const disclosure = log?.closest('.disclosure');
+      const panel = log?.closest('.collapsible-grid');
+      return disclosure?.dataset.open === 'true' && panel && !panel.hasAttribute('inert') &&
+        log.getBoundingClientRect().height > 8;
+    })()`,
+    'actual owned failure details opened',
+  );
   await clipboard(actual.text, owned);
 
   // Cancel + late-reply fence.
   const before = await projection();
   const bytes = await sourceBytes(before);
-  const completedOwnedLogs = `[...document.querySelectorAll('.tool-content details')].filter(node => node.querySelector('summary')?.textContent === '受管失败验证 · 失败' && node.querySelector('pre')?.textContent.includes('Owned failure detail ')).length`;
+  const completedOwnedLogs = `[...document.querySelectorAll('.tool-content .disclosure')].filter(node => node.querySelector('.disclosure-label')?.textContent?.trim() === '受管失败验证 · 失败' && node.querySelector('pre')?.textContent.includes('Owned failure detail ')).length`;
   const completed = await evaluate(completedOwnedLogs);
   assert.equal(completed, 1);
 
