@@ -6,8 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 
+typedef struct {
+    boolean armed;    /**< Active for the current mutation. */
+    uint32 remaining; /**< Committed bytes left before the test cut. */
+} Fls_HostCutType;
+
 static boolean cut_armed;        /**< A test cut is armed; protected by FLS_STATE. */
-static uint32 bytes_until_cut;   /**< Remaining committed bytes while cut_armed is true. */
+static uint32 bytes_until_cut;   /**< Countdown protected by FLS_STATE. */
 static uint8 *interrupted_image; /**< RAM-only mirror borrowed across a simulated power cycle. */
 static uint32 image_size; /**< Size of the last successful open, including across a test cut. */
 
@@ -24,7 +29,9 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
     const char *path = storage->backing_file;
     uint8 *image = storage->image;
     Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_Fls_FLS_STATE();
     cut_armed = FALSE;
+    SchM_Exit_Fls_FLS_STATE();
     if (path == NULL_PTR) {
         if ((image != interrupted_image) || (size != image_size)) {
             (void)memset(image, FLS_HOST_ERASED, size);
@@ -110,6 +117,26 @@ static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint
     return written;
 }
 
+static Fls_HostCutType take_cut(void)
+{
+    SchM_Enter_Fls_FLS_STATE();
+    const Fls_HostCutType cut = {cut_armed, bytes_until_cut};
+    cut_armed = FALSE;
+    SchM_Exit_Fls_FLS_STATE();
+    return cut;
+}
+
+static void retain_cut(uint32 remaining)
+{
+    SchM_Enter_Fls_FLS_STATE();
+    /* An injection made during this step applies to the next mutation. */
+    if (!cut_armed) {
+        cut_armed = TRUE;
+        bytes_until_cut = remaining;
+    }
+    SchM_Exit_Fls_FLS_STATE();
+}
+
 Fls_HostResultType Fls_HostSectorCommit(
     const Fls_StorageType *storage,
     uint32 offset,
@@ -119,8 +146,9 @@ Fls_HostResultType Fls_HostSectorCommit(
     const char *path = storage->backing_file;
     uint8 *image = storage->image;
     uint8 *target = &image[offset];
-    const boolean cut = cut_armed && (bytes_until_cut <= length);
-    const uint32 count = cut ? bytes_until_cut : length;
+    const Fls_HostCutType injection = take_cut();
+    const boolean cut = injection.armed && (injection.remaining <= length);
+    const uint32 count = cut ? injection.remaining : length;
     Fls_HostResultType result;
     if ((source != NULL_PTR) && !can_program(target, source, count)) {
         result = FLS_HOST_FAILED;
@@ -134,16 +162,15 @@ Fls_HostResultType Fls_HostSectorCommit(
         }
         result = FLS_HOST_COMMITTED;
         if (cut) {
-            cut_armed = FALSE;
             if (path == NULL_PTR) {
                 interrupted_image = image;
             }
             result = FLS_HOST_POWER_LOSS;
-        } else if (cut_armed) {
-            bytes_until_cut -= count;
-        } else {
-            /* Fault injection is inactive. */
         }
+    }
+    if (injection.armed && (result != FLS_HOST_POWER_LOSS)) {
+        const uint32 committed = (result == FLS_HOST_COMMITTED) ? count : 0u;
+        retain_cut(injection.remaining - committed);
     }
     return result;
 }

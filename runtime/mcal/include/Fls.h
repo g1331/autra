@@ -109,13 +109,15 @@ Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_Le
  */
 FLS_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length);
 
-/** Cancel the active job at a tick boundary and notify the error callback.
+/** Cancel the active job, deferring settlement if a step is in flight.
  * @par Return
  * None.
  * Preconditions: Initialized.
  * Context: Memory stack owner, outside exclusive areas.
  * Reentrancy: Non-reentrant.
- * Ownership: Releases the job buffer; completed writes and erases remain committed.
+ * Ownership: If a step is in flight, the job stays pending and retains its buffer until the step
+ * returns. Terminal cancellation releases the buffer and invokes the error callback. Committed
+ * writes and erases remain visible.
  */
 FLS_CODE void Fls_Cancel(void);
 

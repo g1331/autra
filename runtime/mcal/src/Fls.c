@@ -46,6 +46,13 @@ typedef struct {
     uint8 service;           /**< Request service ID selects the scheduled operation. */
 } Fls_JobType;
 
+typedef struct {
+    const Fls_StorageType *storage; /**< Borrowed by the in-flight step. */
+    Fls_JobType job;                /**< Accepted job snapshot. */
+    Fls_LengthType processed;       /**< Completed bytes before this step. */
+    Fls_LengthType count;           /**< Maximum bytes borrowed by this step. */
+} Fls_StepType;
+
 #define FLS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 static const Fls_ConfigType *configuration FLS_VAR_CLEARED; /**< NULL_PTR when uninitialized. */
@@ -54,6 +61,9 @@ static Fls_LengthType processed FLS_VAR_CLEARED;   /**< Completed bytes of the a
 static MemIf_ModeType mode FLS_VAR_CLEARED;        /**< Valid while configuration is installed. */
 static MemIf_JobResultType result FLS_VAR_CLEARED; /**< Last accepted job or Init result. */
 static boolean media_fault FLS_VAR_CLEARED; /**< File state is uncertain until a successful Init. */
+static boolean init_in_flight FLS_VAR_CLEARED; /**< One Init owns the backend until it returns. */
+static boolean step_in_flight FLS_VAR_CLEARED; /**< One MainFunction owns the job and backend. */
+static boolean cancel_pending FLS_VAR_CLEARED; /**< Cancel requested while a step owns the job. */
 #define FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 
@@ -83,26 +93,36 @@ static FLS_CODE boolean valid_config(const Fls_ConfigType *config)
 FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
 {
     uint8 error = 0u;
-    boolean media_failed = FALSE;
+    boolean busy = FALSE;
     SchM_Enter_Fls_FLS_STATE();
-    if ((configuration != NULL_PTR) && !media_fault) {
+    if (init_in_flight) {
+        busy = TRUE;
+    } else if ((configuration != NULL_PTR) && !media_fault) {
         error = FLS_E_ALREADY_INITIALIZED;
     } else if (!valid_config(ConfigPtr)) {
         error = FLS_E_PARAM_CONFIG;
-    } else if (Fls_HostSectorOpen(ConfigPtr->storage, ConfigPtr->total_size) != E_OK) {
-        media_failed = TRUE;
     } else {
-        configuration = ConfigPtr;
-        mode = ConfigPtr->default_mode;
-        result = MEMIF_JOB_OK;
-        media_fault = FALSE;
+        init_in_flight = TRUE;
     }
     SchM_Exit_Fls_FLS_STATE();
     if (error != 0u) {
         (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_INIT_ID, error);
-    }
-    if (media_failed) {
-        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_UNEXPECTED_FLASH_ID);
+    } else if (busy) {
+        (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_BUSY);
+    } else {
+        const Std_ReturnType opened = Fls_HostSectorOpen(ConfigPtr->storage, ConfigPtr->total_size);
+        SchM_Enter_Fls_FLS_STATE();
+        if (opened == E_OK) {
+            configuration = ConfigPtr;
+            mode = ConfigPtr->default_mode;
+            result = MEMIF_JOB_OK;
+            media_fault = FALSE;
+        }
+        init_in_flight = FALSE;
+        SchM_Exit_Fls_FLS_STATE();
+        if (opened != E_OK) {
+            (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_UNEXPECTED_FLASH_ID);
+        }
     }
 }
 
@@ -206,6 +226,7 @@ static FLS_CODE void finish_job(MemIf_JobResultType outcome)
     result = outcome;
     job = empty;
     processed = 0u;
+    cancel_pending = FALSE;
 }
 
 FLS_CODE void Fls_Cancel(void)
@@ -214,8 +235,12 @@ FLS_CODE void Fls_Cancel(void)
     SchM_Enter_Fls_FLS_STATE();
     const boolean ready = configuration != NULL_PTR;
     if (ready && (result == MEMIF_JOB_PENDING)) {
-        notify = configuration->job_error;
-        finish_job(MEMIF_JOB_CANCELED);
+        if (step_in_flight) {
+            cancel_pending = TRUE;
+        } else {
+            notify = configuration->job_error;
+            finish_job(MEMIF_JOB_CANCELED);
+        }
     }
     SchM_Exit_Fls_FLS_STATE();
     if (!ready) {
@@ -256,7 +281,7 @@ FLS_CODE void Fls_SetMode(MemIf_ModeType Mode)
     SchM_Enter_Fls_FLS_STATE();
     if (configuration == NULL_PTR) {
         error = FLS_E_UNINIT;
-    } else if (result == MEMIF_JOB_PENDING) {
+    } else if (init_in_flight || (result == MEMIF_JOB_PENDING)) {
         busy = TRUE;
     } else if (!valid_mode(Mode)) {
         error = FLS_E_PARAM_CONFIG;
@@ -299,56 +324,66 @@ static FLS_CODE boolean is_blank(const uint8 *data, Fls_LengthType length)
     return blank;
 }
 
-static FLS_CODE MemIf_JobResultType read_step(Fls_AddressType address, Fls_LengthType count)
+static FLS_CODE MemIf_JobResultType read_step(const Fls_StepType *step, Fls_AddressType address)
 {
-    const uint8 *bytes = &configuration->storage->image[address];
+    const uint8 *bytes = &step->storage->image[address];
     MemIf_JobResultType outcome = MEMIF_JOB_OK;
-    if (job.service == FLS_READ_ID) {
-        (void)memcpy(&job.output[processed], bytes, count);
-    } else if (job.service == FLS_COMPARE_ID) {
-        if (memcmp(&job.input[processed], bytes, count) != 0) {
+    if (step->job.service == FLS_READ_ID) {
+        (void)memcpy(&step->job.output[step->processed], bytes, step->count);
+    } else if (step->job.service == FLS_COMPARE_ID) {
+        if (memcmp(&step->job.input[step->processed], bytes, step->count) != 0) {
             outcome = MEMIF_BLOCK_INCONSISTENT;
         }
     } else {
-        if (!is_blank(bytes, count)) {
+        if (!is_blank(bytes, step->count)) {
             outcome = MEMIF_BLOCK_INCONSISTENT;
         }
     }
     return outcome;
 }
 
-FLS_CODE void Fls_MainFunction(void)
+static FLS_CODE boolean begin_step(Fls_StepType *step)
+{
+    SchM_Enter_Fls_FLS_STATE();
+    const boolean accepted =
+        (configuration != NULL_PTR) && (result == MEMIF_JOB_PENDING) && !step_in_flight;
+    if (accepted) {
+        step->storage = configuration->storage;
+        step->job = job;
+        step->processed = processed;
+        step->count = step_length();
+        step_in_flight = TRUE;
+    }
+    SchM_Exit_Fls_FLS_STATE();
+    return accepted;
+}
+
+static FLS_CODE void settle_step(
+    Fls_LengthType count,
+    Fls_HostResultType mutation,
+    MemIf_JobResultType step_outcome)
 {
     Fls_NotificationType notify = NULL_PTR;
     uint8 error = 0u;
     SchM_Enter_Fls_FLS_STATE();
-    if ((configuration != NULL_PTR) && (result == MEMIF_JOB_PENDING)) {
-        const Fls_AddressType address = job.address + processed;
-        const Fls_LengthType count = step_length();
-        MemIf_JobResultType outcome = MEMIF_JOB_OK;
-        if ((job.service == FLS_WRITE_ID) || (job.service == FLS_ERASE_ID)) {
-            const uint8 *input = (job.service == FLS_WRITE_ID) ? &job.input[processed] : NULL_PTR;
-            const Fls_HostResultType step =
-                Fls_HostSectorCommit(configuration->storage, address, input, count);
-            if (step == FLS_HOST_POWER_LOSS) {
-                configuration = NULL_PTR;
-                outcome = MEMIF_JOB_FAILED;
-            } else if (step != FLS_HOST_COMMITTED) {
-                media_fault = (step == FLS_HOST_MEDIA_FAILED);
-                error = (job.service == FLS_WRITE_ID) ? FLS_E_WRITE_FAILED : FLS_E_ERASE_FAILED;
-                outcome = MEMIF_JOB_FAILED;
-            } else {
-                /* The entire step was committed. */
-            }
+    step_in_flight = FALSE;
+    if (mutation == FLS_HOST_POWER_LOSS) {
+        configuration = NULL_PTR;
+        finish_job(MEMIF_JOB_FAILED);
+    } else {
+        MemIf_JobResultType outcome = step_outcome;
+        if (mutation != FLS_HOST_COMMITTED) {
+            media_fault = (mutation == FLS_HOST_MEDIA_FAILED);
+            error = (job.service == FLS_WRITE_ID) ? FLS_E_WRITE_FAILED : FLS_E_ERASE_FAILED;
+            outcome = MEMIF_JOB_FAILED;
         } else {
-            outcome = read_step(address, count);
+            processed += count;
         }
-        processed += count;
+        if (cancel_pending) {
+            outcome = MEMIF_JOB_CANCELED;
+        }
         if ((outcome != MEMIF_JOB_OK) || (processed == job.length)) {
-            if (configuration != NULL_PTR) {
-                notify =
-                    (outcome == MEMIF_JOB_OK) ? configuration->job_end : configuration->job_error;
-            }
+            notify = (outcome == MEMIF_JOB_OK) ? configuration->job_end : configuration->job_error;
             finish_job(outcome);
         }
     }
@@ -358,6 +393,24 @@ FLS_CODE void Fls_MainFunction(void)
     }
     if (notify != NULL_PTR) {
         notify();
+    }
+}
+
+FLS_CODE void Fls_MainFunction(void)
+{
+    Fls_StepType step;
+    if (begin_step(&step)) {
+        const Fls_AddressType address = step.job.address + step.processed;
+        Fls_HostResultType mutation = FLS_HOST_COMMITTED;
+        MemIf_JobResultType outcome = MEMIF_JOB_OK;
+        if ((step.job.service == FLS_WRITE_ID) || (step.job.service == FLS_ERASE_ID)) {
+            const uint8 *input =
+                (step.job.service == FLS_WRITE_ID) ? &step.job.input[step.processed] : NULL_PTR;
+            mutation = Fls_HostSectorCommit(step.storage, address, input, step.count);
+        } else {
+            outcome = read_step(&step, address);
+        }
+        settle_step(step.count, mutation, outcome);
     }
 }
 

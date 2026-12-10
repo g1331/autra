@@ -221,6 +221,35 @@ fn nondefault_mapping_headers_are_required_artifacts_of_the_using_implementation
         .unwrap()
         .1;
     let document = roxmltree::Document::parse(std::str::from_utf8(bytes).unwrap()).unwrap();
+    let dependency_paths: BTreeSet<_> = document
+        .descendants()
+        .filter(|node| node.has_tag_name("DEPENDENCY-ON-ARTIFACT"))
+        .map(|node| {
+            let mut names: Vec<_> = node
+                .ancestors()
+                .filter_map(|ancestor| {
+                    ancestor
+                        .children()
+                        .find(|child| child.has_tag_name("SHORT-NAME"))
+                        .and_then(|child| child.text())
+                })
+                .collect();
+            names.reverse();
+            format!("/{}", names.join("/"))
+        })
+        .collect();
+    for reference in document.descendants().filter(|node| {
+        node.has_tag_name("REQUIRED-ARTIFACT-REF")
+            || (node.has_tag_name("IMPLEMENTED-IN-REF")
+                && node.attribute("DEST") == Some("DEPENDENCY-ON-ARTIFACT"))
+    }) {
+        let path = reference.text().unwrap();
+        assert!(
+            dependency_paths.contains(path),
+            "unresolved artifact {path}"
+        );
+    }
+    assert!(dependency_paths.contains("/AUTOSAR_Fls/FlsHostImplementation/required_Fls_MemMap_h"));
     for (module, expected) in [
         ("Arti", vec![("OS", "Os_MemMap.h")]),
         (
@@ -347,6 +376,13 @@ fn module_descriptions_include_delivered_public_entries() {
         ("ComM_EcuM_WakeUpIndication", true, true),
         ("Dcm_GetSecurityLevel", true, true),
         ("Det_ReportError", true, true),
+        ("Fls_GetStatus", true, true),
+        ("Fls_GetJobResult", true, true),
+        ("Fls_Erase", false, false),
+        ("Fls_Write", false, false),
+        ("Fls_Read", false, false),
+        ("Fls_Compare", false, false),
+        ("Fls_BlankCheck", false, false),
         ("PduR_EnableRouting", true, true),
         ("PduR_DisableRouting", true, true),
         ("LSduR_GetConfigurationId", true, true),

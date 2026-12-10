@@ -24,7 +24,7 @@ typedef enum {
  * @param[in] size Configured flash size.
  * @return E_OK on successful load or creation, E_NOT_OK on file failure.
  * Preconditions: The mirror has space for size bytes and the backing path is exclusively owned.
- * Context: Driver initialization with FLS_STATE held.
+ * Context: Driver initialization outside exclusive areas, with sole ownership of the backend.
  * Reentrancy: Non-reentrant.
  * Ownership: The mirror may remain borrowed across a simulated power cycle.
  */
@@ -37,7 +37,7 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size);
  * @param[in] length Number of bytes in the scheduled step.
  * @return The mutation result, including simulated power loss.
  * Preconditions: The complete interval is inside the mirror and disjoint from the source.
- * Context: Driver main function with FLS_STATE held.
+ * Context: Driver main function outside exclusive areas, with sole ownership of the backend.
  * Reentrancy: Non-reentrant.
  * Ownership: The source is borrowed for this call.
  */
@@ -52,7 +52,8 @@ Fls_HostResultType Fls_HostSectorCommit(
  * @par Return
  * None.
  * Preconditions: Call outside exclusive areas.
- * Context: Host test control. The countdown spans write and erase ticks and is cleared by Init.
+ * Context: Host test control. The countdown is captured at the start of each mutation and is
+ * cleared by Init. An injection during a mutation applies from the next mutation.
  * Reentrancy: Serialized by FLS_STATE.
  * Ownership: No caller storage is retained.
  */

@@ -3,6 +3,55 @@ use super::*;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn fls_retains_the_job_until_unlocked_file_io_returns() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = Scratch::new();
+    let binary = tooling::native_binary(&scratch.0, "fls-io-window");
+    let mut compiler = tooling::c_compiler();
+    compiler.args([
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+        "-pthread",
+    ]);
+    for path in [
+        "tests/c/fixtures",
+        "runtime/bsw/include",
+        "runtime/mcal/include",
+        "runtime/host/include",
+    ] {
+        compiler.arg("-I").arg(root.join(path));
+    }
+    for path in [
+        "runtime/mcal/src/Fls.c",
+        "runtime/host/src/Fls_HostSector.c",
+        "runtime/host/src/SchM_Fls_Host.c",
+        "runtime/host/src/Can_HostLock.c",
+        "core/tests/fixtures/bsw-contracts/fls_io_window.c",
+    ] {
+        compiler.arg(root.join(path));
+    }
+    compiler.args(["-Wl,--wrap=fopen", "-o"]).arg(&binary);
+    let output = tooling::run_public_command(
+        &mut compiler,
+        &scratch.0,
+        "fls-io-window-compile",
+        std::time::Duration::from_secs(30),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let output = tooling::run_public_command(
+        Command::new(binary).current_dir(&scratch.0),
+        &scratch.0,
+        "fls-io-window-run",
+        std::time::Duration::from_secs(30),
+    );
+    assert!(output.status.success(), "{output:?}");
+}
+
 #[test]
 fn diagnostic_public_length_boundaries_use_real_generated_types() {
     for width in ["UINT8", "UINT16", "UINT32"] {

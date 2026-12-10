@@ -481,6 +481,8 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Dem_SetEnableCondition"
                 | "Det_ReportError"
                 | "Det_ReportRuntimeError"
+                | "Fls_GetStatus"
+                | "Fls_GetJobResult"
                 | "LSduR_GetConfigurationId"
                 | "PduR_GetConfigurationId"
                 | "PduR_EnableRouting"
@@ -546,6 +548,11 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Can_SetControllerMode"
                 | "CanIf_SetControllerMode"
                 | "ComM_BusSM_ModeIndication"
+                | "Fls_Erase"
+                | "Fls_Write"
+                | "Fls_Read"
+                | "Fls_Compare"
+                | "Fls_BlankCheck"
         ),
     )
 }

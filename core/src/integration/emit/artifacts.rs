@@ -1772,6 +1772,7 @@ fn render_module_package(
         "Arti" => vec!["Os"],
         "Crc" => vec!["Crc"],
         "Fee" => vec!["Fee", "Det"],
+        "Fls" => vec!["Fls", "Det"],
         "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
         "Dem" => vec!["Dem", "Det", "NvM"],
         "EcuM" => vec!["Rte", "NvM"],
