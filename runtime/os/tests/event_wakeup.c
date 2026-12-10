@@ -239,7 +239,11 @@ static void owner(void)
         } else if (strcmp(scenario, "mailbox-between") == 0) {
             check(SetEvent(0u, 4u) == E_OK);
             output = bits(0u);
-            publish(2u);
+            /* A batch can leave a second notification pending after its
+             * first one is observed. Acknowledge each post before clearing
+             * the captured mask so no pending ISR can set it again. */
+            publish(1u);
+            publish(1u);
             check(ClearEvent(output) == E_OK);
             check(bits(0u) == 0u);
         } else if (strcmp(scenario, "mailbox-after-clear") == 0) {
