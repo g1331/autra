@@ -294,7 +294,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
       );
       const wrap = view.getByTestId('arch-canvas-wrap');
       const cards = Object.fromEntries(
-        ['Dcm', 'PduR', 'CanTp', 'CanIf', 'Can', 'VHOST'].map((id) => [
+        ['Dcm', 'PduR', 'CanTp', 'LSduR', 'CanIf', 'Can', 'VHOST'].map((id) => [
           id,
           wrap.querySelector(`.mod-card[data-mod="${id}"]`),
         ]),
@@ -305,6 +305,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
         Dcm: makeRect({ left: 600, top: 200, width: 160, height: 60 }),
         PduR: makeRect({ left: 450, top: 320, width: 140, height: 60 }),
         CanTp: makeRect({ left: 610, top: 320, width: 180, height: 60 }),
+        LSduR: makeRect({ left: 810, top: 320, width: 160, height: 60 }),
         CanIf: makeRect({ left: 450, top: 440, width: 200, height: 60 }),
         Can: makeRect({ left: 450, top: 560, width: 400, height: 48 }),
         VHOST: makeRect({ left: 200, top: 700, width: 900, height: 50 }),
@@ -323,7 +324,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
         el.getBoundingClientRect = () => layout[id];
       }
 
-      // Hover CanTp to render DoCAN path connectors (Dcm -> PduR -> CanTp -> CanIf -> Can -> VHOST)
+      // Hover CanTp to render DoCAN path connectors (Dcm -> PduR -> CanTp -> LSduR -> CanIf -> Can -> VHOST)
       fireEvent.mouseEnter(cards.CanTp);
 
       const svg = wrap.querySelector('.arch-svg-overlay');
@@ -332,7 +333,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
 
       expect(svg.getAttribute('viewBox')).toBe('0 0 1200 800');
       const pathsA = readPaths();
-      expect(pathsA).toHaveLength(5);
+      expect(pathsA).toHaveLength(6);
       // Horizontal PduR -> CanTp edge in layout A: right of PduR (590-100=490) to left of CanTp (610-100=510), y=350-50=300
       expect(pathsA).toContain('M 490.0 300.0 L 510.0 300.0');
 
@@ -342,6 +343,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
         Dcm: makeRect({ left: 900, top: 240, width: 220, height: 80 }),
         PduR: makeRect({ left: 700, top: 400, width: 200, height: 80 }),
         CanTp: makeRect({ left: 920, top: 400, width: 240, height: 80 }),
+        LSduR: makeRect({ left: 1180, top: 400, width: 200, height: 80 }),
         CanIf: makeRect({ left: 700, top: 560, width: 280, height: 80 }),
         Can: makeRect({ left: 700, top: 720, width: 640, height: 54 }),
         VHOST: makeRect({ left: 220, top: 880, width: 1500, height: 56 }),
@@ -380,7 +382,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
     );
     const wrap = view.getByTestId('arch-canvas-wrap');
     const cards = Object.fromEntries(
-      ['Dcm', 'PduR', 'CanTp', 'CanIf', 'Can', 'VHOST'].map((id) => [
+      ['Dcm', 'PduR', 'CanTp', 'LSduR', 'CanIf', 'Can', 'VHOST'].map((id) => [
         id,
         wrap.querySelector(`.mod-card[data-mod="${id}"]`),
       ]),
@@ -392,6 +394,7 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
       Dcm: makeRect({ left: 700, top: 620, width: 200, height: 70 }),
       PduR: makeRect({ left: 500, top: 760, width: 180, height: 70 }),
       CanTp: makeRect({ left: 700, top: 760, width: 220, height: 70 }),
+      LSduR: makeRect({ left: 940, top: 760, width: 180, height: 70 }),
       CanIf: makeRect({ left: 500, top: 920, width: 240, height: 70 }),
       Can: makeRect({ left: 500, top: 1080, width: 520, height: 50 }),
       VHOST: makeRect({ left: 160, top: 1260, width: 1320, height: 56 }),

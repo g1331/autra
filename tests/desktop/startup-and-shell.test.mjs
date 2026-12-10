@@ -301,10 +301,21 @@ check('owned-process-failure-and-cancel-fence', async () => {
       const log = ${owned};
       const disclosure = log?.closest('.disclosure');
       const panel = log?.closest('.collapsible-grid');
-      return disclosure?.dataset.open === 'true' && panel && !panel.hasAttribute('inert') &&
-        log.getBoundingClientRect().height > 8;
+      if (disclosure?.dataset.open !== 'true' || !panel || panel.hasAttribute('inert')) return false;
+      const inner = panel.querySelector('.collapsible-grid-inner');
+      if (!inner || inner.scrollHeight <= 8) return false;
+      if (Math.abs(inner.getBoundingClientRect().height - inner.scrollHeight) > 1) return false;
+      const btn = [...log.querySelectorAll('button')].find(
+        (el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() === '复制日志',
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'nearest' });
+      const box = btn.getBoundingClientRect();
+      if (box.width <= 4 || box.height <= 4) return false;
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return Boolean(hit && btn.contains(hit));
     })()`,
-    'actual owned failure details opened',
+    'actual owned failure details opened and settled',
   );
   await clipboard(actual.text, owned);
 

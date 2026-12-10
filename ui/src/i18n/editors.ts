@@ -183,10 +183,9 @@ export const editorResources: {
     'editor.arch.plannedShort.Dem': '故障记忆 · 未配置',
     'editor.arch.plannedShort.NvM': '掉电存储 · 未配置',
     'editor.arch.plannedShort.MemIf': '直连 Fee · 未启用',
-    'editor.arch.plannedShort.Fls': '主机文件仿真 · 未启用',
+    'editor.arch.plannedShort.CanTrcv': '收发器状态机 · 规划中',
     'editor.arch.plannedShort.ComM': '通道模式协调 · 规划中',
     'editor.arch.plannedShort.CanNm': 'CAN 网络管理 · 规划中',
-    'editor.arch.plannedShort.LSduR': '低层路由 · 未启用',
     'editor.arch.plannedShort.IoHwAb': '虚拟 I/O 抽象 · 规划中',
     'editor.arch.planned.generic': '该模块属于后续阶段规划能力，当前不提供占位编辑表单。',
     'editor.arch.planned.Dem':
@@ -194,13 +193,13 @@ export const editorResources: {
     'editor.arch.planned.NvM':
       '非易失性存储块管理（掉电持久化与 Dem 联动），当前工程尚未配置 NvM 模块。',
     'editor.arch.planned.MemIf':
-      'M5 规划：当前主机受控剖面由 NvM 直接对接主机 Fee 仿真层，独立 MemIf 抽象层留待 M5 实物阶段启用。',
-    'editor.arch.planned.Fls':
-      'M5 规划：当前主机受控剖面通过 Fee 主机镜像文件（host_fee_image.bin）模拟掉电存储，物理 Flash 驱动 Fls 留待 M5 启用。',
+      'M5 规划：当前受控剖面由 NvM 直接对接双 Bank Fee 与虚拟 NOR Fls 驱动，独立 MemIf 抽象层留待多存储抽象阶段启用。',
+    'editor.arch.planned.CanTrcv':
+      'M4（v0.4.0）规划：CAN 收发器状态机与睡眠/唤醒模式切换（当前主机仿真由 CanIf 直连虚拟 Can 控制器）。',
     'editor.arch.planned.ComM': '通道通信模式与休眠唤醒协调。',
     'editor.arch.planned.CanNm': 'AUTOSAR CAN 网络管理。',
-    'editor.arch.planned.LSduR': '后续扩展：低层 SDU 路由。',
-    'editor.arch.planned.IoHwAb': 'M5 规划：硬件 I/O 抽象通道（当前阶段暂缓）。',
+    'editor.arch.planned.IoHwAb':
+      'M4（v0.4.0）规划：硬件 I/O 抽象通道，配合 Dio / Adc / Pwm / Wdg 虚拟桩与外置芯片 MCAL 接缝落地。',
     'editor.arch.planned.CDD':
       '用户自定义驱动与算法保留在交付包 app/ 目录，受目录所有权保护，代码生成绝不静默覆盖。',
     'editor.arch.flow.SWC':
@@ -215,20 +214,24 @@ export const editorResources: {
     'editor.arch.flow.Dcm':
       'UDS 诊断通路：SWC ↔ RTE ↔ Dcm ↔ PduR ↔ CanTp ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.Dem':
-      '故障事件与存储链路：监控事件 (BSW / 应用) → Dem → Dcm / NvM → Fee → Virtual Host',
-    'editor.arch.flow.NvM':
-      '掉电持久化链路：Dem / App → NvM → Fee (host_fee_image.bin) → Virtual Host',
-    'editor.arch.flow.Fee': '主机模拟存储链路：NvM → Fee → Virtual Host (--nv-store)',
-    'editor.arch.flow.PduR': 'I-PDU 路由与跨通道网关：Com / Dcm ↔ PduR ↔ CanTp / CanIf ↔ Can',
-    'editor.arch.flow.CanTp': 'DoCAN 传输层：Dcm ↔ PduR ↔ CanTp ↔ CanIf ↔ Can ↔ Virtual Host',
+      '故障事件与存储链路：监控事件 (BSW / 应用) → Dem → Dcm / NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.NvM': '掉电持久化链路：Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Fee': '双 Bank Flash 仿真链路：NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Fls': '异步虚拟 NOR Flash 驱动：Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.PduR':
+      'I-PDU 路由与跨通道网关：Com / Dcm ↔ PduR ↔ CanTp / LSduR ↔ CanIf ↔ Can',
+    'editor.arch.flow.CanTp':
+      'DoCAN 传输层：Dcm ↔ PduR ↔ CanTp ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host',
+    'editor.arch.flow.LSduR': '低层 SDU 路由：PduR / CanTp ↔ LSduR ↔ CanIf ↔ Can',
     'editor.arch.flow.CanSM': 'CAN 状态管理：ComM / BswM ↔ CanSM ↔ CanIf ↔ Can（故障直报 Dem）',
     'editor.arch.flow.ComM': '通信模式管理：RTE ↔ ComM ↔ CanSM / CanNm ↔ BswM ↔ EcuM',
     'editor.arch.flow.CanNm':
       'CAN 网络管理直连：CanNm ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 CanNm ↔ ComM ↔ BswM ↔ EcuM',
     'editor.arch.flow.CanIf':
-      'CAN 接口抽象层：PduR / CanTp / CanNm / CanSM ↔ CanIf ↔ CanTrcv / Can ↔ Virtual Host',
-    'editor.arch.flow.CanTrcv': '虚拟收发器：CanIf ↔ CanTrcv (Normal) ↔ Virtual Host 总线',
-    'editor.arch.flow.Can': 'CAN 驱动层 (MCAL)：Com / Dcm → PduR → CanIf → Can ↔ Virtual Host',
+      'CAN 接口抽象层：PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
+    'editor.arch.flow.CanTrcv': 'CAN 收发器抽象：CanIf ↔ CanTrcv ↔ Virtual Host 总线',
+    'editor.arch.flow.Can':
+      'CAN 驱动层 (MCAL)：Com / Dcm → PduR → LSduR → CanIf → Can ↔ Virtual Host',
     'editor.arch.flow.VHOST': 'Virtual Host 运行底座：C99 协议栈 + FreeRTOS SC1 独立可执行工程',
     'editor.comm.title': '通信与路由矩阵',
     'editor.comm.subtitle':
@@ -734,7 +737,7 @@ export const editorResources: {
     'editor.sched.subtitle': '单核 FreeRTOS SC1 周期调度节拍、软件组件端口与 Com / Dcm 映射',
     'editor.sched.boundaryTag': '受控剖面边界',
     'editor.sched.boundaryText':
-      '当前生成器支持受控单核 SC1 参考调度周期配置；通用多任务创建、相对优先级重排、多计数器/闹钟动作与 ISR 绑定由 Issue #198 扩展，未支持字段保持只读展示。',
+      '当前版本支持受控单核 SC1 参考调度周期配置；通用多任务创建、相对优先级重排、多计数器/闹钟动作与 ISR 绑定规划在后续多任务 OS 阶段支持，未支持字段保持只读展示。',
     'editor.sched.timelineHeading': '单核 SC1 调度节拍示意',
     'editor.sched.timelineWindow': '单核 SC1 调度节拍示意（0 – {{windowMs}} ms 窗口）',
     'editor.sched.tickSummary': '{{tickMs}} ms System Tick · 抢占式优先级',
@@ -746,10 +749,11 @@ export const editorResources: {
     'editor.sched.priorityReadonly': '优先级 (只读)',
     'editor.sched.scheduleType': '调度类型',
     'editor.sched.runnables': '挂载 Runnable / BSW MainFunction',
-    'editor.sched.fixedPeriodHint': '由受控参考剖面固定，通用扩展见 Issue #198',
+    'editor.sched.fixedPeriodHint':
+      '由当前受控单核参考剖面固定，通用多任务周期配置规划在后续多任务 OS 阶段支持',
     'editor.sched.fixedPeriodMs': '{{periodMs}} ms (固定)',
-    'editor.sched.eventDriven': '事件驱动 (#198)',
-    'editor.sched.priorityReadonlyHint': '通用多任务优先级重排由 Issue #198 扩展',
+    'editor.sched.eventDriven': '事件驱动（规划中）',
+    'editor.sched.priorityReadonlyHint': '通用多任务优先级重排规划在后续多任务 OS 阶段支持',
     'editor.sched.noTasks': '当前工程未读取到 OsTask 或调度实体配置。',
     'editor.sched.portsHeading': 'SWC 软件组件与 RTE 端口映射',
     'editor.sched.swcColumn': '软件组件 (SWC)',
@@ -873,10 +877,10 @@ export const editorResources: {
     'editor.source.boundaryTitle': '当前工作台能力边界',
     'editor.source.boundarySupportedLabel': '当前已交付能力',
     'editor.source.boundarySupported':
-      '多路 Classical CAN / CAN FD 与无损 DBC 差量合入、完整物理 DoCAN UDS（0x10–0x85）与 Dem 故障管理及 NvM/Fee/Crc 掉电持久化、C99 + FreeRTOS SC1 确定性虚拟 ECU（毫秒级逻辑时钟与 SchM 独占区防护）及一键环境自检、独立离线 CMake + Ninja + CTest C99 工程交付。',
+      '多路 Classical CAN / CAN FD 与无损 DBC 差量合入、完整物理 DoCAN UDS（0x10–0x85）、Dem/NvM/Fee/Fls/Crc 掉电持久化与 CanSM/CanNm/Nm 网络管理、C99 + FreeRTOS SC1 确定性虚拟 ECU（毫秒级逻辑时钟与 SchM 独占区防护）及一键环境自检、独立离线 CMake + Ninja + CTest C99 工程交付。',
     'editor.source.boundaryReadonlyLabel': '仿真边界与后续规划',
     'editor.source.boundaryReadonly':
-      '主机确定性仿真（Host SIL）仅验证协议、状态机与逻辑时序，不代表物理 MCU 电气或硬实时签核；物理缩放/单位仅用于展示与 DBC 透传，CanSM/CanNm 网络管理、多任务 OS 与 LIN 仍在后续规划中。',
+      'CanSM/CanNm 网络管理与 Dem/NvM/Fee/Fls 掉电持久化均在确定性主机仿真（Host SIL）中运行，仅验证协议、状态机与逻辑时序；物理缩放/单位用于展示与 DBC 透传，通用多任务抢占式 OS、LIN 协议栈以及物理 MCU 电气与硬实时签核属于后续里程碑规划。',
     'editor.dbc.channelCount': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.channelCount_one': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.channelCount_other': '已选择 {{count}} 路 DBC 通道',
@@ -1114,10 +1118,9 @@ export const editorResources: {
     'editor.arch.plannedShort.Dem': 'Fault memory · unconfigured',
     'editor.arch.plannedShort.NvM': 'NV storage · unconfigured',
     'editor.arch.plannedShort.MemIf': 'Direct to Fee · inactive',
-    'editor.arch.plannedShort.Fls': 'Host file emulation · inactive',
+    'editor.arch.plannedShort.CanTrcv': 'Transceiver · planned',
     'editor.arch.plannedShort.ComM': 'Channel mode · planned',
     'editor.arch.plannedShort.CanNm': 'CAN NM · planned',
-    'editor.arch.plannedShort.LSduR': 'Lower routing · inactive',
     'editor.arch.plannedShort.IoHwAb': 'Virtual I/O · planned',
     'editor.arch.planned.generic':
       'Planned for a later milestone; no placeholder editing form is shown.',
@@ -1126,13 +1129,13 @@ export const editorResources: {
     'editor.arch.planned.NvM':
       'Non-volatile memory block manager paired with Dem; not configured in this project.',
     'editor.arch.planned.MemIf':
-      'M5 planned: in the controlled host profile, NvM talks directly to the host Fee emulation layer; standalone MemIf is deferred to M5.',
-    'editor.arch.planned.Fls':
-      'M5 planned: persistence currently uses the host Fee image file (host_fee_image.bin); physical Fls driver is deferred to M5.',
+      'M5 planned: in the controlled profile, NvM talks directly to dual-bank Fee and the virtual NOR Fls driver; standalone MemIf is deferred to multi-device memory abstraction.',
+    'editor.arch.planned.CanTrcv':
+      'M4 (v0.4.0) planned: CAN transceiver state machine and sleep/wakeup mode control (host simulation connects CanIf directly to virtual Can controllers today).',
     'editor.arch.planned.ComM': 'Communication mode & sleep/wakeup coordination.',
     'editor.arch.planned.CanNm': 'AUTOSAR CAN Network Management.',
-    'editor.arch.planned.LSduR': 'Planned extension: lower-layer SDU routing.',
-    'editor.arch.planned.IoHwAb': 'M5 planned: hardware I/O abstraction channels.',
+    'editor.arch.planned.IoHwAb':
+      'M4 (v0.4.0) planned: hardware I/O abstraction channels paired with virtual Dio / Adc / Pwm / Wdg stubs and external MCAL seams.',
     'editor.arch.planned.CDD':
       'Custom drivers and user code live in app/ with strict directory ownership protection; generation never overwrites user sources.',
     'editor.arch.flow.SWC':
@@ -1149,21 +1152,26 @@ export const editorResources: {
     'editor.arch.flow.Dcm':
       'UDS diagnostic path: SWC ↔ RTE ↔ Dcm ↔ PduR ↔ CanTp ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.Dem':
-      'Fault & DTC path: Monitor events (BSW / App) → Dem → Dcm / NvM → Fee → Virtual Host',
-    'editor.arch.flow.NvM':
-      'NV persistence path: Dem / App → NvM → Fee (host_fee_image.bin) → Virtual Host',
-    'editor.arch.flow.Fee': 'Host flash emulation path: NvM → Fee → Virtual Host (--nv-store)',
-    'editor.arch.flow.PduR': 'I-PDU routing & gateway: Com / Dcm ↔ PduR ↔ CanTp / CanIf ↔ Can',
-    'editor.arch.flow.CanTp': 'DoCAN transport: Dcm ↔ PduR ↔ CanTp ↔ CanIf ↔ Can ↔ Virtual Host',
+      'Fault & DTC path: Monitor events (BSW / App) → Dem → Dcm / NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.NvM': 'NV persistence path: Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Fee': 'Dual-bank flash emulation path: NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Fls':
+      'Async virtual NOR flash driver: Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.PduR':
+      'I-PDU routing & gateway: Com / Dcm ↔ PduR ↔ CanTp / LSduR ↔ CanIf ↔ Can',
+    'editor.arch.flow.CanTp':
+      'DoCAN transport: Dcm ↔ PduR ↔ CanTp ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host',
+    'editor.arch.flow.LSduR': 'Lower-layer SDU router: PduR / CanTp ↔ LSduR ↔ CanIf ↔ Can',
     'editor.arch.flow.CanSM':
       'CAN state manager: ComM / BswM ↔ CanSM ↔ CanIf ↔ Can (Bus-Off to Dem)',
     'editor.arch.flow.ComM': 'Communication mode: RTE ↔ ComM ↔ CanSM / CanNm ↔ BswM ↔ EcuM',
     'editor.arch.flow.CanNm':
       'CAN NM direct path: CanNm ↔ CanIf ↔ Can ↔ Virtual Host · control CanNm ↔ ComM ↔ BswM ↔ EcuM',
     'editor.arch.flow.CanIf':
-      'CAN interface: PduR / CanTp / CanNm / CanSM ↔ CanIf ↔ CanTrcv / Can ↔ Virtual Host',
-    'editor.arch.flow.CanTrcv': 'Virtual transceiver: CanIf ↔ CanTrcv (Normal) ↔ Virtual Host bus',
-    'editor.arch.flow.Can': 'CAN MCAL driver: Com / Dcm → PduR → CanIf → Can ↔ Virtual Host',
+      'CAN interface: PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
+    'editor.arch.flow.CanTrcv': 'CAN transceiver abstraction: CanIf ↔ CanTrcv ↔ Virtual Host bus',
+    'editor.arch.flow.Can':
+      'CAN MCAL driver: Com / Dcm → PduR → LSduR → CanIf → Can ↔ Virtual Host',
     'editor.arch.flow.VHOST': 'Virtual Host runtime: C99 stack + FreeRTOS SC1 standalone project',
     'editor.comm.title': 'Communication & Routing Matrix',
     'editor.comm.subtitle':
@@ -1684,7 +1692,7 @@ export const editorResources: {
       'Single-core FreeRTOS SC1 periodic schedule ruler, SWC ports, and Com / Dcm mappings',
     'editor.sched.boundaryTag': 'Controlled profile boundary',
     'editor.sched.boundaryText':
-      'The current generator supports controlled single-core SC1 reference schedule periods; general multi-task creation, priority reordering, multi-counter/alarm actions, and ISR binding belong to Issue #198 and remain read-only here.',
+      'The current release supports controlled single-core SC1 reference schedule periods; general multi-task creation, priority reordering, multi-counter/alarm actions, and ISR binding are planned for multi-task OS support and remain read-only here.',
     'editor.sched.timelineHeading': 'Single-core SC1 schedule ruler',
     'editor.sched.timelineWindow':
       'Single-core SC1 schedule beat ruler (0 – {{windowMs}} ms window)',
@@ -1697,10 +1705,12 @@ export const editorResources: {
     'editor.sched.priorityReadonly': 'Priority (RO)',
     'editor.sched.scheduleType': 'Schedule type',
     'editor.sched.runnables': 'Mounted Runnables / BSW MainFunctions',
-    'editor.sched.fixedPeriodHint': 'Fixed by the controlled reference profile (see Issue #198)',
+    'editor.sched.fixedPeriodHint':
+      'Fixed by the current controlled single-core reference profile; configurable multi-task scheduling is planned for multi-task OS support',
     'editor.sched.fixedPeriodMs': '{{periodMs}} ms (fixed)',
-    'editor.sched.eventDriven': 'Event-driven (#198)',
-    'editor.sched.priorityReadonlyHint': 'Multi-task priority reordering is tracked in Issue #198',
+    'editor.sched.eventDriven': 'Event-driven (planned)',
+    'editor.sched.priorityReadonlyHint':
+      'General multi-task priority reordering is planned for multi-task OS support',
     'editor.sched.noTasks': 'No OsTask or scheduled entities were found in this project.',
     'editor.sched.portsHeading': 'SWC software components & RTE port mappings',
     'editor.sched.swcColumn': 'Component (SWC)',
@@ -1837,10 +1847,10 @@ export const editorResources: {
     'editor.source.boundaryTitle': 'Current workbench capability scope',
     'editor.source.boundarySupportedLabel': 'Delivered capabilities',
     'editor.source.boundarySupported':
-      'Multi-channel Classical CAN / CAN FD with lossless DBC delta diff & merge, full physical DoCAN UDS (0x10–0x85) with Dem fault management and NvM/Fee/Crc power-cycle persistence, C99 + FreeRTOS SC1 deterministic virtual ECU (millisecond logical clock & SchM exclusive-area guard) with one-click Toolchain Doctor, and standalone offline CMake + Ninja + CTest C99 delivery.',
+      'Multi-channel Classical CAN / CAN FD with lossless DBC delta diff & merge, full physical DoCAN UDS (0x10–0x85) with Dem/NvM/Fee/Fls/Crc power-cycle persistence and CanSM/CanNm/Nm network management, C99 + FreeRTOS SC1 deterministic virtual ECU (millisecond logical clock & SchM exclusive-area guard) with one-click Toolchain Doctor, and standalone offline CMake + Ninja + CTest C99 delivery.',
     'editor.source.boundaryReadonlyLabel': 'Simulation boundary & upcoming',
     'editor.source.boundaryReadonly':
-      'Host deterministic SIL validates protocol behavior, state machines, and logical timing rather than physical MCU electrical or hard-real-time sign-off; physical scale/offset/unit are display and DBC pass-through only, while CanSM/CanNm network management, multi-task OS, and LIN remain upcoming.',
+      'CanSM/CanNm network management and Dem/NvM/Fee/Fls persistence run in deterministic Host SIL to validate protocol behavior, state machines, and logical timing; physical scale/offset/unit are display and DBC pass-through only, while general multi-task preemptive OS, LIN, and physical MCU electrical/timing sign-off belong to upcoming milestones.',
     'editor.dbc.channelCount': '{{count}} DBC channels selected',
     'editor.dbc.channelCount_one': '{{count}} DBC channel selected',
     'editor.dbc.channelCount_other': '{{count}} DBC channels selected',

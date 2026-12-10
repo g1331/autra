@@ -1322,8 +1322,8 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     expect(collapseBtn.getAttribute('aria-label')).toBeTruthy();
   });
 
-  test('PR #827 review regressions: per-level 0x27 isolation, single-DID 0x2E autofill guard, per-subfn 0x31 hints, modal Reset NV dialog, atomic NvM toggle, and MemIf/Fls copy hygiene', () => {
-    // 1) ArchitectureCanvas: MemIf and Fls must not display stale M2 badges (M5 per roadmap)
+  test('PR #827 review regressions: per-level 0x27 isolation, single-DID 0x2E autofill guard, per-subfn 0x31 hints, modal Reset NV dialog, atomic NvM toggle, and MemIf/Fee/Fls truth alignment', () => {
+    // 1) ArchitectureCanvas: MemIf remains M5 planned, while Fee (Dual-Bank · Fls) and Fls (Virtual NOR) are delivered
     const archC = mockController({
       workspace: mockWorkspace(),
       capabilities: mockCapabilities({ hasWorkspace: true }),
@@ -1331,11 +1331,25 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     });
     const arch = render(React.createElement(ArchitectureCanvas, { controller: archC }));
     const memIfCard = arch.container.querySelector('[data-mod="MemIf"]');
+    const feeCard = arch.container.querySelector('[data-mod="Fee"]');
     const flsCard = arch.container.querySelector('[data-mod="Fls"]');
     expect(memIfCard.textContent).not.toContain('M2');
-    expect(flsCard.textContent).not.toContain('M2');
     expect(memIfCard.textContent).toContain('M5');
-    expect(flsCard.textContent).toContain('M5');
+    expect(feeCard.dataset.present).toBe('true');
+    expect(feeCard.textContent).toContain('Dual-Bank · Fls');
+    expect(feeCard.textContent).not.toContain('host_fee_image.bin');
+    expect(flsCard.dataset.present).toBe('true');
+    expect(flsCard.dataset.role).toBe('teal');
+    expect(flsCard.className).not.toContain('planned');
+    expect(flsCard.textContent).toContain('Virtual NOR');
+    expect(flsCard.textContent).not.toContain('M5');
+    expect(flsCard.textContent).not.toContain('M2');
+    fireEvent.mouseEnter(flsCard);
+    expect(arch.container.querySelector('[data-edge="Fee->Fls"]')).toBeTruthy();
+    expect(arch.container.querySelector('[data-edge="Fls->VHOST"]')).toBeTruthy();
+    fireEvent.click(flsCard);
+    expect(archC.setDiagFocus).toHaveBeenCalledWith({ tab: 'nvm' });
+    expect(archC.openDocument).toHaveBeenCalledWith({ kind: 'diagnostics' });
     cleanup();
 
     // 2) DiagnosticsView: toggling NvMBlockManagementType atomically stages NvMNvBlockNum (1 vs 2)

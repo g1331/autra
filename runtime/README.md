@@ -2,10 +2,10 @@
 
 本目录提供随主线 ECU 工程（`singlecore-ecu-v1`）交付的 C99 运行时：
 
-- `bsw/`：CanIf、CanTp、Com、ComM、BswM、Crc、Dcm、Det、EcuM、Fee、LSduR、NvM、PduR 等 BSW 源码及其公共头文件；
-- `mcal/`：Can 与 Fls 驱动、公共接口及段映射；
+- `bsw/`：`BswM`、`CanIf`、`CanNm`、`CanSM`、`CanTp`、`Com`、`ComM`、`Crc`、`Dcm`、`Dem`、`Det`、`Fee`、`LSduR`、`Nm`、`NvM`、`PduR` 16 个 BSW 模块源码及其公共头文件；
+- `mcal/`：`Can` 与 `Fls` 驱动、公共接口及段映射；
 - `host/`：主机适配层（`Can_Host*`、`Can_HostLock*`、`Det_Host*`、`Fls_HostSector.c`、`Fls_HostStore.c`、`SchM_*_Host.c`、`Ecu_HostBusSM*`、`Ecu_Status*`）；
-- `ecu/`：主机执行 adapter、HostBatchV2／probe 入口与配置模板；
+- `ecu/`：主机执行 adapter、`Ecu_Target` 宿主启动／下电适配模块、`HostBatchV2`／`HostBatchV3` 与 `ecu_probe` 入口及配置模板；
 - `os/`：受控 OS 目标（见 [os/README.md](os/README.md)）。
 
 交付时 `bsw/` 和 `mcal/` 分别进入工程的同名目录，`host/` 与 `ecu/` 进入 `integration/`，`os/` 进入 `os/`；各模块的 `*_MemMap.h`、`SchM_*.h`、`Rte_*_Type.h` 与配置模板按配置渲染进入 `generated/`。工程布局见[生成工程布局](../docs/architecture/mainline.md#生成工程布局已实施38)。验证范围限于主机行为，尚未完成完整 AUTOSAR/ISO 一致性或真实芯片验证。
@@ -28,9 +28,10 @@ ctest --test-dir <outside-build-directory> --output-on-failure
 
 构建目录必须在工程源码树之外，重新生成时保留 `app/` 下用户代码并刷新生成器所属目录。交付包交接格式为 `autosar-workbench-handoff-v5`，不依赖官方 XSD/MOD，旧格式工程或交付包在打开时明确拒绝。
 
-工作台已内置交互式虚拟 ECU 测试台（基于 `ecu_host_batch` 与 `HostBatchV2` 协议），支持在桌面端直接编译、启停并收发 CAN／UDS 报文；仓库内原生 C99 回归可通过以下入口执行（详见[测试与 CI 体系](../docs/development/testing/README.md)与[发行说明](../docs/development/releasing.md)）：
+工作台已内置交互式虚拟 ECU 测试台（支持 `HostBatchV2` 与含网络管理状态的 `HostBatchV3` 协议），支持在桌面端直接编译、启停并收发 CAN／UDS 报文；仓库内纯 C `Unity` 单元测试（`CMake + Unity + CTest`）与原生 C99 集成回归可通过以下入口执行（详见[测试与 CI 体系](../docs/development/testing/README.md)与[发行说明](../docs/development/releasing.md)）：
 
 ```sh
+just test-c
 cargo test --locked -p autosar-config-core --features native-tests --test native
 ```
 
@@ -48,7 +49,7 @@ cargo test --locked -p autosar-config-core --features native-tests --test native
 | WFTmax=0 的 WAIT | 终止当前传输，返回 flow error；后续完整请求可恢复 |
 | 单请求 DID 数 | 最多 2 个 |
 | 已配置 DID 会话 | default/extended，来自验证后的会话掩码 |
-| SID dispatch | `10/3e/22`；其余返回 unsupported-service NRC |
+| SID dispatch | `0x10 / 0x3E / 0x22 / 0x2E / 0x27 / 0x31 / 0x19 / 0x14 / 0x85`；其余返回 unsupported-service NRC |
 | P2/P2* | 来自验证后的 Dcm 会话参数；固定参考为 50/5000 ms |
 
 ReadData 应用服务返回 `Std_ReturnType`，提供四个有效或替代字节并返回 `E_OK`；标准 C/S 接口声明 `E_NOT_OK=1`，保留 RTE 基础设施失败的返回语义，普通无 application error 的 C/S 服务仍返回 void。应用 DID 不可使用 F186，或 F400–F4E0／F800–F8E0 中每隔 0x20 的 availability 标识。后者由 Dcm 按已配置 DID 生成支持位图，不调用应用。
@@ -57,7 +58,7 @@ ReadData 保留请求顺序、重复 DID、`0xF186` 及不可读／unsupported D
 
 发送、时钟和诊断 admission/pending/process 由链接选中的 adapter 实现；queued 请求 ring 与 owner 操作属于 ECU adapter，不进入公共 Dcm 接口。`Os_IntegrationOnWaiting` 在原持锁 quiescence 点、完成收据发布前通知 ECU adapter；无 ECU consumer 的独立 OS harness 使用无观察者 adapter，不发布伪造的 ECU 收据。私有 `OS_*_TESTS`/`ECU_TARGET_TESTS` 仅用于对应测试构建，生产 HostBatch 拒绝混合控制源。
 
-## 通信协议栈与 HostBatchV2 边界
+## 通信协议栈与 HostBatchV2 / HostBatchV3 边界
 
 各模块按实际配置静态生成表与容量常量，不在运行期硬编码 4 路或 6 路通道上限（数量受标准 `uint8` 通道／控制器标识与句柄域约束）：
 
@@ -65,9 +66,9 @@ ReadData 保留请求顺序、重复 DID、`0xF186` 及不可读／unsupported D
 - **CanTp：** 支持 Classical 与 FD 分段、传输层填充及按物理通道独立映射的连接表；不同物理通道上的同值 CAN ID 保持独立 PDU 句柄与连接状态，共享 Tx N-PDU 的连接按确认顺序串行占用。
 - **COM：** 支持非队列 S/R 的 8／16／32 位有符号／无符号整数、1–32 位网络宽度及 Intel（LE）／Motorola（BE）位布局；独立生成信号表与 PDU 表，单 I-PDU 可包含多个 `PENDING` 信号，未用位以 `ComTxIPduUnusedAreasDefault` 填充。
 - **PduR／LSduR：** 除本地一对一 IF（Com↔LSduR）与 TP（Dcm↔CanTp）路由外，支持跨 CAN 通道的一对一直通 IF I-PDU 网关（`PDUR_DIRECT`）；按目标长度转发配置范围内的原始载荷，目标发送确认由 LSduR 归还 PduR 且与 COM／CanTp 路由隔离；PduR 与 LSduR 使用生成的实际路由计数。
-- **ComM／BswM／Ecu_HostBusSM：** 使用不可变的多通道配置表（`ComM_ConfigType`、`BswM_ConfigType`、`Ecu_HostBusSM_ConfigType`）；ComM 维护用户到通道的静态映射，并按用户关联通道的最低实际模式聚合 `ComM_GetCurrentComMode`；BswM 动作通过 `Ecu_HostBusSM_ConfirmMode`／`Ecu_HostBusSM_ConfirmControllerMode` 核验实际模式并拒绝迟到指示而不覆盖 CAN 方向；完整 CanSM 与 NM 生命周期不在当前范围。
-- **Crc／Fls／Fee／NvM／EcuM：** 按配置启用持久层。Fee 通过标准 Fls 接口在两个 Bank 轮流追加、提交和搬移记录，启动扫描恢复逻辑块索引。BSW 源码不引用主机头文件。EcuM 在启动和正常下电分别推进 NvM ReadAll 和 WriteAll，同时轮询 Fee 与 Fls。主机 `--nv-store <目录>` 用 `host_fee_image.bin` 原子保存原始 Flash 镜像。
-- **HostBatchV2 与 probe：** `HostBatchV2` 要求显式协议握手（`READY HostBatchV2`／`PROTOCOL HostBatchV2`），`RX`、`MODE` 与 `OUT` 记录携带配置的驱动 `channel`、ID 格式（`STANDARD`／`EXTENDED`）、`fd` 标志及 0–64 字节线帧长度与载荷；`ecu_probe` 输出随每条记录报告 `channel`，对 FD 控制器同时输出 `brs` 与 `data_bitrate`（bit/s）。
+- **ComM／BswM／CanSM／CanNm／Nm（及传统 Ecu_HostBusSM 兼容路径）：** 使用不可变的多通道配置表（`ComM_ConfigType`、`BswM_ConfigType`、`CanSM_ConfigType`、`CanNm_ConfigType`、`Nm_ConfigType`）；ComM 维护用户到通道的静态映射并聚合通道通信模式，CanSM 实现通道模式切换与 L1/L2 Bus-Off 恢复及可选 Dem 故障上报，CanNm／Nm 实现 5 态网络管理（`FULL`／`PASSIVE` 变体）与全通道休眠下电联动；未配置标准 `CanSM` 的旧工程继续走 `Ecu_HostBusSM` 兼容通道模式。
+- **Crc／Fls／Fee／NvM／Ecu_Target：** 按配置启用持久层。Fee 通过标准 Fls 接口在两个 Bank 轮流追加、提交和搬移记录，启动扫描恢复逻辑块索引。BSW 源码不引用主机头文件。宿主 `Ecu_Target` 在启动和正常下电分别推进 `NvM_ReadAll` 和 `NvM_WriteAll`，同时轮询 `Fee` 与 `Fls`。主机 `--nv-store <目录>` 用 `host_fee_image.bin` 原子保存原始 Flash 镜像。
+- **HostBatchV2／HostBatchV3 与 probe：** `HostBatchV2`／`HostBatchV3` 要求显式协议握手（`READY HostBatchV2|V3`／`PROTOCOL HostBatchV2|V3`），`RX`、`MODE` 与 `OUT` 记录携带配置的驱动 `channel`、ID 格式（`STANDARD`／`EXTENDED`）、`fd` 标志及 0–64 字节线帧长度与载荷，`HostBatchV3` 额外支持网络管理模式请求、Bus-Off 注入与通道状态查询；`ecu_probe` 输出随每条记录报告 `channel`，对 FD 控制器同时输出 `brs` 与 `data_bitrate`（bit/s）。
 
 COM 的显式触发与周期发送在真实下层非 `E_OK` 返回后，同步向类型化 observer 交付原始 PDU/result；回调在 `COM_STATE` 外，不重试、不改变 Trigger 返回或下一周期。Tx 配置必须提供 observer，配置布局改变后须重新生成并整体重编。
 

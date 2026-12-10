@@ -3348,6 +3348,10 @@ export function buildArchitectureModel(
   const demPresent = diag.dem.available;
   const nvmPresent = diag.nvm.available;
   const feePresent = Boolean(diag.nvm.feeObjectId || info('Fee') || plan?.persistence);
+  const flsPresent = Boolean(info('Fls') || feePresent || plan?.persistence);
+  const lsdurPresent = Boolean(
+    info('LSduR') || info('PduR') || comm.totalFrames > 0 || diag.enabledServiceCount > 0,
+  );
   const commPresent = Boolean(info('ComM') || nm.hasComM);
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
   const canSmPresent = Boolean(canSmFull || plan?.modeRuntime);
@@ -3407,7 +3411,7 @@ export function buildArchitectureModel(
     Fee: makeModule(
       'Fee',
       feePresent ? 'teal' : 'neutral',
-      feePresent ? 'host_fee_image.bin' : '',
+      feePresent ? 'Dual-Bank · Fls' : '',
       'diagnostics',
       {
         planned: false,
@@ -3420,11 +3424,17 @@ export function buildArchitectureModel(
       plannedDescKey: 'editor.arch.planned.MemIf',
       plannedTag: 'M5',
     }),
-    Fls: makeModule('Fls', 'neutral', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.Fls',
-      plannedTag: 'M5',
-    }),
+    Fls: makeModule(
+      'Fls',
+      flsPresent ? 'teal' : 'neutral',
+      flsPresent ? 'Virtual NOR' : '',
+      'diagnostics',
+      {
+        planned: false,
+        presentOverride: flsPresent,
+        targetDiagTab: 'nvm',
+      },
+    ),
     Com: makeModule('Com', 'blue', `${comm.totalFrames} / ${comm.totalSignals}`, 'communication', {
       extraErrors: comm.totalBitIssues,
     }),
@@ -3485,25 +3495,34 @@ export function buildArchitectureModel(
       `${reqIdText}→${respIdText} · N_Cr ${nCrText}`,
       'diagnostics',
     ),
-    LSduR: makeModule('LSduR', 'blue', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.LSduR',
-      plannedTag: 'planned',
-    }),
+    LSduR: makeModule(
+      'LSduR',
+      lsdurPresent ? 'blue' : 'neutral',
+      lsdurPresent ? 'PduR / CanTp ↔ CanIf' : '',
+      'communication',
+      {
+        planned: false,
+        presentOverride: lsdurPresent,
+      },
+    ),
     CanIf: makeModule(
       'CanIf',
       'blue',
       `${comm.channels.length || 1} ch · ${comm.totalFrames}`,
       'communication',
     ),
-    CanTrcv: makeModule('CanTrcv', 'blue', 'Host Normal', 'communication'),
+    CanTrcv: makeModule('CanTrcv', 'neutral', '', 'planned', {
+      planned: true,
+      plannedDescKey: 'editor.arch.planned.CanTrcv',
+      plannedTag: 'M4',
+    }),
     Can: makeModule('Can', 'blue', canSummary, 'communication', {
       targetChannel: comm.channels[0]?.id,
     }),
     IoHwAb: makeModule('IoHwAb', 'neutral', '', 'planned', {
       planned: true,
       plannedDescKey: 'editor.arch.planned.IoHwAb',
-      plannedTag: 'M5',
+      plannedTag: 'M4',
     }),
     CDD: {
       id: 'CDD',
@@ -3522,6 +3541,7 @@ export function buildArchitectureModel(
   };
 
   const swcIds = swcs.map((s) => s.id);
+  const canTrcvPresent = modules.CanTrcv.present;
   const paths: Record<string, ArchPathSpec> = {
     RTE: {
       labelKey: 'editor.arch.flow.RTE',
@@ -3614,6 +3634,7 @@ export function buildArchitectureModel(
               'Dcm',
               ...(nvmPresent ? ['NvM'] : []),
               ...(feePresent ? ['Fee'] : []),
+              ...(flsPresent ? ['Fls'] : []),
               'VHOST',
             ],
             edges: [
@@ -3622,7 +3643,11 @@ export function buildArchitectureModel(
               ['Dem', 'Dcm'],
               ...(nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
               ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
-              ...(feePresent ? [['Fee', 'VHOST'] as [string, string]] : []),
+              ...(feePresent && flsPresent
+                ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
+                : feePresent
+                  ? [['Fee', 'VHOST'] as [string, string]]
+                  : []),
             ],
           },
         }
@@ -3631,11 +3656,22 @@ export function buildArchitectureModel(
       ? {
           NvM: {
             labelKey: 'editor.arch.flow.NvM',
-            nodes: [...(demPresent ? ['Dem'] : []), 'NvM', ...(feePresent ? ['Fee'] : []), 'VHOST'],
+            nodes: [
+              ...(demPresent ? ['Dem'] : []),
+              'NvM',
+              ...(feePresent ? ['Fee'] : []),
+              ...(flsPresent ? ['Fls'] : []),
+              'VHOST',
+            ],
             edges: [
               ...(demPresent ? [['Dem', 'NvM'] as [string, string]] : []),
               ...(feePresent
-                ? [['NvM', 'Fee'] as [string, string], ['Fee', 'VHOST'] as [string, string]]
+                ? [
+                    ['NvM', 'Fee'] as [string, string],
+                    ...(flsPresent
+                      ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
+                      : [['Fee', 'VHOST'] as [string, string]]),
+                  ]
                 : [['NvM', 'VHOST'] as [string, string]]),
             ],
           },
@@ -3645,38 +3681,87 @@ export function buildArchitectureModel(
       ? {
           Fee: {
             labelKey: 'editor.arch.flow.Fee',
-            nodes: [...(demPresent ? ['Dem'] : []), ...(nvmPresent ? ['NvM'] : []), 'Fee', 'VHOST'],
+            nodes: [
+              ...(demPresent ? ['Dem'] : []),
+              ...(nvmPresent ? ['NvM'] : []),
+              'Fee',
+              ...(flsPresent ? ['Fls'] : []),
+              'VHOST',
+            ],
             edges: [
               ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
               ...(nvmPresent ? [['NvM', 'Fee'] as [string, string]] : []),
-              ['Fee', 'VHOST'],
+              ...(flsPresent
+                ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
+                : [['Fee', 'VHOST'] as [string, string]]),
+            ],
+          },
+        }
+      : {}),
+    ...(flsPresent
+      ? {
+          Fls: {
+            labelKey: 'editor.arch.flow.Fls',
+            nodes: [
+              ...(demPresent ? ['Dem'] : []),
+              ...(nvmPresent ? ['NvM'] : []),
+              ...(feePresent ? ['Fee'] : []),
+              'Fls',
+              'VHOST',
+            ],
+            edges: [
+              ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
+              ...(feePresent ? [['Fee', 'Fls'] as [string, string]] : []),
+              ['Fls', 'VHOST'],
             ],
           },
         }
       : {}),
     PduR: {
       labelKey: 'editor.arch.flow.PduR',
-      nodes: ['Com', 'Dcm', 'PduR', 'CanTp', 'CanIf', 'Can'],
+      nodes: ['Com', 'Dcm', 'PduR', 'CanTp', ...(lsdurPresent ? ['LSduR'] : []), 'CanIf', 'Can'],
       edges: [
         ['Com', 'PduR'],
         ['Dcm', 'PduR'],
         ['PduR', 'CanTp'],
-        ['PduR', 'CanIf'],
-        ['CanTp', 'CanIf'],
+        ...(lsdurPresent
+          ? [
+              ['PduR', 'LSduR'] as [string, string],
+              ['CanTp', 'LSduR'] as [string, string],
+              ['LSduR', 'CanIf'] as [string, string],
+            ]
+          : [['PduR', 'CanIf'] as [string, string], ['CanTp', 'CanIf'] as [string, string]]),
         ['CanIf', 'Can'],
       ],
     },
     CanTp: {
       labelKey: 'editor.arch.flow.CanTp',
-      nodes: ['Dcm', 'PduR', 'CanTp', 'CanIf', 'Can', 'VHOST'],
+      nodes: ['Dcm', 'PduR', 'CanTp', ...(lsdurPresent ? ['LSduR'] : []), 'CanIf', 'Can', 'VHOST'],
       edges: [
         ['Dcm', 'PduR'],
         ['PduR', 'CanTp'],
-        ['CanTp', 'CanIf'],
+        ...(lsdurPresent
+          ? [['CanTp', 'LSduR'] as [string, string], ['LSduR', 'CanIf'] as [string, string]]
+          : [['CanTp', 'CanIf'] as [string, string]]),
         ['CanIf', 'Can'],
         ['Can', 'VHOST'],
       ],
     },
+    ...(lsdurPresent
+      ? {
+          LSduR: {
+            labelKey: 'editor.arch.flow.LSduR',
+            nodes: ['PduR', 'CanTp', 'LSduR', 'CanIf', 'Can'],
+            edges: [
+              ['PduR', 'LSduR'],
+              ['CanTp', 'LSduR'],
+              ['LSduR', 'CanIf'],
+              ['CanIf', 'Can'],
+            ],
+          },
+        }
+      : {}),
     CanSM: {
       labelKey: 'editor.arch.flow.CanSM',
       nodes: [
@@ -3684,7 +3769,7 @@ export function buildArchitectureModel(
         'BswM',
         'CanSM',
         'CanIf',
-        'CanTrcv',
+        ...(canTrcvPresent ? ['CanTrcv'] : []),
         'Can',
         ...(demPresent ? ['Dem'] : []),
       ],
@@ -3692,7 +3777,7 @@ export function buildArchitectureModel(
         ...(commPresent ? [['ComM', 'CanSM'] as [string, string]] : []),
         ['BswM', 'CanSM'],
         ['CanSM', 'CanIf'],
-        ['CanIf', 'CanTrcv'],
+        ...(canTrcvPresent ? [['CanIf', 'CanTrcv'] as [string, string]] : []),
         ['CanIf', 'Can'],
         ...(demPresent ? [['CanSM', 'Dem'] as [string, string]] : []),
       ],
@@ -3733,48 +3818,80 @@ export function buildArchitectureModel(
       nodes: [
         'PduR',
         'CanTp',
+        ...(lsdurPresent ? ['LSduR'] : []),
         'CanSM',
         ...(canNmPresent ? ['CanNm'] : []),
         'CanIf',
-        'CanTrcv',
+        ...(canTrcvPresent ? ['CanTrcv'] : []),
         'Can',
         'VHOST',
       ],
       edges: [
-        ['PduR', 'CanIf'],
-        ['CanTp', 'CanIf'],
+        ...(lsdurPresent
+          ? [
+              ['PduR', 'LSduR'] as [string, string],
+              ['CanTp', 'LSduR'] as [string, string],
+              ['LSduR', 'CanIf'] as [string, string],
+            ]
+          : [['PduR', 'CanIf'] as [string, string], ['CanTp', 'CanIf'] as [string, string]]),
         ...(canNmPresent ? [['CanNm', 'CanIf'] as [string, string]] : []),
-        ['CanIf', 'CanTrcv'],
+        ...(canTrcvPresent ? [['CanIf', 'CanTrcv'] as [string, string]] : []),
         ['CanIf', 'Can'],
         ['Can', 'VHOST'],
       ],
     },
-    CanTrcv: {
-      labelKey: 'editor.arch.flow.CanTrcv',
-      nodes: ['CanIf', 'CanTrcv', 'VHOST'],
-      edges: [
-        ['CanIf', 'CanTrcv'],
-        ['CanTrcv', 'VHOST'],
-      ],
-    },
+    ...(canTrcvPresent
+      ? {
+          CanTrcv: {
+            labelKey: 'editor.arch.flow.CanTrcv',
+            nodes: ['CanIf', 'CanTrcv', 'VHOST'],
+            edges: [
+              ['CanIf', 'CanTrcv'],
+              ['CanTrcv', 'VHOST'],
+            ],
+          },
+        }
+      : {}),
     Can: {
       labelKey: 'editor.arch.flow.Can',
-      nodes: ['Com', 'Dcm', 'PduR', 'CanTp', 'CanIf', 'Can', 'VHOST'],
+      nodes: [
+        'Com',
+        'Dcm',
+        'PduR',
+        'CanTp',
+        ...(lsdurPresent ? ['LSduR'] : []),
+        'CanIf',
+        'Can',
+        'VHOST',
+      ],
       edges: [
         ['Com', 'PduR'],
         ['Dcm', 'PduR'],
-        ['PduR', 'CanIf'],
         ['PduR', 'CanTp'],
-        ['CanTp', 'CanIf'],
+        ...(lsdurPresent
+          ? [
+              ['PduR', 'LSduR'] as [string, string],
+              ['CanTp', 'LSduR'] as [string, string],
+              ['LSduR', 'CanIf'] as [string, string],
+            ]
+          : [['PduR', 'CanIf'] as [string, string], ['CanTp', 'CanIf'] as [string, string]]),
         ['CanIf', 'Can'],
         ['Can', 'VHOST'],
       ],
     },
     VHOST: {
       labelKey: 'editor.arch.flow.VHOST',
-      nodes: ['Os', 'EcuM', 'Can', 'CanTrcv', 'VHOST'],
+      nodes: [
+        'Os',
+        'EcuM',
+        'Can',
+        ...(canTrcvPresent ? ['CanTrcv'] : []),
+        ...(flsPresent ? ['Fls'] : []),
+        'VHOST',
+      ],
       edges: [
         ['Can', 'VHOST'],
+        ...(flsPresent ? [['Fls', 'VHOST'] as [string, string]] : []),
         ['Os', 'VHOST'],
         ['EcuM', 'VHOST'],
       ],
