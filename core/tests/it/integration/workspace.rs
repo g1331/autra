@@ -1,6 +1,5 @@
 //! Mainline workspace initialization, reopening and source safety.
 use super::*;
-use std::path::Path;
 
 /// The sealed package path of a live `application/<SWC>.c`.
 fn app(logical: &str) -> String {
