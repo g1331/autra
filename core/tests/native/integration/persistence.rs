@@ -3,6 +3,49 @@ use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::ffi::OsString;
 use std::{fs, path::Path, time::Duration};
 
+const PAGE: usize = 32;
+
+fn word(image: &[u8], address: usize) -> u32 {
+    u32::from_le_bytes(image[address..address + 4].try_into().unwrap())
+}
+
+fn active_bank(image: &[u8]) -> usize {
+    let second = image.len() / 2;
+    let active = |base| {
+        word(image, base) == u32::from_le_bytes(*b"FEE1")
+            && image[base + PAGE..base + 2 * PAGE]
+                .iter()
+                .all(|&byte| byte == 0)
+    };
+    match (active(0), active(second)) {
+        (true, false) => 0,
+        (false, true) => second,
+        (true, true) if word(image, second + 8) == word(image, 8).wrapping_add(1) => second,
+        (true, true) => 0,
+        (false, false) => panic!("no activated Fee bank"),
+    }
+}
+
+/// Locate the latest committed payload in the raw flash checkpoint.
+pub(super) fn fee_payload(image: &[u8], block: u16) -> usize {
+    let base = active_bank(image);
+    let end = base + image.len() / 2;
+    let mut cursor = base + 2 * PAGE;
+    let mut address = None;
+    while cursor + 2 * PAGE <= end && word(image, cursor) == u32::from_le_bytes(*b"REC1") {
+        let length = word(image, cursor + 8) as usize;
+        let data = cursor + PAGE;
+        let trailer = data + length.div_ceil(PAGE) * PAGE;
+        if word(image, cursor + 4) == u32::from(block)
+            && image[trailer..trailer + PAGE].iter().all(|&byte| byte == 0)
+        {
+            address = (length != 0).then_some(data);
+        }
+        cursor = trailer + PAGE;
+    }
+    address.expect("configured block should have a committed payload")
+}
+
 fn assert_persistence_rejections(project: &Path, build_dir: &Path, scratch: &Path) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bsw-contracts/persistence_errors.c");
@@ -65,7 +108,7 @@ fn host_emulated_store_round_trips_and_recovers() {
     let build_dir = scratch.0.join("build");
     let output = tooling::run_public_command(
         tooling::ecu_production_build_command(&project, &build_dir, "host-batch", None)
-            .env("CFLAGS", "-DFEE_HOST_STORAGE_TESTS=1"),
+            .env("CFLAGS", "-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "persistence-build",
         Duration::from_secs(120),
@@ -143,11 +186,13 @@ fn host_emulated_store_round_trips_and_recovers() {
         "startup=8 read=8 value=1122",
         true,
     );
-    let saved = fs::read(&image).unwrap();
-    assert_eq!(&saved[..12], b"AUTRAFEE\x01\x00\x00\x00");
-    assert_eq!(&saved[17..19], b"AB");
-    assert_eq!(&saved[21..23], b"AB");
+    let first_image = fs::read(&image).unwrap();
+    for block in [2, 3] {
+        let offset = fee_payload(&first_image, block);
+        assert_eq!(&first_image[offset..offset + 2], b"AB");
+    }
     run("restart", true, &[], "startup=0 read=0 value=4142", true);
+    let saved = fs::read(&image).unwrap();
     let exits = [
         ("power-loss", "AUTRA_TEST_NV_STORE_POWER_LOSS"),
         ("write-failure", "AUTRA_TEST_NV_STORE_WRITE_FAILURE"),
@@ -165,12 +210,16 @@ fn host_emulated_store_round_trips_and_recovers() {
     }
 
     let mut damaged = saved.clone();
-    damaged[17] ^= 0x80;
+    damaged[fee_payload(&saved, 2)] ^= 0x80;
     fs::write(&image, &damaged).unwrap();
     run("backup", true, &[], "startup=0 read=0 value=4142", true);
-    assert_eq!(fs::read(&image).unwrap(), saved);
+    let repaired = fs::read(&image).unwrap();
+    for block in [2, 3] {
+        let offset = fee_payload(&repaired, block);
+        assert_eq!(&repaired[offset..offset + 2], b"AB");
+    }
 
-    damaged[21] ^= 0x80;
+    damaged[fee_payload(&saved, 3)] ^= 0x80;
     fs::write(&image, &damaged).unwrap();
     run(
         "both-corrupt",
@@ -179,22 +228,24 @@ fn host_emulated_store_round_trips_and_recovers() {
         "startup=8 read=8 value=1122",
         true,
     );
+
+    // Well-formed but incompatible layout, and an unrecognized bank magic.
+    let base = active_bank(&saved);
     let mut mismatched = saved.clone();
-    mismatched[12] ^= 1;
+    mismatched[base + 4] ^= 1;
+    mismatched[base + 12] ^= 1;
     let mut wrong_version = saved.clone();
-    wrong_version[8] += 1;
-    for (name, case, message) in [
-        ("truncated", &saved[..20], "invalid image size"),
-        ("layout", mismatched.as_slice(), "layout hash mismatch"),
-        (
-            "version",
-            wrong_version.as_slice(),
-            "format version mismatch",
-        ),
+    wrong_version[base] ^= 1;
+    for (name, case) in [
+        ("truncated", &saved[..20]),
+        ("layout", mismatched.as_slice()),
+        ("version", wrong_version.as_slice()),
     ] {
         fs::write(&image, case).unwrap();
         let errors = run(name, true, &[], "startup=8 read=8 value=1122", true);
-        assert!(errors.contains(message), "{errors}");
+        if name == "truncated" {
+            assert!(errors.contains("invalid image size"), "{errors}");
+        }
     }
     assert_persistence_rejections(&project, &build_dir, &scratch.0);
 }

@@ -4,6 +4,15 @@ use super::super::{PlanDiagnostic, c_layout, outputs};
 use crate::integration::inspect::dem::DemContract;
 use crate::integration::inspect::persistence::PersistenceContract;
 
+const FLS_PAGE: u64 = 32;
+const FLS_SECTOR: u64 = 256;
+const FEE_BANK_HEADER: u64 = 2 * FLS_PAGE;
+const FEE_RECORD_OVERHEAD: u64 = 2 * FLS_PAGE;
+
+fn round_up(bytes: u64, alignment: u64) -> u64 {
+    bytes.div_ceil(alignment) * alignment
+}
+
 pub(super) fn emit(
     persistence: Option<&PersistenceContract>,
     dem: Option<&DemContract>,
@@ -14,7 +23,7 @@ pub(super) fn emit(
     let mut ram_data = String::new();
     let mut descriptors = String::new();
     let mut slots = String::new();
-    let mut offset = 0usize;
+    let mut live_bytes = 0;
     let mut count = 0;
     let mut max_slot = 1;
     let mut key = persistence
@@ -49,10 +58,8 @@ pub(super) fn emit(
             block.id, block.slot_a, block.crc_bytes
         ));
         for number in [Some(block.slot_a), block.slot_b].into_iter().flatten() {
-            slots.push_str(&format!(
-                "    {{ {number}u, {offset}u, {slot_length}u }},\n"
-            ));
-            offset += slot_length + 1;
+            slots.push_str(&format!("    {{ {number}u, {slot_length}u }},\n"));
+            live_bytes += FEE_RECORD_OVERHEAD + round_up(slot_length as u64, FLS_PAGE);
             count += 1;
         }
         for value in [block.id, block.slot_a, second, length as u16] {
@@ -110,7 +117,21 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
         let blocks = config.blocks.len();
         let key_length = key.len();
         let key = bytes(&key);
-        let budget = (blocks + 1) * 4 + 1;
+        let page = FLS_PAGE;
+        let sector = FLS_SECTOR;
+        let padded_slot = round_up(max_slot as u64, page);
+        let workspace = padded_slot.max(FEE_BANK_HEADER);
+        // Fit two full sets of records plus an additional maximum-sized append.
+        let bank_size = round_up(
+            FEE_BANK_HEADER + 2 * live_bytes + FEE_RECORD_OVERHEAD + padded_slot,
+            sector,
+        );
+        let image_size = u32::try_from(2 * bank_size).map_err(|_| {
+            PlanDiagnostic::plan_premise("Fee flash image exceeds Fls address range")
+        })?;
+        // A scan and each slot request can each traverse a bank and perform a rotation.
+        // The per-page allowance covers Fee dispatch, reads, page programs and sector erases.
+        let budget = (count as u64 + 1) * (12 * (bank_size / page) + 16);
         let dem_header = dem.map_or("", |_| "#include \"Dem_Cfg.h\"\n");
         let pre_init = dem.map_or("", |_| "    Dem_PreInit();\n");
         let dem_init = dem.map_or("", |_| "    else {\n        Dem_Init(NULL_PTR);\n    }\n");
@@ -126,7 +147,7 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
                 r#"static RTE_ECUM_CODE Std_ReturnType Ecu_DrainDemWrite(void)
 {{
     Std_ReturnType status = E_NOT_OK;
-    for (uint32 step = 0u; step < {budget}u; ++step) {{
+    for (uint64 step = 0u; step < {budget}ull; ++step) {{
         NvM_RequestResultType result;
         if (NvM_GetErrorStatus(DEM_NVM_BLOCK_ID, &result) != E_OK) {{
             break;
@@ -137,6 +158,7 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
         }}
         NvM_MainFunction();
         Fee_MainFunction();
+        Fls_MainFunction();
     }}
     return status;
 }}
@@ -150,11 +172,16 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
 #include "Ecu_HostGoDown.h"
 #include "Ecu_Target.h"
 #include "Fee.h"
-#include "Fee_HostStoreControl.h"
+#include "Fls.h"
+#include "Fls_HostSector.h"
+#include "Fls_HostStoreControl.h"
 {dem_header}
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
-{ram_data}static NVM_VAR_CLEARED uint8 image[{offset}u];
+{ram_data}static NVM_VAR_CLEARED uint8 image[{image_size}u];
+static NVM_VAR_CLEARED uint8 fee_buffer[{workspace}u];
+static NVM_VAR_CLEARED uint32 fee_index[{count}u];
+static NVM_VAR_CLEARED Fee_ConfigType fee;
 static NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
@@ -166,7 +193,12 @@ NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_C
 
 static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType slots[] = {{
 {slots}}};
-static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType fee = {{ slots, {count}u }};
+static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_StorageType fls_storage = {{ image, NULL_PTR }};
+static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_ConfigType fls_config = {{
+    {image_size}u, {sector}u, {page}u,
+    {{ {sector}u, {page}u }}, {{ {sector}u, {page}u }},
+    MEMIF_MODE_SLOW, NULL_PTR, NULL_PTR, &fls_storage
+}};
 static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {key} }};
 {config_stop}
 
@@ -175,10 +207,11 @@ static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {ke
 static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 {{
     Std_ReturnType status = E_NOT_OK;
-    for (uint32 step = 0u; step < {budget}u; ++step) {{
+    for (uint64 step = 0u; step < {budget}ull; ++step) {{
         NvM_RequestResultType result;
         NvM_MainFunction();
         Fee_MainFunction();
+        Fls_MainFunction();
         if (NvM_GetErrorStatus(0u, &result) != E_OK) {{
             break;
         }}
@@ -203,7 +236,12 @@ static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 {dem_drain}RTE_ECUM_CODE void EcuM_StartupTwo(void)
 {{
 {pre_init}    const uint32 layout = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
-    Fee_HostStoreLoad(image, {offset}u, layout);
+    const Fee_ConfigType fee_config = {{
+        slots, {count}u, 0u, {bank_size}u, {sector}u, {page}u, layout, fee_index, fee_buffer, {workspace}u
+    }};
+    fee = fee_config;
+    Fls_Init(&fls_config);
+    Fls_HostStoreLoad(image, {image_size}u);
     Fee_Init(&fee);
     NvM_Init(NULL_PTR);
     NvM_ReadAll();
@@ -219,7 +257,7 @@ RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 {dem_shutdown}        NvM_WriteAll();
         status = Ecu_PollPersistence(FALSE);
         if (status == E_OK) {{
-            status = Fee_HostStoreCommit();
+            status = Fls_HostStoreCommit();
         }}
     }}
     return status;

@@ -1010,8 +1010,8 @@ mod delivery_path_tests {
                 ("mcal/src/Can.c", "runtime/mcal/src/Can.c"),
                 ("mcal/src/Fls.c", "runtime/mcal/src/Fls.c"),
                 (
-                    "integration/src/Fee_HostStorage.c",
-                    "runtime/host/src/Fee_HostStorage.c",
+                    "integration/src/Fls_HostStore.c",
+                    "runtime/host/src/Fls_HostStore.c",
                 ),
                 (
                     "integration/include/Ecu_ComRejection.h",

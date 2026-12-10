@@ -22,7 +22,7 @@ fn dem_survives_restart_only_after_the_configured_storage_trigger() {
     let build_dir = scratch.0.join("build");
     let output = tooling::run_public_command(
         tooling::ecu_production_build_command(&project, &build_dir, "host-batch", None)
-            .env("CFLAGS", "-DFEE_HOST_STORAGE_TESTS=1"),
+            .env("CFLAGS", "-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "dem-build",
         Duration::from_secs(120),
@@ -89,10 +89,10 @@ fn dem_survives_restart_only_after_the_configured_storage_trigger() {
     run("clear-restart", "", true, "dem-start=50,6c");
 
     let mut damaged = fs::read(&image).unwrap();
-    // 16-byte header followed by the two six-byte redundant slots, each
-    // beginning with a validity marker. Alter a payload byte in each copy.
-    damaged[17] ^= 0x80;
-    damaged[23] ^= 0x80;
+    let offsets = [2, 3].map(|block| super::persistence::fee_payload(&damaged, block));
+    for offset in offsets {
+        damaged[offset] ^= 0x80;
+    }
     fs::write(&image, &damaged).unwrap();
     run("both-copies-corrupt", "", true, "dem-start=50,50");
     let errors_probe = fixtures.join("dem_errors.c");

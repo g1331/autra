@@ -2,7 +2,7 @@
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ProfileConfig.h"
-#include "Fee_HostStoreControl.h"
+#include "Fls_HostStoreControl.h"
 #include <stdlib.h>
 #include <string.h>
 #include "Can_GeneralTypes.h"
@@ -224,7 +224,7 @@ static Os_HostThreadResultType host_batch_control(void *argument)
     if (Ecu_ComDrainRejections(TRUE) == 0) {
         Ecu_TargetAbortNative(E_OS_STATE);
     }
-#if defined(FEE_HOST_STORAGE_TESTS) && (FEE_HOST_STORAGE_TESTS == STD_ON)
+#if defined(FLS_HOST_STORE_TESTS) && (FLS_HOST_STORE_TESTS == STD_ON)
     if (getenv("AUTRA_TEST_NV_STORE_POWER_LOSS") != NULL) {
         ShutdownOS(E_OS_STATE);
     }
@@ -244,7 +244,7 @@ int main(int argc, char *argv[])
             (void)Os_HostWriteBytes(1, usage, sizeof(usage) - 1u);
             return 2;
         }
-        Fee_HostStoreDirectory(argv[2]);
+        Fls_HostStoreDirectory(argv[2]);
     }
     if (Ecu_TargetPrepare() != E_OK) {
         return 97;

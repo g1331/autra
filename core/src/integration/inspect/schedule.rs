@@ -28,6 +28,11 @@ impl ScheduledEntity {
     pub fn trigger(&self) -> &str {
         self.expiry_point.as_deref().unwrap_or(&self.alarm)
     }
+
+    /// The host Fee event drives its dedicated Fls device in the same owner task.
+    pub(in crate::integration) fn companion(&self) -> Option<&'static str> {
+        (!self.application && self.symbol == "Fee_MainFunction").then_some("Fls_MainFunction")
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

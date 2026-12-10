@@ -91,3 +91,8 @@ add_executable(test_fls test_fls.c)
 target_link_libraries(test_fls PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")
 add_test(NAME fls COMMAND test_fls WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")
+
+add_executable(test_fee test_fee.c)
+target_link_libraries(test_fee PRIVATE bsw_reference unity)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
+add_test(NAME fee COMMAND test_fee WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")

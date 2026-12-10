@@ -9,8 +9,11 @@
 #include <stdio.h>
 #include <string.h>
 
-static const Fee_BlockType slots[] = {{1u, 0u, 5u}, {2u, 6u, 5u}};
-static const Fee_ConfigType fee_config = {slots, 2u};
+static const Fee_BlockType slots[] = {{1u, 5u}, {2u, 5u}};
+static uint32 index[2];
+static uint8 workspace[64];
+static const Fee_ConfigType fee_config =
+    {slots, 2u, 0u, 512u, 256u, 32u, 0u, index, workspace, sizeof(workspace)};
 static uint8 data[5];
 static NvM_RequestResultType status = 0xFFu;
 static unsigned runtime_reports;

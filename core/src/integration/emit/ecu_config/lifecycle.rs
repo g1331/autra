@@ -148,6 +148,9 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
             active_mask = Some(mask);
         }
         config.push_str(&format!("        {}();\n", entity.symbol));
+        if let Some(companion) = entity.companion() {
+            config.push_str(&format!("        {companion}();\n"));
+        }
         if !entity.application && entity.symbol == com.transmit_main.symbol {
             // Flush remains unconditional and before the next scheduled entity.
             config.push_str(
@@ -225,7 +228,7 @@ pub(super) fn append_stack_lifecycle(
     config: &mut String,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     if description.persistence.is_some() {
-        config.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"NvM.h\"\n");
+        config.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"NvM.h\"\n");
     }
     if description.dem.is_some() {
         config.push_str("#include \"Dem.h\"\n");

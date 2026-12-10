@@ -157,14 +157,14 @@ Dir4.10仅限`.h`：范围写`@file`，MR12并入首个`/** @file ... */`。
 
 ### BSW 分层与模块头文件
 
-`runtime/bsw/` 严禁新增 `#include "*Host*"` 平台耦合，且 BSW 与 MCAL 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。剩余历史 Host 引用（`Fee.c`）由 `#800` 第二阶段处理，并由 `quality` 只减不增白名单守门。
+`runtime/bsw/` 禁止 `#include "*Host*"` 平台耦合，且 BSW 与 MCAL 模块须具备并各自包含独立的 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`）。`quality` 检查 BSW 的主机头文件引用为零。
 
 ## 自动检查
 
 | 检查 | 范围 | 入口 |
 | --- | --- | --- |
 | MemMap 模式 | runtime 与生成样本的全部自有 C／头，每个包含请求和完整开闭 | `quality`；生成样本由 `--c-samples` 纳入，共用原 memory-mapping 协议检查 |
-| BSW 边界与模块头 | `runtime/bsw/` 禁增 `*Host*` 引用；BSW 与 MCAL 的 `src/*.c` 具备并自用 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（只减不增白名单） | `quality` |
+| BSW 边界与模块头 | `runtime/bsw/` 禁止 `*Host*` 引用；BSW 与 MCAL 的 `src/*.c` 具备并自用 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（只减不增白名单） | `quality` |
 | 文件头 | `runtime/` 的 `.c`／`.h` 第一行为 `/** @file` | `quality` |
 | 公开头自包含 | `runtime/{bsw,host,ecu,os}/include` 的全部头文件单独以 C99 编译；MemMap 头按成对段使用 | `quality`：C 文件有改动、`--scope runtime` 或 `--all-format` 时运行 |
 | 契约与可判定源码规则 | runtime 公开头的函数、typedef、成员、枚举值与宏注释，文件状态注释，BSW 原生类型、开关写法及偏离记录双向对应 | 每次 `quality`；`--c-samples` 同时检查实际生成的公开头 |

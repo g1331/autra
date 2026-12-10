@@ -856,9 +856,7 @@ fn merge_delivered_header_contracts(
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     for (&path, bytes) in delivered {
-        if path == "bsw/include/Fee_HostStorage.h"
-            || (path == "bsw/include/EcuM.h" && !entries.contains_key("EcuM"))
-        {
+        if path == "bsw/include/EcuM.h" && !entries.contains_key("EcuM") {
             continue;
         }
         if !((path.starts_with("bsw/include/") || path.starts_with("mcal/include/"))
@@ -1133,7 +1131,7 @@ fn select_module_sources(
                             | "integration/src/Can_HostLock.c"
                             | "integration/src/Can_HostLock.h"
                     ))
-                    || (module == "Fls" && name == "Fls_HostSector.c")
+                    || (module == "Fls" && matches!(name, "Fls_HostSector.c" | "Fls_HostStore.c"))
                     || (module == "Det"
                         && matches!(name, "Det_Callouts.c" | "Det_Externals.h" | "Det_Host.c"))
                     || *name == format!("{module}.c")
@@ -1771,7 +1769,7 @@ fn render_module_package(
     let mapping_owners = match module {
         "Arti" => vec!["Os"],
         "Crc" => vec!["Crc"],
-        "Fee" => vec!["Fee", "Det"],
+        "Fee" => vec!["Fee", "Det", "Fls"],
         "Fls" => vec!["Fls", "Det"],
         "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
         "Dem" => vec!["Dem", "Det", "NvM"],

@@ -1,9 +1,9 @@
-/** @file File provider for host-emulated-nv-store. */
+/** @file Atomic checkpoints of the host Fls RAM image. */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
-#include "Fee_HostStorage.h"
-#include "Fee_HostStoreControl.h"
+#include "Fls_HostStoreControl.h"
+#include "Fls_HostSector.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -20,90 +20,48 @@
 #include <unistd.h>
 #endif
 
-#define FEE_IMAGE_NAME   "host_fee_image.bin"
-#define FEE_HEADER_BYTES 16u
+#define FLS_IMAGE_NAME "host_fee_image.bin"
 
 static const char
     *store_directory;      /**< Borrowed process-lifetime directory or NULL for volatile storage. */
 static uint8 *store_image; /**< Generated process image selected by the startup task. */
 static uint32 store_size;  /**< Configured byte length of the process image. */
-static uint8 store_header[FEE_HEADER_BYTES] =
-    {'A', 'U', 'T', 'R', 'A', 'F', 'E', 'E', 1u}; /**< Magic, version and layout fingerprint
-                                                     serialized in little-endian order. */
 static char store_path[4096]; /**< Resolved image path, set before processing jobs. */
 
-void Fee_HostStoreDirectory(const char *directory) { store_directory = directory; }
+void Fls_HostStoreDirectory(const char *directory) { store_directory = directory; }
 
 static void report(const char *status)
 {
     (void)fprintf(stderr, "host-emulated-nv-store: %s\n", status);
 }
 
-void Fee_HostStoreLoad(uint8 *image, uint32 size, uint32 layout)
+void Fls_HostStoreLoad(uint8 *image, uint32 size)
 {
     store_image = image;
     store_size = size;
-    memset(image, 0, size);
-    if (store_directory != NULL) {
-        uint8 header[FEE_HEADER_BYTES];
+    if (store_directory != NULL_PTR) {
         const int length =
-            snprintf(store_path, sizeof(store_path), "%s/" FEE_IMAGE_NAME, store_directory);
+            snprintf(store_path, sizeof(store_path), "%s/" FLS_IMAGE_NAME, store_directory);
         if ((length < 0) || ((size_t)length >= sizeof(store_path))) {
             store_path[0] = '\0';
             report("directory path too long");
-            return;
-        }
-        for (uint32 i = 0u; i < 4u; ++i) {
-            store_header[12u + i] = (uint8)(layout >> (8u * i));
-        }
-        FILE *file = fopen(store_path, "rb");
-        if (file == NULL) {
-            report(
-                (errno == ENOENT) ? "no image; using ROM defaults"
-                                  : "image open failed; using ROM defaults");
-            return;
-        }
-        const char *error = NULL;
-        if (fread(header, 1u, sizeof(header), file) != sizeof(header)) {
-            error = "truncated header";
-        } else if (memcmp(header, store_header, 8u) != 0) {
-            error = "invalid magic";
-        } else if (memcmp(&header[8], &store_header[8], 4u) != 0) {
-            error = "format version mismatch";
-        } else if (memcmp(&header[12], &store_header[12], 4u) != 0) {
-            error = "layout hash mismatch";
-        } else if (
-            (fread(image, 1u, size, file) != size) || (fgetc(file) != EOF) || (ferror(file) != 0)) {
-            error = "invalid image size or read failure";
-        }
-        if ((fclose(file) != 0) && (error == NULL)) {
-            error = "image close failed";
-        }
-        if (error != NULL) {
-            memset(image, 0, size);
-            report(error);
+        } else {
+            FILE *file = fopen(store_path, "rb");
+            if (file != NULL) {
+                const boolean loaded = (fread(image, 1u, size, file) == size) &&
+                    (fgetc(file) == EOF) && (ferror(file) == 0);
+                const int closed = fclose(file);
+                if (!loaded || (closed != 0)) {
+                    (void)memset(image, FLS_HOST_ERASED, size);
+                    report("invalid image size or read failure; using erased flash");
+                }
+            } else if (errno != ENOENT) {
+                report("image open failed; using erased flash");
+            } else {
+                /* Fls_Init already initialized this image to the erased value. */
+            }
         }
     }
-}
-
-MemIf_JobResultType Fee_HostStorageRead(uint32 slot, uint16 offset, uint8 *data, uint16 length)
-{
-    if (store_image[slot] == 1u) {
-        memcpy(data, &store_image[slot + 1u + offset], length);
-        return MEMIF_JOB_OK;
-    }
-    return MEMIF_BLOCK_INVALID;
-}
-
-MemIf_JobResultType Fee_HostStorageStage(uint32 slot, const uint8 *data, uint16 length)
-{
-    if (data != NULL) {
-        memcpy(&store_image[slot + 1u], data, length);
-        store_image[slot] = 1u;
-    } else {
-        store_image[slot] = 0u;
-    }
-    return MEMIF_JOB_OK;
 }
 
 static FILE *open_temp(char *path, size_t capacity)
@@ -158,13 +116,13 @@ static int publish(const char *temp)
 #endif
 }
 
-Std_ReturnType Fee_HostStoreCommit(void)
+Std_ReturnType Fls_HostStoreCommit(void)
 {
     char temp[sizeof(store_path)] = {0};
     if (store_directory == NULL) {
         return E_OK;
     }
-#if defined(FEE_HOST_STORAGE_TESTS) && (FEE_HOST_STORAGE_TESTS == STD_ON)
+#if defined(FLS_HOST_STORE_TESTS) && (FLS_HOST_STORE_TESTS == STD_ON)
     if (getenv("AUTRA_TEST_NV_STORE_WRITE_FAILURE") != NULL) {
         report("injected image write failure");
         return E_NOT_OK;
@@ -172,10 +130,8 @@ Std_ReturnType Fee_HostStoreCommit(void)
 #endif
     FILE *file = (store_path[0] != '\0') ? open_temp(temp, sizeof(temp)) : NULL;
     if (file != NULL) {
-        const int written =
-            (fwrite(store_header, 1u, sizeof(store_header), file) == sizeof(store_header)) &&
-            (fwrite(store_image, 1u, store_size, file) == store_size) && (fflush(file) == 0) &&
-            sync_file(file);
+        const int written = (fwrite(store_image, 1u, store_size, file) == store_size) &&
+            (fflush(file) == 0) && sync_file(file);
         const int closed = fclose(file);
         if (written && (closed == 0) && publish(temp)) {
             return E_OK;

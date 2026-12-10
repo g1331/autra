@@ -2221,7 +2221,7 @@ impl VirtualEcuSession {
     }
 
     /// Stops the virtual ECU gracefully via stdin close and verifies clean exit (`exit_code == 0`),
-    /// ensuring `ShutdownOS(E_OK)` / `NvM_WriteAll` / `Fee_HostStoreCommit` completed cleanly.
+    /// ensuring `ShutdownOS(E_OK)` / `NvM_WriteAll` / `Fls_HostStoreCommit` completed cleanly.
     pub fn stop_gracefully_for_nv(&mut self) -> Result<(), LocalizedText> {
         self.stop_internal().map_err(|detail| {
             crate::product_message!("backend.testbench.graceful_shutdown_failed", "detail" => detail)
