@@ -71,11 +71,22 @@ def check(project, root, os_name, header):
                     assert count >= low and (high is None or count <= int(high)), ("multiplicity", identity(node), identity(field), count, low, high)
     nodes = description.findall(".//" + Q + "ECUC-CONTAINER-VALUE")
     definition_suffix = lambda node: node.findtext(Q + "DEFINITION-REF").rsplit("/", 1)[-1]
-    task = [node for node in nodes if definition_suffix(node) == "ArtiOsTaskInstance"]
-    assert len(task) == 1
-    refs = task[0].findall(Q + "REFERENCE-VALUES/*")
-    assert any(ref.findtext(Q + "VALUE-REF") == f"/Configuration/{os_name}/Task_Ecu" for ref in refs)
-    assert task[0].findtext(Q + "PARAMETER-VALUES/" + Q + "ECUC-NUMERICAL-PARAM-VALUE/" + Q + "VALUE") == "0"
+    configured_tasks = {
+        path for path, node in objects.items()
+        if node.findtext(Q + "DEFINITION-REF") == "/AUTOSAR/EcucDefs/Os/OsTask"
+    }
+    described_tasks = {}
+    for task in (node for node in nodes if definition_suffix(node) == "ArtiOsTaskInstance"):
+        refs = task.findall(Q + "REFERENCE-VALUES/*")
+        task_ref = next(ref.findtext(Q + "VALUE-REF") for ref in refs
+                        if ref.findtext(Q + "DEFINITION-REF").endswith("/ArtiOsTaskInstanceEcucRef"))
+        assert task_ref not in described_tasks, ("duplicate task", task_ref)
+        described_tasks[task_ref] = int(task.findtext(
+            Q + "PARAMETER-VALUES/" + Q + "ECUC-NUMERICAL-PARAM-VALUE/" + Q + "VALUE"
+        ))
+    assert set(described_tasks) == configured_tasks, ("task membership", described_tasks)
+    assert set(described_tasks.values()) == set(range(len(configured_tasks))), ("task IDs", described_tasks)
+    assert described_tasks[f"/Configuration/{os_name}/Task_Ecu"] == 0
     isrs = [node for node in nodes if definition_suffix(node) == "ArtiOsIsrInstance"]
     assert len(isrs) == 1
     assert isrs[0].findtext(Q + "PARAMETER-VALUES/" + Q + "ECUC-NUMERICAL-PARAM-VALUE/" + Q + "VALUE") == "30"

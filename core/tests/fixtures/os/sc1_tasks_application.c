@@ -12,6 +12,15 @@ static void expect(int accepted)
     }
 }
 
+static void finish_default(void)
+{
+#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
+    ShutdownOS(E_OK);
+#else
+    expect(TerminateTask() == E_OK);
+#endif
+}
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 TASK(OS_TASK_ID_Task_Event)
@@ -70,11 +79,7 @@ TASK(OS_TASK_ID_Task_Default)
     TaskStateType driver;
     expect(GetActiveApplicationMode() == OSDEFAULTAPPMODE && step == 1u);
     expect(GetTaskState(OS_TASK_ID_Task_Driver, &driver) == E_OK && driver == SUSPENDED);
-#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
-    ShutdownOS(E_OK);
-#else
-    expect(TerminateTask() == E_OK);
-#endif
+    finish_default();
 }
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
