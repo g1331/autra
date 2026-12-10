@@ -8,10 +8,10 @@ use std::path::Path;
 
 /// Location of a specific XML element in one of the workspace's ARXML files.
 #[derive(Clone, Debug)]
-pub(super) struct NodeLoc {
-    pub(super) file_idx: usize,
-    pub(super) range: Range<usize>,
-    pub(super) path: String,
+pub(in crate::dbc) struct NodeLoc {
+    pub(in crate::dbc) file_idx: usize,
+    pub(in crate::dbc) range: Range<usize>,
+    pub(in crate::dbc) path: String,
 }
 
 /// One XML reference (`*-REF` / `*-TREF`, excluding `DEFINITION-REF`, plus product `<SD>` refs)
@@ -29,7 +29,7 @@ pub(super) struct ReferenceOccurrence {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct ExistingSignal {
+pub(in crate::dbc) struct ExistingSignal {
     pub(super) dbc_name: String,
     pub(super) source_id: Option<String>,
     pub(super) has_dbc_provenance: bool,
@@ -46,21 +46,21 @@ pub(super) struct ExistingSignal {
     pub(super) unit: String,
     pub(super) receivers: Vec<String>,
     pub(super) timeout_ms: u32,
-    pub(super) i_signal_path: String,
-    pub(super) system_signal_path: Option<String>,
+    pub(in crate::dbc) i_signal_path: String,
+    pub(in crate::dbc) system_signal_path: Option<String>,
     pub(super) mapping_path: String,
     pub(super) signal_trigger_path: Option<String>,
     pub(super) signal_port_path: Option<String>,
-    pub(super) com_signal_path: Option<String>,
+    pub(in crate::dbc) com_signal_path: Option<String>,
     pub(super) com_user_signal_path: Option<String>,
-    pub(super) swc_port_path: Option<String>,
+    pub(in crate::dbc) swc_port_path: Option<String>,
     pub(super) sr_mapping_loc: Option<NodeLoc>,
     pub(super) var_access_path: Option<String>,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct ExistingFrame {
-    pub(super) short_name: String,
+pub(in crate::dbc) struct ExistingFrame {
+    pub(in crate::dbc) short_name: String,
     pub(super) raw_frame_short_name: String,
     pub(super) dbc_name: String,
     pub(super) source_id: Option<String>,
@@ -77,20 +77,21 @@ pub(super) struct ExistingFrame {
     pub(super) pdu_triggering_path: Option<String>,
     pub(super) frame_port_path: Option<String>,
     pub(super) pdu_port_path: Option<String>,
-    pub(super) frame_path: String,
-    pub(super) pdu_path: String,
-    pub(super) ecuc_pdu_path: Option<String>,
-    pub(super) canif_pdu_path: Option<String>,
-    pub(super) com_ipdu_path: Option<String>,
+    pub(in crate::dbc) frame_path: String,
+    pub(in crate::dbc) pdu_path: String,
+    pub(in crate::dbc) ecuc_pdu_path: Option<String>,
+    pub(in crate::dbc) canif_pdu_path: Option<String>,
+    pub(in crate::dbc) com_ipdu_path: Option<String>,
     pub(super) pdur_standard_paths: Vec<String>,
-    pub(super) signals: Vec<ExistingSignal>,
+    pub(in crate::dbc) signals: Vec<ExistingSignal>,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct ExistingCluster {
+pub(in crate::dbc) struct ExistingCluster {
     pub(super) index: usize,
     pub(super) short_name: String,
-    pub(super) channel_name: String,
+    pub(in crate::dbc) channel_name: String,
+    pub(super) dbc_ecu_node: Option<String>,
     pub(super) path: String,
     pub(super) physical_channel_path: String,
     pub(super) connector_path: Option<String>,
@@ -98,8 +99,8 @@ pub(super) struct ExistingCluster {
     pub(super) fd_enabled: bool,
     pub(super) data_bitrate: Option<u32>,
     pub(super) default_baudrate_config_path: Option<String>,
-    pub(super) frames: Vec<ExistingFrame>,
-    pub(super) diagnostic_frames: Vec<(String, u32, bool)>,
+    pub(in crate::dbc) frames: Vec<ExistingFrame>,
+    pub(in crate::dbc) diagnostic_frames: Vec<(String, u32, bool)>,
     pub(super) hrh_ref: Option<String>,
     pub(super) tx_buffer_ref: Option<String>,
     pub(super) can_controller_path: Option<String>,
@@ -117,26 +118,26 @@ struct PduRRouteInfo {
     src_up_tx_conf: Option<bool>,
 }
 
-pub(super) struct WorkspaceCommModel {
-    pub(super) files: Vec<(String, String)>,
-    pub(super) ecu_name: String,
-    pub(super) default_ecu_node: String,
-    pub(super) tx_period_ms: u32,
-    pub(super) clusters: Vec<ExistingCluster>,
-    pub(super) all_short_names: BTreeSet<String>,
-    pub(super) ecuc_modules: BTreeSet<String>,
+pub(in crate::dbc) struct WorkspaceCommModel {
+    pub(in crate::dbc) files: Vec<(String, String)>,
+    pub(in crate::dbc) ecu_name: String,
+    pub(in crate::dbc) default_ecu_node: String,
+    pub(in crate::dbc) tx_period_ms: u32,
+    pub(in crate::dbc) clusters: Vec<ExistingCluster>,
+    pub(in crate::dbc) all_short_names: BTreeSet<String>,
+    pub(in crate::dbc) ecuc_modules: BTreeSet<String>,
     pub(super) canif_rx_containers: Vec<(String, u16)>,
     pub(super) canif_tx_containers: Vec<(String, u16)>,
     pub(super) canif_pdu_channel: BTreeMap<String, String>,
     pub(super) used_pdur_handles: BTreeSet<u16>,
     pub(super) used_cbk_handles: BTreeSet<u16>,
     pub(super) references: Vec<ReferenceOccurrence>,
-    pub(super) nodes_by_path: BTreeMap<String, NodeLoc>,
+    pub(in crate::dbc) nodes_by_path: BTreeMap<String, NodeLoc>,
     pub(super) echo_swc_path: Option<String>,
     pub(super) echo_periodic_path: Option<String>,
     pub(super) echo_instance_ref: String,
     pub(super) root_composition_ref: String,
-    pub(super) extract_package_loc: Option<NodeLoc>,
+    pub(in crate::dbc) extract_package_loc: Option<NodeLoc>,
     pub(super) data_mappings_loc: Option<NodeLoc>,
     pub(super) ecuc_pdus_loc: Option<NodeLoc>,
     pub(super) com_config_loc: Option<NodeLoc>,
@@ -244,7 +245,7 @@ struct RawSrMapping {
     port_ref: Option<String>,
 }
 
-pub(super) fn inspect_workspace_comm(
+pub(in crate::dbc) fn inspect_workspace_comm(
     workspace: &Workspace,
 ) -> Result<WorkspaceCommModel, LocalizedText> {
     let files = workspace.source_files_with_paths();
@@ -733,6 +734,7 @@ pub(super) fn inspect_workspace_comm(
             index: cluster_idx,
             short_name: raw_cluster.short_name,
             channel_name,
+            dbc_ecu_node: raw_cluster.meta.get("ecuNode").cloned(),
             path: raw_cluster.path,
             physical_channel_path: raw_cluster.physical_channel_path,
             connector_path: raw_cluster.connector_path,
@@ -1621,7 +1623,10 @@ fn container_relative_path(
     }
 }
 
-pub(super) fn ecuc_param_text<'a>(container: Node<'a, 'a>, def_suffix: &str) -> Option<&'a str> {
+pub(in crate::dbc) fn ecuc_param_text<'a>(
+    container: Node<'a, 'a>,
+    def_suffix: &str,
+) -> Option<&'a str> {
     direct_ecuc_params(container).into_iter().find_map(|param| {
         if child_text(param, "DEFINITION-REF").is_some_and(|d| d.ends_with(def_suffix)) {
             child_text(param, "VALUE")
@@ -1674,7 +1679,7 @@ pub(super) fn extract_dbc_admin_data(node: Node<'_, '_>) -> BTreeMap<String, Str
     map
 }
 
-pub(super) fn child_text<'a>(node: Node<'a, 'a>, tag: &str) -> Option<&'a str> {
+pub(in crate::dbc) fn child_text<'a>(node: Node<'a, 'a>, tag: &str) -> Option<&'a str> {
     node.children()
         .find(|c| c.has_tag_name(tag))
         .and_then(|c| c.text())

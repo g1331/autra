@@ -1,6 +1,9 @@
 use super::{AUTOSAR_HEADER, PlannedChannel, format_seconds};
 
-pub(super) fn render_application(channels: &[PlannedChannel<'_>], tx_period_ms: u32) -> String {
+pub(in crate::dbc) fn render_application(
+    channels: &[PlannedChannel<'_>],
+    tx_period_ms: u32,
+) -> String {
     let mut ports = String::new();
     let mut rx_accesses = String::new();
     let mut tx_accesses = String::new();

@@ -28,7 +28,7 @@ use std::ops::Range;
 // ---------------------------------------------------------------------------
 
 #[derive(Default)]
-struct FilePatchSet {
+pub(in crate::dbc) struct FilePatchSet {
     replacements: Vec<(Range<usize>, String)>,
     insertions: BTreeMap<usize, Vec<String>>,
 }
@@ -39,15 +39,15 @@ impl FilePatchSet {
         self.replacements.push((expanded, String::new()));
     }
 
-    fn replace_range(&mut self, range: Range<usize>, value: String) {
+    pub(in crate::dbc) fn replace_range(&mut self, range: Range<usize>, value: String) {
         self.replacements.push((range, value));
     }
 
-    fn insert_at(&mut self, pos: usize, snippet: String) {
+    pub(in crate::dbc) fn insert_at(&mut self, pos: usize, snippet: String) {
         self.insertions.entry(pos).or_default().push(snippet);
     }
 
-    fn apply_to(self, original: &str) -> Result<String, LocalizedText> {
+    pub(in crate::dbc) fn apply_to(self, original: &str) -> Result<String, LocalizedText> {
         let mut combined: Vec<(Range<usize>, String)> = self.replacements;
         for (pos, snippets) in self.insertions {
             let joined: String = snippets.into_iter().collect();
@@ -100,7 +100,11 @@ fn expand_line_span(xml: &str, range: Range<usize>) -> Range<usize> {
     start..end
 }
 
-fn closing_tag_insert_pos(xml: &str, parent_range: Range<usize>, tag: &str) -> Option<usize> {
+pub(in crate::dbc) fn closing_tag_insert_pos(
+    xml: &str,
+    parent_range: Range<usize>,
+    tag: &str,
+) -> Option<usize> {
     let close = format!("</{tag}>");
     let slice = xml.get(parent_range.clone())?;
     let rel = slice.rfind(&close)?;
@@ -1351,7 +1355,7 @@ fn patch_periodic_var_accesses(
     }
 }
 
-fn ensure_scalar_types_in_types_file(
+pub(in crate::dbc) fn ensure_scalar_types_in_types_file(
     model: &WorkspaceCommModel,
     doc_lookups: &[DocLookup<'_>],
     needed: &BTreeSet<&'static str>,

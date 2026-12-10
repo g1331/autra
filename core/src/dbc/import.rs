@@ -4,10 +4,10 @@ mod ecuc;
 mod extract;
 mod types;
 
-use application::render_application;
+pub(super) use application::render_application;
 use bsw::render_bsw;
-use ecuc::render_ecuc;
-use extract::render_extract;
+pub(super) use ecuc::render_ecuc;
+pub(super) use extract::render_extract;
 use types::render_types;
 
 use super::parse::{
@@ -109,35 +109,39 @@ pub(crate) fn scalar_meta(native: &str) -> ScalarTypeMeta {
         .unwrap_or(SCALAR_TYPES[2])
 }
 
-struct PlannedSignal<'a> {
-    short_name: String,
-    source: &'a ParsedSignal,
-    meta: ScalarTypeMeta,
-    receive: bool,
-    cbk_handle_id: Option<u16>,
+#[derive(Clone)]
+pub(super) struct PlannedSignal<'a> {
+    pub(super) short_name: String,
+    pub(super) source: &'a ParsedSignal,
+    pub(super) meta: ScalarTypeMeta,
+    pub(super) receive: bool,
+    pub(super) cbk_handle_id: Option<u16>,
 }
 
-struct PlannedFrame<'a> {
-    short_name: String,
-    source: &'a ParsedMessage,
-    receive: bool,
-    can_if_handle: u16,
-    pdur_handle: u16,
-    signals: Vec<PlannedSignal<'a>>,
+#[derive(Clone)]
+pub(super) struct PlannedFrame<'a> {
+    pub(super) short_name: String,
+    pub(super) source: &'a ParsedMessage,
+    pub(super) receive: bool,
+    pub(super) can_if_handle: u16,
+    pub(super) pdur_handle: u16,
+    pub(super) signals: Vec<PlannedSignal<'a>>,
 }
 
-struct PlannedChannel<'a> {
-    index: usize,
-    cluster_name: String,
-    comm_name: String,
-    can_controller_extract_name: String,
-    can_connector_extract_name: String,
-    ecuc_controller_name: String,
-    rx_hoh_name: String,
-    tx_hoh_name: String,
-    tx_buffer_name: String,
-    source: &'a ParsedChannel,
-    frames: Vec<PlannedFrame<'a>>,
+#[derive(Clone)]
+pub(super) struct PlannedChannel<'a> {
+    pub(super) index: usize,
+    pub(super) cluster_name: String,
+    pub(super) comm_name: String,
+    pub(super) can_controller_extract_name: String,
+    pub(super) can_connector_extract_name: String,
+    pub(super) ecuc_controller_name: String,
+    pub(super) rx_hoh_name: String,
+    pub(super) tx_hoh_name: String,
+    pub(super) tx_buffer_name: String,
+    pub(super) source: &'a ParsedChannel,
+    pub(super) dbc_ecu_node: Option<&'a str>,
+    pub(super) frames: Vec<PlannedFrame<'a>>,
 }
 
 pub(crate) struct NameAllocator {
@@ -216,7 +220,7 @@ fn is_c_keyword(name: &str) -> bool {
     )
 }
 
-fn sanitize_short_name(raw: &str, prefix: &str) -> String {
+pub(super) fn sanitize_short_name(raw: &str, prefix: &str) -> String {
     let mut out = String::with_capacity(raw.len() + prefix.len() + 1);
     let mut prev_underscore = false;
     for byte in raw.bytes() {
@@ -421,7 +425,9 @@ fn build_arxml_files(
     ])
 }
 
-fn plan_channels(bundle: &ParsedDbcBundle) -> Result<Vec<PlannedChannel<'_>>, LocalizedText> {
+pub(super) fn plan_channels(
+    bundle: &ParsedDbcBundle,
+) -> Result<Vec<PlannedChannel<'_>>, LocalizedText> {
     let mut cluster_names = NameAllocator::new(&["ReferenceExtract", "Extract"]);
     let mut frame_names = NameAllocator::new(&[
         "DiagRequest",
@@ -540,6 +546,7 @@ fn plan_channels(bundle: &ParsedDbcBundle) -> Result<Vec<PlannedChannel<'_>>, Lo
             tx_hoh_name: format!("Transmit{suffix}"),
             tx_buffer_name: format!("TransmitBuffer{suffix}"),
             source: channel,
+            dbc_ecu_node: None,
             frames,
         });
     }

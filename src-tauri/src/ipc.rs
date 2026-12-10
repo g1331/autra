@@ -72,6 +72,8 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("list_dbc_channels:"));
     assert!(generated.contains("preview_dbc_delta_update:"));
     assert!(generated.contains("apply_dbc_delta_update:"));
+    assert!(generated.contains("preview_dbc_channel_addition:"));
+    assert!(generated.contains("apply_dbc_channel_addition:"));
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
     assert!(generated.contains("restart_virtual_ecu:"));

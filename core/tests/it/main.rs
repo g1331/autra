@@ -11,6 +11,7 @@ use support::{mainline::*, os_variants::*, workspace::Scratch};
 mod autra_project;
 mod c_analysis;
 mod dbc;
+mod dbc_channel_addition;
 mod definitions;
 mod delivery;
 mod integration;

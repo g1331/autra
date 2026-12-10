@@ -201,6 +201,45 @@ fn parse_dbc_bundle_with_options(
     ecu_node: Option<&str>,
     require_rx_signals: bool,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
+    summarize_dbc_bundle(
+        inputs,
+        inputs.iter().map(parse_single_dbc),
+        ecu_node,
+        require_rx_signals,
+    )
+}
+
+pub(super) fn parse_dbc_for_channel_addition(
+    input: &DbcTextInput,
+    explicit_node: Option<&str>,
+    default_node: &str,
+) -> Result<(ParsedDbcBundle, bool), LocalizedText> {
+    let dbc = parse_single_dbc(input)?;
+    let nodes = dbc_nodes(&dbc);
+    let matched = explicit_node.is_none() && nodes.contains(default_node);
+    let selected = explicit_node
+        .or(matched.then_some(default_node))
+        .or_else(|| {
+            nodes
+                .first()
+                .map(String::as_str)
+                .filter(|_| nodes.len() == 1)
+        });
+    let bundle = summarize_dbc_bundle(
+        std::slice::from_ref(input),
+        std::iter::once(Ok(dbc)),
+        selected,
+        false,
+    )?;
+    Ok((bundle, matched))
+}
+
+fn summarize_dbc_bundle(
+    inputs: &[DbcTextInput],
+    databases: impl Iterator<Item = Result<Dbc, LocalizedText>>,
+    ecu_node: Option<&str>,
+    require_rx_signals: bool,
+) -> Result<ParsedDbcBundle, LocalizedText> {
     if inputs.is_empty() {
         return Err(crate::product_message!("backend.dbc.channels_required"));
     }
@@ -215,7 +254,7 @@ fn parse_dbc_bundle_with_options(
     let mut seen_channels = BTreeSet::new();
     let mut parsed_channels = Vec::with_capacity(inputs.len());
 
-    for input in inputs {
+    for (input, dbc) in inputs.iter().zip(databases) {
         let channel_name = input.channel_name.trim().to_owned();
         if channel_name.is_empty() {
             return Err(crate::product_message!(
@@ -236,7 +275,7 @@ fn parse_dbc_bundle_with_options(
                 ),
             });
         }
-        let dbc = parse_single_dbc(input)?;
+        let dbc = dbc?;
         let channel = analyze_channel(
             &channel_name,
             &input.file_name,
@@ -439,14 +478,7 @@ fn parse_dbc_bundle_with_options(
     })
 }
 
-fn analyze_channel(
-    channel_name: &str,
-    file_name: &str,
-    dbc: &Dbc,
-    ecu_node: Option<&str>,
-    unsupported: &mut Vec<DbcFinding>,
-    conflicts: &mut Vec<DbcFinding>,
-) -> ParsedChannel {
+fn dbc_nodes(dbc: &Dbc) -> BTreeSet<String> {
     let mut nodes = BTreeSet::new();
     for node in &dbc.nodes {
         if !node.0.is_empty() && node.0 != VECTOR_DUMMY_NODE {
@@ -475,6 +507,19 @@ fn analyze_channel(
             }
         }
     }
+
+    nodes
+}
+
+fn analyze_channel(
+    channel_name: &str,
+    file_name: &str,
+    dbc: &Dbc,
+    ecu_node: Option<&str>,
+    unsupported: &mut Vec<DbcFinding>,
+    conflicts: &mut Vec<DbcFinding>,
+) -> ParsedChannel {
+    let nodes = dbc_nodes(dbc);
 
     let bus_type_fd = database_attribute(dbc, "BusType")
         .and_then(attr_as_str)

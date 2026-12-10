@@ -1,6 +1,6 @@
-mod index;
+pub(super) mod index;
 mod matching;
-mod patch;
+pub(super) mod patch;
 
 use self::index::{ExistingCluster, inspect_workspace_comm};
 use self::matching::{
@@ -72,7 +72,10 @@ pub fn list_workspace_dbc_channels(
                 fd_enabled: cluster.fd_enabled,
                 frame_count: u32::try_from(cluster.frames.len()).unwrap_or(u32::MAX),
                 signal_count: u32::try_from(signal_count).unwrap_or(u32::MAX),
-                default_ecu_node: model.default_ecu_node.clone(),
+                default_ecu_node: cluster
+                    .dbc_ecu_node
+                    .clone()
+                    .unwrap_or_else(|| model.default_ecu_node.clone()),
             }
         })
         .collect();
@@ -270,6 +273,7 @@ fn compute_delta(
     let effective_ecu = ecu_node_override
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        .or(target_cluster.dbc_ecu_node.as_deref())
         .unwrap_or(&model.default_ecu_node)
         .to_owned();
 

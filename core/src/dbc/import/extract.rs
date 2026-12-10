@@ -1,6 +1,6 @@
 use super::{AUTOSAR_HEADER, PlannedChannel, admin_data_block, format_f64, format_seconds};
 
-pub(super) fn render_extract(
+pub(in crate::dbc) fn render_extract(
     project_name: &str,
     ecu_node: &str,
     channels: &[PlannedChannel<'_>],
@@ -332,15 +332,16 @@ pub(super) fn render_extract(
             ctrl = channel.can_controller_extract_name,
         ));
 
-        let ch_admin = admin_data_block(
-            "          ",
-            &[
-                ("sourceId", channel.source.source_id.clone()),
-                ("channelName", channel.source.channel_name.clone()),
-                ("fileName", channel.source.file_name.clone()),
-                ("nodes", channel.source.nodes.join(",")),
-            ],
-        );
+        let mut metadata = vec![
+            ("sourceId", channel.source.source_id.clone()),
+            ("channelName", channel.source.channel_name.clone()),
+            ("fileName", channel.source.file_name.clone()),
+            ("nodes", channel.source.nodes.join(",")),
+        ];
+        if let Some(ecu_node) = channel.dbc_ecu_node {
+            metadata.push(("ecuNode", ecu_node.to_owned()));
+        }
+        let ch_admin = admin_data_block("          ", &metadata);
         clusters_xml.push_str(&format!(
             r#"        <CAN-CLUSTER>
           <SHORT-NAME>{cluster}</SHORT-NAME>

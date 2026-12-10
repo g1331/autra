@@ -19,6 +19,8 @@ macro_rules! ipc_commands {
             dbc::list_dbc_channels,
             dbc::preview_dbc_delta_update,
             dbc::apply_dbc_delta_update,
+            dbc::preview_dbc_channel_addition,
+            dbc::apply_dbc_channel_addition,
             configuration::preview_save_as_project,
             configuration::save_as_project_previewed,
             configuration::preview_application_initialization,
