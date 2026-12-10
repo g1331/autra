@@ -5,10 +5,11 @@
 - `bsw/`：Can、CanIf、CanTp、Com、ComM、BswM、Crc、Dcm、Det、EcuM、Fee、LSduR、NvM、PduR 等 BSW 源码及其公共头文件；
 - `host/`：主机适配层（`Can_Host*`、`Can_HostLock*`、`Det_Host*`、`Fee_HostStorage.c`、`SchM_*_Host.c`、`Ecu_HostBusSM*`、`Ecu_Status*`）；
 - `ecu/`：主机执行 adapter、HostBatchV2／probe 入口与配置模板；
-- `os/`：受控 OS 目标（见 [os/README.md](os/README.md)）；
-- `contracts/`：交付资产清单（`assets.json`）。
+- `os/`：受控 OS 目标（见 [os/README.md](os/README.md)）。
 
 交付时 `bsw/` 进入工程的 `bsw/`，`host/` 与 `ecu/` 进入 `integration/`，`os/` 进入 `os/`；各模块的 `*_MemMap.h`、`SchM_*.h`、`Rte_*_Type.h` 与配置模板按配置渲染进入 `generated/`。工程布局见[生成工程布局](../docs/architecture/mainline.md#生成工程布局已实施38)。验证范围限于主机行为，尚未完成完整 AUTOSAR/ISO 一致性或真实芯片验证。
+
+Cargo 在构建时扫描以上四个目录并嵌入交付资产。`os/src/host/linux/` 和 `os/src/host/windows/` 分别供对应目标使用。文件类型与验证入口见[交付资产](../docs/development/assets.md)。
 
 ## 构建与验证
 

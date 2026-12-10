@@ -1260,7 +1260,7 @@ fn source_preparation_is_target_complete_without_native_tools() {
     use sha2::{Digest, Sha256};
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let inventory = AssetInventory::from_directory(root).unwrap();
+    let inventory = AssetInventory::embedded();
     let plan = build(&single_component_sources()).unwrap();
     let applications = [ApplicationSource {
         component_instance: "/Application/Pipeline/IngressInstance".into(),
@@ -1281,7 +1281,7 @@ fn source_preparation_is_target_complete_without_native_tools() {
             .iter()
             .filter_map(|file| {
                 file.source
-                    .filter(|asset| asset.role == "bsw")
+                    .filter(|asset| asset.relative_path.starts_with("runtime/bsw/"))
                     .map(|asset| asset.relative_path)
             })
             .collect();
@@ -1300,16 +1300,11 @@ fn source_preparation_is_target_complete_without_native_tools() {
                 .find(|file| file.path == path)
                 .unwrap_or_else(|| panic!("{path} is not delivered"))
         };
-        // Sources retain their bytes; the inventory has a build-generated delivery form.
         let integration: serde_json::Value =
             serde_json::from_slice(&delivered("meta/integration.json").bytes).unwrap();
         let originals = integration["originalBswSources"].as_object().unwrap();
         for (original, path) in originals {
-            let expected = if original == "runtime/contracts/assets.json" {
-                inventory.get(original).unwrap().bytes.to_vec()
-            } else {
-                std::fs::read(root.join(original)).unwrap()
-            };
+            let expected = std::fs::read(root.join(original)).unwrap();
             assert_eq!(
                 delivered(path.as_str().unwrap()).bytes.as_ref(),
                 expected,

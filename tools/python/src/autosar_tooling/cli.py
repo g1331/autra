@@ -30,8 +30,6 @@ def main() -> int:
     c_check.add_argument("--sarif", type=Path, help="Optional SARIF 2.1.0 output path")
     c_check.add_argument("--jobs", type=int, help="Parallel Cppcheck worker count")
     c_check.add_argument("--list-deviations", action="store_true", help="Print inline suppression summary table")
-    asset = commands.add_parser("assets", help="Check runtime and upstream FreeRTOS asset metadata")
-    asset.add_argument("action", choices=("check",))
     commands.add_parser(
         "fetch-official", help="Download and verify the pinned official development archives"
     )
@@ -72,9 +70,6 @@ def main() -> int:
         if not args.list_deviations and not projects:
             parser.error("c-check requires --project, --samples-dir, or --list-deviations")
         return check(projects, sarif_path=args.sarif, jobs=args.jobs, list_deviations=args.list_deviations)
-    if args.command == "assets":
-        from autosar_tooling.assets import maintain
-        return maintain()
     if args.command == "fetch-official":
         from autosar_tooling.official import fetch
         return fetch()

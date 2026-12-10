@@ -71,7 +71,16 @@ fn diagnostic_public_length_boundaries_use_real_generated_types() {
 
 fn det_consumer(scratch: &Path, fixture: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    autosar_config_core::resources::AssetInventory::from_directory(root).unwrap();
+    for asset in autosar_config_core::resources::AssetInventory::embedded().entries() {
+        let source = root.join(asset.relative_path);
+        assert!(std::fs::symlink_metadata(&source).unwrap().is_file());
+        let bytes = std::fs::read(source).unwrap();
+        assert!(
+            bytes == asset.bytes,
+            "source differs from built asset: {}",
+            asset.relative_path
+        );
+    }
     let executable = tooling::native_binary(scratch, "det-consumer");
     let mut command = tooling::c_compiler();
     if tooling::c_coverage() && fixture == "det_contract.c" {
