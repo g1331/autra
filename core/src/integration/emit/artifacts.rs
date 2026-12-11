@@ -232,17 +232,18 @@ fn register_imported_symbol(
     result: &str,
     args: &[(&str, &str, &str)],
     header: &str,
-) {
+) -> Result<(), Vec<PlanDiagnostic>> {
     let module_entries = entries.entry(module.into()).or_default();
     if !module_entries.iter().any(|entry| entry.symbol == name) {
         let mut symbol = rte_symbol(name, result, args);
         symbol.declaration_owner = header.into();
         symbol.definition_owner = crate::resources::runtime_module_source(module)
-            .expect("imported BSW entry must have a runtime implementation")
+            .ok_or_else(|| PlanDiagnostic::plan_premise(module))?
             .relative_path
             .into();
         module_entries.push(symbol);
     }
+    Ok(())
 }
 
 fn collect_plan_entries(plan: &PlanDescription) -> BTreeMap<String, Vec<SymbolContract>> {
@@ -327,7 +328,9 @@ type ImportedArg<'a> = (&'a str, &'a str, &'a str);
 type ImportedContract<'a> = (&'a str, &'a str, &'a str, &'a [ImportedArg<'a>], &'a str);
 
 /// Actual imported standard interfaces of the selected CAN/COM/mode runtime chain.
-fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<SymbolContract>>) {
+fn register_imported_can_and_com_contracts(
+    entries: &mut BTreeMap<String, Vec<SymbolContract>>,
+) -> Result<(), Vec<PlanDiagnostic>> {
     let contracts: &[ImportedContract<'_>] = &[
         (
             "Can",
@@ -483,14 +486,15 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
         ),
     ];
     for &(module, name, result, args, header) in contracts {
-        register_imported_symbol(entries, module, name, result, args, header);
+        register_imported_symbol(entries, module, name, result, args, header)?;
     }
+    Ok(())
 }
 
 fn register_imported_routing_and_tp_contracts(
     plan: &PlanDescription,
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
-) {
+) -> Result<(), Vec<PlanDiagnostic>> {
     if plan.diagnostic_transport.is_some() {
         for &(module, name, result, args, header) in &[
             (
@@ -538,7 +542,7 @@ fn register_imported_routing_and_tp_contracts(
                 "runtime/bsw/comm/PduR/include/PduR_Dcm.h",
             ),
         ] {
-            register_imported_symbol(entries, module, name, result, args, header);
+            register_imported_symbol(entries, module, name, result, args, header)?;
         }
         for (owner, prefix, header) in [
             (
@@ -598,7 +602,7 @@ fn register_imported_routing_and_tp_contracts(
                     result,
                     &args,
                     header,
-                );
+                )?;
             }
         }
         register_imported_symbol(
@@ -611,7 +615,7 @@ fn register_imported_routing_and_tp_contracts(
                 ("Result", "Std_ReturnType", "IN"),
             ],
             "runtime/bsw/comm/PduR/include/PduR_CanTp.h",
-        );
+        )?;
     }
     for (owner, prefix) in [("LSduR", "LSduR_CanIf"), ("PduR", "PduR_CanIf")] {
         let header = format!("runtime/bsw/comm/{owner}/include/{owner}_CanIf.h");
@@ -648,7 +652,7 @@ fn register_imported_routing_and_tp_contracts(
                 result,
                 &args,
                 &header,
-            );
+            )?;
         }
     }
     for upper in ["PduR", "CanTp"] {
@@ -665,7 +669,7 @@ fn register_imported_routing_and_tp_contracts(
                 ("PduInfoPtr", "const PduInfoType *", "IN"),
             ],
             &format!("runtime/bsw/comm/LSduR/include/LSduR_{upper}.h"),
-        );
+        )?;
     }
     for (name, args) in [
         (
@@ -711,8 +715,9 @@ fn register_imported_routing_and_tp_contracts(
             "Std_ReturnType",
             &args,
             "runtime/bsw/comm/CanIf/include/CanIf.h",
-        );
+        )?;
     }
+    Ok(())
 }
 
 fn register_dcm_and_rte_entries(
@@ -1865,8 +1870,8 @@ pub(in crate::integration) fn files(
     let sources: BTreeSet<String> = delivered.keys().map(|path| (*path).to_owned()).collect();
     validate_areas(delivered)?;
     let mut entries = collect_plan_entries(plan);
-    register_imported_can_and_com_contracts(&mut entries);
-    register_imported_routing_and_tp_contracts(plan, &mut entries);
+    register_imported_can_and_com_contracts(&mut entries)?;
+    register_imported_routing_and_tp_contracts(plan, &mut entries)?;
     register_dcm_and_rte_entries(plan, &mut entries)?;
     if plan.persistence.is_some() {
         entries.entry("EcuM".into()).or_default();

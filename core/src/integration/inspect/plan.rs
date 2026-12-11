@@ -414,7 +414,7 @@ pub(in crate::integration) fn inspect_composition(
     )?;
     let configuration = configuration::inspect_native(graph, definition_catalog, &schedule.task)?;
     let events = super::os_tasks::events(graph, &schedule.os.tasks)?;
-    let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime);
+    let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime)?;
     let mut symbols = catalog::inspect(graph, &selected_runtime)?;
     composition.bind_bsw(graph, &symbols, &selected_runtime)?;
     if let Some(config) = &dem {

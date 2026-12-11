@@ -3,15 +3,17 @@ use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn module_source(module: &str) -> &'static str {
+fn module_source(module: &str) -> Result<&'static str, Vec<PlanDiagnostic>> {
     crate::resources::runtime_module_source(module)
-        .expect("catalog entry must have a runtime implementation")
-        .relative_path
+        .map(|asset| asset.relative_path)
+        .ok_or_else(|| PlanDiagnostic::plan_premise(module))
 }
 
-fn module_header(module: &str, name: &str) -> String {
-    let (directory, _) = module_source(module).rsplit_once("/src/").unwrap();
-    format!("{directory}/include/{name}")
+fn module_header(source: &str, name: &str) -> Result<String, Vec<PlanDiagnostic>> {
+    let (directory, _) = source
+        .rsplit_once("/src/")
+        .ok_or_else(|| PlanDiagnostic::plan_premise(source))?;
+    Ok(format!("{directory}/include/{name}"))
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -52,7 +54,7 @@ pub(in crate::integration) fn bsw_catalog(
     graph: &Graph,
     com: &super::com::ComRuntimeContract,
     mode: &super::mode::ModeRuntimeContract,
-) -> RuntimeCatalog {
+) -> Result<RuntimeCatalog, Vec<PlanDiagnostic>> {
     let mut entries = BTreeMap::new();
     let mut add = |symbol: &str,
                    module: &str,
@@ -172,19 +174,21 @@ pub(in crate::integration) fn bsw_catalog(
         ("Dcm", "const Dcm_ConfigType *"),
         ("PduR", "const PduR_PBConfigType *"),
     ] {
+        let source = module_source(module)?;
         add(
             &format!("{module}_Init"),
             module,
             "void",
             &[("Config", config, "IN")],
-            &module_header(module, &format!("{module}.h")),
-            module_source(module),
+            &module_header(source, &format!("{module}.h"))?,
+            source,
         );
     }
     for (symbol, module, header) in [
         ("CanIf_Transmit", "CanIf", "CanIf.h"),
         ("PduR_ComTransmit", "PduR", "PduR_Com.h"),
     ] {
+        let source = module_source(module)?;
         add(
             symbol,
             module,
@@ -193,8 +197,8 @@ pub(in crate::integration) fn bsw_catalog(
                 ("PduId", "PduIdType", "IN"),
                 ("PduInfo", "const PduInfoType *", "IN"),
             ],
-            &module_header(module, header),
-            module_source(module),
+            &module_header(source, header)?,
+            source,
         );
     }
     add(
@@ -246,17 +250,18 @@ pub(in crate::integration) fn bsw_catalog(
         .chain(memory_modules)
         .chain(network_modules)
     {
+        let source = module_source(module)?;
         add(
             &format!("{module}_MainFunction"),
             module,
             "void",
             &[],
             &if matches!(module, "Fee" | "NvM" | "Dem") {
-                module_header(module, &format!("{module}.h"))
+                module_header(source, &format!("{module}.h"))?
             } else {
                 format!("include/SchM_{module}.h")
             },
-            module_source(module),
+            source,
         );
     }
     for (symbol, args) in [
@@ -346,7 +351,7 @@ pub(in crate::integration) fn bsw_catalog(
             );
         }
     }
-    RuntimeCatalog { entries }
+    Ok(RuntimeCatalog { entries })
 }
 
 pub(in crate::integration) fn counter_entries() -> Vec<SymbolContract> {
