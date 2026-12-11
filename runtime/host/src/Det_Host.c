@@ -1,9 +1,19 @@
-/** @file Controlled GCC x64 adapter; no automotive time or scheduling. */
+/** @file Controlled x64 host adapter; no automotive time or scheduling. */
+
+#if defined(_MSC_VER)
+/* Omit RPC headers so the platform boolean typedef remains owned by AUTOSAR. */
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#endif
 
 /* === Includes =========================================================== */
 #include "Det_Platform.h"
 #include "Autra_Compiler.h"
-#if defined(_WIN32)
+#if defined(_MSC_VER)
+/* The Windows SDK configures its target architecture through windows.h. */
+#include <windows.h>
+#elif defined(_WIN32)
 /* Import process primitives without unrelated RPC boolean declarations. */
 #include <processthreadsapi.h>
 #else
@@ -14,7 +24,7 @@
 #define DET_HOST_FATAL_STATUS 134
 
 /* === Private Data ======================================================= */
-/* Same controlled GCC native TLS mechanism as the delivered OS hook context.
+/* Same native TLS mechanism as the delivered OS hook context.
  * Each reporting thread has its own recursion boundary; independent threads
  * may report concurrently. Development reporting never returns to clear it.
  */
