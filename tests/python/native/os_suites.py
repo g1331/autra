@@ -365,7 +365,8 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
     )
     command = [
         cc,
-        *(str(source) for source in extra_sources),
+        # The selected runtime already provides host services, including when linking objects.
+        *(str(source) for source in extra_sources if source.name != "Os_HostServices.c"),
         *flags,
         *runtime_inputs,
         str(target / "tests" / harness),
