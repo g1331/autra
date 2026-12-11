@@ -163,6 +163,33 @@ fn commit_save(
     Ok(value)
 }
 
+#[cfg(windows)]
+fn ensure_webview2_accelerators_disabled(
+    window: &tauri::WebviewWindow,
+) -> Result<(), tauri::Error> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::{BOOL, Interface};
+
+    window.with_webview(|webview| {
+        let ensure_disabled = || -> windows_core::Result<()> {
+            // SAFETY: Tauri invokes this callback on the WebView2 controller's UI thread.
+            unsafe {
+                let settings: ICoreWebView2Settings3 =
+                    webview.controller().CoreWebView2()?.Settings()?.cast()?;
+                let mut enabled = BOOL::default();
+                settings.AreBrowserAcceleratorKeysEnabled(&mut enabled)?;
+                if enabled.as_bool() {
+                    settings.SetAreBrowserAcceleratorKeysEnabled(false)?;
+                }
+                Ok(())
+            }
+        };
+        if let Err(error) = ensure_disabled() {
+            eprintln!("Could not disable WebView2 browser accelerator keys: {error}");
+        }
+    })
+}
+
 pub fn run() {
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
@@ -236,6 +263,8 @@ pub fn run() {
             // Reveal after window-state restore (or initial `center: true`) so the
             // window opens at its final coordinates without jumping.
             for window in app.webview_windows().values() {
+                #[cfg(windows)]
+                ensure_webview2_accelerators_disabled(window)?;
                 let _ = window.show();
             }
             Ok(())
