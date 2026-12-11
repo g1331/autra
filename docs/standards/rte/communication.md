@@ -47,7 +47,7 @@
 
 ## 网络事件与队列接收
 
-`QueuedReceiverComSpec.queueLength` 为每个接收端口配置静态 FIFO。COM 快照在 `COM_STATE` 内登记，回调在区外复制值，再在 RTE 独占区内保存到队列。`Rte_Receive` 取最早的一项，空队列保持输出原值，溢出后下一次成功读取返回 `RTE_E_LOST_DATA` 并携带读出的值。`DataReceivedEvent` 从端口及数据元素引用定位 runnable，入队后按任务映射设置 OS event 或激活基本任务。原位接收状态用例见 `core/tests/native/integration/protocol.rs`。
+`QueuedReceiverComSpec.queueLength` 为每个接收端口配置静态 FIFO。COM 快照在 `COM_STATE` 内登记，回调在区外复制值，再在 RTE 独占区内保存到队列。`Rte_Receive` 取最早的一项，空队列保持输出原值，溢出后下一次成功读取返回 `RTE_E_LOST_DATA` 并携带读出的值。`DataReceivedEvent` 从端口及数据元素引用定位 runnable，入队后按任务映射设置 OS event 或激活基本任务。原位接收状态用例见 `core/tests/native/integration/generated_c.rs`。
 
 ## 同步 BSW／SWC 模式组
 

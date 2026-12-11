@@ -2423,3 +2423,105 @@ int service_errors(void) { return RTE_E_DCMServices_E_NOT_OK; }
         );
     }
 }
+
+/* Verifies: SWS_Rte_02598, SWS_Rte_01094, SWS_Rte_02572, SWS_Rte_07673, SWS_Rte_01292,
+ * SWS_Com_00301 */
+#[test]
+fn generated_fifo_preserves_burst_order_and_raises_data_received_event() {
+    use super::protocol::{RECEIVE, field, run, script};
+    use autosar_config_core::{ApplicationSource, prepare_ecu_project_with_applications};
+
+    for (deferred, group, receiver_task) in [
+        (false, false, None),
+        (true, false, None),
+        (false, true, None),
+        (true, true, None),
+        (false, true, Some(false)),
+        (true, true, Some(true)),
+    ] {
+        let scratch = Scratch::new();
+        let mut sources = if group {
+            crate::support::com_phase_two::grouped_receiver_sources(deferred)
+        } else {
+            mainline::queued_component_sources(deferred)
+        };
+        if let Some(extended) = receiver_task {
+            crate::support::com_phase_two::map_receive_worker(&mut sources, extended);
+        }
+        let plan = mainline::build(&sources)
+            .unwrap_or_else(|issues| panic!("group={group}, deferred={deferred}: {issues:#?}"));
+        let source = scratch.0.join("Ingress.c");
+        let mut code = crate::support::com_phase_two::receiver_application(group);
+        if receiver_task.is_some() {
+            code = code
+                .replace(
+                    "#include \"Rte_Ingress.h\"",
+                    "#include \"Rte_Ingress.h\"\n#include \"Os_Host.h\"",
+                )
+                .replace(
+                    "static boolean received_event",
+                    "static volatile Os_Atomic32Type received_event",
+                )
+                .replace(
+                    "received_event = TRUE;",
+                    "(void)Os_HostAtomicExchange(&received_event, 1);",
+                )
+                .replace(
+                    "if (received_event)",
+                    "if (Os_HostAtomicLoad(&received_event) != 0)",
+                );
+        }
+        std::fs::write(&source, code).unwrap();
+        let project = scratch.0.join("project");
+        prepare_ecu_project_with_applications(
+            &plan,
+            tooling::native_target(),
+            &[ApplicationSource {
+                component_instance: "/Application/Pipeline/IngressInstance".into(),
+                path: source,
+            }],
+        )
+        .unwrap_or_else(|issues| panic!("{issues:#?}"))
+        .generate(&project)
+        .unwrap();
+        let binary = sealed_builds::host_batch(&project, &scratch.0.join("build"));
+        let burst = if group {
+            [
+                (RECEIVE, "013f800000112233"),
+                (RECEIVE, "0040000000445566"),
+                (RECEIVE, "0140400000778899"),
+            ]
+        } else {
+            [
+                (RECEIVE, "11000000"),
+                (RECEIVE, "22000000"),
+                (RECEIVE, "33000000"),
+            ]
+        };
+        let batches = script(&[(10, &[]), (11, &burst), (40, &[])]);
+        let verify = |binary: &Path, trace: &str| {
+            let output = run(binary, &scratch.0.join(trace), batches.as_bytes());
+            let samples = output
+                .lines()
+                .filter(|line| line.starts_with("OUT ") && field(line, "id=") == "801")
+                .map(|line| (field(line, "epoch="), field(line, "data=")))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                samples,
+                [
+                    ("10", "ff000083"),
+                    ("20", "11000140"),
+                    ("30", "22000100"),
+                    ("40", "ff000183")
+                ],
+                "group={group}, deferred={deferred}, receiver_task={receiver_task:?}: {output}"
+            );
+        };
+        verify(&binary, "wire");
+        #[cfg(windows)]
+        if deferred && group && receiver_task.is_none() {
+            let build = tooling::build_with_default_msvc(&project);
+            verify(&build.join("ecu_host_batch.exe"), "wire-msvc");
+        }
+    }
+}

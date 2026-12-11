@@ -36,7 +36,7 @@ const REQUEST: u64 = 1792;
 
 const RESPONSE: u64 = 1800;
 
-const RECEIVE: u64 = 800;
+pub(super) const RECEIVE: u64 = 800;
 
 const TRANSMIT: u64 = 801;
 
@@ -670,7 +670,7 @@ pub(super) fn run(binary: &Path, directory: &Path, script: &[u8]) -> String {
     text
 }
 
-fn field<'a>(line: &'a str, key: &str) -> &'a str {
+pub(super) fn field<'a>(line: &'a str, key: &str) -> &'a str {
     line.split_whitespace()
         .find_map(|part| part.strip_prefix(key))
         .unwrap_or_else(|| panic!("missing {key}: {line}"))
@@ -813,7 +813,7 @@ fn periodic(receives: &[(u64, String)], end: u64) -> Vec<(u64, String)> {
         .collect()
 }
 
-fn script(batches: &[(u64, &[(u64, &str)])]) -> String {
+pub(super) fn script(batches: &[(u64, &[(u64, &str)])]) -> String {
     let mut text = String::new();
     for (at, rx) in batches {
         text.push_str(&format!("BEGIN {at}\n"));
@@ -2316,98 +2316,5 @@ fn generated_host_batch_forwards_cross_channel_pdus_and_preserves_com_state() {
         );
         assert_eq!(forwarded(&result), expected, "{result}");
         assert_eq!(result.matches("COMMIT_OK ").count(), count, "{result}");
-    }
-}
-
-/* Verifies: SWS_Rte_02598, SWS_Rte_01094, SWS_Rte_02572, SWS_Rte_07673, SWS_Rte_01292,
- * SWS_Com_00301 */
-#[test]
-fn generated_fifo_preserves_burst_order_and_raises_data_received_event() {
-    use autosar_config_core::{ApplicationSource, prepare_ecu_project_with_applications};
-
-    for (deferred, group, receiver_task) in [
-        (false, false, None),
-        (true, false, None),
-        (false, true, None),
-        (true, true, None),
-        (false, true, Some(false)),
-        (true, true, Some(true)),
-    ] {
-        let scratch = Scratch::new();
-        let mut sources = if group {
-            crate::support::com_phase_two::grouped_receiver_sources(deferred)
-        } else {
-            mainline::queued_component_sources(deferred)
-        };
-        if let Some(extended) = receiver_task {
-            crate::support::com_phase_two::map_receive_worker(&mut sources, extended);
-        }
-        let plan = mainline::build(&sources)
-            .unwrap_or_else(|issues| panic!("group={group}, deferred={deferred}: {issues:#?}"));
-        let source = scratch.0.join("Ingress.c");
-        let mut code = crate::support::com_phase_two::receiver_application(group);
-        if receiver_task.is_some() {
-            code = code
-                .replace(
-                    "#include \"Rte_Ingress.h\"",
-                    "#include \"Rte_Ingress.h\"\n#include \"Os_Host.h\"",
-                )
-                .replace(
-                    "static boolean received_event",
-                    "static volatile Os_Atomic32Type received_event",
-                )
-                .replace(
-                    "received_event = TRUE;",
-                    "(void)Os_HostAtomicExchange(&received_event, 1);",
-                )
-                .replace(
-                    "if (received_event)",
-                    "if (Os_HostAtomicLoad(&received_event) != 0)",
-                );
-        }
-        fs::write(&source, code).unwrap();
-        let project = scratch.0.join("project");
-        prepare_ecu_project_with_applications(
-            &plan,
-            tooling::native_target(),
-            &[ApplicationSource {
-                component_instance: "/Application/Pipeline/IngressInstance".into(),
-                path: source,
-            }],
-        )
-        .unwrap_or_else(|issues| panic!("{issues:#?}"))
-        .generate(&project)
-        .unwrap();
-        let binary = sealed_builds::host_batch(&project, &scratch.0.join("build"));
-        let burst = if group {
-            [
-                (RECEIVE, "013f800000112233"),
-                (RECEIVE, "0040000000445566"),
-                (RECEIVE, "0140400000778899"),
-            ]
-        } else {
-            [
-                (RECEIVE, "11000000"),
-                (RECEIVE, "22000000"),
-                (RECEIVE, "33000000"),
-            ]
-        };
-        let batches = script(&[(10, &[]), (11, &burst), (40, &[])]);
-        let output = run(&binary, &scratch.0.join("wire"), batches.as_bytes());
-        let samples = output
-            .lines()
-            .filter(|line| line.starts_with("OUT ") && field(line, "id=") == "801")
-            .map(|line| (field(line, "epoch="), field(line, "data=")))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            samples,
-            [
-                ("10", "ff000083"),
-                ("20", "11000140"),
-                ("30", "22000100"),
-                ("40", "ff000183")
-            ],
-            "group={group}, deferred={deferred}, receiver_task={receiver_task:?}: {output}"
-        );
     }
 }

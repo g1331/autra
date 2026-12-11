@@ -145,6 +145,30 @@ pub(crate) fn cmake_executable() -> PathBuf {
         .expect("cmake must be available on PATH, registry PATH, or standard install directory")
 }
 
+#[cfg(windows)]
+pub(crate) fn build_with_default_msvc(project: &Path) -> PathBuf {
+    let cmake = cmake_executable();
+    for args in [&["-B", "build"][..], &["--build", "build"]] {
+        let result = Command::new(&cmake)
+            .args(args)
+            .current_dir(project)
+            .env_remove("CMAKE_GENERATOR")
+            .env_remove("CC")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        println!("{stdout}{stderr}");
+        assert!(result.status.success(), "cmake {args:?}: {stdout}{stderr}");
+        if args[0] == "-B" {
+            assert!(stdout.contains("The C compiler identification is MSVC"));
+            let cache = fs::read_to_string(project.join("build/CMakeCache.txt")).unwrap();
+            assert!(cache.contains("CMAKE_GENERATOR:INTERNAL=Visual Studio "));
+        }
+    }
+    project.join("build/Debug")
+}
+
 pub(crate) fn ninja_executable() -> Option<PathBuf> {
     let settings = execution_settings();
     autosar_config_core::target::find_build_tool("NINJA", "ninja", &settings)
