@@ -349,7 +349,7 @@ COM lower refusals preserve Trigger returns, other PDUs and the next periodic ex
 
 The selected implementation description is [Host_Implementation.arxml](generated/descriptions/Host_Implementation.arxml); input BSW descriptions remain source provenance.
 
-`bsw/` holds the static BSW, `mcal/` the Can and Fls drivers, `integration/` the host adapters and both mains, `os/` and `kernel/` the OS adaptation and patched FreeRTOS kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is user-owned and preserved when regenerating into this directory; `inputs/` holds the configuration snapshot and `meta/` holds package metadata.
+`common/include/` holds shared headers. Each module in `bsw/<group>/<module>/` or `mcal/<module>/` holds its headers and sources in `include/` and `src/`. `integration/` holds the host adapters and both mains. `os/` and `kernel/` hold the OS adaptation and patched FreeRTOS kernel. `generated/` holds every configuration-derived file and is rewritten on each generation; `generated/templates/` holds component entry-point skeletons that are not compiled. `app/<component>/` is user-owned and preserved when regenerating into this directory; `inputs/` holds the configuration snapshot and `meta/` holds package metadata.
 {}"#,
         target.spec().id,
         crate::generator::delivery::native_build_prerequisites(target),

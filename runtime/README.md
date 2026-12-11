@@ -2,13 +2,19 @@
 
 本目录提供随主线 ECU 工程（`singlecore-ecu-v1`）交付的 C99 运行时，Cargo 构建期自动嵌入全部资产（见[交付资产](../docs/development/assets.md)）：
 
-- `bsw/`：`BswM`、`CanIf`、`CanNm`、`CanSM`、`CanTp`、`Com`、`ComM`、`Crc`、`Dcm`、`Dem`、`Det`、`Fee`、`LSduR`、`Nm`、`NvM`、`PduR` 共 16 个 BSW 模块；
+- `common/include/`：跨模块公共类型、版本和接口头；
+- `bsw/comm/`：`CanIf`、`CanNm`、`CanSM`、`CanTp`、`Com`、`ComM`、`LSduR`、`Nm`、`PduR`；
+- `bsw/diag/`：`Dcm`、`Dem`、`Det`；
+- `bsw/mem/`：`Crc`、`Fee`、`NvM`；
+- `bsw/sys/`：`BswM`；
 - `mcal/`：`Can` 与 `Fls` 驱动；
 - `host/`：主机适配层（`Can_Host*`、`Can_HostLock*`、`Det_Host*`、`Fls_HostSector.c`、`Fls_HostStore.c`、`SchM_*_Host.c`、`Ecu_HostBusSM*`、`Ecu_Status*`）；
 - `ecu/`：主机执行 adapter、`Ecu_Target`、`HostBatchV2`/`V3`、`ecu_probe` 与配置模板；
 - `os/`：受控 OS 目标（见 [os/README.md](os/README.md)）。
 
-交付时 `bsw/`、`mcal/`、`os/` 对应同名目录，`host/` 与 `ecu/` 进入 `integration/`，`*_MemMap.h`、`SchM_*.h`、`Rte_*_Type.h` 与配置渲染进 `generated/`（布局见[主线收敛](../docs/architecture/mainline.md)）。验证限于主机行为，不含完整 AUTOSAR/ISO 符合性或实机硬件验证。
+每个 BSW 和 MCAL 模块有独立的 `include/` 和 `src/`。构建系统注册各模块头文件目录，C 源码继续使用 `#include "Module.h"`。
+
+交付工程保留 `common/`、`bsw/`、`mcal/`、`os/` 布局，`host/` 与 `ecu/` 进入 `integration/`，由 emitter 提供的 MemMap、SchM、RTE 类型头和配置进入 `generated/`（见[交付工程布局](../docs/architecture/mainline.md)）。验证限于主机行为，不含完整 AUTOSAR/ISO 符合性或实机硬件验证。
 
 ## 构建与验证
 

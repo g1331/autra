@@ -667,7 +667,7 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
                     format!("application/{}.c", c_name(short_name(&component.component)))
                 },
                 consumers: if runnable.event.is_none() {
-                    vec!["runtime/bsw/src/Dcm.c".into()]
+                    vec!["runtime/bsw/diag/Dcm/src/Dcm.c".into()]
                 } else if let Some(operation) = operation {
                     plan.connections
                         .iter()

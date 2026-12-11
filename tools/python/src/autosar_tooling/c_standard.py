@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from autosar_tooling import ROOT
+from autosar_tooling.c_runtime import module_directories, module_sources
 
 BASELINE = Path(__file__).with_name("c_standard_baseline.txt")
 Key = tuple[str, str, str]
@@ -311,7 +312,7 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
     result: collections.Counter[Key] = collections.Counter()
     lines = source.splitlines()
     tokens = lex(source)
-    bsw = name.startswith(("runtime/bsw/", "runtime/mcal/")) if bsw is None else bsw
+    bsw = name.startswith(("runtime/bsw/", "runtime/mcal/", "runtime/common/")) if bsw is None else bsw
     public = name.endswith(".h") and "include" in Path(name).parts
 
     def add(rule: str, token: Token) -> None:
@@ -853,8 +854,8 @@ def generated_findings(samples: Path) -> collections.Counter[Key]:
         raise RuntimeError(f"No generated samples in {samples}")
     bsw_modules = {
         path.stem.split("_", 1)[0]
-        for layer in ("bsw", "mcal")
-        for path in (ROOT / "runtime" / layer / "include").glob("*.h")
+        for directory in [ROOT / "runtime/common/include", *module_directories(ROOT / "runtime", "include")]
+        for path in directory.glob("*.h")
     }
     for project in projects:
         integration = json.loads((project / "meta/integration.json").read_text(encoding="utf-8"))
@@ -910,12 +911,11 @@ def bsw_host_include_errors(
     *,
     allowlist: dict[tuple[str, str], str] = BSW_HOST_INCLUDE_ALLOWLIST,
 ) -> list[str]:
-    """Reject new *Host* includes in runtime/bsw/ and require removing resolved allowlist entries."""
-    bsw_dir = root / "runtime" / "bsw"
+    """Keep the BSW and shared headers independent of host adapters."""
     found: set[tuple[str, str]] = set()
     errors: list[str] = []
-    if bsw_dir.is_dir():
-        for path in sorted(bsw_dir.rglob("*")):
+    for layer in ("bsw", "common"):
+        for path in sorted((root / "runtime" / layer).rglob("*")):
             if path.suffix not in {".c", ".h"} or not path.is_file():
                 continue
             relative = path.relative_to(root).as_posix()
@@ -927,7 +927,7 @@ def bsw_host_include_errors(
                     found.add(key)
                     if key not in allowlist:
                         errors.append(
-                            f"{relative}: disallowed host include #include {header!r} in runtime/bsw/"
+                            f"{relative}: disallowed host include #include {header!r} in runtime/{layer}/"
                         )
     for (relative, header), issue in sorted(allowlist.items()):
         if (relative, header) not in found:
@@ -946,40 +946,38 @@ def bsw_module_header_errors(
     """Require separate MemMap and Version headers for modules in BSW and MCAL."""
     violating: set[str] = set()
     errors: list[str] = []
-    for layer in ("bsw", "mcal"):
-        layer_dir = root / "runtime" / layer
-        include_dir = layer_dir / "include"
-        for path in sorted((layer_dir / "src").glob("*.c")):
-            if not path.is_file():
-                continue
-            mip = path.stem.split("_", 1)[0]
-            relative = path.relative_to(root).as_posix()
-            expected_memmap = f"{mip}_MemMap.h"
-            expected_version = f"{mip}_Version.h"
-            headers = set(_included_headers(path.read_text(encoding="utf-8")))
-            public_header = include_dir / f"{mip}.h"
-            public_headers = (
-                set(_included_headers(public_header.read_text(encoding="utf-8")))
-                if public_header.is_file()
-                else set()
-            )
-            reasons: list[str] = []
-            if not (include_dir / expected_memmap).is_file():
-                reasons.append(f"missing runtime/{layer}/include/{expected_memmap}")
-            if not (include_dir / expected_version).is_file():
-                reasons.append(f"missing runtime/{layer}/include/{expected_version}")
-            if "Rte_MemMap.h" in headers:
-                reasons.append(f"borrows Rte_MemMap.h instead of {expected_memmap}")
-            elif expected_memmap not in headers:
-                reasons.append(f"does not include {expected_memmap}")
-            if expected_version not in headers and expected_version not in public_headers:
-                reasons.append(f"neither {path.name} nor {mip}.h includes {expected_version}")
-            if reasons:
-                violating.add(path.name)
-                if path.name not in allowlist:
-                    errors.append(
-                        f"{relative}: BSW module {mip} violates MemMap/Version isolation ({'; '.join(reasons)})"
-                    )
+    for path in module_sources(root / "runtime"):
+        include_dir = path.parent.parent / "include"
+        if not path.is_file():
+            continue
+        mip = path.stem.split("_", 1)[0]
+        relative = path.relative_to(root).as_posix()
+        expected_memmap = f"{mip}_MemMap.h"
+        expected_version = f"{mip}_Version.h"
+        headers = set(_included_headers(path.read_text(encoding="utf-8")))
+        public_header = include_dir / f"{mip}.h"
+        public_headers = (
+            set(_included_headers(public_header.read_text(encoding="utf-8")))
+            if public_header.is_file()
+            else set()
+        )
+        reasons: list[str] = []
+        if not (include_dir / expected_memmap).is_file():
+            reasons.append(f"missing {(include_dir / expected_memmap).relative_to(root).as_posix()}")
+        if not (include_dir / expected_version).is_file():
+            reasons.append(f"missing {(include_dir / expected_version).relative_to(root).as_posix()}")
+        if "Rte_MemMap.h" in headers:
+            reasons.append(f"borrows Rte_MemMap.h instead of {expected_memmap}")
+        elif expected_memmap not in headers:
+            reasons.append(f"does not include {expected_memmap}")
+        if expected_version not in headers and expected_version not in public_headers:
+            reasons.append(f"neither {path.name} nor {mip}.h includes {expected_version}")
+        if reasons:
+            violating.add(path.name)
+            if path.name not in allowlist:
+                errors.append(
+                    f"{relative}: BSW module {mip} violates MemMap/Version isolation ({'; '.join(reasons)})"
+                )
     for filename, issue in sorted(allowlist.items()):
         if filename not in violating:
             errors.append(

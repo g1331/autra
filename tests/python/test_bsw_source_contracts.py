@@ -11,37 +11,37 @@ class BswSourceContracts(unittest.TestCase):
 
     def test_CP_SWS_LSduR_00002_CP_SWS_LSduR_91015_imports_det_runtime_service(self):
         self.assertRegex(
-            (self.bsw / "src/LSduR.c").read_text(encoding="utf-8"),
+            (self.bsw / "comm/LSduR/src/LSduR.c").read_text(encoding="utf-8"),
             r'(?m)^#include[ \t]+"Det\.h"$',
         )
         self.assertRegex(
-            (self.bsw / "include/Det.h").read_text(encoding="utf-8"),
+            (self.bsw / "diag/Det/include/Det.h").read_text(encoding="utf-8"),
             r"\bStd_ReturnType\s+Det_ReportRuntimeError\s*\(",
         )
 
     def test_SWS_CanTp_00002_SWS_CanTp_00296_private_typedefs(self):
-        source = (self.bsw / "src/CanTp.c").read_text(encoding="utf-8")
+        source = (self.bsw / "comm/CanTp/src/CanTp.c").read_text(encoding="utf-8")
         private_types = re.findall(r"(?s)\btypedef\s+(?:struct|enum)\s*\{[^}]*\}\s*(\w+)\s*;", source)
         self.assertTrue(private_types)
         for name in private_types:
             self.assertRegex(name, r"^CanTp_(?:[A-Z][a-z]*)+Type$")
-        for path in (self.bsw / "include").glob("CanTp*.h"):
+        for path in (self.bsw / "comm/CanTp/include").glob("CanTp*.h"):
             header = path.read_text(encoding="utf-8")
             for name in private_types:
                 self.assertNotRegex(header, rf"\b{re.escape(name)}\b", str(path))
 
     def test_SWS_CanTp_00285_connection_storage_is_private(self):
-        source = (self.bsw / "src/CanTp.c").read_text(encoding="utf-8")
+        source = (self.bsw / "comm/CanTp/src/CanTp.c").read_text(encoding="utf-8")
         self.assertRegex(source, r"(?m)^static\b[^;]*\bconnections\[CANTP_CONNECTION_CAPACITY\]")
 
     def test_SWS_Nm_00124_imports_std_types_and_comm_callbacks(self):
         for relative, header in [
-            ("src/Nm.c", "ComM_Nm.h"),
-            ("include/Nm.h", "ComStack_Types.h"),
-            ("include/ComStack_Types.h", "Std_Types.h"),
+            ("bsw/comm/Nm/src/Nm.c", "ComM_Nm.h"),
+            ("bsw/comm/Nm/include/Nm.h", "ComStack_Types.h"),
+            ("common/include/ComStack_Types.h", "Std_Types.h"),
         ]:
             self.assertRegex(
-                (self.bsw / relative).read_text(encoding="utf-8"),
+                (ROOT / "runtime" / relative).read_text(encoding="utf-8"),
                 rf'(?m)^#include[ \t]+"{re.escape(header)}"$',
             )
 
@@ -51,7 +51,7 @@ class BswSourceContracts(unittest.TestCase):
         # Verifies: SWS_CanSM_00065, SWS_CanNm_00234
         for module in ("CanSM", "CanNm"):
             with self.subTest(module=module):
-                source = (self.bsw / f"src/{module}.c").read_text(encoding="utf-8")
+                source = (self.bsw / f"comm/{module}/src/{module}.c").read_text(encoding="utf-8")
                 self.assertRegex(source, rf'(?m)^#include "{module}\.h"$')
                 self.assertRegex(source, rf'(?m)^#include "SchM_{module}\.h"$')
                 for section in ("CODE", "VAR_CLEARED_UNSPECIFIED"):
@@ -63,16 +63,16 @@ class BswSourceContracts(unittest.TestCase):
                 scheduler = (ROOT / f"tests/c/fixtures/SchM_{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"void {module}_MainFunction(void);", scheduler)
                 self.assertRegex(source, rf"(?m)^{module.upper()}_CODE void {module}_MainFunction\(void\)")
-                header = (self.bsw / f"include/{module}.h").read_text(encoding="utf-8")
+                header = (self.bsw / f"comm/{module}/include/{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"#ifndef {module.upper()}_H\n#define {module.upper()}_H", header)
 
     def test_SWS_CanNm_00308_imports_the_det_interface(self):
-        source = (self.bsw / "src/CanNm.c").read_text(encoding="utf-8")
+        source = (self.bsw / "comm/CanNm/src/CanNm.c").read_text(encoding="utf-8")
         self.assertRegex(source, r'(?m)^#include "Det\.h"$')
 
     def test_dem_source_imports_its_public_memory_mapping_and_scheduler_headers(self):
         # Verifies[Dem]: SWS_BSW_00005–00007
-        source = (self.bsw / "src/Dem.c").read_text(encoding="utf-8")
+        source = (self.bsw / "diag/Dem/src/Dem.c").read_text(encoding="utf-8")
         for header in ("Dem.h", "Dem_MemMap.h", "SchM_Dem.h"):
             with self.subTest(header=header):
                 self.assertRegex(source, rf'(?m)^#include "{re.escape(header)}"$')
@@ -81,9 +81,9 @@ class BswSourceContracts(unittest.TestCase):
         # Verifies[Fls]: SWS_BSW_00004–00007, 00020, 00024
         # Verifies[Fee]: SWS_BSW_00004–00007, 00020, 00024
         # Verifies[NvM]: SWS_BSW_00004–00007, 00020, 00024
-        for module, layer in (("Fls", "mcal"), ("Fee", "bsw"), ("NvM", "bsw")):
+        for module, layer in (("Fls", "mcal"), ("Fee", "bsw/mem"), ("NvM", "bsw/mem")):
             with self.subTest(module=module):
-                path = ROOT / "runtime" / layer
+                path = ROOT / "runtime" / layer / module
                 source = (path / f"src/{module}.c").read_text(encoding="utf-8")
                 header = (path / f"include/{module}.h").read_text(encoding="utf-8")
                 self.assertRegex(source, rf'(?m)^#include "{module}\.h"$')

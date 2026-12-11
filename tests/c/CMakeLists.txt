@@ -19,6 +19,7 @@ endif()
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(bsw "${repo}/runtime/bsw")
 set(mcal "${repo}/runtime/mcal")
+set(common "${repo}/runtime/common/include")
 set(ecu "${repo}/runtime/ecu")
 set(host "${repo}/runtime/host")
 set(os "${repo}/runtime/os")
@@ -27,15 +28,18 @@ set(unity "${repo}/third_party/unity/src")
 
 # Compile every BSW and MCAL module for clangd. The linker pulls only the modules
 # exercised by each test from this archive.
-file(GLOB bsw_sources CONFIGURE_DEPENDS "${bsw}/src/*.c")
-file(GLOB mcal_sources CONFIGURE_DEPENDS "${mcal}/src/*.c")
+file(GLOB bsw_sources CONFIGURE_DEPENDS "${bsw}/*/*/src/*.c")
+file(GLOB mcal_sources CONFIGURE_DEPENDS "${mcal}/*/src/*.c")
+file(GLOB module_includes CONFIGURE_DEPENDS
+    "${bsw}/*/*/include"
+    "${mcal}/*/include"
+)
 add_library(bsw_reference STATIC ${bsw_sources} ${mcal_sources}
     "${host}/src/Fls_HostSector.c")
 target_include_directories(bsw_reference PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
-    "${bsw}/include"
-    "${mcal}/include"
-    "${mcal}/src"
+    "${common}"
+    ${module_includes}
     "${ecu}/include"
     "${ecu}/src"
     "${host}/include"
@@ -61,7 +65,11 @@ if(WIN32 OR UNIX)
     add_library(runtime_ide_index OBJECT EXCLUDE_FROM_ALL ${runtime_ide_sources})
     target_link_libraries(runtime_ide_index PRIVATE bsw_reference)
     target_include_directories(runtime_ide_index PRIVATE
-        "${bsw}/src"
+        "${bsw}/comm/CanTp/src"
+        "${bsw}/comm/Com/src"
+        "${bsw}/comm/ComM/src"
+        "${bsw}/diag/Det/src"
+        "${mcal}/Can/src"
         "${os}"
         "${os}/include"
         "${os}/src"
@@ -90,13 +98,13 @@ add_library(unity STATIC "${unity}/unity.c")
 target_include_directories(unity PUBLIC "${unity}")
 
 enable_testing()
-add_executable(test_crc test_crc.c "${bsw}/src/Crc.c")
-target_include_directories(test_crc PRIVATE "${bsw}/include")
+add_executable(test_crc test_crc.c "${bsw}/mem/Crc/src/Crc.c")
+target_include_directories(test_crc PRIVATE "${common}" "${bsw}/mem/Crc/include")
 target_link_libraries(test_crc PRIVATE unity)
 add_test(NAME crc COMMAND test_crc)
 
 add_executable(test_det test_det.c)
-target_include_directories(test_det PRIVATE "${bsw}/src")
+target_include_directories(test_det PRIVATE "${bsw}/diag/Det/src")
 target_link_libraries(test_det PRIVATE bsw_reference unity)
 add_test(NAME det COMMAND test_det)
 

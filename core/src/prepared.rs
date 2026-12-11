@@ -295,12 +295,10 @@ pub(crate) fn deliver_path(asset: &AssetEntry) -> Result<String, crate::Localize
         return Ok(path.into());
     }
     if let Some(path) = path.strip_prefix("runtime/") {
-        for (family, delivered) in [
-            ("bsw/", "bsw"),
-            ("mcal/", "mcal"),
-            ("host/", "integration"),
-            ("ecu/", "integration"),
-        ] {
+        if path.starts_with("common/") || path.starts_with("bsw/") || path.starts_with("mcal/") {
+            return Ok(path.into());
+        }
+        for (family, delivered) in [("host/", "integration"), ("ecu/", "integration")] {
             if let Some(relative) = path.strip_prefix(family)
                 && (relative.starts_with("src/") || relative.starts_with("include/"))
             {
@@ -376,8 +374,8 @@ pub(crate) const TARGET_FORMAT: &str = "autosar-build-target-v4";
 pub(crate) const CAN_FRAME_PROFILE: &str = "classical-and-fd";
 /// Directories whose C files are the package's translation units.
 const SOURCE_ROOTS: [&str; 6] = [
-    "bsw/src/",
-    "mcal/src/",
+    "bsw/",
+    "mcal/",
     "integration/src/",
     "generated/src/",
     "os/src/",
@@ -483,20 +481,20 @@ set(AUTRA_EXTRA_SOURCES "" CACHE STRING "Optional extra C sources for ecu_probe"
 
 add_compile_options(${{AUTRA_FLAGS}})
 add_link_options(${{AUTRA_FLAGS}})
-include_directories({includes}
-  ${{AUTRA_EXTRA_INCLUDES}}
-)
 add_library(autra_ecu OBJECT{units}
 )
-add_executable(ecu_host_batch "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_host_batch.c" $<TARGET_OBJECTS:autra_ecu>)
-target_link_libraries(ecu_host_batch PRIVATE ${{AUTRA_LINK_LIBRARIES}})
+target_include_directories(autra_ecu PUBLIC{includes}
+  ${{AUTRA_EXTRA_INCLUDES}}
+)
+add_executable(ecu_host_batch "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_host_batch.c")
+target_link_libraries(ecu_host_batch PRIVATE autra_ecu ${{AUTRA_LINK_LIBRARIES}})
 if(AUTRA_CONTROL_SOURCE)
   set(AUTRA_PROBE_ENTRY "${{AUTRA_CONTROL_SOURCE}}")
 else()
   set(AUTRA_PROBE_ENTRY "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_probe.c")
 endif()
-add_executable(ecu_probe "${{AUTRA_PROBE_ENTRY}}" ${{AUTRA_EXTRA_SOURCES}} $<TARGET_OBJECTS:autra_ecu>)
-target_link_libraries(ecu_probe PRIVATE ${{AUTRA_LINK_LIBRARIES}})
+add_executable(ecu_probe "${{AUTRA_PROBE_ENTRY}}" ${{AUTRA_EXTRA_SOURCES}})
+target_link_libraries(ecu_probe PRIVATE autra_ecu ${{AUTRA_LINK_LIBRARIES}})
 
 include(CTest)
 if(BUILD_TESTING)
@@ -527,11 +525,14 @@ fn finish<'a>(
                 && !ENTRIES.iter().any(|(_, entry)| entry == name)
         })
         .collect();
-    let mut include_paths = vec![
-        "bsw/include",
-        "bsw/src",
-        "mcal/include",
-        "mcal/src",
+    let mut include_paths = vec!["common/include"];
+    let module_include_paths: std::collections::BTreeSet<_> = files
+        .keys()
+        .filter(|path| path.starts_with("bsw/") || path.starts_with("mcal/"))
+        .filter_map(|path| path.rsplit_once('/').map(|(parent, _)| parent))
+        .collect();
+    include_paths.extend(module_include_paths);
+    include_paths.extend([
         "integration/include",
         "integration/src",
         "generated/include",
@@ -541,7 +542,7 @@ fn finish<'a>(
         "os/src",
         "os/src/host/common",
         "kernel/include",
-    ];
+    ]);
     let mut compiler_flags = vec![
         "-std=c99",
         "-O1",
@@ -871,9 +872,9 @@ mod include_name_tests {
     #[test]
     fn a_header_name_may_occur_under_one_include_path_only() {
         let paths = [
-            "bsw/include",
-            "bsw/src",
-            "mcal/include",
+            "bsw/comm/Com/include",
+            "bsw/comm/Com/src",
+            "mcal/Can/include",
             "generated/include",
         ];
         let files = |names: &[&str]| {
@@ -883,17 +884,17 @@ mod include_name_tests {
                 .collect::<Vec<_>>()
         };
         let unique = files(&[
-            "bsw/include/Com.h",
-            "bsw/src/Com_Internal.h",
-            "mcal/include/Can.h",
+            "bsw/comm/Com/include/Com.h",
+            "bsw/comm/Com/src/Com_Internal.h",
+            "mcal/Can/include/Can.h",
             "kernel/include/list.h",
         ]);
         assert!(super::unique_include_names(unique.iter(), &paths).is_ok());
         for clash in [
-            ["bsw/include/Com.h", "generated/include/Com.h"],
+            ["bsw/comm/Com/include/Com.h", "generated/include/Com.h"],
             // Quoted includes on case-insensitive file systems (SWS_BSW_00171).
-            ["bsw/include/Com.h", "bsw/src/com.H"],
-            ["mcal/include/Can.h", "generated/include/can.h"],
+            ["bsw/comm/Com/include/Com.h", "bsw/comm/Com/src/com.H"],
+            ["mcal/Can/include/Can.h", "generated/include/can.h"],
         ] {
             let error = super::unique_include_names(files(&clash).iter(), &paths).unwrap_err();
             assert_eq!(
@@ -988,6 +989,7 @@ mod delivery_path_tests {
                 continue;
             }
             let expected = [
+                ("runtime/common/", "common/"),
                 ("runtime/bsw/", "bsw/"),
                 ("runtime/mcal/", "mcal/"),
                 ("runtime/host/", "integration/"),
@@ -1011,12 +1013,18 @@ mod delivery_path_tests {
         assert_eq!(seen, generated.keys().copied().collect());
         for original in &originals {
             for (delivered, source) in [
-                ("bsw/src/CanSM.c", "runtime/bsw/src/CanSM.c"),
-                ("bsw/src/CanNm.c", "runtime/bsw/src/CanNm.c"),
-                ("bsw/src/Nm.c", "runtime/bsw/src/Nm.c"),
-                ("bsw/src/NvM.c", "runtime/bsw/src/NvM.c"),
-                ("mcal/src/Can.c", "runtime/mcal/src/Can.c"),
-                ("mcal/src/Fls.c", "runtime/mcal/src/Fls.c"),
+                (
+                    "bsw/comm/CanSM/src/CanSM.c",
+                    "runtime/bsw/comm/CanSM/src/CanSM.c",
+                ),
+                (
+                    "bsw/comm/CanNm/src/CanNm.c",
+                    "runtime/bsw/comm/CanNm/src/CanNm.c",
+                ),
+                ("bsw/comm/Nm/src/Nm.c", "runtime/bsw/comm/Nm/src/Nm.c"),
+                ("bsw/mem/NvM/src/NvM.c", "runtime/bsw/mem/NvM/src/NvM.c"),
+                ("mcal/Can/src/Can.c", "runtime/mcal/Can/src/Can.c"),
+                ("mcal/Fls/src/Fls.c", "runtime/mcal/Fls/src/Fls.c"),
                 (
                     "integration/src/Fls_HostStore.c",
                     "runtime/host/src/Fls_HostStore.c",
@@ -1035,13 +1043,16 @@ mod delivery_path_tests {
             let status = original.get("integration/include/Ecu_Status.h").unwrap();
             assert_eq!(status.relative_path, "runtime/host/include/Ecu_Status.h");
             assert!(!original.contains_key("integration/src/Ecu_Status.c"));
-            let version = original.get("bsw/include/Autsaro_Version.h").unwrap();
+            let version = original.get("common/include/Autsaro_Version.h").unwrap();
             assert_eq!(
                 version.relative_path,
-                "runtime/bsw/include/Autsaro_Version.h"
+                "runtime/common/include/Autsaro_Version.h"
             );
-            let header = original.get("bsw/src/CanTp_Internal.h").unwrap();
-            assert_eq!(header.relative_path, "runtime/bsw/src/CanTp_Internal.h");
+            let header = original.get("bsw/comm/CanTp/src/CanTp_Internal.h").unwrap();
+            assert_eq!(
+                header.relative_path,
+                "runtime/bsw/comm/CanTp/src/CanTp_Internal.h"
+            );
         }
     }
 }

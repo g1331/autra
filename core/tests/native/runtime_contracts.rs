@@ -18,16 +18,12 @@ fn fls_retains_the_job_until_unlocked_file_io_returns() {
         "-pedantic",
         "-pthread",
     ]);
-    for path in [
-        "tests/c/fixtures",
-        "runtime/bsw/include",
-        "runtime/mcal/include",
-        "runtime/host/include",
-    ] {
+    compiler.args(tooling::runtime_include_flags(root));
+    for path in ["tests/c/fixtures", "runtime/host/include"] {
         compiler.arg("-I").arg(root.join(path));
     }
     for path in [
-        "runtime/mcal/src/Fls.c",
+        "runtime/mcal/Fls/src/Fls.c",
         "runtime/host/src/Fls_HostSector.c",
         "runtime/host/src/SchM_Fls_Host.c",
         "runtime/host/src/Can_HostLock.c",
@@ -72,7 +68,10 @@ fn diagnostic_public_length_boundaries_use_real_generated_types() {
         let target: serde_json::Value =
             serde_json::from_slice(&std::fs::read(scratch.0.join("target.json")).unwrap()).unwrap();
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        for (module, fixture) in [("Dcm", "dcm_lengths.c"), ("CanTp", "cantp_lengths.c")] {
+        for (module, source, fixture) in [
+            ("Dcm", "bsw/diag/Dcm/src/Dcm.c", "dcm_lengths.c"),
+            ("CanTp", "bsw/comm/CanTp/src/CanTp.c", "cantp_lengths.c"),
+        ] {
             let executable = tooling::native_binary(&scratch.0, module);
             let mut command = tooling::c_compiler();
             command.current_dir(&scratch.0);
@@ -92,7 +91,7 @@ fn diagnostic_public_length_boundaries_use_real_generated_types() {
             command
                 .arg("integration/src/SchM_CanIf_Host.c")
                 .arg("integration/src/Can_HostLock.c")
-                .arg(format!("bsw/src/{module}.c"))
+                .arg(source)
                 .arg(root.join("core/tests/fixtures/bsw-contracts").join(fixture))
                 .arg("-o")
                 .arg(&executable);
@@ -142,21 +141,18 @@ fn det_consumer(scratch: &Path, fixture: &str) -> PathBuf {
     }
     command
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
-        .arg("-I")
-        .arg(root.join("runtime/bsw/include"))
-        .arg("-I")
-        .arg(root.join("runtime/mcal/include"))
+        .args(tooling::runtime_include_flags(root))
         .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
-        .arg(root.join("runtime/bsw/src"))
+        .arg(root.join("runtime/bsw/diag/Det/src"))
         .arg("-I")
         .arg(root.join("runtime/host/src"))
         .arg("-I")
         .arg(root.join("core/tests/fixtures/bsw-contracts"))
         .arg(root.join("runtime/host/src/SchM_CanIf_Host.c"))
         .arg(root.join("runtime/host/src/Can_HostLock.c"))
-        .arg(root.join("runtime/bsw/src/Det.c"))
+        .arg(root.join("runtime/bsw/diag/Det/src/Det.c"))
         .arg(root.join("runtime/host/src/Det_Host.c"))
         .arg(root.join("core/tests/fixtures/bsw-contracts").join(fixture))
         .arg("-o")
@@ -251,12 +247,9 @@ fn det_reports_concurrently_without_changing_callout_results() {
     let mut command = tooling::c_compiler();
     command
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
+        .args(tooling::runtime_include_flags(root))
         .arg("-I")
-        .arg(root.join("runtime/bsw/include"))
-        .arg("-I")
-        .arg(root.join("runtime/mcal/include"))
-        .arg("-I")
-        .arg(root.join("runtime/bsw/src"))
+        .arg(root.join("runtime/bsw/diag/Det/src"))
         .arg("-c")
         .arg(root.join("runtime/host/src/Det_Host.c"))
         .arg("-o")
@@ -332,7 +325,7 @@ fn det_generated_callout_preserves_timeout_identity_and_its_own_section() {
     let executable = tooling::native_binary(&scratch.0, "det-callout");
     let output = compile()
         .arg("generated/src/Det_Callouts.c")
-        .arg(root.join("runtime/bsw/src/Det.c"))
+        .arg(root.join("runtime/bsw/diag/Det/src/Det.c"))
         .arg(root.join("runtime/host/src/Det_Host.c"))
         .arg(root.join("runtime/host/src/Can_HostLock.c"))
         .arg(root.join("runtime/host/src/SchM_CanIf_Host.c"))
@@ -437,30 +430,30 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
             .arg(root.join("runtime/ecu/src"))
             .arg("-I")
             .arg(root.join("runtime/ecu/include"))
-            .arg("-I")
-            .arg(root.join("runtime/mcal/src"))
-            .arg(root.join("runtime/bsw/src/CanIf.c"))
+            .arg(root.join("runtime/bsw/comm/CanIf/src/CanIf.c"))
             .arg(root.join("runtime/host/src/Can_Host.c"));
     }
     if matches!(module, "ComM" | "BswM") {
         command.arg(root.join("runtime/host/src/SchM_Mode_Host.c"));
     }
-    let source_directory = match module {
-        "Ecu_HostBusSM" => "runtime/host/src",
-        "Can" => "runtime/mcal/src",
-        _ => "runtime/bsw/src",
+    let source_directory = if module == "Ecu_HostBusSM" {
+        "runtime/host/src"
+    } else {
+        let suffix = format!("/{module}/src");
+        tooling::runtime_directories("src")
+            .into_iter()
+            .find(|directory| directory.ends_with(&suffix))
+            .unwrap()
     };
+    let source_directory = root.join(source_directory);
     let output = command
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .args(flags)
-        .arg("-I")
-        .arg(root.join("runtime/bsw/include"))
-        .arg("-I")
-        .arg(root.join("runtime/mcal/include"))
+        .args(tooling::runtime_include_flags(root))
         .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
-        .arg(root.join("runtime/bsw/src"))
+        .arg(&source_directory)
         .arg("-I")
         .arg(root.join("runtime/host/src"))
         .arg("-I")
@@ -469,7 +462,7 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
         .arg(root.join("core/tests/fixtures/bsw-contracts/config"))
         .arg(root.join("runtime/host/src/SchM_CanIf_Host.c"))
         .arg(root.join("runtime/host/src/Can_HostLock.c"))
-        .arg(root.join(format!("{source_directory}/{module}.c")))
+        .arg(source_directory.join(format!("{module}.c")))
         .arg(root.join("core/tests/fixtures/bsw-contracts").join(fixture))
         .arg("-o")
         .arg(&executable)
@@ -636,11 +629,10 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
     let sources = scratch.join("src");
     std::fs::create_dir(&include).unwrap();
     std::fs::create_dir(&sources).unwrap();
-    for family in [
-        "runtime/bsw/include",
-        "runtime/mcal/include",
-        "runtime/host/include",
-    ] {
+    for family in ["runtime/common/include", "runtime/host/include"]
+        .into_iter()
+        .chain(tooling::runtime_directories("include"))
+    {
         for entry in std::fs::read_dir(root.join(family)).unwrap() {
             let entry = entry.unwrap();
             if entry.file_type().unwrap().is_file() {
@@ -750,7 +742,7 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(include);
-    for family in ["runtime/bsw/src", "runtime/mcal/src", "runtime/host/src"] {
+    for family in std::iter::once("runtime/host/src").chain(tooling::runtime_directories("src")) {
         for entry in std::fs::read_dir(root.join(family)).unwrap() {
             let entry = entry.unwrap();
             if entry
@@ -764,21 +756,21 @@ fn chain_consumer(scratch: &Path, fixture: &str, flags: &[&str]) -> PathBuf {
     }
     command.arg("-I").arg(&sources);
     for source in [
-        "runtime/bsw/src/Com.c",
-        "runtime/bsw/src/PduR.c",
-        "runtime/bsw/src/LSduR.c",
-        "runtime/bsw/src/CanIf.c",
+        "runtime/bsw/comm/Com/src/Com.c",
+        "runtime/bsw/comm/PduR/src/PduR.c",
+        "runtime/bsw/comm/LSduR/src/LSduR.c",
+        "runtime/bsw/comm/CanIf/src/CanIf.c",
         "runtime/host/src/SchM_CanIf_Host.c",
-        "runtime/bsw/src/ComM.c",
-        "runtime/bsw/src/BswM.c",
+        "runtime/bsw/comm/ComM/src/ComM.c",
+        "runtime/bsw/sys/BswM/src/BswM.c",
         "runtime/host/src/Ecu_HostBusSM.c",
         "runtime/host/src/SchM_Mode_Host.c",
-        "runtime/bsw/src/Dcm.c",
-        "runtime/bsw/src/CanTp.c",
+        "runtime/bsw/diag/Dcm/src/Dcm.c",
+        "runtime/bsw/comm/CanTp/src/CanTp.c",
         "runtime/host/src/SchM_Diagnostic_Host.c",
-        "runtime/bsw/src/Det.c",
+        "runtime/bsw/diag/Det/src/Det.c",
         "runtime/host/src/Det_Host.c",
-        "runtime/mcal/src/Can.c",
+        "runtime/mcal/Can/src/Can.c",
         "runtime/host/src/Can_Host.c",
         "runtime/host/src/Can_HostLock.c",
         "core/tests/fixtures/bsw-contracts/execution_sink.c",
@@ -1176,7 +1168,7 @@ fn dcm_generated_mode_switch_publishes_from_a_non_owner_context() {
     }
     // Keep Dcm's quoted type import beside the selected generated mode definitions.
     std::fs::copy(
-        root.join("runtime/bsw/include/Dcm.h"),
+        root.join("runtime/bsw/diag/Dcm/include/Dcm.h"),
         scratch.0.join("Dcm.h"),
     )
     .unwrap();
@@ -1226,16 +1218,15 @@ int main(void) {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .arg("-I")
         .arg(&scratch.0)
+        .args(tooling::runtime_include_flags(root))
         .args([
-            "-Iruntime/bsw/include",
-            "-Iruntime/bsw/src",
             "-Iruntime/host/include",
             "-Iruntime/host/src",
             "-Icore/tests/fixtures/bsw-contracts",
         ])
         .current_dir(root)
         .args([
-            "runtime/bsw/src/Dcm.c",
+            "runtime/bsw/diag/Dcm/src/Dcm.c",
             "runtime/host/src/Can_HostLock.c",
             "runtime/host/src/SchM_Diagnostic_Host.c",
         ])

@@ -151,10 +151,12 @@ class DependencyTests(unittest.TestCase):
 
     def test_transport_and_diagnostic_sections_exclude_private_preprocessing(self):
         # Verifies: SWS_MemMap_00003. Reuse the directive checker, not its OS object-class policy.
-        for module, prefix, constant in (("CanTp", "CANTP", "CANTP_E_PADDING"),
-                                         ("Dcm", "DCM", "DCM_BUFFER_CAPACITY")):
+        for group, module, prefix, constant in (
+            ("comm", "CanTp", "CANTP", "CANTP_E_PADDING"),
+            ("diag", "Dcm", "DCM", "DCM_BUFFER_CAPACITY"),
+        ):
             with self.subTest(module=module):
-                source = (os_suites.ROOT / "runtime/bsw/src" / (module + ".c")).read_text(encoding="utf-8")
+                source = (os_suites.ROOT / f"runtime/bsw/{group}/{module}/src/{module}.c").read_text(encoding="utf-8")
                 directives = "\n".join(token.text for token in os_suites.lex(source)
                                        if token.text.lstrip().startswith("#"))
                 directives = directives.replace(prefix + "_START_SEC_", "OS_START_SEC_")
@@ -174,7 +176,7 @@ class DependencyTests(unittest.TestCase):
     def test_configuration_conditionals_surround_complete_memory_mapping_pairs(self):
         # Verifies: SWS_MemMap_00003. Configuration selection encloses the complete pair.
         for name, prefix, header, conditional in (
-            ("runtime/mcal/src/Can.c", "CAN", "Can", "#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)"),
+            ("runtime/mcal/Can/src/Can.c", "CAN", "Can", "#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)"),
             ("runtime/host/src/Det_Host.c", "DET", "Det", "#if defined(_WIN32)"),
             ("runtime/os/src/Os_PortRestart.h", "OS", "Os", "#ifndef _WIN32"),
             ("runtime/ecu/src/Ecu_Target.c", "OS", "Os",

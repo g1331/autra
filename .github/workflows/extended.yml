@@ -71,10 +71,10 @@ jobs:
                   # The fuzz targets' inputs and build: ARXML parsing, import and validation, definitions, CanTp, Dcm
                   # and their host areas, including the generated sources and their build inputs.
                   'fuzz': touched('fuzz/', 'core-assets/', 'third_party/freertos/', 'core/src/arxml', 'core/src/definitions', 'core/src/xml_paths.rs',
-                      'core/src/project_model.rs', 'runtime/bsw/src/CanTp', 'runtime/bsw/src/Dcm',
+                      'core/src/project_model.rs', 'runtime/bsw/', 'runtime/common/',
                       'runtime/host/src/SchM_Diagnostic_Host.c', 'runtime/host/src/SchM_CanIf_Host.c',
                       'runtime/host/src/Can_HostLock.c', 'core/src/integration/', 'core/src/rules',
-                      'core/resources/', 'core/Cargo.toml', 'core/build.rs', 'runtime/bsw/include/', 'runtime/mcal/', 'runtime/host/',
+                      'core/resources/', 'core/Cargo.toml', 'core/build.rs', 'runtime/mcal/', 'runtime/host/',
                       'core/tests/fixtures/bsw-contracts/', '.github/actions/core-build-dependencies/'),
               }
           # Development checks runs automatic desktop coverage on master.

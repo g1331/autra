@@ -113,7 +113,7 @@ fn generated_can_object_sections_and_clear(project: &Path) {
     };
     let object = scratch.0.join("Can.o");
     // Compile the actual generated source with the delivered profile flags and headers.
-    compile(&project.join("mcal/src/Can.c"), &object, true);
+    compile(&project.join("mcal/Can/src/Can.c"), &object, true);
     let symbols = tooling::symbol_sections(&settings.objdump, &object);
     for (symbol, section) in [
         ("Can_Write", ".text"),
@@ -171,7 +171,7 @@ int main(void) {{
     }}
     return 0;
 }}
-"#, project.join("mcal/src/Can.c").display().to_string().replace('\\', "/"))).unwrap();
+"#, project.join("mcal/Can/src/Can.c").display().to_string().replace('\\', "/"))).unwrap();
     let executable = tooling::native_binary(&scratch.0, "can-clear");
     // Stubs only close linking: this oracle examines real generated static storage before Init.
     compile(&source, &executable, false);
@@ -297,7 +297,7 @@ int main(void) {{ return LSduR_GetVersionInfo != 7; }}
     tooling::project_includes(&mut command, project);
     command
         .arg(&source)
-        .arg(project.join("bsw/src/LSduR.c"))
+        .arg(project.join("bsw/comm/LSduR/src/LSduR.c"))
         .arg("-o")
         .arg(&executable);
     let result = tooling::run_public_command(

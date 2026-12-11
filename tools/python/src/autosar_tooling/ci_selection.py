@@ -46,6 +46,7 @@ C_NATIVE_FILES = CORE_FILES | {
     "tools/python/src/autosar_tooling/ci_native.py",
     "tools/python/src/autosar_tooling/c_check.py",
     "tools/python/src/autosar_tooling/c_addon.py",
+    "tools/python/src/autosar_tooling/c_runtime.py",
 }
 C_NATIVE_WINDOWS_PREFIXES = (
     "runtime/",
@@ -75,6 +76,7 @@ C_NATIVE_WINDOWS_FILES = {
     "core/src/target_spec.rs",
     ".github/workflows/checks.yml",
     "tools/python/src/autosar_tooling/ci_native.py",
+    "tools/python/src/autosar_tooling/c_runtime.py",
 }
 UI_PREFIXES = ("ui/",)
 UI_FILES = {".node-version"}
@@ -85,6 +87,7 @@ DESKTOP_FILES = {
     "rust-toolchain.toml",
     ".node-version",
     "core/src/project_model.rs",
+    "core/src/prepared.rs",
     "core/src/messages.json",
 }
 DESKTOP_WINDOWS_PREFIXES = (

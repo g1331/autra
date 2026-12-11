@@ -17,7 +17,7 @@
 
 - **仓库**：根目录单一 Cargo workspace（`core-assets`、`core`、`src-tauri`），`core/tests` 收敛为 `it` / `native` / `official` 三个二进制；开发计划编号与 `multi`/`legacy`/`new` 禁止出现在产品代码、测试与文档中（`quality` 检查）。
 - **交付工程布局**（按目录所有权分层，以 `CMakeLists.txt + Ninja + ctest` 为唯一构建入口）：
-  - `bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`：静态运行时与已合入补丁的 FreeRTOS V11.3.1；
+  - `common/include/`、`bsw/<group>/<module>/{include,src}`、`mcal/<module>/{include,src}`、`os/`、`kernel/`、`integration/`：静态运行时与已合入补丁的 FreeRTOS V11.3.1；
   - `generated/{include,src,descriptions,templates}/`：全量生成物（含 `*_MemMap.h`、`Rte*`、`SchM_*`、`*_Cfg.h`、`*_PBcfg.c`、`Os_Arti.arxml` 等），每次重生成整体刷新；
   - `app/<SWC>/`：用户源码（重生成原位保留）；
   - `inputs/`、`meta/`、`CMakeLists.txt`、`target.json`：输入快照、交接元数据与构建描述（禁止源内构建与符号链接写入）。

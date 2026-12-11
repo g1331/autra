@@ -35,7 +35,7 @@ class NativeCAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="autsaro-misra-mutant-") as tmp:
             mutant = Path(tmp) / "standard-ecu"
             shutil.copytree(source_sample, mutant)
-            det = mutant / "bsw/src/Det.c"
+            det = mutant / "bsw/diag/Det/src/Det.c"
             original = det.read_text(encoding="utf-8")
 
             # Mutation 1: unsuppressed MISRA Rule 15.1 (goto) + Dir 4.12 / Rule 21.3 (malloc).

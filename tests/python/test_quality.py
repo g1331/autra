@@ -117,7 +117,7 @@ typedef unsigned char State;
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             paths = []
-            for layer in ("bsw", "mcal", "ecu", "host"):
+            for layer in ("bsw/comm/Own", "mcal/Own", "common", "ecu", "host"):
                 for directory in ("include", "src"):
                     path = root / "runtime" / layer / directory
                     path.mkdir(parents=True)
@@ -136,7 +136,7 @@ typedef unsigned char State;
                 encoding="utf-8",
             )
             self.assertIn(
-                "runtime/bsw/include/Own_MemMap.h:2: typedef inside a MemMap section",
+                "runtime/bsw/comm/Own/include/Own_MemMap.h:2: typedef inside a MemMap section",
                 c_layout.runtime_errors(root),
             )
 
@@ -796,10 +796,10 @@ class QualityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for rel in (
-                "runtime/bsw/src/Com.c",
-                "runtime/bsw/src/LSduR.c",
-                "runtime/mcal/src/Can.c",
-                "runtime/mcal/src/Fls.c",
+                "runtime/bsw/comm/Com/src/Com.c",
+                "runtime/bsw/comm/LSduR/src/LSduR.c",
+                "runtime/mcal/Can/src/Can.c",
+                "runtime/mcal/Fls/src/Fls.c",
                 "runtime/os/src/Os.c",
                 "runtime/ecu/src/Ecu_Target.c",
             ):

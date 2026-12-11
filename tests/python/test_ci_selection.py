@@ -57,14 +57,16 @@ class CiSelectionTests(unittest.TestCase):
         self.assertTrue(selected["c_unit"])
 
     def test_runtime_c_change_runs_core_and_native_without_desktop_or_ui(self):
-        selected = select_changes([{"filename": "runtime/mcal/src/Can.c", "status": "modified"}])
-        self.assertTrue(selected["core"])
-        self.assertTrue(selected["c_native"])
-        self.assertTrue(selected["c_native_windows"])
-        self.assertFalse(selected["ui"])
-        self.assertFalse(selected["desktop"])
-        self.assertFalse(selected["python"])
-        self.assertTrue(selected["c_unit"])
+        for path in ("runtime/mcal/Can/src/Can.c", "runtime/common/include/Std_Types.h"):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["core"])
+                self.assertTrue(selected["c_native"])
+                self.assertTrue(selected["c_native_windows"])
+                self.assertFalse(selected["ui"])
+                self.assertFalse(selected["desktop"])
+                self.assertFalse(selected["python"])
+                self.assertTrue(selected["c_unit"])
 
     def test_standalone_c_changes_select_the_pure_c_job(self):
         for path in (
@@ -114,6 +116,7 @@ class CiSelectionTests(unittest.TestCase):
             ".github/actions/native-analysis-compiler/action.yml",
             ".github/workflows/checks.yml",
             "tools/python/src/autosar_tooling/ci_native.py",
+            "tools/python/src/autosar_tooling/c_runtime.py",
             "Cargo.lock",
         ):
             with self.subTest(windows_path=path):
@@ -167,6 +170,7 @@ class CiSelectionTests(unittest.TestCase):
             ".github/actions/core-build-dependencies/action.yml",
             ".github/actions/native-analysis-compiler/action.yml",
             "tools/python/src/autosar_tooling/ci_native.py",
+            "tools/python/src/autosar_tooling/c_runtime.py",
         ):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])

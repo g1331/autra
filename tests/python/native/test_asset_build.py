@@ -47,13 +47,14 @@ class AssetBuildTests(unittest.TestCase):
 
             before = scan()
             added = {
-                "runtime/mcal/src/AssetScanProbe.c": f"{WINDOWS},{LINUX}",
-                "runtime/bsw/include/AssetScanProbe.h": f"{WINDOWS},{LINUX}",
+                "runtime/common/include/AssetScanProbe.h": f"{WINDOWS},{LINUX}",
+                "runtime/mcal/Can/src/AssetScanProbe.c": f"{WINDOWS},{LINUX}",
+                "runtime/bsw/comm/CanIf/include/AssetScanProbe.h": f"{WINDOWS},{LINUX}",
                 "runtime/os/src/host/linux/asset_scan_probe/Probe.c": LINUX,
                 "runtime/os/src/host/windows/asset_scan_probe/Probe.c": WINDOWS,
             }
             excluded = ("runtime/os/tests/AssetScanProbe.c", "runtime/bsw/README.md",
-                        "runtime/mcal/src/AssetScanProbe.c.bak", "runtime/bsw/src/.Probe.c")
+                        "runtime/mcal/Can/src/AssetScanProbe.c.bak", "runtime/bsw/comm/CanIf/src/.Probe.c")
             contents = b"/* Asset scan probe. */\n"
             for relative in (*added, *excluded):
                 file = root / relative
@@ -65,16 +66,16 @@ class AssetBuildTests(unittest.TestCase):
             self.assertEqual(scan(), expected)
             self.assertEqual(scan(), expected)
 
-            source = "runtime/mcal/src/AssetScanProbe.c"
-            moved = "runtime/mcal/src/RenamedProbe.c"
-            removed = "runtime/bsw/include/AssetScanProbe.h"
+            source = "runtime/mcal/Can/src/AssetScanProbe.c"
+            moved = "runtime/mcal/Can/src/RenamedProbe.c"
+            removed = "runtime/bsw/comm/CanIf/include/AssetScanProbe.h"
             (root / source).rename(root / moved)
             expected[moved] = expected.pop(source)
             (root / removed).unlink()
             del expected[removed]
             self.assertEqual(scan(), expected)
 
-            runtime = "runtime/bsw/src/Det.c"
+            runtime = "runtime/bsw/diag/Det/src/Det.c"
             changed = (root / runtime).read_bytes() + contents
             (root / runtime).write_bytes(changed)
             expected[runtime] = (hashlib.sha256(changed).hexdigest(), before[runtime][1])

@@ -63,7 +63,7 @@ C 的整数提升与这些本质类型分别推导；指针表达式按 TC2.16 �
   漏报。当前改成 `(uint16)data[0] & 0x0fu`：运算前扩展，结果为 uint16。
   后续 low*256u+data[1] 的最高 rank 为 uint16，最外层 uint16 保持同宽。
   AssetInventory::embedded 经 EcuOutputs::new 的 source_assets 注册原件，
-  original_assets 将 runtime/bsw/src/CanTp.c 绑定到交付 bsw/src/CanTp.c；四份
+  original_assets 将 runtime/bsw/comm/CanTp/src/CanTp.c 绑定到交付 bsw/comm/CanTp/src/CanTp.c；四份
   重生样本的 C／头差异仅此一行。CanTp_Starts 消费解码值判断 SF／FF，
   CanTp_Admit 再转换到所选 PduLengthType，交 PduR_CanTpStartOfReception 的
   length，并据 available 决定复制／溢出；长度边界消费者覆盖实际三种宽度。

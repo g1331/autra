@@ -144,18 +144,21 @@ impl ValidatedIntegrationPlan {
             "ComStack_Version.h",
             "Rte_Version.h",
             "Rte_ComM_Type.h",
-            "Dcm_Version.h",
             "MemMap_Version.h",
         ] {
-            let asset = super::outputs::trusted_asset(&format!("runtime/bsw/include/{name}"))?;
+            let asset = super::outputs::trusted_asset(&format!("runtime/common/include/{name}"))?;
             files.push((format!("include/{name}"), asset.bytes.to_vec()));
         }
+        let dcm_version =
+            super::outputs::trusted_asset("runtime/bsw/diag/Dcm/include/Dcm_Version.h")?;
+        files.push(("include/Dcm_Version.h".into(), dcm_version.bytes.to_vec()));
         files.extend(super::can_runtime::type_headers(
             self.description().ecu_communication()?,
         ));
         if self.description().dem.is_some() {
             for name in ["Dem_Types.h", "Dem_Version.h"] {
-                let asset = super::outputs::trusted_asset(&format!("runtime/bsw/include/{name}"))?;
+                let asset =
+                    super::outputs::trusted_asset(&format!("runtime/bsw/diag/Dem/include/{name}"))?;
                 files.push((format!("include/{name}"), asset.bytes.to_vec()));
             }
         }
@@ -233,7 +236,7 @@ typedef uint8 Rte_ModeType_{group};
                 }
             )
         );
-        let asset = super::outputs::trusted_asset("runtime/bsw/include/Rte_Dcm_Type.h")?;
+        let asset = super::outputs::trusted_asset("runtime/common/include/Rte_Dcm_Type.h")?;
         super::outputs::render(
             &String::from_utf8_lossy(asset.bytes),
             "include/Rte_Dcm_Type.h",

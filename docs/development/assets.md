@@ -1,6 +1,6 @@
 # 交付资产
 
-`core-assets/build.rs` 编译期递归扫描 `runtime/{bsw,mcal,host,ecu,os}`，按路径排序嵌入 `.c`、`.h`、`.cmake`、`CMakeLists.txt`、`ecu/templates/*.{c,h}.in` 与 `os/README.md` 字节及 SHA-256（跳过隐藏目录与 `tests/`）。`os/src/host/{linux,windows}/` 按目标选用，其余共享；改动后 Cargo 自动重算，无独立 JSON 清单。
+`core-assets/build.rs` 编译期递归扫描 `runtime/{common,bsw,mcal,host,ecu,os}`，按路径排序嵌入 `.c`、`.h`、`.cmake`、`CMakeLists.txt`、`ecu/templates/*.{c,h}.in` 与 `os/README.md` 字节及 SHA-256（跳过隐藏目录与 `tests/`）。`os/src/host/{linux,windows}/` 按目标选用，其余共享；改动后 Cargo 自动重算，无独立 JSON 清单。
 
 ## 边界与校验
 

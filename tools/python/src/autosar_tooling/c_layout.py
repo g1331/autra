@@ -144,7 +144,7 @@ def interface_header(path: Path) -> bool:
 
 def runtime_errors(root: Path) -> list[str]:
     runtime = root / "runtime"
-    layers = {"bsw", "mcal", "ecu", "host"}
+    layers = {"common", "bsw", "mcal", "ecu", "host"}
     return [
         error
         for path in sorted(runtime.rglob("*"))
@@ -154,7 +154,7 @@ def runtime_errors(root: Path) -> list[str]:
             path.read_text(encoding="utf-8"),
             banners=(
                 path.relative_to(runtime).parts[0] in layers
-                and (interface_header(path) or (path.parent.name == "src" and path.parent.parent.parent == runtime and path.suffix == ".c"))
+                and (interface_header(path) or (path.parent.name == "src" and path.suffix == ".c"))
             ),
         )
     ]
@@ -165,7 +165,7 @@ def generated_errors(samples: Path) -> list[str]:
         error
         for project in sorted(samples.iterdir())
         if (project / "target.json").is_file()
-        for directory in ("generated", "integration", "bsw", "mcal", "os")
+        for directory in ("generated", "integration", "common", "bsw", "mcal", "os")
         for path in sorted((project / directory).rglob("*"))
         if path.is_file() and path.suffix in {".c", ".h"}
         for error in section_errors(

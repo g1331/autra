@@ -1315,7 +1315,7 @@ fn source_preparation_is_target_complete_without_native_tools() {
         let repeated = prepare_ecu_project_with_applications(&plan, target, &applications).unwrap();
         assert_eq!(first.fingerprint(), repeated.fingerprint());
         let preview = repeated.preview(&scratch.0.join("package")).unwrap();
-        for path in ["mcal/src/Can.c", "mcal/src/Fls.c"] {
+        for path in ["mcal/Can/src/Can.c", "mcal/Fls/src/Fls.c"] {
             let file = preview.files.iter().find(|file| file.path == path).unwrap();
             assert_eq!(file.owner.as_deref(), Some("product"), "{path}");
             assert_eq!(
@@ -1335,11 +1335,11 @@ fn source_preparation_is_target_complete_without_native_tools() {
             .collect();
         // Both BSW and MCAL producers, and the Fls host adapter, are delivered.
         for asset in [
-            "runtime/mcal/src/Can.c",
-            "runtime/mcal/src/Fls.c",
+            "runtime/mcal/Can/src/Can.c",
+            "runtime/mcal/Fls/src/Fls.c",
             "runtime/host/src/Fls_HostSector.c",
-            "runtime/bsw/src/Com.c",
-            "runtime/bsw/src/Dcm.c",
+            "runtime/bsw/comm/Com/src/Com.c",
+            "runtime/bsw/diag/Dcm/src/Dcm.c",
         ] {
             assert!(selected.contains(&asset), "{asset}: {selected:?}");
         }
@@ -1387,10 +1387,10 @@ fn source_preparation_is_target_complete_without_native_tools() {
             .expect("the selection has a DID service without an event");
         assert_eq!(
             service["consumers"],
-            serde_json::json!(["runtime/bsw/src/Dcm.c"])
+            serde_json::json!(["runtime/bsw/diag/Dcm/src/Dcm.c"])
         );
         assert_eq!(
-            originals["runtime/bsw/src/Dcm.c"], "bsw/src/Dcm.c",
+            originals["runtime/bsw/diag/Dcm/src/Dcm.c"], "bsw/diag/Dcm/src/Dcm.c",
             "the consumer must be the delivered Dcm implementation"
         );
         assert!(has("os/src/Os.c") && has("kernel/tasks.c") && has("generated/src/Rte.c"));
@@ -1470,9 +1470,14 @@ fn source_preparation_is_target_complete_without_native_tools() {
         let shared_runtime: Vec<_> = selected
             .into_iter()
             .filter(|path| {
-                ["runtime/bsw/", "runtime/mcal/", "runtime/host/"]
-                    .iter()
-                    .any(|prefix| path.starts_with(prefix))
+                [
+                    "runtime/common/",
+                    "runtime/bsw/",
+                    "runtime/mcal/",
+                    "runtime/host/",
+                ]
+                .iter()
+                .any(|prefix| path.starts_with(prefix))
             })
             .collect();
         targets.push((shared_runtime, first.fingerprint().to_owned()));

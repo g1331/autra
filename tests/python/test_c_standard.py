@@ -21,7 +21,7 @@ DECLARATION = "Std_ReturnType Read(uint8 id,\n uint32 *value);\n"
 
 
 class CStandardTests(unittest.TestCase):
-    def rules(self, source, name="runtime/bsw/include/Test.h"):
+    def rules(self, source, name="runtime/bsw/comm/Test/include/Test.h"):
         return [rule for rule, _, _ in c_standard.findings(name, source)]
 
     def test_owned_headers_begin_mapping_before_data_and_function_declarations(self):
@@ -31,9 +31,9 @@ class CStandardTests(unittest.TestCase):
             "runtime/os/include/Arti.h",
             "runtime/os/src/Os_Stack.h",
             "runtime/os/src/host/linux/Os_HostLinux.h",
-            "runtime/bsw/include/SchM_Can.h",
-            "runtime/bsw/include/SchM_Dcm.h",
-            "runtime/bsw/include/SchM_BswM.h",
+            "runtime/common/include/SchM_Can.h",
+            "runtime/common/include/SchM_Dcm.h",
+            "runtime/common/include/SchM_BswM.h",
         ):
             source = (ROOT / relative).read_text(encoding="utf-8")
             # A type declaration has no storage or code placement. The first
@@ -115,7 +115,7 @@ class CStandardTests(unittest.TestCase):
             (project / "meta").mkdir(parents=True)
             (project / "target.json").write_text("{}", encoding="utf-8")
             (project / "meta/integration.json").write_text(json.dumps({"originalBswSources": {}}), encoding="utf-8")
-            for directory in ("generated/src", "app", "bsw/src"):
+            for directory in ("generated/src", "app", "bsw/comm/Test/src"):
                 path = project / directory / "Test.c"
                 path.parent.mkdir(parents=True)
                 path.write_text(source, encoding="utf-8")
@@ -128,7 +128,7 @@ class CStandardTests(unittest.TestCase):
                               "(uint16)60, 0u, API, 1u", "MODULE, 0u, API + 1u, 1u"):
                 with self.subTest(report=report, arguments=arguments):
                     self.assertIn("det-numeric-id", self.rules(
-                        f"void Report(void) {{ {report}(\n{arguments}); }}", "runtime/bsw/src/Test.c"))
+                        f"void Report(void) {{ {report}(\n{arguments}); }}", "runtime/bsw/comm/Test/src/Test.c"))
         source = '''/* Det_ReportError(60u, 0u, 1u, 0u); */
 void Report(uint8 ApiId) {
     Det_ReportRuntimeError(MODULE, 0u, ApiId, 7u);
@@ -138,7 +138,7 @@ void Report(uint8 ApiId) {
 Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                                     uint8 ApiId, uint8 ErrorId) { return E_OK; }
 '''
-        self.assertNotIn("det-numeric-id", self.rules(source, "runtime/bsw/src/Test.c"))
+        self.assertNotIn("det-numeric-id", self.rules(source, "runtime/bsw/comm/Test/src/Test.c"))
         self.assertNotIn("det-numeric-id", self.rules(
             "Det_ReportError(60u, 0u, 1u, 0u);", "runtime/os/src/Test.c"))
 
@@ -202,8 +202,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                 self.assertIn("config-switch", self.rules(active))
 
     def test_review_declarators_and_empty_comments(self):
-        self.assertIn("state-comment", self.rules("static void (*hook)(void);", "runtime/bsw/src/Test.c"))
-        self.assertIn("state-comment", self.rules("static Std_ReturnType (*hook)(void);", "runtime/bsw/src/Test.c"))
+        self.assertIn("state-comment", self.rules("static void (*hook)(void);", "runtime/bsw/comm/Test/src/Test.c"))
+        self.assertIn("state-comment", self.rules("static Std_ReturnType (*hook)(void);", "runtime/bsw/comm/Test/src/Test.c"))
         self.assertIn("api-contract", self.rules("__attribute__((warn_unused_result)) uint8 Read(uint8 id); /**< Value. */"))
         self.assertEqual(c_standard.function(c_standard.lex("void (*GetCallback(uint8 id))(void);")), ("GetCallback", ["id"]))
         self.assertIn("api-contract", self.rules("static inline void Run(uint8 id) { (void)id; }"))
@@ -211,7 +211,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
         self.assertIn("macro-comment", self.rules("#define TEST_LIMIT 7U /**< */"))
 
     def test_private_and_delayed_guards(self):
-        self.assertNotIn("config-switch", self.rules("#ifndef INTERNAL_H\n#define INTERNAL_H\n#endif", "runtime/bsw/src/Internal.h"))
+        self.assertNotIn("config-switch", self.rules("#ifndef INTERNAL_H\n#define INTERNAL_H\n#endif", "runtime/bsw/comm/Test/src/Internal.h"))
         self.assertNotIn("config-switch", self.rules("#ifndef RTE_TEST_H\n#ifdef RTE_APPLICATION_HEADER_FILE\n#error Duplicate\n#endif\n#define RTE_TEST_H\n#ifdef RTE_CORE\n#endif\n#if defined(RTE_RUNNABLEAPI_Run)\n#endif\n#endif", "emitted/generated/include/Rte_Test.h"))
 
     def test_void_and_required_unnamed_parameter_comment_forms(self):
@@ -274,17 +274,17 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
 
     def test_states_not_local_variables(self):
         source = "static uint8 state;\nvoid Run(void) { uint8 local; local = 1; }\nstatic uint8 next;"
-        self.assertEqual(self.rules(source, "runtime/bsw/src/Test.c"), ["state-comment", "state-comment"])
+        self.assertEqual(self.rules(source, "runtime/bsw/comm/Test/src/Test.c"), ["state-comment", "state-comment"])
 
     def test_standalone_notes_belong_to_the_following_declaration(self):
         header = "/** Record. */\ntypedef struct {\n /** Owned index. */\n uint8 id;\n} RecordType;"
         self.assertEqual(self.rules(header), [])
         source = "/** Owned state. */\nstatic uint8 state; /**< State only. */\nstatic uint8 next;"
-        self.assertEqual(self.rules(source, "runtime/bsw/src/Test.c"), ["state-comment"])
+        self.assertEqual(self.rules(source, "runtime/bsw/comm/Test/src/Test.c"), ["state-comment"])
 
     def test_array_initializers_are_states(self):
-        self.assertEqual(self.rules("static uint8 values[2] = {0, 1};", "runtime/bsw/src/Test.c"), ["state-comment"])
-        self.assertEqual(self.rules("static uint8 values[2] = {0, 1}; /**< Values. */", "runtime/bsw/src/Test.c"), [])
+        self.assertEqual(self.rules("static uint8 values[2] = {0, 1};", "runtime/bsw/comm/Test/src/Test.c"), ["state-comment"])
+        self.assertEqual(self.rules("static uint8 values[2] = {0, 1}; /**< Values. */", "runtime/bsw/comm/Test/src/Test.c"), [])
 
     def test_strings_comments_and_inactive_code(self):
         self.assertNotIn("bsw-native-type", self.rules('/* unsigned int */\n#define TEXT "unsigned int"\n'))
@@ -301,21 +301,21 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
 
     def test_native_types_in_continued_macro_report_actual_line(self):
         source = "#define CAST(x) " + "\\" + "\n ((unsigned)(x))"
-        keys = c_standard.findings("runtime/bsw/include/Test.h", source)
-        self.assertIn(("bsw-native-type", "runtime/bsw/include/Test.h", "((unsigned)(x))"), keys)
+        keys = c_standard.findings("runtime/bsw/comm/Test/include/Test.h", source)
+        self.assertIn(("bsw-native-type", "runtime/bsw/comm/Test/include/Test.h", "((unsigned)(x))"), keys)
 
     def test_guard_and_memmap_protocol_exempt(self):
         self.assertEqual(self.rules("#ifndef TEST_H\n#define TEST_H\n#endif\n"), [])
-        self.assertEqual(self.rules("#ifdef TEST_START_SEC_CODE\n#define TEST_CODE\n#endif\n", "runtime/bsw/include/Test_MemMap.h"), [])
+        self.assertEqual(self.rules("#ifdef TEST_START_SEC_CODE\n#define TEST_CODE\n#endif\n", "runtime/bsw/comm/Test/include/Test_MemMap.h"), [])
 
     def test_memmap_file_does_not_exempt_functional_switches(self):
-        self.assertIn("config-switch", self.rules("#ifdef TEST_API\n#endif", "runtime/bsw/include/Test_MemMap.h"))
+        self.assertIn("config-switch", self.rules("#ifdef TEST_API\n#endif", "runtime/bsw/comm/Test/include/Test_MemMap.h"))
 
     def test_commented_and_included_switch_definitions(self):
         self.assertIn("config-switch", self.rules("#define FEATURE_FLAG STD_ON /**< Enabled. */\n#if (FEATURE_FLAG == 1)\n#endif"))
         self.assertIn("config-switch", self.rules("#define CAN_RX_POLLING 0\n#if CAN_RX_POLLING == 1\n#endif"))
         switches = c_standard.switch_definitions(["#define FEATURE_FLAG STD_ON /**< Enabled. */"])
-        result = c_standard.findings("runtime/bsw/src/Test.c", "#if (FEATURE_FLAG == 1)\n#endif", known_switches=switches)
+        result = c_standard.findings("runtime/bsw/comm/Test/src/Test.c", "#if (FEATURE_FLAG == 1)\n#endif", known_switches=switches)
         self.assertIn("config-switch", {key[0] for key in result})
 
     def test_switch_definition_and_value_validation_are_not_feature_selection(self):
@@ -331,8 +331,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
     def test_baseline_multiplicity_and_fixed_entries(self):
         with tempfile.TemporaryDirectory(prefix="171-") as temporary:
             path = Path(temporary) / "baseline.txt"
-            path.write_text("api-contract runtime/bsw/include/Test.h void Run(void);\n", encoding="utf-8")
-            key = ("api-contract", "runtime/bsw/include/Test.h", "void Run(void);")
+            path.write_text("api-contract runtime/bsw/comm/Test/include/Test.h void Run(void);\n", encoding="utf-8")
+            key = ("api-contract", "runtime/bsw/comm/Test/include/Test.h", "void Run(void);")
             self.assertEqual(c_standard.baseline_errors(collections.Counter({key: 1}), path), [])
             self.assertIn("new C standard", c_standard.baseline_errors(collections.Counter({key: 2}), path)[0])
             self.assertIn("fixed finding", c_standard.baseline_errors(collections.Counter(), path)[0])
@@ -361,11 +361,11 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             samples = Path(temporary)
             project = samples / "sample"
             (project / "generated/include").mkdir(parents=True)
-            (project / "bsw/include").mkdir(parents=True)
+            (project / "bsw/comm/Test/include").mkdir(parents=True)
             (project / "meta").mkdir()
             (project / "target.json").write_text("{}", encoding="utf-8")
-            (project / "meta/integration.json").write_text(json.dumps({"originalBswSources": {"runtime/bsw/include/Test.h": "bsw/include/Test.h"}}), encoding="utf-8")
-            (project / "bsw/include/Test.h").write_text("void Copied(void);", encoding="utf-8")
+            (project / "meta/integration.json").write_text(json.dumps({"originalBswSources": {"runtime/bsw/comm/Test/include/Test.h": "bsw/comm/Test/include/Test.h"}}), encoding="utf-8")
+            (project / "bsw/comm/Test/include/Test.h").write_text("void Copied(void);", encoding="utf-8")
             (project / "generated/include/Test.h").write_text("void Emitted(void);", encoding="utf-8")
             self.assertEqual(c_standard.generated_findings(samples), {("api-contract", "emitted/generated/include/Test.h", "void Emitted(void);"): 1})
             (project / "generated/include/Test.h").write_text(CONTRACT + DECLARATION, encoding="utf-8")
@@ -476,18 +476,18 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
     def test_retained_macro_shapes_preserve_replacement_tokens_and_legacy_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "runtime/bsw/include/Test.h"
+            source = root / "runtime/bsw/comm/Test/include/Test.h"
             source.parent.mkdir(parents=True)
             document = root / "docs/standards/test.md"
             document.parent.mkdir(parents=True)
             marker = "/* MR12 RULE 2.5 VIOLATION: retain the approved preprocessing contract. */\n"
             original = marker + "#define API(value) \\\n    ((value) | 7u)\n"
             record = (
-                "| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Test.h` 中 `API` | "
+                "| MISRA C:2012 Rule 2.5 | `runtime/bsw/comm/Test/include/Test.h` 中 `API` | "
                 "shape=`#define API(value) ((value) &#124; 7u)` | 维护者 2026-10-30精确124键决定 |\n"
             )
             legacy = "/* MR12 RULE 2.5 VIOLATION: original name-bound approval. */\n#define LEGACY 9u\n"
-            legacy_record = "| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Test.h` 中 `LEGACY` | old exact name | 维护者 原ADR0023 |\n"
+            legacy_record = "| MISRA C:2012 Rule 2.5 | `runtime/bsw/comm/Test/include/Test.h` 中 `LEGACY` | old exact name | 维护者 原ADR0023 |\n"
             for label, changed, table, expected in (
                 ("continued-and-bar", original, record, None),
                 ("comments-and-spacing", original.replace("| 7u", "| /* note */ 7u"), record, None),
@@ -512,7 +512,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             self.assertEqual(c_standard.deviation_findings(root), {})
             paste = marker + "/* MR12 RULE 20.10 VIOLATION: retain the approved entry binding. */\n#define ENTRY(id) Task_##id\n"
             table = "".join(
-                f"| MISRA C:2012 Rule {rule} | `runtime/bsw/include/Test.h` 中 `ENTRY` | "
+                f"| MISRA C:2012 Rule {rule} | `runtime/bsw/comm/Test/include/Test.h` 中 `ENTRY` | "
                 "shape=`#define ENTRY(id) Task_##id` | 维护者 2026-10-30精确124键决定 |\n"
                 for rule in ("2.5", "20.10")
             )
@@ -817,7 +817,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
     def test_object_deviations_bind_declarators_instead_of_members_or_attributes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "runtime/bsw/src/Test.c"
+            source = root / "runtime/bsw/comm/Test/src/Test.c"
             source.parent.mkdir(parents=True)
             document = root / "docs/standards/test.md"
             document.parent.mkdir(parents=True)
@@ -828,7 +828,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                 + marker + "OS_MEMMAP static int counter;\n", encoding="utf-8",
             )
             record = (
-                "| MISRA C:2012 Rule 8.9 | `runtime/bsw/src/Test.c` 中 `state`、`bytes`、`counter` | "
+                "| MISRA C:2012 Rule 8.9 | `runtime/bsw/comm/Test/src/Test.c` 中 `state`、`bytes`、`counter` | "
                 "mapped objects | Approved by maintainer |\n"
             )
             document.write_text(record, encoding="utf-8")
@@ -839,19 +839,19 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                     findings = c_standard.deviation_findings(root)
                     self.assertEqual({key[0] for key in findings},
                                      {"deviation-unrecorded", "deviation-uncommented"})
-                    self.assertIn(("deviation-unrecorded", "runtime/bsw/src/Test.c", marker.strip()), findings)
+                    self.assertIn(("deviation-unrecorded", "runtime/bsw/comm/Test/src/Test.c", marker.strip()), findings)
 
     def test_deviations_match_both_directions_and_exact_symbol(self):
         with tempfile.TemporaryDirectory(prefix="171-") as temporary:
             root = Path(temporary)
-            (root / "runtime/bsw/src").mkdir(parents=True)
+            (root / "runtime/bsw/comm/Test/src").mkdir(parents=True)
             (root / "docs/standards").mkdir(parents=True)
-            source = root / "runtime/bsw/src/Test.c"
+            source = root / "runtime/bsw/comm/Test/src/Test.c"
             source.write_text('#define TEXT "MR12 RULE 8.7 VIOLATION: text"\n', encoding="utf-8")
             self.assertEqual(c_standard.deviation_findings(root), {})
             source.write_text("/* MR12 RULE 8.7 VIOLATION: required API. */\nvoid Test_Run(void) {}", encoding="utf-8")
             document = root / "docs/standards/test.md"
-            document.write_text("| MISRA C:2012 Rule 8.7 | `runtime/bsw/src/Test.c` 中 `Test_Run` | required | Approved by maintainer |\n", encoding="utf-8")
+            document.write_text("| MISRA C:2012 Rule 8.7 | `runtime/bsw/comm/Test/src/Test.c` 中 `Test_Run` | required | Approved by maintainer |\n", encoding="utf-8")
             self.assertEqual(c_standard.deviation_findings(root), {})
             source.write_text("void Test_Run(void) {} /* MR12 RULE 8.7 VIOLATION: required API. */", encoding="utf-8")
             self.assertEqual(c_standard.deviation_findings(root), {})
@@ -873,11 +873,11 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
         self.assertEqual(c_standard.bsw_host_include_errors(), [])
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "runtime/bsw/src").mkdir(parents=True)
-            (root / "runtime/bsw/include").mkdir(parents=True)
-            det = root / "runtime/bsw/src/Det.c"
+            (root / "runtime/bsw/diag/Det/src").mkdir(parents=True)
+            (root / "runtime/bsw/comm/Com/include").mkdir(parents=True)
+            det = root / "runtime/bsw/diag/Det/src/Det.c"
             det.write_text('#include "Det.h"\n#include "Det_Host.h"\n', encoding="utf-8")
-            can = root / "runtime/bsw/src/Can.c"
+            can = root / "runtime/bsw/diag/Det/src/Probe.c"
             can.write_text(
                 "/* Host simulation notes:\n"
                 ' * #include "Can_Host.h"\n'
@@ -888,14 +888,14 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                 encoding="utf-8",
             )
             self.assertIn("Det_Host.h", c_standard.bsw_host_include_errors(root, allowlist={})[0])
-            allowlist = {("runtime/bsw/src/Det.c", "Det_Host.h"): "#799"}
+            allowlist = {("runtime/bsw/diag/Det/src/Det.c", "Det_Host.h"): "#799"}
             self.assertEqual(c_standard.bsw_host_include_errors(root, allowlist=allowlist), [])
 
-            header = root / "runtime/bsw/include/Com.h"
+            header = root / "runtime/bsw/comm/Com/include/Com.h"
             header.write_text('#  include /* c */ <host/Com_HostGlue.h>\n', encoding="utf-8")
             errors = c_standard.bsw_host_include_errors(root, allowlist=allowlist)
             self.assertEqual(len(errors), 1, errors)
-            self.assertIn("runtime/bsw/include/Com.h", errors[0])
+            self.assertIn("runtime/bsw/comm/Com/include/Com.h", errors[0])
             self.assertIn("host/Com_HostGlue.h", errors[0])
             header.unlink()
 
@@ -909,8 +909,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
         self.assertEqual(c_standard.bsw_module_header_errors(), [])
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            src = root / "runtime/bsw/src"
-            inc = root / "runtime/bsw/include"
+            src = root / "runtime/bsw/comm/CanIf/src"
+            inc = root / "runtime/bsw/comm/CanIf/include"
             src.mkdir(parents=True)
             inc.mkdir(parents=True)
             (inc / "CanIf_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
@@ -920,31 +920,37 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
                 '/* #include "Rte_MemMap.h" */\n#include "CanIf_MemMap.h"\n',
                 encoding="utf-8",
             )
-            fee_c = src / "Fee.c"
+            fee_c = root / "runtime/bsw/mem/Fee/src/Fee.c"
+            fee_c.parent.mkdir(parents=True)
+            fee_inc = fee_c.parent.parent / "include"
+            fee_inc.mkdir()
             fee_c.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
             self.assertIn("Fee_MemMap.h", c_standard.bsw_module_header_errors(root, allowlist={})[0])
             allowlist = {"Fee.c": "#799"}
             self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist=allowlist), [])
 
-            fee_sub = src / "Fee_Storage.c"
+            fee_sub = fee_c.with_name("Fee_Storage.c")
             fee_sub.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
             sub_errors = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
             self.assertEqual(len(sub_errors), 1, sub_errors)
-            self.assertIn("runtime/bsw/src/Fee_Storage.c", sub_errors[0])
+            self.assertIn("runtime/bsw/mem/Fee/src/Fee_Storage.c", sub_errors[0])
             self.assertIn("BSW module Fee", sub_errors[0])
             self.assertIn("Fee_MemMap.h", sub_errors[0])
             fee_sub.unlink()
 
-            new_mod = src / "NewMod.c"
+            new_mod = root / "runtime/mcal/NewMod/src/NewMod.c"
+            new_mod.parent.mkdir(parents=True)
+            new_inc = new_mod.parent.parent / "include"
+            new_inc.mkdir()
             new_mod.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
             errors = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
             self.assertEqual(len(errors), 1, errors)
-            self.assertIn("runtime/bsw/src/NewMod.c", errors[0])
+            self.assertIn("runtime/mcal/NewMod/src/NewMod.c", errors[0])
             self.assertIn("NewMod_MemMap.h", errors[0])
             self.assertIn("NewMod_Version.h", errors[0])
             self.assertIn("Rte_MemMap.h", errors[0])
-            (inc / "NewMod_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
-            (inc / "NewMod_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (new_inc / "NewMod_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (new_inc / "NewMod_Version.h").write_text("/* version */\n", encoding="utf-8")
             new_mod.write_text(
                 '/* #include "NewMod_Version.h" */\n#include "NewMod_MemMap.h"\n',
                 encoding="utf-8",
@@ -954,9 +960,9 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             self.assertIn("neither NewMod.c nor NewMod.h includes NewMod_Version.h", missing_version_inc[0])
             new_mod.unlink()
 
-            (inc / "Fee_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
-            (inc / "Fee_Version.h").write_text("/* version */\n", encoding="utf-8")
-            (inc / "Fee.h").write_text('#include "Fee_Version.h"\n', encoding="utf-8")
+            (fee_inc / "Fee_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
+            (fee_inc / "Fee_Version.h").write_text("/* version */\n", encoding="utf-8")
+            (fee_inc / "Fee.h").write_text('#include "Fee_Version.h"\n', encoding="utf-8")
             fee_c.write_text('#include "Fee_MemMap.h"\n', encoding="utf-8")
             stale = c_standard.bsw_module_header_errors(root, allowlist=allowlist)
             self.assertEqual(len(stale), 1, stale)
@@ -966,8 +972,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
     def test_bsw_module_header_gate_extracts_mip_prefix_for_split_subfiles(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            src = root / "runtime/bsw/src"
-            inc = root / "runtime/bsw/include"
+            src = root / "runtime/bsw/diag/Dem/src"
+            inc = root / "runtime/bsw/diag/Dem/include"
             src.mkdir(parents=True)
             inc.mkdir(parents=True)
             (inc / "Dem_MemMap.h").write_text("/* memmap */\n", encoding="utf-8")
@@ -981,7 +987,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             dem_event.write_text('#include "Rte_MemMap.h"\n', encoding="utf-8")
             errors = c_standard.bsw_module_header_errors(root, allowlist={})
             self.assertEqual(len(errors), 1, errors)
-            self.assertIn("runtime/bsw/src/Dem_Event.c", errors[0])
+            self.assertIn("runtime/bsw/diag/Dem/src/Dem_Event.c", errors[0])
             self.assertIn("BSW module Dem", errors[0])
             self.assertIn("Dem_MemMap.h", errors[0])
 

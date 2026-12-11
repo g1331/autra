@@ -376,8 +376,8 @@ def check_public_types(directory: Path) -> None:
         os_suites.compiler(), "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
         *(["-pthread"] if linux else []),
         "-I" + str(os_suites.TARGET / "include"), str(os_suites.TARGET / "tests/public_types.c"),
-        "-I" + str(os_suites.ROOT / "runtime/bsw/include"),
-        "-I" + str(os_suites.ROOT / "runtime/mcal/include"), "-I" + str(os_suites.ROOT / "runtime/host/include"),
+        "-I" + str(os_suites.ROOT / "runtime/common/include"),
+        "-I" + str(os_suites.ROOT / "runtime/mcal/Can/include"), "-I" + str(os_suites.ROOT / "runtime/host/include"),
         "-o", str(binary),
     ]
     expected = "public_types sc1_range_and_pointer_contracts=pass\n"
@@ -447,8 +447,8 @@ def check_public_compatibility(directory: Path) -> None:
                *(["-pthread"] if linux else []),
                "-I" + str(os_suites.TARGET / "include"), "-I" + str(os_suites.TARGET / "src"), "-I", str(os_suites.TARGET / "src/host/common"),
                *(["-I" + str(os_suites.TARGET / ("src/host/linux" if linux else "src/host/windows"))]),
-               "-I" + str(os_suites.ROOT / "runtime/bsw/include"),
-        "-I" + str(os_suites.ROOT / "runtime/mcal/include"), "-I" + str(os_suites.ROOT / "runtime/host/include"),
+               "-I" + str(os_suites.ROOT / "runtime/common/include"),
+        "-I" + str(os_suites.ROOT / "runtime/mcal/Can/include"), "-I" + str(os_suites.ROOT / "runtime/host/include"),
                str(os_suites.TARGET / "tests/public_compatibility.c"), "-o", str(binary)]
     expected = "public_compatibility declarations=16 evaluations=0 error_codes=23 unique=pass\n"
     for name, extra in [
@@ -706,8 +706,8 @@ def check_memory_mapping(directory: Path) -> None:
     flags = [cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-I", str(headers),
              "-I", str(os_suites.TARGET / "src"), "-I", str(os_suites.TARGET / "src/host/common"),
              *(["-I", str(os_suites.TARGET / ("src/host/linux" if linux else "src/host/windows"))]),
-             "-I", str(os_suites.ROOT / "runtime/bsw/include"),
-             "-I", str(os_suites.ROOT / "runtime/mcal/include"), "-I", str(os_suites.ROOT / "runtime/host/include")]
+             "-I", str(os_suites.ROOT / "runtime/common/include"),
+             "-I", str(os_suites.ROOT / "runtime/mcal/Can/include"), "-I", str(os_suites.ROOT / "runtime/host/include")]
     source = os_suites.TARGET / "tests/memory_mapping.c"
     object_file = directory / "memory_mapping.o"
     os_suites.run_native([*flags, "-c", str(source), "-o", str(object_file)], check=True, timeout=60)
@@ -801,7 +801,7 @@ def check_port_restart(directory: Path) -> None:
     linux = os_suites._TARGET_ID.get() == "linux-x64-controlled-v1"
     binary = directory / ("port-restart" if linux else "port-restart.exe")
     include_paths = [os_suites.TARGET, os_suites.TARGET / "include", os_suites.TARGET / "src", os_suites.TARGET / "src/host/common",
-                     os_suites.ROOT / "runtime/bsw/include", os_suites.ROOT / "runtime/mcal/include",
+                     os_suites.ROOT / "runtime/common/include", os_suites.ROOT / "runtime/mcal/Can/include",
                      os_suites.ROOT / "runtime/host/include",
                      os_suites.KERNEL / "include",
                      os_suites.KERNEL / ("portable/ThirdParty/GCC/Posix" if linux else "portable/MSVC-MingW")]

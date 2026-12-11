@@ -60,8 +60,8 @@ Windows 的四个 profile、两个程序均有下列交叉重名。项目侧位�
 | --- | --- | --- | --- |
 | `CounterType` | `generated/include/Rte_Type.h:15` | `winperf.h:155` | typedef 与性能计数器结构成员 |
 | `ResourceType` | `os/include/Os_Types.h:38` | `rpcdcep.h:239` | typedef 与 `RDR_CALLOUT_STATE` 成员 |
-| `boolean` | `bsw/include/Platform_Types.h:66` | `rpcndr.h:95` | `_Bool` typedef 与 SDK `unsigned char` typedef |
-| `byte` | `bsw/src/Com.c:86` | `rpcndr.h:93` | `Com_Pack` 循环索引与 SDK typedef |
+| `boolean` | `common/include/Platform_Types.h:66` | `rpcndr.h:95` | `_Bool` typedef 与 SDK `unsigned char` typedef |
+| `byte` | `bsw/comm/Com/src/Com.c:86` | `rpcndr.h:93` | `Com_Pack` 循环索引与 SDK typedef |
 
 前两组是跨名称空间重名，后两组是跨 TU 的普通标识符重名。三个 `byte`
 声明还出现在 HostBatch 专用源码。HostBatch 入口的形参和局部对象只进入该程序，

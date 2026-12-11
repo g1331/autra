@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate ECU packages and update build scripts that use explicit runtime paths. Shared headers now live in `common/include/`, BSW modules in `bsw/<group>/<module>/`, and MCAL drivers in `mcal/<module>/`. The generated CMake project registers the new paths, and C consumers continue to include headers by name. (#909)
+
 - Regenerate and rebuild CAN ECU packages and direct C consumers of the CanTp, Dcm, PduR and CanIf configuration types. The generated configuration includes CanTp receive block size and functional Rx routes, Dcm functional Rx handles, and CanIf Tx buffer and Rx filter tables. (#821)
 
 - Regenerate ECU packages and reconfigure builds that use the generated CMake project. The object library is now `autra_ecu` and the CMake variables use the `AUTRA_*` prefix. The generated README uses `build/` by default, and the generated `.clangd` reads the compilation database from there. (#897)

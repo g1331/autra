@@ -13,6 +13,8 @@ from collections import defaultdict
 from functools import cache
 from pathlib import Path
 
+from autosar_tooling.c_runtime import module_directories, module_sources
+
 ROOT = Path(__file__).resolve().parents[4]
 # Select whole behavioral suites so new cases in them are measured automatically.
 NATIVE_SUITES = ("runtime_contracts::", "host::", "integration::")
@@ -96,8 +98,6 @@ def gcovr(*args: str) -> str:
 
 def runtime_path(relative: Path) -> Path:
     _, family, *rest = relative.parts
-    if family in {"bsw", "mcal"}:
-        return Path("runtime", family, relative.stem.split("_", 1)[0], *rest)
     if family == "os" and rest[:2] == ["src", "host"]:
         return Path("runtime", "host", "os", *rest[2:])
     return relative
@@ -106,8 +106,7 @@ def runtime_path(relative: Path) -> Path:
 def require_runtime_module_coverage(executed: set[str]) -> None:
     expected = {
         runtime_path(source.relative_to(ROOT)).as_posix()
-        for family in ("bsw", "mcal")
-        for source in (ROOT / "runtime" / family / "src").glob("*.c")
+        for source in module_sources(ROOT / "runtime")
     }
     if missing := sorted(expected - executed):
         raise ValueError("No executed C coverage for runtime modules: " + ", ".join(missing))
@@ -122,11 +121,14 @@ def original_sources(project: Path) -> dict[str, str]:
 def flat_runtime_source(source: Path, relative: Path) -> Path | None:
     if len(relative.parts) != 2 or relative.parts[0] not in {"src", "include"}:
         return None
-    # The independent chain consumers copy BSW, MCAL and host files into flat directories.
-    originals = [Path("runtime", family) / relative for family in ("bsw", "mcal", "host")]
-    matches = [original for original in originals
-               if (ROOT / original).is_file() and (ROOT / original).read_bytes() == source.read_bytes()]
-    return runtime_path(matches[0]) if len(matches) == 1 else None
+    # The independent chain consumers copy module, common and host files into flat directories.
+    kind, name = relative.parts
+    runtime = ROOT / "runtime"
+    directories = [*module_directories(runtime, kind), runtime / "common" / kind, runtime / "host" / kind]
+    contents = source.read_bytes()
+    matches = [directory / name for directory in directories
+               if (directory / name).is_file() and (directory / name).read_bytes() == contents]
+    return runtime_path(matches[0].relative_to(ROOT)) if len(matches) == 1 else None
 
 
 def report_source(source: Path, scratch: Path) -> Path | None:
@@ -221,12 +223,13 @@ def render(scratch: Path, output: Path) -> None:
     format_version = None
     # gcovr needs source paths under its report root. The checkout and the
     # temporary ECU projects have different roots until the paths are mapped.
+    layers = r"(?:bsw/[^/]+/[^/]+|mcal/[^/]+|common|ecu|host|os)"
     for inputs in coverage_builds(scratch):
-        roots = [(ROOT, rf"{runtime}/(?:bsw|mcal|ecu|host|os)/(?:src|include)/")]
+        roots = [(ROOT, rf"{runtime}/{layers}/(?:src|include)/")]
         if Path(inputs[0]).is_relative_to(scratch / "native"):
             roots.append((
                 scratch,
-                rf"{native}/(?:.*/(?:bsw|mcal|generated|integration|os)|[^/]+)/(?:src|include)/",
+                rf"{native}/(?:.*/(?:{layers}|generated|integration)|[^/]+)/(?:src|include)/",
             ))
         for root, source_filter in roots:
             trace, warnings = collect(scratch, root, source_filter, inputs)

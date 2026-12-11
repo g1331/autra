@@ -67,7 +67,7 @@ PduR 只在自己的 `PDUR_STATE` 区内读取已发布的配置指针，离开�
 
 | 规则 | 范围 | 依据与风险控制 | 批准 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/src/PduR.c` 中 `PduR_EnableRouting` 与 `PduR_DisableRouting` 的定义 | `SWS_PduR_00615／00617` 无条件规定这两个 API 经 `PduR.h` 以外部链接提供；所选程序没有路由组，也没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数不读写模块数据，任何 id 都直接返回（`SWS_PduR_00647／00716`），由 `routing_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-14（#41） |
+| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/PduR/src/PduR.c` 中 `PduR_EnableRouting` 与 `PduR_DisableRouting` 的定义 | `SWS_PduR_00615／00617` 无条件规定这两个 API 经 `PduR.h` 以外部链接提供；所选程序没有路由组，也没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数不读写模块数据，任何 id 都直接返回（`SWS_PduR_00647／00716`），由 `routing_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-14（#41） |
 
 ## 已知差距
 
@@ -77,6 +77,8 @@ PduR 只在自己的 `PDUR_STATE` 区内读取已发布的配置指针，离开�
 ## MemMap 的具体责任
 
 本节绑定 `58fb105a` 与四份 `direct-render-mapping-final-samples`，与上节既有R8.7批准分别处理；这里未新增批准或MR12。R20.1／20.5的Advisory、D4.10的Required及固定修订依据见[MemMap篇](memmap/README.md#misra-预处理布局)。
+
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/comm/PduR/`。
 
 | R20.1位置、请求和类别 | 实体与实际闭包 |
 | --- | --- |

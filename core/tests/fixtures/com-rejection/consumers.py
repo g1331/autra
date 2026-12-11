@@ -184,7 +184,7 @@ def notification_mutations():
         ("result", "observer(id, result);", "observer(id, E_OK);", 1),
     ]:
         yield partial(run_case, name, "probe",
-                      lambda p, b=before, a=after, c=count: edit(p, "bsw/src/Com.c", b, a, c),
+                      lambda p, b=before, a=after, c=count: edit(p, "bsw/comm/Com/src/Com.c", b, a, c),
                       killed=True)
 
 

@@ -256,7 +256,7 @@ fn generation_refuses_linked_outputs_and_entries_without_touching_their_targets(
     assert_eq!(packages::package_tree(&copy), before);
     unlink(&output.join("generated"));
     fs::rename(&copy, output.join("generated")).unwrap();
-    let file = output.join("bsw/src/Com.c");
+    let file = output.join("bsw/comm/Com/src/Com.c");
     let moved = scratch.0.join("Com.c");
     fs::rename(&file, &moved).unwrap();
     if !link_file(&file, &moved) {
@@ -265,9 +265,12 @@ fn generation_refuses_linked_outputs_and_entries_without_touching_their_targets(
     refused(
         prepare().generate(&output).unwrap_err(),
         "backend.generation.output_link_refused",
-        "bsw/src/Com.c",
+        "bsw/comm/Com/src/Com.c",
     );
-    assert_eq!(fs::read(&moved).unwrap(), original["bsw/src/Com.c"]);
+    assert_eq!(
+        fs::read(&moved).unwrap(),
+        original["bsw/comm/Com/src/Com.c"]
+    );
     fs::remove_file(&file).unwrap();
     fs::rename(&moved, &file).unwrap();
     assert_eq!(packages::payload(&output), original);

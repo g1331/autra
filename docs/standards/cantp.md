@@ -15,11 +15,13 @@
 
 | 规则 | 范围 | 依据与风险控制 | 批准 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/src/CanTp.c` 中 `CanTp_CancelTransmit` 与 `CanTp_CancelReceive` 的定义 | `SWS_CanTp_00246／00257` 规定这两个 API 经 `CanTp.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `CANTP_STATE` 区内读写本模块数据，在区外报告 Det 与通知 PduR，行为由 `cantp_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#43） |
+| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/CanTp/src/CanTp.c` 中 `CanTp_CancelTransmit` 与 `CanTp_CancelReceive` 的定义 | `SWS_CanTp_00246／00257` 规定这两个 API 经 `CanTp.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `CANTP_STATE` 区内读写本模块数据，在区外报告 Det 与通知 PduR，行为由 `cantp_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#43） |
 
 ## MemMap 的具体责任
 
 本节绑定 `58fb105a` 与四份 `direct-render-mapping-final-samples`；主文R20.1／R20.5的Advisory和D4.10的Required及修订、替代边界见[MemMap篇](memmap/README.md#misra-预处理布局)。以下不是批准表，未新增MR12，也不扩展上节既有R8.7记录。
+
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/comm/CanTp/`。
 
 | R20.1位置、请求与类别 | 具体实体与调用方 |
 | --- | --- |

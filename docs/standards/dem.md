@@ -41,5 +41,5 @@
 
 | 规则 | 适用位置 | 理由与控制 | 依据 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Dem_Version.h` 中 `DEM_AR_RELEASE_REVISION_VERSION`、`DEM_SW_MAJOR_VERSION`、`DEM_SW_MINOR_VERSION`、`DEM_SW_PATCH_VERSION` | 公开发布固定版本身份，依据 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Directive 4.10 | `runtime/bsw/include/Dem_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 要求逐次处理同一头的 START／STOP，拒绝未知请求、嵌套和错配。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Rule 2.5 | `runtime/bsw/diag/Dem/include/Dem_Version.h` 中 `DEM_AR_RELEASE_REVISION_VERSION`、`DEM_SW_MAJOR_VERSION`、`DEM_SW_MINOR_VERSION`、`DEM_SW_PATCH_VERSION` | 公开发布固定版本身份，依据 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Directive 4.10 | `runtime/bsw/diag/Dem/include/Dem_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 要求逐次处理同一头的 START／STOP，拒绝未知请求、嵌套和错配。 | 维护者 原用户决定，ADR 0023 |

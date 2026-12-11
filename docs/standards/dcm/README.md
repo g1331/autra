@@ -37,6 +37,8 @@ OBD mirror 为 false，且参考 ECU 的 DemOBDSupport 为 DEM_OBD_NO_OBD_SUPPOR
 
 以下绑定 `8a26e3b0` 和四份 `complete-declarations-final-samples`，不是批准表。[MemMap篇](../memmap/README.md#misra-预处理布局)给出R20.1／R20.5／D4.10的原文和修订，以及00003完整声明／定义配对、00011消费关键词、00023禁止函数体内包含的必要性与替代边界。
 
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/diag/Dcm/`。
+
 | 位置及请求 | 实体、class与实际闭包 |
 | --- | --- |
 | `runtime/bsw/src/Dcm.c` 的 `#include "Dcm_MemMap.h"` 第2／3／4次，行140／148／768 | 关闭配置指针、Rx／Tx缓冲与游标、会话／期限／请求代次及执行／发布状态的cleared段，随后完整包围helper和服务定义的 `DCM_CODE`。DCM_STATE保护数据，应用ReadData及模式发布在区外执行；Init保留仍在途的executor与publisher，避免回调重入或旧模式覆盖新模式。 |

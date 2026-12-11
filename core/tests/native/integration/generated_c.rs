@@ -117,7 +117,7 @@ fn comm_services_execute_real_user_calls_and_mode_publications() {
     let paths = [
         "generated/src/Rte.c",
         "generated/src/Ecu_RuntimeConfig.c",
-        "bsw/src/ComM.c",
+        "bsw/comm/ComM/src/ComM.c",
     ];
     let original: Vec<_> = paths
         .iter()
@@ -253,7 +253,7 @@ fn comm_services_execute_real_user_calls_and_mode_publications() {
             "-Igenerated/src",
             "generated/src/Rte.c",
             "generated/src/SchM_Main.c",
-            "bsw/src/ComM.c",
+            "bsw/comm/ComM/src/ComM.c",
             "integration/src/SchM_Mode_Host.c",
             "integration/src/Can_HostLock.c",
             "app/Ingress/Ingress.c",
@@ -330,7 +330,7 @@ fn differently_named_service_calls_the_real_selected_bsw_entry() {
                 "-fdata-sections",
             ])
             .arg("generated/src/Rte.c")
-            .arg("mcal/src/Can.c")
+            .arg("mcal/Can/src/Can.c")
             .arg(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("tests/fixtures/bsw-contracts/rte_bsw_contract.c"),
@@ -856,15 +856,13 @@ fn generated_rte_com_header_links_independent_handle_callbacks_and_real_dispatch
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .args([
             "-Igenerated/include",
-            "-Ibsw/include",
-            "-Ibsw/src",
             "-Iintegration/include",
             "-Iintegration/src",
             "-Ios/include",
         ])
         .args([
             "generated/src/Rte.c",
-            "bsw/src/Com.c",
+            "bsw/comm/Com/src/Com.c",
             // COM enters its own state area; link the delivered host provider.
             "integration/src/SchM_CanIf_Host.c",
             "integration/src/Can_HostLock.c",
@@ -918,7 +916,6 @@ fn generated_schm_lifecycle_refuses_misordered_repeated_and_foreign_calls() {
             .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
             .args([
                 "-Igenerated/include",
-                "-Ibsw/include",
                 "-Iintegration/include",
                 "-Iintegration/src",
                 "-Ios/include",
@@ -1046,12 +1043,10 @@ int main(void) {
         )
         .unwrap();
         let binary = tooling::native_binary(&scratch.0, "scaffold_contract");
-        let compiled = tooling::c_compiler()
+        let mut compiler = tooling::c_compiler();
+        tooling::project_includes(&mut compiler, &project);
+        let compiled = compiler
             .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
-            .args(
-                ["generated/include", "bsw/include"]
-                    .map(|include| format!("-I{}", project.join(include).display())),
-            )
             .arg(project.join("app/Process/Process.c"))
             .arg(project.join("app/Ingress/Ingress.c"))
             .arg(project.join("app/Observe/Observe.c"))
@@ -1119,8 +1114,10 @@ fn generated_rte_unconnected_and_first_publication_preserve_values_and_outputs()
         let cpp = scratch.0.join("callback.cpp");
         std::fs::write(&cpp, "#include \"Rte_Com.h\"\nvoid callback_linkage(void);\nvoid callback_linkage(void) { void (*volatile received)(CbkHandleIdType) = Rte_COMCbk; void (*volatile expired)(CbkHandleIdType) = Rte_COMCbkRxTOut; (void)received; (void)expired; }\n").unwrap();
         let object = scratch.0.join("callback.o");
+        let mut compiler = tooling::c_compiler();
+        tooling::project_includes(&mut compiler, &scratch.0);
         let output = tooling::run_public_command(
-            tooling::c_compiler()
+            compiler
                 .current_dir(&scratch.0)
                 .args([
                     "-x",
@@ -1131,7 +1128,6 @@ fn generated_rte_unconnected_and_first_publication_preserve_values_and_outputs()
                     "-Werror",
                     "-pedantic",
                     "-Igenerated/include",
-                    "-Ibsw/include",
                     "-c",
                 ])
                 .arg(&cpp)
@@ -1153,7 +1149,6 @@ fn generated_rte_unconnected_and_first_publication_preserve_values_and_outputs()
                 "-Werror",
                 "-pedantic",
                 "-Igenerated/include",
-                "-Ibsw/include",
                 "-Iintegration/include",
                 "-Ios/include",
             ])
@@ -1211,6 +1206,7 @@ fn schm_headers_preserve_c_linkage_for_cpp_consumers() {
     ] {
         let object = source.with_extension("o");
         let mut compiler = tooling::c_compiler();
+        tooling::project_includes(&mut compiler, &scratch.0);
         compiler
             .current_dir(&scratch.0)
             .args([
@@ -1222,7 +1218,6 @@ fn schm_headers_preserve_c_linkage_for_cpp_consumers() {
                 "-Werror",
                 "-pedantic",
                 "-Igenerated/include",
-                "-Ibsw/include",
                 "-Iintegration/include",
                 "-Ios/include",
                 "-c",
@@ -1292,7 +1287,6 @@ fn application_headers_enforce_runnable_visibility_memmap_and_imported_releases(
                 "-pedantic",
                 "-fsyntax-only",
                 "-Igenerated/include",
-                "-Ibsw/include",
                 "-Iintegration/include",
                 "-Ios/include",
             ])
@@ -1528,11 +1522,11 @@ fn application_headers_enforce_runnable_visibility_memmap_and_imported_releases(
         check(label, source, false, false, error);
     }
     for (header, prefix) in [
-        ("bsw/include/Com_Version.h", "COM"),
+        ("bsw/comm/Com/include/Com_Version.h", "COM"),
         ("os/include/Os_Version.h", "OS"),
-        ("bsw/include/Std_Types.h", "STD_TYPES"),
-        ("bsw/include/Platform_Types.h", "PLATFORM"),
-        ("bsw/include/ComStack_Version.h", "COMSTACKTYPE"),
+        ("common/include/Std_Types.h", "STD_TYPES"),
+        ("common/include/Platform_Types.h", "PLATFORM"),
+        ("common/include/ComStack_Version.h", "COMSTACKTYPE"),
     ] {
         let path = scratch.0.join(header);
         let original = std::fs::read_to_string(&path).unwrap();
@@ -1831,7 +1825,7 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
         ]);
         for include in [
             "generated/include",
-            "bsw/include",
+            "common/include",
             "integration/include",
             "os/include",
         ] {
@@ -1900,7 +1894,7 @@ StatusType OsService_SystemCounter_GetElapsedValue(CounterType CounterID,
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"]);
     for include in [
         "generated/include",
-        "bsw/include",
+        "common/include",
         "integration/include",
         "os/include",
     ] {
@@ -1997,6 +1991,7 @@ fn component_application_definitions_preserve_configured_sections() {
         .unwrap();
         let compile = |input: &Path, object: &Path| {
             let mut compiler = tooling::c_compiler();
+            tooling::project_includes(&mut compiler, &scratch.0);
             compiler.current_dir(&scratch.0).args([
                 "-std=c99",
                 "-O0",
@@ -2007,7 +2002,7 @@ fn component_application_definitions_preserve_configured_sections() {
             ]);
             for include in [
                 "generated/include",
-                "bsw/include",
+                "common/include",
                 "integration/include",
                 "os/include",
             ] {
@@ -2390,7 +2385,7 @@ int service_errors(void) { return RTE_E_DCMServices_E_NOT_OK; }
             ])
             .args([
                 "generated/src/Rte.c",
-                "bsw/src/Dcm.c",
+                "bsw/diag/Dcm/src/Dcm.c",
                 "integration/src/SchM_Diagnostic_Host.c",
                 "integration/src/Can_HostLock.c",
             ])

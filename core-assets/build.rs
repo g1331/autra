@@ -165,6 +165,7 @@ fn main() {
     let mut rows = BTreeMap::new();
     check_runtime_directory(&root.join("runtime"));
     for directory in [
+        "runtime/common",
         "runtime/bsw",
         "runtime/mcal",
         "runtime/host",

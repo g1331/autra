@@ -36,23 +36,22 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
     }
 }
 
-fn driver_layer(module: &str) -> &'static str {
-    match module {
-        "Can" | "Fls" => "mcal",
-        _ => "bsw",
-    }
+fn delivered_module_source(module: &str) -> Option<&'static str> {
+    crate::resources::runtime_module_source(module)?
+        .relative_path
+        .strip_prefix("runtime/")
 }
 
 /// Functions defined in the delivered module source that do not enter its area,
 /// directly or through a helper of the same file. ADR 0018 attaches `canEnter`
 /// only to entries that enter; generated wrappers keep it.
 fn non_entering_functions(module: &str) -> BTreeSet<String> {
-    let path = if module == "Ecu_HostBusSM" {
-        "runtime/host/src/Ecu_HostBusSM.c".to_owned()
+    let asset = if module == "Ecu_HostBusSM" {
+        crate::resources::AssetInventory::embedded().get("runtime/host/src/Ecu_HostBusSM.c")
     } else {
-        format!("runtime/{}/src/{module}.c", driver_layer(module))
+        crate::resources::runtime_module_source(module)
     };
-    let Some(asset) = crate::resources::AssetInventory::embedded().get(&path) else {
+    let Some(asset) = asset else {
         return BTreeSet::new();
     };
     // `lines` also drops the CR of CRLF sources.
@@ -176,12 +175,14 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         "Fls", "NvM",
     ]
     .into_iter()
-    .chain(delivered.contains_key("bsw/src/Dem.c").then_some("Dem"))
     .chain(
-        ["CanSM", "CanNm"]
-            .into_iter()
-            .filter(|module| delivered.contains_key(format!("bsw/src/{module}.c").as_str())),
-    ) {
+        delivered
+            .contains_key("bsw/diag/Dem/src/Dem.c")
+            .then_some("Dem"),
+    )
+    .chain(["CanSM", "CanNm"].into_iter().filter(|module| {
+        delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
+    })) {
         let path = format!("generated/include/SchM_{module}.h");
         let bytes = delivered
             .get(path.as_str())
@@ -231,14 +232,18 @@ fn register_imported_symbol(
     result: &str,
     args: &[(&str, &str, &str)],
     header: &str,
-) {
+) -> Result<(), Vec<PlanDiagnostic>> {
     let module_entries = entries.entry(module.into()).or_default();
     if !module_entries.iter().any(|entry| entry.symbol == name) {
         let mut symbol = rte_symbol(name, result, args);
         symbol.declaration_owner = header.into();
-        symbol.definition_owner = format!("runtime/{}/src/{module}.c", driver_layer(module));
+        symbol.definition_owner = crate::resources::runtime_module_source(module)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(module))?
+            .relative_path
+            .into();
         module_entries.push(symbol);
     }
+    Ok(())
 }
 
 fn collect_plan_entries(plan: &PlanDescription) -> BTreeMap<String, Vec<SymbolContract>> {
@@ -262,11 +267,10 @@ fn collect_plan_entries(plan: &PlanDescription) -> BTreeMap<String, Vec<SymbolCo
                 .entry(module.into())
                 .or_default()
                 .push(symbol.clone());
-        } else if let Some(path) = symbol
-            .definition_owner
-            .strip_prefix("runtime/bsw/src/")
-            .or_else(|| symbol.definition_owner.strip_prefix("runtime/mcal/src/"))
+        } else if symbol.definition_owner.starts_with("runtime/bsw/")
+            || symbol.definition_owner.starts_with("runtime/mcal/")
         {
+            let path = super::short_name(&symbol.definition_owner);
             entries
                 .entry(path.trim_end_matches(".c").into())
                 .or_default()
@@ -289,8 +293,8 @@ fn collect_plan_entries(plan: &PlanDescription) -> BTreeMap<String, Vec<SymbolCo
             "Can_DeInit",
             "void",
             vec![],
-            "runtime/mcal/include/Can.h",
-            "runtime/mcal/src/Can.c",
+            "runtime/mcal/Can/include/Can.h",
+            "runtime/mcal/Can/src/Can.c",
         ),
         (
             "Det",
@@ -302,8 +306,8 @@ fn collect_plan_entries(plan: &PlanDescription) -> BTreeMap<String, Vec<SymbolCo
                 ("ApiId", "uint8_t", "IN"),
                 ("ErrorId", "uint8_t", "IN"),
             ],
-            "runtime/bsw/include/Det.h",
-            "runtime/bsw/src/Det.c",
+            "runtime/bsw/diag/Det/include/Det.h",
+            "runtime/bsw/diag/Det/src/Det.c",
         ),
     ] {
         let mut symbol = rte_symbol(name, result, &args);
@@ -324,7 +328,9 @@ type ImportedArg<'a> = (&'a str, &'a str, &'a str);
 type ImportedContract<'a> = (&'a str, &'a str, &'a str, &'a [ImportedArg<'a>], &'a str);
 
 /// Actual imported standard interfaces of the selected CAN/COM/mode runtime chain.
-fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<SymbolContract>>) {
+fn register_imported_can_and_com_contracts(
+    entries: &mut BTreeMap<String, Vec<SymbolContract>>,
+) -> Result<(), Vec<PlanDiagnostic>> {
     let contracts: &[ImportedContract<'_>] = &[
         (
             "Can",
@@ -334,7 +340,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Hth", "Can_HwHandleType", "IN"),
                 ("PduInfo", "const Can_PduType *", "IN"),
             ],
-            "runtime/mcal/include/Can.h",
+            "runtime/mcal/Can/include/Can.h",
         ),
         (
             "Can",
@@ -344,7 +350,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Controller", "uint8", "IN"),
                 ("Transition", "Can_ControllerStateType", "IN"),
             ],
-            "runtime/mcal/include/Can.h",
+            "runtime/mcal/Can/include/Can.h",
         ),
         (
             "Can",
@@ -354,7 +360,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Controller", "uint8", "IN"),
                 ("Value", "Can_ControllerStateType *", "OUT"),
             ],
-            "runtime/mcal/include/Can.h",
+            "runtime/mcal/Can/include/Can.h",
         ),
         (
             "Can",
@@ -364,21 +370,21 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Controller", "uint8", "IN"),
                 ("Value", "Can_ErrorStateType *", "OUT"),
             ],
-            "runtime/mcal/include/Can.h",
+            "runtime/mcal/Can/include/Can.h",
         ),
         (
             "Can",
             "Can_GetControllerRxErrorCounter",
             "Std_ReturnType",
             &[("Controller", "uint8", "IN"), ("Value", "uint8 *", "OUT")],
-            "runtime/mcal/include/Can.h",
+            "runtime/mcal/Can/include/Can.h",
         ),
         (
             "Can",
             "Can_GetControllerTxErrorCounter",
             "Std_ReturnType",
             &[("Controller", "uint8", "IN"), ("Value", "uint8 *", "OUT")],
-            "runtime/mcal/include/Can.h",
+            "runtime/mcal/Can/include/Can.h",
         ),
         (
             "CanIf",
@@ -388,14 +394,14 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Mailbox", "const Can_HwType *", "IN"),
                 ("PduInfoPtr", "const PduInfoType *", "IN"),
             ],
-            "runtime/bsw/include/CanIf.h",
+            "runtime/bsw/comm/CanIf/include/CanIf.h",
         ),
         (
             "CanIf",
             "CanIf_TxConfirmation",
             "void",
             &[("CanTxPduId", "PduIdType", "IN")],
-            "runtime/bsw/include/CanIf.h",
+            "runtime/bsw/comm/CanIf/include/CanIf.h",
         ),
         (
             "CanIf",
@@ -405,28 +411,28 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("ControllerId", "uint8", "IN"),
                 ("ControllerMode", "Can_ControllerStateType", "IN"),
             ],
-            "runtime/bsw/include/CanIf.h",
+            "runtime/bsw/comm/CanIf/include/CanIf.h",
         ),
         (
             "CanIf",
             "CanIf_ControllerBusOff",
             "void",
             &[("ControllerId", "uint8", "IN")],
-            "runtime/bsw/include/CanIf.h",
+            "runtime/bsw/comm/CanIf/include/CanIf.h",
         ),
         (
             "ComM",
             "ComM_DCM_ActiveDiagnostic",
             "void",
             &[("Channel", "NetworkHandleType", "IN")],
-            "runtime/bsw/include/ComM_Dcm.h",
+            "runtime/bsw/comm/ComM/include/ComM_Dcm.h",
         ),
         (
             "ComM",
             "ComM_DCM_InactiveDiagnostic",
             "void",
             &[("Channel", "NetworkHandleType", "IN")],
-            "runtime/bsw/include/ComM_Dcm.h",
+            "runtime/bsw/comm/ComM/include/ComM_Dcm.h",
         ),
         (
             "Com",
@@ -436,7 +442,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("PduId", "PduIdType", "IN"),
                 ("PduInfoPtr", "const PduInfoType *", "IN"),
             ],
-            "runtime/bsw/include/Com.h",
+            "runtime/bsw/comm/Com/include/Com.h",
         ),
         (
             "Com",
@@ -446,7 +452,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("PduId", "PduIdType", "IN"),
                 ("Result", "Std_ReturnType", "IN"),
             ],
-            "runtime/bsw/include/Com.h",
+            "runtime/bsw/comm/Com/include/Com.h",
         ),
         (
             "Com",
@@ -456,7 +462,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("PduId", "PduIdType", "IN"),
                 ("PduInfoPtr", "PduInfoType *", "INOUT"),
             ],
-            "runtime/bsw/include/Com.h",
+            "runtime/bsw/comm/Com/include/Com.h",
         ),
         (
             "ComM",
@@ -466,7 +472,7 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Channel", "NetworkHandleType", "IN"),
                 ("ComMode", "ComM_ModeType", "IN"),
             ],
-            "runtime/bsw/include/ComM.h",
+            "runtime/bsw/comm/ComM/include/ComM.h",
         ),
         (
             "BswM",
@@ -476,18 +482,19 @@ fn register_imported_can_and_com_contracts(entries: &mut BTreeMap<String, Vec<Sy
                 ("Network", "NetworkHandleType", "IN"),
                 ("RequestedMode", "ComM_ModeType", "IN"),
             ],
-            "runtime/bsw/include/BswM_ComM.h",
+            "runtime/bsw/sys/BswM/include/BswM_ComM.h",
         ),
     ];
     for &(module, name, result, args, header) in contracts {
-        register_imported_symbol(entries, module, name, result, args, header);
+        register_imported_symbol(entries, module, name, result, args, header)?;
     }
+    Ok(())
 }
 
 fn register_imported_routing_and_tp_contracts(
     plan: &PlanDescription,
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
-) {
+) -> Result<(), Vec<PlanDiagnostic>> {
     if plan.diagnostic_transport.is_some() {
         for &(module, name, result, args, header) in &[
             (
@@ -499,7 +506,7 @@ fn register_imported_routing_and_tp_contracts(
                     ("PduInfoPtr", "const PduInfoType *", "IN"),
                 ]
                 .as_slice(),
-                "runtime/bsw/include/CanTp.h",
+                "runtime/bsw/comm/CanTp/include/CanTp.h",
             ),
             (
                 "CanTp",
@@ -510,7 +517,7 @@ fn register_imported_routing_and_tp_contracts(
                     ("PduInfoPtr", "const PduInfoType *", "IN"),
                 ]
                 .as_slice(),
-                "runtime/bsw/include/CanTp.h",
+                "runtime/bsw/comm/CanTp/include/CanTp.h",
             ),
             (
                 "CanTp",
@@ -521,7 +528,7 @@ fn register_imported_routing_and_tp_contracts(
                     ("Result", "Std_ReturnType", "IN"),
                 ]
                 .as_slice(),
-                "runtime/bsw/include/CanTp.h",
+                "runtime/bsw/comm/CanTp/include/CanTp.h",
             ),
             (
                 "PduR",
@@ -532,14 +539,18 @@ fn register_imported_routing_and_tp_contracts(
                     ("PduInfoPtr", "const PduInfoType *", "IN"),
                 ]
                 .as_slice(),
-                "runtime/bsw/include/PduR_Dcm.h",
+                "runtime/bsw/comm/PduR/include/PduR_Dcm.h",
             ),
         ] {
-            register_imported_symbol(entries, module, name, result, args, header);
+            register_imported_symbol(entries, module, name, result, args, header)?;
         }
         for (owner, prefix, header) in [
-            ("PduR", "PduR_CanTp", "runtime/bsw/include/PduR_CanTp.h"),
-            ("Dcm", "Dcm_", "runtime/bsw/include/Dcm.h"),
+            (
+                "PduR",
+                "PduR_CanTp",
+                "runtime/bsw/comm/PduR/include/PduR_CanTp.h",
+            ),
+            ("Dcm", "Dcm_", "runtime/bsw/diag/Dcm/include/Dcm.h"),
         ] {
             for (suffix, result, args) in [
                 (
@@ -591,7 +602,7 @@ fn register_imported_routing_and_tp_contracts(
                     result,
                     &args,
                     header,
-                );
+                )?;
             }
         }
         register_imported_symbol(
@@ -603,11 +614,11 @@ fn register_imported_routing_and_tp_contracts(
                 ("Id", "PduIdType", "IN"),
                 ("Result", "Std_ReturnType", "IN"),
             ],
-            "runtime/bsw/include/PduR_CanTp.h",
-        );
+            "runtime/bsw/comm/PduR/include/PduR_CanTp.h",
+        )?;
     }
     for (owner, prefix) in [("LSduR", "LSduR_CanIf"), ("PduR", "PduR_CanIf")] {
-        let header = format!("runtime/bsw/include/{owner}_CanIf.h");
+        let header = format!("runtime/bsw/comm/{owner}/include/{owner}_CanIf.h");
         for (suffix, result, args) in [
             (
                 "RxIndication",
@@ -641,7 +652,7 @@ fn register_imported_routing_and_tp_contracts(
                 result,
                 &args,
                 &header,
-            );
+            )?;
         }
     }
     for upper in ["PduR", "CanTp"] {
@@ -657,8 +668,8 @@ fn register_imported_routing_and_tp_contracts(
                 ("TxPduId", "PduIdType", "IN"),
                 ("PduInfoPtr", "const PduInfoType *", "IN"),
             ],
-            &format!("runtime/bsw/include/LSduR_{upper}.h"),
-        );
+            &format!("runtime/bsw/comm/LSduR/include/LSduR_{upper}.h"),
+        )?;
     }
     for (name, args) in [
         (
@@ -703,9 +714,10 @@ fn register_imported_routing_and_tp_contracts(
             name,
             "Std_ReturnType",
             &args,
-            "runtime/bsw/include/CanIf.h",
-        );
+            "runtime/bsw/comm/CanIf/include/CanIf.h",
+        )?;
     }
+    Ok(())
 }
 
 fn register_dcm_and_rte_entries(
@@ -740,12 +752,12 @@ fn register_dcm_and_rte_entries(
     ] {
         let mut symbol = rte_symbol(name, result, &args);
         symbol.declaration_owner = if name.starts_with("Dcm_ComM_") {
-            "runtime/bsw/include/Dcm_ComM.h"
+            "runtime/bsw/diag/Dcm/include/Dcm_ComM.h"
         } else {
-            "runtime/bsw/include/Dcm.h"
+            "runtime/bsw/diag/Dcm/include/Dcm.h"
         }
         .into();
-        symbol.definition_owner = "runtime/bsw/src/Dcm.c".into();
+        symbol.definition_owner = "runtime/bsw/diag/Dcm/src/Dcm.c".into();
         dcm.push(symbol);
     }
 
@@ -857,10 +869,11 @@ fn merge_delivered_header_contracts(
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     for (&path, bytes) in delivered {
-        if path == "bsw/include/EcuM.h" && !entries.contains_key("EcuM") {
+        if path == "common/include/EcuM.h" && !entries.contains_key("EcuM") {
             continue;
         }
-        if !((path.starts_with("bsw/include/") || path.starts_with("mcal/include/"))
+        if !((path.starts_with("bsw/") || path.starts_with("mcal/") || path.starts_with("common/"))
+            && path.contains("/include/")
             && path.ends_with(".h"))
             && !matches!(
                 path,
@@ -908,8 +921,16 @@ fn merge_delivered_header_contracts(
                     "generated/src/NvM_PBcfg.c".into()
                 } else if name == "Ecu_DetRuntimeCallout" {
                     "integration/src/Det_Callouts.c".into()
+                } else if module == "Ecu_HostBusSM" {
+                    "integration/src/Ecu_HostBusSM.c".into()
+                } else if module == "Arti" {
+                    "os/src/Arti.c".into()
+                } else if module == "Os" {
+                    "os/src/Os_ArtiServices.c".into()
                 } else {
-                    format!("{}/src/{module}.c", driver_layer(module))
+                    delivered_module_source(module)
+                        .ok_or_else(|| PlanDiagnostic::plan_premise(module))?
+                        .into()
                 },
                 consumers: Vec::new(),
             };
@@ -946,7 +967,9 @@ fn merge_delivered_header_contracts(
                         return_type: declaration.result.clone(),
                         arguments: declaration.arguments.clone(),
                         declaration_owner: path.into(),
-                        definition_owner: format!("{}/src/{module}.c", driver_layer(module)),
+                        definition_owner: delivered_module_source(module)
+                            .ok_or_else(|| PlanDiagnostic::plan_premise(module))?
+                            .into(),
                         consumers: Vec::new(),
                     });
                 }
@@ -1122,13 +1145,13 @@ fn select_module_sources(
                 (module == "Can"
                     && matches!(
                         p.as_str(),
-                        "mcal/include/Can.h"
-                            | "mcal/include/Can_CfgTypes.h"
+                        "mcal/Can/include/Can.h"
+                            | "mcal/Can/include/Can_CfgTypes.h"
                             | "integration/include/Can_Host.h"
-                            | "mcal/include/Can_GeneralTypes.h"
+                            | "mcal/Can/include/Can_GeneralTypes.h"
                             | "generated/include/Can_MemMap.h"
                             | "integration/src/Can_Host.c"
-                            | "mcal/src/Can_Internal.h"
+                            | "mcal/Can/src/Can_Internal.h"
                             | "integration/src/Can_HostLock.c"
                             | "integration/src/Can_HostLock.h"
                     ))
@@ -1847,8 +1870,8 @@ pub(in crate::integration) fn files(
     let sources: BTreeSet<String> = delivered.keys().map(|path| (*path).to_owned()).collect();
     validate_areas(delivered)?;
     let mut entries = collect_plan_entries(plan);
-    register_imported_can_and_com_contracts(&mut entries);
-    register_imported_routing_and_tp_contracts(plan, &mut entries);
+    register_imported_can_and_com_contracts(&mut entries)?;
+    register_imported_routing_and_tp_contracts(plan, &mut entries)?;
     register_dcm_and_rte_entries(plan, &mut entries)?;
     if plan.persistence.is_some() {
         entries.entry("EcuM".into()).or_default();
@@ -1886,11 +1909,9 @@ pub(in crate::integration) fn files(
         .copied()
         .chain(plan.persistence.as_ref().map(|_| "EcuM"))
         .chain(plan.dem.as_ref().map(|_| "Dem"))
-        .chain(
-            ["CanSM", "CanNm", "Nm"]
-                .into_iter()
-                .filter(|module| delivered.contains_key(format!("bsw/src/{module}.c").as_str())),
-        )
+        .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
+            delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
+        }))
     {
         packages.render_module(plan, module, &sources, composition, &entries, &types)?;
     }
@@ -1958,7 +1979,7 @@ mod tests {
         assert!(validate(&headers).is_err());
         headers.insert(path.into(), original);
         headers.insert(
-            "mcal/src/Can.c".into(),
+            "mcal/Can/src/Can.c".into(),
             b"void Bad(void) { SchM_Enter_Can_WRONG(); }".to_vec(),
         );
         assert!(validate(&headers).is_err());

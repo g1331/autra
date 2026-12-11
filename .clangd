@@ -1,5 +1,5 @@
 If:
-  PathMatch: ^(runtime|tests/c|fuzz/c|third_party)/.*
+  PathMatch: ^(runtime/(common|bsw/[^/]+/[^/]+|mcal/[^/]+|ecu|host|os)|tests/c|fuzz/c|third_party)/.*
 CompileFlags:
   CompilationDatabase: build/c-tests
   Add: [-D_CRT_SECURE_NO_WARNINGS]

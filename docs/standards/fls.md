@@ -18,6 +18,6 @@
 
 | 规则 | 适用位置 | 理由与控制 | 依据 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 2.5 | `runtime/mcal/include/Fls_Version.h` 中 `FLS_AR_RELEASE_REVISION_VERSION`、`FLS_SW_MAJOR_VERSION`、`FLS_SW_MINOR_VERSION`、`FLS_SW_PATCH_VERSION` | SWS_BSW_00059／00256 的固定发布字段，供首包含消费者检查。 | 维护者 原有决定见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md)，Fls 技术复核待完成 |
-| MISRA C:2012 Directive 4.10 | `runtime/mcal/include/Fls_MemMap.h` 中 `@file` | SWS_BSW_00249 排除段映射头的整头 guard。每个 START 和 STOP 都要重新处理，并检查嵌套、错配和未知请求。 | 维护者 原有决定见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md)，Fls 技术复核待完成 |
-| MISRA C:2012 Rule 20.5 | `runtime/mcal/include/Fls_MemMap.h` 中 `#undef FLS_START_SEC_CODE`、`#undef FLS_STOP_SEC_CODE`、`#undef FLS_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | SWS_MemMap_00011 要求处理后撤销段请求，供下一次映射读取实际的新请求。 | 维护者 [ADR 0025 的 MemMap 类别记录](memmap/README.md#memmap-类别偏离)，基础边界见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md) |
+| MISRA C:2012 Rule 2.5 | `runtime/mcal/Fls/include/Fls_Version.h` 中 `FLS_AR_RELEASE_REVISION_VERSION`、`FLS_SW_MAJOR_VERSION`、`FLS_SW_MINOR_VERSION`、`FLS_SW_PATCH_VERSION` | SWS_BSW_00059／00256 的固定发布字段，供首包含消费者检查。 | 维护者 原有决定见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md)，Fls 技术复核待完成 |
+| MISRA C:2012 Directive 4.10 | `runtime/mcal/Fls/include/Fls_MemMap.h` 中 `@file` | SWS_BSW_00249 排除段映射头的整头 guard。每个 START 和 STOP 都要重新处理，并检查嵌套、错配和未知请求。 | 维护者 原有决定见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md)，Fls 技术复核待完成 |
+| MISRA C:2012 Rule 20.5 | `runtime/mcal/Fls/include/Fls_MemMap.h` 中 `#undef FLS_START_SEC_CODE`、`#undef FLS_STOP_SEC_CODE`、`#undef FLS_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | SWS_MemMap_00011 要求处理后撤销段请求，供下一次映射读取实际的新请求。 | 维护者 [ADR 0025 的 MemMap 类别记录](memmap/README.md#memmap-类别偏离)，基础边界见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md) |

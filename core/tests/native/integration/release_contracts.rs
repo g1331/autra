@@ -678,7 +678,7 @@ fn comm_source_checks_its_own_header_release_independently() {
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
-    let path = scratch.0.join("bsw/src/ComM.c");
+    let path = scratch.0.join("bsw/comm/ComM/src/ComM.c");
     let original = std::fs::read_to_string(&path).unwrap();
     compile(&scratch.0, &path, &original, "comm-control", true, "");
     let position = original.find("/* SWS_ComM_00418:").unwrap();
@@ -734,22 +734,34 @@ fn excluded_consumers_do_not_acquire_external_release_obligations() {
     install(&files, &scratch.0);
     // R24-11 Det_NA_00999, LSduR_NA and Comtype_NA exclude SRS_BSW_00004.
     for (consumer, dependency, prefix) in [
-        ("bsw/src/Det.c", "bsw/include/Rte_Version.h", "RTE"),
-        ("bsw/src/LSduR.c", "bsw/include/CanIf_Version.h", "CANIF"),
-        ("bsw/include/Det.h", "bsw/include/Std_Types.h", "STD_TYPES"),
         (
-            "bsw/include/LSduR.h",
-            "bsw/include/Std_Types.h",
+            "bsw/diag/Det/src/Det.c",
+            "common/include/Rte_Version.h",
+            "RTE",
+        ),
+        (
+            "bsw/comm/LSduR/src/LSduR.c",
+            "bsw/comm/CanIf/include/CanIf_Version.h",
+            "CANIF",
+        ),
+        (
+            "bsw/diag/Det/include/Det.h",
+            "common/include/Std_Types.h",
             "STD_TYPES",
         ),
         (
-            "bsw/include/ComStack_Types.h",
-            "bsw/include/Std_Types.h",
+            "bsw/comm/LSduR/include/LSduR.h",
+            "common/include/Std_Types.h",
+            "STD_TYPES",
+        ),
+        (
+            "common/include/ComStack_Types.h",
+            "common/include/Std_Types.h",
             "STD_TYPES",
         ),
         (
             "generated/include/ComStack_Cfg.h",
-            "bsw/include/Platform_Types.h",
+            "common/include/Platform_Types.h",
             "PLATFORM",
         ),
     ] {
@@ -791,7 +803,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
-    let path = scratch.0.join("bsw/src/ComM.c");
+    let path = scratch.0.join("bsw/comm/ComM/src/ComM.c");
     let original = std::fs::read_to_string(&path).unwrap();
     compile(
         &scratch.0,
@@ -846,7 +858,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
         }
     }
     // A legal major upgrade also resets the lower components (SWS_BSW_00162).
-    let owner = scratch.0.join("bsw/include/Autsaro_Version.h");
+    let owner = scratch.0.join("common/include/Autsaro_Version.h");
     let upgraded = std::fs::read_to_string(&owner)
         .unwrap()
         .replace("AUTSARO_SW_MAJOR_VERSION 0U", "AUTSARO_SW_MAJOR_VERSION 1U")
@@ -987,7 +999,7 @@ fn shared_software_owner_propagates_independent_component_upgrades() {
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
-    let owner = scratch.0.join("bsw/include/Autsaro_Version.h");
+    let owner = scratch.0.join("common/include/Autsaro_Version.h");
     let original = std::fs::read_to_string(&owner).unwrap();
     let headers = [
         ("Can_Version.h", "CAN"),

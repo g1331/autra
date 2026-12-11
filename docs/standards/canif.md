@@ -51,6 +51,8 @@ CanIf Rx 在匹配后检查配置的最小字节数，并向 LSduR 传递收到�
 
 以下定位绑定 `58fb105a` 源码与四份 `direct-render-mapping-final-samples`，不是批准表。固定 MISRA 主文 R20.1（Advisory，印刷155／PDF163）、R20.5（Advisory，158／166）及 D4.10（Required，32–33／40–41）的修订与通用替代判断见 [MemMap 篇](memmap/README.md#misra-预处理布局)。位置按预处理前物理源码判断，不将所属两个程序或四 profile 重复计数。
 
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/comm/CanIf/`。
+
 | 位置、请求与所属 class | 实体及必要性 |
 | --- | --- |
 | `runtime/bsw/src/CanIf.c`，同一 `#include "CanIf_MemMap.h"` 第2／3／4次，行57／65／531 | 第2次关闭配置指针、控制器／PDU模式、四个Tx ledger及三代次计数的 cleared 段；随后完整 CODE 对包围五个私有 helper 和十四个公开服务／回调定义。第一处在这些对象之前，不列为 R20.1。配置与ledger均由 CANIF_STATE 保护，不能把开始／关闭请求搬到文件顶而仍映射相同实体。 |

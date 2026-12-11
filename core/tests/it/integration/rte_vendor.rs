@@ -120,7 +120,7 @@ fn code_user_vendor_input_reaches_only_rte_implementation_and_contract() {
         );
         assert_eq!(
             content(kit.files(), "include/Rte_Version.h"),
-            content(&files, "bsw/include/Rte_Version.h")
+            content(&files, "common/include/Rte_Version.h")
         );
         sources.reverse();
         assert_eq!(files, prepared_pipeline_files(&build(&sources).unwrap()));

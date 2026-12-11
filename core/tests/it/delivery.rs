@@ -930,6 +930,35 @@ fn generation_refusal_serializes_stable_key_and_verbatim_owner_path() {
 }
 
 #[test]
+fn legacy_ecu_regeneration_preserves_unowned_common_directory() {
+    let scratch = Scratch::new();
+    let workspace = signals(&scratch.0.join("Live"));
+    let output = scratch.0.join("legacy-ecu");
+    fs::create_dir(&output).unwrap();
+    fs::write(output.join("CMakeLists.txt"), "# Previous output\n").unwrap();
+    fs::write(output.join("target.json"), "{}").unwrap();
+    let project = || prepare(&workspace, false);
+    let preview = project().preview(&output).unwrap();
+    let staged = project()
+        .stage_previewed(&output, &preview.revision)
+        .unwrap();
+    let common = output.join("common");
+    fs::create_dir_all(common.join("build")).unwrap();
+    let user_file = common.join("build/compile_commands.json");
+    fs::write(&user_file, "[]\n").unwrap();
+    let before = payload(&output);
+    let expected = serde_json::json!({
+        "key": "backend.generation.output_inventory_missing",
+        "params": {"path": common.display().to_string()},
+    });
+    let error = project().preview(&output).unwrap_err();
+    assert_eq!(serde_json::to_value(error).unwrap(), expected);
+    let error = staged.commit().unwrap_err();
+    assert_eq!(serde_json::to_value(error).unwrap(), expected);
+    assert_eq!(payload(&output), before);
+}
+
+#[test]
 fn prepared_source_change_keeps_localized_identity_and_existing_payload() {
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
