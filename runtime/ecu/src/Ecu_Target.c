@@ -1005,7 +1005,7 @@ void Ecu_TargetTask(void)
          * this epoch's input first. A later tick belongs to the next iteration. */
         status = Os_TargetCurrentTick(&ticket, &delivered);
         consume_pending_input();
-#if (ECU_TARGET_EVENT_DATA_RECEIVED != 0u)
+#if (ECU_TARGET_DATA_RECEIVED_ENABLED == STD_ON)
         if ((events & ECU_TARGET_EVENT_DATA_RECEIVED) != 0u) {
             Ecu_StackRunDataReceived(events);
         }

@@ -585,13 +585,18 @@ pub(super) fn emit_schm_and_target_headers(
     } else {
         "STD_OFF"
     };
+    let reception = if data_received_mask == 0 {
+        "STD_OFF"
+    } else {
+        "STD_ON"
+    };
     let text = outputs::render(
         outputs.template(ECU, path)?,
         path,
         &[outputs::Edit::Once(
             "@DEFINES@",
             &format!(
-                "#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n{defines}",
+                "#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n#define ECU_TARGET_DATA_RECEIVED_ENABLED {reception} /**< ECUC maps reception events to the owner task. */\n{defines}",
             ),
         )],
     )?;
