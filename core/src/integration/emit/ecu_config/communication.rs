@@ -9,6 +9,7 @@ use super::configuration_data::{
     RuntimeConfigSource, config_callbacks, config_data, init_data, periods, row, values,
 };
 use super::headers::header;
+use crate::integration::inspect::cdd::Filter;
 
 fn configured_reference<'a>(
     description: &'a PlanDescription,
@@ -512,6 +513,71 @@ pub(super) fn emit_post_build_modules(
     routing: &mut RoutingTables,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let mut filters = Vec::new();
+    let mut cdd_api = String::new();
+    let mut cdd_receive = false;
+    let mut cdd_transmit = false;
+    for route in &description.routes {
+        let Some(cdd) = &route.cdd else {
+            continue;
+        };
+        let prefix = &cdd.prefix;
+        let (controller, hoh) = can_if_route(description, &cdd.can_if_pdu, route.receive)?;
+        let pd_source = name("PduR", "PduRSrcPdu", &route.source);
+        let pd_destination = name("PduR", "PduRDestPdu", &route.destination);
+        let ls_source = name("LSduR", "LSduRPathSourcePdu", &route.source);
+        if route.receive {
+            let id = name("CanIf", "CanIfRxPduCfg", &cdd.can_if_pdu);
+            let (kind, limit) = match cdd.filter {
+                Filter::Exact => ("CANIF_RX_EXACT", 0),
+                Filter::Range(limit) => ("CANIF_RX_RANGE", limit),
+                Filter::Mask(limit) => ("CANIF_RX_MASK", limit),
+            };
+            filters.push(row(&format!("{id}, {kind}, {limit}u")));
+            routing.receive.push(row(&format!(
+                "{}u, {id}, {}u, {}, {controller}, {hoh}, 0u, 0u, CANIF_UL_LSDUR",
+                cdd.can_id,
+                cdd.length,
+                if cdd.accepts_fd { "TRUE" } else { "FALSE" }
+            )));
+            routing.ls_rx.push(row(&format!(
+                "{ls_source}, {pd_source}, &PduR_CanIfRxIndication"
+            )));
+            routing.pd_rx.push(row(&format!(
+                "{pd_source}, {pd_destination}, &{prefix}_RxIndication, NULL_PTR, 0u"
+            )));
+            if !cdd_receive {
+                cdd_api.push_str(&format!(
+                    "/** Consume one raw CAN frame.\n * @param[in] id Configured CDD receive handle.\n * @param[in] info Borrowed payload and CAN_ID_32 metadata.\n * @par Return\n * None.\n * Preconditions: A configured PduR route.\n * Context: CAN receive indication outside exclusive areas.\n * Reentrancy: Reentrant for different PDUs.\n * Ownership: Borrowed until return.\n */\nvoid {prefix}_RxIndication(PduIdType id, const PduInfoType *info);\n"
+                ));
+                cdd_receive = true;
+            }
+        } else {
+            let id = name("CanIf", "CanIfTxPduCfg", &cdd.can_if_pdu);
+            routing.transmit.push(row(&format!(
+                "{}u, {id}, {}u, {controller}, {hoh}, 0u, 0u",
+                cdd.can_id, cdd.length
+            )));
+            routing.ls_tx.push(row(&format!(
+                "{}, {pd_destination}, {id}, &PduR_CanIfTxConfirmation, NULL_PTR",
+                "LSDUR_UP_PDUR"
+            )));
+            routing.pd_tx.push(row(&format!(
+                "PDUR_UP_CDD, {pd_source}, PDUR_LO_LSDUR, {pd_destination}, &LSduR_PduRTransmit, &{prefix}_TxConfirmation, NULL_PTR"
+            )));
+            if !cdd_transmit {
+                cdd_api.push_str(&format!(
+                    "/** Complete a raw CAN transmission.\n * @param[in] id Configured CDD transmit handle.\n * @param[in] result Transmission result.\n * @par Return\n * None.\n * Preconditions: The request was accepted.\n * Context: CAN transmit confirmation outside exclusive areas.\n * Reentrancy: Reentrant for different PDUs.\n * Ownership: No borrowed data.\n */\nvoid {prefix}_TxConfirmation(PduIdType id, Std_ReturnType result);\n"
+                ));
+                cdd_api.push_str(&c_layout::section("PDUR", "PduR", "CODE", true));
+                cdd_api.push_str(&format!(
+                    "/** Forward a CDD frame to its configured lower PDU (SWS_PduR_00406, 00504).\n * @param[in] id Configured CDD transmit handle.\n * @param[in] info Bytes of the CAN frame.\n * @return E_OK when accepted, otherwise E_NOT_OK.\n * Preconditions: A configured CDD transmit route.\n * Context: Application, outside exclusive areas.\n * Reentrancy: Reentrant for different PDUs.\n * Ownership: The caller owns the bytes until return.\n */\nPDUR_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType id, const PduInfoType *info);\n"
+                ));
+                cdd_api.push_str(&c_layout::section("PDUR", "PduR", "CODE", false));
+                cdd_transmit = true;
+            }
+        }
+    }
     for (scope, name, ty, entries) in [
         ("CanIf", "can_rx", "CanIf_RxPduConfigType", &routing.receive),
         (
@@ -615,6 +681,41 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
 "#);
         can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
     }
+    let buffer_routes: Vec<_> = description
+        .ecu_communication()?
+        .tx_buffer_routes
+        .iter()
+        .map(|route| {
+            row(&format!(
+                "{}, {}u, {}u",
+                name("CanIf", "CanIfTxPduCfg", &route.pdu),
+                route.first,
+                route.count
+            ))
+        })
+        .collect();
+    let buffers = if buffer_routes.is_empty() {
+        "NULL_PTR"
+    } else {
+        config_data(
+            &mut routing.can_if_configuration,
+            "CanIf",
+            "static const CanIf_TxBufferRouteType canif_buffers[]",
+            &buffer_routes,
+        );
+        "canif_buffers"
+    };
+    let rx_filters = if filters.is_empty() {
+        "NULL_PTR"
+    } else {
+        config_data(
+            &mut routing.can_if_configuration,
+            "CanIf",
+            "static const CanIf_RxFilterType canif_filters[]",
+            &filters,
+        );
+        "canif_filters"
+    };
     routing
         .can_if_configuration
         .push_str(&c_layout::banner("Public Data"));
@@ -623,10 +724,12 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         "CanIf",
         "const CanIf_ConfigType CanIf_Config",
         &values(&format!(
-            "can_rx, {}u, can_tx, {}u, &{callback_owner}_ControllerModeIndication, &{callback_owner}_ControllerBusOff, canif_bindings, {}u",
+            "can_rx, {}u, can_tx, {}u, &{callback_owner}_ControllerModeIndication, &{callback_owner}_ControllerBusOff, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
             routing.receive.len(),
             routing.transmit.len(),
-            controllers.len()
+            controllers.len(),
+            buffer_routes.len(),
+            filters.len()
         )),
     );
     routing
@@ -715,6 +818,9 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
             c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
         ));
+        if module == "PduR" {
+            c_layout::append_banner(&mut body, "Public Functions & Callbacks", &cdd_api);
+        }
         outputs.emit(
             ECU,
             format!("include/{module}_Cfg.h"),

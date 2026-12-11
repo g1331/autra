@@ -15,6 +15,8 @@
 #define CANIF_CONTROLLER_CAPACITY  1u
 #define CANIF_RX_CAPACITY          4u
 #define CANIF_TX_CAPACITY          4u
+#define CANIF_TX_BUFFER_CAPACITY   3u
+#define ECU_CDD_TX_ENABLED         STD_OFF
 #define CANTP_CONNECTION_CAPACITY  1u
 #define COMM_USER_CAPACITY         1u
 #define COMM_CHANNEL_CAPACITY      1u

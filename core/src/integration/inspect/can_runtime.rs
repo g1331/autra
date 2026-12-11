@@ -91,6 +91,47 @@ pub struct CommunicationRuntimeContract {
     pub channels: Vec<CanRuntimeContract>,
     pub hardware: Vec<CanHardwareContract>,
     pub partition: PartitionRuntimeContract,
+    #[serde(skip)]
+    pub(in crate::integration) tx_buffer_routes: Vec<TxBufferRoute>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct TxBufferRoute {
+    pub pdu: String,
+    pub first: u32,
+    pub count: u8,
+}
+
+pub(super) fn tx_buffer_routes(
+    graph: &Graph,
+    transmit: &[(u16, &str)],
+) -> Result<Vec<TxBufferRoute>, Vec<PlanDiagnostic>> {
+    let mut pdus_by_buffer = BTreeMap::<_, Vec<_>>::new();
+    for &(_, path) in transmit {
+        let buffer = reference(graph, graph.index(path)?, "CanIfTxPduBufferRef")?;
+        pdus_by_buffer.entry(buffer).or_default().push(path);
+    }
+    let mut routes = Vec::new();
+    let mut first = 0u32;
+    for (buffer, pdus) in pdus_by_buffer {
+        let Some(count) = value(graph, buffer, "CanIfBufferSize", false) else {
+            continue; // The ECUC default is zero.
+        };
+        let count = crate::definitions::unsigned_integer(count)
+            .and_then(|size| u8::try_from(size).ok())
+            .ok_or_else(|| fail(graph, buffer, "CANIF_TX_BUFFER"))?;
+        if count > 0 {
+            routes.extend(pdus.into_iter().map(|pdu| TxBufferRoute {
+                pdu: pdu.into(),
+                first,
+                count,
+            }));
+            first = first
+                .checked_add(u32::from(count))
+                .ok_or_else(|| fail(graph, buffer, "CANIF_TX_BUFFER"))?;
+        }
+    }
+    Ok(routes)
 }
 
 fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
@@ -316,7 +357,7 @@ fn reference(graph: &Graph, source: usize, name: &str) -> Result<usize, Vec<Plan
         .ok_or_else(|| fail(graph, source, "CONTROLLER_MAPPING"))
 }
 
-fn route_controller(
+pub(super) fn route_controller(
     graph: &Graph,
     pdu: usize,
     receive: bool,
@@ -362,6 +403,11 @@ fn physical_bindings(
     for tp in diagnostic.into_iter().flat_map(|tp| tp.connections()) {
         endpoints.push((&tp.can_if_rx_pdu, &tp.physical_channel, true));
         endpoints.push((&tp.can_if_tx_pdu, &tp.physical_channel, false));
+        endpoints.extend(
+            tp.functional_receives
+                .iter()
+                .map(|rx| (rx.can_if_pdu.as_str(), tp.physical_channel.as_str(), true)),
+        );
     }
     for gateway in routes.iter().filter_map(|route| route.gateway.as_ref()) {
         endpoints.extend([
@@ -652,6 +698,7 @@ pub(in crate::integration) fn inspect(
         can: channels[0].clone(),
         channels,
         hardware,
+        tx_buffer_routes: Vec::new(),
     })
 }
 
@@ -663,9 +710,20 @@ pub(in crate::integration) fn profile_header(
     can_if_counts: [usize; 3],
     diagnostic: Option<&super::diagnostic::DiagnosticTransportContract>,
     network_management: [bool; 2],
+    cdd_transmit: Option<&str>,
 ) -> (String, Vec<u8>) {
     let can = &communication.can;
-    let cantp_count = diagnostic.map_or(1, |tp| tp.connections().count());
+    let tx_buffer_slots = communication
+        .tx_buffer_routes
+        .iter()
+        .map(|route| route.first + u32::from(route.count))
+        .max()
+        .unwrap_or(1);
+    let cantp_count = diagnostic.map_or(1, |tp| {
+        tp.connections()
+            .map(|tp| 1 + tp.functional_receives.len())
+            .sum()
+    });
     let mut profile = super::c_layout::commented_defines(
         &[
             (
@@ -702,6 +760,16 @@ pub(in crate::integration) fn profile_header(
             ),
             ("CANIF_RX_CAPACITY", format!("{}u", can_if_counts[1])),
             ("CANIF_TX_CAPACITY", format!("{}u", can_if_counts[2].max(1))),
+            ("CANIF_TX_BUFFER_CAPACITY", format!("{tx_buffer_slots}u")),
+            (
+                "ECU_CDD_TX_ENABLED",
+                if cdd_transmit.is_some() {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
             (
                 "CANTP_CONNECTION_CAPACITY",
                 format!("{}u", cantp_count.max(1)),
@@ -737,6 +805,12 @@ pub(in crate::integration) fn profile_header(
         ],
         "CAN profile.",
     );
+    if let Some(prefix) = cdd_transmit {
+        profile.push_str(&c_layout::commented_defines(
+            &[("PDUR_CDD_TRANSMIT", format!("PduR_{prefix}Transmit"))],
+            "Transmit entry for the configured upper CDD.",
+        ));
+    }
     if let Some(tp) = diagnostic {
         let mut dcm = vec![
             ("DCM_BUFFER_CAPACITY", format!("{}u", tp.buffer_bytes)),
@@ -802,7 +876,7 @@ pub(in crate::integration) fn type_headers(
             r#"/** @file EcuC-selected communication widths. */
 {guard_start}{includes}#include "ComStack_Version.h"
 #include "Platform_Types.h"
-{types}/** PDU handle width selected by EcuC PduIdTypeEnum. */
+{macros}{length_limit}{types}/** PDU handle width selected by EcuC PduIdTypeEnum. */
 typedef {} PduIdType;
 
 /** PDU byte-count width selected by EcuC PduLengthTypeEnum. */
@@ -813,6 +887,14 @@ typedef {} PduLengthType;
             integer(communication.pdu_length_type),
             guard_start = c_layout::header_start("COMSTACK_CFG_H"),
             includes = c_layout::banner("Includes"),
+            macros = c_layout::banner("Public Macros"),
+            length_limit = c_layout::commented_defines(
+                &[(
+                    "COMSTACK_PDU_LENGTH_MAX",
+                    format!("{}u", communication.pdu_length_type.maximum()),
+                )],
+                "Maximum PduLengthType value.",
+            ),
             types = c_layout::banner("Public Types"),
         ),
     ));

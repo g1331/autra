@@ -311,7 +311,7 @@ Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
             result = ECU_ERR_CONTROLLER;
         } else if (
             (state->tx_pending != 0u) || (state->tx_in_flight != 0u) ||
-            (state->tx_confirmation_pending != 0u) || (state->tx_confirming != 0u)) {
+            (state->tx_confirmation_pending != 0u)) {
             result = ECU_ERR_CAN_BUSY;
         } else {
             result = Can_AdmitTransmit(state, &hoh, pdu, data);
@@ -433,6 +433,8 @@ static CAN_CODE void Can_ConfirmTx(Can_ControllerRuntimeType *state)
     if ((can_initialized != 0u) && (state->tx_confirmation_pending != 0u) &&
         (state->tx_confirming == 0u)) {
         const PduIdType handle = state->tx_confirmation_handle;
+        /* The completed frame owns only this snapshot. The HTH is free for
+         * CanIf's next buffered write while confirmation delivery stays serialized. */
         state->tx_confirmation_pending = 0u;
         state->tx_confirming = 1u;
         SchM_Exit_Can_CAN_STATE();
@@ -1062,7 +1064,7 @@ Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
     if ((state != NULL_PTR) && (Ecu_Policy.tx_confirmation == ECU_TX_QUEUED) &&
         (token > state->host_tx_cancelled_through) && (token > state->host_tx_completed_through) &&
         (token <= state->host_tx_sequence)) {
-        if ((state->tx_confirmation_pending != 0u) || (state->tx_confirming != 0u)) {
+        if (state->tx_confirmation_pending != 0u) {
             result = CAN_BUSY;
         } else {
             state->tx_confirmation_handle = handle;

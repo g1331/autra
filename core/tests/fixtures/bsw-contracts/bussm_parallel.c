@@ -90,7 +90,11 @@ static const CanIf_ConfigType canif = {
     Ecu_HostBusSM_ControllerModeIndication,
     Ecu_HostBusSM_ControllerBusOff,
     canif_controllers,
-    1u};
+    1u,
+    NULL_PTR,
+    0u,
+    NULL_PTR,
+    0u};
 static const Can_ConfigType can = {.sink = sink};
 static const Ecu_HostBusSM_ChannelConfigType bus_channels[] = {{0u, 0u}};
 static const Ecu_HostBusSM_ConfigType bussm = {bus_channels, 1u};

@@ -34,7 +34,7 @@
 | Symbolic Name Value | CanIf_Cfg.h 唯一导出所选配置符号；生成配置从实际提供方的配置头导入，symbolic_handles_compile_link_and_run_renamed_nondefault_mapping 编译、链接并运行。已核对（生成头与真实消费者）[CanIf]：SWS_BSW_00200 |
 | 开发错误 |  | 不适用（配置：ECUC_CanIf_00614=true）[CanIf]：SWS_BSW_00255、00201、00203、00045、00243、00049、00212、00050 |
 | 安全事件 |  | 不适用（配置：ECUC_CanIf_00848=true）[CanIf]：SWS_BSW_00244、00250、00251、00252、00253、00258 |
-| metadata |  | 不适用（配置：ECUC_CanIf_00824）[CanIf]：SWS_BSW_00239、00240、00241、00242 |
+| metadata |  | 已核对（CDD Rx 只允许一个 CAN_ID_32 项，CanIf 按原生对齐与字节序构造并借出至同步回调）[CanIf]：SWS_BSW_00239、00240、00241、00242 |
 | post-build 多变体 |  | 不适用（配置：ECUC_CanIf_00244 声明 VARIANT-POST-BUILD）[CanIf]：SWS_BSW_00226、00227、00228 |
 
 ## CanIf 映射头的必需重复处理

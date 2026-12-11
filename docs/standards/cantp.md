@@ -4,6 +4,8 @@
 
 文档：`AUTOSAR_CP_SWS_CANTransportLayer.pdf`（`7334d633b02c443aacbe0ca25e20c319e977104eeb4bf8e67ac0358cfea34a22`）。
 
+物理 Rx 使用配置的 `CanTpBs`。非零时，每收满一块就按下一块的大小检查上层可用空间并重新发送流控，最后一块收齐后直接通知上层。功能 Rx 使用独立 N-PDU 和 N-SDU 句柄，仅接受带填充的 11-bit `0x7DF` 或固定 29-bit 功能 ID 的 Classical CAN 单帧。首帧报告无效寻址类型，未等待的 CF 和 FC 忽略。Dcm 主连接的物理响应及 FC 路由保持独立。动态 29-bit 源地址、额外地址字节和功能发送仍在当前配置之外。
+
 - 不适用（归属：AUTOSAR CanTp 规范的上游需求映射）：SWS_CanTp_NA_00327。
 - 差距 #821：SWS_CanTp_00288。共享连接资源耗尽时的多 N-SDU 仲裁仍需覆盖。
 - 差距 #871：SWS_CanTp_00033。补齐诊断目标剖面对所引 ISO 15765-2 版次未被 SWS 展开条款的核对。

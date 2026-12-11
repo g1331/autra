@@ -13,11 +13,18 @@ CanBusoffProcessing CanControllerActivation CanControllerBaudRate CanControllerI
 CanControllerFdBaudRate CanControllerTxBitRateSwitch CanFdPaddingValue
 CanHwPnSupport CanRxProcessing CanTxProcessing CanWakeupProcessing CanWakeupSupport
 CanHandleType CanHwObjectCount CanIdType CanObjectId CanObjectType
-CanIfCtrlId CanIfBufferSize CanIfDispatchUserCtrlBusOffName CanIfDispatchUserCtrlBusOffUL
+CanIfCtrlId CanIfBufferSize CanIfPublicTxBuffering CanIfDispatchUserCtrlBusOffName CanIfDispatchUserCtrlBusOffUL
 CanIfDispatchUserCtrlModeIndicationName CanIfDispatchUserCtrlModeIndicationUL CanIfHrhSoftwareFilter CanIfRxPduCanId CanIfRxPduCanIdType
 CanIfRxPduDataLength CanIfRxPduDataLengthCheck CanIfRxPduId CanIfRxPduReadData
 CanIfRxPduReadNotifyStatus CanIfTxPduCanId CanIfTxPduCanIdType CanIfTxPduId
-CanIfTxPduReadNotifyStatus CanIfTxPduTruncation CanIfTxPduType
+CanIfTxPduReadNotifyStatus CanIfTxPduTruncation CanIfTxPduType CanIfRxPduCanIdMask
+CanIfHrhRangeRxPduLowerCanId CanIfHrhRangeRxPduUpperCanId CanIfHrhRangeBaseId CanIfHrhRangeMask
+CanIfHrhRangeRxPduRangeCanIdType CanIfRxPduCanIdRangeLowerCanId CanIfRxPduCanIdRangeUpperCanId
+CanIfMetaDataSupport PduRMetaDataSupport MetaDataItemType MetaDataItemLength
+PduRCancelReceive PduRCancelTransmit PduRCommunicationInterface PduRCopyRxData PduRCopyTxData
+PduRLowerModule PduRReleaseRxBuffer PduRRetransmission PduRRxIndication PduRStartOfReception
+PduRTpRxIndication PduRTpTransmit PduRTpTxConfirmation PduRTransmit PduRTransportProtocol
+PduRTriggertransmit PduRTxConfirmation PduRUpperModule
 CanTpBs CanTpNar CanTpNbr CanTpNcr CanTpRxAddressingFormat CanTpRxNPduId CanTpRxNSduId
 CanTpRxPaddingActivation CanTpRxTaType CanTpRxWftMax CanTpSTmin CanTpTxFcNPduConfirmationPduId
 CanTpNas CanTpNbs CanTpNcs CanTpRxFcNPduId CanTpTc CanTpTxAddressingFormat
@@ -73,7 +80,7 @@ PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
 RteUsedOsSchTblExpiryPointRef RteBswUsedOsSchTblExpiryPointRef OsScheduleTableCounterRef OsScheduleTableAppModeRef OsScheduleTableSetEventTaskRef OsScheduleTableSetEventRef
-SysTPduToFrameTriggeringRef SysTPduToPduTriggeringRef";
+SysTPduToFrameTriggeringRef SysTPduToPduTriggeringRef PduRBswModuleRef MetaDataTypeRef";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -739,7 +746,6 @@ fn inspect_with_catalog(
         ("CanWakeupProcessing", "POLLING"),
         ("CanHandleType", "BASIC"),
         ("CanHwObjectCount", "1"),
-        ("CanIfBufferSize", "0"),
         ("CanIfTxPduType", "STATIC"),
         ("ComTransferProperty", "PENDING"),
         ("ComRxDataTimeoutAction", "NONE"),
@@ -770,6 +776,14 @@ fn inspect_with_catalog(
         ("OsStackMonitoring", true),
         ("OsUseArti", true),
     ];
+    let tx_buffering = records.iter().any(|record| {
+        graph.objects.get(&record.path).is_some_and(|index| {
+            matches!(
+                value(graph, *index, "CanIfPublicTxBuffering", false),
+                Some("true" | "1")
+            )
+        })
+    });
     for record in &records {
         let index = graph.index(&record.path)?;
         for definition in record.parameters.keys().filter(|definition| {
@@ -818,6 +832,21 @@ fn inspect_with_catalog(
                 ));
             }
         }
+        if definition_is(graph, index, "CanIfBufferCfg")
+            && value(graph, index, "CanIfBufferSize", false)
+                .and_then(crate::definitions::unsigned_integer)
+                .is_some_and(|size| size > 0)
+            && !tx_buffering
+        {
+            return Err(reject(
+                graph,
+                index,
+                "TARGET_PARAMETER_UNSUPPORTED",
+                crate::product_message!(
+                    "backend.integration.configuration.fixed_target_policy_value_mismatch"
+                ),
+            ));
+        }
         for (parameter, expected) in booleans {
             if let Some(actual) = value(graph, index, parameter, false) {
                 let boolean = match actual {
@@ -854,8 +883,16 @@ fn inspect_with_catalog(
         for (definition, literals) in &record.parameters {
             let name = definition.rsplit('/').next().unwrap_or("");
             // CAN identifiers are bus values validated against the PDU format above.
-            if !matches!(name, "CanIfRxPduCanId" | "CanIfTxPduCanId")
-                && (name.ends_with("Id") || name.ends_with("HandleId"))
+            if !matches!(
+                name,
+                "CanIfRxPduCanId"
+                    | "CanIfTxPduCanId"
+                    | "CanIfHrhRangeBaseId"
+                    | "CanIfHrhRangeRxPduLowerCanId"
+                    | "CanIfHrhRangeRxPduUpperCanId"
+                    | "CanIfRxPduCanIdRangeLowerCanId"
+                    | "CanIfRxPduCanIdRangeUpperCanId"
+            ) && (name.ends_with("Id") || name.ends_with("HandleId"))
                 && graph.external.get(definition).map(String::as_str)
                     == Some("ECUC-INTEGER-PARAM-DEF")
                 && crate::definitions::unsigned_integer(&literals[0])

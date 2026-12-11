@@ -4,7 +4,48 @@ use super::communication::{RoutingTables, can_if_route};
 use super::configuration_data::{
     RuntimeConfigSource, config_callbacks, config_data, init_data, periods, row, values,
 };
+use crate::integration::inspect::diagnostic::FunctionalReception;
 use crate::integration::inspect::diagnostic::uds::{Access, UdsContract};
+
+fn append_functional_receive(
+    description: &PlanDescription,
+    symbolic: &symbolic_names::Names,
+    routing: &mut RoutingTables,
+    tp_connections: &mut Vec<c_layout::Item>,
+    rx: &FunctionalReception,
+) -> Result<String, Vec<PlanDiagnostic>> {
+    let route = description
+        .routes
+        .iter()
+        .find(|route| route.pdu == rx.rx_sdu)
+        .ok_or_else(|| PlanDiagnostic::plan_premise(&rx.rx_sdu))?;
+    let can_rx = symbolic.reference("CanIfRxPduRef", &rx.rx_npdu)?;
+    let tp_rx = name("CanTp", "CanTpRxNPdu", &rx.rx_npdu_container);
+    let tp_rx_sdu = name("CanTp", "CanTpRxNSdu", &rx.rx_transport);
+    let dcm_rx = name("Dcm", "DcmDslProtocolRx", &rx.dcm_rx);
+    let pd_rx = name("PduR", "PduRSrcPdu", &route.source);
+    let ls_rx = name("LSduR", "LSduRPathSourcePdu", &route.source);
+    let (controller, hrh) = can_if_route(description, &rx.can_if_pdu, true)?;
+    let n_br = periods(
+        rx.n_br_ms,
+        description.schedule.counter_tick_ms,
+        &description.schedule.counter,
+    )?;
+    routing.receive.push(row(&format!(
+        "{}u, {can_rx}, 8u, FALSE, {controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
+        rx.can_id,
+    )));
+    routing
+        .ls_rx
+        .push(row(&format!("{ls_rx}, {tp_rx}, &CanTp_RxIndication")));
+    routing.tp_routes.push(row(&format!(
+        "{pd_rx}, {dcm_rx}, 0u, 0u, &Dcm_StartOfReception, &Dcm_CopyRxData, &Dcm_TpRxIndication, NULL_PTR, NULL_PTR, TRUE"
+    )));
+    tp_connections.push(row(&format!(
+        ".receive = {tp_rx_sdu}, .lower_receive = {tp_rx}, .upper_receive = {pd_rx}, .maximum_length = {}u, .rx_max_dl = 8u, .n_br = {n_br}u, .functional_rx = TRUE", rx.max_payload
+    )));
+    Ok(dcm_rx)
+}
 
 pub(super) fn append_diagnostic_transport_config(
     description: &PlanDescription,
@@ -71,18 +112,15 @@ pub(super) fn append_diagnostic_transport_config(
         // CanTp confirms through tp_routes, under its own N-SDU namespace.
         routing.pd_tx.push(row(&format!("PDUR_UP_DCM, {pd_tx_source}, PDUR_LO_CANTP, {tp_tx_sdu}, &CanTp_Transmit, NULL_PTR, NULL_PTR")));
         routing.tp_routes.push(row(&format!(
-            "{pd_rx_source}, {dcm_rx}, {pd_tx_destination}, {dcm_tx}, &Dcm_StartOfReception, &Dcm_CopyRxData, &Dcm_TpRxIndication, &Dcm_CopyTxData, &Dcm_TpTxConfirmation"
+            "{pd_rx_source}, {dcm_rx}, {pd_tx_destination}, {dcm_tx}, &Dcm_StartOfReception, &Dcm_CopyRxData, &Dcm_TpRxIndication, &Dcm_CopyTxData, &Dcm_TpTxConfirmation, FALSE"
         )));
         let diagnostic_channel = mode
             .dcm_connections
             .get(&tp.dcm_connection)
             .ok_or_else(|| PlanDiagnostic::plan_premise(&tp.dcm_connection))?;
         let channel = name("ComM", "ComMChannel", diagnostic_channel);
-        dcm_connections.push(row(&format!(
-            "{dcm_rx}, {dcm_tx}, {channel}, {pd_tx_source}"
-        )));
         tp_connections.push(row(&format!(
-            "{tp_rx_sdu}, {tp_tx_sdu}, {tp_rx}, {ls_tx_source}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {period}u, 0u, {}u, {pd_rx_source}, {pd_tx_destination}, {}u, {}u",
+            "{tp_rx_sdu}, {tp_tx_sdu}, {tp_rx}, {ls_tx_source}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {period}u, 0u, {}u, {pd_rx_source}, {pd_tx_destination}, {}u, {}u, {}u, FALSE",
             tp.buffer_bytes,
             ticks(tp.n_as_ms)?,
             ticks(tp.n_ar_ms)?,
@@ -92,7 +130,31 @@ pub(super) fn append_diagnostic_transport_config(
             ticks(tp.n_cs_ms)?,
             tp.padding,
             tp.tx_dl,
-            tp.rx_max_dl
+            tp.rx_max_dl,
+            tp.rx_block_size
+        )));
+        let functional_handles = tp
+            .functional_receives
+            .iter()
+            .map(|rx| {
+                append_functional_receive(description, symbolic, routing, &mut tp_connections, rx)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let functional_table = if functional_handles.is_empty() {
+            "NULL_PTR".to_owned()
+        } else {
+            let table = format!("dcm_functional_{dcm_rx}");
+            config_data(
+                config,
+                "Dcm",
+                &format!("static const PduIdType {table}[]"),
+                &values(&functional_handles.join(", ")),
+            );
+            table
+        };
+        dcm_connections.push(row(&format!(
+            "{dcm_rx}, {dcm_tx}, {channel}, {pd_tx_source}, {functional_table}, {}u",
+            functional_handles.len()
         )));
     }
     if let Some(tp) = transport {

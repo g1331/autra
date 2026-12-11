@@ -42,7 +42,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | 异步 force response pending | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_01143 |
 | RoE 与周期模式门控 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00149–00150、00154–00155、00159–00160、00162 |
 | 外置服务 OpStatus | 不适用（配置：ECUC_Dcm_00777）：SWS_Dcm_00732–00733、00735 |
-| 功能寻址：NRC 抑制与并发 TesterPresent（仅以功能寻址接收） | 不适用（配置：ECUC_Dcm_00710）：SWS_Dcm_00001、01666–01667 |
+| 功能寻址 | 已核对（按 Dcm Rx PDU 句柄确定请求类型，功能请求抑制 NRC 0x11、0x12、0x31、0x7E、0x7F）：SWS_Dcm_00001；差距 #821：SWS_Dcm_01666、01667，并发 TesterPresent |
 | 请求通知与确认 | 不适用（配置：ECUC_Dcm_00681、ECUC_Dcm_00816）：SWS_Dcm_00677–00678、00741–00742 |
 | ISO 计时及DSL直接闭包 | 已核对（下文固定原文与角色；dcm_contract.c response_deadline／session_transport_boundaries，生成配置与封存协议消费者）：SWS_Dcm_00027、00030 |
 | ISO 请求检查与NRC顺序 | 已核对（ISO14229-1图5/6/15；Dcm_ReadData先核算总容量，dcm_contract.c read_validation_priority／failure_and_dispatch）：SWS_Dcm_00827、01075、01622 |

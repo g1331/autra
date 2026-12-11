@@ -112,13 +112,14 @@ static const CanIf_RxPduConfigType rx[] = {
 static const CanIf_TxPduConfigType tx[] = {{0x200u, 0u, 4u, 0u, 0u, 0u, 0u}};
 /* Verifies: SWS_CANIF_00144／00523: the set carries every L-PDU and the dispatch targets. */
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType canif = {rx, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u};
+static const CanIf_ConfigType canif =
+    {rx, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u};
 /* Two Rx PDUs on one CAN ID cannot be routed. */
 static const CanIf_RxPduConfigType ambiguous[] = {
     {0x100u, 0u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR},
     {0x100u, 1u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_ConfigType invalid =
-    {ambiguous, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u};
+    {ambiguous, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u};
 static const Can_ConfigType can = {.sink = sink};
 static uint8 payload[64] = {0x11u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u};
 
@@ -184,12 +185,34 @@ static void reject_configurations(void)
     };
     const CanIf_TxPduConfigType duplicate_tx[] = {tx[0], {0x201u, 0u, 4u, 0u, 0u, 0u, 0u}};
     const CanIf_ConfigType bad_configurations[] = {
-        {NULL_PTR, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u},
-        {rx, 2u, NULL_PTR, 1u, mode, bus_off, canif_controllers, 1u},
-        {rx, 2u, tx, 1u, NULL_PTR, bus_off, canif_controllers, 1u},
-        {rx, 2u, tx, 1u, mode, NULL_PTR, canif_controllers, 1u},
-        {duplicate_rx, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u},
-        {rx, 2u, duplicate_tx, 2u, mode, bus_off, canif_controllers, 1u},
+        {NULL_PTR, 2u, tx, 1u, mode, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u},
+        {rx, 2u, NULL_PTR, 1u, mode, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u},
+        {rx, 2u, tx, 1u, NULL_PTR, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u},
+        {rx, 2u, tx, 1u, mode, NULL_PTR, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u},
+        {duplicate_rx,
+         2u,
+         tx,
+         1u,
+         mode,
+         bus_off,
+         canif_controllers,
+         1u,
+         NULL_PTR,
+         0u,
+         NULL_PTR,
+         0u},
+        {rx,
+         2u,
+         duplicate_tx,
+         2u,
+         mode,
+         bus_off,
+         canif_controllers,
+         1u,
+         NULL_PTR,
+         0u,
+         NULL_PTR,
+         0u},
     };
     CanIf_ConfigType config = canif;
     config.receive_count = CANIF_RX_CAPACITY + 1u;

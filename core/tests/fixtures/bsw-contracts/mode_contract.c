@@ -118,7 +118,11 @@ static const CanIf_ConfigType canif = {
     Ecu_HostBusSM_ControllerModeIndication,
     Ecu_HostBusSM_ControllerBusOff,
     canif_controllers,
-    1u};
+    1u,
+    NULL_PTR,
+    0u,
+    NULL_PTR,
+    0u};
 static const Can_ConfigType can = {.sink = sink};
 static const NetworkHandleType user_channels[] = {7u};
 static const ComM_UserModeConfigType users[] = {

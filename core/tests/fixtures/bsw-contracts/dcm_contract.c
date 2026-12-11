@@ -77,7 +77,8 @@ static void authentication(uint8 value)
     assert(value == 0u);
     ++authentication_calls;
 }
-static const Dcm_ConnectionConfigType config_connection[] = {{RX, TX, CHANNEL, ROUTER}};
+static const Dcm_ConnectionConfigType config_connection[] = {
+    {RX, TX, CHANNEL, ROUTER, NULL_PTR, 0u}};
 static const Dcm_ConfigType config = {
     config_connection,
     1u,

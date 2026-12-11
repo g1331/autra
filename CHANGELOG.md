@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate and rebuild CAN ECU packages and direct C consumers of the CanTp, Dcm, PduR and CanIf configuration types. The generated configuration includes CanTp receive block size and functional Rx routes, Dcm functional Rx handles, and CanIf Tx buffer and Rx filter tables. (#821)
+
 - Regenerate ECU packages and reconfigure builds that use the generated CMake project. The object library is now `autra_ecu` and the CMake variables use the `AUTRA_*` prefix. The generated README uses `build/` by default, and the generated `.clangd` reads the compilation database from there. (#897)
 
 - Delivered C typedefs `CanMode`, `EcuStatus`, `Arti_AddressCapture` and `Arti_Event` are now `Can_HostModeType`, `Ecu_StatusType`, `Arti_AddressCaptureType` and `Arti_EventType`. Append `Type` to `Ecu_HostBatch`, `Ecu_BatchCommand`, `Ecu_BatchFrame`, `Ecu_OutputRecord`, `Ecu_ProtocolRecord`, `Ecu_BatchCompletion` and `Ecu_HostSink`. In `Os_ErrorParametersType`, use snake_case snapshot fields such as `service_activate_task` and the `source_table_id` and `successor_table_id` members of `service_next_schedule_table`. Update direct C consumers' declarations, designated initializers and member accesses before regenerating ECU packages and rebuilding. (#788)

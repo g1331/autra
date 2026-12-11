@@ -25,7 +25,8 @@ enum { MODE_NO, MODE_SILENT, MODE_FULL };
 static Std_ReturnType read_did(uint8 *data);
 static void authentication(uint8 state);
 /* Restored before each input, so that an input runs alone as it does when replayed. */
-static const Dcm_ConnectionConfigType defaults_connection[] = {{RX, TX, CHANNEL, ROUTER}};
+static const Dcm_ConnectionConfigType defaults_connection[] = {
+    {RX, TX, CHANNEL, ROUTER, NULL_PTR, 0u}};
 static const Dcm_ConfigType defaults = {
     defaults_connection,
     1u,

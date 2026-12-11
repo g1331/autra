@@ -449,6 +449,13 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.container("EcuC/EcucConfigSet/EcucPduCollection", 0, Some(1))?;
     a.container(PDU, 0, None)?;
     a.integers(PDU, "PduLength", "0", U32, 1)?;
+    let metadata = "EcuC/EcucConfigSet/EcucPduCollection/MetaDataType";
+    a.container(metadata, 0, None)?;
+    let item = "EcuC/EcucConfigSet/EcucPduCollection/MetaDataType/MetaDataItem";
+    a.container(item, 1, None)?;
+    a.integers(item, "MetaDataItemLength", "0", U8, 1)?;
+    a.enumeration(item, "MetaDataItemType", "CAN_ID_32", 1)?;
+    a.reference(PDU, "MetaDataTypeRef", metadata, 0, Some(1))?;
     a.booleans(PDU, "DynamicLength", 0)?;
     a.foreign(
         PDU,
@@ -645,6 +652,15 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
             .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
     }
     a.booleans(hrh, "CanIfHrhSoftwareFilter", 1)?;
+    let range = "CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg/CanIfHrhRangeCfg";
+    a.container(range, 0, None)?;
+    a.integers(range, "CanIfHrhRangeRxPduLowerCanId CanIfHrhRangeRxPduUpperCanId CanIfHrhRangeBaseId CanIfHrhRangeMask", "0", "536870911", 0)?;
+    a.enumeration(
+        range,
+        "CanIfHrhRangeRxPduRangeCanIdType",
+        "EXTENDED STANDARD",
+        1,
+    )?;
     let buffer = "CanIf/CanIfInitCfg/CanIfBufferCfg";
     a.container(buffer, 0, None)?;
     a.integers(buffer, "CanIfBufferSize", "0", U8, 1)?;
@@ -658,6 +674,16 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         a.reference(path, &format!("{prefix}Ref"), PDU, 1, Some(1))?;
     }
     a.enumeration(rx, "CanIfRxPduCanIdType", "EXTENDED_CAN EXTENDED_FD_CAN EXTENDED_NO_FD_CAN STANDARD_CAN STANDARD_FD_CAN STANDARD_NO_FD_CAN", 0)?;
+    a.integers(rx, "CanIfRxPduCanIdMask", "0", "536870911", 0)?;
+    let rx_range = "CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdRange";
+    a.container(rx_range, 0, Some(1))?;
+    a.integers(
+        rx_range,
+        "CanIfRxPduCanIdRangeLowerCanId CanIfRxPduCanIdRangeUpperCanId",
+        "0",
+        "536870911",
+        1,
+    )?;
     a.enumeration(
         tx,
         "CanIfTxPduCanIdType",
@@ -689,6 +715,8 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     )?;
     let public = "CanIf/CanIfPublicCfg";
     a.container(public, 1, Some(1))?;
+    a.booleans(public, "CanIfMetaDataSupport", 0)?;
+    a.default(public, "CanIfMetaDataSupport", "true");
     a.booleans(public, "CanIfBusMirroringSupport CanIfDevErrorDetect CanIfEnableSecurityEventReporting CanIfGlobalTimeSupport CanIfPublicCtrlPnEnable CanIfPublicMultipleDrvSupport CanIfPublicPnSupport CanIfPublicReadRxPduDataApi CanIfPublicReadRxPduNotifyStatusApi CanIfPublicReadTxPduNotifyStatusApi CanIfPublicSetDynamicTxIdApi CanIfPublicTrcvPnEnable CanIfPublicTxBuffering CanIfPublicTxConfirmPollingSupport CanIfPublicWakeupCheckValidSupport CanIfTriggerTransmitSupport CanIfTxOfflineActiveSupport CanIfVersionInfoApi CanIfWakeupSupport", 1)?;
     a.enumeration(public, "CanIfPublicHandleTypeEnum", "UINT8 UINT16", 1)?;
 
@@ -1260,6 +1288,16 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
         1,
     )?;
     a.booleans(general, "PduRMetaDataSupport", 0)?;
+    let modules = "PduR/PduRBswModules";
+    a.container(modules, 0, None)?;
+    a.booleans(modules, "PduRCancelReceive PduRCancelTransmit PduRCommunicationInterface PduRCopyRxData PduRCopyTxData PduRLowerModule PduRReleaseRxBuffer PduRRetransmission PduRRxIndication PduRStartOfReception PduRTpRxIndication PduRTpTransmit PduRTpTxConfirmation PduRTransmit PduRTransportProtocol PduRTriggertransmit PduRTxConfirmation PduRUpperModule", 1)?;
+    a.foreign(
+        modules,
+        "PduRBswModuleRef",
+        "ECUC-MODULE-CONFIGURATION-VALUES",
+        1,
+        Some(1),
+    )?;
     let routes = "PduR/PduRRoutingPaths";
     a.container(routes, 1, Some(1))?;
     a.integers(routes, "PduRConfigurationId", "0", U16, 1)?;

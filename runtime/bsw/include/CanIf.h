@@ -104,6 +104,29 @@ typedef struct {
     uint8 driver_controller; /**< Lower CanControllerId. */
 } CanIf_ControllerConfigType;
 
+/** Slice of the static Tx pool assigned to one configured L-PDU. L-PDUs sharing
+ * the same CanIfBufferCfg repeat the same slice.
+ */
+typedef struct {
+    PduIdType pdu; /**< CanIf Tx L-PDU handle. */
+    uint32 first;  /**< First slot in the generated pool. */
+    uint8 count;   /**< Number of slots in the slice. */
+} CanIf_TxBufferRouteType;
+
+/** Selection of an L-PDU that publishes CAN_ID_32 metadata. */
+typedef enum {
+    CANIF_RX_EXACT, /**< Match the configured ID. */
+    CANIF_RX_RANGE, /**< Match an inclusive range. */
+    CANIF_RX_MASK   /**< Compare the bits selected by the mask. */
+} CanIf_RxMatchType;
+
+/** One Rx filter attached to an L-PDU that passes the received CAN ID to its user. */
+typedef struct {
+    PduIdType pdu;          /**< Matching CanIf Rx L-PDU handle. */
+    CanIf_RxMatchType kind; /**< Selection applied after checking frame type. */
+    Can_IdType limit;       /**< Inclusive upper bound or mask, without ID-type flags. */
+} CanIf_RxFilterType;
+
 /** Implementation-owned configuration (SWS_CANIF_00144). Route counts and callback pointers are
  * derived from the validated plan, not independent ECUC parameters. All storage is immutable while
  * published. */
@@ -117,6 +140,10 @@ typedef struct {
     CanIf_BusOffNotificationType bus_off; /**< Required CanIfDispatchUserCtrlBusOff callback. */
     const CanIf_ControllerConfigType *controllers; /**< Immutable controller mappings. */
     uint16 controller_count;                       /**< Number of controller mappings. */
+    const CanIf_TxBufferRouteType *buffer_routes;  /**< Nullable table of buffered Tx L-PDUs. */
+    uint16 buffer_route_count;                     /**< Number of buffered Tx L-PDUs. */
+    const CanIf_RxFilterType *filters;             /**< Nullable CAN_ID_32 routes. */
+    uint16 filter_count;                           /**< Number of entries in filters. */
 } CanIf_ConfigType;
 
 /* === Public Functions & Callbacks ======================================= */

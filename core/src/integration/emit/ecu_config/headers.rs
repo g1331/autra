@@ -337,6 +337,11 @@ pub(super) fn emit_os_and_cfg_headers(
             !mode.network.can_sm.is_empty(),
             !mode.network.can_nm.is_empty(),
         ],
+        description
+            .routes
+            .iter()
+            .filter(|route| !route.receive)
+            .find_map(|route| route.cdd.as_ref().map(|cdd| cdd.prefix.as_str())),
     );
     outputs.emit(ECU, path, bytes)?;
     for (module, definitions) in &symbolic.headers {

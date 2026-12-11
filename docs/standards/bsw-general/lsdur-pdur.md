@@ -40,7 +40,7 @@
 | 运行时错误 |  | 不适用（配置：ECUC_PduR_00291、ECUC_PduR_00356）[PduR]：SWS_BSW_00219、00222；不适用（配置：ECUC_LSduR_00001）[LSduR]：SWS_BSW_00219、00222 |
 | 生产错误 | LSduR SWS 没有定义生产错误 | 不适用（配置：ECUC_PduR_00365）[PduR]：SWS_BSW_00204、00205、00143、00046、00066、00206、00207、00208；已核对（规范原文）[LSduR]：SWS_BSW_00204、00205、00143、00046、00066、00206、00207、00208 |
 | 版本信息 API | PduR 只接受默认 false；LSduR 由现有 producer 派生 false，独立源模块 false／true 均在模块对象处拒绝 | 已核对（配置模型）[PduR]：SWS_BSW_00051、00236；不适用（配置：ECUC_PduR_00316=true）[PduR]：SWS_BSW_00064、00052、00164；已核对（`LSduR_Cfg.h` 派生发布 00004=false／STD_OFF，`generated_lsdur_off_consumers_and_startup` 从四 profile 编译／链接及实际启动验证）[LSduR]：SWS_BSW_00051、00236；不适用（归属：模块 `SWS_LSduR_NA` 排除 SRS_BSW_00407 的通用追溯；模块自身 91007 仍按所选 OFF 处理，启用签名差距见 [LSduR](../lsdur.md#已知差距)）[LSduR]：SWS_BSW_00064、00052、00164 |
-| metadata |  | 不适用（配置：ECUC_PduR_00347=true）[PduR]：SWS_BSW_00239、00240、00241、00242；不适用（配置：ECUC_LSduR_00001）[LSduR]：SWS_BSW_00239、00240、00241、00242 |
+| metadata |  | 已核对（CDD 路由借用 CanIf 完整元数据并同步透传）[PduR]：SWS_BSW_00239、00240、00241、00242；已核对（CDD 路由保持同一 PduInfoType 指针）[LSduR]：SWS_BSW_00239、00240、00241、00242 |
 | post-build 多变体 |  | 不适用（配置：ECUC_PduR_00293 声明 VARIANT-POST-BUILD）[PduR]：SWS_BSW_00226、00227、00228；不适用（配置：ECUC_LSduR_00001）[LSduR]：SWS_BSW_00226、00227、00228 |
 
 ## LSduR 映射头的必需重复处理

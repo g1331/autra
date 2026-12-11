@@ -13,9 +13,9 @@
 
 enum { PAD = 0xccu, A = 0u, B = 1u, SHARED = 2u };
 static CanTp_ConnectionConfigType connections[] = {
-    {10u, 20u, 30u, 40u, 4096u, 5u, 5u, 5u, 5u, 3u, 5u, 1u, 0u, PAD, 50u, 60u, 64u, 64u},
-    {11u, 21u, 31u, 41u, 4096u, 5u, 5u, 5u, 5u, 3u, 5u, 1u, 0u, PAD, 51u, 61u, 64u, 64u},
-    {12u, 22u, 32u, 40u, 4096u, 5u, 5u, 5u, 5u, 3u, 5u, 1u, 0u, PAD, 52u, 62u, 64u, 64u},
+    {10u, 20u, 30u, 40u, 4096u, 5u, 5u, 5u, 5u, 3u, 5u, 1u, 0u, PAD, 50u, 60u, 64u, 64u, 0u, FALSE},
+    {11u, 21u, 31u, 41u, 4096u, 5u, 5u, 5u, 5u, 3u, 5u, 1u, 0u, PAD, 51u, 61u, 64u, 64u, 0u, FALSE},
+    {12u, 22u, 32u, 40u, 4096u, 5u, 5u, 5u, 5u, 3u, 5u, 1u, 0u, PAD, 52u, 62u, 64u, 64u, 0u, FALSE},
 };
 static const CanTp_ConfigType config = {connections, 3u};
 static struct {

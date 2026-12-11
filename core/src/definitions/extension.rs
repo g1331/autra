@@ -262,6 +262,7 @@ fn load(path: &Path) -> Result<Loaded, crate::message::LocalizedText> {
         targets: Arc::new(BTreeMap::new()),
         published_information: BTreeSet::new(),
         owners: BTreeMap::new(),
+        api_service_prefixes: BTreeMap::new(),
         extensions: BTreeMap::new(),
         missing: BTreeSet::new(),
     };
@@ -378,6 +379,9 @@ fn install(
     catalog
         .published_information
         .extend(loaded.metadata.published_information.iter().cloned());
+    catalog
+        .api_service_prefixes
+        .extend(loaded.metadata.api_service_prefixes.clone());
     catalog
         .extensions
         .insert(loaded.identity.catalog_id.clone(), loaded.identity.clone());
@@ -609,6 +613,13 @@ fn parse(
         }
         names.reverse();
         let id = format!("/{}", names.join("/"));
+        if tag == "ECUC-MODULE-DEF"
+            && let Some(prefix) = child(node, "API-SERVICE-PREFIX")
+        {
+            catalog
+                .api_service_prefixes
+                .insert(id.clone(), prefix.into_owned());
+        }
         let mut entry = descriptor(id, tag, kind);
         entry.lower_multiplicity = child(node, "LOWER-MULTIPLICITY")
             .as_deref()

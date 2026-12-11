@@ -124,25 +124,29 @@ impl Names {
                     u32::from(route.destination_handle),
                 );
                 gateway.receive.handle
+            } else if let Some(cdd) = &route.cdd {
+                if route.receive {
+                    cdd.handle
+                } else {
+                    route.destination_handle
+                }
             } else if route.transport {
-                let tp = plan
-                    .diagnostic_transport
-                    .as_ref()
-                    .into_iter()
+                plan.diagnostic_transport
+                    .iter()
                     .flat_map(|tp| tp.connections())
-                    .find(|tp| {
-                        if route.receive {
-                            tp.rx_sdu == route.pdu
+                    .find_map(|tp| {
+                        if !route.receive {
+                            (tp.tx_sdu == route.pdu).then_some(tp.transmit_npdu)
+                        } else if tp.rx_sdu == route.pdu {
+                            Some(tp.request_can_if_handle)
                         } else {
-                            tp.tx_sdu == route.pdu
+                            tp.functional_receives
+                                .iter()
+                                .find(|rx| rx.rx_sdu == route.pdu)
+                                .map(|rx| rx.can_if_handle)
                         }
                     })
-                    .ok_or_else(|| PlanDiagnostic::plan_premise(&route.path))?;
-                if route.receive {
-                    tp.request_can_if_handle
-                } else {
-                    tp.transmit_npdu
-                }
+                    .ok_or_else(|| PlanDiagnostic::plan_premise(&route.path))?
             } else if route.receive {
                 plan.signals
                     .iter()

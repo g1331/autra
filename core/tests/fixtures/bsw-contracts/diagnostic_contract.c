@@ -88,7 +88,8 @@ static const PduR_TpRouteType tp_routes[] = {
      Dcm_CopyRxData,
      Dcm_TpRxIndication,
      Dcm_CopyTxData,
-     Dcm_TpTxConfirmation}};
+     Dcm_TpTxConfirmation,
+     FALSE}};
 static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_DCM, 81u, PDUR_LO_CANTP, 12u, CanTp_Transmit, NULL_PTR, NULL_PTR}};
 static const PduR_PBConfigType pdur = {23u, NULL_PTR, 0u, pdur_tx, 1u, tp_routes, 1u};
@@ -108,7 +109,11 @@ static const CanIf_ConfigType canif = {
     Ecu_HostBusSM_ControllerModeIndication,
     Ecu_HostBusSM_ControllerBusOff,
     canif_controllers,
-    1u};
+    1u,
+    NULL_PTR,
+    0u,
+    NULL_PTR,
+    0u};
 static const Can_ConfigType can = {.sink = sink};
 static const NetworkHandleType user_channels[] = {7u};
 static const ComM_UserModeConfigType users[] = {{43u, user_channels, 1u, NULL_PTR}};
@@ -132,7 +137,7 @@ static const Ecu_HostBusSM_ConfigType cdd = {bus_channels, 1u};
 static const BswM_ConfigType bswm = {user_channels, 1u, &Ecu_HostBusSM_ConfirmMode, NULL_PTR};
 static uint8 authentication_mode = 255u;
 static void publish_authentication(uint8 state) { authentication_mode = state; }
-static const Dcm_ConnectionConfigType dcm_connection[] = {{17u, 18u, 7u, 81u}};
+static const Dcm_ConnectionConfigType dcm_connection[] = {{17u, 18u, 7u, 81u, NULL_PTR, 0u}};
 static const Dcm_ConfigType dcm = {
     dcm_connection,
     1u,
@@ -147,7 +152,7 @@ static const Dcm_ConfigType dcm = {
     0u,
     NULL_PTR};
 static const CanTp_ConnectionConfigType tp =
-    {11u, 12u, 31u, 41u, 256u, 5u, 5u, 5u, 5u, 5u, 5u, 1u, 2u, 0u, 71u, 72u, 8u, 8u};
+    {11u, 12u, 31u, 41u, 256u, 5u, 5u, 5u, 5u, 5u, 5u, 1u, 2u, 0u, 71u, 72u, 8u, 8u, 0u, FALSE};
 static void receive(const uint8 bytes[8])
 {
     assert(Can_Inject(0x700u, 8u, bytes, 0u) == ECU_OK);

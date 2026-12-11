@@ -205,6 +205,7 @@ static boolean active_enabled DCM_VAR_CLEARED; /**< ActiveDiagnostic switch; Ini
 static boolean dcm_diagnostic DCM_VAR_CLEARED; /**< Diagnostic demand; Init clears. */
 static uint8 communication[CANTP_CONNECTION_CAPACITY] DCM_VAR_CLEARED; /**< Connection mode. */
 static uint32 active_connection DCM_VAR_CLEARED; /**< Admitted request and session owner. */
+static PduIdType active_receive DCM_VAR_CLEARED; /**< Actual PDU ID of the reserved request. */
 static Dcm_SesCtrlType dcm_ses DCM_VAR_CLEARED;  /**< Active session; Init selects default. */
 static Dcm_SesCtrlType dcm_pending_session
     DCM_VAR_CLEARED; /**< Session awaiting successful completion. */
@@ -403,7 +404,19 @@ static DCM_CODE boolean Dcm_ValidServiceTables(const Dcm_UdsConfigType *uds)
          (uds->routine_count <= DCM_ROUTINE_CAPACITY) && (uds->p2_star_ticks > 0u));
 }
 
-/* Called inside DCM_STATE. A protocol can admit one physical request at a time.
+static DCM_CODE boolean
+Dcm_MatchesReception(const Dcm_ConnectionConfigType *connection, PduIdType id)
+{
+    boolean matches = (connection->receive == id);
+    if (connection->functional_receives != NULL_PTR) {
+        for (uint16 i = 0u; (i < connection->functional_receive_count) && (!matches); ++i) {
+            matches = (connection->functional_receives[i] == id);
+        }
+    }
+    return matches;
+}
+
+/* Called inside DCM_STATE. A protocol can admit one request at a time.
  * An extended session and its ComM demand stay with the connection that opened it. */
 static DCM_CODE uint32 Dcm_ReceptionConnection(PduIdType id)
 {
@@ -412,8 +425,8 @@ static DCM_CODE uint32 Dcm_ReceptionConnection(PduIdType id)
         for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) &&
              (i < dcm_configuration->connection_count) && (selected == CANTP_CONNECTION_CAPACITY);
              ++i) {
-            if ((dcm_configuration->connections[i].receive == id) &&
-                (communication[i] != DCM_NO_COM) &&
+            const boolean matches = Dcm_MatchesReception(&dcm_configuration->connections[i], id);
+            if (matches && (communication[i] != DCM_NO_COM) &&
                 ((i == active_connection) ||
                  ((dcm_ses == DCM_DEFAULT_SESSION) && (!dcm_diagnostic) && (pending_active == 0u) &&
                   (!dcm_actors.published_active)))) {
@@ -1137,11 +1150,12 @@ static DCM_CODE void Dcm_PrepareWork(void)
     work->message.reqDataLen = (Dcm_MsgLenType)request_length - 1u;
     work->message.resData = &work->response[1];
     work->message.resDataLen = 0u;
-    work->message.msgAddInfo.reqType = 0u;
+    work->message.msgAddInfo.reqType =
+        (active_receive == Dcm_ActiveConnection()->receive) ? 0u : 1u;
     work->message.msgAddInfo.suppressPosResponse = 0u;
     work->message.resMaxDataLen = (Dcm_MsgLenType)dcm_configuration->buffer_length - 1u;
     work->message.idContext = 0u;
-    work->message.dcmRxPduId = Dcm_ActiveConnection()->receive;
+    work->message.dcmRxPduId = active_receive;
     work->response[0] = 0u;
     work->session = dcm_ses;
     work->session_revision = session_revision;
@@ -1184,15 +1198,29 @@ static DCM_CODE void Dcm_SettleClear(void)
     }
 }
 
+/* SWS_Dcm_00001: silence these negative results for functional requests. */
+static DCM_CODE boolean Dcm_Suppressed(const Dcm_WorkType *work)
+{
+    boolean suppressed = (work->message.msgAddInfo.suppressPosResponse == 1u);
+    if (work->response[0] == DCM_NEGATIVE) {
+        const uint8 code = work->response[2];
+        suppressed = (work->message.msgAddInfo.reqType == 1u) &&
+            ((code == DCM_E_SERVICENOTSUPPORTED) || (code == DCM_E_SUBFUNCTIONNOTSUPPORTED) ||
+             (code == DCM_E_REQUESTOUTOFRANGE) ||
+             (code == DCM_E_SUBFUNCTIONNOTSUPPORTEDINACTIVESESSION) ||
+             (code == DCM_E_SERVICENOTSUPPORTEDINACTIVESESSION));
+    }
+    return suppressed;
+}
+
 static DCM_CODE void Dcm_CompleteWork(void)
 {
     const Dcm_WorkType *const work = &dcm_work;
     SchM_Enter_Dcm_DCM_STATE();
     if ((dcm_generation == work->generation) && (dcm_s == DCM_PROCESSING)) {
         dcm_pending_session = (session_change_cancelled == TRUE) ? 0u : work->pending_session;
-        response_length = ((work->response[0] == 0u) ||
-                           ((work->message.msgAddInfo.suppressPosResponse == 1u) &&
-                            (work->response[0] != DCM_NEGATIVE)))
+        const boolean suppressed = Dcm_Suppressed(work);
+        response_length = ((work->response[0] == 0u) || suppressed)
             ? 0u
             : (PduLengthType)(work->message.resDataLen + 1u);
         if (work->setting_changed == TRUE) {
@@ -1432,6 +1460,7 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
                 Dcm_Lock();
             }
             active_connection = selected;
+            active_receive = id;
             ++dcm_generation;
             request_length = TpSduLength;
             dcm_received = 0u;
@@ -1450,7 +1479,7 @@ Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizeP
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
     SchM_Enter_Dcm_DCM_STATE();
-    if ((dcm_configuration != NULL_PTR) && (id == Dcm_ActiveConnection()->receive) &&
+    if ((dcm_configuration != NULL_PTR) && (id == active_receive) &&
         (communication[active_connection] != DCM_NO_COM) && (info != NULL_PTR) &&
         (bufferSizePtr != NULL_PTR) &&
         ((info->SduLength == 0u) || (info->SduDataPtr != NULL_PTR))) {
@@ -1474,7 +1503,7 @@ Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizeP
 DCM_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result)
 {
     SchM_Enter_Dcm_DCM_STATE();
-    if ((dcm_configuration != NULL_PTR) && (id == Dcm_ActiveConnection()->receive)) {
+    if ((dcm_configuration != NULL_PTR) && (id == active_receive)) {
         if (dcm_s == DCM_RECEIVING) {
             if ((result == E_OK) && (dcm_received == request_length) &&
                 (communication[active_connection] != DCM_NO_COM)) {

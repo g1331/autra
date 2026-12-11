@@ -10,6 +10,10 @@
 #include "PduR_CanTp.h"
 #include "SchM_PduR.h"
 #include "Det.h"
+#include "Ecu_ProfileConfig.h"
+#if (ECU_CDD_TX_ENABLED == STD_ON)
+#include "PduR_Cfg.h"
+#endif
 
 /* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -45,6 +49,31 @@ static const PduR_PBConfigType *pdur_configuration
 /* === Private Functions ================================================== */
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
+static PDUR_CODE boolean PduR_ValidTransport(const PduR_PBConfigType *config)
+{
+    boolean valid = TRUE;
+    for (uint16 i = 0u; i < config->transport_count; ++i) {
+        uint16 j;
+        const PduR_TpRouteType *route = &config->transport[i];
+        const boolean valid_tx = route->receive_only
+            ? ((route->copy_tx == NULL_PTR) && (route->confirmation == NULL_PTR))
+            : ((route->copy_tx != NULL_PTR) && (route->confirmation != NULL_PTR));
+        if ((route->start == NULL_PTR) || (route->copy_rx == NULL_PTR) ||
+            (route->receive == NULL_PTR) || (!valid_tx)) {
+            valid = FALSE;
+        }
+        for (j = 0u; j < i; ++j) {
+            const PduR_TpRouteType *prior = &config->transport[j];
+            if ((route->lower_rx == prior->lower_rx) || (route->upper_rx == prior->upper_rx) ||
+                ((route->copy_tx != NULL_PTR) && (prior->copy_tx != NULL_PTR) &&
+                 ((route->lower_tx == prior->lower_tx) || (route->upper_tx == prior->upper_tx)))) {
+                valid = FALSE;
+            }
+        }
+    }
+    return valid;
+}
+
 static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
 {
     boolean valid = FALSE;
@@ -70,9 +99,11 @@ static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
             uint16 j;
             const PduR_TxRouteType *route = &config->transmit[i];
             /* CanTp confirms through the transport routes; IF routes confirm here. */
-            if (((route->module != PDUR_UP_COM) && (route->module != PDUR_UP_DCM)) ||
+            if (((route->module != PDUR_UP_COM) && (route->module != PDUR_UP_DCM) &&
+                 (route->module != PDUR_UP_CDD)) ||
                 ((route->lower_module != PDUR_LO_LSDUR) &&
                  (route->lower_module != PDUR_LO_CANTP)) ||
+                ((route->module == PDUR_UP_CDD) && (route->lower_module != PDUR_LO_LSDUR)) ||
                 ((route->lower_module == PDUR_LO_LSDUR) && (route->confirmation == NULL_PTR)) ||
                 (route->transmit == NULL_PTR)) {
                 valid = FALSE;
@@ -86,23 +117,7 @@ static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
                 }
             }
         }
-        for (i = 0u; i < config->transport_count; ++i) {
-            uint16 j;
-            const PduR_TpRouteType *route = &config->transport[i];
-            if ((route->start == NULL_PTR) || (route->copy_rx == NULL_PTR) ||
-                (route->receive == NULL_PTR) || (route->copy_tx == NULL_PTR) ||
-                (route->confirmation == NULL_PTR)) {
-                valid = FALSE;
-            }
-            for (j = 0u; j < i; ++j) {
-                if ((route->lower_rx == config->transport[j].lower_rx) ||
-                    (route->lower_tx == config->transport[j].lower_tx) ||
-                    (route->upper_rx == config->transport[j].upper_rx) ||
-                    (route->upper_tx == config->transport[j].upper_tx)) {
-                    valid = FALSE;
-                }
-            }
-        }
+        valid = PduR_ValidTransport(config) && valid;
     }
     return valid;
 }
@@ -127,7 +142,7 @@ static PDUR_CODE const PduR_TpRouteType *PduR_Transport(PduIdType id, boolean re
         for (i = 0u; i < config->transport_count; ++i) {
             const PduR_TpRouteType *route = &config->transport[i];
             if (((receive == TRUE) && (route->lower_rx == id)) ||
-                ((receive == FALSE) && (route->lower_tx == id))) {
+                ((receive == FALSE) && (route->copy_tx != NULL_PTR) && (route->lower_tx == id))) {
                 result = route;
                 break;
             }
@@ -260,6 +275,20 @@ PDUR_CODE Std_ReturnType PduR_DcmTransmit(PduIdType TxPduId, const PduInfoType *
     return PduR_Transmit(PDUR_UP_DCM, TxPduId, PduInfoPtr);
 }
 
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h"
+#if (ECU_CDD_TX_ENABLED == STD_ON)
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h"
+PDUR_CODE Std_ReturnType PDUR_CDD_TRANSMIT(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    return PduR_Transmit(PDUR_UP_CDD, TxPduId, PduInfoPtr);
+}
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h"
+#endif
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h"
 PDUR_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();

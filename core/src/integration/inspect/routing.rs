@@ -1,11 +1,12 @@
 use super::can_id;
+use super::cdd::{self, Cdd, CddRoute};
 use super::diagnostic::DiagnosticContract;
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
 use super::signals::SignalChannel;
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +22,8 @@ pub struct PduRoute {
     pub transport: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gateway: Option<GatewayRoute>,
+    #[serde(skip)]
+    pub(in crate::integration) cdd: Option<CddRoute>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -61,48 +64,76 @@ fn reject(
 
 pub(in crate::integration) fn inspect_optional(
     graph: &Graph,
+    catalog: &crate::definitions::DefinitionCatalog,
     signals: &[SignalChannel],
     diagnostic: Option<&DiagnosticContract>,
 ) -> Result<Vec<PduRoute>, Vec<PlanDiagnostic>> {
     inspect_endpoints(
         graph,
+        catalog,
         signals,
-        diagnostic
-            .into_iter()
-            .map(|diagnostic| (diagnostic.rx_sdu.as_str(), diagnostic.tx_sdu.as_str())),
+        diagnostic.into_iter().flat_map(|diagnostic| {
+            [
+                (diagnostic.rx_sdu.as_str(), true),
+                (diagnostic.tx_sdu.as_str(), false),
+            ]
+        }),
     )
 }
 
 pub(in crate::integration) fn inspect_transport(
     graph: &Graph,
+    catalog: &crate::definitions::DefinitionCatalog,
     signals: &[SignalChannel],
     transport: &super::diagnostic::DiagnosticTransportContract,
 ) -> Result<Vec<PduRoute>, Vec<PlanDiagnostic>> {
     inspect_endpoints(
         graph,
+        catalog,
         signals,
-        transport
-            .connections()
-            .map(|tp| (tp.rx_sdu.as_str(), tp.tx_sdu.as_str())),
+        transport.connections().flat_map(|tp| {
+            [(tp.rx_sdu.as_str(), true), (tp.tx_sdu.as_str(), false)]
+                .into_iter()
+                .chain(
+                    tp.functional_receives
+                        .iter()
+                        .map(|rx| (rx.rx_sdu.as_str(), true)),
+                )
+        }),
     )
 }
 
 fn inspect_endpoints<'a>(
     graph: &Graph,
+    catalog: &crate::definitions::DefinitionCatalog,
     signals: &[SignalChannel],
-    diagnostic: impl Iterator<Item = (&'a str, &'a str)>,
+    diagnostic: impl Iterator<Item = (&'a str, bool)>,
 ) -> Result<Vec<PduRoute>, Vec<PlanDiagnostic>> {
     let mut selected: Vec<_> = super::signals::pdus(signals)
         .map(|signal| (signal.global_pdu.as_str(), signal.receive, false))
         .collect();
-    for (receive, transmit) in diagnostic {
-        selected.extend([(receive, true, true), (transmit, false, true)]);
+    selected.extend(diagnostic.map(|(pdu, receive)| (pdu, receive, true)));
+    let mut cdd_endpoints = BTreeMap::new();
+    if let Some(cdd) = Cdd::inspect(graph, catalog)? {
+        for index in graph.of_kind("ECUC-CONTAINER-VALUE") {
+            if definition_is(graph, index, "Pdu")
+                && let Some((receive, endpoint)) = cdd.endpoint(graph, index)?
+            {
+                let pdu = graph.elements[index].object.as_str();
+                if selected.iter().any(|(existing, _, _)| *existing == pdu) {
+                    return Err(unsupported(graph, index));
+                }
+                cdd_endpoints.insert(pdu, endpoint);
+                selected.push((pdu, receive, false));
+            }
+        }
     }
     let mut routes = Vec::new();
     let mut source_handles = BTreeSet::new();
     let mut destination_handles = BTreeSet::new();
     let mut direction_counts = [0u16; 2];
     for (pdu_path, receive, transport) in selected {
+        let cdd = cdd_endpoints.remove(pdu_path);
         let context = graph.index(pdu_path)?;
         let sources: Vec<_> = graph
             .of_kind("ECUC-CONTAINER-VALUE")
@@ -153,13 +184,15 @@ fn inspect_endpoints<'a>(
                 ),
             ));
         }
-        if !matches!(
-            value(graph, source, "PduRSrcPduUpTxConf", false),
-            Some("true" | "1")
-        ) || !matches!(
-            value(graph, destination, "PduRTransmissionConfirmation", false),
-            Some("true" | "1")
-        ) {
+        if (!receive || cdd.is_none())
+            && (!matches!(
+                value(graph, source, "PduRSrcPduUpTxConf", false),
+                Some("true" | "1")
+            ) || !matches!(
+                value(graph, destination, "PduRTransmissionConfirmation", false),
+                Some("true" | "1")
+            ))
+        {
             return Err(reject(
                 graph,
                 paths[0],
@@ -222,6 +255,7 @@ fn inspect_endpoints<'a>(
             receive,
             transport,
             gateway: None,
+            cdd,
         });
     }
     let input_routes: Vec<_> = graph
@@ -267,6 +301,7 @@ fn inspect_endpoints<'a>(
         }
     }
     routes.sort_by(|left, right| left.path.cmp(&right.path));
+    cdd::validate_receives(graph, &routes)?;
     Ok(routes)
 }
 
@@ -313,6 +348,7 @@ fn gateway_route(
                 receive: rx.2,
                 transmit: tx.2,
             }),
+            cdd: None,
         },
         tx.0,
     ))
