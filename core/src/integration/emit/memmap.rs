@@ -180,6 +180,7 @@ pub(in crate::integration) fn rte(
             &format!("RTE_{scope}"),
             "RTE",
             segment,
+            &placement,
             &macros,
             "RTE",
         ));
@@ -227,6 +228,7 @@ pub(in crate::integration) fn component(scope: &str) -> String {
             scope,
             scope,
             segment,
+            placement,
             &define,
             "SWC",
         ));
@@ -254,10 +256,28 @@ fn mapping_branch(
     prefix: &str,
     owner: &str,
     segment: &str,
+    placement: &str,
     definitions: &str,
     kind: &str,
 ) -> String {
     let directive = if first { "if" } else { "elif" };
+    // MSVC declaration attributes cannot follow the declarator. Use the
+    // existing START/STOP pair so older application sources still compile.
+    let (begin, end) = match segment {
+        "VAR_CLEARED_UNSPECIFIED" if placement != ".bss" => Some("bss_seg"),
+        "VAR_INIT_UNSPECIFIED" => Some("data_seg"),
+        "CONST_UNSPECIFIED" | "CONFIG_DATA_PREBUILD_UNSPECIFIED" => Some("const_seg"),
+        _ => None,
+    }
+    .map_or_else(
+        || (String::new(), String::new()),
+        |pragma| {
+            (
+                format!("MEMMAP_MSVC_PRAGMA({pragma}(push, \"{placement}\"))\n"),
+                format!("MEMMAP_MSVC_PRAGMA({pragma}(pop))\n"),
+            )
+        },
+    );
     format!(
         r#"#{directive} defined({prefix}_START_SEC_{segment})
 #undef {prefix}_START_SEC_{segment}
@@ -266,12 +286,12 @@ fn mapping_branch(
 #endif
 #define {owner}_MEMMAP_ACTIVE
 #define {prefix}_{segment}_ACTIVE
-{definitions}#elif defined({prefix}_STOP_SEC_{segment})
+{begin}{definitions}#elif defined({prefix}_STOP_SEC_{segment})
 #undef {prefix}_STOP_SEC_{segment}
 #ifndef {prefix}_{segment}_ACTIVE
 #error "Unmatched {kind} memory section"
 #endif
-#undef {prefix}_{segment}_ACTIVE
+{end}#undef {prefix}_{segment}_ACTIVE
 #undef {owner}_MEMMAP_ACTIVE
 #undef {prefix}_{segment}
 "#

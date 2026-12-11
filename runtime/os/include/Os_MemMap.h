@@ -165,7 +165,7 @@
 #endif
 #define OS_MEMMAP_ACTIVE 7
 #if defined(_MSC_VER)
-#define OS_MEMMAP MEMMAP_DATA(".bss.os")
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
 #else
 #define OS_MEMMAP __attribute__((section(".bss.os")))
 #endif
@@ -185,7 +185,7 @@
 #endif
 #define OS_MEMMAP_ACTIVE 8
 #if defined(_MSC_VER)
-#define OS_MEMMAP MEMMAP_DATA(".bss.os")
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
 #else
 #define OS_MEMMAP __attribute__((section(".bss.os")))
 #endif
@@ -205,7 +205,7 @@
 #endif
 #define OS_MEMMAP_ACTIVE 9
 #if defined(_MSC_VER)
-#define OS_MEMMAP MEMMAP_DATA(".bss.os")
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
 #else
 #define OS_MEMMAP __attribute__((section(".bss.os")))
 #endif
@@ -225,7 +225,7 @@
 #endif
 #define OS_MEMMAP_ACTIVE 10
 #if defined(_MSC_VER)
-#define OS_MEMMAP MEMMAP_DATA(".bss.os")
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
 #else
 #define OS_MEMMAP __attribute__((section(".bss.os")))
 #endif
@@ -325,7 +325,7 @@
 #endif
 #define OS_MEMMAP_ACTIVE 16
 #if defined(_MSC_VER)
-#define OS_MEMMAP MEMMAP_DATA(".bss.os")
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
 #else
 #define OS_MEMMAP __attribute__((section(".bss.os")))
 #endif
@@ -344,7 +344,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 17
-#define OS_MEMMAP        MEMMAP_DATA(".data.os")
+#define OS_MEMMAP        MEMMAP_ALLOCATE(".data.os")
 #elif defined(OS_STOP_SEC_VAR_INIT_32)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_32
@@ -360,7 +360,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 18
-#define OS_MEMMAP        MEMMAP_DATA(".data.os")
+#define OS_MEMMAP        MEMMAP_ALLOCATE(".data.os")
 #elif defined(OS_STOP_SEC_VAR_INIT_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_8
@@ -376,7 +376,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 19
-#define OS_MEMMAP        MEMMAP_DATA(".data.os")
+#define OS_MEMMAP        MEMMAP_ALLOCATE(".data.os")
 #elif defined(OS_STOP_SEC_VAR_INIT_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_UNSPECIFIED

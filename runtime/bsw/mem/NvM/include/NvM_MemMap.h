@@ -29,6 +29,7 @@
 #error "Nested NvM memory section"
 #endif
 #define NVM_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #define NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
 #elif defined(NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -37,6 +38,7 @@
 #error "Unmatched NvM pre-build configuration section"
 #endif
 #undef NVM_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #undef NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #elif defined(NVM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
