@@ -411,7 +411,20 @@ fn raw_can(sources: &mut [InputSource], scratch: &Path) -> DefinitionCatalog {
 pub(crate) fn inputs(scratch: &Path) -> (Vec<InputSource>, DefinitionCatalog) {
     let mut sources = single_component_sources();
     parameter(&mut sources, "DiagRequest", "CanTpBs", "1");
-    parameter(&mut sources, "Dsp", "DcmDspMaxDidToRead", "3");
+    // Omit the optional DID limit so three reads can produce a two-block response.
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| {
+            node.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
+                && node.children().any(|child| {
+                    child
+                        .text()
+                        .is_some_and(|text| text.ends_with("/DcmDspMaxDidToRead"))
+                })
+        },
+        |_| String::new(),
+    );
     parameter(&mut sources, "Receive", "CanIdType", "MIXED");
     functional(&mut sources, "Functional11", 0x7df, 2, false);
     functional(&mut sources, "Functional29", 0x18db33f1, 3, true);
