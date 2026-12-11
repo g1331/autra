@@ -680,6 +680,7 @@ def check_entry_bodies(binary: Path) -> list[dict]:
     cases = {
         "normal": (1,0,1,0,0,"OIiWo",0),
         "nested": (1,1,1,0,0,"OICciWo",0),
+        "cat1": (1,0,0,0,0,"OCo",0),
         "cleanup-mask": (1,0,1,0,1,"OIiEWo",0),
         "cleanup-resource": (1,0,1,0,1,"OIiEWo",0),
         "alarm": (0,0,1,1,1,"OAEaWo",0),
@@ -695,7 +696,7 @@ def check_entry_bodies(binary: Path) -> list[dict]:
         os_suites.require(f"lifecycle=Closed state={'Ready' if reason == 0 else 'Failed'} reason={reason}" in result["stdout"], result)
         result["independent_expected"] = expected
         observations.append(result)
-    for scenario in ["invalid-priority", "invalid-kernel", "invalid-tick", "invalid-cat1", "invalid-mailbox"]:
+    for scenario in ["invalid-priority", "invalid-kernel", "invalid-tick", "invalid-cat1-resource", "invalid-mailbox"]:
         result = os_suites.execute(binary, scenario)
         expected = f"entry_bodies rejection={scenario} status=8 started=0"
         os_suites.require(result["exit"] == 0 and result["stdout"] == expected and not result["stderr"], result)

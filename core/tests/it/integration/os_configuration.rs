@@ -7,6 +7,258 @@ use autosar_config_core::target::BuildTarget;
 
 const OS: &str = "/AUTOSAR/EcucDefs/Os";
 
+#[test]
+fn sc1_isrs_generate_one_identity_across_c_and_descriptions() {
+    let scratch = Scratch::new();
+    let (_, files) = project(
+        &sc1_isr_variant(),
+        &scratch.0,
+        BuildTarget::LinuxX64ControlledV1,
+    );
+    let header = file(&files, "generated/include/Os_Cfg.h");
+    assert!(header.contains("#define OS_ISR_ID_ProbeCat1 4u"));
+    assert!(header.contains("#define OS_ISR_ID_ProbeCat2 31u"));
+    let config = file(&files, "generated/src/Ecu_Config.c");
+    assert!(config.contains(".category1_isrs = UINT32_C(16)"));
+    assert!(config.contains("[OS_ISR_ID_ProbeCat1] = &OS_ISR_ENTRY(ProbeCat1)"));
+    assert!(config.contains("[OS_ISR_ID_ProbeCat2] = &OS_ISR_ENTRY(ProbeCat2)"));
+    let arti = file(&files, "generated/descriptions/Os_Arti.arxml");
+    assert!(arti.contains("/Configuration/Os/ProbeCat1</VALUE-REF>"));
+    assert!(arti.contains("/Configuration/Os/ProbeCat2</VALUE-REF>"));
+    assert!(arti.contains("<VALUE>Os_IsrEntry_ProbeCat2</VALUE>"));
+    let service = file(&files, "generated/descriptions/Os_Service.arxml");
+    assert!(service.contains("<SHORT-NAME>OS_ISR_ID_ProbeCat2</SHORT-NAME><VALUE-SPEC><NUMERICAL-VALUE-SPECIFICATION><VALUE>31</VALUE>"));
+    assert!(!service.contains("OS_ISR_ID_ProbeCat1"));
+    let metadata: serde_json::Value =
+        serde_json::from_str(file(&files, "meta/integration.json")).unwrap();
+    let os = &metadata["plan"]["schedule"]["os"];
+    assert_eq!(os["isrs"][0]["category1"], true);
+    assert_eq!(os["isrs"][1]["vector"], 31);
+    assert_eq!(os["resources"][0]["isrAccess"], 0);
+    assert_eq!(os["resources"][1]["isrAccess"], 1u32 << 31);
+    assert_eq!(os["resources"][0]["ceiling"], 5);
+    assert_eq!(os["resources"][1]["ceiling"], 5);
+}
+
+#[test]
+fn isr_vectors_and_source_ids_are_unique_and_respect_reserved_slots() {
+    for (vector, source) in [
+        (None, None),
+        (Some("0"), None),
+        (Some("1"), None),
+        (Some("30"), None),
+        (None, Some("32")),
+        (Some("2"), Some("3")),
+    ] {
+        let mut sources = single_component_sources();
+        insert_os(
+            &mut sources,
+            &isr("Probe", "CATEGORY_2", vector, source, "1", &[]),
+        );
+        rejected_at(
+            &sources,
+            "OS_ISR_VECTOR",
+            "ecuc.arxml",
+            "/Configuration/Os/Probe",
+        );
+    }
+    let mut sources = single_component_sources();
+    insert_os(
+        &mut sources,
+        &[
+            isr("A", "CATEGORY_1", Some("2"), None, "1", &[]),
+            isr("B", "CATEGORY_2", None, Some("2"), "1", &[]),
+        ]
+        .concat(),
+    );
+    rejected_at(
+        &sources,
+        "OS_ISR_VECTOR_DUPLICATE",
+        "ecuc.arxml",
+        "/Configuration/Os/B",
+    );
+    let mut sources = single_component_sources();
+    insert_os(
+        &mut sources,
+        &isr("Probe", "CATEGORY_2", None, Some("2"), "1", &[]),
+    );
+    assert_eq!(
+        build(&sources).unwrap().description().schedule.os.isrs[0].vector,
+        2
+    );
+    let mut sources = single_component_sources();
+    let all = (2..32)
+        .filter(|vector| *vector != 30)
+        .map(|vector| {
+            isr(
+                &format!("Vector{vector:02}"),
+                "CATEGORY_2",
+                Some(&vector.to_string()),
+                None,
+                "1",
+                &[],
+            )
+        })
+        .collect::<String>();
+    insert_os(&mut sources, &all);
+    assert_eq!(
+        build(&sources)
+            .unwrap()
+            .description()
+            .schedule
+            .os
+            .isrs
+            .len(),
+        29
+    );
+    insert_os(
+        &mut sources,
+        &isr("ZExtra", "CATEGORY_1", Some("2"), None, "1", &[]),
+    );
+    rejected_at(
+        &sources,
+        "OS_ISR_CAPACITY",
+        "ecuc.arxml",
+        "/Configuration/Os/ZExtra",
+    );
+}
+
+#[test]
+fn isrs_reject_invalid_category_priority_and_conflicting_c_names() {
+    for (name, category, priority, code) in [
+        ("Probe", "CATEGORY_3", "1", "VALUE_RANGE"),
+        ("Probe", "CATEGORY_2", "0", "OS_ISR_PRIORITY"),
+        ("Probe", "CATEGORY_2", "32", "OS_ISR_PRIORITY"),
+        ("GetISRID", "CATEGORY_2", "1", "OS_ISR_SYMBOL"),
+        ("ClearPendingInterrupt", "CATEGORY_2", "1", "OS_ISR_SYMBOL"),
+        ("INVALID_ISR", "CATEGORY_2", "1", "OS_ISR_SYMBOL"),
+        ("Ingress_Periodic", "CATEGORY_2", "1", "OS_ISR_SYMBOL"),
+    ] {
+        let mut sources = single_component_sources();
+        insert_os(
+            &mut sources,
+            &isr(name, category, Some("2"), None, priority, &[]),
+        );
+        rejected_at(
+            &sources,
+            code,
+            "ecuc.arxml",
+            &format!("/Configuration/Os/{name}"),
+        );
+    }
+}
+
+#[test]
+fn isr_resource_references_are_category_specific_and_exclude_the_scheduler_group() {
+    for (category, property, references) in [
+        ("CATEGORY_1", "STANDARD", vec!["Extra"]),
+        ("CATEGORY_2", "INTERNAL", vec!["Extra"]),
+        ("CATEGORY_2", "STANDARD", vec!["Extra", "Extra"]),
+    ] {
+        let mut sources = single_component_sources();
+        insert_os(
+            &mut sources,
+            &[
+                resource("Extra", property, None),
+                isr("Probe", category, Some("2"), None, "1", &references),
+            ]
+            .concat(),
+        );
+        rejected_at(
+            &sources,
+            "OS_ISR_RESOURCE",
+            "ecuc.arxml",
+            "/Configuration/Os/Probe",
+        );
+    }
+    for name in ["RES_SCHEDULER", "Alias"] {
+        let mut sources = scheduler_variant("true", false);
+        insert_os(
+            &mut sources,
+            &[
+                resource("RES_SCHEDULER", "STANDARD", None),
+                resource("Alias", "LINKED", Some("RES_SCHEDULER")),
+                isr("Probe", "CATEGORY_2", Some("2"), None, "1", &[name]),
+            ]
+            .concat(),
+        );
+        rejected_at(
+            &sources,
+            "OS_ISR_RESOURCE",
+            "ecuc.arxml",
+            "/Configuration/Os/Probe",
+        );
+    }
+}
+
+#[test]
+fn unsupported_isr_period_and_timing_protection_are_rejected() {
+    for (closing, path, xml) in [
+        // Rejects: ECUC_Os_00326
+        (
+            "</ECUC-CONTAINER-VALUE>",
+            "/Configuration/Os/ProbeCat1/Timing",
+            format!(
+                "<SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>Timing</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{OS}/OsIsr/OsIsrTimingProtection</DEFINITION-REF></ECUC-CONTAINER-VALUE></SUB-CONTAINERS>"
+            ),
+        ),
+        // Rejects: ECUC_Os_00403
+        (
+            "</PARAMETER-VALUES>",
+            "/Configuration/Os/ProbeCat1",
+            format!(
+                "<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-FLOAT-PARAM-DEF\">{OS}/OsIsr/OsIsrPeriod</DEFINITION-REF><VALUE>0.01</VALUE></ECUC-NUMERICAL-PARAM-VALUE>"
+            ),
+        ),
+    ] {
+        let mut sources = sc1_isr_variant();
+        xml_edit(
+            &mut sources,
+            "ecuc.arxml",
+            |node| named(node, "ECUC-CONTAINER-VALUE", "ProbeCat1"),
+            |text| text.replace(closing, &format!("{xml}{closing}")),
+        );
+        rejected_with(
+            &sources,
+            ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
+            "ecuc.arxml",
+            path,
+        );
+    }
+}
+
+#[test]
+fn time_constant_cannot_redeclare_a_generated_application_type() {
+    let mut sources = sc1_timing_variant();
+    replace_all(&mut sources, "/Types/uint32", "/Types/Payload");
+    xml_edit(
+        &mut sources,
+        "types.arxml",
+        |node| named(node, "IMPLEMENTATION-DATA-TYPE", "uint32"),
+        |text| {
+            text.replace(
+                "<SHORT-NAME>uint32</SHORT-NAME>",
+                "<SHORT-NAME>Payload</SHORT-NAME>",
+            )
+        },
+    );
+    assert!(
+        build(&sources).is_ok(),
+        "the receive port accepts the renamed type"
+    );
+    let sources = replaced(
+        &sources,
+        "<SHORT-NAME>SecondaryThreshold</SHORT-NAME>",
+        "<SHORT-NAME>Payload</SHORT-NAME>",
+    );
+    rejected_at(
+        &sources,
+        "OS_TIME_CONSTANT_NAME",
+        "ecuc.arxml",
+        "/Configuration/Os/Secondary/Payload",
+    );
+}
+
 /// Adds a top-level container of `definition` named `name` to the Os module.
 fn add_os_container(sources: &mut [InputSource], name: &str, definition: &str, content: &str) {
     xml_edit(
@@ -27,8 +279,6 @@ fn unselected_os_features_have_no_definition() {
     for (name, definition) in [
         // Rejects: ECUC_Os_00114
         ("Application", "OsApplication"),
-        // Rejects: ECUC_Os_00041
-        ("Isr", "OsIsr"),
         // Rejects: ECUC_Os_01000
         ("Ioc", "OsIoc"),
         // Rejects: ECUC_Os_00397

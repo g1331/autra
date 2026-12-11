@@ -92,6 +92,12 @@ ISR(ChildISR)
 }
 ISR(ParentISR)
 {
+    if (is("cat1")) {
+        check(GetISRID() == INVALID_ISR);
+        ++parents;
+        record('C');
+        return;
+    }
     check(GetISRID() == 5u);
     ++parents;
     record('I');
@@ -142,7 +148,7 @@ TASK(OwnerTask)
         vPortGenerateSimulatedInterrupt(5u);
         check(parents == 1u);
     }
-    check(workers == 1u && Os_InterruptDisabled() == 0);
+    check(workers == (is("cat1") ? 0u : 1u) && Os_InterruptDisabled() == 0);
     record('o');
     ShutdownOS(E_OK);
 }
@@ -188,7 +194,7 @@ int main(int argc, char **argv)
         entries[0u] = OS_ISR_ENTRY(ParentISR);
     } else if (is("invalid-tick")) {
         entries[1u] = OS_ISR_ENTRY(ParentISR);
-    } else if (is("invalid-cat1")) {
+    } else if (is("cat1") || is("invalid-cat1-resource")) {
         target.category1_isrs = UINT32_C(1) << 5u;
     } else if (is("invalid-mailbox")) {
         tasks[0u].kind = OS_EXTENDED_TASK;
@@ -196,7 +202,7 @@ int main(int argc, char **argv)
         interrupts.priorities[OS_INPUT_INTERRUPT] = 1u;
         entries[OS_INPUT_INTERRUPT] = OS_ISR_ENTRY(ParentISR);
     }
-    if (strncmp(scenario, "invalid-", 8u) == 0) {
+    if (!is("invalid-cat1-resource") && (is("cat1") || (strncmp(scenario, "invalid-", 8u) == 0))) {
         /* Resource validation must not mask the new callback-catalog error. */
         target.resources = NULL;
         target.resource_count = 0u;

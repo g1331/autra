@@ -27,7 +27,7 @@
 
 ## Task、Counter、Alarm 与 ScheduleTable
 
-ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式自动启动，并保留不同的 I/O 与周期事件。其他任务在已登记的 `app/` 源码中定义 `TASK(OS_TASK_ID_<ShortName>)`，可按需引用一个或两个模式，也可以由应用显式激活。应用代码可使用 `Os_Cfg.h` 中的任务、应用模式、事件和资源宏。周期 RTE 组继续由系统软件计数器驱动，默认模式必须覆盖这些触发器。一个周期组仍要求首次触发和重复间隔与 RTE 周期一致。保留所属任务的 I/O 和周期事件，附加闹钟或过期点不得另行触发这些事件。ISR 的配置与中断源绑定留在 [#198](https://github.com/g1331/autra/issues/198) 的后续阶段。
+ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式自动启动，并保留不同的 I/O 与周期事件。其他任务在已登记的 `app/` 源码中定义 `TASK(OS_TASK_ID_<ShortName>)`，可按需引用一个或两个模式，也可以由应用显式激活。应用代码可使用 `Os_Cfg.h` 中的任务、应用模式、事件和资源宏。周期 RTE 组继续由系统软件计数器驱动，默认模式必须覆盖这些触发器。一个周期组仍要求首次触发和重复间隔与 RTE 周期一致。保留所属任务的 I/O 和周期事件，附加闹钟或过期点不得另行触发这些事件。
 
 `sc1_tasks_modes_and_resource_links_are_validated_and_emitted` 核对验证计划和 ARTI 对象。原生测试 `sc1_tasks_and_resources_run_in_both_application_modes` 使用正常交付入口生成 ECU，经 CMake 构建，分别启动默认和自定义模式，检查 NON 调度点、两次 Basic 激活、Extended 事件唤醒、内部资源天花板以及链接资源共享锁。
 
@@ -43,9 +43,19 @@ ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式�
 | 调度表任务激活 | 已核对（验证每个过期点的任务引用并生成激活动作）：ECUC_Os_00066、00067 |
 | 时间常量 | 已核对（OsTimeValue 以秒配置，用关联计数器的实际分辨率换算至最近 tick，恰好半 tick 向上舍入。拒绝零、负值、舍入后为零或超出最大值的配置，使用容器短名在 `Os_Cfg.h` 发布 tick 宏）：ECUC_Os_00002、00386 |
 | GPT 通道驱动 | 不适用（配置：ECUC_Os_00371。主机运行时消费内部定时器 tick，GPT MCAL 尚未接入，`OsDriver`／`OsGptChannelRef` 在源位置拒绝）：ECUC_Os_00032、00371 |
-| 配置资源 | 已核对（`os_tasks.rs` 和 `ecu.rs`：生成 STANDARD、INTERNAL、LINKED 描述。外部资源最多八个槽，保留 ID 7 给 RES_SCHEDULER，内部资源最多两个。链接链须到达 STANDARD 根，缺失链接、指向内部资源或形成环都报 `OS_RESOURCE_LINK`。链接组保留每个名称的任务访问掩码，共享根锁，并取组内所有访问任务的最高映射优先级作为天花板。没有访问任务的资源组拒绝生成）：ECUC_Os_00050、00051、00052、00252 |
+| 配置资源 | 已核对（`os_tasks.rs` 和 `ecu.rs`：生成 STANDARD、INTERNAL、LINKED 描述。外部资源最多八个槽，保留 ID 7 给 RES_SCHEDULER，内部资源最多两个。链接链须到达 STANDARD 根，缺失链接、指向内部资源或形成环都报 `OS_RESOURCE_LINK`。链接组共享根锁，各名称保留各自的任务和 ISR 访问掩码。组内有 Cat2 ISR 时取其中最高 ISR 优先级作为天花板，否则取最高任务优先级。没有访问者的资源组拒绝生成）：ECUC_Os_00050、00051、00052、00252 |
 | 任务资源引用 | 已核对（`OsTaskResourceRef` 驱动资源访问掩码和任务的内部资源 ID。每个 FULL 任务至多绑定一个 INTERNAL，内部资源天花板取绑定任务的最高映射优先级）：ECUC_Os_00079 |
-| ISR 及其时间保护 | 不适用（配置：ECUC_Os_00041）：ECUC_Os_00041、00042、00043、00222、00223、00229、00326、00387、00388、00389、00390、00403 |
+| ISR 与外部资源引用 | 已核对（原生 `sc1_isrs_run_with_generated_entries_and_source_ids` 从生成配置启动两类 ISR，并通过 LINKED 资源验证共享天花板与逐名称访问）：ECUC_Os_00041、00042、00043 |
+| ISR 周期属性 | 不适用（配置：ECUC_Os_00403）：ECUC_Os_00403 |
+| ISR 时间保护 | 不适用（配置：ECUC_Os_00326）：ECUC_Os_00222、00223、00229、00326、00387、00388、00389、00390 |
+
+## 主机 ISR 绑定
+
+在所选 Os 中配置 `OsIsr` 和 `OsIsrCategory`。主机需要 `AutraIsrVector` 或 `AutraIsrSource`，两者同时出现时数值须相同。合法值为 2 到 31（0、1 归内核，30 归输入邮箱），同一向量只能绑定一个 ISR。`AutraIsrPriority` 为 1 到 31，数值越大越优先。三个 Autra 字段是主机目标参数。
+
+应用在已登记的 `app/` 源码中用 `ISR(<ShortName>)` 定义处理函数。生成的 `OS_ISR_ID_<ShortName>` 表示向量，Cat2 执行时也作为 `GetISRID()` 的返回值及 `DisableInterruptSource`、`EnableInterruptSource`、`ClearPendingInterrupt` 的参数。`Os_Service.arxml` 发布 Cat2 的源 ID 常量。三项服务由 `Os.h` 提供。
+
+只有 Cat2 可通过 `OsIsrResourceRef` 引用 STANDARD 或 LINKED 资源，虚拟调度器资源及其别名留给任务。任务持有 ISR 共享的资源时，天花板推迟相应优先级范围内的 Cat2 中断。
 
 ## 生成
 

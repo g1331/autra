@@ -29,7 +29,7 @@ fn official_descriptions() {
     // variants, checked against the official MOD multiplicities and targets;
     // each verified definition is emitted by at least one variant.
     // Verifies: ECUC_Arti_00055, 00056, 00057, 00058, 00059, 00060, 00061, 00062, 00063, 00068,
-    // 00069, 00071, 00072, 00073, 00074, 00075, 00079, 00080, 00081, 00086, 00087, 00088,
+    // 00069, 00071, 00072, 00073, 00074, 00075, 00079, 00080, 00081, 00082, 00083, 00086, 00087, 00088,
     // 00089, 00090, 00091, 00092, 00093, 00096, 00099, 00100, 00101, 00102, 00103, 00104,
     // 00105, 00106, 00107, 00108, 00109, 00111, 00113, 00114, 00115, 00117, 00118, 00119,
     // 00120, 00122, 00124, 00125, 00136, 00137, 00139, 00140, 00141, 00144, 00145, 00146,
@@ -43,6 +43,7 @@ fn official_descriptions() {
         ("scheduler", "Os", scheduler_variant("true", false)),
         ("sc1-tasks", "Os", sc1_tasks_variant()),
         ("sc1-timing", "Os", sc1_timing_variant()),
+        ("sc1-isr", "Os", sc1_isr_variant()),
     ] {
         let directory = scratch.0.join(label);
         std::fs::create_dir(&directory).unwrap();
@@ -127,6 +128,8 @@ fn official_descriptions() {
         "ArtiOsInstance",
         "ArtiOsIsrClass",
         "ArtiOsIsrInstance",
+        "ArtiOsIsrInstanceEcucRef",
+        "ArtiOsIsrInstanceFunction",
         "ArtiOsTaskClass",
         "ArtiOsTaskInstanceEcucRef",
         "ArtiOsTaskInstanceFunction",

@@ -129,10 +129,12 @@ OS_MEMMAP static StatusType resource_acquire(
     uint32 isr)
 {
     const uint32 depth = resource_depth[task];
+    const Os_ResourceAccessType group = Os_ResourceGroupAccess(Os_Config, resource);
+    const boolean isr_shared = group.isrs != 0u;
     if ((depth >= OS_MAX_RESOURCES) || (resource_owner[resource] != 0u) ||
         ((task < OS_MAX_TASKS) &&
          (((config->task_access & ((uint32)1u << Os_Config->tasks[task].id)) == 0u) ||
-          ((config->isr_access == 0u) && (Os_Config->tasks[task].priority > config->ceiling)))) ||
+          ((!isr_shared) && (Os_Config->tasks[task].priority > config->ceiling)))) ||
         ((task >= OS_MAX_TASKS) && ((config->isr_access & ((uint32)1u << isr)) == 0u))) {
         return E_OS_ACCESS;
     }
@@ -143,13 +145,12 @@ OS_MEMMAP static StatusType resource_acquire(
     resource_depth[task] = depth + 1u;
     resource_owner[resource] = task + 1u;
     if (task < OS_MAX_TASKS) {
-        const UBaseType_t ceiling =
-            (config->isr_access != 0u) ? (OS_MAX_PRIORITY + 1u) : config->ceiling;
+        const UBaseType_t ceiling = isr_shared ? (OS_MAX_PRIORITY + 1u) : config->ceiling;
         if (ceiling > saved_priorities[task][depth]) {
             vTaskPrioritySet(Os_BackendTaskHandle(task), ceiling);
         }
     }
-    if (config->isr_access != 0u) {
+    if (isr_shared) {
         const LONG previous = saved_interrupt_ceilings[task][depth];
         const LONG ceiling = (LONG)config->ceiling;
         (void)InterlockedExchange(&interrupt_ceiling, (ceiling > previous) ? ceiling : previous);
@@ -199,8 +200,8 @@ OS_MEMMAP StatusType Os_BackendResource(ResourceType id, sint32 acquire)
     if (resource == Os_Config->resource_count) {
         return E_OS_ID;
     }
-    /* Access is granted per configured name; a LINKED name locks and owns its
-     * group root, whose ceiling and ISR sharing it repeats (Os_TargetPrepare). */
+    /* Access is granted per configured name. Ownership and the priority
+     * ceiling cover every name sharing the same LINKED root. */
     config = &Os_Config->resources[resource];
     resource = Os_ResourceRoot(Os_Config, resource);
     taskENTER_CRITICAL();

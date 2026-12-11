@@ -508,7 +508,17 @@ pub(in crate::integration) fn inspect_composition(
     schedule
         .timing
         .validate_names(graph, &schedule.os, &composition, &names)?;
-    let mut handles = Vec::new();
+    let mut handles: Vec<_> = schedule
+        .os
+        .isrs
+        .iter()
+        .map(|isr| HandleAssignment {
+            domain: "os_isr".into(),
+            path: isr.path.clone(),
+            c_name: isr.handle(),
+            handle: u32::from(isr.vector),
+        })
+        .collect();
     for (domain, paths) in [
         (
             "os_task",

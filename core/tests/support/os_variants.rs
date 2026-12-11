@@ -114,6 +114,75 @@ fn typed_setting(kind: &str, name: &str, value: &str, format: &str, definition: 
     )
 }
 
+pub(crate) fn isr(
+    name: &str,
+    category: &str,
+    vector: Option<&str>,
+    source: Option<&str>,
+    priority: &str,
+    resources: &[&str],
+) -> String {
+    let kind = "OsIsr";
+    let mut params = setting(kind, "OsIsrCategory", category, false);
+    params.push_str(&setting(kind, "AutraIsrPriority", priority, true));
+    for (field, value) in [("AutraIsrVector", vector), ("AutraIsrSource", source)] {
+        if let Some(value) = value {
+            params.push_str(&setting(kind, field, value, true));
+        }
+    }
+    let refs = resources
+        .iter()
+        .map(|resource| reference(kind, "OsIsrResourceRef", resource))
+        .collect::<String>();
+    let mut content = format!("<PARAMETER-VALUES>{params}</PARAMETER-VALUES>");
+    if !refs.is_empty() {
+        content.push_str(&format!("<REFERENCE-VALUES>{refs}</REFERENCE-VALUES>"));
+    }
+    container(name, kind, &content)
+}
+
+pub(crate) fn sc1_isr_variant() -> Vec<InputSource> {
+    let mut sources = single_component_sources();
+    let objects = [
+        container("Ev_Probe", "OsEvent", ""),
+        resource("Gate", "STANDARD", None),
+        resource("GateAlias", "LINKED", Some("Gate")),
+        task(
+            "Task_Probe",
+            "8",
+            "1",
+            "FULL",
+            Some("Ev_Probe"),
+            &["Gate"],
+            &["OSDEFAULTAPPMODE"],
+        ),
+        isr("ProbeCat1", "CATEGORY_1", Some("4"), None, "8", &[]),
+        isr(
+            "ProbeCat2",
+            "CATEGORY_2",
+            Some("31"),
+            Some("31"),
+            "5",
+            &["GateAlias"],
+        ),
+    ];
+    insert_os(&mut sources, &objects.concat());
+    sources
+}
+
+pub(crate) fn sc1_isr_project(
+    root: &Path,
+    target: BuildTarget,
+) -> autosar_config_core::prepared::PreparedProject<'static> {
+    std::fs::create_dir_all(root).unwrap();
+    prepare_with_task_bodies(
+        &sc1_isr_variant(),
+        root,
+        target,
+        include_str!("../fixtures/os/sc1_isr_application.c"),
+    )
+}
+
 pub(crate) fn insert_os(sources: &mut [InputSource], objects: &str) {
     // Extra tasks precede the owner to exercise selection by the RTE mapping.
     xml_edit(

@@ -501,6 +501,32 @@ fn description(
         &[("Direction", "DOWN".into(), "ECUC-STRING-PARAM-DEF")],
     );
     d.class("Isr", &[]);
+    for isr in &plan.schedule.os.isrs {
+        d.instance(
+            "Isr",
+            &format!("Isr{}", isr.vector),
+            Some(&isr.path),
+            Some(usize::from(isr.vector)),
+            &[("Valid", "*Os_ArtiOsReady != 0".into())],
+            &[
+                (
+                    "Category",
+                    if isr.category1 {
+                        "CATEGORY_1"
+                    } else {
+                        "CATEGORY_2"
+                    }
+                    .into(),
+                    "ECUC-ENUMERATION-PARAM-DEF",
+                ),
+                (
+                    "Function",
+                    format!("Os_IsrEntry_{}", isr.symbol()),
+                    "ECUC-FUNCTION-NAME-DEF",
+                ),
+            ],
+        );
+    }
     d.instance(
         "Isr",
         "HostInputIsr",

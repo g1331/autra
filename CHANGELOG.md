@@ -86,6 +86,8 @@
 
 ### Added
 
+- Generate host SC1 Category 1 and Category 2 ISR bindings from `OsIsr`. Define application bodies with `ISR(ShortName)` and use generated `OS_ISR_ID_<ShortName>` values with Category 2 interrupt source services. ARTI describes both categories, and v4 metadata includes `plan.schedule.os.isrs` and per-resource ISR access masks. (#198)
+
 - Generate SC1 ECU packages with multiple software and internally timed hardware counters, tick-valued time constants, all four alarm actions, and multi-point single-shot or repeating schedule tables. Alarms and tables support relative and absolute autostart per application mode. The v4 integration metadata adds `schedule.timing` and, where configured, `additionalCounterServices`. (#198)
 
 - Generated ECU packages describe configured OS tasks, application modes, and resources under `plan.schedule.os` in `meta/integration.json`. Events may reuse a mask bit when they have no tasks in common. (#198)
