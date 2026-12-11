@@ -35,6 +35,9 @@ enum {
 #if defined(__linux__) && (__GCC_ATOMIC_LLONG_LOCK_FREE != 2)
 #error Linux host requires always-lock-free 64-bit atomics
 #endif
+#if defined(__linux__) && (__GCC_ATOMIC_INT_LOCK_FREE != 2)
+#error Linux host requires always-lock-free 32-bit atomics
+#endif
 
 /** Owned event or thread-observation handle; NULL denotes creation failure. */
 typedef HANDLE Os_HostHandleType;

@@ -8,10 +8,6 @@
 #include "Os_PortRestart.h"
 #include <string.h>
 
-#if !defined(__GCC_ATOMIC_CHAR_LOCK_FREE) || (__GCC_ATOMIC_CHAR_LOCK_FREE != 2)
-#error "Native shutdown reason requires always-lock-free byte atomics"
-#endif
-
 #ifdef __linux__
 #define OS_NATIVE_HEAP "hidden=2 controllers=2 heap=posix static=freertos "
 #else
