@@ -25,6 +25,10 @@ parking_lot = "0.12"
 autosar-config-core = { path = "../core" }
 tauri-plugin-window-state = "2"
 
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

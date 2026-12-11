@@ -2,6 +2,7 @@
 #ifndef AUTOSAR_OS_HOST_TYPES_H
 #define AUTOSAR_OS_HOST_TYPES_H
 #include "Os_Version.h"
+#include "Autra_Compiler.h"
 #include <stdint.h>
 #if defined(_WIN32)
 #include "Os_Windows.h"
@@ -21,18 +22,21 @@ enum {
         char[(sizeof(Os_Atomic32Type) == sizeof(int32_t)) ? 1 : -1]), /**< Reject incompatible
                                                                          32-bit cell width. */
     OS_ATOMIC32_ALIGN = sizeof(
-        char[(__alignof__(Os_Atomic32Type) >= __alignof__(int32_t)) ? 1 : -1]), /**< Reject
+        char[(AUTRA_ALIGNOF(Os_Atomic32Type) >= AUTRA_ALIGNOF(int32_t)) ? 1 : -1]), /**< Reject
                                                                                    under-aligned
                                                                                    32-bit cells. */
     OS_ATOMIC64_WIDTH =
         sizeof(char[(sizeof(Os_Atomic64Type) == 8u) ? 1 : -1]), /**< Reject incompatible 64-bit cell
                                                                    width. */
     OS_ATOMIC64_ALIGN =
-        sizeof(char[(__alignof__(Os_Atomic64Type) >= 8u) ? 1 : -1]), /**< Reject under-aligned
+        sizeof(char[(AUTRA_ALIGNOF(Os_Atomic64Type) >= 8u) ? 1 : -1]), /**< Reject under-aligned
                                                                         64-bit cells. */
 };
 #if defined(__linux__) && (__GCC_ATOMIC_LLONG_LOCK_FREE != 2)
 #error Linux host requires always-lock-free 64-bit atomics
+#endif
+#if defined(__linux__) && (__GCC_ATOMIC_INT_LOCK_FREE != 2)
+#error Linux host requires always-lock-free 32-bit atomics
 #endif
 
 /** Owned event or thread-observation handle; NULL denotes creation failure. */

@@ -132,7 +132,7 @@ pub(in crate::integration) fn rte(
     mode_scope: &str,
 ) -> String {
     let mut mapping = String::from(
-        "/** @file Source-derived RTE scopes; controlled x64 section placement.\n * MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n * consume the request, reject nested or mismatched RTE scopes, and clear\n * section attributes at STOP.\n */\n#include \"MemMap_Version.h\"\n",
+        "/** @file Source-derived RTE scopes; controlled x64 section placement.\n * MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n * consume the request, reject nested or mismatched RTE scopes, and clear\n * section attributes at STOP.\n */\n#include \"MemMap_Compiler.h\"\n#include \"MemMap_Version.h\"\n",
     );
     for (index, (scope, segment)) in scopes.iter().enumerate() {
         let class = if *segment == "VAR_CLEARED_UNSPECIFIED" {
@@ -159,9 +159,14 @@ pub(in crate::integration) fn rte(
             Some(section) if class == "CODE" => section.to_owned(),
             _ => format!(".{section_name}.rte.{scope}.{segment}"),
         };
+        let mapping_macro = match class {
+            "CODE" => "MEMMAP_CODE",
+            "CONST" | "CONFIG_DATA_PREBUILD" => "MEMMAP_CONST",
+            _ => "MEMMAP_DATA",
+        };
         let mut entries = vec![(
             format!("RTE_{scope}_{segment}"),
-            format!("__attribute__((section(\"{placement}\")))"),
+            format!("{mapping_macro}(\"{placement}\")"),
         )];
         // Existing SchM mode functions consume this short placement keyword.
         // Other scopes and memory classes have no consumer for a generic alias.
@@ -175,6 +180,7 @@ pub(in crate::integration) fn rte(
             &format!("RTE_{scope}"),
             "RTE",
             segment,
+            &placement,
             &macros,
             "RTE",
         ));
@@ -204,22 +210,25 @@ pub(in crate::integration) fn rte(
 /// The controlled target places runnable code beside RTE code; ownership stays with the SWC.
 pub(in crate::integration) fn component(scope: &str) -> String {
     let mut output = String::from(
-        "/** @file Default SWC sections for the controlled x64 target.\n * MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n * consume the request, reject nested or mismatched component sections, and\n * clear section attributes at STOP.\n */\n#include \"MemMap_Version.h\"\n",
+        "/** @file Default SWC sections for the controlled x64 target.\n * MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n * consume the request, reject nested or mismatched component sections, and\n * clear section attributes at STOP.\n */\n#include \"MemMap_Compiler.h\"\n#include \"MemMap_Version.h\"\n",
     );
-    for (index, (segment, placement)) in
-        [("CODE", ".rte_code"), ("VAR_CLEARED_UNSPECIFIED", ".bss")]
-            .iter()
-            .enumerate()
+    for (index, (segment, mapping_macro, placement)) in [
+        ("CODE", "MEMMAP_CODE", ".rte_code"),
+        ("VAR_CLEARED_UNSPECIFIED", "MEMMAP_DATA", ".bss"),
+    ]
+    .iter()
+    .enumerate()
     {
         let define = c_layout::defines(&[(
             format!("{scope}_{segment}"),
-            format!("__attribute__((section(\"{placement}\")))"),
+            format!("{mapping_macro}(\"{placement}\")"),
         )]);
         output.push_str(&mapping_branch(
             index == 0,
             scope,
             scope,
             segment,
+            placement,
             &define,
             "SWC",
         ));
@@ -247,10 +256,28 @@ fn mapping_branch(
     prefix: &str,
     owner: &str,
     segment: &str,
+    placement: &str,
     definitions: &str,
     kind: &str,
 ) -> String {
     let directive = if first { "if" } else { "elif" };
+    // MSVC declaration attributes cannot follow the declarator. Use the
+    // existing START/STOP pair so older application sources still compile.
+    let (begin, end) = match segment {
+        "VAR_CLEARED_UNSPECIFIED" if placement != ".bss" => Some("bss_seg"),
+        "VAR_INIT_UNSPECIFIED" => Some("data_seg"),
+        "CONST_UNSPECIFIED" | "CONFIG_DATA_PREBUILD_UNSPECIFIED" => Some("const_seg"),
+        _ => None,
+    }
+    .map_or_else(
+        || (String::new(), String::new()),
+        |pragma| {
+            (
+                format!("MEMMAP_MSVC_PRAGMA({pragma}(push, \"{placement}\"))\n"),
+                format!("MEMMAP_MSVC_PRAGMA({pragma}(pop))\n"),
+            )
+        },
+    );
     format!(
         r#"#{directive} defined({prefix}_START_SEC_{segment})
 #undef {prefix}_START_SEC_{segment}
@@ -259,12 +286,12 @@ fn mapping_branch(
 #endif
 #define {owner}_MEMMAP_ACTIVE
 #define {prefix}_{segment}_ACTIVE
-{definitions}#elif defined({prefix}_STOP_SEC_{segment})
+{begin}{definitions}#elif defined({prefix}_STOP_SEC_{segment})
 #undef {prefix}_STOP_SEC_{segment}
 #ifndef {prefix}_{segment}_ACTIVE
 #error "Unmatched {kind} memory section"
 #endif
-#undef {prefix}_{segment}_ACTIVE
+{end}#undef {prefix}_{segment}_ACTIVE
 #undef {owner}_MEMMAP_ACTIVE
 #undef {prefix}_{segment}
 "#

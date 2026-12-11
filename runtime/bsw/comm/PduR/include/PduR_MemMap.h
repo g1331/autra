@@ -3,6 +3,7 @@
  * in the toolchain's TLS sections. This mapping makes no MCU placement claim.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(PDUR_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -11,7 +12,7 @@
 #error "Nested PduR memory section"
 #endif
 #define PDUR_MEMMAP_VAR_ACTIVE
-#define PDUR_VAR_CLEARED __attribute__((section(".bss")))
+#define PDUR_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -27,7 +28,7 @@
 #error "Nested PduR memory section"
 #endif
 #define PDUR_MEMMAP_CODE_ACTIVE
-#define PDUR_CODE __attribute__((section(".text")))
+#define PDUR_CODE MEMMAP_CODE(".text")
 #elif defined(PDUR_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef PDUR_STOP_SEC_CODE

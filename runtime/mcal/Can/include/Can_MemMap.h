@@ -2,6 +2,7 @@
  * Explicit .text/.bss mapping; no MCU linker placement is implied.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if (                                                          \
     defined(CAN_START_SEC_CODE) + defined(CAN_STOP_SEC_CODE) + \
@@ -15,7 +16,7 @@
 #endif
 #define CAN_MEMMAP_OPEN
 #define CAN_MEMMAP_CODE_OPEN
-#define CAN_CODE __attribute__((section(".text")))
+#define CAN_CODE MEMMAP_CODE(".text")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CAN_START_SEC_CODE
 #elif defined(CAN_STOP_SEC_CODE)
@@ -33,7 +34,7 @@
 #endif
 #define CAN_MEMMAP_OPEN
 #define CAN_MEMMAP_VAR_OPEN
-#define CAN_VAR_CLEARED __attribute__((section(".bss")))
+#define CAN_VAR_CLEARED MEMMAP_DATA(".bss")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
 #elif defined(CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED)

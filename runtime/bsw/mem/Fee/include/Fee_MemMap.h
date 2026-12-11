@@ -2,6 +2,7 @@
  * Repeated inclusion consumes balanced module markers.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -10,7 +11,7 @@
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_VAR_ACTIVE
-#define FEE_VAR_CLEARED __attribute__((section(".bss")))
+#define FEE_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -26,7 +27,7 @@
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_CODE_ACTIVE
-#define FEE_CODE __attribute__((section(".text")))
+#define FEE_CODE MEMMAP_CODE(".text")
 #elif defined(FEE_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_STOP_SEC_CODE

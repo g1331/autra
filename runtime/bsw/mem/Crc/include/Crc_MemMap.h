@@ -2,6 +2,7 @@
  * Repeated inclusion consumes balanced module markers.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(CRC_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -10,7 +11,7 @@
 #error "Nested Crc memory section"
 #endif
 #define CRC_MEMMAP_CODE_ACTIVE
-#define CRC_CODE __attribute__((section(".text")))
+#define CRC_CODE MEMMAP_CODE(".text")
 #elif defined(CRC_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CRC_STOP_SEC_CODE

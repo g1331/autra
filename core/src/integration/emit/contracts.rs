@@ -144,6 +144,7 @@ impl ValidatedIntegrationPlan {
             "ComStack_Version.h",
             "Rte_Version.h",
             "Rte_ComM_Type.h",
+            "MemMap_Compiler.h",
             "MemMap_Version.h",
         ] {
             let asset = super::outputs::trusted_asset(&format!("runtime/common/include/{name}"))?;

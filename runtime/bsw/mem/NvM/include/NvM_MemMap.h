@@ -2,6 +2,7 @@
  * Repeated inclusion consumes balanced module markers.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(NVM_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -11,7 +12,7 @@
 #error "Nested NvM memory section"
 #endif
 #define NVM_MEMMAP_VAR_ACTIVE
-#define NVM_VAR_CLEARED __attribute__((section(".bss")))
+#define NVM_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -28,7 +29,8 @@
 #error "Nested NvM memory section"
 #endif
 #define NVM_MEMMAP_CONFIG_ACTIVE
-#define NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED __attribute__((section(".data.rel.ro")))
+MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
+#define NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
 #elif defined(NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -36,6 +38,7 @@
 #error "Unmatched NvM pre-build configuration section"
 #endif
 #undef NVM_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #undef NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #elif defined(NVM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -45,7 +48,7 @@
 #error "Nested NvM memory section"
 #endif
 #define NVM_MEMMAP_CODE_ACTIVE
-#define NVM_CODE __attribute__((section(".text")))
+#define NVM_CODE MEMMAP_CODE(".text")
 #elif defined(NVM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_STOP_SEC_CODE

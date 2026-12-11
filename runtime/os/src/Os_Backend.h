@@ -129,7 +129,7 @@ OS_MEMMAP void Os_TestInputLastTicket(uint64 ticket);
 #include "Os_MemMap.h"
 OS_MEMMAP void Os_BackendStart(AppModeType mode);
 
-OS_MEMMAP void Os_BackendShutdown(StatusType error) __attribute__((noreturn));
+OS_MEMMAP AUTRA_NORETURN void Os_BackendShutdown(StatusType error);
 
 OS_MEMMAP void Os_BackendRequestShutdown(StatusType error);
 #define OS_STOP_SEC_CODE
@@ -139,10 +139,7 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error);
 void Os_HostCaptureBeforeClose(StatusType error);
 #else
 /* No emitted function or sanitizer entry in ordinary builds. */
-static inline void __attribute__((always_inline)) Os_HostCaptureBeforeClose(StatusType error)
-{
-    (void)error;
-}
+static AUTRA_FORCE_INLINE void Os_HostCaptureBeforeClose(StatusType error) { (void)error; }
 #endif
 #ifdef __linux__
 #define OS_START_SEC_CODE

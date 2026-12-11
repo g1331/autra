@@ -296,6 +296,7 @@ def _runtime_compile_inputs(
         target / "src/Os_TaskQueue.c",
         target / f"src/host/{'linux' if linux else 'windows'}/Os_PortRestart.c",
         target / "src/host/common/Os_HostIo.c",
+        target / "src/host/common/Os_HostServices.c",
         target / "src/Os_Vector.c",
         *native_sources,
         target / "src/Os_Mailbox.c",

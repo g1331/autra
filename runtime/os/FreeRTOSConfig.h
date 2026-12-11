@@ -1,6 +1,7 @@
 /** @file FreeRTOS kernel configuration: static allocation, 1 kHz tick, 32 priorities. */
 #ifndef AUTOSAR_FREERTOS_CONFIG_H
 #define AUTOSAR_FREERTOS_CONFIG_H
+#include "Autra_Compiler.h"
 #include "Platform_Types.h"
 #define configUSE_PREEMPTION                    1
 #define configUSE_TIME_SLICING                  0
@@ -38,7 +39,7 @@ void Os_BackendBeforeSelect(const void *current, const void *next);
 #define INCLUDE_xTaskGetCurrentTaskHandle     1
 #define INCLUDE_eTaskGetState                 1
 #define INCLUDE_xTaskGetHandle                1
-void Os_BackendAssert(const char *file, sint32 line) __attribute__((noreturn));
+AUTRA_NORETURN void Os_BackendAssert(const char *file, sint32 line);
 #define configASSERT(x)                           \
     do {                                          \
         if (!(x)) {                               \

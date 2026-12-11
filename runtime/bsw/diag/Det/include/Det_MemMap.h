@@ -3,6 +3,7 @@
  * selected thread-local reporting flag. This mapping makes no MCU placement claim.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(DET_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -12,7 +13,7 @@
 #error "Nested Det memory section"
 #endif
 #define DET_MEMMAP_VAR_ACTIVE
-#define DET_VAR_CLEARED __attribute__((section(".bss")))
+#define DET_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -30,9 +31,9 @@
 #endif
 #define DET_MEMMAP_TLS_ACTIVE
 #if defined(_WIN32)
-#define DET_VAR_CLEARED_8 __attribute__((section(".tls$DET")))
+#define DET_VAR_CLEARED_8 MEMMAP_TLS(".tls$DET")
 #else
-#define DET_VAR_CLEARED_8 __attribute__((section(".tbss.det")))
+#define DET_VAR_CLEARED_8 MEMMAP_TLS(".tbss.det")
 #endif
 #elif defined(DET_STOP_SEC_VAR_CLEARED_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -50,7 +51,7 @@
 #error "Nested Det memory section"
 #endif
 #define DET_MEMMAP_CODE_ACTIVE
-#define DET_CODE __attribute__((section(".text")))
+#define DET_CODE MEMMAP_CODE(".text")
 #elif defined(DET_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_STOP_SEC_CODE
@@ -67,7 +68,7 @@
 #error "Nested Det memory section"
 #endif
 #define DET_MEMMAP_CALLOUT_ACTIVE
-#define DET_CALLOUT_CODE __attribute__((section(".text.det.Ecu_DetRuntimeCallout")))
+#define DET_CALLOUT_CODE MEMMAP_CODE(".text.det.Ecu_DetRuntimeCallout")
 #elif defined(DET_STOP_SEC_ECU_DETRUNTIMECALLOUT_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_STOP_SEC_ECU_DETRUNTIMECALLOUT_CODE

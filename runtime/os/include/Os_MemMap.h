@@ -7,6 +7,7 @@
  * This header intentionally has no include guard.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #ifndef OS_MEMMAP_ATTRIBUTES_DEFINED
 #ifdef OS_CODE
@@ -19,8 +20,13 @@
 #error OS_MEMMAP override is unsupported
 #endif
 #define OS_MEMMAP_ATTRIBUTES_DEFINED
+#if defined(_MSC_VER)
+#define OS_CODE         MEMMAP_CODE(".os_code")
+#define OS_THREAD_LOCAL __declspec(thread)
+#else
 #define OS_CODE         __attribute__((section(".os_code")))
 #define OS_THREAD_LOCAL __thread
+#endif
 #ifdef _WIN32
 #define OS_MEMMAP_CONST_SECTION       ".rdata"
 #define OS_MEMMAP_TLS_CLEARED_SECTION ".tls$OS"
@@ -78,7 +84,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 2
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_CONST_SECTION)))
+#define OS_MEMMAP        MEMMAP_CONST(OS_MEMMAP_CONST_SECTION)
 #elif defined(OS_STOP_SEC_CONFIG_DATA_PREBUILD_64)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
@@ -94,7 +100,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 3
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_CONST_SECTION)))
+#define OS_MEMMAP        MEMMAP_CONST(OS_MEMMAP_CONST_SECTION)
 #elif defined(OS_STOP_SEC_CONFIG_DATA_PREBUILD_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_CONFIG_DATA_PREBUILD_8
@@ -110,7 +116,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 4
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_CONST_SECTION)))
+#define OS_MEMMAP        MEMMAP_CONST(OS_MEMMAP_CONST_SECTION)
 #elif defined(OS_STOP_SEC_CONST_64)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_CONST_64
@@ -126,7 +132,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 5
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_CONST_SECTION)))
+#define OS_MEMMAP        MEMMAP_CONST(OS_MEMMAP_CONST_SECTION)
 #elif defined(OS_STOP_SEC_CONST_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_CONST_8
@@ -142,7 +148,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 6
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_CONST_SECTION)))
+#define OS_MEMMAP        MEMMAP_CONST(OS_MEMMAP_CONST_SECTION)
 #elif defined(OS_STOP_SEC_CONST_PTR)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_CONST_PTR
@@ -158,7 +164,11 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 7
-#define OS_MEMMAP        __attribute__((section(".bss.os")))
+#if defined(_MSC_VER)
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
+#else
+#define OS_MEMMAP __attribute__((section(".bss.os")))
+#endif
 #elif defined(OS_STOP_SEC_VAR_CLEARED_32)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_32
@@ -174,7 +184,11 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 8
-#define OS_MEMMAP        __attribute__((section(".bss.os")))
+#if defined(_MSC_VER)
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
+#else
+#define OS_MEMMAP __attribute__((section(".bss.os")))
+#endif
 #elif defined(OS_STOP_SEC_VAR_CLEARED_64)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_64
@@ -190,7 +204,11 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 9
-#define OS_MEMMAP        __attribute__((section(".bss.os")))
+#if defined(_MSC_VER)
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
+#else
+#define OS_MEMMAP __attribute__((section(".bss.os")))
+#endif
 #elif defined(OS_STOP_SEC_VAR_CLEARED_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_8
@@ -206,7 +224,11 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 10
-#define OS_MEMMAP        __attribute__((section(".bss.os")))
+#if defined(_MSC_VER)
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
+#else
+#define OS_MEMMAP __attribute__((section(".bss.os")))
+#endif
 #elif defined(OS_STOP_SEC_VAR_CLEARED_PTR)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_PTR
@@ -222,7 +244,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 11
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_TLS_CLEARED_SECTION)))
+#define OS_MEMMAP        MEMMAP_TLS(OS_MEMMAP_TLS_CLEARED_SECTION)
 #elif defined(OS_STOP_SEC_VAR_CLEARED_TLS_32)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_TLS_32
@@ -238,7 +260,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 12
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_TLS_CLEARED_SECTION)))
+#define OS_MEMMAP        MEMMAP_TLS(OS_MEMMAP_TLS_CLEARED_SECTION)
 #elif defined(OS_STOP_SEC_VAR_CLEARED_TLS_64)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_TLS_64
@@ -254,7 +276,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 13
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_TLS_CLEARED_SECTION)))
+#define OS_MEMMAP        MEMMAP_TLS(OS_MEMMAP_TLS_CLEARED_SECTION)
 #elif defined(OS_STOP_SEC_VAR_CLEARED_TLS_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_TLS_8
@@ -270,7 +292,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 14
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_TLS_CLEARED_SECTION)))
+#define OS_MEMMAP        MEMMAP_TLS(OS_MEMMAP_TLS_CLEARED_SECTION)
 #elif defined(OS_STOP_SEC_VAR_CLEARED_TLS_PTR)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_TLS_PTR
@@ -286,7 +308,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 15
-#define OS_MEMMAP        __attribute__((section(OS_MEMMAP_TLS_CLEARED_SECTION)))
+#define OS_MEMMAP        MEMMAP_TLS(OS_MEMMAP_TLS_CLEARED_SECTION)
 #elif defined(OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED
@@ -302,7 +324,11 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 16
-#define OS_MEMMAP        __attribute__((section(".bss.os")))
+#if defined(_MSC_VER)
+#define OS_MEMMAP MEMMAP_ALLOCATE(".bss.os")
+#else
+#define OS_MEMMAP __attribute__((section(".bss.os")))
+#endif
 #elif defined(OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -318,7 +344,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 17
-#define OS_MEMMAP        __attribute__((section(".data.os")))
+#define OS_MEMMAP        MEMMAP_ALLOCATE(".data.os")
 #elif defined(OS_STOP_SEC_VAR_INIT_32)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_32
@@ -334,7 +360,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 18
-#define OS_MEMMAP        __attribute__((section(".data.os")))
+#define OS_MEMMAP        MEMMAP_ALLOCATE(".data.os")
 #elif defined(OS_STOP_SEC_VAR_INIT_8)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_8
@@ -350,7 +376,7 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 19
-#define OS_MEMMAP        __attribute__((section(".data.os")))
+#define OS_MEMMAP        MEMMAP_ALLOCATE(".data.os")
 #elif defined(OS_STOP_SEC_VAR_INIT_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_UNSPECIFIED
@@ -366,7 +392,11 @@
 #error Nested OS memory section
 #endif
 #define OS_MEMMAP_ACTIVE 20
-#define OS_MEMMAP        __attribute__((section(".os_vec"), aligned(8)))
+#if defined(_MSC_VER)
+#define OS_MEMMAP MEMMAP_VECTOR(".os_vec")
+#else
+#define OS_MEMMAP __attribute__((section(".os_vec"), aligned(8)))
+#endif
 #elif defined(OS_STOP_SEC_VAR_INIT_VECTOR_PTR)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OS_STOP_SEC_VAR_INIT_VECTOR_PTR

@@ -1720,10 +1720,13 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
             .find(|(path, _)| path.ends_with(&format!("/{map_name}")))
             .unwrap();
         let map = std::str::from_utf8(map).unwrap();
-        assert!(map.contains("section(\".text\")"));
+        assert!(map.contains("MEMMAP_CODE(\".text\")"));
         std::fs::write(
             directory.join(map_name),
-            map.replace("section(\".text\")", "section(\".text.header_contract\")"),
+            map.replace(
+                "MEMMAP_CODE(\".text\")",
+                "MEMMAP_CODE(\".text.header_contract\")",
+            ),
         )
         .unwrap();
         if header.starts_with("SchM_") {
@@ -1982,7 +1985,9 @@ fn component_application_definitions_preserve_configured_sections() {
             .0
             .join(format!("generated/include/{component}_MemMap.h"));
         let map = std::fs::read_to_string(&map_path).unwrap();
-        assert!(map.contains("section(\".bss\")") && map.contains("section(\".rte_code\")"));
+        assert!(
+            map.contains("MEMMAP_DATA(\".bss\")") && map.contains("MEMMAP_CODE(\".rte_code\")")
+        );
         std::fs::write(
             map_path,
             map.replace("\".bss\"", "\".bss.application_contract\"")

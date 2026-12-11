@@ -2,6 +2,7 @@
 
 /* === Includes =========================================================== */
 #include "Can_HostLock.h"
+#include "Autra_Compiler.h"
 #include <stddef.h>
 #if defined(_WIN32)
 #include <windows.h>
@@ -26,7 +27,7 @@ typedef struct {
 /* === Private Data ======================================================= */
 /* SchM exclusive-area accounting. A strict area (driver, Det, ...) protects
  * module data only: a thread holding one must not enter another area. */
-static __thread unsigned
+static AUTRA_THREAD_LOCAL unsigned
     strict_held; /**< Actor-local owner token (zero when free); no Init reset. */
 #if defined(_WIN32)
 static CRITICAL_SECTION
@@ -47,7 +48,7 @@ static void Can_Fatal(void)
 #if defined(_WIN32)
     (void)TerminateProcess(GetCurrentProcess(), CAN_HOST_FATAL_STATUS);
     /* Self-termination never returns on success; trap if the platform refuses it. */
-    __builtin_trap();
+    AUTRA_TRAP();
 #else
     _exit(CAN_HOST_FATAL_STATUS);
 #endif

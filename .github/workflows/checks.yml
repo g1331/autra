@@ -632,14 +632,18 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Reuse the cache published by the Windows native job. Keep optional
+      # cache uploads out of the required desktop job's time budget.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: desktop-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}
-          restore-keys: desktop-cargo-windows-
+          restore-keys: |
+            desktop-cargo-windows-
+            native-cargo-windows-
       - name: Install pinned just
         run: cargo install --locked --version 1.21.0 just
       - run: npm ci --prefix ui
@@ -649,7 +653,8 @@ jobs:
       - name: Check Windows IPC recipe
         run: just ipc-check
       - run: npm run build --prefix ui
-      - run: cargo test --locked -p autosar-config-core --lib --test it
+      - name: Core tests and standalone ECU on default Visual Studio generator
+        run: cargo test --locked -p autosar-config-core --lib --test it -- --show-output
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: uv run --locked python -X utf8 -B -m unittest discover -s tests/python
       - run: cargo test --locked --profile dev -p autosar-config-desktop

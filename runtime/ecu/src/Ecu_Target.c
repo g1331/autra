@@ -606,13 +606,13 @@ StatusType Ecu_TargetPrepare(void)
 }
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-void StartupHook(void) { prepare_startup(); }
+OS_MEMMAP void StartupHook(void) { prepare_startup(); }
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-void ShutdownHook(StatusType Error)
+OS_MEMMAP void ShutdownHook(StatusType Error)
 {
     Os_Atomic32Type state =
         (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
@@ -628,7 +628,7 @@ void ShutdownHook(StatusType Error)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-void ShutdownHook(StatusType Error)
+OS_MEMMAP void ShutdownHook(StatusType Error)
 {
     Os_Atomic32Type state =
         (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
