@@ -524,7 +524,9 @@ static CANIF_CODE CanIf_BufferSlotType *CanIf_BufferSlot(const CanIf_TxAdmission
     for (uint16 i = 0u; i < canif_configuration->buffer_route_count; ++i) {
         const CanIf_TxBufferRouteType *route = &canif_configuration->buffer_routes[i];
         if (route->pdu == request->pdu.swPduHandle) {
-            for (uint32 j = route->first; j < (route->first + route->count); ++j) {
+            for (uint32 j = route->first;
+                 (j < CANIF_TX_BUFFER_CAPACITY) && (j < (route->first + route->count));
+                 ++j) {
                 CanIf_BufferSlotType *slot = &canif_pool[j];
                 if (slot->occupied && (slot->route == request->route)) {
                     selected = slot; /* SWS_CANIF_00068: replace only the same pending L-PDU. */
