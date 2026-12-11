@@ -274,16 +274,16 @@ fn native_schema_unknown_content_and_numeric_expressions_are_unsupported() {
     );
     assert_eq!(check(&expression).status, ValidationStatus::Unsupported);
     let unsupported_choice = document(
-        "<I-SIGNAL><SHORT-NAME>ArraySignal</SHORT-NAME><INIT-VALUE>\
-         <ARRAY-VALUE-SPECIFICATION/></INIT-VALUE><LENGTH>8</LENGTH></I-SIGNAL>",
+        "<I-SIGNAL><SHORT-NAME>TextSignal</SHORT-NAME><INIT-VALUE>\
+         <TEXT-VALUE-SPECIFICATION/></INIT-VALUE><LENGTH>8</LENGTH></I-SIGNAL>",
     );
     assert_eq!(
         check(&unsupported_choice).status,
         ValidationStatus::Unsupported,
         "a wider legal XML choice cannot be mistaken for a missing supported alternative"
     );
-    let duplicate_choice = unsupported_choice.replace("<ARRAY-VALUE-SPECIFICATION/>",
-        "<ARRAY-VALUE-SPECIFICATION/><NUMERICAL-VALUE-SPECIFICATION><VALUE>0</VALUE></NUMERICAL-VALUE-SPECIFICATION>");
+    let duplicate_choice = unsupported_choice.replace("<TEXT-VALUE-SPECIFICATION/>",
+        "<TEXT-VALUE-SPECIFICATION/><NUMERICAL-VALUE-SPECIFICATION><VALUE>0</VALUE></NUMERICAL-VALUE-SPECIFICATION>");
     assert_eq!(
         check(&duplicate_choice).status,
         ValidationStatus::Failed,
@@ -351,7 +351,7 @@ fn native_schema_rejects_linked_source_ancestors() {
 fn native_rule_identity_and_coverage_are_stable_and_complete() {
     let identity = rules::rule_set_identity().unwrap();
     assert_eq!(identity.release, "R24-11");
-    assert_eq!(identity.rules_version, "1.5.0");
+    assert_eq!(identity.rules_version, "1.6.0");
     assert_eq!(identity.sha256.len(), 64);
     assert_eq!(identity, rules::trusted_rule_set_identity());
 

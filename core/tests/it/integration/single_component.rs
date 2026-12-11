@@ -776,12 +776,12 @@ fn rejections_locate_application_objects() {
         "ingress.arxml",
         |node| node.has_tag_name("NONQUEUED-RECEIVER-COM-SPEC"),
         |_| {
-            "<QUEUED-RECEIVER-COM-SPEC><DATA-ELEMENT-REF DEST=\"VARIABLE-DATA-PROTOTYPE\">/Types/ValueInterface/Value</DATA-ELEMENT-REF><QUEUE-LENGTH>2</QUEUE-LENGTH></QUEUED-RECEIVER-COM-SPEC>".into()
+            "<QUEUED-RECEIVER-COM-SPEC><DATA-ELEMENT-REF DEST=\"VARIABLE-DATA-PROTOTYPE\">/Types/ValueInterface/Value</DATA-ELEMENT-REF><QUEUE-LENGTH>0</QUEUE-LENGTH></QUEUED-RECEIVER-COM-SPEC>".into()
         },
     );
     rejected_with(
         &queued,
-        unsupported,
+        ("QUEUE_LENGTH", "QUEUE_LENGTH"),
         "ingress.arxml",
         "/Application/Ingress/RxValue",
     );
@@ -2651,6 +2651,7 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
     let rx = "/Configuration/Com/Config/RxValue";
     let tx = "/Configuration/Com/Config/TxValue";
     let rx_pdu = "/Configuration/Com/Config/RxValuePdu";
+    let tx_pdu = "/Configuration/Com/Config/TxValuePdu";
     let transmit = "/Configuration/Com/Config/TxValuePdu/Transmit";
     let mode = "/Configuration/Com/Config/TxValuePdu/Transmit/ModeTrue/Periodic";
     let callbacks = "/Configuration/Rte/ComUser/Callbacks";
@@ -2737,11 +2738,11 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
         ("RxValue", "ComFirstTimeout", "0.05", "TIMEOUT_CONFLICT", rx),
         // Rejects: ECUC_Com_00119
         (
-            "RxValuePdu",
+            "TxValuePdu",
             "ComIPduSignalProcessing",
             "DEFERRED",
             "COM_FEATURE_UNSUPPORTED",
-            rx_pdu,
+            tx_pdu,
         ),
         // Rejects: ECUC_Com_00761
         (
@@ -3003,8 +3004,6 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         ("Config", "ComMaxIPduCnt", "INTEGER:2", unknown),
         // Rejects: ECUC_Com_10013
         ("Config", "ComMainFunctionRouteSignals", "", unknown),
-        // Rejects: ECUC_Com_00345
-        ("Config", "ComSignalGroup", "", unknown),
         // Rejects: ECUC_Com_00544
         ("Config", "ComGwMapping", "", unknown),
         // Rejects: ECUC_Com_10031
@@ -3082,8 +3081,6 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         ("RxValue", "ComInitialValueOnly", "BOOLEAN:false", unknown),
         // Rejects: ECUC_Com_00391
         ("RxValue", "ComSignalDataInvalidValue", "STRING:0", unknown),
-        // Rejects: ECUC_Com_00437
-        ("RxValue", "ComSignalLength", "INTEGER:4", unknown),
         // Rejects: ECUC_Com_10006
         (
             "RxValue",
@@ -3126,8 +3123,12 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
                 "TARGET_PARAMETER_UNSUPPORTED",
             ),
         ),
-        // Rejects: ECUC_Com_10027
-        ("Callbacks", "ComUserSignalGroup", "", unknown),
+        (
+            "Callbacks",
+            "ComUserSignalGroup",
+            "",
+            ("COM_CALLBACK", "COM_CALLBACK"),
+        ),
     ] {
         let (_, path, object) = owners.iter().find(|row| row.0 == owner).unwrap();
         // ComTxModeFalse is complete with the mode the runtime assumes when absent.
@@ -3150,6 +3151,26 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         };
         rejected_with(&sources, codes, "ecuc.arxml", &object);
     }
+}
+
+#[test]
+fn fixed_length_parameter_does_not_change_an_integer_signal() {
+    let mut sources = single_component_sources();
+    add_to_container(
+        &mut sources,
+        "RxValue",
+        "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal",
+        "ComSignalLength",
+        "INTEGER:4",
+        "",
+    );
+    let plan = build(&sources).unwrap();
+    assert!(
+        plan.description()
+            .signals
+            .iter()
+            .any(|signal| { signal.com_signal.ends_with("/RxValue") && signal.bit_length == 32 })
+    );
 }
 
 /// CanTp parameters and containers outside the selected physical, padded Classical CAN

@@ -1,4 +1,4 @@
-/** @file Immediate integer COM with real Rx group and PDU-level reception DM.
+/** @file Immediate COM with real Rx group and PDU-level reception DM.
  * Com enters only its own COM_STATE area and calls PduR and its users outside it:
  * a transmission is packed in the area and sent after leaving it; notifications are
  * recorded in the area and published in order by one context at a time.
@@ -8,6 +8,7 @@
 #include "Com.h"
 #include "Com_Cfg.h"
 #include "Com_Internal.h"
+#include <float.h>
 #include <stddef.h>
 #include <string.h>
 #include "SchM_Com.h"
@@ -21,10 +22,34 @@
 #endif
 
 /* === Private Macros ===================================================== */
-#define COM_BITS_PER_BYTE 8u
-#define COM_UINT32_BITS   32u
-#define COM_BYTE_LAST_BIT 7u
-#define COM_UINT32_MAX    0xffffffffu
+#define COM_BITS_PER_BYTE       8u
+#define COM_UINT32_BITS         32u
+#define COM_BYTE_LAST_BIT       7u
+#define COM_UINT32_MAX          0xffffffffu
+#define COM_STORAGE_SIZE(bytes) (((bytes) > 0u) ? (bytes) : 1u)
+
+/* === Private Types ====================================================== */
+typedef uint8 Com_FloatRepresentationType
+    [((sizeof(float32) == sizeof(uint32)) && (FLT_RADIX == 2) && (FLT_MANT_DIG == 24) &&
+      (FLT_MAX_EXP == 128))
+         ? 1
+         : -1]; /**< The platform maps float32 to binary32. */
+
+/** Snapshot ring for a queued Rx signal or for the first member of a group. */
+typedef struct {
+    uint32 offset; /**< First byte in the concatenated snapshot storage. */
+    uint16 width;  /**< Bytes per sample, including all group members if grouped. */
+    uint16 head;   /**< Oldest sample slot, in [0, configured depth). */
+    uint16 count;  /**< Unpublished sample count, at most the configured depth. */
+    boolean lost;  /**< Full ring discarded a sample since the last delivery. */
+} Com_SnapshotRingType;
+
+/** Fixed-size frames in one PDU's deferred reception ring. */
+typedef struct {
+    uint32 offset; /**< First byte of this ring's storage, including length bytes. */
+    uint16 head;   /**< Index of the oldest retained frame. */
+    uint16 count;  /**< The number of pending frames, at most the configured depth. */
+} Com_DeferredRingType;
 
 /* === Private Data ======================================================= */
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -36,6 +61,46 @@ static const Com_ConfigType *com_configuration
     COM_VAR_CLEARED; /**< Published configuration; DeInit clears. */
 /** Signal codes extended to storage width; Init reloads. */
 static uint32 signal_values[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
+/** Deferred input belongs to COM from indication until Rx main processing. */
+static uint8 deferred_storage[COM_STORAGE_SIZE(COM_DEFERRED_CAPACITY)] COM_VAR_CLEARED;
+/** Per-PDU positions in deferred storage; Init resets selected rings. */
+static Com_DeferredRingType
+    deferred_rings[(COM_DEFERRED_CAPACITY > 0u) ? COM_PDU_CAPACITY : 1u] COM_VAR_CLEARED;
+/** Pending receive data protected by COM_STATE and cleared logically on Init. */
+static uint8 snapshot_storage[COM_STORAGE_SIZE(COM_SNAPSHOT_CAPACITY)] COM_VAR_CLEARED;
+/** Per-signal positions in the queued snapshot storage; Init resets selected rows. */
+static Com_SnapshotRingType
+    snapshot_rings[(COM_SNAPSHOT_CAPACITY > 0u) ? COM_SIGNAL_CAPACITY : 1u] COM_VAR_CLEARED;
+/** Copied out of its ring before calling RTE. The callback may reenter COM. */
+static uint8 snapshot_delivery[COM_STORAGE_SIZE(COM_SNAPSHOT_VALUE_CAPACITY)] COM_VAR_CLEARED;
+static uint16 snapshot_row COM_VAR_CLEARED;   /**< Invalidated on Init or callback return. */
+static boolean snapshot_lost COM_VAR_CLEARED; /**< Loss delivered with snapshot_row. */
+/** Concatenated UINT8_N values, sized by the generated configuration. */
+static uint8 array_values[COM_STORAGE_SIZE(COM_ARRAY_CAPACITY)] COM_VAR_CLEARED;
+/** Index of the first byte for each array signal; Init computes the layout. */
+static uint32 array_offsets[(COM_ARRAY_CAPACITY > 0u) ? COM_SIGNAL_CAPACITY : 1u] COM_VAR_CLEARED;
+
+/* Group shadows are separate objects only in profiles that can access them. */
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+#if (COM_GROUP_CAPACITY > 0u)
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+/** Group member values staged independently of the I-PDU. Init reloads from configuration. */
+static uint32 shadow_values[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
+/** Group array members share the main signal offset table. Init reloads their initial bytes. */
+static uint8 shadow_arrays[COM_STORAGE_SIZE(COM_ARRAY_CAPACITY)] COM_VAR_CLEARED;
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+#define COM_SCALAR_SHADOW shadow_values
+#define COM_ARRAY_SHADOW  shadow_arrays
+#else
+#define COM_SCALAR_SHADOW signal_values
+#define COM_ARRAY_SHADOW  array_values
+#endif
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+
 static uint32
     com_ticks[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Rx-main periods left; Init resets. */
 /** Reloaded in this Rx tick; Init resets. */
@@ -99,11 +164,75 @@ static COM_CODE uint16 Com_FindSignal(Com_SignalIdType id)
     return index;
 }
 
-static COM_CODE uint32 Com_Mask(uint8 width)
+static COM_CODE const Com_SignalGroupConfigType *Com_GroupOf(
+    const Com_ConfigType *config,
+    uint16 row)
+{
+    uint16 index;
+    const Com_SignalGroupConfigType *result = NULL_PTR;
+    for (index = 0u; (index < config->group_count) && (result == NULL_PTR); ++index) {
+        const Com_SignalGroupConfigType *group = &config->groups[index];
+        if ((row >= group->first_signal) && ((row - group->first_signal) < group->signal_count)) {
+            result = group;
+        }
+    }
+    return result;
+}
+
+static COM_CODE const Com_SignalGroupConfigType *Com_FindGroup(Com_SignalGroupIdType id)
+{
+    uint16 index;
+    const Com_SignalGroupConfigType *result = NULL_PTR;
+    for (index = 0u; (index < com_configuration->group_count) && (result == NULL_PTR); ++index) {
+        const Com_SignalGroupConfigType *group = &com_configuration->groups[index];
+        if (group->id == id) {
+            result = group;
+        }
+    }
+    return result;
+}
+
+static COM_CODE boolean Com_Notifies(const Com_ConfigType *config, uint16 row)
+{
+    const Com_SignalGroupConfigType *group = Com_GroupOf(config, row);
+    return (group == NULL_PTR) || (row == group->first_signal);
+}
+
+static COM_CODE void Com_CopyShadow(uint16 row, boolean to_shadow)
+{
+    const Com_SignalConfigType *signal = &com_configuration->signals[row];
+    if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+        uint8 *const live = &array_values[array_offsets[row]];
+        uint8 *const shadow = &COM_ARRAY_SHADOW[array_offsets[row]];
+        const uint16 length = signal->bit_length / COM_BITS_PER_BYTE;
+        (void)memcpy((to_shadow ? shadow : live), (to_shadow ? live : shadow), length);
+    } else if (to_shadow) {
+        COM_SCALAR_SHADOW[row] = signal_values[row];
+    } else {
+        signal_values[row] = COM_SCALAR_SHADOW[row];
+    }
+}
+
+static COM_CODE uint32 *Com_ScalarBuffer(uint16 row)
+{
+    const boolean grouped =
+        (COM_GROUP_CAPACITY > 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR);
+    return grouped ? &COM_SCALAR_SHADOW[row] : &signal_values[row];
+}
+
+static COM_CODE uint8 *Com_ArrayBuffer(uint16 row)
+{
+    const boolean grouped =
+        (COM_GROUP_CAPACITY > 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR);
+    const uint32 offset = array_offsets[row];
+    return grouped ? &COM_ARRAY_SHADOW[offset] : &array_values[offset];
+}
+
+static COM_CODE uint32 Com_Mask(uint16 width)
 {
     const uint32 mask = COM_UINT32_MAX;
-    const uint8 distance = COM_UINT32_BITS - width;
-    const uint8 shift = distance % COM_UINT32_BITS;
+    const uint16 distance = COM_UINT32_BITS - width;
+    const uint16 shift = distance % COM_UINT32_BITS;
     return mask >> shift;
 }
 
@@ -122,22 +251,22 @@ static COM_CODE uint32 Com_Extend(const Com_SignalConfigType *signal, uint32 raw
     return extended;
 }
 
-static COM_CODE uint16 Com_Bit(const Com_SignalConfigType *signal, uint8 ordinal)
+static COM_CODE uint16 Com_Bit(const Com_SignalConfigType *signal, uint16 ordinal)
 {
     uint16 bit = signal->start_bit;
     if (signal->big_endian) {
         bit ^= COM_BYTE_LAST_BIT;
-        bit += (uint16)ordinal;
+        bit += ordinal;
         bit ^= COM_BYTE_LAST_BIT;
     } else {
-        bit += (uint16)ordinal;
+        bit += ordinal;
     }
     return bit;
 }
 
-static COM_CODE uint8 Com_Shift(const Com_SignalConfigType *signal, uint8 ordinal)
+static COM_CODE uint16 Com_Shift(const Com_SignalConfigType *signal, uint16 ordinal)
 {
-    uint8 shift = ordinal;
+    uint16 shift = ordinal;
     if (signal->big_endian) {
         shift = signal->bit_length;
         --shift;
@@ -157,10 +286,17 @@ static COM_CODE void Com_Pack(uint16 index, uint8 *bytes)
     }
     for (row = pdu->first_signal; row < end; ++row) {
         const Com_SignalConfigType *signal = &com_configuration->signals[row];
-        uint8 ordinal;
+        uint16 ordinal;
+        if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+            (void)memcpy(
+                &bytes[signal->start_bit / COM_BITS_PER_BYTE],
+                &array_values[array_offsets[row]],
+                signal->bit_length / COM_BITS_PER_BYTE);
+            continue;
+        }
         for (ordinal = 0u; ordinal < signal->bit_length; ++ordinal) {
             const uint16 bit = Com_Bit(signal, ordinal);
-            const uint8 shift = Com_Shift(signal, ordinal);
+            const uint16 shift = Com_Shift(signal, ordinal);
             const uint16 offset = bit / COM_BITS_PER_BYTE;
             const uint8 mask = (uint8)(1u << (bit % COM_BITS_PER_BYTE));
             const uint8 cleared = (uint8)~mask;
@@ -172,31 +308,198 @@ static COM_CODE void Com_Pack(uint16 index, uint8 *bytes)
     }
 }
 
-static COM_CODE void Com_Unpack(uint16 row, const PduInfoType *info)
+static COM_CODE boolean Com_Decode(uint16 row, const PduInfoType *info)
 {
     const Com_SignalConfigType *signal = &com_configuration->signals[row];
-    uint32 raw = 0u;
-    uint8 ordinal = 0u;
-    while (ordinal < signal->bit_length) {
-        const uint16 bit = Com_Bit(signal, ordinal);
-        const uint16 offset = bit / COM_BITS_PER_BYTE;
-        if (offset >= info->SduLength) {
-            break;
-        }
-        const uint32 byte = (uint32)info->SduDataPtr[offset];
-        const uint16 bit_in_byte = bit % COM_BITS_PER_BYTE;
-        const uint32 shifted = byte >> bit_in_byte;
-        const uint32 value = shifted & 1u;
-        raw |= value << Com_Shift(signal, ordinal);
-        ++ordinal;
-    }
+    const uint16 last = Com_Bit(signal, signal->bit_length - 1u);
+    const boolean complete = (last / COM_BITS_PER_BYTE) < info->SduLength;
     /* SWS_Com_00574: update and notify only when all bits were received. */
-    if (ordinal == signal->bit_length) {
-        signal_values[row] = Com_Extend(signal, raw);
-        if (receptions_owed[row] != COM_UINT32_MAX) {
-            ++receptions_owed[row];
+    if (complete) {
+        if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+            const uint16 offset = signal->start_bit / COM_BITS_PER_BYTE;
+            const uint16 length = signal->bit_length / COM_BITS_PER_BYTE;
+            (void)memcpy(&array_values[array_offsets[row]], &info->SduDataPtr[offset], length);
+        } else {
+            uint32 raw = 0u;
+            uint16 ordinal;
+            for (ordinal = 0u; ordinal < signal->bit_length; ++ordinal) {
+                const uint16 bit = Com_Bit(signal, ordinal);
+                const uint16 offset = bit / COM_BITS_PER_BYTE;
+                const uint32 byte = (uint32)info->SduDataPtr[offset];
+                const uint16 bit_in_byte = bit % COM_BITS_PER_BYTE;
+                const uint32 shifted = byte >> bit_in_byte;
+                const uint32 value = shifted & 1u;
+                raw |= value << Com_Shift(signal, ordinal);
+            }
+            signal_values[row] = Com_Extend(signal, raw);
         }
-        timeout_last[row] = FALSE;
+    }
+    return complete;
+}
+
+static COM_CODE uint16 Com_SnapshotWidth(const Com_SignalConfigType *signal)
+{
+    return (signal->type == COM_UINT8_N) ? (signal->bit_length / COM_BITS_PER_BYTE)
+                                         : (uint16)sizeof(uint32);
+}
+
+static COM_CODE uint16 Com_SnapshotEnd(const Com_ConfigType *config, uint16 row)
+{
+    const Com_SignalGroupConfigType *group = Com_GroupOf(config, row);
+    return (group != NULL_PTR) ? (group->first_signal + group->signal_count) : (row + 1u);
+}
+
+static COM_CODE boolean Com_EnqueueSnapshot(uint16 row, uint16 depth)
+{
+    Com_SnapshotRingType *const ring = &snapshot_rings[row];
+    const boolean stored = ring->count < depth;
+    if (stored) {
+        const uint16 end = Com_SnapshotEnd(com_configuration, row);
+        const uint32 slot = ((uint32)ring->head + (uint32)ring->count) % (uint32)depth;
+        uint32 offset = ring->offset + (slot * (uint32)ring->width);
+        uint16 member;
+        for (member = row; member < end; ++member) {
+            const Com_SignalConfigType *signal = &com_configuration->signals[member];
+            const uint16 width = Com_SnapshotWidth(signal);
+            if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+                (void)
+                    memcpy(&snapshot_storage[offset], &array_values[array_offsets[member]], width);
+            } else {
+                (void)memcpy(
+                    (void *)&snapshot_storage[offset],
+                    (const void *)&signal_values[member],
+                    width);
+            }
+            offset += width;
+        }
+        ++ring->count;
+    } else {
+        ring->lost = TRUE;
+    }
+    return stored;
+}
+
+static COM_CODE void Com_TakeSnapshot(uint16 row)
+{
+    Com_SnapshotRingType *const ring = &snapshot_rings[row];
+    const uint16 depth = com_configuration->signals[row].notification_depth;
+    const uint32 offset = ring->offset + ((uint32)ring->head * (uint32)ring->width);
+    (void)memcpy(snapshot_delivery, &snapshot_storage[offset], ring->width);
+    snapshot_row = row;
+    snapshot_lost = ring->lost;
+    ring->lost = FALSE;
+    --ring->count;
+    ++ring->head;
+    if (ring->head == depth) {
+        ring->head = 0u;
+    }
+}
+
+static COM_CODE void Com_RecordReception(uint16 row)
+{
+    const uint16 depth = com_configuration->signals[row].notification_depth;
+    boolean stored = TRUE;
+    if ((COM_SNAPSHOT_CAPACITY > 0u) && (depth != 0u)) {
+        stored = Com_EnqueueSnapshot(row, depth);
+    }
+    if (stored && (receptions_owed[row] != COM_UINT32_MAX)) {
+        ++receptions_owed[row];
+    }
+    timeout_last[row] = FALSE;
+}
+
+static COM_CODE boolean Com_RowsComplete(uint16 first, uint16 end, PduLengthType length)
+{
+    uint16 row;
+    boolean complete = TRUE;
+    for (row = first; (row < end) && complete; ++row) {
+        const Com_SignalConfigType *signal = &com_configuration->signals[row];
+        const uint16 last = Com_Bit(signal, signal->bit_length - 1u);
+        complete = (last / COM_BITS_PER_BYTE) < length;
+    }
+    return complete;
+}
+
+static COM_CODE void Com_UnpackGroup(
+    const Com_SignalGroupConfigType *group,
+    const PduInfoType *info)
+{
+    const uint16 end = group->first_signal + group->signal_count;
+    if (Com_RowsComplete(group->first_signal, end, info->SduLength)) {
+        uint16 row;
+        for (row = group->first_signal; row < end; ++row) {
+            /* The preceding pass checks the entire group before committing any member. */
+            (void)Com_Decode(row, info);
+        }
+        Com_RecordReception(group->first_signal);
+    }
+}
+
+static COM_CODE void Com_Unpack(const Com_PduConfigType *pdu, const PduInfoType *info)
+{
+    const uint16 end = pdu->first_signal + pdu->signal_count;
+    uint16 row;
+    for (row = pdu->first_signal; row < end; ++row) {
+        const Com_SignalGroupConfigType *group =
+            (COM_GROUP_CAPACITY > 0u) ? Com_GroupOf(com_configuration, row) : NULL_PTR;
+        if (group != NULL_PTR) {
+            if (row == group->first_signal) {
+                Com_UnpackGroup(group, info);
+            }
+            continue;
+        }
+        if (Com_Decode(row, info)) {
+            Com_RecordReception(row);
+        }
+    }
+}
+
+static COM_CODE void Com_Defer(uint16 index, const Com_PduConfigType *pdu, const PduInfoType *info)
+{
+    Com_DeferredRingType *const ring = &deferred_rings[index];
+    const uint16 depth = pdu->deferred_depth;
+    if (ring->count == depth) {
+        const uint16 end = pdu->first_signal + pdu->signal_count;
+        uint16 row;
+        for (row = pdu->first_signal; row < end; ++row) {
+            if (com_configuration->signals[row].notification_depth != 0u) {
+                const uint16 last = Com_SnapshotEnd(com_configuration, row);
+                if (Com_RowsComplete(row, last, info->SduLength)) {
+                    snapshot_rings[row].lost = TRUE;
+                }
+            }
+        }
+    } else {
+        const uint32 slot = ((uint32)ring->head + (uint32)ring->count) % (uint32)depth;
+        const uint32 offset = ring->offset + (slot * ((uint32)pdu->length + 1u));
+        const uint8 length = (info->SduLength < pdu->length) ? (uint8)info->SduLength : pdu->length;
+        deferred_storage[offset] = length;
+        if (length != 0u) {
+            (void)memcpy(&deferred_storage[offset + 1u], info->SduDataPtr, length);
+        }
+        ++ring->count;
+    }
+}
+
+static COM_CODE void Com_ProcessDeferred(void)
+{
+    uint16 index;
+    for (index = 0u; index < com_configuration->pdu_count; ++index) {
+        const Com_PduConfigType *pdu = &com_configuration->pdus[index];
+        Com_DeferredRingType *const ring = &deferred_rings[index];
+        while (ring->count != 0u) {
+            const uint32 offset = ring->offset + ((uint32)ring->head * ((uint32)pdu->length + 1u));
+            const PduInfoType info = {
+                &deferred_storage[offset + 1u],
+                NULL_PTR,
+                deferred_storage[offset]};
+            Com_Unpack(pdu, &info);
+            --ring->count;
+            ++ring->head;
+            if (ring->head == pdu->deferred_depth) {
+                ring->head = 0u;
+            }
+        }
     }
 }
 
@@ -212,6 +515,21 @@ static COM_CODE sint32 Com_Signed(uint32 raw)
         value = (sint32)raw;
     }
     return value;
+}
+
+static COM_CODE uint32 Com_BooleanCode(const void *data)
+{
+    /* Read the object representation so noncanonical inputs normalize safely. */
+    uint8 bytes[sizeof(boolean)];
+    size_t index;
+    uint32 raw = 0u;
+    (void)memcpy((void *)bytes, data, sizeof(bytes));
+    for (index = 0u; (index < sizeof(bytes)) && (raw == 0u); ++index) {
+        if (bytes[index] != 0u) {
+            raw = 1u;
+        }
+    }
+    return raw;
 }
 
 static COM_CODE boolean
@@ -235,7 +553,11 @@ Com_LoadSignal(const Com_SignalConfigType *signal, const void *data, uint32 *raw
             break;
         }
         case COM_UINT32:
+        case COM_FLOAT32:
             (void)memcpy((void *)&unsigned_value, data, sizeof(unsigned_value));
+            break;
+        case COM_BOOLEAN:
+            unsigned_value = Com_BooleanCode(data);
             break;
         case COM_SINT8: {
             sint8 value;
@@ -282,8 +604,14 @@ static COM_CODE void Com_StoreSignal(const Com_SignalConfigType *signal, uint32 
             break;
         }
         case COM_UINT32:
+        case COM_FLOAT32:
             (void)memcpy(data, (const void *)&raw, sizeof(raw));
             break;
+        case COM_BOOLEAN: {
+            const boolean value = raw != 0u;
+            (void)memcpy(data, (const void *)&value, sizeof(value));
+            break;
+        }
         case COM_SINT8: {
             const sint32 extended = Com_Signed(raw);
             const sint8 value = (sint8)extended;
@@ -301,6 +629,25 @@ static COM_CODE void Com_StoreSignal(const Com_SignalConfigType *signal, uint32 
             (void)memcpy(data, (const void *)&value, sizeof(value));
             break;
         }
+    }
+}
+
+static COM_CODE void Com_InitializeSignal(uint16 row)
+{
+    const Com_SignalConfigType *signal = &com_configuration->signals[row];
+    if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+        uint8 *const destination = &array_values[array_offsets[row]];
+        const uint16 length = signal->bit_length / COM_BITS_PER_BYTE;
+        if (signal->array_initial != NULL_PTR) {
+            (void)memcpy(destination, signal->array_initial, length);
+        } else {
+            (void)memset(destination, 0, length);
+        }
+    } else {
+        signal_values[row] = Com_Extend(signal, signal->initial_value);
+    }
+    if ((COM_GROUP_CAPACITY > 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR)) {
+        Com_CopyShadow(row, TRUE);
     }
 }
 
@@ -329,8 +676,7 @@ static COM_CODE void Com_RestartRx(boolean initialize)
                 const uint16 end = pdu->first_signal + pdu->signal_count;
                 uint16 row;
                 for (row = pdu->first_signal; row < end; ++row) {
-                    const Com_SignalConfigType *signal = &com_configuration->signals[row];
-                    signal_values[row] = Com_Extend(signal, signal->initial_value);
+                    Com_InitializeSignal(row);
                 }
             }
             /* First timeout zero: nothing is monitored until a reception (SWS_Com_00716). */
@@ -347,6 +693,8 @@ static COM_CODE void Com_Reset(void)
     receive_started = FALSE;
     monitoring = FALSE;
     reception_before_main = FALSE;
+    snapshot_row = COM_SIGNAL_CAPACITY;
+    snapshot_lost = FALSE;
     for (index = 0u; index < COM_SIGNAL_CAPACITY; ++index) {
         signal_values[index] = 0u;
         receptions_owed[index] = 0u;
@@ -358,6 +706,10 @@ static COM_CODE void Com_Reset(void)
         com_ticks[index] = 0u;
         com_rx_reloaded[index] = FALSE;
         tx_mode_false[index] = FALSE;
+        if (COM_DEFERRED_CAPACITY > 0u) {
+            deferred_rings[index].count = 0u;
+            deferred_rings[index].head = 0u;
+        }
     }
 }
 
@@ -403,16 +755,63 @@ static COM_CODE void Com_Publish(void)
                 handle = com_configuration->signals[index].callback_handle;
                 more = TRUE;
                 publishing = TRUE;
+                if ((COM_SNAPSHOT_CAPACITY > 0u) && !timeout &&
+                    (com_configuration->signals[index].notification_depth != 0u)) {
+                    Com_TakeSnapshot(index);
+                }
             }
         }
         SchM_Exit_Com_COM_STATE();
         if (more == TRUE) {
             notify(handle);
             SchM_Enter_Com_COM_STATE();
+            snapshot_row = COM_SIGNAL_CAPACITY;
             publishing = FALSE;
             SchM_Exit_Com_COM_STATE();
         }
     }
+}
+
+static COM_CODE boolean Com_ValidLayout(const Com_SignalConfigType *signal, uint16 bits)
+{
+    const uint16 width = signal->bit_length;
+    boolean valid = FALSE;
+    if ((width > 0u) && (signal->start_bit < bits)) {
+        uint16 minimum = 1u;
+        uint16 limit = COM_UINT32_BITS;
+        switch (signal->type) {
+            case COM_UINT8:
+            case COM_SINT8:
+                limit = COM_BITS_PER_BYTE;
+                break;
+            case COM_UINT16:
+            case COM_SINT16:
+                limit = 2u * COM_BITS_PER_BYTE;
+                break;
+            case COM_BOOLEAN:
+                limit = 1u;
+                break;
+            case COM_FLOAT32:
+                minimum = COM_UINT32_BITS;
+                break;
+            case COM_UINT32:
+            case COM_SINT32:
+            case COM_UINT8_N:
+                break;
+            default:
+                limit = 0u;
+                break;
+        }
+        if (signal->type == COM_UINT8_N) {
+            valid = !signal->big_endian && ((signal->start_bit % COM_BITS_PER_BYTE) == 0u) &&
+                ((width % COM_BITS_PER_BYTE) == 0u) && (width <= (bits - signal->start_bit));
+        } else {
+            valid = (width >= minimum) && (width <= limit) &&
+                (Com_Bit(signal, width - 1u) < bits) &&
+                (signal->initial_value <= Com_Mask(width)) && (signal->array_initial == NULL_PTR);
+        }
+    }
+    return valid;
 }
 
 static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config, uint16 pdu_index)
@@ -424,33 +823,17 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
     uint16 row;
     for (row = pdu->first_signal; row < end; ++row) {
         const Com_SignalConfigType *signal = &config->signals[row];
-        uint8 limit = COM_UINT32_BITS;
         uint16 previous;
-        if ((signal->type == COM_UINT8) || (signal->type == COM_SINT8)) {
-            limit = COM_BITS_PER_BYTE;
-        } else if ((signal->type == COM_UINT16) || (signal->type == COM_SINT16)) {
-            limit = 2u * COM_BITS_PER_BYTE;
-        } else if ((signal->type != COM_UINT32) && (signal->type != COM_SINT32)) {
+        if (!Com_ValidLayout(signal, bits) ||
+            (!pdu->receive && (signal->notification_depth != 0u))) {
             status = E_NOT_OK;
-        } else {
-            /* UINT32 and SINT32 use the default width above. */
-        }
-        if ((signal->bit_length == 0u) || (signal->bit_length > limit) ||
-            (signal->start_bit >= bits)) {
-            status = E_NOT_OK;
-        } else {
-            const uint8 last = signal->bit_length - 1u;
-            if ((Com_Bit(signal, last) >= bits) ||
-                (signal->initial_value > Com_Mask(signal->bit_length))) {
-                status = E_NOT_OK;
-            }
         }
         for (previous = 0u; previous < row; ++previous) {
             if (signal->signal_id == config->signals[previous].signal_id) {
                 status = E_NOT_OK;
             }
         }
-        if (pdu->receive) {
+        if (pdu->receive && ((COM_GROUP_CAPACITY == 0u) || Com_Notifies(config, row))) {
             uint16 other;
             for (other = 0u; other <= pdu_index; ++other) {
                 const Com_PduConfigType *candidate = &config->pdus[other];
@@ -459,7 +842,9 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
                     : (candidate->first_signal + candidate->signal_count);
                 if (candidate->receive) {
                     for (previous = candidate->first_signal; previous < candidate_end; ++previous) {
-                        if (signal->callback_handle == config->signals[previous].callback_handle) {
+                        if ((signal->callback_handle ==
+                             config->signals[previous].callback_handle) &&
+                            ((COM_GROUP_CAPACITY == 0u) || Com_Notifies(config, previous))) {
                             status = E_NOT_OK;
                         }
                     }
@@ -470,21 +855,89 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
     return status;
 }
 
+static COM_CODE boolean Com_ValidGroups(const Com_ConfigType *config)
+{
+    uint16 index;
+    boolean valid = TRUE;
+    for (index = 0u; (index < config->group_count) && valid; ++index) {
+        const Com_SignalGroupConfigType *group = &config->groups[index];
+        valid = (group->signal_count > 0u) && (group->first_signal < config->signal_count) &&
+            (group->signal_count <= (config->signal_count - group->first_signal));
+        if (valid) {
+            const uint16 last = group->first_signal + group->signal_count - 1u;
+            uint16 pdu_index;
+            uint16 previous;
+            valid = FALSE;
+            for (pdu_index = 0u; (pdu_index < config->pdu_count) && !valid; ++pdu_index) {
+                const Com_PduConfigType *pdu = &config->pdus[pdu_index];
+                valid = (group->first_signal >= pdu->first_signal) &&
+                    (last < (pdu->first_signal + pdu->signal_count));
+            }
+            for (previous = 0u; (previous < index) && valid; ++previous) {
+                const Com_SignalGroupConfigType *other = &config->groups[previous];
+                const boolean overlaps =
+                    (group->first_signal < (other->first_signal + other->signal_count)) &&
+                    (other->first_signal <= last);
+                valid = (group->id != other->id) && !overlaps;
+            }
+        }
+    }
+    return valid;
+}
+
+static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean initialize)
+{
+    uint16 row;
+    uint32 total = 0u;
+    boolean valid = TRUE;
+    for (row = 0u; (row < config->signal_count) && valid; ++row) {
+        const uint16 depth = config->signals[row].notification_depth;
+        if (depth != 0u) {
+            uint32 width = 0u;
+            uint16 member;
+            const uint16 end = Com_SnapshotEnd(config, row);
+            const Com_SignalGroupConfigType *group = Com_GroupOf(config, row);
+            for (member = row; member < end; ++member) {
+                width += Com_SnapshotWidth(&config->signals[member]);
+            }
+            valid = ((group == NULL_PTR) || (row == group->first_signal)) && (width != 0u) &&
+                (width <= COM_SNAPSHOT_VALUE_CAPACITY) &&
+                (((COM_SNAPSHOT_CAPACITY - total) / width) >= depth);
+            if (valid) {
+                if (initialize) {
+                    const Com_SnapshotRingType ring = {total, (uint16)width, 0u, 0u, FALSE};
+                    snapshot_rings[row] = ring;
+                }
+                total += width * (uint32)depth;
+            }
+        }
+    }
+    return valid;
+}
+
 static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
 {
     Std_ReturnType status = E_NOT_OK;
     if ((config != NULL_PTR) && (config->pdus != NULL_PTR) && (config->signals != NULL_PTR) &&
         (config->pdu_count > 0u) && (config->pdu_count <= COM_PDU_CAPACITY) &&
-        (config->signal_count > 0u) && (config->signal_count <= COM_SIGNAL_CAPACITY)) {
+        (config->signal_count > 0u) && (config->signal_count <= COM_SIGNAL_CAPACITY) &&
+        (config->group_count <= COM_GROUP_CAPACITY) &&
+        ((config->group_count == 0u) || (config->groups != NULL_PTR))) {
         uint16 next_signal = 0u;
         uint16 index;
+        uint32 array_bytes = 0u;
+        uint32 deferred_bytes = 0u;
         status = E_OK;
         for (index = 0u; (index < config->pdu_count) && (status == E_OK); ++index) {
             uint16 previous;
             const Com_PduConfigType *pdu = &config->pdus[index];
+            const uint32 stride = (uint32)pdu->length + 1u;
             if ((pdu->length == 0u) || (pdu->length > COM_PAYLOAD_CAPACITY) ||
                 (pdu->first_signal != next_signal) || (pdu->signal_count == 0u) ||
                 (pdu->signal_count > (config->signal_count - next_signal)) ||
+                ((pdu->deferred_depth != 0u) &&
+                 (!pdu->receive ||
+                  (((COM_DEFERRED_CAPACITY - deferred_bytes) / stride) < pdu->deferred_depth))) ||
                 (((pdu->receive) &&
                   ((config->receive_notification == NULL_PTR) ||
                    (config->timeout_notification == NULL_PTR))) ||
@@ -494,6 +947,7 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
             } else {
                 status = Com_ValidateSignals(config, index);
                 next_signal += pdu->signal_count;
+                deferred_bytes += stride * (uint32)pdu->deferred_depth;
             }
             for (previous = 0u; previous < index; ++previous) {
                 if ((pdu->receive == config->pdus[previous].receive) &&
@@ -502,7 +956,16 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
                 }
             }
         }
-        if (next_signal != config->signal_count) {
+        if ((status != E_OK) || (next_signal != config->signal_count) || !Com_ValidGroups(config) ||
+            !Com_SnapshotLayout(config, FALSE)) {
+            status = E_NOT_OK;
+        }
+        for (index = 0u; index < config->signal_count; ++index) {
+            if (config->signals[index].type == COM_UINT8_N) {
+                array_bytes += config->signals[index].bit_length / COM_BITS_PER_BYTE;
+            }
+        }
+        if (array_bytes > COM_ARRAY_CAPACITY) {
             status = E_NOT_OK;
         }
     }
@@ -521,15 +984,26 @@ COM_CODE void Com_Init(const Com_ConfigType *config)
     Com_Reset();
     if (status == E_OK) {
         com_configuration = config;
+        /* The same immutable layout was validated above. */
+        (void)Com_SnapshotLayout(config, TRUE);
         uint16 index;
+        uint32 offset = 0u;
+        uint32 deferred_offset = 0u;
         for (index = 0u; index < config->pdu_count; ++index) {
             const Com_PduConfigType *pdu = &config->pdus[index];
             const uint16 end = pdu->first_signal + pdu->signal_count;
             uint16 row;
+            if (COM_DEFERRED_CAPACITY > 0u) {
+                deferred_rings[index].offset = deferred_offset;
+                deferred_offset += ((uint32)pdu->length + 1u) * (uint32)pdu->deferred_depth;
+            }
             for (row = pdu->first_signal; row < end; ++row) {
                 signal_receives[row] = pdu->receive;
-                const Com_SignalConfigType *signal = &config->signals[row];
-                signal_values[row] = Com_Extend(signal, signal->initial_value);
+                if ((COM_ARRAY_CAPACITY > 0u) && (config->signals[row].type == COM_UINT8_N)) {
+                    array_offsets[row] = offset;
+                    offset += config->signals[row].bit_length / COM_BITS_PER_BYTE;
+                }
+                Com_InitializeSignal(row);
             }
         }
     }
@@ -563,11 +1037,17 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
         result = E_NOT_OK;
         if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) &&
             (SignalDataPtr != NULL_PTR) && (!signal_receives[index])) {
-            if (Com_LoadSignal(
-                    &com_configuration->signals[index],
+            const Com_SignalConfigType *signal = &com_configuration->signals[index];
+            if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+                (void)memcpy(
+                    Com_ArrayBuffer(index),
                     SignalDataPtr,
-                    &signal_values[index]) == TRUE) {
+                    signal->bit_length / COM_BITS_PER_BYTE);
                 result = E_OK;
+            } else if (Com_LoadSignal(signal, SignalDataPtr, Com_ScalarBuffer(index)) == TRUE) {
+                result = E_OK;
+            } else {
+                /* Preserve the previous value on out-of-range writes. */
             }
         }
     }
@@ -584,15 +1064,179 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
         result = E_NOT_OK;
         if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) &&
             (SignalDataPtr != NULL_PTR) && (signal_receives[index])) {
-            Com_StoreSignal(
-                &com_configuration->signals[index],
-                signal_values[index],
-                SignalDataPtr);
+            const Com_SignalConfigType *signal = &com_configuration->signals[index];
+            if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+                (void)memcpy(
+                    SignalDataPtr,
+                    Com_ArrayBuffer(index),
+                    signal->bit_length / COM_BITS_PER_BYTE);
+            } else {
+                Com_StoreSignal(signal, *Com_ScalarBuffer(index), SignalDataPtr);
+            }
             result = (receive_started == TRUE) ? E_OK : COM_SERVICE_NOT_AVAILABLE;
         }
     }
     SchM_Exit_Com_COM_STATE();
     return result;
+}
+
+COM_CODE boolean Ecu_ComReadNotification(Com_SignalIdType id, void *value, boolean *lost)
+{
+    boolean copied = FALSE;
+    SchM_Enter_Com_COM_STATE();
+    if ((com_configuration != NULL_PTR) && (snapshot_row < com_configuration->signal_count) &&
+        (value != NULL_PTR) && (lost != NULL_PTR)) {
+        const Com_SignalConfigType *signal = &com_configuration->signals[snapshot_row];
+        if (signal->signal_id == id) {
+            if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+                (void)memcpy(value, snapshot_delivery, Com_SnapshotWidth(signal));
+            } else {
+                uint32 raw;
+                (void)memcpy((void *)&raw, (const void *)snapshot_delivery, sizeof(raw));
+                Com_StoreSignal(signal, raw, value);
+            }
+            *lost = snapshot_lost;
+            copied = TRUE;
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    return copied;
+}
+
+static COM_CODE uint8 Com_SynchronizeGroup(Com_SignalGroupIdType id, boolean receive)
+{
+    uint8 result = COM_SERVICE_NOT_AVAILABLE;
+    SchM_Enter_Com_COM_STATE();
+    if ((COM_GROUP_CAPACITY > 0u) && (com_configuration != NULL_PTR)) {
+        const Com_SignalGroupConfigType *group = Com_FindGroup(id);
+        result = E_NOT_OK;
+        if ((group != NULL_PTR) && (signal_receives[group->first_signal] == receive)) {
+            const uint16 end = group->first_signal + group->signal_count;
+            uint16 row;
+            for (row = group->first_signal; row < end; ++row) {
+                Com_CopyShadow(row, receive);
+            }
+            result = (receive && !receive_started) ? COM_SERVICE_NOT_AVAILABLE : E_OK;
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    return result;
+}
+
+COM_CODE uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId)
+{
+    return Com_SynchronizeGroup(SignalGroupId, FALSE);
+}
+
+COM_CODE uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
+{
+    return Com_SynchronizeGroup(SignalGroupId, TRUE);
+}
+
+static COM_CODE void Com_ReadGroupMember(uint16 row, void *value, boolean snapshot, uint16 *offset)
+{
+    const Com_SignalConfigType *signal = &com_configuration->signals[row];
+    const uint16 width = Com_SnapshotWidth(signal);
+    if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+        const uint8 *const data =
+            snapshot ? &snapshot_delivery[*offset] : &array_values[array_offsets[row]];
+        (void)memcpy(value, data, width);
+    } else {
+        uint32 raw = signal_values[row];
+        if (snapshot) {
+            (void)memcpy((void *)&raw, (const void *)&snapshot_delivery[*offset], sizeof(raw));
+        }
+        Com_StoreSignal(signal, raw, value);
+    }
+    if (snapshot) {
+        *offset += width;
+    }
+}
+
+COM_CODE uint8
+Ecu_ComReadGroup(Com_SignalGroupIdType id, void *const *members, uint16 count, boolean *lost)
+{
+    uint8 status = COM_SERVICE_NOT_AVAILABLE;
+    SchM_Enter_Com_COM_STATE();
+    if ((COM_GROUP_CAPACITY > 0u) && (com_configuration != NULL_PTR)) {
+        const Com_SignalGroupConfigType *group = Com_FindGroup(id);
+        status = E_NOT_OK;
+        if ((group != NULL_PTR) && signal_receives[group->first_signal] &&
+            (count == group->signal_count)) {
+            const boolean snapshot = lost != NULL_PTR;
+            boolean valid = !snapshot;
+            uint16 member;
+            uint16 offset = 0u;
+            valid = valid || (snapshot_row == group->first_signal);
+            for (member = 0u; member < count; ++member) {
+                valid = valid && (members[member] != NULL_PTR);
+            }
+            if (valid) {
+                for (member = 0u; member < count; ++member) {
+                    const uint16 row = group->first_signal + member;
+                    Com_ReadGroupMember(row, members[member], snapshot, &offset);
+                }
+                if (snapshot) {
+                    *lost = snapshot_lost;
+                }
+                status = (receive_started || snapshot) ? E_OK : COM_SERVICE_NOT_AVAILABLE;
+            }
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    return status;
+}
+
+static COM_CODE boolean
+Com_StageGroup(uint16 first, const void *const *members, uint16 count, boolean commit)
+{
+    uint16 member;
+    boolean valid = TRUE;
+    for (member = 0u; (member < count) && valid; ++member) {
+        const uint16 row = first + member;
+        const Com_SignalConfigType *signal = &com_configuration->signals[row];
+        if (members[member] == NULL_PTR) {
+            valid = FALSE;
+        } else if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
+            if (commit) {
+                (void)memcpy(
+                    &COM_ARRAY_SHADOW[array_offsets[row]],
+                    members[member],
+                    signal->bit_length / COM_BITS_PER_BYTE);
+                Com_CopyShadow(row, FALSE);
+            }
+        } else {
+            uint32 raw;
+            valid = Com_LoadSignal(signal, members[member], &raw);
+            if (valid && commit) {
+                COM_SCALAR_SHADOW[row] = raw;
+                signal_values[row] = raw;
+            }
+        }
+    }
+    return valid;
+}
+
+COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 count)
+{
+    uint8 status = COM_SERVICE_NOT_AVAILABLE;
+    SchM_Enter_Com_COM_STATE();
+    if ((COM_GROUP_CAPACITY > 0u) && (com_configuration != NULL_PTR)) {
+        const Com_SignalGroupConfigType *group = Com_FindGroup(id);
+        status = E_NOT_OK;
+        if ((group != NULL_PTR) && !signal_receives[group->first_signal] &&
+            (count == group->signal_count)) {
+            /* The borrowed record stays immutable through validation and commit. */
+            const boolean valid = Com_StageGroup(group->first_signal, members, count, FALSE);
+            if (valid) {
+                if (Com_StageGroup(group->first_signal, members, count, TRUE)) {
+                    status = E_OK;
+                }
+            }
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    return status;
 }
 
 /* No ComSignalDataInvalidValue is configurable: no signal can be invalidated (SWS_Com_00643). */
@@ -622,6 +1266,12 @@ COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
     SchM_Enter_Com_COM_STATE();
     if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group)) {
         receive_started = FALSE;
+        if (COM_DEFERRED_CAPACITY > 0u) {
+            uint16 index;
+            for (index = 0u; index < com_configuration->pdu_count; ++index) {
+                deferred_rings[index].count = 0u;
+            }
+        }
         Com_RestartRx(FALSE);
     }
     SchM_Exit_Com_COM_STATE();
@@ -664,15 +1314,15 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         const uint16 index = Com_FindPdu(RxPduId, TRUE);
         if ((index < com_configuration->pdu_count) && (com_configuration->pdus[index].receive)) {
             const Com_PduConfigType *pdu = &com_configuration->pdus[index];
-            const uint16 end = pdu->first_signal + pdu->signal_count;
-            uint16 row;
             /* I-PDU based DM is reset first, also for a short PDU (SWS_Com_00396). */
             if (monitoring == TRUE) {
                 com_ticks[index] = Com_PduTimeout(pdu);
                 com_rx_reloaded[index] = reception_before_main;
             }
-            for (row = pdu->first_signal; row < end; ++row) {
-                Com_Unpack(row, PduInfoPtr);
+            if ((COM_DEFERRED_CAPACITY > 0u) && (pdu->deferred_depth != 0u)) {
+                Com_Defer(index, pdu, PduInfoPtr);
+            } else {
+                Com_Unpack(pdu, PduInfoPtr);
             }
         }
     }
@@ -754,6 +1404,9 @@ COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 COM_CODE void Ecu_ComMainFunctionRx(void)
 {
     SchM_Enter_Com_COM_STATE();
+    if ((COM_DEFERRED_CAPACITY > 0u) && (com_configuration != NULL_PTR) && receive_started) {
+        Com_ProcessDeferred();
+    }
     if ((com_configuration != NULL_PTR) && (receive_started == TRUE) && (monitoring == TRUE)) {
         uint16 index;
         for (index = 0u; index < com_configuration->pdu_count; ++index) {

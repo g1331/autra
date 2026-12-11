@@ -449,6 +449,24 @@ static void consume(const Ecu_InputType *input)
     }
 }
 
+static void consume_pending_input(void)
+{
+    Os_InputRecordType record;
+    StatusType status = Os_TargetTakeInput(&record);
+    while (status == E_OK) {
+        Ecu_MailboxInputType input;
+        if (record.length != sizeof(input[0])) {
+            fail();
+        }
+        (void)memcpy((void *)&input[0], (const void *)record.data, sizeof(input[0]));
+        consume(&input[0]);
+        status = Os_TargetTakeInput(&record);
+    }
+    if (status != E_OS_NOFUNC) {
+        fail();
+    }
+}
+
 static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
 {
     EventMaskType events = hints;
@@ -964,18 +982,17 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
 
 void Ecu_TargetTask(void)
 {
-    const EventMaskType mask = ECU_TARGET_EVENT_PERIODIC | ECU_TARGET_EVENT_IO;
+    const EventMaskType mask =
+        ECU_TARGET_EVENT_PERIODIC | ECU_TARGET_EVENT_IO | ECU_TARGET_EVENT_DATA_RECEIVED;
 #if (ECU_TARGET_PERSISTENCE == STD_ON)
     bootstrap();
 #endif
     for (;;) {
         EventMaskType events;
-        Os_InputRecordType record;
         uint64_t ticket;
         uint64_t delivered;
         unsigned count;
         StatusType status;
-        StatusType input_status;
         Ecu_TargetAssertOwner();
         status = GetEvent(ECU_TARGET_TASK, &events);
         if (status == E_OK) {
@@ -987,19 +1004,12 @@ void Ecu_TargetTask(void)
         /* Observe the delivered tick before draining: its producer published
          * this epoch's input first. A later tick belongs to the next iteration. */
         status = Os_TargetCurrentTick(&ticket, &delivered);
-        input_status = Os_TargetTakeInput(&record);
-        while (input_status == E_OK) {
-            Ecu_MailboxInputType input;
-            if (record.length != sizeof(input[0])) {
-                fail();
-            }
-            (void)memcpy((void *)&input[0], (const void *)record.data, sizeof(input[0]));
-            consume(&input[0]);
-            input_status = Os_TargetTakeInput(&record);
+        consume_pending_input();
+#if (ECU_TARGET_EVENT_DATA_RECEIVED != 0u)
+        if ((events & ECU_TARGET_EVENT_DATA_RECEIVED) != 0u) {
+            Ecu_StackRunDataReceived(events);
         }
-        if (input_status != E_OS_NOFUNC) {
-            fail();
-        }
+#endif
         if ((status == E_OK) && (ticket != processed_tick)) {
             run_cycle(events, ticket, delivered);
         } else if ((status != E_OK) && (status != E_OS_NOFUNC)) {

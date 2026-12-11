@@ -72,7 +72,7 @@ pub(in crate::integration) fn native_bits(
                 return Some(8);
             }
             "uint16" | "uint16_t" | "sint16" | "int16_t" => return Some(16),
-            "uint32" | "uint32_t" | "sint32" | "int32_t" | "int" => return Some(32),
+            "uint32" | "uint32_t" | "sint32" | "int32_t" | "float32" | "int" => return Some(32),
             "uint64" | "uint64_t" | "sint64" | "int64_t" | "size_t" | "uintptr_t" => {
                 return Some(64);
             }

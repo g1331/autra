@@ -286,6 +286,18 @@ typedef uint8 Rte_ModeType_{group};
         let application_slots = super::ecu::application_slots(composition, &description.symbols);
         let (mode_macros, mut types) = super::mode_binding::type_declarations(composition);
         for datatype in &composition.types {
+            if !datatype.record_fields.is_empty() {
+                types.push_str(
+                    "\n/** Flat record carried by a COM signal group. */\ntypedef struct {\n",
+                );
+                for (field, datatype) in &datatype.record_fields {
+                    types.push_str(&format!(
+                        "    {datatype} {field}; /**< COM group member. */\n"
+                    ));
+                }
+                types.push_str(&format!("}} {};\n", datatype.symbol));
+                continue;
+            }
             if datatype.symbol == datatype.native_type && datatype.array_length.is_none() {
                 continue;
             }
@@ -433,18 +445,44 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
             let init_values: Vec<_> = component
                 .data_ports
                 .iter()
+                .filter(|port| port.queue_length.is_none())
                 .map(|port| {
                     (
                         format!("Rte_InitValue_{}_{}", port.name, port.element_name),
                         {
                             let value = port.initial_value;
-                            if composition.types.iter().any(|datatype| {
-                                datatype.symbol == port.c_type
-                                    && datatype.native_type.starts_with("sint")
-                            }) {
-                                format!("({value}L)")
-                            } else {
-                                format!("{value}UL")
+                            let native = composition
+                                .types
+                                .iter()
+                                .find(|datatype| datatype.symbol == port.c_type)
+                                .map(|datatype| datatype.native_type.as_str())
+                                .unwrap_or("");
+                            match native {
+                                "boolean" | "float32" => {
+                                    super::component::scalar_initializer(native, value)
+                                }
+                                _ if !port.array_initial.is_empty() => {
+                                    let bytes = port
+                                        .array_initial
+                                        .iter()
+                                        .map(|byte| format!("{byte}u"))
+                                        .collect::<Vec<_>>()
+                                        .join(", ");
+                                    format!("{{{bytes}}}")
+                                }
+                                _ if !port.record_members.is_empty() => {
+                                    let fields = port
+                                        .record_members
+                                        .iter()
+                                        .map(|member| {
+                                            format!(".{} = {}", member.field, member.initializer)
+                                        })
+                                        .collect::<Vec<_>>()
+                                        .join(", ");
+                                    format!("{{{fields}}}")
+                                }
+                                _ if native.starts_with("sint") => format!("({value}L)"),
+                                _ => format!("{value}UL"),
                             }
                         },
                     )
@@ -595,7 +633,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                             endpoint.endpoint.instance == component.instance
                                 && endpoint.endpoint.port == port.path
                         });
-                        if network && port.read {
+                        if port.queue_length.is_some() {
+                            "RTE_E_OK with the oldest sample, RTE_E_LOST_DATA with a sample and a loss indication, or RTE_E_NO_DATA with output untouched.".to_owned()
+                        } else if network && port.read {
                             "E_OK, configured RTE_E_NEVER_RECEIVED or RTE_E_MAX_AGE_EXCEEDED with initial/last value; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED.".to_owned()
                         } else if network {
                             "E_OK for buffer update; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED; lower transmission failure is separate.".to_owned()
@@ -688,7 +728,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 declaration(
                     &mut functions,
                     if let Some(port) = port {
-                        if port.read {
+                        if port.queue_length.is_some() {
+                            "Read the oldest queued sample for this receiver."
+                        } else if port.read {
                             "Read this receiver's current value and reception status."
                         } else {
                             "Publish the selected sender value."

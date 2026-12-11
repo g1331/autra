@@ -132,6 +132,10 @@ impl TestbenchCatalog {
                 gateway_target_can_id: gw_target.map(|(_, id)| id),
                 signals: Vec::new(),
             });
+            // The raw frame remains available for types outside the numeric signal editor.
+            if sig.native_type == "uint8_n" {
+                continue;
+            }
             let signed = is_signed_native_type(&sig.native_type);
             let (min_value, max_value) = signal_value_bounds(sig.bit_length, signed);
             entry.signals.push(TestbenchSignal {

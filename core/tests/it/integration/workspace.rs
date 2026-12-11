@@ -193,7 +193,7 @@ fn pipeline_workspace_reopen_rejects_incomplete_unknown_and_wrong_slot_membershi
     // Ownership remains structurally valid while an unrelated target restriction blocks generation.
     let ecuc_path = root.join("ecuc.arxml");
     let ecuc = std::fs::read_to_string(&ecuc_path).unwrap();
-    let changed = ecuc.replacen("<VALUE>IMMEDIATE</VALUE>", "<VALUE>DEFERRED</VALUE>", 1);
+    let changed = ecuc.replacen("<VALUE>UINT32</VALUE>", "<VALUE>UINT8_DYN</VALUE>", 1);
     assert_ne!(ecuc, changed);
     std::fs::write(&ecuc_path, changed).unwrap();
     let reopened =

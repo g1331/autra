@@ -268,6 +268,7 @@ pub(super) fn inspect_network_endpoints(
             let mappings = graph
                 .descendants(system, "SENDER-RECEIVER-TO-SIGNAL-MAPPING")
                 .into_iter()
+                .chain(graph.descendants(system, "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"))
                 .filter(|mapping| {
                     graph
                         .descendants(*mapping, "CONTEXT-COMPONENT-REF")
@@ -285,6 +286,15 @@ pub(super) fn inspect_network_endpoints(
             if mappings.len() > 1 || (!mappings.is_empty() && local) {
                 return Err(fail(graph, graph.index(&port.path)?, "ENDPOINT_BINDING"));
             }
+            if (port.queue_length.is_some() || !port.record_members.is_empty())
+                && mappings.is_empty()
+            {
+                return Err(fail(
+                    graph,
+                    graph.index(&port.path)?,
+                    "QUEUE_NETWORK_BINDING",
+                ));
+            }
             if mappings.is_empty()
                 && !local
                 && port.read
@@ -298,7 +308,7 @@ pub(super) fn inspect_network_endpoints(
             }
             if mappings.is_empty() {
                 let context = graph.index(&port.path)?;
-                if port.read {
+                if port.read && port.queue_length.is_none() {
                     let spec = one(
                         graph,
                         context,
@@ -313,7 +323,7 @@ pub(super) fn inspect_network_endpoints(
                     }
                 }
             } else {
-                if port.read {
+                if port.read && port.queue_length.is_none() {
                     let context = graph.index(&port.path)?;
                     let spec = one(
                         graph,
@@ -387,7 +397,11 @@ pub(super) fn inspect_network_endpoints(
             }
         }
     }
-    for mapping in graph.descendants(system, "SENDER-RECEIVER-TO-SIGNAL-MAPPING") {
+    for mapping in graph
+        .descendants(system, "SENDER-RECEIVER-TO-SIGNAL-MAPPING")
+        .into_iter()
+        .chain(graph.descendants(system, "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"))
+    {
         let iref = one(
             graph,
             mapping,

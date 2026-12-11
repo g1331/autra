@@ -797,6 +797,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.container(signal, 0, None)?;
     a.integers(signal, "ComBitPosition", "0", U32, 1)?;
     a.integers(signal, "ComBitSize", "0", "64", 0)?;
+    a.integers(signal, "ComSignalLength", "0", U16, 0)?;
     a.integers(signal, "ComHandleId", "0", U16, 0)?;
     a.enumeration(signal, "ComSignalType", "BOOLEAN FLOAT32 FLOAT64 SINT8 SINT16 SINT32 SINT64 UINT8 UINT16 UINT32 UINT64 UINT8_DYN UINT8_N", 1)?;
     a.enumeration(
@@ -821,6 +822,46 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         0,
         Some(1),
     )?;
+    let signal_group = "Com/ComConfig/ComSignalGroup";
+    let member = "Com/ComConfig/ComSignalGroup/ComGroupSignal";
+    a.container(signal_group, 0, None)?;
+    a.container(member, 0, None)?;
+    for container in [signal_group, member] {
+        a.integers(container, "ComHandleId", "0", U16, 0)?;
+    }
+    a.floats(signal_group, "ComTimeout ComFirstTimeout", Some("3600"), 0)?;
+    a.enumeration(
+        signal_group,
+        "ComRxDataTimeoutAction",
+        "NONE REPLACE SUBSTITUTE",
+        0,
+    )?;
+    a.enumeration(signal_group, "ComTransferProperty", "PENDING TRIGGERED TRIGGERED_ON_CHANGE TRIGGERED_ON_CHANGE_WITHOUT_REPETITION TRIGGERED_WITHOUT_REPETITION", 0)?;
+    a.foreign(
+        signal_group,
+        "ComSystemTemplateSignalGroupRef",
+        "I-SIGNAL-TO-I-PDU-MAPPING",
+        0,
+        Some(1),
+    )?;
+    a.integers(member, "ComBitPosition", "0", U32, 1)?;
+    a.integers(member, "ComBitSize", "0", "64", 0)?;
+    a.integers(member, "ComSignalLength", "0", U16, 0)?;
+    a.enumeration(member, "ComSignalType", "BOOLEAN FLOAT32 FLOAT64 SINT8 SINT16 SINT32 SINT64 UINT8 UINT16 UINT32 UINT64 UINT8_DYN UINT8_N", 1)?;
+    a.enumeration(
+        member,
+        "ComSignalEndianness",
+        "BIG_ENDIAN LITTLE_ENDIAN OPAQUE",
+        1,
+    )?;
+    a.field(member, "ComSignalInitValue", ValueKind::String, 0)?;
+    a.foreign(
+        member,
+        "ComSystemTemplateSystemSignalRef",
+        "I-SIGNAL-TO-I-PDU-MAPPING",
+        0,
+        Some(1),
+    )?;
     let pdu = "Com/ComConfig/ComIPdu";
     a.container(pdu, 0, None)?;
     a.enumeration(pdu, "ComIPduDirection", "RECEIVE SEND", 1)?;
@@ -828,6 +869,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.enumeration(pdu, "ComIPduType", "NORMAL TP", 1)?;
     a.integers(pdu, "ComIPduHandleId", "0", U16, 0)?;
     a.reference(pdu, "ComIPduSignalRef", signal, 0, None)?;
+    a.reference(pdu, "ComIPduSignalGroupRef", signal_group, 0, None)?;
     a.field(pdu, "ComIPduCallout", ValueKind::FunctionName, 0)?;
     let group = "Com/ComConfig/ComIPduGroup";
     a.container(group, 0, None)?;
@@ -1412,6 +1454,17 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     a.foreign(
         signal,
         "ComUserSystemTemplateSystemSignalRef",
+        "I-SIGNAL-TO-I-PDU-MAPPING",
+        0,
+        Some(1),
+    )?;
+    let group = "Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup";
+    a.container(group, 0, None)?;
+    a.integers(group, "ComUserCbkHandleId", "0", U16, 0)?;
+    a.reference(group, "ComUserCallbackRef", callback, 0, None)?;
+    a.foreign(
+        group,
+        "ComUserSystemTemplateSignalGroupRef",
         "I-SIGNAL-TO-I-PDU-MAPPING",
         0,
         Some(1),

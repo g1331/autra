@@ -130,6 +130,11 @@ add_executable(test_canif test_canif.c)
 target_link_libraries(test_canif PRIVATE bsw_reference unity)
 add_test(NAME canif COMMAND test_canif)
 
+add_executable(test_com test_com.c)
+target_include_directories(test_com PRIVATE "${bsw}/comm/Com/src")
+target_link_libraries(test_com PRIVATE bsw_reference unity)
+add_test(NAME com COMMAND test_com)
+
 add_executable(test_fls test_fls.c)
 target_link_libraries(test_fls PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")

@@ -20,6 +20,7 @@ const PARAMETERS: &[(&str, &str)] = &[
     ("CanTpTxFcNPdu", "CanTpTxFcNPduConfirmationPduId"),
     ("ComIPduGroup", "ComIPduGroupHandleId"),
     ("ComUserSignal", "ComUserCbkHandleId"),
+    ("ComUserSignalGroup", "ComUserCbkHandleId"),
     ("DcmDslMainConnection", "DcmDslProtocolRxConnectionId"),
     ("DcmDslProtocolRow", "DcmDslProtocolType"),
     ("DcmDslProtocolRx", "DcmDslProtocolRxPduId"),
@@ -39,8 +40,10 @@ pub(in crate::integration) fn name(module: &str, container: &str, path: &str) ->
 
 pub(in crate::integration) fn configured_kind(definition: &str) -> bool {
     let kind = super::short_name(definition);
-    matches!(kind, "ComSignal" | "ComIPdu")
-        || PARAMETERS.iter().any(|(container, _)| *container == kind)
+    matches!(
+        kind,
+        "ComSignal" | "ComGroupSignal" | "ComSignalGroup" | "ComIPdu"
+    ) || PARAMETERS.iter().any(|(container, _)| *container == kind)
 }
 
 pub(in crate::integration) struct Names {
@@ -94,7 +97,27 @@ impl Names {
             .iter()
             .filter(|handle| handle.domain == "com_signal")
         {
-            result.add("Com", "ComSignal", &handle.path, handle.handle);
+            let grouped = plan
+                .signals
+                .iter()
+                .any(|signal| signal.com_signal == handle.path && signal.group_member.is_some());
+            result.add(
+                "Com",
+                if grouped {
+                    "ComGroupSignal"
+                } else {
+                    "ComSignal"
+                },
+                &handle.path,
+                handle.handle,
+            );
+        }
+        for handle in plan
+            .handles
+            .iter()
+            .filter(|handle| handle.domain == "com_signal_group")
+        {
+            result.add("Com", "ComSignalGroup", &handle.path, handle.handle);
         }
         for signal in super::signals::pdus(&plan.signals) {
             let route = plan

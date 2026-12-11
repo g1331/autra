@@ -105,12 +105,14 @@ static void rejection(PduIdType id, Std_ReturnType result)
 }
 static const Det_ErrorHookType error_hooks[] = {error};
 static const Det_ConfigType det_config = {NULL_PTR, 0u, error_hooks, 1u};
-static const Com_PduConfigType pdus[] = {{1u, TRUE, 4u, 0u, 0u, 1u}, {2u, FALSE, 4u, 0u, 1u, 1u}};
+static const Com_PduConfigType pdus[] = {
+    {1u, TRUE, 4u, 0u, 0u, 1u, 0u},
+    {2u, FALSE, 4u, 0u, 1u, 1u, 0u}};
 static const Com_SignalConfigType signals[] = {
-    {10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u},
-    {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 0u, 0u}};
+    {10u, COM_UINT32, 0u, 32u, FALSE, 7u, 30u, 17u, NULL_PTR, 0u},
+    {11u, COM_UINT32, 0u, 32u, FALSE, 9u, 0u, 0u, NULL_PTR, 0u}};
 static const Com_ConfigType com_config =
-    {pdus, 2u, signals, 2u, 0u, receive, timeout, lower, rejection};
+    {pdus, 2u, signals, 2u, 0u, receive, timeout, lower, rejection, NULL_PTR, 0u};
 static const PduR_RxRouteType pdur_rx[] = {{31u, 1u, Com_RxIndication, NULL_PTR, 0u}};
 static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_COM, 2u, PDUR_LO_LSDUR, 41u, LSduR_PduRTransmit, confirmed, Com_TriggerTransmit}};

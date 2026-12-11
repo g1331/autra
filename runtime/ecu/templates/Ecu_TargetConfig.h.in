@@ -80,6 +80,21 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
 RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);
 #define RTE_Ecu_STOP_SEC_CODE
 #include "Rte_MemMap.h"
+#if (ECU_TARGET_EVENT_DATA_RECEIVED != 0u)
+#define RTE_Ecu_START_SEC_CODE
+#include "Rte_MemMap.h"
+/** Dispatch the receiving runnables raised on the owner task.
+ * @param[in] events Captured owner event mask.
+ * @par Return
+ * None.
+ * Preconditions: RTE has started. Context: Owner task outside exclusive areas.
+ * Reentrancy: Not reentrant. Ownership: No pointer is retained.
+ */
+RTE_Ecu_CODE void Ecu_StackRunDataReceived(EventMaskType events);
+#define RTE_Ecu_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#endif
+
 #if (ECU_TARGET_PERSISTENCE == STD_ON)
 #define RTE_Ecu_START_SEC_CODE
 #include "Rte_MemMap.h"

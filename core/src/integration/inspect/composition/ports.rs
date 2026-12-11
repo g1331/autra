@@ -173,7 +173,7 @@ fn inspect_component_runnables(
         for event in &graph.elements[events].children {
             if !matches!(
                 graph.elements[*event].tag.as_str(),
-                "TIMING-EVENT" | "OPERATION-INVOKED-EVENT"
+                "TIMING-EVENT" | "OPERATION-INVOKED-EVENT" | "DATA-RECEIVED-EVENT"
             ) {
                 return Err(fail(graph, *event, "EVENT_UNSUPPORTED"));
             }
@@ -204,6 +204,7 @@ fn inspect_component_runnables(
             .descendants(behavior, "TIMING-EVENT")
             .into_iter()
             .chain(graph.descendants(behavior, "OPERATION-INVOKED-EVENT"))
+            .chain(graph.descendants(behavior, "DATA-RECEIVED-EVENT"))
             .filter(|event| graph.target(*event, "START-ON-EVENT-REF") == Some(runnable))
             .collect::<Vec<_>>();
         // The existing Dcm client is invoked by BSW rather than an application event.
@@ -265,6 +266,7 @@ fn inspect_component_runnables(
         .descendants(behavior, "TIMING-EVENT")
         .into_iter()
         .chain(graph.descendants(behavior, "OPERATION-INVOKED-EVENT"))
+        .chain(graph.descendants(behavior, "DATA-RECEIVED-EVENT"))
     {
         if !runnables.iter().any(|runnable| {
             graph
@@ -275,6 +277,69 @@ fn inspect_component_runnables(
         }
     }
     Ok(runnables)
+}
+
+fn record_members(
+    graph: &Graph,
+    application: usize,
+    implementation: usize,
+    specification: usize,
+    queued: bool,
+) -> Result<Vec<component::RecordMember>, Vec<PlanDiagnostic>> {
+    let app = graph.descendants(application, "APPLICATION-RECORD-ELEMENT");
+    let implementation_members =
+        graph.descendants(implementation, "IMPLEMENTATION-DATA-TYPE-ELEMENT");
+    let records = graph.descendants(specification, "RECORD-VALUE-SPECIFICATION");
+    let fields = records
+        .first()
+        .and_then(|record| graph.children(*record, "FIELDS").first().copied())
+        .map(|fields| graph.elements[fields].children.as_slice())
+        .unwrap_or_default();
+    if app.is_empty()
+        || app.len() != implementation_members.len()
+        || (!queued && (records.len() != 1 || fields.len() != app.len()))
+    {
+        return Err(fail(graph, specification, "COM_GROUP_RECORD"));
+    }
+    app.into_iter()
+        .zip(implementation_members)
+        .enumerate()
+        .map(|(index, (app, member))| {
+            let leaf = reference_descendant(graph, member, "IMPLEMENTATION-DATA-TYPE-REF")?;
+            let signal_type = component::SignalType::read(graph, leaf)?;
+            let initializer = if queued {
+                "0".to_owned()
+            } else if signal_type.native == "uint8_n" {
+                let values = graph.descendants(fields[index], "VALUE");
+                if values.len() != usize::from(signal_type.bits / 8) {
+                    return Err(fail(graph, fields[index], "INIT_VALUE_REQUIRED"));
+                }
+                let bytes = values
+                    .iter()
+                    .map(|value| {
+                        rte_types::integer_constant(&graph.elements[*value].text)
+                            .and_then(|value| u8::try_from(value).ok())
+                            .map(|byte| format!("{byte}u"))
+                            .ok_or_else(|| fail(graph, *value, "INIT_VALUE_REQUIRED"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                format!("{{{}}}", bytes.join(", "))
+            } else {
+                let text = graph
+                    .text(fields[index], "VALUE")
+                    .and_then(|text| signal_type.constant(text, signal_type.bits))
+                    .ok_or_else(|| fail(graph, fields[index], "INIT_VALUE_REQUIRED"))?;
+                component::scalar_initializer(signal_type.native, text)
+            };
+            Ok(component::RecordMember {
+                field: name(graph, member),
+                application_path: path(graph, app),
+                implementation_path: path(graph, member),
+                implementation_type: path(graph, leaf),
+                initializer,
+            })
+        })
+        .collect()
 }
 
 fn inspect_sender_receiver_port(
@@ -297,36 +362,97 @@ fn inspect_sender_receiver_port(
         "TYPE_CONFLICT",
     )?;
     let application = referenced(graph, element, "TYPE-TREF", "TYPE_MAP_MISSING")?;
-    if graph.elements[application].tag != "APPLICATION-PRIMITIVE-DATA-TYPE"
-        || graph.text(application, "CATEGORY") != Some("VALUE")
-    {
+    let category = match (
+        graph.elements[application].tag.as_str(),
+        graph.text(application, "CATEGORY"),
+    ) {
+        ("APPLICATION-PRIMITIVE-DATA-TYPE", Some("VALUE")) => "VALUE",
+        ("APPLICATION-ARRAY-DATA-TYPE", Some("ARRAY")) => "ARRAY",
+        ("APPLICATION-RECORD-DATA-TYPE", Some("STRUCTURE")) => "STRUCTURE",
+        _ => return Err(fail(graph, element, "TYPE_CONFLICT")),
+    };
+    let (implementation, mapping_set) = implementation(graph, port, behavior, application)?;
+    if graph.text(implementation, "CATEGORY") != Some(category) {
         return Err(fail(graph, element, "TYPE_CONFLICT"));
     }
-    let (implementation, mapping_set) = implementation(graph, port, behavior, application)?;
-    let integer = component::SignalInteger::read(graph, implementation)?;
+    let queued = graph.descendants(port, "QUEUED-RECEIVER-COM-SPEC");
     let specification = one(
         graph,
         port,
-        graph.descendants(
-            port,
-            if read {
-                "NONQUEUED-RECEIVER-COM-SPEC"
-            } else {
-                "NONQUEUED-SENDER-COM-SPEC"
-            },
-        ),
+        graph
+            .descendants(
+                port,
+                if read {
+                    "NONQUEUED-RECEIVER-COM-SPEC"
+                } else {
+                    "NONQUEUED-SENDER-COM-SPEC"
+                },
+            )
+            .into_iter()
+            .chain(queued.iter().copied())
+            .collect(),
         "TYPE_CONFLICT",
     )?;
-    let initial = one(
-        graph,
-        specification,
-        graph.descendants(specification, "VALUE"),
-        "INIT_VALUE_REQUIRED",
-    )?;
-    let initial_value = rte_types::integer_constant(&graph.elements[initial].text)
-        .and_then(|value| i64::try_from(value).ok())
-        .filter(|value| integer.contains(*value, integer.bits))
-        .ok_or_else(|| fail(graph, initial, "INIT_VALUE_REQUIRED"))?;
+    let queue_length = if queued.is_empty() {
+        None
+    } else {
+        Some(
+            graph
+                .text(specification, "QUEUE-LENGTH")
+                .and_then(|length| length.parse::<u16>().ok())
+                .filter(|length| *length != 0 && read)
+                .ok_or_else(|| fail(graph, specification, "QUEUE_LENGTH"))?,
+        )
+    };
+    let policies = graph.descendants(element, "SW-IMPL-POLICY");
+    match policies.as_slice() {
+        [] => {}
+        [policy] if (graph.elements[*policy].text == "QUEUED") == queue_length.is_some() => {}
+        _ => return Err(fail(graph, element, "QUEUE_POLICY")),
+    }
+    let record_members = if category == "STRUCTURE" {
+        record_members(
+            graph,
+            application,
+            implementation,
+            specification,
+            queue_length.is_some(),
+        )?
+    } else {
+        Vec::new()
+    };
+    let initial = graph.descendants(specification, "VALUE");
+    let (initial_value, array_initial) = if category == "STRUCTURE" {
+        (0, Vec::new())
+    } else if category == "ARRAY" {
+        let signal_type = component::SignalType::read(graph, implementation)?;
+        if queue_length.is_some() {
+            (0, vec![0; usize::from(signal_type.bits / 8)])
+        } else {
+            let values = initial
+                .iter()
+                .map(|index| {
+                    rte_types::integer_constant(&graph.elements[*index].text)
+                        .and_then(|value| u8::try_from(value).ok())
+                        .ok_or_else(|| fail(graph, *index, "INIT_VALUE_REQUIRED"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if values.len() != usize::from(signal_type.bits / 8) {
+                return Err(fail(graph, specification, "INIT_VALUE_REQUIRED"));
+            }
+            (0, values)
+        }
+    } else if queue_length.is_some() {
+        component::SignalType::read(graph, implementation)?;
+        (0, Vec::new())
+    } else {
+        let signal_type = component::SignalType::read(graph, implementation)?;
+        let initial = one(graph, specification, initial, "INIT_VALUE_REQUIRED")?;
+        let value = signal_type
+            .constant(&graph.elements[initial].text, signal_type.bits)
+            .ok_or_else(|| fail(graph, initial, "INIT_VALUE_REQUIRED"))?;
+        (value, Vec::new())
+    };
     if graph.target(specification, "DATA-ELEMENT-REF") != Some(element)
         || !graph.descendants(interface, "INVALID-VALUE").is_empty()
         || !graph.descendants(application, "INVALID-VALUE").is_empty()
@@ -397,18 +523,27 @@ fn inspect_sender_receiver_port(
         read,
         api_symbol: format!(
             "Rte_{}_{}_{}",
-            if read { "Read" } else { "Write" },
+            if queue_length.is_some() {
+                "Receive"
+            } else if read {
+                "Read"
+            } else {
+                "Write"
+            },
             c_name(&name(graph, port)),
             c_name(&name(graph, element))
         ),
         runnable,
         initial_value,
+        array_initial,
+        queue_length,
+        record_members,
         handle_never_received: read
             && matches!(
                 graph.text(specification, "HANDLE-NEVER-RECEIVED"),
                 Some("true" | "1")
             ),
-        alive_timeout_ms: if read {
+        alive_timeout_ms: if read && queue_length.is_none() {
             let value = graph
                 .text(specification, "ALIVE-TIMEOUT")
                 .ok_or_else(|| fail(graph, specification, "FRESHNESS_REQUIRED"))?;
@@ -930,7 +1065,6 @@ impl<'a> ComponentInspector<'a> {
             return Err(fail(graph, behavior, "MULTIPLE_INSTANCES"));
         }
         for tag in [
-            "QUEUED-RECEIVER-COM-SPEC",
             "QUEUED-SENDER-COM-SPEC",
             "ASYNCHRONOUS-SERVER-CALL-POINT",
             "DATA-READ-ACCESSS",

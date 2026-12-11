@@ -734,6 +734,114 @@ pub(crate) fn single_component_sources() -> Vec<InputSource> {
     sources
 }
 
+pub(crate) fn queued_component_sources(deferred: bool) -> Vec<InputSource> {
+    let mut sources = single_component_sources();
+    xml_edit(
+        &mut sources,
+        "ingress.arxml",
+        |node| node.has_tag_name("NONQUEUED-RECEIVER-COM-SPEC"),
+        |_| {
+            r#"<QUEUED-RECEIVER-COM-SPEC>
+          <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/ValueInterface/Value</DATA-ELEMENT-REF>
+          <QUEUE-LENGTH>2</QUEUE-LENGTH>
+        </QUEUED-RECEIVER-COM-SPEC>"#.into()
+        },
+    );
+    parameter(&mut sources, "RxValue", "ComTimeout", "0");
+    if deferred {
+        parameter(
+            &mut sources,
+            "RxValuePdu",
+            "ComIPduSignalProcessing",
+            "DEFERRED",
+        );
+    }
+    xml_edit(
+        &mut sources,
+        "ingress.arxml",
+        |node| node.has_tag_name("EVENTS"),
+        |xml| {
+            xml.replace("</EVENTS>", r#"
+        <DATA-RECEIVED-EVENT>
+          <SHORT-NAME>ReceiveValue</SHORT-NAME>
+          <START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">/Application/Ingress/Behavior/OnReceive</START-ON-EVENT-REF>
+          <DATA-IREF>
+            <CONTEXT-R-PORT-REF DEST="R-PORT-PROTOTYPE">/Application/Ingress/RxValue</CONTEXT-R-PORT-REF>
+            <TARGET-DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/ValueInterface/Value</TARGET-DATA-ELEMENT-REF>
+          </DATA-IREF>
+        </DATA-RECEIVED-EVENT>
+        </EVENTS>"#)
+        },
+    );
+    xml_edit(
+        &mut sources,
+        "ingress.arxml",
+        |node| node.has_tag_name("RUNNABLES"),
+        |xml| {
+            xml.replace(
+                "</RUNNABLES>",
+                r#"
+        <RUNNABLE-ENTITY>
+          <SHORT-NAME>OnReceive</SHORT-NAME>
+          <CAN-BE-INVOKED-CONCURRENTLY>false</CAN-BE-INVOKED-CONCURRENTLY>
+          <SYMBOL>Ingress_OnReceive</SYMBOL>
+        </RUNNABLE-ENTITY>
+        </RUNNABLES>"#,
+            )
+        },
+    );
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "Periodic10ms"),
+        |xml| {
+            let map = "/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping";
+            format!(
+                r#"{xml}
+        <ECUC-CONTAINER-VALUE>
+          <SHORT-NAME>ReceiveValue</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{map}</DEFINITION-REF>
+          <PARAMETER-VALUES>
+            <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{map}/RteEventIsMappedToTask</DEFINITION-REF><VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+            <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">{map}/RtePositionInTask</DEFINITION-REF><VALUE>42</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+          </PARAMETER-VALUES>
+          <REFERENCE-VALUES>
+            <ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">{map}/RteEventRef</DEFINITION-REF><VALUE-REF DEST="DATA-RECEIVED-EVENT">/Application/Ingress/Behavior/ReceiveValue</VALUE-REF></ECUC-REFERENCE-VALUE>
+            <ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{map}/RteMappedToTaskRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Os/Task_Ecu</VALUE-REF></ECUC-REFERENCE-VALUE>
+            <ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{map}/RteUsedOsEventRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Os/Ev_Receive</VALUE-REF></ECUC-REFERENCE-VALUE>
+          </REFERENCE-VALUES>
+        </ECUC-CONTAINER-VALUE>"#
+            )
+        },
+    );
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "Ev_IO"),
+        |xml| {
+            format!(
+                "{xml}{}",
+                xml.replace("Ev_IO", "Ev_Receive").replace(">4<", ">8<")
+            )
+        },
+    );
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| {
+            node.has_tag_name("ECUC-REFERENCE-VALUE")
+                && node
+                    .children()
+                    .any(|child| child.text() == Some("/Configuration/Os/Ev_IO"))
+                && node
+                    .ancestors()
+                    .any(|owner| named(owner, "ECUC-CONTAINER-VALUE", "Task_Ecu"))
+        },
+        |xml| format!("{xml}{}", xml.replace("Ev_IO", "Ev_Receive")),
+    );
+    sources
+}
+
 /// A shared HRH receives standard and extended frames with the same numeric ID,
 /// and the diagnostic response uses the largest extended ID on the same HTH.
 pub(crate) fn mixed_can_sources() -> Vec<InputSource> {

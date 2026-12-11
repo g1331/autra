@@ -48,40 +48,56 @@ typedef enum {
 /** Zero-based generated signal handle (SWS_Com_00820). */
 typedef uint16 Com_SignalIdType;
 
+/** Generated ComSignalGroup handle (SWS_Com_00821). */
+typedef uint16 Com_SignalGroupIdType;
+
 /** Zero-based I-PDU group handle (SWS_Com_00822); one Rx group is selected. */
 typedef uint16 Com_IpduGroupIdType;
 
-/** Generated native scalar representation of ComSignalType. */
+/** Generated native representation of ComSignalType. */
 typedef enum {
-    COM_UINT8,  /**< Native uint8. */
-    COM_UINT16, /**< Native uint16. */
-    COM_UINT32, /**< Native uint32. */
-    COM_SINT8,  /**< Native sint8. */
-    COM_SINT16, /**< Native sint16. */
-    COM_SINT32  /**< Native sint32. */
+    COM_UINT8,   /**< Native uint8. */
+    COM_UINT16,  /**< Native uint16. */
+    COM_UINT32,  /**< Native uint32. */
+    COM_SINT8,   /**< Native sint8. */
+    COM_SINT16,  /**< Native sint16. */
+    COM_SINT32,  /**< Native sint32. */
+    COM_BOOLEAN, /**< Native boolean; one bit on the network. */
+    COM_FLOAT32, /**< IEEE 754 binary32, packed as 32 bits. */
+    COM_UINT8_N  /**< Byte-aligned array in network byte order (OPAQUE). */
 } Com_IntegerType;
 
 /** Signal layout in its logical I-PDU. The generator validates the occupied bit set. */
 typedef struct {
     Com_SignalIdType signal_id;      /**< ComSignal symbolic handle. */
-    Com_IntegerType type;            /**< Native integer passed to signal services. */
+    Com_IntegerType type;            /**< Native type passed to signal services. */
     uint16 start_bit;                /**< LSB for Intel, MSB for Motorola. */
-    uint8 bit_length;                /**< Network width, within the integer representation. */
+    uint16 bit_length;               /**< Network width, including array bytes × 8. */
     boolean big_endian;              /**< TRUE for Motorola sawtooth ordering. */
     uint32 initial_value;            /**< ComSignalInitValue encoded in bit_length bits. */
     uint32 timeout_ticks;            /**< ComTimeout in Rx-main periods; 0 disables it. */
     CbkHandleIdType callback_handle; /**< ComUserCbkHandleId for Rx; unused for Tx. */
+    const uint8 *array_initial;      /**< Array initial bytes; NULL selects zero bytes. */
+    uint16 notification_depth;       /**< Frame snapshots reserved for a queued receiver. */
 } Com_SignalConfigType;
 
 /** One logical I-PDU and its signal table slice. */
 typedef struct {
-    PduIdType pdu;       /**< Generated COM Rx or PduR Tx handle. */
-    boolean receive;     /**< TRUE for RECEIVE; FALSE for SEND. */
-    uint8 length;        /**< Logical I-PDU length in bytes. */
-    uint8 unused_byte;   /**< ComTxIPduUnusedAreasDefault repeated over unused PDU bits. */
-    uint16 first_signal; /**< First signal table index for this I-PDU. */
-    uint16 signal_count; /**< Number of consecutive signal rows. */
+    PduIdType pdu;         /**< Generated COM Rx or PduR Tx handle. */
+    boolean receive;       /**< TRUE for RECEIVE; FALSE for SEND. */
+    uint8 length;          /**< Logical I-PDU length in bytes. */
+    uint8 unused_byte;     /**< ComTxIPduUnusedAreasDefault repeated over unused PDU bits. */
+    uint16 first_signal;   /**< First signal table index for this I-PDU. */
+    uint16 signal_count;   /**< Number of consecutive signal rows. */
+    uint16 deferred_depth; /**< Number of receive frames retained for the Rx main function. */
 } Com_PduConfigType;
+
+/** One signal group occupies a consecutive slice of its I-PDU signal table. */
+typedef struct {
+    Com_SignalGroupIdType id; /**< Symbolic group handle. */
+    uint16 first_signal;      /**< First member; also supplies the Rx callback handle. */
+    uint16 signal_count;      /**< Number of members in the slice. */
+} Com_SignalGroupConfigType;
 
 /** Generated RTE receive/timeout callback; handle is ComUserCbkHandleId, called outside COM_STATE.
  */
@@ -109,7 +125,9 @@ typedef struct {
     Com_NotificationType
         timeout_notification;  /**< Required when any Rx PDU exists; called outside COM_STATE. */
     Com_TransmitType transmit; /**< Required when any Tx PDU exists; called outside COM_STATE. */
-    Com_TxRejectionType tx_rejection; /**< Required for Tx; snapshots with transmit. */
+    Com_TxRejectionType tx_rejection;        /**< Required for Tx; snapshots with transmit. */
+    const Com_SignalGroupConfigType *groups; /**< Optional group table. */
+    uint16 group_count;                      /**< Number of group rows within generated capacity. */
 } Com_ConfigType;
 
 /* === Public Functions & Callbacks ======================================= */
@@ -171,6 +189,25 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
  * Rx signal exists, including stopped-group status; it is not retained.
  */
 COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
+
+/** Commit a Tx group's shadow values to its I-PDU (SWS_Com_00200).
+ * @param[in] SignalGroupId Configured Tx signal group handle.
+ * @return E_OK on commit; COM_SERVICE_NOT_AVAILABLE when uninitialized;
+ * E_NOT_OK for an invalid handle or direction.
+ * Preconditions: The caller has staged all members through Com_SendSignal.
+ * Context: Task or upper-layer callback outside exclusive areas.
+ * Reentrancy: For different groups. Ownership: COM owns the shadow and I-PDU.
+ */
+COM_CODE uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
+
+/** Refresh an Rx group's shadow values from its I-PDU (SWS_Com_00201).
+ * @param[in] SignalGroupId Configured Rx signal group handle.
+ * @return E_OK on refresh; COM_SERVICE_NOT_AVAILABLE when stopped or uninitialized;
+ * E_NOT_OK for an invalid handle or direction. Stopped Rx still refreshes the shadow.
+ * Preconditions: None. Context: Task or upper-layer callback outside exclusive areas.
+ * Reentrancy: For different groups. Ownership: COM owns the shadow and I-PDU.
+ */
+COM_CODE uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /** No invalid values are configured, so no signal can be invalidated (SWS_Com_00203/00643).
  * @param[in] SignalId Any signal handle; none has a configured invalid value.

@@ -46,6 +46,8 @@ pub struct ScheduleContract {
     pub os: OsTaskConfiguration,
     pub timing: OsTimingConfiguration,
     pub input_event: String,
+    #[serde(skip)]
+    pub(in crate::integration) data_received: Vec<DataReceivedActivation>,
     pub counter: String,
     pub counter_maximum: u32,
     pub counter_ticks_per_base: u32,
@@ -54,6 +56,81 @@ pub struct ScheduleContract {
     pub entities: Vec<ScheduledEntity>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub synchronous_events: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct DataReceivedActivation {
+    pub event: String,
+    pub runnable: String,
+    pub symbol: String,
+    pub task: String,
+    pub os_event: Option<String>,
+    pub port: String,
+    pub element: String,
+    pub position: u32,
+}
+
+fn data_received_activation(
+    graph: &Graph,
+    mapping: usize,
+    event: usize,
+    os: &OsTaskConfiguration,
+) -> Result<DataReceivedActivation, Vec<PlanDiagnostic>> {
+    let invalid = || super::composition::fail(graph, mapping, "DATA_RECEIVED_MAPPING");
+    let task_index = reference(graph, mapping, "RteMappedToTaskRef")?;
+    let task = os
+        .tasks
+        .iter()
+        .find(|task| task.path == graph.elements[task_index].object)
+        .ok_or_else(invalid)?;
+    let position = value(graph, mapping, "RtePositionInTask", false)
+        .and_then(crate::definitions::unsigned_integer)
+        .filter(|position| *position <= u32::from(u16::MAX))
+        .ok_or_else(invalid)?;
+    let events = values(graph, mapping, "RteUsedOsEventRef", true);
+    let os_event = match events.as_slice() {
+        [] if task.events.is_empty() && task.modes == 0 => None,
+        [path] if task.events.contains(*path) && task.modes == (1 << os.modes.len()) - 1 => {
+            Some((*path).to_owned())
+        }
+        _ => return Err(invalid()),
+    };
+    if !matches!(
+        value(graph, mapping, "RteEventIsMappedToTask", false),
+        Some("true" | "1")
+    ) || !values(graph, mapping, "RteUsedOsAlarmRef", true).is_empty()
+        || !values(graph, mapping, "RteUsedOsSchTblExpiryPointRef", true).is_empty()
+    {
+        return Err(invalid());
+    }
+    let runnable = graph
+        .target(event, "START-ON-EVENT-REF")
+        .ok_or_else(invalid)?;
+    let data = super::component::one(
+        graph,
+        event,
+        graph.children(event, "DATA-IREF"),
+        "DATA_RECEIVED_MAPPING",
+    )?;
+    let port = graph
+        .target(data, "CONTEXT-R-PORT-REF")
+        .ok_or_else(invalid)?;
+    let element = graph
+        .target(data, "TARGET-DATA-ELEMENT-REF")
+        .ok_or_else(invalid)?;
+    Ok(DataReceivedActivation {
+        event: graph.elements[event].object.clone(),
+        runnable: graph.elements[runnable].object.clone(),
+        symbol: graph
+            .text(runnable, "SYMBOL")
+            .ok_or_else(invalid)?
+            .to_owned(),
+        task: task.path.clone(),
+        os_event,
+        port: graph.elements[port].object.clone(),
+        element: graph.elements[element].object.clone(),
+        position,
+    })
 }
 
 fn reject(
@@ -195,6 +272,10 @@ pub(in crate::integration) fn inspect_events(
         .into_iter()
         .find_map(|mapping| {
             let reference_name = if definition_is(graph, mapping, "RteEventToTaskMapping") {
+                let event = reference(graph, mapping, "RteEventRef").ok()?;
+                if graph.elements[event].tag != "TIMING-EVENT" {
+                    return None;
+                }
                 "RteMappedToTaskRef"
             } else if definition_is(graph, mapping, "RteBswEventToTaskMapping") {
                 "RteBswMappedToTaskRef"
@@ -260,6 +341,7 @@ pub(in crate::integration) fn inspect_events(
     let mut event_set = BTreeSet::new();
     let mut positions = BTreeSet::new();
     let mut synchronous = Vec::new();
+    let mut data_received = Vec::new();
     for mapping in graph.of_kind("ECUC-CONTAINER-VALUE") {
         let application = definition_is(graph, mapping, "RteEventToTaskMapping");
         if !application && !definition_is(graph, mapping, "RteBswEventToTaskMapping") {
@@ -338,6 +420,10 @@ pub(in crate::integration) fn inspect_events(
                 "SCHEDULE_NOT_UNIQUE",
                 crate::product_message!("backend.integration.schedule.event_mapped_multiple_times"),
             ));
+        }
+        if application && graph.elements[event].tag == "DATA-RECEIVED-EVENT" {
+            data_received.push(data_received_activation(graph, mapping, event, &os)?);
+            continue;
         }
         if graph.elements[event].tag == "OPERATION-INVOKED-EVENT" {
             if !application
@@ -790,7 +876,29 @@ pub(in crate::integration) fn inspect_events(
         .iter()
         .map(|entity| entity.os_event.as_str())
         .collect();
-    let mut input_events = task_events.difference(&mapped_events).copied();
+    let owner_path = &graph.elements[task].object;
+    let mut all_owner_events = mapped_events.clone();
+    let mut data_positions = BTreeSet::new();
+    for activation in &data_received {
+        if !data_positions.insert((&activation.task, activation.position))
+            || (activation.task == *owner_path
+                && (positions.contains(&activation.position)
+                    || !all_owner_events.insert(activation.os_event.as_deref().unwrap_or(""))))
+            || (activation.task != *owner_path
+                && data_received
+                    .iter()
+                    .filter(|item| item.task == activation.task)
+                    .count()
+                    != 1)
+        {
+            return Err(super::composition::fail(
+                graph,
+                graph.index(&activation.event)?,
+                "DATA_RECEIVED_MAPPING",
+            ));
+        }
+    }
+    let mut input_events = task_events.difference(&all_owner_events).copied();
     let input_event = input_events.next().ok_or_else(task_profile)?;
     if !(3..=32).contains(&task_events.len())
         || mapped_events.len() < 2
@@ -912,6 +1020,7 @@ pub(in crate::integration) fn inspect_events(
         task: graph.elements[task].object.clone(),
         task_priority: priority,
         input_event: input_event.into(),
+        data_received,
         os,
         counter: graph.elements[counter].object.clone(),
         counter_maximum: system.maximum,

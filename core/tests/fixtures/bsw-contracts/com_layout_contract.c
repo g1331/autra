@@ -5,20 +5,20 @@
 #include <string.h>
 
 static const Com_PduConfigType pdus[] = {
-    {1u, FALSE, 4u, 0u, 0u, 1u},
-    {2u, FALSE, 2u, 0u, 1u, 1u},
-    {3u, FALSE, 2u, 0u, 2u, 1u},
+    {1u, FALSE, 4u, 0u, 0u, 1u, 0u},
+    {2u, FALSE, 2u, 0u, 1u, 1u, 0u},
+    {3u, FALSE, 2u, 0u, 2u, 1u, 0u},
     {4u, FALSE, 2u, 0xabu, 3u, 2u},
-    {2u, TRUE, 2u, 0u, 5u, 1u},
-    {3u, TRUE, 2u, 0u, 6u, 1u}};
+    {2u, TRUE, 2u, 0u, 5u, 1u, 0u},
+    {3u, TRUE, 2u, 0u, 6u, 1u, 0u}};
 static const Com_SignalConfigType signals[] = {
-    {10u, COM_UINT32, 0u, 32u, FALSE, 0u, 0u, 0u},
-    {20u, COM_SINT16, 5u, 10u, FALSE, 0u, 0u, 0u},
-    {30u, COM_SINT16, 5u, 10u, TRUE, 0u, 0u, 0u},
-    {40u, COM_SINT16, 5u, 10u, FALSE, 0u, 0u, 0u},
-    {41u, COM_UINT8, 0u, 3u, FALSE, 4u, 0u, 0u},
-    {50u, COM_SINT16, 5u, 10u, FALSE, 7u, 1u, 11u},
-    {60u, COM_SINT16, 5u, 10u, TRUE, 0x3f9u, 3u, 22u}};
+    {10u, COM_UINT32, 0u, 32u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
+    {20u, COM_SINT16, 5u, 10u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
+    {30u, COM_SINT16, 5u, 10u, TRUE, 0u, 0u, 0u, NULL_PTR, 0u},
+    {40u, COM_SINT16, 5u, 10u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
+    {41u, COM_UINT8, 0u, 3u, FALSE, 4u, 0u, 0u, NULL_PTR, 0u},
+    {50u, COM_SINT16, 5u, 10u, FALSE, 7u, 1u, 11u, NULL_PTR, 0u},
+    {60u, COM_SINT16, 5u, 10u, TRUE, 0x3f9u, 3u, 22u, NULL_PTR, 0u}};
 static unsigned received_le;
 static unsigned received_be;
 static unsigned timed_out_le;
@@ -71,7 +71,7 @@ static void expect(Com_SignalIdType signal, uint8 status, sint16 expected)
 int main(void)
 {
     static const Com_ConfigType config =
-        {pdus, 6u, signals, 7u, 0u, received, timed_out, transmit, rejected};
+        {pdus, 6u, signals, 7u, 0u, received, timed_out, transmit, rejected, NULL_PTR, 0u};
     static const uint8 u32_le[] = {0x78u, 0x56u, 0x34u, 0x12u};
     static const uint8 minus_three_le[] = {0xa0u, 0x7fu};
     static const uint8 minus_three_be[] = {0x3fu, 0xd0u};

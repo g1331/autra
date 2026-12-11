@@ -178,7 +178,7 @@ pub struct CompositionContract {
     pub mode_connections: Vec<Connection>,
 }
 
-fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
+pub(super) fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
     vec![graph.diagnostic(
         index,
         DiagnosticCategory::Input,
