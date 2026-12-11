@@ -2,6 +2,7 @@
 #ifndef MEMMAP_COMPILER_H
 #define MEMMAP_COMPILER_H
 
+/* === Public Macros ====================================================== */
 #if defined(_MSC_VER)
 /** Place a function in an executable section.
  * @param[in] section_name Section name string literal.
