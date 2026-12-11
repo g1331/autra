@@ -3,6 +3,7 @@
 pub(crate) mod can_id;
 pub(in crate::integration) mod can_runtime;
 pub(in crate::integration) mod catalog;
+pub(in crate::integration) mod cdd;
 pub(in crate::integration) mod com;
 pub(in crate::integration) mod comm_service;
 pub(in crate::integration) mod component;

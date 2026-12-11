@@ -118,6 +118,10 @@ add_executable(test_cantp test_cantp.c)
 target_link_libraries(test_cantp PRIVATE bsw_reference unity)
 add_test(NAME cantp COMMAND test_cantp)
 
+add_executable(test_canif test_canif.c)
+target_link_libraries(test_canif PRIVATE bsw_reference unity)
+add_test(NAME canif COMMAND test_canif)
+
 add_executable(test_fls test_fls.c)
 target_link_libraries(test_fls PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")

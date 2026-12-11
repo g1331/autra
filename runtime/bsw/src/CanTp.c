@@ -48,23 +48,24 @@
 
 /* === Private Macros ===================================================== */
 /* Runtime error values (SWS_CanTp_00352); zero means none. */
-#define CANTP_E_PADDING       0x70u
-#define CANTP_E_OPER_NOT_SUPP 0xa0u
-#define CANTP_E_COM           0xb0u
-#define CANTP_E_RX_COM        0xc0u
-#define CANTP_E_TX_COM        0xd0u
-#define CANTP_FRAME_BYTES     CAN_FD_MAX_LENGTH /**< Largest N-PDU buffer in the FD profile. */
-#define CANTP_MIN_PADDED_DL   8u                /**< Padded small frames and FC use eight bytes. */
-#define CANTP_SHORT_SF_MAX    7u                /**< Data bytes after one SF PCI byte. */
-#define CANTP_SHORT_FF_MAX    4095u             /**< Largest 12-bit FF_DL before escape. */
-#define CANTP_PCI_SF          0u
-#define CANTP_PCI_FF          1u
-#define CANTP_PCI_CF          2u
-#define CANTP_PCI_FC          3u
-#define CANTP_FS_CTS          0u
-#define CANTP_FS_WAIT         1u
-#define CANTP_FS_OVFLW        2u
-#define CANTP_STMIN_MAX_MS    0x7fu
+#define CANTP_E_PADDING        0x70u
+#define CANTP_E_INVALID_TATYPE 0x90u
+#define CANTP_E_OPER_NOT_SUPP  0xa0u
+#define CANTP_E_COM            0xb0u
+#define CANTP_E_RX_COM         0xc0u
+#define CANTP_E_TX_COM         0xd0u
+#define CANTP_FRAME_BYTES      CAN_FD_MAX_LENGTH /**< Largest N-PDU buffer in the FD profile. */
+#define CANTP_MIN_PADDED_DL    8u                /**< Padded small frames and FC use eight bytes. */
+#define CANTP_SHORT_SF_MAX     7u                /**< Data bytes after one SF PCI byte. */
+#define CANTP_SHORT_FF_MAX     4095u             /**< Largest 12-bit FF_DL before escape. */
+#define CANTP_PCI_SF           0u
+#define CANTP_PCI_FF           1u
+#define CANTP_PCI_CF           2u
+#define CANTP_PCI_FC           3u
+#define CANTP_FS_CTS           0u
+#define CANTP_FS_WAIT          1u
+#define CANTP_FS_OVFLW         2u
+#define CANTP_STMIN_MAX_MS     0x7fu
 /* SF, FF and CF waiting while another context makes calls; full means dropped. */
 #define CANTP_RX_QUEUE  4u
 #define CANTP_TIMER_MIN 2u
@@ -150,6 +151,7 @@ typedef struct {
     PduLengthType total;              /**< N-SDU length in bytes from the SF or FF. */
     PduLengthType position;           /**< Bytes already copied to PduR. */
     uint8 sequence;                   /**< SN expected in the next CF, 0 to 15. */
+    uint8 block_received;             /**< CFs received since the most recent CTS. */
     Std_ReturnType result;            /**< Result owed to PduR in CANTP_RX_DONE. */
     uint8 rx_dl;                      /**< RX_DL set by the first frame. */
     uint8 frame[CANTP_MIN_PADDED_DL]; /**< FC frame being built or sent. */
@@ -411,6 +413,8 @@ static CANTP_CODE void CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std
         CanTp_StartTimer(&connection->rx.timer, connection->config->n_br);
     } else {
         connection->rx.state = CANTP_RX_DATA;
+        connection->rx.block_received = 0u;
+        connection->rx.waits = 0u;
         CanTp_StartTimer(&connection->rx.timer, connection->config->n_cr); /* SWS_CanTp_00312 */
     }
 }
@@ -532,9 +536,9 @@ static CANTP_CODE void CanTp_PrepareCopy(CanTp_ConnectionType *connection, CanTp
 static CANTP_CODE void CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     CanTp_Pad(connection->rx.frame, 3u, CANTP_MIN_PADDED_DL, connection->config->padding);
-    /* The whole N-SDU is requested at once: BS 0 and STmin 0 for every FC (SWS_CanTp_00067). */
+    /* BS counts CFs between CTS frames. STmin is zero in the selected profile. */
     connection->rx.frame[0] = (uint8)(0x30u | connection->rx.flow);
-    connection->rx.frame[1] = 0u;
+    connection->rx.frame[1] = connection->config->rx_block_size;
     connection->rx.frame[2] = 0u;
     connection->rx.state = CANTP_RX_FLOW_CONFIRM;
     CanTp_Claim(connection, work, CANTP_LOWER_RX);
@@ -668,6 +672,26 @@ static CANTP_CODE void CanTp_Refused(CanTp_ConnectionType *connection, const Can
 }
 
 /* Returns the error of an N_Br expiry after WFTmax FC(WAIT) (SWS_CanTp_00341). */
+static CANTP_CODE PduLengthType CanTp_NextBlockLength(const CanTp_ConnectionType *connection)
+{
+    const PduLengthType remaining = connection->rx.total - connection->rx.position;
+    const uint32 block =
+        (uint32)connection->config->rx_block_size * ((uint32)connection->rx.rx_dl - 1u);
+    return ((block == 0u) || (block >= (uint32)remaining)) ? remaining : (PduLengthType)block;
+}
+
+static CANTP_CODE void CanTp_ReserveBlock(CanTp_ConnectionType *connection, PduLengthType available)
+{
+    if (available >= CanTp_NextBlockLength(connection)) {
+        connection->rx.flow = CANTP_FS_CTS; /* SWS_CanTp_00224 */
+        connection->rx.state = CANTP_RX_FLOW_SEND;
+        CanTp_StartTimer(&connection->rx.timer, connection->config->n_ar);
+    } else {
+        connection->rx.state = CANTP_RX_BUFFER;
+        connection->rx.due = FALSE;
+    }
+}
+
 static CANTP_CODE uint8 CanTp_Polled(
     CanTp_ConnectionType *connection,
     const CanTp_WorkType *work,
@@ -680,10 +704,8 @@ static CANTP_CODE uint8 CanTp_Polled(
         (connection->rx.state == CANTP_RX_BUFFER)) {
         if (result != BUFREQ_OK) {
             CanTp_RxFinish(connection, E_NOT_OK);
-        } else if (available >= (connection->rx.total - connection->rx.position)) {
-            connection->rx.flow = CANTP_FS_CTS; /* SWS_CanTp_00224 */
-            connection->rx.state = CANTP_RX_FLOW_SEND;
-            CanTp_StartTimer(&connection->rx.timer, connection->config->n_ar);
+        } else if (available >= CanTp_NextBlockLength(connection)) {
+            CanTp_ReserveBlock(connection, available);
         } else if (connection->rx.timer.remaining > 0u) {
             /* Keep asking until N_Br expires. */
         } else if (connection->rx.waits < connection->config->wait_frame_max) {
@@ -719,13 +741,7 @@ static CANTP_CODE uint8 CanTp_AdmitData(
             CanTp_RxFinish(connection, E_OK);
         } else {
             connection->rx.position = payload->SduLength;
-            if (available >= (connection->rx.total - connection->rx.position)) {
-                connection->rx.flow = CANTP_FS_CTS; /* SWS_CanTp_00224 */
-                connection->rx.state = CANTP_RX_FLOW_SEND;
-                CanTp_StartTimer(&connection->rx.timer, connection->config->n_ar);
-            } else {
-                connection->rx.state = CANTP_RX_BUFFER; /* N_Br keeps running (SWS_CanTp_00082). */
-            }
+            CanTp_ReserveBlock(connection, available); /* N_Br is already running. */
         }
     }
     SchM_Exit_CanTp_CANTP_STATE();
@@ -768,6 +784,27 @@ static CANTP_CODE uint8 CanTp_Admit(CanTp_ConnectionType *connection, CanTp_Work
     return error;
 }
 
+static CANTP_CODE void CanTp_CompleteConsecutive(
+    CanTp_ConnectionType *connection,
+    PduLengthType length,
+    PduLengthType available)
+{
+    connection->rx.position += length;
+    connection->rx.sequence = (uint8)((connection->rx.sequence + 1u) % 16u);
+    const uint8 block_size = connection->config->rx_block_size;
+    if (block_size > 0u) {
+        ++connection->rx.block_received;
+    }
+    if (connection->rx.position == connection->rx.total) {
+        CanTp_RxFinish(connection, E_OK);
+    } else if ((block_size > 0u) && (connection->rx.block_received == block_size)) {
+        CanTp_StartTimer(&connection->rx.timer, connection->config->n_br);
+        CanTp_ReserveBlock(connection, available);
+    } else {
+        CanTp_StartTimer(&connection->rx.timer, connection->config->n_cr);
+    }
+}
+
 /* A received CF of the reception (SWS_CanTp_00269, 00271, 00314, 00346). */
 static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
@@ -804,12 +841,7 @@ static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanT
                 CanTp_RxFinish(connection, E_NOT_OK);
                 error = CANTP_E_COM;
             } else {
-                connection->rx.position += payload.SduLength;
-                connection->rx.sequence = (uint8)((connection->rx.sequence + 1u) % 16u);
-                CanTp_StartTimer(&connection->rx.timer, connection->config->n_cr);
-                if (connection->rx.position == connection->rx.total) {
-                    CanTp_RxFinish(connection, E_OK);
-                }
+                CanTp_CompleteConsecutive(connection, payload.SduLength, available);
             }
         }
         SchM_Exit_CanTp_CANTP_STATE();
@@ -835,7 +867,10 @@ static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_Work
         } else if ((start.total != 0u) && (connection->rx.state == CANTP_RX_IDLE)) {
             const uint32 total = start.total;
             const PduLengthType sdu_length = (PduLengthType)total;
-            if ((uint32)sdu_length != total) {
+            if ((connection->config->functional_rx == TRUE) &&
+                (total > connection->config->maximum_length)) {
+                error = CANTP_E_COM;
+            } else if (total > (uint32)(PduLengthType)UINT32_MAX) {
                 /* The upper API cannot represent this wire length (SWS_CanTp_00352).
                  * Do not admit a truncated N-SDU or fabricate an upper overflow result. */
                 error = CANTP_E_COM;
@@ -846,6 +881,7 @@ static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_Work
                     : (uint8)work->length; /* SWS_CanTp_00350 */
                 connection->rx.position = 0u;
                 connection->rx.sequence = 1u;
+                connection->rx.block_received = 0u;
                 connection->rx.waits = 0u;
                 connection->rx.due = FALSE;
                 connection->rx.flow = CANTP_FS_CTS;
@@ -936,14 +972,21 @@ static CANTP_CODE void CanTp_Run(boolean send)
 
 static CANTP_CODE boolean CanTp_ValidConnection(const CanTp_ConnectionConfigType *config)
 {
-    return (config->maximum_length >= CANTP_MIN_PADDED_DL) &&
-        ((PduLengthType)config->maximum_length == config->maximum_length) &&
-        (config->n_as >= CANTP_TIMER_MIN) && (config->n_ar >= CANTP_TIMER_MIN) &&
-        (config->n_bs >= CANTP_TIMER_MIN) && (config->n_br >= CANTP_TIMER_MIN) &&
-        (config->n_cr >= CANTP_TIMER_MIN) && (config->n_cs >= CANTP_TIMER_MIN) &&
-        (config->main_period_ms > 0u) && (config->tx_dl >= 8u) && (config->rx_max_dl >= 8u) &&
-        Can_IsWireLength(CAN_ID_FD_FLAG, config->tx_dl) &&
-        Can_IsWireLength(CAN_ID_FD_FLAG, config->rx_max_dl);
+    boolean valid;
+    if (config->functional_rx == TRUE) {
+        valid = (config->n_br >= CANTP_TIMER_MIN) && (config->rx_max_dl == CANTP_MIN_PADDED_DL) &&
+            (config->maximum_length > 0u) && (config->maximum_length < CANTP_MIN_PADDED_DL);
+    } else {
+        valid = (config->maximum_length >= CANTP_MIN_PADDED_DL) &&
+            ((PduLengthType)config->maximum_length == config->maximum_length) &&
+            (config->n_as >= CANTP_TIMER_MIN) && (config->n_ar >= CANTP_TIMER_MIN) &&
+            (config->n_bs >= CANTP_TIMER_MIN) && (config->n_br >= CANTP_TIMER_MIN) &&
+            (config->n_cr >= CANTP_TIMER_MIN) && (config->n_cs >= CANTP_TIMER_MIN) &&
+            (config->main_period_ms > 0u) && (config->tx_dl >= 8u) && (config->rx_max_dl >= 8u) &&
+            Can_IsWireLength(CAN_ID_FD_FLAG, config->tx_dl) &&
+            Can_IsWireLength(CAN_ID_FD_FLAG, config->rx_max_dl);
+    }
+    return valid;
 }
 
 static CANTP_CODE void CanTp_ResetAll(void)
@@ -963,6 +1006,9 @@ static CANTP_CODE CanTp_ConnectionType *CanTp_Find(PduIdType id, CanTp_IdDomainT
         const CanTp_ConnectionConfigType *config = connections[i].config;
         PduIdType mapped = config->lower_receive;
         if (domain == CANTP_TX_SDU) {
+            if (config->functional_rx == TRUE) {
+                continue;
+            }
             mapped = config->transmit;
         } else if (domain == CANTP_RX_SDU) {
             mapped = config->receive;
@@ -1111,7 +1157,11 @@ CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
         Can_IsWireLength(CAN_ID_FD_FLAG, PduInfoPtr->SduLength)) {
         const uint8 length = (uint8)PduInfoPtr->SduLength;
         const uint8 kind = PduInfoPtr->SduDataPtr[0] / 16u;
-        if (kind == CANTP_PCI_FC) {
+        if ((connection->config->functional_rx == TRUE) && (kind == CANTP_PCI_FF)) {
+            error = CANTP_E_INVALID_TATYPE; /* SWS_CanTp_00093 */
+        } else if ((connection->config->functional_rx == TRUE) && (kind != CANTP_PCI_SF)) {
+            /* Unsolicited CF/FC cannot belong to a functional SF session. */
+        } else if (kind == CANTP_PCI_FC) {
             error = CanTp_ReceiveFlow(connection, PduInfoPtr->SduDataPtr, length);
         } else if ((kind <= CANTP_PCI_CF) && (connection->queue_count < CANTP_RX_QUEUE)) {
             const uint8 slot =

@@ -119,8 +119,19 @@ static void configure(void)
         .hardware = hoh,
         .hardware_count = 2u * CHANNELS,
     };
-    static const CanIf_ConfigType canif =
-        {rx, 2u * CHANNELS, tx, 2u * CHANNELS, mode, bus_off, canif_controllers, CHANNELS};
+    static const CanIf_ConfigType canif = {
+        rx,
+        2u * CHANNELS,
+        tx,
+        2u * CHANNELS,
+        mode,
+        bus_off,
+        canif_controllers,
+        CHANNELS,
+        NULL_PTR,
+        0u,
+        NULL_PTR,
+        0u};
     for (uint8 channel = 0u; channel < CHANNELS; ++channel) {
         const uint8 abstract = abstract_for(channel);
         const Can_HwHandleType hrh = 2u * channel;

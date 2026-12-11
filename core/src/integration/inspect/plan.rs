@@ -362,9 +362,11 @@ pub(in crate::integration) fn inspect_composition(
             .any(|(kind, reference)| {
                 schedule::definition_is(graph, index, kind)
                     && schedule::value(graph, index, reference, true).is_some_and(|pdu| {
-                        diagnostic_transport
-                            .connections()
-                            .any(|tp| pdu == tp.rx_sdu || pdu == tp.tx_sdu)
+                        diagnostic_transport.connections().any(|tp| {
+                            pdu == tp.rx_sdu
+                                || pdu == tp.tx_sdu
+                                || tp.functional_receives.iter().any(|rx| pdu == rx.rx_sdu)
+                        })
                     })
             })
         });
@@ -374,8 +376,10 @@ pub(in crate::integration) fn inspect_composition(
     let diagnostic_transport =
         (routed_transport || diagnostic.is_some()).then_some(diagnostic_transport);
     let routes = match &diagnostic_transport {
-        Some(transport) => routing::inspect_transport(graph, &signals, transport)?,
-        None => routing::inspect_optional(graph, &signals, None)?,
+        Some(transport) => {
+            routing::inspect_transport(graph, definition_catalog, &signals, transport)?
+        }
+        None => routing::inspect_optional(graph, definition_catalog, &signals, None)?,
     };
     let communication_runtime = super::can_runtime::inspect(
         graph,
@@ -669,6 +673,18 @@ pub(in crate::integration) fn inspect_composition(
                     false,
                 ),
             ]
+            .into_iter()
+            .chain(diagnostic.functional_receives.iter().map(|rx| {
+                (
+                    rx.can_if_pdu.as_str(),
+                    diagnostic.physical_channel.as_str(),
+                    rx.can_id,
+                    rx.can_if_handle,
+                    true,
+                    false,
+                    false,
+                )
+            }))
         })
         .filter(|(object, _, _, _, receive, _, _)| *receive || shared_tx.insert(*object));
     let gateway_endpoints = routes
@@ -704,11 +720,38 @@ pub(in crate::integration) fn inspect_composition(
                 )
             })
     });
+    let mut cdd_filters = BTreeSet::new();
+    let mut cdd_endpoints = Vec::new();
+    for route in &routes {
+        let Some(cdd) = &route.cdd else {
+            continue;
+        };
+        let index = graph.index(&cdd.can_if_pdu)?;
+        let controller = super::can_runtime::route_controller(graph, index, route.receive)?;
+        let channel = communication_runtime
+            .channels
+            .iter()
+            .find(|channel| channel.controller == graph.elements[controller].object)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&cdd.can_if_pdu))?;
+        if cdd.filter != super::cdd::Filter::Exact {
+            cdd_filters.insert(cdd.can_if_pdu.as_str());
+        }
+        cdd_endpoints.push((
+            cdd.can_if_pdu.as_str(),
+            channel.physical_channel.as_str(),
+            cdd.can_id,
+            cdd.handle,
+            route.receive,
+            cdd.accepts_fd,
+            false,
+        ));
+    }
     for (object, channel, id, handle, receive, dual, fd_trigger) in signal_endpoints
         .into_iter()
         .chain(diagnostic_endpoints)
         .chain(gateway_endpoints)
         .chain(nm_endpoints)
+        .chain(cdd_endpoints)
     {
         let supports_fd = communication_runtime.channels.iter().any(|controller| {
             controller.physical_channel == channel && controller.data_bitrate.is_some()
@@ -723,9 +766,10 @@ pub(in crate::integration) fn inspect_composition(
             )]);
         }
         let dual_on_fd_controller = dual && supports_fd;
-        if !can_ids.insert((channel, receive, id))
-            || (dual_on_fd_controller
-                && !can_ids.insert((channel, receive, id | super::can_id::FD)))
+        if (!cdd_filters.contains(object)
+            && (!can_ids.insert((channel, receive, id))
+                || (dual_on_fd_controller
+                    && !can_ids.insert((channel, receive, id | super::can_id::FD)))))
             || !can_handles.insert((receive, handle))
         {
             return Err(vec![graph.diagnostic(
@@ -787,6 +831,13 @@ fn can_if_handle_sequence(
             } else {
                 (tp.response_can_if_handle, tp.can_if_tx_pdu.as_str())
             });
+            if receive {
+                handles.extend(
+                    tp.functional_receives
+                        .iter()
+                        .map(|rx| (rx.can_if_handle, rx.can_if_pdu.as_str())),
+                );
+            }
         }
         handles.extend(
             routes
@@ -800,6 +851,13 @@ fn can_if_handle_sequence(
                     };
                     (endpoint.handle, endpoint.can_if_pdu.as_str())
                 }),
+        );
+        handles.extend(
+            routes
+                .iter()
+                .filter(|route| route.receive == receive)
+                .filter_map(|route| route.cdd.as_ref())
+                .map(|endpoint| (endpoint.handle, endpoint.can_if_pdu.as_str())),
         );
         handles.extend(
             mode.network

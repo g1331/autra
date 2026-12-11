@@ -937,16 +937,6 @@ fn rejections_locate_application_objects() {
 
 #[test]
 fn configuration_rejections_keep_identifier_width_and_order() {
-    // SWS_CanTp_00067: BS is not supported (only BS 0 is selected).
-    let mut block_size = single_component_sources();
-    parameter(&mut block_size, "DiagRequest", "CanTpBs", "1");
-    rejected_at(
-        &block_size,
-        "SERVICE_UNSUPPORTED",
-        "ecuc.arxml",
-        "/Configuration/CanTp/Config/PhysicalChannel/DiagRequest",
-    );
-
     // A negative N-SDU identifier is outside the ECUC integer range; the
     // mainline reports the definition range before any handle derivation.
     let mut identifier = single_component_sources();
@@ -1601,14 +1591,6 @@ fn canif_parameters_outside_the_selection_are_refused_at_their_source() {
             "TARGET_PARAMETER_UNSUPPORTED",
             public,
         ),
-        // Rejects: ECUC_CanIf_00618
-        (
-            "Public",
-            "CanIfPublicTxBuffering",
-            "true",
-            "TARGET_PARAMETER_UNSUPPORTED",
-            public,
-        ),
         // Rejects: ECUC_CanIf_00733
         (
             "Public",
@@ -1915,16 +1897,10 @@ fn canif_definitions_outside_the_selection_are_refused_at_their_source() {
         ("CanIf", "CanIfTrcvDrvCfg", ""),
         // Rejects: ECUC_CanIf_00849
         ("CanIf", "CanIfSecurityEventRefs", ""),
-        // Rejects: ECUC_CanIf_00628
-        ("Receive", "CanIfHrhRangeCfg", ""),
-        // Rejects: ECUC_CanIf_00743
-        ("RxValue", "CanIfRxPduCanIdRange", ""),
         // Rejects: ECUC_CanIf_00860
         ("RxValue", "CanIfRxPduXLParams", ""),
         // Rejects: ECUC_CanIf_00855
         ("TxValue", "CanIfTxPduXLParams", ""),
-        // Rejects: ECUC_CanIf_00822
-        ("RxValue", "CanIfRxPduCanIdMask", "INTEGER:2047"),
         // Rejects: ECUC_CanIf_00823
         ("TxValue", "CanIfTxPduCanIdMask", "INTEGER:2047"),
         // Rejects: ECUC_CanIf_00840
@@ -1933,8 +1909,6 @@ fn canif_definitions_outside_the_selection_are_refused_at_their_source() {
         ("TxValue", "CanIfTxPduPnFilterPdu", "BOOLEAN:false"),
         // Rejects: ECUC_CanIf_00838
         ("Public", "CanIfSetBaudrateApi", "BOOLEAN:false"),
-        // Rejects: ECUC_CanIf_00824
-        ("Public", "CanIfMetaDataSupport", "BOOLEAN:false"),
         // Rejects: ECUC_CanIf_00741
         ("Public", "CanIfPublicWakeupCheckValidByNM", "BOOLEAN:false"),
         // Rejects: ECUC_CanIf_00671
@@ -2423,12 +2397,10 @@ fn lsdur_module_configuration_is_refused_at_the_module() {
 /// are refused where they are configured.
 #[test]
 fn pdur_features_outside_the_selection_are_refused_at_their_source() {
-    // Unselected switches (Verifies: ECUC_PduR_00302／00347／00316／00317).
+    // Unselected switches (Verifies: ECUC_PduR_00302／00316／00317).
     for definition in [
         // Rejects: ECUC_PduR_00302
         "PduRDevErrorDetect",
-        // Rejects: ECUC_PduR_00347
-        "PduRMetaDataSupport",
         // Rejects: ECUC_PduR_00316
         "PduRVersionInfoApi",
         // Rejects: ECUC_PduR_00317
@@ -2445,8 +2417,6 @@ fn pdur_features_outside_the_selection_are_refused_at_their_source() {
     }
     // (owner, definition below the owner's, "" for a container or "KIND:value")
     for (owner, name, value) in [
-        // Rejects: ECUC_PduR_00295
-        ("PduR", "PduRBswModules", ""),
         // Rejects: ECUC_PduR_00365
         ("PduR", "PduRDemEventParameterRefs", ""),
         // Rejects: ECUC_PduR_00308
@@ -2576,6 +2546,62 @@ fn pdur_features_outside_the_selection_are_refused_at_their_source() {
                 &object,
             );
         }
+    }
+}
+
+#[test]
+fn production_can_rejects_incompatible_cdd_services_and_metadata() {
+    let scratch = Scratch::new();
+    let (sources, catalog) = crate::support::production_can::inputs(&scratch.0);
+    for (owner, field, value, code, object) in [
+        // Rejects: ECUC_PduR_00340, 00297, 00368
+        (
+            "RawCan",
+            "PduRCancelReceive",
+            "true",
+            "CDD_MODULE",
+            "/Configuration/PduR/RawCan",
+        ),
+        (
+            "RawCan",
+            "PduRCancelTransmit",
+            "true",
+            "CDD_MODULE",
+            "/Configuration/PduR/RawCan",
+        ),
+        (
+            "RawCan",
+            "PduRReleaseRxBuffer",
+            "true",
+            "CDD_MODULE",
+            "/Configuration/PduR/RawCan",
+        ),
+        (
+            "General",
+            "PduRMetaDataSupport",
+            "false",
+            "CDD_METADATA",
+            "/Configuration/EcuC/Config/Pdus/CanIdMetaData",
+        ),
+        (
+            "RawRange",
+            "CanIfHrhRangeRxPduUpperCanId",
+            "1791",
+            "CANIF_RX_FILTER",
+            "/Configuration/CanIf/Config/Handles/Receive/RawRange",
+        ),
+    ] {
+        let mut invalid = sources.clone();
+        parameter(&mut invalid, owner, field, value);
+        let issues = autosar_config_core::integration::build_plan_native(&invalid, &catalog)
+            .err()
+            .expect("expected validation failure");
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.code == code && issue.object.as_deref() == Some(object)),
+            "{field}: {issues:?}"
+        );
     }
 }
 
@@ -3163,7 +3189,7 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
         rejected_with(&sources, codes, "ecuc.arxml", &object);
     }
     // Rejects: ECUC_CanTp_00239, ECUC_CanTp_00318 => SWS_CanTp_00217
-    // Rejects: ECUC_CanTp_00250, ECUC_CanTp_00270 => SWS_CanTp_00092, 00093
+    // Rejects: ECUC_CanTp_00250, ECUC_CanTp_00270 (physical Rx mismatch or functional Tx)
     // Rejects: ECUC_CanTp_00281, ECUC_CanTp_00262, ECUC_CanTp_00139, ECUC_CanTp_00284
     // => SWS_CanTp_00094, 00095, 00281, 00283, 00284
     // (owner, parameter, value outside the selection, codes)
@@ -3205,8 +3231,6 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
             "CANTP_FUNCTIONAL",
             unsupported,
         ),
-        // Rejects: ECUC_CanTp_00276 => SWS_CanTp_00278, 00325
-        ("DiagRequest", "CanTpBs", "1", unsupported),
         // Rejects: ECUC_CanTp_00252
         ("DiagRequest", "CanTpSTmin", "0.001", unsupported),
         // Rejects: ECUC_CanTp_00251

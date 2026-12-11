@@ -16,6 +16,11 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     } else {
         BuildTarget::LinuxX64ControlledV1
     };
+    super::production_can::generate(
+        &output.join("production-can"),
+        &scratch.0.join("production-can-source"),
+        target,
+    );
     for user in [false, true] {
         let case = if user {
             "user-application"

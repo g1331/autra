@@ -187,7 +187,7 @@ static const PduR_TxRouteType pdur_tx[] = {
     {PDUR_UP_COM, 5u, PDUR_LO_LSDUR, 35u, LSduR_PduRTransmit, com_conf, com_trigger},
     {PDUR_UP_COM, 7u, PDUR_LO_LSDUR, 36u, LSduR_PduRTransmit, com_conf, NULL_PTR}};
 static const PduR_TpRouteType tp_routes[] = {
-    {35u, 45u, 35u, 55u, start, copy_rx, tp_rx, copy_tx, tp_conf}};
+    {35u, 45u, 35u, 55u, start, copy_rx, tp_rx, copy_tx, tp_conf, FALSE}};
 static const PduR_PBConfigType pdur = {23u, pdur_rx, 1u, pdur_tx, 3u, tp_routes, 1u};
 /* Valid but different: a later Init must not replace the published configuration. */
 static const PduR_RxRouteType other_rx[] = {{25u, 9u, com_rx, NULL_PTR, 0u}};
@@ -259,17 +259,17 @@ static void reject_lsdur_configurations(void)
 static void reject_pdur_transport_configurations(void)
 {
     const PduR_TpRouteType missing_callback[] = {
-        {35u, 45u, 35u, 55u, NULL_PTR, copy_rx, tp_rx, copy_tx, tp_conf},
-        {35u, 45u, 35u, 55u, start, NULL_PTR, tp_rx, copy_tx, tp_conf},
-        {35u, 45u, 35u, 55u, start, copy_rx, NULL_PTR, copy_tx, tp_conf},
-        {35u, 45u, 35u, 55u, start, copy_rx, tp_rx, NULL_PTR, tp_conf},
-        {35u, 45u, 35u, 55u, start, copy_rx, tp_rx, copy_tx, NULL_PTR},
+        {35u, 45u, 35u, 55u, NULL_PTR, copy_rx, tp_rx, copy_tx, tp_conf, FALSE},
+        {35u, 45u, 35u, 55u, start, NULL_PTR, tp_rx, copy_tx, tp_conf, FALSE},
+        {35u, 45u, 35u, 55u, start, copy_rx, NULL_PTR, copy_tx, tp_conf, FALSE},
+        {35u, 45u, 35u, 55u, start, copy_rx, tp_rx, NULL_PTR, tp_conf, FALSE},
+        {35u, 45u, 35u, 55u, start, copy_rx, tp_rx, copy_tx, NULL_PTR, FALSE},
     };
     const PduR_TpRouteType duplicate_handle[] = {
-        {35u, 46u, 36u, 56u, start, copy_rx, tp_rx, copy_tx, tp_conf},
-        {36u, 46u, 35u, 56u, start, copy_rx, tp_rx, copy_tx, tp_conf},
-        {36u, 45u, 36u, 56u, start, copy_rx, tp_rx, copy_tx, tp_conf},
-        {36u, 46u, 36u, 55u, start, copy_rx, tp_rx, copy_tx, tp_conf},
+        {35u, 46u, 36u, 56u, start, copy_rx, tp_rx, copy_tx, tp_conf, FALSE},
+        {36u, 46u, 35u, 56u, start, copy_rx, tp_rx, copy_tx, tp_conf, FALSE},
+        {36u, 45u, 36u, 56u, start, copy_rx, tp_rx, copy_tx, tp_conf, FALSE},
+        {36u, 46u, 36u, 55u, start, copy_rx, tp_rx, copy_tx, tp_conf, FALSE},
     };
     PduR_TpRouteType routes[] = {tp_routes[0], tp_routes[0]};
     PduR_PBConfigType config = pdur;
@@ -295,7 +295,8 @@ static void reject_pdur_configurations(void)
     const PduR_RxRouteType missing_rx[] = {{25u, 5u, NULL_PTR, NULL_PTR, 0u}};
     const PduR_RxRouteType duplicate_rx[] = {pdur_rx[0], {25u, 6u, com_rx, NULL_PTR, 0u}};
     const PduR_TxRouteType bad_tx[] = {
-        {(PduR_UpperType)2, 5u, PDUR_LO_CANTP, 35u, cantp_transmit, NULL_PTR, NULL_PTR},
+        {(PduR_UpperType)3, 5u, PDUR_LO_CANTP, 35u, cantp_transmit, NULL_PTR, NULL_PTR},
+        {PDUR_UP_CDD, 5u, PDUR_LO_CANTP, 35u, cantp_transmit, NULL_PTR, NULL_PTR},
         {PDUR_UP_DCM, 5u, (PduR_LowerType)2, 35u, cantp_transmit, NULL_PTR, NULL_PTR},
         {PDUR_UP_DCM, 5u, PDUR_LO_CANTP, 35u, NULL_PTR, NULL_PTR, NULL_PTR},
     };
@@ -360,7 +361,8 @@ static void install_large_route_tables(void)
             copy_rx,
             tp_rx,
             copy_tx,
-            tp_conf};
+            tp_conf,
+            FALSE};
     }
     lsdur_init(&lsdur_config);
     pdur_init(&pdur_config);

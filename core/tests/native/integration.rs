@@ -7,6 +7,7 @@ mod generated_c;
 mod nm;
 mod os;
 mod persistence;
+mod production_can;
 mod protocol;
 mod sealed_projects;
 mod sealed_sanitizers;

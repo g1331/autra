@@ -32,7 +32,7 @@ Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
 }
 static void receive_and_respond(uint16 capacity)
 {
-    const Dcm_ConnectionConfigType config_connection[] = {{1u, 2u, 3u, 4u}};
+    const Dcm_ConnectionConfigType config_connection[] = {{1u, 2u, 3u, 4u, NULL_PTR, 0u}};
     Dcm_ConfigType config = {
         config_connection,
         1u,

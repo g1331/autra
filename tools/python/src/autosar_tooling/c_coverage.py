@@ -59,6 +59,7 @@ def run_tests(scratch: Path, profiles: Path, errors: Path) -> int:
          "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup"],
         cwd=ROOT, env=env, check=False,
     )
+    # Run every registered Unity target, including the separate CanIf driver-double suite.
     unity_build = scratch / "unity"
     unity_commands = [
         ["cmake", "-S", "tests/c", "-B", str(unity_build), "-G", "Ninja",

@@ -50,7 +50,8 @@ typedef enum {
 /** Implementation route owner; keeps equal upper IDs in separate module namespaces. */
 typedef enum {
     PDUR_UP_COM = 0, /**< Source or destination is COM. */
-    PDUR_UP_DCM = 1  /**< Source or destination is DCM. */
+    PDUR_UP_DCM = 1, /**< Source or destination is DCM. */
+    PDUR_UP_CDD = 2  /**< The configured upper communication-interface CDD. */
 } PduR_UpperType;
 
 /** Implementation lower-module identity; selects a separate handle namespace.
@@ -107,6 +108,7 @@ typedef struct {
     PduR_ConfirmationType receive;      /**< Dcm reception-result callback. */
     PduR_CopyTxType copy_tx;            /**< Dcm transmit-buffer callback. */
     PduR_ConfirmationType confirmation; /**< Dcm transmission-result callback. */
+    boolean receive_only;               /**< Functional Rx route with no Tx callbacks. */
 } PduR_TpRouteType;
 
 /** Generated one-to-one receive route. Exactly one destination callback is configured. */

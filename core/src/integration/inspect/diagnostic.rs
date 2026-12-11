@@ -46,6 +46,8 @@ pub struct DiagnosticContract {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DiagnosticTransportContract {
     #[serde(skip)]
+    pub(in crate::integration) functional_receives: Vec<FunctionalReception>,
+    #[serde(skip)]
     pub(in crate::integration) uds: uds::UdsContract,
     #[serde(skip)]
     pub(in crate::integration) physical_channel: String,
@@ -92,6 +94,8 @@ pub struct DiagnosticTransportContract {
     pub(in crate::integration) tx_dl: u8,
     #[serde(skip)]
     pub(in crate::integration) padding: u8,
+    #[serde(skip)]
+    pub(in crate::integration) rx_block_size: u8,
     pub request_can_if_handle: u16,
     pub response_can_if_handle: u16,
     pub p2_ms: u32,
@@ -112,6 +116,23 @@ pub struct DiagnosticTransportContract {
     pub dcm_transmit: u16,
     /// Configured DcmDspMaxDidToRead; `None` applies no request limit (SWS_Dcm_01335).
     pub max_did_to_read: Option<u16>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct FunctionalReception {
+    pub rx_sdu: String,
+    pub rx_transport: String,
+    pub rx_npdu: String,
+    pub rx_npdu_container: String,
+    pub dcm_rx: String,
+    pub can_if_pdu: String,
+    pub can_id: u32,
+    pub can_if_handle: u16,
+    pub rx_npdu_id: u16,
+    pub rx_nsdu_id: u16,
+    pub dcm_rx_id: u16,
+    pub n_br_ms: u32,
+    pub max_payload: u32,
 }
 
 impl DiagnosticTransportContract {
@@ -909,7 +930,7 @@ pub(in crate::integration) fn inspect_transport(
         })
         .collect::<Result<Vec<_>, _>>()?;
     for (direction, receive) in [("CanTpRxNSdu", true), ("CanTpTxNSdu", false)] {
-        let used: BTreeSet<_> = connections
+        let mut used: BTreeSet<_> = connections
             .iter()
             .map(|tp| {
                 if receive {
@@ -919,6 +940,13 @@ pub(in crate::integration) fn inspect_transport(
                 }
             })
             .collect();
+        if receive {
+            used.extend(connections.iter().flat_map(|tp| {
+                tp.functional_receives
+                    .iter()
+                    .map(|rx| rx.rx_transport.as_str())
+            }));
+        }
         if let Some(unbound) = graph
             .of_kind("ECUC-CONTAINER-VALUE")
             .into_iter()
@@ -966,6 +994,21 @@ pub(in crate::integration) fn inspect_transport(
                 ),
             ));
         }
+        for rx in &tp.functional_receives {
+            if !rx_sdu_ids.insert(rx.rx_nsdu_id)
+                || !rx_pdu_ids.insert(rx.rx_npdu_id)
+                || !dcm_rx_ids.insert(rx.dcm_rx_id)
+            {
+                return Err(reject(
+                    graph,
+                    graph.index(&rx.dcm_rx)?,
+                    "DIAGNOSTIC_IDENTIFIER",
+                    crate::product_message!(
+                        "backend.integration.diagnostic.diagnostic_flow_control_routes_mismatch"
+                    ),
+                ));
+            }
+        }
     }
     if connections.is_empty() {
         return Err(reject(
@@ -990,18 +1033,29 @@ fn inspect_connection(
     padding: u8,
     (p2_ms, p2_star_ms): (u32, u32),
 ) -> Result<DiagnosticTransportContract, Vec<PlanDiagnostic>> {
-    let rx = child(graph, context, "DcmDslProtocolRx")?;
-    let tx = child(graph, context, "DcmDslProtocolTx")?;
-    if value(graph, rx, "DcmDslProtocolRxAddrType", false) != Some("DCM_PHYSICAL_TYPE") {
+    let (functional, physical): (Vec<_>, Vec<_>) = graph
+        .descendants(context, "ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, "DcmDslProtocolRx"))
+        .partition(|index| {
+            value(graph, *index, "DcmDslProtocolRxAddrType", false) == Some("DCM_FUNCTIONAL_TYPE")
+        });
+    let [rx] = physical.as_slice() else {
         return Err(reject(
             graph,
-            rx,
+            physical
+                .get(1)
+                .or(functional.first())
+                .copied()
+                .unwrap_or(context),
             "SERVICE_UNSUPPORTED",
             crate::product_message!(
                 "backend.integration.diagnostic.diagnostic_physical_connection_required"
             ),
         ));
-    }
+    };
+    let rx = *rx;
+    let tx = child(graph, context, "DcmDslProtocolTx")?;
     let rx_sdu = reference(graph, rx, "DcmDslProtocolRxPduRef")?;
     let tx_sdu = reference(graph, tx, "DcmDslProtocolTxPduRef")?;
     let rx_buffer = reference(graph, protocol, "DcmDslProtocolRxBufferRef")?;
@@ -1091,8 +1145,7 @@ fn inspect_connection(
                 false,
             ) != Some("CANTP_ON")
             || (direction == "Rx"
-                && (value(graph, transport, "CanTpBs", false) != Some("0")
-                    || value(graph, transport, "CanTpSTmin", false) != Some("0")
+                && (value(graph, transport, "CanTpSTmin", false) != Some("0")
                     || value(graph, transport, "CanTpRxWftMax", false) != Some("0")))
             || (direction == "Tx"
                 && !matches!(
@@ -1111,6 +1164,19 @@ fn inspect_connection(
         }
     }
     let rx_npdu_cfg = child(graph, rx_transport, "CanTpRxNPdu")?;
+    let rx_block_size = value(graph, rx_transport, "CanTpBs", false)
+        .and_then(crate::definitions::unsigned_integer)
+        .and_then(|size| u8::try_from(size).ok())
+        .ok_or_else(|| {
+            reject(
+                graph,
+                rx_transport,
+                "SERVICE_UNSUPPORTED",
+                crate::product_message!(
+                    "backend.integration.diagnostic.diagnostic_transport_sdu_profile_required"
+                ),
+            )
+        })?;
     let tx_npdu_cfg = child(graph, tx_transport, "CanTpTxNPdu")?;
     let rx_npdu = reference(graph, rx_npdu_cfg, "CanTpRxNPduRef")?;
     let tx_npdu = reference(graph, tx_npdu_cfg, "CanTpTxNPduRef")?;
@@ -1172,6 +1238,10 @@ fn inspect_connection(
     }
     Ok(DiagnosticTransportContract {
         uds: uds::UdsContract::default(),
+        functional_receives: functional
+            .into_iter()
+            .map(|rx| inspect_functional_rx(graph, rx, request.physical_channel))
+            .collect::<Result<Vec<_>, _>>()?,
         dcm_connection: graph.elements[context].object.clone(),
         rx_transport: graph.elements[rx_transport].object.clone(),
         tx_transport: graph.elements[tx_transport].object.clone(),
@@ -1199,6 +1269,7 @@ fn inspect_connection(
         rx_min_dl: request.minimum,
         tx_dl: response.length,
         padding,
+        rx_block_size,
         request_can_if_handle: request.handle,
         response_can_if_handle: response.handle,
         p2_ms,
@@ -1241,6 +1312,70 @@ fn inspect_connection(
             .transpose()?,
     })
 }
+fn inspect_functional_rx(
+    graph: &Graph,
+    rx: usize,
+    channel: usize,
+) -> Result<FunctionalReception, Vec<PlanDiagnostic>> {
+    let sdu = reference(graph, rx, "DcmDslProtocolRxPduRef")?;
+    let transport = nsdu_for(graph, sdu, "Rx")?;
+    let unsupported = || {
+        reject(
+            graph,
+            transport,
+            "SERVICE_UNSUPPORTED",
+            crate::product_message!(
+                "backend.integration.diagnostic.diagnostic_functional_single_frame_required"
+            ),
+        )
+    };
+    let max_payload = value(graph, sdu, "PduLength", false)
+        .and_then(crate::definitions::unsigned_integer)
+        .filter(|length| (1..=7).contains(length))
+        .ok_or_else(unsupported)?;
+    if value(graph, transport, "CanTpRxTaType", false) != Some("CANTP_FUNCTIONAL")
+        || value(graph, transport, "CanTpRxPaddingActivation", false) != Some("CANTP_ON")
+        || ["CanTpBs", "CanTpSTmin", "CanTpRxWftMax"]
+            .iter()
+            .any(|parameter| {
+                value(graph, transport, parameter, false)
+                    .is_some_and(|configured| configured != "0")
+            })
+        || graph
+            .descendants(transport, "ECUC-CONTAINER-VALUE")
+            .into_iter()
+            .any(|entry| definition_is(graph, entry, "CanTpTxFcNPdu"))
+    {
+        return Err(unsupported());
+    }
+    let npdu_container = child(graph, transport, "CanTpRxNPdu")?;
+    let npdu = reference(graph, npdu_container, "CanTpRxNPduRef")?;
+    let link = can_link(graph, npdu, true, Some(channel))?;
+    let format = value(graph, transport, "CanTpRxAddressingFormat", false);
+    let standard = link.id == 0x7df && format == Some("CANTP_STANDARD");
+    let extended = (link.id & (super::can_id::EXTENDED | 0x03ff0000))
+        == (super::can_id::EXTENDED | 0x00db0000)
+        && matches!(format, Some("CANTP_NORMALFIXED" | "CANTP_STANDARD"));
+    if (!standard && !extended) || link.id & super::can_id::FD != 0 || link.length != 8 {
+        return Err(unsupported());
+    }
+    Ok(FunctionalReception {
+        rx_sdu: graph.elements[sdu].object.clone(),
+        rx_transport: graph.elements[transport].object.clone(),
+        rx_npdu: graph.elements[npdu].object.clone(),
+        rx_npdu_container: graph.elements[npdu_container].object.clone(),
+        dcm_rx: graph.elements[rx].object.clone(),
+        can_if_pdu: graph.elements[link.can_if_pdu].object.clone(),
+        can_id: link.id,
+        can_if_handle: link.handle,
+        rx_npdu_id: identifier(graph, npdu_container, "CanTpRxNPduId")?,
+        rx_nsdu_id: identifier(graph, transport, "CanTpRxNSduId")?,
+        dcm_rx_id: identifier(graph, rx, "DcmDslProtocolRxPduId")?,
+        n_br_ms: transport_timer(graph, transport, "CanTpNbr")?,
+        max_payload,
+    })
+}
+
 fn identifier(graph: &Graph, context: usize, parameter: &str) -> Result<u16, Vec<PlanDiagnostic>> {
     value(graph, context, parameter, false)
         .and_then(|value| value.parse::<u16>().ok())

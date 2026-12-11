@@ -42,7 +42,9 @@ static const CanTp_ConnectionConfigType defaults = {
     UPPER_RX,
     UPPER_TX,
     8u,
-    8u};
+    8u,
+    0u,
+    FALSE};
 static CanTp_ConnectionConfigType config;
 static const uint8 *input;
 static size_t input_size;

@@ -69,10 +69,17 @@ pub(in crate::integration) fn pdu_id(
         value(graph, pdu, &format!("{prefix}CanIdType"), false)?,
         receive,
     )?;
-    Some((
-        encode(value(graph, pdu, &format!("{prefix}CanId"), false), format)? | fd,
-        accepts_fd,
-    ))
+    let id = value(graph, pdu, &format!("{prefix}CanId"), false).or_else(|| {
+        if !receive {
+            return None;
+        }
+        graph
+            .descendants(pdu, "ECUC-CONTAINER-VALUE")
+            .into_iter()
+            .find(|entry| super::schedule::definition_is(graph, *entry, "CanIfRxPduCanIdRange"))
+            .and_then(|entry| value(graph, entry, "CanIfRxPduCanIdRangeLowerCanId", false))
+    });
+    Some((encode(id, format)? | fd, accepts_fd))
 }
 
 pub(crate) fn policy(raw: &str, receive: bool) -> Option<(&'static str, u32, bool)> {

@@ -12,7 +12,7 @@
 #include <stdio.h>
 
 static CanTp_ConnectionConfigType config =
-    {1u, 2u, 3u, 4u, 64u, 5u, 5u, 10u, 10u, 10u, 10u, 1u, 2u, 0xccu, 5u, 6u, 8u, 8u};
+    {1u, 2u, 3u, 4u, 64u, 5u, 5u, 10u, 10u, 10u, 10u, 1u, 2u, 0xccu, 5u, 6u, 8u, 8u, 0u, FALSE};
 static uint16 capacity;
 static uint16 received;
 static uint16 transmitted;

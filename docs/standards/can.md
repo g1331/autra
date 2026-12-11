@@ -6,7 +6,7 @@
 
 | 条款 | 义务要点 |
 | --- | --- |
-| `SWS_CANDriver` 全部 368 条（含 CONSTR、NA 与 `ECUC_Can`）逐条处置：适用条目由测试以 `Verifies:` 标注，其余条目的已核对、不适用与差距见下表 | 一个虚拟驱动包含配置选定的 controller 和 HOH，所有事件都轮询；`Can.h` 只声明标准服务，使用 AUTOSAR 类型；驱动 controller ID 与 CanIf controller ID 是两个命名空间，回调只携带后者；Init 后为 STOPPED，STARTED 只能从 STOPPED 进入，STOPPED 可从任何已初始化状态进入（含 STOPPED 自环），SLEEP 是逻辑睡眠，只能从 STOPPED 或 SLEEP 进入、只能经 STOPPED 退出；模式变化由 `Can_MainFunction_Mode`（及 `Can_MainFunction_Wakeup`）通知；STOPPED 与 bus-off 取消待发报文，bus-off 后不自动恢复；`Can_Write` 拷贝 0–8 字节 Classical 或 0–64 字节 FD 负载、不阻塞，发送槽占用时返回 `CAN_BUSY`。FD controller 保存格式位并按 DLC 向上补齐，Classical controller 忽略 ≤8 字节请求的 FD 位；接收与确认分别由 `Can_MainFunction_Read`／`Write` 轮询，已接收帧被覆盖时报告运行时错误 `CAN_E_DATALOST` |
+| `SWS_CANDriver` 全部 368 条（含 CONSTR、NA 与 `ECUC_Can`）逐条处置：适用条目由测试以 `Verifies:` 标注，其余条目的已核对、不适用与差距见下表 | 一个虚拟驱动包含配置选定的 controller 和 HOH，所有事件都轮询；`Can.h` 只声明标准服务，使用 AUTOSAR 类型；驱动 controller ID 与 CanIf controller ID 是两个命名空间，回调只携带后者；Init 后为 STOPPED，STARTED 只能从 STOPPED 进入，STOPPED 可从任何已初始化状态进入（含 STOPPED 自环），SLEEP 是逻辑睡眠，只能从 STOPPED 或 SLEEP 进入、只能经 STOPPED 退出；模式变化由 `Can_MainFunction_Mode`（及 `Can_MainFunction_Wakeup`）通知；STOPPED 与 bus-off 取消待发报文，bus-off 后不自动恢复；`Can_Write` 拷贝 0–8 字节 Classical 或 0–64 字节 FD 负载、不阻塞，发送槽占用时返回 `CAN_BUSY`。完成帧的确认回调占用确认快照，已释放的硬件发送槽可立即接收 CanIf 缓冲中的下一帧。FD controller 保存格式位并按 DLC 向上补齐，Classical controller 忽略 ≤8 字节请求的 FD 位；接收与确认分别由 `Can_MainFunction_Read`／`Write` 轮询，已接收帧被覆盖时报告运行时错误 `CAN_E_DATALOST` |
 
 ## 主机 CAN FD 交付
 

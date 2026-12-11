@@ -38,6 +38,7 @@ pub struct DefinitionCatalog {
     targets: Arc<BTreeMap<String, Vec<String>>>,
     published_information: BTreeSet<String>,
     owners: BTreeMap<String, String>,
+    api_service_prefixes: BTreeMap<String, String>,
     extensions: BTreeMap<String, ExtensionDefinitionIdentity>,
     missing: BTreeSet<String>,
 }
@@ -55,6 +56,7 @@ impl DefinitionCatalog {
             targets: Arc::new(BTreeMap::new()),
             published_information: BTreeSet::new(),
             owners: BTreeMap::new(),
+            api_service_prefixes: BTreeMap::new(),
             extensions: BTreeMap::new(),
             missing: BTreeSet::new(),
         };
@@ -78,6 +80,12 @@ impl DefinitionCatalog {
 
     pub fn get(&self, definition_id: &str) -> Option<&DefinitionDescriptor> {
         self.entries.get(definition_id)
+    }
+
+    pub(crate) fn api_service_prefix(&self, definition_id: &str) -> Option<&str> {
+        self.api_service_prefixes
+            .get(definition_id)
+            .map(String::as_str)
     }
 
     pub fn children(&self, definition_id: &str) -> Vec<&DefinitionDescriptor> {
@@ -204,6 +212,7 @@ impl DefinitionCatalog {
         for id in ids {
             self.entries_mut().remove(&id);
             self.published_information.remove(&id);
+            self.api_service_prefixes.remove(&id);
             self.targets_mut().remove(&id);
             self.owners.remove(&id);
         }

@@ -41,7 +41,7 @@ static const CanTp_ConnectionConfigType connection = {
     .tx_dl = FRAME_BYTES,
     .rx_max_dl = FRAME_BYTES};
 static const CanTp_ConfigType config = {.connections = &connection, .connection_count = 1u};
-static const uint8 payload[] = {0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u, 0xA7u, 0xA8u};
+static const uint8 payload[20] = {0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u, 0xA7u, 0xA8u};
 
 static struct {
     uint8 last_frame[FRAME_BYTES];
@@ -52,6 +52,12 @@ static struct {
     uint8 error_count;
     uint8 error_service;
     uint8 error_id;
+    PduLengthType rx_count;
+    PduLengthType rx_total;
+    uint8 rx_indications;
+    Std_ReturnType rx_result;
+    boolean allow_rx;
+    boolean hold_rx_buffer;
     boolean area_held;
 } observed; /**< Single-threaded test double state, reset by setUp. */
 
@@ -112,12 +118,14 @@ BufReq_ReturnType PduR_CanTpStartOfReception(
     PduLengthType length,
     PduLengthType *available)
 {
-    (void)id;
-    (void)info;
-    (void)length;
-    (void)available;
-    TEST_FAIL_MESSAGE("Flow control must not start reception of an N-SDU");
-    return BUFREQ_E_NOT_OK;
+    TEST_ASSERT_FALSE(observed.area_held);
+    TEST_ASSERT_TRUE(observed.allow_rx);
+    TEST_ASSERT_EQUAL_UINT(UPPER_RX, id);
+    TEST_ASSERT_NULL(info->MetaDataPtr);
+    observed.rx_total = length;
+    observed.rx_count = 0u;
+    *available = length;
+    return BUFREQ_OK;
 }
 
 BufReq_ReturnType PduR_CanTpCopyRxData(
@@ -125,18 +133,26 @@ BufReq_ReturnType PduR_CanTpCopyRxData(
     const PduInfoType *info,
     PduLengthType *available)
 {
-    (void)id;
-    (void)info;
-    (void)available;
-    TEST_FAIL_MESSAGE("Flow control must not deliver data to PduR");
-    return BUFREQ_E_NOT_OK;
+    TEST_ASSERT_FALSE(observed.area_held);
+    TEST_ASSERT_TRUE(observed.allow_rx);
+    TEST_ASSERT_EQUAL_UINT(UPPER_RX, id);
+    if (info->SduLength != 0u) {
+        TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+    }
+    observed.rx_count += info->SduLength;
+    TEST_ASSERT_TRUE(observed.rx_count <= observed.rx_total);
+    *available =
+        observed.hold_rx_buffer ? 0u : (PduLengthType)(observed.rx_total - observed.rx_count);
+    return BUFREQ_OK;
 }
 
 void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
-    (void)id;
-    (void)result;
-    TEST_FAIL_MESSAGE("Only the transmit path is active");
+    TEST_ASSERT_FALSE(observed.area_held);
+    TEST_ASSERT_TRUE(observed.allow_rx);
+    TEST_ASSERT_EQUAL_UINT(UPPER_RX, id);
+    ++observed.rx_indications;
+    observed.rx_result = result;
 }
 
 Std_ReturnType Det_ReportRuntimeError(uint16_t module, uint8_t instance, uint8_t api, uint8_t error)
@@ -158,6 +174,12 @@ void setUp(void)
     observed.frame_count = 0u;
     observed.confirmation_count = 0u;
     observed.error_count = 0u;
+    observed.allow_rx = FALSE;
+    observed.hold_rx_buffer = FALSE;
+    observed.rx_indications = 0u;
+    observed.rx_total = 0u;
+    observed.rx_count = 0u;
+    CanTp_Shutdown();
 }
 
 void tearDown(void) {}
@@ -174,8 +196,8 @@ static void test_SWS_CanTp_00267_public_version_macros(void)
 
 static void start_segmented_transmission(void)
 {
-    const PduInfoType request = {.SduLength = sizeof(payload)};
-    const uint8 first[] = {0x10u, sizeof(payload), 0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u};
+    const PduInfoType request = {.SduLength = FRAME_BYTES};
+    const uint8 first[] = {0x10u, FRAME_BYTES, 0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u};
     TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_Transmit(TX_NSDU, &request));
     TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(first, observed.last_frame, FRAME_BYTES);
@@ -226,7 +248,7 @@ static void cantp_times_out_without_flow_control(void)
 /* Verifies: SWS_CanTp_00340 */
 static void test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuration(void)
 {
-    const PduInfoType request = {.SduLength = sizeof(payload)};
+    const PduInfoType request = {.SduLength = FRAME_BYTES};
     const CanTp_ConfigType invalid = {.connections = NULL_PTR, .connection_count = 1u};
 
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
@@ -239,6 +261,127 @@ static void test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuratio
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
 }
 
+static void receive_frame(uint8 type, uint8 second_byte)
+{
+    uint8 bytes[FRAME_BYTES] = {type, second_byte};
+    const PduInfoType frame = {.SduDataPtr = bytes, .SduLength = FRAME_BYTES};
+    CanTp_RxIndication(RX_NPDU, &frame);
+}
+
+/* Verifies: SWS_CanTp_00092, 00093 */
+static void functional_reception_accepts_only_single_frames(void)
+{
+    CanTp_ConnectionConfigType functional = connection;
+    functional.functional_rx = TRUE;
+    functional.maximum_length = 7u;
+    const CanTp_ConfigType routes = {.connections = &functional, .connection_count = 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x02u, 0x3eu);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.rx_count);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
+    receive_frame(0x10u, 0x21u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error_count);
+    TEST_ASSERT_EQUAL_HEX8(0x90u, observed.error_id);
+    receive_frame(0x21u, 0u);
+    receive_frame(0x30u, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error_count);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.frame_count);
+}
+
+/* Verifies: ECUC_CanTp_00276
+ * Verifies: SWS_CanTp_00067, 00278
+ */
+static void receive_block_sizes_apply_at_each_flow_control(void)
+{
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.rx_block_size = 1u;
+    const CanTp_ConfigType routes = {.connections = &segmented, .connection_count = 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x30u, observed.last_frame[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.last_frame[1]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x30u, observed.last_frame[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.last_frame[1]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x22u, 0u);
+    TEST_ASSERT_EQUAL_UINT(20u, observed.rx_count);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+}
+
+/* Verifies: SWS_CanTp_00325 */
+static void temporarily_unavailable_block_uses_n_br_before_wait(void)
+{
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.rx_block_size = 1u;
+    const CanTp_ConfigType routes = {.connections = &segmented, .connection_count = 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    observed.hold_rx_buffer = TRUE;
+    receive_frame(0x21u, 0u);
+    for (uint32 tick = 1u; tick < segmented.n_br; ++tick) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x31u, observed.last_frame[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.last_frame[1]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    observed.hold_rx_buffer = FALSE;
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x30u, observed.last_frame[0]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x22u, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
+}
+
+static void wait_reloads_n_bs_between_transmit_blocks(void)
+{
+    const PduInfoType request = {.SduLength = sizeof(payload)};
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.maximum_length = sizeof(payload);
+    const CanTp_ConfigType routes = {.connections = &segmented, .connection_count = 1u};
+    CanTp_Init(&routes);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_Transmit(TX_NSDU, &request));
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x30u, 1u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x21u, observed.last_frame[0]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    for (uint8 tick = 1u; tick < FLOW_CONTROL_TIMEOUT_TICKS; ++tick) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.confirmation_count);
+    receive_frame(0x31u, 1u);
+    for (uint8 tick = 1u; tick < FLOW_CONTROL_TIMEOUT_TICKS; ++tick) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, observed.confirmation_count);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    receive_frame(0x30u, 1u);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, observed.last_frame[0]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.confirmation_count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.confirmation_result);
+    CanTp_Shutdown();
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -246,5 +389,9 @@ int main(void)
     RUN_TEST(test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuration);
     RUN_TEST(test_SWS_CanTp_00282_waits_for_flow_control_and_pads_the_last_frame);
     RUN_TEST(cantp_times_out_without_flow_control);
+    RUN_TEST(functional_reception_accepts_only_single_frames);
+    RUN_TEST(receive_block_sizes_apply_at_each_flow_control);
+    RUN_TEST(temporarily_unavailable_block_uses_n_br_before_wait);
+    RUN_TEST(wait_reloads_n_bs_between_transmit_blocks);
     return UNITY_END();
 }

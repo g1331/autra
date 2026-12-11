@@ -71,12 +71,14 @@ typedef struct {
 /** Generated connection-specific SchM publisher; no authentication service is selected. */
 typedef void (*Ecu_DcmAuthenticationModeType)(uint8 state);
 
-/** One physical connection of the Dcm UDS protocol. */
+/** One Dcm UDS connection with a physical Rx and optional functional Rx routes. */
 typedef struct {
     PduIdType receive;         /**< Dcm Rx ID (DcmDslProtocolRxPduId). */
     PduIdType transmit;        /**< Dcm confirmation ID (DcmDslTxConfirmationPduId). */
     NetworkHandleType channel; /**< ComM channel (DcmDslProtocolComMChannelRef). */
     PduIdType router_transmit; /**< PduR transmit ID, distinct from Dcm's confirmation ID. */
+    const PduIdType *functional_receives; /**< Additional receive IDs of this connection. */
+    uint16 functional_receive_count;      /**< Number of functional receive IDs. */
 } Dcm_ConnectionConfigType;
 
 /** Timing, service and physical connection table for the selected UDS protocol.
