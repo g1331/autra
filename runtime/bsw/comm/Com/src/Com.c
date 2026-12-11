@@ -395,6 +395,16 @@ static COM_CODE void Com_TakeSnapshot(uint16 row)
     }
 }
 
+static COM_CODE uint32 Com_SnapshotCode(uint16 offset)
+{
+    uint32 raw = 0u;
+    if ((sizeof(snapshot_delivery) >= sizeof(raw)) &&
+        (((size_t)offset + sizeof(raw)) <= sizeof(snapshot_delivery))) {
+        (void)memcpy((void *)&raw, (const void *)&snapshot_delivery[offset], sizeof(raw));
+    }
+    return raw;
+}
+
 static COM_CODE void Com_RecordReception(uint16 row)
 {
     const uint16 depth = com_configuration->signals[row].notification_depth;
@@ -1084,16 +1094,15 @@ COM_CODE boolean Ecu_ComReadNotification(Com_SignalIdType id, void *value, boole
 {
     boolean copied = FALSE;
     SchM_Enter_Com_COM_STATE();
-    if ((com_configuration != NULL_PTR) && (snapshot_row < com_configuration->signal_count) &&
-        (value != NULL_PTR) && (lost != NULL_PTR)) {
+    if ((COM_SNAPSHOT_CAPACITY > 0u) && (com_configuration != NULL_PTR) &&
+        (snapshot_row < com_configuration->signal_count) && (value != NULL_PTR) &&
+        (lost != NULL_PTR)) {
         const Com_SignalConfigType *signal = &com_configuration->signals[snapshot_row];
         if (signal->signal_id == id) {
             if ((COM_ARRAY_CAPACITY > 0u) && (signal->type == COM_UINT8_N)) {
                 (void)memcpy(value, snapshot_delivery, Com_SnapshotWidth(signal));
             } else {
-                uint32 raw;
-                (void)memcpy((void *)&raw, (const void *)snapshot_delivery, sizeof(raw));
-                Com_StoreSignal(signal, raw, value);
+                Com_StoreSignal(signal, Com_SnapshotCode(0u), value);
             }
             *lost = snapshot_lost;
             copied = TRUE;
@@ -1142,10 +1151,7 @@ static COM_CODE void Com_ReadGroupMember(uint16 row, void *value, boolean snapsh
             snapshot ? &snapshot_delivery[*offset] : &array_values[array_offsets[row]];
         (void)memcpy(value, data, width);
     } else {
-        uint32 raw = signal_values[row];
-        if (snapshot) {
-            (void)memcpy((void *)&raw, (const void *)&snapshot_delivery[*offset], sizeof(raw));
-        }
+        const uint32 raw = snapshot ? Com_SnapshotCode(*offset) : signal_values[row];
         Com_StoreSignal(signal, raw, value);
     }
     if (snapshot) {
@@ -1167,7 +1173,8 @@ Ecu_ComReadGroup(Com_SignalGroupIdType id, void *const *members, uint16 count, b
             boolean valid = !snapshot;
             uint16 member;
             uint16 offset = 0u;
-            valid = valid || (snapshot_row == group->first_signal);
+            valid =
+                valid || ((COM_SNAPSHOT_CAPACITY > 0u) && (snapshot_row == group->first_signal));
             for (member = 0u; member < count; ++member) {
                 valid = valid && (members[member] != NULL_PTR);
             }

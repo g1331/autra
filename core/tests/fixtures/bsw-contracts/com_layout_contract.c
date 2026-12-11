@@ -8,7 +8,7 @@ static const Com_PduConfigType pdus[] = {
     {1u, FALSE, 4u, 0u, 0u, 1u, 0u},
     {2u, FALSE, 2u, 0u, 1u, 1u, 0u},
     {3u, FALSE, 2u, 0u, 2u, 1u, 0u},
-    {4u, FALSE, 2u, 0xabu, 3u, 2u},
+    {4u, FALSE, 2u, 0xabu, 3u, 2u, 0u},
     {2u, TRUE, 2u, 0u, 5u, 1u, 0u},
     {3u, TRUE, 2u, 0u, 6u, 1u, 0u}};
 static const Com_SignalConfigType signals[] = {
