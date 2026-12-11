@@ -3173,6 +3173,26 @@ fn fixed_length_parameter_does_not_change_an_integer_signal() {
     );
 }
 
+// Rejects: ECUC_Com_10003
+#[test]
+fn signal_group_array_api_is_refused_at_the_group() {
+    let mut sources = crate::support::com_phase_two::grouped_receiver_sources(false);
+    add_to_container(
+        &mut sources,
+        "RxRecordGroup",
+        "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup",
+        "ComSignalGroupArrayAccess",
+        "BOOLEAN:true",
+        "",
+    );
+    rejected_with(
+        &sources,
+        ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
+        "ecuc.arxml",
+        "/Configuration/Com/Config/RxRecordGroup",
+    );
+}
+
 /// CanTp parameters and containers outside the selected physical, padded Classical CAN
 /// channel are refused where they are declared.
 #[test]
