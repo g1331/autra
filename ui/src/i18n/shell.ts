@@ -153,7 +153,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.integration.roles': '来源角色',
     'shell.integration.source': '来源',
     'shell.integration.actualRoles': '识别的角色',
-    'shell.integration.sha': '原字节 SHA-256',
     'shell.integration.parameters': '受支持参数',
     'shell.integration.compositionReadOnly': '组件、连接和调度请在工程树和属性中编辑。',
     'shell.integration.parametersUnavailable':
@@ -645,7 +644,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.integration.roles': 'Source roles',
     'shell.integration.source': 'Source',
     'shell.integration.actualRoles': 'Detected roles',
-    'shell.integration.sha': 'Original-byte SHA-256',
     'shell.integration.parameters': 'Supported parameters',
     'shell.integration.compositionReadOnly':
       'Edit components, connections and schedules in the project tree and Properties.',

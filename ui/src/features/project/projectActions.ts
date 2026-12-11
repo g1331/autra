@@ -15,6 +15,7 @@ import { isProjectManifestPath } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
+import { formatHexIdentifier } from '../views/bitLayout';
 import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner';
 import type { DocumentTab } from './projectTypes';
 import { projectNeedsSave } from './state';
@@ -1106,7 +1107,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         ? Object.fromEntries(
             current.integrationInspection.description.signals.map((signal) => [
               signal.port,
-              String(signal.canId),
+              formatHexIdentifier(signal.canId, signal.extended ? 8 : 3),
             ]),
           )
         : {},

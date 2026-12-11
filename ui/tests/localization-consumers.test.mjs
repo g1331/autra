@@ -180,7 +180,7 @@ test.each(['zh-CN', 'en'])(
       current().setIntegrationUnapplied(true);
     });
     act(() => current().restoreAllDrafts());
-    expect(current().integrationIds).toEqual({ '/Application/Ingress/Received': '800' });
+    expect(current().integrationIds).toEqual({ '/Application/Ingress/Received': '0x320' });
     expect(current().integrationPeriod).toBe('');
     expect(current().integrationUnapplied).toBe(false);
     act(() => current().applyIntegration());

@@ -1,6 +1,6 @@
 import type { SignalSetting, IntegrationEdit } from '../../ipc/bindings';
 import type { EditingState } from './state';
-import { intInRange } from '../../shared/ui/forms';
+import { canIdInRange, intInRange } from '../../shared/ui/forms';
 import { message } from '../../i18n';
 
 export type SignalDrafts = Record<string, Partial<Record<SignalSetting['field'], string>>>;
@@ -16,7 +16,7 @@ export function integrationPayload(state: EditingState): IntegrationEdit {
     );
     const draft = state.signalDrafts[port] ?? {};
     const extended = draft.extended === undefined ? signal?.extended : draft.extended === 'true';
-    ids[port] = intInRange(input, `${port} · CAN ID`, 0, extended ? 0x1fffffff : 0x7ff);
+    ids[port] = canIdInRange(input, `${port} · CAN ID`, 0, extended ? 0x1fffffff : 0x7ff);
     const changes: SignalSetting[] = [];
     for (const field of ['startBit', 'bitLength', 'pduLength', 'frameLength'] as const) {
       const raw = draft[field];

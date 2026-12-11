@@ -193,7 +193,7 @@ test.each(['project switch', 'integration panel'])(
     expect(result.current.workspace.dirty).toBe(false);
     expect(result.current.projection.dirty).toBe(false);
     expect(result.current.integrationUnapplied).toBe(false);
-    expect(result.current.integrationIds).toEqual({ Speed: '101' });
+    expect(result.current.integrationIds).toEqual({ Speed: '0x065' });
 
     const calls = (command) => native.invoke.mock.calls.filter(([name]) => name === command);
     await act(async () => result.current.startProject());

@@ -58,6 +58,23 @@ export function intInRange(value: string, label: Text, min: number, max: number)
   return parsed;
 }
 
+/** Parses a non-negative CAN ID accepting both `0x` hexadecimal and decimal integers. */
+export function canIdInRange(value: string, label: Text, min: number, max: number): number {
+  const trimmed = value.trim();
+  if (!/^(?:0x[0-9a-f]+|\d+)$/i.test(trimmed)) {
+    throw new ProductError(
+      composedMessage('controller.error.integerRange', { label }, { min, max }),
+    );
+  }
+  const big = BigInt(trimmed);
+  if (big < BigInt(min) || big > BigInt(max)) {
+    throw new ProductError(
+      composedMessage('controller.error.integerRange', { label }, { min, max }),
+    );
+  }
+  return Number(big);
+}
+
 export function errorText(error: unknown): Text {
   if (error instanceof ProductError) return error.text;
   if (isMessage(error)) return error;
