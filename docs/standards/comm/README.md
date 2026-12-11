@@ -26,12 +26,14 @@ ComM 按 [ADR 0018](../../adr/0018-per-module-exclusive-areas-without-cross-modu
 
 以下绑定 `8a26e3b0` 和四份 `complete-declarations-final-samples`，不是批准表；规则修订、00003／00011／00023及替代判断沿[MemMap篇](../memmap/README.md#misra-预处理布局)。R20.1按预处理前的本文件内容判断，不把包含头内的声明当作本文件前置声明。
 
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/comm/ComM/`。
+
 | 位置及请求 | 实体、class与实际闭包 |
 | --- | --- |
-| `runtime/bsw/comm/ComM/src/ComM.c` 的 `#include "ComM_MemMap.h"` 第2／3／4次，行76／84／488 | 关闭配置指针、用户请求、通道状态、期限、总线握手和模式发布状态的 cleared 段，随后完整 `COMM_CODE` 对包围校验、状态推进、发布 helper 和服务定义。COMM_STATE保护数据；BusSM请求和通知在区外执行，Init保留仍在途的调用及发布者。 |
-| `runtime/bsw/comm/ComM/include/ComM.h`，同一指令第1／2次，行73／195 | 类型之后的公开服务原型；声明与定义均使用 `COMM_CODE`。 |
+| `runtime/bsw/src/ComM.c` 的 `#include "ComM_MemMap.h"` 第2／3／4次，行76／84／488 | 关闭配置指针、用户请求、通道状态、期限、总线握手和模式发布状态的 cleared 段，随后完整 `COMM_CODE` 对包围校验、状态推进、发布 helper 和服务定义。COMM_STATE保护数据；BusSM请求和通知在区外执行，Init保留仍在途的调用及发布者。 |
+| `runtime/bsw/include/ComM.h`，同一指令第1／2次，行73／195 | 类型之后的公开服务原型；声明与定义均使用 `COMM_CODE`。 |
 | `ComM_BswM.h`／`ComM_Dcm.h`／`ComM_EcuM.h`，同一指令第2次，行21／29／20 | 分别关闭 CommunicationAllowed、Active／InactiveDiagnostic、WakeUpIndication 原型；均为 `COMM_CODE`。第一处在各自声明前。关闭EcuM消费者不消除已提供接口的声明映射责任。 |
-| `runtime/bsw/comm/ComM/src/ComM_Internal.h`，同一指令第2次，行13 | 关闭 ComM_RunChannel 的 `COMM_CODE` 私有适配声明；生成周期包装调用它推进真实通道状态。 |
+| `runtime/bsw/src/ComM_Internal.h`，同一指令第2次，行13 | 关闭 ComM_RunChannel 的 `COMM_CODE` 私有适配声明；生成周期包装调用它推进真实通道状态。 |
 | `generated/include/SchM_ComM.h` 的 `#include "Rte_MemMap.h"` 第3／4次，行33／45 | 配置周期接口的 `RTE_ComM_CODE` 原型；行30关闭共享 `RTE_Rte_CODE` Enter/Exit，另归RTE。 |
 | `generated/src/Ecu_RuntimeConfig.c` 紧随四个 `RTE_ComM` 请求的同一指令 | 标准／用户行357／373、389／392；组件359／375、391／394；无诊断298／314、330／333。前对包围已合并的 users／comm_config，后对包围周期包装定义。配置保存CDD BusSM与Dcm通知地址，Bootstrap交给ComM_Init；包装器调用ComM_RunChannel。 |
 

@@ -84,11 +84,13 @@ Com 只在自己的 `COM_STATE` 区内读写信号值、计时器与待送通知
 
 以下定位绑定 `8a26e3b0` 与四份 `complete-declarations-final-samples`，按物理位置计数，不是批准表。R20.1／R20.5／D4.10 的原文、修订及通用替代判断见 [MemMap 篇](memmap/README.md#misra-预处理布局)；`SWS_MemMap_00003`（页36）要求声明和定义分别完整映射，00011（页41）要求消费请求关键词，00023（页37）禁止把映射头移进函数。
 
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/comm/Com/`。
+
 | 位置、请求与 class | 实际实体与消费者 |
 | --- | --- |
-| `runtime/bsw/comm/Com/src/Com.c` 的 `#include "Com_MemMap.h"` 第2／3／4次，行54／63／443 | 关闭配置指针、信号值、接收期限、待发布通知及状态标志的 cleared 段，再开启／关闭八个私有 helper 和十八个服务／适配定义的 `COM_CODE`。对象受 COM_STATE 保护；发布器在区外调用通知，重新初始化不能提前清除仍在回调中的 publishing。第一处在对象前，不列为 R20.1。 |
-| `runtime/bsw/comm/Com/include/Com.h`，同一指令第1／2次，行70／235 | 配置类型之后的十五个公开服务／回调原型，均为 `COM_CODE`。定义侧的段不替代声明侧的属性和完整请求对。 |
-| `runtime/bsw/comm/Com/src/Com_Internal.h`，同一指令第2次，行13 | 关闭 `Ecu_ComReceptionBeforeMain`、`Ecu_ComMainFunctionRx/Tx` 三个私有适配原型的 `COM_CODE`；生成的周期包装器调用后两者，接收顺序适配调用前者。第一处在本文件声明前。 |
+| `runtime/bsw/src/Com.c` 的 `#include "Com_MemMap.h"` 第2／3／4次，行54／63／443 | 关闭配置指针、信号值、接收期限、待发布通知及状态标志的 cleared 段，再开启／关闭八个私有 helper 和十八个服务／适配定义的 `COM_CODE`。对象受 COM_STATE 保护；发布器在区外调用通知，重新初始化不能提前清除仍在回调中的 publishing。第一处在对象前，不列为 R20.1。 |
+| `runtime/bsw/include/Com.h`，同一指令第1／2次，行70／235 | 配置类型之后的十五个公开服务／回调原型，均为 `COM_CODE`。定义侧的段不替代声明侧的属性和完整请求对。 |
+| `runtime/bsw/src/Com_Internal.h`，同一指令第2次，行13 | 关闭 `Ecu_ComReceptionBeforeMain`、`Ecu_ComMainFunctionRx/Tx` 三个私有适配原型的 `COM_CODE`；生成的周期包装器调用后两者，接收顺序适配调用前者。第一处在本文件声明前。 |
 | `generated/include/SchM_Com.h` 的 `#include "Rte_MemMap.h"` 第3／4次，行33／54 | 两个已配置周期接口原型的 `RTE_Com_CODE`。第2次行30关闭的是共享 Enter/Exit 的 `RTE_Rte_CODE`，另沿 RTE 责任核对，不混算为 COM。 |
 | `generated/src/Ecu_RuntimeConfig.c`，同一指令紧随四个 `RTE_Com` 请求 | 标准／用户样本行279／300开启／关闭配置对，行383／387为周期包装定义的 CODE 对；组件样本为281／302、385／389，无诊断样本为266／287、324／328。配置对包围 com_pdus、com_signals 和 com_config；Bootstrap 将其交给 Com_Init 并启动组及期限监测，周期包装器进入实际 Rx／Tx 实现。 |
 

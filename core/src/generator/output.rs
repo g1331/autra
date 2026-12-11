@@ -249,6 +249,7 @@ fn owned_layers(emits_clangd: bool) -> impl Iterator<Item = &'static str> {
         .iter()
         .chain(OWNED_ROOT_FILES)
         .copied()
+        .filter(move |name| *name != "common" || emits_clangd)
         .chain(emits_clangd.then_some(CLANGD))
 }
 
@@ -299,7 +300,30 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
             }
         }
     }
+    let common = dir.join("common");
+    if emits_clangd
+        && metadata_if_present(&common)
+            .map_err(|error| error.to_string())?
+            .is_some()
+        && !common_is_delivered(dir)
+    {
+        return Err(
+            crate::product_message!("backend.generation.output_inventory_missing", "path" => common.display()),
+        );
+    }
     Ok(())
+}
+
+/// Older packages could have a user directory named `common`. The emitted
+/// asset map proves that a previous generation owned this layer.
+fn common_is_delivered(dir: &Path) -> bool {
+    fs::read(dir.join(crate::integration::INTEGRATION_PATH))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|metadata| {
+            metadata["originalBswSources"]["runtime/common/include/Std_Types.h"]
+                == "common/include/Std_Types.h"
+        })
 }
 
 /// Publish a create-only file without a window in which it can overwrite

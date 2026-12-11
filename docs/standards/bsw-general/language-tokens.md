@@ -18,7 +18,7 @@ R12.3（Advisory，主文印刷106／PDF114）禁止 comma operator；声明分�
 
 ## DET 参数原型的具体误报
 
-冻结 `ca6627b4` 的 standard-ecu 工件中，`bsw/diag/Det/src/Det.c` 的
+冻结 `ca6627b4` 的 standard-ecu 工件中，`bsw/src/Det.c` 的
 `Det_ValidHooks(const Det_ErrorHookType *hooks, uint16 count)` 位于第 16 行，
 两个形参均具备类型和名字；`Det.h` 中的 `Det_ErrorHookType` 也以四个具名参数定义。
 R8.2（Required，主文印刷64–65／PDF72–73）要求函数原型及具名参数；
@@ -97,7 +97,7 @@ Windows读取d58的54份实际展开，其219份C/H与#397 user-application逐�
 两个程序仅入口分别为integration/src/ecu_host_batch.c、ecu_probe.c。S/U应用为app/EchoApplication/EchoApplication.c；
 C/N替换为app/{Ingress,Process,Observe}/同名.c；DcmService没有独立app TU。下文T为两程序TU并集：
 
-- BSW 模块 BswM、CanIf、CanTp、Com、ComM、Dcm、Det、LSduR、PduR 和 MCAL 模块 Can 的 `src/` 源文件；
+- bsw/src/{BswM,Can,CanIf,CanTp,Com,ComM,Dcm,Det,LSduR,PduR}.c；
 - generated/src/{CanIf_PBcfg,Det_Callouts,Ecu_Config,Ecu_Execution,Ecu_RuntimeConfig,LSduR_PBcfg,Os_Arti,PduR_PBcfg,Rte,Rte_OsService,SchM_Main}.c；
 - integration/src/{Can_Host,Can_HostLock,Det_Host,Ecu_HostBatch,Ecu_HostBridge,Ecu_HostBusSM,Ecu_OsHooks,Ecu_Target,SchM_CanIf_Host,SchM_Diagnostic_Host,SchM_Mode_Host,ecu_host_batch,ecu_probe}.c；
 - os/src/{Arti,Os,Os_ArtiServices,Os_Backend,Os_Error,Os_HostIo,Os_HostServices,Os_Interrupt,Os_Mailbox,Os_PortRestart,Os_Schedule,Os_Time,Os_Vector}.c；kernel/{tasks,list,queue}.c；

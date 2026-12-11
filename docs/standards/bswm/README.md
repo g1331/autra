@@ -26,11 +26,13 @@ HostBusSM 在通知 ComM 前已经应用方向。生成器按通道执行配置�
 
 以下绑定 `8a26e3b0` 和四份 `complete-declarations-final-samples`，不是批准表；[MemMap篇](../memmap/README.md#misra-预处理布局)给出R20.1／R20.5／D4.10及00003／00011／00023的原文、修订和替代边界。
 
+下文路径和行号对应冻结版本。当前模块位于 `runtime/bsw/sys/BswM/`。
+
 | 位置及请求 | 实体、class与实际闭包 |
 | --- | --- |
-| `runtime/bsw/sys/BswM/src/BswM.c` 的 `#include "BswM_MemMap.h"` 第2／3／4次，行27／35／106 | 关闭配置指针、最新模式、推迟计数及processing的cleared段，再完整包围Init／Deinit／MainFunction、私有Process及ComM输入定义的 `BSWM_CODE`。BSWM_STATE保护数据；Process区外调用实际action，保留在途仲裁与推迟输入的次序。 |
-| `runtime/bsw/sys/BswM/include/BswM.h`，同一指令第1／2次，行37／60 | 类型之后的Init／Deinit原型，`BSWM_CODE`。 |
-| `runtime/bsw/sys/BswM/include/BswM_ComM.h`，同一指令第2次，行22 | 关闭 `BswM_ComM_CurrentMode` 的 `BSWM_CODE` 声明；实际ComM发布路径传入模式。 |
+| `runtime/bsw/src/BswM.c` 的 `#include "BswM_MemMap.h"` 第2／3／4次，行27／35／106 | 关闭配置指针、最新模式、推迟计数及processing的cleared段，再完整包围Init／Deinit／MainFunction、私有Process及ComM输入定义的 `BSWM_CODE`。BSWM_STATE保护数据；Process区外调用实际action，保留在途仲裁与推迟输入的次序。 |
+| `runtime/bsw/include/BswM.h`，同一指令第1／2次，行37／60 | 类型之后的Init／Deinit原型，`BSWM_CODE`。 |
+| `runtime/bsw/include/BswM_ComM.h`，同一指令第2次，行22 | 关闭 `BswM_ComM_CurrentMode` 的 `BSWM_CODE` 声明；实际ComM发布路径传入模式。 |
 | `generated/include/SchM_BswM.h`，同一指令第2次，行22 | 关闭 `BswM_MainFunction` 的 `BSWM_CODE` 声明。当前全IMMEDIATE配置不调度它，不取消标准接口及映射责任；后面的Rte_MemMap两处属于共享Enter/Exit。 |
 | `generated/src/Ecu_RuntimeConfig.c` 紧随 `RTE_BswM_START/STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` 的 `#include "Rte_MemMap.h"` | 标准／用户行375／381、组件377／383、无诊断316／322，包围bswm_config。Bootstrap交给BswM_Init，其action地址进入实际Ecu_BswMAction，再到CDD BusSM；该action自身属于RTE_Ecu_CODE，不能混算为BswM实现CODE。 |
 

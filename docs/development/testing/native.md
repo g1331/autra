@@ -20,6 +20,7 @@ ctest --test-dir build --output-on-failure
 生成的 `.clangd` 指向 `build/compile_commands.json`，生成的 `.gitignore` 忽略 `build/`。
 
 - `generated/`、`common/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器管理；`app/` 归用户所有并在重生成时保留。
+- 旧交付包可能在 `common/` 留有用户文件或构建目录。若旧资产清单未登记该层，生成器会保留原目录并拒绝原位重生成。此时可生成到新的输出目录。
 - 拒绝源内构建（in-source build），拒绝写入非 Autra 交付目录或符号链接目录。
 
 ## Sanitizers 与 OS 测试
