@@ -18,6 +18,7 @@ pub(in crate::integration) mod native_configuration;
 mod network_management;
 pub(in crate::integration) mod os_service;
 pub(in crate::integration) mod os_tasks;
+pub(in crate::integration) mod os_timing;
 pub(in crate::integration) mod persistence;
 pub(in crate::integration) mod plan;
 pub(in crate::integration) mod routing;

@@ -610,7 +610,7 @@ fn verify_moved_fd_package(brs: bool) {
     );
 }
 
-fn run(binary: &Path, directory: &Path, script: &[u8]) -> String {
+pub(super) fn run(binary: &Path, directory: &Path, script: &[u8]) -> String {
     fs::create_dir_all(directory).unwrap();
     let script = [b"PROTOCOL HostBatchV2\n".as_slice(), script].concat();
     fs::write(directory.join("stdin"), &script).unwrap();

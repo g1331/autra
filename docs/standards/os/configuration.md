@@ -27,22 +27,22 @@
 
 ## Task、Counter、Alarm 与 ScheduleTable
 
-ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式自动启动，并保留不同的 I/O 与周期事件。其他任务在已登记的 `app/` 源码中定义 `TASK(OS_TASK_ID_<ShortName>)`，可按需引用一个或两个模式，也可以由应用显式激活。应用代码可使用 `Os_Cfg.h` 中的任务、应用模式、事件和资源宏。主机 ECU 的时序对象仍使用默认模式，计数器、闹钟、调度表与 ISR 的其余取值由 [#198](https://github.com/g1331/autra/issues/198) 后续阶段处理。
+ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式自动启动，并保留不同的 I/O 与周期事件。其他任务在已登记的 `app/` 源码中定义 `TASK(OS_TASK_ID_<ShortName>)`，可按需引用一个或两个模式，也可以由应用显式激活。应用代码可使用 `Os_Cfg.h` 中的任务、应用模式、事件和资源宏。周期 RTE 组继续由系统软件计数器驱动，默认模式必须覆盖这些触发器。一个周期组仍要求首次触发和重复间隔与 RTE 周期一致。保留所属任务的 I/O 和周期事件，附加闹钟或过期点不得另行触发这些事件。ISR 的配置与中断源绑定留在 [#198](https://github.com/g1331/autra/issues/198) 的后续阶段。
 
 `sc1_tasks_modes_and_resource_links_are_validated_and_emitted` 核对验证计划和 ARTI 对象。原生测试 `sc1_tasks_and_resources_run_in_both_application_modes` 使用正常交付入口生成 ECU，经 CMake 构建，分别启动默认和自定义模式，检查 NON 调度点、两次 Basic 激活、Extended 事件唤醒、内部资源天花板以及链接资源共享锁。
 
 | 对象／条件 | 处置 |
 | --- | --- |
 | OsTask | 已核对（`os_tasks.rs`：最多 16 个任务，无事件引用的为 Basic，激活上限 1–32。引用事件的为 Extended，激活上限为 1。相对优先级接受 0–4294967295，原值均在 1–30 时保留，否则按相对次序映射，等优先级映射相同。FULL、NON 和自动启动掩码进入 `Ecu_Config.c`，NON 禁止显式内部资源。超出容量、激活限制和重复引用在源位置拒绝）：ECUC_Os_00073、00074、00075、00076、00078、00080、00081 |
-| OsCounter | 已核对（`schedule.rs`：唯一 OsCounter，SOFTWARE、OsCounterTicksPerBase 与 OsCounterMinCycle 为 1、OsSecondsPerTick 为 0.001，其余以 `COUNTER_PROFILE`／`SCHEDULE_NOT_UNIQUE` 拒绝；OsCounterMaxAllowedValue 生成 `OSMAXALLOWEDVALUE_<Counter>` 与运行时模数，`counter_service_description` 用 15 核对）：ECUC_Os_00026、00027、00028、00029、00030、00255 |
-| OsAlarm 及其自动启动与 SetEvent 动作 | 已核对（`schedule.rs`：每个闹钟绑定一个周期 RTE 事件，OsAlarmCounterRef 指向唯一计数器，唯一 OsAlarmAutostart 为 RELATIVE、OsAlarmAlarmTime 与 OsAlarmCycleTime 等于事件周期、OsAlarmAppModeRef 引用默认模式，唯一动作 OsAlarmSetEvent 设置所属任务的事件；缺少自动启动以 `PERIOD_ALARM_CONFLICT` 在闹钟拒绝，周期不符在映射事件拒绝；`ecu.rs` 生成 `OS_ALARM_EVENT` 闹钟）：ECUC_Os_00003、00005、00006、00009、00010、00011、00012、00013、00016、00017、00018 |
-| OsScheduleTable 及其自动启动与 SetEvent 动作 | 已核对（`schedule.rs`：调度表绑定周期 RTE 组，OsScheduleTableCounterRef 指向唯一计数器，Duration 等于周期，唯一 expiry point 带唯一 OsScheduleTableEventSetting、OsScheduleTableRepeating 为 true，RELATIVE 自动启动的 StartValue 与 offset 之和等于周期；表自身形态以 `PERIOD_SCHEDULE_TABLE_CONFLICT` 在表拒绝，多个事件动作以 `PERIOD_ALARM_CONFLICT` 在 expiry point 拒绝；`ecu.rs` 生成重复、不同步的 `Os_ScheduleTableConfigType`）：ECUC_Os_00053、00056、00057、00058、00059、00060、00061、00062、00141、00143、00144、00145、00335 |
-| ActivateTask 闹钟动作 | 不适用（配置：ECUC_Os_00007）：ECUC_Os_00007、00008 |
-| Alarm callback | 不适用（配置：ECUC_Os_00014）：ECUC_Os_00014、00087、00409 |
-| IncrementCounter 闹钟动作 | 不适用（配置：ECUC_Os_00302）：ECUC_Os_00015、00302 |
-| 调度表任务激活 | 不适用（配置：ECUC_Os_00066）：ECUC_Os_00066、00067 |
-| 时间常量 | 不适用（配置：ECUC_Os_00386）：ECUC_Os_00002、00386 |
-| 硬件计数器驱动 | 不适用（配置：ECUC_Os_00371）：ECUC_Os_00032、00371 |
+| OsCounter | 已核对（`os_timing.rs`：最多 8 个计数器。系统软件计数器由 RTE 触发器引用确定，周期为 1 ms。附加软件计数器由应用或闹钟递增。附加 HARDWARE 计数器沿用 `Os_TimeTick` 的内部 1 ms 定时器，`IncrementCounter` 拒绝硬件计数器。最大值和 TicksPerBase 为正的 32 位值，MinCycle 在 1 到最大值之间。已配置的 SecondsPerTick 必须为可表示的正整数纳秒，主机内部定时器固定为 1 ms。生成计数器配置、换算宏和适用的 OsService 端口）：ECUC_Os_00026、00027、00028、00029、00030、00255 |
+| OsAlarm 及其自动启动与 SetEvent 动作 | 已核对（最多 16 个闹钟。支持手动启动或按应用模式 RELATIVE／ABSOLUTE 自动启动，CycleTime 为 0 时触发一次，非零周期在驱动计数器的 MinCycle 与最大值之间。SetEvent 的目标任务须引用该事件。RTE 周期闹钟仍须设置所属任务事件，且首次触发和周期都匹配映射）：ECUC_Os_00003、00005、00006、00009、00010、00011、00012、00013、00016、00017、00018 |
+| OsScheduleTable 及其自动启动与 SetEvent 动作 | 已核对（最多 8 张表，每表最多 32 个过期点，每点最多 16 个动作。按 offset 排序，拒绝重复位置、间隔越界或超过表时长的点。支持单次和重复表及多模式 RELATIVE／ABSOLUTE 自动启动。重复表末点到表结束的间隔至少为 MinCycle，单次表可在末点停止。运行时在同一点先激活任务，再设置事件）：ECUC_Os_00053、00056、00057、00058、00059、00060、00061、00062、00141、00143、00144、00145、00335 |
+| ActivateTask 闹钟动作 | 已核对（验证目标 task 引用，发射 `OS_ALARM_ACTIVATE` 并由原生任务入口观察）：ECUC_Os_00007、00008 |
+| Alarm callback | 已核对（生成 C 代码段声明并绑定指定函数，应用提供 `ALARMCALLBACK(名称)` 函数定义。可选代码位置引用须指向与主机段一致的 CODE 方法）：ECUC_Os_00014、00087、00409 |
+| IncrementCounter 闹钟动作 | 已核对（目标须为软件计数器，保留主机系统计数器的单一受控推进来源。运行时拒绝启动递增有环的配置，生成前报告所有成环闹钟）：ECUC_Os_00015、00302 |
+| 调度表任务激活 | 已核对（验证每个过期点的任务引用并生成激活动作）：ECUC_Os_00066、00067 |
+| 时间常量 | 已核对（OsTimeValue 以秒配置，用关联计数器的实际分辨率换算至最近 tick，恰好半 tick 向上舍入。拒绝零、负值、舍入后为零或超出最大值的配置，使用容器短名在 `Os_Cfg.h` 发布 tick 宏）：ECUC_Os_00002、00386 |
+| GPT 通道驱动 | 不适用（配置：ECUC_Os_00371。主机运行时消费内部定时器 tick，GPT MCAL 尚未接入，`OsDriver`／`OsGptChannelRef` 在源位置拒绝）：ECUC_Os_00032、00371 |
 | 配置资源 | 已核对（`os_tasks.rs` 和 `ecu.rs`：生成 STANDARD、INTERNAL、LINKED 描述。外部资源最多八个槽，保留 ID 7 给 RES_SCHEDULER，内部资源最多两个。链接链须到达 STANDARD 根，缺失链接、指向内部资源或形成环都报 `OS_RESOURCE_LINK`。链接组保留每个名称的任务访问掩码，共享根锁，并取组内所有访问任务的最高映射优先级作为天花板。没有访问任务的资源组拒绝生成）：ECUC_Os_00050、00051、00052、00252 |
 | 任务资源引用 | 已核对（`OsTaskResourceRef` 驱动资源访问掩码和任务的内部资源 ID。每个 FULL 任务至多绑定一个 INTERNAL，内部资源天花板取绑定任务的最高映射优先级）：ECUC_Os_00079 |
 | ISR 及其时间保护 | 不适用（配置：ECUC_Os_00041）：ECUC_Os_00041、00042、00043、00222、00223、00229、00326、00387、00388、00389、00390、00403 |

@@ -39,7 +39,7 @@ DcmDspSecurityAttemptCounterEnabled DcmDspSecurityResetAttemptCounterOnTimeout
 DcmDspRoutineIdentifier DcmDspRoutineUsed DcmDspRoutineUsePort DcmDspRoutineParameterSize
 DcmDspRoutineSignalPos DcmDspRoutineSignalType DcmDspRoutineSignalEndianness
 DcmSupportDTCSettingControlOptionRecord
-OsAlarmAlarmTime OsAlarmAutostartType OsAlarmCycleTime OsCounterMaxAllowedValue OsCounterMinCycle
+OsAlarmAlarmTime OsAlarmAutostartType OsAlarmCycleTime OsAlarmCallbackName OsTimeValue OsCounterMaxAllowedValue OsCounterMinCycle
 OsScheduleTableDuration OsScheduleTableRepeating OsScheduleTableAutostartType OsScheduleTableStartValue OsScheduleTblExpPointOffset OsScheduleTblSyncStrategy
 OsCounterTicksPerBase OsCounterType OsSecondsPerTick OsEventMask OsErrorHook OsPostTaskHook
 OsPreTaskHook OsProtectionHook OsShutdownHook OsStartupHook OsScalabilityClass OsStatus
@@ -67,7 +67,7 @@ DcmDsdSidTabSessionLevelRef DcmDsdSidTabSecurityLevelRef DcmDemClientRef
 DcmDspDidWriteSessionRef DcmDspDidWriteSecurityLevelRef DcmDspCommonAuthorizationSessionRef
 DcmDspCommonAuthorizationSecurityLevelRef DcmDspStartRoutineCommonAuthorizationRef
 DcmDspStopRoutineCommonAuthorizationRef DcmDspRequestRoutineResultsCommonAuthorizationRef
-OsAlarmSetEventRef OsAlarmSetEventTaskRef OsTaskAppModeRef OsTaskEventRef OsTaskResourceRef OsResourceLinkedResourceRef OsMemoryMappingCodeLocationRef
+OsAlarmSetEventRef OsAlarmSetEventTaskRef OsAlarmActivateTaskRef OsAlarmIncrementCounterRef OsScheduleTableActivateTaskRef OsTaskAppModeRef OsTaskEventRef OsTaskResourceRef OsResourceLinkedResourceRef OsMemoryMappingCodeLocationRef
 PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
@@ -531,24 +531,27 @@ fn inspect_with_catalog(
         ));
     }
     let os = one(graph, context, "OsOS")?;
-    for task in graph
+    for owner in graph
         .of_kind("ECUC-CONTAINER-VALUE")
         .into_iter()
-        .filter(|index| definition_is(graph, *index, "OsTask"))
+        .filter(|index| {
+            definition_is(graph, *index, "OsTask")
+                || definition_is(graph, *index, "OsAlarmCallback")
+        })
     {
-        if graph.elements[task].object != owner_task
-            && values(graph, task, "OsMemoryMappingCodeLocationRef", true).is_empty()
+        if graph.elements[owner].object != owner_task
+            && values(graph, owner, "OsMemoryMappingCodeLocationRef", true).is_empty()
         {
             continue;
         }
-        let method = reference(graph, task, "OsMemoryMappingCodeLocationRef")?;
+        let method = reference(graph, owner, "OsMemoryMappingCodeLocationRef")?;
         if graph.elements[method].tag != "SW-ADDR-METHOD"
             || graph.text(method, "SHORT-NAME") != Some("CODE")
             || graph.text(method, "SECTION-TYPE") != Some("CODE")
         {
             return Err(reject(
                 graph,
-                task,
+                owner,
                 "RTE_OS_MEMORY_METHOD",
                 crate::product_message!(
                     "backend.integration.configuration.explicit_parameter_implementation_unsupported"
@@ -740,8 +743,6 @@ fn inspect_with_catalog(
         ("ComTransferProperty", "PENDING"),
         ("ComRxDataTimeoutAction", "NONE"),
         ("OsScalabilityClass", "SC1"),
-        ("OsAlarmAutostartType", "RELATIVE"),
-        ("OsScheduleTableAutostartType", "RELATIVE"),
         ("OsScheduleTblSyncStrategy", "NONE"),
         ("PduRDestPduDataProvision", "PDUR_DIRECT"),
         ("DcmDspSessionForBoot", "DCM_NO_BOOT"),

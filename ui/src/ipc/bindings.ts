@@ -303,10 +303,24 @@ export const commands = {
 };
 
 /* Types */
+export type Action =
+  | { kind: 'activateTask'; task: number }
+  | { kind: 'setEvent'; task: number; event: string }
+  | { kind: 'callback'; symbol: string }
+  | { kind: 'incrementCounter'; counter: number };
+
 export type ActionCapability = {
   action: string;
   available: boolean;
   reason: LocalizedText | null;
+};
+
+export type Alarm = {
+  path: string;
+  counter: number;
+  action: Action;
+  autostart: Autostart | null;
+  cycle: number;
 };
 
 export type AppMode = {
@@ -336,6 +350,12 @@ export type ApplicationSlotDescriptor = {
   sourcePaths: string[];
   generatedHeaders: string[];
   entrySymbols: string[];
+};
+
+export type Autostart = {
+  modes: number;
+  absolute: boolean;
+  start: number;
 };
 
 export type Block = {
@@ -619,6 +639,18 @@ export type ContractArgument = {
   name: string;
   nativeType: string;
   direction: string;
+};
+
+export type Counter = {
+  path: string;
+  id: number;
+  hardware: boolean;
+  maximum: number;
+  ticksPerBase: number;
+  minimumCycle: number;
+  tickNanoseconds: number | null;
+  resolutionConfigured: boolean;
+  constants: TimeConstant[];
 };
 
 export type CreatedField = {
@@ -1162,6 +1194,12 @@ export type ExecutionSettings = {
 /**  Logical native tool identifier shared across settings, discovery, and Toolchain Doctor. */
 export type ExecutionToolKind = 'compiler' | 'cmake' | 'ninja' | 'objdump' | 'git' | 'python';
 
+export type ExpiryPoint = {
+  path: string;
+  offset: number | null;
+  actions: Action[];
+};
+
 /**  One exported `.dbc` channel generated from the active AUTOSAR workspace. */
 export type ExportedDbcChannel = {
   channelName: string;
@@ -1521,6 +1559,12 @@ export type OsTaskConfiguration = {
   useResScheduler: boolean;
 };
 
+export type OsTimingConfiguration = {
+  counters: Counter[];
+  alarms: Alarm[];
+  tables: ScheduleTable[];
+};
+
 export type OwnedFailure = {
   exitCode: number | null;
   status: string;
@@ -1594,6 +1638,7 @@ export type PlanDescription_Deserialize = {
   dem: DemContract | null;
   schedule: ScheduleContract_Deserialize;
   counterService: Component;
+  additionalCounterServices: Component[];
   signals: SignalChannel[];
   diagnostic: DiagnosticContract | null;
   diagnosticTransport: DiagnosticTransportContract | null;
@@ -1625,6 +1670,7 @@ export type PlanDescription_Serialize = {
   dem?: DemContract | null;
   schedule: ScheduleContract_Serialize;
   counterService: Component;
+  additionalCounterServices?: Component[];
   signals: SignalChannel[];
   diagnostic?: DiagnosticContract | null;
   diagnosticTransport?: DiagnosticTransportContract | null;
@@ -1850,6 +1896,7 @@ export type ScheduleContract_Deserialize = {
   task: string;
   taskPriority: number;
   os: OsTaskConfiguration;
+  timing: OsTimingConfiguration;
   inputEvent: string;
   counter: string;
   counterMaximum: number;
@@ -1864,6 +1911,7 @@ export type ScheduleContract_Serialize = {
   task: string;
   taskPriority: number;
   os: OsTaskConfiguration;
+  timing: OsTimingConfiguration;
   inputEvent: string;
   counter: string;
   counterMaximum: number;
@@ -1872,6 +1920,15 @@ export type ScheduleContract_Serialize = {
   counterTickMs: number;
   entities: ScheduledEntity[];
   synchronousEvents?: string[];
+};
+
+export type ScheduleTable = {
+  path: string;
+  counter: number;
+  duration: number | null;
+  repeating: boolean;
+  autostart: Autostart | null;
+  points: ExpiryPoint[];
 };
 
 export type ScheduledEntity = {
@@ -2291,6 +2348,11 @@ export type TestbenchTurnResult = {
   newTraces: TestbenchTraceEntry[];
   udsResponse: UdsResponseView | null;
   rejection: string | null;
+};
+
+export type TimeConstant = {
+  path: string;
+  ticks: number;
 };
 
 /**  How a tool path was resolved by the shared discovery chain. */

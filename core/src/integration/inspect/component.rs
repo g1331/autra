@@ -138,6 +138,10 @@ pub(crate) fn milliseconds(value: &str) -> Option<u32> {
 }
 
 pub(in crate::integration) fn decimal_thousandths(value: &str) -> Option<u32> {
+    u32::try_from(decimal_scaled(value, 3)?).ok()
+}
+
+pub(super) fn decimal_parts(value: &str) -> Option<(u128, i32)> {
     let (mantissa, exponent) = match value.split_once(['e', 'E']) {
         Some((mantissa, exponent)) => (mantissa, exponent.parse::<i32>().ok()?),
         None => (value, 0),
@@ -151,10 +155,18 @@ pub(in crate::integration) fn decimal_thousandths(value: &str) -> Option<u32> {
     if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let mut amount = digits.parse::<u128>().ok()?;
-    let scale = exponent
-        .checked_add(3)?
-        .checked_sub(i32::try_from(fraction.len()).ok()?)?;
+    let significant = digits.trim_end_matches('0');
+    if significant.is_empty() {
+        return Some((0, 0));
+    }
+    let power = i64::from(exponent) + i64::try_from(digits.len() - significant.len()).ok()?
+        - i64::try_from(fraction.len()).ok()?;
+    Some((significant.parse().ok()?, i32::try_from(power).ok()?))
+}
+
+pub(super) fn decimal_scaled(value: &str, precision: i32) -> Option<u128> {
+    let (mut amount, exponent) = decimal_parts(value)?;
+    let scale = exponent.checked_add(precision)?;
     if scale >= 0 {
         amount = amount.checked_mul(10u128.checked_pow(scale as u32)?)?;
     } else {
@@ -164,7 +176,7 @@ pub(in crate::integration) fn decimal_thousandths(value: &str) -> Option<u32> {
         }
         amount /= divisor;
     }
-    u32::try_from(amount).ok()
+    Some(amount)
 }
 
 pub(in crate::integration) fn implementation(

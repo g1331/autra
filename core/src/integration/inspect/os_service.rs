@@ -5,10 +5,19 @@ use std::collections::BTreeMap;
 
 pub(in crate::integration) const HEADER: &str = "Rte_Os.h";
 
-pub(in crate::integration) fn contract(counter: &str) -> Component {
-    let interface = format!("/OsServices/OsService_{counter}");
-    let behavior = "/OsServices/Os/Behavior";
-    let port = "/OsServices/Os/OsService";
+fn package_name(counter: &str, id: u8) -> String {
+    if id == 0 {
+        "OsServices".into()
+    } else {
+        format!("OsServices_{counter}")
+    }
+}
+
+pub(in crate::integration) fn contract(counter: &str, id: u8) -> Component {
+    let package = package_name(counter, id);
+    let interface = format!("/{package}/OsService_{counter}");
+    let behavior = format!("/{package}/Os/Behavior");
+    let port = format!("/{package}/Os/OsService");
     let mut operations = Vec::new();
     let mut runnables = Vec::new();
     for native in super::catalog::counter_entries() {
@@ -34,7 +43,7 @@ pub(in crate::integration) fn contract(counter: &str) -> Component {
             event: Some(format!("{behavior}/On{operation}")),
             period_ms: None,
             bsw_target: Some(BswTarget {
-                mapping: "/OsServices/ServiceMapping_Os_0".into(),
+                mapping: format!("/{package}/ServiceMapping_Os_0"),
                 behavior: "/AUTOSAR_Os/Os/HostBehavior".into(),
                 entity: format!("/AUTOSAR_Os/Os/HostBehavior/{operation}Entity"),
                 entry: format!("/AUTOSAR_Os/BswModuleEntrys/{operation}"),
@@ -47,7 +56,7 @@ pub(in crate::integration) fn contract(counter: &str) -> Component {
             }),
         });
         operations.push(Operation {
-            port: port.into(),
+            port: port.clone(),
             interface: interface.clone(),
             operation: format!("{interface}/{operation}"),
             application_errors: errors
@@ -55,9 +64,13 @@ pub(in crate::integration) fn contract(counter: &str) -> Component {
                 .map(|(name, code)| (name.into(), code))
                 .collect(),
             read: false,
-            api_symbol: format!("Rte_Call_OsService_{operation}"),
+            api_symbol: if id == 0 {
+                format!("Rte_Call_OsService_{operation}")
+            } else {
+                format!("Rte_Call_OsService_{counter}_{operation}")
+            },
             implementation_symbol: format!("OsService_{counter}_{operation}"),
-            argument_types: vec!["/OsServices/TimeInMicrosecondsType".into(); arguments.len()],
+            argument_types: vec![format!("/{package}/TimeInMicrosecondsType"); arguments.len()],
             arguments,
             runnable: format!("{behavior}/{operation}"),
             callers: Vec::new(),
@@ -66,14 +79,14 @@ pub(in crate::integration) fn contract(counter: &str) -> Component {
         });
     }
     Component {
-        component: "/OsServices/Os".into(),
-        instance: "/OsServices/OsInstance".into(),
+        component: format!("/{package}/Os"),
+        instance: format!("/{package}/OsInstance"),
         ecu: String::new(),
         ecu_mapping: String::new(),
         rte_instance: String::new(),
-        behavior: behavior.into(),
+        behavior,
         header: format!("include/{HEADER}"),
-        interfaces: BTreeMap::from([(port.into(), interface)]),
+        interfaces: BTreeMap::from([(port.clone(), interface)]),
         diagnostic_session_port: None,
         diagnostic_mode_ports: Vec::new(),
         mode_ports: Vec::new(),
@@ -82,36 +95,21 @@ pub(in crate::integration) fn contract(counter: &str) -> Component {
         operations,
         runnables,
         port_arguments: BTreeMap::from([(
-            port.into(),
+            port,
             vec![super::rte_types::PortDefinedArgument {
                 native_type: "CounterType".into(),
-                type_identity: "/OsServices/CounterType".into(),
-                value: "0".into(),
+                type_identity: format!("/{package}/CounterType"),
+                value: id.to_string(),
             }],
         )]),
     }
 }
 
-/// The selected Counter's service description and actual synchronous binding.
-/// Counter state and service error handling remain exclusively in the OS.
+/// Emit the qualified Counter ports. Each is a separate service component and
+/// package so existing clients retain the system Counter identities.
 pub(in crate::integration) fn files(
-    counter: &str,
-    counter_symbol: &str,
-    contract: &Component,
+    plan: &super::PlanDescription,
 ) -> Result<BTreeMap<String, Vec<u8>>, Vec<super::PlanDiagnostic>> {
-    let interface = format!("OsService_{counter}");
-    let mut elements = String::new();
-    for (name, bits, native) in [
-        ("CounterType", 32, "uint32"),
-        ("TimeInMicrosecondsType", 64, "uint64"),
-    ] {
-        elements.push_str(&format!(
- r#"<SW-BASE-TYPE><SHORT-NAME>Base_{name}</SHORT-NAME><CATEGORY>FIXED_LENGTH</CATEGORY><BASE-TYPE-SIZE>{bits}</BASE-TYPE-SIZE><BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING><NATIVE-DECLARATION>{native}</NATIVE-DECLARATION></SW-BASE-TYPE><IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{name}</SHORT-NAME><CATEGORY>VALUE</CATEGORY><SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><BASE-TYPE-REF DEST="SW-BASE-TYPE">/OsServices/Base_{name}</BASE-TYPE-REF></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS><TYPE-EMITTER>Rte_Type.h</TYPE-EMITTER></IMPLEMENTATION-DATA-TYPE>"#));
-    }
-    let mut operations = String::new();
-    let mut com_specs = String::new();
-    let mut events = String::new();
-    let mut runnables = String::new();
     let mut header = format!(
         r#"/** @file Generated synchronous Counter service bindings.
  * Values are OS ticks, as specified by SWS_Os_00560, despite the type name.
@@ -139,6 +137,74 @@ pub(in crate::integration) fn files(
         functions = c_layout::banner("Public Functions & Callbacks"),
         start_code = c_layout::section("RTE_Rte", "Rte", "CODE", true),
     );
+    let mut packages = String::new();
+    for (counter, contract) in plan
+        .schedule
+        .timing
+        .counters
+        .iter()
+        .filter(|counter| counter.resolution_configured)
+        .zip(plan.counter_services())
+    {
+        packages.push_str(&counter_package(
+            counter,
+            contract,
+            &mut header,
+            &mut clients,
+            &mut source,
+        )?);
+    }
+    source.push_str(&c_layout::section("RTE_Rte", "Rte", "CODE", false));
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES>{packages}</AR-PACKAGES></AUTOSAR>
+"#
+    );
+    header.push_str(&format!(
+        r#"{clients}{stop_code}{linkage_end}#endif
+"#,
+        stop_code = c_layout::section("RTE_Rte", "Rte", "CODE", false),
+        linkage_end = c_layout::linkage(false)
+    ));
+    source.push_str(&c_layout::release_check(
+        "Rte_OsService.c",
+        "Rte_MemMap.h",
+        "MEMMAP",
+    ));
+    Ok(BTreeMap::from([
+        (
+            "generated/descriptions/Os_Service.arxml".into(),
+            xml.into_bytes(),
+        ),
+        (format!("include/{HEADER}"), header.into_bytes()),
+        ("src/Rte_OsService.c".into(), source.into_bytes()),
+    ]))
+}
+
+fn counter_package(
+    counter: &super::os_timing::Counter,
+    contract: &Component,
+    header: &mut String,
+    clients: &mut String,
+    source: &mut String,
+) -> Result<String, Vec<super::PlanDiagnostic>> {
+    let id = counter.id;
+    let counter_symbol = counter.symbol();
+    let counter = super::short_name(&counter.path);
+    let package = package_name(counter, id);
+    let interface = format!("OsService_{counter}");
+    let mut elements = String::new();
+    for (name, bits, native) in [
+        ("CounterType", 32, "uint32"),
+        ("TimeInMicrosecondsType", 64, "uint64"),
+    ] {
+        elements.push_str(&format!(
+ r#"<SW-BASE-TYPE><SHORT-NAME>Base_{name}</SHORT-NAME><CATEGORY>FIXED_LENGTH</CATEGORY><BASE-TYPE-SIZE>{bits}</BASE-TYPE-SIZE><BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING><NATIVE-DECLARATION>{native}</NATIVE-DECLARATION></SW-BASE-TYPE><IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{name}</SHORT-NAME><CATEGORY>VALUE</CATEGORY><SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><BASE-TYPE-REF DEST="SW-BASE-TYPE">/{package}/Base_{name}</BASE-TYPE-REF></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS><TYPE-EMITTER>Rte_Type.h</TYPE-EMITTER></IMPLEMENTATION-DATA-TYPE>"#));
+    }
+    let mut operations = String::new();
+    let mut com_specs = String::new();
+    let mut events = String::new();
+    let mut runnables = String::new();
     for binding in &contract.operations {
         let operation = super::short_name(&binding.operation);
         let target = contract
@@ -155,18 +221,18 @@ pub(in crate::integration) fn files(
             let name = &argument.name;
             let direction = &argument.direction;
             operations.push_str(&format!(
- r#"<ARGUMENT-DATA-PROTOTYPE><SHORT-NAME>{name}</SHORT-NAME><TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/OsServices/TimeInMicrosecondsType</TYPE-TREF><DIRECTION>{direction}</DIRECTION><SERVER-ARGUMENT-IMPL-POLICY>USE-ARGUMENT-TYPE</SERVER-ARGUMENT-IMPL-POLICY></ARGUMENT-DATA-PROTOTYPE>"#));
+ r#"<ARGUMENT-DATA-PROTOTYPE><SHORT-NAME>{name}</SHORT-NAME><TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/{package}/TimeInMicrosecondsType</TYPE-TREF><DIRECTION>{direction}</DIRECTION><SERVER-ARGUMENT-IMPL-POLICY>USE-ARGUMENT-TYPE</SERVER-ARGUMENT-IMPL-POLICY></ARGUMENT-DATA-PROTOTYPE>"#));
         }
         operations.push_str("</ARGUMENTS><POSSIBLE-ERROR-REFS>");
         for error in binding.application_errors.keys() {
             operations.push_str(&format!(
- r#"<POSSIBLE-ERROR-REF DEST="APPLICATION-ERROR">/OsServices/{interface}/{error}</POSSIBLE-ERROR-REF>"#));
+ r#"<POSSIBLE-ERROR-REF DEST="APPLICATION-ERROR">/{package}/{interface}/{error}</POSSIBLE-ERROR-REF>"#));
         }
         operations.push_str("</POSSIBLE-ERROR-REFS></CLIENT-SERVER-OPERATION>");
         com_specs.push_str(&format!(
- r#"<SERVER-COM-SPEC><OPERATION-REF DEST="CLIENT-SERVER-OPERATION">/OsServices/{interface}/{operation}</OPERATION-REF><QUEUE-LENGTH>1</QUEUE-LENGTH></SERVER-COM-SPEC>"#));
+ r#"<SERVER-COM-SPEC><OPERATION-REF DEST="CLIENT-SERVER-OPERATION">/{package}/{interface}/{operation}</OPERATION-REF><QUEUE-LENGTH>1</QUEUE-LENGTH></SERVER-COM-SPEC>"#));
         events.push_str(&format!(
- r#"<OPERATION-INVOKED-EVENT><SHORT-NAME>On{operation}</SHORT-NAME><START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">/OsServices/Os/Behavior/{operation}</START-ON-EVENT-REF><OPERATION-IREF><CONTEXT-P-PORT-REF DEST="P-PORT-PROTOTYPE">/OsServices/Os/OsService</CONTEXT-P-PORT-REF><TARGET-PROVIDED-OPERATION-REF DEST="CLIENT-SERVER-OPERATION">/OsServices/{interface}/{operation}</TARGET-PROVIDED-OPERATION-REF></OPERATION-IREF></OPERATION-INVOKED-EVENT>"#));
+ r#"<OPERATION-INVOKED-EVENT><SHORT-NAME>On{operation}</SHORT-NAME><START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">/{package}/Os/Behavior/{operation}</START-ON-EVENT-REF><OPERATION-IREF><CONTEXT-P-PORT-REF DEST="P-PORT-PROTOTYPE">/{package}/Os/OsService</CONTEXT-P-PORT-REF><TARGET-PROVIDED-OPERATION-REF DEST="CLIENT-SERVER-OPERATION">/{package}/{interface}/{operation}</TARGET-PROVIDED-OPERATION-REF></OPERATION-IREF></OPERATION-INVOKED-EVENT>"#));
         runnables.push_str(&format!("<RUNNABLE-ENTITY><SHORT-NAME>{operation}</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>{}</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>{}</SYMBOL></RUNNABLE-ENTITY>", target.reentrant, target.contract.symbol));
         let elapsed_doc = if operation == "GetElapsedValue" {
             " * @param[out] ElapsedValue Tick difference; unchanged on a rejected call.\n"
@@ -221,7 +287,7 @@ pub(in crate::integration) fn files(
             "",
             true,
         );
-        let arguments: Vec<String> = std::iter::once(counter_symbol.to_owned())
+        let arguments: Vec<String> = std::iter::once(counter_symbol.clone())
             .chain(forwarded.iter().cloned())
             .collect();
         let call = binding.invocation(symbol, &arguments, true);
@@ -250,7 +316,6 @@ pub(in crate::integration) fn files(
 "#
         ));
     }
-    source.push_str(&c_layout::section("RTE_Rte", "Rte", "CODE", false));
     let mut errors = String::new();
     for (name, code) in [
         ("E_OS_ACCESS", 1),
@@ -261,31 +326,13 @@ pub(in crate::integration) fn files(
         errors.push_str(&format!("<APPLICATION-ERROR><SHORT-NAME>{name}</SHORT-NAME><ERROR-CODE>{code}</ERROR-CODE></APPLICATION-ERROR>"));
     }
     elements.push_str(&format!(
- r#"<CLIENT-SERVER-INTERFACE><SHORT-NAME>{interface}</SHORT-NAME><IS-SERVICE>true</IS-SERVICE><SERVICE-KIND>OPERATING-SYSTEM</SERVICE-KIND><OPERATIONS>{operations}</OPERATIONS><POSSIBLE-ERRORS>{errors}</POSSIBLE-ERRORS></CLIENT-SERVER-INTERFACE><SERVICE-SW-COMPONENT-TYPE><SHORT-NAME>Os</SHORT-NAME><PORTS><P-PORT-PROTOTYPE><SHORT-NAME>OsService</SHORT-NAME><PROVIDED-COM-SPECS>{com_specs}</PROVIDED-COM-SPECS><PROVIDED-INTERFACE-TREF DEST="CLIENT-SERVER-INTERFACE">/OsServices/{interface}</PROVIDED-INTERFACE-TREF></P-PORT-PROTOTYPE></PORTS><INTERNAL-BEHAVIORS><SWC-INTERNAL-BEHAVIOR><SHORT-NAME>Behavior</SHORT-NAME><EVENTS>{events}</EVENTS><PORT-API-OPTIONS><PORT-API-OPTION><ENABLE-TAKE-ADDRESS>false</ENABLE-TAKE-ADDRESS><INDIRECT-API>false</INDIRECT-API><PORT-ARG-VALUES><PORT-DEFINED-ARGUMENT-VALUE><VALUE><NUMERICAL-VALUE-SPECIFICATION><VALUE>0</VALUE></NUMERICAL-VALUE-SPECIFICATION></VALUE><VALUE-TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/OsServices/CounterType</VALUE-TYPE-TREF></PORT-DEFINED-ARGUMENT-VALUE></PORT-ARG-VALUES><PORT-REF DEST="P-PORT-PROTOTYPE">/OsServices/Os/OsService</PORT-REF></PORT-API-OPTION></PORT-API-OPTIONS><RUNNABLES>{runnables}</RUNNABLES><SUPPORTS-MULTIPLE-INSTANTIATION>false</SUPPORTS-MULTIPLE-INSTANTIATION></SWC-INTERNAL-BEHAVIOR></INTERNAL-BEHAVIORS></SERVICE-SW-COMPONENT-TYPE>"#));
+ r#"<CLIENT-SERVER-INTERFACE><SHORT-NAME>{interface}</SHORT-NAME><IS-SERVICE>true</IS-SERVICE><SERVICE-KIND>OPERATING-SYSTEM</SERVICE-KIND><OPERATIONS>{operations}</OPERATIONS><POSSIBLE-ERRORS>{errors}</POSSIBLE-ERRORS></CLIENT-SERVER-INTERFACE><SERVICE-SW-COMPONENT-TYPE><SHORT-NAME>Os</SHORT-NAME><PORTS><P-PORT-PROTOTYPE><SHORT-NAME>OsService</SHORT-NAME><PROVIDED-COM-SPECS>{com_specs}</PROVIDED-COM-SPECS><PROVIDED-INTERFACE-TREF DEST="CLIENT-SERVER-INTERFACE">/{package}/{interface}</PROVIDED-INTERFACE-TREF></P-PORT-PROTOTYPE></PORTS><INTERNAL-BEHAVIORS><SWC-INTERNAL-BEHAVIOR><SHORT-NAME>Behavior</SHORT-NAME><EVENTS>{events}</EVENTS><PORT-API-OPTIONS><PORT-API-OPTION><ENABLE-TAKE-ADDRESS>false</ENABLE-TAKE-ADDRESS><INDIRECT-API>false</INDIRECT-API><PORT-ARG-VALUES><PORT-DEFINED-ARGUMENT-VALUE><VALUE><NUMERICAL-VALUE-SPECIFICATION><VALUE>{id}</VALUE></NUMERICAL-VALUE-SPECIFICATION></VALUE><VALUE-TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/{package}/CounterType</VALUE-TYPE-TREF></PORT-DEFINED-ARGUMENT-VALUE></PORT-ARG-VALUES><PORT-REF DEST="P-PORT-PROTOTYPE">/{package}/Os/OsService</PORT-REF></PORT-API-OPTION></PORT-API-OPTIONS><RUNNABLES>{runnables}</RUNNABLES><SUPPORTS-MULTIPLE-INSTANTIATION>false</SUPPORTS-MULTIPLE-INSTANTIATION></SWC-INTERNAL-BEHAVIOR></INTERNAL-BEHAVIORS></SERVICE-SW-COMPONENT-TYPE>"#));
     elements.push_str(&contract.bsw_mapping_xml()?);
-    elements.push_str("<SWC-IMPLEMENTATION><SHORT-NAME>OsImplementation</SHORT-NAME><PROGRAMMING-LANGUAGE>C</PROGRAMMING-LANGUAGE><BEHAVIOR-REF DEST=\"SWC-INTERNAL-BEHAVIOR\">/OsServices/Os/Behavior</BEHAVIOR-REF></SWC-IMPLEMENTATION>");
-    let xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>OsServices</SHORT-NAME><ELEMENTS>{elements}</ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>
-"#
-    );
-    header.push_str(&format!(
-        r#"{clients}{stop_code}{linkage_end}#endif
-"#,
-        stop_code = c_layout::section("RTE_Rte", "Rte", "CODE", false),
-        linkage_end = c_layout::linkage(false)
+    elements.push_str(&format!(
+        "<SWC-IMPLEMENTATION><SHORT-NAME>OsImplementation</SHORT-NAME><PROGRAMMING-LANGUAGE>C</PROGRAMMING-LANGUAGE><BEHAVIOR-REF DEST=\"SWC-INTERNAL-BEHAVIOR\">{}</BEHAVIOR-REF></SWC-IMPLEMENTATION>",
+        contract.behavior,
     ));
-    source.push_str(&c_layout::release_check(
-        "Rte_OsService.c",
-        "Rte_MemMap.h",
-        "MEMMAP",
-    ));
-    Ok(BTreeMap::from([
-        (
-            "generated/descriptions/Os_Service.arxml".into(),
-            xml.into_bytes(),
-        ),
-        (format!("include/{HEADER}"), header.into_bytes()),
-        ("src/Rte_OsService.c".into(), source.into_bytes()),
-    ]))
+    Ok(format!(
+        "<AR-PACKAGE><SHORT-NAME>{package}</SHORT-NAME><ELEMENTS>{elements}</ELEMENTS></AR-PACKAGE>"
+    ))
 }

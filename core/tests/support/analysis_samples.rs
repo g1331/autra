@@ -134,7 +134,10 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     super::os_variants::sc1_tasks_project(&scratch.0.join("sc1-tasks"), target)
         .generate(&output.join("sc1-tasks"))
         .unwrap();
-    assert_eq!(fs::read_dir(output).unwrap().count(), 9);
+    super::os_variants::sc1_timing_project(&scratch.0.join("sc1-timing"), target)
+        .generate(&output.join("sc1-timing"))
+        .unwrap();
+    assert_eq!(fs::read_dir(output).unwrap().count(), 10);
 }
 
 /// The fixture application sources for each component slot of `plan`.

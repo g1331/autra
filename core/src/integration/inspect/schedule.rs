@@ -1,6 +1,7 @@
 use super::component::milliseconds;
 use super::graph::Graph;
 use super::os_tasks::{self, OsTaskConfiguration};
+use super::os_timing::{self, OsTimingConfiguration};
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,6 +44,7 @@ pub struct ScheduleContract {
     pub task: String,
     pub task_priority: u8,
     pub os: OsTaskConfiguration,
+    pub timing: OsTimingConfiguration,
     pub input_event: String,
     pub counter: String,
     pub counter_maximum: u32,
@@ -204,7 +206,37 @@ pub(in crate::integration) fn inspect_events(
                 .filter(|index| definition_is(graph, *index, "OsTask"))
         })
         .map_or_else(|| container(graph, "OsTask", behavior), Ok)?;
-    let counter = container(graph, "OsCounter", behavior)?;
+    let counter = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .find_map(|mapping| {
+            let prefix = if definition_is(graph, mapping, "RteEventToTaskMapping") {
+                "Rte"
+            } else if definition_is(graph, mapping, "RteBswEventToTaskMapping") {
+                "RteBsw"
+            } else {
+                return None;
+            };
+            let (trigger, field) =
+                if let Ok(alarm) = reference(graph, mapping, &format!("{prefix}UsedOsAlarmRef")) {
+                    (alarm, "OsAlarmCounterRef")
+                } else {
+                    let point = reference(
+                        graph,
+                        mapping,
+                        &format!("{prefix}UsedOsSchTblExpiryPointRef"),
+                    )
+                    .ok()?;
+                    (
+                        enclosing(graph, point, "OsScheduleTable")?,
+                        "OsScheduleTableCounterRef",
+                    )
+                };
+            reference(graph, trigger, field)
+                .ok()
+                .filter(|index| definition_is(graph, *index, "OsCounter"))
+        })
+        .map_or_else(|| container(graph, "OsCounter", behavior), Ok)?;
     let os = os_tasks::inspect(graph, task)?;
     let priority = os.tasks[0].priority;
     let task_profile = || {
@@ -219,37 +251,12 @@ pub(in crate::integration) fn inspect_events(
     };
     let maximum = value(graph, counter, "OsCounterMaxAllowedValue", false)
         .and_then(crate::definitions::unsigned_integer)
-        .filter(|value| *value <= 65535);
-    let counter_tick_ms = value(graph, counter, "OsSecondsPerTick", false).and_then(milliseconds);
-    let counter_ticks_per_base = value(graph, counter, "OsCounterTicksPerBase", false)
-        .and_then(crate::definitions::unsigned_integer);
-    let counter_minimum_cycle = value(graph, counter, "OsCounterMinCycle", false)
-        .and_then(crate::definitions::unsigned_integer);
-    let (
-        Some(maximum),
-        Some(counter_ticks_per_base @ 1),
-        Some(counter_minimum_cycle @ 1),
-        Some(counter_tick_ms @ 1),
-    ) = (
-        maximum,
-        counter_ticks_per_base,
-        counter_minimum_cycle,
-        counter_tick_ms,
-    )
-    else {
-        return Err(counter_profile(graph, counter));
-    };
-    if value(graph, counter, "OsCounterType", false) != Some("SOFTWARE")
-        || value(graph, counter, "OsCounterTicksPerBase", false) != Some("1")
-        || value(graph, counter, "OsCounterMinCycle", false) != Some("1")
-    {
-        return Err(counter_profile(graph, counter));
-    }
+        .ok_or_else(|| counter_profile(graph, counter))?;
+    let counter_tick_ms = 1;
     let task_events: BTreeSet<_> = os.tasks[0].events.iter().map(String::as_str).collect();
-    // The existing ECU alarms and schedule tables still auto-start only in
-    // the default mode. Additional task autostarts are independent of timing.
-    let modes = BTreeSet::from([os.modes[0].path.as_str()]);
+    let default_mode = os.modes[0].path.as_str();
     let mut entities = Vec::new();
+    let mut event_modes = BTreeMap::new();
     let mut event_set = BTreeSet::new();
     let mut positions = BTreeSet::new();
     let mut synchronous = Vec::new();
@@ -504,7 +511,7 @@ pub(in crate::integration) fn inspect_events(
                 )
             })
             .collect();
-        if autostarts.len() != 1 || actions.len() != 1 {
+        if autostarts.len() != 1 || actions.is_empty() {
             return Err(reject(
                 graph,
                 alarm,
@@ -527,7 +534,7 @@ pub(in crate::integration) fn inspect_events(
         )
         .into_iter()
         .collect();
-        if alarm_modes != modes {
+        if !alarm_modes.contains(default_mode) {
             return Err(reject(
                 graph,
                 autostart,
@@ -535,6 +542,17 @@ pub(in crate::integration) fn inspect_events(
                 crate::product_message!(
                     "backend.integration.schedule.periodic_alarm_owner_task_autostart_mode_mismatch"
                 ),
+            ));
+        }
+        let modes = event_modes
+            .entry(os_event)
+            .or_insert_with(|| alarm_modes.clone());
+        if *modes != alarm_modes {
+            return Err(reject(
+                graph,
+                mapping,
+                "SCHEDULE_NOT_UNIQUE",
+                crate::product_message!("backend.integration.schedule.shared_event_mode_mismatch"),
             ));
         }
         let expiry_offset = using_table
@@ -556,14 +574,7 @@ pub(in crate::integration) fn inspect_events(
                 .into_iter()
                 .filter(|index| definition_is(graph, *index, "OsScheduleTableSync"))
                 .collect();
-            let points: Vec<_> = graph
-                .descendants(table, "ECUC-CONTAINER-VALUE")
-                .into_iter()
-                .filter(|index| definition_is(graph, *index, "OsScheduleTableExpiryPoint"))
-                .collect();
-            // The table itself: one unsynchronized repeating expiry point.
-            if sync.len() != 1
-                || points != vec![alarm]
+            if sync.len() > 1
                 || !matches!(
                     value(graph, table, "OsScheduleTableRepeating", false),
                     Some("true" | "1")
@@ -586,8 +597,11 @@ pub(in crate::integration) fn inspect_events(
                     start == 0
                         || start.checked_add(expiry_offset.unwrap_or(u32::MAX)) != Some(period)
                 })
-                || reference(graph, actions[0], "OsScheduleTableSetEventTaskRef")? != task
-                || reference(graph, actions[0], "OsScheduleTableSetEventRef")? != os_event
+                || !actions.iter().any(|action| {
+                    reference(graph, *action, "OsScheduleTableSetEventTaskRef").ok() == Some(task)
+                        && reference(graph, *action, "OsScheduleTableSetEventRef").ok()
+                            == Some(os_event)
+                })
             {
                 return Err(reject(
                     graph,
@@ -772,42 +786,13 @@ pub(in crate::integration) fn inspect_events(
         }
     }
     entities.sort_by_key(|entity| entity.position);
-    let mapped_tables: BTreeSet<_> = entities
-        .iter()
-        .filter_map(|entity| entity.schedule_table.as_deref())
-        .collect();
-    if let Some(unbound) = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .find(|index| {
-            definition_is(graph, *index, "OsScheduleTable")
-                && !mapped_tables.contains(graph.elements[*index].object.as_str())
-        })
-    {
-        return Err(reject(
-            graph,
-            unbound,
-            "SCHEDULE_TABLE_UNBOUND",
-            crate::product_message!(
-                "backend.integration.schedule.reference_ecu_tables_require_periodic_rte_groups"
-            ),
-        ));
-    }
-    // The generated OS contains only these objects; anything else would be dropped silently.
-    let mapped_alarms: BTreeSet<_> = entities
-        .iter()
-        .filter(|entity| entity.schedule_table.is_none())
-        .map(|entity| entity.alarm.as_str())
-        .collect();
     let mapped_events: BTreeSet<_> = entities
         .iter()
         .map(|entity| entity.os_event.as_str())
         .collect();
     let mut input_events = task_events.difference(&mapped_events).copied();
     let input_event = input_events.next().ok_or_else(task_profile)?;
-    if mapped_alarms.len() > 16
-        || mapped_tables.len() > 8
-        || !(3..=32).contains(&task_events.len())
+    if !(3..=32).contains(&task_events.len())
         || mapped_events.len() < 2
         || input_events.next().is_some()
         || !graph
@@ -816,21 +801,6 @@ pub(in crate::integration) fn inspect_events(
             .is_some_and(|index| definition_is(graph, *index, "OsEvent"))
     {
         return Err(task_profile());
-    }
-    if let Some(unused) = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .find(|index| {
-            definition_is(graph, *index, "OsAlarm")
-                && !mapped_alarms.contains(graph.elements[*index].object.as_str())
-        })
-    {
-        return Err(reject(
-            graph,
-            unused,
-            "OS_OBJECT_UNUSED",
-            crate::product_message!("backend.integration.schedule.unused_os_object_unsupported"),
-        ));
     }
     let configured_symbol = |kind: &str, prefix: &str| {
         graph
@@ -936,15 +906,18 @@ pub(in crate::integration) fn inspect_events(
             ),
         ));
     }
+    let timing = os_timing::inspect(graph, counter, &os, &entities)?;
+    let system = &timing.counters[0];
     Ok(ScheduleContract {
         task: graph.elements[task].object.clone(),
         task_priority: priority,
         input_event: input_event.into(),
         os,
         counter: graph.elements[counter].object.clone(),
-        counter_maximum: maximum,
-        counter_ticks_per_base,
-        counter_minimum_cycle,
+        counter_maximum: system.maximum,
+        counter_ticks_per_base: system.ticks_per_base,
+        counter_minimum_cycle: system.minimum_cycle,
+        timing,
         counter_tick_ms,
         entities,
         synchronous_events: synchronous,

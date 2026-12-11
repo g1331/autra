@@ -819,20 +819,21 @@ fn register_dcm_and_rte_entries(
         }
     }
 
-    for operation in &plan.counter_service.operations {
-        let runnable = plan
-            .counter_service
-            .runnables
-            .iter()
-            .find(|runnable| runnable.path == operation.runnable)
-            .and_then(|runnable| runnable.bsw_target.as_ref())
-            .ok_or_else(|| PlanDiagnostic::plan_premise(&operation.runnable))?;
-        let mut symbol = runnable.contract.clone();
-        symbol.symbol.clone_from(&operation.implementation_symbol);
-        symbol.arguments = std::iter::once(runnable.contract.arguments[0].clone())
-            .chain(operation.arguments.iter().cloned())
-            .collect();
-        rte.push(symbol);
+    for service in plan.counter_services() {
+        for operation in &service.operations {
+            let runnable = service
+                .runnables
+                .iter()
+                .find(|runnable| runnable.path == operation.runnable)
+                .and_then(|runnable| runnable.bsw_target.as_ref())
+                .ok_or_else(|| PlanDiagnostic::plan_premise(&operation.runnable))?;
+            let mut symbol = runnable.contract.clone();
+            symbol.symbol.clone_from(&operation.implementation_symbol);
+            symbol.arguments = std::iter::once(runnable.contract.arguments[0].clone())
+                .chain(operation.arguments.iter().cloned())
+                .collect();
+            rte.push(symbol);
+        }
     }
     // Counter-bound client conveniences are header-local inline functions;
     // only the actual external service servers are linkable BSW module entries.

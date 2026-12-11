@@ -1160,6 +1160,9 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     a.integers(counter, "OsCounterTicksPerBase", "1", U32, 1)?;
     a.enumeration(counter, "OsCounterType", "HARDWARE SOFTWARE", 1)?;
     a.floats(counter, "OsSecondsPerTick", None, 0)?;
+    let constant = "Os/OsCounter/OsTimeConstant";
+    a.container(constant, 0, None)?;
+    a.floats(constant, "OsTimeValue", None, 1)?;
     let alarm = "Os/OsAlarm";
     a.container(alarm, 0, None)?;
     a.reference(alarm, "OsAlarmCounterRef", counter, 1, Some(1))?;
@@ -1169,6 +1172,22 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     a.enumeration(autostart, "OsAlarmAutostartType", "ABSOLUTE RELATIVE", 1)?;
     a.reference(autostart, "OsAlarmAppModeRef", "Os/OsAppMode", 1, None)?;
     a.choice("Os/OsAlarm/OsAlarmAction", 1, Some(1))?;
+    let activate = "Os/OsAlarm/OsAlarmAction/OsAlarmActivateTask";
+    a.container(activate, 0, Some(1))?;
+    a.reference(activate, "OsAlarmActivateTaskRef", task, 1, Some(1))?;
+    let callback = "Os/OsAlarm/OsAlarmAction/OsAlarmCallback";
+    a.container(callback, 0, Some(1))?;
+    a.field(callback, "OsAlarmCallbackName", ValueKind::FunctionName, 1)?;
+    a.foreign(
+        callback,
+        "OsMemoryMappingCodeLocationRef",
+        "SW-ADDR-METHOD",
+        0,
+        Some(1),
+    )?;
+    let increment = "Os/OsAlarm/OsAlarmAction/OsAlarmIncrementCounter";
+    a.container(increment, 0, Some(1))?;
+    a.reference(increment, "OsAlarmIncrementCounterRef", counter, 1, Some(1))?;
     let action = "Os/OsAlarm/OsAlarmAction/OsAlarmSetEvent";
     a.container(action, 0, Some(1))?;
     a.reference(action, "OsAlarmSetEventTaskRef", task, 1, Some(1))?;
@@ -1197,6 +1216,15 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     let expiry = "Os/OsScheduleTable/OsScheduleTableExpiryPoint";
     a.container(expiry, 1, None)?;
     a.integers(expiry, "OsScheduleTblExpPointOffset", "0", U64, 1)?;
+    let activation = "Os/OsScheduleTable/OsScheduleTableExpiryPoint/OsScheduleTableTaskActivation";
+    a.container(activation, 0, None)?;
+    a.reference(
+        activation,
+        "OsScheduleTableActivateTaskRef",
+        task,
+        1,
+        Some(1),
+    )?;
     let event = "Os/OsScheduleTable/OsScheduleTableExpiryPoint/OsScheduleTableEventSetting";
     a.container(event, 0, None)?;
     a.reference(event, "OsScheduleTableSetEventTaskRef", task, 1, Some(1))?;
