@@ -879,6 +879,31 @@ test('statusbar polite live region announces phase transitions and failure after
   await waitFor(() => expect(liveRegion.textContent).toContain('disk full'));
 });
 
+test('SettingsPage renders the offered update notes as headings and lists', () => {
+  previewLanguage('en');
+  const controller = withCommands(
+    mockController({
+      settingsOpen: true,
+      settingsCategory: 'updates',
+      native: true,
+      capabilities: makeCapabilities(),
+      updateCheck: {
+        configured: true,
+        channel: 'nightly',
+        currentVersion: '0.1.1-nightly.20261210.20',
+        available: true,
+        version: '0.1.1-nightly.20261211.23',
+        notes: '## What’s changed\n\n- Fixed Windows Quick Open',
+        pubDate: '2026-12-11T02:40:33Z',
+      },
+    }),
+  );
+  const view = render(React.createElement(SettingsPage, { controller }));
+  const releaseNotes = view.getByTestId('update-release-notes');
+  expect(releaseNotes.querySelector('h5')?.textContent).toBe('What’s changed');
+  expect(releaseNotes.querySelector('li')?.textContent).toBe('Fixed Windows Quick Open');
+});
+
 test('SettingsPage allows update check with open projects and gates install only when unsaved, busy, or non-desktop', () => {
   previewLanguage('en');
   const checkForUpdate = vi.fn();
@@ -889,7 +914,7 @@ test('SettingsPage allows update check with open projects and gates install only
     currentVersion: '0.1.0',
     available: true,
     version: '0.2.0',
-    notes: '## What’s changed\n\n- Fixed Windows Quick Open',
+    notes: 'Release 0.2.0',
     pubDate: null,
   };
 
@@ -910,9 +935,6 @@ test('SettingsPage allows update check with open projects and gates install only
   const view = render(React.createElement(SettingsPage, { controller: cleanCtrl }));
   const cleanCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
   const cleanInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
-  const releaseNotes = view.getByTestId('update-release-notes');
-  expect(releaseNotes.querySelector('h5')?.textContent).toBe('What’s changed');
-  expect(releaseNotes.querySelector('li')?.textContent).toBe('Fixed Windows Quick Open');
   expect(cleanCheckBtn.disabled).toBe(false);
   expect(cleanInstallBtn.disabled).toBe(false);
   expect(cleanCheckBtn.getAttribute('aria-describedby')).toBeNull();
