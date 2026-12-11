@@ -497,7 +497,7 @@ fn resources(
                 .objects
                 .get(path)
                 .and_then(|node| slots.get(node))
-                .filter(|slot| !isr.category1 && !(scheduler && resources[**slot].root_slot == 0))
+                .filter(|slot| !(isr.category1 || (scheduler && resources[**slot].root_slot == 0)))
                 .ok_or_else(|| reject(graph, *index, "OS_ISR_RESOURCE"))?;
             let resource = &mut resources[*slot];
             let bit = 1u32 << isr.vector;
