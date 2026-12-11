@@ -2,6 +2,9 @@
 #ifndef MEMMAP_COMPILER_H
 #define MEMMAP_COMPILER_H
 
+/* === Includes =========================================================== */
+#include "MemMap_Version.h"
+
 /* === Public Macros ====================================================== */
 #if defined(_MSC_VER)
 /** Place a function in an executable section.
