@@ -688,14 +688,23 @@ public static class NativeDesktopInput {
     [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
     static extern uint MapVirtualKey(uint key, uint mode);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint count, Input[] input, int size);
 
-    public static void Send(uint appPid, int[] keys) {
-        uint foregroundPid;
-        GetWindowThreadProcessId(GetForegroundWindow(), out foregroundPid);
-        if (foregroundPid != appPid) throw new InvalidOperationException("Test window is not in the foreground");
+    public static bool TrySend(uint appPid, int[] keys, out uint foregroundPid) {
+        const uint GA_ROOTOWNER = 3;
+        var foreground = GetForegroundWindow();
+        foregroundPid = 0;
+        if (foreground == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(foreground, out foregroundPid);
+        if (foregroundPid != appPid) {
+            var owner = GetAncestor(foreground, GA_ROOTOWNER);
+            uint ownerPid;
+            if (owner == IntPtr.Zero || GetWindowThreadProcessId(owner, out ownerPid) == 0 || ownerPid != appPid)
+                return false;
+        }
         var events = new Input[keys.Length];
         for (int i = 0; i < keys.Length; ++i) {
             var scan = MapVirtualKey((uint)Math.Abs(keys[i]), 0);
@@ -706,12 +715,25 @@ public static class NativeDesktopInput {
         }
         if (SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))) != events.Length)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not inject all test key events");
+        return true;
     }
 }
 '@
 $shell = New-Object -ComObject WScript.Shell
-if (!$shell.AppActivate(${app.pid})) { throw 'Unable to activate the test window' }
-[NativeDesktopInput]::Send(${app.pid}, [int[]]@(${sequence.join(',')}))
+$appPid = ${app.pid}
+$keys = [int[]]@(${sequence.join(',')})
+$foregroundPid = [uint32]0
+$timer = [System.Diagnostics.Stopwatch]::StartNew()
+$nextActivation = 0
+while ($timer.ElapsedMilliseconds -lt 3000) {
+    if ($timer.ElapsedMilliseconds -ge $nextActivation) {
+        [void]$shell.AppActivate($appPid)
+        $nextActivation = $timer.ElapsedMilliseconds + 300
+    }
+    if ([NativeDesktopInput]::TrySend($appPid, $keys, [ref]$foregroundPid)) { return }
+    Start-Sleep -Milliseconds 75
+}
+throw "Timed out waiting for the test window (foregroundPid=$foregroundPid, appPid=$appPid)"
 `);
     },
     async pointer(x, y) {

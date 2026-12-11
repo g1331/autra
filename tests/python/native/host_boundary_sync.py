@@ -593,7 +593,6 @@ class NativeFacilitySyncTests(unittest.TestCase):
             with os_suites.native_session(directory, "native-event-release"):
                 binary, _ = os_suites.build(
                     directory, str(ROOT / "tests/fixtures/os_native_event_release.c"),
-                    extra_sources=(ROOT / "runtime/os/src/host/common/Os_HostServices.c",),
                     link_flags=("-Wl,--wrap=eventfd",),
                 )
                 for scenario in ("success", "failure"):
