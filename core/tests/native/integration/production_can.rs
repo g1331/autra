@@ -21,7 +21,8 @@ fn production_can_features_run_through_generated_ecu() {
     assert!(output.status.success(), "{output:?}");
     let binary = tooling::native_binary(&build_dir, "ecu_host_batch");
     // The response to each functional TesterPresent uses the physical response ID.
-    // The physical FF opens a two-block receive.
+    // The physical FF opens a two-block receive. The multi-DID response also
+    // spans two blocks, with a WAIT between the two tester CTS frames.
     let input = concat!(
         "PROTOCOL HostBatchV2\n",
         "BEGIN 10\nRX 0 STANDARD 0 2015 8 023e000000000000\nCOMMIT\n",
@@ -36,8 +37,10 @@ fn production_can_features_run_through_generated_ecu() {
         "BEGIN 90\nRX 0 STANDARD 0 1808 3 aabbcc\nCOMMIT\n",
         "BEGIN 100\nRX 0 STANDARD 0 1794 3 112233\nCOMMIT\n",
         "BEGIN 110\nCOMMIT\n",
-        "BEGIN 120\nRX 0 STANDARD 0 2015 8 0522123412340000\nCOMMIT\n",
+        "BEGIN 120\nRX 0 STANDARD 0 2015 8 0722123412341234\nCOMMIT\n",
         "BEGIN 130\nRX 0 STANDARD 0 1792 8 3001000000000000\nCOMMIT\n",
+        "BEGIN 140\nRX 0 STANDARD 0 1792 8 3100000000000000\nCOMMIT\n",
+        "BEGIN 150\nRX 0 STANDARD 0 1792 8 3001000000000000\nCOMMIT\n",
     );
     let logs = scratch.0.join("production-can-run");
     fs::create_dir(&logs).unwrap();
@@ -71,8 +74,6 @@ fn production_can_features_run_through_generated_ecu() {
         (901, "0107cc00", 1),
         (900, "02071102", 1),
         (901, "02073302", 1),
-        (1800, "100d621234000000", 1),
-        (1800, "2100123400000000", 1),
     ] {
         assert_eq!(
             output
@@ -85,5 +86,23 @@ fn production_can_features_run_through_generated_ecu() {
             "{output}"
         );
     }
+    let response = output
+        .lines()
+        .filter_map(|line| {
+            let (epoch, _) = line.strip_prefix("OUT epoch=")?.split_once(' ')?;
+            let epoch: u64 = epoch.parse().ok()?;
+            let (_, data) = line.split_once(" data=")?;
+            (epoch >= 120 && line.contains(" id=1800 ")).then_some((epoch, data))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        response,
+        [
+            (120, "1013621234000000"),
+            (130, "2100123400000000"),
+            (150, "2212340000000000"),
+        ],
+        "{output}"
+    );
     assert!(!output.contains("REJECT "), "{output}");
 }
