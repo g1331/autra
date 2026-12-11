@@ -655,6 +655,7 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
         (process) => process.name.toLowerCase() === path.basename(application).toLowerCase(),
       );
       assert(app, 'Desktop application must be owned by the test driver');
+      const appPids = descendants(owned, app.pid).map((process) => process.pid);
       const virtualKey =
         { Escape: 0x1b, F5: 0x74 }[value] ??
         (/^[a-z]$/.test(value) ? value.toUpperCase().charCodeAt(0) : undefined);
@@ -664,10 +665,13 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
       const sequence = [...keys, ...keys.toReversed().map((key) => -key)];
       await powershell(`
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class NativeDesktopInput {
     [StructLayout(LayoutKind.Sequential)]
@@ -690,21 +694,99 @@ public static class NativeDesktopInput {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr window);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint count, Input[] input, int size);
 
-    public static bool TrySend(uint appPid, int[] keys, out uint foregroundPid) {
-        const uint GA_ROOTOWNER = 3;
-        var foreground = GetForegroundWindow();
-        foregroundPid = 0;
-        if (foreground == IntPtr.Zero) return false;
-        GetWindowThreadProcessId(foreground, out foregroundPid);
-        if (foregroundPid != appPid) {
-            var owner = GetAncestor(foreground, GA_ROOTOWNER);
-            uint ownerPid;
-            if (owner == IntPtr.Zero || GetWindowThreadProcessId(owner, out ownerPid) == 0 || ownerPid != appPid)
-                return false;
+    public static IntPtr FindTarget(uint appPid) {
+        try {
+            using (var app = Process.GetProcessById((int)appPid)) {
+                var window = app.MainWindowHandle;
+                uint ownerPid;
+                return IsWindowVisible(window) && GetWindowThreadProcessId(window, out ownerPid) != 0 &&
+                    ownerPid == appPid ? window : IntPtr.Zero;
+            }
+        } catch (ArgumentException) {
+            return IntPtr.Zero; // The process exited while locating its window.
         }
+    }
+
+    static bool IsAppWindow(IntPtr window, uint[] appPids) {
+        uint pid;
+        return GetWindowThreadProcessId(window, out pid) != 0 && Array.IndexOf(appPids, pid) >= 0;
+    }
+
+    public static bool HasAppForeground(uint[] appPids) {
+        const uint GA_ROOTOWNER = 3;
+        var window = GetForegroundWindow();
+        return IsAppWindow(window, appPids) || IsAppWindow(GetAncestor(window, GA_ROOTOWNER), appPids);
+    }
+
+    public static void Activate(IntPtr target, uint appPid) {
+        const int SW_RESTORE = 9;
+        uint ownerPid;
+        var targetThread = GetWindowThreadProcessId(target, out ownerPid);
+        if (targetThread == 0 || ownerPid != appPid) return;
+        if (IsIconic(target)) ShowWindowAsync(target, SW_RESTORE);
+        if (SetForegroundWindow(target)) return;
+
+        uint foregroundPid;
+        var foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out foregroundPid);
+        var currentThread = GetCurrentThreadId();
+        var foregroundAttached = foregroundThread != 0 && foregroundThread != targetThread &&
+            foregroundThread != currentThread && AttachThreadInput(currentThread, foregroundThread, true);
+        var targetAttached = currentThread != targetThread && AttachThreadInput(currentThread, targetThread, true);
+        try {
+            BringWindowToTop(target);
+            SetForegroundWindow(target);
+        } finally {
+            if (targetAttached) AttachThreadInput(currentThread, targetThread, false);
+            if (foregroundAttached) AttachThreadInput(currentThread, foregroundThread, false);
+        }
+    }
+
+    public static string DescribeForeground() {
+        var window = GetForegroundWindow();
+        uint pid;
+        var name = "<none>";
+        if (GetWindowThreadProcessId(window, out pid) != 0) {
+            name = "<unavailable>";
+            try {
+                using (var process = Process.GetProcessById((int)pid)) { name = process.ProcessName; }
+            } catch (ArgumentException) {
+                // The foreground process exited before lookup.
+            } catch (InvalidOperationException) {
+                // The process exited while reading its name.
+            } catch (Win32Exception) {
+                // The process name is unavailable to the current session.
+            }
+        }
+        var title = new StringBuilder(1024);
+        GetWindowText(window, title, title.Capacity);
+        return String.Format("foregroundPid={0}, foregroundProcessName={1}, foregroundTitle='{2}'", pid, name, title);
+    }
+
+    public static bool TrySend(uint[] appPids, int[] keys) {
+        if (!HasAppForeground(appPids)) return false;
+        SendKeys(keys);
+        return true;
+    }
+
+    public static void TapAlt() {
+        // A complete Alt press lets Windows re-enable foreground activation.
+        const int VK_MENU = 0x12;
+        SendKeys(new[] { VK_MENU, -VK_MENU });
+    }
+
+    static void SendKeys(int[] keys) {
         var events = new Input[keys.Length];
         for (int i = 0; i < keys.Length; ++i) {
             var scan = MapVirtualKey((uint)Math.Abs(keys[i]), 0);
@@ -715,25 +797,34 @@ public static class NativeDesktopInput {
         }
         if (SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))) != events.Length)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not inject all test key events");
-        return true;
     }
 }
 '@
-$shell = New-Object -ComObject WScript.Shell
 $appPid = ${app.pid}
+$appPids = [uint32[]]@(${appPids.join(',')})
 $keys = [int[]]@(${sequence.join(',')})
-$foregroundPid = [uint32]0
 $timer = [System.Diagnostics.Stopwatch]::StartNew()
+$target = [IntPtr]::Zero
 $nextActivation = 0
-while ($timer.ElapsedMilliseconds -lt 3000) {
+$tappedAlt = $false
+while ($timer.ElapsedMilliseconds -lt 5000) {
+    if ([NativeDesktopInput]::TrySend($appPids, $keys)) { return }
     if ($timer.ElapsedMilliseconds -ge $nextActivation) {
-        [void]$shell.AppActivate($appPid)
-        $nextActivation = $timer.ElapsedMilliseconds + 300
+        $window = [NativeDesktopInput]::FindTarget($appPid)
+        if ($window -ne [IntPtr]::Zero) {
+            if ($window -eq $target -and !$tappedAlt -and ![NativeDesktopInput]::HasAppForeground($appPids)) {
+                [NativeDesktopInput]::TapAlt()
+                $tappedAlt = $true
+            }
+            $target = $window
+            [NativeDesktopInput]::Activate($target, $appPid)
+            $nextActivation = $timer.ElapsedMilliseconds + 300
+        }
     }
-    if ([NativeDesktopInput]::TrySend($appPid, $keys, [ref]$foregroundPid)) { return }
     Start-Sleep -Milliseconds 75
 }
-throw "Timed out waiting for the test window (foregroundPid=$foregroundPid, appPid=$appPid)"
+$foreground = [NativeDesktopInput]::DescribeForeground()
+throw "Timed out waiting for the test window ($foreground, appPid=$appPid, targetHwnd=$target)"
 `);
     },
     async pointer(x, y) {
