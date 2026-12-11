@@ -140,6 +140,7 @@ fn generated_c_analysis_samples() {
         ("user-application", "UINT16", "UINT16", 20),
         ("component-pipeline", "UINT8", "UINT32", 22),
         ("no-diagnostic", "UINT8", "UINT8", 21),
+        ("production-can", "UINT16", "UINT16", 20),
         ("host-persistence", "UINT16", "UINT16", 20),
         ("host-dem", "UINT16", "UINT16", 22),
         ("host-uds", "UINT16", "UINT16", 22),
