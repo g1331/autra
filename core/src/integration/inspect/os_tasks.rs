@@ -13,6 +13,9 @@ const MAX_MODES: usize = 2;
 const MAX_EXTERNAL_RESOURCES: usize = 8;
 const SCHEDULER_ID: u8 = 7;
 const MAX_INTERNAL_RESOURCES: usize = 2;
+const MAX_ISR_PRIORITY: u8 = 31;
+const INPUT_VECTOR: u8 = 30;
+const MAX_ISRS: usize = 29;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,8 +53,29 @@ pub struct Resource {
     pub id: u8,
     pub ceiling: u8,
     pub access: u16,
+    pub isr_access: u32,
     pub link: Option<u8>,
     pub root_slot: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct Isr {
+    pub path: String,
+    pub vector: u8,
+    pub priority: u8,
+    pub category1: bool,
+}
+
+impl Isr {
+    pub(in crate::integration) fn symbol(&self) -> &str {
+        short_name(&self.path)
+    }
+
+    pub(in crate::integration) fn handle(&self) -> String {
+        format!("OS_ISR_ID_{}", self.symbol())
+    }
 }
 
 impl Resource {
@@ -82,6 +106,7 @@ pub struct InternalResource {
 pub struct OsTaskConfiguration {
     pub tasks: Vec<Task>,
     pub modes: Vec<AppMode>,
+    pub isrs: Vec<Isr>,
     pub resources: Vec<Resource>,
     pub internal_resources: Vec<InternalResource>,
     pub use_res_scheduler: bool,
@@ -110,6 +135,13 @@ fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
             crate::product_message!("backend.integration.os_tasks.resource_configuration")
         }
         "OS_TASK_RESOURCE" => crate::product_message!("backend.integration.os_tasks.task_resource"),
+        "OS_ISR_RESOURCE" => crate::product_message!("backend.integration.os_tasks.isr_resource"),
+        "OS_ISR_VECTOR" => crate::product_message!("backend.integration.os_tasks.isr_vector"),
+        "OS_ISR_VECTOR_DUPLICATE" => {
+            crate::product_message!("backend.integration.os_tasks.isr_vector_duplicate")
+        }
+        "OS_ISR_PRIORITY" => crate::product_message!("backend.integration.os_tasks.isr_priority"),
+        "OS_ISR_CAPACITY" => crate::product_message!("backend.integration.os_tasks.isr_capacity"),
         "OS_OBJECT_UNUSED" => crate::product_message!("backend.integration.os_tasks.event_unused"),
         "EVENT_MASK" => crate::product_message!("backend.integration.os_tasks.event_mask"),
         "EVENT_MASK_SEARCH_LIMIT" => {
@@ -241,15 +273,56 @@ pub(super) fn inspect(
             Some("true" | "1")
         )
     });
+    let isrs = inspect_isrs(graph)?;
     let (resources, internal_resources) =
-        resources(graph, &task_nodes, &mut tasks, use_res_scheduler)?;
+        resources(graph, &task_nodes, &mut tasks, &isrs, use_res_scheduler)?;
     Ok(OsTaskConfiguration {
         tasks,
         modes,
+        isrs: isrs.into_iter().map(|(_, isr)| isr).collect(),
         resources,
         internal_resources,
         use_res_scheduler,
     })
+}
+
+fn inspect_isrs(graph: &Graph) -> Result<Vec<(usize, Isr)>, Vec<PlanDiagnostic>> {
+    let mut vectors = BTreeSet::new();
+    let mut isrs = Vec::new();
+    let nodes = containers(graph, "OsIsr");
+    if let Some(index) = nodes.get(MAX_ISRS) {
+        return Err(reject(graph, *index, "OS_ISR_CAPACITY"));
+    }
+    for index in nodes {
+        let integer = |parameter| {
+            value(graph, index, parameter, false).and_then(crate::definitions::unsigned_integer)
+        };
+        let source = integer("AutraIsrSource");
+        let vector = integer("AutraIsrVector")
+            .or(source)
+            .and_then(|value| u8::try_from(value).ok())
+            .filter(|value| (2..32).contains(value) && *value != INPUT_VECTOR)
+            .filter(|value| source.is_none_or(|source| source == u32::from(*value)))
+            .ok_or_else(|| reject(graph, index, "OS_ISR_VECTOR"))?;
+        if !vectors.insert(vector) {
+            return Err(reject(graph, index, "OS_ISR_VECTOR_DUPLICATE"));
+        }
+        let priority = integer("AutraIsrPriority")
+            .and_then(|value| u8::try_from(value).ok())
+            .filter(|value| (1..=MAX_ISR_PRIORITY).contains(value))
+            .ok_or_else(|| reject(graph, index, "OS_ISR_PRIORITY"))?;
+        isrs.push((
+            index,
+            Isr {
+                path: graph.elements[index].object.clone(),
+                vector,
+                priority,
+                category1: value(graph, index, "OsIsrCategory", false) == Some("CATEGORY_1"),
+            },
+        ));
+    }
+    isrs.sort_by_key(|(_, isr)| isr.vector);
+    Ok(isrs)
 }
 
 fn task_autostart(
@@ -289,6 +362,7 @@ fn resources(
     graph: &Graph,
     task_nodes: &[usize],
     tasks: &mut [Task],
+    isrs: &[(usize, Isr)],
     scheduler: bool,
 ) -> Result<(Vec<Resource>, Vec<InternalResource>), Vec<PlanDiagnostic>> {
     let nodes = containers(graph, "OsResource");
@@ -354,19 +428,6 @@ fn resources(
             .map(|task| task.priority)
             .max()
     };
-    let mut internal_resources = Vec::new();
-    for (slot, index) in internal.into_iter().enumerate() {
-        let id = slot as u8 + 1;
-        let mask = access.get(&index).copied().unwrap_or_default();
-        let ceiling =
-            ceiling_for(mask).ok_or_else(|| reject(graph, index, "OS_RESOURCE_PROFILE"))?;
-        internal_resources.push(InternalResource {
-            path: graph.elements[index].object.clone(),
-            id,
-            ceiling,
-        });
-    }
-
     let mut resources = Vec::new();
     let mut ids = BTreeMap::new();
     let mut slots = BTreeMap::new();
@@ -376,6 +437,7 @@ fn resources(
             id: SCHEDULER_ID,
             ceiling: highest,
             access: tasks.iter().fold(0, |mask, task| mask | (1 << task.id)),
+            isr_access: 0,
             link: None,
             root_slot: 0,
         });
@@ -400,11 +462,13 @@ fn resources(
             id,
             ceiling: 0,
             access: access.get(&index).copied().unwrap_or_default(),
+            isr_access: 0,
             link: None,
             root_slot: 0,
         });
     }
     let mut group_access = vec![0; resources.len()];
+    let mut group_isr_access = vec![0; resources.len()];
     if scheduler {
         group_access[0] = resources[0].access;
     }
@@ -427,11 +491,47 @@ fn resources(
         }
         group_access[resource.root_slot] |= resource.access;
     }
+    for (index, isr) in isrs {
+        for path in values(graph, *index, "OsIsrResourceRef", true) {
+            let slot = graph
+                .objects
+                .get(path)
+                .and_then(|node| slots.get(node))
+                .filter(|slot| !(isr.category1 || (scheduler && resources[**slot].root_slot == 0)))
+                .ok_or_else(|| reject(graph, *index, "OS_ISR_RESOURCE"))?;
+            let resource = &mut resources[*slot];
+            let bit = 1u32 << isr.vector;
+            if resource.isr_access & bit != 0 {
+                return Err(reject(graph, *index, "OS_ISR_RESOURCE"));
+            }
+            resource.isr_access |= bit;
+            group_isr_access[resource.root_slot] |= bit;
+        }
+    }
     for &index in &external {
         let resource = &mut resources[slots[&index]];
-        resource.ceiling = ceiling_for(group_access[resource.root_slot])
+        let isr_mask = group_isr_access[resource.root_slot];
+        resource.ceiling = isrs
+            .iter()
+            .filter(|(_, isr)| isr_mask & (1u32 << isr.vector) != 0)
+            .map(|(_, isr)| isr.priority)
+            .max()
+            .or_else(|| ceiling_for(group_access[resource.root_slot]))
             .ok_or_else(|| reject(graph, index, "OS_RESOURCE_PROFILE"))?;
     }
+    let mut internal_resources = Vec::new();
+    for (slot, index) in internal.into_iter().enumerate() {
+        let id = slot as u8 + 1;
+        let mask = access.get(&index).copied().unwrap_or_default();
+        let ceiling =
+            ceiling_for(mask).ok_or_else(|| reject(graph, index, "OS_RESOURCE_PROFILE"))?;
+        internal_resources.push(InternalResource {
+            path: graph.elements[index].object.clone(),
+            id,
+            ceiling,
+        });
+    }
+
     Ok((resources, internal_resources))
 }
 

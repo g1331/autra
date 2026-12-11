@@ -43,33 +43,37 @@ OS_MEMMAP uint32 Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index
         ? root
         : config->resource_count;
 }
-/* Highest Task or ISR priority among the accessors of every member of the
- * LINKED group rooted at `root`, and the Tasks among them. Every ISR level is
- * above every Task level on this target. */
-OS_MEMMAP static StatusType group_access(
-    const Os_TargetConfigType *config,
-    uint32 root,
-    uint32 *tasks,
-    uint8 *highest)
+OS_MEMMAP Os_ResourceAccessType
+Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root)
 {
-    uint32 isrs = 0u;
+    Os_ResourceAccessType access = {0u, 0u};
     uint32 i;
-    *tasks = 0u;
-    *highest = 0u;
     for (i = 0u; i < config->resource_count; ++i) {
         if (Os_ResourceRoot(config, i) == root) {
-            *tasks |= config->resources[i].task_access;
-            isrs |= config->resources[i].isr_access;
+            access.tasks |= config->resources[i].task_access;
+            access.isrs |= config->resources[i].isr_access;
         }
     }
-    for (i = 0u; (isrs == 0u) && (i < config->task_count); ++i) {
-        if (((*tasks & ((uint32)1u << config->tasks[i].id)) != 0u) &&
+    return access;
+}
+
+/* Highest Task or ISR priority among the accessors of every member of the
+ * LINKED group. Every ISR level is above every Task level on this target. */
+OS_MEMMAP static StatusType group_priority(
+    const Os_TargetConfigType *config,
+    Os_ResourceAccessType group,
+    uint8 *highest)
+{
+    uint32 i;
+    *highest = 0u;
+    for (i = 0u; (group.isrs == 0u) && (i < config->task_count); ++i) {
+        if (((group.tasks & ((uint32)1u << config->tasks[i].id)) != 0u) &&
             (config->tasks[i].priority > *highest)) {
             *highest = config->tasks[i].priority;
         }
     }
     for (i = 2u; i < OS_MAX_INTERRUPTS; ++i) {
-        if ((isrs & ((uint32)1u << i)) != 0u) {
+        if ((group.isrs & ((uint32)1u << i)) != 0u) {
             const uint8 priority = (config->interrupts == NULL) ? OS_MAX_ISR_PRIORITY
                                                                 : config->interrupts->priorities[i];
             if (priority == 0u) {
@@ -91,7 +95,7 @@ OS_MEMMAP static StatusType validate_resource(
     const Os_ResourceConfigType *resource = &config->resources[index];
     const uint32 root = Os_ResourceRoot(config, index);
     uint32 task_mask = 0u;
-    uint32 group_tasks = 0u;
+    const Os_ResourceAccessType group = Os_ResourceGroupAccess(config, root);
     uint8 highest_access = 0u;
     uint32 j;
     StatusType status = E_OK;
@@ -99,30 +103,29 @@ OS_MEMMAP static StatusType validate_resource(
         task_mask |= (uint32)1u << config->tasks[j].id;
     }
     if ((resource->id >= OS_MAX_RESOURCES) || (resource->ceiling == 0u) ||
-        (resource->ceiling > ((resource->isr_access != 0u) ? 31u : OS_MAX_PRIORITY)) ||
+        (resource->ceiling > ((group.isrs != 0u) ? OS_MAX_ISR_PRIORITY : OS_MAX_PRIORITY)) ||
         ((resource->isr_access & 3u) != 0u) || (root == config->resource_count) ||
         (config->resources[root].ceiling != resource->ceiling) ||
-        ((config->resources[root].isr_access == 0u) != (resource->isr_access == 0u)) ||
         (((uint32)resource->task_access & ~task_mask) != 0u) ||
         ((resource->isr_access & config->category1_isrs) != 0u)) {
         status = E_OS_VALUE;
     }
     if (status == E_OK) {
-        /* An alias can be the only name accessed by tasks in this group. */
-        status = group_access(config, root, &group_tasks, &highest_access);
+        /* An alias can be the only name accessed by Tasks or ISRs in this group. */
+        status = group_priority(config, group, &highest_access);
     }
     if ((status == E_OK) && ((highest_access == 0u) || (resource->ceiling < highest_access))) {
         status = E_OS_VALUE;
     }
     if ((status == E_OK) && (config->use_res_scheduler != 0u) && (resource->id == RES_SCHEDULER) &&
-        ((resource->linked != 0u) || (resource->task_access != task_mask) ||
-         (resource->isr_access != 0u) || (resource->ceiling != highest_task))) {
+        ((resource->linked != 0u) || (resource->task_access != task_mask) || (group.isrs != 0u) ||
+         (resource->ceiling != highest_task))) {
         status = E_OS_VALUE;
     }
     j = 0u;
     while ((status == E_OK) && (j < config->task_count)) {
         const Os_TaskConfigType *task = &config->tasks[j];
-        if ((resource->isr_access == 0u) && ((group_tasks & ((uint32)1u << task->id)) == 0u) &&
+        if ((group.isrs == 0u) && ((group.tasks & ((uint32)1u << task->id)) == 0u) &&
             (task->priority > highest_access) && (task->priority <= resource->ceiling)) {
             status = E_OS_VALUE;
         }
@@ -244,7 +247,6 @@ OS_MEMMAP static StatusType validate_interrupts_and_input(const Os_TargetConfigT
             }
             if ((config->interrupts->entries != NULL) && (config->interrupts->entries[i] != NULL) &&
                 ((i < 2u) || (priority == 0u) ||
-                 ((config->category1_isrs & ((uint32)1u << i)) != 0u) ||
                  ((config->input_event != 0u) && (i == OS_INPUT_INTERRUPT)))) {
                 return E_OS_VALUE;
             }

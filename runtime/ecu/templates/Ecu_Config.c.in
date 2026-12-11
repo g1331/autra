@@ -44,9 +44,7 @@ OS_MEMMAP static const Os_TimeConfigType time_config = {
     .schedule_tables = @SCHEDULE_PTR@,
     .schedule_table_count = @SCHEDULE_COUNT@u,
 };
-OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {
-    .priorities = {[OS_INPUT_INTERRUPT] = 1u},
-};
+@ISR_CONFIG@
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 
@@ -61,7 +59,7 @@ OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
     .resource_count = @RESOURCE_COUNT@u,
     .internal_resources = @INTERNAL_RESOURCE_PTR@,
     .internal_resource_count = @INTERNAL_RESOURCE_COUNT@u,
-    .category1_isrs = 0u,
+    .category1_isrs = @CATEGORY1_MASK@,
     .input_task = @TASK_SYMBOL@,
     .input_event = ECU_TARGET_EVENT_IO,
     .timing = &time_config,

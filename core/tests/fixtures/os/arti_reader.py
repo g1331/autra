@@ -87,9 +87,26 @@ def check(project, root, os_name, header):
     assert set(described_tasks) == configured_tasks, ("task membership", described_tasks)
     assert set(described_tasks.values()) == set(range(len(configured_tasks))), ("task IDs", described_tasks)
     assert described_tasks[f"/Configuration/{os_name}/Task_Ecu"] == 0
-    isrs = [node for node in nodes if definition_suffix(node) == "ArtiOsIsrInstance"]
-    assert len(isrs) == 1
-    assert isrs[0].findtext(Q + "PARAMETER-VALUES/" + Q + "ECUC-NUMERICAL-PARAM-VALUE/" + Q + "VALUE") == "30"
+    def parameters(node):
+        return {item.findtext(Q + "DEFINITION-REF").rsplit("/", 1)[-1]: item.findtext(Q + "VALUE")
+                for item in node.findall(Q + "PARAMETER-VALUES/*")}
+
+    expected_isrs = {None: (30, "CATEGORY_2", None)}
+    for path, node in objects.items():
+        if node.findtext(Q + "DEFINITION-REF") == "/AUTOSAR/EcucDefs/Os/OsIsr":
+            fields = parameters(node)
+            vector = fields.get("AutraIsrVector") or fields["AutraIsrSource"]
+            expected_isrs[path] = (int(vector, 0), fields["OsIsrCategory"],
+                                   "Os_IsrEntry_" + path.rsplit("/", 1)[-1])
+    described_isrs = {}
+    for node in (node for node in nodes if definition_suffix(node) == "ArtiOsIsrInstance"):
+        ref = next((item.findtext(Q + "VALUE-REF") for item in node.findall(Q + "REFERENCE-VALUES/*")
+                    if item.findtext(Q + "DEFINITION-REF").endswith("/ArtiOsIsrInstanceEcucRef")), None)
+        assert ref not in described_isrs, ("duplicate ISR", ref)
+        fields = parameters(node)
+        described_isrs[ref] = (int(fields["ArtiOsIsrInstanceId"]), fields["ArtiOsIsrInstanceCategory"],
+                               fields.get("ArtiOsIsrInstanceFunction"))
+    assert described_isrs == expected_isrs, ("ISR bindings", described_isrs, expected_isrs)
     assert not any("Spinlock" in node.findtext(Q + "DEFINITION-REF") for node in nodes)
     hooks = [node for node in nodes if definition_suffix(node) == "ArtiHook"]
     events = []

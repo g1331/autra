@@ -2,7 +2,7 @@
 
 本篇属于 [OS](README.md)。条款来自固定 R24-11 原始 SpecificationsARXML；标记仅作用于同一格中紧随其后的编号。
 
-所选配置为单核 SC1（`SWS_Os_00241` 的等级表）。下列能力只在相应配置下成立：多核要求 OsNumberOfCores，OS-Application、trusted function、跨应用服务保护与内存保护要求 OsApplication 和 SC3／SC4，时间保护要求 OsTaskTimingProtection（ISR 的时间保护还要求 OsIsr）和 SC2／SC4，ProtectionHook 要求其开关和 SC2–SC4，调度表同步要求 IMPLICIT／EXPLICIT 策略和 SC2／SC4。所列 ECUC 参数都有在生成前拒绝该配置的 `Rejects:` 测试；以后开始支持其中任一配置，拒绝测试会失败，迫使重新处置这些条目。
+所选配置为单核 SC1（`SWS_Os_00241` 的等级表）。下列能力只在相应配置下成立：多核要求 OsNumberOfCores，OS-Application、trusted function、跨应用服务保护与内存保护要求 OsApplication 和 SC3／SC4，时间保护要求 OsTaskTimingProtection（ISR 的时间保护对应 OsIsrTimingProtection）和 SC2／SC4，ProtectionHook 要求其开关和 SC2–SC4，调度表同步要求 IMPLICIT／EXPLICIT 策略和 SC2／SC4。所列 ECUC 参数都有在生成前拒绝该配置的 `Rejects:` 测试；以后开始支持其中任一配置，拒绝测试会失败，迫使重新处置这些条目。
 
 SC1 本身的能力即使只有部分取值被生成器接受，也不在此处，见 [SC1 内核](kernel.md) 与 [ECUC 配置与生成](configuration.md)。
 

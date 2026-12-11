@@ -19,6 +19,11 @@ typedef struct {
     Os_ArtiCallerType arti;
 } Os_ErrorContextType;
 
+typedef struct {
+    uint32 tasks;
+    uint32 isrs;
+} Os_ResourceAccessType;
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP void Os_ErrorContextSave(Os_ErrorContextType *context);
@@ -266,6 +271,9 @@ OS_MEMMAP uint32 Os_ResourceIndex(const Os_TargetConfigType *config, ResourceTyp
 /* Index of the STANDARD resource that the LINKED chain from `index` names, or
  * resource_count for a missing or cyclic link. */
 OS_MEMMAP uint32 Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index);
+
+OS_MEMMAP Os_ResourceAccessType
+Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root);
 
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

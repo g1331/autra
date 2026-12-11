@@ -18,7 +18,7 @@
     31u                     /**< Highest application ISR priority; larger values preempt smaller. */
 #define OS_SCHEDULE_FULL 0u /**< Fully preemptable Task scheduling selection. */
 #define OS_SCHEDULE_NON  1u /**< Nonpreemptable Task scheduling selection. */
-/** Static Category 2 body taking no arguments and returning no value, called by the native
+/** Static ISR body taking no arguments and returning no value, called by the native
  * dispatcher. */
 typedef void (*Os_IsrEntryType)(void);
 /** Process-lifetime ISR priority and optional entry bindings validated before StartOS. */
@@ -27,24 +27,22 @@ typedef struct {
      * unconfigured. Kernel yield/tick entries are reserved and must be zero. */
     uint8 priorities[OS_MAX_INTERRUPTS]; /**< ISR preemption priorities; zero unconfigured, larger
                                             values preempt smaller. */
-    /* Optional array of exactly OS_MAX_INTERRUPTS static Category 2 bodies.
+    /* Optional array of exactly OS_MAX_INTERRUPTS static ISR bodies.
      * Use OS_ISR_ENTRY(name). NULL retains manual native handler binding.
-     * Slots 0/1, Category 1 and the configured input mailbox must be NULL. */
-    const Os_IsrEntryType *entries; /**< Optional OS_MAX_INTERRUPTS static Category 2 entry array;
+     * Slots 0/1 and the configured input mailbox must be NULL. */
+    const Os_IsrEntryType *entries; /**< Optional OS_MAX_INTERRUPTS static ISR entry array;
                                    reserved slots NULL. */
 } Os_IsrConfigType;
 /** Static resource access/ceiling and optional LINKED-resource alias configuration. */
 typedef struct {
     ResourceType id; /**< Configured resource identifier below OS_MAX_RESOURCES. */
-    /* Task priority for Task-only resources; ISR priority when isr_access is
-     * nonzero. An ISR-shared resource also excludes all Task preemption. */
-    uint8 ceiling;      /**< Task priority, or ISR priority when isr_access is nonzero. */
+    /* An ISR-shared group uses an ISR priority and excludes all Task preemption. */
+    uint8 ceiling;      /**< Ceiling in the priority domain of the entire LINKED group. */
     uint16 task_access; /**< Mask of Task identifiers allowed to acquire this resource. */
-    uint32
-        isr_access; /**< Mask of Category 2 ISR vectors allowed to acquire; zero for Task-only. */
+    uint32 isr_access;  /**< Mask of Category 2 ISR vectors allowed to acquire this name. */
     /* OsResourceProperty LINKED: nonzero makes this resource another name for
      * `link` (itself possibly LINKED). The group shares one owner and the root's
-     * ceiling and ISR sharing; the ceiling covers the accessors of every member. */
+     * ceiling; the ceiling and its priority domain cover the accessors of every member. */
     uint8 linked; /**< Nonzero aliases the resource named by link; zero selects a root resource. */
     ResourceType link; /**< Linked resource identifier when linked is nonzero; otherwise ignored. */
 } Os_ResourceConfigType;

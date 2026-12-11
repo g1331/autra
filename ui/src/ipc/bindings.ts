@@ -1390,6 +1390,13 @@ export type InternalResource = {
   ceiling: number;
 };
 
+export type Isr = {
+  path: string;
+  vector: number;
+  priority: number;
+  category1: boolean;
+};
+
 export type Issue = Issue_Serialize | Issue_Deserialize;
 
 export type Issue_Deserialize = {
@@ -1554,6 +1561,7 @@ export type OperationView = {
 export type OsTaskConfiguration = {
   tasks: Task[];
   modes: AppMode[];
+  isrs: Isr[];
   resources: Resource[];
   internalResources: InternalResource[];
   useResScheduler: boolean;
@@ -1818,6 +1826,7 @@ export type Resource = {
   id: number;
   ceiling: number;
   access: number;
+  isrAccess: number;
   link: number | null;
   rootSlot: number;
 };

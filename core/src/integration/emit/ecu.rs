@@ -493,6 +493,13 @@ pub(in crate::integration) fn configure_os(
     let os = &plan.schedule.os;
     let task_symbol = os.tasks[0].symbol();
     let mut handles = format!("#define {task_symbol} 0u /**< Generated owner task handle. */\n");
+    handles.push_str(&c_layout::commented_defines(
+        &os.isrs
+            .iter()
+            .map(|isr| (isr.handle(), format!("{}u", isr.vector)))
+            .collect::<Vec<_>>(),
+        "Configured ISR vector (also the source ID for Category 2).",
+    ));
     for task in &os.tasks[1..] {
         handles.push_str(&format!(
             "#define {} {}u /**< Configured task handle. */\n",
@@ -766,7 +773,7 @@ pub(in crate::integration) fn os_configuration(
             resource.symbol(),
             format!("{}u", resource.ceiling),
             format!("{}u", resource.access),
-            "UINT32_C(0)".into(),
+            format!("UINT32_C({})", resource.isr_access),
             format!("{}u", u8::from(resource.link.is_some())),
             format!("{}u", resource.link.unwrap_or(0)),
         ]
@@ -829,6 +836,37 @@ pub(in crate::integration) fn os_configuration(
         .into_iter()
         .map(|callback| c_layout::signature("OS_CODE void", callback, &["void".into()], ";", false))
         .collect::<Vec<_>>();
+    let mut category1 = 0u32;
+    let mut priorities = String::from("        [OS_INPUT_INTERRUPT] = 1u,\n");
+    let mut entries = Vec::new();
+    for isr in &os.isrs {
+        let symbol = isr.symbol();
+        let handle = isr.handle();
+        declarations.push(c_layout::signature(
+            "OS_CODE void",
+            &format!("OS_ISR_ENTRY({symbol})"),
+            &["void".into()],
+            ";",
+            false,
+        ));
+        priorities.push_str(&format!("        [{handle}] = {}u,\n", isr.priority));
+        entries.push(Item::Value(format!("[{handle}] = &OS_ISR_ENTRY({symbol})")));
+        if isr.category1 {
+            category1 |= 1u32 << isr.vector;
+        }
+    }
+    let isr_config = if entries.is_empty() {
+        "OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {\n    .priorities = {[OS_INPUT_INTERRUPT] = 1u},\n};".into()
+    } else {
+        let entries = c_layout::initializer(
+            "OS_MEMMAP static const Os_IsrEntryType ecu_isr_entries[OS_MAX_INTERRUPTS]",
+            "",
+            &entries,
+        );
+        format!(
+            "{entries}\nOS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {{\n    .priorities = {{\n{priorities}    }},\n    .entries = ecu_isr_entries,\n}};"
+        )
+    };
     let mut names = Vec::new();
     let mut rows = Vec::new();
     for task in &os.tasks {
@@ -899,6 +937,15 @@ pub(in crate::integration) fn os_configuration(
         ("COUNTER_COUNT", timing.counters.len().to_string()),
         ("COUNTER_SYMBOL", counter_symbol.to_owned()),
         ("OS_OBJECTS", objects.join("\n")),
+        ("ISR_CONFIG", isr_config),
+        (
+            "CATEGORY1_MASK",
+            if category1 == 0 {
+                "0u".into()
+            } else {
+                format!("UINT32_C({category1})")
+            },
+        ),
         (
             "ALARM_PTR",
             if timing.alarms.is_empty() {
@@ -974,6 +1021,11 @@ mod os_config_tests {
             ("COUNTER_SYMBOL", "OS_COUNTER_ID_Counter"),
             ("INTERNAL_RESOURCE_PTR", "ecu_internal_resources"),
             ("INTERNAL_RESOURCE_COUNT", "2"),
+            (
+                "ISR_CONFIG",
+                "OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {0};",
+            ),
+            ("CATEGORY1_MASK", "UINT32_C(32)"),
         ]
         .map(|(name, value)| (name, value.to_owned()));
         let rendered = render_os_config(template, &values).unwrap();

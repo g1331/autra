@@ -127,6 +127,29 @@ fn sc1_timing_actions_and_tables_run_in_both_application_modes() {
     assert!(output.contains("COMMIT_OK batch=1 epoch=9 "), "{output}");
 }
 
+/// Verifies: ECUC_Os_00041, 00042, 00043, SWS_Os_00808, 00809, 00812, 00813, 91021
+#[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
+#[test]
+fn sc1_isrs_run_with_generated_entries_and_source_ids() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    sc1_isr_project(&scratch.0, tooling::native_target())
+        .generate(&project)
+        .unwrap();
+    let source = scratch.0.join("sc1_isr_main.c");
+    std::fs::copy(fixture("os/sc1_isr_main.c"), &source).unwrap();
+    arti_expression_probe(&project, &scratch.0.join("Arti_ExpressionProbe.h"));
+    let binary = build_ecu(&project, &scratch.0.join("build"), "test", Some(&source));
+    let output = run(&binary, &[]);
+    assert!(
+        output.contains("SC1 ISR source control and protection verified"),
+        "{output}"
+    );
+    let batch = super::sealed_builds::host_batch(&project, &scratch.0.join("batch-build"));
+    let output = super::protocol::run(&batch, &scratch.0.join("batch-run"), b"BEGIN 9\nCOMMIT\n");
+    assert!(output.contains("COMMIT_OK batch=1 epoch=9 "), "{output}");
+}
+
 /// Conversion macros and the ECUC counter constants, checked by
 /// the independent literal oracle `ecu_counter_time.c` and by header mutants
 /// that the oracle must reject (exit 1: scale, 2: double evaluation, 3: constant).

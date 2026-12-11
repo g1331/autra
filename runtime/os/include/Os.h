@@ -82,11 +82,11 @@
 #define OS_TASK_ENTRY(identifier) Os_TaskEntry_##identifier
 /* MR12 RULE 2.5 VIOLATION: OSEK 13.3.3 requires the ISR definition macro; its mapping remains
  * intact. */
-/** Define a standard Category 2 ISR entry body (OSEK OS 2.2.3 chapter 13).
+/** Define a configured ISR entry body (OSEK OS 2.2.3 chapter 13).
  * @param[in] identifier Configured entry C identifier; not evaluated at runtime.
  * @return A void entry prototype and definition head; follow it with the function body.
  * Preconditions: file-scope definition for a configured entry; use the matching generated binding.
- * Context: C preprocessing only; the resulting body follows the Category 2 ISR calling rules.
+ * Context: C preprocessing only; the configured category determines the body's calling rules.
  * Reentrancy: macro expansion has no state; entry reentrancy follows OS scheduling.
  * Ownership: no runtime argument or storage transfer.
  */

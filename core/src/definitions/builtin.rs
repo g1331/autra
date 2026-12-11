@@ -1146,6 +1146,13 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     let autostart = "Os/OsTask/OsTaskAutostart";
     a.container(autostart, 0, Some(1))?;
     a.reference(autostart, "OsTaskAppModeRef", "Os/OsAppMode", 1, None)?;
+    let isr = "Os/OsIsr";
+    a.container(isr, 0, None)?;
+    a.enumeration(isr, "OsIsrCategory", "CATEGORY_1 CATEGORY_2", 1)?;
+    a.reference(isr, "OsIsrResourceRef", "Os/OsResource", 0, None)?;
+    // R24-11 leaves the interrupt controller binding implementation-specific.
+    a.integers(isr, "AutraIsrVector AutraIsrSource", "0", U32, 0)?;
+    a.integers(isr, "AutraIsrPriority", "0", U32, 1)?;
     a.container("Os/OsEvent", 0, None)?;
     a.integers("Os/OsEvent", "OsEventMask", "0", U64, 0)?;
     let counter = "Os/OsCounter";

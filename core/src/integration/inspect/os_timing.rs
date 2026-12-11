@@ -181,12 +181,24 @@ impl OsTimingConfiguration {
             Action::Callback { symbol } => Some((&alarm.path, symbol)),
             _ => None,
         });
-        if constants.clone().next().is_none() && callbacks.clone().next().is_none() {
+        if os.isrs.is_empty()
+            && constants.clone().next().is_none()
+            && callbacks.clone().next().is_none()
+        {
             return Ok(());
         }
         let (_, reserved) = super::composition::seed_reserved_namespace(graph, composition)?;
         names.extend(reserved);
         names.extend(producers.iter().cloned());
+        names.extend(
+            composition
+                .types
+                .iter()
+                .filter(|datatype| {
+                    datatype.array_length.is_some() || datatype.symbol != datatype.native_type
+                })
+                .map(|datatype| datatype.symbol.clone()),
+        );
         names.extend(os.tasks.iter().map(|task| task.symbol()));
         names.extend(os.resources.iter().map(|resource| resource.symbol()));
         for (prefix, paths) in [
@@ -232,7 +244,7 @@ impl OsTimingConfiguration {
                     .map(|path| format!("{prefix}_{}", short_name(path))),
             );
         }
-        names.extend("ecu_tasks ecu_counters configured_alarms schedule_tables scheduler_resource ecu_resources ecu_internal_resources ecu_hooks time_config ecu_interrupts task_name AUTOSAR_OS_CFG_H AUTOSAR_GENERATED_OS_COUNTER_H OS_STATUS_EXTENDED OS_USE_GET_SERVICE_ID OS_USE_PARAMETER_ACCESS TASK ISR ALARMCALLBACK".split_whitespace().map(str::to_owned));
+        names.extend("ecu_tasks ecu_counters configured_alarms schedule_tables scheduler_resource ecu_resources ecu_internal_resources ecu_hooks time_config ecu_interrupts ecu_isr_entries task_name AUTOSAR_OS_CFG_H AUTOSAR_GENERATED_OS_COUNTER_H OS_STATUS_EXTENDED OS_USE_GET_SERVICE_ID OS_USE_PARAMETER_ACCESS TASK ISR ALARMCALLBACK DeclareTask DeclareResource DeclareEvent DeclareAlarm NULL".split_whitespace().map(str::to_owned));
         names.extend(
             os.tasks[1..]
                 .iter()
@@ -242,6 +254,17 @@ impl OsTimingConfiguration {
             names.insert(format!("table_points_{id}"));
             names
                 .extend((0..table.points.len()).map(|point| format!("table_actions_{id}_{point}")));
+        }
+        for isr in &os.isrs {
+            let symbol = isr.symbol();
+            if !super::catalog::c_identifier(symbol)
+                || super::contracts::reserved_identifier(symbol)
+                || super::composition::runtime_namespace(symbol)
+                || !names.insert(symbol.into())
+                || !names.insert(isr.handle())
+            {
+                return Err(error(graph, graph.index(&isr.path)?, "OS_ISR_SYMBOL"));
+            }
         }
         for constant in constants {
             let name = short_name(&constant.path);
@@ -278,6 +301,7 @@ fn error(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
             "backend.integration.schedule.system_counter_configuration_required"
         ),
         "SWS_Os_00303" => crate::product_message!("backend.integration.os_timing.increment_cycle"),
+        "OS_ISR_SYMBOL" => crate::product_message!("backend.integration.os_tasks.isr_symbol"),
         _ => crate::product_message!(
             "backend.integration.composition.contract_invalid", "code" => code
         ),

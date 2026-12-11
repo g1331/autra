@@ -155,6 +155,19 @@ pub(in crate::integration) fn files(
         )?);
     }
     source.push_str(&c_layout::section("RTE_Rte", "Rte", "CODE", false));
+    let mut sources = String::new();
+    for isr in plan.schedule.os.isrs.iter().filter(|isr| !isr.category1) {
+        let name = isr.handle();
+        let id = isr.vector;
+        sources.push_str(&format!(
+            "<CONSTANT-SPECIFICATION><SHORT-NAME>{name}</SHORT-NAME><VALUE-SPEC><NUMERICAL-VALUE-SPECIFICATION><VALUE>{id}</VALUE></NUMERICAL-VALUE-SPECIFICATION></VALUE-SPEC></CONSTANT-SPECIFICATION>"
+        ));
+    }
+    if !sources.is_empty() {
+        packages.push_str(&format!(
+            "<AR-PACKAGE><SHORT-NAME>OsInterruptSources</SHORT-NAME><ELEMENTS>{sources}</ELEMENTS></AR-PACKAGE>"
+        ));
+    }
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES>{packages}</AR-PACKAGES></AUTOSAR>
