@@ -1,9 +1,9 @@
 //! Interactive virtual ECU testbench engine driven over the mainline
 //! `ecu_host_batch` (`PROTOCOL HostBatchV2`) binary and `ProcessOwner`.
 //!
-//! All signal bit packing/unpacking matches `runtime/bsw/src/Com.c`, and all
-//! ISO-TP / UDS framing and NRC interpretation match `runtime/bsw/src/CanTp.c`
-//! and `runtime/bsw/src/Dcm.c` (ISO 14229-1 / ISO 15765-2).
+//! All signal bit packing/unpacking matches `runtime/bsw/comm/Com/src/Com.c`, and all
+//! ISO-TP / UDS framing and NRC interpretation match `runtime/bsw/comm/CanTp/src/CanTp.c`
+//! and `runtime/bsw/diag/Dcm/src/Dcm.c` (ISO 14229-1 / ISO 15765-2).
 
 mod catalog;
 mod codec;

@@ -1941,7 +1941,7 @@ fn shared_host_batch_builds_isolate_mutating_consumers() {
     assert_eq!(fs::read(&first.binary).unwrap(), original);
     fs::write(&first.binary, b"corrupted consumer executable").unwrap();
     fs::write(
-        first.project.join("bsw/src/Com.c"),
+        first.project.join("bsw/comm/Com/src/Com.c"),
         b"#error corrupted consumer source\n",
     )
     .unwrap();

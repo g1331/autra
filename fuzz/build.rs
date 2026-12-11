@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=c");
+    println!("cargo:rerun-if-changed=../runtime/common");
     println!("cargo:rerun-if-changed=../runtime/bsw");
     println!("cargo:rerun-if-changed=../runtime/mcal");
     println!("cargo:rerun-if-changed=../runtime/host");
@@ -41,10 +42,16 @@ fn main() {
             build.include(directory);
         }
         for directory in [
-            "runtime/bsw/include",
-            "runtime/mcal/include",
+            "runtime/common/include",
+            "runtime/bsw/comm/CanTp/include",
+            "runtime/bsw/comm/ComM/include",
+            "runtime/bsw/comm/LSduR/include",
+            "runtime/bsw/comm/PduR/include",
+            "runtime/bsw/diag/Dcm/include",
+            "runtime/bsw/diag/Dem/include",
+            "runtime/bsw/diag/Det/include",
+            "runtime/mcal/Can/include",
             "runtime/host/include",
-            "runtime/bsw/src",
             "runtime/host/src",
             "core/tests/fixtures/bsw-contracts",
         ] {
@@ -58,14 +65,17 @@ fn main() {
     build(
         "cantp_receive",
         &[],
-        &["fuzz/c/cantp_receive.c", "runtime/bsw/src/CanTp.c"],
+        &[
+            "fuzz/c/cantp_receive.c",
+            "runtime/bsw/comm/CanTp/src/CanTp.c",
+        ],
     );
     build(
         "dcm_request",
         std::slice::from_ref(&generated),
         &[
             "fuzz/c/dcm_request.c",
-            "runtime/bsw/src/Dcm.c",
+            "runtime/bsw/diag/Dcm/src/Dcm.c",
             "runtime/host/src/SchM_Diagnostic_Host.c",
         ],
     );

@@ -16,7 +16,7 @@ class CAnalysisUnitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
             for rel in (
-                "bsw/src/Com.c",
+                "bsw/comm/Com/src/Com.c",
                 "generated/src/Rte.c",
                 "os/src/Os_Backend.c",
                 "os/src/host/linux/Os_Host.c",
@@ -30,7 +30,7 @@ class CAnalysisUnitTests(unittest.TestCase):
             db.write_text(json.dumps([
                 {"directory": str(root), "file": str(root / rel), "command": f"gcc -c {rel}"}
                 for rel in (
-                    "bsw/src/Com.c",
+                    "bsw/comm/Com/src/Com.c",
                     "generated/src/Rte.c",
                     "os/src/Os_Backend.c",
                     "os/src/host/linux/Os_Host.c",
@@ -42,7 +42,7 @@ class CAnalysisUnitTests(unittest.TestCase):
             count = c_check.filter_compile_commands(db, root, out)
             self.assertEqual(count, 3)
             kept = [Path(e["file"]).relative_to(root).as_posix() for e in json.loads(out.read_text(encoding="utf-8"))]
-            self.assertEqual(kept, ["bsw/src/Com.c", "generated/src/Rte.c", "os/src/Os_Backend.c"])
+            self.assertEqual(kept, ["bsw/comm/Com/src/Com.c", "generated/src/Rte.c", "os/src/Os_Backend.c"])
 
     def test_parse_xml_filters_excluded_and_external_locations_and_formats_sarif(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -53,7 +53,7 @@ class CAnalysisUnitTests(unittest.TestCase):
 <results version="2">
   <errors>
     <error id="misra-c2012-10.3" severity="style" msg="narrowing">
-      <location file="{root / 'bsw/src/Com.c'}" line="42" column="5"/>
+      <location file="{root / 'bsw/comm/Com/src/Com.c'}" line="42" column="5"/>
     </error>
     <error id="misra-c2012-21.3" severity="style" msg="host">
       <location file="{root / 'integration/src/ecu_probe.c'}" line="10" column="1"/>
@@ -67,7 +67,7 @@ class CAnalysisUnitTests(unittest.TestCase):
             findings = c_check.parse_xml(xml, root, sample_name="standard-ecu")
             self.assertEqual(len(findings), 1)
             self.assertEqual(findings[0]["rule"], "misra-c2012-10.3")
-            self.assertEqual(findings[0]["file"], "bsw/src/Com.c")
+            self.assertEqual(findings[0]["file"], "bsw/comm/Com/src/Com.c")
             self.assertEqual(findings[0]["line"], 42)
             sarif = c_check.to_sarif(findings)
             self.assertEqual(sarif["version"], "2.1.0")
@@ -93,8 +93,8 @@ class CAnalysisUnitTests(unittest.TestCase):
                 return tok
 
             cfg = SimpleNamespace(tokenlist=[
-                call("malloc", "bsw/src/Det.c"),
-                call("pthread_create", "bsw/src/Com.c"),
+                call("malloc", "bsw/diag/Det/src/Det.c"),
+                call("pthread_create", "bsw/comm/Com/src/Com.c"),
                 call("pthread_create", "os/src/Os_Backend.c"),
                 call("malloc", "kernel/tasks.c"),
                 call("malloc", "integration/src/ecu_probe.c"),
@@ -102,8 +102,8 @@ class CAnalysisUnitTests(unittest.TestCase):
             found = [(ident, Path(tok.file).relative_to(root).as_posix())
                      for tok, ident, _ in c_addon.findings(cfg, root)]
             self.assertEqual(found, [
-                ("dynamicAllocation", "bsw/src/Det.c"),
-                ("hostThreadInBsw", "bsw/src/Com.c"),
+                ("dynamicAllocation", "bsw/diag/Det/src/Det.c"),
+                ("hostThreadInBsw", "bsw/comm/Com/src/Com.c"),
             ])
 
 

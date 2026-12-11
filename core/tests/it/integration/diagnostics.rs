@@ -976,7 +976,10 @@ fn dcm_services_contract_and_real_producer_are_selected() {
             .as_ref()
             .unwrap();
         assert_eq!(target.contract.symbol, symbol);
-        assert_eq!(target.contract.definition_owner, "runtime/bsw/src/Dcm.c");
+        assert_eq!(
+            target.contract.definition_owner,
+            "runtime/bsw/diag/Dcm/src/Dcm.c"
+        );
         assert_eq!(
             plan.description()
                 .symbols

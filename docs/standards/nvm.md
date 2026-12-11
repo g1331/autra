@@ -21,5 +21,5 @@
 
 | 规则 | 适用位置 | 理由与控制 | 依据 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/NvM_Version.h` 中 `NVM_AR_RELEASE_REVISION_VERSION`、`NVM_SW_MAJOR_VERSION`、`NVM_SW_MINOR_VERSION`、`NVM_SW_PATCH_VERSION` | 发布固定版本身份。所选配置省略版本查询。依据为 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Directive 4.10 | `runtime/bsw/include/NvM_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 需要逐次处理同一头的 START／STOP。 仅接收 NvM 的段请求，拒绝嵌套、错配与未知请求。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Rule 2.5 | `runtime/bsw/mem/NvM/include/NvM_Version.h` 中 `NVM_AR_RELEASE_REVISION_VERSION`、`NVM_SW_MAJOR_VERSION`、`NVM_SW_MINOR_VERSION`、`NVM_SW_PATCH_VERSION` | 发布固定版本身份。所选配置省略版本查询。依据为 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Directive 4.10 | `runtime/bsw/mem/NvM/include/NvM_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 需要逐次处理同一头的 START／STOP。 仅接收 NvM 的段请求，拒绝嵌套、错配与未知请求。 | 维护者 原用户决定，ADR 0023 |

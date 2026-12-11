@@ -13,7 +13,7 @@
 | `runtime/os/src/host/{common,linux,windows}/` | `os/src/host/` | **范围外**（平台选择目录，目标切换为 MCU port） |
 | `third_party/freertos/portable/{MSVC-MingW,ThirdParty/GCC/Posix}/` | `kernel/portable/` | **范围外**（主机端口目录） |
 | `runtime/host/`、`runtime/ecu/{src,include}/` | `integration/` | **按包含闭包逐文件判定**：`.c` 在范围外；被任一目标 TU 包含的公共接缝头（如 `Det_Platform.h`、`Can_Host.h`、`Ecu_Status.h`、`Fls_HostSector.h`、`Can_HostLock.h`）留在范围内，仅实现体在范围外 |
-| `runtime/bsw/`、`runtime/mcal/`、`runtime/os/{include,src}` 顶层（`Os.c`、`Os_Backend.c` 等）、生成 C、FreeRTOS 非 port 内核文件 | `bsw/`、`mcal/`、`os/`、`generated/`、`kernel/` | **范围内**（目标翻译单元与头文件；FreeRTOS 上游原件按 [ADR 0025](0025-misra-layered-scope.md) 为采用代码，仅项目功能补丁 hunk 按自有代码评估） |
+| `runtime/common/`、`runtime/bsw/`、`runtime/mcal/`、`runtime/os/{include,src}` 顶层（`Os.c`、`Os_Backend.c` 等）、生成 C、FreeRTOS 非 port 内核文件 | `common/`、`bsw/`、`mcal/`、`os/`、`generated/`、`kernel/` | **范围内**（目标翻译单元与头文件；FreeRTOS 上游原件按 [ADR 0025](0025-misra-layered-scope.md) 为采用代码，仅项目功能补丁 hunk 按自有代码评估） |
 
 ## 约束、内核补丁与对外表述
 

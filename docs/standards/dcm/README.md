@@ -39,9 +39,9 @@ OBD mirror 为 false，且参考 ECU 的 DemOBDSupport 为 DEM_OBD_NO_OBD_SUPPOR
 
 | 位置及请求 | 实体、class与实际闭包 |
 | --- | --- |
-| `runtime/bsw/src/Dcm.c` 的 `#include "Dcm_MemMap.h"` 第2／3／4次，行140／148／768 | 关闭配置指针、Rx／Tx缓冲与游标、会话／期限／请求代次及执行／发布状态的cleared段，随后完整包围helper和服务定义的 `DCM_CODE`。DCM_STATE保护数据，应用ReadData及模式发布在区外执行；Init保留仍在途的executor与publisher，避免回调重入或旧模式覆盖新模式。 |
-| `runtime/bsw/include/Dcm.h`，同一指令第1／2次，行85／211 | 类型之后的公开服务及TP回调原型，`DCM_CODE`。 |
-| `runtime/bsw/include/Dcm_ComM.h`，同一指令第2次，行45 | 关闭NoCom／SilentCom／FullCom三个通知原型，`DCM_CODE`；ComM配置保存其真实地址。第一处在本文件声明前，不因被包含头提供类型而计入R20.1。 |
+| `runtime/bsw/diag/Dcm/src/Dcm.c` 的 `#include "Dcm_MemMap.h"` 第2／3／4次，行140／148／768 | 关闭配置指针、Rx／Tx缓冲与游标、会话／期限／请求代次及执行／发布状态的cleared段，随后完整包围helper和服务定义的 `DCM_CODE`。DCM_STATE保护数据，应用ReadData及模式发布在区外执行；Init保留仍在途的executor与publisher，避免回调重入或旧模式覆盖新模式。 |
+| `runtime/bsw/diag/Dcm/include/Dcm.h`，同一指令第1／2次，行85／211 | 类型之后的公开服务及TP回调原型，`DCM_CODE`。 |
+| `runtime/bsw/diag/Dcm/include/Dcm_ComM.h`，同一指令第2次，行45 | 关闭NoCom／SilentCom／FullCom三个通知原型，`DCM_CODE`；ComM配置保存其真实地址。第一处在本文件声明前，不因被包含头提供类型而计入R20.1。 |
 | `generated/include/SchM_Dcm.h`，同一指令第1／2次，行48／61 | 前有共享独占区声明，故两处均为R20.1；包围Dcm_MainFunction的 `DCM_CODE` 原型。该头Rte_MemMap行39关闭共享Enter/Exit，69／89及97／118包围会话／认证SchM接口的 `RTE_DcmService` 请求与 `RTE_CODE` 属性，分别沿RTE责任判断，不能混入Dcm实现CODE。 |
 | `generated/src/Ecu_RuntimeConfig.c` 紧随六个 `RTE_Dcm` 请求的 `#include "Rte_MemMap.h"` | 标准／用户行324／327、329／346、736／742；组件326／329、331／348、750／756。分别包围Ecu_DcmAuthenticationMode私有原型、dcm_config及该callback定义，class依次为CODE、CONFIG_DATA_PREBUILD_UNSPECIFIED、CODE。Bootstrap将配置交给Dcm_Init，认证发布由配置地址到SchM开关；定义与声明的配对不能互相替代。无诊断profile没有这六处配置／callback。 |
 

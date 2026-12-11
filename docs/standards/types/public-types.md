@@ -12,21 +12,21 @@ SWS_Platform_00002 明确要求平台抽象类型与符号在 Platform_Types.h �
 
 | 规则 | 精确范围 | 原文与所保留的契约 | 原授权 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `sint8` | SWS_Platform_00016 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `sint16` | SWS_Platform_00017 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `sint64` | SWS_Platform_00067 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `sint8_least` | SWS_Platform_00023 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `sint16_least` | SWS_Platform_00024 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `sint32_least` | SWS_Platform_00025 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `uint8_least` | SWS_Platform_00020 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `uint16_least` | SWS_Platform_00021 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `uint32_least` | SWS_Platform_00022 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `float32` | SWS_Platform_00041 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `float64` | SWS_Platform_00042 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `VoidPtr` | SWS_Platform_91001 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/Platform_Types.h` 中 `ConstVoidPtr` | SWS_Platform_91002 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/LSduR.h` 中 `LSduR_StateType` | CP_SWS_LSduR_91005 要求的 UNINIT／ONLINE 枚举；LSduR 原条款为 DRAFT。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
-| MISRA C:2012 Rule 2.3 | `runtime/bsw/include/PduR.h` 中 `PduR_StateType` | SWS_PduR_00742 要求的 UNINIT／ONLINE 枚举。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `sint8` | SWS_Platform_00016 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `sint16` | SWS_Platform_00017 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `sint64` | SWS_Platform_00067 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `sint8_least` | SWS_Platform_00023 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `sint16_least` | SWS_Platform_00024 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `sint32_least` | SWS_Platform_00025 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `uint8_least` | SWS_Platform_00020 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `uint16_least` | SWS_Platform_00021 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `uint32_least` | SWS_Platform_00022 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `float32` | SWS_Platform_00041 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `float64` | SWS_Platform_00042 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `VoidPtr` | SWS_Platform_91001 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/common/include/Platform_Types.h` 中 `ConstVoidPtr` | SWS_Platform_91002 的类型定义及公开头；保留原类型、限定符和所选 x64 表示。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/bsw/comm/LSduR/include/LSduR.h` 中 `LSduR_StateType` | CP_SWS_LSduR_91005 要求的 UNINIT／ONLINE 枚举；LSduR 原条款为 DRAFT。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
+| MISRA C:2012 Rule 2.3 | `runtime/bsw/comm/PduR/include/PduR.h` 中 `PduR_StateType` | SWS_PduR_00742 要求的 UNINIT／ONLINE 枚举。 | 维护者 原用户决定，ADR 0023；独立复核支持 |
 
 ## 单核 SC1 未选功能的声明裁剪
 

@@ -57,7 +57,7 @@ class CiSelectionTests(unittest.TestCase):
         self.assertTrue(selected["c_unit"])
 
     def test_runtime_c_change_runs_core_and_native_without_desktop_or_ui(self):
-        selected = select_changes([{"filename": "runtime/mcal/src/Can.c", "status": "modified"}])
+        selected = select_changes([{"filename": "runtime/mcal/Can/src/Can.c", "status": "modified"}])
         self.assertTrue(selected["core"])
         self.assertTrue(selected["c_native"])
         self.assertTrue(selected["c_native_windows"])

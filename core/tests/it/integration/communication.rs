@@ -615,11 +615,11 @@ fn communication_types_and_polling_periods_are_source_derived() {
         "extern const CanIf_ConfigType CanIf_Config RTE_CanIf_CONFIG_DATA_PREBUILD_UNSPECIFIED;"
     ));
     for name in [
-        "mcal/include/Can.h",
+        "mcal/Can/include/Can.h",
         "integration/include/Can_Host.h",
         "integration/src/Can_Host.c",
-        "mcal/src/Can_Internal.h",
-        "bsw/src/Det.c",
+        "mcal/Can/src/Can_Internal.h",
+        "bsw/diag/Det/src/Det.c",
         "integration/src/SchM_CanIf_Host.c",
     ] {
         assert!(files.iter().any(|(path, _)| path == name), "missing {name}");

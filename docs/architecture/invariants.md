@@ -23,7 +23,7 @@
 11. **live 与 sealed 分离**（[ADR 0007](../adr/0007-live-and-sealed-application-source.md)）：live 源属用户，永不在生成器可写集内；交付包 `app/` 为不可变快照，被篡改快照一律拒绝。
 12. **create-only 初始化**：仅创建尚不存在的 live 成员，已有文件绝不覆盖。
 13. **预览确认失效**：绑定 ARXML、manifest、live C、规则与定义身份；任一变化使旧确认与旧 build/run 结果失效。
-14. **目录所有权与交付边界拒绝**（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：`generated/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 和根目录的 `CMakeLists.txt`、`.clangd` 等交付文件由生成器管理，用户 `app/`、`.git/`、IDE 与构建目录原位保留；拒绝写入无关目录、源内路径或符号链接/reparse point。交接元数据不写绝对路径、密钥或官方规范。
+14. **目录所有权与交付边界拒绝**（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：`generated/`、`common/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 和根目录的 `CMakeLists.txt`、`.clangd` 等交付文件由生成器管理，用户 `app/`、`.git/`、IDE 与构建目录原位保留；拒绝写入无关目录、源内路径或符号链接/reparse point。交接元数据不写绝对路径、密钥或官方规范。
 15. **ABI 与第三方身份审阅**：`core-assets` 构建期嵌入资产与 FreeRTOS 摘要；公开 ABI、布局与交付格式变化须审阅并写入 CHANGELOG，不以摘要重算替代契约审阅。
 
 ## 工作台状态

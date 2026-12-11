@@ -86,9 +86,9 @@ Com 只在自己的 `COM_STATE` 区内读写信号值、计时器与待送通知
 
 | 位置、请求与 class | 实际实体与消费者 |
 | --- | --- |
-| `runtime/bsw/src/Com.c` 的 `#include "Com_MemMap.h"` 第2／3／4次，行54／63／443 | 关闭配置指针、信号值、接收期限、待发布通知及状态标志的 cleared 段，再开启／关闭八个私有 helper 和十八个服务／适配定义的 `COM_CODE`。对象受 COM_STATE 保护；发布器在区外调用通知，重新初始化不能提前清除仍在回调中的 publishing。第一处在对象前，不列为 R20.1。 |
-| `runtime/bsw/include/Com.h`，同一指令第1／2次，行70／235 | 配置类型之后的十五个公开服务／回调原型，均为 `COM_CODE`。定义侧的段不替代声明侧的属性和完整请求对。 |
-| `runtime/bsw/src/Com_Internal.h`，同一指令第2次，行13 | 关闭 `Ecu_ComReceptionBeforeMain`、`Ecu_ComMainFunctionRx/Tx` 三个私有适配原型的 `COM_CODE`；生成的周期包装器调用后两者，接收顺序适配调用前者。第一处在本文件声明前。 |
+| `runtime/bsw/comm/Com/src/Com.c` 的 `#include "Com_MemMap.h"` 第2／3／4次，行54／63／443 | 关闭配置指针、信号值、接收期限、待发布通知及状态标志的 cleared 段，再开启／关闭八个私有 helper 和十八个服务／适配定义的 `COM_CODE`。对象受 COM_STATE 保护；发布器在区外调用通知，重新初始化不能提前清除仍在回调中的 publishing。第一处在对象前，不列为 R20.1。 |
+| `runtime/bsw/comm/Com/include/Com.h`，同一指令第1／2次，行70／235 | 配置类型之后的十五个公开服务／回调原型，均为 `COM_CODE`。定义侧的段不替代声明侧的属性和完整请求对。 |
+| `runtime/bsw/comm/Com/src/Com_Internal.h`，同一指令第2次，行13 | 关闭 `Ecu_ComReceptionBeforeMain`、`Ecu_ComMainFunctionRx/Tx` 三个私有适配原型的 `COM_CODE`；生成的周期包装器调用后两者，接收顺序适配调用前者。第一处在本文件声明前。 |
 | `generated/include/SchM_Com.h` 的 `#include "Rte_MemMap.h"` 第3／4次，行33／54 | 两个已配置周期接口原型的 `RTE_Com_CODE`。第2次行30关闭的是共享 Enter/Exit 的 `RTE_Rte_CODE`，另沿 RTE 责任核对，不混算为 COM。 |
 | `generated/src/Ecu_RuntimeConfig.c`，同一指令紧随四个 `RTE_Com` 请求 | 标准／用户样本行279／300开启／关闭配置对，行383／387为周期包装定义的 CODE 对；组件样本为281／302、385／389，无诊断样本为266／287、324／328。配置对包围 com_pdus、com_signals 和 com_config；Bootstrap 将其交给 Com_Init 并启动组及期限监测，周期包装器进入实际 Rx／Tx 实现。 |
 
@@ -100,8 +100,8 @@ R21.15（AMD1，Required、C99，页6／PDF14；AMD2增加C11适用性）的复�
 
 | 规则 | 范围 | 依据与风险控制 | 批准 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/src/Com.c` 中 `Com_InvalidateSignal` 与 `Com_SwitchIpduTxMode` 的定义 | `SWS_Com_00203／00784` 规定这两个 API 经 `Com.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `COM_STATE` 区内读写本模块数据，不调用其他模块，行为由 `com_chain_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-14（#42） |
-| MISRA C:2012 Rule 2.5（advisory） | `runtime/bsw/include/Com.h` 中的 `COM_BUSY` | `SWS_Com_00865` 规定该返回码；只有大型或 TP I-PDU 的缓冲被锁定时才返回，所选配置没有这类 I-PDU，因此没有代码引用它。它只是公开常量，已列入应用符号的保留名，不影响行为；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-14（#42） |
+| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/Com/src/Com.c` 中 `Com_InvalidateSignal` 与 `Com_SwitchIpduTxMode` 的定义 | `SWS_Com_00203／00784` 规定这两个 API 经 `Com.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `COM_STATE` 区内读写本模块数据，不调用其他模块，行为由 `com_chain_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-14（#42） |
+| MISRA C:2012 Rule 2.5（advisory） | `runtime/bsw/comm/Com/include/Com.h` 中的 `COM_BUSY` | `SWS_Com_00865` 规定该返回码；只有大型或 TP I-PDU 的缓冲被锁定时才返回，所选配置没有这类 I-PDU，因此没有代码引用它。它只是公开常量，已列入应用符号的保留名，不影响行为；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-14（#42） |
 
 ## 已知差距
 

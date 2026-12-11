@@ -219,6 +219,7 @@ fn check_no_links(dir: &Path, root: &Path) -> Result<(), crate::LocalizedText> {
 // generated files disappear even when their layer is no longer emitted.
 pub(crate) const OWNED_DIRECTORIES: &[&str] = &[
     "generated",
+    "common",
     "bsw",
     "mcal",
     "os",

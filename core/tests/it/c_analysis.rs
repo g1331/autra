@@ -186,8 +186,8 @@ fn generated_c_analysis_samples() {
         .unwrap();
         let sources = target["sources"].as_array().unwrap();
         for path in [
-            "mcal/src/Can.c",
-            "mcal/src/Fls.c",
+            "mcal/Can/src/Can.c",
+            "mcal/Fls/src/Fls.c",
             "integration/src/Fls_HostSector.c",
             "integration/src/SchM_Fls_Host.c",
         ] {
@@ -195,6 +195,26 @@ fn generated_c_analysis_samples() {
                 sources.iter().any(|source| source == path),
                 "{sample}: {path}"
             );
+        }
+        let includes = target["includePaths"].as_array().unwrap();
+        assert!(includes.iter().any(|path| path == "common/include"));
+        for (original, delivered) in metadata["originalBswSources"].as_object().unwrap() {
+            if !(original.starts_with("runtime/bsw/") || original.starts_with("runtime/mcal/")) {
+                continue;
+            }
+            let delivered = delivered.as_str().unwrap();
+            assert_eq!(original.strip_prefix("runtime/"), Some(delivered));
+            let (directory, _) = delivered.rsplit_once('/').unwrap();
+            assert!(
+                includes.iter().any(|path| path == directory),
+                "{sample}: {directory}"
+            );
+            if delivered.ends_with(".c") {
+                assert!(
+                    sources.iter().any(|source| source == delivered),
+                    "{sample}: {delivered}"
+                );
+            }
         }
         let flags = target["compilerFlags"].as_array().unwrap();
         assert!(

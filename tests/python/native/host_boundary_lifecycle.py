@@ -53,7 +53,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                     str(Path(compiler).resolve()), "-std=c99", "-Wall", "-Wextra", "-Werror",
                     "-pedantic", "-I" + str(ROOT / "runtime/os/include"),
                     "-I" + str(ROOT / "runtime/os/src"),
-                    "-I" + str(ROOT / "runtime/bsw/include"), str(harness),
+                    "-I" + str(ROOT / "runtime/common/include"), str(harness),
                     "-Wl,--wrap=prctl", "-o", str(binary),
                 ], case, 30, case, name)).wait()
                 self.assertTrue(built.success, built.stderr.read_text(encoding="utf-8"))
@@ -138,7 +138,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                      "-I" + str(os_suites.TARGET / "src/host/common"),
                      *( ["-I" + str(os_suites.TARGET / ("src/host/windows" if os.name == "nt"
                                                                     else "src/host/linux"))]),
-                     "-I" + str(ROOT / "runtime/bsw/include")]
+                     "-I" + str(ROOT / "runtime/common/include")]
 
             def compile_header(name, label, text):
                 case = directory / label

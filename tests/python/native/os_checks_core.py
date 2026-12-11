@@ -649,7 +649,7 @@ def check_idle_state(binary: Path) -> list[dict]:
 # Verifies: SWS_Os_00304, 00763
 def check_status_modes(directory: Path) -> list[dict]:
     invalid = os_suites.run_native([os_suites.compiler(), "-std=c99", "-E", "-x", "c", "-", "-DOS_STATUS_EXTENDED=2",
-     "-I", str(os_suites.TARGET / "include"), "-I", str(os_suites.ROOT / "runtime/bsw/include")],
+     "-I", str(os_suites.TARGET / "include"), "-I", str(os_suites.ROOT / "runtime/common/include")],
     input='#include "Os_Cfg.h"\n', capture_output=True, text=True, timeout=20,)
     os_suites.require(invalid.returncode != 0 and "Invalid OS status configuration" in invalid.stderr,
             {"stdout": invalid.stdout, "stderr": invalid.stderr, "exit": invalid.returncode})

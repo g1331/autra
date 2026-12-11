@@ -3,6 +3,17 @@ use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+fn module_source(module: &str) -> &'static str {
+    crate::resources::runtime_module_source(module)
+        .expect("catalog entry must have a runtime implementation")
+        .relative_path
+}
+
+fn module_header(module: &str, name: &str) -> String {
+    let (directory, _) = module_source(module).rsplit_once("/src/").unwrap();
+    format!("{directory}/include/{name}")
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -86,8 +97,8 @@ pub(in crate::integration) fn bsw_catalog(
             "Dcm",
             "Std_ReturnType",
             &arguments,
-            "runtime/bsw/include/Dcm.h",
-            "runtime/bsw/src/Dcm.c",
+            "runtime/bsw/diag/Dcm/include/Dcm.h",
+            "runtime/bsw/diag/Dcm/src/Dcm.c",
         );
     }
     add(
@@ -98,8 +109,8 @@ pub(in crate::integration) fn bsw_catalog(
             ("Channel", "NetworkHandleType", "IN"),
             ("ComMode", "ComM_ModeType", "IN"),
         ],
-        "runtime/bsw/include/ComM.h",
-        "runtime/bsw/src/ComM.c",
+        "runtime/bsw/comm/ComM/include/ComM.h",
+        "runtime/bsw/comm/ComM/src/ComM.c",
     );
     for operation in [
         "RequestComMode",
@@ -125,8 +136,8 @@ pub(in crate::integration) fn bsw_catalog(
                     if request { "IN" } else { "OUT" },
                 ),
             ],
-            "runtime/bsw/include/ComM.h",
-            "runtime/bsw/src/ComM.c",
+            "runtime/bsw/comm/ComM/include/ComM.h",
+            "runtime/bsw/comm/ComM/src/ComM.c",
         );
     }
     add(
@@ -134,8 +145,8 @@ pub(in crate::integration) fn bsw_catalog(
         "Can",
         "void",
         &[("Config", "const Can_ConfigType *", "IN")],
-        "runtime/mcal/include/Can.h",
-        "runtime/mcal/src/Can.c",
+        "runtime/mcal/Can/include/Can.h",
+        "runtime/mcal/Can/src/Can.c",
     );
     // SchM_Can.h is RTE-generated (SWS_Rte_07501), delivered under generated/.
     for symbol in [
@@ -151,7 +162,7 @@ pub(in crate::integration) fn bsw_catalog(
             "void",
             &[],
             "include/SchM_Can.h",
-            "runtime/mcal/src/Can.c",
+            "runtime/mcal/Can/src/Can.c",
         );
     }
     for (module, config) in [
@@ -166,8 +177,8 @@ pub(in crate::integration) fn bsw_catalog(
             module,
             "void",
             &[("Config", config, "IN")],
-            &format!("runtime/bsw/include/{module}.h"),
-            &format!("runtime/bsw/src/{module}.c"),
+            &module_header(module, &format!("{module}.h")),
+            module_source(module),
         );
     }
     for (symbol, module, header) in [
@@ -182,8 +193,8 @@ pub(in crate::integration) fn bsw_catalog(
                 ("PduId", "PduIdType", "IN"),
                 ("PduInfo", "const PduInfoType *", "IN"),
             ],
-            &format!("runtime/bsw/include/{header}"),
-            &format!("runtime/bsw/src/{module}.c"),
+            &module_header(module, header),
+            module_source(module),
         );
     }
     add(
@@ -194,8 +205,8 @@ pub(in crate::integration) fn bsw_catalog(
             ("SignalId", "Com_SignalIdType", "IN"),
             ("SignalData", "void *", "OUT"),
         ],
-        "runtime/bsw/include/Com.h",
-        "runtime/bsw/src/Com.c",
+        "runtime/bsw/comm/Com/include/Com.h",
+        "runtime/bsw/comm/Com/src/Com.c",
     );
     add(
         "Com_SendSignal",
@@ -205,8 +216,8 @@ pub(in crate::integration) fn bsw_catalog(
             ("SignalId", "Com_SignalIdType", "IN"),
             ("SignalData", "const void *", "IN"),
         ],
-        "runtime/bsw/include/Com.h",
-        "runtime/bsw/src/Com.c",
+        "runtime/bsw/comm/Com/include/Com.h",
+        "runtime/bsw/comm/Com/src/Com.c",
     );
     // Both scheduler headers are delivered as generated files.
     let memory_modules = ["Fee", "NvM", "Dem"].into_iter().filter(|module| {
@@ -241,11 +252,11 @@ pub(in crate::integration) fn bsw_catalog(
             "void",
             &[],
             &if matches!(module, "Fee" | "NvM" | "Dem") {
-                format!("runtime/bsw/include/{module}.h")
+                module_header(module, &format!("{module}.h"))
             } else {
                 format!("include/SchM_{module}.h")
             },
-            &format!("runtime/bsw/src/{module}.c"),
+            module_source(module),
         );
     }
     for (symbol, args) in [
@@ -292,8 +303,8 @@ pub(in crate::integration) fn bsw_catalog(
                 "Dem",
                 "Std_ReturnType",
                 &args,
-                "runtime/bsw/include/Dem.h",
-                "runtime/bsw/src/Dem.c",
+                "runtime/bsw/diag/Dem/include/Dem.h",
+                "runtime/bsw/diag/Dem/src/Dem.c",
             );
         }
     }
@@ -562,7 +573,8 @@ pub(in crate::integration) fn runtime_source_identities() -> BTreeMap<String, St
         .entries()
         .iter()
         .filter(|asset| {
-            asset.relative_path.starts_with("runtime/bsw/")
+            asset.relative_path.starts_with("runtime/common/")
+                || asset.relative_path.starts_with("runtime/bsw/")
                 || asset.relative_path.starts_with("runtime/mcal/")
                 || asset.relative_path.starts_with("runtime/host/")
         })

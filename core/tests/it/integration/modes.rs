@@ -30,7 +30,10 @@ fn comm_service_has_standard_operations_and_alphabetic_mode_values() {
             target.contract.symbol,
             format!("ComM_{}", operation.operation.rsplit('/').next().unwrap())
         );
-        assert_eq!(target.contract.definition_owner, "runtime/bsw/src/ComM.c");
+        assert_eq!(
+            target.contract.definition_owner,
+            "runtime/bsw/comm/ComM/src/ComM.c"
+        );
     }
     assert_eq!(
         service.port_arguments["/Services/ComMService/UR_HostUser"][0].value,

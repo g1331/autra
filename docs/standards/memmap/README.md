@@ -40,10 +40,10 @@
 
 | 规则 | 适用位置 | 控制 | 授权 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Crc_MemMap.h` 中 `#undef CRC_START_SEC_CODE`、`#undef CRC_STOP_SEC_CODE` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Fee_MemMap.h` 中 `#undef FEE_START_SEC_CODE`、`#undef FEE_STOP_SEC_CODE`、`#undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/NvM_MemMap.h` 中 `#undef NVM_START_SEC_CODE`、`#undef NVM_STOP_SEC_CODE`、`#undef NVM_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED`、`#undef NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/include/Dem_MemMap.h` 中 `#undef DEM_START_SEC_CODE`、`#undef DEM_STOP_SEC_CODE`、`#undef DEM_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED`、`#undef DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` | 逐次消费模块段请求并核对开闭。 | 维护者 原用户决定，ADR 0025 |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/mem/Crc/include/Crc_MemMap.h` 中 `#undef CRC_START_SEC_CODE`、`#undef CRC_STOP_SEC_CODE` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/mem/Fee/include/Fee_MemMap.h` 中 `#undef FEE_START_SEC_CODE`、`#undef FEE_STOP_SEC_CODE`、`#undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/mem/NvM/include/NvM_MemMap.h` 中 `#undef NVM_START_SEC_CODE`、`#undef NVM_STOP_SEC_CODE`、`#undef NVM_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED`、`#undef NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` | 逐次消费所选模块的段请求，按上文核对开闭。 | 维护者 原用户决定，ADR 0025 |
+| MISRA C:2012 Rule 20.5 | `runtime/bsw/diag/Dem/include/Dem_MemMap.h` 中 `#undef DEM_START_SEC_CODE`、`#undef DEM_STOP_SEC_CODE`、`#undef DEM_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED`、`#undef DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` | 逐次消费模块段请求并核对开闭。 | 维护者 原用户决定，ADR 0025 |
 
 ## D4.10 可重入头的正式记录
 

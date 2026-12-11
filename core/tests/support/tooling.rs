@@ -82,6 +82,31 @@ pub(crate) fn project_includes(command: &mut Command, project: &Path) {
     }
 }
 
+pub(crate) fn runtime_directories(kind: &str) -> std::collections::BTreeSet<&'static str> {
+    autosar_config_core::resources::AssetInventory::embedded()
+        .entries()
+        .iter()
+        .filter_map(|asset| {
+            let path = asset.relative_path;
+            let (directory, _) = path.rsplit_once('/')?;
+            (path.starts_with("runtime/bsw/") || path.starts_with("runtime/mcal/"))
+                .then_some(directory)
+                .filter(|directory| {
+                    directory
+                        .rsplit_once('/')
+                        .is_some_and(|(_, leaf)| leaf == kind)
+                })
+        })
+        .collect()
+}
+
+pub(crate) fn runtime_include_flags(root: &Path) -> Vec<std::ffi::OsString> {
+    std::iter::once("runtime/common/include")
+        .chain(runtime_directories("include"))
+        .flat_map(|directory| ["-I".into(), root.join(directory).into_os_string()])
+        .collect()
+}
+
 fn find_build_tool(env_name: &str, executable: &str) -> Option<PathBuf> {
     if let Some(path) = std::env::var_os(env_name).filter(|value| !value.is_empty()) {
         return Some(PathBuf::from(path));

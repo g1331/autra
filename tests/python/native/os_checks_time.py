@@ -261,7 +261,7 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
         *(["-I", str(target / ("src/host/linux"
                                if os_suites._TARGET_ID.get() == "linux-x64-controlled-v1"
                                else "src/host/windows"))]),
-        "-I", str(os_suites.ROOT / "runtime/bsw/include"),
+        "-I", str(os_suites.ROOT / "runtime/common/include"),
         "-I", str(os_suites.ROOT / "runtime/host/include"), str(source),
     ]
     client = directory / "counter_client.c"

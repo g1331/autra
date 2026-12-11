@@ -79,24 +79,28 @@ const TEMPLATES: [(&str, &str, &str); 22] = [
     ),
     ("runtime/os/src/Os_Arti.c", ARTI, "src/Os_Arti.c"),
     (
-        "runtime/bsw/include/Rte_Dcm_Type.h",
+        "runtime/common/include/Rte_Dcm_Type.h",
         DCM_MODES,
         "include/Rte_Dcm_Type.h",
     ),
     (
-        "runtime/bsw/include/SchM_Dcm.h",
+        "runtime/common/include/SchM_Dcm.h",
         DCM_MODES,
         "include/SchM_Dcm.h",
     ),
     // RTE-generated headers (SWS_Rte_07501, SWS_Rte_07120) fixed for the host target.
     (
-        "runtime/bsw/include/SchM_BswM.h",
+        "runtime/common/include/SchM_BswM.h",
         RTE,
         "include/SchM_BswM.h",
     ),
-    ("runtime/bsw/include/SchM_Can.h", RTE, "include/SchM_Can.h"),
     (
-        "runtime/bsw/include/Rte_ComM_Type.h",
+        "runtime/common/include/SchM_Can.h",
+        RTE,
+        "include/SchM_Can.h",
+    ),
+    (
+        "runtime/common/include/Rte_ComM_Type.h",
         RTE,
         "include/Rte_ComM_Type.h",
     ),
@@ -179,7 +183,7 @@ impl EcuOutputs {
             if !selected(asset.relative_path) {
                 continue;
             }
-            if !dem && asset.relative_path == "runtime/bsw/include/Dem_MemMap.h" {
+            if !dem && asset.relative_path == "runtime/bsw/diag/Dem/include/Dem_MemMap.h" {
                 continue;
             }
             if let Some((producer, path)) = template_of(asset) {
@@ -196,15 +200,16 @@ impl EcuOutputs {
                 continue;
             }
             if !dem
-                && ((path.starts_with("bsw/include/Dem")
+                && ((path.starts_with("bsw/diag/Dem/include/")
                     && !(can_sm
                         && matches!(
                             path.as_str(),
-                            "bsw/include/Dem_Types.h" | "bsw/include/Dem_Version.h"
+                            "bsw/diag/Dem/include/Dem_Types.h"
+                                | "bsw/diag/Dem/include/Dem_Version.h"
                         )))
                     || matches!(
                         path.as_str(),
-                        "bsw/src/Dem.c" | "integration/src/SchM_Dem_Host.c"
+                        "bsw/diag/Dem/src/Dem.c" | "integration/src/SchM_Dem_Host.c"
                     ))
             {
                 continue;
@@ -532,7 +537,7 @@ mod tests {
             "runtime/os/include/Os_Cfg.h",
             "runtime/os/src/Os_Arti.c",
             "runtime/os/include/Os_MemMap.h",
-            "runtime/mcal/include/Can_MemMap.h",
+            "runtime/mcal/Can/include/Can_MemMap.h",
         ] {
             assert!(!original.contains_key(asset), "{asset}");
         }
@@ -541,11 +546,9 @@ mod tests {
                 .paths()
                 .any(|path| path == "generated/include/Can_MemMap.h")
         );
-        assert!(
-            !outputs.paths().any(|path| (path.starts_with("bsw/include/")
-                || path.starts_with("mcal/include/"))
-                && path.ends_with("_MemMap.h"))
-        );
+        assert!(!outputs.paths().any(|path| (path.starts_with("bsw/")
+            || path.starts_with("mcal/"))
+            && path.ends_with("_MemMap.h")));
         // The Dcm mode templates were never rendered.
         assert_eq!(outputs.finish().unwrap_err()[0].code, "OUTPUT_MISSING");
     }

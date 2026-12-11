@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from autosar_tooling import ROOT, freertos
+from autosar_tooling.c_runtime import module_directories, public_include_directories
 from autosar_tooling.process import ProcessSpec, run_bounded
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
@@ -410,13 +411,13 @@ def module_capability_errors(
 
     base = ROOT if root is None else root
     errors: list[str] = []
-    bsw_dir = base / "runtime" / "bsw" / "src"
-    mcal_dir = base / "runtime" / "mcal" / "src"
-    os_file = base / "runtime" / "os" / "src" / "Os.c"
-    delivered_runtime = (
-        ({p.stem for p in bsw_dir.glob("*.c")} if bsw_dir.is_dir() else set())
-        | ({p.stem for p in mcal_dir.glob("*.c")} if mcal_dir.is_dir() else set())
-    )
+    runtime = base / "runtime"
+    os_file = runtime / "os/src/Os.c"
+    delivered_runtime = {
+        directory.parent.name
+        for directory in module_directories(runtime, "src")
+        if (directory / f"{directory.parent.name}.c").is_file()
+    }
     if os_file.is_file():
         delivered_runtime.add("Os")
 
@@ -433,7 +434,7 @@ def module_capability_errors(
     if missing_in_runtime:
         errors.append(
             "tools/python/src/autosar_tooling/coverage.py: modules marked DELIVERED have no "
-            f"runtime C source in runtime/{{bsw,mcal,os}}/src: {', '.join(missing_in_runtime)}"
+            f"runtime C source under runtime/bsw, runtime/mcal or runtime/os: {', '.join(missing_in_runtime)}"
         )
     for item in modules_table:
         if item.status != coverage.SUBSTITUTE:
@@ -697,7 +698,10 @@ def changed_format_errors(
 # the checking platform. The sources also need generated configuration headers, so they are
 # compiled with generated projects (c-check, native, clang-tidy below).
 CONFIGURATION = ROOT / "core" / "tests" / "fixtures" / "bsw-contracts"
-PUBLIC_INCLUDES = [ROOT / "runtime" / name / "include" for name in ("bsw", "mcal", "host", "ecu", "os")]
+PUBLIC_INCLUDES = [
+    *public_include_directories(ROOT / "runtime"),
+    *(ROOT / "runtime" / name / "include" for name in ("host", "ecu", "os")),
+]
 OS_PRIVATE = [ROOT / "runtime/os/src", ROOT / "runtime/os/src/host/common",
               ROOT / "runtime/os/src/host" / ("windows" if os.name == "nt" else "linux")]
 

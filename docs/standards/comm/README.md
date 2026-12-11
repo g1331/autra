@@ -28,10 +28,10 @@ ComM 按 [ADR 0018](../../adr/0018-per-module-exclusive-areas-without-cross-modu
 
 | 位置及请求 | 实体、class与实际闭包 |
 | --- | --- |
-| `runtime/bsw/src/ComM.c` 的 `#include "ComM_MemMap.h"` 第2／3／4次，行76／84／488 | 关闭配置指针、用户请求、通道状态、期限、总线握手和模式发布状态的 cleared 段，随后完整 `COMM_CODE` 对包围校验、状态推进、发布 helper 和服务定义。COMM_STATE保护数据；BusSM请求和通知在区外执行，Init保留仍在途的调用及发布者。 |
-| `runtime/bsw/include/ComM.h`，同一指令第1／2次，行73／195 | 类型之后的公开服务原型；声明与定义均使用 `COMM_CODE`。 |
+| `runtime/bsw/comm/ComM/src/ComM.c` 的 `#include "ComM_MemMap.h"` 第2／3／4次，行76／84／488 | 关闭配置指针、用户请求、通道状态、期限、总线握手和模式发布状态的 cleared 段，随后完整 `COMM_CODE` 对包围校验、状态推进、发布 helper 和服务定义。COMM_STATE保护数据；BusSM请求和通知在区外执行，Init保留仍在途的调用及发布者。 |
+| `runtime/bsw/comm/ComM/include/ComM.h`，同一指令第1／2次，行73／195 | 类型之后的公开服务原型；声明与定义均使用 `COMM_CODE`。 |
 | `ComM_BswM.h`／`ComM_Dcm.h`／`ComM_EcuM.h`，同一指令第2次，行21／29／20 | 分别关闭 CommunicationAllowed、Active／InactiveDiagnostic、WakeUpIndication 原型；均为 `COMM_CODE`。第一处在各自声明前。关闭EcuM消费者不消除已提供接口的声明映射责任。 |
-| `runtime/bsw/src/ComM_Internal.h`，同一指令第2次，行13 | 关闭 ComM_RunChannel 的 `COMM_CODE` 私有适配声明；生成周期包装调用它推进真实通道状态。 |
+| `runtime/bsw/comm/ComM/src/ComM_Internal.h`，同一指令第2次，行13 | 关闭 ComM_RunChannel 的 `COMM_CODE` 私有适配声明；生成周期包装调用它推进真实通道状态。 |
 | `generated/include/SchM_ComM.h` 的 `#include "Rte_MemMap.h"` 第3／4次，行33／45 | 配置周期接口的 `RTE_ComM_CODE` 原型；行30关闭共享 `RTE_Rte_CODE` Enter/Exit，另归RTE。 |
 | `generated/src/Ecu_RuntimeConfig.c` 紧随四个 `RTE_ComM` 请求的同一指令 | 标准／用户行357／373、389／392；组件359／375、391／394；无诊断298／314、330／333。前对包围已合并的 users／comm_config，后对包围周期包装定义。配置保存CDD BusSM与Dcm通知地址，Bootstrap交给ComM_Init；包装器调用ComM_RunChannel。 |
 
@@ -39,8 +39,8 @@ ComM 按 [ADR 0018](../../adr/0018-per-module-exclusive-areas-without-cross-modu
 
 | 规则 | 范围 | 依据与风险控制 | 批准 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/src/ComM.c` 中 `ComM_DeInit`、`ComM_GetStatus`、`ComM_GetInhibitionStatus`、`ComM_SetECUGroupClassification`、`ComM_GetMaxComMode`、`ComM_GetRequestedComMode`、`ComM_GetCurrentComMode`、`ComM_GetCurrentPNCComMode` 与 `ComM_EcuM_WakeUpIndication` 的定义 | `SWS_ComM_00147`、`00242`、`00619`、`00552`、`00085`、`00079`、`00083`、`91002` 与 `00275` 规定这些 API 经 `ComM.h` 以外部链接提供；所选程序没有 SW-C 端口（#195）和 EcuM，没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：这些函数只在 `COMM_STATE` 区内读写本模块数据，行为由 `mode_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#45） |
-| MISRA C:2012 Rule 2.5（advisory） | `runtime/bsw/include/ComM.h` 中的 `COMM_E_MODE_LIMITATION`、`COMM_E_MULTIPLE_PNC_ASSIGNED`与 `COMM_E_LEARNING_ACTIVE` | `SWS_ComM_91027`与 `00672` 规定这些公开常量；所选配置没有模式抑制和 PNC，因此没有代码引用它们。它们只是公开常量，取值由 `mode_contract.c` 断言，不影响行为；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#45） |
+| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/ComM/src/ComM.c` 中 `ComM_DeInit`、`ComM_GetStatus`、`ComM_GetInhibitionStatus`、`ComM_SetECUGroupClassification`、`ComM_GetMaxComMode`、`ComM_GetRequestedComMode`、`ComM_GetCurrentComMode`、`ComM_GetCurrentPNCComMode` 与 `ComM_EcuM_WakeUpIndication` 的定义 | `SWS_ComM_00147`、`00242`、`00619`、`00552`、`00085`、`00079`、`00083`、`91002` 与 `00275` 规定这些 API 经 `ComM.h` 以外部链接提供；所选程序没有 SW-C 端口（#195）和 EcuM，没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：这些函数只在 `COMM_STATE` 区内读写本模块数据，行为由 `mode_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#45） |
+| MISRA C:2012 Rule 2.5（advisory） | `runtime/bsw/comm/ComM/include/ComM.h` 中的 `COMM_E_MODE_LIMITATION`、`COMM_E_MULTIPLE_PNC_ASSIGNED`与 `COMM_E_LEARNING_ACTIVE` | `SWS_ComM_91027`与 `00672` 规定这些公开常量；所选配置没有模式抑制和 PNC，因此没有代码引用它们。它们只是公开常量，取值由 `mode_contract.c` 断言，不影响行为；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#45） |
 
 Rte_ComM_Type的唤醒常量由[生成接口精确保留](../rte/generated-retention/preprocessing.md)承接维护者决定，避免对同一源码标记重复关联；其原始未使用报告保持。
 

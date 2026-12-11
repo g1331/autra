@@ -20,9 +20,9 @@ BSWGeneral §6 p31 的 NA 追溯规则允许忽略被模块排除 SRS 所对应�
 
 | R20.1位置、请求和类别 | 实体与实际闭包 |
 | --- | --- |
-| `runtime/bsw/src/LSduR.c`，`#include "LSduR_MemMap.h"` 第2／3／4次，行16／18／154 | 第2次关闭唯一配置指针的 `VAR_CLEARED_UNSPECIFIED`；第3／4次为全部验证、配置快照和路由函数的CODE对。指针在LSDUR_STATE内仅首次发布，后续路由持有的是进程期不可变配置；不是借用调用者的临时路由副本。第一处在本文件声明之前，不列为R20.1。 |
-| `runtime/bsw/include/LSduR.h`，同一指令第1／2次，行60／81 | 本头路由与配置类型之后的Init／GetConfigurationId原型使用 `LSDUR_CODE`；两处均在类型声明后。 |
-| `runtime/bsw/include/LSduR_CanIf.h`／`LSduR_CanTp.h`／`LSduR_PduR.h`，各第2次，行44／20／20 | 关闭实际CanIf接收／确认／触发、CanTp发送和PduR发送原型。三个头首个请求前没有本文件C声明，不能因被包含的LSduR.h有类型就把其首处一并列为违反。 |
+| `runtime/bsw/comm/LSduR/src/LSduR.c`，`#include "LSduR_MemMap.h"` 第2／3／4次，行16／18／154 | 第2次关闭唯一配置指针的 `VAR_CLEARED_UNSPECIFIED`；第3／4次为全部验证、配置快照和路由函数的CODE对。指针在LSDUR_STATE内仅首次发布，后续路由持有的是进程期不可变配置；不是借用调用者的临时路由副本。第一处在本文件声明之前，不列为R20.1。 |
+| `runtime/bsw/comm/LSduR/include/LSduR.h`，同一指令第1／2次，行60／81 | 本头路由与配置类型之后的Init／GetConfigurationId原型使用 `LSDUR_CODE`；两处均在类型声明后。 |
+| `runtime/bsw/comm/LSduR/include/LSduR_CanIf.h`／`LSduR_CanTp.h`／`LSduR_PduR.h`，各第2次，行44／20／20 | 关闭实际CanIf接收／确认／触发、CanTp发送和PduR发送原型。三个头首个请求前没有本文件C声明，不能因被包含的LSduR.h有类型就把其首处一并列为违反。 |
 | `generated/include/LSduR_Cfg.h`，`#include "Rte_MemMap.h"` 第2次，前三profile行14、no-diagnostic行12 | 关闭 `LSduR_Config` 的extern，类别为 `RTE_LSduR_CONFIG_DATA_PREBUILD_UNSPECIFIED`。 |
 | `generated/src/LSduR_PBcfg.c`，同一指令第2次，前三profile行55、no-diagnostic行43 | 同一配置类中的 `ls_rx`、`ls_tx` 和 `LSduR_Config` 已合成连续配对；两张表把实际CanIf句柄连接到PduR／CanTp及确认函数，初始化后不替换。 |
 

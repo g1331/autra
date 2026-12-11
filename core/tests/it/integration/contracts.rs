@@ -20,7 +20,10 @@ fn explicit_bsw_mapping_keeps_one_runtime_producer_and_application_servers() {
         .unwrap();
     let target = runnable.bsw_target.as_ref().unwrap();
     assert_eq!(target.contract.symbol, "Can_MainFunction_Wakeup");
-    assert_eq!(target.contract.definition_owner, "runtime/mcal/src/Can.c");
+    assert_eq!(
+        target.contract.definition_owner,
+        "runtime/mcal/Can/src/Can.c"
+    );
     assert_eq!(
         plan.description()
             .symbols
@@ -1778,7 +1781,7 @@ fn selected_catalog_binds_standard_signatures_and_actual_periodic_producers() {
     assert!(
         description
             .runtime_sources
-            .contains_key("runtime/bsw/src/Com.c")
+            .contains_key("runtime/bsw/comm/Com/src/Com.c")
     );
     for name in [
         "Com_MainFunctionRx_Rx",
@@ -1877,7 +1880,7 @@ fn selected_catalog_binds_standard_signatures_and_actual_periodic_producers() {
         .unwrap();
     assert_eq!(
         pdu_router.declaration_owner,
-        "runtime/bsw/include/PduR_Com.h"
+        "runtime/bsw/comm/PduR/include/PduR_Com.h"
     );
     let mut sources = inputs();
     replace_all(
@@ -2289,7 +2292,7 @@ fn prepared_bsw_entries_describe_actual_call_mechanisms_and_implementation_polic
 /// without its support (Verifies: SWS_CANIF_00730, 00884).
 #[test]
 fn canif_header_declares_only_standard_services() {
-    let header = include_str!("../../../../runtime/bsw/include/CanIf.h");
+    let header = include_str!("../../../../runtime/bsw/comm/CanIf/include/CanIf.h");
     let declared: std::collections::BTreeSet<_> = header
         .lines()
         // Declarations start at column 0; continuation lines are indented.

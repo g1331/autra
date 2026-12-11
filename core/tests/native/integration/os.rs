@@ -168,7 +168,7 @@ fn counter_header_oracles() {
             .arg("-I")
             .arg(project.join("generated/include"))
             .arg("-I")
-            .arg(project.join("bsw/include"))
+            .arg(project.join("common/include"))
             .arg("-I")
             .arg(project.join("integration/include"))
             .arg(format!("-DEXPECTED_COUNTER_MAX={maximum}u"));
@@ -309,7 +309,7 @@ fn standard_status_build() {
         .arg("-I")
         .arg(moved.join("generated/include"))
         .arg("-I")
-        .arg(moved.join("bsw/include"))
+        .arg(moved.join("common/include"))
         .arg("-I")
         .arg(moved.join("integration/include"))
         .arg(fixture("os/ecu_standard_control.c"));
@@ -606,7 +606,7 @@ fn delivery_and_independent_control() {
         .arg("-I")
         .arg(moved.join("generated/include"))
         .arg("-I")
-        .arg(moved.join("bsw/include"))
+        .arg(moved.join("common/include"))
         .arg("-I")
         .arg(moved.join("integration/include"))
         .arg(

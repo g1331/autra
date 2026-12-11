@@ -53,8 +53,8 @@ CanIf Rx 在匹配后检查配置的最小字节数，并向 LSduR 传递收到�
 
 | 位置、请求与所属 class | 实体及必要性 |
 | --- | --- |
-| `runtime/bsw/src/CanIf.c`，同一 `#include "CanIf_MemMap.h"` 第2／3／4次，行57／65／531 | 第2次关闭配置指针、控制器／PDU模式、四个Tx ledger及三代次计数的 cleared 段；随后完整 CODE 对包围五个私有 helper 和十四个公开服务／回调定义。第一处在这些对象之前，不列为 R20.1。配置与ledger均由 CANIF_STATE 保护，不能把开始／关闭请求搬到文件顶而仍映射相同实体。 |
-| `runtime/bsw/include/CanIf.h`，同一指令第1／2次，行81／235 | 已有配置与路由类型之后，十四个公开函数原型使用 `CANIF_CODE`；两处都在本头声明之后。00003要求声明与定义分别完整映射，定义已有段不能替代原型侧请求。 |
+| `runtime/bsw/comm/CanIf/src/CanIf.c`，同一 `#include "CanIf_MemMap.h"` 第2／3／4次，行57／65／531 | 第2次关闭配置指针、控制器／PDU模式、四个Tx ledger及三代次计数的 cleared 段；随后完整 CODE 对包围五个私有 helper 和十四个公开服务／回调定义。第一处在这些对象之前，不列为 R20.1。配置与ledger均由 CANIF_STATE 保护，不能把开始／关闭请求搬到文件顶而仍映射相同实体。 |
+| `runtime/bsw/comm/CanIf/include/CanIf.h`，同一指令第1／2次，行81／235 | 已有配置与路由类型之后，十四个公开函数原型使用 `CANIF_CODE`；两处都在本头声明之后。00003要求声明与定义分别完整映射，定义已有段不能替代原型侧请求。 |
 | `generated/include/CanIf_Cfg.h`，`#include "Rte_MemMap.h"` 第2次，四 profile 均为行15 | 关闭 `CanIf_Config` 的 extern 配置声明，class 为 `RTE_CanIf_CONFIG_DATA_PREBUILD_UNSPECIFIED`。第一处在本文件对象声明前；不把所包含其他头的类型当作此处前置声明。 |
 | `generated/src/CanIf_PBcfg.c`，同一指令第2次，前三 profile 行34、no-diagnostic 行32 | 关闭同类 `can_rx`、`can_tx` 及 `CanIf_Config` 三个连续对象。相邻配对已经合并，不能再沿用旧工程中逐对象重复开闭的五个报告位置。Ecu bootstrap通过 `CanIf_Init(&CanIf_Config)`保存配置，路由数组和实际 BusSM通知地址在该对象整个使用期内有效。 |
 

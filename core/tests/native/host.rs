@@ -17,10 +17,7 @@ fn host_batch_codec_keeps_boundaries_numeric_sequence_and_recovery() {
         .arg(root.join("runtime/ecu/include"))
         .arg("-I")
         .arg(root.join("runtime/os/include"))
-        .arg("-I")
-        .arg(root.join("runtime/bsw/include"))
-        .arg("-I")
-        .arg(root.join("runtime/mcal/include"))
+        .args(tooling::runtime_include_flags(root))
         .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
@@ -256,10 +253,7 @@ Std_ReturnType (*write_frame)(uint16_t, const Can_PduType *) = Can_Write;
         fs::write(&source, format!("{includes}{layout}{host_bindings}")).unwrap();
         let output = Command::new(&identity.compiler)
             .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-c"])
-            .arg("-I")
-            .arg(root.join("runtime/bsw/include"))
-            .arg("-I")
-            .arg(root.join("runtime/mcal/include"))
+            .args(tooling::runtime_include_flags(&root))
             .arg("-I")
             .arg(root.join("runtime/host/include"))
             .arg("-I")
@@ -290,9 +284,7 @@ Std_ReturnType (*write_frame)(uint16_t, const Can_PduType *) = Can_Write;
         let binary = tooling::native_binary(&temp.0, "section");
         let mut command = Command::new(&identity.compiler);
         command.args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
-            .arg("-I").arg(root.join("runtime/bsw/include"))
-        .arg("-I")
-        .arg(root.join("runtime/mcal/include"))
+            .args(tooling::runtime_include_flags(&root))
             .arg("-I").arg(root.join("runtime/host/include"))
             .arg("-I").arg(root.join("core/tests/fixtures/bsw-contracts")).arg(&source);
         if !allowed { command.arg("-c"); }

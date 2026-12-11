@@ -15,7 +15,7 @@
 
 | 规则 | 范围 | 依据与风险控制 | 批准 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/src/CanTp.c` 中 `CanTp_CancelTransmit` 与 `CanTp_CancelReceive` 的定义 | `SWS_CanTp_00246／00257` 规定这两个 API 经 `CanTp.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `CANTP_STATE` 区内读写本模块数据，在区外报告 Det 与通知 PduR，行为由 `cantp_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#43） |
+| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/CanTp/src/CanTp.c` 中 `CanTp_CancelTransmit` 与 `CanTp_CancelReceive` 的定义 | `SWS_CanTp_00246／00257` 规定这两个 API 经 `CanTp.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `CANTP_STATE` 区内读写本模块数据，在区外报告 Det 与通知 PduR，行为由 `cantp_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#43） |
 
 ## MemMap 的具体责任
 
@@ -23,9 +23,9 @@
 
 | R20.1位置、请求与类别 | 具体实体与调用方 |
 | --- | --- |
-| `runtime/bsw/src/CanTp.c`，`#include "CanTp_MemMap.h"` 第2／3／4次，行167／176／929 | 第2次关闭配置指针、Tx／Rx通道、lower-owner／generation、接收队列和runner状态的cleared段；随后完整CODE对包围计时、收发状态推进和公开服务。首处行60在本文件enum／struct及对象之前，不列为R20.1；不能因类型定义位于该段内反向认定首处已有前置声明。 |
-| `runtime/bsw/include/CanTp.h`，同一指令第1／2次，行59／145 | 本头配置类型后全部标准服务／回调原型使用 `CANTP_CODE`，两处都在本头声明后。 |
-| `runtime/bsw/src/CanTp_Internal.h`，同一指令第2次，行14 | 关闭私有 `Ecu_CanTpReceptionBeforeMain` 原型，定义在CanTp.c同类CODE中；真实Ecu_Target输入处理在Can_MainFunction_Read前后提供pending／FALSE顺序提示，不提供新时钟或改变标准回调。首处在本文件声明前，不列为违反。 |
+| `runtime/bsw/comm/CanTp/src/CanTp.c`，`#include "CanTp_MemMap.h"` 第2／3／4次，行167／176／929 | 第2次关闭配置指针、Tx／Rx通道、lower-owner／generation、接收队列和runner状态的cleared段；随后完整CODE对包围计时、收发状态推进和公开服务。首处行60在本文件enum／struct及对象之前，不列为R20.1；不能因类型定义位于该段内反向认定首处已有前置声明。 |
+| `runtime/bsw/comm/CanTp/include/CanTp.h`，同一指令第1／2次，行59／145 | 本头配置类型后全部标准服务／回调原型使用 `CANTP_CODE`，两处都在本头声明后。 |
+| `runtime/bsw/comm/CanTp/src/CanTp_Internal.h`，同一指令第2次，行14 | 关闭私有 `Ecu_CanTpReceptionBeforeMain` 原型，定义在CanTp.c同类CODE中；真实Ecu_Target输入处理在Can_MainFunction_Read前后提供pending／FALSE顺序提示，不提供新时钟或改变标准回调。首处在本文件声明前，不列为违反。 |
 | `generated/include/SchM_CanTp.h`，`#include "CanTp_MemMap.h"` 第1／2次，行33／45 | 只包围 `CanTp_MainFunction` 原型，类别是 `CANTP_CODE`。此前Enter／Exit已经在另一个RTE_Rte_CODE对中声明，所以这两个CanTp include都位于本头声明后；不能把它们错连到独占区原型。 |
 | `generated/src/Ecu_RuntimeConfig.c`，`RTE_CanTp_START/STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED` 后的Rte_MemMap包含 | 包围连接表和 `tp_config`，初始化／测试初始化分别传给 `CanTp_Init`。其他配置已在前面声明，因此开始和关闭两处都属于R20.1；不同scope不能并入前面的Com配置段。no-diagnostic没有该对象或请求，不虚构其计时及诊断执行证据。 |
 

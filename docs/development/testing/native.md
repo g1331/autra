@@ -4,7 +4,7 @@
 
 ## 纯 C BSW 单元测试
 
-- 根目录运行 `just test-c`（Debug 构建 `tests/c/`，链接 `runtime/bsw/src/` 与 `third_party/unity/`，夹具在 `tests/c/fixtures/`）；单套件过滤：`ctest --test-dir build/c-tests -V -R '^cantp$'`。
+- 根目录运行 `just test-c`（Debug 构建 `tests/c/`，链接 BSW、MCAL 模块与 `third_party/unity/`，夹具在 `tests/c/fixtures/`）；单套件过滤：`ctest --test-dir build/c-tests -V -R '^cantp$'`。
 - `build/c-tests/compile_commands.json` 同时供 IDE（`.vscode/`、CLion `tests/c/CMakePresets.json`）与 `clangd --check=...` 跳转分析（根目录 `.clangd` 关闭 `UnusedIncludes`）；全量运行时编译检查：`cmake --build build/c-tests --target runtime_ide_index`。
 
 ## 交付包离线构建与所有权
@@ -19,7 +19,7 @@ ctest --test-dir build --output-on-failure
 
 生成的 `.clangd` 指向 `build/compile_commands.json`，生成的 `.gitignore` 忽略 `build/`。
 
-- `generated/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器管理；`app/` 归用户所有并在重生成时保留。
+- `generated/`、`common/`、`bsw/`、`mcal/`、`os/`、`kernel/`、`integration/`、`inputs/`、`meta/` 由生成器管理；`app/` 归用户所有并在重生成时保留。
 - 拒绝源内构建（in-source build），拒绝写入非 Autra 交付目录或符号链接目录。
 
 ## Sanitizers 与 OS 测试

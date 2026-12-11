@@ -10,14 +10,14 @@ R2.5为Advisory/System，保留表列宏及原替换tokens，而非声称每个�
 
 | 规则 | 精确范围 | 形态、范围及技术理由 | 原授权 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `CPU_TYPE_8` | shape=`#define CPU_TYPE_8 8u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `CPU_TYPE_16` | shape=`#define CPU_TYPE_16 16u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `CPU_TYPE_32` | shape=`#define CPU_TYPE_32 32u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `CPU_TYPE_64` | shape=`#define CPU_TYPE_64 64u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `MSB_FIRST` | shape=`#define MSB_FIRST 0u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `LSB_FIRST` | shape=`#define LSB_FIRST 1u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `HIGH_BYTE_FIRST` | shape=`#define HIGH_BYTE_FIRST 0u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/include/Platform_Types.h` 中 `LOW_BYTE_FIRST` | shape=`#define LOW_BYTE_FIRST 1u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `CPU_TYPE_8` | shape=`#define CPU_TYPE_8 8u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `CPU_TYPE_16` | shape=`#define CPU_TYPE_16 16u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `CPU_TYPE_32` | shape=`#define CPU_TYPE_32 32u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `CPU_TYPE_64` | shape=`#define CPU_TYPE_64 64u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `MSB_FIRST` | shape=`#define MSB_FIRST 0u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `LSB_FIRST` | shape=`#define LSB_FIRST 1u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `HIGH_BYTE_FIRST` | shape=`#define HIGH_BYTE_FIRST 0u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
+| MISRA C:2012 Rule 2.5 | `runtime/common/include/Platform_Types.h` 中 `LOW_BYTE_FIRST` | shape=`#define LOW_BYTE_FIRST 1u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
 | MISRA C:2012 Rule 2.5 | `runtime/os/include/Os_Types.h` 中 `OS_CORE_ID_MASTER` | shape=`#define OS_CORE_ID_MASTER OS_CORE_ID_0`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
 | MISRA C:2012 Rule 2.5 | `runtime/os/include/Os_Types.h` 中 `SCHEDULETABLE_WAITING` | shape=`#define SCHEDULETABLE_WAITING 2u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |
 | MISRA C:2012 Rule 2.5 | `runtime/os/include/Os_Types.h` 中 `SCHEDULETABLE_RUNNING_AND_SYNCHRONOUS` | shape=`#define SCHEDULETABLE_RUNNING_AND_SYNCHRONOUS 4u`; 范围 `All/Both/Both`；保留当前预处理接口及原数值／选择含义；不添加虚假消费，不扩大未支持运行能力。 | 维护者 2026-10-30精确124键决定 |

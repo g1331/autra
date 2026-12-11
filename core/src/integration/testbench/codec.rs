@@ -47,7 +47,7 @@ pub fn round_up_wire_length(fd: bool, length: usize) -> Result<usize, LocalizedT
     ))
 }
 
-/// Bit coordinate matching `Com_Bit` in `runtime/bsw/src/Com.c`.
+/// Bit coordinate matching `Com_Bit` in `runtime/bsw/comm/Com/src/Com.c`.
 fn com_bit_position(start_bit: u16, big_endian: bool, ordinal: u16) -> u16 {
     if big_endian {
         ((start_bit ^ 7) + ordinal) ^ 7
@@ -56,7 +56,7 @@ fn com_bit_position(start_bit: u16, big_endian: bool, ordinal: u16) -> u16 {
     }
 }
 
-/// Bit shift matching `Com_Shift` in `runtime/bsw/src/Com.c`.
+/// Bit shift matching `Com_Shift` in `runtime/bsw/comm/Com/src/Com.c`.
 fn com_bit_shift(bit_length: u16, big_endian: bool, ordinal: u16) -> u16 {
     if big_endian {
         bit_length.saturating_sub(1).saturating_sub(ordinal)
@@ -66,7 +66,7 @@ fn com_bit_shift(bit_length: u16, big_endian: bool, ordinal: u16) -> u16 {
 }
 
 /// Packs configured signal values into a CAN / CAN FD wire payload matching
-/// `runtime/bsw/src/Com.c` (`Com_Pack`) plus `CanIf` `frame_offset`.
+/// `runtime/bsw/comm/Com/src/Com.c` (`Com_Pack`) plus `CanIf` `frame_offset`.
 pub fn encode_frame_signals(
     frame: &TestbenchFrame,
     overrides: &BTreeMap<String, i64>,
@@ -123,7 +123,7 @@ pub fn encode_frame_signals(
 }
 
 /// Unpacks all configured signals of `frame` from a CAN / CAN FD wire payload,
-/// matching `runtime/bsw/src/Com.c` (`Com_Unpack`, `Com_Extend`, `Com_Signed`).
+/// matching `runtime/bsw/comm/Com/src/Com.c` (`Com_Unpack`, `Com_Extend`, `Com_Signed`).
 pub fn decode_frame_signals(
     frame: &TestbenchFrame,
     payload: &[u8],

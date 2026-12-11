@@ -266,7 +266,7 @@ def _runtime_compile_inputs(
         "-I", str(target / "include"),
         "-I", str(target / "src"), "-I", str(target / "src/host/common"),
         "-I", str(target / ("src/host/linux" if linux else "src/host/windows")),
-        "-I", str(ROOT / "runtime/bsw/include"),
+        "-I", str(ROOT / "runtime/common/include"),
         "-I", str(ROOT / "runtime/host/include"),
         "-I", str(copied / "include"),
         "-I", str(copied / ("portable/ThirdParty/GCC/Posix" if linux else "portable/MSVC-MingW")),
