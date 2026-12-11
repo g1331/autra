@@ -1,6 +1,29 @@
 //! Generation of the static-analysis samples (no compiler or official archives).
 
-use crate::support::{analysis_samples, mainline, workspace::Scratch};
+use crate::support::{analysis_samples, com_phase_two, mainline, workspace::Scratch};
+
+#[test]
+fn com_group_queue_opaque_configuration_boundaries() {
+    for (field, value) in [
+        ("ComSignalEndianness", "BIG_ENDIAN"),
+        ("ComSignalEndianness", "LITTLE_ENDIAN"),
+        ("ComSignalLength", "4"),
+    ] {
+        let mut sources = com_phase_two::grouped_receiver_sources(false);
+        mainline::parameter(&mut sources, "Bytes", field, value);
+        let rejected = mainline::build(&sources)
+            .err()
+            .expect("expected invalid group member");
+        assert!(
+            rejected.iter().any(|diagnostic| {
+                diagnostic.code == "TYPE_CONFLICT"
+                    && diagnostic.object.as_deref()
+                        == Some("/Configuration/Com/Config/RxRecordGroup/Bytes")
+            }),
+            "{field}={value}: {rejected:#?}"
+        );
+    }
+}
 
 #[test]
 fn nm_profiles_enforce_passive_mode_and_direct_routes() {

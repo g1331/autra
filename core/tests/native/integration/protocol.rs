@@ -36,7 +36,7 @@ const REQUEST: u64 = 1792;
 
 const RESPONSE: u64 = 1800;
 
-const RECEIVE: u64 = 800;
+pub(super) const RECEIVE: u64 = 800;
 
 const TRANSMIT: u64 = 801;
 
@@ -670,7 +670,7 @@ pub(super) fn run(binary: &Path, directory: &Path, script: &[u8]) -> String {
     text
 }
 
-fn field<'a>(line: &'a str, key: &str) -> &'a str {
+pub(super) fn field<'a>(line: &'a str, key: &str) -> &'a str {
     line.split_whitespace()
         .find_map(|part| part.strip_prefix(key))
         .unwrap_or_else(|| panic!("missing {key}: {line}"))
@@ -813,7 +813,7 @@ fn periodic(receives: &[(u64, String)], end: u64) -> Vec<(u64, String)> {
         .collect()
 }
 
-fn script(batches: &[(u64, &[(u64, &str)])]) -> String {
+pub(super) fn script(batches: &[(u64, &[(u64, &str)])]) -> String {
     let mut text = String::new();
     for (at, rx) in batches {
         text.push_str(&format!("BEGIN {at}\n"));
@@ -2068,6 +2068,8 @@ Ingress_CODE void Ingress_Periodic(void)
         (void)Rte_Write_TxValue_Value(value);
     }
 }
+
+
 Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
 {
     data[0] = 0u;

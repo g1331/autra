@@ -773,12 +773,23 @@ fn selected_com_manual_trigger_requires_zero_minimum_delay_and_no_callout() {
 }
 
 #[test]
-fn signal_processing_matches_actual_immediate_notification_contract() {
-    for pdu in ["RxValuePdu", "TxValuePdu"] {
-        let mut sources = inputs();
-        parameter(&mut sources, pdu, "ComIPduSignalProcessing", "DEFERRED");
-        rejects_in_both(&sources, "COM_FEATURE_UNSUPPORTED");
-    }
+fn deferred_signal_processing_is_available_for_receive_pdus() {
+    let mut sources = inputs();
+    parameter(
+        &mut sources,
+        "RxValuePdu",
+        "ComIPduSignalProcessing",
+        "DEFERRED",
+    );
+    build(&sources).unwrap();
+
+    parameter(
+        &mut sources,
+        "TxValuePdu",
+        "ComIPduSignalProcessing",
+        "DEFERRED",
+    );
+    rejects_in_both(&sources, "COM_FEATURE_UNSUPPORTED");
 }
 
 #[test]

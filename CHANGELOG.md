@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate ECU packages and rebuild direct COM configuration consumers for the extended signal and PDU rows. Group, deferred receive and snapshot storage sizes are derived from the selected configuration. (#821)
+
 - Regenerate ECU packages and update build scripts that use explicit runtime paths. Shared headers now live in `common/include/`, BSW modules in `bsw/<group>/<module>/`, and MCAL drivers in `mcal/<module>/`. The generated CMake project registers the new paths, and C consumers continue to include headers by name. (#909)
 
 - Regenerate and rebuild CAN ECU packages and direct C consumers of the CanTp, Dcm, PduR and CanIf configuration types. The generated configuration includes CanTp receive block size and functional Rx routes, Dcm functional Rx handles, and CanIf Tx buffer and Rx filter tables. (#821)
@@ -89,6 +91,8 @@
 - OS integration types now use `Os_<Name>Type`, configuration counts and ARTI schedule indices use `uint32`, and task names/trace bytes use `uint8`; rebuild configurations and direct consumers with the current headers. Shared Counter service types are defined once in `Rte_Type.h`, exposed via `Rte_Os_Type.h`; regenerate ECU deliveries, including the updated native-stack type references in two production patches (#339)
 
 ### Added
+
+- Generated CAN ECUs support Boolean, binary32 and opaque fixed-byte-array signals, atomic signal groups, and reception-triggered runnables. Queued RTE receivers preserve sample order and report receive loss. (#821)
 
 - Generate host SC1 Category 1 and Category 2 ISR bindings from `OsIsr`. Define application bodies with `ISR(ShortName)` and use generated `OS_ISR_ID_<ShortName>` values with Category 2 interrupt source services. ARTI describes both categories, and v4 metadata includes `plan.schedule.os.isrs` and per-resource ISR access masks. (#198)
 

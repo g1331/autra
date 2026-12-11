@@ -44,7 +44,7 @@ impl Operation {
 pub(in crate::integration) fn data_symbol(component: &Component, port: &DataPort) -> String {
     format!(
         "Rte_{}_{}_{}_{}",
-        if port.read { "Read" } else { "Write" },
+        port.api_verb(),
         c_name(short_name(&component.component)),
         c_name(&port.name),
         c_name(&port.element_name),
@@ -186,6 +186,7 @@ pub(in crate::integration) fn seed_reserved_namespace(
     names.extend("Dem_EventIdType Dem_EventStatusType Dem_UdsStatusByteType Dem_OperationCycleStateType Dem_DTCFormatType Dem_DTCOriginType Dem_DTCSeverityType Dem_ConfigType Dem_PreInit Dem_Init Dem_Shutdown Dem_MainFunction Dem_SetEventStatus Dem_GetEventUdsStatus Dem_SetOperationCycleState Dem_RestartOperationCycle Dem_SetEnableCondition Dem_SetDTCFilter Dem_GetNumberOfFilteredDTC Dem_GetNextFilteredDTC Dem_GetDTCStatusAvailabilityMask Dem_SelectDTC Dem_ClearDTC Dem_DisableDTCSetting Dem_EnableDTCSetting Dem_NvRam Dem_CommitNvStore".split_whitespace().map(str::to_owned));
     names.extend("RTE_CORE RTE_MAIN_H RTE_CFG_H RTE_E_OK RTE_E_LIMIT Rte_Start Rte_Stop SchM_ConfigType SchM_Init SchM_Start SchM_StartTiming SchM_Deinit RTE_CODE SCHM_LIFECYCLE_UNALLOCATED SCHM_LIFECYCLE_INITIALIZED SCHM_LIFECYCLE_STARTED SCHM_LIFECYCLE_TIMING SCHM_LIFECYCLE_RETIRED schm_lifecycle RTE_E_UNCONNECTED rte_lifecycle RTE_LIFECYCLE_UNALLOCATED RTE_LIFECYCLE_STARTED RTE_LIFECYCLE_STOPPED SchM_Switch_Dcm_DcmDiagnosticSessionControl SchM_Mode_Dcm_DcmDiagnosticSessionControl Dcm_SecLevelType Dcm_SesCtrlType Rte_ModeType_DcmDiagnosticSessionControl Dcm_GetSecurityLevel Dcm_GetSesCtrlType Dcm_ResetToDefaultSession Can_HostTransmitToken Can_HostCompleteTransmit CanIf_GetControllerRxErrorCounter CanIf_GetControllerTxErrorCounter CanTp_CancelReceive CanTp_CancelTransmit Com_TriggerIPDUSend ComM_GetInhibitionStatus ComM_SetECUGroupClassification ComM_GetCurrentPNCComMode ComM_EcuM_WakeUpIndication".split_whitespace().map(str::to_owned));
     names.extend("COM_UINT8 COM_UINT16 COM_UINT32 COM_SINT8 COM_SINT16 COM_SINT32 Com_IntegerType Com_SignalConfigType COM_SIGNAL_CAPACITY COM_PDU_CAPACITY COM_PAYLOAD_CAPACITY CANIF_TX_CAPACITY".split_whitespace().map(str::to_owned));
+    names.extend("COM_BOOLEAN COM_FLOAT32 COM_UINT8_N COM_ARRAY_CAPACITY COM_GROUP_CAPACITY COM_DEFERRED_CAPACITY COM_SNAPSHOT_CAPACITY COM_SNAPSHOT_VALUE_CAPACITY Com_SignalGroupIdType Com_SignalGroupConfigType Com_SendSignalGroup Com_ReceiveSignalGroup Ecu_ComReadGroup Ecu_ComWriteGroup Ecu_ComReadNotification Ecu_StackRunDataReceived ECU_TARGET_EVENT_DATA_RECEIVED RTE_E_NO_DATA RTE_E_LOST_DATA float32".split_whitespace().map(str::to_owned));
     names.extend("ECU_COM_REJECTION_H ECU_COM_REJECTION_CAPACITY Ecu_ComRecordRejection Ecu_ComDrainRejections Com_TxRejectionType COM_H COMSTACK_TYPES_H COMSTACK_CFG_H ECU_TARGET_H ECU_HOST_BATCH_H ECU_STATUS_H AUTOSAR_OS_TARGET_H AUTOSAR_OS_H AUTOSAR_OS_TIME_H STD_HIGH STD_LOW STD_ACTIVE STD_IDLE STD_ON STD_OFF COM_SERVICE_NOT_AVAILABLE COM_BUSY COM_UNINIT COM_INIT ECU_TARGET_UNPREPARED ECU_TARGET_INITIALIZING ECU_TARGET_READY ECU_TARGET_FAILED ECU_TARGET_CLOSED ECU_TARGET_OUTPUT_CAPACITY ECU_BATCH_CAPACITY ECU_BATCH_MAX_SPAN ECU_BATCH_LINE_CAPACITY ECU_BATCH_WATCHDOG_MS ECU_BATCH_BEGIN ECU_BATCH_RX ECU_BATCH_COMMIT RTE_MEMMAP_ACTIVE Ecu_TargetIsOwner Ecu_TargetCheckLifecycleContext Com_SendSignal Com_ReceiveSignal PduIdType PduLengthType PduInfoType BufReq_ReturnType TpDataStateType RetryInfoType NetworkHandleType Com_StatusType Com_SignalIdType Com_IpduGroupIdType Com_PduConfigType Com_NotificationType Com_TransmitType Com_ConfigType OS_MAX_TASKS OS_MAX_PRIORITY OS_MAX_ACTIVATIONS OS_BASIC_TASK OS_EXTENDED_TASK OS_MAX_RESOURCES OS_MAX_INTERNAL_RESOURCES OS_MAX_INTERRUPTS OS_MAX_ISR_PRIORITY OS_SCHEDULE_FULL OS_SCHEDULE_NON".split_whitespace().map(str::to_owned));
     for index in 0..plan
         .components
@@ -609,11 +610,7 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
                 return_type: "Std_ReturnType".into(),
                 arguments: vec![ContractArgument {
                     name: "data".into(),
-                    native_type: if port.read {
-                        format!("{} *", port.c_type)
-                    } else {
-                        port.c_type.clone()
-                    },
+                    native_type: port.parameter_type(),
                     direction: if port.read { "OUT" } else { "IN" }.into(),
                 }],
                 declaration_owner: component.header.clone(),

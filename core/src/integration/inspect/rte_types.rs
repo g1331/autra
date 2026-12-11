@@ -97,6 +97,8 @@ pub struct RteDataType {
     pub symbol: String,
     pub native_type: String,
     pub array_length: Option<u32>,
+    #[serde(skip)]
+    pub(in crate::integration) record_fields: Vec<(String, String)>,
 }
 
 fn dem_base(symbol: &str) -> Option<&'static str> {
@@ -157,6 +159,7 @@ pub(in crate::integration) fn inspect(
             symbol: symbol.clone(),
             native_type,
             array_length,
+            record_fields: Vec::new(),
         };
         if let Some(existing) = table.get(&symbol) {
             if existing.native_type != item.native_type
@@ -169,6 +172,7 @@ pub(in crate::integration) fn inspect(
         }
         Ok(())
     };
+    let mut records = BTreeMap::new();
     let mut emitters = BTreeMap::new();
     for datatype in graph.of_kind("IMPLEMENTATION-DATA-TYPE") {
         let symbol = graph.text(datatype, "SHORT-NAME").unwrap_or("");
@@ -307,6 +311,46 @@ pub(in crate::integration) fn inspect(
                 graph.text(leaf, "SHORT-NAME").unwrap_or("").into(),
                 length,
             )?;
+        } else if graph.text(datatype, "CATEGORY") == Some("STRUCTURE") {
+            let mut fields = Vec::new();
+            let mut names = std::collections::BTreeSet::new();
+            for element in graph.descendants(datatype, "IMPLEMENTATION-DATA-TYPE-ELEMENT") {
+                let field = graph.text(element, "SHORT-NAME").unwrap_or("");
+                let references = graph.descendants(element, "IMPLEMENTATION-DATA-TYPE-REF");
+                let [reference] = references.as_slice() else {
+                    return Err(invalid(element));
+                };
+                let leaf = graph.index(&graph.elements[*reference].text)?;
+                if graph.text(element, "CATEGORY") != Some("TYPE_REFERENCE")
+                    || !matches!(graph.text(leaf, "CATEGORY"), Some("VALUE" | "ARRAY"))
+                    || !super::catalog::c_identifier(field)
+                    || super::contracts::reserved_identifier(field)
+                    || !names.insert(field)
+                {
+                    return Err(invalid(element));
+                }
+                fields.push((
+                    field.to_owned(),
+                    graph.text(leaf, "SHORT-NAME").unwrap_or("").to_owned(),
+                ));
+            }
+            if fields.is_empty()
+                || records
+                    .insert(
+                        symbol.to_owned(),
+                        RteDataType {
+                            base_reference: None,
+                            path: graph.elements[datatype].object.clone(),
+                            symbol: symbol.to_owned(),
+                            native_type: symbol.to_owned(),
+                            array_length: None,
+                            record_fields: fields,
+                        },
+                    )
+                    .is_some()
+            {
+                return Err(invalid(datatype));
+            }
         } else {
             return Err(invalid(datatype));
         }
@@ -316,9 +360,21 @@ pub(in crate::integration) fn inspect(
             return Err(invalid(graph.index(&array.path)?));
         }
     }
+    for (symbol, record) in &records {
+        if primitives.contains_key(symbol)
+            || arrays.contains_key(symbol)
+            || record
+                .record_fields
+                .iter()
+                .any(|(_, leaf)| !primitives.contains_key(leaf) && !arrays.contains_key(leaf))
+        {
+            return Err(invalid(graph.index(&record.path)?));
+        }
+    }
     Ok(primitives
         .into_values()
         .chain(arrays.into_values())
+        .chain(records.into_values())
         .collect())
 }
 

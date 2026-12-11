@@ -343,6 +343,8 @@ pub(super) fn build_signal_and_gateway_routes(
     let mut pd_tx = Vec::new();
     let mut pdus = Vec::new();
     let mut signal_rows = Vec::new();
+    let mut array_initializers = Vec::new();
+    let mut groups = std::collections::BTreeMap::<&str, (usize, usize)>::new();
     for signal in signals::pdus(&description.signals) {
         let route = description
             .routes
@@ -368,14 +370,40 @@ pub(super) fn build_signal_and_gateway_routes(
         let ls_source = name("LSduR", "LSduRPathSourcePdu", &route.source);
         let first = signal_rows.len();
         let mut seen = std::collections::BTreeSet::new();
-        for member in description.signals.iter().filter(|member| {
-            member.com_pdu == signal.com_pdu && seen.insert(member.com_signal.as_str())
-        }) {
-            let signal_id = name("Com", "ComSignal", &member.com_signal);
+        let mut members = description
+            .signals
+            .iter()
+            .filter(|member| {
+                member.com_pdu == signal.com_pdu && seen.insert(member.com_signal.as_str())
+            })
+            .collect::<Vec<_>>();
+        let group_path = |member: &signals::SignalChannel| {
+            member
+                .group_member
+                .as_ref()
+                .map(|group| group.group.clone())
+        };
+        if members.iter().any(|member| member.group_member.is_some()) {
+            members.sort_by_key(|member| (group_path(member), &member.com_signal));
+        }
+        for member in members {
+            let kind = if member.group_member.is_some() {
+                "ComGroupSignal"
+            } else {
+                "ComSignal"
+            };
+            let signal_id = name("Com", kind, &member.com_signal);
+            let (target, first_member) = if let Some(group) = &member.group_member {
+                let entry = groups.entry(&group.group).or_insert((signal_rows.len(), 0));
+                entry.1 += 1;
+                (group.group.as_str(), entry.1 == 1)
+            } else {
+                (member.com_signal.as_str(), true)
+            };
             let reception = com
                 .receptions
                 .iter()
-                .find(|rx| rx.signal == member.com_signal);
+                .find(|rx| first_member && rx.signal == target);
             let timeout = match reception {
                 Some(rx) => periods(
                     rx.timeout_ms,
@@ -384,13 +412,20 @@ pub(super) fn build_signal_and_gateway_routes(
                 )?,
                 None => 0,
             };
-            let callback = reception.map_or_else(
-                || "0u".into(),
-                |rx| name("Rte", "ComUserSignal", &rx.user_signal),
-            );
-            let initial = member.initial_value & ((1i64 << member.bit_length) - 1);
+            let callback = reception.map_or_else(|| "0u".into(), com::ComReception::symbolic_name);
+            let depth = reception.map_or(0, |rx| rx.snapshot_depth);
+            let (initial, array) = if member.array_initial.is_empty() {
+                (
+                    member.initial_value & ((1i64 << member.bit_length) - 1),
+                    "NULL_PTR".to_owned(),
+                )
+            } else {
+                let array = format!("com_array_initial_{}", signal_rows.len());
+                array_initializers.push((array.clone(), member.array_initial.clone()));
+                (0, array)
+            };
             signal_rows.push(row(&format!(
-                "{signal_id}, COM_{}, {}u, {}u, {}, {initial}u, {timeout}u, {callback}",
+                "{signal_id}, COM_{}, {}u, {}u, {}, {initial}u, {timeout}u, {callback}, {array}, {depth}u",
                 member.native_type.to_ascii_uppercase(),
                 member.start_bit,
                 member.bit_length,
@@ -398,8 +433,9 @@ pub(super) fn build_signal_and_gateway_routes(
             )));
         }
         let count = signal_rows.len() - first;
+        let deferred = com.deferred.get(&signal.com_pdu).copied().unwrap_or(0);
         pdus.push(row(&format!(
-            "{pdu}, {}, {}u, {}u, {first}u, {count}u",
+            "{pdu}, {}, {}u, {}u, {first}u, {count}u, {deferred}u",
             if signal.receive { "TRUE" } else { "FALSE" },
             signal.pdu_length,
             signal.unused_byte
@@ -470,6 +506,18 @@ pub(super) fn build_signal_and_gateway_routes(
             tx.length
         )));
     }
+    for (name, bytes) in array_initializers {
+        let bytes = bytes
+            .iter()
+            .map(|byte| c_layout::Item::Value(format!("{byte}u")))
+            .collect::<Vec<_>>();
+        config_data(
+            &mut config.private_data,
+            "Com",
+            &format!("static const uint8 {name}[]"),
+            &bytes,
+        );
+    }
     config_data(
         &mut config.private_data,
         "Com",
@@ -482,12 +530,33 @@ pub(super) fn build_signal_and_gateway_routes(
         "static const Com_SignalConfigType com_signals[]",
         &signal_rows,
     );
+    let group_count = groups.len();
+    if !groups.is_empty() {
+        let rows = groups
+            .into_iter()
+            .map(|(group, (first, count))| {
+                let id = name("Com", "ComSignalGroup", group);
+                row(&format!("{id}, {first}u, {count}u"))
+            })
+            .collect::<Vec<_>>();
+        config_data(
+            &mut config.private_data,
+            "Com",
+            "static const Com_SignalGroupConfigType com_groups[]",
+            &rows,
+        );
+    }
+    let group_table = if group_count == 0 {
+        "NULL_PTR"
+    } else {
+        "com_groups"
+    };
     init_data(
         &mut config.private_data,
         "Com",
         "static const Com_ConfigType com_config",
         &values(&format!(
-            "com_pdus, {}u, com_signals, {}u, {}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection",
+            "com_pdus, {}u, com_signals, {}u, {}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection, {group_table}, {group_count}u",
             pdus.len(),
             signal_rows.len(),
             name("Com", "ComIPduGroup", &com.receive_group.path)

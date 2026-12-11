@@ -24,6 +24,7 @@ typedef enum {
     CAN_HOST_AREA_CANSM,
     CAN_HOST_AREA_CANNM,
     CAN_HOST_AREA_FLS,
+    CAN_HOST_AREA_RTE,
     CAN_HOST_AREA_COUNT
 } Can_HostAreaType;
 

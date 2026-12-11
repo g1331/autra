@@ -145,7 +145,8 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     super::os_variants::sc1_isr_project(&scratch.0.join("sc1-isr"), target)
         .generate(&output.join("sc1-isr"))
         .unwrap();
-    assert_eq!(fs::read_dir(output).unwrap().count(), 12);
+    super::com_phase_two::generate_analysis(&output.join("com-group-queue"), scratch, target);
+    assert_eq!(fs::read_dir(output).unwrap().count(), 13);
 }
 
 /// The fixture application sources for each component slot of `plan`.

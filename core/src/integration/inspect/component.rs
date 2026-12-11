@@ -19,8 +19,47 @@ pub struct DataPort {
     pub api_symbol: String,
     pub runnable: String,
     pub initial_value: i64,
+    #[serde(skip)]
+    pub(in crate::integration) array_initial: Vec<u8>,
+    #[serde(skip)]
+    pub(in crate::integration) queue_length: Option<u16>,
+    #[serde(skip)]
+    pub(in crate::integration) record_members: Vec<RecordMember>,
     pub handle_never_received: bool,
     pub alive_timeout_ms: Option<u32>,
+}
+
+impl DataPort {
+    pub(in crate::integration) fn api_verb(&self) -> &'static str {
+        if self.queue_length.is_some() {
+            "Receive"
+        } else if self.read {
+            "Read"
+        } else {
+            "Write"
+        }
+    }
+
+    pub(in crate::integration) fn parameter_type(&self) -> String {
+        if !self.record_members.is_empty() {
+            return format!("{}{} *", if self.read { "" } else { "const " }, self.c_type);
+        }
+        match (self.read, self.array_initial.is_empty()) {
+            (true, true) => format!("{} *", self.c_type),
+            (false, true) => self.c_type.clone(),
+            (true, false) => "uint8 *".into(),
+            (false, false) => "const uint8 *".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct RecordMember {
+    pub field: String,
+    pub application_path: String,
+    pub implementation_path: String,
+    pub implementation_type: String,
+    pub initializer: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -213,10 +252,12 @@ pub(in crate::integration) fn implementation(
         "IMPLEMENTATION-DATA-TYPE-REF",
         "TYPE_MAP_MISSING",
     )?;
-    if graph.text(implementation, "CATEGORY") != Some("VALUE")
-        || graph
-            .text(implementation, "TYPE-EMITTER")
-            .is_some_and(|emitter| emitter != "RTE")
+    if !matches!(
+        graph.text(implementation, "CATEGORY"),
+        Some("VALUE" | "ARRAY" | "STRUCTURE")
+    ) || graph
+        .text(implementation, "TYPE-EMITTER")
+        .is_some_and(|emitter| emitter != "RTE")
     {
         return Err(reject(
             graph,
@@ -231,20 +272,24 @@ pub(in crate::integration) fn implementation(
     Ok((implementation, set))
 }
 
-/// Integer representations shared by the implementation and network layers.
+/// Representations shared by the implementation and network layers.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::integration) struct SignalInteger<'a> {
+pub(in crate::integration) struct SignalType<'a> {
     pub native: &'a str,
     pub bits: u16,
     pub signed: bool,
 }
 
-impl<'a> SignalInteger<'a> {
+impl<'a> SignalType<'a> {
     pub fn from_base(graph: &'a Graph, base: usize) -> Option<Self> {
         let (native, size, _) = super::rte_types::scalar_base(graph, base)?;
-        let bits = size.parse().ok()?;
+        let bits = if native == "boolean" {
+            1
+        } else {
+            size.parse().ok()?
+        };
         let signed = match native {
-            "uint8" | "uint16" | "uint32" => false,
+            "uint8" | "uint16" | "uint32" | "boolean" | "float32" => false,
             "sint8" | "sint16" | "sint32" => true,
             _ => return None,
         };
@@ -256,6 +301,45 @@ impl<'a> SignalInteger<'a> {
     }
 
     pub fn read(graph: &'a Graph, owner: usize) -> Result<Self, Vec<PlanDiagnostic>> {
+        if graph.text(owner, "CATEGORY") == Some("ARRAY") {
+            let element = one(
+                graph,
+                owner,
+                graph.descendants(owner, "IMPLEMENTATION-DATA-TYPE-ELEMENT"),
+                "TYPE_CONFLICT",
+            )?;
+            let leaf_ref = one(
+                graph,
+                element,
+                graph.descendants(element, "IMPLEMENTATION-DATA-TYPE-REF"),
+                "TYPE_CONFLICT",
+            )?;
+            let leaf = graph.index(&graph.elements[leaf_ref].text)?;
+            let size = graph
+                .text(element, "ARRAY-SIZE")
+                .and_then(|size| size.parse::<u16>().ok())
+                .filter(|size| (1..=64).contains(size));
+            if let Some(size) = size
+                && graph.text(leaf, "CATEGORY") == Some("VALUE")
+                && Self::read_scalar(graph, leaf)?.native == "uint8"
+            {
+                return Ok(Self {
+                    native: "uint8_n",
+                    bits: size * 8,
+                    signed: false,
+                });
+            }
+            return Err(reject(
+                graph,
+                owner,
+                "TYPE_CONFLICT",
+                crate::product_message!("backend.integration.component.sr_integer_type_required"),
+            ));
+        }
+        Self::read_scalar(graph, owner)
+    }
+
+    fn read_scalar(graph: &'a Graph, owner: usize) -> Result<Self, Vec<PlanDiagnostic>> {
         let reference = one(
             graph,
             owner,
@@ -273,9 +357,44 @@ impl<'a> SignalInteger<'a> {
         })
     }
 
-    pub fn contains(self, value: i64, bits: u16) -> bool {
+    pub fn accepts_width(self, bits: u16) -> bool {
+        match self.native {
+            "boolean" | "float32" | "uint8_n" => bits == self.bits,
+            _ => (1..=self.bits).contains(&bits),
+        }
+    }
+
+    pub fn constant(self, text: &str, bits: u16) -> Option<i64> {
+        match self.native {
+            "boolean" => match text {
+                "true" | "1" => Some(1),
+                "false" | "0" => Some(0),
+                _ => None,
+            },
+            "float32" => {
+                let value: f32 = text.parse().ok()?;
+                value.is_finite().then(|| i64::from(value.to_bits()))
+            }
+            _ => {
+                let value = i64::try_from(super::rte_types::integer_constant(text)?).ok()?;
+                self.contains(value, bits).then_some(value)
+            }
+        }
+    }
+
+    fn contains(self, value: i64, bits: u16) -> bool {
         let upper = 1i64 << (bits - u16::from(self.signed));
         (if self.signed { -upper } else { 0 }..upper).contains(&value)
+    }
+}
+
+pub(in crate::integration) fn scalar_initializer(native: &str, value: i64) -> String {
+    match native {
+        "boolean" => if value == 0 { "FALSE" } else { "TRUE" }.into(),
+        "float32" => format!("{:e}F", f32::from_bits(value as u32)),
+        _ if value == i64::from(i32::MIN) => "(-2147483647 - 1)".into(),
+        _ if native.starts_with("sint") => value.to_string(),
+        _ => format!("{value}u"),
     }
 }
 

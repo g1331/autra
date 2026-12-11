@@ -47,11 +47,140 @@ fn names(arguments: &[ContractArgument]) -> Vec<String> {
     arguments.iter().map(|arg| arg.name.clone()).collect()
 }
 
+fn receive_fifo(head: &str, name: &str, depth: u16, copy: &str) -> String {
+    format!(
+        r#"{head}
+{{
+    Std_ReturnType status = RTE_E_NO_DATA;
+    if (data == NULL_PTR) {{
+        return E_NOT_OK;
+    }}
+    Can_HostAreaEnter(CAN_HOST_AREA_RTE);
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+        status = RTE_E_COM_STOPPED;
+    }} else if ({name}_count != 0u) {{
+        {copy}
+        --{name}_count;
+        ++{name}_head;
+        if ({name}_head == {depth}u) {{
+            {name}_head = 0u;
+        }}
+        status = {name}_lost ? RTE_E_LOST_DATA : RTE_E_OK;
+        {name}_lost = FALSE;
+    }} else {{
+        /* An empty queue preserves the caller's output. */
+    }}
+    Can_HostAreaExit(CAN_HOST_AREA_RTE);
+    return status;
+}}
+"#
+    )
+}
+
+fn push_fifo(
+    name: &str,
+    c_type: &str,
+    depth: u16,
+    setup: &str,
+    read: &str,
+    copy: &str,
+    wake: &str,
+) -> String {
+    format!(
+        r#"        {c_type} value;
+        boolean lost = FALSE;
+{setup}        if ({read}) {{
+            Can_HostAreaEnter(CAN_HOST_AREA_RTE);
+            if ({name}_count < {depth}u) {{
+                const uint32 slot = ((uint32){name}_head + (uint32){name}_count) % {depth}u;
+                {copy}
+                ++{name}_count;
+            }} else {{
+                lost = TRUE;
+            }}
+            {name}_lost = {name}_lost || lost;
+            Can_HostAreaExit(CAN_HOST_AREA_RTE);
+{wake}
+        }}
+"#
+    )
+}
+
+fn group_access(
+    composition: &super::composition::CompositionContract,
+    endpoint: &Endpoint,
+    field_access: &str,
+    write: bool,
+) -> Option<(String, String, usize)> {
+    let mut members = composition
+        .network_endpoints
+        .iter()
+        .filter(|network| network.endpoint == *endpoint)
+        .filter_map(|network| {
+            network
+                .transport
+                .group_member
+                .as_ref()
+                .map(|member| (&network.transport.com_signal, member))
+        })
+        .collect::<Vec<_>>();
+    members.sort_by_key(|member| member.0);
+    let group = &members.first()?.1.group;
+    let pointers = members
+        .iter()
+        .map(|(_, member)| format!("&{field_access}{}", member.field))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let qualifier = if write { "const " } else { "" };
+    let id = super::symbolic_names::name("Com", "ComSignalGroup", group);
+    Some((
+        format!("{qualifier}void *const members[] = {{{pointers}}};"),
+        id,
+        members.len(),
+    ))
+}
+
+fn wake_receiver(plan: &PlanDescription, port: &str) -> Result<String, Vec<PlanDiagnostic>> {
+    let mut wake = String::new();
+    for activation in plan
+        .schedule
+        .data_received
+        .iter()
+        .filter(|activation| activation.port == port)
+    {
+        let task = plan
+            .schedule
+            .os
+            .tasks
+            .iter()
+            .find(|task| task.path == activation.task)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.task))?
+            .symbol();
+        let (call, allowable) = if let Some(event) = &activation.os_event {
+            let mask = plan.event_mask(event)?;
+            (format!("SetEvent({task}, {mask}u)"), "")
+        } else {
+            (
+                format!("ActivateTask({task})"),
+                " && (status != E_OS_LIMIT)",
+            )
+        };
+        wake.push_str(&format!(
+            "            {{\n                const StatusType status = {call};\n                if ((status != E_OK){allowable}) {{\n                    ShutdownOS(status);\n                }}\n            }}\n"
+        ));
+    }
+    Ok(wake)
+}
+
 pub(in crate::integration) fn files(
     plan: &ValidatedIntegrationPlan,
 ) -> Result<BTreeMap<String, Vec<u8>>, Vec<PlanDiagnostic>> {
     let description = plan.description();
     let composition = description.ecu_composition()?;
+    let receivers = super::rte_memory::receivers(composition);
+    let has_queues = receivers
+        .iter()
+        .any(|receiver| receiver.queue_length.is_some());
     let mut source = format!(
         r#"/** @file Generated RTE for the checked single-owner component graph. */
 #define RTE_CORE
@@ -66,6 +195,28 @@ pub(in crate::integration) fn files(
 "#,
         includes = c_layout::banner("Includes"),
     );
+    if composition
+        .components
+        .iter()
+        .flat_map(|component| &component.data_ports)
+        .any(|port| !port.array_initial.is_empty())
+    {
+        source.push_str("#include <string.h>\n");
+    }
+    if has_queues
+        || description
+            .signals
+            .iter()
+            .any(|signal| signal.group_member.is_some())
+    {
+        source.push_str("#include \"Com_Internal.h\"\n");
+    }
+    if has_queues {
+        source.push_str("#include \"Can_HostLock.h\"\n");
+    }
+    if !description.schedule.data_received.is_empty() {
+        source.push_str("#include \"Ecu_Config.h\"\n");
+    }
     let mut versions = String::new();
     for (module, prefix) in [
         ("Com", "COM"),
@@ -142,7 +293,6 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
         start_var_cleared_unspecified =
             c_layout::section("RTE_Rte", "Rte", "VAR_CLEARED_UNSPECIFIED", true)
     ));
-    let receivers = super::rte_memory::receivers(composition);
     let states: BTreeMap<_, _> = receivers
         .iter()
         .map(|receiver| (receiver.endpoint.clone(), receiver.name.clone()))
@@ -158,29 +308,44 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
     for component in &composition.components {
         let scope = super::short_name(&component.component);
         // Default SWC mode storage belongs to the RTE, not to the SWC application.
-        if component.data_ports.iter().any(|port| port.read) {
+        if component
+            .data_ports
+            .iter()
+            .any(|port| port.read && port.queue_length.is_none())
+        {
             section(&mut source, scope, "VAR_INIT_UNSPECIFIED", true);
-            for receiver in receivers.iter().filter(|receiver| receiver.scope == scope) {
+            for receiver in receivers
+                .iter()
+                .filter(|receiver| receiver.scope == scope && receiver.queue_length.is_none())
+            {
+                let initializers = if !receiver.record_initial.is_empty() {
+                    receiver
+                        .record_initial
+                        .iter()
+                        .cloned()
+                        .map(c_layout::Item::Value)
+                        .collect()
+                } else if receiver.array_initial.is_empty() {
+                    let native = composition
+                        .types
+                        .iter()
+                        .find(|datatype| datatype.symbol == receiver.native_type)
+                        .ok_or_else(|| PlanDiagnostic::plan_premise(&receiver.native_type))?;
+                    vec![c_layout::Item::Value(super::component::scalar_initializer(
+                        &native.native_type,
+                        receiver.initial_value,
+                    ))]
+                } else {
+                    receiver
+                        .array_initial
+                        .iter()
+                        .map(|byte| c_layout::Item::Value(format!("{byte}u")))
+                        .collect()
+                };
                 let definition = c_layout::initializer(
                     &format!("static {} {}", receiver.native_type, receiver.name),
                     &format!("RTE_{scope}_VAR_INIT_UNSPECIFIED"),
-                    &[c_layout::Item::Value({
-                        let native = composition
-                            .types
-                            .iter()
-                            .find(|datatype| datatype.symbol == receiver.native_type)
-                            .ok_or_else(|| PlanDiagnostic::plan_premise(&receiver.native_type))?;
-                        let value = receiver.initial_value;
-                        if native.native_type.starts_with("sint") {
-                            if value == i64::from(i32::MIN) {
-                                "(-2147483647 - 1)".into()
-                            } else {
-                                value.to_string()
-                            }
-                        } else {
-                            format!("{value}u")
-                        }
-                    })],
+                    &initializers,
                 );
                 source.push_str("/* Owner-only receiver value, initialized from its ComSpec. */\n");
                 source.push_str(&definition);
@@ -211,6 +376,29 @@ static boolean {name}_expired RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
                 section(&mut source, scope, "VAR_CLEARED_UNSPECIFIED", false);
             }
         }
+        if component
+            .data_ports
+            .iter()
+            .any(|port| port.queue_length.is_some())
+        {
+            section(&mut source, scope, "VAR_CLEARED_UNSPECIFIED", true);
+            for receiver in receivers.iter().filter(|receiver| receiver.scope == scope) {
+                let Some(depth) = receiver.queue_length else {
+                    continue;
+                };
+                let name = &receiver.name;
+                let ty = &receiver.native_type;
+                source.push_str(&format!(
+                    r#"/* The RTE area protects the FIFO and its overflow indication. */
+static {ty} {name}_fifo[{depth}u] RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+static uint16 {name}_head RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+static uint16 {name}_count RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+"#
+                ));
+            }
+            section(&mut source, scope, "VAR_CLEARED_UNSPECIFIED", false);
+        }
     }
     if !composition.components.is_empty() {
         source.push_str(&c_layout::banner("Public Data"));
@@ -240,22 +428,37 @@ static boolean {name}_expired RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
 "#,
         start_code = c_layout::section("RTE_Rte", "Rte", "CODE", true)
     ));
-    source.push_str(
-        r#"    rte_lifecycle = RTE_LIFECYCLE_STARTED;
+    let lifecycle_write = |value| {
+        if has_queues {
+            format!(
+                "    Can_HostAreaEnter(CAN_HOST_AREA_RTE);\n    rte_lifecycle = {value};\n    Can_HostAreaExit(CAN_HOST_AREA_RTE);"
+            )
+        } else {
+            format!("    rte_lifecycle = {value};")
+        }
+    };
+    source.push_str(&format!(
+        r#"{start}
     return E_OK;
-}
+}}
 RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
-{
-    if (Ecu_TargetCheckLifecycleContext(FALSE) != E_OK) {
+{{
+    if (Ecu_TargetCheckLifecycleContext(FALSE) != E_OK) {{
         return RTE_E_LIMIT;
-    }
-    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED) {
-        rte_lifecycle = RTE_LIFECYCLE_STOPPED;
-    }
+    }}
+    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED) {{
+{stop}
+    }}
     return E_OK;
-}
+}}
 "#,
-    );
+        start = lifecycle_write("RTE_LIFECYCLE_STARTED"),
+        stop = lifecycle_write("RTE_LIFECYCLE_STOPPED")
+            .lines()
+            .map(|line| format!("    {line}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    ));
     section(&mut source, "Rte", "CODE", false);
     source.push_str(&super::mode_binding::rte_functions(composition));
     for component in &composition.components {
@@ -275,9 +478,34 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 .iter()
                 .find(|network| network.endpoint == endpoint);
             let symbol = data_symbol(component, port);
+            let array = !port.array_initial.is_empty();
+            let head = function(
+                scope,
+                &symbol,
+                &[c_layout::parameter(&port.parameter_type(), "data")],
+            );
+            let copy = |destination: &str, source: &str| {
+                if array {
+                    format!(
+                        "(void)memcpy({destination}, {source}, {}u);",
+                        port.array_initial.len()
+                    )
+                } else {
+                    let destination = if destination == "data" {
+                        "*data"
+                    } else {
+                        destination
+                    };
+                    format!("{destination} = {source};")
+                }
+            };
             if port.read {
                 let name = &states[&endpoint];
-                let head = function(scope, &symbol, &[format!("{} *data", port.c_type)]);
+                if let Some(depth) = port.queue_length {
+                    let copy = copy("data", &format!("{name}_fifo[{name}_head]"));
+                    source.push_str(&receive_fifo(&head, name, depth, &copy));
+                    continue;
+                }
                 source.push_str(&format!(
                     r#"{head}
 {{
@@ -293,36 +521,52 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 "#
                 ));
                 if let Some(network) = network {
-                    let id = signal(description, &network.transport.com_signal)?;
+                    let (declaration, address) = if array {
+                        (format!("{} value;", port.c_type), "value")
+                    } else {
+                        (format!("{} value = {name};", port.c_type), "&value")
+                    };
+                    let read = if let Some((members, id, count)) =
+                        group_access(composition, &endpoint, "value.", false)
+                    {
+                        format!(
+                            "{members}\n        const uint8 status = Ecu_ComReadGroup({id}, members, {count}u, NULL_PTR);"
+                        )
+                    } else {
+                        let id = signal(description, &network.transport.com_signal)?;
+                        format!("const uint8 status = Com_ReceiveSignal({id}, {address});")
+                    };
                     source.push_str(&format!(
                         r#"    {{
-        {} value = {name};
-        const uint8 status = Com_ReceiveSignal({id}, &value);
+        {declaration}
+        {read}
         if (status == COM_SERVICE_NOT_AVAILABLE) {{
-            *data = {name};
+            {cached}
             return RTE_E_COM_STOPPED;
         }}
         if (status != E_OK) {{
             return E_NOT_OK;
         }}
         if ({name}_received == FALSE) {{
-            *data = {name};
-            return {};
+            {cached}
+            return {initial};
         }}
-        {name} = value;
-        *data = value;
+        {remember}
+        {deliver}
         return ({name}_expired == TRUE) ? RTE_E_MAX_AGE_EXCEEDED : E_OK;
     }}
 "#,
-                        port.c_type,
-                        if port.handle_never_received {
+                        cached = copy("data", name),
+                        remember = copy(name, "value"),
+                        deliver = copy("data", "value"),
+                        initial = if port.handle_never_received {
                             "RTE_E_NEVER_RECEIVED"
                         } else {
                             "E_OK"
                         }
                     ));
                 } else {
-                    source.push_str(&format!("    *data = {name};\n"));
+                    source.push_str(&format!("    {}\n", copy("data", name)));
                     if !composition.data_connected(&endpoint) {
                         source.push_str("    return RTE_E_UNCONNECTED;\n");
                     } else if port.handle_never_received {
@@ -334,7 +578,6 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     }
                 }
             } else {
-                let head = function(scope, &symbol, &[format!("{} data", port.c_type)]);
                 source.push_str(&format!(
                     r#"{head}
 {{
@@ -346,10 +589,24 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     }}
 "#
                 ));
+                if array || !port.record_members.is_empty() {
+                    source
+                        .push_str("    if (data == NULL_PTR) {\n        return E_NOT_OK;\n    }\n");
+                }
                 if let Some(network) = network {
-                    let id = signal(description, &network.transport.com_signal)?;
+                    let address = if array { "data" } else { "&data" };
+                    let write = if let Some((members, id, count)) =
+                        group_access(composition, &endpoint, "data->", true)
+                    {
+                        format!(
+                            "{members}\n    const uint8 status = Ecu_ComWriteGroup({id}, members, {count}u);"
+                        )
+                    } else {
+                        let id = signal(description, &network.transport.com_signal)?;
+                        format!("const uint8 status = Com_SendSignal({id}, {address});")
+                    };
                     source.push_str(&format!(
-                        r#"    const uint8 status = Com_SendSignal({id}, &data);
+                        r#"    {write}
     return (status == COM_SERVICE_NOT_AVAILABLE) ? RTE_E_COM_STOPPED : status;
 "#
                     ));
@@ -362,8 +619,10 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         .iter()
                         .filter(|connection| !connection.service && connection.provider == endpoint)
                     {
-                        source
-                            .push_str(&format!("    {} = data;\n", states[&connection.requester]));
+                        source.push_str(&format!(
+                            "    {}\n",
+                            copy(&states[&connection.requester], "data")
+                        ));
                         if received_states.contains(&connection.requester) {
                             source.push_str(&format!(
                                 "    {}_received = TRUE;\n",
@@ -532,14 +791,34 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     }}
 "#
         ));
+        if timeout && receivers.iter().all(|receiver| !receiver.expired) {
+            source.push_str("    (void)handle;\n");
+        }
         for reception in &com.receptions {
+            let mut visited = BTreeSet::new();
             for network in composition.network_endpoints.iter().filter(|network| {
-                network.transport.receive && network.transport.com_signal == reception.signal
+                network.transport.receive
+                    && network
+                        .transport
+                        .group_member
+                        .as_ref()
+                        .map_or(network.transport.com_signal.as_str(), |group| {
+                            group.group.as_str()
+                        })
+                        == reception.signal
+                    && visited.insert(&network.endpoint)
             }) {
                 let name = &states[&network.endpoint];
+                let receiver = receivers
+                    .iter()
+                    .find(|receiver| receiver.endpoint == network.endpoint)
+                    .ok_or_else(|| PlanDiagnostic::plan_premise(&network.endpoint.port))?;
+                if timeout && receiver.queue_length.is_some() {
+                    continue;
+                }
                 source.push_str(&format!(
                     "    if (handle == {}) {{\n",
-                    super::symbolic_names::name("Rte", "ComUserSignal", &reception.user_signal)
+                    reception.symbolic_name()
                 ));
                 if timeout {
                     source.push_str(&format!(
@@ -548,12 +827,65 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
         }}
 "#
                     ));
+                } else if let Some(depth) = receiver.queue_length {
+                    let copy = if receiver.array_initial.is_empty() {
+                        format!("{name}_fifo[slot] = value;")
+                    } else {
+                        format!(
+                            "(void)memcpy({name}_fifo[slot], value, {}u);",
+                            receiver.array_initial.len()
+                        )
+                    };
+                    let address = if receiver.array_initial.is_empty() {
+                        "&value"
+                    } else {
+                        "value"
+                    };
+                    let (setup, read) = if let Some((members, id, count)) =
+                        group_access(composition, &network.endpoint, "value.", false)
+                    {
+                        (
+                            format!("        {members}\n"),
+                            format!("Ecu_ComReadGroup({id}, members, {count}u, &lost) == E_OK"),
+                        )
+                    } else {
+                        let id = signal(description, &reception.signal)?;
+                        (
+                            String::new(),
+                            format!("Ecu_ComReadNotification({id}, {address}, &lost)"),
+                        )
+                    };
+                    let wake = wake_receiver(description, &network.endpoint.port)?;
+                    source.push_str(&push_fifo(
+                        name,
+                        &receiver.native_type,
+                        depth,
+                        &setup,
+                        &read,
+                        &copy,
+                        &wake,
+                    ));
                 } else {
-                    let id = signal(description, &reception.signal)?;
+                    let value = if network.transport.array_initial.is_empty() {
+                        format!("&{name}")
+                    } else {
+                        name.clone()
+                    };
+                    let read = if let Some((members, id, count)) =
+                        group_access(composition, &network.endpoint, &format!("{name}."), false)
+                    {
+                        source.push_str(&format!("        {members}\n"));
+                        format!("Ecu_ComReadGroup({id}, members, {count}u, NULL_PTR)")
+                    } else {
+                        let id = signal(description, &reception.signal)?;
+                        format!("Com_ReceiveSignal({id}, {value})")
+                    };
+                    let wake = wake_receiver(description, &network.endpoint.port)?;
                     source.push_str(&format!(
-                        r#"        if (Com_ReceiveSignal({id}, &{name}) == E_OK) {{
+                        r#"        if ({read} == E_OK) {{
             {name}_received = TRUE;
             {name}_expired = FALSE;
+{wake}
         }}
 "#
                     ));
@@ -564,6 +896,56 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
         source.push_str("}\n");
     }
     section(&mut source, partition, "CALLOUT_CODE", false);
+
+    for activation in description
+        .schedule
+        .data_received
+        .iter()
+        .filter(|activation| activation.task != description.schedule.task)
+    {
+        let task = description
+            .schedule
+            .os
+            .tasks
+            .iter()
+            .find(|task| task.path == activation.task)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.task))?
+            .symbol();
+        let runnable = &activation.symbol;
+        source.push_str("#define OS_START_SEC_CODE\n#include \"Os_MemMap.h\"\n");
+        if let Some(event) = &activation.os_event {
+            let mask = description.event_mask(event)?;
+            source.push_str(&format!(
+                r#"TASK({task})
+{{
+    for (;;) {{
+        StatusType status = WaitEvent({mask}u);
+        if (status == E_OK) {{
+            status = ClearEvent({mask}u);
+        }}
+        if (status != E_OK) {{
+            ShutdownOS(status);
+        }}
+        {runnable}();
+    }}
+}}
+"#
+            ));
+        } else {
+            source.push_str(&format!(
+                r#"TASK({task})
+{{
+    {runnable}();
+    const StatusType status = TerminateTask();
+    if (status != E_OK) {{
+        ShutdownOS(status);
+    }}
+}}
+"#
+            ));
+        }
+        source.push_str("#define OS_STOP_SEC_CODE\n#include \"Os_MemMap.h\"\n");
+    }
 
     Ok(BTreeMap::from([
         // The delivered targets place all RTE code in their executable RTE section.

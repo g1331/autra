@@ -1,4 +1,4 @@
-use super::component::{SignalInteger, milliseconds};
+use super::component::{SignalType, milliseconds};
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic};
@@ -40,6 +40,12 @@ pub struct SignalChannel {
     pub big_endian: bool,
     pub native_type: String,
     pub initial_value: i64,
+    #[serde(skip)]
+    pub(in crate::integration) array_initial: Vec<u8>,
+    #[serde(skip)]
+    pub(in crate::integration) queue_length: Option<u16>,
+    #[serde(skip)]
+    pub(in crate::integration) group_member: Option<GroupMember>,
     pub pdu_length: u8,
     pub frame_mapping: String,
     pub frame_start_bit: u16,
@@ -48,6 +54,13 @@ pub struct SignalChannel {
     pub unused_byte: u8,
     pub deadline_ms: Option<u32>,
     pub transmit_period_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct GroupMember {
+    pub group: String,
+    pub mapping: String,
+    pub field: String,
 }
 
 impl SignalChannel {
@@ -244,6 +257,180 @@ pub(in crate::integration) fn check_trigger(
     Ok(channel)
 }
 
+struct SignalBinding<'a> {
+    port: &'a super::component::DataPort,
+    implementation: &'a str,
+    system_signal: usize,
+    group: Option<(usize, usize, usize, &'a str)>,
+}
+
+fn source_bindings<'a>(
+    graph: &Graph,
+    system: usize,
+    port: &'a super::component::DataPort,
+    instance: &str,
+) -> Result<Vec<SignalBinding<'a>>, Vec<PlanDiagnostic>> {
+    let context = graph.index(&port.path)?;
+    let is_group = !port.record_members.is_empty();
+    let tag = if is_group {
+        "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"
+    } else {
+        "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
+    };
+    let mapping = one(
+        graph,
+        context,
+        graph
+            .descendants(system, tag)
+            .into_iter()
+            .filter(|mapping| {
+                graph
+                    .descendants(*mapping, "CONTEXT-PORT-REF")
+                    .iter()
+                    .any(|reference| graph.elements[*reference].text == port.path)
+            })
+            .collect(),
+        "SIGNAL_MAPPING",
+    )?;
+    let iref = one(
+        graph,
+        mapping,
+        graph.children(mapping, "DATA-ELEMENT-IREF"),
+        "SIGNAL_MAPPING",
+    )?;
+    if graph.text(iref, "CONTEXT-COMPONENT-REF") != Some(instance)
+        || graph.text(iref, "TARGET-DATA-PROTOTYPE-REF") != Some(port.element.as_str())
+        || (!is_group
+            && graph.text(mapping, "COMMUNICATION-DIRECTION")
+                != Some(if port.read { "IN" } else { "OUT" }))
+    {
+        return Err(field(
+            graph,
+            mapping,
+            "DIRECTION_CONFLICT",
+            "DATA-ELEMENT-IREF",
+        ));
+    }
+    if !is_group {
+        let system_signal = graph
+            .target(mapping, "SYSTEM-SIGNAL-REF")
+            .ok_or_else(|| field(graph, mapping, "SIGNAL_MAPPING", "SYSTEM-SIGNAL-REF"))?;
+        return Ok(vec![SignalBinding {
+            port,
+            implementation: &port.implementation_type,
+            system_signal,
+            group: None,
+        }]);
+    }
+    let invalid = || field(graph, mapping, "COM_GROUP_MAPPING", "SIGNAL-GROUP-REF");
+    let system_group = graph
+        .target(mapping, "SIGNAL-GROUP-REF")
+        .ok_or_else(invalid)?;
+    let signal_group = one(
+        graph,
+        mapping,
+        graph
+            .of_kind("I-SIGNAL-GROUP")
+            .into_iter()
+            .filter(|group| graph.target(*group, "SYSTEM-SIGNAL-GROUP-REF") == Some(system_group))
+            .collect(),
+        "COM_GROUP_MAPPING",
+    )?;
+    let group_mapping = one(
+        graph,
+        mapping,
+        graph
+            .of_kind("I-SIGNAL-TO-I-PDU-MAPPING")
+            .into_iter()
+            .filter(|row| graph.target(*row, "I-SIGNAL-GROUP-REF") == Some(signal_group))
+            .collect(),
+        "COM_GROUP_MAPPING",
+    )?;
+    let configuration = one(
+        graph,
+        mapping,
+        containers(graph, "ComSignalGroup")
+            .into_iter()
+            .filter(|group| {
+                value(graph, *group, "ComSystemTemplateSignalGroupRef", true)
+                    == Some(graph.elements[group_mapping].object.as_str())
+            })
+            .collect(),
+        "COM_GROUP_MAPPING",
+    )?;
+    let record_mappings = graph.descendants(mapping, "SENDER-REC-RECORD-ELEMENT-MAPPING");
+    let system_members = graph.descendants(system_group, "SYSTEM-SIGNAL-REF");
+    let signal_members = graph.descendants(signal_group, "I-SIGNAL-REF");
+    let configured_members = graph
+        .descendants(configuration, "ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, "ComGroupSignal"))
+        .count();
+    let count = port.record_members.len();
+    if configured_members != count
+        || record_mappings.len() != count
+        || system_members.len() != count
+        || signal_members.len() != count
+        || graph
+            .text(group_mapping, "UPDATE-INDICATION-BIT-POSITION")
+            .is_some()
+        || !graph
+            .descendants(signal_group, "DATA-TRANSFORMATION-REF-CONDITIONAL")
+            .is_empty()
+    {
+        return Err(invalid());
+    }
+    let mut used = BTreeSet::new();
+    port.record_members
+        .iter()
+        .map(|member| {
+            let row = one(
+                graph,
+                mapping,
+                record_mappings
+                    .iter()
+                    .copied()
+                    .filter(|row| {
+                        match (
+                            graph.text(*row, "APPLICATION-RECORD-ELEMENT-REF"),
+                            graph.text(*row, "IMPLEMENTATION-RECORD-ELEMENT-REF"),
+                        ) {
+                            (Some(path), None) => path == member.application_path,
+                            (None, Some(path)) => path == member.implementation_path,
+                            _ => false,
+                        }
+                    })
+                    .collect(),
+                "COM_GROUP_MAPPING",
+            )?;
+            if [
+                "COMPLEX-TYPE-MAPPING",
+                "SENDER-TO-SIGNAL-TEXT-TABLE-MAPPING",
+                "SIGNAL-TO-RECEIVER-TEXT-TABLE-MAPPING",
+            ]
+            .iter()
+            .any(|tag| !graph.children(row, tag).is_empty())
+            {
+                return Err(invalid());
+            }
+            let signal = graph.target(row, "SYSTEM-SIGNAL-REF").ok_or_else(invalid)?;
+            if !used.insert(signal)
+                || !system_members.iter().any(|reference| {
+                    graph.elements[*reference].text == graph.elements[signal].object
+                })
+            {
+                return Err(invalid());
+            }
+            Ok(SignalBinding {
+                port,
+                implementation: &member.implementation_type,
+                system_signal: signal,
+                group: Some((configuration, group_mapping, signal_group, &member.field)),
+            })
+        })
+        .collect()
+}
+
 pub(in crate::integration) fn inspect_ports(
     graph: &Graph,
     ports: &[super::component::DataPort],
@@ -266,51 +453,17 @@ pub(in crate::integration) fn inspect_ports(
     };
     let mut channels = Vec::new();
     let mut frame_identities = std::collections::BTreeMap::new();
+    let mut bindings = Vec::new();
     for port in ports {
-        let context = graph.index(&port.path)?;
-        let mapping = one(
-            graph,
-            context,
-            graph
-                .descendants(system, "SENDER-RECEIVER-TO-SIGNAL-MAPPING")
-                .into_iter()
-                .filter(|mapping| {
-                    graph
-                        .descendants(*mapping, "CONTEXT-PORT-REF")
-                        .into_iter()
-                        .any(|reference| graph.elements[reference].text == port.path)
-                })
-                .collect(),
-            "SIGNAL_MAPPING",
-        )?;
-        let iref = one(
-            graph,
-            mapping,
-            graph.children(mapping, "DATA-ELEMENT-IREF"),
-            "SIGNAL_MAPPING",
-        )?;
-        if graph.text(iref, "CONTEXT-COMPONENT-REF") != Some(instance)
-            || graph.text(iref, "TARGET-DATA-PROTOTYPE-REF") != Some(port.element.as_str())
-            || graph.text(mapping, "COMMUNICATION-DIRECTION")
-                != Some(if port.read { "IN" } else { "OUT" })
-        {
-            return Err(reject(
-                graph,
-                mapping,
-                "DIRECTION_CONFLICT",
-                crate::product_message!(
-                    "backend.integration.communication.extract_data_mapping_mismatch"
-                ),
-            ));
-        }
-        let system_signal = graph.target(mapping, "SYSTEM-SIGNAL-REF").ok_or_else(|| {
-            reject(
-                graph,
-                mapping,
-                "SIGNAL_MAPPING",
-                crate::product_message!("backend.integration.communication.application_data_mapping_system_signal_missing"),
-            )
-        })?;
+        bindings.extend(source_bindings(graph, system, port, instance)?);
+    }
+    for SignalBinding {
+        port,
+        implementation,
+        system_signal,
+        group,
+    } in bindings
+    {
         let signal = one(
             graph,
             system_signal,
@@ -321,6 +474,20 @@ pub(in crate::integration) fn inspect_ports(
                 .collect(),
             "SIGNAL_MAPPING",
         )?;
+        if let Some((_, group_mapping, signal_group, _)) = group
+            && (!graph
+                .descendants(signal_group, "I-SIGNAL-REF")
+                .iter()
+                .any(|reference| graph.elements[*reference].text == graph.elements[signal].object)
+                || graph.target(group_mapping, "I-SIGNAL-REF").is_some())
+        {
+            return Err(field(
+                graph,
+                signal_group,
+                "COM_GROUP_MAPPING",
+                "I-SIGNAL-REF",
+            ));
+        }
         if !graph.descendants(signal, "DATA-TRANSFORMATIONS").is_empty() {
             return Err(vec![graph.diagnostic(
                 signal,
@@ -330,13 +497,13 @@ pub(in crate::integration) fn inspect_ports(
                 crate::product_message!("backend.integration.communication.untransformed_integer_communication_profile_required"),
             )]);
         }
-        let implementation = SignalInteger::read(graph, graph.index(&port.implementation_type)?)?;
+        let implementation = SignalType::read(graph, graph.index(implementation)?)?;
         // TPS_SYST_02001/02006 select the source before checking the representation.
         // The selected ComSpecs have no network override. Their implementation type
         // already comes from the owning InternalBehavior's DataTypeMap.
         let network = match graph.text(signal, "DATA-TYPE-POLICY") {
             Some("NETWORK-REPRESENTATION-FROM-COM-SPEC") => implementation,
-            None | Some("LEGACY" | "OVERRIDE") => SignalInteger::read(graph, signal)?,
+            None | Some("LEGACY" | "OVERRIDE") => SignalType::read(graph, signal)?,
             _ => return Err(field(graph, signal, "TYPE_CONFLICT", "DATA-TYPE-POLICY")),
         };
         if implementation != network {
@@ -348,7 +515,7 @@ pub(in crate::integration) fn inspect_ports(
             ));
         }
         let bit_length = number(graph.text(signal, "LENGTH"))
-            .filter(|width| (1..=network.bits).contains(width))
+            .filter(|width| network.accepts_width(*width))
             .ok_or_else(|| field(graph, signal, "LENGTH_CONFLICT", "LENGTH"))?;
         let signal_mapping = one(
             graph,
@@ -372,7 +539,31 @@ pub(in crate::integration) fn inspect_ports(
                     ),
                 )
             })?;
-        let (start_bit, big_endian) = mapping_position(graph, signal_mapping)?;
+        if group.is_some_and(|(_, group_mapping, _, _)| !graph.within(group_mapping, pdu)) {
+            return Err(field(
+                graph,
+                signal_mapping,
+                "COM_GROUP_MAPPING",
+                "I-SIGNAL-GROUP-REF",
+            ));
+        }
+        let array = network.native == "uint8_n";
+        let (start_bit, big_endian) = if array {
+            let position = number(graph.text(signal_mapping, "START-POSITION"))
+                .filter(|position| position % 8 == 0)
+                .ok_or_else(|| field(graph, signal_mapping, "LENGTH_CONFLICT", "START-POSITION"))?;
+            if graph.text(signal_mapping, "PACKING-BYTE-ORDER") != Some("OPAQUE") {
+                return Err(field(
+                    graph,
+                    signal_mapping,
+                    "TYPE_CONFLICT",
+                    "PACKING-BYTE-ORDER",
+                ));
+            }
+            (position, false)
+        } else {
+            mapping_position(graph, signal_mapping)?
+        };
         let pdu_length = payload_length(graph, pdu, "LENGTH")?;
         if occupied_bits(start_bit, bit_length, big_endian)
             .any(|bit| bit >= u32::from(pdu_length) * 8)
@@ -500,15 +691,24 @@ pub(in crate::integration) fn inspect_ports(
         let com_signal = one(
             graph,
             signal_mapping,
-            containers(graph, "ComSignal")
-                .into_iter()
-                .filter(|signal| {
-                    value(graph, *signal, "ComSystemTemplateSystemSignalRef", true)
+            containers(
+                graph,
+                if group.is_some() {
+                    "ComGroupSignal"
+                } else {
+                    "ComSignal"
+                },
+            )
+            .into_iter()
+            .filter(|signal| {
+                group.is_none_or(|(owner, _, _, _)| graph.within(*signal, owner))
+                    && value(graph, *signal, "ComSystemTemplateSystemSignalRef", true)
                         == Some(graph.elements[signal_mapping].object.as_str())
-                })
-                .collect(),
+            })
+            .collect(),
             "SIGNAL_MAPPING",
         )?;
+        let configured = group.map_or(com_signal, |(owner, _, _, _)| owner);
         for (name, matches) in [
             (
                 "ComBitPosition",
@@ -516,7 +716,19 @@ pub(in crate::integration) fn inspect_ports(
             ),
             (
                 "ComBitSize",
-                number(value(graph, com_signal, "ComBitSize", false)) == Some(bit_length),
+                match network.native {
+                    "uint8_n" => value(graph, com_signal, "ComBitSize", false).is_none(),
+                    "float32" => value(graph, com_signal, "ComBitSize", false)
+                        .is_none_or(|value| number(Some(value)) == Some(bit_length)),
+                    _ => number(value(graph, com_signal, "ComBitSize", false)) == Some(bit_length),
+                },
+            ),
+            (
+                "ComSignalLength",
+                !array || {
+                    number(value(graph, com_signal, "ComSignalLength", false))
+                        == Some(bit_length / 8)
+                },
             ),
             (
                 "ComSignalType",
@@ -526,7 +738,9 @@ pub(in crate::integration) fn inspect_ports(
             (
                 "ComSignalEndianness",
                 value(graph, com_signal, "ComSignalEndianness", false)
-                    == Some(if big_endian {
+                    == Some(if array {
+                        "OPAQUE"
+                    } else if big_endian {
                         "BIG_ENDIAN"
                     } else {
                         "LITTLE_ENDIAN"
@@ -534,32 +748,57 @@ pub(in crate::integration) fn inspect_ports(
             ),
             (
                 "ComTransferProperty",
-                value(graph, com_signal, "ComTransferProperty", false) == Some("PENDING"),
+                value(graph, configured, "ComTransferProperty", false) == Some("PENDING"),
             ),
         ] {
             if !matches {
                 return Err(field(graph, com_signal, "TYPE_CONFLICT", name));
             }
         }
-        let initial_value = value(graph, com_signal, "ComSignalInitValue", false)
-            .and_then(|text| i64::try_from(super::rte_types::integer_constant(text)?).ok())
-            .filter(|value| network.contains(*value, bit_length))
-            .ok_or_else(|| {
-                field(
-                    graph,
-                    com_signal,
-                    "INIT_VALUE_REQUIRED",
-                    "ComSignalInitValue",
-                )
-            })?;
+        let invalid_initial = || {
+            field(
+                graph,
+                com_signal,
+                "INIT_VALUE_REQUIRED",
+                "ComSignalInitValue",
+            )
+        };
+        let initial = value(graph, com_signal, "ComSignalInitValue", false);
+        let (initial_value, array_initial) = if array {
+            let length = usize::from(bit_length / 8);
+            let bytes = match initial {
+                Some(text) => text
+                    .split_ascii_whitespace()
+                    .map(str::parse::<u8>)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| invalid_initial())?,
+                None => vec![0; length],
+            };
+            if bytes.len() != length {
+                return Err(invalid_initial());
+            }
+            (0, bytes)
+        } else {
+            (
+                initial
+                    .and_then(|text| network.constant(text, bit_length))
+                    .ok_or_else(invalid_initial)?,
+                Vec::new(),
+            )
+        };
+        let pdu_reference = if group.is_some() {
+            "ComIPduSignalGroupRef"
+        } else {
+            "ComIPduSignalRef"
+        };
         let com_pdu = one(
             graph,
             com_signal,
             containers(graph, "ComIPdu")
                 .into_iter()
                 .filter(|pdu| {
-                    values(graph, *pdu, "ComIPduSignalRef", true)
-                        .contains(&graph.elements[com_signal].object.as_str())
+                    values(graph, *pdu, pdu_reference, true)
+                        .contains(&graph.elements[configured].object.as_str())
                 })
                 .collect(),
             "SIGNAL_MAPPING",
@@ -668,20 +907,22 @@ pub(in crate::integration) fn inspect_ports(
             ));
         }
         let deadline = if port.read {
-            if !value(graph, com_signal, "ComFirstTimeout", false)
+            if !value(graph, configured, "ComFirstTimeout", false)
                 .is_some_and(super::composition::zero_seconds)
-                || value(graph, com_signal, "ComRxDataTimeoutAction", false) != Some("NONE")
-                || value(graph, com_signal, "ComTimeout", false).and_then(|value| {
+                || value(graph, configured, "ComRxDataTimeoutAction", false) != Some("NONE")
+                || value(graph, configured, "ComTimeout", false).and_then(|value| {
                     if super::composition::zero_seconds(value) {
                         Some(0)
                     } else {
                         milliseconds(value)
                     }
-                }) != port.alive_timeout_ms
+                }) != port
+                    .alive_timeout_ms
+                    .or_else(|| port.queue_length.map(|_| 0))
             {
                 return Err(reject(
                     graph,
-                    com_signal,
+                    configured,
                     "TIMEOUT_CONFLICT",
                     crate::product_message!(
                         "backend.integration.communication.rx_timing_or_action_contract_mismatch"
@@ -692,12 +933,12 @@ pub(in crate::integration) fn inspect_ports(
         } else {
             // The selected Tx PDUs have no transmission deadline monitoring (SWS_Com_00333).
             if ["ComTimeout", "ComFirstTimeout"].into_iter().any(|name| {
-                value(graph, com_signal, name, false)
+                value(graph, configured, name, false)
                     .is_some_and(|text| !super::composition::zero_seconds(text))
             }) {
                 return Err(reject(
                     graph,
-                    com_signal,
+                    configured,
                     "TIMEOUT_CONFLICT",
                     crate::product_message!(
                         "backend.integration.communication.tx_deadline_monitoring_unsupported"
@@ -776,6 +1017,13 @@ pub(in crate::integration) fn inspect_ports(
             big_endian,
             native_type: network.native.into(),
             initial_value,
+            array_initial,
+            queue_length: port.queue_length,
+            group_member: group.map(|(owner, mapping, _, field)| GroupMember {
+                group: graph.elements[owner].object.clone(),
+                mapping: graph.elements[mapping].object.clone(),
+                field: field.to_owned(),
+            }),
             pdu_length,
             frame_mapping: graph.elements[frame_mapping].object.clone(),
             frame_start_bit,
@@ -844,6 +1092,7 @@ pub(in crate::integration) fn validate_layouts(
         first: &'a SignalChannel,
         mapped: BTreeSet<&'a str>,
         members: BTreeSet<&'a str>,
+        groups: BTreeSet<&'a str>,
         deadline_ms: Option<u32>,
     }
     let mut pdus = BTreeMap::new();
@@ -854,6 +1103,7 @@ pub(in crate::integration) fn validate_layouts(
             first,
             mapped,
             members,
+            groups,
             deadline_ms,
         } = pdus
             .entry(signal.com_pdu.as_str())
@@ -861,6 +1111,7 @@ pub(in crate::integration) fn validate_layouts(
                 first: signal,
                 mapped: BTreeSet::new(),
                 members: BTreeSet::new(),
+                groups: BTreeSet::new(),
                 deadline_ms: None,
             });
         if first.system_pdu != signal.system_pdu || first.receive != signal.receive {
@@ -885,7 +1136,12 @@ pub(in crate::integration) fn validate_layouts(
             ));
         }
         mapped.insert(signal.signal_mapping.as_str());
-        members.insert(signal.com_signal.as_str());
+        if let Some(member) = &signal.group_member {
+            mapped.insert(member.mapping.as_str());
+            groups.insert(member.group.as_str());
+        } else {
+            members.insert(signal.com_signal.as_str());
+        }
     }
     for (
         path,
@@ -893,12 +1149,24 @@ pub(in crate::integration) fn validate_layouts(
             first,
             mapped,
             members,
+            groups,
             ..
         },
     ) in pdus
     {
         let com_pdu = graph.index(path)?;
         let actual = values(graph, com_pdu, "ComIPduSignalRef", true);
+        let actual_groups = values(graph, com_pdu, "ComIPduSignalGroupRef", true);
+        if groups.len() != actual_groups.len()
+            || !actual_groups.iter().all(|group| groups.contains(group))
+        {
+            return Err(field(
+                graph,
+                com_pdu,
+                "SIGNAL_MAPPING",
+                "ComIPduSignalGroupRef",
+            ));
+        }
         if members.len() != actual.len()
             || !actual.into_iter().all(|member| members.contains(member))
         {
@@ -908,13 +1176,24 @@ pub(in crate::integration) fn validate_layouts(
             graph.descendants(graph.index(&first.system_pdu)?, "I-SIGNAL-TO-I-PDU-MAPPING");
         let mut used = BTreeSet::new();
         for mapping in &mappings {
+            if graph.target(*mapping, "I-SIGNAL-GROUP-REF").is_some() {
+                continue;
+            }
             let signal = graph
                 .target(*mapping, "I-SIGNAL-REF")
                 .ok_or_else(|| field(graph, *mapping, "SIGNAL_MAPPING", "I-SIGNAL-REF"))?;
             let length = number(graph.text(signal, "LENGTH"))
-                .filter(|length| (1..=64).contains(length))
+                .filter(|length| (1..=u16::from(first.pdu_length) * 8).contains(length))
                 .ok_or_else(|| field(graph, signal, "LENGTH_CONFLICT", "LENGTH"))?;
-            let (start, big_endian) = mapping_position(graph, *mapping)?;
+            let (start, big_endian) = if graph.text(*mapping, "PACKING-BYTE-ORDER")
+                == Some("OPAQUE")
+            {
+                let start = number(graph.text(*mapping, "START-POSITION"))
+                    .ok_or_else(|| field(graph, *mapping, "LENGTH_CONFLICT", "START-POSITION"))?;
+                (start, false)
+            } else {
+                mapping_position(graph, *mapping)?
+            };
             for bit in occupied_bits(start, length, big_endian) {
                 if bit >= u32::from(first.pdu_length) * 8 {
                     return Err(field(graph, *mapping, "LENGTH_CONFLICT", "START-POSITION"));

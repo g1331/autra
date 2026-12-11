@@ -363,12 +363,36 @@ pub(super) fn emit_os_and_cfg_headers(
                 .map(|signal| signal.pdu_length)
                 .max()
                 .unwrap_or(1);
+            let mut seen = std::collections::BTreeSet::new();
+            let array_bytes: usize = signals
+                .iter()
+                .filter(|signal| seen.insert(&signal.com_signal))
+                .map(|signal| signal.array_initial.len())
+                .sum();
+            let (snapshot_capacity, snapshot_width) = super::super::com::snapshot_capacity(signals);
+            let group_count = description
+                .handles
+                .iter()
+                .filter(|handle| handle.domain == "com_signal_group")
+                .count();
+            let com = description.ecu_com()?;
+            let deferred_capacity: u64 = signals::pdus(signals)
+                .map(|signal| {
+                    (u64::from(signal.pdu_length) + 1)
+                        * u64::from(com.deferred.get(&signal.com_pdu).copied().unwrap_or(0))
+                })
+                .sum();
             body.push('\n');
             body.push_str(&c_layout::commented_defines(
                 &[
                     ("COM_PDU_CAPACITY", format!("{pdus}u")),
                     ("COM_SIGNAL_CAPACITY", format!("{signals_count}u")),
                     ("COM_PAYLOAD_CAPACITY", format!("{payload}u")),
+                    ("COM_ARRAY_CAPACITY", format!("{array_bytes}u")),
+                    ("COM_GROUP_CAPACITY", format!("{group_count}u")),
+                    ("COM_SNAPSHOT_CAPACITY", format!("{snapshot_capacity}u")),
+                    ("COM_SNAPSHOT_VALUE_CAPACITY", format!("{snapshot_width}u")),
+                    ("COM_DEFERRED_CAPACITY", format!("{deferred_capacity}u")),
                 ],
                 "Storage capacity derived from the selected COM layout.",
             ));
@@ -508,6 +532,17 @@ pub(super) fn emit_schm_and_target_headers(
         })
         .ok_or_else(failure)?;
     let io = description.event_mask(&description.schedule.input_event)?;
+    let mut data_received_mask = 0;
+    for activation in description
+        .schedule
+        .data_received
+        .iter()
+        .filter(|activation| activation.task == description.schedule.task)
+    {
+        if let Some(event) = &activation.os_event {
+            data_received_mask |= description.event_mask(event)?;
+        }
+    }
     let path = "include/Ecu_TargetConfig.h";
     let defines = c_layout::commented_defines(
         &[
@@ -537,6 +572,10 @@ pub(super) fn emit_schm_and_target_headers(
                 format!("{}u", description.event_mask(&work.os_event)?),
             ),
             ("ECU_TARGET_EVENT_PERIODIC", format!("{periodic_mask}u")),
+            (
+                "ECU_TARGET_EVENT_DATA_RECEIVED",
+                format!("{data_received_mask}u"),
+            ),
             ("ECU_TARGET_EVENT_IO", format!("{io}u")),
         ],
         "Validated target handle or limit.",
@@ -546,13 +585,18 @@ pub(super) fn emit_schm_and_target_headers(
     } else {
         "STD_OFF"
     };
+    let reception = if data_received_mask == 0 {
+        "STD_OFF"
+    } else {
+        "STD_ON"
+    };
     let text = outputs::render(
         outputs.template(ECU, path)?,
         path,
         &[outputs::Edit::Once(
             "@DEFINES@",
             &format!(
-                "#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n{defines}",
+                "#define ECU_TARGET_PERSISTENCE {persistence} /**< ECUC selects a Fee and NvM configuration. */\n#define ECU_TARGET_DATA_RECEIVED_ENABLED {reception} /**< ECUC maps reception events to the owner task. */\n{defines}",
             ),
         )],
     )?;

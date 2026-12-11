@@ -170,7 +170,32 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     config.push_str(
         r#"    return (Can_HostFlush() == ECU_OK) ? E_OK : E_NOT_OK;
 }
-RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
+"#,
+    );
+    let mut activations = description
+        .schedule
+        .data_received
+        .iter()
+        .filter(|activation| activation.task == description.schedule.task)
+        .collect::<Vec<_>>();
+    activations.sort_by_key(|activation| activation.position);
+    if !activations.is_empty() {
+        config.push_str("RTE_Ecu_CODE void Ecu_StackRunDataReceived(EventMaskType events)\n{\n");
+        for activation in activations {
+            let event = activation
+                .os_event
+                .as_ref()
+                .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.event))?;
+            let mask = description.event_mask(event)?;
+            config.push_str(&format!(
+                "    if ((events & {mask}u) != 0u) {{\n        {}();\n    }}\n",
+                activation.symbol
+            ));
+        }
+        config.push_str("}\n");
+    }
+    config.push_str(
+        r#"RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
 {
     Std_ReturnType status = E_OK;
 "#,

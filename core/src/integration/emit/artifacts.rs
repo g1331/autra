@@ -1049,7 +1049,11 @@ fn render_native_base_types(
             }
         } else if matches!(
             native.as_str(),
-            "Com_SignalIdType" | "CbkHandleIdType" | "uint16_t" | "Can_HwHandleType"
+            "Com_SignalIdType"
+                | "Com_SignalGroupIdType"
+                | "CbkHandleIdType"
+                | "uint16_t"
+                | "Can_HwHandleType"
         ) {
             16
         } else if underlying == "uint32"

@@ -47,13 +47,16 @@ pub(in crate::integration) fn rte_sections(
             sections.push((scope.into(), "CODE"));
         }
         sections.push((scope.into(), "CONST_UNSPECIFIED"));
-        if receivers.iter().any(|receiver| receiver.scope == scope) {
-            sections.push((scope.into(), "VAR_INIT_UNSPECIFIED"));
-        }
         if receivers
             .iter()
-            .any(|receiver| receiver.scope == scope && (receiver.received || receiver.expired))
+            .any(|receiver| receiver.scope == scope && receiver.queue_length.is_none())
         {
+            sections.push((scope.into(), "VAR_INIT_UNSPECIFIED"));
+        }
+        if receivers.iter().any(|receiver| {
+            receiver.scope == scope
+                && (receiver.received || receiver.expired || receiver.queue_length.is_some())
+        }) {
             sections.push((scope.into(), "VAR_CLEARED_UNSPECIFIED"));
         }
     }

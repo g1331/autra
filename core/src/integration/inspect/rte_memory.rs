@@ -7,6 +7,9 @@ pub(in crate::integration) struct Receiver {
     pub name: String,
     pub native_type: String,
     pub initial_value: i64,
+    pub array_initial: Vec<u8>,
+    pub record_initial: Vec<String>,
+    pub queue_length: Option<u16>,
     pub received: bool,
     pub expired: bool,
 }
@@ -25,14 +28,22 @@ pub(in crate::integration) fn receivers(composition: &CompositionContract) -> Ve
                 .iter()
                 .any(|network| network.endpoint == endpoint);
             output.push(Receiver {
-                received: network
-                    || (port.handle_never_received && composition.data_connected(&endpoint)),
-                expired: network,
+                received: port.queue_length.is_none()
+                    && (network
+                        || (port.handle_never_received && composition.data_connected(&endpoint))),
+                expired: network && port.queue_length.is_none(),
                 endpoint,
                 scope: super::short_name(&component.component).into(),
                 name: format!("rte_value_{}", output.len()),
                 native_type: port.c_type.clone(),
                 initial_value: port.initial_value,
+                array_initial: port.array_initial.clone(),
+                record_initial: port
+                    .record_members
+                    .iter()
+                    .map(|member| format!(".{} = {}", member.field, member.initializer))
+                    .collect(),
+                queue_length: port.queue_length,
             });
         }
     }
@@ -59,9 +70,20 @@ pub(in crate::integration) fn description(
     ]);
     let mut variables = String::new();
     let mut constants = String::new();
-    let object = |tag: &str, name: &str, datatype: &str| {
+    let mut arrays = String::new();
+    let props = |body: &str| {
         format!(
-            "<{tag}><SHORT-NAME>{name}</SHORT-NAME><TYPE-TREF DEST=\"IMPLEMENTATION-DATA-TYPE\">/AUTOSAR_Rte/{datatype}</TYPE-TREF></{tag}>"
+            "<SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL>{body}</SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS>"
+        )
+    };
+    let object = |tag: &str, name: &str, datatype: &str| {
+        let reference = if datatype.starts_with('/') {
+            datatype.to_owned()
+        } else {
+            format!("/AUTOSAR_Rte/{datatype}")
+        };
+        format!(
+            "<{tag}><SHORT-NAME>{name}</SHORT-NAME><TYPE-TREF DEST=\"IMPLEMENTATION-DATA-TYPE\">{reference}</TYPE-TREF></{tag}>"
         )
     };
     for (name, datatype) in [
@@ -71,11 +93,45 @@ pub(in crate::integration) fn description(
         variables.push_str(&object("VARIABLE-DATA-PROTOTYPE", name, datatype));
     }
     for receiver in receivers(composition) {
-        scalars.insert(receiver.native_type.clone());
+        let datatype = if receiver.array_initial.is_empty() && receiver.record_initial.is_empty() {
+            scalars.insert(receiver.native_type.clone());
+            format!("/AUTOSAR_Rte/RteMemory_{}", receiver.native_type)
+        } else {
+            let port = composition
+                .components
+                .iter()
+                .flat_map(|component| &component.data_ports)
+                .find(|port| port.path == receiver.endpoint.port)
+                .ok_or_else(|| super::PlanDiagnostic::plan_premise(&receiver.endpoint.port))?;
+            port.implementation_type.clone()
+        };
+        if let Some(depth) = receiver.queue_length {
+            let name = receiver.name;
+            let fifo_type = format!("RteMemory_{name}_fifo");
+            let leaf = props(&format!(
+                "<IMPLEMENTATION-DATA-TYPE-REF DEST=\"IMPLEMENTATION-DATA-TYPE\">{datatype}</IMPLEMENTATION-DATA-TYPE-REF>"
+            ));
+            arrays.push_str(&format!(
+                "<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{fifo_type}</SHORT-NAME><CATEGORY>ARRAY</CATEGORY><SUB-ELEMENTS><IMPLEMENTATION-DATA-TYPE-ELEMENT><SHORT-NAME>Sample</SHORT-NAME><CATEGORY>TYPE_REFERENCE</CATEGORY><ARRAY-SIZE>{depth}</ARRAY-SIZE><ARRAY-SIZE-SEMANTICS>FIXED-SIZE</ARRAY-SIZE-SEMANTICS>{leaf}</IMPLEMENTATION-DATA-TYPE-ELEMENT></SUB-ELEMENTS></IMPLEMENTATION-DATA-TYPE>"
+            ));
+            for (suffix, datatype) in [
+                ("fifo", fifo_type.as_str()),
+                ("head", "RteMemory_uint16"),
+                ("count", "RteMemory_uint16"),
+                ("lost", "RteMemory_boolean"),
+            ] {
+                variables.push_str(&object(
+                    "VARIABLE-DATA-PROTOTYPE",
+                    &format!("{name}_{suffix}"),
+                    datatype,
+                ));
+            }
+            continue;
+        }
         variables.push_str(&object(
             "VARIABLE-DATA-PROTOTYPE",
             &receiver.name,
-            &format!("RteMemory_{}", receiver.native_type),
+            &datatype,
         ));
         if receiver.received {
             variables.push_str(&object(
@@ -105,11 +161,6 @@ pub(in crate::integration) fn description(
             &format!("RteMemory_{}", machine.base_type()),
         ));
     }
-    let props = |body: &str| {
-        format!(
-            "<SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL>{body}</SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS>"
-        )
-    };
     let mut types = String::new();
     for native in scalars {
         let underlying = composition
@@ -127,11 +178,14 @@ pub(in crate::integration) fn description(
             "BOOLEAN"
         } else if underlying.starts_with("sint") {
             "2C"
+        } else if underlying == "float32" {
+            "IEEE754"
         } else {
             "NONE"
         };
         types.push_str(&format!("<SW-BASE-TYPE><SHORT-NAME>RteMemoryBase_{native}</SHORT-NAME><CATEGORY>FIXED_LENGTH</CATEGORY><BASE-TYPE-SIZE>{bits}</BASE-TYPE-SIZE><BASE-TYPE-ENCODING>{encoding}</BASE-TYPE-ENCODING><NATIVE-DECLARATION>{native}</NATIVE-DECLARATION></SW-BASE-TYPE><IMPLEMENTATION-DATA-TYPE><SHORT-NAME>RteMemory_{native}</SHORT-NAME><CATEGORY>VALUE</CATEGORY>{}</IMPLEMENTATION-DATA-TYPE>", props(&format!("<BASE-TYPE-REF DEST=\"SW-BASE-TYPE\">/AUTOSAR_Rte/RteMemoryBase_{native}</BASE-TYPE-REF>"))));
     }
+    types.push_str(&arrays);
     let element = |name: &str, target: &str| {
         format!(
             "<IMPLEMENTATION-DATA-TYPE-ELEMENT><SHORT-NAME>{name}</SHORT-NAME><CATEGORY>TYPE_REFERENCE</CATEGORY>{}</IMPLEMENTATION-DATA-TYPE-ELEMENT>",

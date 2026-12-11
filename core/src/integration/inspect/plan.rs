@@ -182,12 +182,53 @@ pub(in crate::integration) fn inspect_composition(
         .components
         .iter()
         .flat_map(|component| &component.runnables)
-        .filter(|runnable| runnable.period_ms.is_none() && runnable.event.is_some())
+        .filter(|runnable| {
+            runnable
+                .event
+                .as_ref()
+                .and_then(|event| graph.objects.get(event))
+                .is_some_and(|event| graph.elements[*event].tag == "OPERATION-INVOKED-EVENT")
+        })
         .map(|runnable| runnable.path.clone())
         .collect();
     let persistence = super::persistence::inspect(graph)?;
     let dem = super::dem::inspect(graph, persistence.as_ref())?;
     let mut schedule = schedule::inspect_events(graph, &bindings, &periodic, &servers)?;
+    for component in &composition.components {
+        for runnable in &component.runnables {
+            let Some(event) = runnable.event.as_ref() else {
+                continue;
+            };
+            let index = graph.index(event)?;
+            if graph.elements[index].tag != "DATA-RECEIVED-EVENT" {
+                continue;
+            }
+            let activation = schedule
+                .data_received
+                .iter()
+                .find(|activation| activation.event == *event);
+            if !activation.is_some_and(|activation| {
+                activation.runnable == runnable.path
+                    && component.data_ports.iter().any(|port| {
+                        port.path == activation.port
+                            && port.element == activation.element
+                            && port.read
+                            && (port.queue_length.is_some() || activation.task == schedule.task)
+                    })
+                    && composition.network_endpoints.iter().any(|network| {
+                        network.endpoint.instance == component.instance
+                            && network.endpoint.port == activation.port
+                            && network.endpoint.member == activation.element
+                    })
+            }) {
+                return Err(super::composition::fail(
+                    graph,
+                    index,
+                    "DATA_RECEIVED_MAPPING",
+                ));
+            }
+        }
+    }
     let signals: Vec<_> = composition
         .network_endpoints
         .iter()
@@ -581,6 +622,14 @@ pub(in crate::integration) fn inspect_composition(
                 .map(|signal| signal.com_signal.clone())
                 .collect(),
         ),
+        (
+            "com_signal_group",
+            signals
+                .iter()
+                .filter_map(|signal| signal.group_member.as_ref())
+                .map(|member| member.group.clone())
+                .collect(),
+        ),
     ] {
         let paths = if matches!(
             domain,
@@ -595,7 +644,9 @@ pub(in crate::integration) fn inspect_composition(
                 .collect()
         };
         for (handle, path) in paths.into_iter().enumerate() {
-            if domain == "com_signal" && handle >= usize::from(u16::MAX) {
+            if matches!(domain, "com_signal" | "com_signal_group")
+                && handle >= usize::from(u16::MAX)
+            {
                 return Err(super::signals::field(
                     graph,
                     graph.index(&path)?,
@@ -603,7 +654,7 @@ pub(in crate::integration) fn inspect_composition(
                     "ComHandleId",
                 ));
             }
-            let native = if domain == "com_signal" {
+            let native = if matches!(domain, "com_signal" | "com_signal_group") {
                 super::com::symbolic_name(&path)
             } else {
                 format!("{}_{}", domain, c_name(path.trim_start_matches('/')))

@@ -26,6 +26,23 @@ COM_CODE void Ecu_ComMainFunctionRx(void);
 
 COM_CODE void Ecu_ComMainFunctionTx(void);
 
+/** Read the value associated with the current COM acknowledgment, and the
+ * overflow indication attributed to this delivery. Called only within the
+ * generated RTE acknowledgment, including when the receive I-PDU is stopped.
+ */
+COM_CODE boolean Ecu_ComReadNotification(Com_SignalIdType id, void *value, boolean *lost);
+
+/** Copy all configured members to one RTE record. A non-NULL lost pointer
+ * selects the current callback's snapshot and receives its loss status.
+ * The generated caller supplies a non-NULL member table with count entries. */
+COM_CODE uint8
+Ecu_ComReadGroup(Com_SignalGroupIdType id, void *const *members, uint16 count, boolean *lost);
+
+/** Validate and commit all members of one RTE Tx record within COM_STATE.
+ * The generated caller supplies a non-NULL member table with count entries. */
+COM_CODE uint8
+Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 count);
+
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"
 

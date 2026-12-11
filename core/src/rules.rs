@@ -393,6 +393,8 @@ fn destination_allowed(node: Node<'_, '_>, dest: &str) -> bool {
         "TYPE-TREF" => matches!(
             dest,
             "APPLICATION-PRIMITIVE-DATA-TYPE"
+                | "APPLICATION-RECORD-DATA-TYPE"
+                | "APPLICATION-ARRAY-DATA-TYPE"
                 | "IMPLEMENTATION-DATA-TYPE"
                 | "APPLICATION-SW-COMPONENT-TYPE"
                 | "SERVICE-SW-COMPONENT-TYPE"
@@ -411,7 +413,11 @@ fn destination_allowed(node: Node<'_, '_>, dest: &str) -> bool {
         "CONTEXT-PORT-REF" | "PORT-PROTOTYPE-REF" | "PORT-REF" => {
             matches!(dest, "P-PORT-PROTOTYPE" | "R-PORT-PROTOTYPE")
         }
-        "TARGET-DATA-PROTOTYPE-REF" | "DATA-ELEMENT-REF" => dest == "VARIABLE-DATA-PROTOTYPE",
+        "TARGET-DATA-PROTOTYPE-REF" | "TARGET-DATA-ELEMENT-REF" | "DATA-ELEMENT-REF" => {
+            dest == "VARIABLE-DATA-PROTOTYPE"
+        }
+        "SIGNAL-GROUP-REF" => dest == "SYSTEM-SIGNAL-GROUP",
+        "IMPLEMENTATION-RECORD-ELEMENT-REF" => dest == "IMPLEMENTATION-DATA-TYPE-ELEMENT",
         "TARGET-P-PORT-REF" | "CONTEXT-P-PORT-REF" => dest == "P-PORT-PROTOTYPE",
         "TARGET-R-PORT-REF" | "CONTEXT-R-PORT-REF" => dest == "R-PORT-PROTOTYPE",
         "POSSIBLE-ERROR-REF" => dest == "APPLICATION-ERROR",
@@ -433,7 +439,12 @@ fn destination_allowed(node: Node<'_, '_>, dest: &str) -> bool {
         "SWC-BEHAVIOR-REF" => dest == "SWC-INTERNAL-BEHAVIOR",
         "SWC-RUNNABLE-REF" => dest == "RUNNABLE-ENTITY",
         "BSW-ENTITY-REF" => matches!(dest, "BSW-CALLED-ENTITY" | "BSW-SCHEDULABLE-ENTITY"),
-        "APPLICATION-DATA-TYPE-REF" => dest == "APPLICATION-PRIMITIVE-DATA-TYPE",
+        "APPLICATION-DATA-TYPE-REF" => matches!(
+            dest,
+            "APPLICATION-PRIMITIVE-DATA-TYPE"
+                | "APPLICATION-RECORD-DATA-TYPE"
+                | "APPLICATION-ARRAY-DATA-TYPE"
+        ),
         "BASE-TYPE-REF" => dest == "SW-BASE-TYPE",
         "DATA-TYPE-MAPPING-REF" => dest == "DATA-TYPE-MAPPING-SET",
         "SOFTWARE-COMPOSITION-TREF" => dest == "COMPOSITION-SW-COMPONENT-TYPE",
@@ -494,6 +505,14 @@ fn scalar_valid(value: &str, kind: &str) -> bool {
 
 fn context_accepts(container: &str, owner: &str, child: &str) -> bool {
     match (container, owner) {
+        ("ELEMENTS", "APPLICATION-RECORD-DATA-TYPE") => child == "APPLICATION-RECORD-ELEMENT",
+        ("ELEMENTS", "ARRAY-VALUE-SPECIFICATION") => child == "NUMERICAL-VALUE-SPECIFICATION",
+        ("ELEMENTS", "AR-PACKAGE") => !matches!(
+            child,
+            "APPLICATION-RECORD-ELEMENT"
+                | "NUMERICAL-VALUE-SPECIFICATION"
+                | "ARRAY-VALUE-SPECIFICATION"
+        ),
         ("CONNECTORS", "ECU-INSTANCE") => child == "CAN-COMMUNICATION-CONNECTOR",
         ("CONNECTORS", "COMPOSITION-SW-COMPONENT-TYPE") => child == "ASSEMBLY-SW-CONNECTOR",
         ("ARGUMENTS", "BSW-MODULE-ENTRY") => child == "SW-SERVICE-ARG",
@@ -502,7 +521,10 @@ fn context_accepts(container: &str, owner: &str, child: &str) -> bool {
         ("INTERNAL-BEHAVIORS", _) => child == "SWC-INTERNAL-BEHAVIOR",
         ("EVENTS", "BSW-INTERNAL-BEHAVIOR") => child == "BSW-TIMING-EVENT",
         ("EVENTS", "SWC-INTERNAL-BEHAVIOR") => {
-            matches!(child, "TIMING-EVENT" | "OPERATION-INVOKED-EVENT")
+            matches!(
+                child,
+                "TIMING-EVENT" | "OPERATION-INVOKED-EVENT" | "DATA-RECEIVED-EVENT"
+            )
         }
         ("I-SIGNAL-TRIGGERINGS", "CAN-PHYSICAL-CHANNEL") => child == "I-SIGNAL-TRIGGERING",
         ("I-SIGNAL-TRIGGERINGS", "PDU-TRIGGERING") => {
