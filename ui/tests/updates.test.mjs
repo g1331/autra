@@ -889,7 +889,7 @@ test('SettingsPage allows update check with open projects and gates install only
     currentVersion: '0.1.0',
     available: true,
     version: '0.2.0',
-    notes: 'Release 0.2.0',
+    notes: '## What’s changed\n\n- Fixed Windows Quick Open',
     pubDate: null,
   };
 
@@ -910,6 +910,9 @@ test('SettingsPage allows update check with open projects and gates install only
   const view = render(React.createElement(SettingsPage, { controller: cleanCtrl }));
   const cleanCheckBtn = view.getByRole('button', { name: translate('action.checkUpdates') });
   const cleanInstallBtn = view.getByRole('button', { name: translate('action.installUpdate') });
+  const releaseNotes = view.getByTestId('update-release-notes');
+  expect(releaseNotes.querySelector('h5')?.textContent).toBe('What’s changed');
+  expect(releaseNotes.querySelector('li')?.textContent).toBe('Fixed Windows Quick Open');
   expect(cleanCheckBtn.disabled).toBe(false);
   expect(cleanInstallBtn.disabled).toBe(false);
   expect(cleanCheckBtn.getAttribute('aria-describedby')).toBeNull();

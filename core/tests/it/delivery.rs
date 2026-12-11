@@ -14,6 +14,39 @@ fn signals(root: &Path) -> Workspace {
     standard_named(root, "Delivery")
 }
 
+#[cfg(windows)]
+#[test]
+fn standalone_delivery_builds_with_default_msvc_generator() {
+    use std::process::Command;
+
+    let scratch = Scratch::new();
+    let workspace = signals(&scratch.0.join("Live"));
+    let project = scratch.0.join("package");
+    prepare(&workspace, false).generate(&project).unwrap();
+    let cmake = tooling::cmake_executable();
+    for args in [&["-B", "build"][..], &["--build", "build"]] {
+        let result = Command::new(&cmake)
+            .args(args)
+            .current_dir(&project)
+            .env_remove("CMAKE_GENERATOR")
+            .env_remove("CC")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        println!("{stdout}{stderr}");
+        assert!(result.status.success(), "cmake {args:?}: {stdout}{stderr}");
+        if args[0] == "-B" {
+            assert!(stdout.contains("The C compiler identification is MSVC"));
+            let cache = fs::read_to_string(project.join("build/CMakeCache.txt")).unwrap();
+            assert!(cache.contains("CMAKE_GENERATOR:INTERNAL=Visual Studio "));
+        }
+    }
+    for exe in ["ecu_host_batch.exe", "ecu_probe.exe"] {
+        assert!(project.join("build/Debug").join(exe).is_file(), "{exe}");
+    }
+}
+
 #[test]
 fn delivery_without_an_initialized_application_names_the_missing_initialization() {
     let scratch = Scratch::new();

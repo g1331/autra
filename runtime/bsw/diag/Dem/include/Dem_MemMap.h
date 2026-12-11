@@ -2,6 +2,7 @@
  * Repeated inclusion consumes balanced module markers.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(DEM_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -11,7 +12,7 @@
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_VAR_ACTIVE
-#define DEM_VAR_CLEARED __attribute__((section(".bss")))
+#define DEM_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -28,7 +29,7 @@
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_CONFIG_ACTIVE
-#define DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED __attribute__((section(".data.rel.ro")))
+#define DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
 #elif defined(DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -45,7 +46,7 @@
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_CODE_ACTIVE
-#define DEM_CODE __attribute__((section(".text")))
+#define DEM_CODE MEMMAP_CODE(".text")
 #elif defined(DEM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_STOP_SEC_CODE

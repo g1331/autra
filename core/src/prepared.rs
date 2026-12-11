@@ -415,8 +415,8 @@ fn unique_include_names<'p>(
     Ok(())
 }
 
-/// The standard CMake build of the `target.json` closure: the same translation
-/// units, include paths, flags and libraries `ecu-tool build` uses.
+/// The standalone CMake build uses the same sources, includes and platform
+/// libraries as the controlled `target.json` recipe.
 fn cmake_lists(
     sources: &[&String],
     include_paths: &[&str],
@@ -479,8 +479,16 @@ set(AUTRA_EXTRA_INCLUDES "" CACHE STRING "Optional extra include directories")
 set(AUTRA_CONTROL_SOURCE "" CACHE FILEPATH "Optional native control C source overriding ecu_probe")
 set(AUTRA_EXTRA_SOURCES "" CACHE STRING "Optional extra C sources for ecu_probe")
 
-add_compile_options(${{AUTRA_FLAGS}})
-add_link_options(${{AUTRA_FLAGS}})
+if(MSVC)
+  # MSVC exposes the C99 library and syntax in its C11 mode. Use the
+  # generator's optimization settings, including /RTC1 in Debug.
+  set(CMAKE_C_STANDARD 11)
+  set(CMAKE_C_STANDARD_REQUIRED ON)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+  add_compile_options(${{AUTRA_FLAGS}})
+  add_link_options(${{AUTRA_FLAGS}})
+endif()
 add_library(autra_ecu OBJECT{units}
 )
 target_include_directories(autra_ecu PUBLIC{includes}

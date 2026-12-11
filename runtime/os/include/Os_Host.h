@@ -7,18 +7,30 @@
 #ifndef AUTOSAR_OS_HOST_H
 #define AUTOSAR_OS_HOST_H
 #include "Os_Version.h"
+#include "Autra_Compiler.h"
 
 #include <stdint.h>
-/** SWS_BSW_00121 native GCC TLS mapping; initialized once per host thread. */
-#define OS_HOST_THREAD_LOCAL __thread
-/** Capture the current x64 stack pointer at the call site.
- * @param[out] sp Writable uintptr_t scalar; evaluated once as an assembly output.
+/** SWS_BSW_00121 native TLS mapping; initialized once per host thread. */
+#define OS_HOST_THREAD_LOCAL AUTRA_THREAD_LOCAL
+#if defined(_MSC_VER)
+/** Capture an address in the current x64 stack frame at the call site.
+ * @param[out] sp Writable uintptr_t scalar.
  * @return No value; captures the register into sp.
- * Preconditions: controlled x64 GCC target. Context: current native actor; no blocking.
+ * Preconditions: controlled x64 host target. Context: current native actor; no blocking.
+ * Reentrancy: reentrant; reads only the calling actor register.
+ * Ownership: writes the scalar during expansion; no storage is retained.
+ */
+#define OS_HOST_STACK_POINTER(sp) ((sp) = (uintptr_t)_AddressOfReturnAddress())
+#else
+/** Capture an address in the current x64 stack frame at the call site.
+ * @param[out] sp Writable uintptr_t scalar.
+ * @return No value; captures the register into sp.
+ * Preconditions: controlled x64 host target. Context: current native actor; no blocking.
  * Reentrancy: reentrant; reads only the calling actor register.
  * Ownership: writes the scalar during expansion; no storage is retained.
  */
 #define OS_HOST_STACK_POINTER(sp) __asm__ volatile("movq %%rsp, %0" : "=r"(sp))
+#endif
 #include "Os_HostTypes.h"
 
 #define OS_START_SEC_CODE

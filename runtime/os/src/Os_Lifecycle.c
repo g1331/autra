@@ -85,11 +85,15 @@ OS_MEMMAP const volatile Os_Atomic32Type *const Os_ArtiOsReady =
 #define OS_STOP_SEC_CONST_PTR
 #include "Os_MemMap.h"
 
+#define OS_START_SEC_VAR_CLEARED_32
+#include "Os_MemMap.h"
+OS_MEMMAP static volatile Os_Atomic32Type
+    shutdown_reason; /**< Atomic close reason; a native stack fault overrides; no Init reset. */
+#define OS_STOP_SEC_VAR_CLEARED_32
+#include "Os_MemMap.h"
+
 #define OS_START_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
-OS_MEMMAP static StatusType
-    shutdown_reason; /**< Atomic close reason; a native stack fault overrides; no Init reset. */
-
 OS_MEMMAP static AppModeType startup_mode; /**< Startup-only selected AppMode; no Init reset. */
 
 OS_MEMMAP static uint8
@@ -360,14 +364,14 @@ OS_MEMMAP sint32 Os_TargetReady(void)
     return serving;
 }
 
-OS_MEMMAP static void __attribute__((noreturn)) report_and_exit(void)
+OS_MEMMAP static AUTRA_NORETURN void report_and_exit(void)
 {
     sint32 output_failed = 0;
     Os_StackCheck();
     if (Os_StackHasFault() != 0) {
-        __atomic_store_n(&shutdown_reason, E_OS_STACKFAULT, __ATOMIC_SEQ_CST);
+        (void)Os_HostAtomicExchange(&shutdown_reason, E_OS_STACKFAULT);
     }
-    const StatusType reason = __atomic_load_n(&shutdown_reason, __ATOMIC_SEQ_CST);
+    const StatusType reason = (StatusType)Os_HostAtomicLoad(&shutdown_reason);
     Os_ShutdownHookInvoke(reason);
     Os_HookObserveShutdown();
     if (Os_StackReport() != 0) {
@@ -522,7 +526,7 @@ OS_MEMMAP void Os_BackendSignalStackFault(char failed_role)
 {
     (void)InterlockedOr(&activation_admission, 2);
     (void)InterlockedExchange(&os_backend_ready, 0);
-    __atomic_store_n(&shutdown_reason, E_OS_STACKFAULT, __ATOMIC_SEQ_CST);
+    (void)Os_HostAtomicExchange(&shutdown_reason, E_OS_STACKFAULT);
     if (failed_role == 'C') {
         (void)InterlockedExchange(&controller_healthy[0], 0);
     } else if (failed_role == 'D') {
@@ -574,7 +578,7 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error)
     Os_TimeClose();
     Os_MailboxClose();
     if (((uint32)InterlockedOr(&activation_admission, 2) & 2u) == 0u) {
-        __atomic_store_n(&shutdown_reason, error, __ATOMIC_SEQ_CST);
+        (void)Os_HostAtomicExchange(&shutdown_reason, error);
         (void)InterlockedExchange(&os_backend_ready, 0);
         if (InterlockedCompareExchange(&controller_healthy[0], 0, 0) == 0) {
             if (InterlockedCompareExchange(&controller_healthy[1], 0, 0) == 0) {
@@ -660,7 +664,7 @@ OS_MEMMAP void Os_BackendStackFault(char failed_role)
     Os_MailboxClose();
     (void)InterlockedOr(&activation_admission, 2);
     (void)InterlockedExchange(&os_backend_ready, 0);
-    __atomic_store_n(&shutdown_reason, E_OS_STACKFAULT, __ATOMIC_SEQ_CST);
+    (void)Os_HostAtomicExchange(&shutdown_reason, E_OS_STACKFAULT);
     if (failed_role == 'C') {
         (void)InterlockedExchange(&controller_healthy[0], 0);
     } else if (failed_role == 'D') {

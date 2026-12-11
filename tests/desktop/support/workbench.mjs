@@ -867,6 +867,7 @@ export async function openWorkbench(name, options) {
     screenshot,
     resize,
     key,
+    sendWindowsKeys: session.sendWindowsKeys,
     pointer,
     media,
     scratch,

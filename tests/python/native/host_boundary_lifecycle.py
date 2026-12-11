@@ -396,7 +396,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                     self.assertEqual(text.count(anchor), 1)
                     text = text.replace(anchor, anchor + "void Os_TestBeforeReasonStore(StatusType value);\n"
                                         "void Os_TestAfterReasonStore(StatusType value);\n", 1)
-                    pattern = r"(?m)^( +)(__atomic_store_n\(&shutdown_reason, (E_OS_STACKFAULT|error), __ATOMIC_SEQ_CST\);)$"
+                    pattern = r"(?m)^( +)(\(void\)Os_HostAtomicExchange\(&shutdown_reason, (E_OS_STACKFAULT|error)\);)$"
                     self.assertEqual(len(re.findall(pattern, text)), 4)
 
                     def handshake(match, variant=variant):

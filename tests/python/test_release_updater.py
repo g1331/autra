@@ -422,13 +422,21 @@ class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
         self.assertEqual(len(commands), 1)
         self.assertIn("repos/g1331/autra/releases/472194657/assets?per_page=100", commands[0])
 
-    def test_downloads_rewrites_and_uploads_with_clobber(self):
+    def test_preserves_existing_notes_when_rewriting_with_clobber(self):
+        self._assert_normalized_notes("v0.2.0", "Release v0.2.0", None)
+
+    def test_fills_empty_nightly_notes_from_versioned_release(self):
+        self._assert_normalized_notes(
+            "v0.1.1-nightly.20261211.23", "", "## What's Changed\n\n- 修复 Windows 快捷键"
+        )
+
+    def _assert_normalized_notes(self, tag: str, notes: str, release_body: str | None):
         commands: list[list[str]] = []
         uploaded_payload: dict | None = None
-        assets = _sample_assets("v0.2.0")
+        assets = _sample_assets(tag)
         raw_manifest = {
             "version": "0.2.0",
-            "notes": "Release v0.2.0",
+            "notes": notes,
             "pub_date": "2026-12-07T12:00:00Z",
             "platforms": {
                 "windows-x86_64": {
@@ -449,6 +457,8 @@ class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([assets]), "")
             if cmd[:2] == ["gh", "api"] and "Accept: application/octet-stream" in cmd:
                 return subprocess.CompletedProcess(cmd, 0, json.dumps(raw_manifest), "")
+            if cmd == ["gh", "api", f"repos/{REPO}/releases/472194657"] and release_body is not None:
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"body": release_body}), "")
             if cmd[:3] == ["gh", "release", "upload"]:
                 upload_path = Path(cmd[4])
                 self.assertEqual(upload_path.name, "latest.json")
@@ -459,30 +469,30 @@ class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
         updated = normalize_release_updater_manifest(
             repo=REPO,
             release_id="472194657",
-            tag="v0.2.0",
+            tag=tag,
             runner=fake_runner,
         )
         self.assertTrue(updated)
-        self.assertEqual(len(commands), 3)
+        self.assertEqual(len(commands), 4 if release_body is not None else 3)
         self.assertEqual(
             commands[1],
             ["gh", "api", "-H", "Accept: application/octet-stream", f"repos/{REPO}/releases/assets/845284656"],
         )
-        self.assertEqual(commands[2][:4], ["gh", "release", "upload", "v0.2.0"])
-        self.assertIn("--clobber", commands[2])
-        self.assertIn(REPO, commands[2])
+        self.assertEqual(commands[-1][:4], ["gh", "release", "upload", tag])
+        self.assertIn("--clobber", commands[-1])
+        self.assertIn(REPO, commands[-1])
         assert uploaded_payload is not None
         self.assertEqual(uploaded_payload["version"], "0.2.0")
-        self.assertEqual(uploaded_payload["notes"], "Release v0.2.0")
+        self.assertEqual(uploaded_payload["notes"], release_body if release_body is not None else notes)
         self.assertEqual(uploaded_payload["pub_date"], "2026-12-07T12:00:00Z")
         self.assertEqual(uploaded_payload["platforms"]["windows-x86_64"]["signature"], "SIG-WIN")
         self.assertEqual(
             uploaded_payload["platforms"]["windows-x86_64"]["url"],
-            f"https://github.com/{REPO}/releases/download/v0.2.0/Autra_0.1.1-nightly.20261207.8_x64-setup.exe",
+            f"https://github.com/{REPO}/releases/download/{tag}/Autra_0.1.1-nightly.20261207.8_x64-setup.exe",
         )
         self.assertEqual(
             uploaded_payload["platforms"]["linux-x86_64"]["url"],
-            f"https://github.com/{REPO}/releases/download/v0.2.0/Autra_0.1.1-nightly.20261207.8_amd64.AppImage",
+            f"https://github.com/{REPO}/releases/download/{tag}/Autra_0.1.1-nightly.20261207.8_amd64.AppImage",
         )
 
     def test_validation_failure_aborts_before_upload(self):

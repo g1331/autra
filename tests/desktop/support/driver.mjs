@@ -561,6 +561,7 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
   }
   const route = (suffix) => `/session/${session}${suffix}`;
   const pressed = {
+    F5: '\uE035',
     Escape: '',
     Tab: '',
     Home: '\uE011',
@@ -645,6 +646,21 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
         ],
       });
       await client.request('DELETE', route('/actions'));
+    },
+    async sendWindowsKeys(keys) {
+      // EdgeDriver sends keys inside the webview. Exercise the browser
+      // accelerator boundary with OS input in the isolated Windows session.
+      const owned = await processTree(driverProcess.pid);
+      const app = owned.find(
+        (process) => process.name.toLowerCase() === path.basename(application).toLowerCase(),
+      );
+      assert(app, 'Desktop application must be owned by the test driver');
+      const sequence = keys.replaceAll("'", "''");
+      await powershell(
+        '$shell = New-Object -ComObject WScript.Shell; ' +
+          `if (!$shell.AppActivate(${app.pid})) { throw 'Unable to activate the test window' }; ` +
+          `$shell.SendKeys('${sequence}')`,
+      );
     },
     async pointer(x, y) {
       await client.request('POST', route('/actions'), {

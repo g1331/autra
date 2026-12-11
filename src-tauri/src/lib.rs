@@ -166,6 +166,11 @@ fn commit_save(
 pub fn run() {
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
+    // Tauri applies WebView2 Settings3 before its first navigation.
+    #[cfg(windows)]
+    for window in &mut context.config_mut().app.windows {
+        window.browser_accelerator_keys = false;
+    }
     #[cfg(all(windows, feature = "native-webdriver"))]
     verification::hand_webview2_to_driver(context.config_mut());
     let builder = tauri::Builder::default()

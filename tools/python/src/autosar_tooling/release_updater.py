@@ -320,6 +320,20 @@ def normalize_release_updater_manifest(
     original = json.loads(raw_manifest)
     rewritten = rewrite_updater_manifest(original, assets, repo=repo, tag=tag)
 
+    # tauri-action's releaseId path can leave notes empty even when the draft
+    # has a changelog. This runs before the versioned asset is copied to nightly.
+    notes = rewritten.get("notes")
+    if not isinstance(notes, str) or not notes.strip():
+        release = runner(
+            ["gh", "api", f"repos/{repo}/releases/{release_id}"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        body = json.loads(release.stdout).get("body")
+        if isinstance(body, str) and body.strip():
+            rewritten["notes"] = body
+
     for platform, entry in rewritten["platforms"].items():
         old_url = original["platforms"][platform]["url"]
         new_url = entry["url"]

@@ -720,10 +720,22 @@ pub(crate) fn metadata(
 
 /// Standard CMake + Ninja + ctest instructions (zero Python required).
 pub(crate) fn native_build_prerequisites(target: BuildTarget) -> String {
-    let (platform, shell) = if target == BuildTarget::WindowsX64ControlledV1 {
-        ("Windows x64 (MinGW GCC + CMake + Ninja)", "powershell")
+    let (platform, shell, visual_studio) = if target == BuildTarget::WindowsX64ControlledV1 {
+        (
+            "Windows x64 (MinGW GCC + CMake + Ninja)",
+            "powershell",
+            r#"
+With Visual Studio 2022 or later and the C++ desktop workload, use CMake's default Visual Studio generator. Use a separate build directory if Ninja is already configured.
+
+```powershell
+cmake -B build-vs
+cmake --build build-vs
+ctest --test-dir build-vs -C Debug --output-on-failure
+```
+"#,
+        )
     } else {
-        ("Linux x64 (GCC + CMake + Ninja)", "sh")
+        ("Linux x64 (GCC + CMake + Ninja)", "sh", "")
     };
     format!(
         r#"Build and test offline on {platform} using standard CMake + Ninja + CTest. No Python, Git, Rust, Node or repository checkout is required.
@@ -735,6 +747,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 The generated `.clangd` directs clangd to `build/compile_commands.json` when you open this project. To build out of tree, replace `build` with a directory such as `../ecu-build` in the three commands and point clangd to that directory.
+{visual_studio}
 "#
     )
 }

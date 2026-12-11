@@ -3,6 +3,7 @@
  * in the toolchain's TLS sections. This mapping makes no MCU placement claim.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
+#include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #if defined(ECU_HOSTBUSSM_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
@@ -11,7 +12,7 @@
 #error "Nested Ecu_HostBusSM memory section"
 #endif
 #define ECU_HOSTBUSSM_MEMMAP_VAR_ACTIVE
-#define ECU_HOSTBUSSM_VAR_CLEARED __attribute__((section(".bss")))
+#define ECU_HOSTBUSSM_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -27,7 +28,7 @@
 #error "Nested Ecu_HostBusSM memory section"
 #endif
 #define ECU_HOSTBUSSM_MEMMAP_CODE_ACTIVE
-#define ECU_HOSTBUSSM_CODE __attribute__((section(".text")))
+#define ECU_HOSTBUSSM_CODE MEMMAP_CODE(".text")
 #elif defined(ECU_HOSTBUSSM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECU_HOSTBUSSM_STOP_SEC_CODE
