@@ -881,7 +881,7 @@ pub(in crate::integration) fn type_headers(
             r#"/** @file EcuC-selected communication widths. */
 {guard_start}{includes}#include "ComStack_Version.h"
 #include "Platform_Types.h"
-{types}/** PDU handle width selected by EcuC PduIdTypeEnum. */
+{macros}{length_limit}{types}/** PDU handle width selected by EcuC PduIdTypeEnum. */
 typedef {} PduIdType;
 
 /** PDU byte-count width selected by EcuC PduLengthTypeEnum. */
@@ -892,6 +892,14 @@ typedef {} PduLengthType;
             integer(communication.pdu_length_type),
             guard_start = c_layout::header_start("COMSTACK_CFG_H"),
             includes = c_layout::banner("Includes"),
+            macros = c_layout::banner("Public Macros"),
+            length_limit = c_layout::commented_defines(
+                &[(
+                    "COMSTACK_PDU_LENGTH_MAX",
+                    format!("{}u", communication.pdu_length_type.maximum()),
+                )],
+                "Maximum PduLengthType value.",
+            ),
             types = c_layout::banner("Public Types"),
         ),
     ));

@@ -866,16 +866,15 @@ static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_Work
             error = CANTP_E_PADDING; /* Rejected; a reception in progress continues. */
         } else if ((start.total != 0u) && (connection->rx.state == CANTP_RX_IDLE)) {
             const uint32 total = start.total;
-            const PduLengthType sdu_length = (PduLengthType)total;
-            if ((connection->config->functional_rx == TRUE) &&
-                (total > connection->config->maximum_length)) {
-                error = CANTP_E_COM;
-            } else if (total > (uint32)(PduLengthType)UINT32_MAX) {
-                /* The upper API cannot represent this wire length (SWS_CanTp_00352).
-                 * Do not admit a truncated N-SDU or fabricate an upper overflow result. */
+            const uint32 maximum = (connection->config->functional_rx == TRUE)
+                ? connection->config->maximum_length
+                : COMSTACK_PDU_LENGTH_MAX;
+            if (total > maximum) {
+                /* Refuse oversized functional SFs or lengths the upper API cannot represent
+                 * (SWS_CanTp_00352) before admission. */
                 error = CANTP_E_COM;
             } else {
-                connection->rx.total = sdu_length;
+                connection->rx.total = (PduLengthType)total;
                 connection->rx.rx_dl = (work->length <= CANTP_MIN_PADDED_DL)
                     ? CANTP_MIN_PADDED_DL
                     : (uint8)work->length; /* SWS_CanTp_00350 */
