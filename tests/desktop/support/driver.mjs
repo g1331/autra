@@ -647,7 +647,7 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
       });
       await client.request('DELETE', route('/actions'));
     },
-    async sendWindowsKeys(keys) {
+    async sendWindowsKey(value, { ctrl = false, shift = false } = {}) {
       // EdgeDriver sends keys inside the webview. Exercise the browser
       // accelerator boundary with OS input in the isolated Windows session.
       const owned = await processTree(driverProcess.pid);
@@ -655,12 +655,64 @@ export async function launch(name, { delayOperations = false, requestEvidence = 
         (process) => process.name.toLowerCase() === path.basename(application).toLowerCase(),
       );
       assert(app, 'Desktop application must be owned by the test driver');
-      const sequence = keys.replaceAll("'", "''");
-      await powershell(
-        '$shell = New-Object -ComObject WScript.Shell; ' +
-          `if (!$shell.AppActivate(${app.pid})) { throw 'Unable to activate the test window' }; ` +
-          `$shell.SendKeys('${sequence}')`,
-      );
+      const virtualKey =
+        { Escape: 0x1b, F5: 0x74 }[value] ??
+        (/^[a-z]$/.test(value) ? value.toUpperCase().charCodeAt(0) : undefined);
+      assert(virtualKey, `Unsupported native test key: ${value}`);
+      const modifiers = [...(ctrl ? [0x11] : []), ...(shift ? [0x10] : [])];
+      const keys = [...modifiers, virtualKey];
+      const sequence = [...keys, ...keys.toReversed().map((key) => -key)];
+      await powershell(`
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+public static class NativeDesktopInput {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Mouse { public int X, Y; public uint Data, Flags, Time; public UIntPtr Extra; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Key { public ushort Vk, Scan; public uint Flags, Time; public UIntPtr Extra; }
+
+    [StructLayout(LayoutKind.Explicit)]
+    struct InputData {
+        [FieldOffset(0)] public Mouse Mouse;
+        [FieldOffset(0)] public Key Key;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Input { public uint Type; public InputData Data; }
+
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    static extern uint MapVirtualKey(uint key, uint mode);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern uint SendInput(uint count, Input[] input, int size);
+
+    public static void Send(uint appPid, int[] keys) {
+        uint foregroundPid;
+        GetWindowThreadProcessId(GetForegroundWindow(), out foregroundPid);
+        if (foregroundPid != appPid) throw new InvalidOperationException("Test window is not in the foreground");
+        var events = new Input[keys.Length];
+        for (int i = 0; i < keys.Length; ++i) {
+            var scan = MapVirtualKey((uint)Math.Abs(keys[i]), 0);
+            if (scan == 0) throw new InvalidOperationException("No scan code for test key");
+            events[i].Type = 1; // INPUT_KEYBOARD
+            events[i].Data.Key.Scan = (ushort)scan;
+            events[i].Data.Key.Flags = keys[i] < 0 ? 0x000au : 0x0008u; // SCANCODE and KEYUP
+        }
+        if (SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))) != events.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not inject all test key events");
+    }
+}
+'@
+$shell = New-Object -ComObject WScript.Shell
+if (!$shell.AppActivate(${app.pid})) { throw 'Unable to activate the test window' }
+[NativeDesktopInput]::Send(${app.pid}, [int[]]@(${sequence.join(',')}))
+`);
     },
     async pointer(x, y) {
       await client.request('POST', route('/actions'), {

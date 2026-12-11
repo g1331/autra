@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict';
 import { openWorkbench } from './support/workbench.mjs';
 
-const { check, evaluate, until, click, key, platform, sendWindowsKeys } =
+const { check, evaluate, until, click, key, platform, sendWindowsKey } =
   await openWorkbench('shortcuts');
 
 check('quick-open-and-browser-accelerators', async () => {
   const send = (value, modifiers = {}) =>
-    platform === 'windows'
-      ? sendWindowsKeys(
-          `${modifiers.ctrl ? '^' : ''}${modifiers.shift ? '+' : ''}${{ Escape: '{ESC}', F5: '{F5}' }[value] ?? value}`,
-        )
-      : key(value, modifiers);
+    platform === 'windows' ? sendWindowsKey(value, modifiers) : key(value, modifiers);
   const boot = await evaluate('performance.timeOrigin');
   const palette = 'document.querySelector(\'[data-testid="command-palette"]\')';
   if (platform === 'windows') {
@@ -22,7 +18,7 @@ check('quick-open-and-browser-accelerators', async () => {
     await evaluate(
       "window.addEventListener('keydown', (event) => { window.__shortcutKey = event.code; }, { once: true, capture: true }); true",
     );
-    await sendWindowsKeys('q');
+    await send('q');
     await until("window.__shortcutKey === 'KeyQ'", 'Windows input reaches the focused WebView');
   }
   await send('p', { ctrl: true });
