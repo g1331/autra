@@ -1085,12 +1085,21 @@ test('IntegrationPanel accepts equivalent hex/decimal CAN IDs, keeps decimal-onl
   fireEvent.blur(bitLengthInput);
   expect(bitLengthInput.value).toBe('8');
 
-  // CSS invariants: no overflow-wrap: anywhere on integration/descriptor labels; bottom-aligned fields.
+  // CSS invariants: no overflow-wrap: anywhere on integration/descriptor labels; bottom-aligned fields;
+  // signal names ellipsis-truncate safely while field titles never truncate.
   const css = workbenchStyles();
   expect(css).not.toMatch(/\.integration-fields\s+label\s*\{[^}]*overflow-wrap:\s*anywhere/s);
   expect(css).not.toMatch(/\.descriptor-field\s*>\s*label\s*\{[^}]*overflow-wrap:\s*anywhere/s);
   expect(css).toMatch(/\.integration-fields\s*\{[^}]*align-items:\s*end;/s);
   expect(css).toMatch(/\.form-fields\s*\{[^}]*align-items:\s*end;/s);
+  const signalNameRule = css.match(/\.integration-signal-name\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(signalNameRule).toContain('min-width: 0');
+  expect(signalNameRule).toContain('text-overflow: ellipsis');
+  expect(signalNameRule).not.toContain('flex-shrink: 0');
+  const fieldTitleRule = css.match(/\.integration-field-title\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(fieldTitleRule).not.toContain('text-overflow: ellipsis');
+  expect(fieldTitleRule).not.toContain('white-space: nowrap');
+  expect(fieldTitleRule).not.toContain('overflow-wrap: anywhere');
 });
 
 test('Dialog.css scopes TextSnapshot max-height: none to preview dialogs without removing source-document height cap', () => {
