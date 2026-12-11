@@ -2550,6 +2550,39 @@ fn pdur_features_outside_the_selection_are_refused_at_their_source() {
 }
 
 #[test]
+fn canif_buffers_only_selected_transmit_pdus_and_preserves_shared_slice() {
+    let mut sources = single_component_sources();
+    parameter(&mut sources, "Public", "CanIfPublicTxBuffering", "true");
+    parameter(&mut sources, "TransmitBuffer", "CanIfBufferSize", "3");
+    crate::support::production_can::add_unselected_buffered_tx(&mut sources, 2);
+
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    let delivered = prepared_pipeline_files(&plan);
+    let (_, bytes) = delivered
+        .iter()
+        .find(|(path, _)| path == "generated/src/CanIf_PBcfg.c")
+        .unwrap();
+    let can_if = std::str::from_utf8(bytes).unwrap();
+    let buffers = can_if
+        .split_once("CanIf_TxBufferRouteType canif_buffers[]")
+        .unwrap()
+        .1
+        .split_once("};")
+        .unwrap()
+        .0;
+    assert!(buffers.contains("CanIfConf_CanIfTxPduCfg_TxValue, 0u, 3u"));
+    assert!(buffers.contains("CanIfConf_CanIfTxPduCfg_DiagResponse, 0u, 3u"));
+    assert!(!buffers.contains("UnusedTx"), "{buffers}");
+    let tokens: Vec<_> = can_if.split_whitespace().collect();
+    for array in ["can_tx,", "canif_buffers,"] {
+        assert!(
+            tokens.windows(2).any(|pair| pair == [array, "2u,"]),
+            "{can_if}"
+        );
+    }
+}
+
+#[test]
 fn production_can_rejects_incompatible_cdd_services_and_metadata() {
     let scratch = Scratch::new();
     let (sources, catalog) = crate::support::production_can::inputs(&scratch.0);

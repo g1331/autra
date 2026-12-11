@@ -7,11 +7,14 @@
 #include "SchM_CanIf.h"
 #include "unity.h"
 
-enum { HRH = 0u, HTH = 1u, RANGE = 0u, MASK = 1u, EXACT = 2u };
+enum { HRH = 0u, HTH = 1u, SECOND_HTH = 2u, RANGE = 0u, MASK = 1u, EXACT = 2u };
 
 static struct {
     boolean area;
     boolean busy;
+    boolean confirm_during_write;
+    void (*before_write)(void);
+    Can_HwHandleType transmit_handle;
     Can_IdType transmitted;
     uint8 byte;
     uint8 writes;
@@ -37,14 +40,25 @@ void SchM_Exit_CanIf_CANIF_STATE(void)
 Std_ReturnType Can_Write(Can_HwHandleType handle, const Can_PduType *info)
 {
     TEST_ASSERT_FALSE(seen.area);
-    TEST_ASSERT_EQUAL_UINT(HTH, handle);
+    TEST_ASSERT_TRUE((handle == HTH) || (handle == SECOND_HTH));
     if (seen.busy) {
         return CAN_BUSY;
     }
+    if (seen.before_write != NULL_PTR) {
+        void (*const interleave)(void) = seen.before_write;
+        seen.before_write = NULL_PTR;
+        interleave();
+    }
     seen.busy = TRUE;
+    seen.transmit_handle = handle;
     seen.transmitted = info->id;
     seen.byte = info->sdu[0];
     ++seen.writes;
+    if (seen.confirm_during_write) {
+        seen.confirm_during_write = FALSE;
+        seen.busy = FALSE;
+        CanIf_TxConfirmation(info->swPduHandle);
+    }
     return E_OK;
 }
 
@@ -163,17 +177,21 @@ static const CanIf_ControllerConfigType controllers[] = {{0u, 0u}};
 static const CanIf_ConfigType config =
     {rx, 3u, tx, 4u, mode, busoff, controllers, 1u, buffers, 3u, filters, 2u};
 
-void setUp(void)
+static void start(const CanIf_ConfigType *selected)
 {
     seen.area = FALSE;
     seen.busy = FALSE;
+    seen.confirm_during_write = FALSE;
+    seen.before_write = NULL_PTR;
     seen.writes = 0u;
     seen.confirmed = 0u;
     seen.received = 0u;
-    CanIf_Init(&config);
+    CanIf_Init(selected);
     CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
+
+void setUp(void) { start(&config); }
 
 void tearDown(void) { CanIf_DeInit(); }
 
@@ -210,6 +228,80 @@ static void buffers_busy_pdus_and_drains_in_can_priority_order(void)
     TEST_ASSERT_EQUAL_HEX8(0xB0u, seen.byte);
     confirm(1u);
     TEST_ASSERT_EQUAL_UINT(3u, seen.writes);
+    TEST_ASSERT_EQUAL_UINT(3u, seen.confirmed);
+}
+
+static void shared_driver_slot_drains_both_hths_in_can_priority_order(void)
+{
+    static const CanIf_TxPduConfigType routes[] = {
+        {0x180u, 0u, 8u, 0u, HTH, 0u, 0u},
+        {0x200u, 1u, 8u, 0u, HTH, 0u, 0u},
+        {0x100u, 2u, 8u, 0u, SECOND_HTH, 0u, 0u}};
+    static const CanIf_TxBufferRouteType slices[] = {{1u, 0u, 1u}, {2u, 1u, 1u}};
+    static const CanIf_ConfigType selected =
+        {rx, 3u, routes, 3u, mode, busoff, controllers, 1u, slices, 2u, filters, 2u};
+    start(&selected);
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(2u, 0xC0u));
+    TEST_ASSERT_EQUAL_UINT(1u, seen.writes);
+    confirm(0u);
+    TEST_ASSERT_EQUAL_UINT(SECOND_HTH, seen.transmit_handle);
+    TEST_ASSERT_EQUAL_HEX32(0x100u, seen.transmitted);
+    confirm(2u);
+    TEST_ASSERT_EQUAL_UINT(HTH, seen.transmit_handle);
+    TEST_ASSERT_EQUAL_HEX32(0x200u, seen.transmitted);
+    confirm(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, seen.writes);
+    TEST_ASSERT_EQUAL_UINT(3u, seen.confirmed);
+}
+
+static void refresh_online_mode(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+}
+
+static void accepted_direct_write_supersedes_older_pending_payload(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
+    seen.busy = FALSE; /* Driver has released the slot, with confirmation still to deliver. */
+    seen.before_write = &refresh_online_mode;
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB1u));
+    TEST_ASSERT_EQUAL_HEX8(0xB1u, seen.byte);
+    CanIf_TxConfirmation(0u);
+    confirm(1u);
+    TEST_ASSERT_EQUAL_UINT(2u, seen.writes);
+    TEST_ASSERT_EQUAL_UINT(2u, seen.confirmed);
+}
+
+static void early_direct_confirmation_cannot_drain_older_payload(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
+    seen.busy = FALSE;
+    seen.confirm_during_write = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB1u));
+    CanIf_TxConfirmation(0u);
+    TEST_ASSERT_EQUAL_UINT(2u, seen.writes);
+    TEST_ASSERT_EQUAL_HEX8(0xB1u, seen.byte);
+    TEST_ASSERT_EQUAL_UINT(2u, seen.confirmed);
+}
+
+static void request_newer_payload(void) { TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB1u)); }
+
+static void newer_payload_waits_behind_an_in_progress_buffered_write(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
+    seen.before_write = &request_newer_payload;
+    confirm(0u);
+    TEST_ASSERT_EQUAL_UINT(2u, seen.writes);
+    TEST_ASSERT_EQUAL_HEX8(0xB0u, seen.byte);
+    confirm(1u);
+    TEST_ASSERT_EQUAL_UINT(3u, seen.writes);
+    TEST_ASSERT_EQUAL_HEX8(0xB1u, seen.byte);
+    confirm(1u);
     TEST_ASSERT_EQUAL_UINT(3u, seen.confirmed);
 }
 
@@ -255,6 +347,10 @@ int main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(buffers_busy_pdus_and_drains_in_can_priority_order);
+    RUN_TEST(shared_driver_slot_drains_both_hths_in_can_priority_order);
+    RUN_TEST(accepted_direct_write_supersedes_older_pending_payload);
+    RUN_TEST(early_direct_confirmation_cannot_drain_older_payload);
+    RUN_TEST(newer_payload_waits_behind_an_in_progress_buffered_write);
     RUN_TEST(leaving_online_clears_pending_buffers);
     RUN_TEST(exact_routes_win_and_range_mask_publish_real_identifier);
     return UNITY_END();

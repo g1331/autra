@@ -381,7 +381,7 @@ pub(in crate::integration) fn inspect_composition(
         }
         None => routing::inspect_optional(graph, definition_catalog, &signals, None)?,
     };
-    let communication_runtime = super::can_runtime::inspect(
+    let mut communication_runtime = super::can_runtime::inspect(
         graph,
         &schedule,
         &composition,
@@ -785,7 +785,7 @@ pub(in crate::integration) fn inspect_composition(
             )]);
         }
     }
-    can_if_handle_sequence(
+    communication_runtime.tx_buffer_routes = can_if_buffer_routes(
         graph,
         &signals,
         diagnostic_transport.as_ref(),
@@ -812,14 +812,15 @@ pub(in crate::integration) fn inspect_composition(
     })
 }
 
-/// CanIf Rx and Tx handles each number 0..N-1 (SWS_Comtype_00007).
-fn can_if_handle_sequence(
+/// Check selected Rx and Tx handles (SWS_Comtype_00007) and allocate the selected Tx buffers.
+fn can_if_buffer_routes(
     graph: &super::graph::Graph,
     signals: &[SignalChannel],
     transport: Option<&super::diagnostic::DiagnosticTransportContract>,
     routes: &[PduRoute],
     mode: &super::mode::ModeRuntimeContract,
-) -> Result<(), Vec<PlanDiagnostic>> {
+) -> Result<Vec<super::can_runtime::TxBufferRoute>, Vec<PlanDiagnostic>> {
+    let mut buffers = Vec::new();
     for receive in [true, false] {
         let mut handles: Vec<(u16, &str)> = super::signals::pdus(signals)
             .filter(|signal| signal.receive == receive)
@@ -880,7 +881,7 @@ fn can_if_handle_sequence(
                 handles[usize::from(u16::MAX)].1,
             ));
         }
-        for (handle, object) in handles {
+        for &(handle, object) in &handles {
             let (category, code, message, repair) = if usize::from(handle) >= count {
                 (
                     DiagnosticCategory::Input,
@@ -903,8 +904,11 @@ fn can_if_handle_sequence(
                 repair,
             )]);
         }
+        if !receive {
+            buffers = super::can_runtime::tx_buffer_routes(graph, &handles)?;
+        }
     }
-    Ok(())
+    Ok(buffers)
 }
 
 fn assemble_composition(

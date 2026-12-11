@@ -102,14 +102,18 @@ pub(in crate::integration) struct TxBufferRoute {
     pub count: u8,
 }
 
-fn tx_buffer_routes(graph: &Graph) -> Result<Vec<TxBufferRoute>, Vec<PlanDiagnostic>> {
-    let mut slices = BTreeMap::new();
+pub(super) fn tx_buffer_routes(
+    graph: &Graph,
+    transmit: &[(u16, &str)],
+) -> Result<Vec<TxBufferRoute>, Vec<PlanDiagnostic>> {
+    let mut pdus_by_buffer = BTreeMap::<_, Vec<_>>::new();
+    for &(_, path) in transmit {
+        let buffer = reference(graph, graph.index(path)?, "CanIfTxPduBufferRef")?;
+        pdus_by_buffer.entry(buffer).or_default().push(path);
+    }
+    let mut routes = Vec::new();
     let mut first = 0u32;
-    let containers = graph.of_kind("ECUC-CONTAINER-VALUE");
-    for &buffer in &containers {
-        if !definition_is(graph, buffer, "CanIfBufferCfg") {
-            continue;
-        }
+    for (buffer, pdus) in pdus_by_buffer {
         let Some(count) = value(graph, buffer, "CanIfBufferSize", false) else {
             continue; // The ECUC default is zero.
         };
@@ -117,23 +121,14 @@ fn tx_buffer_routes(graph: &Graph) -> Result<Vec<TxBufferRoute>, Vec<PlanDiagnos
             .and_then(|size| u8::try_from(size).ok())
             .ok_or_else(|| fail(graph, buffer, "CANIF_TX_BUFFER"))?;
         if count > 0 {
-            slices.insert(buffer, (first, count));
+            routes.extend(pdus.into_iter().map(|pdu| TxBufferRoute {
+                pdu: pdu.into(),
+                first,
+                count,
+            }));
             first = first
                 .checked_add(u32::from(count))
                 .ok_or_else(|| fail(graph, buffer, "CANIF_TX_BUFFER"))?;
-        }
-    }
-    let mut routes = Vec::new();
-    for pdu in containers {
-        if definition_is(graph, pdu, "CanIfTxPduCfg") {
-            let buffer = reference(graph, pdu, "CanIfTxPduBufferRef")?;
-            if let Some(&(first, count)) = slices.get(&buffer) {
-                routes.push(TxBufferRoute {
-                    pdu: graph.elements[pdu].object.clone(),
-                    first,
-                    count,
-                });
-            }
         }
     }
     Ok(routes)
@@ -703,7 +698,7 @@ pub(in crate::integration) fn inspect(
         can: channels[0].clone(),
         channels,
         hardware,
-        tx_buffer_routes: tx_buffer_routes(graph)?,
+        tx_buffer_routes: Vec::new(),
     })
 }
 

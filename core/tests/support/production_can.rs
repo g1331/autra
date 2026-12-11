@@ -193,6 +193,20 @@ fn container(path: &str, name: &str, rest: &str) -> String {
     )
 }
 
+pub(crate) fn add_unselected_buffered_tx(sources: &mut [InputSource], handle: u16) {
+    ecuc_clone(sources, "TxValuePdu", "/Pdu", |node| {
+        node.replace("TxValuePdu", "UnusedTxPdu")
+    });
+    ecuc_clone(sources, "TxValue", "/CanIfTxPduCfg", |node| {
+        let renamed = node.replace("TxValue", "UnusedTx");
+        exact_value(
+            &exact_value(&renamed, "CanIfTxPduCanId", "902"),
+            "CanIfTxPduId",
+            &handle.to_string(),
+        )
+    });
+}
+
 fn raw_can(sources: &mut [InputSource], scratch: &Path) -> DefinitionCatalog {
     parameter(sources, "Public", "CanIfPublicTxBuffering", "true");
     parameter(sources, "TransmitBuffer", "CanIfBufferSize", "3");
@@ -300,6 +314,7 @@ fn raw_can(sources: &mut [InputSource], scratch: &Path) -> DefinitionCatalog {
         });
         route(sources, name, "DiagResponse", name, pdur);
     }
+    add_unselected_buffered_tx(sources, 4);
     let module = "/AUTOSAR/EcucDefs/PduR/PduRBswModules";
     let fields: String = [
         "PduRUpperModule",
