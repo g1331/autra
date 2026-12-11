@@ -747,7 +747,7 @@ pub(crate) fn add_native_readme(
     slots: &[ApplicationSlotDescriptor],
 ) -> Result<(), crate::LocalizedText> {
     let mut description = String::from(
-        "Regeneration refreshes `generated/`, `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`, `inputs/`, `meta/` and generator-owned root files such as `CMakeLists.txt` and `.clangd`. `app/` is user-owned. Existing application files, Git and IDE settings, and build directories stay in place during regeneration.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
+        "Regeneration refreshes `generated/`, `common/`, `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`, `inputs/`, `meta/` and generator-owned root files such as `CMakeLists.txt` and `.clangd`. `app/` is user-owned. Existing application files, Git and IDE settings, and build directories stay in place during regeneration.\n\n| Component type | Instance producer | Live source | Package C | Generated headers | Runnable entries |\n| --- | --- | --- | --- | --- | --- |\n",
     );
     for slot in slots {
         for logical in &slot.source_paths {

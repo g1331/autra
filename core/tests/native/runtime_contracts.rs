@@ -430,24 +430,22 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
             .arg(root.join("runtime/ecu/src"))
             .arg("-I")
             .arg(root.join("runtime/ecu/include"))
-            .arg("-I")
-            .arg(root.join("runtime/mcal/Can/src"))
             .arg(root.join("runtime/bsw/comm/CanIf/src/CanIf.c"))
             .arg(root.join("runtime/host/src/Can_Host.c"));
     }
     if matches!(module, "ComM" | "BswM") {
         command.arg(root.join("runtime/host/src/SchM_Mode_Host.c"));
     }
-    let source = if module == "Ecu_HostBusSM" {
-        "runtime/host/src/Ecu_HostBusSM.c".to_owned()
+    let source_directory = if module == "Ecu_HostBusSM" {
+        "runtime/host/src"
     } else {
         let suffix = format!("/{module}/src");
-        let directory = tooling::runtime_directories("src")
+        tooling::runtime_directories("src")
             .into_iter()
             .find(|directory| directory.ends_with(&suffix))
-            .unwrap();
-        format!("{directory}/{module}.c")
+            .unwrap()
     };
+    let source_directory = root.join(source_directory);
     let output = command
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .args(flags)
@@ -455,7 +453,7 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
         .arg("-I")
         .arg(root.join("runtime/host/include"))
         .arg("-I")
-        .arg(root.join("runtime/bsw/diag/Det/src"))
+        .arg(&source_directory)
         .arg("-I")
         .arg(root.join("runtime/host/src"))
         .arg("-I")
@@ -464,7 +462,7 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
         .arg(root.join("core/tests/fixtures/bsw-contracts/config"))
         .arg(root.join("runtime/host/src/SchM_CanIf_Host.c"))
         .arg(root.join("runtime/host/src/Can_HostLock.c"))
-        .arg(root.join(source))
+        .arg(source_directory.join(format!("{module}.c")))
         .arg(root.join("core/tests/fixtures/bsw-contracts").join(fixture))
         .arg("-o")
         .arg(&executable)

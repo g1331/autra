@@ -57,7 +57,7 @@ pub(crate) fn classify_path(
         return (FileOwner::Target, target_id.into(), None);
     }
     if has_asset_source
-        || ["bsw/", "mcal/", "os/", "kernel/", "integration/"]
+        || ["common/", "bsw/", "mcal/", "os/", "kernel/", "integration/"]
             .iter()
             .any(|prefix| path.starts_with(prefix))
         || matches!(path, "LICENSE" | "NOTICE")

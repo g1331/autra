@@ -7,7 +7,7 @@
 ## 决策与不变量
 
 1. 交付工程按所有权分目录，保持标准文件名：
-   - `bsw/{include,src}/`、`mcal/{include,src}/`、`os/`、`kernel/`：只读静态运行时与受控内核；
+   - `common/include/`、`bsw/<group>/<module>/{include,src}/`、`mcal/<module>/{include,src}/`、`os/`、`kernel/`：静态运行时与受控内核；
    - `generated/{include,src}/`：全部配置生成物（`*_Cfg.h`、`*_PBcfg.c`、`Rte*`、`SchM_*`、`*_MemMap.h` 等），每次生成整体重写；
    - `generated/templates/`：SWC 骨架（不编译）；
    - `app/<SWC>/`：用户代码目录（按 [ADR 0007](0007-live-and-sealed-application-source.md) 保护，重生成不覆盖）；
