@@ -9,6 +9,7 @@ import type { WorkbenchSession } from '../../app/session';
 import type { Stage, StageState } from '../delivery/stages';
 import { errorText } from '../../shared/ui/forms';
 import { applicationPeriodDraft, applicationPeriodMs } from './applicationPeriod';
+import { formatHexIdentifier } from '../views/bitLayout';
 
 interface Dependencies {
   run: RunOperation;
@@ -34,7 +35,10 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
       signalDrafts: {},
       integrationIds: report.description
         ? Object.fromEntries(
-            report.description.signals.map((signal) => [signal.port, String(signal.canId)]),
+            report.description.signals.map((signal) => [
+              signal.port,
+              formatHexIdentifier(signal.canId, signal.extended ? 8 : 3),
+            ]),
           )
         : {},
       integrationPeriod: applicationPeriodDraft(report.description),

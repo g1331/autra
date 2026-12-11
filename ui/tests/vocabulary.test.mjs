@@ -412,12 +412,13 @@ test.each(languages)(
     });
     await waitFor(() => expect(view.queryByDisplayValue('10')).not.toBeNull());
     expectLabelsMatchNames(view.container, 'standard inputs');
-    // Each CAN ID field is named by its own port, and the period keeps its unit.
+    // Each signal has its own grouped region with short field labels, hex CAN ID, and unit-bearing period.
+    const rxCard = view.getByRole('region', { name: '/App/Echo/RxValue' });
     expect(
-      view.getByRole('textbox', {
-        name: `${translate('shell.integration.receiveId')} · /App/Echo/RxValue`,
+      within(rxCard).getByRole('textbox', {
+        name: translate('shell.integration.receiveId'),
       }).value,
-    ).toBe('800');
+    ).toBe('0x320');
     const periodInput = view.getByRole('textbox', { name: translate('shell.integration.period') });
     expect(periodInput.value).toBe('10');
 

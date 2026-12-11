@@ -922,14 +922,14 @@ test('DiagnosticsView preserves intermediate float text like "1." without snappi
   expect(input.value).toBe('1');
 });
 
-test('IntegrationPanel only clears dirty flag for decimal-equivalent integers accepted by intInRange', () => {
+test('IntegrationPanel accepts equivalent hex/decimal CAN IDs, keeps decimal-only signal settings strict, and groups per-signal cards', () => {
   previewLanguage('zh-CN');
   const setIntegrationIds = vi.fn();
   const setIntegrationUnapplied = vi.fn();
   const c = baseController({
     workspace: { name: 'Demo', dirty: false },
     native: true,
-    integrationIds: { '/App/Rx': '256' },
+    integrationIds: { '/App/Rx': '0x100', '/App/Tx': '0x101' },
     integrationPeriod: '10',
     signalDrafts: {},
     connectionDrafts: [],
@@ -939,7 +939,13 @@ test('IntegrationPanel only clears dirty flag for decimal-equivalent integers ac
       profile: 'singlecore-ecu-v1',
       diagnostics: [],
       description: {
-        sources: [],
+        sources: [
+          {
+            logicalPath: 'arxml/application.arxml',
+            rawSha256: 'a'.repeat(64),
+            roles: ['application'],
+          },
+        ],
         schedule: { entities: [{ application: true, periodMs: 10 }] },
         signals: [
           {
@@ -955,8 +961,36 @@ test('IntegrationPanel only clears dirty flag for decimal-equivalent integers ac
             dlc: 8,
             pduLength: 8,
           },
+          {
+            port: '/App/Tx',
+            canId: 257,
+            receive: false,
+            extended: false,
+            fd: true,
+            acceptsFd: false,
+            bitLength: 16,
+            startBit: 0,
+            bigEndian: true,
+            dlc: 8,
+            pduLength: 8,
+          },
         ],
+        diagnostic: {
+          requestCanId: 1792,
+          requestExtended: false,
+          responseCanId: 1800,
+          responseExtended: false,
+          did: 0xf190,
+        },
       },
+      connections: [
+        {
+          object: '/Ecuc/CanTp/CanTpConfig/CanTpChannel0/CanTpRxNSdu0',
+          definition: 'frameFormat',
+          current: 'CANTP_STANDARD',
+          options: ['CANTP_STANDARD', 'CANTP_CANFD_FUNCTIONAL'],
+        },
+      ],
     },
     setIntegrationIds,
     setIntegrationPeriod: vi.fn(),
@@ -971,23 +1005,74 @@ test('IntegrationPanel only clears dirty flag for decimal-equivalent integers ac
   });
 
   const view = render(React.createElement(IntegrationPanel, { controller: c }));
-  const canIdInput = view.getByRole('textbox', {
-    name: `${translate('shell.integration.receiveId')} · /App/Rx`,
+
+  // Zero native <select> elements anywhere in IntegrationPanel.
+  expect(view.container.querySelectorAll('select')).toHaveLength(0);
+
+  // Source roles table keeps source + detected roles and removes the raw SHA-256 column.
+  const headers = [...view.container.querySelectorAll('th')].map((th) => th.textContent.trim());
+  expect(headers).toEqual([
+    translate('shell.integration.source'),
+    translate('shell.integration.actualRoles'),
+  ]);
+  expect(view.container.textContent).not.toContain('aaaa');
+
+  // Diagnostic summary formats request/response CAN IDs in hex (0x700 / 0x708), not decimal 1792 / 1800.
+  const diagSummary = view.container.querySelector('.integration-diagnostic-summary');
+  expect(diagSummary?.textContent).toContain('0x700');
+  expect(diagSummary?.textContent).toContain('0x708');
+  expect(diagSummary?.textContent).toContain('0xF190');
+  expect(diagSummary?.textContent).not.toContain('1792');
+  expect(diagSummary?.textContent).not.toContain('1800');
+
+  // Each signal is grouped into its own card with direction badge, short name, full path tooltip, and concise field labels.
+  const rxCard = view.getByRole('region', { name: '/App/Rx' });
+  const txCard = view.getByRole('region', { name: '/App/Tx' });
+  expect(rxCard.querySelector('.dir-badge.rx')?.textContent).toBe('RX');
+  expect(txCard.querySelector('.dir-badge.tx')?.textContent).toBe('TX');
+  expect(rxCard.querySelector('.integration-signal-name')?.textContent).toBe('Rx');
+  expect(rxCard.querySelector('.integration-signal-path')?.getAttribute('title')).toBe('/App/Rx');
+  expect(rxCard.querySelectorAll('.integration-field-title')).toHaveLength(9);
+  expect(txCard.querySelectorAll('.integration-field-title')).toHaveLength(8);
+  for (const title of rxCard.querySelectorAll('.integration-field-title')) {
+    expect(title.textContent).not.toContain('/App/Rx');
+  }
+
+  // Connections use two-tier primary title + single-line ellipsized ARXML sub-label with full title.
+  const connToggle = view.getByRole('button', { name: translate('shell.integration.connections') });
+  fireEvent.click(connToggle);
+  const connSub = view.container.querySelector(
+    '.integration-connection-fields .integration-field-sub',
+  );
+  expect(connSub?.textContent).toBe('/Ecuc/CanTp/CanTpConfig/CanTpChannel0/CanTpRxNSdu0');
+  expect(connSub?.getAttribute('title')).toBe('/Ecuc/CanTp/CanTpConfig/CanTpChannel0/CanTpRxNSdu0');
+
+  const canIdInput = within(rxCard).getByRole('textbox', {
+    name: translate('shell.integration.receiveId'),
   });
 
-  // Non-decimal "0x100" is rejected by intInRange, so it must stay marked dirty.
-  fireEvent.change(canIdInput, { target: { value: '0x100' } });
-  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(true);
-
-  // Leading-zero decimal "0256" is accepted by intInRange and numerically equals 256: not dirty.
+  // Hex "0x0100" and decimal "256" / "0256" are accepted by canIdInRange and equal 256: not dirty.
+  fireEvent.change(canIdInput, { target: { value: '0x0100' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
+  fireEvent.change(canIdInput, { target: { value: '256' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
   fireEvent.change(canIdInput, { target: { value: '0256' } });
   expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
 
-  // Signal numeric setting (bitLength) preserves equivalent "08" while focused without dirtying, then normalizes on Escape/blur.
-  const bitLengthInput = view.getByRole('textbox', {
-    name: `${translate('shell.integration.bitLength')} · /App/Rx`,
+  // Distinct CAN ID or malformed text marks dirty.
+  fireEvent.change(canIdInput, { target: { value: '0x102' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(true);
+  fireEvent.change(canIdInput, { target: { value: '0xZZ' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(true);
+
+  // Signal numeric setting (bitLength) stays decimal-only: "0x8" marks dirty, "08" stays clean and normalizes on Escape/blur.
+  const bitLengthInput = within(rxCard).getByRole('textbox', {
+    name: translate('shell.integration.bitLength'),
   });
   expect(bitLengthInput.value).toBe('8');
+  fireEvent.change(bitLengthInput, { target: { value: '0x8' } });
+  expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(true);
+
   fireEvent.change(bitLengthInput, { target: { value: '08' } });
   expect(setIntegrationUnapplied).toHaveBeenLastCalledWith(false);
   expect(bitLengthInput.value).toBe('08');
@@ -999,6 +1084,13 @@ test('IntegrationPanel only clears dirty flag for decimal-equivalent integers ac
   expect(bitLengthInput.value).toBe('08');
   fireEvent.blur(bitLengthInput);
   expect(bitLengthInput.value).toBe('8');
+
+  // CSS invariants: no overflow-wrap: anywhere on integration/descriptor labels; bottom-aligned fields.
+  const css = workbenchStyles();
+  expect(css).not.toMatch(/\.integration-fields\s+label\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+  expect(css).not.toMatch(/\.descriptor-field\s*>\s*label\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+  expect(css).toMatch(/\.integration-fields\s*\{[^}]*align-items:\s*end;/s);
+  expect(css).toMatch(/\.form-fields\s*\{[^}]*align-items:\s*end;/s);
 });
 
 test('Dialog.css scopes TextSnapshot max-height: none to preview dialogs without removing source-document height cap', () => {

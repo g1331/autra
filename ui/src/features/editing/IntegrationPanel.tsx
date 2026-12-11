@@ -5,6 +5,8 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import { labelFromPath } from '../../shared/ui/forms';
+import { formatHexIdentifier } from '../views/bitLayout';
 import { applicationPeriodMs } from './applicationPeriod';
 
 /**
@@ -14,6 +16,15 @@ import { applicationPeriodMs } from './applicationPeriod';
 function isEquivalentDecimalInt(input: string, baseline: number): boolean {
   const trimmed = input.trim();
   return /^\d+$/.test(trimmed) && BigInt(trimmed) === BigInt(baseline);
+}
+
+/**
+ * Matches `forms.ts#canIdInRange` hex/decimal syntax so equivalent `0x320` / `800`
+ * representations never trigger false dirty state while malformed values still mark dirty.
+ */
+function isEquivalentCanIdInt(input: string, baseline: number): boolean {
+  const trimmed = input.trim();
+  return /^(?:0x[0-9a-f]+|\d+)$/i.test(trimmed) && BigInt(trimmed) === BigInt(baseline);
 }
 
 type IntegrationView = Workbench;
@@ -83,7 +94,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
         (planned !== null ? !isEquivalentDecimalInt(periodText, planned) : periodText !== '') ||
         Boolean(
           plan?.signals.some(
-            (item) => !isEquivalentDecimalInt(numericIds[item.port] ?? '', item.canId),
+            (item) => !isEquivalentCanIdInt(numericIds[item.port] ?? '', item.canId),
           ),
         ),
     );
@@ -187,30 +198,28 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
         <>
           <div className="inspector-block">
             <h3>{t('shell.integration.roles')}</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>{t('shell.integration.source')}</th>
-                  <th>{t('shell.integration.actualRoles')}</th>
-                  <th>{t('shell.integration.sha')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.sources.map((source) => (
-                  <tr key={source.logicalPath}>
-                    <td>{source.logicalPath}</td>
-                    <td>
-                      {source.roles
-                        .map((role) => (roleNames[role] ? t(roleNames[role]) : role))
-                        .join(t('shell.listSeparator'))}
-                    </td>
-                    <td className="mono path-text" title={source.rawSha256}>
-                      {source.rawSha256.slice(0, 16)}…
-                    </td>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('shell.integration.source')}</th>
+                    <th>{t('shell.integration.actualRoles')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {plan.sources.map((source) => (
+                    <tr key={source.logicalPath}>
+                      <td className="mono">{source.logicalPath}</td>
+                      <td>
+                        {source.roles
+                          .map((role) => (roleNames[role] ? t(roleNames[role]) : role))
+                          .join(t('shell.listSeparator'))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
           {plan.composition && (
             <div className="inspector-block">
@@ -223,30 +232,14 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
             </div>
           )}
           {planned !== null && !inspection?.layers && (
-            <div className="inspector-block">
+            <div className="inspector-block integration-params">
               <h3>{t('shell.integration.parameters')}</h3>
-              <div className="integration-fields">
-                {plan.signals.map((signal) => (
-                  <label className="field" key={signal.port}>
-                    <span>
-                      {signal.receive
-                        ? t('shell.integration.receiveId')
-                        : t('shell.integration.transmitId')}{' '}
-                      · {signal.port}
-                    </span>
-                    <input
-                      value={ids[signal.port] ?? ''}
-                      onChange={(event) => {
-                        const next = { ...ids, [signal.port]: event.target.value };
-                        setIds(next);
-                        updateDirty({ numericIds: next });
-                      }}
-                      disabled={busy || locked}
-                      inputMode="numeric"
-                    />
-                  </label>
-                ))}
+              <div className="integration-signal-list">
                 {plan.signals.map((signal) => {
+                  const shortName = labelFromPath(signal.port);
+                  const canIdLabel = signal.receive
+                    ? t('shell.integration.receiveId')
+                    : t('shell.integration.transmitId');
                   const values = {
                     extended: signal.extended,
                     fd: signal.fd,
@@ -257,93 +250,140 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     frameLength: signal.dlc,
                     pduLength: signal.pduLength,
                   };
-                  return (Object.keys(values) as (keyof typeof values)[]).map((field) => {
-                    const settingKey = `${signal.port}::${field}`;
-                    const baselineText = String(values[field]);
-                    const committedDraft = controller.signalDrafts[signal.port]?.[field];
-                    const transient =
-                      committedDraft === undefined ? numericSettingDrafts[settingKey] : undefined;
-                    const value =
-                      committedDraft ??
-                      (transient && transient.baseline === baselineText
-                        ? transient.typed
-                        : baselineText);
-                    const update = (next: string) => {
-                      const drafts = { ...controller.signalDrafts };
-                      const row = { ...drafts[signal.port] };
-                      const isNumericSetting =
-                        field === 'bitLength' ||
-                        field === 'startBit' ||
-                        field === 'frameLength' ||
-                        field === 'pduLength';
-                      const unchanged = isNumericSetting
-                        ? isEquivalentDecimalInt(next, Number(values[field]))
-                        : next === baselineText;
-                      if (unchanged) {
-                        delete row[field];
-                        if (isNumericSetting && next !== baselineText) {
-                          setNumericSettingDrafts((prev) => ({
-                            ...prev,
-                            [settingKey]: { baseline: baselineText, typed: next },
-                          }));
-                        } else {
-                          clearNumericSettingDraft(settingKey);
-                        }
-                      } else {
-                        clearNumericSettingDraft(settingKey);
-                        row[field] = next;
-                      }
-                      if (Object.keys(row).length) drafts[signal.port] = row;
-                      else delete drafts[signal.port];
-                      controller.setSignalDrafts(drafts);
-                      updateDirty({ settings: drafts });
-                    };
-                    return (
-                      <label className="field" key={signal.port + field}>
-                        <span>
-                          {t(`shell.integration.${field}`)} · {signal.port}
+                  return (
+                    <section
+                      className="integration-signal-card"
+                      key={signal.port}
+                      aria-label={signal.port}
+                    >
+                      <header className="integration-signal-head">
+                        <span className={`dir-badge ${signal.receive ? 'rx' : 'tx'}`}>
+                          {signal.receive ? 'RX' : 'TX'}
                         </span>
-                        {field === 'extended' ||
-                        field === 'fd' ||
-                        field === 'dual' ||
-                        field === 'bigEndian' ? (
-                          <SelectField
-                            ariaLabel={`${t(`shell.integration.${field}`)} · ${signal.port}`}
-                            disabled={locked}
-                            value={value}
-                            onValueChange={update}
-                            options={[
-                              { value: 'false', label: choices[field][0] },
-                              { value: 'true', label: choices[field][1] },
-                            ]}
-                          />
-                        ) : (
+                        <strong className="integration-signal-name" title={shortName}>
+                          {shortName}
+                        </strong>
+                        {signal.port !== shortName && (
+                          <span className="integration-signal-path mono" title={signal.port}>
+                            {signal.port}
+                          </span>
+                        )}
+                      </header>
+                      <div className="integration-fields integration-signal-fields">
+                        <label className="field">
+                          <span className="integration-field-title" title={canIdLabel}>
+                            {canIdLabel}
+                          </span>
                           <input
-                            disabled={locked}
-                            inputMode="numeric"
-                            value={value}
-                            onBlur={() => clearNumericSettingDraft(settingKey)}
-                            onKeyDown={(event) => {
-                              if (
-                                event.key === 'Escape' &&
-                                !event.nativeEvent.isComposing &&
-                                settingKey in numericSettingDrafts
-                              ) {
-                                event.preventDefault();
-                                event.stopPropagation();
+                            className="mono"
+                            value={ids[signal.port] ?? ''}
+                            onChange={(event) => {
+                              const next = { ...ids, [signal.port]: event.target.value };
+                              setIds(next);
+                              updateDirty({ numericIds: next });
+                            }}
+                            disabled={busy || locked}
+                          />
+                        </label>
+                        {(Object.keys(values) as (keyof typeof values)[]).map((field) => {
+                          const settingKey = `${signal.port}::${field}`;
+                          const baselineText = String(values[field]);
+                          const committedDraft = controller.signalDrafts[signal.port]?.[field];
+                          const transient =
+                            committedDraft === undefined
+                              ? numericSettingDrafts[settingKey]
+                              : undefined;
+                          const value =
+                            committedDraft ??
+                            (transient && transient.baseline === baselineText
+                              ? transient.typed
+                              : baselineText);
+                          const fieldLabel = t(`shell.integration.${field}`);
+                          const update = (next: string) => {
+                            const drafts = { ...controller.signalDrafts };
+                            const row = { ...drafts[signal.port] };
+                            const isNumericSetting =
+                              field === 'bitLength' ||
+                              field === 'startBit' ||
+                              field === 'frameLength' ||
+                              field === 'pduLength';
+                            const unchanged = isNumericSetting
+                              ? isEquivalentDecimalInt(next, Number(values[field]))
+                              : next === baselineText;
+                            if (unchanged) {
+                              delete row[field];
+                              if (isNumericSetting && next !== baselineText) {
+                                setNumericSettingDrafts((prev) => ({
+                                  ...prev,
+                                  [settingKey]: { baseline: baselineText, typed: next },
+                                }));
+                              } else {
                                 clearNumericSettingDraft(settingKey);
                               }
-                            }}
-                            onChange={(event) => update(event.target.value)}
-                          />
-                        )}
-                      </label>
-                    );
-                  });
+                            } else {
+                              clearNumericSettingDraft(settingKey);
+                              row[field] = next;
+                            }
+                            if (Object.keys(row).length) drafts[signal.port] = row;
+                            else delete drafts[signal.port];
+                            controller.setSignalDrafts(drafts);
+                            updateDirty({ settings: drafts });
+                          };
+                          return (
+                            <label className="field" key={field}>
+                              <span className="integration-field-title" title={fieldLabel}>
+                                {fieldLabel}
+                              </span>
+                              {field === 'extended' ||
+                              field === 'fd' ||
+                              field === 'dual' ||
+                              field === 'bigEndian' ? (
+                                <SelectField
+                                  ariaLabel={fieldLabel}
+                                  disabled={locked}
+                                  value={value}
+                                  onValueChange={update}
+                                  options={[
+                                    { value: 'false', label: choices[field][0] },
+                                    { value: 'true', label: choices[field][1] },
+                                  ]}
+                                />
+                              ) : (
+                                <input
+                                  className="mono"
+                                  disabled={locked}
+                                  inputMode="numeric"
+                                  value={value}
+                                  onBlur={() => clearNumericSettingDraft(settingKey)}
+                                  onKeyDown={(event) => {
+                                    if (
+                                      event.key === 'Escape' &&
+                                      !event.nativeEvent.isComposing &&
+                                      settingKey in numericSettingDrafts
+                                    ) {
+                                      event.preventDefault();
+                                      event.stopPropagation();
+                                      clearNumericSettingDraft(settingKey);
+                                    }
+                                  }}
+                                  onChange={(event) => update(event.target.value)}
+                                />
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
                 })}
+              </div>
+              <div className="integration-period-row">
                 <label className="field">
-                  <span>{t('shell.integration.period')}</span>
+                  <span className="integration-field-title" title={t('shell.integration.period')}>
+                    {t('shell.integration.period')}
+                  </span>
                   <input
+                    className="mono"
                     value={period}
                     onChange={(event) => {
                       setPeriod(event.target.value);
@@ -353,68 +393,73 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     inputMode="numeric"
                   />
                 </label>
-                {connections.length > 0 && (
-                  <Disclosure
-                    variant="inline"
-                    className="integration-connections"
-                    label={t('shell.integration.connections')}
-                  >
-                    <div className="integration-fields">
-                      {connections.map((binding) => {
-                        const same = (item: { object: string; definition: string }) =>
-                          item.object === binding.object && item.definition === binding.definition;
-                        const value =
-                          controller.connectionDrafts.find(same)?.target ?? binding.current;
-                        return (
-                          <label
-                            className="field"
-                            key={JSON.stringify([binding.object, binding.definition])}
-                          >
-                            <span>
-                              {binding.definition.startsWith('/')
-                                ? binding.definition.split('/').at(-1)
-                                : t(`shell.integration.${binding.definition}`)}{' '}
-                              · {binding.object}
-                            </span>
-                            <SelectField
-                              ariaLabel={`${
-                                binding.definition.startsWith('/')
-                                  ? binding.definition.split('/').at(-1)
-                                  : t(`shell.integration.${binding.definition}`)
-                              } · ${binding.object}`}
-                              disabled={locked}
-                              value={value}
-                              onValueChange={(next) => {
-                                const drafts = controller.connectionDrafts.filter(
-                                  (item) => !same(item),
-                                );
-                                if (next !== binding.current)
-                                  drafts.push({
-                                    object: binding.object,
-                                    definition: binding.definition,
-                                    target: next,
-                                  });
-                                controller.setConnectionDrafts(drafts);
-                                updateDirty({ connections: drafts });
-                              }}
-                              options={binding.options.map((option) => ({
-                                value: option,
-                                label: option,
-                              }))}
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </Disclosure>
-                )}
               </div>
+              {connections.length > 0 && (
+                <Disclosure
+                  variant="inline"
+                  className="integration-connections"
+                  label={t('shell.integration.connections')}
+                >
+                  <div className="integration-fields integration-connection-fields">
+                    {connections.map((binding) => {
+                      const same = (item: { object: string; definition: string }) =>
+                        item.object === binding.object && item.definition === binding.definition;
+                      const value =
+                        controller.connectionDrafts.find(same)?.target ?? binding.current;
+                      const definitionLabel = binding.definition.startsWith('/')
+                        ? (binding.definition.split('/').at(-1) ?? binding.definition)
+                        : t(`shell.integration.${binding.definition}`);
+                      return (
+                        <label
+                          className="field"
+                          key={JSON.stringify([binding.object, binding.definition])}
+                        >
+                          <span className="integration-field-title" title={definitionLabel}>
+                            {definitionLabel}
+                          </span>{' '}
+                          <span className="integration-field-sub mono" title={binding.object}>
+                            {binding.object}
+                          </span>
+                          <SelectField
+                            ariaLabel={`${definitionLabel} ${binding.object}`}
+                            disabled={locked}
+                            value={value}
+                            onValueChange={(next) => {
+                              const drafts = controller.connectionDrafts.filter(
+                                (item) => !same(item),
+                              );
+                              if (next !== binding.current)
+                                drafts.push({
+                                  object: binding.object,
+                                  definition: binding.definition,
+                                  target: next,
+                                });
+                              controller.setConnectionDrafts(drafts);
+                              updateDirty({ connections: drafts });
+                            }}
+                            options={binding.options.map((option) => ({
+                              value: option,
+                              label: option,
+                            }))}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                </Disclosure>
+              )}
               {plan.diagnostic && (
-                <p>
+                <p className="integration-diagnostic-summary mono">
                   {t('shell.integration.diagnostic', {
-                    request: plan.diagnostic.requestCanId,
-                    response: plan.diagnostic.responseCanId,
-                    did: plan.diagnostic.did.toString(16).toUpperCase(),
+                    request: formatHexIdentifier(
+                      plan.diagnostic.requestCanId,
+                      plan.diagnostic.requestExtended ? 8 : 3,
+                    ),
+                    response: formatHexIdentifier(
+                      plan.diagnostic.responseCanId,
+                      plan.diagnostic.responseExtended ? 8 : 3,
+                    ),
+                    did: plan.diagnostic.did.toString(16).toUpperCase().padStart(4, '0'),
                   })}
                 </p>
               )}
