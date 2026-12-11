@@ -1,8 +1,8 @@
 name: Extended checks
 # Checks outside the required pull request layer (checks.yml), run nightly on schedule
-# or via manual dispatch: secondary Python and macOS UI matrices, manual Desktop
-# acceptance, the official archive comparison, the full offline receiver matrix and
-# bounded fuzzing. Desktop is manual here.
+# or via manual dispatch: Linux and Windows Python and UI matrices, the official
+# archive comparison, the full offline receiver matrix and bounded fuzzing.
+# Desktop acceptance runs on manual dispatch only.
 on:
   schedule:
     # Daily 03:00 Asia/Shanghai
@@ -59,9 +59,10 @@ jobs:
               # Development checks already cover the primary Linux and Windows matrices.
               selected = {
                   'python': touched('tools/', 'tests/python/', 'scripts/', 'pyproject.toml', 'uv.lock', '.python-version', '.github/workflows/checks.yml'),
-                  'receiver': touched('core/', 'core-assets/', 'runtime/', 'tools/', 'tests/python/', 'Cargo.toml', 'Cargo.lock',
-                      'rust-toolchain.toml', 'pyproject.toml', 'uv.lock', '.python-version', '.github/actions/', '.github/workflows/checks.yml'),
-                  'ui': touched('ui/', '.node-version', '.github/workflows/checks.yml'),
+                  'receiver': touched('core/', 'core-assets/', 'runtime/', 'third_party/freertos/', 'tools/', 'tests/python/',
+                      'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'pyproject.toml', 'uv.lock', '.python-version',
+                      '.github/actions/', '.github/workflows/checks.yml'),
+                  'ui': touched('ui/', '.node-version', 'tools/python/src/autosar_tooling/ci_reporting.py', '.github/workflows/checks.yml'),
                   'desktop': False,
                   'official': touched('core/src/definitions.rs', 'core/src/definitions/', 'core/src/schema.rs', 'core/src/rules.rs',
                       'core/src/rules/', 'core/resources/official.json', 'core/resources/requirements/', 'core/tests/official/',
@@ -69,7 +70,7 @@ jobs:
                       'docs/standards/', '.github/workflows/acceptance.yml'),
                   # The fuzz targets' inputs and build: ARXML parsing, import and validation, definitions, CanTp, Dcm
                   # and their host areas, including the generated sources and their build inputs.
-                  'fuzz': touched('fuzz/', 'core-assets/', 'core/src/arxml', 'core/src/definitions', 'core/src/xml_paths.rs',
+                  'fuzz': touched('fuzz/', 'core-assets/', 'third_party/freertos/', 'core/src/arxml', 'core/src/definitions', 'core/src/xml_paths.rs',
                       'core/src/project_model.rs', 'runtime/bsw/src/CanTp', 'runtime/bsw/src/Dcm',
                       'runtime/host/src/SchM_Diagnostic_Host.c', 'runtime/host/src/SchM_CanIf_Host.c',
                       'runtime/host/src/Can_HostLock.c', 'core/src/integration/', 'core/src/rules',
@@ -88,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025-vs2026, macos-26]
+        os: [ubuntu-24.04, windows-2025-vs2026]
         python: ['3.12', '3.13', '3.14']
         # checks.yml runs Linux with .python-version (3.12) on every pull request and push.
         exclude:
@@ -111,9 +112,6 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check tools tests/python scripts
       - run: python -m autosar_tooling.ci_reporting run -- uv run --locked python -B -m unittest discover -s tests/python
-        env:
-          # The fingerprint fixtures consume GCC line markers. macOS's unversioned gcc runs Clang.
-          AUTOSAR_CC: ${{ runner.os == 'macOS' && 'gcc-15' || '' }}
       - run: uv build --out-dir build/python
   receiver:
     needs: changes
@@ -169,8 +167,11 @@ jobs:
   ui:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    # checks.yml runs Linux and Windows on every pull request and push.
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025-vs2026]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,7 +207,7 @@ jobs:
     timeout-minutes: 45
     env:
       TARGET: ${{ matrix.target }}
-      # Bounded runs: a few minutes per target on pull requests, longer after merging.
+      # Allow 15 minutes of fuzzing per target.
       FUZZ_SECONDS: '900'
       # The prebuilt cargo-fuzz defaults to the musl triple it was built for; ASan needs the glibc target.
       FUZZ_TARGET_TRIPLE: x86_64-unknown-linux-gnu
