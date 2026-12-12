@@ -470,7 +470,7 @@ export const editorResources: {
     'editor.diag.openTestbench': '打开虚拟 ECU 测试台',
     'editor.testbench.title': '虚拟 ECU 交互测试台',
     'editor.testbench.subtitle':
-      '基于主线 CMake + Ninja 构建的 ecu_host_batch（{{protocol}}）在工作台内受管运行，进行 CAN 帧/信号激励、网络管理与 UDS 诊断验证',
+      '在工作台内构建并运行虚拟 ECU，发送 CAN 帧、设置信号值，验证网络管理与 UDS 诊断功能',
     'editor.testbench.bannerUnsaved': '当前工程存在未保存更改，请先保存后再重新生成并构建',
     'editor.testbench.bannerStale': '当前配置已变动，请先重新生成并构建',
     'editor.testbench.bannerStaleRunning':
@@ -531,7 +531,7 @@ export const editorResources: {
     'editor.testbench.encodedPreview': '编码预览负载',
     'editor.testbench.sendFrame': '发送单帧',
     'editor.testbench.stepBtn': '步进 +{{ms}} ms',
-    'editor.testbench.channelModesTitle': '控制器模式 ({{protocol}} MODE)',
+    'editor.testbench.channelModesTitle': 'CAN 控制器模式',
     'editor.testbench.gatewayForwardHint': 'PduR 跨通道网关转发 → CAN{{channel}} ({{id}})',
     'editor.testbench.udsPaneTitle': 'UDS 诊断控制台',
     'editor.testbench.udsNotConfigured':
@@ -583,7 +583,7 @@ export const editorResources: {
     'editor.testbench.nm.passiveRequestTooltip':
       '当前工程启用了全局被动模式 (CanNmPassiveModeEnabled)，被动节点不可主动请求 FULL_COM；请通过下方远端 NM 帧唤醒。',
     'editor.testbench.nm.noUserTooltip':
-      '当前通道未绑定独占单通道 ComMUser，HostBatchV3 COMM 指令无法定向请求该通道；可在标准模块树中为该通道补充 ComMUser。',
+      '无法单独请求此通道的通信模式。请在标准模块树中配置仅绑定此通道的 ComMUser。',
     'editor.testbench.nm.remoteNodeLabel': '远端 NM 节点 ID (Hex)',
     'editor.testbench.nm.rmrCheckbox': '置位 RMR (CBV bit0)',
     'editor.testbench.nm.rmrDisabledTooltip':
@@ -727,7 +727,7 @@ export const editorResources: {
     'editor.testbench.udsNrcExplain': 'NRC 诊断解释',
     'editor.testbench.emptyUds': '尚未发送 UDS 诊断请求，点击左侧快捷按钮或输入自定义 Hex 测试。',
     'editor.testbench.buildLogSection': 'CMake / Ninja 构建日志',
-    'editor.testbench.hostLogSection': '{{protocol}} 原始交互日志尾部',
+    'editor.testbench.hostLogSection': '虚拟 ECU 交互日志（最近记录）',
     'editor.testbench.emptyLogs': '暂无构建或交互日志。',
     'editor.testbench.stopAndRebuild': '停止并重建',
     'editor.testbench.doctorChipReady': '环境自检',
@@ -1419,7 +1419,7 @@ export const editorResources: {
     'editor.diag.openTestbench': 'Open Virtual ECU Testbench',
     'editor.testbench.title': 'Interactive Virtual ECU Testbench',
     'editor.testbench.subtitle':
-      'Build and run mainline CMake + Ninja ecu_host_batch ({{protocol}}) directly inside the workbench for CAN stimulus, network management, and UDS diagnostics',
+      'Build and run the virtual ECU to send CAN frames, set signal values, and test network management and UDS diagnostics.',
     'editor.testbench.bannerUnsaved':
       'Unsaved configuration changes exist; save before regenerating and building',
     'editor.testbench.bannerStale':
@@ -1486,7 +1486,7 @@ export const editorResources: {
     'editor.testbench.encodedPreview': 'Encoded payload preview',
     'editor.testbench.sendFrame': 'Send frame',
     'editor.testbench.stepBtn': 'Step +{{ms}} ms',
-    'editor.testbench.channelModesTitle': 'Controller mode ({{protocol}} MODE)',
+    'editor.testbench.channelModesTitle': 'CAN controller mode',
     'editor.testbench.gatewayForwardHint': 'PduR gateway forward → CAN{{channel}} ({{id}})',
     'editor.testbench.udsPaneTitle': 'UDS Diagnostic Console',
     'editor.testbench.udsNotConfigured':
@@ -1538,7 +1538,7 @@ export const editorResources: {
     'editor.testbench.nm.passiveRequestTooltip':
       'Global passive mode (CanNmPassiveModeEnabled) is active; passive nodes cannot request FULL_COM locally. Inject a remote NM frame below to wake up.',
     'editor.testbench.nm.noUserTooltip':
-      'This channel has no dedicated single-channel ComMUser, so HostBatchV3 COMM cannot target it directly. Add a ComMUser in the ECUC tree.',
+      'To request a communication mode for this channel alone, configure a ComMUser bound only to this channel in the ECUC tree.',
     'editor.testbench.nm.remoteNodeLabel': 'Remote NM Node ID (Hex)',
     'editor.testbench.nm.rmrCheckbox': 'Set RMR (CBV bit0)',
     'editor.testbench.nm.rmrDisabledTooltip':
@@ -1686,7 +1686,7 @@ export const editorResources: {
     'editor.testbench.emptyUds':
       'No UDS requests sent yet. Use the quick buttons or enter raw hex bytes on the left.',
     'editor.testbench.buildLogSection': 'CMake / Ninja build log',
-    'editor.testbench.hostLogSection': '{{protocol}} raw wire log tail',
+    'editor.testbench.hostLogSection': 'Recent virtual ECU session log',
     'editor.testbench.emptyLogs': 'No build or host session logs yet.',
     'editor.testbench.stopAndRebuild': 'Stop and rebuild',
     'editor.testbench.doctorChipReady': 'Toolchain',

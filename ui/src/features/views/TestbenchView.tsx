@@ -492,7 +492,6 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             : t('editor.testbench.bannerNotBuilt');
 
   const defaultStepMs = catalog?.defaultStepMs ?? 10;
-  const protocolVersion = snapshot?.protocolVersion || catalog?.protocolVersion || 'HostBatchV2';
   const nmCatalog = catalog?.networkManagement ?? null;
   const hasNmConsole = Boolean(nmCatalog && nmCatalog.channels.length > 0);
   const nmChannelStates = useMemo(() => snapshot?.nmChannels ?? [], [snapshot?.nmChannels]);
@@ -566,12 +565,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           <h1>
             <span className="stage-title-text">{t('editor.testbench.title')}</span>
             <span className="role-tag role-teal mono" data-testid="tb-protocol-badge">
-              {protocolVersion} · C99 + FreeRTOS SC1
+              C99 + FreeRTOS SC1
             </span>
           </h1>
-          <p className="stage-subtitle">
-            {t('editor.testbench.subtitle', { protocol: protocolVersion })}
-          </p>
+          <p className="stage-subtitle">{t('editor.testbench.subtitle')}</p>
         </div>
         <div className="stage-actions">
           <TestbenchDoctorChip controller={c} />
@@ -1333,7 +1330,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 {channels.length > 0 ? (
                   <div className="tb-channel-modes">
                     <span className="tb-field-label">
-                      {t('editor.testbench.channelModesTitle', { protocol: protocolVersion })}
+                      {t('editor.testbench.channelModesTitle')}
                     </span>
                     <div className="tb-channel-mode-list">
                       {channels.map((ch) => {
@@ -1652,12 +1649,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   ) : null}
                   {snapshot?.rawLogTail.length ? (
                     <div>
-                      <p className="tb-field-label">
-                        {t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
-                      </p>
+                      <p className="tb-field-label">{t('editor.testbench.hostLogSection')}</p>
                       <OwnedLog
                         text={snapshot.rawLogTail.join('\n')}
-                        label={t('editor.testbench.hostLogSection', { protocol: protocolVersion })}
+                        label={t('editor.testbench.hostLogSection')}
                       />
                     </div>
                   ) : null}

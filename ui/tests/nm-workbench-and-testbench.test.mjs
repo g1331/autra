@@ -664,7 +664,7 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(commView.getByTestId('comm-nm-unconfigured-notice')).toBeTruthy();
     expect(commView.getByTestId('comm-cansm-cdd-notice')).toBeTruthy();
 
-    // TestbenchView hides 5-state NM console and keeps legacy HostBatchV2 badge & channel mode control
+    // TestbenchView hides 5-state NM console and keeps the CAN controller mode control
     const v2Catalog = makeNmCatalog({ protocolVersion: 'HostBatchV2', includeNm: false });
     const tbCtrl = mockController({
       capabilities: mockCapabilities(),
@@ -677,7 +677,8 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     });
     const tbView = render(React.createElement(TestbenchView, { controller: tbCtrl }));
     expect(tbView.queryByTestId('tb-nm-console')).toBeNull();
-    expect(tbView.getByTestId('tb-protocol-badge').textContent).toContain('HostBatchV2');
+    expect(tbView.getByTestId('tb-protocol-badge').textContent).toBe('C99 + FreeRTOS SC1');
+    expect(tbView.container.textContent).not.toContain('HostBatch');
   });
 
   test('CE-2: configured CanNm/CanSM/ComM light up role-blue with 0 M2 badges, direct CanNm->CanIf path (zero PduR), CanSM->Dem path, and jump to comm nm subTab', () => {
@@ -747,8 +748,9 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });
 
-  test('CE-3 & CE-10: dual-channel NM 5-state console isolates CAN0 vs CAN1 and displays HostBatchV3 protocol badge', () => {
+  test('CE-3 & CE-10: dual-channel NM 5-state console isolates CAN0 vs CAN1', () => {
     const catalog = makeNmCatalog({ protocolVersion: 'HostBatchV3' });
+    catalog.networkManagement.channels[1].controllableUser = false;
     const snapshot = makeRunningSnapshot({
       protocolVersion: 'HostBatchV3',
       catalog,
@@ -786,7 +788,8 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
       testbenchSnapshot: snapshot,
     });
     const view = render(React.createElement(TestbenchView, { controller }));
-    expect(view.getByTestId('tb-protocol-badge').textContent).toContain('HostBatchV3');
+    expect(view.getByTestId('tb-protocol-badge').textContent).toBe('C99 + FreeRTOS SC1');
+    expect(view.container.textContent).not.toContain('HostBatch');
     expect(view.container.querySelector('[data-nm-state="NORMAL_OPERATION"]').dataset.active).toBe(
       'true',
     );
@@ -796,6 +799,10 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
 
     // Switch to CAN1 -> Bus-Sleep active, Normal Op inactive
     fireEvent.click(view.getByTestId('tb-nm-ch-CAN1'));
+    const request = view.getByTestId('tb-nm-comm-full');
+    expect(request.disabled).toBe(true);
+    expect(request.title).toContain('ComMUser');
+    expect(request.title).not.toContain('HostBatch');
     expect(view.container.querySelector('[data-nm-state="BUS_SLEEP"]').dataset.active).toBe('true');
     expect(view.container.querySelector('[data-nm-state="NORMAL_OPERATION"]').dataset.active).toBe(
       'false',

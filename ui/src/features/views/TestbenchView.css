@@ -838,6 +838,14 @@
   border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
+/* On surface bars, recess the track and lift the selected button above it. */
+:is(.tb-pane-head, .tb-trace-toolbar) > .seg-group {
+  --seg-hover: color-mix(in srgb, var(--control) 50%, var(--shell));
+  background: var(--shell);
+}
+:is(.tb-pane-head, .tb-trace-toolbar) > .seg-group > .seg-btn.active {
+  background: var(--control);
+}
 .tb-trace-toolbar-right {
   display: inline-flex;
   align-items: center;
