@@ -699,7 +699,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               <KeyValueRow label={t('shell.settings.currentVersion')}>
                 <div className="settings-update-controls">
                   <span className="mono settings-value-strong">
-                    {c.capabilities?.appVersion ?? '0.1.0'}
+                    {c.capabilities?.appVersion ?? '0.2.0'}
                   </span>
                   <button
                     type="button"

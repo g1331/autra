@@ -430,7 +430,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
           updateNotice: {
             tone: 'success',
             text: message('controller.updates.upToDate', {
-              version: stateRef.current.capabilities?.appVersion ?? '0.1.0',
+              version: stateRef.current.capabilities?.appVersion ?? '0.2.0',
             }),
           },
         });

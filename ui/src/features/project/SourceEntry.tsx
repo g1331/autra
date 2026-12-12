@@ -450,7 +450,7 @@ export function SourceEntry({
             <img src={logo} width="30" height="30" alt="" draggable={false} />
             <div className="welcome-brand-copy">
               <strong>{t('controller.app.title')}</strong>
-              <span className="mono">{c.capabilities?.appVersion ?? '0.1.0'}</span>
+              <span className="mono">{c.capabilities?.appVersion ?? '0.2.0'}</span>
             </div>
           </div>
           <nav className="welcome-nav" aria-label={t('editor.source.heading')}>
