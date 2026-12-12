@@ -334,6 +334,29 @@ describe('Virtual ECU Testbench', () => {
     expect(getByTestId('tb-send-can-btn').disabled).toBe(true);
   });
 
+  test.each(['zh-CN', 'en'])('%s keeps protocol identifiers in raw logs only', (language) => {
+    previewLanguage(language);
+    try {
+      const snapshot = runningSnapshot({ protocolVersion: 'HostBatchV2' });
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        capabilities: mockCapabilities(),
+        testbenchSnapshot: snapshot,
+      });
+      const view = render(React.createElement(TestbenchView, { controller }));
+      expect(view.container.textContent).not.toMatch(/HostBatch|{{protocol}}|ecu_host_batch/);
+      expect(view.getByText(translate('editor.testbench.channelModesTitle'))).toBeTruthy();
+
+      fireEvent.click(view.getByTestId('tb-tab-logs'));
+      const log = view.getByTestId('tb-logs-view').querySelector('pre');
+      expect(log.getAttribute('aria-label')).toBe(translate('editor.testbench.hostLogSection'));
+      expect(log.getAttribute('aria-label')).not.toMatch(/HostBatch|{{protocol}}/);
+      expect(log.textContent).toBe(snapshot.rawLogTail.join('\n'));
+    } finally {
+      previewLanguage('system');
+    }
+  });
+
   test('dispatches CAN stimulus, UDS quick requests, custom UDS, and jumps to CommunicationView bit grid', () => {
     const controller = mockController({
       workspace: mockWorkspace({ dirty: false }),

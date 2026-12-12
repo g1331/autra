@@ -98,9 +98,8 @@
 .seg-group {
   display: inline-flex;
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: 5px;
-  padding: 2px;
+  padding: 3px;
   gap: 1px;
   flex-shrink: 0;
 }
@@ -120,8 +119,8 @@
     color var(--motion-control) var(--motion-ease-out),
     border-color var(--motion-control) var(--motion-ease-out);
 }
-.seg-btn:hover:not(:disabled) {
-  background: var(--hover);
+.seg-group > .seg-btn:hover:not(:disabled, .active) {
+  background: var(--seg-hover, var(--hover));
   color: var(--text);
 }
 .seg-btn.active {
