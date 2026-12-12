@@ -14,6 +14,7 @@ mod dbc;
 mod dbc_channel_addition;
 mod definitions;
 mod delivery;
+mod diagnostic_changes;
 mod integration;
 mod messages;
 mod protocol_oracles;

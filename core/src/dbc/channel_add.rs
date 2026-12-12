@@ -334,7 +334,7 @@ fn compute(
                 splice::build(&xml, plan, assigned_controller_id, assigned_can_if_ctrl_id)?;
             cluster_path = patched.0;
             replacements = patched.1;
-            validate(workspace, &replacements)
+            workspace.validate_integration_replacements(&replacements)
         })();
         if let Err(message) = result {
             findings.push(DbcFinding {
@@ -416,32 +416,6 @@ fn compute(
         cluster_path,
         replacements,
     })
-}
-
-fn validate(
-    workspace: &Workspace,
-    replacements: &BTreeMap<usize, String>,
-) -> Result<(), LocalizedText> {
-    let Some((mut candidate, _)) = workspace.validate_source_replacements(replacements)? else {
-        return Err(crate::product_message!("backend.dbc.delta.no_changes"));
-    };
-    let view = candidate.validate()?;
-    let mut errors = view
-        .issues
-        .into_iter()
-        .filter(|issue| issue.severity == crate::model::Severity::Error)
-        .peekable();
-    if errors.peek().is_some() {
-        return Err(LocalizedText::messages(errors.map(|issue| issue.message)));
-    }
-    candidate.integration_plan().map_err(|issues| {
-        LocalizedText::messages(
-            issues
-                .into_iter()
-                .flat_map(|issue| [LocalizedText::from(issue.code), issue.message, issue.remedy]),
-        )
-    })?;
-    Ok(())
 }
 
 fn revision(
