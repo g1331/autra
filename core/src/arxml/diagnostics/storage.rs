@@ -499,7 +499,6 @@ impl Edit<'_> {
             self.set(general, "DemDebounceCounterBasedSupport", false)?;
             let primary = self.one("DemPrimaryMemory")?;
             self.set(primary, "DemDtcStatusAvailabilityMask", 255)?;
-            self.set(primary, "DemMaxNumberEventEntryPrimary", 1)?;
             self.remove(storage)?;
             if name(storage) == "AutomaticPrimaryStorage" {
                 if self.all("NvMBlockDescriptor").len() == 1 {

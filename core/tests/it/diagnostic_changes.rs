@@ -63,6 +63,55 @@ fn event() {
 }
 
 #[test]
+fn deleting_last_dem_event_preserves_configured_primary_capacity() {
+    use std::fs;
+
+    fn capacity_range(xml: &str) -> std::ops::Range<usize> {
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        doc.descendants()
+            .find(|n| {
+                n.has_tag_name("DEFINITION-REF")
+                    && n.text()
+                        .is_some_and(|s| s.ends_with("/DemMaxNumberEventEntryPrimary"))
+            })
+            .and_then(|n| n.next_sibling_element())
+            .filter(|n| n.has_tag_name("VALUE"))
+            .and_then(|n| n.first_child())
+            .unwrap()
+            .range()
+    }
+    fn capacity(xml: &str) -> &str {
+        &xml[capacity_range(xml)]
+    }
+
+    let dir = Scratch::new();
+    Workspace::create(&dir.0, "Demo").unwrap();
+    let ecuc = dir.0.join("ecuc.arxml");
+    let mut configured = fs::read_to_string(&ecuc).unwrap();
+    configured.replace_range(capacity_range(&configured), "16");
+    fs::write(&ecuc, configured).unwrap();
+    let open = || Workspace::open_project_manifest(&dir.0, &dir.0.join("cache")).unwrap();
+    let mut w = open();
+    let event = change(json!({"event":{"name":"Fault","dtc":"0x001234"}}));
+    let path = w.apply_diagnostic_change(&event, None).unwrap();
+    w.save().unwrap();
+    let delete = DiagnosticChange::Delete(path);
+    let preview = w.preview_diagnostic_change(&delete).unwrap();
+    let file = preview
+        .files
+        .iter()
+        .find(|f| std::path::Path::new(&f.path).ends_with("ecuc.arxml"))
+        .unwrap();
+    assert_eq!(capacity(file.before.as_deref().unwrap()), "16");
+    assert_eq!(capacity(file.after.as_deref().unwrap()), "16");
+    w.apply_diagnostic_change(&delete, Some(&preview.revision))
+        .unwrap();
+    w.save().unwrap();
+    assert_eq!(capacity(&fs::read_to_string(ecuc).unwrap()), "16");
+    verify(&mut open());
+}
+
+#[test]
 fn rejects_invalid_input_before_publication() {
     let dir = Scratch::new();
     let mut w = Workspace::create(&dir.0, "Demo").unwrap();
