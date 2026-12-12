@@ -67,18 +67,22 @@ pub(in crate::integration) fn read_pairs(
         if !definition_is(graph, data, "DcmDspData") {
             return Err(invalid(graph, signal, "DIAGNOSTIC_REFERENCE"));
         }
-        if dids.insert(data, did).is_some() || !ids.insert(id) {
+        if !ids.insert(id) {
             return Err(invalid(graph, did, "DIAGNOSTIC_NOT_UNIQUE"));
         }
+        dids.entry(data).or_insert_with(Vec::new).push(did);
     }
+    // Distinct read identifiers can share one checked data service. Preserve
+    // data declaration order and reject data with no consuming signal.
     containers(graph, "DcmDspData")
         .into_iter()
         .map(|data| {
-            dids.get(&data)
-                .map(|did| (data, *did))
+            dids.remove(&data)
+                .map(|rows| rows.into_iter().map(move |did| (data, did)))
                 .ok_or_else(|| invalid(graph, data, "DIAGNOSTIC_NOT_UNIQUE"))
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()
+        .map(|groups| groups.into_iter().flatten().collect())
 }
 
 #[derive(Clone, Debug)]

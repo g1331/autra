@@ -194,7 +194,7 @@ fn addition_reports_blocking_input_findings() {
     assert_eq!(workspace.history_state().undo_depth, 0);
 }
 
-fn generate(workspace: &Workspace, scratch: &Scratch) {
+pub(super) fn generate(workspace: &Workspace, scratch: &Scratch) {
     use autosar_config_core::{ApplicationSource, prepare_ecu_project_with_applications};
     let plan = workspace.integration_plan().unwrap();
     let seeds = plan.application_seed_files().unwrap();

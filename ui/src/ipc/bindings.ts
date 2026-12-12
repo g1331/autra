@@ -93,6 +93,20 @@ export const commands = {
       request,
       revision,
     }),
+  diagnosticDefaults: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<DiagnosticDefaults>>('diagnostic_defaults', { fingerprint }),
+  previewDiagnosticChange: (fingerprint: string, request: DiagnosticChange) =>
+    __TAURI_INVOKE<Reply<DiagnosticPreview>>('preview_diagnostic_change', { fingerprint, request }),
+  applyDiagnosticChange: (
+    fingerprint: string,
+    request: DiagnosticChange,
+    revision: string | null,
+  ) =>
+    __TAURI_INVOKE<Reply<DiagnosticApplyResult_Serialize>>('apply_diagnostic_change', {
+      fingerprint,
+      request,
+      revision,
+    }),
   previewSaveAsProject: (fingerprint: string, directory: string) =>
     __TAURI_INVOKE<Reply<ProjectCreationPreview>>('preview_save_as_project', {
       fingerprint,
@@ -1091,7 +1105,81 @@ export type DemEvent = {
   debounce: DemDebounce;
 };
 
+export type DemEventRequest = {
+  name: string;
+  dtc: string;
+  immediate: boolean | null;
+  confirmation: number | null;
+  monitorInternal: boolean | null;
+  failed: number | null;
+  passed: number | null;
+  increment: number | null;
+  decrement: number | null;
+  cycle: string | null;
+  enableGroup: string | null;
+  nvmBlock: string | null;
+};
+
+export type DiagnosticApplyResult =
+  DiagnosticApplyResult_Serialize | DiagnosticApplyResult_Deserialize;
+
+export type DiagnosticApplyResult_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type DiagnosticApplyResult_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  path: string;
+  historyDepth: number;
+};
+
 export type DiagnosticCategory = 'input' | 'unsupported' | 'dependency' | 'tool';
+
+export type DiagnosticChange =
+  | ({ did: DidRequest } & {
+      block?: never;
+      delete?: never;
+      event?: never;
+      routine?: never;
+      security?: never;
+    })
+  | ({ routine: RoutineRequest } & {
+      block?: never;
+      delete?: never;
+      did?: never;
+      event?: never;
+      security?: never;
+    })
+  | ({ security: SecurityRequest } & {
+      block?: never;
+      delete?: never;
+      did?: never;
+      event?: never;
+      routine?: never;
+    })
+  | ({ event: DemEventRequest } & {
+      block?: never;
+      delete?: never;
+      did?: never;
+      routine?: never;
+      security?: never;
+    })
+  | ({ block: NvmBlockRequest } & {
+      delete?: never;
+      did?: never;
+      event?: never;
+      routine?: never;
+      security?: never;
+    })
+  | ({ delete: string } & {
+      block?: never;
+      did?: never;
+      event?: never;
+      routine?: never;
+      security?: never;
+    });
 
 export type DiagnosticContract = {
   data: string;
@@ -1120,6 +1208,23 @@ export type DiagnosticContract = {
   nCsMs: number;
   bufferBytes: number;
   sessions: number[];
+};
+
+export type DiagnosticDefaults = {
+  did: number | null;
+  securityLevel: number | null;
+  eventId: number | null;
+  blockId: number | null;
+  bufferBytes: number;
+  datasetSelectionBits: number;
+};
+
+export type DiagnosticPreview = {
+  revision: string;
+  path: string;
+  removed: string[];
+  references: string[];
+  files: SavePreviewFile[];
 };
 
 export type DiagnosticSessionPort = {
@@ -1167,6 +1272,22 @@ export type DialogDirectories = {
   project?: string | null;
   dbc?: string | null;
   arxml?: string | null;
+};
+
+export type DidRequest = {
+  name: string;
+  id: string;
+  length: number | null;
+  writable: boolean | null;
+  readSessions: string[] | null;
+  writeSessions: string[] | null;
+  writeSecurity: string | null;
+  dataRef: string | null;
+  byteOffset: number | null;
+  usePort: string | null;
+  readCallback: string | null;
+  writeCallback: string | null;
+  nvmBlock: string | null;
 };
 
 export type Endpoint = {
@@ -1516,6 +1637,17 @@ export type NetworkEndpoint = {
   transport: SignalChannel;
 };
 
+export type NvmBlockRequest = {
+  name: string;
+  blockId: number | null;
+  length: number | null;
+  redundant: boolean | null;
+  crc: string | null;
+  romHex: string | null;
+  permanentRam: boolean | null;
+  resistant: boolean | null;
+};
+
 export type ObjectIdentity = {
   path: string;
   kind: string;
@@ -1831,6 +1963,23 @@ export type Resource = {
   rootSlot: number;
 };
 
+export type RoutineActionRequest = {
+  inputBytes: number | null;
+  outputBytes: number | null;
+  callback: string | null;
+};
+
+export type RoutineRequest = {
+  name: string;
+  id: string;
+  start: RoutineActionRequest | null;
+  stop: RoutineActionRequest | null;
+  result: RoutineActionRequest | null;
+  sessions: string[] | null;
+  security: string | null;
+  usePort: boolean | null;
+};
+
 export type RteDataType = {
   path: string;
   symbol: string;
@@ -1962,6 +2111,19 @@ export type ScopeValidation = {
   status: ValidationStatus;
   coverage: RuleCoverage[];
   diagnostics: ConfigurationDiagnostic[];
+};
+
+export type SecurityRequest = {
+  name: string;
+  level: number | null;
+  seedBytes: number | null;
+  keyBytes: number | null;
+  attempts: number | null;
+  cooldownSeconds: number | null;
+  bootDelaySeconds: number | null;
+  usePort: string | null;
+  getSeed: string | null;
+  compareKey: string | null;
 };
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -2740,6 +2902,25 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyDbcChannelAddition>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyDbcChannelAddition>>;
+  };
+  diagnostic_defaults: {
+    args: { fingerprint: Parameters<typeof commands.diagnosticDefaults>[0] };
+    result: Awaited<ReturnType<typeof commands.diagnosticDefaults>>;
+  };
+  preview_diagnostic_change: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewDiagnosticChange>[0];
+      request: Parameters<typeof commands.previewDiagnosticChange>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewDiagnosticChange>>;
+  };
+  apply_diagnostic_change: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyDiagnosticChange>[0];
+      request: Parameters<typeof commands.applyDiagnosticChange>[1];
+      revision: Parameters<typeof commands.applyDiagnosticChange>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyDiagnosticChange>>;
   };
   preview_save_as_project: {
     args: {

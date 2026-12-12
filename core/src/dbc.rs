@@ -10,6 +10,7 @@ mod channel_add;
 mod diff_merge;
 mod export;
 mod import;
+pub(crate) use import::xml_escape;
 mod parse;
 
 use crate::Workspace;

@@ -1,7 +1,7 @@
 //! Test-only generation from the same command list used by the native handler.
 use crate::{
-    configuration, dbc, delivery, desktop, editing, project, settings, testbench, updater,
-    verification,
+    configuration, dbc, delivery, desktop, diagnostics, editing, project, settings, testbench,
+    updater, verification,
 };
 use heck::ToLowerCamelCase;
 use std::path::Path;
@@ -74,6 +74,16 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("apply_dbc_delta_update:"));
     assert!(generated.contains("preview_dbc_channel_addition:"));
     assert!(generated.contains("apply_dbc_channel_addition:"));
+    for key in [
+        "diagnostic_defaults:",
+        "preview_diagnostic_change:",
+        "apply_diagnostic_change:",
+        "DiagnosticChange",
+        "DiagnosticPreview",
+        "DiagnosticApplyResult",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
     assert!(generated.contains("restart_virtual_ecu:"));

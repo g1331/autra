@@ -21,6 +21,9 @@ macro_rules! ipc_commands {
             dbc::apply_dbc_delta_update,
             dbc::preview_dbc_channel_addition,
             dbc::apply_dbc_channel_addition,
+            diagnostics::diagnostic_defaults,
+            diagnostics::preview_diagnostic_change,
+            diagnostics::apply_diagnostic_change,
             configuration::preview_save_as_project,
             configuration::save_as_project_previewed,
             configuration::preview_application_initialization,
@@ -86,6 +89,7 @@ mod configuration;
 mod dbc;
 mod delivery;
 mod desktop;
+mod diagnostics;
 mod editing;
 mod project;
 mod settings;

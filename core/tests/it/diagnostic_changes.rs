@@ -1,0 +1,230 @@
+use super::{Scratch, dbc_channel_addition::generate};
+use autosar_config_core::{Workspace, arxml::diagnostics::DiagnosticChange};
+use serde_json::{Value, json};
+
+fn change(v: Value) -> DiagnosticChange {
+    serde_json::from_value(v).unwrap()
+}
+fn verify(w: &mut Workspace) {
+    let issues = w.validate().unwrap().issues;
+    assert!(issues.is_empty(), "{issues:?}");
+    let report = w.inspect_integration();
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    generate(w, &Scratch::new());
+}
+fn cycle(v: Value) {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let r = change(v);
+    let preview = w.preview_diagnostic_change(&r).unwrap();
+    assert!(!preview.files.is_empty());
+    assert_eq!(w.history_state().undo_depth, 0);
+    let path = w
+        .apply_diagnostic_change(&r, Some(&preview.revision))
+        .unwrap();
+    assert_eq!(w.history_state().undo_depth, 1);
+    verify(&mut w);
+    w.undo().unwrap();
+    assert!(!w.view().dirty);
+    w.redo().unwrap();
+    let delete = DiagnosticChange::Delete(path.clone());
+    let deletion = w.preview_diagnostic_change(&delete).unwrap();
+    assert!(deletion.removed.contains(&path));
+    assert!(deletion.references.is_empty(), "{:?}", deletion.references);
+    w.apply_diagnostic_change(&delete, None).unwrap();
+    verify(&mut w);
+    w.undo().unwrap();
+    assert_eq!(
+        w.preview_diagnostic_change(&delete).unwrap().files,
+        deletion.files
+    );
+}
+#[test]
+fn did() {
+    cycle(json!({"did":{"name":"Vin","id":"0xF190","length":17,"writable":true}}))
+}
+#[test]
+fn routine() {
+    cycle(
+        json!({"routine":{"name":"Check","id":"513","start":{"inputBytes":2},"stop":{},"result":{"outputBytes":4}}}),
+    )
+}
+#[test]
+fn security() {
+    cycle(json!({"security":{"name":"LevelOne"}}))
+}
+#[test]
+fn block() {
+    cycle(json!({"block":{"name":"UserData","redundant":true}}))
+}
+#[test]
+fn event() {
+    cycle(json!({"event":{"name":"Fault","dtc":"0x001234"}}))
+}
+
+#[test]
+fn rejects_invalid_input_before_publication() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let defaults = w.diagnostic_defaults().unwrap();
+    assert_eq!(defaults.did, Some(0x1235));
+    assert_eq!(defaults.buffer_bytes, 64);
+    assert_eq!(defaults.block_id, Some(2));
+    for (v, field) in [
+        (json!({"did":{"name":"New","id":"0x1234"}}), "0x1234"),
+        (json!({"did":{"name":"New","id":"0xF186"}}), "0xF186"),
+        (
+            json!({"did":{"name":"New","id":"42","length":62}}),
+            "DcmDspDataByteSize",
+        ),
+        (
+            json!({"did":{"name":"New","id":"42","readSessions":["/Unknown"]}}),
+            "DcmDspDidReadSessionRef",
+        ),
+        (
+            json!({"routine":{"name":"New","id":"42","security":"/Unknown"}}),
+            "/Unknown",
+        ),
+        (
+            json!({"routine":{"name":"New","id":"42","start":{"inputBytes":61}}}),
+            "DcmDspRoutineParameterSize",
+        ),
+        (
+            json!({"event":{"name":"New","dtc":"FFFFFF"}}),
+            "DemDtcValue",
+        ),
+        (
+            json!({"block":{"name":"New","length":8,"romHex":"00"}}),
+            "AutraNvMRomDefaultHex",
+        ),
+        (
+            json!({"security":{"name":"New","keyBytes":0}}),
+            "DcmDspSecurityRow",
+        ),
+    ] {
+        let e = w.apply_diagnostic_change(&change(v), None).unwrap_err();
+        assert!(e.to_string().contains(field), "{e}");
+        assert_eq!(w.history_state().undo_depth, 0);
+        assert!(!w.view().dirty);
+    }
+}
+
+#[test]
+fn shared_data_and_external_references_survive_deletion() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let mut apply = |v| w.apply_diagnostic_change(&change(v), None).unwrap();
+    let security = apply(json!({"security":{"name":"Locked"}}));
+    let did = apply(
+        json!({"did":{"name":"Engine","id":"49152","writable":true,"writeSecurity":security}}),
+    );
+    let routine = apply(json!({"routine":{"name":"ReadState","id":"0xCAFE","security":security}}));
+    let alias = apply(json!({"did":{"name":"Alias","id":"49153","dataRef":format!("{did}Data")}}));
+    verify(&mut w);
+    let deletion = DiagnosticChange::Delete(security.clone());
+    let preview = w.preview_diagnostic_change(&deletion).unwrap();
+    assert_eq!(preview.references.len(), 2);
+    assert!(
+        preview
+            .references
+            .iter()
+            .any(|p| p.contains("EngineInfo/Write"))
+    );
+    assert!(
+        preview
+            .references
+            .iter()
+            .any(|p| p.contains("ReadStateAccess"))
+    );
+    assert!(preview.files.is_empty());
+    assert!(w.apply_diagnostic_change(&deletion, None).is_err());
+    assert_eq!(w.history_state().undo_depth, 4);
+    let delete_alias = DiagnosticChange::Delete(alias);
+    let preview = w.preview_diagnostic_change(&delete_alias).unwrap();
+    assert!(!preview.removed.contains(&format!("{did}Data")));
+    w.apply_diagnostic_change(&DiagnosticChange::Delete(routine), None)
+        .unwrap();
+    assert!(
+        w.apply_diagnostic_change(&delete_alias, Some(&preview.revision))
+            .is_err()
+    );
+    for r in [delete_alias, DiagnosticChange::Delete(did), deletion] {
+        w.apply_diagnostic_change(&r, None).unwrap();
+    }
+    verify(&mut w);
+}
+#[test]
+fn dem_owns_a_single_sized_block_and_blocks_its_removal() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let block = w
+        .apply_diagnostic_change(
+            &change(json!({"block":{"name":"Storage","length":4}})),
+            None,
+        )
+        .unwrap();
+    let first = w
+        .apply_diagnostic_change(
+            &change(json!({"event":{"name":"FaultOne","dtc":"000100","nvmBlock":block}})),
+            None,
+        )
+        .unwrap();
+    let monitor = change(json!({"event":{
+        "name":"FaultTwo","dtc":"FFFFFE","monitorInternal":true,"immediate":true
+    }}));
+    let second = w.apply_diagnostic_change(&monitor, None).unwrap();
+    let delete = DiagnosticChange::Delete(block);
+    let preview = w.preview_diagnostic_change(&delete).unwrap();
+    assert!(
+        preview
+            .references
+            .iter()
+            .any(|p| p.contains("PrimaryStorage"))
+    );
+    assert!(w.apply_diagnostic_change(&delete, None).is_err());
+    assert_eq!(w.history_state().undo_depth, 3);
+    verify(&mut w);
+    for p in [first, second] {
+        w.apply_diagnostic_change(&DiagnosticChange::Delete(p), None)
+            .unwrap();
+    }
+    verify(&mut w);
+}
+
+#[test]
+fn shared_services_keep_other_rows_when_a_subfunction_is_removed() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let mut paths = Vec::new();
+    for input in [
+        json!({"security":{"name":"First"}}),
+        json!({"security":{"name":"Second","getSeed":"SeedForSecond","compareKey":"VerifySecond"}}),
+        json!({"routine":{"name":"LongTest","id":"0x1201","stop":{"callback":"CancelTest"}}}),
+        json!({"routine":{"name":"ShortTest","id":"0x1202"}}),
+        json!({"did":{"name":"Serial","id":"0xF190","readCallback":"ReadSerial"}}),
+        json!({"block":{"name":"Settings","length":2,"crc":"CRC8","romHex":"AbCd"}}),
+        json!({"event":{"name":"Battery","dtc":"001A10"}}),
+    ] {
+        paths.push(w.apply_diagnostic_change(&change(input), None).unwrap());
+    }
+    verify(&mut w);
+    assert_eq!(w.diagnostic_defaults().unwrap().security_level, Some(3));
+    for input in [
+        json!({"security":{"name":"Other","level":2}}),
+        json!({"routine":{"name":"Other","id":"4609"}}),
+        json!({"block":{"name":"Other","blockId":2}}),
+        json!({"event":{"name":"Other","dtc":"0x001a10"}}),
+    ] {
+        let err = w.apply_diagnostic_change(&change(input), None).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(err).unwrap()["key"],
+            "backend.diagnostics.duplicate"
+        );
+    }
+    assert_eq!(w.history_state().undo_depth, 7);
+    for i in [0, 2, 4, 6, 5, 3, 1] {
+        w.apply_diagnostic_change(&DiagnosticChange::Delete(paths[i].clone()), None)
+            .unwrap();
+    }
+    verify(&mut w);
+}
