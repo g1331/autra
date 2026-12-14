@@ -7,7 +7,7 @@
   </p>
   <p>
     <a href="https://github.com/g1331/autra/releases"><img src="https://img.shields.io/github/v/release/g1331/autra?label=Release&color=2563eb" alt="GitHub Release"></a>
-    <a href="https://github.com/g1331/autra/releases/tag/nightly"><img src="https://img.shields.io/badge/Nightly-Windows%20%7C%20Linux-0f766e" alt="Nightly 每日构建"></a>
+    <a href="https://github.com/g1331/autra/releases"><img src="https://img.shields.io/badge/Nightly-Windows%20%7C%20Linux-0f766e" alt="Nightly 每日构建"></a>
     <a href="https://github.com/g1331/autra/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master" alt="master 分支开发检查"></a>
     <img src="https://img.shields.io/badge/Classic%20AUTOSAR-R24--11-334155" alt="Classic AUTOSAR R24-11">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-475569" alt="License Apache-2.0"></a>
@@ -93,7 +93,7 @@
 
 | 通道 | 支持平台 | 更新方式 | 下载入口 |
 | --- | --- | --- | --- |
-| **Nightly** *（最新体验版）* | Windows（`NSIS`）、Linux（`AppImage`／`deb`） | 版本化发布 + 带实时进度的签名 OTA（`nightly` 通道） | [下载 Nightly 最新版](https://github.com/g1331/autra/releases/tag/nightly) |
+| **Nightly** *（最新体验版）* | Windows（`NSIS`）、Linux（`AppImage`／`deb`） | 版本化发布 + 带实时进度的签名 OTA（`nightly` 通道） | [下载 Nightly 最新版](https://github.com/g1331/autra/releases) |
 | **Releases** *（正式版通道）* | Windows（`NSIS`／`MSI`）、Linux（`AppImage`／`deb`） | 带实时进度的签名 OTA（`stable` 通道） | [查看全部 Releases](https://github.com/g1331/autra/releases) |
 
 ### 4 步极速闭环路径
@@ -129,19 +129,19 @@ Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当�
 | --- | --- |
 | **核心协议栈（19 个 BSW / MCAL + RTE）** | 自有 C99 Classic AUTOSAR R24-11 运行时，累计交付 **19 个 BSW / MCAL 模块 + RTE**：`Os`（定制 FreeRTOS SC1 单核，含原生执行栈保护与水位监测）、`BswM`、`Det`、`Dcm`、`Dem`、`NvM`、`Fee`（硬件无关双 Bank）、`Fls`（异步虚拟 NOR）、`Crc`、`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm` 与 `Can`，配套宿主启动／下电适配模块 `Ecu_Target` 及 `RTE / SchM`（严格独占区违规检测） |
 | **CAN / CAN FD 与网络管理** | 主机多路 CAN 通道、11／29 位混合 ID、Classical CAN 与 CAN FD 数据通路（最高 64 字节填充）、8／16／32 位有符号／无符号 Intel 与 Motorola 信号布局、跨通道直通 `PduR / LSduR` I-PDU 网关，以及 `CanSM / CanNm / Nm / ComM` 网络管理与 L1/L2 Bus-Off 恢复 |
-| **DBC 与 ARXML** | 多文件 `.arxml` 导入、分层基座／项目覆盖／变体配置、Git 风格差异预览与保字节保存、无损 DBC 差量对比合入（`#785`）与按通道 `.dbc` 导出、工作区步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`） |
+| **DBC 与 ARXML** | 多文件 `.arxml` 导入、分层基座／项目覆盖／变体配置、Git 风格差异预览与保字节保存、无损 DBC 差量对比合入与按通道 `.dbc` 导出、工作区步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`） |
 | **诊断与掉电持久存储** | 物理 Classical DoCAN UDS 服务（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）与完整 ISO 14229-1 NRC、`Dem` 故障事件管理与 8-bit DTC 状态解析、`NvM / Fee / Fls / Crc` 双 Bank 虚拟 NOR 掉电持久化（`ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` 热重启与冷复位），配套 4 页签诊断视图与 5 页签测试台 UDS 控制台 |
 | **确定性虚拟 ECU（Host SIL）与 C 研发流** | 离线独立 `CMakeLists.txt + Ninja + CTest` C99 工程包（接收方无需 Python）、纯 C `Unity` 单元测试支架（`just test-c`）与全目录 `clangd` 编译数据库，以及工作台内确定性虚拟 ECU：真 C99 协议栈 + 真 FreeRTOS SC1 内核、毫秒级确定性受控逻辑时钟、严格 `SchM` 独占区违规检测与掉电镜像持久化 |
-| **工作台体验与发布** | 现代 IDE 壳层（四档深色／浅色主题、全局缩放、克制动效、标签拖拽与状态栏通知中心）、简体中文／English 独立语言切换、交互式架构全景导航、一键 Toolchain Doctor（`#786`）、版本化 Nightly / Stable 发布及带实时进度的签名 OTA 更新 |
+| **工作台体验与发布** | 现代 IDE 壳层（四档深色／浅色主题、全局缩放、克制动效、标签拖拽与状态栏通知中心）、简体中文／English 独立语言切换、交互式架构全景导航、一键 Toolchain Doctor、版本化 Nightly / Stable 发布及带实时进度的签名 OTA 更新 |
 
 ### 演进路线（M2–M5）
 
 | 里程碑 | 状态 | 核心范围与重点方向 |
 | --- | --- | --- |
-| **M2（`v0.2.0`）** | 已完成（主干已合入，待封板发版） | 实用级 UDS 服务族（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）、4 页签诊断视图与 5 页签测试台 UDS 控制台、`Dem` DTC 状态解析；硬件无关双 Bank `Fee` + 异步虚拟 NOR `Fls` + `NvM`／`Crc` 持久化与 `runtime/mcal/` 分层（`#800`）；`CanSM`／`CanNm`／`Nm` 网络管理与 L1/L2 Bus-Off 恢复（`#774`，累计交付 **19 个 BSW / MCAL 模块 + RTE**）；无损 DBC 差量合入（`#785`）、步进撤销重做、Toolchain Doctor（`#786`）、版本化 Nightly 与实时进度 OTA；现代 IDE 四档色阶壳层、全局缩放、克制动效、标签拖拽与状态栏通知中心（`#824`–`#826`、`#853`、`#855`、`#857`）；`clang-tidy` 存量基线清零（`#788`）、纯 C `Unity` 单测与全目录 `clangd`（`#829`–`#831`、`#849`、`#858`） |
-| **M3（`v0.3.0`）** | 规划中 | **多任务地基、量产级 CAN / 诊断深化与图形化组件装配**：清零主机并发与时序隐患（`#349`、`#364`、`#559`、`#473`、`#530`），落地通用多任务抢占 SC1 OS（`#198`）、多组件/多实例事件触发 RTE（`#212`）与 C 分区/单一状态事实源治理（`#865`、`#868`、`#869`）；量产级 CAN 深化（`#821`：`ComSignalGroup`、`QueuedReceiverComSpec`、`DIRECT/MIXED`、标准 `E2E`、Rx Deadline 联动 `Dem`、`CanTp` `0x7DF` 与 `BS > 0`、`CanIf` Range/Mask 与 CDD 直通、工程内增量新增 CAN 通道导入 DBC）；量产诊断深化与 Bootloader 交接（`#871`：`Dem` 冻结帧与老化、`0x28`、`0x10 02 / 0x11`、主动 UDS Client）；原位 SWS 条款核销补账（`#868`）；工作台图形化多 SWC 端口连线与网关装配（`#872`） |
-| **M4（`v0.4.0`）** | 规划中 | **约 30 个车规 MCU 核心模块 — LIN / 看门狗 / I/O 外设栈、开放虚拟总线、CLI 工程链与裸机 SDK 契约**：补齐 `LIN + LDF`（`LinIf` / `LinSM` / `LinTrcv` / `Lin`）、标准 `EcuM`、`WdgM` / `WdgIf`、`CanTrcv`、`IoHwAb` 及 `Dio` / `Adc` / `Pwm` / `Wdg` 虚拟桩与外置 MCAL 接缝（`#873`）；Linux `SocketCAN` / Windows `python-can` 实时虚拟总线桥接与轻量故障开关台（`#822`）；`autra-cli` 无头校验/生成（`#770`）、`Config-Only / GenData` 纯配置交付（`#771`）、可选 `app/` SWC 单测支架（`#828`）、标准 `ODX-D` 导出（`#787`）、外置芯片 SDK / MCAL 导入校验向导、多源 ARXML/DBC 兼容回归（`#64`）与 `arm-none-eabi-gcc` + `QEMU Cortex-M` / `Renode` 裸机门禁（`#823`） |
-| **M5（`v1.0.0`）** | 规划中 | **真车规 MCU 全模块物理层实证与正式版发布**：在 M4 验通的裸机与外置芯片 SDK 接缝上，将约 30 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、休眠唤醒电流与硬实时中断端到端取证（`#170`、`#200`、`#202`），并完成 Windows / Linux 正式代码签名与 `v1.0.0` 稳定版发布（`#67`、`#69`） |
+| **M2（`v0.2.0`）** | 已发布 | 实用级 UDS 服务族（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）、4 页签诊断视图与 5 页签测试台 UDS 控制台、`Dem` DTC 状态解析；硬件无关双 Bank `Fee` + 异步虚拟 NOR `Fls` + `NvM`／`Crc` 持久化与 `runtime/mcal/` 分层；`CanSM`／`CanNm`／`Nm` 网络管理与 L1/L2 Bus-Off 恢复（累计交付 **19 个 BSW / MCAL 模块 + RTE**）；无损 DBC 差量合入、步进撤销重做、Toolchain Doctor、版本化 Nightly 与实时进度 OTA；现代 IDE 四档色阶壳层、全局缩放、克制动效、标签拖拽与状态栏通知中心；`clang-tidy` 存量基线清零、纯 C `Unity` 单测与全目录 `clangd` |
+| **M3（`v0.3.0`）** | 进行中 | **多任务地基、量产级 CAN / 诊断深化与图形化组件装配**：清零主机并发与时序隐患，落地通用多任务抢占 SC1 OS、多组件/多实例事件触发 RTE 与 C 分区/单一状态事实源治理；量产级 CAN 深化（`ComSignalGroup`、`QueuedReceiverComSpec`、`DIRECT/MIXED`、标准 `E2E`、Rx Deadline 联动 `Dem`、`CanTp` `0x7DF` 与 `BS > 0`、`CanIf` Range/Mask 与 CDD 直通、工程内增量新增 CAN 通道导入 DBC）；量产诊断深化与 Bootloader 交接（`Dem` 冻结帧与老化、`0x28`、`0x10 02 / 0x11`、主动 UDS Client）；原位 SWS 条款核销补账；工作台图形化多 SWC 端口连线与网关装配 |
+| **M4（`v0.4.0`）** | 规划中 | **约 30 个车规 MCU 核心模块 — LIN / 看门狗 / I/O 外设栈、开放虚拟总线、CLI 工程链与裸机 SDK 契约**：补齐 `LIN + LDF`（`LinIf` / `LinSM` / `LinTrcv` / `Lin`）、标准 `EcuM`、`WdgM` / `WdgIf`、`CanTrcv`、`IoHwAb` 及 `Dio` / `Adc` / `Pwm` / `Wdg` 虚拟桩与外置 MCAL 接缝；Linux `SocketCAN` / Windows `python-can` 实时虚拟总线桥接与轻量故障开关台；`autra-cli` 无头校验/生成、`Config-Only / GenData` 纯配置交付、可选 `app/` SWC 单测支架、标准 `ODX-D` 导出、外置芯片 SDK / MCAL 导入校验向导、多源 ARXML/DBC 兼容回归与 `arm-none-eabi-gcc` + `QEMU Cortex-M` / `Renode` 裸机门禁 |
+| **M5（`v1.0.0`）** | 规划中 | **真车规 MCU 全模块物理层实证与正式版发布**：在 M4 验通的裸机与外置芯片 SDK 接缝上，将约 30 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、休眠唤醒电流与硬实时中断端到端取证，并完成 Windows / Linux 正式代码签名与 `v1.0.0` 稳定版发布 |
 
 ### 条款核算与实时测试覆盖率
 

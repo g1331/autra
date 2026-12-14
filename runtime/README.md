@@ -28,8 +28,8 @@
 | 领域 | 边界与契约 |
 | --- | --- |
 | 发送确认与调度 | 仅在 native sink 实际 `write/flush` 成功后经 mailbox 在 owner 上确认；同 epoch 先注入 RX 再检查 deadline；`Os_IntegrationOnWaiting` 在静默点发收据，私有 `OS_*_TESTS`/`ECU_TARGET_TESTS` 仅进测试构建 |
-| CanIf / CanTp | CanIf 按 `controller`、HRH、11/29 位 ID 格式及 `_CAN`/`_NO_FD_CAN`/`_FD_CAN` 精确列表过滤；CanTp 支持 Classical（补齐 8B）与 FD（12/16/20/24/32/48/64B，`RX_DL` 首帧 `≤8` 取 `8` 否则取首帧 `CAN_DL`），`WFTmax=0` 的 WAIT 终止当前传输 |
-| COM / PduR / LSduR | COM 支持 8/16/32 位有符号/无符号及 Intel/Motorola 位布局；PduR/LSduR 支持一对一 IF/TP 与 `PDUR_DIRECT` 跨通道网关；COM 触发/周期发送非 `E_OK` 时在 `COM_STATE` 外同步发布类型化 observer（4096 条只追加，`COM_TX_REJECT` / `COM_TX_REJECT_INCOMPLETE` / `COM_TX_REJECT_END` 输出至 stderr） |
+| CanIf / CanTp | CanIf 按 `controller`、HRH、11/29 位 ID 格式、`_CAN`/`_NO_FD_CAN`/`_FD_CAN` 精确列表及 Range/Mask 范围过滤，支持 `CanIfTxBuffer` 发送软件缓冲与标准 CDD 原始帧直通；CanTp 支持 Classical（补齐 8B）与 FD（12/16/20/24/32/48/64B，`RX_DL` 首帧 `≤8` 取 `8` 否则取首帧 `CAN_DL`），支持 `0x7DF` 功能寻址接收与 `BS > 0` 多帧流控，`WFTmax=0` 的 WAIT 终止当前传输 |
+| COM / PduR / LSduR | COM 支持 8/16/32 位有符号/无符号、`BOOLEAN` / `FLOAT32` / `UINT8_N` 信号类型与 Intel/Motorola 位布局，支持 `ComSignalGroup` 整帧原子读写与 `QueuedReceiverComSpec` FIFO 队列接收；PduR/LSduR 支持一对一 IF/TP 与 `PDUR_DIRECT` 跨通道网关；COM 触发/周期发送非 `E_OK` 时在 `COM_STATE` 外同步发布类型化 observer（4096 条只追加，`COM_TX_REJECT` / `COM_TX_REJECT_INCOMPLETE` / `COM_TX_REJECT_END` 输出至 stderr） |
 | Dcm / UDS | SID 支持 `0x10 / 0x3E / 0x22 / 0x2E / 0x27 / 0x31 / 0x19 / 0x14 / 0x85`（其余返回 unsupported-service NRC）；`ReadData` 单请求最多 2 个 DID（保留 `0xF186` 跳过、容量先验校验返回 NRC 0x14）；P2/P2* 参考 50/5000 ms；FD 控制器下诊断仍走 Classical N-PDU |
 | 网络管理与持久层 | `ComM`/`BswM`/`CanSM`/`CanNm`/`Nm`（L1/L2 Bus-Off 恢复与 5 态 NM，无 `CanSM` 旧工程走 `Ecu_HostBusSM`）；`Crc`/`Fls`/`Fee`/`NvM`/`EcuM` 双 Bank 扇区轮换与掉电恢复，`--nv-store` 原子保存 `host_fee_image.bin` |
 
