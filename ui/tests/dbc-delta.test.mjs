@@ -263,11 +263,23 @@ function makeDialogController(overrides = {}) {
     closeDbcDeltaUpdate: vi.fn(),
     confirmDbcDeltaUpdate: vi.fn(),
     previewDbcDeltaUpdate: vi.fn(),
+    chooseDbcAddFile: vi.fn(),
+    confirmDbcChannelAddition: vi.fn(),
+    previewDbcChannelAddition: vi.fn(),
+    setDbcDialogMode: vi.fn(),
     setDbcDeltaDiffPath: vi.fn(),
     setDbcDeltaEcuNode: vi.fn(),
     setDbcDeltaPath: vi.fn(),
     setDbcDeltaTargetChannel: vi.fn(),
+    setDbcAddPath: vi.fn(),
+    setDbcAddChannelName: vi.fn(),
+    setDbcAddEcuNode: vi.fn(),
+    setDbcAddFdMode: vi.fn(),
+    setDbcAddNominalBitrate: vi.fn(),
+    setDbcAddDataBitrate: vi.fn(),
+    setDbcAddDiffPath: vi.fn(),
     dbcDeltaOpen: true,
+    dbcDialogMode: 'delta',
     dbcDeltaChannels: SAMPLE_CHANNELS,
     dbcDeltaTargetChannel: '/Extract/ChassisCan',
     dbcDeltaPath: '/tmp/chassis_v2.dbc',
@@ -889,4 +901,779 @@ test('DBC delta i18n resources have full zh-CN and en parity', () => {
       expect(translate(key)).not.toBe(key);
     }
   }
+});
+
+function makeChannelAddPreview({
+  canApply = true,
+  channelName = 'BodyCan',
+  suggestedChannelName = 'CAN1',
+  fdEnabled = true,
+  inferredFd = true,
+  matchedWorkspaceEcuNode = true,
+  selectedEcuNode = 'BodyEcu',
+  remappedNames = [
+    {
+      kind: 'signal',
+      originalName: 'VehicleSpeed',
+      generatedName: 'BodyCan_VehicleSpeed',
+      conflictChannel: 'ChassisCan',
+    },
+    {
+      kind: 'frame',
+      originalName: 'StatusFrame',
+      generatedName: 'BodyCan_StatusFrame',
+      conflictChannel: 'ChassisCan',
+    },
+  ],
+  findings = [],
+  revision = 'add-rev-1',
+} = {}) {
+  return {
+    revision,
+    canApply,
+    channelName,
+    suggestedChannelName,
+    assignedControllerId: 1,
+    assignedCanIfCtrlId: 1,
+    availableNodes: ['BodyEcu', 'DoorModule', 'Gateway'],
+    selectedEcuNode,
+    matchedWorkspaceEcuNode,
+    inferredFd,
+    effectiveFdEnabled: fdEnabled,
+    effectiveNominalBitrate: 500000,
+    effectiveDataBitrate: fdEnabled ? 2000000 : null,
+    rxFrameCount: 1,
+    txFrameCount: 1,
+    mappedSignalCount: 3,
+    messages: [
+      {
+        name: 'DoorStatusFd',
+        sourceId: 'BO_400',
+        canId: 0x190,
+        extended: false,
+        fd: true,
+        dlc: 16,
+        transmitter: 'DoorModule',
+        direction: 'rx',
+        cycleTimeMs: 20,
+        mappedSignalCount: 2,
+        totalSignalCount: 2,
+        signals: [
+          {
+            name: 'VehicleSpeed',
+            sourceId: 'SG_VehicleSpeed',
+            direction: 'rx',
+            startBit: 0,
+            bitLength: 16,
+            bigEndian: false,
+            signed: false,
+            nativeType: 'uint16',
+            factor: 0.1,
+            offset: 0,
+            unit: 'km/h',
+            timeoutMs: 100,
+            supported: true,
+          },
+          {
+            name: 'DoorLatch',
+            sourceId: 'SG_DoorLatch',
+            direction: 'rx',
+            startBit: 16,
+            bitLength: 8,
+            bigEndian: false,
+            signed: false,
+            nativeType: 'uint8',
+            factor: 1,
+            offset: 0,
+            unit: '',
+            timeoutMs: 100,
+            supported: true,
+          },
+        ],
+      },
+      {
+        name: 'BodyHeartbeat',
+        sourceId: 'BO_401',
+        canId: 0x191,
+        extended: false,
+        fd: false,
+        dlc: 8,
+        transmitter: 'BodyEcu',
+        direction: 'tx',
+        cycleTimeMs: 10,
+        mappedSignalCount: 1,
+        totalSignalCount: 1,
+        signals: [
+          {
+            name: 'AliveCounter',
+            sourceId: 'SG_AliveCounter',
+            direction: 'tx',
+            startBit: 0,
+            bitLength: 8,
+            bigEndian: false,
+            signed: false,
+            nativeType: 'uint8',
+            factor: 1,
+            offset: 0,
+            unit: '',
+            timeoutMs: null,
+            supported: true,
+          },
+        ],
+      },
+    ],
+    remappedNames,
+    findings,
+    preserved: {
+      otherChannels: ['ChassisCan'],
+      preservedModules: ['Dcm', 'Dem', 'Os', 'CanTp'],
+      diagnosticFrames: ['DiagRequestFrame (0x700)'],
+    },
+    files: [
+      {
+        path: '/proj/extract.arxml',
+        changed: true,
+        before: '<CAN-CLUSTERS>\n</CAN-CLUSTERS>\n',
+        after:
+          '<CAN-CLUSTERS>\n  <CAN-CLUSTER><SHORT-NAME>BodyCan</SHORT-NAME></CAN-CLUSTER>\n</CAN-CLUSTERS>\n',
+      },
+      {
+        path: '/proj/ecuc.arxml',
+        changed: true,
+        before: '<CONTAINERS>\n</CONTAINERS>\n',
+        after:
+          '<CONTAINERS>\n  <ECUC-CONTAINER-VALUE><SHORT-NAME>BodyCan</SHORT-NAME></ECUC-CONTAINER-VALUE>\n</CONTAINERS>\n',
+      },
+    ],
+  };
+}
+
+test('File menu disambiguates New project from DBC vs Import / Update DBC and CommunicationView routes + Add channel & safety gates', () => {
+  const openDbcDeltaUpdate = vi.fn();
+  const makeBase = (overrides = {}) => ({
+    ...initialState(),
+    native: true,
+    disabled: false,
+    unapplied: false,
+    actionReason: () => '',
+    workspace: {
+      name: 'BodyEcuApp',
+      dirty: false,
+      files: [],
+      issues: [],
+      integrationCandidate: true,
+      applicationInitialized: false,
+    },
+    projection: {
+      workspaceEpoch: 'epoch-1',
+      inputFingerprint: 'fp-0',
+      definitionFingerprint: 'def-1',
+      projectPath: '/proj/BodyEcuApp.autra',
+      dirty: false,
+      sources: [],
+      objects: [
+        {
+          objectId: 'ctrl-0',
+          path: '/Configuration/Can/Config/ChassisCan',
+          shortName: 'ChassisCan',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/Can/CanConfigSet/CanController',
+          parentId: null,
+          sourceId: 'src-ecuc',
+          writable: true,
+        },
+      ],
+      fields: [],
+      references: [],
+      validation: [],
+      capabilities: [],
+      extensionDefinitions: [],
+      creationTemplates: [],
+    },
+    openDbcDeltaUpdate,
+    previewExportDbc: vi.fn(),
+    openDocument: vi.fn(),
+    selectObject: vi.fn(),
+    setCommFocus: vi.fn(),
+    stageChange: vi.fn(),
+    discardChanges: vi.fn(),
+    applyField: vi.fn(),
+    ...overrides,
+  });
+
+  // 1. Copy disambiguation in both zh-CN and en
+  previewLanguage('zh-CN');
+  expect(translate('action.importDbc')).toBe('从 DBC 新建工程…');
+  expect(translate('action.dbcDeltaUpdate')).toBe('导入 / 更新 DBC…');
+  previewLanguage('en');
+  expect(translate('action.importDbc')).toBe('New project from DBC…');
+  expect(translate('action.dbcDeltaUpdate')).toBe('Import / Update DBC…');
+  previewLanguage('zh-CN');
+
+  // 2. CommunicationView channel tab bar has "+ 新增通道" before Gateway tab and dispatches mode correctly
+  const view = render(React.createElement(CommunicationView, { controller: makeBase() }));
+  const tabList = view.getByRole('tablist', { name: translate('editor.comm.channelTabs') });
+  const addBtn = within(tabList).getByTestId('comm-add-channel-btn');
+  const gwTab = within(tabList).getByRole('tab', {
+    name: new RegExp(translate('editor.comm.gatewayTab')),
+  });
+  expect(Boolean(addBtn.compareDocumentPosition(gwTab) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+    true,
+  );
+
+  // Header button on concrete channel tab -> opens delta mode for active channel
+  fireEvent.click(view.getByTestId('comm-dbc-delta-btn'));
+  expect(openDbcDeltaUpdate).toHaveBeenLastCalledWith('ChassisCan', 'delta');
+
+  // "+ 新增通道" ghost button -> opens add mode directly
+  fireEvent.click(addBtn);
+  expect(openDbcDeltaUpdate).toHaveBeenLastCalledWith(undefined, 'add');
+
+  // Switching to Gateway tab -> header button defaults to add mode
+  fireEvent.click(gwTab);
+  fireEvent.click(view.getByTestId('comm-dbc-delta-btn'));
+  expect(openDbcDeltaUpdate).toHaveBeenLastCalledWith(undefined, 'add');
+  cleanup();
+
+  // 3. Safety gates: unapplied drafts and layered projects disable both File menu and CommunicationView buttons with reason
+  const layeredCtrl = makeBase({
+    integrationInspection: {
+      description: null,
+      diagnostics: [],
+      layers: {
+        base: 'Base',
+        revision: '1',
+        baseDigest: 'sha',
+        groups: {},
+        differences: [],
+        projectFields: [],
+        projectMembers: [],
+      },
+    },
+  });
+  const layeredCmd = workbenchCommands(layeredCtrl).find((cmd) => cmd.id === 'dbc-delta-update');
+  expect(layeredCmd?.reason).toEqual({ key: 'shell.reason.layeredDbc', params: {} });
+  const layeredView = render(React.createElement(CommunicationView, { controller: layeredCtrl }));
+  expect(layeredView.getByTestId('comm-dbc-delta-btn').disabled).toBe(true);
+  expect(layeredView.getByTestId('comm-dbc-delta-btn').title).toBe(
+    translate('shell.reason.layeredDbc'),
+  );
+  expect(layeredView.getByTestId('comm-add-channel-btn').disabled).toBe(true);
+  expect(layeredView.getByTestId('comm-add-channel-btn').title).toBe(
+    translate('shell.reason.layeredDbc'),
+  );
+  cleanup();
+
+  const draftCtrl = makeBase({ unapplied: true });
+  const draftCmd = workbenchCommands(draftCtrl).find((cmd) => cmd.id === 'dbc-delta-update');
+  expect(draftCmd?.reason).toEqual({ key: 'shell.reason.draft', params: {} });
+  const draftView = render(React.createElement(CommunicationView, { controller: draftCtrl }));
+  expect(draftView.getByTestId('comm-dbc-delta-btn').disabled).toBe(true);
+  expect(draftView.getByTestId('comm-add-channel-btn').disabled).toBe(true);
+  expect(draftView.getByTestId('comm-add-channel-btn').title).toBe(translate('shell.reason.draft'));
+});
+
+test('0-channel workspace opens unified DBC dialog directly in Add CAN Channel mode with delta tab disabled and guided hint', async () => {
+  const controller = makeDialogController({
+    dbcDeltaOpen: true,
+    dbcDialogMode: 'add',
+    dbcDeltaChannels: [],
+    dbcDeltaTargetChannel: '',
+    dbcDeltaPreview: null,
+    dbcAddChannelName: 'CAN0',
+    dbcAddPath: '',
+    dbcAddPreview: null,
+  });
+  render(React.createElement(PreviewDialogs, { controller }));
+
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
+  expect(dialog.querySelectorAll('select').length).toBe(0);
+
+  const deltaModeBtn = within(dialog).getByTestId('dbc-mode-delta');
+  const addModeBtn = within(dialog).getByTestId('dbc-mode-add');
+  expect(deltaModeBtn.disabled).toBe(true);
+  expect(addModeBtn.getAttribute('aria-selected')).toBe('true');
+  expect(within(dialog).getByTestId('dbc-mode-hint').textContent).toBe(
+    translate('workflow.dbc.modeDeltaDisabledHint'),
+  );
+  expect(within(dialog).getByTestId('dbc-add-channel-name-input').value).toBe('CAN0');
+  expect(within(dialog).getByTestId('dbc-add-confirm-btn').disabled).toBe(true);
+});
+
+test('Add CAN Channel mode renders inline SHORT-NAME/duplicate checks, ECU match badge, expandable name remapping table, and ARXML diff with zero native <select>', async () => {
+  const addPreview = makeChannelAddPreview();
+  const controller = makeDialogController({
+    dbcDialogMode: 'add',
+    dbcAddPath: '/tmp/body_fd.dbc',
+    dbcAddChannelName: 'BodyCan',
+    dbcAddEcuNode: 'BodyEcu',
+    dbcAddFdMode: 'fd',
+    dbcAddNominalBitrate: '500',
+    dbcAddDataBitrate: '2000',
+    dbcAddPreview: addPreview,
+    dbcAddPreviewInputs: {
+      dbcPath: '/tmp/body_fd.dbc',
+      channelName: 'BodyCan',
+      ecuNode: 'BodyEcu',
+      fdMode: 'fd',
+      nominalBitrate: '500',
+      dataBitrate: '2000',
+    },
+    dbcAddPreviewRequest: {
+      dbcPath: '/tmp/body_fd.dbc',
+      channelName: 'BodyCan',
+      ecuNode: 'BodyEcu',
+      fdEnabled: true,
+      nominalBitrate: 500000,
+      dataBitrate: 2000000,
+    },
+    dbcAddDiffPath: '/proj/extract.arxml',
+  });
+  const view = render(React.createElement(PreviewDialogs, { controller }));
+
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
+  expect(dialog.querySelectorAll('select').length).toBe(0);
+  expect(within(dialog).getByTestId('dbc-add-ecu-matched')).toBeTruthy();
+  expect(within(dialog).getByTestId('dbc-add-controller-ids').textContent).toContain(
+    'CanControllerId #1',
+  );
+  expect(within(dialog).getByTestId('dbc-add-controller-ids').textContent).toContain(
+    'CanIfCtrlId #1',
+  );
+
+  // Remapping disclosure is expanded by default, shows original -> generated + conflict channel, and collapses cleanly
+  const remapSection = within(dialog).getByTestId('dbc-add-remapped-names');
+  expect(remapSection.textContent).toContain('VehicleSpeed');
+  expect(remapSection.textContent).toContain('BodyCan_VehicleSpeed');
+  expect(remapSection.textContent).toContain('ChassisCan');
+  const disclosureBtn = remapSection.querySelector('button.disclosure-trigger');
+  expect(disclosureBtn.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(disclosureBtn);
+  expect(disclosureBtn.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(disclosureBtn);
+  expect(disclosureBtn.getAttribute('aria-expanded')).toBe('true');
+
+  // Messages and preserved scope rendered
+  expect(within(dialog).getByTestId('dbc-add-msg-DoorStatusFd').textContent).toContain('FD 16B');
+  expect(within(dialog).getByTestId('dbc-add-preserved').textContent).toContain('Dcm');
+
+  // Switch to ARXML Diff tab
+  fireEvent.click(within(dialog).getByTestId('dbc-add-tab-diff'));
+  const diffViewer = within(dialog).getByTestId('git-diff-viewer');
+  expect(diffViewer.textContent).toContain('BodyCan');
+
+  // Confirm button triggers confirmDbcChannelAddition
+  const confirmBtn = within(dialog).getByTestId('dbc-add-confirm-btn');
+  expect(confirmBtn.disabled).toBe(false);
+  fireEvent.click(confirmBtn);
+  expect(controller.confirmDbcChannelAddition).toHaveBeenCalledTimes(1);
+
+  // Inline SHORT-NAME and duplicate name validation
+  view.rerender(
+    React.createElement(PreviewDialogs, {
+      controller: { ...controller, dbcAddChannelName: '123Invalid' },
+    }),
+  );
+  expect(within(dialog).getByTestId('dbc-add-channel-name-error').textContent).toBe(
+    translate('workflow.dbc.addChannelNameInvalid'),
+  );
+  expect(within(dialog).getByTestId('dbc-add-confirm-btn').disabled).toBe(true);
+
+  view.rerender(
+    React.createElement(PreviewDialogs, {
+      controller: { ...controller, dbcAddChannelName: 'ChassisCan' },
+    }),
+  );
+  expect(within(dialog).getByTestId('dbc-add-channel-name-error').textContent).toBe(
+    translate('workflow.dbc.addChannelNameDuplicate', { name: 'ChassisCan' }),
+  );
+});
+
+test('Add CAN Channel mode blocks Classic CAN when >8B FD frames exist and re-enables on switching to CAN FD', async () => {
+  const blockedPreview = makeChannelAddPreview({
+    canApply: false,
+    fdEnabled: false,
+    inferredFd: true,
+    findings: [
+      {
+        severity: 'error',
+        code: 'invalidFrameLength',
+        channel: 'BodyCan',
+        messageName: 'DoorStatusFd',
+        signalName: null,
+        message: '报文 DoorStatusFd 需要 CAN FD，请启用 CAN FD。',
+      },
+    ],
+  });
+  const previewDbcChannelAddition = vi.fn();
+  const setDbcAddFdMode = vi.fn();
+  const controller = makeDialogController({
+    dbcDialogMode: 'add',
+    dbcAddPath: '/tmp/body_fd.dbc',
+    dbcAddChannelName: 'BodyCan',
+    dbcAddEcuNode: 'BodyEcu',
+    dbcAddFdMode: 'classic',
+    dbcAddNominalBitrate: '500',
+    dbcAddDataBitrate: '',
+    dbcAddPreview: blockedPreview,
+    dbcAddPreviewInputs: {
+      dbcPath: '/tmp/body_fd.dbc',
+      channelName: 'BodyCan',
+      ecuNode: 'BodyEcu',
+      fdMode: 'classic',
+      nominalBitrate: '500',
+      dataBitrate: '',
+    },
+    dbcAddPreviewRequest: {
+      dbcPath: '/tmp/body_fd.dbc',
+      channelName: 'BodyCan',
+      ecuNode: 'BodyEcu',
+      fdEnabled: false,
+      nominalBitrate: 500000,
+      dataBitrate: null,
+    },
+    previewDbcChannelAddition,
+    setDbcAddFdMode,
+  });
+
+  render(React.createElement(PreviewDialogs, { controller }));
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
+
+  expect(within(dialog).getByTestId('dbc-add-blocking-banner')).toBeTruthy();
+  expect(within(dialog).getByTestId('dbc-add-blocking-findings').textContent).toContain(
+    'DoorStatusFd',
+  );
+  expect(within(dialog).getByTestId('dbc-add-confirm-btn').disabled).toBe(true);
+
+  // Clicking CAN FD triggers immediate re-preview with fdMode='fd'
+  fireEvent.click(within(dialog).getByTestId('dbc-add-bus-fd'));
+  expect(setDbcAddFdMode).toHaveBeenCalledWith('fd');
+  expect(previewDbcChannelAddition).toHaveBeenCalledWith({ fdMode: 'fd' });
+});
+
+test('useWorkbench Add CAN Channel commits atomically, activates new channel & first frame in CommunicationView, shows Ctrl+Z notice, and rolls back in 1 step', async () => {
+  let revision = 0;
+  let dirty = false;
+  let canUndo = false;
+  let canRedo = false;
+  let hasAddedChannel = false;
+  const addPreview = makeChannelAddPreview();
+
+  const fp = () => `fp-${revision}`;
+  const wsView = () => ({
+    integrationCandidate: true,
+    applicationInitialized: false,
+    name: 'BodyEcuApp',
+    files: [{ path: '/proj/extract.arxml', readonly: true, retainedCount: 12 }],
+    issues: [],
+    dirty,
+  });
+  const makeProjection = () => ({
+    workspaceEpoch: 'epoch-1',
+    inputFingerprint: fp(),
+    definitionFingerprint: 'def-1',
+    projectPath: '/proj/BodyEcuApp.autra',
+    dirty,
+    sources: [{ sourceId: 'src-extract', path: '/proj/extract.arxml', sha256: `h-${revision}` }],
+    objects: hasAddedChannel
+      ? [
+          {
+            objectId: 'ctrl-0',
+            path: '/Configuration/Can/Config/ChassisCan',
+            shortName: 'ChassisCan',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/Can/CanConfigSet/CanController',
+            parentId: null,
+            sourceId: 'src-extract',
+            writable: true,
+          },
+          {
+            objectId: 'ctrl-1',
+            path: '/Configuration/Can/Config/BodyCan',
+            shortName: 'BodyCan',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/Can/CanConfigSet/CanController',
+            parentId: null,
+            sourceId: 'src-extract',
+            writable: true,
+          },
+          {
+            objectId: 'rx-pdu-1',
+            path: '/Configuration/CanIf/Config/DoorStatusFdRxPdu',
+            shortName: 'DoorStatusFd',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+            parentId: null,
+            sourceId: 'src-extract',
+            writable: true,
+          },
+        ]
+      : [
+          {
+            objectId: 'ctrl-0',
+            path: '/Configuration/Can/Config/ChassisCan',
+            shortName: 'ChassisCan',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/Can/CanConfigSet/CanController',
+            parentId: null,
+            sourceId: 'src-extract',
+            writable: true,
+          },
+        ],
+    fields: hasAddedChannel
+      ? [
+          {
+            fieldId: 'f-id',
+            objectId: 'rx-pdu-1',
+            definitionId: '/AUTOSAR/CanIf/CanIfRxPduCfg/CanIfRxPduCanId',
+            kind: 'integer',
+            current: { state: 'explicit', value: { kind: 'integer', lexeme: '400' } },
+            defaultValue: null,
+            writable: true,
+            reference: null,
+          },
+          {
+            fieldId: 'f-dlc',
+            objectId: 'rx-pdu-1',
+            definitionId: '/AUTOSAR/CanIf/CanIfRxPduCfg/CanIfRxPduDataLength',
+            kind: 'integer',
+            current: { state: 'explicit', value: { kind: 'integer', lexeme: '16' } },
+            defaultValue: null,
+            writable: true,
+            reference: null,
+          },
+        ]
+      : [],
+    references: hasAddedChannel
+      ? [
+          {
+            fieldId: 'ref-hrh',
+            objectId: 'rx-pdu-1',
+            definitionId: '/AUTOSAR/CanIf/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
+            targetObjectId: 'ctrl-1',
+            rawPath: '/Configuration/Can/Config/BodyCan',
+          },
+        ]
+      : [],
+    validation: [],
+    capabilities: [],
+    extensionDefinitions: [],
+    creationTemplates: [],
+  });
+  const makeInspection = () => ({
+    description: {
+      composition: {
+        networkEndpoints: hasAddedChannel
+          ? [
+              {
+                channel: '/Extract/BodyCan/Channel',
+                network: '/Extract/BodyCan',
+                transport: {
+                  canIfPdu: '/Configuration/CanIf/Config/DoorStatusFdRxPdu',
+                },
+              },
+            ]
+          : [],
+      },
+      communicationRuntime: {
+        channels: hasAddedChannel
+          ? [
+              {
+                physicalChannel: '/Extract/ChassisCan/Channel',
+                network: '/Extract/ChassisCan',
+                controller: '/Configuration/Can/Config/ChassisCan',
+                nominalBitrate: 500000,
+                dataBitrate: null,
+              },
+              {
+                physicalChannel: '/Extract/BodyCan/Channel',
+                network: '/Extract/BodyCan',
+                controller: '/Configuration/Can/Config/BodyCan',
+                nominalBitrate: 500000,
+                dataBitrate: 2000000,
+              },
+            ]
+          : [
+              {
+                physicalChannel: '/Extract/ChassisCan/Channel',
+                network: '/Extract/ChassisCan',
+                controller: '/Configuration/Can/Config/ChassisCan',
+                nominalBitrate: 500000,
+                dataBitrate: null,
+              },
+            ],
+      },
+      signals: hasAddedChannel
+        ? [
+            {
+              port: '/App/BodyEcu/VehicleSpeed',
+              canId: 0x190,
+              receive: true,
+              dlc: 16,
+              fd: true,
+              extended: false,
+              channel: '/Extract/BodyCan/Channel',
+              frameName: 'DoorStatusFd',
+              canIfPdu: '/Configuration/CanIf/Config/DoorStatusFdRxPdu',
+              comSignal: '/Configuration/Com/Config/BodyCan_VehicleSpeed',
+              startBit: 0,
+              bitLength: 16,
+              bigEndian: false,
+              nativeType: 'uint16',
+            },
+          ]
+        : [],
+    },
+    diagnostics: [],
+    layers: null,
+  });
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: fp(),
+      hasWorkspace: true,
+      canUndo,
+      canRedo,
+      undoLabel: canUndo ? '添加 DBC CAN 通道' : null,
+      redoLabel: canRedo ? '添加 DBC CAN 通道' : null,
+    });
+  const reply = (value, requestedFp) => ({
+    value,
+    capabilities: caps(),
+    inputFingerprint: requestedFp ?? fp(),
+  });
+
+  const applyRequests = [];
+  native.invoke.mockImplementation(async (command, args) => {
+    const reqFp = args?.fingerprint;
+    switch (command) {
+      case 'workbench_capabilities':
+        return caps();
+      case 'open_project':
+        return reply(wsView(), reqFp);
+      case 'project_projection':
+        return reply(makeProjection(), reqFp);
+      case 'inspect_integration':
+        return reply(makeInspection(), reqFp);
+      case 'list_dbc_channels':
+        return reply(hasAddedChannel ? SAMPLE_CHANNELS : [], reqFp);
+      case 'preview_dbc_channel_addition':
+        return reply(addPreview, reqFp);
+      case 'apply_dbc_channel_addition':
+        applyRequests.push(args);
+        expect(args?.revision).toBe('add-rev-1');
+        revision += 1;
+        dirty = true;
+        canUndo = true;
+        canRedo = false;
+        hasAddedChannel = true;
+        return reply(
+          {
+            workspace: wsView(),
+            stats: {
+              channelName: 'BodyCan',
+              clusterPath: '/Extract/BodyCan',
+              addedFrames: 2,
+              addedSignals: 3,
+              remappedCount: 2,
+            },
+            historyDepth: 1,
+          },
+          reqFp,
+        );
+      case 'undo_workspace':
+        revision += 1;
+        dirty = false;
+        canUndo = false;
+        canRedo = true;
+        hasAddedChannel = false;
+        return reply(
+          {
+            workspace: wsView(),
+            projection: makeProjection(),
+            label: '添加 DBC CAN 通道',
+          },
+          reqFp,
+        );
+      default:
+        return reply(null, reqFp);
+    }
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+  act(() => result.current.setImportPaths(['/proj/extract.arxml']));
+  await act(async () => {
+    result.current.importProject();
+  });
+  await waitFor(() => expect(result.current.workspace?.name).toBe('BodyEcuApp'));
+
+  // 0-channel list -> opens dialog automatically in 'add' mode with CAN0 suggestion
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate();
+  });
+  expect(result.current.dbcDeltaOpen).toBe(true);
+  expect(result.current.dbcDialogMode).toBe('add');
+  expect(result.current.dbcAddChannelName).toBe('CAN0');
+
+  // Preview new channel with custom name 'BodyCan'
+  await act(async () => {
+    await result.current.previewDbcChannelAddition({
+      dbcPath: '/tmp/body_fd.dbc',
+      channelName: 'BodyCan',
+    });
+  });
+  expect(result.current.dbcAddPreview?.revision).toBe('add-rev-1');
+
+  // Confirm atomic addition -> closes modal, switches to CommunicationView + BodyCan, emits Ctrl+Z notice
+  await act(async () => {
+    await result.current.confirmDbcChannelAddition();
+  });
+  expect(applyRequests).toHaveLength(1);
+  expect(result.current.dbcDeltaOpen).toBe(false);
+  expect(result.current.activeDocument).toEqual({ kind: 'communication' });
+  expect(result.current.commFocus).toEqual({ channel: 'BodyCan', subTab: 'matrix' });
+  expect(result.current.workspace?.dirty).toBe(true);
+  expect(result.current.canUndo).toBe(true);
+  expect(result.current.notice?.tone).toBe('success');
+  expect(translate(result.current.notice.text.key, result.current.notice.text.params)).toContain(
+    'Ctrl+Z',
+  );
+
+  // Render CommunicationView -> newly added BodyCan tab is active and first frame DoorStatusFd is selected
+  const commView = render(React.createElement(CommunicationView, { controller: result.current }));
+  const bodyTab = commView.getByRole('tab', { name: /BodyCan/ });
+  expect(bodyTab.getAttribute('aria-selected')).toBe('true');
+  const firstFrameRow = commView.container.querySelector('tr.selected');
+  expect(firstFrameRow).not.toBeNull();
+  expect(firstFrameRow.textContent).toContain('DoorStatusFd');
+  commView.unmount();
+
+  // 1-step Ctrl+Z undo rolls back the added channel cleanly
+  await act(async () => {
+    await result.current.undoWorkspace();
+  });
+  expect(result.current.workspace?.dirty).toBe(false);
+  expect(result.current.canUndo).toBe(false);
+  expect(result.current.canRedo).toBe(true);
+  const afterUndoView = render(
+    React.createElement(CommunicationView, { controller: result.current }),
+  );
+  expect(afterUndoView.queryByRole('tab', { name: /BodyCan/ })).toBeNull();
+  expect(afterUndoView.getByRole('tab', { name: /ChassisCan/ }).getAttribute('aria-selected')).toBe(
+    'true',
+  );
+  afterUndoView.unmount();
 });

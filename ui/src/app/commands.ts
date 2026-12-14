@@ -57,6 +57,9 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     (!c.workspace?.applicationInitialized ? initializeReason : '');
   const toolReason = c.executionReason;
   const uiZoom = sanitizeUiZoomPercent(c.uiZoom);
+  const dbcLayeredReason: Text = c.integrationInspection?.layers
+    ? message('shell.reason.layeredDbc')
+    : '';
   const commands: Command[] = [
     {
       id: 'new',
@@ -131,7 +134,10 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'save',
       label: message('action.dbcDeltaUpdate'),
       menu: 'file',
-      reason: workspaceWriteReason || (c.unapplied ? message('shell.reason.draft') : ''),
+      reason:
+        workspaceWriteReason ||
+        (c.unapplied ? message('shell.reason.draft') : '') ||
+        dbcLayeredReason,
       run: () => c.openDbcDeltaUpdate(),
     },
     {

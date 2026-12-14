@@ -11,9 +11,16 @@ import type {
   RecentProject,
   WorkspaceView,
 } from '../../ipc/types';
+import {
+  bitrateKbpsString,
+  buildDbcChannelAdditionRequest,
+  suggestNextChannelName,
+  type DbcAddPreviewInputs,
+  type DbcDialogMode,
+} from './dbcDialogHelpers';
 import { isProjectManifestPath } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
-import { errorText } from '../../shared/ui/forms';
+import { errorText, headline } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { formatHexIdentifier } from '../views/bitLayout';
 import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner';
@@ -359,44 +366,58 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
-  async function openDbcDeltaUpdate(preferredChannel?: string) {
+  async function openDbcDeltaUpdate(preferredChannel?: string, preferredMode?: DbcDialogMode) {
     if (!stateRef.current.workspace) return;
+    if (stateRef.current.integrationInspection?.layers) {
+      setNotice({ tone: 'error', text: message('shell.reason.layeredDbc') });
+      return;
+    }
     await guardContext(message('activity.previewDbcDelta'), async () => {
       rememberDialogOpener();
       await run(
         { kind: 'action', label: message('activity.listDbcChannels') },
         () => call('list_dbc_channels'),
         (channels) => {
-          if (!channels.length) {
-            setNotice({ tone: 'error', text: message('workflow.dbc.deltaNoChannels') });
-            return;
-          }
+          const hasChannels = channels.length > 0;
+          const mode: DbcDialogMode = !hasChannels ? 'add' : (preferredMode ?? 'delta');
           const trimmedPref = preferredChannel?.trim() ?? '';
-          const matched = trimmedPref
-            ? (channels.find(
-                (ch) =>
-                  ch.clusterPath === trimmedPref || trimmedPref.startsWith(`${ch.clusterPath}/`),
-              ) ??
-              (() => {
-                const nameMatches = channels.filter(
+          const matched =
+            hasChannels && trimmedPref
+              ? (channels.find(
                   (ch) =>
-                    ch.channelName === trimmedPref ||
-                    ch.clusterShortName === trimmedPref ||
-                    ch.channelName.toLowerCase() === trimmedPref.toLowerCase(),
-                );
-                return nameMatches.length === 1 ? nameMatches[0] : undefined;
-              })())
-            : undefined;
-          const selected = matched ?? channels[0];
+                    ch.clusterPath === trimmedPref || trimmedPref.startsWith(`${ch.clusterPath}/`),
+                ) ??
+                (() => {
+                  const nameMatches = channels.filter(
+                    (ch) =>
+                      ch.channelName === trimmedPref ||
+                      ch.clusterShortName === trimmedPref ||
+                      ch.channelName.toLowerCase() === trimmedPref.toLowerCase(),
+                  );
+                  return nameMatches.length === 1 ? nameMatches[0] : undefined;
+                })())
+              : undefined;
+          const selected = hasChannels ? (matched ?? channels[0]) : null;
           patchState({
             dbcDeltaOpen: true,
+            dbcDialogMode: mode,
             dbcDeltaChannels: channels,
-            dbcDeltaTargetChannel: selected.clusterPath,
+            dbcDeltaTargetChannel: selected?.clusterPath ?? '',
             dbcDeltaPath: '',
-            dbcDeltaEcuNode: selected.defaultEcuNode,
+            dbcDeltaEcuNode: selected?.defaultEcuNode ?? '',
             dbcDeltaPreview: null,
             dbcDeltaPreviewInputs: null,
             dbcDeltaDiffPath: '',
+            dbcAddPath: '',
+            dbcAddChannelName: suggestNextChannelName(channels),
+            dbcAddEcuNode: '',
+            dbcAddFdMode: 'auto',
+            dbcAddNominalBitrate: '',
+            dbcAddDataBitrate: '',
+            dbcAddPreview: null,
+            dbcAddPreviewInputs: null,
+            dbcAddPreviewRequest: null,
+            dbcAddDiffPath: '',
             notice: null,
           });
         },
@@ -410,6 +431,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcDeltaPreview: null,
       dbcDeltaPreviewInputs: null,
       dbcDeltaDiffPath: '',
+      dbcAddPreview: null,
+      dbcAddPreviewInputs: null,
+      dbcAddPreviewRequest: null,
+      dbcAddDiffPath: '',
     });
   }
 
@@ -603,6 +628,211 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
   }
 
+  async function previewDbcChannelAddition(overrides?: Partial<DbcAddPreviewInputs>) {
+    const current = stateRef.current;
+    if (!current.workspace) return;
+    const nextInputs: DbcAddPreviewInputs = {
+      dbcPath: (overrides?.dbcPath ?? current.dbcAddPath).trim(),
+      channelName: (overrides?.channelName ?? current.dbcAddChannelName).trim(),
+      ecuNode: (overrides?.ecuNode ?? current.dbcAddEcuNode).trim(),
+      fdMode: overrides?.fdMode ?? current.dbcAddFdMode,
+      nominalBitrate: (overrides?.nominalBitrate ?? current.dbcAddNominalBitrate).trim(),
+      dataBitrate: (overrides?.dataBitrate ?? current.dbcAddDataBitrate).trim(),
+    };
+    patchState({
+      ...(overrides?.dbcPath !== undefined ? { dbcAddPath: nextInputs.dbcPath } : {}),
+      ...(overrides?.channelName !== undefined
+        ? { dbcAddChannelName: nextInputs.channelName }
+        : {}),
+      ...(overrides?.ecuNode !== undefined ? { dbcAddEcuNode: nextInputs.ecuNode } : {}),
+      ...(overrides?.fdMode !== undefined ? { dbcAddFdMode: nextInputs.fdMode } : {}),
+      ...(overrides?.nominalBitrate !== undefined
+        ? { dbcAddNominalBitrate: nextInputs.nominalBitrate }
+        : {}),
+      ...(overrides?.dataBitrate !== undefined
+        ? { dbcAddDataBitrate: nextInputs.dataBitrate }
+        : {}),
+      dbcAddPreview: null,
+      dbcAddPreviewInputs: null,
+      dbcAddPreviewRequest: null,
+      dbcAddDiffPath: '',
+    });
+    if (!nextInputs.dbcPath) {
+      setNotice({ tone: 'error', text: message('workflow.dbc.addRequireInputs') });
+      return;
+    }
+    const request = buildDbcChannelAdditionRequest(nextInputs);
+    await run(
+      { kind: 'action', label: message('activity.previewDbcChannelAdd') },
+      () => call('preview_dbc_channel_addition', { request }),
+      (preview) => {
+        const firstChanged =
+          preview.files.find((f) => f.changed)?.path ?? preview.files[0]?.path ?? '';
+        const resolvedChannelName = nextInputs.channelName || preview.suggestedChannelName;
+        const resolvedEcu = preview.selectedEcuNode ?? nextInputs.ecuNode;
+        const resolvedFdMode = preview.effectiveFdEnabled ? 'fd' : 'classic';
+        const resolvedNominal = bitrateKbpsString(preview.effectiveNominalBitrate);
+        const resolvedData = preview.effectiveFdEnabled
+          ? bitrateKbpsString(preview.effectiveDataBitrate)
+          : '';
+        const boundInputs: DbcAddPreviewInputs = {
+          dbcPath: nextInputs.dbcPath,
+          channelName: resolvedChannelName,
+          ecuNode: resolvedEcu,
+          fdMode: resolvedFdMode,
+          nominalBitrate: resolvedNominal,
+          dataBitrate: resolvedData,
+        };
+        patchState({
+          dbcAddPath: boundInputs.dbcPath,
+          dbcAddChannelName: boundInputs.channelName,
+          dbcAddEcuNode: boundInputs.ecuNode,
+          dbcAddFdMode: boundInputs.fdMode,
+          dbcAddNominalBitrate: boundInputs.nominalBitrate,
+          dbcAddDataBitrate: boundInputs.dataBitrate,
+          dbcAddPreview: preview,
+          dbcAddPreviewInputs: boundInputs,
+          dbcAddPreviewRequest: request,
+          dbcAddDiffPath: firstChanged,
+          notice: null,
+        });
+      },
+    );
+  }
+
+  async function chooseDbcAddFile() {
+    if (!native || busy) return;
+    try {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.dbc ?? undefined;
+      const selected = await openNativeDialog(
+        {
+          multiple: false,
+          ...(defaultPath ? { defaultPath } : {}),
+          filters: [{ name: 'CAN DBC', extensions: ['dbc'] }],
+          title: translate('workflow.dialog.chooseDbc'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
+      const path = Array.isArray(selected) ? selected[0] : selected;
+      if (typeof path === 'string' && path.trim()) {
+        patchState({
+          dbcAddPath: path,
+          dbcAddEcuNode: '',
+          dbcAddFdMode: 'auto',
+          dbcAddNominalBitrate: '',
+          dbcAddDataBitrate: '',
+          dbcAddPreview: null,
+          dbcAddPreviewInputs: null,
+          dbcAddPreviewRequest: null,
+          dbcAddDiffPath: '',
+        });
+        await previewDbcChannelAddition({
+          dbcPath: path,
+          ecuNode: '',
+          fdMode: 'auto',
+          nominalBitrate: '',
+          dataBitrate: '',
+        });
+      }
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('workflow.error.chooseFiles', { error: errorText(error) }),
+      });
+    }
+  }
+
+  async function confirmDbcChannelAddition() {
+    const current = stateRef.current;
+    const preview = current.dbcAddPreview;
+    const request = current.dbcAddPreviewRequest;
+    const bound = current.dbcAddPreviewInputs;
+    if (!native || running.current) return;
+    if (!current.workspace || !preview || !preview.canApply || !request || !bound) return;
+    if (
+      current.dbcAddPath.trim() !== bound.dbcPath.trim() ||
+      current.dbcAddChannelName.trim() !== bound.channelName.trim() ||
+      current.dbcAddEcuNode.trim() !== bound.ecuNode.trim() ||
+      current.dbcAddFdMode !== bound.fdMode ||
+      current.dbcAddNominalBitrate.trim() !== bound.nominalBitrate.trim() ||
+      current.dbcAddDataBitrate.trim() !== bound.dataBitrate.trim()
+    ) {
+      return;
+    }
+    const label = message('activity.applyDbcChannelAdd');
+    const generation = epoch.current;
+    running.current = true;
+    patchState({ busy: label, notice: null });
+    try {
+      const outcome = await call('apply_dbc_channel_addition', {
+        request,
+        revision: preview.revision,
+      });
+      if (generation !== epoch.current) return;
+      invalidateAfterEdit();
+      patchState({
+        workspace: outcome.workspace,
+        integrationSavePending: false,
+        savePreview: null,
+        generationPreview: null,
+        changePreview: null,
+        preparedChangeSet: null,
+        applicationPreview: null,
+        dbcDeltaOpen: false,
+        dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
+        dbcDeltaDiffPath: '',
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+        sourceText: null,
+        integrationInspection: null,
+        integrationIssues: [],
+        integrationPreview: null,
+      });
+      await refreshProjection();
+      if (generation !== epoch.current) return;
+      if (outcome.workspace.integrationCandidate) {
+        try {
+          const report = await call('inspect_integration');
+          if (generation === epoch.current) acceptIntegration(report);
+        } catch {
+          // Non-blocking: integration diagnostics remain inspectable from Problems / Validation.
+        }
+      }
+      if (generation !== epoch.current) return;
+      focusCommunication({ channel: outcome.stats.channelName, subTab: 'matrix' });
+      setNotice({
+        tone: 'success',
+        text: message(
+          outcome.stats.remappedCount > 0
+            ? 'workflow.dbc.channelAddedWithRemap'
+            : 'workflow.dbc.channelAdded',
+          {
+            channel: outcome.stats.channelName,
+            frames: outcome.stats.addedFrames,
+            signals: outcome.stats.addedSignals,
+            remapped: outcome.stats.remappedCount,
+          },
+        ),
+      });
+    } catch (error) {
+      if (generation !== epoch.current) return;
+      const detail = errorText(error);
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail,
+      });
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
   /** The in-app dialog for a definition catalog; resolves with the user's decision. */
   function confirmCatalog(kind: 'accept' | 'remove', subject: string): Promise<boolean> {
     if (busy || integrationProcessing || catalogDecision.current) return Promise.resolve(false);
@@ -675,6 +905,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcExportPreview: null,
       dbcProjectPreview: null,
       dbcDeltaOpen: false,
+      dbcDialogMode: 'delta',
       dbcDeltaChannels: [],
       dbcDeltaTargetChannel: '',
       dbcDeltaPath: '',
@@ -682,6 +913,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcDeltaPreview: null,
       dbcDeltaPreviewInputs: null,
       dbcDeltaDiffPath: '',
+      dbcAddPath: '',
+      dbcAddChannelName: '',
+      dbcAddEcuNode: '',
+      dbcAddFdMode: 'auto',
+      dbcAddNominalBitrate: '',
+      dbcAddDataBitrate: '',
+      dbcAddPreview: null,
+      dbcAddPreviewInputs: null,
+      dbcAddPreviewRequest: null,
+      dbcAddDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
       testbenchError: null,
@@ -764,6 +1005,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcExportPreview: null,
         dbcExportDirectory: '',
         dbcDeltaOpen: false,
+        dbcDialogMode: 'delta',
         dbcDeltaChannels: [],
         dbcDeltaTargetChannel: '',
         dbcDeltaPath: '',
@@ -771,6 +1013,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcDeltaPreview: null,
         dbcDeltaPreviewInputs: null,
         dbcDeltaDiffPath: '',
+        dbcAddPath: '',
+        dbcAddChannelName: '',
+        dbcAddEcuNode: '',
+        dbcAddFdMode: 'auto',
+        dbcAddNominalBitrate: '',
+        dbcAddDataBitrate: '',
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
       });
       setIntegrationUnapplied(false);
       setSource(nextSource);
@@ -1614,6 +1866,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     chooseDbcDeltaFile,
     previewDbcDeltaUpdate,
     confirmDbcDeltaUpdate,
+    chooseDbcAddFile,
+    previewDbcChannelAddition,
+    confirmDbcChannelAddition,
     resolveCatalogConfirmation,
     applyProject,
     openProjectEntry,

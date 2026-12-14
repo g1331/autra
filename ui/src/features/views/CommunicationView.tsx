@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronDown, ChevronUp, CircleCheck, Grid3x3, Info, Search } from 'lucide-react';
-import { useLocale } from '../../i18n';
+import { ChevronDown, ChevronUp, CircleCheck, Grid3x3, Info, Plus, Search } from 'lucide-react';
+import { composedMessage, message, useLocale } from '../../i18n';
 import { invoke } from '../../ipc';
 import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
@@ -64,7 +64,7 @@ function signalTypeOptionLabel(lexeme: string): string {
 }
 
 export function CommunicationView({ controller: c }: { controller: Workbench }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const [channelTab, setChannelTab] = useState<string>('');
   const [channelSubTab, setChannelSubTab] = useState<'matrix' | 'nm'>(
     () => c.commFocus?.subTab ?? 'matrix',
@@ -168,16 +168,27 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     } else if (c.commFocus?.frameId || c.commFocus?.signalId) {
       setChannelSubTab('matrix');
     }
+    if (c.commFocus?.channel && !c.commFocus.frameId) {
+      setSearch('');
+      setDirFilter('ALL');
+      setSelectedFrameId(null);
+      setSelectedSignalId(null);
+    }
   }
 
   const requestedChannel = c.commFocus?.channel ?? channelTab;
   const requestedFrameId = c.commFocus?.frameId ?? selectedFrameId;
   const requestedSignalId = c.commFocus?.signalId ?? selectedSignalId;
 
-  const activeChannelTab =
-    requestedChannel === 'GW' || comm.channels.some((ch) => ch.id === requestedChannel)
-      ? requestedChannel
-      : (comm.channels[0]?.id ?? 'GW');
+  const resolvedRequestedChannel =
+    requestedChannel === 'GW'
+      ? 'GW'
+      : (comm.channels.find((ch) => ch.id === requestedChannel)?.id ??
+        comm.channels.find((ch) => ch.name === requestedChannel)?.id ??
+        comm.channels.find((ch) => ch.name.toLowerCase() === requestedChannel.toLowerCase())?.id ??
+        null);
+
+  const activeChannelTab = resolvedRequestedChannel ?? comm.channels[0]?.id ?? 'GW';
 
   const activeChannel = comm.channels.find((ch) => ch.id === activeChannelTab) ?? null;
   const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
@@ -243,6 +254,28 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
   const canExportDbc = !c.disabled && Boolean(c.workspace);
+  const dbcActionReason = !c.workspace
+    ? message('shell.reason.noProject')
+    : c.disabled
+      ? c.busy
+        ? composedMessage('shell.busy', { operation: c.busy })
+        : message('shell.reason.backend')
+      : c.unapplied
+        ? message('shell.reason.draft')
+        : c.integrationInspection?.layers
+          ? message('shell.reason.layeredDbc')
+          : null;
+  const dbcActionReasonText = dbcActionReason ? text(dbcActionReason) : undefined;
+  const openUnifiedDbcDialog = () => {
+    if (activeChannel && activeChannelTab !== 'GW') {
+      void c.openDbcDeltaUpdate(activeChannel.name || activeChannel.id, 'delta');
+    } else {
+      void c.openDbcDeltaUpdate(undefined, 'add');
+    }
+  };
+  const openAddChannelDialog = () => {
+    void c.openDbcDeltaUpdate(undefined, 'add');
+  };
 
   const jumpToEcucTree = () => {
     const targetId =
@@ -303,8 +336,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           <button
             type="button"
             data-testid="comm-dbc-delta-btn"
-            disabled={!canExportDbc || Boolean(c.unapplied)}
-            onClick={() => void c.openDbcDeltaUpdate(activeChannel?.id ?? activeChannel?.name)}
+            disabled={Boolean(dbcActionReason)}
+            title={dbcActionReasonText}
+            onClick={openUnifiedDbcDialog}
           >
             {t('action.dbcDeltaUpdate')}
           </button>
@@ -338,6 +372,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               ) : null}
             </button>
           ))}
+          <button
+            type="button"
+            className="ghost-button comm-add-channel-btn"
+            data-testid="comm-add-channel-btn"
+            disabled={Boolean(dbcActionReason)}
+            title={dbcActionReasonText}
+            onClick={openAddChannelDialog}
+          >
+            <Plus size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.comm.addChannel')}</span>
+          </button>
+          <span className="comm-tab-divider" aria-hidden="true" />
           <button
             type="button"
             role="tab"
