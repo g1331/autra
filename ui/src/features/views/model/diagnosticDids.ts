@@ -32,6 +32,7 @@ export type DiagnosticDidSignalBinding = {
 export type DiagnosticDidView = {
   id: string;
   objectId: string | null;
+  path: string | null;
   hexDisplay: string;
   rawIdentifier: string;
   name: string;
@@ -224,6 +225,7 @@ export function buildDiagnosticDids(
     dids.push({
       id: obj.objectId,
       objectId: obj.objectId,
+      path: obj.path,
       hexDisplay,
       rawIdentifier,
       name: obj.shortName,
@@ -251,6 +253,7 @@ export function buildDiagnosticDids(
     dids.push({
       id: diag.didObject,
       objectId: lookup.objectByPath.get(diag.didObject)?.objectId ?? null,
+      path: diag.didObject,
       hexDisplay: formatHexIdentifier(diag.did, 4),
       rawIdentifier: String(diag.did),
       name: diag.didObject.split('/').at(-1) ?? diag.data.split('/').at(-1) ?? 'DID',

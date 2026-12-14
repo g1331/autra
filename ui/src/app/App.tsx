@@ -514,6 +514,12 @@ export default function App() {
       c.focusDiagnostics({ tab: 'security', routineId: item.routineId });
     } else if (item.kind === 'diag-security') {
       c.focusDiagnostics({ tab: 'security', securityRowId: item.securityRowId });
+    } else if (item.kind === 'diag-nvm') {
+      c.focusDiagnostics({
+        tab: 'nvm',
+        ...(item.blockId !== null ? { highlightBlockId: item.blockId } : {}),
+        nvmBlockId: item.blockObjectId,
+      });
     } else if (item.kind === 'source') {
       void c.readSource(item.sourceId);
     }

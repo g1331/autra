@@ -89,6 +89,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.list_dbc_channels': '读取 CAN 通道列表',
     'shell.ipc.preview_dbc_delta_update': '预览 DBC 差量更新',
     'shell.ipc.apply_dbc_delta_update': '应用 DBC 差量合并',
+    'shell.ipc.diagnostic_defaults': '读取诊断默认值',
+    'shell.ipc.preview_diagnostic_change': '预览诊断变更',
+    'shell.ipc.apply_diagnostic_change': '应用诊断变更',
     'shell.delivery.directoryHint':
       '默认预填工程下的 generated 与 build 目录；构建仅覆盖空目录或既有 Autra 构建目录。',
     'shell.delivery.customPathHint': '已记住本机自定义目录（仅存于本机设置，不写入工程仓库）。',
@@ -371,6 +374,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.palette.kindDtc': 'DTC',
     'shell.palette.kindRoutine': '例程',
     'shell.palette.kindSecurity': '安全',
+    'shell.palette.kindNvm': 'NvM',
     'shell.palette.hintPrefix': '输入 > 仅筛命令 · ↑↓ 选择 · Enter 跳转',
     'shell.tree.collapseAll': '全部折叠',
     'shell.app.noSource': '原文未读取。',
@@ -576,6 +580,9 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.list_dbc_channels': 'List CAN channels',
     'shell.ipc.preview_dbc_delta_update': 'Preview DBC delta update',
     'shell.ipc.apply_dbc_delta_update': 'Apply DBC delta merge',
+    'shell.ipc.diagnostic_defaults': 'Read diagnostic defaults',
+    'shell.ipc.preview_diagnostic_change': 'Preview diagnostic change',
+    'shell.ipc.apply_diagnostic_change': 'Apply diagnostic change',
     'shell.delivery.directoryHint':
       'Defaults to generated and build folders under the project root; builds overwrite empty or existing Autra build directories only.',
     'shell.delivery.customPathHint':
@@ -869,6 +876,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.palette.kindDtc': 'DTC',
     'shell.palette.kindRoutine': 'Routine',
     'shell.palette.kindSecurity': 'Security',
+    'shell.palette.kindNvm': 'NvM',
     'shell.palette.hintPrefix': 'Type > for commands · ↑↓ select · Enter jump',
     'shell.tree.collapseAll': 'Collapse all',
     'shell.app.noSource': 'Source text has not been read.',

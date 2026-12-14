@@ -11,6 +11,7 @@ import type { FieldLookup, PlanDescription } from './shared';
 export type DiagnosticDemEventView = {
   id: string;
   objectId: string;
+  path: string;
   eventId: number | null;
   name: string;
   dtcHex: string;
@@ -28,14 +29,32 @@ export type DiagnosticDemEventView = {
   staged: boolean;
 };
 
+export type DiagnosticDemCycleOption = {
+  objectId: string;
+  path: string;
+  name: string;
+  id: number | null;
+  label: string;
+};
+
+export type DiagnosticDemEnableGroupOption = {
+  objectId: string;
+  path: string;
+  name: string;
+  label: string;
+};
+
 export type DiagnosticDemModel = {
   available: boolean;
+  hasConfigSet: boolean;
   moduleObjectId: string | null;
   statusMaskHex: string;
   maxPrimaryEntries: number | null;
   dtcCount: number;
   cyclesSummary: string;
   conditionsSummary: string;
+  cycles: DiagnosticDemCycleOption[];
+  enableGroups: DiagnosticDemEnableGroupOption[];
   nvmBlockId: number | null;
   nvmBlockName: string | null;
   nvmBlockObjectId: string | null;
@@ -55,18 +74,23 @@ export function buildDiagnosticDem(
   let demPrimaryNvmBlockName: string | null = null;
   let demPrimaryNvmBlockLength: number | null = null;
 
+  let hasConfigSet = false;
   let demMaskHex = '—';
   let demMaxEntries: number | null = null;
   const demCycleLabels = new Map<string, string>();
   const demCycleSummaryList: string[] = [];
+  const demCycles: DiagnosticDemCycleOption[] = [];
   const demCondLabels = new Map<string, string>();
   const demCondSummaryList: string[] = [];
   const demCondGroupLabels = new Map<string, string>();
+  const demEnableGroups: DiagnosticDemEnableGroupOption[] = [];
   const demDebounceClassSummary = new Map<string, string>();
 
   for (const obj of projection.objects) {
     const defTail = shortDefName(obj.definitionId);
-    if (defTail === 'DemPrimaryMemory') {
+    if (defTail === 'DemConfigSet') {
+      hasConfigSet = true;
+    } else if (defTail === 'DemPrimaryMemory') {
       const mask = parseNonNegativeInt(
         effectiveFieldLexeme(
           getField(lookup, obj.objectId, 'DemDtcStatusAvailabilityMask'),
@@ -85,8 +109,16 @@ export function buildDiagnosticDem(
         effectiveFieldLexeme(getField(lookup, obj.objectId, 'DemOperationCycleId'), changes),
       );
       const short = id !== null ? `C#${id}` : obj.shortName;
+      const fullLabel = id !== null ? `Cycle #${id} (${obj.shortName})` : obj.shortName;
       demCycleLabels.set(obj.objectId, short);
-      demCycleSummaryList.push(id !== null ? `Cycle #${id} (${obj.shortName})` : obj.shortName);
+      demCycleSummaryList.push(fullLabel);
+      demCycles.push({
+        objectId: obj.objectId,
+        path: obj.path,
+        name: obj.shortName,
+        id,
+        label: fullLabel,
+      });
     } else if (defTail === 'DemEnableCondition') {
       const id = parseNonNegativeInt(
         effectiveFieldLexeme(getField(lookup, obj.objectId, 'DemEnableConditionId'), changes),
@@ -140,7 +172,14 @@ export function buildDiagnosticDem(
     const labels = refs
       .map((r) => demCondLabels.get(r) ?? lookup.objectById.get(r)?.shortName)
       .filter((x): x is string => Boolean(x));
-    demCondGroupLabels.set(obj.objectId, labels.length ? labels.join(',') : obj.shortName);
+    const label = labels.length ? labels.join(',') : obj.shortName;
+    demCondGroupLabels.set(obj.objectId, label);
+    demEnableGroups.push({
+      objectId: obj.objectId,
+      path: obj.path,
+      name: obj.shortName,
+      label: labels.length ? `${obj.shortName} (${label})` : obj.shortName,
+    });
   }
 
   const demEvents: DiagnosticDemEventView[] = [];
@@ -205,6 +244,7 @@ export function buildDiagnosticDem(
     demEvents.push({
       id: obj.objectId,
       objectId: obj.objectId,
+      path: obj.path,
       eventId,
       name: obj.shortName,
       dtcHex,
@@ -230,6 +270,7 @@ export function buildDiagnosticDem(
   }
   return {
     available: demAvailable,
+    hasConfigSet,
     moduleObjectId: demModule?.objectId ?? null,
     statusMaskHex: demMaskHex,
     maxPrimaryEntries: demMaxEntries,
@@ -242,6 +283,8 @@ export function buildDiagnosticDem(
       : plan?.dem?.conditions
           .map((c) => `Cond #${c.id} (${c.initial ? 'ON' : 'OFF'})`)
           .join(', ') || '—',
+    cycles: demCycles,
+    enableGroups: demEnableGroups,
     nvmBlockId: demPrimaryNvmBlockId ?? plan?.dem?.blockId ?? null,
     nvmBlockName: demPrimaryNvmBlockName,
     nvmBlockObjectId: demPrimaryNvmBlockObjId,

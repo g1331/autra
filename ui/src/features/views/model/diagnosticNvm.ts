@@ -12,6 +12,7 @@ import type { FieldLookup, PlanDescription } from './shared';
 export type DiagnosticNvmBlockView = {
   id: string;
   objectId: string;
+  path: string;
   blockId: number | null;
   name: string;
   isDemPrimary: boolean;
@@ -126,6 +127,7 @@ export function buildDiagnosticNvm(
     nvmBlocks.push({
       id: obj.objectId,
       objectId: obj.objectId,
+      path: obj.path,
       blockId,
       name: obj.shortName,
       isDemPrimary,

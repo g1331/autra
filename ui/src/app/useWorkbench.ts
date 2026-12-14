@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { composedMessage, message } from '../i18n';
 import { native } from '../ipc/native';
 import { createBatchEditing } from '../features/editing/batchEditing';
+import { createDiagnosticActions } from '../features/editing/diagnosticActions';
 import {
   createIntegrationActions,
   useInspectIntegration,
@@ -54,6 +55,7 @@ function useWorkbenchController() {
     run,
   });
   const batch = createBatchEditing(session, { invalidateAfterEdit, markStage, acceptIntegration });
+  const diagnostic = createDiagnosticActions(session, { invalidateAfterEdit, acceptIntegration });
   const { applyDrafts, discardDrafts, continueReplacement, applyProject, ...project } =
     createProjectActions(session, {
       invalidateOperation,
@@ -168,6 +170,7 @@ function useWorkbenchController() {
     ...state,
     ...project,
     ...batch,
+    ...diagnostic,
     ...integration,
     ...delivery,
     ...testbench,

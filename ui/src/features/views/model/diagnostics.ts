@@ -30,9 +30,26 @@ export type DiagnosticServiceChip = {
   targetTab: DiagFocusTab;
 };
 
+export type DiagnosticSessionOption = {
+  objectId: string;
+  path: string;
+  name: string;
+  level: number | null;
+  label: string;
+  shortLabel: string;
+};
+
+export type DiagnosticDspDataOption = {
+  objectId: string;
+  path: string;
+  name: string;
+  byteSize: number | null;
+};
+
 export type DiagnosticSecurityRowView = {
   id: string;
   objectId: string;
+  path: string;
   level: number;
   seedSubFnHex: string;
   keySubFnHex: string;
@@ -56,6 +73,7 @@ export type DiagnosticSecurityRowView = {
 export type DiagnosticRoutineView = {
   id: string;
   objectId: string;
+  path: string;
   hexDisplay: string;
   rawIdentifier: string;
   identifierField: FieldDescriptor | null;
@@ -90,6 +108,8 @@ export type DiagnosticsModel = {
   params: DiagnosticParamItem[];
   services: DiagnosticServiceChip[];
   enabledServiceCount: number;
+  sessions: DiagnosticSessionOption[];
+  dspDataOptions: DiagnosticDspDataOption[];
   dids: DiagnosticDidView[];
   securityResetOnTimeoutField: FieldDescriptor | null;
   securityResetOnTimeout: boolean;
@@ -125,12 +145,15 @@ export function buildDiagnosticsModel(
 ): DiagnosticsModel {
   const emptyDem: DiagnosticDemModel = {
     available: false,
+    hasConfigSet: false,
     moduleObjectId: null,
     statusMaskHex: '—',
     maxPrimaryEntries: null,
     dtcCount: 0,
     cyclesSummary: '—',
     conditionsSummary: '—',
+    cycles: [],
+    enableGroups: [],
     nvmBlockId: null,
     nvmBlockName: null,
     nvmBlockObjectId: null,
@@ -156,6 +179,8 @@ export function buildDiagnosticsModel(
       params: [],
       services: CANONICAL_UDS_SERVICES.map((svc) => ({ ...svc, enabled: false })),
       enabledServiceCount: 0,
+      sessions: [],
+      dspDataOptions: [],
       dids: [],
       securityResetOnTimeoutField: null,
       securityResetOnTimeout: false,
@@ -352,10 +377,12 @@ export function buildDiagnosticsModel(
     },
   ];
 
-  // Collect session & security row labels by objectId
+  // Collect session, DcmDspData & security row labels by objectId
   const sessionLabelById = new Map<string, string>();
   const sessionShortById = new Map<string, string>();
   const securityLabelById = new Map<string, string>();
+  const sessions: DiagnosticSessionOption[] = [];
+  const dspDataOptions: DiagnosticDspDataOption[] = [];
   for (const obj of projection.objects) {
     const defTail = shortDefName(obj.definitionId);
     if (defTail === 'DcmDspSessionRow') {
@@ -374,13 +401,35 @@ export function buildDiagnosticsModel(
         level === 1 ? 'Default' : level === 2 ? 'Prog' : level === 3 ? 'Ext (0x03)' : obj.shortName;
       sessionLabelById.set(obj.objectId, label);
       sessionShortById.set(obj.objectId, short);
+      sessions.push({
+        objectId: obj.objectId,
+        path: obj.path,
+        name: obj.shortName,
+        level,
+        label,
+        shortLabel: short,
+      });
     } else if (defTail === 'DcmDspSecurityRow') {
       const level = parseNonNegativeInt(
         effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspSecurityLevel'), changes),
       );
       securityLabelById.set(obj.objectId, level !== null ? `L${level}` : obj.shortName);
+    } else if (defTail === 'DcmDspData') {
+      const byteSize = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspDataByteSize'), changes),
+      );
+      const bitSize = parseNonNegativeInt(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'DcmDspDataSize'), changes),
+      );
+      dspDataOptions.push({
+        objectId: obj.objectId,
+        path: obj.path,
+        name: obj.shortName,
+        byteSize: byteSize ?? (bitSize !== null ? Math.ceil(bitSize / 8) : null),
+      });
     }
   }
+  sessions.sort((a, b) => (a.level ?? 999) - (b.level ?? 999) || a.name.localeCompare(b.name));
 
   const dids = buildDiagnosticDids(projection, lookup, changes, diag, bufferBytes, {
     sessionLabelById,
@@ -434,6 +483,7 @@ export function buildDiagnosticsModel(
     securityRows.push({
       id: obj.objectId,
       objectId: obj.objectId,
+      path: obj.path,
       level,
       seedSubFnHex: `0x${seedSub}`,
       keySubFnHex: `0x${keySub}`,
@@ -532,6 +582,7 @@ export function buildDiagnosticsModel(
     routines.push({
       id: obj.objectId,
       objectId: obj.objectId,
+      path: obj.path,
       hexDisplay,
       rawIdentifier,
       identifierField,
@@ -558,6 +609,8 @@ export function buildDiagnosticsModel(
     params,
     services,
     enabledServiceCount,
+    sessions,
+    dspDataOptions,
     dids,
     securityResetOnTimeoutField,
     securityResetOnTimeout,

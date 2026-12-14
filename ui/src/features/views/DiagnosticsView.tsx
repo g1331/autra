@@ -15,18 +15,14 @@ import {
   stageFieldReference,
 } from './model';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
-
-function printableAsciiPreview(hex: string): string | null {
-  const clean = hex.replace(/\s+/g, '');
-  if (!clean || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) return null;
-  let out = '';
-  for (let i = 0; i < clean.length; i += 2) {
-    const code = Number.parseInt(clean.slice(i, i + 2), 16);
-    if (code < 0x20 || code > 0x7e) return null;
-    out += String.fromCharCode(code);
-  }
-  return out.length >= 2 ? out : null;
-}
+import type {
+  DiagnosticAuthoringKind,
+  DiagnosticDeleteTarget,
+} from './DiagnosticsAuthoringHelpers';
+import { DiagAddButton, DiagEmptyCta, DiagRowActions } from './DiagnosticsAuthoringControls';
+import { DiagnosticsCreateDialog } from './DiagnosticsCreateDialog';
+import { DiagnosticsDeleteDialog } from './DiagnosticsDeleteDialog';
+import { DemFaultPanel, NvmStoragePanel } from './DiagnosticsStoragePanels';
 
 export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
@@ -34,6 +30,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const [activeTab, setActiveTab] = useState<DiagFocusTab>(() => c.diagFocus?.tab ?? 'did');
   const [highlightBlockId, setHighlightBlockId] = useState<number | null>(
     () => c.diagFocus?.highlightBlockId ?? null,
+  );
+  const [highlightNvmObjectId, setHighlightNvmObjectId] = useState<string | null>(
+    () => c.diagFocus?.nvmBlockId ?? null,
   );
   const [highlightDidId, setHighlightDidId] = useState<string | null>(
     () => c.diagFocus?.didId ?? null,
@@ -49,6 +48,12 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   );
   const [focusSeq, setFocusSeq] = useState(0);
   const [appliedFocus, setAppliedFocus] = useState(c.diagFocus);
+  const [createKind, setCreateKind] = useState<DiagnosticAuthoringKind | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DiagnosticDeleteTarget | null>(null);
+  const [pendingHighlight, setPendingHighlight] = useState<{
+    kind: DiagnosticAuthoringKind;
+    path: string;
+  } | null>(null);
   const equivDrafts = useEquivalentFieldDrafts();
 
   if (c.diagFocus !== appliedFocus) {
@@ -56,6 +61,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     if (c.diagFocus) {
       setActiveTab(c.diagFocus.tab);
       setHighlightBlockId(c.diagFocus.highlightBlockId ?? null);
+      setHighlightNvmObjectId(c.diagFocus.nvmBlockId ?? null);
       setHighlightDidId(c.diagFocus.didId ?? null);
       setHighlightDemEventId(c.diagFocus.demEventId ?? null);
       setHighlightRoutineId(c.diagFocus.routineId ?? null);
@@ -68,6 +74,77 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     () => buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes),
     [c.projection, c.integrationInspection, c.changes],
   );
+
+  // Resolve newly created ARXML path into row highlight once projection refreshes.
+  if (pendingHighlight) {
+    const { kind, path } = pendingHighlight;
+    let matched = false;
+    if (kind === 'did') {
+      const hit = diag.dids.find((item) => item.path === path);
+      if (hit) {
+        setActiveTab('did');
+        setHighlightDidId(hit.id);
+        setHighlightRoutineId(null);
+        setHighlightSecurityRowId(null);
+        setHighlightDemEventId(null);
+        setHighlightBlockId(null);
+        setHighlightNvmObjectId(null);
+        matched = true;
+      }
+    } else if (kind === 'routine') {
+      const hit = diag.routines.find((item) => item.path === path);
+      if (hit) {
+        setActiveTab('security');
+        setHighlightRoutineId(hit.id);
+        setHighlightDidId(null);
+        setHighlightSecurityRowId(null);
+        setHighlightDemEventId(null);
+        setHighlightBlockId(null);
+        setHighlightNvmObjectId(null);
+        matched = true;
+      }
+    } else if (kind === 'security') {
+      const hit = diag.securityRows.find((item) => item.path === path);
+      if (hit) {
+        setActiveTab('security');
+        setHighlightSecurityRowId(hit.id);
+        setHighlightDidId(null);
+        setHighlightRoutineId(null);
+        setHighlightDemEventId(null);
+        setHighlightBlockId(null);
+        setHighlightNvmObjectId(null);
+        matched = true;
+      }
+    } else if (kind === 'dem') {
+      const hit = diag.dem.events.find((item) => item.path === path);
+      if (hit) {
+        setActiveTab('dem');
+        setHighlightDemEventId(hit.id);
+        setHighlightDidId(null);
+        setHighlightRoutineId(null);
+        setHighlightSecurityRowId(null);
+        setHighlightBlockId(null);
+        setHighlightNvmObjectId(null);
+        matched = true;
+      }
+    } else if (kind === 'nvm') {
+      const hit = diag.nvm.blocks.find((item) => item.path === path);
+      if (hit) {
+        setActiveTab('nvm');
+        setHighlightBlockId(hit.blockId);
+        setHighlightNvmObjectId(hit.objectId);
+        setHighlightDidId(null);
+        setHighlightRoutineId(null);
+        setHighlightSecurityRowId(null);
+        setHighlightDemEventId(null);
+        matched = true;
+      }
+    }
+    if (matched) {
+      setFocusSeq((seq) => seq + 1);
+      setPendingHighlight(null);
+    }
+  }
 
   // Clear consumed one-shot navigation focus in external shell store.
   const incomingFocus = c.diagFocus;
@@ -90,6 +167,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     focusSeq,
     activeTab,
     highlightBlockId,
+    highlightNvmObjectId,
     highlightDidId,
     highlightDemEventId,
     highlightRoutineId,
@@ -97,6 +175,12 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   ]);
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
+  const canAuthor = Boolean(c.workspace && !c.busy && !editBlocked);
+  const authorDisabledTitle = !canAuthor
+    ? editBlocked
+      ? t('editor.diag.crud.editUnavailable')
+      : undefined
+    : undefined;
   const effectiveBufferBytes = diag.bufferBytes ?? 64;
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
@@ -131,6 +215,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const jumpToNvmBlock = (blockId: number | null) => {
     setActiveTab('nvm');
     setHighlightBlockId(blockId);
+    setHighlightNvmObjectId(null);
     setHighlightDidId(null);
     setHighlightDemEventId(null);
     setHighlightRoutineId(null);
@@ -346,278 +431,315 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
           {/* SUB-TAB 1: DIDs (0x22 / 0x2E) */}
           {activeTab === 'did' ? (
-            <div className="eng-table-wrap view-fade-pane" data-testid="diag-panel-did">
-              <table className="eng-table diag-did-table">
-                <thead>
-                  <tr>
-                    <th scope="col" className="col-did-hex">
-                      DID (Hex)
-                    </th>
-                    <th scope="col" className="col-did-name">
-                      {t('editor.diag.didName')}
-                    </th>
-                    <th scope="col" className="col-did-access">
-                      {t('editor.diag.access')}
-                    </th>
-                    <th scope="col" className="col-did-sessions">
-                      {t('editor.diag.allowedSessions')}
-                    </th>
-                    <th scope="col" className="col-did-signals">
-                      {t('editor.diag.boundSignals')}
-                    </th>
-                    <th scope="col" className="col-did-len">
-                      {t('editor.diag.byteLength')}
-                    </th>
-                    <th scope="col" className="col-did-action">
-                      {t('editor.comm.routeAction')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
+            <div className="view-fade-pane" data-testid="diag-panel-did">
+              <div className="diag-section-head">
+                <h2 className="diag-section-title">
+                  {t('editor.diag.tabDid')}
+                  <span className="role-tag mono">DcmDspDid</span>
+                </h2>
+                <div className="diag-section-actions">
                   {diag.available ? (
-                    <tr data-did-row="builtin-f186">
-                      <td className="mono cell-strong">0xF186</td>
-                      <td className="mono cell-strong" title="ActiveDiagnosticSession">
-                        <span className="cell-ellipsis">ActiveDiagnosticSession</span>
-                      </td>
-                      <td className="cell-nowrap">
-                        <span className="role-tag">{t('editor.diag.accessBuiltIn')}</span>
-                      </td>
-                      <td className="mono secondary cell-nowrap">
-                        {t('editor.diag.readGate', { sessions: 'Default / Ext' })}
-                      </td>
-                      <td className="mono secondary">{t('editor.diag.builtinSessionBinding')}</td>
-                      <td className="mono cell-nowrap">1 B</td>
-                      <td className="cell-nowrap">
-                        <span className="secondary">—</span>
-                      </td>
-                    </tr>
+                    <DiagAddButton
+                      label={t('editor.diag.crud.addDid')}
+                      testId="diag-add-did-btn"
+                      disabled={!canAuthor}
+                      title={authorDisabledTitle}
+                      onClick={() => setCreateKind('did')}
+                    />
                   ) : null}
-                  {diag.dids.length ? (
-                    diag.dids.map((did) => {
-                      const canEditId = Boolean(did.didIdentifierField?.writable && !editBlocked);
-                      const decHint = formatDecIdentifier(did.rawIdentifier);
-                      const didTitle = decHint && decHint !== '—' ? `DEC: ${decHint}` : undefined;
-                      const accessLabel =
-                        did.readable && did.writable
-                          ? t('editor.diag.accessReadWrite')
-                          : did.writable
-                            ? t('editor.diag.accessWriteOnly')
-                            : t('editor.diag.accessReadOnly');
-                      const writeSecDisplay = did.writeSecurityText
-                        ? t('editor.diag.securityLevelTag', { level: did.writeSecurityText })
-                        : t('editor.diag.securityNoLock');
+                </div>
+              </div>
+              <div className="eng-table-wrap">
+                <table className="eng-table diag-did-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="col-did-hex">
+                        DID (Hex)
+                      </th>
+                      <th scope="col" className="col-did-name">
+                        {t('editor.diag.didName')}
+                      </th>
+                      <th scope="col" className="col-did-access">
+                        {t('editor.diag.access')}
+                      </th>
+                      <th scope="col" className="col-did-sessions">
+                        {t('editor.diag.allowedSessions')}
+                      </th>
+                      <th scope="col" className="col-did-signals">
+                        {t('editor.diag.boundSignals')}
+                      </th>
+                      <th scope="col" className="col-did-len">
+                        {t('editor.diag.byteLength')}
+                      </th>
+                      <th scope="col" className="col-did-action">
+                        {t('editor.comm.routeAction')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diag.available ? (
+                      <tr data-did-row="builtin-f186">
+                        <td className="mono cell-strong">0xF186</td>
+                        <td className="mono cell-strong" title="ActiveDiagnosticSession">
+                          <span className="cell-ellipsis">ActiveDiagnosticSession</span>
+                        </td>
+                        <td className="cell-nowrap">
+                          <span className="role-tag">{t('editor.diag.accessBuiltIn')}</span>
+                        </td>
+                        <td className="mono secondary cell-nowrap">
+                          {t('editor.diag.readGate', { sessions: 'Default / Ext' })}
+                        </td>
+                        <td className="mono secondary">{t('editor.diag.builtinSessionBinding')}</td>
+                        <td className="mono cell-nowrap">1 B</td>
+                        <td className="cell-nowrap">
+                          <span className="secondary">—</span>
+                        </td>
+                      </tr>
+                    ) : null}
+                    {diag.dids.length ? (
+                      diag.dids.map((did) => {
+                        const canEditId = Boolean(did.didIdentifierField?.writable && !editBlocked);
+                        const decHint = formatDecIdentifier(did.rawIdentifier);
+                        const didTitle = decHint && decHint !== '—' ? `DEC: ${decHint}` : undefined;
+                        const accessLabel =
+                          did.readable && did.writable
+                            ? t('editor.diag.accessReadWrite')
+                            : did.writable
+                              ? t('editor.diag.accessWriteOnly')
+                              : t('editor.diag.accessReadOnly');
+                        const writeSecDisplay = did.writeSecurityText
+                          ? t('editor.diag.securityLevelTag', { level: did.writeSecurityText })
+                          : t('editor.diag.securityNoLock');
 
-                      const isHighlighted = highlightDidId !== null && did.id === highlightDidId;
-                      return (
-                        <tr
-                          key={did.id}
-                          data-did-row={did.id}
-                          data-highlighted={isHighlighted ? 'true' : undefined}
-                          className={
-                            [
-                              did.staged ? 'row-modified' : '',
-                              isHighlighted ? 'diag-row-highlight' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ') || undefined
-                          }
-                        >
-                          <td onClick={(event) => event.stopPropagation()}>
-                            {canEditId && did.didIdentifierField ? (
-                              <div className="did-hex-edit">
-                                <input
-                                  type="text"
-                                  className="cell-input cell-hex"
-                                  aria-label={`${did.name} DID`}
-                                  data-field-id={did.didIdentifierField.fieldId}
-                                  title={didTitle}
-                                  value={equivDrafts.displayIdentifierValue(
-                                    did.didIdentifierField,
-                                    c.changes,
-                                    'hex',
-                                    4,
-                                  )}
-                                  readOnly={Boolean(c.busy)}
-                                  onFocus={() =>
-                                    c.setActiveFieldId(did.didIdentifierField!.fieldId)
-                                  }
-                                  onBlur={() => equivDrafts.clear(did.didIdentifierField!.fieldId)}
-                                  onKeyDown={handleFieldKeyDown(did.didIdentifierField.fieldId)}
-                                  onChange={(event) =>
-                                    equivDrafts.stageIdentifier(
-                                      c,
-                                      did.didIdentifierField!,
-                                      event.target.value,
+                        const isHighlighted = highlightDidId !== null && did.id === highlightDidId;
+                        return (
+                          <tr
+                            key={did.id}
+                            data-did-row={did.id}
+                            data-highlighted={isHighlighted ? 'true' : undefined}
+                            className={
+                              [
+                                did.staged ? 'row-modified' : '',
+                                isHighlighted ? 'diag-row-highlight' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ') || undefined
+                            }
+                          >
+                            <td onClick={(event) => event.stopPropagation()}>
+                              {canEditId && did.didIdentifierField ? (
+                                <div className="did-hex-edit">
+                                  <input
+                                    type="text"
+                                    className="cell-input cell-hex"
+                                    aria-label={`${did.name} DID`}
+                                    data-field-id={did.didIdentifierField.fieldId}
+                                    title={didTitle}
+                                    value={equivDrafts.displayIdentifierValue(
+                                      did.didIdentifierField,
+                                      c.changes,
+                                      'hex',
                                       4,
-                                      'dec',
-                                    )
-                                  }
-                                />
-                              </div>
-                            ) : (
-                              <span className="mono cell-strong" title={didTitle}>
-                                {did.hexDisplay}
-                              </span>
-                            )}
-                          </td>
-                          <td className="mono cell-strong" title={did.name}>
-                            <span className="cell-ellipsis">{did.name}</span>
-                          </td>
-                          <td className="cell-nowrap">
-                            <span className={`role-tag${did.writable ? ' role-gold' : ''}`}>
-                              {accessLabel}
-                            </span>
-                          </td>
-                          <td className="mono cell-nowrap">
-                            <div className="cell-stack">
-                              {did.readable ? (
-                                <span className="secondary">
-                                  {t('editor.diag.readGate', { sessions: did.readSessionsText })}
-                                </span>
-                              ) : null}
-                              {did.writable ? (
-                                <span>
-                                  {t('editor.diag.writeGate', {
-                                    sessions: did.writeSessionsText,
-                                    security: writeSecDisplay,
-                                  })}
-                                </span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td onClick={(event) => event.stopPropagation()}>
-                            <div className="did-bindings-wrap">
-                              {did.bindings.length ? (
-                                did.bindings.map((binding) => {
-                                  const canEditRef = Boolean(
-                                    binding.dataRefField?.writable &&
-                                    binding.dataRefCandidates.length > 0 &&
-                                    !editBlocked,
-                                  );
-                                  const refState = effectiveFieldReference(
-                                    binding.dataRefField,
-                                    c.changes,
-                                  );
-                                  const refVal =
-                                    refState?.state === 'explicit' &&
-                                    refState.target?.kind === 'existing'
-                                      ? `${refState.target.objectId}:${refState.dest}`
-                                      : '';
-
-                                  if (canEditRef && binding.dataRefField) {
-                                    return (
-                                      <div key={binding.id} className="did-binding-editor">
-                                        <span className="mono kv-hint">+{binding.byteOffset}B</span>
-                                        <SelectField
-                                          variant="cell"
-                                          className="did-ref-select"
-                                          ariaLabel={`${did.name} · ${binding.name}`}
-                                          dataFieldId={binding.dataRefField.fieldId}
-                                          value={refVal}
-                                          disabled={Boolean(c.busy)}
-                                          onFocus={() =>
-                                            c.setActiveFieldId(binding.dataRefField!.fieldId)
-                                          }
-                                          onKeyDown={handleFieldKeyDown(
-                                            binding.dataRefField.fieldId,
-                                          )}
-                                          onValueChange={(next) => {
-                                            const candidate = binding.dataRefCandidates.find(
-                                              (cand) => `${cand.targetId}:${cand.dest}` === next,
-                                            );
-                                            if (candidate) {
-                                              stageFieldReference(
-                                                c,
-                                                binding.dataRefField!,
-                                                candidate,
-                                              );
-                                            }
-                                          }}
-                                          options={binding.dataRefCandidates.map((cand) => ({
-                                            value: `${cand.targetId}:${cand.dest}`,
-                                            label: cand.shortName,
-                                          }))}
-                                        />
-                                        {binding.byteLength !== null ? (
-                                          <span className="mono kv-hint">
-                                            ({binding.byteLength}B)
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                    );
-                                  }
-                                  return (
-                                    <span
-                                      key={binding.id}
-                                      className="svc-chip mono did-binding-chip"
-                                      title={`${binding.name} · +${binding.byteOffset}B → ${binding.targetName}`}
-                                    >
-                                      {binding.targetName}
-                                      {binding.byteLength !== null
-                                        ? ` (${binding.byteLength}B)`
-                                        : ''}
-                                    </span>
-                                  );
-                                })
+                                    )}
+                                    readOnly={Boolean(c.busy)}
+                                    onFocus={() =>
+                                      c.setActiveFieldId(did.didIdentifierField!.fieldId)
+                                    }
+                                    onBlur={() =>
+                                      equivDrafts.clear(did.didIdentifierField!.fieldId)
+                                    }
+                                    onKeyDown={handleFieldKeyDown(did.didIdentifierField.fieldId)}
+                                    onChange={(event) =>
+                                      equivDrafts.stageIdentifier(
+                                        c,
+                                        did.didIdentifierField!,
+                                        event.target.value,
+                                        4,
+                                        'dec',
+                                      )
+                                    }
+                                  />
+                                </div>
                               ) : (
-                                <span className="secondary">{t('editor.diag.noBindings')}</span>
+                                <span className="mono cell-strong" title={didTitle}>
+                                  {did.hexDisplay}
+                                </span>
                               )}
-                            </div>
-                          </td>
-                          <td className="mono cell-nowrap">
-                            {did.totalBytes !== null ? (
-                              <span
-                                title={
-                                  did.exceedsBuffer
-                                    ? t('editor.diag.didLengthExceedsBuffer', {
+                            </td>
+                            <td className="mono cell-strong" title={did.name}>
+                              <span className="cell-ellipsis">{did.name}</span>
+                            </td>
+                            <td className="cell-nowrap">
+                              <span className={`role-tag${did.writable ? ' role-gold' : ''}`}>
+                                {accessLabel}
+                              </span>
+                            </td>
+                            <td className="mono cell-nowrap">
+                              <div className="cell-stack">
+                                {did.readable ? (
+                                  <span className="secondary">
+                                    {t('editor.diag.readGate', { sessions: did.readSessionsText })}
+                                  </span>
+                                ) : null}
+                                {did.writable ? (
+                                  <span>
+                                    {t('editor.diag.writeGate', {
+                                      sessions: did.writeSessionsText,
+                                      security: writeSecDisplay,
+                                    })}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td onClick={(event) => event.stopPropagation()}>
+                              <div className="did-bindings-wrap">
+                                {did.bindings.length ? (
+                                  did.bindings.map((binding) => {
+                                    const canEditRef = Boolean(
+                                      binding.dataRefField?.writable &&
+                                      binding.dataRefCandidates.length > 0 &&
+                                      !editBlocked,
+                                    );
+                                    const refState = effectiveFieldReference(
+                                      binding.dataRefField,
+                                      c.changes,
+                                    );
+                                    const refVal =
+                                      refState?.state === 'explicit' &&
+                                      refState.target?.kind === 'existing'
+                                        ? `${refState.target.objectId}:${refState.dest}`
+                                        : '';
+
+                                    if (canEditRef && binding.dataRefField) {
+                                      return (
+                                        <div key={binding.id} className="did-binding-editor">
+                                          <span className="mono kv-hint">
+                                            +{binding.byteOffset}B
+                                          </span>
+                                          <SelectField
+                                            variant="cell"
+                                            className="did-ref-select"
+                                            ariaLabel={`${did.name} · ${binding.name}`}
+                                            dataFieldId={binding.dataRefField.fieldId}
+                                            value={refVal}
+                                            disabled={Boolean(c.busy)}
+                                            onFocus={() =>
+                                              c.setActiveFieldId(binding.dataRefField!.fieldId)
+                                            }
+                                            onKeyDown={handleFieldKeyDown(
+                                              binding.dataRefField.fieldId,
+                                            )}
+                                            onValueChange={(next) => {
+                                              const candidate = binding.dataRefCandidates.find(
+                                                (cand) => `${cand.targetId}:${cand.dest}` === next,
+                                              );
+                                              if (candidate) {
+                                                stageFieldReference(
+                                                  c,
+                                                  binding.dataRefField!,
+                                                  candidate,
+                                                );
+                                              }
+                                            }}
+                                            options={binding.dataRefCandidates.map((cand) => ({
+                                              value: `${cand.targetId}:${cand.dest}`,
+                                              label: cand.shortName,
+                                            }))}
+                                          />
+                                          {binding.byteLength !== null ? (
+                                            <span className="mono kv-hint">
+                                              ({binding.byteLength}B)
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                      );
+                                    }
+                                    return (
+                                      <span
+                                        key={binding.id}
+                                        className="svc-chip mono did-binding-chip"
+                                        title={`${binding.name} · +${binding.byteOffset}B → ${binding.targetName}`}
+                                      >
+                                        {binding.targetName}
+                                        {binding.byteLength !== null
+                                          ? ` (${binding.byteLength}B)`
+                                          : ''}
+                                      </span>
+                                    );
+                                  })
+                                ) : (
+                                  <span className="secondary">{t('editor.diag.noBindings')}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="mono cell-nowrap">
+                              {did.totalBytes !== null ? (
+                                <span
+                                  title={
+                                    did.exceedsBuffer
+                                      ? t('editor.diag.didLengthExceedsBuffer', {
+                                          bytes: did.totalBytes,
+                                          max: Math.max(0, effectiveBufferBytes - 3),
+                                        })
+                                      : undefined
+                                  }
+                                >
+                                  {did.totalBytes} B
+                                  {did.exceedsBuffer ? (
+                                    <AlertTriangle
+                                      size={13}
+                                      className="diag-warn-icon"
+                                      aria-label={t('editor.diag.didLengthExceedsBuffer', {
                                         bytes: did.totalBytes,
                                         max: Math.max(0, effectiveBufferBytes - 3),
-                                      })
+                                      })}
+                                    />
+                                  ) : null}
+                                </span>
+                              ) : (
+                                <span className="secondary">—</span>
+                              )}
+                            </td>
+                            <td className="cell-nowrap">
+                              <DiagRowActions
+                                onLocate={
+                                  did.objectId
+                                    ? () => void c.selectObject(did.objectId!)
                                     : undefined
                                 }
-                              >
-                                {did.totalBytes} B
-                                {did.exceedsBuffer ? (
-                                  <AlertTriangle
-                                    size={13}
-                                    className="diag-warn-icon"
-                                    aria-label={t('editor.diag.didLengthExceedsBuffer', {
-                                      bytes: did.totalBytes,
-                                      max: Math.max(0, effectiveBufferBytes - 3),
-                                    })}
-                                  />
-                                ) : null}
-                              </span>
-                            ) : (
-                              <span className="secondary">—</span>
-                            )}
-                          </td>
-                          <td className="cell-nowrap">
-                            {did.objectId ? (
-                              <button
-                                type="button"
-                                className="ghost-button comm-locate-btn"
-                                onClick={() => void c.selectObject(did.objectId!)}
-                              >
-                                {t('action.locate')}
-                              </button>
-                            ) : (
-                              <span className="secondary">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={7} className="empty-table-cell">
-                        {t('editor.diag.noDids')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                                onDelete={
+                                  did.path
+                                    ? () =>
+                                        setDeleteTarget({
+                                          kind: 'did',
+                                          name: did.name,
+                                          path: did.path!,
+                                          badge: did.hexDisplay,
+                                        })
+                                    : undefined
+                                }
+                                deleteDisabled={!canAuthor}
+                                deleteTestId={`diag-delete-did-${did.id}`}
+                                deleteTitle={authorDisabledTitle}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <DiagEmptyCta
+                        colSpan={7}
+                        message={t('editor.diag.noDids')}
+                        actionLabel={diag.available ? t('editor.diag.crud.addFirstDid') : undefined}
+                        actionTestId="diag-empty-add-did-btn"
+                        canCreate={canAuthor}
+                        disabledReason={authorDisabledTitle}
+                        onCreate={() => setCreateKind('did')}
+                      />
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : null}
 
@@ -656,6 +778,15 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                     </span>
                   ) : null}
                   <span>{t('editor.diag.secRelockFact')}</span>
+                  {diag.available ? (
+                    <DiagAddButton
+                      label={t('editor.diag.crud.addSecurity')}
+                      testId="diag-add-security-btn"
+                      disabled={!canAuthor}
+                      title={authorDisabledTitle}
+                      onClick={() => setCreateKind('security')}
+                    />
+                  ) : null}
                 </div>
               </div>
               <div className="eng-table-wrap">
@@ -798,23 +929,36 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                               <span className="cell-ellipsis">{row.callbackSummary}</span>
                             </td>
                             <td className="cell-nowrap">
-                              <button
-                                type="button"
-                                className="ghost-button comm-locate-btn"
-                                onClick={() => void c.selectObject(row.objectId)}
-                              >
-                                {t('action.locate')}
-                              </button>
+                              <DiagRowActions
+                                onLocate={() => void c.selectObject(row.objectId)}
+                                onDelete={() =>
+                                  setDeleteTarget({
+                                    kind: 'security',
+                                    name: row.name,
+                                    path: row.path,
+                                    badge: `L${row.level}`,
+                                  })
+                                }
+                                deleteDisabled={!canAuthor}
+                                deleteTestId={`diag-delete-security-${row.id}`}
+                                deleteTitle={authorDisabledTitle}
+                              />
                             </td>
                           </tr>
                         );
                       })
                     ) : (
-                      <tr>
-                        <td colSpan={7} className="empty-table-cell">
-                          {t('editor.diag.noSecurityRows')}
-                        </td>
-                      </tr>
+                      <DiagEmptyCta
+                        colSpan={7}
+                        message={t('editor.diag.noSecurityRows')}
+                        actionLabel={
+                          diag.available ? t('editor.diag.crud.addFirstSecurity') : undefined
+                        }
+                        actionTestId="diag-empty-add-security-btn"
+                        canCreate={canAuthor}
+                        disabledReason={authorDisabledTitle}
+                        onCreate={() => setCreateKind('security')}
+                      />
                     )}
                   </tbody>
                 </table>
@@ -826,10 +970,21 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   <span className="role-tag mono">DcmDspRoutine</span>
                 </h2>
                 <div className="diag-section-meta mono">
-                  {t('editor.diag.routineBudgetFact', {
-                    max: Math.max(0, effectiveBufferBytes - 4),
-                    buf: effectiveBufferBytes,
-                  })}
+                  <span>
+                    {t('editor.diag.routineBudgetFact', {
+                      max: Math.max(0, effectiveBufferBytes - 4),
+                      buf: effectiveBufferBytes,
+                    })}
+                  </span>
+                  {diag.available ? (
+                    <DiagAddButton
+                      label={t('editor.diag.crud.addRoutine')}
+                      testId="diag-add-routine-btn"
+                      disabled={!canAuthor}
+                      title={authorDisabledTitle}
+                      onClick={() => setCreateKind('routine')}
+                    />
+                  ) : null}
                 </div>
               </div>
               <div className="eng-table-wrap">
@@ -935,23 +1090,36 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                               ) : null}
                             </td>
                             <td className="cell-nowrap">
-                              <button
-                                type="button"
-                                className="ghost-button comm-locate-btn"
-                                onClick={() => void c.selectObject(rtn.objectId)}
-                              >
-                                {t('action.locate')}
-                              </button>
+                              <DiagRowActions
+                                onLocate={() => void c.selectObject(rtn.objectId)}
+                                onDelete={() =>
+                                  setDeleteTarget({
+                                    kind: 'routine',
+                                    name: rtn.name,
+                                    path: rtn.path,
+                                    badge: rtn.hexDisplay,
+                                  })
+                                }
+                                deleteDisabled={!canAuthor}
+                                deleteTestId={`diag-delete-routine-${rtn.id}`}
+                                deleteTitle={authorDisabledTitle}
+                              />
                             </td>
                           </tr>
                         );
                       })
                     ) : (
-                      <tr>
-                        <td colSpan={6} className="empty-table-cell">
-                          {t('editor.diag.noRoutines')}
-                        </td>
-                      </tr>
+                      <DiagEmptyCta
+                        colSpan={6}
+                        message={t('editor.diag.noRoutines')}
+                        actionLabel={
+                          diag.available ? t('editor.diag.crud.addFirstRoutine') : undefined
+                        }
+                        actionTestId="diag-empty-add-routine-btn"
+                        canCreate={canAuthor}
+                        disabledReason={authorDisabledTitle}
+                        onCreate={() => setCreateKind('routine')}
+                      />
                     )}
                   </tbody>
                 </table>
@@ -961,556 +1129,60 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
           {/* SUB-TAB 3: Fault Events & DTC (Dem) */}
           {activeTab === 'dem' ? (
-            <div className="view-fade-pane" data-testid="diag-panel-dem">
-              {!diag.dem.available ? (
-                <div className="scope-notice" data-testid="diag-dem-unconfigured">
-                  <span className="role-tag role-gold">Dem</span>
-                  <span>{t('editor.diag.demNotConfigured')}</span>
-                </div>
-              ) : (
-                <>
-                  <section className="kv-strip cols-5" aria-label={t('editor.diag.tabDem')}>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.demMaskLabel')}</span>
-                      <div className="kv-val">
-                        <span className="mono kv-readonly-val">{diag.dem.statusMaskHex}</span>
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.demCapacityLabel')}</span>
-                      <div className="kv-val">
-                        <span className="mono kv-readonly-val">
-                          {diag.dem.dtcCount} / {diag.dem.maxPrimaryEntries ?? '—'}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.demCycleLabel')}</span>
-                      <div className="kv-val">
-                        <span className="mono kv-readonly-val" title={diag.dem.cyclesSummary}>
-                          {diag.dem.cyclesSummary}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.demCondLabel')}</span>
-                      <div className="kv-val">
-                        <span className="mono kv-readonly-val" title={diag.dem.conditionsSummary}>
-                          {diag.dem.conditionsSummary}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.demNvmLinkLabel')}</span>
-                      <div className="kv-val">
-                        {diag.dem.nvmBlockId !== null ? (
-                          <button
-                            type="button"
-                            className="kv-link mono"
-                            data-testid="dem-jump-nvm-block"
-                            onClick={() => jumpToNvmBlock(diag.dem.nvmBlockId)}
-                          >
-                            Block #{diag.dem.nvmBlockId}
-                            {diag.dem.nvmBlockLength !== null
-                              ? ` (${diag.dem.nvmBlockLength} B)`
-                              : ''}{' '}
-                            →
-                          </button>
-                        ) : (
-                          <span className="mono kv-readonly-val">—</span>
-                        )}
-                      </div>
-                    </div>
-                  </section>
-
-                  <div className="eng-table-wrap">
-                    <table className="eng-table">
-                      <thead>
-                        <tr>
-                          <th scope="col" className="col-dem-id">
-                            {t('editor.diag.demColEvent')}
-                          </th>
-                          <th scope="col" className="col-dem-name">
-                            {t('editor.diag.demColName')}
-                          </th>
-                          <th scope="col" className="col-dem-dtc">
-                            {t('editor.diag.demColDtc')}
-                          </th>
-                          <th scope="col" className="col-dem-conf">
-                            {t('editor.diag.demColConfirm')}
-                          </th>
-                          <th scope="col" className="col-dem-deb">
-                            {t('editor.diag.demColDebounce')}
-                          </th>
-                          <th scope="col" className="col-dem-storage">
-                            {t('editor.diag.demColStorage')}
-                          </th>
-                          <th scope="col" className="col-dem-cycle">
-                            {t('editor.diag.demColCycleCond')}
-                          </th>
-                          <th scope="col" className="col-did-action">
-                            {t('editor.comm.routeAction')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {diag.dem.events.length ? (
-                          diag.dem.events.map((ev) => {
-                            const isHighlighted =
-                              highlightDemEventId !== null && ev.id === highlightDemEventId;
-                            return (
-                              <tr
-                                key={ev.id}
-                                data-dem-event-row={ev.id}
-                                data-highlighted={isHighlighted ? 'true' : undefined}
-                                className={
-                                  [
-                                    ev.staged ? 'row-modified' : '',
-                                    isHighlighted ? 'diag-row-highlight' : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' ') || undefined
-                                }
-                              >
-                                <td className="mono secondary cell-nowrap">
-                                  {ev.eventId !== null ? `#${ev.eventId}` : '—'}
-                                </td>
-                                <td className="mono cell-strong" title={ev.name}>
-                                  <span className="cell-ellipsis">{ev.name}</span>
-                                </td>
-                                <td>
-                                  {ev.dtcField?.writable && !editBlocked ? (
-                                    <input
-                                      type="text"
-                                      className="cell-input cell-hex cell-input-hex"
-                                      aria-label={`${ev.name} DTC`}
-                                      data-field-id={ev.dtcField.fieldId}
-                                      value={equivDrafts.displayIdentifierValue(
-                                        ev.dtcField,
-                                        c.changes,
-                                        'hex',
-                                        6,
-                                      )}
-                                      readOnly={Boolean(c.busy)}
-                                      onBlur={() => equivDrafts.clear(ev.dtcField!.fieldId)}
-                                      onKeyDown={handleFieldKeyDown(ev.dtcField.fieldId)}
-                                      onChange={(e) =>
-                                        equivDrafts.stageIdentifier(
-                                          c,
-                                          ev.dtcField!,
-                                          e.target.value,
-                                          6,
-                                          'dec',
-                                        )
-                                      }
-                                    />
-                                  ) : (
-                                    <span className="mono cell-strong">{ev.dtcHex}</span>
-                                  )}
-                                </td>
-                                <td>
-                                  {ev.confirmationField?.writable && !editBlocked ? (
-                                    <input
-                                      type="text"
-                                      className="cell-input cell-num cell-input-narrow"
-                                      aria-label={`${ev.name} Confirmation`}
-                                      value={equivDrafts.displayValue(
-                                        ev.confirmationField,
-                                        c.changes,
-                                      )}
-                                      readOnly={Boolean(c.busy)}
-                                      onBlur={() =>
-                                        equivDrafts.clear(ev.confirmationField!.fieldId)
-                                      }
-                                      onKeyDown={handleFieldKeyDown(ev.confirmationField.fieldId)}
-                                      onChange={(e) =>
-                                        equivDrafts.stage(c, ev.confirmationField!, e.target.value)
-                                      }
-                                    />
-                                  ) : (
-                                    <span className="mono">{ev.confirmationThreshold}</span>
-                                  )}
-                                </td>
-                                <td className="mono secondary cell-nowrap">
-                                  {ev.debounceKind === 'monitor'
-                                    ? t('editor.diag.demMonitorInternal')
-                                    : ev.debounceSummary}
-                                </td>
-                                <td>
-                                  {ev.storageStrategyField?.writable && !editBlocked ? (
-                                    <SelectField
-                                      variant="cell"
-                                      ariaLabel={`${ev.name} Storage Strategy`}
-                                      dataFieldId={ev.storageStrategyField.fieldId}
-                                      value={ev.storageStrategy || 'DURING_SHUTDOWN'}
-                                      disabled={Boolean(c.busy)}
-                                      onValueChange={(next) =>
-                                        stageFieldLexeme(c, ev.storageStrategyField!, next)
-                                      }
-                                      options={[
-                                        {
-                                          value: 'IMMEDIATE_AT_FIRST_OCCURRENCE',
-                                          label: t('editor.diag.demStorageImmediate'),
-                                        },
-                                        {
-                                          value: 'DURING_SHUTDOWN',
-                                          label: t('editor.diag.demStorageShutdown'),
-                                        },
-                                      ]}
-                                    />
-                                  ) : ev.storageStrategy ? (
-                                    <span className="mono">
-                                      {ev.storageStrategy === 'IMMEDIATE_AT_FIRST_OCCURRENCE'
-                                        ? t('editor.diag.demStorageImmediate')
-                                        : t('editor.diag.demStorageShutdown')}
-                                    </span>
-                                  ) : (
-                                    <span className="secondary">—</span>
-                                  )}
-                                </td>
-                                <td className="mono secondary cell-nowrap">
-                                  {ev.cycleLabel}
-                                  {ev.conditionLabel ? ` · ${ev.conditionLabel}` : ''}
-                                </td>
-                                <td className="cell-nowrap">
-                                  <button
-                                    type="button"
-                                    className="ghost-button comm-locate-btn"
-                                    onClick={() => void c.selectObject(ev.objectId)}
-                                  >
-                                    {t('action.locate')}
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        ) : (
-                          <tr>
-                            <td colSpan={8} className="empty-table-cell">
-                              {t('editor.diag.demNoEvents')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
+            <DemFaultPanel
+              controller={c}
+              diag={diag}
+              editBlocked={editBlocked}
+              canAuthor={canAuthor}
+              authorDisabledTitle={authorDisabledTitle}
+              equivDrafts={equivDrafts}
+              handleFieldKeyDown={handleFieldKeyDown}
+              highlightDemEventId={highlightDemEventId}
+              onJumpToNvmBlock={jumpToNvmBlock}
+              onOpenCreate={setCreateKind}
+              onRequestDelete={setDeleteTarget}
+            />
           ) : null}
 
           {/* SUB-TAB 4: Non-Volatile Storage (NvM / Fee / Crc) */}
           {activeTab === 'nvm' ? (
-            <div className="view-fade-pane" data-testid="diag-panel-nvm">
-              {!diag.nvm.available ? (
-                <div className="scope-notice" data-testid="diag-nvm-unconfigured">
-                  <span className="role-tag role-teal">NvM · Fee</span>
-                  <span>{t('editor.diag.nvmNotConfigured')}</span>
-                </div>
-              ) : (
-                <>
-                  <section className="kv-strip" aria-label={t('editor.diag.tabNvm')}>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.nvmConfigId')}</span>
-                      <div className="kv-val">
-                        {diag.nvm.compiledConfigIdField?.writable && !editBlocked ? (
-                          <input
-                            type="text"
-                            className="cell-input cell-num"
-                            aria-label={t('editor.diag.nvmConfigId')}
-                            value={equivDrafts.displayValue(
-                              diag.nvm.compiledConfigIdField,
-                              c.changes,
-                            )}
-                            readOnly={Boolean(c.busy)}
-                            onBlur={() =>
-                              equivDrafts.clear(diag.nvm.compiledConfigIdField!.fieldId)
-                            }
-                            onKeyDown={handleFieldKeyDown(diag.nvm.compiledConfigIdField.fieldId)}
-                            onChange={(e) =>
-                              equivDrafts.stage(c, diag.nvm.compiledConfigIdField!, e.target.value)
-                            }
-                          />
-                        ) : (
-                          <span className="mono kv-readonly-val">{diag.nvm.compiledConfigId}</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.nvmDatasetBits')}</span>
-                      <div className="kv-val">
-                        {diag.nvm.datasetSelectionBitsField?.writable && !editBlocked ? (
-                          <SelectField
-                            variant="cell"
-                            ariaLabel={t('editor.diag.nvmDatasetBits')}
-                            dataFieldId={diag.nvm.datasetSelectionBitsField.fieldId}
-                            value={String(diag.nvm.datasetSelectionBits)}
-                            disabled={Boolean(c.busy)}
-                            onValueChange={(next) =>
-                              stageFieldLexeme(c, diag.nvm.datasetSelectionBitsField!, next)
-                            }
-                            options={[
-                              { value: '0', label: t('editor.diag.nvmDatasetBits0') },
-                              { value: '1', label: t('editor.diag.nvmDatasetBits1') },
-                            ]}
-                          />
-                        ) : (
-                          <span className="mono kv-readonly-val">
-                            {diag.nvm.datasetSelectionBits === 0
-                              ? t('editor.diag.nvmDatasetBits0')
-                              : t('editor.diag.nvmDatasetBits1')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.nvmHostDriver')}</span>
-                      <div className="kv-val">
-                        <span className="mono kv-readonly-val">
-                          Dual-Bank Fee → Fls (Virtual NOR)
-                        </span>
-                      </div>
-                    </div>
-                    <div className="kv-cell">
-                      <span className="kv-label">{t('editor.diag.nvmTotalSummary')}</span>
-                      <div className="kv-val">
-                        <span className="mono kv-readonly-val">
-                          {diag.nvm.blocks.length} Block · {diag.nvm.totalBytes} B
-                        </span>
-                      </div>
-                    </div>
-                  </section>
-
-                  <div className="eng-table-wrap">
-                    <table className="eng-table">
-                      <thead>
-                        <tr>
-                          <th scope="col" className="col-nvm-id">
-                            {t('editor.diag.nvmColBlockId')}
-                          </th>
-                          <th scope="col" className="col-nvm-name">
-                            {t('editor.diag.nvmColName')}
-                          </th>
-                          <th scope="col" className="col-nvm-mgmt">
-                            {t('editor.diag.nvmColMgmt')}
-                          </th>
-                          <th scope="col" className="col-nvm-crc">
-                            {t('editor.diag.nvmColCrc')}
-                          </th>
-                          <th scope="col" className="col-nvm-len">
-                            {t('editor.diag.nvmColLength')}
-                          </th>
-                          <th scope="col" className="col-nvm-rom">
-                            {t('editor.diag.nvmColRom')}
-                          </th>
-                          <th scope="col" className="col-did-action">
-                            {t('editor.comm.routeAction')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {diag.nvm.blocks.length ? (
-                          diag.nvm.blocks.map((blk) => {
-                            const isHighlighted =
-                              highlightBlockId !== null && blk.blockId === highlightBlockId;
-                            const ascii = !blk.romDefaultError
-                              ? printableAsciiPreview(blk.romDefaultHex)
-                              : null;
-                            const romErrorText =
-                              blk.romDefaultError === 'odd_or_invalid'
-                                ? t('editor.diag.nvmRomInvalid')
-                                : blk.romDefaultError === 'length_mismatch'
-                                  ? t('editor.diag.nvmRomLengthErr', {
-                                      bytes: blk.length ?? 0,
-                                      digits: (blk.length ?? 0) * 2,
-                                    })
-                                  : blk.romDefaultError === 'dem_nonzero'
-                                    ? t('editor.diag.nvmRomDemNonZero')
-                                    : null;
-                            return (
-                              <tr
-                                key={blk.id}
-                                data-nvm-block-id={blk.blockId ?? undefined}
-                                className={
-                                  [
-                                    blk.staged ? 'row-modified' : '',
-                                    isHighlighted ? 'diag-row-highlight' : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' ') || undefined
-                                }
-                              >
-                                <td className="mono cell-strong cell-nowrap">
-                                  {blk.blockId !== null ? `#${blk.blockId}` : '—'}
-                                </td>
-                                <td>
-                                  <div className="cell-stack">
-                                    <span className="mono cell-strong" title={blk.name}>
-                                      {blk.name}
-                                    </span>
-                                    <span className="cell-hint-sub">
-                                      {blk.isDemPrimary
-                                        ? t('editor.diag.nvmConsumerDem')
-                                        : t('editor.diag.nvmConsumerApp')}
-                                    </span>
-                                  </div>
-                                </td>
-                                <td>
-                                  <div className="cell-stack">
-                                    {blk.managementTypeField?.writable && !editBlocked ? (
-                                      <SelectField
-                                        variant="cell"
-                                        ariaLabel={`${blk.name} Management Type`}
-                                        dataFieldId={blk.managementTypeField.fieldId}
-                                        value={blk.managementType}
-                                        disabled={Boolean(c.busy)}
-                                        onValueChange={(next) => {
-                                          stageFieldLexeme(c, blk.managementTypeField!, next);
-                                          if (blk.nvBlockNumField?.writable) {
-                                            stageFieldLexeme(
-                                              c,
-                                              blk.nvBlockNumField,
-                                              next === 'NVM_BLOCK_REDUNDANT' ? '2' : '1',
-                                            );
-                                          }
-                                        }}
-                                        options={[
-                                          {
-                                            value: 'NVM_BLOCK_NATIVE',
-                                            label: t('editor.diag.nvmMgmtNative'),
-                                          },
-                                          {
-                                            value: 'NVM_BLOCK_REDUNDANT',
-                                            label: t('editor.diag.nvmMgmtRedundant'),
-                                          },
-                                        ]}
-                                      />
-                                    ) : (
-                                      <span className="mono">
-                                        {blk.managementType === 'NVM_BLOCK_REDUNDANT'
-                                          ? t('editor.diag.nvmMgmtRedundant')
-                                          : t('editor.diag.nvmMgmtNative')}
-                                      </span>
-                                    )}
-                                    {blk.slotA !== null ? (
-                                      <span className="mono cell-hint-sub">
-                                        Slot A: {blk.slotA}
-                                        {blk.slotB !== null ? ` / B: ${blk.slotB}` : ''}
-                                      </span>
-                                    ) : null}
-                                    {blk.redundantConflict ? (
-                                      <span
-                                        className="cell-hint-err"
-                                        role="alert"
-                                        data-testid={`nvm-redundant-conflict-${blk.blockId}`}
-                                      >
-                                        {t('editor.diag.nvmRedundantConflict')}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                </td>
-                                <td>
-                                  {blk.crcTypeField?.writable && !editBlocked ? (
-                                    <SelectField
-                                      variant="cell"
-                                      ariaLabel={`${blk.name} CRC`}
-                                      dataFieldId={blk.crcTypeField.fieldId}
-                                      value={blk.crcType}
-                                      disabled={Boolean(c.busy)}
-                                      onValueChange={(next) =>
-                                        stageFieldLexeme(c, blk.crcTypeField!, next)
-                                      }
-                                      options={[
-                                        { value: 'NVM_CRC8', label: 'NVM_CRC8 (1 B)' },
-                                        { value: 'NVM_CRC16', label: 'NVM_CRC16 (2 B)' },
-                                        { value: 'NVM_CRC32', label: 'NVM_CRC32 (4 B)' },
-                                      ]}
-                                    />
-                                  ) : (
-                                    <span className="mono">
-                                      {blk.crcType} ({blk.crcBytes} B)
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="mono cell-nowrap">
-                                  <span>{blk.length !== null ? `${blk.length} B` : '—'}</span>
-                                  {blk.demLengthMismatch ? (
-                                    <div className="cell-hint-warn">
-                                      {t('editor.diag.nvmDemLengthHint', {
-                                        expected: diag.dem.events.length * 2,
-                                      })}
-                                    </div>
-                                  ) : null}
-                                </td>
-                                <td>
-                                  {blk.romDefaultField?.writable && !editBlocked ? (
-                                    <input
-                                      type="text"
-                                      className={`cell-input mono cell-input-rom${romErrorText ? ' is-invalid' : ''}`}
-                                      aria-label={`${blk.name} ROM Default Hex`}
-                                      data-field-id={blk.romDefaultField.fieldId}
-                                      value={equivDrafts.displayValue(
-                                        blk.romDefaultField,
-                                        c.changes,
-                                      )}
-                                      readOnly={Boolean(c.busy)}
-                                      onBlur={() => equivDrafts.clear(blk.romDefaultField!.fieldId)}
-                                      onKeyDown={handleFieldKeyDown(blk.romDefaultField.fieldId)}
-                                      onChange={(e) =>
-                                        equivDrafts.stage(
-                                          c,
-                                          blk.romDefaultField!,
-                                          e.target.value.toUpperCase(),
-                                        )
-                                      }
-                                    />
-                                  ) : (
-                                    <span className="mono">{blk.romDefaultHex || '—'}</span>
-                                  )}
-                                  {romErrorText ? (
-                                    <div
-                                      className="cell-hint-err"
-                                      role="alert"
-                                      data-testid={`nvm-rom-error-${blk.blockId}`}
-                                    >
-                                      {romErrorText}
-                                    </div>
-                                  ) : ascii ? (
-                                    <div className="cell-hint-sub mono">
-                                      ASCII &quot;{ascii}&quot;
-                                    </div>
-                                  ) : null}
-                                </td>
-                                <td className="cell-nowrap">
-                                  <button
-                                    type="button"
-                                    className="ghost-button comm-locate-btn"
-                                    onClick={() => void c.selectObject(blk.objectId)}
-                                  >
-                                    {t('action.locate')}
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        ) : (
-                          <tr>
-                            <td colSpan={7} className="empty-table-cell">
-                              {t('editor.diag.nvmNoBlocks')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
+            <NvmStoragePanel
+              controller={c}
+              diag={diag}
+              editBlocked={editBlocked}
+              canAuthor={canAuthor}
+              authorDisabledTitle={authorDisabledTitle}
+              equivDrafts={equivDrafts}
+              handleFieldKeyDown={handleFieldKeyDown}
+              highlightBlockId={highlightBlockId}
+              highlightNvmObjectId={highlightNvmObjectId}
+              onOpenCreate={setCreateKind}
+              onRequestDelete={setDeleteTarget}
+            />
           ) : null}
         </>
       )}
 
       <BatchBar controller={c} />
+
+      {createKind ? (
+        <DiagnosticsCreateDialog
+          kind={createKind}
+          controller={c}
+          diag={diag}
+          onClose={() => setCreateKind(null)}
+          onCreated={(created) => setPendingHighlight(created)}
+        />
+      ) : null}
+
+      {deleteTarget ? (
+        <DiagnosticsDeleteDialog
+          key={deleteTarget.path}
+          target={deleteTarget}
+          controller={c}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ) : null}
     </div>
   );
 }
