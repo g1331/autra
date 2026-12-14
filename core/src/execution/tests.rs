@@ -66,20 +66,18 @@ impl Fixture {
         let python = crate::target::ExecutionSettings::python_from_environment()
             .expect("Python interpreter on PATH or AUTOSAR_PYTHON")
             .into_os_string();
-        let scripts = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("workspace root")
-            .join("tools/python/src");
         let mut spec = ProcessSpec::for_duration(
             vec![
                 python,
+                "-I".into(),
+                "-S".into(),
                 probe().into_os_string(),
                 "stdin".into(),
                 "--kind".into(),
                 kind.into(),
             ],
-            scripts.clone(),
-            vec![("PYTHONPATH".into(), scripts.into_os_string())],
+            self.0.clone(),
+            Vec::new(),
             duration,
             self.0.clone(),
         )
@@ -597,27 +595,69 @@ fn interactive_stdin_preserves_binary_bytes_and_eof_closes_the_child() {
     assert_pids_gone(&[actual_pid, result.pid]);
 }
 
+fn wait_for_stdout_pid(output: &Path, timeout: Duration) -> u32 {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if let Ok(content) = std::fs::read_to_string(output)
+            && let Some((first_line, _)) = content.split_once('\n')
+        {
+            return first_line.trim().parse::<u32>().unwrap_or_else(|error| {
+                panic!(
+                    "expected decimal PID in {}: {content:?} ({error})",
+                    output.display()
+                )
+            });
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "child did not flush its PID to {} within {timeout:?}",
+            output.display()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn blocked_interactive_stdin_obeys_the_absolute_deadline_and_closes_its_pid() {
     let fixture = Fixture::new();
     let owner = ProcessOwner::new().unwrap();
+    let start = std::time::Instant::now();
     let mut process = owner
-        .spawn(fixture.stdin_spec("hang", Duration::from_secs(2)), None)
+        .spawn(fixture.stdin_spec("hang", Duration::from_secs(5)), None)
         .unwrap();
     let output = process.stdout_path().to_path_buf();
-    let start = std::time::Instant::now();
+    // Wait for the child to start and flush its PID before exercising the
+    // blocked stdin write so slow runner startup cannot race the deadline.
+    let pid = wait_for_stdout_pid(&output, Duration::from_secs(4));
+    assert!(
+        alive(pid),
+        "child PID {pid} should be alive before blocked stdin write"
+    );
     let error = process.write_stdin(&vec![0x41u8; 262_144]).unwrap_err();
-    assert!(start.elapsed() < Duration::from_secs(8), "{error}");
+    #[cfg(unix)]
+    assert!(
+        matches!(
+            &error,
+            crate::message::LocalizedText::Message(message)
+                if message.key == "backend.execution.stdin_deadline"
+        ),
+        "expected blocked stdin deadline error, got: {error:?}"
+    );
+    #[cfg(windows)]
+    assert!(
+        matches!(
+            &error,
+            crate::message::LocalizedText::Message(message)
+                if message.key == "backend.execution.stdin_deadline_exceeded"
+        ),
+        "expected blocked stdin deadline error, got: {error:?}"
+    );
+    assert!(start.elapsed() < Duration::from_secs(10), "{error}");
     let result = process.wait().unwrap();
     assert!(
         !result.success(),
         "Blocked input cannot report a successful command"
     );
-    let pid = std::fs::read_to_string(output)
-        .unwrap()
-        .trim()
-        .parse::<u32>()
-        .unwrap();
     assert_pids_gone(&[pid, result.pid]);
 }
 

@@ -16,11 +16,13 @@ import path from 'node:path';
 import { launch } from './driver.mjs';
 import { createBuiltinInputs } from './inputs.mjs';
 import {
+  collapsiblesSettled,
   findButton,
   findSelectOption,
   isSelectTrigger,
   sampleDomQuery,
   selectPopoverOpen,
+  stableClickPoint,
   standardInspectionReady,
 } from './readiness.mjs';
 
@@ -144,7 +146,7 @@ export async function openWorkbench(name, options) {
         ...sample,
       };
       await appendFile(path.join(scratch, 'dom-queries.jsonl'), json(lastQuery) + '\n');
-      if (sample.value) return;
+      if (sample.value) return sample.point;
       await new Promise((resolve) => setTimeout(resolve, 75));
     }
     await captureFailure();
@@ -241,29 +243,19 @@ export async function openWorkbench(name, options) {
     return view;
   }
   async function click(text, scope = 'document') {
-    // Unavailable commands stay focusable with aria-disabled; they are not ready either.
-    await until(
-      `((find) => (targetText) => {
-        const button = find(${scope}, targetText);
-        return Boolean(
-          button && !button.disabled && button.getAttribute('aria-disabled') !== 'true',
-        );
-      })(${findButton.toString()})`,
-      `actual button ready: ${text}`,
+    // Unavailable commands stay focusable with aria-disabled; moving or obscured
+    // controls (for example during Disclosure height transitions) must settle before clicking.
+    const point = await until(
+      `((find, stable, settled) => (targetText) =>
+        stable(
+          () => find(${scope}, targetText),
+          document,
+          () => settled(${scope}),
+        )
+      )(${findButton.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`,
+      `actual button ready and stable: ${text}`,
       60000,
       evaluate,
-      [text],
-    );
-    const point = await evaluate(
-      `((find) => (targetText) => {
-        const button = find(${scope}, targetText);
-        if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') {
-          throw new Error('Actual button missing/disabled: ' + targetText);
-        }
-        button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        const box = button.getBoundingClientRect();
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      })(${findButton.toString()})`,
       [text],
     );
     await pointer(point.x, point.y);
@@ -330,13 +322,10 @@ export async function openWorkbench(name, options) {
     await input(label('搜索命令'), command);
     // Palette rows are cmdk options, not buttons.
     const option = `[...document.querySelectorAll('[role=dialog] [role=option]')].filter(${visible}).find(node => node.firstChild?.textContent.trim() === ${json(command)} && node.getAttribute('aria-disabled') !== 'true')`;
-    await until(`Boolean(${option})`, `actual command ready: ${command}`);
-    const point = await evaluate(`(() => {
-      const node = ${option};
-      node.scrollIntoView({block:'nearest',inline:'nearest'});
-      const box = node.getBoundingClientRect();
-      return {x:box.x+box.width/2,y:box.y+box.height/2};
-    })()`);
+    const point = await until(
+      `((stable) => stable(() => ${option}, document))(${stableClickPoint.toString()})`,
+      `actual command ready and stable: ${command}`,
+    );
     await pointer(point.x, point.y);
   }
   async function choose(_kind, selected, action, observeSelected) {
@@ -371,16 +360,35 @@ export async function openWorkbench(name, options) {
     );
     if (manifest) return openMember(manifest);
     if (!sources) return;
+    await importSourcesFromWelcome(sources, 'public source reimport');
+    return projection();
+  }
+  async function importSourcesFromWelcome(sources, description) {
+    const pathLines = field('ARXML 路径（每行一份）');
     await menu('导入 ARXML…');
+    await until(
+      `!document.querySelector('[role=dialog]') && Boolean(${pathLines.expression})`,
+      'ARXML import form ready',
+    );
     await click('编辑路径文本');
-    await input(field('ARXML 路径（每行一份）'), sources.join('\n'));
+    await until(
+      `(() => {
+        const area = ${pathLines.expression};
+        const panel = area?.closest('.collapsible-grid');
+        if (!area || !panel || panel.dataset.open !== 'true' || panel.hasAttribute('inert')) {
+          return false;
+        }
+        return (${collapsiblesSettled.toString()})(panel.closest('.start-form-section') ?? document);
+      })()`,
+      'ARXML path text disclosure settled',
+    );
+    await input(pathLines, sources.join('\n'));
     await click('导入');
     await until(
       `Boolean(document.querySelector('.document-tabs')) && !document.querySelector('[role=dialog]')`,
-      'public source reimport',
+      description,
     );
     await awaitImportedSources(sources);
-    return projection();
   }
   async function awaitImportedSources(sources) {
     // Both entry points import from the start page. Its first workspace tabs
@@ -822,15 +830,7 @@ export async function openWorkbench(name, options) {
   // Hand-authored multi-module ARXML imported through the public import dialog.
   async function importAuthoredInputs() {
     const authored = await createBuiltinInputs(scratch);
-    await menu('导入 ARXML…');
-    await click('编辑路径文本');
-    await input(field('ARXML 路径（每行一份）'), authored.sources.join('\n'));
-    await click('导入');
-    await until(
-      `Boolean(document.querySelector('.document-tabs')) && !document.querySelector('[role=dialog]')`,
-      'authored multi-module import',
-    );
-    await awaitImportedSources(authored.sources);
+    await importSourcesFromWelcome(authored.sources, 'authored multi-module import');
     return authored;
   }
   let initialCapabilities;

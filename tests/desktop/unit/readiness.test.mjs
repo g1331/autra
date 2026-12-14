@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   catalogResultReady,
+  collapsiblesSettled,
   findButton,
   findSelectOption,
   isSelectTrigger,
   projectObjectsReady,
   sampleDomQuery,
   selectPopoverOpen,
+  stableClickPoint,
   standardInspectionReady,
 } from '../support/readiness.mjs';
 
@@ -192,4 +194,155 @@ test('findButton matches visible button label or aria-label without auxiliary kb
   assert.equal(findButton(root, '保存'), saveButton);
   assert.equal(findButton(root, '保存工程'), saveButton);
   assert.equal(findButton(root, '隐藏'), null);
+});
+
+test('collapsiblesSettled rejects mid-transition, inert, or animated collapsible panels', () => {
+  const makePanel = ({
+    open = 'true',
+    inert = false,
+    height = 120,
+    scrollHeight = 120,
+    runningAnimation = false,
+    hidden = false,
+    closedAncestor = false,
+  } = {}) => ({
+    dataset: { open },
+    getClientRects: () => [{}],
+    closest: (selector) => (selector === '[hidden]' && hidden ? {} : null),
+    parentElement: {
+      closest: (selector) =>
+        selector === '.collapsible-grid[data-open="false"]' && closedAncestor ? {} : null,
+    },
+    hasAttribute: (name) => name === 'inert' && inert,
+    getAnimations: () => (runningAnimation ? [{ playState: 'running' }] : []),
+    querySelector: (selector) =>
+      selector === '.collapsible-grid-inner'
+        ? { scrollHeight, getBoundingClientRect: () => ({ height }) }
+        : null,
+  });
+  const container = (panels, enclosing = null) => ({
+    querySelectorAll: (selector) => (selector === '.collapsible-grid' ? panels : []),
+    closest: (selector) => (selector === '.collapsible-grid' ? enclosing : null),
+  });
+
+  assert.equal(collapsiblesSettled(null), true);
+  assert.equal(collapsiblesSettled(container([makePanel()])), true);
+  assert.equal(
+    collapsiblesSettled(container([makePanel({ open: 'false', height: 0, scrollHeight: 120 })])),
+    true,
+  );
+  assert.equal(
+    collapsiblesSettled(container([makePanel({ open: 'true', height: 48, scrollHeight: 160 })])),
+    false,
+  );
+  assert.equal(
+    collapsiblesSettled(container([makePanel({ open: 'false', height: 40, scrollHeight: 160 })])),
+    false,
+  );
+  assert.equal(collapsiblesSettled(container([makePanel({ inert: true })])), false);
+  assert.equal(collapsiblesSettled(container([makePanel({ runningAnimation: true })])), false);
+  assert.equal(
+    collapsiblesSettled(
+      container([makePanel({ open: 'true', height: 0, scrollHeight: 120, closedAncestor: true })]),
+    ),
+    true,
+  );
+  assert.equal(
+    collapsiblesSettled(container([], makePanel({ open: 'true', height: 40, scrollHeight: 120 }))),
+    false,
+  );
+});
+
+test('stableClickPoint requires stationary geometry across frames, hit-testing, and settled collapsibles', async () => {
+  const makeDoc = ({ hit = null, width = 1280, height = 800 } = {}) => ({
+    defaultView: {
+      innerWidth: width,
+      innerHeight: height,
+      requestAnimationFrame: (callback) => {
+        callback();
+        return 1;
+      },
+    },
+    elementFromPoint: () => hit,
+  });
+  const makeButton = (rects, { disabled = false, inert = false } = {}) => {
+    let index = 0;
+    const button = {
+      disabled,
+      scrolled: false,
+      getAttribute: () => null,
+      getClientRects: () => [{}],
+      closest: (selector) => (selector.includes('[inert]') && inert ? {} : null),
+      scrollIntoView: () => {
+        button.scrolled = true;
+      },
+      contains: (node) => node === button,
+      getBoundingClientRect: () => rects[Math.min(index++, rects.length - 1)],
+    };
+    return button;
+  };
+
+  const stationaryRect = { x: 100, y: 200, left: 100, top: 200, width: 80, height: 32 };
+  const stableButton = makeButton([stationaryRect, stationaryRect]);
+  const point = await stableClickPoint(
+    () => stableButton,
+    makeDoc({ hit: stableButton }),
+    () => true,
+  );
+  assert.equal(stableButton.scrolled, true);
+  assert.deepEqual(point, { x: 140, y: 216 });
+
+  const movingButton = makeButton([
+    { x: 100, y: 200, left: 100, top: 200, width: 80, height: 32 },
+    { x: 100, y: 224, left: 100, top: 224, width: 80, height: 32 },
+  ]);
+  assert.equal(
+    await stableClickPoint(
+      () => movingButton,
+      makeDoc({ hit: movingButton }),
+      () => true,
+    ),
+    null,
+  );
+
+  const obscuredButton = makeButton([stationaryRect, stationaryRect]);
+  assert.equal(
+    await stableClickPoint(
+      () => obscuredButton,
+      makeDoc({ hit: { tagName: 'DIV' } }),
+      () => true,
+    ),
+    null,
+  );
+
+  const unsettledButton = makeButton([stationaryRect, stationaryRect]);
+  assert.equal(
+    await stableClickPoint(
+      () => unsettledButton,
+      makeDoc({ hit: unsettledButton }),
+      () => false,
+    ),
+    null,
+  );
+
+  const inertButton = makeButton([stationaryRect, stationaryRect], { inert: true });
+  assert.equal(
+    await stableClickPoint(
+      () => inertButton,
+      makeDoc({ hit: inertButton }),
+      () => true,
+    ),
+    null,
+  );
+
+  const previousDocument = globalThis.document;
+  globalThis.document = stubDocument();
+  try {
+    const sample = await sampleDomQuery('Promise.resolve({ x: 140, y: 216 })');
+    assert.equal(sample.value, true);
+    assert.deepEqual(sample.point, { x: 140, y: 216 });
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
 });

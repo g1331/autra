@@ -89,14 +89,110 @@ export function findButton(root, text) {
   );
 }
 
+// Returns true when every visible `.collapsible-grid` in `root` has finished
+// its height transition (not mid-animation between 0fr and 1fr).
+export function collapsiblesSettled(root) {
+  if (!root?.querySelectorAll) return true;
+  const panels = [...root.querySelectorAll('.collapsible-grid')];
+  const enclosing = root.closest?.('.collapsible-grid');
+  if (enclosing && !panels.includes(enclosing)) panels.unshift(enclosing);
+  for (const panel of panels) {
+    if (
+      !panel.getClientRects().length ||
+      panel.closest('[hidden]') ||
+      panel.parentElement?.closest('.collapsible-grid[data-open="false"]')
+    ) {
+      continue;
+    }
+    if (
+      typeof panel.getAnimations === 'function' &&
+      panel.getAnimations().some((animation) => animation.playState === 'running')
+    ) {
+      return false;
+    }
+    const inner = panel.querySelector('.collapsible-grid-inner');
+    if (!inner) continue;
+    const height = inner.getBoundingClientRect().height;
+    if (panel.dataset?.open === 'true') {
+      if (panel.hasAttribute('inert')) return false;
+      if (Math.abs(height - inner.scrollHeight) > 1) return false;
+    } else if (height > 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Actionability and geometry stability check for real WebDriver pointer clicks:
+// waits two consecutive animation frames after scrollIntoView and returns the
+// viewport center only when the target is enabled, unobstructed at its center
+// (`elementFromPoint`), stationary (<= 0.5px delta), and settled.
+export async function stableClickPoint(resolveElement, doc = document, settledCheck = null) {
+  const win = doc.defaultView ?? globalThis;
+  const raf = () =>
+    typeof win?.requestAnimationFrame === 'function'
+      ? new Promise((resolve) => win.requestAnimationFrame(() => resolve()))
+      : Promise.resolve();
+  const isActionable = (element) =>
+    Boolean(
+      element &&
+      !element.disabled &&
+      element.getAttribute?.('aria-disabled') !== 'true' &&
+      element.getClientRects().length > 0 &&
+      !element.closest?.('[hidden], [inert]'),
+    );
+  const measure = () => {
+    const element = resolveElement();
+    if (!isActionable(element)) return null;
+    if (settledCheck && !settledCheck(doc)) return null;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2;
+    const viewWidth = win?.innerWidth ?? Infinity;
+    const viewHeight = win?.innerHeight ?? Infinity;
+    if (x < 0 || y < 0 || x >= viewWidth || y >= viewHeight) return null;
+    if (typeof doc.elementFromPoint === 'function') {
+      const hit = doc.elementFromPoint(x, y);
+      if (!hit || (hit !== element && !element.contains?.(hit))) return null;
+    }
+    return { x, y, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  };
+
+  const initial = resolveElement();
+  if (!isActionable(initial)) return null;
+  if (settledCheck && !settledCheck(doc)) return null;
+  initial.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  await raf();
+  const first = measure();
+  if (!first) return null;
+  await raf();
+  const second = measure();
+  if (!second) return null;
+  if (
+    Math.abs(first.left - second.left) > 0.5 ||
+    Math.abs(first.top - second.top) > 0.5 ||
+    Math.abs(first.width - second.width) > 0.5 ||
+    Math.abs(first.height - second.height) > 0.5
+  ) {
+    return null;
+  }
+  return { x: second.x, y: second.y };
+}
+
 // Serialized into the WebView; keep synchronous predicates and their DOM
 // evidence in one turn, and preserve the existing await for async predicates.
 export async function sampleDomQuery(expression, fnArgs) {
   let value = (0, eval)(expression);
   if (Array.isArray(fnArgs)) value = value(...fnArgs);
   if (value && typeof value.then === 'function') value = await value;
+  const point =
+    value && typeof value === 'object' && typeof value.x === 'number' && typeof value.y === 'number'
+      ? { x: value.x, y: value.y }
+      : undefined;
   return {
     value: Boolean(value),
+    ...(point ? { point } : {}),
     at: Date.now(),
     uiOperation: document.querySelector('#operation-status')?.textContent ?? null,
     statuses: [...document.querySelectorAll('[role=status]')].map((node) => node.textContent),
