@@ -340,6 +340,8 @@ export function buildCommunicationModel(
         signalCount: 0,
         hasConflict: false,
         controllerObjectId: null,
+        clusterPath: null,
+        physicalChannelPath: null,
       });
     } else if (isFd) {
       const ch = channelMap.get(id)!;

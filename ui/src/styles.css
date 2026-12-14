@@ -15,6 +15,7 @@
 @import './app/Statusbar.css';
 @import './shared/ui/Dialog.css';
 @import './features/project/DbcDeltaDialog.css';
+@import './features/project/CanChannelRemovalDialog.css';
 @import './features/settings/SettingsPage.css';
 @import './app/CommandPalette.css';
 @import './features/project/SourceDocument.css';

@@ -1,6 +1,7 @@
 import type { WorkspaceView } from '../../ipc/types';
 import type { CatalogConfirmation, DocumentTab, DraftGuard } from './projectTypes';
 import type {
+  CanChannelRemovalPreview,
   DbcChannelAdditionPreview,
   DbcChannelAdditionRequest,
   DbcChannelInput,
@@ -14,6 +15,12 @@ import type {
 } from '../../ipc/types';
 import type { DbcAddFdMode, DbcAddPreviewInputs, DbcDialogMode } from './dbcDialogHelpers';
 import { fieldState } from './projectGroups';
+
+export type CanChannelRemovalTarget = {
+  clusterPath: string;
+  channelName: string;
+  adjacentChannel: string | null;
+};
 
 export type ProjectState = {
   workspace: WorkspaceView | null;
@@ -54,6 +61,10 @@ export type ProjectState = {
   dbcAddPreviewInputs: DbcAddPreviewInputs | null;
   dbcAddPreviewRequest: DbcChannelAdditionRequest | null;
   dbcAddDiffPath: string;
+  canChannelRemovalOpen: boolean;
+  canChannelRemovalTarget: CanChannelRemovalTarget | null;
+  canChannelRemovalPreview: CanChannelRemovalPreview | null;
+  canChannelRemovalDiffPath: string;
   projectPreview: ProjectCreationPreview | null;
   projectPreviewKind: 'create' | 'save-as' | 'dbc';
   objectSelection: string[];
@@ -108,6 +119,10 @@ export function initialProjectState(): ProjectState {
     dbcAddPreviewInputs: null,
     dbcAddPreviewRequest: null,
     dbcAddDiffPath: '',
+    canChannelRemovalOpen: false,
+    canChannelRemovalTarget: null,
+    canChannelRemovalPreview: null,
+    canChannelRemovalDiffPath: '',
     projectPreview: null,
     projectPreviewKind: 'create',
     objectSelection: [],

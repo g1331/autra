@@ -21,6 +21,12 @@ const DbcDeltaDialog = lazy(() =>
   })),
 );
 
+const CanChannelRemovalDialog = lazy(() =>
+  import('../features/project/CanChannelRemovalDialog').then((m) => ({
+    default: m.CanChannelRemovalDialog,
+  })),
+);
+
 export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
   const locale = useLocale();
   const [projectFile, setProjectFile] = useState('');
@@ -44,6 +50,19 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
         }
       >
         <DbcDeltaDialog controller={c} locale={locale} />
+      </Suspense>
+    ) : null) ??
+    (c.canChannelRemovalOpen ? (
+      <Suspense
+        fallback={
+          <div
+            className="modal-loading-shield"
+            aria-busy="true"
+            data-testid="modal-loading-shield"
+          />
+        }
+      >
+        <CanChannelRemovalDialog controller={c} locale={locale} />
       </Suspense>
     ) : null) ??
     renderSavePreview(c, locale) ??

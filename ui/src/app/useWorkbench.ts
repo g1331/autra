@@ -298,6 +298,7 @@ function useWorkbenchController() {
       });
     },
     setDbcAddDiffPath: field('dbcAddDiffPath'),
+    setCanChannelRemovalDiffPath: field('canChannelRemovalDiffPath'),
     setToolWindow: field('toolWindow'),
     toggleBottomPanel: () => {
       const current = session.stateRef.current;
