@@ -1657,7 +1657,10 @@ LSduR_PBConfigIdType (*routing_configuration)(void) = LSduR_GetConfigurationId;
 #[test]
 fn bsw_function_declarations_preserve_configured_code_placement() {
     // Verifies: SWS_MemMap_00003, SWS_MemMap_00018
-    let plan = build(&inputs()).unwrap();
+    // The probe reads raw declarations, including the extended COM entry point.
+    let mut sources = inputs();
+    parameter(&mut sources, "Transmit", "ComMinimumDelayTime", "0.001");
+    let plan = build(&sources).unwrap();
     let files = prepared_pipeline_files(&plan);
     let scratch = Scratch::new();
     for (path, bytes) in &files {
