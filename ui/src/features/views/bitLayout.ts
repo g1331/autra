@@ -1,4 +1,4 @@
-export type SignalEndianness = 'Intel' | 'Motorola';
+export type SignalEndianness = 'Intel' | 'Motorola' | 'Opaque';
 
 export type BitSignalInput = {
   id: string;
@@ -6,6 +6,7 @@ export type BitSignalInput = {
   startBit: number;
   bitLength: number;
   endian: SignalEndianness;
+  byteAligned?: boolean;
 };
 
 export type SignalBitCell = {
@@ -52,6 +53,8 @@ export type ByteRenderRow =
  * - Intel (little-endian): startBit is LSB, increments +1 sequentially.
  * - Motorola (DBC MSB-start sawtooth convention): startBit is MSB, decrements
  *   within the byte from bit N down to 0, then continues at (byte + 1, bit 7).
+ * - Opaque (AUTOSAR UINT8_N byte array): sequential byte stream starting at startBit
+ *   with no integer MSB/LSB markers.
  */
 export function computeSignalBitIndices(signal: {
   startBit: number;
@@ -59,11 +62,23 @@ export function computeSignalBitIndices(signal: {
   endian: SignalEndianness;
 }): SignalBitCell[] {
   const bits: SignalBitCell[] = [];
-  const length = Math.max(1, Math.min(64, Math.trunc(signal.bitLength) || 1));
+  const length = Math.max(1, Math.min(512, Math.trunc(signal.bitLength) || 1));
   const startBit =
     Number.isFinite(signal.startBit) && signal.startBit >= 0 ? Math.trunc(signal.startBit) : 0;
 
-  if (signal.endian === 'Intel') {
+  if (signal.endian === 'Opaque') {
+    for (let i = 0; i < length; i++) {
+      const absBit = startBit + i;
+      bits.push({
+        absBit,
+        byte: Math.floor(absBit / 8),
+        bitInByte: absBit % 8,
+        orderIndex: i,
+        isLsb: false,
+        isMsb: false,
+      });
+    }
+  } else if (signal.endian === 'Intel') {
     for (let i = 0; i < length; i++) {
       const absBit = startBit + i;
       bits.push({
@@ -189,9 +204,12 @@ export function findNextFreeStartBit(
       otherOccupied.add(cell.absBit);
     }
   }
+  const requireByteAlign = target.endian === 'Opaque' || Boolean(target.byteAligned);
   const startSearch = Math.max(0, Math.min(maxBits - 1, Math.trunc(target.startBit) || 0));
-  for (let offset = 0; offset < maxBits; offset++) {
-    const candidate = (startSearch + offset) % maxBits;
+  const alignedStart = requireByteAlign ? Math.floor(startSearch / 8) * 8 : startSearch;
+  const step = requireByteAlign ? 8 : 1;
+  for (let offset = 0; offset < maxBits; offset += step) {
+    const candidate = (alignedStart + offset) % maxBits;
     const cells = computeSignalBitIndices({ ...target, startBit: candidate });
     if (
       cells.every(
@@ -296,13 +314,14 @@ export function parseNonNegativeInt(raw: string | null | undefined): number | nu
   return null;
 }
 
-/** Converts an ECUC ComSignalEndianness enum lexeme into Intel/Motorola. */
+/** Converts an ECUC ComSignalEndianness enum lexeme into Intel/Motorola/Opaque. */
 export function endianFromLexeme(
   lexeme: string | null | undefined,
   fallbackBigEndian = false,
 ): SignalEndianness {
   if (!lexeme) return fallbackBigEndian ? 'Motorola' : 'Intel';
   const upper = lexeme.toUpperCase();
+  if (upper === 'OPAQUE') return 'Opaque';
   if (
     upper.includes('BIG') ||
     upper.includes('MOTOROLA') ||

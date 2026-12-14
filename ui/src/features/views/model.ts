@@ -6,6 +6,7 @@ export {
 } from './model/canChannels';
 export {
   buildCommunicationModel,
+  type CommSignalGroupSummary,
   type CommSignalView,
   type CommFrameView,
   type GatewayRouteView,
@@ -58,6 +59,7 @@ export {
   effectiveFieldLexeme,
   effectiveFieldReference,
   stageFieldLexeme,
+  clearFieldToAbsent,
   stageFieldReference,
   type FieldLookup,
 } from './model/shared';

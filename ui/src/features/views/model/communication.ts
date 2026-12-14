@@ -32,11 +32,23 @@ import {
   shortDefName,
 } from './shared';
 
+export type CommSignalGroupSummary = {
+  id: string;
+  name: string;
+  path: string;
+  memberIds: string[];
+};
+
 export type CommSignalView = BitSignalInput & {
   objectId: string | null;
   comSignalPath: string | null;
   port: string | null;
   signed: boolean;
+  isByteArray: boolean;
+  byteLength: number | null;
+  signalGroupId: string | null;
+  signalGroupName: string | null;
+  signalGroupPath: string | null;
   signalTypeLexeme: string;
   initValue: string;
   unit: string;
@@ -45,6 +57,7 @@ export type CommSignalView = BitSignalInput & {
   timeoutMs: number | null;
   startBitField: FieldDescriptor | null;
   bitLengthField: FieldDescriptor | null;
+  signalLengthField: FieldDescriptor | null;
   endianField: FieldDescriptor | null;
   signalTypeField: FieldDescriptor | null;
   initValueField: FieldDescriptor | null;
@@ -72,6 +85,7 @@ export type CommFrameView = {
   dlcField: FieldDescriptor | null;
   periodField: FieldDescriptor | null;
   signals: CommSignalView[];
+  signalGroups: CommSignalGroupSummary[];
   analysis: FrameBitAnalysis;
   ecucErrors: number;
   staged: boolean;
@@ -106,6 +120,18 @@ export type CommunicationModel = {
 function isSignedType(lexeme: string, nativeType?: string): boolean {
   const combined = `${lexeme} ${nativeType ?? ''}`.toUpperCase();
   return /\bSINT\d*\b|\bINT\d+_T\b|\bSIGNED\b/.test(combined);
+}
+
+function isByteArrayType(lexeme: string, nativeType?: string): boolean {
+  const combined = `${lexeme} ${nativeType ?? ''}`.toUpperCase();
+  return /\bUINT8_N\b|\bUINT8_DYN\b/.test(combined);
+}
+
+function defaultBitWidthForType(typeUpper: string): number {
+  if (typeUpper === 'FLOAT32') return 32;
+  if (typeUpper === 'FLOAT64') return 64;
+  if (typeUpper === 'BOOLEAN') return 1;
+  return 8;
 }
 
 export function buildCommunicationModel(
@@ -181,29 +207,65 @@ export function buildCommunicationModel(
   const buildSignalFromEcuc = (
     sigObj: ObjectProjection,
     planSig?: NonNullable<typeof plan>['signals'][number],
+    groupObj?: ObjectProjection | null,
   ): CommSignalView => {
     const startBitField = getField(lookup, sigObj.objectId, 'ComBitPosition');
     const bitLengthField = getField(lookup, sigObj.objectId, 'ComBitSize');
+    const signalLengthField = getField(lookup, sigObj.objectId, 'ComSignalLength');
     const endianField = getField(lookup, sigObj.objectId, 'ComSignalEndianness');
     const signalTypeField = getField(lookup, sigObj.objectId, 'ComSignalType');
     const initValueField = getField(lookup, sigObj.objectId, 'ComSignalInitValue');
-    const timeoutField = getField(lookup, sigObj.objectId, 'ComTimeout');
+    const timeoutField =
+      getField(lookup, sigObj.objectId, 'ComTimeout') ??
+      (groupObj ? getField(lookup, groupObj.objectId, 'ComTimeout') : null);
 
     const startBitLex = effectiveFieldLexeme(startBitField, changes);
     const bitLenLex = effectiveFieldLexeme(bitLengthField, changes);
+    const signalLenLex = effectiveFieldLexeme(signalLengthField, changes);
     const endianLex = effectiveFieldLexeme(endianField, changes);
     const sigTypeLex = effectiveFieldLexeme(signalTypeField, changes);
     const initLex = effectiveFieldLexeme(initValueField, changes);
     const timeoutLex = effectiveFieldLexeme(timeoutField, changes);
 
+    const sigTypeUpper = (sigTypeLex || planSig?.nativeType || '').toUpperCase();
+    const isByteArray = isByteArrayType(sigTypeLex, planSig?.nativeType);
     const startBit = parseNonNegativeInt(startBitLex) ?? planSig?.startBit ?? 0;
-    const bitLength = parseNonNegativeInt(bitLenLex) ?? planSig?.bitLength ?? 8;
-    const endian: SignalEndianness = endianFromLexeme(endianLex, planSig?.bigEndian ?? false);
+
+    let bitLength: number;
+    let byteLength: number | null = null;
+    if (isByteArray) {
+      const parsedBytes = parseNonNegativeInt(signalLenLex);
+      if (parsedBytes !== null && parsedBytes > 0) {
+        byteLength = parsedBytes;
+        bitLength = parsedBytes * 8;
+      } else if (planSig?.bitLength && planSig.bitLength > 0) {
+        bitLength = planSig.bitLength;
+        byteLength = Math.max(1, Math.ceil(planSig.bitLength / 8));
+      } else {
+        const fallbackBits = parseNonNegativeInt(bitLenLex) ?? 8;
+        bitLength = Math.max(8, Math.ceil(fallbackBits / 8) * 8);
+        byteLength = bitLength / 8;
+      }
+    } else {
+      bitLength =
+        parseNonNegativeInt(bitLenLex) ??
+        planSig?.bitLength ??
+        defaultBitWidthForType(sigTypeUpper);
+    }
+
+    const endian: SignalEndianness = endianLex
+      ? endianFromLexeme(endianLex, planSig?.bigEndian ?? false)
+      : isByteArray
+        ? 'Opaque'
+        : planSig?.bigEndian
+          ? 'Motorola'
+          : 'Intel';
     const signed = isSignedType(sigTypeLex, planSig?.nativeType);
 
     const fields = [
       startBitField,
       bitLengthField,
+      signalLengthField,
       endianField,
       signalTypeField,
       initValueField,
@@ -212,11 +274,11 @@ export function buildCommunicationModel(
     const staged = fields.some((f) => Boolean(findStagedChange(changes, f.fieldId)));
     const modified = fields.some((f) => isFieldModified(f));
 
+    // AUTOSAR ComTimeout is always expressed in seconds (0 disables monitoring).
     let timeoutMs: number | null = planSig?.deadlineMs ?? null;
     const parsedTimeout = Number.parseFloat(timeoutLex);
-    if (Number.isFinite(parsedTimeout) && parsedTimeout > 0) {
-      timeoutMs =
-        parsedTimeout <= 10 ? Math.round(parsedTimeout * 1000) : Math.round(parsedTimeout);
+    if (Number.isFinite(parsedTimeout)) {
+      timeoutMs = parsedTimeout > 0 ? Math.round(parsedTimeout * 1000) : null;
     }
 
     const scalingMeta = lookupSignalScaling(scalingBySignal, sigObj.shortName, planSig);
@@ -229,7 +291,13 @@ export function buildCommunicationModel(
       startBit,
       bitLength,
       endian,
+      byteAligned: isByteArray,
       signed,
+      isByteArray,
+      byteLength,
+      signalGroupId: groupObj?.objectId ?? null,
+      signalGroupName: groupObj?.shortName ?? null,
+      signalGroupPath: groupObj?.path ?? null,
       signalTypeLexeme: sigTypeLex || (planSig?.nativeType ?? (signed ? 'SINT32' : 'UINT32')),
       initValue: initLex || (planSig !== undefined ? String(planSig.initialValue) : '0'),
       unit: scalingMeta?.unit || startBitField?.unit || 'raw',
@@ -238,6 +306,7 @@ export function buildCommunicationModel(
       timeoutMs,
       startBitField,
       bitLengthField,
+      signalLengthField,
       endianField,
       signalTypeField,
       initValueField,
@@ -340,9 +409,11 @@ export function buildCommunicationModel(
       defaultChannelId;
     const channelId = ensureChannel(resolvedChannel, isFd);
 
-    // Collect signals from ComIPdu -> ComIPduSignalRef
+    // Collect signals from ComIPdu -> ComIPduSignalRef & ComIPduSignalGroupRef
     const signals: CommSignalView[] = [];
+    const signalGroups: CommSignalGroupSummary[] = [];
     const seenSigIds = new Set<string>();
+    const seenGroupIds = new Set<string>();
     const comSigRefIds = comPduObj
       ? (lookup.referencesByObject.get(comPduObj.objectId)?.get('ComIPduSignalRef') ?? [])
       : [];
@@ -352,15 +423,56 @@ export function buildCommunicationModel(
       seenSigIds.add(sigObj.objectId);
       signals.push(buildSignalFromEcuc(sigObj, signalPlanByComSignal.get(sigObj.path)));
     }
-    // Include any plan signals linked to this CanIf PDU not already found via ComIPduSignalRef
+    const comGroupRefIds = comPduObj
+      ? (lookup.referencesByObject.get(comPduObj.objectId)?.get('ComIPduSignalGroupRef') ?? [])
+      : [];
+    for (const groupObjId of comGroupRefIds) {
+      const groupObj = lookup.objectById.get(groupObjId);
+      if (!groupObj || seenGroupIds.has(groupObj.objectId)) continue;
+      seenGroupIds.add(groupObj.objectId);
+      const memberIds: string[] = [];
+      for (const child of lookup.childrenByParent.get(groupObj.objectId) ?? []) {
+        if (shortDefName(child.definitionId) !== 'ComGroupSignal') continue;
+        if (seenSigIds.has(child.objectId)) continue;
+        seenSigIds.add(child.objectId);
+        memberIds.push(child.objectId);
+        signals.push(buildSignalFromEcuc(child, signalPlanByComSignal.get(child.path), groupObj));
+      }
+      signalGroups.push({
+        id: groupObj.objectId,
+        name: groupObj.shortName,
+        path: groupObj.path,
+        memberIds,
+      });
+    }
+    // Include any plan signals linked to this CanIf PDU not already found via ComIPdu refs
     for (const pSig of planSigs) {
       const sigObj = lookup.objectByPath.get(pSig.comSignal);
       if (sigObj && !seenSigIds.has(sigObj.objectId)) {
         seenSigIds.add(sigObj.objectId);
-        signals.push(buildSignalFromEcuc(sigObj, pSig));
+        const parentGroup =
+          shortDefName(sigObj.definitionId) === 'ComGroupSignal' && sigObj.parentId
+            ? (lookup.objectById.get(sigObj.parentId) ?? null)
+            : null;
+        if (parentGroup) {
+          let summary = signalGroups.find((g) => g.id === parentGroup.objectId);
+          if (!summary) {
+            summary = {
+              id: parentGroup.objectId,
+              name: parentGroup.shortName,
+              path: parentGroup.path,
+              memberIds: [],
+            };
+            signalGroups.push(summary);
+            seenGroupIds.add(parentGroup.objectId);
+          }
+          summary.memberIds.push(sigObj.objectId);
+        }
+        signals.push(buildSignalFromEcuc(sigObj, pSig, parentGroup));
       } else if (!sigObj) {
         const pName = pSig.comSignal.split('/').at(-1) ?? pSig.port.split('/').at(-1) ?? pSig.port;
         const scalingMeta = lookupSignalScaling(scalingBySignal, pName, pSig);
+        const pIsByteArray = isByteArrayType('', pSig.nativeType);
         signals.push({
           id: `plan:${pSig.port}`,
           objectId: null,
@@ -369,8 +481,14 @@ export function buildCommunicationModel(
           name: pName,
           startBit: pSig.startBit,
           bitLength: pSig.bitLength,
-          endian: pSig.bigEndian ? 'Motorola' : 'Intel',
+          endian: pIsByteArray ? 'Opaque' : pSig.bigEndian ? 'Motorola' : 'Intel',
+          byteAligned: pIsByteArray,
           signed: isSignedType('', pSig.nativeType),
+          isByteArray: pIsByteArray,
+          byteLength: pIsByteArray ? Math.max(1, Math.ceil(pSig.bitLength / 8)) : null,
+          signalGroupId: null,
+          signalGroupName: null,
+          signalGroupPath: null,
           signalTypeLexeme: pSig.nativeType,
           initValue: String(pSig.initialValue),
           unit: scalingMeta?.unit || 'raw',
@@ -379,6 +497,7 @@ export function buildCommunicationModel(
           timeoutMs: pSig.deadlineMs,
           startBitField: null,
           bitLengthField: null,
+          signalLengthField: null,
           endianField: null,
           signalTypeField: null,
           initValueField: null,
@@ -416,9 +535,14 @@ export function buildCommunicationModel(
       signals.some((s) => s.staged);
     const frameModified =
       frameFields.some((f) => isFieldModified(f)) || signals.some((s) => s.modified);
+    const groupErrors = signalGroups.reduce(
+      (sum, grp) => sum + (marks.get(grp.id)?.errors ?? 0),
+      0,
+    );
     const ecucErrors =
       (marks.get(obj.objectId)?.errors ?? 0) +
-      (comPduObj ? (marks.get(comPduObj.objectId)?.errors ?? 0) : 0);
+      (comPduObj ? (marks.get(comPduObj.objectId)?.errors ?? 0) : 0) +
+      groupErrors;
 
     frames.push({
       id: obj.objectId,
@@ -439,6 +563,7 @@ export function buildCommunicationModel(
       dlcField: effectiveDlcField,
       periodField,
       signals,
+      signalGroups,
       analysis,
       ecucErrors,
       staged: frameStaged,
@@ -465,6 +590,8 @@ export function buildCommunicationModel(
         const sName =
           sig.comSignal?.split('/').at(-1) ?? sig.port?.split('/').at(-1) ?? sig.port ?? 'Signal';
         const scalingMeta = lookupSignalScaling(scalingBySignal, sName, sig);
+        const sIsByteArray = isByteArrayType('', sig.nativeType);
+        const sBitLen = sig.bitLength ?? 8;
         return {
           id: `plan:${sig.port}`,
           objectId: sig.comSignal
@@ -474,9 +601,15 @@ export function buildCommunicationModel(
           port: sig.port ?? null,
           name: sName,
           startBit: sig.startBit ?? 0,
-          bitLength: sig.bitLength ?? 8,
-          endian: sig.bigEndian ? 'Motorola' : 'Intel',
+          bitLength: sBitLen,
+          endian: sIsByteArray ? 'Opaque' : sig.bigEndian ? 'Motorola' : 'Intel',
+          byteAligned: sIsByteArray,
           signed: isSignedType('', sig.nativeType),
+          isByteArray: sIsByteArray,
+          byteLength: sIsByteArray ? Math.max(1, Math.ceil(sBitLen / 8)) : null,
+          signalGroupId: null,
+          signalGroupName: null,
+          signalGroupPath: null,
           signalTypeLexeme: sig.nativeType ?? 'UINT32',
           initValue: String(sig.initialValue ?? 0),
           unit: scalingMeta?.unit || 'raw',
@@ -485,6 +618,7 @@ export function buildCommunicationModel(
           timeoutMs: sig.deadlineMs ?? null,
           startBitField: null,
           bitLengthField: null,
+          signalLengthField: null,
           endianField: null,
           signalTypeField: null,
           initValueField: null,
@@ -522,6 +656,7 @@ export function buildCommunicationModel(
         dlcField: null,
         periodField: null,
         signals,
+        signalGroups: [],
         analysis,
         ecucErrors: 0,
         staged: false,
