@@ -2733,8 +2733,6 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
         ),
         // Rejects: ECUC_Com_00263
         ("RxValue", "ComTimeout", "0.031", "TIMEOUT_CONFLICT", rx),
-        // Rejects: ECUC_Com_00183
-        ("RxValue", "ComFirstTimeout", "0.05", "TIMEOUT_CONFLICT", rx),
         // Rejects: ECUC_Com_00119
         (
             "TxValuePdu",

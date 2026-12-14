@@ -382,7 +382,7 @@ pub(in crate::integration) fn inspect_composition(
     {
         return Err(vec![graph.diagnostic(graph.index(&composition.composition)?, DiagnosticCategory::Input, "SERVICE_TYPE_CONFLICT", crate::product_message!("backend.integration.composition.contract_invalid", "code" => "SERVICE_TYPE_CONFLICT"), crate::product_message!("backend.integration.composition.repair_contract"))]);
     }
-    let Some(com_runtime) = super::com::inspect(graph, &signals, &schedule)? else {
+    let Some(com_runtime) = super::com::inspect(graph, &signals, &schedule, dem.as_ref())? else {
         return Err(vec![graph.diagnostic(
             graph.index(&composition.composition)?,
             DiagnosticCategory::Input,

@@ -431,6 +431,18 @@ pub(super) fn emit_os_and_cfg_headers(
             body.push_str(&format!(
                 "\n/** Derived from ECUC_Com_00137, 00181, 00387 and 10034. */\n#define COM_EXTENDED {extended} /**< Enable per-PDU policy. */\n"
             ));
+            for (name, enabled) in [
+                (
+                    "COM_RX_DM",
+                    com.receptions.iter().any(|rx| rx.timeout_ms != 0),
+                ),
+                ("COM_FIRST_TIMEOUT", !com.first_ticks.is_empty()),
+            ] {
+                let switch = if enabled { "STD_ON" } else { "STD_OFF" };
+                body.push_str(&format!(
+                    "#define {name} {switch} /**< Rx deadline configuration. */\n"
+                ));
+            }
             let deferred_capacity: u64 = signals::pdus(signals)
                 .map(|signal| {
                     (u64::from(signal.pdu_length) + 1)

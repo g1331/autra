@@ -636,7 +636,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                         if port.queue_length.is_some() {
                             "RTE_E_OK with the oldest sample, RTE_E_LOST_DATA with a sample and a loss indication, or RTE_E_NO_DATA with output untouched.".to_owned()
                         } else if network && port.read {
-                            "E_OK, configured RTE_E_NEVER_RECEIVED or RTE_E_MAX_AGE_EXCEEDED with initial/last value; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED.".to_owned()
+                            "E_OK or configured RTE_E_NEVER_RECEIVED with initial/last value. RTE_E_MAX_AGE_EXCEEDED overlays that status on expiry, including an enabled first deadline; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED.".to_owned()
                         } else if network {
                             "E_OK for buffer update; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED; lower transmission failure is separate.".to_owned()
                         } else if port.read {

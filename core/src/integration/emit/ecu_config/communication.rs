@@ -502,8 +502,16 @@ pub(super) fn build_signal_and_gateway_routes(
         }
         let count = signal_rows.len() - first;
         let deferred = com.deferred.get(&signal.com_pdu).copied().unwrap_or(0);
+        let startup = if com.first_ticks.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", {}u",
+                com.first_ticks.get(&signal.com_pdu).copied().unwrap_or(0)
+            )
+        };
         pdus.push(row(&format!(
-            "{pdu}, {}, {}u, {}u, {first}u, {count}u, {deferred}u",
+            "{pdu}, {}, {}u, {}u, {first}u, {count}u, {deferred}u{startup}",
             if signal.receive { "TRUE" } else { "FALSE" },
             signal.pdu_length,
             signal.unused_byte
