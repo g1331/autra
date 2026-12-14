@@ -12,5 +12,7 @@
 #define COM_SNAPSHOT_VALUE_CAPACITY 4u
 #define COM_DEFERRED_CAPACITY       4u
 
-#define COM_EXTENDED STD_ON
+#define COM_RX_DM         STD_ON
+#define COM_FIRST_TIMEOUT STD_ON
+#define COM_EXTENDED      STD_ON
 #endif

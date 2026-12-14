@@ -857,6 +857,15 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         a.integers(container, "ComHandleId", "0", U16, 0)?;
     }
     a.floats(signal_group, "ComTimeout ComFirstTimeout", Some("3600"), 0)?;
+    for owner in [signal, signal_group] {
+        a.reference(
+            owner,
+            "AutraComTimeoutEventRef",
+            "Dem/DemConfigSet/DemEventParameter",
+            0,
+            Some(1),
+        )?;
+    }
     a.enumeration(
         signal_group,
         "ComRxDataTimeoutAction",

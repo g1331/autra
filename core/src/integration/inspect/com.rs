@@ -36,6 +36,8 @@ pub struct ComReception {
     pub receive_callback: String,
     pub timeout_callback: String,
     #[serde(skip)]
+    pub(in crate::integration) timeout_event: Option<u16>,
+    #[serde(skip)]
     pub(in crate::integration) snapshot_depth: u16,
     #[serde(skip)]
     pub(in crate::integration) group: bool,
@@ -70,6 +72,8 @@ pub struct ComRuntimeContract {
     pub transmit_main: ComMainFunction,
     pub receive_group: ComRxGroup,
     pub receptions: Vec<ComReception>,
+    #[serde(skip)]
+    pub(in crate::integration) first_ticks: BTreeMap<String, u32>,
     #[serde(skip)]
     pub(in crate::integration) deferred: std::collections::BTreeMap<String, u16>,
 }
@@ -192,8 +196,8 @@ fn protection(name: &str, members: &[&SignalChannel]) -> Option<Protection> {
     })
 }
 
-fn time(value: Option<&str>) -> Option<u32> {
-    value.and_then(|text| {
+pub(super) fn time(value: Option<&str>) -> Option<u32> {
+    value.map_or(Some(0), |text| {
         if super::composition::zero_seconds(text) {
             Some(0)
         } else {
@@ -206,6 +210,7 @@ pub(in crate::integration) fn inspect(
     graph: &Graph,
     signals: &[SignalChannel],
     schedule: &ScheduleContract,
+    dem: Option<&super::dem::DemContract>,
 ) -> Result<Option<ComRuntimeContract>, Vec<PlanDiagnostic>> {
     if signals.is_empty() {
         return Ok(None);
@@ -460,6 +465,8 @@ pub(in crate::integration) fn inspect(
         .transpose()?;
     let mut seen = BTreeSet::new();
     let mut receptions = Vec::new();
+    let mut first_ticks = BTreeMap::new();
+    let mut events = BTreeSet::new();
     let mut accepted = BTreeSet::new();
     let mut seen_signals = BTreeSet::new();
     let target = |signal: &SignalChannel| {
@@ -522,21 +529,52 @@ pub(in crate::integration) fn inspect(
             return Err(fail(graph, user_signal, "COM_CALLBACK"));
         }
         accepted.insert(user_signal);
-        let first = time(value(graph, index, "ComFirstTimeout", false))
-            .ok_or_else(|| fail(graph, index, "COM_TIMEOUT"))?;
-        let regular = time(value(graph, index, "ComTimeout", false))
-            .ok_or_else(|| fail(graph, index, "COM_TIMEOUT"))?;
-        if first != 0
-            || regular != signal.deadline_ms.unwrap_or(0)
-            || regular % receive_main.period_ms != 0
-        {
-            return Err(fail(graph, index, "COM_TIMEOUT"));
-        }
+        let regular = signal.deadline_ms.unwrap_or(0);
+        // SWS_Com_00333: a disabled periodic deadline also disables the first timer.
+        let first = if regular == 0 {
+            0
+        } else {
+            let first = time(value(graph, index, "ComFirstTimeout", false))
+                .ok_or_else(|| fail(graph, index, "COM_TIMEOUT"))?;
+            if !first.is_multiple_of(receive_main.period_ms)
+                || !regular.is_multiple_of(receive_main.period_ms)
+            {
+                return Err(fail(graph, index, "COM_TIMEOUT"));
+            }
+            // No update bits. Never arm a zero-first receiver on behalf of another.
+            let ticks = first / receive_main.period_ms;
+            let minimum = first_ticks.entry(signal.com_pdu.clone()).or_insert(ticks);
+            if (*minimum == 0) != (ticks == 0) {
+                return Err(fail(graph, index, "COM_SHARED_DEADLINE"));
+            }
+            *minimum = (*minimum).min(ticks);
+            first
+        };
+        let timeout_event = value(graph, index, "AutraComTimeoutEventRef", true)
+            .map(|path| {
+                let event = graph.index(path)?;
+                let id =
+                    value(graph, event, "DemEventId", false).and_then(|id| id.parse::<u16>().ok());
+                id.filter(|id| {
+                    regular != 0
+                        && definition_is(graph, event, "DemEventParameter")
+                        && dem.is_some_and(|config| {
+                            config
+                                .events
+                                .iter()
+                                .any(|item| item.id == *id && item.dtc != 0)
+                        })
+                        && events.insert(*id)
+                })
+                .ok_or_else(|| fail(graph, index, "COM_TIMEOUT_EVENT"))
+            })
+            .transpose()?;
         receptions.push(ComReception {
             signal: selected.clone(),
             user_signal: graph.elements[user_signal].object.clone(),
             callback_handle: handle,
             first_timeout_ms: first,
+            timeout_event,
             timeout_ms: regular,
             receive_callback: "Rte_COMCbk".into(),
             timeout_callback: "Rte_COMCbkRxTOut".into(),
@@ -571,7 +609,9 @@ pub(in crate::integration) fn inspect(
         policies.clear();
     }
     receptions.sort_by(|left, right| left.signal.cmp(&right.signal));
+    first_ticks.retain(|_, ticks| *ticks != 0);
     Ok(Some(ComRuntimeContract {
+        first_ticks,
         callback_header: value(graph, user, "ComUserHeaderInclude", false)
             .ok_or_else(|| fail(graph, user, "COM_CALLBACK"))?
             .into(),

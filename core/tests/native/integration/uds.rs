@@ -101,11 +101,19 @@ fn build_host_batch(
     root: &Path,
     plan: &autosar_config_core::integration::ValidatedIntegrationPlan,
 ) -> std::path::PathBuf {
+    build_with_application(root, plan, crate::support::uds::application())
+}
+
+fn build_with_application(
+    root: &Path,
+    plan: &autosar_config_core::integration::ValidatedIntegrationPlan,
+    application: autosar_config_core::ApplicationSource,
+) -> std::path::PathBuf {
     let project = root.join("project");
     autosar_config_core::prepare_ecu_project_with_applications(
         plan,
         tooling::native_target(),
-        &[crate::support::uds::application()],
+        &[application],
     )
     .unwrap()
     .generate(&project)
@@ -323,4 +331,108 @@ fn dtc_records_and_multi_did_reads_respect_the_configured_response_capacity() {
             "0562123500000000"
         ],
     );
+}
+
+// Verifies: SWS_Rte_08062, 02702, 08592
+fn deadline_trace(first: &str, never: bool) -> Vec<String> {
+    let scratch = Scratch::new();
+    let mut sources = crate::support::uds::deadline_sources(first);
+    if !never {
+        crate::support::mainline::change(
+            &mut sources,
+            "ingress.arxml",
+            "<HANDLE-NEVER-RECEIVED>true",
+            "<HANDLE-NEVER-RECEIVED>false",
+        );
+    }
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    // Read the RTE status, delivered value and Dem status via DID 0x1234.
+    // Remove the UDS fixture's independent fault injector.
+    let mut app = crate::support::uds::application();
+    let mut code = fs::read_to_string(&app.path).unwrap();
+    let start = code.find("    static uint32 reported;").unwrap();
+    let end = code
+        .find("Ingress_CODE Std_ReturnType Ingress_ReadData")
+        .unwrap();
+    code.replace_range(
+        start..end,
+        r#"    uint32 command = 0u;
+    value[0] = Rte_Read_RxValue_Value(&command);
+    value[1] = (uint8)command;
+    value[3] = Dem_GetEventUdsStatus(2u, &value[2]);
+}
+
+"#,
+    );
+    app.path = scratch.0.join("deadline.c");
+    fs::write(&app.path, code).unwrap();
+    let binary = build_with_application(&scratch.0, &plan, app);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    let mut batches: Vec<_> = (100..=1200)
+        .step_by(100)
+        .map(|epoch| (epoch, 0, ""))
+        .collect();
+    let read = "0322123400000000";
+    let failed = "0319020100000000";
+    batches.extend([
+        (1201, REQUEST, read),
+        (1211, REQUEST, failed),
+        (1220, 800, "2A000000"),
+        (1241, REQUEST, read),
+        (1251, REQUEST, failed),
+        (1350, 0, ""),
+        (1451, REQUEST, failed),
+        (1491, REQUEST, read),
+        (1501, REQUEST, failed),
+        (1510, 800, "2B000000"),
+        (1531, REQUEST, read),
+        (1541, REQUEST, failed),
+        (1640, 0, ""),
+        (1740, 0, ""),
+        (1771, REQUEST, failed),
+    ]);
+    run(
+        &scratch.0, &binary, &store, "deadline", false, false, &batches,
+    )
+}
+
+#[test]
+fn rx_deadline_waits_for_first_frame_then_reports_and_recovers() {
+    assert_eq!(
+        deadline_trace("0", true),
+        [
+            "0762123485005000",
+            "0359027F00000000",
+            "07621234002A0000",
+            "0359027F00000000",
+            "0359027F00000000",
+            "07621234402A2F00",
+            "0759027F6543212F",
+            "07621234002B2E00",
+            "0359027F00000000",
+            "0759027F6543212F",
+        ]
+    );
+}
+
+#[test]
+fn rx_deadline_reports_first_frame_loss_before_any_reception() {
+    for (never, initial) in [(true, "07621234C5002F00"), (false, "0762123440002F00")] {
+        assert_eq!(
+            deadline_trace("1", never),
+            [
+                initial,
+                "0759027F6543212F",
+                "07621234002A2E00",
+                "0359027F00000000",
+                "0359027F00000000",
+                "07621234402A2F00",
+                "0759027F6543212F",
+                "07621234002B2E00",
+                "0359027F00000000",
+                "0759027F6543212F",
+            ]
+        );
+    }
 }

@@ -91,6 +91,9 @@ typedef struct {
     uint16 first_signal;   /**< First signal table index for this I-PDU. */
     uint16 signal_count;   /**< Number of consecutive signal rows. */
     uint16 deferred_depth; /**< Number of receive frames retained for the Rx main function. */
+#if (COM_FIRST_TIMEOUT == STD_ON)
+    uint32 first_ticks; /**< Minimum first deadline in Rx periods, zero waits for reception. */
+#endif
 } Com_PduConfigType;
 
 /** One signal group occupies a consecutive slice of its I-PDU signal table. */

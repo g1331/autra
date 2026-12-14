@@ -144,13 +144,18 @@ static uint8 shadow_arrays[COM_STORAGE_SIZE(COM_ARRAY_CAPACITY)] COM_VAR_CLEARED
 #define COM_SCALAR_SHADOW signal_values
 #define COM_ARRAY_SHADOW  array_values
 #endif
+#if (COM_RX_DM == STD_ON)
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
-
 static uint32
-    com_ticks[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Rx-main periods left; Init resets. */
-/** Reloaded in this Rx tick; Init resets. */
+    com_ticks[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Rx periods left; reset on group start. */
+/** Reloaded in this Rx tick; reset on group start. */
 static boolean com_rx_reloaded[COM_PDU_CAPACITY] COM_VAR_CLEARED;
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+#endif
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
 /* Notifications owed per Rx signal: every reception is acknowledged (SWS_Com_00883), repeated
  * timeouts coalesce, and the event recorded last is also delivered last, so a stale timeout
  * never follows a fresh reception. */
@@ -723,6 +728,11 @@ static COM_CODE void Com_InitializeSignal(uint16 row)
     }
 }
 
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#if (COM_RX_DM == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
 /* SWS_Com_00291: signals without update bits share the smallest nonzero PDU deadline. */
 static COM_CODE uint32 Com_PduTimeout(const Com_PduConfigType *pdu)
 {
@@ -738,6 +748,81 @@ static COM_CODE uint32 Com_PduTimeout(const Com_PduConfigType *pdu)
     return minimum;
 }
 
+static COM_CODE void Com_ReloadDeadline(uint16 index)
+{
+    com_ticks[index] = Com_PduTimeout(&com_configuration->pdus[index]);
+    com_rx_reloaded[index] = reception_before_main;
+}
+
+static COM_CODE void Com_CheckDeadlines(void)
+{
+    if ((com_configuration != NULL_PTR) && (receive_started == TRUE) && (monitoring == TRUE)) {
+        uint16 index;
+        for (index = 0u; index < com_configuration->pdu_count; ++index) {
+            const Com_PduConfigType *pdu = &com_configuration->pdus[index];
+            if ((pdu->receive) && (com_ticks[index] != 0u)) {
+                if (com_rx_reloaded[index] == FALSE) {
+                    --com_ticks[index];
+                    if (com_ticks[index] == 0u) {
+                        const uint16 end = pdu->first_signal + pdu->signal_count;
+                        uint16 row;
+                        /* Restarted on expiry (SWS_Com_00889). */
+                        com_ticks[index] = Com_PduTimeout(pdu);
+                        for (row = pdu->first_signal; row < end; ++row) {
+                            if (com_configuration->signals[row].timeout_ticks != 0u) {
+                                timeout_owed[row] = TRUE;
+                                timeout_last[row] = TRUE;
+                            }
+                        }
+                    }
+                }
+                com_rx_reloaded[index] = FALSE;
+            }
+        }
+    }
+    reception_before_main = FALSE;
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#if (COM_FIRST_TIMEOUT == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE void Com_StartDeadline(uint16 index)
+{
+    com_ticks[index] =
+        (receive_started && monitoring) ? com_configuration->pdus[index].first_ticks : 0u;
+    com_rx_reloaded[index] = FALSE;
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* SWS_Com_00716: zero never inherits the periodic deadline. */
+static COM_CODE void Com_StartDeadline(uint16 index)
+{
+    com_ticks[index] = 0u;
+    com_rx_reloaded[index] = FALSE;
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE inline void Com_StartDeadline(uint16 index) { (void)index; }
+static COM_CODE inline void Com_ReloadDeadline(uint16 index) { (void)index; }
+static COM_CODE inline void Com_CheckDeadlines(void) {}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+
 static COM_CODE void Com_RestartRx(boolean initialize)
 {
     uint16 index;
@@ -751,9 +836,7 @@ static COM_CODE void Com_RestartRx(boolean initialize)
                     Com_InitializeSignal(row);
                 }
             }
-            /* First timeout zero: nothing is monitored until a reception (SWS_Com_00716). */
-            com_ticks[index] = 0u;
-            com_rx_reloaded[index] = FALSE;
+            Com_StartDeadline(index);
         }
     }
 }
@@ -799,8 +882,6 @@ static COM_CODE void Com_Reset(void)
         signal_receives[index] = FALSE;
     }
     for (index = 0u; index < COM_PDU_CAPACITY; ++index) {
-        com_ticks[index] = 0u;
-        com_rx_reloaded[index] = FALSE;
         tx_mode_false[index] = FALSE;
         if (COM_DEFERRED_CAPACITY != 0u) {
             deferred_rings[index].count = 0u;
@@ -1893,6 +1974,7 @@ COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
     SchM_Enter_Com_COM_STATE();
     if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group)) {
         monitoring = FALSE;
+        Com_RestartRx(FALSE);
     }
     SchM_Exit_Com_COM_STATE();
 }
@@ -1916,8 +1998,7 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
             if (allowed) {
                 /* I-PDU based DM is reset first, also for a short PDU (SWS_Com_00396). */
                 if (monitoring == TRUE) {
-                    com_ticks[index] = Com_PduTimeout(pdu);
-                    com_rx_reloaded[index] = reception_before_main;
+                    Com_ReloadDeadline(index);
                 }
                 if ((COM_DEFERRED_CAPACITY != 0u) && (pdu->deferred_depth != 0u)) {
                     Com_Defer(index, pdu, PduInfoPtr);
@@ -2083,31 +2164,7 @@ COM_CODE void Ecu_ComMainFunctionRx(void)
     if ((COM_DEFERRED_CAPACITY != 0u) && (com_configuration != NULL_PTR) && receive_started) {
         Com_ProcessDeferred();
     }
-    if ((com_configuration != NULL_PTR) && (receive_started == TRUE) && (monitoring == TRUE)) {
-        uint16 index;
-        for (index = 0u; index < com_configuration->pdu_count; ++index) {
-            const Com_PduConfigType *pdu = &com_configuration->pdus[index];
-            if ((pdu->receive) && (com_ticks[index] != 0u)) {
-                if (com_rx_reloaded[index] == FALSE) {
-                    --com_ticks[index];
-                    if (com_ticks[index] == 0u) {
-                        const uint16 end = pdu->first_signal + pdu->signal_count;
-                        uint16 row;
-                        /* Restarted on expiry (SWS_Com_00889). */
-                        com_ticks[index] = Com_PduTimeout(pdu);
-                        for (row = pdu->first_signal; row < end; ++row) {
-                            if (com_configuration->signals[row].timeout_ticks != 0u) {
-                                timeout_owed[row] = TRUE;
-                                timeout_last[row] = TRUE;
-                            }
-                        }
-                    }
-                }
-                com_rx_reloaded[index] = FALSE;
-            }
-        }
-    }
-    reception_before_main = FALSE;
+    Com_CheckDeadlines();
     SchM_Exit_Com_COM_STATE();
     Com_Publish();
 }

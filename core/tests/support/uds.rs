@@ -662,3 +662,53 @@ pub(crate) fn application() -> autosar_config_core::ApplicationSource {
             .join("tests/fixtures/bsw-contracts/uds_application.c"),
     }
 }
+
+pub(crate) fn deadline_sources(first: &str) -> Vec<InputSource> {
+    let mut sources = sources();
+    change(
+        &mut sources,
+        "ingress.arxml",
+        "<ALIVE-TIMEOUT>0.03",
+        "<ALIVE-TIMEOUT>0.25",
+    );
+    change(
+        &mut sources,
+        "extract.arxml",
+        "<TIMEOUT>0.03",
+        "<TIMEOUT>0.25",
+    );
+    change(
+        &mut sources,
+        "extract.arxml",
+        "<FIRST-TIMEOUT>0",
+        &format!("<FIRST-TIMEOUT>{first}"),
+    );
+    parameter(&mut sources, "RxValue", "ComTimeout", "0.25");
+    parameter(&mut sources, "RxValue", "ComFirstTimeout", first);
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |node| {
+            named(node, "ECUC-CONTAINER-VALUE", "RxValue")
+                && node.children().any(|child| {
+                    child
+                        .text()
+                        .is_some_and(|text| text.ends_with("/ComSignal"))
+                })
+        },
+        |xml| {
+            xml.replace(
+                "</REFERENCE-VALUES>",
+                &format!(
+                    "{}</REFERENCE-VALUES>",
+                    reference(
+                        "Com/ComConfig/ComSignal",
+                        "AutraComTimeoutEventRef",
+                        "Dem/Config/ShutdownMonitor"
+                    )
+                ),
+            )
+        },
+    );
+    sources
+}

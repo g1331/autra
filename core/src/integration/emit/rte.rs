@@ -178,6 +178,7 @@ pub(in crate::integration) fn files(
     let description = plan.description();
     let composition = description.ecu_composition()?;
     let receivers = super::rte_memory::receivers(composition);
+    let com = description.ecu_com()?;
     let has_queues = receivers
         .iter()
         .any(|receiver| receiver.queue_length.is_some());
@@ -246,13 +247,17 @@ pub(in crate::integration) fn files(
 "#
         ));
     }
-    let headers = composition
+    let mut headers = composition
         .components
         .iter()
         .flat_map(|component| &component.runnables)
         .filter_map(|runnable| runnable.bsw_target.as_ref())
         .map(|target| super::short_name(&target.contract.declaration_owner))
         .collect::<BTreeSet<_>>();
+    if com.receptions.iter().any(|rx| rx.timeout_event.is_some()) {
+        headers.insert("Dem.h");
+        versions.push_str(&c_layout::release_check("Rte.c", "Dem.h", "DEM"));
+    }
     for header in headers {
         source.push_str(&format!("#include \"{header}\"\n"));
     }
@@ -536,6 +541,23 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         let id = signal(description, &network.transport.com_signal)?;
                         format!("const uint8 status = Com_ReceiveSignal({id}, {address});")
                     };
+                    let initial = if port.handle_never_received {
+                        "RTE_E_NEVER_RECEIVED"
+                    } else {
+                        "E_OK"
+                    };
+                    let initial = if network.transport.deadline_ms.unwrap_or(0) != 0
+                        && com.first_ticks.contains_key(&network.transport.com_pdu)
+                    {
+                        let expired = if port.handle_never_received {
+                            "(RTE_E_NEVER_RECEIVED | RTE_E_MAX_AGE_EXCEEDED)"
+                        } else {
+                            "RTE_E_MAX_AGE_EXCEEDED"
+                        };
+                        format!("({name}_expired == TRUE) ?\n                {expired} : {initial}")
+                    } else {
+                        initial.to_owned()
+                    };
                     source.push_str(&format!(
                         r#"    {{
         {declaration}
@@ -559,11 +581,6 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         cached = copy("data", name),
                         remember = copy(name, "value"),
                         deliver = copy("data", "value"),
-                        initial = if port.handle_never_received {
-                            "RTE_E_NEVER_RECEIVED"
-                        } else {
-                            "E_OK"
-                        }
                     ));
                 } else {
                     source.push_str(&format!("    {}\n", copy("data", name)));
@@ -778,7 +795,6 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     }
     let partition = &description.ecu_communication()?.partition.name;
     section(&mut source, partition, "CALLOUT_CODE", true);
-    let com = description.ecu_com()?;
     if !com.acknowledgements.is_empty() {
         source.push_str(&format!(
             r#"RTE_{partition}_CALLOUT_CODE void Rte_COMCbkTAck(CbkHandleIdType handle)
@@ -829,7 +845,9 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     "    if (handle == {}) {{\n",
                     reception.symbolic_name()
                 ));
-                if timeout {
+                if timeout && reception.first_timeout_ms != 0 {
+                    source.push_str(&format!("        {name}_expired = TRUE;\n"));
+                } else if timeout {
                     source.push_str(&format!(
                         r#"        if ({name}_received == TRUE) {{
             {name}_expired = TRUE;
@@ -900,6 +918,19 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     ));
                 }
                 source.push_str("    }\n");
+            }
+            if let Some(event) = reception.timeout_event {
+                let status = if timeout { "FAILED" } else { "PASSED" };
+                source.push_str(&format!(
+                    r#"    if (handle == {}) {{
+        /* A disabled Dem monitor can reject this sample. Keep RTE freshness independent. */
+        if (Dem_SetEventStatus({event}u, DEM_EVENT_STATUS_{status}) != E_OK) {{
+            return;
+        }}
+    }}
+"#,
+                    reception.symbolic_name()
+                ));
             }
         }
         source.push_str("}\n");

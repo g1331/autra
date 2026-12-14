@@ -11,12 +11,28 @@
 - S/R 支持 Intel／Motorola 整数、单比特 `BOOLEAN` 和 32 位 `FLOAT32`，浮点保留 IEEE 754 位模式。定长 `UINT8_N` 由 `ComSignalLength` 指定，要求字节对齐和 `OPAQUE` 端序，随逻辑 I-PDU 限于 64 字节。生成器按配置分配句柄和容量。仅接受恒等映射，越界整数发送返回 `E_NOT_OK` 并保留旧值。
 - 按实际位集合验证两级映射。LE 起点 8、BE 起点 15 均从 Frame 第 1 字节开始（图 6.11／6.12）。PDU 未用位取 `ComTxIPduUnusedAreasDefault`。
 - `ComSignalGroup` 支持映射到平坦结构体的成员，组可配置 `PENDING` 或发送侧 `TRIGGERED`。Tx 的 shadow buffer 与 I-PDU 分开提交。Rx 先确认全部组员在帧内，再更新组值并只登记一次通知。0 位宽、64 位整数、双精度、动态数组、更新位和数值转换在生成前拒绝。
-- 全部 Rx I-PDU 属于唯一的 I-PDU group（句柄 0），以最小非零期限计时。生成前拒绝同 PDU 不同非零期限，避免 R-Port 提前过期。首次超时为 0，动作 `NONE`，期限等于端口存活超时且是 Rx 主函数周期的整数倍。
+- 全部 Rx I-PDU 属于唯一的 I-PDU group（句柄 0），在未配置更新位时共享各自 I-PDU 的计时器。接收期限见下文。
 - Tx I-PDU 由 `Com_Init` 启动，不属于任何 group。只配置 `ComTxModeTrue`，`Com_SwitchIpduTxMode(…, FALSE)` 选中缺省的 NONE。发送信号不做截止监控。
 - RTE 按 `ComUserCbkHandleId` 区分信号或组。保留 `COM_RX_ACK`、`COM_RX_TOUT`，发送侧可选 `COM_TX_ACK`。在 `Rte/RteComUser/ComUserModuleCnf` 中配置 `Rte_COMCbkTAck` 并引用对应映射。应用按生成的 `Rte_Com.h` 实现 `Ecu_ComTxAcknowledged`，在确认上下文中接收句柄。
 - 各有一个 `ComMainFunctionRx` 与 `ComMainFunctionTx`，生成为 `Com_MainFunctionRx_<名>`／`Com_MainFunctionTx_<名>`（声明在 `SchM_Com.h`），每个 I-PDU 由其 `ComIPduMainFunctionRef` 引用的主函数处理。
 
 Com 只在自己的 `COM_STATE` 区内读写信号值、计时器与待送通知，离开该区后再调用 PduR 与用户回调（[ADR 0018](../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md)）。接收与超时通知在区内登记，同一时刻只有一个上下文按登记顺序送达：立即或延迟处理由 I-PDU 配置选择。队列接收在独占区内保存各次完整接收的值。快照或接收 FIFO 已满时保留最早入队的帧，并将丢失状态交给 RTE。
+
+## 接收截止监控
+
+在接收侧的 `ComSignal` 或 `ComSignalGroup` 上以秒配置期限，按 `ComMainFunctionRx/ComMainRxTimeBase` 折算，要求整毫秒且为主函数周期的整数倍。非队列端口的 `aliveTimeout` 须与周期期限一致。仅支持省略动作或 `ComRxDataTimeoutAction=NONE`，保留初值或最近一次接收值。组只通过首成员登记一次通知，队列不插入超时样本。
+
+| ComTimeout | ComFirstTimeout | 启用接收监控后的行为 |
+| --- | --- | --- |
+| 省略或 0 | 任意 | 忽略首次期限。全工程无有效周期时不分配倒计时数组。 |
+| 0.25 | 省略或 0 | 首帧前静默不报错。首帧后每次接收重装 250 ms。 |
+| 0.25 | 1 | 首帧前等待 1000 ms。收到帧或发生超时后重装 250 ms，持续断帧时重复通知。 |
+
+同一 I-PDU 取最小正首次期限。为避免提前通知，生成器拒绝受监控对象混用零与正首次期限，也拒绝不同非零周期期限。停止组或禁用监控复位计时，再启动组或重新使能从首次期限开始。重复使能保持原计时进度。通过接收钩子后才重装计时器。
+
+R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COMCbkRxTOut` 表达 `ComTimeoutNotification`。信号或组的 `ComUserCallbackRef` 同时引用接收和超时回调。可选的项目扩展引用 `AutraComTimeoutEventRef` 指向带 DTC 的 `DemEventParameter`，要求周期期限有效，且每个事件只绑定一个接收对象。回调在释放 `COM_STATE` 后按句柄分别向 Dem 报告 FAILED 或 PASSED，见 [Dem](dem.md)。未绑定时不生成上报调用。
+
+`tests/c/test_com.c` 验证两种启动窗口、重复超时、组启停和锁外回读。`core/tests/native/integration/uds.rs` 用生成 ECU 的逻辑时钟、CAN 收帧和诊断请求验证端口状态、故障与恢复。
 
 ## 发送时序与保护
 
@@ -56,10 +72,10 @@ Com 只在自己的 `COM_STATE` 区内读写信号值、计时器与待送通知
 | 显式模式切换 | 不适用（配置：ECUC_Com_00180）：SWS_Com_00881 |
 | 发送失败重试 | 不适用（配置：ECUC_Com_00780）：SWS_Com_00773、00774、00775、00776 |
 | 无效值 | 不适用（配置：ECUC_Com_00391、ECUC_Com_00314）：SWS_Com_00099、00680、00681、00717、00642、00859 |
-| I-PDU group | 已核对（配置模型：每个 Rx I-PDU 恰属于唯一的 group，group 只含 Rx I-PDU）：SWS_Com_00771、00871、00534；已核对（源码：`Com_IpduGroupStart` 重新开始接收截止监控，与 `Initialize` 无关；首次超时为 0，接收到之前不监控）：SWS_Com_00787、00733 |
+| I-PDU group | 已核对（配置模型：每个 Rx I-PDU 恰属于唯一的 group，group 只含 Rx I-PDU）：SWS_Com_00771、00871、00534 |
 | 不属于 group 的 Tx I-PDU | 已核对（配置模型：Tx I-PDU 不属于任何 group，初始化后一直处于启动状态，没有停止、未写入信号或按内容选模式的情形）：SWS_Com_00223、00228、00334、00777、00800、00884 |
 | 停止与截止监控 | 不适用（配置：ECUC_Com_10034=COM_TX_ERR）：SWS_Com_00479 |
-| 接收截止监控 | 已核对（配置模型：信号无更新位，按同一 PDU 的最小非零期限计时，仅通知配置了期限的信号）：SWS_Com_00291；已核对（源码：计时只由接收与主函数推进，不读取信号值）：SWS_Com_00738；不适用（配置：ECUC_Com_00412=REPLACE／SUBSTITUTE）：SWS_Com_00470、00875、00744 |
+| 接收截止监控 | 不适用（配置：ECUC_Com_00412=REPLACE／SUBSTITUTE）：SWS_Com_00470、00875、00744 |
 | 发送截止监控 | 不适用（配置：ECUC_Com_00263、ECUC_Com_00183）：SWS_Com_00481、00445、00878、00879、00880、00696、00835、00697、00304、00308、00739、00392、00115；不适用（配置：ECUC_Com_00709）：SWS_Com_00708 |
 | 最小发送间隔 | 不适用（配置：ECUC_Com_00780）：SWS_Com_00828；不适用（配置：ECUC_Com_00183）：SWS_Com_00812；不适用（配置：ECUC_Com_00788=false）：SWS_Com_00789 |
 | 解包 | 不适用（配置：ECUC_Com_00158=0）：SWS_Com_00870 |

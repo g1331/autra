@@ -1346,3 +1346,64 @@ fn protected_com_rejects_invalid_headers_and_repetition() {
     );
     rejects_in_both(&inputs, "SYMBOL_PRODUCER_DUPLICATE");
 }
+
+#[test]
+fn rx_deadline_absence_disabled_event_and_group_contracts() {
+    let mut omitted = inputs();
+    xml_edit(
+        &mut omitted,
+        "ecuc.arxml",
+        |node| {
+            node.children().any(|child| {
+                child.has_tag_name("DEFINITION-REF")
+                    && child
+                        .text()
+                        .is_some_and(|s| s.ends_with("/ComFirstTimeout"))
+            })
+        },
+        |_| String::new(),
+    );
+    assert_eq!(
+        build(&omitted)
+            .unwrap()
+            .description()
+            .com_runtime
+            .as_ref()
+            .unwrap()
+            .receptions[0]
+            .first_timeout_ms,
+        0
+    );
+
+    let mut disabled = crate::support::uds::deadline_sources("1");
+    change(
+        &mut disabled,
+        "ingress.arxml",
+        "<ALIVE-TIMEOUT>0.25",
+        "<ALIVE-TIMEOUT>0",
+    );
+    parameter(&mut disabled, "RxValue", "ComTimeout", "0");
+    rejects_in_both(&disabled, "COM_TIMEOUT_EVENT");
+    let issues = build(&disabled).err().unwrap();
+    assert!(
+        issues.iter().any(|issue| issue.code == "COM_TIMEOUT_EVENT"
+            && issue.object.as_deref() == Some("/Configuration/Com/Config/RxValue")),
+        "{issues:?}"
+    );
+
+    let mut grouped = crate::support::com_phase_two::grouped_receiver_sources(false);
+    parameter(&mut grouped, "RxRecordGroup", "ComFirstTimeout", "1");
+    let plan = build(&grouped).unwrap();
+    assert_eq!(
+        plan.description().com_runtime.as_ref().unwrap().receptions[0].first_timeout_ms,
+        0
+    );
+    parameter(&mut grouped, "RxRecordGroup", "ComTimeout", "0.25");
+    let plan = build(&grouped).unwrap();
+    let receptions = &plan.description().com_runtime.as_ref().unwrap().receptions;
+    assert_eq!(receptions.len(), 1);
+    assert_eq!(
+        (receptions[0].first_timeout_ms, receptions[0].timeout_ms),
+        (1000, 250)
+    );
+}

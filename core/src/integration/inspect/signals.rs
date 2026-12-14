@@ -911,18 +911,12 @@ pub(in crate::integration) fn inspect_ports(
             ));
         }
         let deadline = if port.read {
-            if !value(graph, configured, "ComFirstTimeout", false)
-                .is_some_and(super::composition::zero_seconds)
-                || value(graph, configured, "ComRxDataTimeoutAction", false) != Some("NONE")
-                || value(graph, configured, "ComTimeout", false).and_then(|value| {
-                    if super::composition::zero_seconds(value) {
-                        Some(0)
-                    } else {
-                        milliseconds(value)
-                    }
-                }) != port
-                    .alive_timeout_ms
-                    .or_else(|| port.queue_length.map(|_| 0))
+            let timeout = super::com::time(value(graph, configured, "ComTimeout", false));
+            if !matches!(
+                value(graph, configured, "ComRxDataTimeoutAction", false),
+                None | Some("NONE")
+            ) || timeout.is_none()
+                || (port.queue_length.is_none() && timeout != port.alive_timeout_ms)
             {
                 return Err(reject(
                     graph,
@@ -933,13 +927,15 @@ pub(in crate::integration) fn inspect_ports(
                     ),
                 ));
             }
-            port.alive_timeout_ms
+            port.alive_timeout_ms.or(timeout.filter(|ms| *ms != 0))
         } else {
             // The selected Tx PDUs have no transmission deadline monitoring (SWS_Com_00333).
-            if ["ComTimeout", "ComFirstTimeout"].into_iter().any(|name| {
-                value(graph, configured, name, false)
-                    .is_some_and(|text| !super::composition::zero_seconds(text))
-            }) {
+            if value(graph, configured, "AutraComTimeoutEventRef", true).is_some()
+                || ["ComTimeout", "ComFirstTimeout"].into_iter().any(|name| {
+                    value(graph, configured, name, false)
+                        .is_some_and(|text| !super::composition::zero_seconds(text))
+                })
+            {
                 return Err(reject(
                     graph,
                     configured,

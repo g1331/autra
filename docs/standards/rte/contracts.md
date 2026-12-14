@@ -7,7 +7,7 @@
 | 义务 | 处置 |
 | --- | --- |
 | 静态、可重复、多文件输入 | `build_plan_native` 按来源身份构建不可变计划，两个生成入口消费相同契约；输入字节不改写，无结果缓存。已核对（源码：plan、graph、contracts 与 prepared 的快照边界）：SWS_Rte_06026、02514、05000、08769、08770、08774、08775 |
-| 当前通信与生命周期语义 | 初值、首次发布、0 值发布、扇出、未连接及 C/S 输出保护由 `rte_contract.c` 独立消费者验证；网络两接收者与超时由 `rte_com_contract.c` 及 `owner_probe.c` 验证；生命周期由 `schm_contract.c` 与启动失败测试验证，不能以 CAN 驱动写失败推导 COM_STOPPED。已核对（源码：rte::files 的 receiver/received/expired 与 COM 回调闭包）：SWS_Rte_06008、06009、06010、04501、04502、02515–02520、04527、03514、05021、08061、08062、08103、08104、07643、07384、08934、08592 |
+| 当前通信与生命周期语义 | 初值、首次发布、0 值发布、扇出、未连接及 C/S 输出保护由 `rte_contract.c` 独立消费者验证；网络两接收者与超时由 `rte_com_contract.c` 及 `owner_probe.c` 验证；生命周期由 `schm_contract.c` 与启动失败测试验证，不能以 CAN 驱动写失败推导 COM_STOPPED。已核对（源码：rte::files 的 receiver/received/expired 与 COM 回调闭包）：SWS_Rte_06008、06009、06010、04501、04502、02515–02520、04527、03514、05021、08061、08103、08104、07643、07384、08934 |
 | 同步直接 C/S | 参数按原顺序直接传递；无 possibleErrors 的 server 返回 void，client 返回 Std_ReturnType；类型化扩展见[同步 C/S](client-server.md)。单 owner、同一任务的执行闭包和 recursion 拒绝保证串行化；不为直接调用增加队列、锁或 busy 状态。已核对（源码：composition 的 callers、event 与 recursion 检查，rte 的直接调用）：SWS_Rte_06019、04515–04519、07008、07409、01017、01019、01020、06806、05108、01102、01293、01103、01104、02577、08594、01126、01132、01166、07023、07024、08913 |
 | 显式非阻塞访问 | Read 使用 OUT 指针，Write 在返回前完成所有本地 receiver 的复制；网络与本地双重 producer 仍拒绝，纯本地复制没有独立的可失败服务。已核对（源码：rte 的 Read/Write 与 composition 的 endpoint 排他校验）：SWS_Rte_01091、01289、01093、01071、01280、02635、07820、01082、08413 |
 | 启动与停止 | Rte_Start/Stop 始终声明并定义，只做有界条件判断。StartupHook 中先 SchM_Init/Start、后 Rte_Start、最后 SchM_StartTiming；ShutdownHook 中先 Rte_Stop，最后 SchM_Deinit。`rte_lifecycle` 区分未分配、运行与停止；停止后拒绝再次分配及 runnable 分派。已核对（源码：Rte.c、SchM_Main.c、Ecu_StackBootstrap/Retire 的真实调用闭包）：SWS_Rte_91137、91138、02569、01309、02585、01261、02570、01310、02584、01259、07574、07575、07580、07615、07616、02538、02535、02536、07586、04552、SWS_Rte_CONSTR_09035–09038 |
@@ -86,7 +86,7 @@ MISRA 2013主文R8.2（Required，页64–66／PDF72–74）仍要求声明参�
 
 差距 #58：SWS_Rte_01168。
 
-已核对（源码：Rte.h 的固定标准状态值与 bit accessor、直接 C/S 的 application error 转发、const instance 类型）：SWS_Rte_02593、02573、07143、01058、02594、04582、01060、01064、01317、01061、01065、02739、02757、08065、08725、08726、08551、01389、02571、02702、02312、91176。
+已核对（源码：Rte.h 的固定标准状态值与 bit accessor、直接 C/S 的 application error 转发、const instance 类型）：SWS_Rte_02593、02573、07143、01058、02594、04582、01060、01064、01317、01061、01065、02739、02757、08065、08725、08726、08551、01389、02571、02312、91176。
 
 已核对（源码：Application Header 标准文件名、compatibility-only 参数和实际 Read/Write/Call 的消费者过滤；CODE 任务体由 RTE 生成链的 Ecu_Config.c 承担）：SWS_Rte_01003、01151、07140、01277、06200、06201、02254、08417、07824、07826、08414、08321、SWS_Rte_CONSTR_09015、SWS_Rte_CONSTR_09021、SWS_Rte_CONSTR_09024。
 
@@ -139,3 +139,8 @@ R5.6的真实TU、六处定义、02311固定CDS类型、替代排除及风险控
 已核对（源码：RTE-owned Rte.c/Rte_*.h 的文件名；Ecu_* 配置与目标胶水是集成依赖而非 RTE 模块文件）：SWS_Rte_07139。
 
 CDS 本体按 SWS_Rte_03711／03712／03715 保留唯一 const 存储，应用头声明共享的 Rte_Instance_<component>，以 SWS_Rte_03793 的 Rte_Inst_<component> 取址宏提供句柄。真实消费者核对两个 TU 的句柄身份；符号表检查共享 CDS 和独立指针对象的移除，BSWMD 仅描述 CDS 存储。独立外部指针对象的原 R8.7 必需性登记已撤回。
+
+
+## 网络接收首次超时
+
+`core/tests/native/integration/uds.rs` 中的两组 `rx_deadline_` 用例检查生成的 `Rte_Read`。正首次期限到期时保留初值，`handleNeverReceived=true` 时在 `RTE_E_NEVER_RECEIVED` 上叠加 `RTE_E_MAX_AGE_EXCEEDED`（197），否则只返回过期位（64）。首次期限为零或省略时，首帧之前保持原有未接收状态。成功收帧清除两种状态，后续超时保留最近值并返回 64。停止通信仍优先返回 `RTE_E_COM_STOPPED`。
