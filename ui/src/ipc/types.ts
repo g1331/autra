@@ -129,6 +129,8 @@ export type {
   TestbenchNmCatalog,
   TestbenchNmChannelState,
   TestbenchChannel,
+  TestbenchSignalKind,
+  TestbenchSignalValue,
   TestbenchSignal,
   TestbenchFrame,
   TestbenchDid,

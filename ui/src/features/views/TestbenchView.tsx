@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Layers,
   Play,
   RefreshCw,
   RotateCcw,
@@ -21,6 +22,8 @@ import type {
   TestbenchChannelMode,
   TestbenchFrame,
   TestbenchSignal,
+  TestbenchSignalKind,
+  TestbenchSignalValue,
   TestbenchTraceEntry,
   UdsResponseView,
 } from '../../ipc/types';
@@ -56,7 +59,10 @@ const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
   'backend.testbench.invalid_dlc',
   'backend.testbench.invalid_hex',
   'backend.testbench.invalid_can_id',
+  'backend.testbench.signal_byte_length_mismatch',
+  'backend.testbench.signal_invalid_float',
   'backend.testbench.signal_out_of_range',
+  'backend.testbench.signal_type_mismatch',
   'backend.testbench.uds_empty',
   'backend.testbench.uds_too_long',
   'backend.testbench.graceful_shutdown_failed',
@@ -142,12 +148,127 @@ function roundUpWireLength(fd: boolean, length: number): number {
   return 64;
 }
 
+export type ParsedFloat32Input =
+  | { ok: true; value: number; bits: number; hex: string }
+  | { ok: false; reason: 'empty' | 'invalid' | 'non_finite' };
+
+export type SignalDraftValue = number | string | boolean;
+export type SignalOverrideValue = SignalDraftValue | TestbenchSignalValue;
+
+export function effectiveSignalKind(sig: {
+  signalKind?: TestbenchSignalKind | null;
+  nativeType: string;
+}): TestbenchSignalKind {
+  if (sig.signalKind && sig.signalKind !== 'integer') {
+    return sig.signalKind;
+  }
+  switch (sig.nativeType.toLowerCase()) {
+    case 'float32':
+      return 'float32';
+    case 'uint8_n':
+      return 'uint8_n';
+    case 'boolean':
+      return 'boolean';
+    default:
+      return 'integer';
+  }
+}
+
+export function float32ToBits(value: number): number {
+  const buf = new ArrayBuffer(4);
+  const view = new DataView(buf);
+  view.setFloat32(0, value, false);
+  return view.getUint32(0, false);
+}
+
+export function bitsToFloat32(bits: number): number {
+  const buf = new ArrayBuffer(4);
+  const view = new DataView(buf);
+  view.setUint32(0, bits >>> 0, false);
+  return view.getFloat32(0, false);
+}
+
+export function formatFloat32Display(value: number): string {
+  if (Number.isNaN(value)) return 'NaN';
+  if (!Number.isFinite(value)) return value < 0 ? '-Infinity' : 'Infinity';
+  const f32 = Math.fround(value);
+  if (Object.is(f32, -0)) return '-0.0';
+  if (f32 === 0) return '0.0';
+  const rendered = String(f32);
+  if (!rendered.includes('.') && !rendered.includes('e') && !rendered.includes('E')) {
+    return `${rendered}.0`;
+  }
+  return rendered;
+}
+
+export function parseFloat32Input(raw: string): ParsedFloat32Input {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, reason: 'empty' };
+  }
+  if (/^[+-]?(?:nan|inf(?:inity)?)$/i.test(trimmed)) {
+    return { ok: false, reason: 'non_finite' };
+  }
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+    return { ok: false, reason: 'invalid' };
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) {
+    return { ok: false, reason: 'non_finite' };
+  }
+  const f32 = Math.fround(num);
+  if (!Number.isFinite(f32)) {
+    return { ok: false, reason: 'non_finite' };
+  }
+  const bits = float32ToBits(f32);
+  const hex = `0x${bits.toString(16).toUpperCase().padStart(8, '0')}`;
+  return { ok: true, value: f32, bits, hex };
+}
+
+function defaultSignalInitialFloat(sig: TestbenchSignal): number {
+  if (typeof sig.initialFloat === 'number' && Number.isFinite(sig.initialFloat)) {
+    return Math.fround(sig.initialFloat);
+  }
+  const unpacked = bitsToFloat32(sig.initialValue);
+  return Number.isFinite(unpacked) ? unpacked : 0;
+}
+
+function defaultSignalBytesHex(sig: TestbenchSignal): string {
+  const expectedBytes = Math.floor(sig.bitLength / 8);
+  if (sig.initialBytesHex && sig.initialBytesHex.trim().length > 0) {
+    return sig.initialBytesHex.trim();
+  }
+  return Array.from({ length: expectedBytes }, () => '00').join(' ');
+}
+
+function defaultSignalDraft(sig: TestbenchSignal): SignalDraftValue {
+  const kind = effectiveSignalKind(sig);
+  if (kind === 'float32') return formatFloat32Display(defaultSignalInitialFloat(sig));
+  if (kind === 'uint8_n') return defaultSignalBytesHex(sig);
+  if (kind === 'boolean') return sig.initialValue !== 0;
+  return sig.initialValue;
+}
+
+function isTypedSignalValue(value: SignalOverrideValue): value is TestbenchSignalValue {
+  return typeof value === 'object' && value !== null && 'kind' in value && 'value' in value;
+}
+
 export function signalByteIndices(frame: TestbenchFrame, sig: TestbenchSignal): number[] {
   const wireLen = roundUpWireLength(
     frame.fd || frame.dlc > 8,
     Math.max(frame.dlc, frame.frameOffset + frame.pduLength),
   );
-  const width = Math.max(1, Math.min(32, sig.bitLength));
+  const kind = effectiveSignalKind(sig);
+  if (kind === 'uint8_n') {
+    const byteStart = frame.frameOffset + Math.floor(sig.startBit / 8);
+    const byteLen = Math.floor(sig.bitLength / 8);
+    const indices: number[] = [];
+    for (let i = 0; i < byteLen; i++) {
+      if (byteStart + i < wireLen) indices.push(byteStart + i);
+    }
+    return indices;
+  }
+  const width = kind === 'float32' ? 32 : Math.max(1, Math.min(32, sig.bitLength));
   const indices = new Set<number>();
   for (let ordinal = 0; ordinal < width; ordinal++) {
     const pduBit = comBitPos(sig.startBit, sig.bigEndian, ordinal);
@@ -157,9 +278,32 @@ export function signalByteIndices(frame: TestbenchFrame, sig: TestbenchSignal): 
   return Array.from(indices).sort((a, b) => a - b);
 }
 
+function packScalarBits(
+  bytes: Uint8Array,
+  frameOffset: number,
+  startBit: number,
+  bitLength: number,
+  bigEndian: boolean,
+  encoded: bigint,
+) {
+  const wireLen = bytes.length;
+  for (let ordinal = 0; ordinal < bitLength; ordinal++) {
+    const pduBit = comBitPos(startBit, bigEndian, ordinal);
+    const byteOffset = frameOffset + Math.floor(pduBit / 8);
+    if (byteOffset >= wireLen) continue;
+    const bitMask = 1 << (pduBit % 8);
+    const shift = BigInt(comBitShift(bitLength, bigEndian, ordinal));
+    if (((encoded >> shift) & 1n) !== 0n) {
+      bytes[byteOffset] |= bitMask;
+    } else {
+      bytes[byteOffset] &= ~bitMask;
+    }
+  }
+}
+
 export function computeEncodedPayload(
   frame: TestbenchFrame,
-  overrides: Record<string, number>,
+  overrides: Record<string, SignalOverrideValue>,
 ): { bytes: number[]; hex: string } {
   const wireLen = roundUpWireLength(
     frame.fd || frame.dlc > 8,
@@ -171,22 +315,91 @@ export function computeEncodedPayload(
     bytes[i] = frame.unusedByte & 0xff;
   }
   for (const sig of frame.signals) {
-    const rawVal = overrides[sig.id] ?? sig.initialValue;
-    const width = Math.max(1, Math.min(32, sig.bitLength));
-    const mask = width === 32 ? 0xffffffffn : (1n << BigInt(width)) - 1n;
-    const encoded = BigInt.asUintN(64, BigInt(Math.trunc(rawVal))) & mask;
-    for (let ordinal = 0; ordinal < width; ordinal++) {
-      const pduBit = comBitPos(sig.startBit, sig.bigEndian, ordinal);
-      const byteOffset = frame.frameOffset + Math.floor(pduBit / 8);
-      if (byteOffset >= wireLen) continue;
-      const bitMask = 1 << (pduBit % 8);
-      const shift = BigInt(comBitShift(width, sig.bigEndian, ordinal));
-      if (((encoded >> shift) & 1n) !== 0n) {
-        bytes[byteOffset] |= bitMask;
-      } else {
-        bytes[byteOffset] &= ~bitMask;
+    const kind = effectiveSignalKind(sig);
+    const rawOverride = overrides[sig.id] ?? overrides[sig.name];
+    if (kind === 'float32') {
+      let f32 = defaultSignalInitialFloat(sig);
+      if (rawOverride !== undefined) {
+        if (isTypedSignalValue(rawOverride) && rawOverride.kind === 'float32') {
+          if (
+            typeof rawOverride.value === 'number' &&
+            Number.isFinite(rawOverride.value) &&
+            Number.isFinite(Math.fround(rawOverride.value))
+          ) {
+            f32 = Math.fround(rawOverride.value);
+          }
+        } else if (typeof rawOverride === 'string') {
+          const parsed = parseFloat32Input(rawOverride);
+          if (parsed.ok) f32 = parsed.value;
+        } else if (
+          typeof rawOverride === 'number' &&
+          Number.isFinite(rawOverride) &&
+          Number.isFinite(Math.fround(rawOverride))
+        ) {
+          f32 = Math.fround(rawOverride);
+        }
+      }
+      packScalarBits(
+        bytes,
+        frame.frameOffset,
+        sig.startBit,
+        32,
+        sig.bigEndian,
+        BigInt(float32ToBits(f32)),
+      );
+      continue;
+    }
+    if (kind === 'uint8_n') {
+      const expectedBytes = Math.floor(sig.bitLength / 8);
+      const byteStart = frame.frameOffset + Math.floor(sig.startBit / 8);
+      let hexText = defaultSignalBytesHex(sig);
+      if (rawOverride !== undefined) {
+        if (isTypedSignalValue(rawOverride) && rawOverride.kind === 'uint8_n') {
+          hexText = rawOverride.value;
+        } else if (typeof rawOverride === 'string') {
+          hexText = rawOverride;
+        }
+      }
+      const parsed = parseHexPayload(hexText);
+      const fallbackParsed = parseHexPayload(defaultSignalBytesHex(sig));
+      const src =
+        parsed.ok && parsed.bytes.length === expectedBytes
+          ? parsed.bytes
+          : fallbackParsed.ok && fallbackParsed.bytes.length === expectedBytes
+            ? fallbackParsed.bytes
+            : Array.from({ length: expectedBytes }, () => 0);
+      for (let i = 0; i < expectedBytes && byteStart + i < wireLen; i++) {
+        bytes[byteStart + i] = src[i]! & 0xff;
+      }
+      continue;
+    }
+    if (kind === 'boolean') {
+      let flag = sig.initialValue !== 0;
+      if (rawOverride !== undefined) {
+        if (isTypedSignalValue(rawOverride) && rawOverride.kind === 'boolean') {
+          flag = rawOverride.value;
+        } else if (typeof rawOverride === 'boolean') {
+          flag = rawOverride;
+        } else if (typeof rawOverride === 'number') {
+          flag = rawOverride !== 0;
+        }
+      }
+      const width = Math.max(1, Math.min(32, sig.bitLength));
+      packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, flag ? 1n : 0n);
+      continue;
+    }
+    let intVal = sig.initialValue;
+    if (rawOverride !== undefined) {
+      if (isTypedSignalValue(rawOverride) && rawOverride.kind === 'integer') {
+        intVal = rawOverride.value;
+      } else if (typeof rawOverride === 'number' && Number.isFinite(rawOverride)) {
+        intVal = rawOverride;
       }
     }
+    const width = Math.max(1, Math.min(32, sig.bitLength));
+    const mask = width === 32 ? 0xffffffffn : (1n << BigInt(width)) - 1n;
+    const encoded = BigInt.asUintN(64, BigInt(Math.trunc(intVal))) & mask;
+    packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, encoded);
   }
   const list = Array.from(bytes);
   const hex = list.length
@@ -198,7 +411,7 @@ export function computeEncodedPayload(
 /** Client-side live preview matching `Com.c` and Rust `core::integration::testbench`. */
 export function previewEncodedPayloadHex(
   frame: TestbenchFrame,
-  overrides: Record<string, number>,
+  overrides: Record<string, SignalOverrideValue>,
 ): string {
   return computeEncodedPayload(frame, overrides).hex;
 }
@@ -231,7 +444,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [canCollapsed, setCanCollapsed] = useState<boolean>(false);
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
   const [selectedFrameId, setSelectedFrameId] = useState<string>('');
-  const [signalDrafts, setSignalDrafts] = useState<Record<string, number>>({});
+  const [signalDrafts, setSignalDrafts] = useState<Record<string, SignalDraftValue>>({});
   const [activeSignalId, setActiveSignalId] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
   const [previewCopied, setPreviewCopied] = useState<boolean>(false);
@@ -343,6 +556,67 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   }, [activeFrame, signalDrafts]);
   const encodedPreview = encodedPayload.hex;
 
+  const signalValidation = useMemo(() => {
+    const errors: Record<string, string | null> = {};
+    const byteCounts: Record<string, number | null> = {};
+    const floatHex: Record<string, string | null> = {};
+    let hasError = false;
+    if (activeFrame) {
+      for (const sig of activeFrame.signals) {
+        const kind = effectiveSignalKind(sig);
+        const draft = signalDrafts[sig.id] ?? defaultSignalDraft(sig);
+        if (kind === 'float32') {
+          const parsed = parseFloat32Input(String(draft));
+          if (!parsed.ok) {
+            errors[sig.id] = t('editor.testbench.signalFloatInvalid');
+            floatHex[sig.id] = null;
+            hasError = true;
+          } else {
+            errors[sig.id] = null;
+            floatHex[sig.id] = parsed.hex;
+          }
+        } else if (kind === 'uint8_n') {
+          const expectedBytes = Math.floor(sig.bitLength / 8);
+          const parsed = parseHexPayload(String(draft));
+          if (!parsed.ok) {
+            byteCounts[sig.id] = null;
+            errors[sig.id] =
+              parsed.kind === 'odd_digits'
+                ? t('editor.testbench.signalBytesOddDigits', { token: parsed.token })
+                : t('editor.testbench.signalBytesInvalidHex', { token: parsed.token });
+            hasError = true;
+          } else {
+            byteCounts[sig.id] = parsed.bytes.length;
+            if (parsed.bytes.length !== expectedBytes) {
+              errors[sig.id] = t('editor.testbench.signalBytesLengthMismatch', {
+                expected: expectedBytes,
+                actual: parsed.bytes.length,
+              });
+              hasError = true;
+            } else {
+              errors[sig.id] = null;
+            }
+          }
+        } else if (kind === 'integer') {
+          const numVal = typeof draft === 'number' ? draft : Number(draft);
+          if (!Number.isFinite(numVal) || numVal < sig.minValue || numVal > sig.maxValue) {
+            errors[sig.id] = t('editor.testbench.signalIntOutOfRange', {
+              min: sig.minValue,
+              max: sig.maxValue,
+            });
+            hasError = true;
+          } else {
+            errors[sig.id] = null;
+          }
+        } else {
+          errors[sig.id] = null;
+        }
+      }
+    }
+    return { errors, byteCounts, floatHex, hasError };
+  }, [activeFrame, signalDrafts, t]);
+  const canSendConfigured = canInteract && !signalValidation.hasError;
+
   const activeSignal = useMemo(() => {
     if (!activeFrame || !activeFrame.signals.length) return null;
     if (activeSignalId) {
@@ -432,10 +706,29 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   };
 
   const handleSendConfiguredFrame = () => {
-    if (!activeFrame || !canInteract) return;
+    if (!activeFrame || !canSendConfigured) return;
     const signalValues: Record<string, number> = {};
+    const typedSignalValues: Record<string, TestbenchSignalValue> = {};
     for (const sig of activeFrame.signals) {
-      signalValues[sig.id] = signalDrafts[sig.id] ?? sig.initialValue;
+      const kind = effectiveSignalKind(sig);
+      const draft = signalDrafts[sig.id] ?? defaultSignalDraft(sig);
+      if (kind === 'float32') {
+        const parsed = parseFloat32Input(String(draft));
+        if (!parsed.ok) return;
+        typedSignalValues[sig.id] = { kind: 'float32', value: parsed.value };
+      } else if (kind === 'uint8_n') {
+        const parsed = parseHexPayload(String(draft));
+        if (!parsed.ok) return;
+        typedSignalValues[sig.id] = { kind: 'uint8_n', value: parsed.hex };
+      } else if (kind === 'boolean') {
+        const flag = Boolean(draft);
+        signalValues[sig.id] = flag ? 1 : 0;
+        typedSignalValues[sig.id] = { kind: 'boolean', value: flag };
+      } else {
+        const numVal = typeof draft === 'number' ? Math.trunc(draft) : sig.initialValue;
+        signalValues[sig.id] = numVal;
+        typedSignalValues[sig.id] = { kind: 'integer', value: numVal };
+      }
     }
     c.sendVirtualEcuCan({
       channelId: activeFrame.channelId,
@@ -444,6 +737,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       fd: activeFrame.fd,
       frameId: activeFrame.id,
       signalValues,
+      typedSignalValues,
       rawPayloadHex: null,
       advanceMs: catalog?.defaultStepMs ?? 10,
     });
@@ -458,6 +752,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       fd: rawFd === 'fd',
       frameId: null,
       signalValues: {},
+      typedSignalValues: {},
       rawPayloadHex: parsedRawPayload.hex,
       advanceMs: catalog?.defaultStepMs ?? 10,
     });
@@ -982,58 +1277,220 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       {activeFrame.signals.length > 0 ? (
                         <div className="tb-signal-list">
                           {activeFrame.signals.map((sig) => {
-                            const val = signalDrafts[sig.id] ?? sig.initialValue;
-                            const sliderMax = Math.min(sig.maxValue, sig.minValue + 4095);
-                            const rangeTitle = t('editor.testbench.signalRangeHint', {
-                              min: sig.minValue,
-                              max: sig.maxValue,
-                              type: sig.nativeType,
-                              bits: sig.bitLength,
-                            });
+                            const kind = effectiveSignalKind(sig);
+                            const draft = signalDrafts[sig.id] ?? defaultSignalDraft(sig);
+                            const sigError = signalValidation.errors[sig.id] ?? null;
                             const isActiveSig = activeSignal?.id === sig.id;
+                            const expectedBytes = Math.floor(sig.bitLength / 8);
+                            const rangeTitle =
+                              kind === 'float32'
+                                ? t('editor.testbench.signalFloatHint')
+                                : kind === 'boolean'
+                                  ? t('editor.testbench.signalBoolHint', { bits: sig.bitLength })
+                                  : kind === 'uint8_n'
+                                    ? t('editor.testbench.signalBytesHint', {
+                                        bytes: expectedBytes,
+                                      })
+                                    : t('editor.testbench.signalRangeHint', {
+                                        min: sig.minValue,
+                                        max: sig.maxValue,
+                                        type: sig.nativeType,
+                                        bits: sig.bitLength,
+                                      });
                             return (
                               <div
                                 key={sig.id}
-                                className={`tb-signal-row${isActiveSig ? ' is-active' : ''}`}
-                                title={rangeTitle}
-                                onMouseEnter={() => setActiveSignalId(sig.id)}
+                                className="tb-signal-item"
+                                data-testid={`tb-signal-row-${sig.name}`}
+                                data-signal-kind={kind}
+                                data-signal-group={sig.signalGroup ?? undefined}
                               >
-                                <span className="tb-signal-name mono" title={sig.name}>
-                                  {sig.name}
-                                </span>
-                                <input
-                                  type="range"
-                                  className="tb-signal-range"
-                                  aria-label={sig.name}
-                                  min={sig.minValue}
-                                  max={sliderMax}
-                                  value={Math.max(sig.minValue, Math.min(sliderMax, val))}
-                                  onFocus={() => setActiveSignalId(sig.id)}
-                                  onChange={(e) => {
-                                    const next = Number(e.target.value);
-                                    setActiveSignalId(sig.id);
-                                    setSignalDrafts((prev) => ({ ...prev, [sig.id]: next }));
-                                  }}
-                                />
-                                <input
-                                  type="number"
-                                  className="tb-signal-input mono"
-                                  aria-label={`${sig.name} value`}
-                                  min={sig.minValue}
-                                  max={sig.maxValue}
-                                  value={val}
-                                  onFocus={() => setActiveSignalId(sig.id)}
-                                  onChange={(e) => {
-                                    const next = Number(e.target.value);
-                                    setActiveSignalId(sig.id);
-                                    if (Number.isFinite(next)) {
-                                      setSignalDrafts((prev) => ({
-                                        ...prev,
-                                        [sig.id]: Math.trunc(next),
-                                      }));
-                                    }
-                                  }}
-                                />
+                                <div
+                                  className={`tb-signal-row${isActiveSig ? ' is-active' : ''}${kind !== 'integer' ? ' is-typed' : ''}`}
+                                  title={rangeTitle}
+                                  onMouseEnter={() => setActiveSignalId(sig.id)}
+                                >
+                                  <div className="tb-signal-meta">
+                                    <span className="tb-signal-name mono" title={sig.name}>
+                                      {sig.name}
+                                    </span>
+                                    {sig.signalGroup ? (
+                                      <span
+                                        className="tb-sig-group-tag mono"
+                                        data-signal-group-badge={sig.signalGroup}
+                                        title={t('editor.testbench.signalGroupMemberHint', {
+                                          group: sig.signalGroup,
+                                        })}
+                                      >
+                                        <Layers size={10} aria-hidden="true" />
+                                        <span className="tb-sig-group-label">
+                                          {sig.signalGroup}
+                                        </span>
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {kind === 'float32' ? (
+                                    <div className="tb-signal-typed-control">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        spellCheck={false}
+                                        className={`tb-signal-input tb-signal-float-input mono${sigError ? ' is-invalid' : ''}`}
+                                        aria-label={`${sig.name} value`}
+                                        aria-invalid={sigError ? true : undefined}
+                                        value={String(draft)}
+                                        onFocus={() => setActiveSignalId(sig.id)}
+                                        onChange={(e) => {
+                                          setActiveSignalId(sig.id);
+                                          setSignalDrafts((prev) => ({
+                                            ...prev,
+                                            [sig.id]: e.target.value,
+                                          }));
+                                        }}
+                                      />
+                                      <span className="tb-signal-meta-chip mono">
+                                        {signalValidation.floatHex[sig.id] ?? 'float32'}
+                                      </span>
+                                    </div>
+                                  ) : kind === 'boolean' ? (
+                                    <div className="tb-signal-typed-control">
+                                      <div
+                                        className="seg-group tb-bool-toggle"
+                                        role="group"
+                                        aria-label={sig.name}
+                                      >
+                                        <button
+                                          type="button"
+                                          className={`seg-btn${!draft ? ' active' : ''}`}
+                                          aria-pressed={!draft}
+                                          data-testid={`tb-bool-false-${sig.name}`}
+                                          onFocus={() => setActiveSignalId(sig.id)}
+                                          onClick={() => {
+                                            setActiveSignalId(sig.id);
+                                            setSignalDrafts((prev) => ({
+                                              ...prev,
+                                              [sig.id]: false,
+                                            }));
+                                          }}
+                                        >
+                                          FALSE
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={`seg-btn${draft ? ' active' : ''}`}
+                                          aria-pressed={Boolean(draft)}
+                                          data-testid={`tb-bool-true-${sig.name}`}
+                                          onFocus={() => setActiveSignalId(sig.id)}
+                                          onClick={() => {
+                                            setActiveSignalId(sig.id);
+                                            setSignalDrafts((prev) => ({
+                                              ...prev,
+                                              [sig.id]: true,
+                                            }));
+                                          }}
+                                        >
+                                          TRUE
+                                        </button>
+                                      </div>
+                                      <span className="tb-signal-meta-chip mono">
+                                        {draft ? '0x01' : '0x00'}
+                                      </span>
+                                    </div>
+                                  ) : kind === 'uint8_n' ? (
+                                    <div className="tb-signal-typed-control">
+                                      <input
+                                        type="text"
+                                        spellCheck={false}
+                                        className={`tb-signal-input tb-signal-bytes-input mono${sigError ? ' is-invalid' : ''}`}
+                                        aria-label={`${sig.name} value`}
+                                        aria-invalid={sigError ? true : undefined}
+                                        placeholder={t('editor.testbench.signalBytesPlaceholder', {
+                                          bytes: expectedBytes,
+                                        })}
+                                        value={String(draft)}
+                                        onFocus={() => setActiveSignalId(sig.id)}
+                                        onChange={(e) => {
+                                          setActiveSignalId(sig.id);
+                                          setSignalDrafts((prev) => ({
+                                            ...prev,
+                                            [sig.id]: e.target.value,
+                                          }));
+                                        }}
+                                      />
+                                      <span
+                                        className={`tb-byte-badge mono${sigError ? ' is-error' : ''}`}
+                                        data-testid={`tb-bytes-count-${sig.name}`}
+                                      >
+                                        {signalValidation.byteCounts[sig.id] != null
+                                          ? `${signalValidation.byteCounts[sig.id]} / ${expectedBytes} B`
+                                          : `— / ${expectedBytes} B`}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <>
+                                      {(() => {
+                                        const val =
+                                          typeof draft === 'number' ? draft : sig.initialValue;
+                                        const sliderMax = Math.min(
+                                          sig.maxValue,
+                                          sig.minValue + 4095,
+                                        );
+                                        return (
+                                          <>
+                                            <input
+                                              type="range"
+                                              className="tb-signal-range"
+                                              aria-label={sig.name}
+                                              min={sig.minValue}
+                                              max={sliderMax}
+                                              value={Math.max(
+                                                sig.minValue,
+                                                Math.min(sliderMax, val),
+                                              )}
+                                              onFocus={() => setActiveSignalId(sig.id)}
+                                              onChange={(e) => {
+                                                const next = Number(e.target.value);
+                                                setActiveSignalId(sig.id);
+                                                setSignalDrafts((prev) => ({
+                                                  ...prev,
+                                                  [sig.id]: next,
+                                                }));
+                                              }}
+                                            />
+                                            <input
+                                              type="number"
+                                              className={`tb-signal-input mono${sigError ? ' is-invalid' : ''}`}
+                                              aria-label={`${sig.name} value`}
+                                              min={sig.minValue}
+                                              max={sig.maxValue}
+                                              value={val}
+                                              onFocus={() => setActiveSignalId(sig.id)}
+                                              onChange={(e) => {
+                                                const next = Number(e.target.value);
+                                                setActiveSignalId(sig.id);
+                                                if (Number.isFinite(next)) {
+                                                  setSignalDrafts((prev) => ({
+                                                    ...prev,
+                                                    [sig.id]: Math.trunc(next),
+                                                  }));
+                                                }
+                                              }}
+                                            />
+                                          </>
+                                        );
+                                      })()}
+                                    </>
+                                  )}
+                                </div>
+                                {sigError ? (
+                                  <p
+                                    className="tb-field-error tb-signal-error"
+                                    role="alert"
+                                    data-testid={`tb-signal-error-${sig.name}`}
+                                  >
+                                    {sigError}
+                                  </p>
+                                ) : null}
                               </div>
                             );
                           })}
@@ -1177,7 +1634,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         <button
                           type="button"
                           className="primary-button"
-                          disabled={!canInteract}
+                          disabled={!canSendConfigured}
                           onClick={handleSendConfiguredFrame}
                           data-testid="tb-send-can-btn"
                         >
@@ -1565,13 +2022,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               {monitorTab === 'signals' ? (
                 <div className="tb-table-wrap" data-testid="tb-signal-table">
                   {signalRows.length > 0 ? (
-                    <table className="tb-trace-table">
+                    <table className="tb-trace-table tb-signal-watch-table">
                       <thead>
                         <tr>
                           <th className="tb-sig-col-name">{t('editor.testbench.colSignalName')}</th>
                           <th className="tb-sig-col-frame">{t('editor.testbench.colFrameName')}</th>
-                          <th className="tb-col-ch">{t('editor.testbench.colChannel')}</th>
-                          <th className="tb-col-dir">{t('editor.testbench.colDir')}</th>
                           <th className="tb-sig-col-val">{t('editor.testbench.colValue')}</th>
                           <th className="tb-sig-col-type">{t('editor.testbench.colType')}</th>
                           <th className="tb-col-epoch">{t('editor.testbench.colUpdated')}</th>
@@ -1579,44 +2034,115 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {signalRows.map((sig) => (
-                          <tr key={sig.signalId}>
-                            <td className="mono tb-sig-col-name" title={sig.signalName}>
-                              {sig.signalName}
-                            </td>
-                            <td className="mono tb-sig-col-frame" title={sig.frameName}>
-                              {sig.frameName}
-                            </td>
-                            <td className="mono tb-col-ch">{sig.channelName}</td>
-                            <td
-                              className={`mono tb-col-dir ${sig.direction === 'tx' ? 'tb-dir-tx' : 'tb-dir-rx'}`}
+                        {signalRows.map((sig) => {
+                          const kind = effectiveSignalKind(sig);
+                          const displayFloat =
+                            sig.displayValue ||
+                            (typeof sig.floatValue === 'number'
+                              ? formatFloat32Display(sig.floatValue)
+                              : formatFloat32Display(bitsToFloat32(sig.rawValue)));
+                          const boolFlag =
+                            typeof sig.boolValue === 'boolean' ? sig.boolValue : sig.rawValue !== 0;
+                          const bytesHex = sig.bytesHex ?? sig.displayValue ?? sig.hexValue;
+                          const parsedBytes = kind === 'uint8_n' ? parseHexPayload(bytesHex) : null;
+                          const byteLen = parsedBytes?.ok ? parsedBytes.bytes.length : null;
+                          return (
+                            <tr
+                              key={sig.signalId}
+                              data-signal-kind={kind}
+                              data-signal-group={sig.signalGroup ?? undefined}
                             >
-                              {sig.direction === 'tx' ? 'Tx' : 'Rx'}
-                            </td>
-                            <td className="mono tb-sig-col-val">
-                              <strong>{sig.rawValue}</strong>{' '}
-                              <span className="secondary">({sig.hexValue})</span>
-                            </td>
-                            <td className="mono tb-sig-col-type">{sig.nativeType}</td>
-                            <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
-                            <td className="tb-col-action">
-                              <button
-                                type="button"
-                                className="ghost-button tb-jump-btn"
-                                onClick={() =>
-                                  resolveCommJump(
-                                    sig.channelName,
-                                    sig.frameName,
-                                    null,
-                                    sig.signalName,
-                                  )
-                                }
-                              >
-                                {t('editor.testbench.jumpBitGrid')}
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                              <td className="mono tb-sig-col-name" title={sig.signalName}>
+                                <div className="tb-sig-cell-stack">
+                                  <span className="tb-sig-cell-primary">{sig.signalName}</span>
+                                  {sig.signalGroup ? (
+                                    <span
+                                      className="tb-sig-group-tag mono"
+                                      data-signal-group-badge={sig.signalGroup}
+                                      title={t('editor.testbench.signalGroupMemberHint', {
+                                        group: sig.signalGroup,
+                                      })}
+                                    >
+                                      <Layers size={10} aria-hidden="true" />
+                                      <span className="tb-sig-group-label">{sig.signalGroup}</span>
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </td>
+                              <td className="mono tb-sig-col-frame" title={sig.frameName}>
+                                <div className="tb-sig-cell-stack">
+                                  <span className="tb-sig-cell-primary">{sig.frameName}</span>
+                                  <span className="tb-sig-frame-sub">
+                                    <span>{sig.channelName}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span
+                                      className={sig.direction === 'tx' ? 'tb-dir-tx' : 'tb-dir-rx'}
+                                    >
+                                      {sig.direction === 'tx' ? 'Tx' : 'Rx'}
+                                    </span>
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="mono tb-sig-col-val">
+                                <div className="tb-sig-val-stack">
+                                  {kind === 'float32' ? (
+                                    <>
+                                      <strong>{displayFloat}</strong>
+                                      <span className="secondary tb-sig-val-sub">
+                                        {sig.hexValue}
+                                      </span>
+                                    </>
+                                  ) : kind === 'boolean' ? (
+                                    <>
+                                      <span
+                                        className={`tb-bool-pill ${boolFlag ? 'is-true' : 'is-false'}`}
+                                      >
+                                        {boolFlag ? 'TRUE' : 'FALSE'}
+                                      </span>
+                                      <span className="secondary tb-sig-val-sub">
+                                        {sig.hexValue}
+                                      </span>
+                                    </>
+                                  ) : kind === 'uint8_n' ? (
+                                    <>
+                                      <strong className="tb-bytes-val">{bytesHex}</strong>
+                                      {byteLen != null ? (
+                                        <span className="secondary tb-sig-val-sub">
+                                          {byteLen} B
+                                        </span>
+                                      ) : null}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <strong>{sig.rawValue}</strong>
+                                      <span className="secondary tb-sig-val-sub">
+                                        {sig.hexValue}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="mono tb-sig-col-type">{sig.nativeType}</td>
+                              <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
+                              <td className="tb-col-action">
+                                <button
+                                  type="button"
+                                  className="ghost-button tb-jump-btn"
+                                  onClick={() =>
+                                    resolveCommJump(
+                                      sig.channelName,
+                                      sig.frameName,
+                                      null,
+                                      sig.signalName,
+                                    )
+                                  }
+                                >
+                                  {t('editor.testbench.jumpBitGrid')}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   ) : (

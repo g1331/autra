@@ -271,18 +271,33 @@
   gap: 7px;
   min-width: 0;
 }
+.tb-signal-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
 .tb-signal-row {
   display: grid;
-  grid-template-columns: minmax(110px, 152px) minmax(0, 1fr) 96px;
+  grid-template-columns: minmax(118px, 160px) minmax(0, 1fr) 96px;
   gap: 8px;
   align-items: center;
   font-size: 12px;
   min-width: 0;
-  padding: 2px 4px;
+  padding: 3px 5px;
   border-radius: 4px;
 }
 .tb-signal-row.is-active {
   background: var(--surface);
+}
+.tb-signal-row.is-typed {
+  grid-template-columns: minmax(118px, 160px) minmax(0, 1fr);
+}
+.tb-signal-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .tb-signal-name {
   min-width: 0;
@@ -290,6 +305,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
+}
+.tb-sig-group-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  width: fit-content;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--teal) 28%, transparent);
+  white-space: nowrap;
+}
+.tb-sig-group-tag > svg {
+  flex-shrink: 0;
+}
+.tb-sig-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tb-signal-range {
   width: 100%;
@@ -303,6 +343,46 @@
   text-align: right;
   font-size: 12px;
   margin-top: 0;
+  min-width: 0;
+}
+.tb-signal-input.is-invalid {
+  border-color: var(--error);
+}
+.tb-signal-typed-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tb-signal-float-input {
+  flex: 1 1 auto;
+  min-width: 96px;
+}
+.tb-signal-bytes-input {
+  flex: 1 1 auto;
+  min-width: 120px;
+  text-align: left;
+}
+.tb-signal-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-bool-toggle {
+  flex-shrink: 0;
+}
+.tb-signal-error {
+  margin: 0;
+  padding-left: 5px;
 }
 
 /* Raw CAN Form */
@@ -1147,19 +1227,87 @@
 }
 
 /* Signals Table */
+.tb-signal-watch-table {
+  table-layout: auto;
+}
+.tb-signal-watch-table th,
+.tb-signal-watch-table td {
+  padding: 6px 6px;
+}
 .tb-sig-col-name {
-  min-width: 136px;
+  min-width: 118px;
+  max-width: 170px;
 }
 .tb-sig-col-frame {
-  min-width: 120px;
+  min-width: 100px;
+  max-width: 144px;
 }
 .tb-sig-col-val {
-  min-width: 124px;
-  white-space: nowrap;
+  min-width: 112px;
 }
 .tb-sig-col-type {
-  width: 72px;
+  width: 64px;
   white-space: nowrap;
+}
+.tb-sig-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tb-sig-cell-primary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.tb-sig-frame-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.tb-sig-val-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.tb-sig-val-sub {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.tb-bytes-val {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
+}
+.tb-bool-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.tb-bool-pill.is-true {
+  border-color: color-mix(in srgb, var(--success) 48%, transparent);
+  background: var(--success-bg);
+  color: var(--success);
+}
+.tb-bool-pill.is-false {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--secondary);
 }
 
 /* UDS Detail Card */

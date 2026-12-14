@@ -8,6 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() })
 import {
   TestbenchView,
   isValidWireLength,
+  parseFloat32Input,
   parseHexPayload,
   previewEncodedPayloadHex,
   signalByteIndices,
@@ -986,5 +987,241 @@ describe('Virtual ECU Testbench', () => {
     // Jump to bit grid still works after stopping
     fireEvent.click(within(getByTestId('tb-trace-list')).getByRole('button'));
     expect(stoppedRetained.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
+  });
+
+  test('Issue #946: supports FLOAT32, UINT8_N, BOOLEAN, and ComSignalGroup in stimulus, live preview, validation, and watch table', () => {
+    const typedRxFrame = {
+      id: '/CanIf/TypedRxPdu',
+      name: 'TypedSensorRx',
+      framePath: '/Frames/TypedSensorRx',
+      canIfPdu: '/CanIf/TypedRxPdu',
+      channelId: 0,
+      channelName: 'CAN0',
+      direction: 'rx',
+      canId: 0x340,
+      extended: false,
+      fd: true,
+      acceptsFd: true,
+      dlc: 16,
+      pduLength: 16,
+      frameOffset: 0,
+      unusedByte: 0x00,
+      periodMs: 10,
+      gatewayTargetChannel: null,
+      gatewayTargetCanId: null,
+      signals: [
+        {
+          id: '/Com/TempF32',
+          name: 'TempF32',
+          comSignalPath: '/Com/TempF32',
+          framePath: '/Frames/TypedSensorRx',
+          startBit: 0,
+          bitLength: 32,
+          bigEndian: false,
+          signed: false,
+          nativeType: 'float32',
+          signalKind: 'float32',
+          signalGroup: 'SensorGroup',
+          initialValue: 0x3fc00000,
+          initialFloat: 1.5,
+          initialBytesHex: null,
+          minValue: 0,
+          maxValue: 0,
+        },
+        {
+          id: '/Com/EnableBool',
+          name: 'EnableBool',
+          comSignalPath: '/Com/EnableBool',
+          framePath: '/Frames/TypedSensorRx',
+          startBit: 32,
+          bitLength: 8,
+          bigEndian: false,
+          signed: false,
+          nativeType: 'boolean',
+          signalKind: 'boolean',
+          signalGroup: 'SensorGroup',
+          initialValue: 0,
+          initialFloat: null,
+          initialBytesHex: null,
+          minValue: 0,
+          maxValue: 1,
+        },
+        {
+          id: '/Com/CalibBlob',
+          name: 'CalibBlob',
+          comSignalPath: '/Com/CalibBlob',
+          framePath: '/Frames/TypedSensorRx',
+          startBit: 64, // byte 8..13 (6 bytes > 32 bits!)
+          bitLength: 48,
+          bigEndian: false,
+          signed: false,
+          nativeType: 'uint8_n',
+          signalKind: 'uint8_n',
+          signalGroup: 'SensorGroup',
+          initialValue: 0,
+          initialFloat: null,
+          initialBytesHex: '01 A2 FF 3C 10 20',
+          minValue: 0,
+          maxValue: 0,
+        },
+      ],
+    };
+
+    // 1) Pure codec helpers: FLOAT32 LE/BE, UINT8_N > 4 bytes, BOOLEAN
+    expect(signalByteIndices(typedRxFrame, typedRxFrame.signals[2])).toEqual([
+      8, 9, 10, 11, 12, 13,
+    ]);
+    expect(parseFloat32Input('-12.75')).toMatchObject({
+      ok: true,
+      value: -12.75,
+      hex: '0xC14C0000',
+    });
+    expect(parseFloat32Input('NaN').ok).toBe(false);
+    expect(parseFloat32Input('Infinity').ok).toBe(false);
+    expect(parseFloat32Input('-Infinity').ok).toBe(false);
+    expect(parseFloat32Input('1e40').ok).toBe(false);
+
+    const previewDefault = previewEncodedPayloadHex(typedRxFrame, {});
+    expect(previewDefault.split(' ').slice(0, 5)).toEqual(['00', '00', 'C0', '3F', '00']);
+    expect(previewDefault.split(' ').slice(8, 14)).toEqual(['01', 'A2', 'FF', '3C', '10', '20']);
+
+    // Big-endian FLOAT32 at startBit 7: -12.75 -> C1 4C 00 00
+    const beFloatFrame = {
+      ...typedRxFrame,
+      dlc: 8,
+      pduLength: 8,
+      fd: false,
+      signals: [{ ...typedRxFrame.signals[0], startBit: 7, bigEndian: true }],
+    };
+    expect(
+      previewEncodedPayloadHex(beFloatFrame, { '/Com/TempF32': '-12.75' }).split(' ').slice(0, 4),
+    ).toEqual(['C1', '4C', '00', '00']);
+
+    const controller = mockController({
+      workspace: mockWorkspace({ dirty: false }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      testbenchSnapshot: runningSnapshot({
+        catalog: { ...sampleCatalog, frames: [typedRxFrame] },
+        signals: [
+          {
+            signalId: '/Com/TempF32',
+            signalName: 'TempF32',
+            frameId: '/CanIf/TypedRxPdu',
+            frameName: 'TypedSensorRx',
+            channelId: 0,
+            channelName: 'CAN0',
+            direction: 'rx',
+            signalKind: 'float32',
+            signalGroup: 'SensorGroup',
+            rawValue: 0xc14c0000,
+            floatValue: -12.75,
+            bytesHex: null,
+            boolValue: null,
+            displayValue: '-12.75',
+            hexValue: '0xC14C0000',
+            nativeType: 'float32',
+            updatedEpochMs: 30,
+          },
+          {
+            signalId: '/Com/EnableBool',
+            signalName: 'EnableBool',
+            frameId: '/CanIf/TypedRxPdu',
+            frameName: 'TypedSensorRx',
+            channelId: 0,
+            channelName: 'CAN0',
+            direction: 'rx',
+            signalKind: 'boolean',
+            signalGroup: 'SensorGroup',
+            rawValue: 1,
+            floatValue: null,
+            bytesHex: null,
+            boolValue: true,
+            displayValue: 'TRUE',
+            hexValue: '0x01',
+            nativeType: 'boolean',
+            updatedEpochMs: 30,
+          },
+          {
+            signalId: '/Com/CalibBlob',
+            signalName: 'CalibBlob',
+            frameId: '/CanIf/TypedRxPdu',
+            frameName: 'TypedSensorRx',
+            channelId: 0,
+            channelName: 'CAN0',
+            direction: 'rx',
+            signalKind: 'uint8_n',
+            signalGroup: 'SensorGroup',
+            rawValue: 0,
+            floatValue: null,
+            bytesHex: '01 A2 FF 3C 10 20',
+            boolValue: null,
+            displayValue: '01 A2 FF 3C 10 20',
+            hexValue: '01 A2 FF 3C 10 20',
+            nativeType: 'uint8_n',
+            updatedEpochMs: 30,
+          },
+        ],
+      }),
+    });
+
+    const { getByTestId, queryByTestId, getByLabelText } = render(
+      React.createElement(TestbenchView, { controller }),
+    );
+
+    // 2) No integer range sliders for float32, boolean, or uint8_n; group badges visible
+    const floatRow = getByTestId('tb-signal-row-TempF32');
+    const boolRow = getByTestId('tb-signal-row-EnableBool');
+    const blobRow = getByTestId('tb-signal-row-CalibBlob');
+    expect(floatRow.querySelector('input[type="range"]')).toBeNull();
+    expect(boolRow.querySelector('input[type="range"]')).toBeNull();
+    expect(blobRow.querySelector('input[type="range"]')).toBeNull();
+    expect(floatRow.querySelector('[data-signal-group-badge="SensorGroup"]')).not.toBeNull();
+    expect(boolRow.querySelector('[data-signal-group-badge="SensorGroup"]')).not.toBeNull();
+    expect(blobRow.querySelector('[data-signal-group-badge="SensorGroup"]')).not.toBeNull();
+
+    // 3) Rejects NaN / Infinity and wrong uint8_n byte length inline, disabling Send
+    const floatInput = getByLabelText('TempF32 value');
+    fireEvent.change(floatInput, { target: { value: 'NaN' } });
+    expect(getByTestId('tb-signal-error-TempF32')).not.toBeNull();
+    expect(getByTestId('tb-send-can-btn').disabled).toBe(true);
+
+    fireEvent.change(floatInput, { target: { value: '-12.75' } });
+    expect(queryByTestId('tb-signal-error-TempF32')).toBeNull();
+
+    const blobInput = getByLabelText('CalibBlob value');
+    fireEvent.change(blobInput, { target: { value: 'AA BB' } });
+    expect(getByTestId('tb-bytes-count-CalibBlob').textContent).toBe('2 / 6 B');
+    expect(getByTestId('tb-signal-error-CalibBlob')).not.toBeNull();
+    expect(getByTestId('tb-send-can-btn').disabled).toBe(true);
+
+    fireEvent.change(blobInput, { target: { value: 'AA BB CC DD EE FF' } });
+    expect(getByTestId('tb-bytes-count-CalibBlob').textContent).toBe('6 / 6 B');
+    expect(queryByTestId('tb-signal-error-CalibBlob')).toBeNull();
+
+    // Toggle BOOLEAN to TRUE and dispatch typed CAN stimulus
+    fireEvent.click(getByTestId('tb-bool-true-EnableBool'));
+    expect(getByTestId('tb-send-can-btn').disabled).toBe(false);
+    fireEvent.click(getByTestId('tb-send-can-btn'));
+    expect(controller.sendVirtualEcuCan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        frameId: '/CanIf/TypedRxPdu',
+        typedSignalValues: {
+          '/Com/TempF32': { kind: 'float32', value: -12.75 },
+          '/Com/EnableBool': { kind: 'boolean', value: true },
+          '/Com/CalibBlob': { kind: 'uint8_n', value: 'AA BB CC DD EE FF' },
+        },
+      }),
+    );
+
+    // 4) Decoded signals watch table renders formatted float, boolean pill, hex bytes, and group badges
+    fireEvent.click(getByTestId('tb-tab-signals'));
+    const table = getByTestId('tb-signal-table');
+    expect(table.textContent).toContain('-12.75');
+    expect(table.textContent).toContain('0xC14C0000');
+    expect(table.textContent).not.toContain('3242983424');
+    expect(table.textContent).toContain('TRUE');
+    expect(table.textContent).toContain('01 A2 FF 3C 10 20');
+    expect(table.querySelectorAll('[data-signal-group-badge="SensorGroup"]')).toHaveLength(3);
   });
 });
