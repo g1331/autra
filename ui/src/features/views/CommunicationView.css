@@ -288,7 +288,7 @@
   width: 84px;
 }
 .col-sig-len {
-  width: 80px;
+  width: 88px;
 }
 .col-sig-endian {
   width: 144px;
@@ -566,11 +566,63 @@
   flex-wrap: wrap;
 }
 
+.comm-byte-len-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.comm-byte-len-input {
+  width: 50px;
+  min-width: 44px;
+}
+.comm-byte-len-unit {
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-fixed-num {
+  display: inline-block;
+  width: 68px;
+  padding-right: 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.comm-group-summary-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .sig-name-cell {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+.sig-name-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.comm-sig-group-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  width: fit-content;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--teal) 28%, transparent);
+}
+.comm-sig-group-tag > svg {
+  flex-shrink: 0;
 }
 .sig-swatch {
   width: 9px;
@@ -712,6 +764,16 @@
 .legend-item.has-err {
   color: var(--error);
 }
+.legend-group-tag {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 15px;
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--teal) 28%, transparent);
+  white-space: nowrap;
+}
 
 .bitgrid-body {
   padding: 10px 12px 12px;
@@ -805,6 +867,9 @@
 }
 .bit-cell.sig-selected {
   box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.bit-cell.sig-group-peer {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--teal) 72%, transparent);
 }
 .bit-cell.overlap {
   background: var(--hatch-err);

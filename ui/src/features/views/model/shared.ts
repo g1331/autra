@@ -168,6 +168,28 @@ export function stageFieldLexeme(
   });
 }
 
+/**
+ * Clears an optional field back to `{ state: 'absent' }` (or discards any staged value
+ * when the committed state is already absent).
+ */
+export function clearFieldToAbsent(
+  controller: Pick<Workbench, 'busy' | 'stageChange' | 'discardChanges'>,
+  field: FieldDescriptor,
+) {
+  if (controller.busy || !field.writable || field.lowerMultiplicity > 0) return;
+  if (field.current.state === 'absent') {
+    controller.discardChanges(field.fieldId);
+    return;
+  }
+  controller.stageChange({
+    op: 'set-value',
+    changeId: field.fieldId,
+    field: { kind: 'existing', fieldId: field.fieldId },
+    expected: field.current,
+    value: { state: 'absent' },
+  });
+}
+
 /** Stages a reference change into `c.changes` using `changeId = field.fieldId`. */
 export function stageFieldReference(
   controller: Pick<Workbench, 'busy' | 'stageChange' | 'discardChanges'>,
@@ -235,7 +257,7 @@ export function getFieldOnDescendant(
 export function formatSecondsOrMs(raw: string): string {
   const num = Number.parseFloat(raw);
   if (!Number.isFinite(num) || num <= 0) return '—';
-  // ECUC ComTxModeTimePeriod / ComTimeout are in seconds (e.g. 0.01 -> 10 ms).
-  const ms = num <= 10 ? Math.round(num * 1000) : Math.round(num);
+  // AUTOSAR ECUC timing parameters (ComTxModeTimePeriod, ComTimeout, CanTpN*, P2ServerMax) are always in seconds.
+  const ms = Math.round(num * 1000);
   return `${ms} ms`;
 }
