@@ -205,8 +205,8 @@ components:
 
 - **外壳尺寸**：单层融合顶栏 `40px`（左品牌/菜单/单行面包屑，中 4 段进度条 `配置→校验→生成→运行`，右脏态胶囊、`Cmd/Ctrl+K`、三联开关与设置）；左导航轨 `46px ↔ 186px` 与工程树收拢于 `.left-sidebar-island`；底面板折叠 `30px` / 展开 `196–230px`；右抽屉默认隐藏、按需滑出 `320px`。最小窗口 `1080×720`（`1080–1250px` 自动收起左轨至 `46px`）；表头内距 `7–9px 10px`、表行 `5–11px 10px`。
 - **3+1 档自适应主舞台宽度**（定义于 `ui/src/shared/ui/base.css`）：
-  - `.stage-fluid`（`--stage-width-fluid: 2240px`，内距 `clamp(16px, 1.5vw, 26px) clamp(20px, 2.2vw, 36px)`）：架构全景、通信矩阵与位图、双栏测试台、源码查看器；
-  - `.stage-wide`（`--stage-width-wide: 1680px`，内距 `20px clamp(20px, 2vw, 32px)`）：诊断表、组件/OS 调度、集成交付（内层表单 `--stage-width-form: 720px`）；
+  - `.stage-fluid`（`--stage-width-fluid: 2240px`，内距 `clamp(16px, 1.5vw, 26px) clamp(20px, 2.2vw, 36px)`）：架构全景、通信矩阵与位图、诊断表、组件/OS 调度、双栏测试台、源码查看器；
+  - `.stage-wide`（`--stage-width-wide: 1680px`，内距 `20px clamp(20px, 2vw, 32px)`）：集成总览、集成交付（内层表单 `--stage-width-form: 720px`）；
   - `.stage-reading`（`--stage-width-reading: 1040px`，表单 `720px`）：起始页与设置；
   - `.stage-full`（`max-width: none`）：ECUC 专家树表区（长说明限 `max-width: 72ch`）。
 - **架构全景容器查询**：`.arch-stage` 声明 `container-type: inline-size; container-name: arch-stage` 与 `min-height: 100%`（配合 `.document-content { overflow: auto }`）；`.arch-canvas-wrap` 限制 `max-height: 1040px`，BSW 四列比例 `1.05fr 0.88fr 2.55fr 0.92fr`，按 `< 1360px` / `≥ 1360px && h ≥ 840px` / `≥ 1800px && h ≥ 1040px` 自适应密度；对话框宽度分 `480px` / `720px` / `960–1100px`（`<= 96vw`）。

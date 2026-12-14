@@ -139,6 +139,29 @@
     padding: 0;
   }
 }
+@media (max-width: 1320px) {
+  /* At 1280x800 compact desktop width, reclaim search kbd and spacer slack so page breadcrumbs stay readable. */
+  .menubar {
+    gap: 5px;
+    padding-left: 8px;
+  }
+  .topbar-drag-spacer {
+    flex: 1 2 8px;
+    min-width: 6px;
+  }
+  .toolbar-search > kbd {
+    display: none;
+  }
+  .toolbar-search {
+    min-width: 26px;
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+  .project-chip {
+    max-width: 156px;
+  }
+}
 @media (max-width: 1280px) {
   /* Protect main stage width at narrow windows (e.g. 1080x720) when both tree and drawer open. */
   .workspace-frame.is-islands > .inspector-pane {
@@ -188,15 +211,15 @@
     font-size: 12px;
   }
   .project-chip {
-    max-width: 112px;
+    max-width: 124px;
     padding: 0 5px;
   }
   .crumb-btn {
-    max-width: 84px;
+    max-width: 108px;
     padding: 0 4px;
   }
   .crumb-active {
-    max-width: 120px;
+    max-width: 168px;
   }
   .pipe-step {
     padding: 0 5px;
@@ -234,17 +257,8 @@
   }
 }
 @media (max-width: 1220px) {
-  .toolbar-search > kbd {
-    display: none;
-  }
-  .toolbar-search {
-    min-width: 26px;
-    width: 26px;
-    padding: 0;
-    justify-content: center;
-  }
   .topbar-drag-spacer {
-    min-width: 8px;
+    min-width: 6px;
   }
 }
 @media (max-width: 1180px) {

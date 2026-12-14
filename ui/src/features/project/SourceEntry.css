@@ -150,7 +150,15 @@
 }
 .entry-card-head {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.entry-card-head-top {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
@@ -171,8 +179,8 @@
   border-color: var(--border-control);
 }
 .entry-card-meta {
+  display: block;
   min-width: 0;
-  flex: 1;
   font-size: 11px;
   color: var(--muted);
   overflow: hidden;
@@ -589,6 +597,9 @@
     padding: 12px 12px;
   }
   .entry-card-head {
+    gap: 6px;
+  }
+  .entry-card-head-top {
     gap: 6px;
   }
 }

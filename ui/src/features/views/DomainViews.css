@@ -276,26 +276,30 @@
   flex-shrink: 0;
 }
 .col-did-hex {
-  min-width: 124px;
+  min-width: 96px;
 }
 .col-did-name {
-  min-width: 156px;
+  min-width: 140px;
+  max-width: clamp(160px, 17vw, 440px);
+}
+.diag-did-table .col-did-name .cell-ellipsis {
+  max-width: clamp(140px, 16vw, 420px);
 }
 .col-did-access {
-  min-width: 108px;
+  min-width: 72px;
 }
 .col-did-sessions {
-  min-width: 204px;
+  min-width: 148px;
 }
 .col-did-signals {
-  min-width: 200px;
+  min-width: 152px;
 }
 .col-did-len {
-  min-width: 84px;
+  min-width: 60px;
 }
 .col-did-action {
-  min-width: 124px;
-  width: 132px;
+  min-width: 96px;
+  width: 108px;
 }
 .col-sec-level {
   min-width: 112px;
@@ -391,12 +395,31 @@
   gap: 4px;
 }
 .did-ref-select {
-  min-width: 136px;
+  min-width: 112px;
+  max-width: clamp(132px, 15vw, 240px);
 }
 .did-binding-chip {
   height: 21px;
   font-size: 11px;
   padding: 0 6px;
+  display: inline-block;
+  line-height: 19px;
+  max-width: clamp(136px, 15vw, 280px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+@media (max-width: 1360px) {
+  .diag-did-table th,
+  .diag-did-table td {
+    padding: 6px 8px;
+  }
+  .diag-did-table .col-did-name .cell-ellipsis {
+    max-width: clamp(128px, 12.5vw, 172px);
+  }
+  .diag-did-table .did-binding-chip {
+    max-width: clamp(124px, 12.5vw, 176px);
+  }
 }
 
 /* Honest M2 Extension Disclosure Box */

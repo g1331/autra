@@ -224,7 +224,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
   if (!c.projection) {
     return (
-      <div className="document-page stage-wide">
+      <div className="document-page stage-fluid">
         <p className="empty-state">{t('editor.tree.loading')}</p>
       </div>
     );
@@ -233,7 +233,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   return (
     <div
       ref={viewRef}
-      className="document-page stage-wide diag-stage"
+      className="document-page stage-fluid diag-stage"
       data-testid="diagnostics-view"
     >
       <header className="stage-header">
@@ -480,7 +480,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                     {diag.available ? (
                       <tr data-did-row="builtin-f186">
                         <td className="mono cell-strong">0xF186</td>
-                        <td className="mono cell-strong" title="ActiveDiagnosticSession">
+                        <td
+                          className="mono cell-strong col-did-name"
+                          title="ActiveDiagnosticSession"
+                        >
                           <span className="cell-ellipsis">ActiveDiagnosticSession</span>
                         </td>
                         <td className="cell-nowrap">
@@ -566,7 +569,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 </span>
                               )}
                             </td>
-                            <td className="mono cell-strong" title={did.name}>
+                            <td className="mono cell-strong col-did-name" title={did.name}>
                               <span className="cell-ellipsis">{did.name}</span>
                             </td>
                             <td className="cell-nowrap">
