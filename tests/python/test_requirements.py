@@ -106,41 +106,51 @@ class InlineRequirementsTests(unittest.TestCase):
     def test_rust_multi_attribute_and_multiline_test_definitions(self):
         cases = [
             (
-                "#[test]\n"
-                '#[should_panic(expected = "bad ]#[ input")]\n'
-                "#[ignore]\n"
-                '#[cfg(all(test, not(target_os = "macos")))]\n'
-                "#[allow(dead_code, clippy::all)]\n"
-                "fn checks_SWS_Demo_00001() {}\n",
+                (
+                    "#[test]\n"
+                    '#[should_panic(expected = "bad ]#[ input")]\n'
+                    "#[ignore]\n"
+                    '#[cfg(all(test, not(target_os = "macos")))]\n'
+                    "#[allow(dead_code, clippy::all)]\n"
+                    "fn checks_SWS_Demo_00001() {}\n"
+                ),
                 [("SWS_DEMO_00001", "verified")],
             ),
             (
-                '#[cfg(feature = "native")]\n'
-                "#[test]\n"
-                "#[should_panic(\n"
-                '    expected = "invalid config"\n'
-                ")]\n"
-                "pub(crate) fn checks_SWS_Demo_00001() -> Result<(), ()> { Ok(()) }\n",
+                (
+                    '#[cfg(feature = "native")]\n'
+                    "#[test]\n"
+                    "#[should_panic(\n"
+                    '    expected = "invalid config"\n'
+                    ")]\n"
+                    "pub(crate) fn checks_SWS_Demo_00001() -> Result<(), ()> { Ok(()) }\n"
+                ),
                 [("SWS_DEMO_00001", "verified")],
             ),
             (
-                "#[test] #[ignore] #[allow(unused)]\n"
-                "fn checks_SWS_Demo_00001() {}\n",
+                (
+                    "#[test] #[ignore] #[allow(unused)]\n"
+                    "fn checks_SWS_Demo_00001() {}\n"
+                ),
                 [("SWS_DEMO_00001", "verified")],
             ),
             (
-                "#[cfg(test)]\n"
-                "mod tests {\n"
-                "    #[test]\n"
-                "    /// Doc comment between attribute and function.\n"
-                "    fn checks_SWS_Demo_00001() {}\n"
-                "}\n",
+                (
+                    "#[cfg(test)]\n"
+                    "mod tests {\n"
+                    "    #[test]\n"
+                    "    /// Doc comment between attribute and function.\n"
+                    "    fn checks_SWS_Demo_00001() {}\n"
+                    "}\n"
+                ),
                 [("SWS_DEMO_00001", "verified")],
             ),
             (
-                "#[test]\n"
-                "const NOT_A_FN: usize = 1;\n"
-                "fn helper_SWS_Demo_00001() {}\n",
+                (
+                    "#[test]\n"
+                    "const NOT_A_FN: usize = 1;\n"
+                    "fn helper_SWS_Demo_00001() {}\n"
+                ),
                 [("SWS_DEMO_00001", None)],
             ),
         ]
