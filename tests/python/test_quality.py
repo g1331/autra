@@ -879,7 +879,7 @@ class QualityTests(unittest.TestCase):
                 "Virtual ECU\nUses `HostBatchV2` and `HostBatchV3`.\n", encoding="utf-8"
             )
             (root / "README.zh-CN.md").write_text(
-                "使用虚拟 NOR。\n验证 `host-emulated-nv-store`。\n", encoding="utf-8"
+                "使用虚拟 NOR。\n验证 `host-emulated-nv-store` 与 `ecu_host_batch`。\n", encoding="utf-8"
             )
             (root / "README.internal.md").write_text("HostBatchV2", encoding="utf-8")
             guidance = "describe product capability directly instead"
@@ -889,6 +889,77 @@ class QualityTests(unittest.TestCase):
                     f"README.md:2: forbidden internal name HostBatchV2; {guidance}",
                     f"README.md:2: forbidden internal name HostBatchV3; {guidance}",
                     f"README.zh-CN.md:2: forbidden internal name host-emulated-nv-store; {guidance}",
+                    f"README.zh-CN.md:2: forbidden internal name ecu_host_batch; {guidance}",
+                ],
+            )
+
+    def test_backend_messages_gate_forbids_internal_protocol_names(self):
+        self.assertEqual(quality.backend_message_leak_errors(), [])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(
+                quality.backend_message_leak_errors(root),
+                ["core/src/messages.json: backend messages bundle is missing"],
+            )
+            messages_path = root / "core" / "src" / "messages.json"
+            messages_path.parent.mkdir(parents=True)
+            messages_path.write_text(
+                json.dumps(
+                    {
+                        "zh-CN": {
+                            "backend.testbench.ok": "当前虚拟 ECU 未启用 CanSM / CanNm 网络管理。",
+                            "backend.testbench.v2": "当前协议版本（HostBatchV2）不支持持续 Bus-Off。",
+                            "backend.testbench.bin": "无法启动 ecu_host_batch.exe 进程。",
+                        },
+                        "en-US": {
+                            "backend.testbench.v3": "Requires HostBatchV3 and host-emulated-nv-store.",
+                        },
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            guidance = "describe user-visible behavior directly instead"
+            self.assertEqual(
+                quality.backend_message_leak_errors(root),
+                [
+                    f"core/src/messages.json:4: forbidden internal name HostBatchV2; {guidance}",
+                    f"core/src/messages.json:5: forbidden internal name ecu_host_batch; {guidance}",
+                    f"core/src/messages.json:8: forbidden internal name HostBatchV3; {guidance}",
+                    f"core/src/messages.json:8: forbidden internal name host-emulated-nv-store; {guidance}",
+                ],
+            )
+
+    def test_readme_bare_issue_gate_forbids_unlinked_tracker_numbers(self):
+        self.assertEqual(quality.readme_bare_issue_errors(), [])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "README.md").write_text(
+                '<a href="#why-autra">Why</a>\n'
+                '<a href="https://github.com/g1331/autra/issues/931">#931</a>\n'
+                "Color #2563eb and #111827 and [Issue #930](https://github.com/g1331/autra/issues/930).\n"
+                "```sh\n"
+                "#123 comment inside fenced code block\n"
+                "```\n"
+                "Lossless DBC Delta Diff (`#785`) and roadmap item #930.\n",
+                encoding="utf-8",
+            )
+            (root / "README.zh-CN.md").write_text(
+                '<a href="#3-分钟快速上手">快速上手</a>\n'
+                "## 3 分钟快速上手\n"
+                "新增功能（#785／#931）。\n",
+                encoding="utf-8",
+            )
+            guidance = "describe product capability directly or link explicitly"
+            self.assertEqual(
+                quality.readme_bare_issue_errors(root),
+                [
+                    f"README.md:7: forbidden bare issue reference #785; {guidance}",
+                    f"README.md:7: forbidden bare issue reference #930; {guidance}",
+                    f"README.zh-CN.md:3: forbidden bare issue reference #785; {guidance}",
+                    f"README.zh-CN.md:3: forbidden bare issue reference #931; {guidance}",
                 ],
             )
 

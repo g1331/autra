@@ -65,14 +65,13 @@ SEPARATOR = re.compile(r"`?(?:[ \t]*[,，、／/][ \t]*(?:\r?\n[ \t]*(?://|\*|#)
 COMMENT_SPACE = r"[ \t]*(?:\r?\n[ \t]*(?://|\*|#)[ \t]*)?"
 REJECTS_ARROW = re.compile(rf"`?{COMMENT_SPACE}=>{COMMENT_SPACE}`?")
 # Match definitions in the test languages, excluding C prototypes and call sites.
+# Rust test definitions are scanned linearly in `_rust_test_definition_spans` to
+# handle multi-line / multi-attribute `#[test]` items without regex backtracking.
 TEST_DEFINITION = {
     ".c": re.compile(r"(?m)^[ \t]*(?:static\s+)?void\s+(test_[A-Za-z0-9_]+)\s*\(\s*(?:void\s*)?\)\s*\{"),
-    ".rs": re.compile(
-        r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?fn\s+(test_[A-Za-z0-9_]+)\s*\([^;{}]*\)[^;{}]*\{"
-        r"|^[ \t]*#\[\s*test\s*\]\s*(?:#\[[^\n]*\]\s*)*(?:pub\s+)?fn\s+([A-Za-z0-9_]+)\s*\([^;{}]*\)[^;{}]*\{"
-    ),
     ".py": re.compile(r"(?m)^[ \t]*(?:async[ \t]+)?def[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\("),
 }
+RUST_FN_HEAD = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)\s*\(")
 DOUBLE_QUOTED = r'"(?:\\[\s\S]|[^"\\])*"'
 QUOTED = DOUBLE_QUOTED + r"|'(?:\\[\s\S]|[^'\\])*'"
 C_NON_CODE = re.compile(r"/\*[\s\S]*?\*/|//[^\n]*|" + QUOTED)
@@ -174,6 +173,84 @@ def load(archive: Path, document: str) -> Specification:
     return Specification(items, elsewhere)
 
 
+def _rust_test_definition_spans(code: str) -> list[tuple[int, int]]:
+    """Return name spans of Rust test function definitions in linear time.
+
+    Expects `code` with comments and string literals already blanked to spaces
+    while preserving newline offsets.
+    """
+    spans: list[tuple[int, int]] = []
+    length = len(code)
+    pos = 0
+    has_test_attr = False
+
+    while pos < length:
+        while pos < length and code[pos].isspace():
+            pos += 1
+        if pos >= length:
+            break
+
+        if code.startswith("#[", pos):
+            index = pos + 2
+            depth = 1
+            while index < length and depth > 0:
+                char = code[index]
+                if char == "[":
+                    depth += 1
+                elif char == "]":
+                    depth -= 1
+                index += 1
+            if depth != 0:
+                break
+            if code[pos + 2 : index - 1].strip() == "test":
+                has_test_attr = True
+            pos = index
+            continue
+
+        if (fn_match := RUST_FN_HEAD.match(code, pos)) is not None:
+            name = fn_match.group(1)
+            is_test = has_test_attr or name.startswith("test_")
+            has_test_attr = False
+            index = fn_match.end()
+            paren_depth = 1
+            while index < length and paren_depth > 0:
+                char = code[index]
+                if char == "(":
+                    paren_depth += 1
+                elif char == ")":
+                    paren_depth -= 1
+                elif char in "{};":
+                    break
+                index += 1
+            if paren_depth == 0:
+                while index < length and code[index] not in "{};":
+                    index += 1
+                if index < length and code[index] == "{":
+                    if is_test:
+                        spans.append(fn_match.span(1))
+                    pos = index + 1
+                    continue
+            pos = index
+            continue
+
+        has_test_attr = False
+        newline = code.find("\n", pos)
+        if newline == -1:
+            break
+        pos = newline + 1
+
+    return spans
+
+
+def _test_definition_spans(suffix: str, code: str) -> Iterable[tuple[int, int]]:
+    if suffix == ".rs":
+        return _rust_test_definition_spans(code)
+    pattern = TEST_DEFINITION.get(suffix)
+    if pattern is None:
+        return ()
+    return [definition.span(definition.lastindex) for definition in pattern.finditer(code)]
+
+
 def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
     """IDs with one of the prefixes, their disposition markers, and the Rejects: parameters."""
     # A few items have no number (SWS_LSduR_NA): their "prefix" is the whole ID, cited as a word.
@@ -230,11 +307,10 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
         return listed
 
     suffix = Path(path).suffix
-    if test and relevant and (definition_pattern := TEST_DEFINITION.get(suffix)) and definition_pattern.search(text):
+    if test and relevant and suffix in NON_CODE:
         # Blank comments and strings without moving citation offsets.
         code = NON_CODE[suffix].sub(lambda match: re.sub(r"[^\n]", " ", match.group()), text)
-        for definition in definition_pattern.finditer(code):
-            start, end = definition.span(definition.lastindex)
+        for start, end in _test_definition_spans(suffix, code):
             categories.update(dict.fromkeys((pos for pos in relevant if start <= pos < end), ("verified", None)))
 
     for marker in (DOCUMENT_MARKER if document else TEST_MARKER).finditer(text):

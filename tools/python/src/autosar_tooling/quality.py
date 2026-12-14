@@ -41,7 +41,17 @@ UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model/overview.ts")
 UI_ARCH_NON_RUNTIME_MODULES = frozenset({"RTE", "EcuM", "CDD"})
 UI_I18N_DIR = Path("ui/src/i18n")
 UI_I18N_ISSUE_REF = re.compile(r"\bIssue\s*#\d+", re.IGNORECASE)
-README_INTERNAL_NAMES = re.compile(r"\b(?:HostBatchV[23]|host-emulated-nv-store)\b", re.IGNORECASE | re.ASCII)
+BACKEND_MESSAGES_PATH = Path("core/src/messages.json")
+INTERNAL_PROTOCOL_NAMES = re.compile(
+    r"\b(?:HostBatchV\d+|ecu_host_batch|host-emulated-nv-store)\b",
+    re.IGNORECASE | re.ASCII,
+)
+README_INTERNAL_NAMES = INTERNAL_PROTOCOL_NAMES
+README_LINK_STRIP = re.compile(
+    r"\[[^\]]*\]\([^)]+\)|<a\b[^>]*>[^<]*</a>|href=(?:\"[^\"]*\"|'[^']*')",
+    re.IGNORECASE,
+)
+README_BARE_ISSUE_REF = re.compile(r"(?<![A-Za-z0-9_/])#\d{1,5}(?![A-Za-z0-9_-])")
 
 COMMIT_TITLE = re.compile(
     r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore)"
@@ -497,6 +507,23 @@ def ui_i18n_issue_leak_errors(root: Path | None = None) -> list[str]:
     return errors
 
 
+def backend_message_leak_errors(root: Path | None = None) -> list[str]:
+    """Forbid internal host protocol or binary names in end-user backend messages."""
+    base = ROOT if root is None else root
+    path = base / BACKEND_MESSAGES_PATH
+    if not path.is_file():
+        return [f"{BACKEND_MESSAGES_PATH.as_posix()}: backend messages bundle is missing"]
+    rel = BACKEND_MESSAGES_PATH.as_posix()
+    errors: list[str] = []
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for match in INTERNAL_PROTOCOL_NAMES.finditer(line):
+            errors.append(
+                f"{rel}:{lineno}: forbidden internal name {match[0]}; "
+                "describe user-visible behavior directly instead"
+            )
+    return errors
+
+
 def readme_internal_name_errors(root: Path | None = None) -> list[str]:
     """Keep implementation names out of the two public repository READMEs."""
     base = ROOT if root is None else root
@@ -511,6 +538,31 @@ def readme_internal_name_errors(root: Path | None = None) -> list[str]:
                 errors.append(
                     f"{name}:{lineno}: forbidden internal name {match[0]}; "
                     "describe product capability directly instead"
+                )
+    return errors
+
+
+def readme_bare_issue_errors(root: Path | None = None) -> list[str]:
+    """Forbid unlinked bare `#NNN` internal issue numbers in the public repository READMEs."""
+    base = ROOT if root is None else root
+    errors: list[str] = []
+    for name in ("README.md", "README.zh-CN.md"):
+        path = base / name
+        if not path.is_file():
+            errors.append(f"{name}: public README is missing")
+            continue
+        in_fence = False
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            stripped = README_LINK_STRIP.sub(" ", line)
+            for match in README_BARE_ISSUE_REF.finditer(stripped):
+                errors.append(
+                    f"{name}:{lineno}: forbidden bare issue reference {match[0]}; "
+                    "describe product capability directly or link explicitly"
                 )
     return errors
 
@@ -1056,8 +1108,12 @@ def check(
     errors.extend(leaks)
     i18n_leaks = ui_i18n_issue_leak_errors()
     errors.extend(i18n_leaks)
+    backend_message_leaks = backend_message_leak_errors()
+    errors.extend(backend_message_leaks)
     readme_leaks = readme_internal_name_errors()
     errors.extend(readme_leaks)
+    readme_issue_leaks = readme_bare_issue_errors()
+    errors.extend(readme_issue_leaks)
     module_drift = module_capability_errors()
     errors.extend(module_drift)
     clippy_drift = clippy_config_errors()
@@ -1067,7 +1123,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; README internal names={len(readme_leaks)}; module ssot={len(module_drift)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
