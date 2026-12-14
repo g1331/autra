@@ -13,8 +13,6 @@ import sys
 import time
 from pathlib import Path
 
-from autosar_tooling.process.process import ProcessSpec, run_bounded
-
 PROBE = str(Path(__file__).resolve())
 
 
@@ -81,7 +79,7 @@ def descendant(pid_file: Path, kind: str) -> int:
         return 0
     if kind == "guardian":
         from autosar_tooling.process.owner import Owner
-        from autosar_tooling.process.process import OwnedProcess
+        from autosar_tooling.process.process import OwnedProcess, ProcessSpec
 
         spec = ProcessSpec.seconds(
             [
@@ -107,7 +105,7 @@ def descendant(pid_file: Path, kind: str) -> int:
         print("probe failure on stderr", file=sys.stderr, flush=True)
         return 7
     if kind == "nested-parent-first":
-        from autosar_tooling.process.process import OwnedProcess
+        from autosar_tooling.process.process import OwnedProcess, ProcessSpec
 
         spec = ProcessSpec.seconds(
             [
@@ -120,6 +118,8 @@ def descendant(pid_file: Path, kind: str) -> int:
         _wait_for_records(pid_file, 4)
         return 0
     if kind == "nested":
+        from autosar_tooling.process.process import ProcessSpec, run_bounded
+
         spec = ProcessSpec.seconds(
             [
                 sys.executable, PROBE, "descendant",
