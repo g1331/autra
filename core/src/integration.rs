@@ -25,7 +25,9 @@ pub use editor::signal::SignalSetting;
 
 pub use emit::contracts::ComponentContractFiles;
 pub use emit::ecu::EcuIntegrationFiles;
-pub use emit::handoff::{build_ecu_project, verify_ecu_project};
+pub use emit::handoff::{
+    build_ecu_project, relative_built_binary_path, resolve_built_binary_path, verify_ecu_project,
+};
 pub use emit::outputs::INTEGRATION_PATH;
 #[cfg(test)]
 pub(crate) use emit::outputs::template_of;

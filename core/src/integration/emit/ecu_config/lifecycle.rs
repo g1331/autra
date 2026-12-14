@@ -382,7 +382,7 @@ The selected implementation description is [Host_Implementation.arxml](generated
             r#"
 ## Reference behaviour verification
 
-This configuration has one 32-bit CAN receive signal, one 32-bit CAN transmit signal and an application DID, so `meta/verification-inputs.json` records their configured endpoints. Run `ctest --test-dir <build> --output-on-failure` or drive `ecu_host_batch` with `PROTOCOL HostBatchV2` scripts.
+This configuration has one 32-bit CAN receive signal, one 32-bit CAN transmit signal and an application DID, so `meta/verification-inputs.json` records their configured endpoints. Run `ctest --test-dir <build> --output-on-failure` (add `-C Debug` for multi-config generators such as Visual Studio) or drive `ecu_host_batch` through its stdin batch interface.
 "#
         } else if verification.is_empty() {
             ""
@@ -390,7 +390,7 @@ This configuration has one 32-bit CAN receive signal, one 32-bit CAN transmit si
             r#"
 ## Configured CAN endpoints
 
-`meta/verification-inputs.json` records each configured endpoint's channel, CAN ID, frame format and length. Use those values in HostBatchV2 scripts with expectations from the application under test. Each channel number maps to its full physical channel path in the same file.
+`meta/verification-inputs.json` records each configured endpoint's channel, CAN ID, frame format and length. Use those values when driving `ecu_host_batch` against expectations from the application under test. Each channel number maps to its full physical channel path in the same file.
 "#
         }
     );

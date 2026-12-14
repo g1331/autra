@@ -167,6 +167,21 @@ fn parse_windows_path_entries(
     dirs
 }
 
+/// Return the ASCII-lowercased filename stem of a compiler path across both
+/// POSIX (`/`) and Windows (`\`) separators (stripping a trailing `.exe`).
+pub(crate) fn compiler_executable_stem(compiler_path: &Path) -> String {
+    let raw = compiler_path.to_string_lossy();
+    let leaf = raw.rsplit(['/', '\\']).next().unwrap_or(&raw);
+    let lower = leaf.to_ascii_lowercase();
+    lower.strip_suffix(".exe").unwrap_or(&lower).to_owned()
+}
+
+/// Return true when `compiler_path` names Microsoft Visual C++'s `cl` / `cl.exe`
+/// driver (and not `clang` or `clang-cl`).
+pub(crate) fn is_msvc_cl_compiler(compiler_path: &Path) -> bool {
+    compiler_executable_stem(compiler_path) == "cl"
+}
+
 /// Build the ordered list of conventional Windows CMake `bin` directories.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn windows_standard_cmake_dirs(
@@ -207,12 +222,245 @@ fn windows_standard_cmake_dirs(
     dirs
 }
 
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn parse_numeric_version_key(name: &str) -> Option<Vec<u64>> {
+    let mut parts = Vec::new();
+    for segment in name.split('.') {
+        if segment.is_empty() || !segment.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        parts.push(segment.parse::<u64>().ok()?);
+    }
+    (!parts.is_empty()).then_some(parts)
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_standard_vs_bases(
+    mut lookup: impl FnMut(&str) -> Option<String>,
+    existing_drives: &[char],
+) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    let mut bases = Vec::new();
+    let mut push_base = |candidate: String| {
+        let trimmed = candidate.trim().trim_end_matches(['\\', '/']);
+        if trimmed.is_empty() {
+            return;
+        }
+        if seen.insert(trimmed.to_ascii_lowercase()) {
+            bases.push(PathBuf::from(trimmed));
+        }
+    };
+
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(base) = lookup(var).filter(|value| !value.trim().is_empty()) {
+            let trimmed = base.trim_end_matches(['\\', '/']);
+            push_base(format!(r"{trimmed}\Microsoft Visual Studio"));
+        }
+    }
+
+    for &drive in existing_drives {
+        if drive.is_ascii_alphabetic() {
+            let letter = drive.to_ascii_uppercase();
+            push_base(format!(r"{letter}:\Program Files\Microsoft Visual Studio"));
+            push_base(format!(
+                r"{letter}:\Program Files (x86)\Microsoft Visual Studio"
+            ));
+        }
+    }
+
+    bases
+}
+
+/// Enumerate `<base>/<release>/<edition>` Visual Studio installation roots on disk.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn collect_vs_install_roots(
+    vs_bases: &[PathBuf],
+    env_vs_install_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    let mut roots = Vec::new();
+    let mut push_root = |candidate: PathBuf| {
+        if !candidate.is_dir() {
+            return;
+        }
+        let key = candidate.to_string_lossy().to_ascii_lowercase();
+        if seen.insert(key) {
+            roots.push(candidate);
+        }
+    };
+
+    if let Some(dir) = env_vs_install_dir {
+        push_root(dir.to_path_buf());
+    }
+
+    for base in vs_bases {
+        let Ok(releases) = std::fs::read_dir(base) else {
+            continue;
+        };
+        for release_entry in releases.flatten() {
+            let release_path = release_entry.path();
+            if !release_path.is_dir() {
+                continue;
+            }
+            if release_entry
+                .file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("Installer")
+            {
+                continue;
+            }
+            let Ok(editions) = std::fs::read_dir(&release_path) else {
+                continue;
+            };
+            for edition_entry in editions.flatten() {
+                let edition_path = edition_entry.path();
+                if edition_path.is_dir() {
+                    push_root(edition_path);
+                }
+            }
+        }
+    }
+
+    roots
+}
+
+/// Collect MSVC `cl.exe` bin directories (`Hostx64/x64` preferred over `Hostx86/x64`),
+/// ordered newest MSVC toolset version first regardless of VS folder naming (`18`, `2022`, etc.).
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_msvc_compiler_dirs_from_roots(
+    vs_roots: &[PathBuf],
+    vc_tools_install_dir: Option<&Path>,
+    vc_install_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    let mut dirs = Vec::new();
+    let mut push_unique = |candidate: PathBuf| {
+        if !candidate.is_dir() {
+            return;
+        }
+        let key = candidate.to_string_lossy().to_ascii_lowercase();
+        if seen.insert(key) {
+            dirs.push(candidate);
+        }
+    };
+
+    if let Some(vc_tools) = vc_tools_install_dir {
+        push_unique(vc_tools.join("bin").join("Hostx64").join("x64"));
+        push_unique(vc_tools.join("bin").join("Hostx86").join("x64"));
+    }
+
+    let mut vc_roots = Vec::new();
+    if let Some(vc_install) = vc_install_dir {
+        vc_roots.push(vc_install.to_path_buf());
+    }
+    for vs_root in vs_roots {
+        vc_roots.push(vs_root.join("VC"));
+    }
+
+    let mut ranked: Vec<(Vec<u64>, u8, PathBuf)> = Vec::new();
+    for vc_root in vc_roots {
+        let msvc_root = vc_root.join("Tools").join("MSVC");
+        let Ok(toolsets) = std::fs::read_dir(&msvc_root) else {
+            continue;
+        };
+        for toolset in toolsets.flatten() {
+            let toolset_path = toolset.path();
+            if !toolset_path.is_dir() {
+                continue;
+            }
+            let version_key = parse_numeric_version_key(&toolset.file_name().to_string_lossy())
+                .unwrap_or_default();
+            for (host_rank, host_dir) in [(1u8, "Hostx64"), (0u8, "Hostx86")] {
+                let candidate = toolset_path.join("bin").join(host_dir).join("x64");
+                if candidate.is_dir() {
+                    ranked.push((version_key.clone(), host_rank, candidate));
+                }
+            }
+        }
+    }
+
+    ranked.sort_by(|left, right| {
+        right
+            .0
+            .cmp(&left.0)
+            .then_with(|| right.1.cmp(&left.1))
+            .then_with(|| left.2.cmp(&right.2))
+    });
+    for (_, _, dir) in ranked {
+        push_unique(dir);
+    }
+
+    dirs
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_vs_cmake_dirs_from_roots(vs_roots: &[PathBuf]) -> Vec<PathBuf> {
+    vs_roots
+        .iter()
+        .map(|root| {
+            root.join("Common7")
+                .join("IDE")
+                .join("CommonExtensions")
+                .join("Microsoft")
+                .join("CMake")
+                .join("CMake")
+                .join("bin")
+        })
+        .filter(|dir| dir.is_dir())
+        .collect()
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_vs_ninja_dirs_from_roots(vs_roots: &[PathBuf]) -> Vec<PathBuf> {
+    vs_roots
+        .iter()
+        .map(|root| {
+            root.join("Common7")
+                .join("IDE")
+                .join("CommonExtensions")
+                .join("Microsoft")
+                .join("CMake")
+                .join("Ninja")
+        })
+        .filter(|dir| dir.is_dir())
+        .collect()
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_vs_llvm_dirs_from_roots(vs_roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for root in vs_roots {
+        for candidate in [
+            root.join("VC")
+                .join("Tools")
+                .join("Llvm")
+                .join("x64")
+                .join("bin"),
+            root.join("VC").join("Tools").join("Llvm").join("bin"),
+        ] {
+            if candidate.is_dir() {
+                dirs.push(candidate);
+            }
+        }
+    }
+    dirs
+}
+
 #[cfg(windows)]
 mod windows_discovery {
-    use super::{parse_windows_path_entries, windows_standard_cmake_dirs};
+    use super::{
+        collect_vs_install_roots, parse_windows_path_entries,
+        windows_msvc_compiler_dirs_from_roots, windows_standard_cmake_dirs,
+        windows_standard_vs_bases, windows_vs_cmake_dirs_from_roots,
+        windows_vs_llvm_dirs_from_roots, windows_vs_ninja_dirs_from_roots,
+    };
     use std::ffi::{OsString, c_void};
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     type Hkey = *mut c_void;
 
@@ -308,6 +556,69 @@ mod windows_discovery {
         std::env::var(name).ok()
     }
 
+    fn existing_windows_drives() -> Vec<char> {
+        ['C', 'D', 'E', 'F']
+            .into_iter()
+            .filter(|drive| Path::new(&format!(r"{drive}:\")).exists())
+            .collect()
+    }
+
+    fn vswhere_install_roots() -> Vec<PathBuf> {
+        let mut candidates = Vec::new();
+        if let Some(base) =
+            lookup_env_string("ProgramFiles(x86)").filter(|value| !value.trim().is_empty())
+        {
+            candidates.push(
+                PathBuf::from(base.trim_end_matches(['\\', '/']))
+                    .join("Microsoft Visual Studio")
+                    .join("Installer")
+                    .join("vswhere.exe"),
+            );
+        }
+        candidates.push(PathBuf::from(
+            r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe",
+        ));
+        let Some(vswhere) = candidates.into_iter().find(|path| path.is_file()) else {
+            return Vec::new();
+        };
+        let Ok(output) = Command::new(vswhere)
+            .args([
+                "-products",
+                "*",
+                "-requires",
+                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                "-property",
+                "installationPath",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        else {
+            return Vec::new();
+        };
+        if !output.status.success() {
+            return Vec::new();
+        }
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_dir())
+            .collect()
+    }
+
+    fn discover_vs_install_roots(drives: &[char]) -> Vec<PathBuf> {
+        let bases = windows_standard_vs_bases(lookup_env_string, drives);
+        let env_vs = lookup_env_string("VSINSTALLDIR")
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
+        let mut roots = collect_vs_install_roots(&bases, env_vs.as_deref());
+        if roots.is_empty() {
+            roots = vswhere_install_roots();
+        }
+        roots
+    }
+
     pub(super) fn extra_build_tool_dirs(tool_name: &str) -> Vec<PathBuf> {
         let mut dirs = Vec::new();
         for (root, subkey) in [
@@ -322,12 +633,36 @@ mod windows_discovery {
             }
         }
 
-        if matches!(tool_name, "cmake" | "ctest") {
-            let drives: Vec<char> = ['C', 'D', 'E', 'F']
-                .into_iter()
-                .filter(|drive| Path::new(&format!(r"{drive}:\")).exists())
-                .collect();
-            dirs.extend(windows_standard_cmake_dirs(lookup_env_string, &drives));
+        let drives = existing_windows_drives();
+        match tool_name {
+            "gcc" => {
+                let vs_roots = discover_vs_install_roots(&drives);
+                let vc_tools = lookup_env_string("VCToolsInstallDir")
+                    .filter(|value| !value.trim().is_empty())
+                    .map(PathBuf::from);
+                let vc_install = lookup_env_string("VCINSTALLDIR")
+                    .filter(|value| !value.trim().is_empty())
+                    .map(PathBuf::from);
+                dirs.extend(windows_msvc_compiler_dirs_from_roots(
+                    &vs_roots,
+                    vc_tools.as_deref(),
+                    vc_install.as_deref(),
+                ));
+            }
+            "cmake" | "ctest" => {
+                dirs.extend(windows_standard_cmake_dirs(lookup_env_string, &drives));
+                let vs_roots = discover_vs_install_roots(&drives);
+                dirs.extend(windows_vs_cmake_dirs_from_roots(&vs_roots));
+            }
+            "ninja" => {
+                let vs_roots = discover_vs_install_roots(&drives);
+                dirs.extend(windows_vs_ninja_dirs_from_roots(&vs_roots));
+            }
+            "objdump" => {
+                let vs_roots = discover_vs_install_roots(&drives);
+                dirs.extend(windows_vs_llvm_dirs_from_roots(&vs_roots));
+            }
+            _ => {}
         }
 
         dirs
@@ -336,6 +671,7 @@ mod windows_discovery {
 
 /// Candidate executable basenames searched during automatic toolchain discovery.
 pub const COMPILER_CANDIDATES: &[&str] = &["gcc", "clang"];
+pub const WINDOWS_COMPILER_CANDIDATES: &[&str] = &["gcc", "clang", "cl"];
 pub const OBJDUMP_CANDIDATES: &[&str] = &["objdump", "llvm-objdump"];
 pub const GIT_CANDIDATES: &[&str] = &["git"];
 pub const PYTHON_CANDIDATES: &[&str] = &["python3", "python"];
@@ -387,7 +723,7 @@ impl ExecutionToolKind {
 
     pub const fn display_name(self) -> &'static str {
         match self {
-            Self::Compiler => "C Compiler (GCC / Clang)",
+            Self::Compiler => "C Compiler (GCC / Clang / MSVC)",
             Self::Cmake => "CMake",
             Self::Ninja => "Ninja",
             Self::Objdump => "Objdump",
@@ -591,9 +927,14 @@ where
     F: Fn(&str) -> Option<OsString>,
     E: Fn(&str) -> Vec<PathBuf>,
 {
+    let compiler_candidates = if append_exe {
+        WINDOWS_COMPILER_CANDIDATES
+    } else {
+        COMPILER_CANDIDATES
+    };
     let compiler = resolve_single_tool(
         ExecutionToolKind::Compiler,
-        COMPILER_CANDIDATES,
+        compiler_candidates,
         configured.and_then(|c| c.compiler.as_deref()),
         &[],
         &env_lookup,
@@ -1404,5 +1745,126 @@ mod tests {
             ToolDiscoverySource::EnvironmentOverride
         );
         assert!(!discovered.ninja.file_exists);
+    }
+
+    #[test]
+    fn msvc_cl_detection_and_windows_visual_studio_discovery_order_newest_toolset_first() {
+        assert!(is_msvc_cl_compiler(Path::new(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.42.34433\bin\Hostx64\x64\cl.exe"
+        )));
+        assert!(is_msvc_cl_compiler(Path::new(r"C:\Tools\CL.EXE")));
+        assert!(is_msvc_cl_compiler(Path::new("/opt/msvc/cl")));
+        assert!(!is_msvc_cl_compiler(Path::new(
+            r"C:\Program Files\LLVM\bin\clang-cl.exe"
+        )));
+        assert!(!is_msvc_cl_compiler(Path::new(
+            r"C:\Program Files\LLVM\bin\clang.exe"
+        )));
+        assert!(!is_msvc_cl_compiler(Path::new(
+            r"C:\msys64\mingw64\bin\gcc.exe"
+        )));
+        assert!(!is_msvc_cl_compiler(Path::new("/usr/bin/cc")));
+
+        let temp = TempDir::new("msvc-vs-discovery");
+        let env = HashMap::from([
+            ("ProgramFiles", r"C:\Program Files"),
+            ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+        ]);
+        let standard_vs = windows_standard_vs_bases(
+            |key| env.get(key).map(|value| (*value).to_owned()),
+            &['C', 'D'],
+        );
+        assert_eq!(
+            standard_vs,
+            vec![
+                PathBuf::from(r"C:\Program Files\Microsoft Visual Studio"),
+                PathBuf::from(r"C:\Program Files (x86)\Microsoft Visual Studio"),
+                PathBuf::from(r"D:\Program Files\Microsoft Visual Studio"),
+                PathBuf::from(r"D:\Program Files (x86)\Microsoft Visual Studio"),
+            ]
+        );
+        let vs_base = temp.0.join("Microsoft Visual Studio");
+        let cl_old = temp.create_file(
+            "Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.9.10000/bin/Hostx64/x64/cl.exe",
+        );
+        let cl_mid = temp.create_file(
+            "Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/14.42.34433/bin/Hostx64/x64/cl.exe",
+        );
+        let cl_new_x86 = temp.create_file(
+            "Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.50.35000/bin/Hostx86/x64/cl.exe",
+        );
+        let cl_new_x64 = temp.create_file(
+            "Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.50.35000/bin/Hostx64/x64/cl.exe",
+        );
+        // Installer directory must be ignored when scanning VS installations.
+        temp.create_file("Microsoft Visual Studio/Installer/vswhere.exe");
+        let vs_cmake = temp.create_file(
+            "Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe",
+        );
+        let vs_ninja = temp.create_file(
+            "Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe",
+        );
+        let vs_objdump = temp.create_file(
+            "Microsoft Visual Studio/18/Enterprise/VC/Tools/Llvm/x64/bin/llvm-objdump.exe",
+        );
+
+        let roots = collect_vs_install_roots(&[vs_base], None);
+        assert_eq!(roots.len(), 2);
+
+        let msvc_dirs = windows_msvc_compiler_dirs_from_roots(&roots, None, None);
+        assert_eq!(
+            msvc_dirs,
+            vec![
+                cl_new_x64.parent().unwrap().to_path_buf(),
+                cl_new_x86.parent().unwrap().to_path_buf(),
+                cl_mid.parent().unwrap().to_path_buf(),
+                cl_old.parent().unwrap().to_path_buf(),
+            ]
+        );
+        assert_eq!(
+            windows_vs_cmake_dirs_from_roots(&roots),
+            vec![vs_cmake.parent().unwrap().to_path_buf()]
+        );
+        assert_eq!(
+            windows_vs_ninja_dirs_from_roots(&roots),
+            vec![vs_ninja.parent().unwrap().to_path_buf()]
+        );
+        assert_eq!(
+            windows_vs_llvm_dirs_from_roots(&roots),
+            vec![vs_objdump.parent().unwrap().to_path_buf()]
+        );
+
+        // Windows discovery falls back to cl.exe when gcc/clang are absent, while Unix ignores cl.
+        let win_discovered = discover_toolchain_with(
+            None,
+            |_| None,
+            |tool| match tool {
+                "gcc" => msvc_dirs.clone(),
+                "cmake" => windows_vs_cmake_dirs_from_roots(&roots),
+                "ninja" => windows_vs_ninja_dirs_from_roots(&roots),
+                "objdump" => windows_vs_llvm_dirs_from_roots(&roots),
+                _ => Vec::new(),
+            },
+            true,
+        );
+        assert_eq!(win_discovered.compiler.path.as_ref(), Some(&cl_new_x64));
+        assert_eq!(
+            win_discovered.compiler.source,
+            ToolDiscoverySource::AutoDiscovered
+        );
+        assert_eq!(win_discovered.cmake.path.as_ref(), Some(&vs_cmake));
+        assert_eq!(win_discovered.ninja.path.as_ref(), Some(&vs_ninja));
+        assert_eq!(win_discovered.objdump.path.as_ref(), Some(&vs_objdump));
+
+        let unix_cl = temp.create_file("unix-bin/cl");
+        let unix_env =
+            HashMap::from([("PATH", unix_cl.parent().unwrap().as_os_str().to_os_string())]);
+        let unix_discovered = discover_toolchain_with(
+            None,
+            |key| unix_env.get(key).cloned(),
+            |_| Vec::new(),
+            false,
+        );
+        assert_eq!(unix_discovered.compiler.path, None);
     }
 }

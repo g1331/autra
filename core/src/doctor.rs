@@ -7,12 +7,16 @@
 
 use crate::execution::{CompletionPolicy, ProcessOwner, ProcessSpec, ProcessStatus, monotonic_ns};
 use crate::generator::remove_dir_all_best_effort;
-use crate::integration::handoff::{cmake_build_argv, cmake_configure_argv};
+use crate::integration::handoff::{
+    MULTI_CONFIG_BUILD_CONFIG, cmake_build_argv, cmake_configure_argv_with_mingw_fallback,
+    cmake_process_env, find_sibling_mingw_make, is_multi_config_build_dir,
+    resolve_built_binary_path,
+};
 use crate::message::LocalizedText;
 use crate::target::{
     BuildTarget, DiscoveredToolchain, ExecutionSettings, ExecutionToolKind, ResolvedToolEntry,
-    ToolDiscoverySource, ToolPathOverrides, discover_toolchain, is_executable_file,
-    strip_windows_verbatim_prefix,
+    ToolDiscoverySource, ToolPathOverrides, compiler_executable_stem, discover_toolchain,
+    is_executable_file, is_msvc_cl_compiler, strip_windows_verbatim_prefix,
 };
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -52,7 +56,14 @@ project(autra_toolchain_smoke LANGUAGES C)
 if(AUTRA_DISALLOW_MSVC AND CMAKE_C_COMPILER_ID STREQUAL "MSVC")
     message(FATAL_ERROR "CMake selected MSVC via generator '${CMAKE_GENERATOR}' instead of the configured GCC/Clang compiler. Install or configure Ninja (or MinGW Makefiles) to use GCC/Clang on Windows.")
 endif()
-set(CMAKE_C_STANDARD 99)
+if(AUTRA_REQUIRE_MSVC AND NOT CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+    message(FATAL_ERROR "CMake selected '${CMAKE_C_COMPILER_ID}' via generator '${CMAKE_GENERATOR}' instead of the configured MSVC compiler.")
+endif()
+if(MSVC)
+    set(CMAKE_C_STANDARD 11)
+else()
+    set(CMAKE_C_STANDARD 99)
+endif()
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_executable(toolchain_smoke "${CMAKE_SOURCE_DIR}/smoke.c")
 "#;
@@ -365,11 +376,22 @@ fn parse_tool_version(kind: ExecutionToolKind, output: &str) -> Option<ParsedVer
 
     match kind {
         ExecutionToolKind::Compiler => {
-            if lower_first.contains("objdump") || lower_first.contains("binutils") {
+            if lower_first.contains("objdump")
+                || lower_first.contains("binutils")
+                || lower_first.contains("cmake")
+                || lower_first.contains("linker")
+                || lower_first.contains("library manager")
+                || lower_first.contains("dumper")
+            {
                 return None;
             }
             let flavor = if lower_first.contains("clang") || lower_full.contains("clang version") {
                 Some("Clang")
+            } else if (lower_first.contains("microsoft")
+                && (lower_first.contains("c/c++") || lower_first.contains("optimizing compiler")))
+                || (lower_full.contains("microsoft") && lower_full.contains("c/c++"))
+            {
+                Some("MSVC")
             } else if lower_first.contains("gcc")
                 || lower_first.starts_with("cc ")
                 || lower_first.starts_with("cc.exe")
@@ -380,7 +402,8 @@ fn parse_tool_version(kind: ExecutionToolKind, output: &str) -> Option<ParsedVer
                 None
             };
             let flavor_name = flavor?;
-            // GCC often prints distro info in parentheses like `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`.
+            // GCC often prints distro info in parentheses like `gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`,
+            // and MSVC prints `Microsoft (R) C/C++ ... 19.42.34435`.
             // Prefer the trailing version after the last `)` when present.
             let candidate_text = first_line
                 .rsplit_once(')')
@@ -476,6 +499,7 @@ fn minimum_version_for(
     match kind {
         ExecutionToolKind::Compiler => match flavor {
             Some("Clang") => ((10, 0), "10.0"),
+            Some("MSVC") => ((19, 30), "19.30"),
             _ => ((9, 0), "9.0"),
         },
         ExecutionToolKind::Cmake => ((3, 20), "3.20"),
@@ -531,13 +555,37 @@ pub fn create_doctor_process_owner(
     ProcessOwner::new()
 }
 
+fn version_probe_argv(path: &Path) -> Vec<OsString> {
+    // MSVC `cl.exe` does not support `--version` (it exits non-zero with D8003);
+    // invoking `cl.exe` with no arguments prints its compiler banner to stderr and exits 0.
+    if is_msvc_cl_compiler(path) {
+        vec![path.as_os_str().to_os_string()]
+    } else {
+        vec![path.as_os_str().to_os_string(), OsString::from("--version")]
+    }
+}
+
+fn select_probe_output(path: &Path, stdout: String, stderr: String) -> String {
+    if is_msvc_cl_compiler(path) {
+        if !stderr.trim().is_empty() {
+            stderr
+        } else {
+            stdout
+        }
+    } else if stdout.trim().is_empty() {
+        stderr
+    } else {
+        stdout
+    }
+}
+
 fn probe_version(
     path: &Path,
     logs: &Path,
     owner: &ProcessOwner,
 ) -> Result<(String, Option<String>), ProbeError> {
     let mut spec = ProcessSpec::for_duration(
-        vec![path.as_os_str().to_os_string(), OsString::from("--version")],
+        version_probe_argv(path),
         logs.to_path_buf(),
         Vec::new(),
         VERSION_PROBE_TIMEOUT,
@@ -579,11 +627,7 @@ fn probe_version(
         return Err(ProbeError::LaunchOrExit(combined));
     }
 
-    let combined = if stdout.trim().is_empty() {
-        stderr
-    } else {
-        stdout
-    };
+    let combined = select_probe_output(path, stdout, stderr);
     let first = first_non_empty_line(&combined);
     Ok((combined, first))
 }
@@ -1061,6 +1105,7 @@ pub fn run_toolchain_doctor(
 fn run_smoke_step(
     argv: Vec<OsString>,
     cwd: &Path,
+    env: Vec<(OsString, OsString)>,
     logs: &Path,
     deadline_ns: u64,
     owner: &ProcessOwner,
@@ -1068,7 +1113,7 @@ fn run_smoke_step(
     let spec = ProcessSpec {
         argv,
         cwd: cwd.to_path_buf(),
-        env: Vec::new(),
+        env,
         deadline_ns,
         log_directory: logs.to_path_buf(),
         stdin_stream: false,
@@ -1119,49 +1164,20 @@ fn run_smoke_step(
     }
 }
 
-fn smoke_binary_path(build_dir: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let direct = build_dir.join("toolchain_smoke.exe");
-        if direct.is_file() {
-            return direct;
-        }
-        for subdir in ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"] {
-            let nested = build_dir.join(subdir).join("toolchain_smoke.exe");
-            if nested.is_file() {
-                return nested;
-            }
-        }
-        direct
-    }
-    #[cfg(not(windows))]
-    {
-        build_dir.join("toolchain_smoke")
+fn smoke_binary_name() -> &'static str {
+    if cfg!(windows) {
+        "toolchain_smoke.exe"
+    } else {
+        "toolchain_smoke"
     }
 }
 
 fn compiler_disallows_msvc(compiler_path: &Path) -> bool {
-    let stem = compiler_path
-        .file_stem()
-        .or_else(|| compiler_path.file_name())
-        .and_then(|name| name.to_str())
-        .map(|name| name.to_ascii_lowercase())
-        .unwrap_or_default();
+    let stem = compiler_executable_stem(compiler_path);
     if stem.contains("clang-cl") {
         return false;
     }
     stem.contains("gcc") || stem.contains("clang") || stem == "cc"
-}
-
-fn find_sibling_mingw_make(compiler_path: &Path) -> Option<PathBuf> {
-    let parent = compiler_path.parent()?;
-    for name in ["mingw32-make.exe", "mingw32-make"] {
-        let candidate = parent.join(name);
-        if is_executable_file(&candidate) {
-            return Some(strip_windows_verbatim_prefix(&candidate));
-        }
-    }
-    None
 }
 
 fn smoke_cmake_configure_argv(
@@ -1173,22 +1189,21 @@ fn smoke_cmake_configure_argv(
     is_windows: bool,
     mingw_make: Option<&Path>,
 ) -> Vec<OsString> {
-    let mut argv = cmake_configure_argv(cmake_path, src_dir, build_dir, ninja_path, compiler_path);
     let disallow_msvc = compiler_disallows_msvc(compiler_path);
-    if is_windows
-        && ninja_path.is_none()
-        && disallow_msvc
-        && let Some(make_path) = mingw_make
-    {
-        let make_path = strip_windows_verbatim_prefix(make_path);
-        argv.push("-G".into());
-        argv.push("MinGW Makefiles".into());
-        let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
-        make_arg.push(make_path.as_os_str());
-        argv.push(make_arg);
-    }
+    let require_msvc = is_msvc_cl_compiler(compiler_path);
+    let mut argv = cmake_configure_argv_with_mingw_fallback(
+        cmake_path,
+        src_dir,
+        build_dir,
+        ninja_path,
+        compiler_path,
+        is_windows,
+        if disallow_msvc { mingw_make } else { None },
+    );
     if disallow_msvc {
         argv.push("-DAUTRA_DISALLOW_MSVC=ON".into());
+    } else if require_msvc {
+        argv.push("-DAUTRA_REQUIRE_MSVC=ON".into());
     }
     argv
 }
@@ -1479,11 +1494,13 @@ fn run_toolchain_smoke_with_discovered(
     }
 
     // 2. CMake configure (reusing the exact same argv builder & `\\?\` stripping as ECU builds)
-    let mingw_make = if cfg!(windows) && ninja_path.is_none() {
-        find_sibling_mingw_make(compiler_path)
-    } else {
-        None
-    };
+    let mingw_make =
+        if cfg!(windows) && ninja_path.is_none() && compiler_disallows_msvc(compiler_path) {
+            find_sibling_mingw_make(compiler_path)
+        } else {
+            None
+        };
+    let cmake_env = cmake_process_env(compiler_path);
     let configure_argv = smoke_cmake_configure_argv(
         cmake_path,
         &src_dir,
@@ -1493,9 +1510,14 @@ fn run_toolchain_smoke_with_discovered(
         cfg!(windows),
         mingw_make.as_deref(),
     );
-    if let Err((status, stdout, stderr)) =
-        run_smoke_step(configure_argv, &src_dir, &logs_dir, deadline_ns, owner)
-    {
+    if let Err((status, stdout, stderr)) = run_smoke_step(
+        configure_argv,
+        &src_dir,
+        cmake_env.clone(),
+        &logs_dir,
+        deadline_ns,
+        owner,
+    ) {
         drop(owned_fallback);
         drop(temp_root);
         let summary = if status == ProcessStatus::Timeout {
@@ -1510,10 +1532,16 @@ fn run_toolchain_smoke_with_discovered(
     }
 
     // 3. CMake build
-    let build_argv = cmake_build_argv(cmake_path, &build_dir, &["toolchain_smoke"]);
-    if let Err((status, stdout, stderr)) =
-        run_smoke_step(build_argv, &src_dir, &logs_dir, deadline_ns, owner)
-    {
+    let build_config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
+    let build_argv = cmake_build_argv(cmake_path, &build_dir, &["toolchain_smoke"], build_config);
+    if let Err((status, stdout, stderr)) = run_smoke_step(
+        build_argv,
+        &src_dir,
+        cmake_env,
+        &logs_dir,
+        deadline_ns,
+        owner,
+    ) {
         drop(owned_fallback);
         drop(temp_root);
         let summary = if status == ProcessStatus::Timeout {
@@ -1528,24 +1556,28 @@ fn run_toolchain_smoke_with_discovered(
     }
 
     // 4. Execute compiled binary and verify output marker
-    let binary = strip_windows_verbatim_prefix(&smoke_binary_path(&build_dir));
-    if !binary.is_file() {
-        drop(owned_fallback);
-        drop(temp_root);
-        return (
-            fail_report(
-                ToolchainSmokeStage::Execute,
-                crate::product_message!("backend.doctor.smoke_execute_failed"),
-                String::new(),
-                format!("Compiled smoke binary missing at {}", binary.display()),
-            ),
-            Some(temp_path_record),
-        );
-    }
+    let binary = match resolve_built_binary_path(&build_dir, smoke_binary_name(), build_config) {
+        Some(path) => strip_windows_verbatim_prefix(&path),
+        None => {
+            let expected = build_dir.join(smoke_binary_name());
+            drop(owned_fallback);
+            drop(temp_root);
+            return (
+                fail_report(
+                    ToolchainSmokeStage::Execute,
+                    crate::product_message!("backend.doctor.smoke_execute_failed"),
+                    String::new(),
+                    format!("Compiled smoke binary missing at {}", expected.display()),
+                ),
+                Some(temp_path_record),
+            );
+        }
+    };
 
     let exec_result = run_smoke_step(
         vec![binary.into_os_string()],
         &build_dir,
+        Vec::new(),
         &logs_dir,
         deadline_ns,
         owner,
@@ -1576,6 +1608,20 @@ fn run_toolchain_smoke_with_discovered(
                         stdout,
                         format!(
                             "Compiled binary was built with MSVC instead of configured compiler {}",
+                            compiler_path.display()
+                        ),
+                    ),
+                    Some(temp_path_record),
+                );
+            }
+            if is_msvc_cl_compiler(compiler_path) && !stdout.contains(SMOKE_MSVC_MARKER) {
+                return (
+                    fail_report(
+                        ToolchainSmokeStage::Execute,
+                        crate::product_message!("backend.doctor.smoke_configure_failed"),
+                        stdout,
+                        format!(
+                            "Compiled binary was not built with MSVC for configured compiler {}",
                             compiler_path.display()
                         ),
                     ),
@@ -2016,6 +2062,125 @@ mod tests {
             "backend.doctor.smoke_passed_cleanup_pending"
         );
         assert_eq!(retained["params"]["path"], src.display().to_string());
+    }
+
+    #[test]
+    fn msvc_compiler_version_probe_parse_and_smoke_configure() {
+        let msvc_en = parse_tool_version(
+            ExecutionToolKind::Compiler,
+            "Microsoft (R) C/C++ Optimizing Compiler Version 19.42.34435 for x64\nCopyright (C) Microsoft Corporation.  All rights reserved.",
+        )
+        .unwrap();
+        assert_eq!(msvc_en.display, "MSVC 19.42.34435");
+        assert_eq!(msvc_en.semver, (19, 42));
+        assert_eq!(msvc_en.flavor, Some("MSVC"));
+
+        let msvc_four_part = parse_tool_version(
+            ExecutionToolKind::Compiler,
+            "Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35207.1 for x64",
+        )
+        .unwrap();
+        assert_eq!(msvc_four_part.display, "MSVC 19.44.35207");
+        assert_eq!(msvc_four_part.semver, (19, 44));
+
+        let msvc_zh = parse_tool_version(
+            ExecutionToolKind::Compiler,
+            "用于 x64 的 Microsoft (R) C/C++ 优化编译器 19.42.34435 版\n版权所有(C) Microsoft Corporation。保留所有权利。",
+        )
+        .unwrap();
+        assert_eq!(msvc_zh.display, "MSVC 19.42.34435");
+        assert_eq!(msvc_zh.semver, (19, 42));
+
+        let msvc_de = parse_tool_version(
+            ExecutionToolKind::Compiler,
+            "Microsoft (R) C/C++-Optimierungscompiler Version 19.38.33135 für x64",
+        )
+        .unwrap();
+        assert_eq!(msvc_de.display, "MSVC 19.38.33135");
+        assert_eq!(msvc_de.semver, (19, 38));
+
+        // Non-compiler Microsoft tools must be rejected instead of spoofing MSVC.
+        for spoof in [
+            "Microsoft (R) Incremental Linker Version 14.42.34435.0",
+            "Microsoft (R) Library Manager Version 14.42.34435.0",
+            "Microsoft (R) COFF/PE Dumper Version 14.42.34435.0",
+        ] {
+            assert!(
+                parse_tool_version(ExecutionToolKind::Compiler, spoof).is_none(),
+                "expected spoof rejection for {spoof:?}"
+            );
+        }
+
+        // Version floor check: >= 19.30 (VS 2022+) is Ok, older triggers Warning.
+        let cl = Path::new(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.42.34433\bin\Hostx64\x64\cl.exe",
+        );
+        let entry = synthetic_entry(
+            ExecutionToolKind::Compiler,
+            Some(cl.to_path_buf()),
+            ToolDiscoverySource::AutoDiscovered,
+            true,
+            true,
+        );
+        let modern_check = evaluate_probe_outcome(
+            &entry,
+            Some(cl.display().to_string()),
+            &cl.display().to_string(),
+            Ok((
+                "Microsoft (R) C/C++ Optimizing Compiler Version 19.42.34435 for x64".into(),
+                Some("Microsoft (R) C/C++ Optimizing Compiler Version 19.42.34435 for x64".into()),
+            )),
+        );
+        assert_eq!(modern_check.status, ToolchainToolStatus::Ok);
+        assert_eq!(modern_check.version.as_deref(), Some("MSVC 19.42.34435"));
+        assert!(modern_check.remedy.is_none());
+
+        let legacy_check = evaluate_probe_outcome(
+            &entry,
+            Some(cl.display().to_string()),
+            &cl.display().to_string(),
+            Ok((
+                "Microsoft (R) C/C++ Optimizing Compiler Version 19.27.29111 for x64".into(),
+                Some("Microsoft (R) C/C++ Optimizing Compiler Version 19.27.29111 for x64".into()),
+            )),
+        );
+        assert_eq!(legacy_check.status, ToolchainToolStatus::Warning);
+        let legacy_wire = serde_json::to_value(legacy_check.remedy.as_ref().unwrap()).unwrap();
+        assert_eq!(legacy_wire["key"], "backend.doctor.remedy_version_old");
+        assert_eq!(legacy_wire["params"]["minimum"], "19.30");
+
+        // Probe invocation and output stream selection for cl.exe vs gcc.
+        assert_eq!(version_probe_argv(cl), vec![cl.as_os_str().to_os_string()]);
+        let gcc = Path::new(r"C:\msys64\mingw64\bin\gcc.exe");
+        assert_eq!(
+            version_probe_argv(gcc),
+            vec![gcc.as_os_str().to_os_string(), OsString::from("--version")]
+        );
+        let selected = select_probe_output(
+            cl,
+            "usage: cl [ option... ] filename...\n".into(),
+            "Microsoft (R) C/C++ Optimizing Compiler Version 19.42.34435 for x64\n".into(),
+        );
+        assert!(selected.starts_with("Microsoft (R) C/C++"));
+
+        // Smoke configure for cl.exe uses default VS generator and requires MSVC.
+        let cmake = Path::new(r"C:\Program Files\CMake\bin\cmake.exe");
+        let ninja = Path::new(r"C:\Tools\ninja.exe");
+        let src = Path::new(r"C:\temp\src");
+        let build = Path::new(r"C:\temp\build");
+        let smoke_args: Vec<String> =
+            smoke_cmake_configure_argv(cmake, src, build, Some(ninja), cl, true, None)
+                .into_iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+        assert!(!smoke_args.contains(&"Ninja".to_string()));
+        assert!(
+            !smoke_args
+                .iter()
+                .any(|arg| arg.starts_with("-DCMAKE_C_COMPILER="))
+        );
+        assert!(!smoke_args.contains(&"-DAUTRA_DISALLOW_MSVC=ON".to_string()));
+        assert!(smoke_args.contains(&"-DAUTRA_REQUIRE_MSVC=ON".to_string()));
     }
 }
 
