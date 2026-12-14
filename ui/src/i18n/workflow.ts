@@ -202,6 +202,57 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       '已新增 CAN 通道 {{channel}}（{{frames}} 帧 / {{signals}} 信号），可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.channelAddedWithRemap':
       '已新增 CAN 通道 {{channel}}（{{frames}} 帧 / {{signals}} 信号，{{remapped}} 项重映射），可按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.removeTitle': '移除 CAN 通道：{{channel}}',
+    'workflow.dbc.removeScanning': '正在扫描通道对象归属、外部引用依赖与 ARXML 差异…',
+    'workflow.dbc.removeFailedEmpty': '未能生成通道移除预览，请查看上方错误详情后关闭重试。',
+    'workflow.dbc.removeChannelNotFound': '在当前工程中未找到 CAN 通道「{{channel}}」。',
+    'workflow.dbc.removeTabSummary': '影响摘要',
+    'workflow.dbc.removeTabDiff': 'ARXML 差异',
+    'workflow.dbc.removeTargetCluster': '目标集群',
+    'workflow.dbc.removeRemainingBadge': '剩余 {{count}} 通道',
+    'workflow.dbc.removeRemainingZeroBadge': '将进入 0 通道态',
+    'workflow.dbc.removeStatFrames': '−{{count}} 报文',
+    'workflow.dbc.removeStatSignals': '−{{count}} 信号',
+    'workflow.dbc.removeStatSignalGroups': '−{{count}} 信号组',
+    'workflow.dbc.removeStatObjects': '−{{count}} 配置对象',
+    'workflow.dbc.removeMetricChannel': '目标通道',
+    'workflow.dbc.removeMetricFrames': '清理报文',
+    'workflow.dbc.removeMetricSignals': '清理信号',
+    'workflow.dbc.removeMetricSignalGroups': '清理信号组',
+    'workflow.dbc.removeMetricObjects': '清理配置对象',
+    'workflow.dbc.removeMetricRemaining': '剩余通道数',
+    'workflow.dbc.removeBlockingBannerRefs':
+      '检测到 {{count}} 处阻断性外部引用（诊断、网关路由、SWC 或调度等），已禁用确认移除以防止悬空引用。',
+    'workflow.dbc.removeBlockingBannerErrors':
+      '检测到 {{count}} 项阻断性校验问题，已禁用确认移除。',
+    'workflow.dbc.removeBlockingBannerBoth':
+      '检测到 {{refs}} 处阻断性外部引用与 {{errors}} 项阻断性校验问题，已禁用确认移除。',
+    'workflow.dbc.removeZeroChannelHint':
+      '移除后工程将进入合法的 0 CAN 通道状态，其余模块配置保持无损；您可随时重新导入 DBC 新增通道，或按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.removeRefImpactsHeading': '外部引用影响定位（{{count}}）',
+    'workflow.dbc.removeRefColStatus': '类别与状态',
+    'workflow.dbc.removeRefColTarget': '待清理对象',
+    'workflow.dbc.removeRefColReferrer': '外部引用路径',
+    'workflow.dbc.removeRefColReason': '原因说明',
+    'workflow.dbc.removeRefBlockingTag': '阻断',
+    'workflow.dbc.removeRefAdvisoryTag': '提示',
+    'workflow.dbc.removeBlockingFindingsHeading': '阻断性检查告警（{{count}}）',
+    'workflow.dbc.removeFindingsHeading': '非 DBC 手写帧与变更提醒（{{count}}）',
+    'workflow.dbc.removeFindingSeverity.error': '阻断',
+    'workflow.dbc.removeFindingSeverity.warning': '提醒',
+    'workflow.dbc.removeFindingSeverity.info': '信息',
+    'workflow.dbc.removePreservedNoOtherChannels': '无其他剩余通道（将进入合法 0 通道态）',
+    'workflow.dbc.removeRemovedPathsHeading': '待清理 ARXML 路径清单（{{count}}）',
+    'workflow.dbc.removeNoDiffPreview': '当前存在阻断性问题，尚未生成可应用的 ARXML 补丁差异。',
+    'workflow.dbc.removeFooterBlocked': '存在 {{count}} 项阻断问题，无法移除通道',
+    'workflow.dbc.removeFooterReady':
+      '将移除通道 {{channel}} 并更新 {{files}} 个 ARXML 文件（可按 Ctrl+Z 一步撤销）',
+    'workflow.dbc.removeFooterReadyZero':
+      '将移除最后一条通道 {{channel}} 并更新 {{files}} 个 ARXML 文件（进入 0 通道态，可按 Ctrl+Z 一步撤销）',
+    'workflow.dbc.channelRemoved':
+      '已移除 CAN 通道 {{channel}}（清理 {{frames}} 帧 / {{signals}} 信号，剩余 {{remaining}} 通道），可按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.channelRemovedZero':
+      '已移除最后一条 CAN 通道 {{channel}}（清理 {{frames}} 帧 / {{signals}} 信号），当前进入 0 通道态，可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.deltaTargetChannel': '目标 CAN 通道',
     'workflow.dbc.deltaSelectChannel': '选择目标通道',
     'workflow.dbc.deltaFilePath': '新版 DBC 文件',
@@ -556,6 +607,61 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       'Added CAN channel {{channel}} ({{frames}} frames / {{signals}} signals). Press Ctrl+Z to undo in one step.',
     'workflow.dbc.channelAddedWithRemap':
       'Added CAN channel {{channel}} ({{frames}} frames / {{signals}} signals, {{remapped}} remapped). Press Ctrl+Z to undo in one step.',
+    'workflow.dbc.removeTitle': 'Remove CAN channel: {{channel}}',
+    'workflow.dbc.removeScanning':
+      'Scanning channel ownership, external references, and ARXML diff…',
+    'workflow.dbc.removeFailedEmpty':
+      'Could not build a removal preview. Inspect the error above and close to retry.',
+    'workflow.dbc.removeChannelNotFound':
+      'CAN channel "{{channel}}" was not found in the active project.',
+    'workflow.dbc.removeTabSummary': 'Impact summary',
+    'workflow.dbc.removeTabDiff': 'ARXML diff',
+    'workflow.dbc.removeTargetCluster': 'Target cluster',
+    'workflow.dbc.removeRemainingBadge': '{{count}} remaining',
+    'workflow.dbc.removeRemainingZeroBadge': 'Enters 0-channel state',
+    'workflow.dbc.removeStatFrames': '−{{count}} frames',
+    'workflow.dbc.removeStatSignals': '−{{count}} signals',
+    'workflow.dbc.removeStatSignalGroups': '−{{count}} groups',
+    'workflow.dbc.removeStatObjects': '−{{count}} objects',
+    'workflow.dbc.removeMetricChannel': 'Target channel',
+    'workflow.dbc.removeMetricFrames': 'Removed frames',
+    'workflow.dbc.removeMetricSignals': 'Removed signals',
+    'workflow.dbc.removeMetricSignalGroups': 'Removed signal groups',
+    'workflow.dbc.removeMetricObjects': 'Removed objects',
+    'workflow.dbc.removeMetricRemaining': 'Remaining channels',
+    'workflow.dbc.removeBlockingBannerRefs':
+      'Blocked by {{count}} external reference(s) (diagnostic, gateway route, SWC, or scheduling). Resolve external references before removing this channel.',
+    'workflow.dbc.removeBlockingBannerErrors':
+      'Blocked by {{count}} validation issue(s); confirm removal is disabled.',
+    'workflow.dbc.removeBlockingBannerBoth':
+      'Blocked by {{refs}} external reference(s) and {{errors}} validation issue(s); confirm removal is disabled.',
+    'workflow.dbc.removeZeroChannelHint':
+      'After removal, the project will enter a valid 0-channel state while other modules remain intact. You can re-import a DBC channel at any time or press Ctrl+Z to undo in one step.',
+    'workflow.dbc.removeRefImpactsHeading': 'External reference impacts ({{count}})',
+    'workflow.dbc.removeRefColStatus': 'Category & status',
+    'workflow.dbc.removeRefColTarget': 'Removed target',
+    'workflow.dbc.removeRefColReferrer': 'External reference path',
+    'workflow.dbc.removeRefColReason': 'Reason',
+    'workflow.dbc.removeRefBlockingTag': 'Blocking',
+    'workflow.dbc.removeRefAdvisoryTag': 'Advisory',
+    'workflow.dbc.removeBlockingFindingsHeading': 'Blocking alerts ({{count}})',
+    'workflow.dbc.removeFindingsHeading': 'Hand-authored frame & change notices ({{count}})',
+    'workflow.dbc.removeFindingSeverity.error': 'Blocking',
+    'workflow.dbc.removeFindingSeverity.warning': 'Notice',
+    'workflow.dbc.removeFindingSeverity.info': 'Info',
+    'workflow.dbc.removePreservedNoOtherChannels': 'No remaining channels (valid 0-channel state)',
+    'workflow.dbc.removeRemovedPathsHeading': 'ARXML paths to remove ({{count}})',
+    'workflow.dbc.removeNoDiffPreview':
+      'No applicable ARXML patch diff is available while blocking issues remain.',
+    'workflow.dbc.removeFooterBlocked': 'Blocked by {{count}} issue(s)',
+    'workflow.dbc.removeFooterReady':
+      'Removes channel {{channel}} across {{files}} ARXML file(s) (1-step Ctrl+Z undo)',
+    'workflow.dbc.removeFooterReadyZero':
+      'Removes the last channel {{channel}} across {{files}} ARXML file(s) (enters 0-channel state; 1-step Ctrl+Z undo)',
+    'workflow.dbc.channelRemoved':
+      'Removed CAN channel {{channel}} ({{frames}} frames / {{signals}} signals removed, {{remaining}} remaining). Press Ctrl+Z to undo in one step.',
+    'workflow.dbc.channelRemovedZero':
+      'Removed the last CAN channel {{channel}} ({{frames}} frames / {{signals}} signals removed); project is now in 0-channel state. Press Ctrl+Z to undo in one step.',
     'workflow.dbc.deltaTargetChannel': 'Target CAN channel',
     'workflow.dbc.deltaSelectChannel': 'Select target channel',
     'workflow.dbc.deltaFilePath': 'Updated .dbc file',

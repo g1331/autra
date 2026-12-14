@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { ContextMenu } from 'radix-ui';
 import {
   ChevronDown,
   ChevronUp,
@@ -9,6 +10,7 @@ import {
   Layers,
   Plus,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { composedMessage, message, useLocale } from '../../i18n';
 import { invoke } from '../../ipc';
@@ -17,6 +19,7 @@ import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
 import { SelectField } from '../../shared/ui/SelectField';
+import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import {
   buildByteRows,
@@ -39,7 +42,7 @@ import {
 } from './model';
 import { CommunicationNmPanel } from './CommunicationNmPanel';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
-import type { CommFrameView, CommSignalView, SignalScalingMeta } from './model';
+import type { CommChannelInfo, CommFrameView, CommSignalView, SignalScalingMeta } from './model';
 
 const dbcScalingCache = new Map<string, Map<string, SignalScalingMeta>>();
 
@@ -203,7 +206,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         comm.channels.find((ch) => ch.name.toLowerCase() === requestedChannel.toLowerCase())?.id ??
         null);
 
-  const activeChannelTab = resolvedRequestedChannel ?? comm.channels[0]?.id ?? 'GW';
+  const activeChannelTab =
+    resolvedRequestedChannel ?? (comm.channels.length > 0 ? comm.channels[0].id : '');
 
   const activeChannel = comm.channels.find((ch) => ch.id === activeChannelTab) ?? null;
   const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
@@ -273,17 +277,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
   const canExportDbc = !c.disabled && Boolean(c.workspace);
+  const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
   const dbcActionReason = !c.workspace
     ? message('shell.reason.noProject')
-    : c.disabled
-      ? c.busy
-        ? composedMessage('shell.busy', { operation: c.busy })
-        : message('shell.reason.backend')
-      : c.unapplied
-        ? message('shell.reason.draft')
-        : c.integrationInspection?.layers
-          ? message('shell.reason.layeredDbc')
-          : null;
+    : c.busy
+      ? composedMessage('shell.busy', { operation: c.busy })
+      : c.disabled
+        ? message('shell.reason.backend')
+        : hasStagedDrafts
+          ? message('shell.reason.draft')
+          : c.integrationInspection?.layers
+            ? message('shell.reason.layeredDbc')
+            : null;
   const dbcActionReasonText = dbcActionReason ? text(dbcActionReason) : undefined;
   const openUnifiedDbcDialog = () => {
     if (activeChannel && activeChannelTab !== 'GW') {
@@ -294,6 +299,20 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   };
   const openAddChannelDialog = () => {
     void c.openDbcDeltaUpdate(undefined, 'add');
+  };
+  const requestRemoveChannel = (ch: CommChannelInfo, idx: number) => {
+    if (dbcActionReason) return;
+    const adjacent =
+      ch.id === activeChannelTab
+        ? (comm.channels[idx + 1] ?? comm.channels[idx - 1] ?? null)
+        : (activeChannel ?? null);
+    void c.openCanChannelRemoval({
+      id: ch.id,
+      name: ch.name,
+      clusterPath: ch.clusterPath,
+      physicalChannelPath: ch.physicalChannelPath,
+      adjacentChannel: adjacent ? adjacent.name || adjacent.id : null,
+    });
   };
 
   const jumpToEcucTree = () => {
@@ -373,23 +392,68 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       {/* Channel Tabs + Gateway Tab */}
       <div className="comm-tab-strip">
         <div className="comm-tab-list" role="tablist" aria-label={t('editor.comm.channelTabs')}>
-          {comm.channels.map((ch) => (
-            <button
-              key={ch.id}
-              type="button"
-              role="tab"
-              aria-selected={activeChannelTab === ch.id}
-              className={`comm-tab-btn${activeChannelTab === ch.id ? ' active' : ''}`}
-              onClick={() => chooseChannelTab(ch.id)}
-            >
-              <span className="comm-tab-name">{ch.name}</span>
-              <span className="comm-tab-meta mono">
-                {ch.fdEnabled ? `FD ${ch.maxDlc}B` : `Classic ${ch.maxDlc}B`} · {ch.frameCount}
-              </span>
-              {ch.hasConflict ? (
-                <span className="status-pill-err">{t('editor.comm.conflictBadge')}</span>
-              ) : null}
-            </button>
+          {comm.channels.map((ch, idx) => (
+            <ContextMenu.Root key={ch.id}>
+              <ContextMenu.Trigger asChild>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeChannelTab === ch.id}
+                  data-testid={`comm-channel-tab-${ch.name}`}
+                  className={`comm-tab-btn${activeChannelTab === ch.id ? ' active' : ''}`}
+                  onClick={() => chooseChannelTab(ch.id)}
+                >
+                  <span className="comm-tab-name">{ch.name}</span>
+                  <span className="comm-tab-meta mono">
+                    {ch.fdEnabled ? `FD ${ch.maxDlc}B` : `Classic ${ch.maxDlc}B`} · {ch.frameCount}
+                  </span>
+                  {ch.hasConflict ? (
+                    <span className="status-pill-err">{t('editor.comm.conflictBadge')}</span>
+                  ) : null}
+                </button>
+              </ContextMenu.Trigger>
+              <ContextMenu.Portal>
+                <ContextMenu.Content
+                  className="menu-popup"
+                  loop
+                  data-testid={`comm-channel-context-menu-${ch.name}`}
+                >
+                  <ContextMenu.Item
+                    className="menu-item"
+                    disabled={Boolean(dbcActionReason)}
+                    title={dbcActionReasonText}
+                    data-testid={`comm-channel-menu-delta-${ch.name}`}
+                    onSelect={() => {
+                      if (!dbcActionReason) {
+                        void c.openDbcDeltaUpdate(ch.clusterPath || ch.name || ch.id, 'delta');
+                      }
+                    }}
+                  >
+                    <span>{t('action.dbcDeltaUpdate')}</span>
+                  </ContextMenu.Item>
+                  <ContextMenu.Separator />
+                  <ContextMenu.Item
+                    className="menu-item comm-menu-item-danger"
+                    disabled={Boolean(dbcActionReason)}
+                    title={dbcActionReasonText}
+                    data-testid={`comm-channel-menu-remove-${ch.name}`}
+                    onSelect={() => {
+                      if (!dbcActionReason) requestRemoveChannel(ch, idx);
+                    }}
+                  >
+                    <span className="comm-menu-item-label">
+                      <Trash2 size={iconSize.inline} aria-hidden="true" />
+                      <span>{t('action.removeCanChannel')}</span>
+                    </span>
+                  </ContextMenu.Item>
+                  {dbcActionReasonText ? (
+                    <small data-testid="comm-channel-menu-disabled-reason">
+                      {dbcActionReasonText}
+                    </small>
+                  ) : null}
+                </ContextMenu.Content>
+              </ContextMenu.Portal>
+            </ContextMenu.Root>
           ))}
           <button
             type="button"
@@ -487,6 +551,22 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             <p className="empty-state">{t('editor.comm.noRoutes')}</p>
           )}
         </section>
+      ) : !activeChannel ? (
+        <section className="comm-zero-channels" data-testid="comm-zero-channels">
+          <h2 className="comm-zero-channels-title">{t('editor.comm.zeroChannelsTitle')}</h2>
+          <p className="comm-zero-channels-hint">{t('editor.comm.zeroChannelsHint')}</p>
+          <button
+            type="button"
+            className="primary-button comm-zero-add-btn"
+            data-testid="comm-zero-add-channel-btn"
+            disabled={Boolean(dbcActionReason)}
+            title={dbcActionReasonText}
+            onClick={openAddChannelDialog}
+          >
+            <Plus size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.comm.zeroChannelsAddAction')}</span>
+          </button>
+        </section>
       ) : (
         <>
           {/* Channel Sub-View Switcher: Signal Matrix | Network Management & Bus-Off */}
@@ -505,7 +585,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 onClick={() => chooseChannelSubTab('matrix')}
                 data-testid="comm-subtab-matrix"
               >
-                {t('editor.comm.nm.tabMatrix', { count: activeChannel?.frameCount ?? 0 })}
+                {t('editor.comm.nm.tabMatrix', { count: activeChannel.frameCount })}
               </button>
               <button
                 type="button"
@@ -526,6 +606,34 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   </span>
                 ) : null}
               </button>
+            </div>
+            <div className="comm-channel-actions">
+              <Tooltip
+                label={
+                  dbcActionReasonText ??
+                  t('editor.comm.removeChannelTooltip', { channel: activeChannel.name })
+                }
+              >
+                <span
+                  className="comm-action-tooltip-wrap"
+                  tabIndex={dbcActionReason ? 0 : undefined}
+                >
+                  <button
+                    type="button"
+                    className="danger-button comm-remove-channel-btn"
+                    data-testid="comm-remove-channel-btn"
+                    disabled={Boolean(dbcActionReason)}
+                    title={dbcActionReasonText}
+                    onClick={() => {
+                      const idx = comm.channels.findIndex((item) => item.id === activeChannel.id);
+                      requestRemoveChannel(activeChannel, idx);
+                    }}
+                  >
+                    <Trash2 size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('action.removeCanChannel')}</span>
+                  </button>
+                </span>
+              </Tooltip>
             </div>
           </div>
 

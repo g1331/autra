@@ -268,6 +268,11 @@ export const editorResources: {
       '行内编辑可写报文与信号参数，下方 8/64 字节彩色信号位图实时联动检测位重叠与 DLC 越界',
     'editor.comm.exportChannelDbc': '按通道导出 DBC',
     'editor.comm.addChannel': '新增通道',
+    'editor.comm.removeChannelTooltip': '预览并移除当前 CAN 通道 {{channel}}',
+    'editor.comm.zeroChannelsTitle': '当前工程暂无 CAN 通道',
+    'editor.comm.zeroChannelsHint':
+      '工程已处于合法的 0 CAN 通道状态，其余模块配置保持完整；您可随时导入 DBC 新增通道，或按 Ctrl+Z 撤销上次移除。',
+    'editor.comm.zeroChannelsAddAction': '导入 DBC 新增 CAN 通道',
     'editor.comm.channelTabs': 'CAN 通道切换',
     'editor.comm.conflictBadge': '冲突',
     'editor.comm.gatewayTab': '跨通道路由网关',
@@ -1344,6 +1349,11 @@ export const editorResources: {
       'Edit writable frame and signal parameters inline; the 8/64-byte signal bit grid detects overlaps and DLC overflows live',
     'editor.comm.exportChannelDbc': 'Export channel DBC',
     'editor.comm.addChannel': 'Add channel',
+    'editor.comm.removeChannelTooltip': 'Preview and remove CAN channel {{channel}}',
+    'editor.comm.zeroChannelsTitle': 'No CAN channels in this project',
+    'editor.comm.zeroChannelsHint':
+      'The project is in a valid 0-channel state with other module configurations intact. Import a DBC to add a channel at any time, or press Ctrl+Z to undo the last removal.',
+    'editor.comm.zeroChannelsAddAction': 'Import DBC to add CAN channel',
     'editor.comm.channelTabs': 'CAN channels',
     'editor.comm.conflictBadge': 'Conflict',
     'editor.comm.gatewayTab': 'Cross-channel gateway',

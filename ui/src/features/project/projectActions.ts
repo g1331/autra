@@ -1,5 +1,5 @@
 import { integrationPayload } from '../editing/signalSettings';
-import { composedMessage, message, translate } from '../../i18n';
+import { composedMessage, message, ProductError, translate } from '../../i18n';
 import type { Text } from '../../i18n';
 import { invoke } from '../../ipc';
 import { openNativeDialog } from '../../ipc/dialog';
@@ -833,6 +833,298 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
   }
 
+  async function openCanChannelRemoval(target: {
+    id?: string;
+    name: string;
+    clusterPath?: string | null;
+    physicalChannelPath?: string | null;
+    adjacentChannel?: string | null;
+  }) {
+    const current = stateRef.current;
+    if (!native || running.current) return;
+    if (!current.workspace) return;
+    if (current.integrationInspection?.layers) {
+      setNotice({ tone: 'error', text: message('shell.reason.layeredDbc') });
+      return;
+    }
+    if (current.changes.length > 0 || current.integrationUnapplied) {
+      setNotice({ tone: 'error', text: message('shell.reason.draft') });
+      return;
+    }
+
+    rememberDialogOpener();
+    const label = message('activity.previewCanChannelRemoval');
+    const generation = epoch.current;
+    running.current = true;
+    let resolvedClusterPath = target.clusterPath?.trim() ?? '';
+    const adjacentChannel = target.adjacentChannel ?? null;
+
+    patchState({
+      busy: label,
+      notice: null,
+      canChannelRemovalOpen: true,
+      canChannelRemovalTarget: {
+        clusterPath: resolvedClusterPath,
+        channelName: target.name,
+        adjacentChannel,
+      },
+      canChannelRemovalPreview: null,
+      canChannelRemovalDiffPath: '',
+    });
+
+    try {
+      if (!resolvedClusterPath) {
+        const channels = await call('list_dbc_channels');
+        if (generation !== epoch.current) return;
+        const physicalPath = target.physicalChannelPath?.trim() ?? '';
+        const trimmedName = target.name.trim();
+        const trimmedId = target.id?.trim() ?? '';
+        const matched =
+          (physicalPath
+            ? channels.find(
+                (ch) =>
+                  ch.clusterPath === physicalPath || physicalPath.startsWith(`${ch.clusterPath}/`),
+              )
+            : undefined) ??
+          (() => {
+            const nameMatches = channels.filter(
+              (ch) =>
+                ch.channelName === trimmedName ||
+                ch.clusterShortName === trimmedName ||
+                ch.channelName.toLowerCase() === trimmedName.toLowerCase() ||
+                (trimmedId !== '' &&
+                  (ch.channelName === trimmedId ||
+                    ch.clusterShortName === trimmedId ||
+                    ch.channelName.toLowerCase() === trimmedId.toLowerCase())),
+            );
+            return nameMatches.length === 1 ? nameMatches[0] : undefined;
+          })() ??
+          (channels.length === 1 ? channels[0] : undefined);
+        if (!matched) {
+          throw new ProductError(
+            message('workflow.dbc.removeChannelNotFound', { channel: target.name }),
+          );
+        }
+        resolvedClusterPath = matched.clusterPath;
+        patchState({
+          canChannelRemovalTarget: {
+            clusterPath: resolvedClusterPath,
+            channelName: matched.channelName || target.name,
+            adjacentChannel,
+          },
+        });
+      }
+
+      const preview = await call('preview_can_channel_removal', {
+        request: { clusterPath: resolvedClusterPath },
+      });
+      if (generation !== epoch.current) return;
+      const firstChanged =
+        preview.files.find((f) => f.changed)?.path ?? preview.files[0]?.path ?? '';
+      patchState({
+        canChannelRemovalOpen: true,
+        canChannelRemovalTarget: {
+          clusterPath: preview.clusterPath,
+          channelName: preview.channelName || target.name,
+          adjacentChannel,
+        },
+        canChannelRemovalPreview: preview,
+        canChannelRemovalDiffPath: firstChanged,
+        notice: null,
+      });
+    } catch (error) {
+      if (generation !== epoch.current) return;
+      const detail = errorText(error);
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail,
+      });
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  function closeCanChannelRemoval() {
+    patchState({
+      canChannelRemovalOpen: false,
+      canChannelRemovalTarget: null,
+      canChannelRemovalPreview: null,
+      canChannelRemovalDiffPath: '',
+      notice: null,
+    });
+  }
+
+  async function confirmCanChannelRemoval() {
+    const current = stateRef.current;
+    const preview = current.canChannelRemovalPreview;
+    const target = current.canChannelRemovalTarget;
+    if (!native || running.current) return;
+    if (!current.workspace || !preview || !preview.canApply) return;
+    if (current.integrationInspection?.layers) {
+      setNotice({ tone: 'error', text: message('shell.reason.layeredDbc') });
+      return;
+    }
+    if (current.changes.length > 0 || current.integrationUnapplied) {
+      setNotice({ tone: 'warning', text: message('shell.reason.draft') });
+      return;
+    }
+
+    const label = message('activity.applyCanChannelRemoval');
+    const generation = epoch.current;
+    running.current = true;
+    patchState({ busy: label, notice: null });
+    try {
+      const outcome = await call('apply_can_channel_removal', {
+        request: { clusterPath: preview.clusterPath },
+        revision: preview.revision,
+      });
+      if (generation !== epoch.current) return;
+      invalidateAfterEdit();
+
+      const nextProjection = outcome.projection;
+      const objectIds = new Set(nextProjection.objects.map((object) => object.objectId));
+      const fieldIds = new Set(nextProjection.fields.map((item) => item.fieldId));
+      const sourceIds = new Set(nextProjection.sources.map((item) => item.sourceId));
+      const prevState = stateRef.current;
+      const activeObjectId =
+        prevState.activeObjectId && objectIds.has(prevState.activeObjectId)
+          ? prevState.activeObjectId
+          : null;
+      const activeFieldId =
+        prevState.activeFieldId && fieldIds.has(prevState.activeFieldId)
+          ? prevState.activeFieldId
+          : null;
+      const activeSourceId =
+        prevState.activeSourceId && sourceIds.has(prevState.activeSourceId)
+          ? prevState.activeSourceId
+          : null;
+      const objectSelection = prevState.objectSelection.filter((id) => objectIds.has(id));
+      if (activeObjectId && !objectSelection.includes(activeObjectId)) {
+        objectSelection.push(activeObjectId);
+      }
+      const filteredTabs = prevState.tabs.filter(
+        (tab) =>
+          tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId)),
+      );
+      const nextTabs = filteredTabs.length ? filteredTabs : [{ kind: 'architecture' as const }];
+      const activeStillOpen = nextTabs.some(
+        (tab) =>
+          tab.kind === prevState.activeDocument.kind &&
+          tab.sourceId === prevState.activeDocument.sourceId,
+      );
+      const nextActiveDocument = activeStillOpen ? prevState.activeDocument : nextTabs[0];
+
+      patchState({
+        workspace: outcome.workspace,
+        projection: nextProjection,
+        memberProjectPath: nextProjection.projectPath,
+        activeObjectId,
+        activeFieldId,
+        activeSourceId,
+        objectSelection,
+        tabs: nextTabs,
+        activeDocument: nextActiveDocument,
+        integrationSavePending: false,
+        savePreview: null,
+        generationPreview: null,
+        changePreview: null,
+        preparedChangeSet: null,
+        applicationPreview: null,
+        canChannelRemovalOpen: false,
+        canChannelRemovalTarget: null,
+        canChannelRemovalPreview: null,
+        canChannelRemovalDiffPath: '',
+        dbcDeltaOpen: false,
+        dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
+        dbcDeltaDiffPath: '',
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+        sourceText: null,
+        integrationInspection: null,
+        integrationIssues: [],
+        integrationPreview: null,
+      });
+
+      if (
+        nextActiveDocument.kind === 'source' &&
+        nextActiveDocument.sourceId &&
+        sourceIds.has(nextActiveDocument.sourceId)
+      ) {
+        try {
+          const sourceText = await call('read_project_source', {
+            sourceId: nextActiveDocument.sourceId,
+          });
+          if (generation !== epoch.current) return;
+          patchState({ sourceText, activeSourceId: nextActiveDocument.sourceId });
+        } catch (error) {
+          if (generation !== epoch.current) return;
+          patchState({ sourceText: null });
+          setNotice({
+            tone: 'error',
+            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+          });
+        }
+      }
+
+      if (outcome.workspace.integrationCandidate) {
+        try {
+          const report = await call('inspect_integration');
+          if (generation === epoch.current) acceptIntegration(report);
+        } catch {
+          // Non-blocking: 0-channel or partial integration diagnostics remain inspectable from Problems.
+        }
+      }
+      if (generation !== epoch.current) return;
+
+      const remaining = outcome.stats.remainingChannels;
+      if (remaining > 0) {
+        const nextChannel = target?.adjacentChannel || preview.preserved.otherChannels[0] || '';
+        if (nextChannel) {
+          focusCommunication({ channel: nextChannel, subTab: 'matrix' });
+        } else {
+          patchState({ commFocus: null });
+        }
+      } else {
+        patchState({ commFocus: null });
+      }
+
+      if (!stateRef.current.notice) {
+        setNotice({
+          tone: 'success',
+          text: message(
+            remaining === 0 ? 'workflow.dbc.channelRemovedZero' : 'workflow.dbc.channelRemoved',
+            {
+              channel: outcome.stats.channelName || preview.channelName,
+              frames: outcome.stats.removedFrames,
+              signals: outcome.stats.removedSignals,
+              remaining,
+            },
+          ),
+        });
+      }
+    } catch (error) {
+      if (generation !== epoch.current) return;
+      const detail = errorText(error);
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail,
+      });
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
   /** The in-app dialog for a definition catalog; resolves with the user's decision. */
   function confirmCatalog(kind: 'accept' | 'remove', subject: string): Promise<boolean> {
     if (busy || integrationProcessing || catalogDecision.current) return Promise.resolve(false);
@@ -923,6 +1215,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcAddPreviewInputs: null,
       dbcAddPreviewRequest: null,
       dbcAddDiffPath: '',
+      canChannelRemovalOpen: false,
+      canChannelRemovalTarget: null,
+      canChannelRemovalPreview: null,
+      canChannelRemovalDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
       testbenchError: null,
@@ -1023,6 +1319,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcAddPreviewInputs: null,
         dbcAddPreviewRequest: null,
         dbcAddDiffPath: '',
+        canChannelRemovalOpen: false,
+        canChannelRemovalTarget: null,
+        canChannelRemovalPreview: null,
+        canChannelRemovalDiffPath: '',
       });
       setIntegrationUnapplied(false);
       setSource(nextSource);
@@ -1869,6 +2169,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     chooseDbcAddFile,
     previewDbcChannelAddition,
     confirmDbcChannelAddition,
+    openCanChannelRemoval,
+    closeCanChannelRemoval,
+    confirmCanChannelRemoval,
     resolveCatalogConfirmation,
     applyProject,
     openProjectEntry,

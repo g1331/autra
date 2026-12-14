@@ -13,6 +13,8 @@ export type CommChannelInfo = {
   signalCount: number;
   hasConflict: boolean;
   controllerObjectId: string | null;
+  clusterPath: string | null;
+  physicalChannelPath: string | null;
 };
 
 function formatBitrate(bps: number | null | undefined): string {
@@ -109,6 +111,27 @@ export function collectCanChannels(
       ? [plan.communicationRuntime.can]
       : [];
 
+  const canClusters = projection.objects.filter((obj) => obj.kind === 'CAN-CLUSTER');
+  const findClusterPath = (
+    physicalChannel: string | null | undefined,
+    network: string | null | undefined,
+    displayName: string,
+  ): string | null => {
+    const exact = canClusters.find(
+      (cluster) =>
+        (physicalChannel &&
+          (physicalChannel === cluster.path || physicalChannel.startsWith(`${cluster.path}/`))) ||
+        (network && network === cluster.path),
+    );
+    if (exact) return exact.path;
+    const byName = canClusters.filter(
+      (cluster) =>
+        cluster.shortName === displayName ||
+        cluster.shortName.toLowerCase() === displayName.toLowerCase(),
+    );
+    return byName.length === 1 ? byName[0].path : null;
+  };
+
   for (const ch of runtimeChannels) {
     const shortName =
       ch.controller.split('/').at(-1) ??
@@ -127,6 +150,8 @@ export function collectCanChannels(
       signalCount: 0,
       hasConflict: false,
       controllerObjectId: ctrlObj?.objectId ?? null,
+      clusterPath: findClusterPath(ch.physicalChannel, ch.network, displayName),
+      physicalChannelPath: ch.physicalChannel || null,
     });
     if (ch.physicalChannel) {
       channelIdByPhysicalPath.set(ch.physicalChannel, shortName);
@@ -172,6 +197,8 @@ export function collectCanChannels(
         signalCount: 0,
         hasConflict: false,
         controllerObjectId: obj.objectId,
+        clusterPath: findClusterPath(null, null, obj.shortName),
+        physicalChannelPath: null,
       });
     } else if (!existing.controllerObjectId) {
       existing.controllerObjectId = obj.objectId;
