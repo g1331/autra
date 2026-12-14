@@ -9,6 +9,7 @@ import { formatHexIdentifier, parseNonNegativeInt } from '../bitLayout';
 import {
   effectiveFieldLexeme,
   effectiveFieldReference,
+  fieldReferenceCandidates,
   findStagedChange,
   getField,
   shortDefName,
@@ -182,7 +183,7 @@ export function buildDiagnosticDids(
         hasSize = true;
       }
       const candidates = dataRefField
-        ? projection.referenceCandidates.filter((c) => c.fieldId === dataRefField.fieldId)
+        ? [...fieldReferenceCandidates(projection, dataRefField)]
         : [];
       bindings.push({
         id: sigChild.objectId,

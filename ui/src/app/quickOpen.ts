@@ -123,14 +123,8 @@ function isBoundary(source: string, index: number): boolean {
   return prev >= 'a' && prev <= 'z' && cur >= 'A' && cur <= 'Z';
 }
 
-/**
- * Computes a deterministic relevance score for a single lowercase query token against `rawTarget`.
- * Returns `null` when the token does not match as a substring or ordered subsequence.
- */
-export function fuzzyTokenScore(rawToken: string, rawTarget: string): number | null {
-  const token = rawToken.toLocaleLowerCase();
+function fuzzyTokenScoreLower(token: string, rawTarget: string, target: string): number | null {
   if (!token) return 0;
-  const target = rawTarget.toLocaleLowerCase();
   if (!target) return null;
 
   if (target === token) return 120;
@@ -163,19 +157,45 @@ export function fuzzyTokenScore(rawToken: string, rawTarget: string): number | n
   return Math.max(10, Math.min(56, Math.round(score / token.length) - Math.floor(spanPenalty / 6)));
 }
 
+/**
+ * Computes a deterministic relevance score for a single lowercase query token against `rawTarget`.
+ * Returns `null` when the token does not match as a substring or ordered subsequence.
+ */
+export function fuzzyTokenScore(rawToken: string, rawTarget: string): number | null {
+  const token = rawToken.toLocaleLowerCase();
+  if (!token) return 0;
+  return fuzzyTokenScoreLower(token, rawTarget, rawTarget.toLocaleLowerCase());
+}
+
 /** Scores a multi-token query against an item's title and full search text. */
 export function fuzzyScore(query: string, title: string, searchText: string): number | null {
-  const tokens = query.trim().split(/\s+/).filter(Boolean);
+  const tokens = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (!tokens.length) return 0;
+  const titleLower = title.toLocaleLowerCase();
+  const searchLower = searchText.toLocaleLowerCase();
 
   let total = 0;
   for (const token of tokens) {
-    const titleHit = fuzzyTokenScore(token, title);
-    const fullHit = fuzzyTokenScore(token, searchText);
+    const titleHit = fuzzyTokenScoreLower(token, title, titleLower);
+    const fullHit = fuzzyTokenScoreLower(token, searchText, searchLower);
     if (titleHit === null && fullHit === null) return null;
     total += (titleHit ?? 0) * 2 + (fullHit ?? 0);
   }
   return total;
+}
+
+const loweredItemCache = new WeakMap<QuickOpenItem, { titleLower: string; searchLower: string }>();
+
+function loweredQuickOpen(item: QuickOpenItem) {
+  let cached = loweredItemCache.get(item);
+  if (!cached) {
+    cached = {
+      titleLower: item.title.toLocaleLowerCase(),
+      searchLower: item.searchText.toLocaleLowerCase(),
+    };
+    loweredItemCache.set(item, cached);
+  }
+  return cached;
 }
 
 /** Builds searchable Quick Open entries for CAN frames/signals, ECUC objects, and source files. */
@@ -473,9 +493,35 @@ export function filterQuickOpenItems(
   const objectHits: { item: Extract<QuickOpenItem, { kind: 'object' }>; score: number }[] = [];
   const sourceHits: { item: Extract<QuickOpenItem, { kind: 'source' }>; score: number }[] = [];
 
+  const trimmed = query.trim();
+  const tokens = trimmed ? trimmed.toLocaleLowerCase().split(/\s+/).filter(Boolean) : [];
+  const hasQuery = tokens.length > 0;
+
   for (const item of items) {
-    const score = fuzzyScore(query, item.title, item.searchText);
-    if (score === null) continue;
+    let score = 0;
+    if (hasQuery) {
+      const { titleLower, searchLower } = loweredQuickOpen(item);
+      let matched = true;
+      for (const token of tokens) {
+        const titleHit = fuzzyTokenScoreLower(token, item.title, titleLower);
+        const fullHit = fuzzyTokenScoreLower(token, item.searchText, searchLower);
+        if (titleHit === null && fullHit === null) {
+          matched = false;
+          break;
+        }
+        score += (titleHit ?? 0) * 2 + (fullHit ?? 0);
+      }
+      if (!matched) continue;
+    } else if (
+      (item.kind === 'can-frame' || item.kind === 'can-signal') &&
+      canHits.length >= limitPerGroup
+    ) {
+      continue;
+    } else if (item.kind === 'object' && objectHits.length >= limitPerGroup) {
+      continue;
+    } else if (item.kind === 'source' && sourceHits.length >= limitPerGroup) {
+      continue;
+    }
     if (item.kind === 'can-frame' || item.kind === 'can-signal') {
       canHits.push({ item, score });
     } else if (
@@ -501,7 +547,6 @@ export function filterQuickOpenItems(
     left.item.title.length - right.item.title.length ||
     left.item.title.localeCompare(right.item.title);
 
-  const hasQuery = query.trim().length > 0;
   if (hasQuery) {
     canHits.sort(byRank);
     diagHits.sort(byRank);

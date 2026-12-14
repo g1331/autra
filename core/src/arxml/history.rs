@@ -631,21 +631,23 @@ mod tests {
         // Step 2: create a new container instance
         let fingerprint = workspace.input_fingerprint().unwrap();
         let projection = workspace.project_projection(&fingerprint).unwrap();
-        let template = projection
-            .instance_definitions
+        let (parent_id, definition_id) = projection
+            .parent_instance_definitions
             .iter()
-            .find(|option| {
-                option.definition.writable
-                    && option.definition.element_kind == "ECUC-PARAM-CONF-CONTAINER-DEF"
-                    && option.definition.upper_multiplicity.is_none()
-                    && option.children.is_empty()
-                    && option
-                        .fields
-                        .iter()
-                        .all(|field| field.lower_multiplicity == 0 || field.default_value.is_some())
+            .find_map(|(parent_id, def_ids)| {
+                def_ids.iter().find_map(|def_id| {
+                    let template = projection.definition_templates.get(def_id)?;
+                    (template.definition.writable
+                        && template.definition.element_kind == "ECUC-PARAM-CONF-CONTAINER-DEF"
+                        && template.definition.upper_multiplicity.is_none()
+                        && template.children.is_empty()
+                        && template.fields.iter().all(|field| {
+                            field.lower_multiplicity == 0 || field.default_value.is_some()
+                        }))
+                    .then(|| (parent_id.clone(), def_id.clone()))
+                })
             })
             .expect("expected creatable unbounded container definition");
-        let parent_id = template.parent_id.clone();
         let source_id = projection
             .objects
             .iter()
@@ -653,7 +655,6 @@ mod tests {
             .expect("parent object should exist")
             .source_id
             .clone();
-        let definition_id = template.definition.definition_id.clone();
         apply_single_change(
             &mut workspace,
             ConfigurationChange::CreateInstance {
@@ -1138,21 +1139,23 @@ mod tests {
         let projection = workspace
             .project_projection(&workspace.input_fingerprint().unwrap())
             .unwrap();
-        let template = projection
-            .instance_definitions
+        let (parent_id, template_def_id) = projection
+            .parent_instance_definitions
             .iter()
-            .find(|option| {
-                option.definition.writable
-                    && option.definition.element_kind == "ECUC-PARAM-CONF-CONTAINER-DEF"
-                    && option.definition.upper_multiplicity.is_none()
-                    && option.children.is_empty()
-                    && option
-                        .fields
-                        .iter()
-                        .all(|field| field.lower_multiplicity == 0 || field.default_value.is_some())
+            .find_map(|(parent_id, def_ids)| {
+                def_ids.iter().find_map(|def_id| {
+                    let template = projection.definition_templates.get(def_id)?;
+                    (template.definition.writable
+                        && template.definition.element_kind == "ECUC-PARAM-CONF-CONTAINER-DEF"
+                        && template.definition.upper_multiplicity.is_none()
+                        && template.children.is_empty()
+                        && template.fields.iter().all(|field| {
+                            field.lower_multiplicity == 0 || field.default_value.is_some()
+                        }))
+                    .then(|| (parent_id.clone(), def_id.clone()))
+                })
             })
             .expect("expected creatable unbounded container");
-        let parent_id = template.parent_id.clone();
         let source_id = projection
             .objects
             .iter()
@@ -1169,7 +1172,7 @@ mod tests {
                     object_id: parent_id,
                 },
                 source_id,
-                definition_id: template.definition.definition_id.clone(),
+                definition_id: template_def_id,
                 short_name: "StableOrig".into(),
             },
         );

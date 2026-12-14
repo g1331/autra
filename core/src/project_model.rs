@@ -1,6 +1,7 @@
 use crate::message::LocalizedText;
 use crate::model::Severity;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -344,8 +345,16 @@ pub struct ProjectProjection {
     pub objects: Vec<ObjectProjection>,
     pub fields: Vec<FieldDescriptor>,
     pub references: Vec<ReferenceEdge>,
+    #[serde(default)]
     pub reference_candidates: Vec<ReferenceCandidate>,
+    #[serde(default)]
+    pub reference_targets_by_definition: BTreeMap<String, Vec<ReferenceTarget>>,
+    #[serde(default)]
     pub instance_definitions: Vec<InstanceDefinitionOption>,
+    #[serde(default)]
+    pub definition_templates: BTreeMap<String, InstanceDefinitionTemplate>,
+    #[serde(default)]
+    pub parent_instance_definitions: BTreeMap<String, Vec<String>>,
     pub extension_definitions: Vec<ExtensionDefinitionView>,
     pub diagnostics: Vec<ConfigurationDiagnostic>,
     pub validation: Vec<ScopeValidation>,

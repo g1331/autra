@@ -26,7 +26,7 @@ use crate::project_model::{
 use roxmltree::{Document, Node};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path};
 use std::sync::LazyLock;
@@ -121,8 +121,10 @@ struct ChildGroup {
 }
 
 struct NativeGrammar {
-    structures: BTreeMap<&'static str, Vec<ChildGroup>>,
-    scalars: BTreeMap<&'static str, &'static str>,
+    structures: HashMap<&'static str, Vec<ChildGroup>>,
+    scalars: HashMap<&'static str, &'static str>,
+    references: HashSet<&'static str>,
+    open_choices: HashSet<&'static str>,
 }
 
 fn native_grammar() -> &'static NativeGrammar {
@@ -153,6 +155,8 @@ fn native_grammar() -> &'static NativeGrammar {
                 })
                 .collect(),
             scalars: grammar::SCALARS.iter().copied().collect(),
+            references: grammar::REFERENCES.iter().copied().collect(),
+            open_choices: grammar::OPEN_CHOICES.iter().copied().collect(),
         }
     });
     &GRAMMAR
@@ -629,7 +633,7 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
                 grammar.structures.get(name)
             };
             let scalar = grammar.scalars.get(name);
-            let reference = grammar::REFERENCES.contains(&name);
+            let reference = grammar.references.contains(name);
             if node.tag_name().namespace() != Some(NS)
                 || (structure.is_none() && scalar.is_none() && !reference)
             {
@@ -752,7 +756,7 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
                         previous = previous.max(index);
                     } else if grammar.structures.contains_key(child_name)
                         || grammar.scalars.contains_key(child_name)
-                        || grammar::REFERENCES.contains(&child_name)
+                        || grammar.references.contains(child_name)
                     {
                         diagnostics.push(diagnostic(
                             &names,
@@ -769,7 +773,7 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
                 }
                 for (index, group) in groups.iter().enumerate() {
                     let count = counts[index]
-                        + if index == 0 && grammar::OPEN_CHOICES.contains(&name) {
+                        + if index == 0 && grammar.open_choices.contains(name) {
                             unknown_choices
                         } else {
                             0
@@ -802,7 +806,7 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
                     child.tag_name().namespace() == Some(NS)
                         && (grammar.structures.contains_key(child_name)
                             || grammar.scalars.contains_key(child_name)
-                            || grammar::REFERENCES.contains(&child_name))
+                            || grammar.references.contains(child_name))
                 });
                 if mixed_value
                     && !known_nested_value

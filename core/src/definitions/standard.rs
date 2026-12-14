@@ -315,16 +315,6 @@ pub(crate) fn rank(kind: &str, tag: &str) -> usize {
     crate::rules::child_rank(kind, tag)
 }
 
-pub(crate) fn descendant(mut kind: &str, parent: &str) -> bool {
-    while let Some(ancestor) = parent_kind(kind) {
-        if ancestor == parent {
-            return true;
-        }
-        kind = ancestor;
-    }
-    false
-}
-
 pub(crate) fn direct_field(owner: &str, tag: &str) -> bool {
     if tag.contains('/') {
         return true;

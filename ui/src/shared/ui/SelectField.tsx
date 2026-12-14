@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { FocusEventHandler, KeyboardEventHandler } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { Select } from 'radix-ui';
@@ -55,9 +56,9 @@ export function SelectField({
   onFocus,
   onKeyDown,
 }: SelectFieldProps) {
-  const hasMatchingOption = options.some((option) => option.value === value);
+  const [open, setOpen] = useState(false);
   const currentOption = options.find((option) => option.value === value);
-  const encodedValue = hasMatchingOption ? encodeValue(value) : undefined;
+  const encodedValue = currentOption ? encodeValue(value) : undefined;
   const triggerClass = [
     'select-trigger',
     variant === 'cell' ? 'is-cell' : variant === 'compact' ? 'is-compact' : '',
@@ -68,6 +69,8 @@ export function SelectField({
 
   return (
     <Select.Root
+      open={open}
+      onOpenChange={setOpen}
       value={encodedValue}
       onValueChange={(next) => onValueChange(decodeValue(next))}
       disabled={disabled}
@@ -87,40 +90,46 @@ export function SelectField({
         onKeyDown={onKeyDown}
       >
         <span className="select-trigger-value">
-          <Select.Value placeholder={placeholder ?? currentOption?.label ?? ''} />
+          {open ? (
+            <Select.Value placeholder={placeholder ?? currentOption?.label ?? ''} />
+          ) : (
+            <span>{currentOption?.label ?? placeholder ?? ''}</span>
+          )}
         </span>
         <Select.Icon className="select-trigger-icon" aria-hidden="true">
           <ChevronDown size={iconSize.inline} />
         </Select.Icon>
       </Select.Trigger>
-      <Select.Portal>
-        <Select.Content
-          className="select-content"
-          position="popper"
-          sideOffset={4}
-          collisionPadding={8}
-        >
-          <Select.Viewport className="select-viewport">
-            {options.map((option) => (
-              <Select.Item
-                key={encodeValue(option.value)}
-                value={encodeValue(option.value)}
-                disabled={option.disabled}
-                className="select-item"
-                data-select-option-value={option.value}
-                title={option.label}
-              >
-                <span className="select-item-text">
-                  <Select.ItemText>{option.label}</Select.ItemText>
-                </span>
-                <Select.ItemIndicator className="select-item-check" aria-hidden="true">
-                  <Check size={iconSize.inline} />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Viewport>
-        </Select.Content>
-      </Select.Portal>
+      {open ? (
+        <Select.Portal>
+          <Select.Content
+            className="select-content"
+            position="popper"
+            sideOffset={4}
+            collisionPadding={8}
+          >
+            <Select.Viewport className="select-viewport">
+              {options.map((option) => (
+                <Select.Item
+                  key={encodeValue(option.value)}
+                  value={encodeValue(option.value)}
+                  disabled={option.disabled}
+                  className="select-item"
+                  data-select-option-value={option.value}
+                  title={option.label}
+                >
+                  <span className="select-item-text">
+                    <Select.ItemText>{option.label}</Select.ItemText>
+                  </span>
+                  <Select.ItemIndicator className="select-item-check" aria-hidden="true">
+                    <Check size={iconSize.inline} />
+                  </Select.ItemIndicator>
+                </Select.Item>
+              ))}
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      ) : null}
     </Select.Root>
   );
 }

@@ -16,6 +16,7 @@ import {
   getField,
   getFieldOnDescendant,
   indexProjection,
+  sameArrayOrBothEmpty,
   shortDefName,
 } from './shared';
 
@@ -122,6 +123,16 @@ function parseBoolLexeme(raw: string): boolean {
   return lower === 'true' || lower === '1';
 }
 
+type NmCacheEntry = {
+  inspection: IntegrationInspection | null;
+  changes: readonly ConfigurationChange[];
+  comm: CommunicationModel;
+  diag: DiagnosticsModel;
+  result: NetworkManagementModel;
+};
+
+const networkManagementModelCache = new WeakMap<ProjectProjection, NmCacheEntry>();
+
 export function buildNetworkManagementModel(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
@@ -150,6 +161,36 @@ export function buildNetworkManagementModel(
       byChannelId: {},
     };
   }
+  const cached = networkManagementModelCache.get(projection);
+  if (
+    cached &&
+    cached.inspection === inspection &&
+    sameArrayOrBothEmpty(cached.changes, changes) &&
+    cached.comm === comm &&
+    cached.diag === diag
+  ) {
+    return cached.result;
+  }
+  const result = computeNetworkManagementModel(projection, inspection, changes, comm, diag);
+  networkManagementModelCache.set(projection, {
+    inspection,
+    changes,
+    comm,
+    diag,
+    result,
+  });
+  return result;
+}
+
+function computeNetworkManagementModel(
+  projection: ProjectProjection,
+  inspection: IntegrationInspection | null,
+  changes: readonly ConfigurationChange[],
+  comm: CommunicationModel,
+  diag: DiagnosticsModel,
+): NetworkManagementModel {
+  const plan = inspection?.description ?? null;
+  const hasPersistence = Boolean(diag.nvm.available || diag.nvm.feeObjectId || plan?.persistence);
 
   const lookup = indexProjection(projection);
   const findModule = (name: string) =>

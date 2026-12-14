@@ -11,8 +11,9 @@ import type { ArchPathSpec } from './architecturePaths';
 import type { CommunicationModel } from './communication';
 import type { DiagnosticsModel } from './diagnostics';
 import { buildNetworkManagementModel } from './networkManagement';
+import type { NetworkManagementModel } from './networkManagement';
 import type { SchedulingModel } from './scheduling';
-import { indexProjection } from './shared';
+import { indexProjection, sameArrayOrBothEmpty } from './shared';
 
 export type ArchRole = 'blue' | 'gold' | 'purple' | 'teal' | 'neutral';
 
@@ -68,6 +69,20 @@ export type ArchitectureModel = {
   };
 };
 
+type ArchCacheEntry = {
+  tree: readonly TreeNode[];
+  marks: ReadonlyMap<string, ObjectMarks>;
+  inspection: IntegrationInspection | null;
+  comm: CommunicationModel;
+  diag: DiagnosticsModel;
+  sched: SchedulingModel;
+  changes: readonly ConfigurationChange[];
+  nm: NetworkManagementModel | undefined;
+  result: ArchitectureModel;
+};
+
+const architectureModelCache = new WeakMap<ProjectProjection, ArchCacheEntry>();
+
 export function buildArchitectureModel(
   projection: ProjectProjection | null,
   tree: readonly TreeNode[],
@@ -77,6 +92,61 @@ export function buildArchitectureModel(
   diag: DiagnosticsModel,
   sched: SchedulingModel,
   changes: readonly ConfigurationChange[] = [],
+  nmOverride?: NetworkManagementModel,
+): ArchitectureModel {
+  if (projection) {
+    const cached = architectureModelCache.get(projection);
+    if (
+      cached &&
+      cached.tree === tree &&
+      cached.marks === marks &&
+      cached.inspection === inspection &&
+      cached.comm === comm &&
+      cached.diag === diag &&
+      cached.sched === sched &&
+      sameArrayOrBothEmpty(cached.changes, changes) &&
+      cached.nm === nmOverride
+    ) {
+      return cached.result;
+    }
+  }
+  const result = computeArchitectureModel(
+    projection,
+    tree,
+    marks,
+    inspection,
+    comm,
+    diag,
+    sched,
+    changes,
+    nmOverride,
+  );
+  if (projection) {
+    architectureModelCache.set(projection, {
+      tree,
+      marks,
+      inspection,
+      comm,
+      diag,
+      sched,
+      changes,
+      nm: nmOverride,
+      result,
+    });
+  }
+  return result;
+}
+
+function computeArchitectureModel(
+  projection: ProjectProjection | null,
+  tree: readonly TreeNode[],
+  marks: ReadonlyMap<string, ObjectMarks>,
+  inspection: IntegrationInspection | null,
+  comm: CommunicationModel,
+  diag: DiagnosticsModel,
+  sched: SchedulingModel,
+  changes: readonly ConfigurationChange[] = [],
+  nmOverride?: NetworkManagementModel,
 ): ArchitectureModel {
   const moduleNodes = new Map<
     string,
@@ -191,7 +261,7 @@ export function buildArchitectureModel(
     };
   };
 
-  const nm = buildNetworkManagementModel(projection, inspection, changes, comm, diag);
+  const nm = nmOverride ?? buildNetworkManagementModel(projection, inspection, changes, comm, diag);
   const modeRulesCount = plan?.modeRuntime?.rules.length ?? 0;
   const reqIdText = diag.params.find((p) => p.id === 'reqId')?.displayValue ?? '—';
   const respIdText = diag.params.find((p) => p.id === 'respId')?.displayValue ?? '—';

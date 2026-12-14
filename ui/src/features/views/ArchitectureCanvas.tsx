@@ -66,8 +66,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         diag,
         sched,
         c.changes,
+        nm,
       ),
-    [c.projection, tree, marks, c.integrationInspection, comm, diag, sched, c.changes],
+    [c.projection, tree, marks, c.integrationInspection, comm, diag, sched, c.changes, nm],
   );
 
   const activePath = hoveredMod ? (arch.paths[hoveredMod] ?? null) : null;

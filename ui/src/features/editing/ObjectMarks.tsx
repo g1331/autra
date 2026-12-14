@@ -8,14 +8,18 @@ import type { ObjectMarks, TreeNode } from '../project/projectGroups';
 
 type MarkSources = Pick<Workbench, 'projection' | 'integrationIssues' | 'savedValues' | 'changes'>;
 
+const emptyObjects: readonly never[] = [];
+const emptyFields: readonly never[] = [];
+const emptyDiagnostics: readonly never[] = [];
+
 /** Problem and change marks of every node in a grouped tree, summed over subtrees. */
 export function useObjectMarks(c: MarkSources, tree: readonly TreeNode[]) {
   return useMemo(
     () =>
       objectMarks(tree, {
-        objects: c.projection?.objects ?? [],
-        fields: c.projection?.fields ?? [],
-        diagnostics: c.projection?.diagnostics ?? [],
+        objects: c.projection?.objects ?? emptyObjects,
+        fields: c.projection?.fields ?? emptyFields,
+        diagnostics: c.projection?.diagnostics ?? emptyDiagnostics,
         integrationIssues: c.integrationIssues,
         saved: c.savedValues,
         changes: c.changes,

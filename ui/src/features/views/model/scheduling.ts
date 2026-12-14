@@ -14,6 +14,7 @@ import {
   getField,
   getFieldOnDescendant,
   indexProjection,
+  sameArrayOrBothEmpty,
   shortDefName,
 } from './shared';
 
@@ -56,6 +57,16 @@ export type SchedulingModel = {
   swcNames: string[];
 };
 
+type SchedulingCacheEntry = {
+  inspection: IntegrationInspection | null;
+  changes: readonly ConfigurationChange[];
+  commModel: CommunicationModel;
+  diagModel: DiagnosticsModel;
+  result: SchedulingModel;
+};
+
+const schedulingModelCache = new WeakMap<ProjectProjection, SchedulingCacheEntry>();
+
 export function buildSchedulingModel(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
@@ -74,7 +85,34 @@ export function buildSchedulingModel(
       swcNames: [],
     };
   }
+  const cached = schedulingModelCache.get(projection);
+  if (
+    cached &&
+    cached.inspection === inspection &&
+    sameArrayOrBothEmpty(cached.changes, changes) &&
+    cached.commModel === commModel &&
+    cached.diagModel === diagModel
+  ) {
+    return cached.result;
+  }
+  const result = computeSchedulingModel(projection, inspection, changes, commModel, diagModel);
+  schedulingModelCache.set(projection, {
+    inspection,
+    changes,
+    commModel,
+    diagModel,
+    result,
+  });
+  return result;
+}
 
+function computeSchedulingModel(
+  projection: ProjectProjection,
+  inspection: IntegrationInspection | null,
+  changes: readonly ConfigurationChange[],
+  commModel: CommunicationModel,
+  diagModel: DiagnosticsModel,
+): SchedulingModel {
   const lookup = indexProjection(projection);
   const plan = inspection?.description ?? null;
   const schedule = plan?.schedule ?? null;

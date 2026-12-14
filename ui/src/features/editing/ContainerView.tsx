@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, Fragment } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CircleQuestionMark, CircleX, TriangleAlert } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
@@ -21,7 +21,7 @@ import { fieldState, groupedObjectTree, moduleLabel, multiplicity } from '../pro
 import type { ObjectMarks, TreeNode } from '../project/projectGroups';
 import { MarkIcons, markLabels, useObjectMarks } from './ObjectMarks';
 import {
-  ObjectContextMenu,
+  ObjectTreeContextMenu,
   addChild,
   addableDefinitions,
   childCount,
@@ -31,6 +31,11 @@ import { BatchBar, ObjectEditor } from './ObjectEditor';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { profileLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
+import {
+  fieldReferenceCandidates,
+  indexProjection,
+  parentInstanceDefinitionOptions,
+} from '../views/model';
 
 type ConfigurationView = Workbench;
 
@@ -109,14 +114,17 @@ export function ConfigurationDocument({ controller: c }: { controller: Configura
 
 export function ContainerView({ controller: c }: { controller: ConfigurationView }) {
   const { t } = useLocale();
+  const lookup = indexProjection(c.projection);
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
-  const object = c.projection?.objects.find((item) => item.objectId === c.activeObjectId);
+  const object = c.activeObjectId ? lookup.objectById.get(c.activeObjectId) : undefined;
   if (!c.projection) return <p className="empty-state">{t('editor.tree.loading')}</p>;
   if (!object) return <ModuleOverview controller={c} tree={tree} marks={marks} />;
   const selected =
     c.objectSelection.length > 1
-      ? c.projection.objects.filter((item) => c.objectSelection.includes(item.objectId))
+      ? c.objectSelection
+          .map((id) => lookup.objectById.get(id))
+          .filter((item): item is ObjectProjection => Boolean(item))
       : [object];
   const definition =
     object.definitionId && object.definitionId !== object.kind ? object.definitionId : null;
@@ -350,6 +358,23 @@ function MarkCell({ mark }: { mark: ObjectMarks | undefined }) {
   );
 }
 
+const CHILD_ROW_HEIGHT = 36;
+const CHILD_OVERSCAN = 10;
+const CHILD_VIRTUALIZE_THRESHOLD = 100;
+
+type FlatChildRow =
+  | {
+      kind: 'group';
+      key: string;
+      definitionId: string;
+      name: string;
+      lower: number | null;
+      upper: number | null;
+      count: number;
+    }
+  | { kind: 'member'; key: string; child: ObjectProjection }
+  | { kind: 'missing'; key: string; missing: number; name: string };
+
 function ChildContainers({
   controller: c,
   object,
@@ -360,6 +385,24 @@ function ChildContainers({
   marks: Map<string, ObjectMarks>;
 }) {
   const { t } = useLocale();
+  const lookup = indexProjection(c.projection);
+  const actionsRef = useRef(c);
+  useLayoutEffect(() => {
+    actionsRef.current = c;
+  }, [c]);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ top: 0, height: 480 });
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const sync = () => setViewport({ top: el.scrollTop, height: el.clientHeight || 480 });
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [object.objectId]);
+
   const groups = new Map<
     string,
     {
@@ -369,108 +412,226 @@ function ChildContainers({
       members: ObjectProjection[];
     }
   >();
-  for (const option of c.projection?.instanceDefinitions ?? [])
-    if (option.parentId === object.objectId)
-      groups.set(option.definition.definitionId, {
-        definitionId: option.definition.definitionId,
-        lower: option.definition.lowerMultiplicity,
-        upper: option.definition.upperMultiplicity,
-        members: [],
-      });
-  for (const child of c.projection?.objects ?? []) {
-    if (child.parentId !== object.objectId) continue;
+  for (const option of parentInstanceDefinitionOptions(c.projection, object.objectId))
+    groups.set(option.definition.definitionId, {
+      definitionId: option.definition.definitionId,
+      lower: option.definition.lowerMultiplicity,
+      upper: option.definition.upperMultiplicity,
+      members: [],
+    });
+  for (const child of lookup.childrenByParent.get(object.objectId) ?? []) {
     const key = child.definitionId ?? child.kind;
-    const group = groups.get(key) ?? { definitionId: key, lower: null, upper: null, members: [] };
+    let group = groups.get(key);
+    if (!group) {
+      group = { definitionId: key, lower: null, upper: null, members: [] };
+      groups.set(key, group);
+    }
     group.members.push(child);
-    groups.set(key, group);
   }
   if (!groups.size) return null;
   const addable = new Set(
     addableDefinitions(c, object).map((option) => option.definition.definitionId),
   );
   const blocked = Boolean(c.actionReason('prepare-change'));
+  const groupList = [...groups.values()];
+  const totalMembers = groupList.reduce((sum, g) => sum + g.members.length, 0);
+  const virtualized = totalMembers > CHILD_VIRTUALIZE_THRESHOLD;
+
+  const flatRows: FlatChildRow[] = [];
+  if (virtualized) {
+    for (const group of groupList) {
+      const name = definitionName(group.definitionId);
+      const count =
+        group.lower === null
+          ? group.members.length
+          : childCount(c, object.objectId, group.definitionId);
+      const missing = group.lower === null ? 0 : group.lower - count;
+      flatRows.push({
+        kind: 'group',
+        key: `group:${group.definitionId}`,
+        definitionId: group.definitionId,
+        name,
+        lower: group.lower,
+        upper: group.upper,
+        count,
+      });
+      for (const child of group.members) {
+        flatRows.push({ kind: 'member', key: child.objectId, child });
+      }
+      if (missing > 0) {
+        flatRows.push({ kind: 'missing', key: `missing:${group.definitionId}`, missing, name });
+      }
+    }
+  }
+  const maxScrollTop = Math.max(0, flatRows.length * CHILD_ROW_HEIGHT - viewport.height);
+  const scrollTop = Math.min(viewport.top, maxScrollTop);
+  const start = virtualized
+    ? Math.max(0, Math.floor(scrollTop / CHILD_ROW_HEIGHT) - CHILD_OVERSCAN)
+    : 0;
+  const end = virtualized
+    ? Math.min(
+        flatRows.length,
+        Math.ceil((scrollTop + viewport.height) / CHILD_ROW_HEIGHT) + CHILD_OVERSCAN,
+      )
+    : flatRows.length;
+
+  const renderGroupHeaderRow = (
+    definitionId: string,
+    name: string,
+    lower: number | null,
+    upper: number | null,
+    count: number,
+  ) => (
+    <tr className="row-group" key={`group:${definitionId}`}>
+      <th scope="rowgroup" colSpan={3}>
+        <span>{name}</span>
+        <small>
+          {lower === null
+            ? t('editor.container.count', { count })
+            : t('editor.container.countOf', {
+                count,
+                multiplicity: multiplicity(lower, upper),
+              })}
+        </small>
+        {addable.has(definitionId) && !blocked ? (
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => addChild(c, object, definitionId)}
+          >
+            {t('editor.container.add', { name })}
+          </button>
+        ) : null}
+      </th>
+    </tr>
+  );
+
+  const renderChildRow = (child: ObjectProjection) => (
+    <tr key={child.objectId} data-object-row={child.objectId} data-object-id={child.objectId}>
+      <td title={child.path}>
+        <button
+          type="button"
+          className="table-link"
+          onClick={() => void c.selectObject(child.objectId)}
+        >
+          {child.shortName}
+        </button>
+      </td>
+      <td className="mono secondary" title={child.definitionId ?? child.kind}>
+        {child.definitionId ?? child.kind}
+      </td>
+      <td>
+        <MarkCell mark={marks.get(child.objectId)} />
+      </td>
+    </tr>
+  );
+
   return (
     <section className="container-section">
       <h3>{t('editor.container.children')}</h3>
-      <div className="table-wrap">
-        <table className="data-table child-table">
-          <colgroup>
-            <col className="col-name" />
-            <col />
-            <col className="col-status" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">{t('editor.common.name')}</th>
-              <th scope="col">{t('editor.objects.definition')}</th>
-              <th scope="col">{t('editor.container.status')}</th>
-            </tr>
-          </thead>
-          {[...groups.values()].map((group) => {
-            const name = definitionName(group.definitionId);
-            const count =
-              group.lower === null
-                ? group.members.length
-                : childCount(c, object.objectId, group.definitionId);
-            const missing = group.lower === null ? 0 : group.lower - count;
-            return (
-              <tbody key={group.definitionId}>
-                <tr className="row-group">
-                  <th scope="rowgroup" colSpan={3}>
-                    <span>{name}</span>
-                    <small>
-                      {group.lower === null
-                        ? t('editor.container.count', { count })
-                        : t('editor.container.countOf', {
-                            count,
-                            multiplicity: multiplicity(group.lower, group.upper),
-                          })}
-                    </small>
-                    {addable.has(group.definitionId) && !blocked ? (
-                      <button
-                        type="button"
-                        className="ghost-button"
-                        onClick={() => addChild(c, object, group.definitionId)}
-                      >
-                        {t('editor.container.add', { name })}
-                      </button>
-                    ) : null}
-                  </th>
-                </tr>
-                {group.members.map((child) => (
-                  <ObjectContextMenu key={child.objectId} controller={c} object={child}>
-                    <tr data-object-row={child.objectId}>
-                      <td title={child.path}>
-                        <button
-                          type="button"
-                          className="table-link"
-                          onClick={() => void c.selectObject(child.objectId)}
-                        >
-                          {child.shortName}
-                        </button>
-                      </td>
-                      <td className="mono secondary" title={child.definitionId ?? child.kind}>
-                        {child.definitionId ?? child.kind}
-                      </td>
-                      <td>
-                        <MarkCell mark={marks.get(child.objectId)} />
+      <ObjectTreeContextMenu controller={() => actionsRef.current} objects={lookup.objectById}>
+        <div
+          ref={scrollerRef}
+          className={virtualized ? 'table-wrap object-table-virtual' : 'table-wrap'}
+          onScroll={
+            virtualized
+              ? (event) =>
+                  setViewport({
+                    top: event.currentTarget.scrollTop,
+                    height: event.currentTarget.clientHeight || 480,
+                  })
+              : undefined
+          }
+        >
+          <table className="data-table child-table">
+            <colgroup>
+              <col className="col-name" />
+              <col />
+              <col className="col-status" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">{t('editor.common.name')}</th>
+                <th scope="col">{t('editor.objects.definition')}</th>
+                <th scope="col">{t('editor.container.status')}</th>
+              </tr>
+            </thead>
+            {virtualized ? (
+              <tbody>
+                {start > 0 ? (
+                  <tr aria-hidden="true" className="virtual-spacer-row">
+                    <td
+                      colSpan={3}
+                      style={{ height: start * CHILD_ROW_HEIGHT, padding: 0, border: 0 }}
+                    />
+                  </tr>
+                ) : null}
+                {flatRows.slice(start, end).map((row) => {
+                  if (row.kind === 'group') {
+                    return renderGroupHeaderRow(
+                      row.definitionId,
+                      row.name,
+                      row.lower,
+                      row.upper,
+                      row.count,
+                    );
+                  }
+                  if (row.kind === 'member') return renderChildRow(row.child);
+                  return (
+                    <tr key={row.key} className="row-missing">
+                      <td colSpan={3}>
+                        <TriangleAlert size={iconSize.inline} aria-hidden="true" />
+                        {t('editor.container.missing', { count: row.missing, name: row.name })}
                       </td>
                     </tr>
-                  </ObjectContextMenu>
-                ))}
-                {missing > 0 ? (
-                  <tr className="row-missing">
-                    <td colSpan={3}>
-                      <TriangleAlert size={iconSize.inline} aria-hidden="true" />
-                      {t('editor.container.missing', { count: missing, name })}
-                    </td>
+                  );
+                })}
+                {end < flatRows.length ? (
+                  <tr aria-hidden="true" className="virtual-spacer-row">
+                    <td
+                      colSpan={3}
+                      style={{
+                        height: (flatRows.length - end) * CHILD_ROW_HEIGHT,
+                        padding: 0,
+                        border: 0,
+                      }}
+                    />
                   </tr>
                 ) : null}
               </tbody>
-            );
-          })}
-        </table>
-      </div>
+            ) : (
+              groupList.map((group) => {
+                const name = definitionName(group.definitionId);
+                const count =
+                  group.lower === null
+                    ? group.members.length
+                    : childCount(c, object.objectId, group.definitionId);
+                const missing = group.lower === null ? 0 : group.lower - count;
+                return (
+                  <tbody key={group.definitionId}>
+                    {renderGroupHeaderRow(
+                      group.definitionId,
+                      name,
+                      group.lower,
+                      group.upper,
+                      count,
+                    )}
+                    {group.members.map(renderChildRow)}
+                    {missing > 0 ? (
+                      <tr className="row-missing">
+                        <td colSpan={3}>
+                          <TriangleAlert size={iconSize.inline} aria-hidden="true" />
+                          {t('editor.container.missing', { count: missing, name })}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                );
+              })
+            )}
+          </table>
+        </div>
+      </ObjectTreeContextMenu>
     </section>
   );
 }
@@ -484,9 +645,10 @@ function ParameterGrid({
 }) {
   const { t } = useLocale();
   const [filter, setFilter] = useState<'all' | 'changed' | 'issues'>('all');
+  const lookup = indexProjection(c.projection);
   const allSections = objects.map((object) => ({
     object,
-    fields: c.projection?.fields.filter((field) => field.objectId === object.objectId) ?? [],
+    fields: lookup.byObjectIdList.get(object.objectId) ?? [],
   }));
   const allFields = allSections.flatMap((section) => section.fields);
   const isChanged = (field: FieldDescriptor) =>
@@ -494,9 +656,7 @@ function ParameterGrid({
     (Boolean(c.savedValues) && c.savedValues?.[field.fieldId] !== fieldState(field));
   const hasIssue = (field: FieldDescriptor) =>
     Boolean(c.fieldErrors[field.fieldId]) ||
-    (c.projection?.diagnostics.some(
-      (issue) => issue.fieldId === field.fieldId && issue.severity !== 'info',
-    ) ??
+    (lookup.diagnosticsByFieldId.get(field.fieldId)?.some((issue) => issue.severity !== 'info') ??
       false);
   const changedCount = allFields.filter(isChanged).length;
   const issueCount = allFields.filter(hasIssue).length;
@@ -624,8 +784,8 @@ function ParameterRow({
       ? equivalentDraft.typed
       : lexeme;
   const reference = staged?.op === 'set-reference' ? staged.value : field.reference;
-  const diagnostics =
-    c.projection?.diagnostics.filter((issue) => issue.fieldId === field.fieldId) ?? [];
+  const lookup = indexProjection(c.projection);
+  const diagnostics = lookup.diagnosticsByFieldId.get(field.fieldId) ?? [];
   const errors = diagnostics.filter((issue) => issue.severity === 'error');
   const warnings = diagnostics.filter((issue) => issue.severity === 'warning');
   const rejection = c.fieldErrors[field.fieldId];
@@ -639,9 +799,7 @@ function ParameterRow({
     explicit && field.defaultValue !== null && lexeme !== field.defaultValue.lexeme;
   const name = fieldName(field);
   const errorId = `field-error-${field.fieldId}`;
-  const candidates =
-    c.projection?.referenceCandidates.filter((candidate) => candidate.fieldId === field.fieldId) ??
-    [];
+  const candidates = fieldReferenceCandidates(c.projection, field);
   const stage = (change: ConfigurationChange) => {
     if (!c.busy) c.stageChange(change);
   };
