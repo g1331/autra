@@ -1114,7 +1114,13 @@ export type DecodedSignalValue = {
   channelId: number;
   channelName: string;
   direction: TestbenchDirection;
+  signalKind?: TestbenchSignalKind;
+  signalGroup?: string | null;
   rawValue: number;
+  floatValue?: number | null;
+  bytesHex?: string | null;
+  boolValue?: boolean | null;
+  displayValue?: string;
   hexValue: string;
   nativeType: string;
   updatedEpochMs: number;
@@ -2548,10 +2554,22 @@ export type TestbenchSignal = {
   bigEndian: boolean;
   signed: boolean;
   nativeType: string;
+  signalKind?: TestbenchSignalKind;
+  signalGroup?: string | null;
   initialValue: number;
+  initialFloat?: number | null;
+  initialBytesHex?: string | null;
   minValue: number;
   maxValue: number;
 };
+
+export type TestbenchSignalKind = 'integer' | 'float32' | 'uint8_n' | 'boolean';
+
+export type TestbenchSignalValue =
+  | { kind: 'integer'; value: number }
+  | { kind: 'float32'; value: number | null }
+  | { kind: 'uint8_n'; value: string }
+  | { kind: 'boolean'; value: boolean };
 
 export type TestbenchStaleReason =
   'not_built' | 'unsaved_changes' | 'config_changed' | 'target_changed';
@@ -2770,7 +2788,8 @@ export type VirtualEcuCanRequest = {
   extended: boolean;
   fd: boolean;
   frameId: string | null;
-  signalValues: { [key in string]: number };
+  signalValues?: { [key in string]: number };
+  typedSignalValues?: { [key in string]: TestbenchSignalValue };
   rawPayloadHex: string | null;
   advanceMs: number | null;
 };

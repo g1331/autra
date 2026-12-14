@@ -1,6 +1,7 @@
 use super::codec::{
-    decode_frame_signals, encode_frame_signals, is_valid_wire_length, parse_hex_bytes,
-    signal_value_bounds,
+    decode_frame_signals, encode_frame_request_signals, encode_frame_signals,
+    encode_frame_typed_signals, initial_decoded_signal_value, is_valid_wire_length,
+    parse_hex_bytes, signal_value_bounds,
 };
 use super::protocol::{
     HostBatchLine, HostBatchNmStateRecord, HostBatchOutRecord, HostBatchProtocolVersion,
@@ -12,7 +13,7 @@ use super::uds::{
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchChannelMode, TestbenchDemEvent, TestbenchDemInfo,
     TestbenchDiagnosticInfo, TestbenchDirection, TestbenchFrame, TestbenchSignal,
-    UdsResponseStatus, VirtualEcuCanRequest,
+    TestbenchSignalKind, TestbenchSignalValue, UdsResponseStatus, VirtualEcuCanRequest,
 };
 use std::collections::BTreeMap;
 
@@ -57,7 +58,11 @@ fn sample_frame(
             } else {
                 "uint32".into()
             },
+            signal_kind: TestbenchSignalKind::Integer,
+            signal_group: None,
             initial_value: 0,
+            initial_float: None,
+            initial_bytes_hex: None,
             min_value,
             max_value,
         }],
@@ -440,6 +445,7 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
         fd: true,
         frame_id: None,
         signal_values: BTreeMap::new(),
+        typed_signal_values: BTreeMap::new(),
         raw_payload_hex: None,
         advance_ms: None,
     };
@@ -457,6 +463,7 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
         fd: false,
         frame_id: None,
         signal_values: BTreeMap::new(),
+        typed_signal_values: BTreeMap::new(),
         raw_payload_hex: None,
         advance_ms: None,
     };
@@ -474,6 +481,7 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
         fd: false,
         frame_id: None,
         signal_values: BTreeMap::new(),
+        typed_signal_values: BTreeMap::new(),
         raw_payload_hex: None,
         advance_ms: None,
     };
@@ -1346,4 +1354,465 @@ exit 0
     );
 
     let _ = std::fs::remove_dir_all(&temp);
+}
+
+#[test]
+fn float32_little_and_big_endian_roundtrip_and_non_finite_rejection() {
+    let make_float_frame = |big_endian: bool, start_bit: u16, initial_f32: f32| TestbenchFrame {
+        id: "/CanIf/FloatRx".into(),
+        name: "FloatRx".into(),
+        frame_path: "/Frames/FloatRx".into(),
+        can_if_pdu: "/CanIf/FloatRx".into(),
+        channel_id: 0,
+        channel_name: "CAN0".into(),
+        direction: TestbenchDirection::Rx,
+        can_id: 0x340,
+        extended: false,
+        fd: false,
+        accepts_fd: false,
+        dlc: 8,
+        pdu_length: 8,
+        frame_offset: 0,
+        unused_byte: 0x00,
+        period_ms: Some(10),
+        gateway_target_channel: None,
+        gateway_target_can_id: None,
+        signals: vec![TestbenchSignal {
+            id: "/Com/TempF32".into(),
+            name: "TempF32".into(),
+            com_signal_path: "/Com/TempF32".into(),
+            frame_path: "/Frames/FloatRx".into(),
+            start_bit,
+            bit_length: 32,
+            big_endian,
+            signed: false,
+            native_type: "float32".into(),
+            signal_kind: TestbenchSignalKind::Float32,
+            signal_group: Some("SensorGroup".into()),
+            initial_value: i64::from(initial_f32.to_bits()),
+            initial_float: Some(initial_f32),
+            initial_bytes_hex: None,
+            min_value: 0,
+            max_value: 0,
+        }],
+    };
+
+    // Little-endian initial value unpacking (1.5f -> 0x3FC00000 -> 00 00 C0 3F)
+    let le_frame = make_float_frame(false, 0, 1.5);
+    let init_decoded = initial_decoded_signal_value(&le_frame, &le_frame.signals[0]);
+    assert_eq!(init_decoded.signal_kind, TestbenchSignalKind::Float32);
+    assert_eq!(init_decoded.signal_group.as_deref(), Some("SensorGroup"));
+    assert_eq!(init_decoded.float_value, Some(1.5));
+    assert_eq!(init_decoded.display_value, "1.5");
+    assert_eq!(init_decoded.hex_value, "0x3FC00000");
+
+    let le_default = encode_frame_typed_signals(&le_frame, &BTreeMap::new()).unwrap();
+    assert_eq!(&le_default[..4], &[0x00, 0x00, 0xC0, 0x3F]);
+
+    // Little-endian negative value (-12.75f -> 0xC14C0000 -> 00 00 4C C1)
+    let le_neg = encode_frame_typed_signals(
+        &le_frame,
+        &BTreeMap::from([("/Com/TempF32".into(), TestbenchSignalValue::Float32(-12.75))]),
+    )
+    .unwrap();
+    assert_eq!(&le_neg[..4], &[0x00, 0x00, 0x4C, 0xC1]);
+    let decoded_le_neg = decode_frame_signals(&le_frame, &le_neg, 15);
+    assert_eq!(decoded_le_neg[0].float_value, Some(-12.75));
+    assert_eq!(decoded_le_neg[0].display_value, "-12.75");
+    assert_eq!(decoded_le_neg[0].hex_value, "0xC14C0000");
+
+    // Little-endian 0.0f
+    let le_zero = encode_frame_typed_signals(
+        &le_frame,
+        &BTreeMap::from([("TempF32".into(), TestbenchSignalValue::Float32(0.0))]),
+    )
+    .unwrap();
+    assert_eq!(&le_zero[..4], &[0x00, 0x00, 0x00, 0x00]);
+    let decoded_le_zero = decode_frame_signals(&le_frame, &le_zero, 20);
+    assert_eq!(decoded_le_zero[0].float_value, Some(0.0));
+    assert_eq!(decoded_le_zero[0].display_value, "0.0");
+
+    // Big-endian Motorola start_bit 7: -12.75f -> C1 4C 00 00
+    let be_frame = make_float_frame(true, 7, 1.5);
+    let be_neg = encode_frame_typed_signals(
+        &be_frame,
+        &BTreeMap::from([("/Com/TempF32".into(), TestbenchSignalValue::Float32(-12.75))]),
+    )
+    .unwrap();
+    assert_eq!(&be_neg[..4], &[0xC1, 0x4C, 0x00, 0x00]);
+    let decoded_be_neg = decode_frame_signals(&be_frame, &be_neg, 25);
+    assert_eq!(decoded_be_neg[0].float_value, Some(-12.75));
+    assert_eq!(decoded_be_neg[0].display_value, "-12.75");
+    assert_eq!(decoded_be_neg[0].hex_value, "0xC14C0000");
+
+    // Non-finite (NaN, +Inf, -Inf, f32 overflow) and wrong value kind MUST be rejected
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1.0e40] {
+        let err = encode_frame_typed_signals(
+            &le_frame,
+            &BTreeMap::from([("/Com/TempF32".into(), TestbenchSignalValue::Float32(bad))]),
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("TempF32"),
+            "expected signal name in float error: {err}"
+        );
+    }
+    assert!(
+        encode_frame_typed_signals(
+            &le_frame,
+            &BTreeMap::from([("/Com/TempF32".into(), TestbenchSignalValue::Integer(1))]),
+        )
+        .is_err()
+    );
+
+    // Decoding a wire payload carrying IEEE-754 NaN preserves raw hex & display_value safely
+    let wire_nan = [0x00, 0x00, 0xC0, 0x7F, 0x00, 0x00, 0x00, 0x00];
+    let decoded_nan = decode_frame_signals(&le_frame, &wire_nan, 30);
+    assert_eq!(decoded_nan[0].float_value, None);
+    assert_eq!(decoded_nan[0].display_value, "NaN");
+    assert_eq!(decoded_nan[0].hex_value, "0x7FC00000");
+}
+
+#[test]
+fn uint8_n_opaque_byte_order_can_fd_and_length_validation() {
+    let mut frame = sample_frame(false, false, 0, 8, 64);
+    frame.id = "/CanIf/BlobRx".into();
+    frame.name = "BlobRx".into();
+    frame.fd = true;
+    frame.accepts_fd = true;
+    frame.dlc = 64;
+    frame.pdu_length = 64;
+    frame.signals = vec![
+        TestbenchSignal {
+            id: "/Com/ShortBlob".into(),
+            name: "ShortBlob".into(),
+            com_signal_path: "/Com/ShortBlob".into(),
+            frame_path: "/Frames/BlobRx".into(),
+            start_bit: 16,  // byte offset 2
+            bit_length: 32, // 4 bytes
+            big_endian: false,
+            signed: false,
+            native_type: "uint8_n".into(),
+            signal_kind: TestbenchSignalKind::Uint8N,
+            signal_group: Some("PayloadGroup".into()),
+            initial_value: 0,
+            initial_float: None,
+            initial_bytes_hex: Some("01 A2 FF 3C".into()),
+            min_value: 0,
+            max_value: 0,
+        },
+        TestbenchSignal {
+            id: "/Com/TailBlob".into(),
+            name: "TailBlob".into(),
+            com_signal_path: "/Com/TailBlob".into(),
+            frame_path: "/Frames/BlobRx".into(),
+            start_bit: 480, // byte offset 60
+            bit_length: 32, // bytes 60..64 (64B CAN FD boundary)
+            big_endian: false,
+            signed: false,
+            native_type: "uint8_n".into(),
+            signal_kind: TestbenchSignalKind::Uint8N,
+            signal_group: None,
+            initial_value: 0,
+            initial_float: None,
+            initial_bytes_hex: Some("DE AD BE EF".into()),
+            min_value: 0,
+            max_value: 0,
+        },
+    ];
+
+    // Default initial values preserve exact OPAQUE byte order
+    let default_wire = encode_frame_typed_signals(&frame, &BTreeMap::new()).unwrap();
+    assert_eq!(default_wire.len(), 64);
+    assert_eq!(&default_wire[2..6], &[0x01, 0xA2, 0xFF, 0x3C]);
+    assert_eq!(&default_wire[60..64], &[0xDE, 0xAD, 0xBE, 0xEF]);
+
+    // Override with typed hex string preserves exact byte order
+    let wire = encode_frame_typed_signals(
+        &frame,
+        &BTreeMap::from([(
+            "/Com/ShortBlob".into(),
+            TestbenchSignalValue::Uint8N("10 20 30 40".into()),
+        )]),
+    )
+    .unwrap();
+    assert_eq!(&wire[2..6], &[0x10, 0x20, 0x30, 0x40]);
+    let decoded = decode_frame_signals(&frame, &wire, 40);
+    assert_eq!(decoded.len(), 2);
+    assert_eq!(decoded[0].signal_kind, TestbenchSignalKind::Uint8N);
+    assert_eq!(decoded[0].signal_group.as_deref(), Some("PayloadGroup"));
+    assert_eq!(decoded[0].bytes_hex.as_deref(), Some("10 20 30 40"));
+    assert_eq!(decoded[0].display_value, "10 20 30 40");
+    assert_eq!(decoded[1].bytes_hex.as_deref(), Some("DE AD BE EF"));
+
+    // Wrong byte count and invalid hex MUST be rejected
+    for bad_hex in ["10 20 30", "10 20 30 40 50", "10 20 3", "ZZ 00 00 00"] {
+        assert!(
+            encode_frame_typed_signals(
+                &frame,
+                &BTreeMap::from([(
+                    "/Com/ShortBlob".into(),
+                    TestbenchSignalValue::Uint8N(bad_hex.into()),
+                )]),
+            )
+            .is_err(),
+            "expected error for invalid uint8_n input '{bad_hex}'"
+        );
+    }
+
+    // Short payload skips incomplete UINT8_N signal (SWS_Com_00574)
+    let partial = decode_frame_signals(&frame, &wire[..8], 45);
+    assert_eq!(partial.len(), 1);
+    assert_eq!(partial[0].signal_name, "ShortBlob");
+}
+
+#[test]
+fn boolean_signal_constraints_and_request_merge() {
+    let mut frame = sample_frame(false, false, 0, 8, 8);
+    frame.signals = vec![
+        TestbenchSignal {
+            id: "/Com/Bool8".into(),
+            name: "Bool8".into(),
+            com_signal_path: "/Com/Bool8".into(),
+            frame_path: "/Frames/RxFrame".into(),
+            start_bit: 0,
+            bit_length: 8,
+            big_endian: false,
+            signed: false,
+            native_type: "boolean".into(),
+            signal_kind: TestbenchSignalKind::Boolean,
+            signal_group: Some("ControlGroup".into()),
+            initial_value: 0,
+            initial_float: None,
+            initial_bytes_hex: None,
+            min_value: 0,
+            max_value: 1,
+        },
+        TestbenchSignal {
+            id: "/Com/Bool1".into(),
+            name: "Bool1".into(),
+            com_signal_path: "/Com/Bool1".into(),
+            frame_path: "/Frames/RxFrame".into(),
+            start_bit: 8,
+            bit_length: 1,
+            big_endian: false,
+            signed: false,
+            native_type: "boolean".into(),
+            signal_kind: TestbenchSignalKind::Boolean,
+            signal_group: None,
+            initial_value: 1,
+            initial_float: None,
+            initial_bytes_hex: None,
+            min_value: 0,
+            max_value: 1,
+        },
+    ];
+
+    let wire = encode_frame_request_signals(
+        &frame,
+        &BTreeMap::from([("/Com/Bool1".into(), 0)]),
+        &BTreeMap::from([("/Com/Bool8".into(), TestbenchSignalValue::Boolean(true))]),
+    )
+    .unwrap();
+    assert_eq!(wire[0], 0x01);
+    assert_eq!(wire[1] & 0x01, 0x00);
+
+    let decoded = decode_frame_signals(&frame, &wire, 55);
+    assert_eq!(decoded[0].bool_value, Some(true));
+    assert_eq!(decoded[0].raw_value, 1);
+    assert_eq!(decoded[0].display_value, "TRUE");
+    assert_eq!(decoded[0].signal_group.as_deref(), Some("ControlGroup"));
+    assert_eq!(decoded[1].bool_value, Some(false));
+    assert_eq!(decoded[1].raw_value, 0);
+    assert_eq!(decoded[1].display_value, "FALSE");
+
+    // Out-of-range integer values (e.g. 2 or -1) MUST be rejected for 8-bit boolean
+    assert!(encode_frame_signals(&frame, &BTreeMap::from([("/Com/Bool8".into(), 2)])).is_err());
+    assert!(encode_frame_signals(&frame, &BTreeMap::from([("/Com/Bool8".into(), -1)])).is_err());
+}
+
+#[test]
+fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata() {
+    use super::super::composition::Component;
+    use super::super::inspect::os_tasks::OsTaskConfiguration;
+    use super::super::inspect::os_timing::OsTimingConfiguration;
+    use super::super::signals::GroupMember;
+    use super::super::{PlanDescription, ScheduleContract, SignalChannel};
+    use crate::project_model::RuleSetIdentity;
+
+    let make_sig = |name: &str,
+                    start_bit: u16,
+                    bit_length: u16,
+                    native_type: &str,
+                    initial_value: i64,
+                    array_initial: Vec<u8>,
+                    group: Option<&str>| SignalChannel {
+        mapping_set: "/Mappings/Set".into(),
+        application_type: format!("/Types/{name}App"),
+        implementation_type: format!("/Types/{name}Impl"),
+        network_from_com_spec: false,
+        port: format!("/Swc/P_{name}"),
+        system_signal: format!("/Sys/{name}"),
+        signal: format!("/ISig/{name}"),
+        signal_mapping: format!("/ISigMap/{name}"),
+        system_pdu: "/Pdus/SensorPdu".into(),
+        global_pdu: "/EcuC/SensorPdu".into(),
+        com_signal: format!("/Com/{name}"),
+        com_pdu: "/Com/SensorRxIPdu".into(),
+        frame: "/Frames/SensorRxFrame".into(),
+        trigger: "/Triggers/SensorRxTrigger".into(),
+        can_if_pdu: "/CanIf/SensorRxPdu".into(),
+        can_id: 0x320,
+        extended: false,
+        accepts_fd: true,
+        fd: true,
+        can_if_handle: 0,
+        receive: true,
+        dlc: 12,
+        start_bit,
+        bit_length,
+        big_endian: false,
+        native_type: native_type.into(),
+        initial_value,
+        array_initial,
+        queue_length: None,
+        group_member: group.map(|g| GroupMember {
+            group: format!("/Com/{g}"),
+            mapping: format!("/Mappings/{g}"),
+            field: name.into(),
+        }),
+        pdu_length: 12,
+        frame_mapping: "/FrameMaps/SensorRx".into(),
+        frame_start_bit: 0,
+        frame_big_endian: false,
+        frame_offset: 0,
+        unused_byte: 0,
+        deadline_ms: None,
+        transmit_period_ms: None,
+    };
+
+    let plan = PlanDescription {
+        format_version: 1,
+        profile: "singlecore-ecu-v1".into(),
+        sources: Vec::new(),
+        objects: Vec::new(),
+        composition: None,
+        com_runtime: None,
+        communication_runtime: None,
+        mode_runtime: None,
+        persistence: None,
+        dem: None,
+        schedule: ScheduleContract {
+            task: "/Os/Task_Main".into(),
+            task_priority: 1,
+            os: OsTaskConfiguration {
+                tasks: Vec::new(),
+                modes: Vec::new(),
+                isrs: Vec::new(),
+                resources: Vec::new(),
+                internal_resources: Vec::new(),
+                use_res_scheduler: false,
+            },
+            timing: OsTimingConfiguration {
+                counters: Vec::new(),
+                alarms: Vec::new(),
+                tables: Vec::new(),
+            },
+            input_event: String::new(),
+            data_received: Vec::new(),
+            counter: "/Os/Counter_Main".into(),
+            counter_maximum: 65535,
+            counter_ticks_per_base: 1,
+            counter_minimum_cycle: 1,
+            counter_tick_ms: 1,
+            entities: Vec::new(),
+            synchronous_events: Vec::new(),
+        },
+        counter_service: Component {
+            component: "/Counter".into(),
+            instance: "/CounterInst".into(),
+            ecu: "/Ecu".into(),
+            ecu_mapping: "/EcuMap".into(),
+            rte_instance: "Counter".into(),
+            behavior: "/CounterBehavior".into(),
+            header: "Rte_Counter.h".into(),
+            interfaces: BTreeMap::new(),
+            diagnostic_session_port: None,
+            diagnostic_mode_ports: Vec::new(),
+            mode_ports: Vec::new(),
+            data_ports: Vec::new(),
+            data_accesses: Vec::new(),
+            operations: Vec::new(),
+            port_arguments: BTreeMap::new(),
+            runnables: Vec::new(),
+        },
+        additional_counter_services: Vec::new(),
+        signals: vec![
+            make_sig(
+                "TempF32",
+                0,
+                32,
+                "float32",
+                i64::from(1.5f32.to_bits()),
+                Vec::new(),
+                Some("SensorDataGroup"),
+            ),
+            make_sig(
+                "EnableFlag",
+                32,
+                8,
+                "boolean",
+                1,
+                Vec::new(),
+                Some("SensorDataGroup"),
+            ),
+            make_sig(
+                "CalibBlob",
+                64,
+                32,
+                "uint8_n",
+                0,
+                vec![0x01, 0xA2, 0xFF, 0x3C],
+                Some("SensorDataGroup"),
+            ),
+        ],
+        diagnostic: None,
+        diagnostic_transport: None,
+        routes: Vec::new(),
+        configuration: Vec::new(),
+        events: Vec::new(),
+        handles: Vec::new(),
+        symbols: Vec::new(),
+        runtime_sources: BTreeMap::new(),
+        validation_dependencies: BTreeMap::new(),
+        rule_set_identity: RuleSetIdentity {
+            release: "R24-11".into(),
+            rules_version: "1".into(),
+            sha256: "test".into(),
+        },
+        required_extension_definitions: Vec::new(),
+    };
+
+    let catalog = TestbenchCatalog::from_plan(&plan);
+    assert_eq!(catalog.frames.len(), 1);
+    let frame = &catalog.frames[0];
+    assert_eq!(frame.signals.len(), 3, "uint8_n must not be skipped");
+
+    let float_sig = &frame.signals[0];
+    assert_eq!(float_sig.signal_kind, TestbenchSignalKind::Float32);
+    assert_eq!(float_sig.initial_float, Some(1.5));
+    assert_eq!(float_sig.signal_group.as_deref(), Some("SensorDataGroup"));
+
+    let bool_sig = &frame.signals[1];
+    assert_eq!(bool_sig.signal_kind, TestbenchSignalKind::Boolean);
+    assert_eq!(bool_sig.min_value, 0);
+    assert_eq!(bool_sig.max_value, 1);
+    assert_eq!(bool_sig.initial_value, 1);
+    assert_eq!(bool_sig.signal_group.as_deref(), Some("SensorDataGroup"));
+
+    let blob_sig = &frame.signals[2];
+    assert_eq!(blob_sig.signal_kind, TestbenchSignalKind::Uint8N);
+    assert_eq!(blob_sig.bit_length, 32);
+    assert_eq!(blob_sig.initial_bytes_hex.as_deref(), Some("01 A2 FF 3C"));
+    assert_eq!(blob_sig.signal_group.as_deref(), Some("SensorDataGroup"));
 }

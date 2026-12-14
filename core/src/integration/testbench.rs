@@ -15,8 +15,10 @@ mod uds;
 mod tests;
 
 pub use codec::{
-    decode_frame_signals, encode_frame_signals, format_hex_lower, format_hex_spaced,
-    is_valid_wire_length, parse_hex_bytes, round_up_wire_length, signal_value_bounds,
+    decode_frame_signals, encode_frame_request_signals, encode_frame_signals,
+    encode_frame_typed_signals, format_f32_display, format_hex_lower, format_hex_spaced,
+    initial_decoded_signal_value, is_valid_wire_length, parse_hex_bytes, round_up_wire_length,
+    signal_value_bounds,
 };
 pub(crate) use protocol::describe_can_rejection;
 pub use protocol::{
@@ -289,7 +291,39 @@ pub struct TestbenchChannel {
     pub brs: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchSignalKind {
+    #[default]
+    Integer,
+    Float32,
+    Uint8N,
+    Boolean,
+}
+
+impl TestbenchSignalKind {
+    pub fn from_native_type(native_type: &str) -> Self {
+        match native_type.to_ascii_lowercase().as_str() {
+            "float32" => Self::Float32,
+            "uint8_n" => Self::Uint8N,
+            "boolean" => Self::Boolean,
+            _ => Self::Integer,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchSignalValue {
+    Integer(i64),
+    Float32(f64),
+    Uint8N(String),
+    Boolean(bool),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchSignal {
@@ -302,12 +336,20 @@ pub struct TestbenchSignal {
     pub big_endian: bool,
     pub signed: bool,
     pub native_type: String,
+    #[serde(default)]
+    pub signal_kind: TestbenchSignalKind,
+    #[serde(default)]
+    pub signal_group: Option<String>,
     pub initial_value: i64,
+    #[serde(default)]
+    pub initial_float: Option<f32>,
+    #[serde(default)]
+    pub initial_bytes_hex: Option<String>,
     pub min_value: i64,
     pub max_value: i64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchFrame {
@@ -450,7 +492,7 @@ pub struct TestbenchDiagnosticInfo {
     pub planned_services: Vec<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchCatalog {
@@ -464,7 +506,7 @@ pub struct TestbenchCatalog {
     pub network_management: Option<TestbenchNmCatalog>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DecodedSignalValue {
@@ -475,7 +517,19 @@ pub struct DecodedSignalValue {
     pub channel_id: u8,
     pub channel_name: String,
     pub direction: TestbenchDirection,
+    #[serde(default)]
+    pub signal_kind: TestbenchSignalKind,
+    #[serde(default)]
+    pub signal_group: Option<String>,
     pub raw_value: i64,
+    #[serde(default)]
+    pub float_value: Option<f32>,
+    #[serde(default)]
+    pub bytes_hex: Option<String>,
+    #[serde(default)]
+    pub bool_value: Option<bool>,
+    #[serde(default)]
+    pub display_value: String,
     pub hex_value: String,
     pub native_type: String,
     pub updated_epoch_ms: u64,
@@ -495,7 +549,7 @@ pub enum TestbenchTraceKind {
     Reject,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchTraceEntry {
@@ -574,7 +628,7 @@ pub struct UdsResponseView {
     pub frame_count: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct VirtualEcuCanRequest {
@@ -583,7 +637,10 @@ pub struct VirtualEcuCanRequest {
     pub extended: bool,
     pub fd: bool,
     pub frame_id: Option<String>,
+    #[serde(default)]
     pub signal_values: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub typed_signal_values: BTreeMap<String, TestbenchSignalValue>,
     pub raw_payload_hex: Option<String>,
     pub advance_ms: Option<u32>,
 }
@@ -625,7 +682,7 @@ pub struct VirtualEcuBusOffRequest {
     pub advance_ms: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchSessionSnapshot {
@@ -657,7 +714,7 @@ pub struct TestbenchSessionSnapshot {
     pub raw_log_tail: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchBuildReport {
@@ -669,7 +726,7 @@ pub struct TestbenchBuildReport {
     pub snapshot: TestbenchSessionSnapshot,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchTurnResult {

@@ -1,7 +1,7 @@
 use super::super::{PlanDescription, can_id};
 use super::codec::{
-    decode_frame_signals, encode_frame_signals, format_hex_lower, format_hex_spaced,
-    is_valid_wire_length, parse_hex_bytes,
+    decode_frame_signals, encode_frame_request_signals, format_hex_lower, format_hex_spaced,
+    initial_decoded_signal_value, is_valid_wire_length, parse_hex_bytes,
 };
 use super::protocol::{
     HostBatchLine, HostBatchNmStateRecord, HostBatchOutRecord, HostBatchProtocolVersion,
@@ -239,30 +239,7 @@ impl VirtualEcuSession {
         let mut signal_cache = BTreeMap::new();
         for frame in &catalog.frames {
             for sig in &frame.signals {
-                let width = u32::from(sig.bit_length.clamp(1, 32));
-                let mask: u64 = if width == 32 {
-                    u64::from(u32::MAX)
-                } else {
-                    (1u64 << width) - 1
-                };
-                let raw_masked = (sig.initial_value as u64) & mask;
-                let hex_digits = (usize::from(sig.bit_length).div_ceil(4)).max(2);
-                signal_cache.insert(
-                    sig.id.clone(),
-                    DecodedSignalValue {
-                        signal_id: sig.id.clone(),
-                        signal_name: sig.name.clone(),
-                        frame_id: frame.id.clone(),
-                        frame_name: frame.name.clone(),
-                        channel_id: frame.channel_id,
-                        channel_name: frame.channel_name.clone(),
-                        direction: frame.direction,
-                        raw_value: sig.initial_value,
-                        hex_value: format!("0x{raw_masked:0width$X}", width = hex_digits),
-                        native_type: sig.native_type.clone(),
-                        updated_epoch_ms: 0,
-                    },
-                );
+                signal_cache.insert(sig.id.clone(), initial_decoded_signal_value(frame, sig));
             }
         }
 
@@ -936,7 +913,7 @@ impl VirtualEcuSession {
                     let parts: Vec<String> = signals
                         .iter()
                         .take(4)
-                        .map(|s| format!("{}={}", s.signal_name, s.raw_value))
+                        .map(|s| format!("{}={}", s.signal_name, s.display_value))
                         .collect();
                     format!("{}: {}", frame.name, parts.join(", "))
                 };
@@ -1223,7 +1200,11 @@ impl VirtualEcuSession {
             }
             bytes
         } else if let Some(frame) = &target_frame {
-            encode_frame_signals(frame, &request.signal_values)?
+            encode_frame_request_signals(
+                frame,
+                &request.signal_values,
+                &request.typed_signal_values,
+            )?
         } else {
             Vec::new()
         };
@@ -1285,7 +1266,7 @@ impl VirtualEcuSession {
                 let parts: Vec<String> = rx_signals
                     .iter()
                     .take(4)
-                    .map(|s| format!("{}={}", s.signal_name, s.raw_value))
+                    .map(|s| format!("{}={}", s.signal_name, s.display_value))
                     .collect();
                 format!("Rx {}: {}", frame.name, parts.join(", "))
             }

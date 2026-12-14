@@ -3,13 +3,13 @@ use crate::workbench::{AppState, OperationKind, Reply, TestbenchArtifact};
 use crate::{background, integration_background, integration_failure};
 use autosar_config_core::generator::{StagedBuild, remove_dir_all_best_effort};
 use autosar_config_core::integration::testbench::{
-    DecodedSignalValue, TestbenchBuildReport, TestbenchCanSmState, TestbenchCatalog,
-    TestbenchChannelMode, TestbenchComMMode, TestbenchComMState, TestbenchFreshness,
-    TestbenchNmChannelState, TestbenchNmState, TestbenchSessionSnapshot, TestbenchSessionState,
-    TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult,
-    VirtualEcuBusOffRequest, VirtualEcuCanRequest, VirtualEcuComMRequest, VirtualEcuNmFrameRequest,
-    VirtualEcuSession, VirtualEcuStartOptions, VirtualEcuUdsRequest, plan_build_fingerprint,
-    reserve_testbench_work_directory,
+    TestbenchBuildReport, TestbenchCanSmState, TestbenchCatalog, TestbenchChannelMode,
+    TestbenchComMMode, TestbenchComMState, TestbenchFreshness, TestbenchNmChannelState,
+    TestbenchNmState, TestbenchSessionSnapshot, TestbenchSessionState, TestbenchStaleReason,
+    TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult, VirtualEcuBusOffRequest,
+    VirtualEcuCanRequest, VirtualEcuComMRequest, VirtualEcuNmFrameRequest, VirtualEcuSession,
+    VirtualEcuStartOptions, VirtualEcuUdsRequest, initial_decoded_signal_value,
+    plan_build_fingerprint, reserve_testbench_work_directory,
 };
 use autosar_config_core::integration::{
     DiagnosticCategory, PlanDiagnostic, build_ecu_project, relative_built_binary_path,
@@ -131,27 +131,7 @@ fn stopped_snapshot(
         }
         for frame in &cat.frames {
             for sig in &frame.signals {
-                let width = u32::from(sig.bit_length.clamp(1, 32));
-                let mask: u64 = if width == 32 {
-                    u64::from(u32::MAX)
-                } else {
-                    (1u64 << width) - 1
-                };
-                let raw_masked = (sig.initial_value as u64) & mask;
-                let hex_digits = (usize::from(sig.bit_length).div_ceil(4)).max(2);
-                signals.push(DecodedSignalValue {
-                    signal_id: sig.id.clone(),
-                    signal_name: sig.name.clone(),
-                    frame_id: frame.id.clone(),
-                    frame_name: frame.name.clone(),
-                    channel_id: frame.channel_id,
-                    channel_name: frame.channel_name.clone(),
-                    direction: frame.direction,
-                    raw_value: sig.initial_value,
-                    hex_value: format!("0x{raw_masked:0width$X}", width = hex_digits),
-                    native_type: sig.native_type.clone(),
-                    updated_epoch_ms: 0,
-                });
+                signals.push(initial_decoded_signal_value(frame, sig));
             }
         }
     }

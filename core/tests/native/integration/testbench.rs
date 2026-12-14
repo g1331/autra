@@ -77,6 +77,7 @@ fn virtual_ecu_session_roundtrips_can_signals_uds_and_clean_stop() {
                 fd: rx_frame.fd,
                 frame_id: Some(rx_frame.id.clone()),
                 signal_values,
+                typed_signal_values: BTreeMap::new(),
                 raw_payload_hex: None,
                 advance_ms: None,
             },

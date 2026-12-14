@@ -1,11 +1,11 @@
 use super::super::{PlanDescription, SignalChannel, can_id};
-use super::codec::signal_value_bounds;
+use super::codec::{format_hex_spaced, signal_value_bounds};
 use super::uds::DCM_SESSION_DID;
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
     TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchNmCatalog,
     TestbenchNmChannelCatalog, TestbenchNmRxEndpoint, TestbenchRoutine,
-    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
+    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal, TestbenchSignalKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -132,12 +132,41 @@ impl TestbenchCatalog {
                 gateway_target_can_id: gw_target.map(|(_, id)| id),
                 signals: Vec::new(),
             });
-            // The raw frame remains available for types outside the numeric signal editor.
-            if sig.native_type == "uint8_n" {
-                continue;
-            }
-            let signed = is_signed_native_type(&sig.native_type);
-            let (min_value, max_value) = signal_value_bounds(sig.bit_length, signed);
+            let signal_kind = TestbenchSignalKind::from_native_type(&sig.native_type);
+            let signal_group = sig
+                .group_member
+                .as_ref()
+                .map(|member| short_name(&member.group).to_owned());
+            let (signed, initial_value, initial_float, initial_bytes_hex, min_value, max_value) =
+                match signal_kind {
+                    TestbenchSignalKind::Float32 => {
+                        let initial = f32::from_bits(sig.initial_value as u32);
+                        let safe_initial = if initial.is_finite() { initial } else { 0.0 };
+                        (false, sig.initial_value, Some(safe_initial), None, 0, 0)
+                    }
+                    TestbenchSignalKind::Uint8N => {
+                        let byte_len = usize::from(sig.bit_length / 8);
+                        let bytes = if sig.array_initial.len() == byte_len {
+                            sig.array_initial.clone()
+                        } else {
+                            vec![0u8; byte_len]
+                        };
+                        let hex = if bytes.is_empty() {
+                            String::new()
+                        } else {
+                            format_hex_spaced(&bytes)
+                        };
+                        (false, 0, None, Some(hex), 0, 0)
+                    }
+                    TestbenchSignalKind::Boolean => {
+                        (false, i64::from(sig.initial_value != 0), None, None, 0, 1)
+                    }
+                    TestbenchSignalKind::Integer => {
+                        let signed = is_signed_native_type(&sig.native_type);
+                        let (min_value, max_value) = signal_value_bounds(sig.bit_length, signed);
+                        (signed, sig.initial_value, None, None, min_value, max_value)
+                    }
+                };
             entry.signals.push(TestbenchSignal {
                 id: sig.com_signal.clone(),
                 name: short_name(&sig.signal).to_owned(),
@@ -145,10 +174,18 @@ impl TestbenchCatalog {
                 frame_path: sig.frame.clone(),
                 start_bit: sig.start_bit,
                 bit_length: sig.bit_length,
-                big_endian: sig.big_endian,
+                big_endian: if signal_kind == TestbenchSignalKind::Uint8N {
+                    false
+                } else {
+                    sig.big_endian
+                },
                 signed,
                 native_type: sig.native_type.clone(),
-                initial_value: sig.initial_value,
+                signal_kind,
+                signal_group,
+                initial_value,
+                initial_float,
+                initial_bytes_hex,
                 min_value,
                 max_value,
             });
