@@ -131,7 +131,7 @@ pub(in crate::integration) fn descriptor_only(
         "CanIfPublicHandleTypeEnum" => lexeme == "UINT16",
         "ComIPduSignalProcessing" => lexeme == "DEFERRED",
         "ComIPduType" => lexeme == "NORMAL",
-        "ComTxIPduUnusedAreasDefault" | "ComSupportedIPduGroups" => lexeme.parse::<u32>() == Ok(0),
+        "ComSupportedIPduGroups" => lexeme.parse::<u32>() == Ok(0),
         "DcmDspDidUsed" => matches!(lexeme.trim(), "true" | "1"),
         "DcmDspDidUsePort" => lexeme == "USE_DATA_ELEMENT_SPECIFIC_INTERFACES",
         _ => false,

@@ -2652,7 +2652,6 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
     let tx = "/Configuration/Com/Config/TxValue";
     let rx_pdu = "/Configuration/Com/Config/RxValuePdu";
     let tx_pdu = "/Configuration/Com/Config/TxValuePdu";
-    let transmit = "/Configuration/Com/Config/TxValuePdu/Transmit";
     let mode = "/Configuration/Com/Config/TxValuePdu/Transmit/ModeTrue/Periodic";
     let callbacks = "/Configuration/Rte/ComUser/Callbacks";
     for (owner, definition, value, code, object) in [
@@ -2707,8 +2706,8 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
             "TxValue",
             "ComTransferProperty",
             "TRIGGERED",
-            "TYPE_CONFLICT",
-            tx,
+            "PERIOD_ALARM_CONFLICT",
+            mode,
         ),
         (
             "TxValue",
@@ -2752,26 +2751,11 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
             "TARGET_PARAMETER_UNSUPPORTED",
             rx_pdu,
         ),
-        // Rejects: ECUC_Com_00181
-        (
-            "Transmit",
-            "ComMinimumDelayTime",
-            "0.02",
-            "COM_FEATURE_UNSUPPORTED",
-            transmit,
-        ),
         // Rejects: ECUC_Com_00137
         (
             "Periodic",
             "ComTxModeMode",
             "DIRECT",
-            "PERIOD_ALARM_CONFLICT",
-            mode,
-        ),
-        (
-            "Periodic",
-            "ComTxModeMode",
-            "MIXED",
             "PERIOD_ALARM_CONFLICT",
             mode,
         ),
@@ -3033,7 +3017,7 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         (
             "RxValuePdu",
             "ComIPduCallout",
-            "FUNCTION-NAME:Callout",
+            "FUNCTION-NAME:E2E_Invalid",
             ("COM_FEATURE_UNSUPPORTED", "COM_FEATURE_UNSUPPORTED"),
         ),
         // Rejects: ECUC_Com_00576
@@ -3057,14 +3041,14 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
             "Periodic",
             "ComTxModeNumberOfRepetitions",
             "INTEGER:1",
-            unknown,
+            ("COM_FEATURE_UNSUPPORTED", "COM_FEATURE_UNSUPPORTED"),
         ),
         // Rejects: ECUC_Com_00282
         (
             "Periodic",
             "ComTxModeRepetitionPeriod",
             "FLOAT:0.01",
-            unknown,
+            ("COM_FEATURE_UNSUPPORTED", "COM_FEATURE_UNSUPPORTED"),
         ),
         // Rejects: ECUC_Com_00180
         ("Periodic", "ComTxModeTimeOffset", "FLOAT:0.01", unknown),

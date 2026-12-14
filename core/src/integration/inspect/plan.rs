@@ -475,7 +475,11 @@ pub(in crate::integration) fn inspect_composition(
         }
     }
     symbols.extend(super::composition::symbols(&composition));
-    for symbol in ["Rte_COMCbk", "Rte_COMCbkRxTOut"] {
+    let mut callbacks = vec!["Rte_COMCbk", "Rte_COMCbkRxTOut"];
+    if !com_runtime.acknowledgements.is_empty() {
+        callbacks.push("Rte_COMCbkTAck");
+    }
+    for symbol in callbacks {
         symbols.push(SymbolContract {
             symbol: symbol.into(),
             return_type: "void".into(),
@@ -486,11 +490,15 @@ pub(in crate::integration) fn inspect_composition(
             }],
             declaration_owner: "include/Rte_Com.h".into(),
             definition_owner: "src/Rte.c".into(),
-            consumers: com_runtime
-                .receptions
-                .iter()
-                .map(|reception| reception.user_signal.clone())
-                .collect(),
+            consumers: if symbol == "Rte_COMCbkTAck" {
+                com_runtime.acknowledgements.values().cloned().collect()
+            } else {
+                com_runtime
+                    .receptions
+                    .iter()
+                    .map(|reception| reception.user_signal.clone())
+                    .collect()
+            },
         });
     }
     if diagnostic_transport.is_none() {

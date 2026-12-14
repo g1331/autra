@@ -779,6 +779,15 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     let partition = &description.ecu_communication()?.partition.name;
     section(&mut source, partition, "CALLOUT_CODE", true);
     let com = description.ecu_com()?;
+    if !com.acknowledgements.is_empty() {
+        source.push_str(&format!(
+            r#"RTE_{partition}_CALLOUT_CODE void Rte_COMCbkTAck(CbkHandleIdType handle)
+{{
+    Ecu_ComTxAcknowledged(handle);
+}}
+"#
+        ));
+    }
     for (callback, timeout) in [("Rte_COMCbk", false), ("Rte_COMCbkRxTOut", true)] {
         source.push_str(&format!(
             r#"RTE_{partition}_CALLOUT_CODE void {callback}(CbkHandleIdType handle)

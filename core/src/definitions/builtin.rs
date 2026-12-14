@@ -935,6 +935,8 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         let mode = format!("{path}/ComTxMode");
         a.container(&mode, 1, Some(1))?;
         a.enumeration(&mode, "ComTxModeMode", "DIRECT MIXED NONE PERIODIC", 1)?;
+        a.integers(&mode, "ComTxModeNumberOfRepetitions", "0", U8, 0)?;
+        a.floats(&mode, "ComTxModeRepetitionPeriod", Some("3600"), 0)?;
         a.floats(&mode, "ComTxModeTimePeriod", Some("3600"), 0)?;
     }
     let general = "Com/ComGeneral";

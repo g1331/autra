@@ -4,7 +4,7 @@ use super::graph::Graph;
 use super::schedule::{ScheduleContract, definition_is, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic, SignalChannel};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +59,12 @@ impl ComReception {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ComRuntimeContract {
+    #[serde(skip)]
+    pub(in crate::integration) policies: BTreeMap<String, Policy>,
+    #[serde(skip)]
+    pub(in crate::integration) triggers: BTreeSet<String>,
+    #[serde(skip)]
+    pub(in crate::integration) acknowledgements: BTreeMap<String, String>,
     pub callback_header: String,
     pub receive_main: ComMainFunction,
     pub transmit_main: ComMainFunction,
@@ -96,6 +102,96 @@ fn unique(
         Err(fail(graph, context, code))
     }
 }
+#[derive(Clone, Debug, Default)]
+pub(in crate::integration) struct Policy {
+    pub period: u32,
+    pub delay: u32,
+    pub repetition: u32,
+    pub direct: bool,
+    pub count: u8,
+    pub hook: Option<String>,
+    pub protection: Option<Protection>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct Protection {
+    pub profile: &'static str,
+    pub crc: u8,
+    pub bit: u16,
+    pub delta: u8,
+    pub id: u16,
+    pub list: Option<[u8; 16]>,
+}
+
+// Exact decimal conversion avoids a spurious extra tick at a binary float boundary.
+fn ticks(seconds: &str, base: u32) -> Option<u32> {
+    let (amount, power) = super::component::decimal_parts(seconds)?;
+    let scale = power.checked_add(3)?;
+    let ms = if scale >= 0 {
+        amount.checked_mul(10u128.checked_pow(scale as u32)?)?
+    } else {
+        amount.div_ceil(10u128.checked_pow(scale.unsigned_abs())?)
+    };
+    (ms <= 3_600_000 && base != 0).then(|| (ms as u32).div_ceil(base))
+}
+
+// Generated COM callout names carry the wire layout. No additional ECUC parameter.
+fn protection(name: &str, members: &[&SignalChannel]) -> Option<Protection> {
+    let mut parts = name.strip_prefix("E2E_")?.split('_');
+    let profile = parts.next()?;
+    let data = parts.next()?;
+    let crc: u8 = parts.next()?.parse().ok()?;
+    let bit: u16 = parts.next()?.parse().ok()?;
+    let delta: u8 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || delta == 0 || !data.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let length = u32::from(members.first()?.pdu_length);
+    let start = u32::from(crc) * 8;
+    let counter = u32::from(bit);
+    let mut id = 0;
+    let mut list = None;
+    let (profile, width) = match profile {
+        "P01" if length <= 32 && bit.is_multiple_of(4) && delta < 15 && data.len() == 4 => {
+            id = u16::from_str_radix(data, 16).ok()?;
+            ("COM_P01", 4)
+        }
+        "P02" if crc == 0 && bit == 8 && delta < 16 && data.len() == 32 => {
+            let mut ids = [0; 16];
+            for (i, item) in ids.iter_mut().enumerate() {
+                *item = u8::from_str_radix(&data[i * 2..i * 2 + 2], 16).ok()?;
+            }
+            list = Some(ids);
+            ("COM_P02", 4)
+        }
+        "P05" if counter == start + 16 && data.len() == 4 => {
+            id = u16::from_str_radix(data, 16).ok()?;
+            ("COM_P05", 8)
+        }
+        _ => return None,
+    };
+    let checksum = start..start + width * 2;
+    let sequence = counter..counter + width;
+    if checksum.end > length * 8
+        || sequence.end > length * 8
+        || sequence.clone().any(|b| checksum.contains(&b))
+        || members.iter().any(|s| {
+            super::signals::occupied_bits(s.start_bit, s.bit_length, s.big_endian)
+                .any(|b| checksum.contains(&b) || sequence.contains(&b))
+        })
+    {
+        return None;
+    }
+    Some(Protection {
+        profile,
+        crc,
+        bit,
+        delta,
+        id,
+        list,
+    })
+}
+
 fn time(value: Option<&str>) -> Option<u32> {
     value.and_then(|text| {
         if super::composition::zero_seconds(text) {
@@ -184,13 +280,10 @@ pub(in crate::integration) fn inspect(
     };
     let (rx_main, receive_main) = main(true)?;
     let (tx_main, transmit_main) = main(false)?;
-    // This first profile emits one PERIODIC request per configured Tx main call.
-    // A different PDU period needs counters and is not silently approximated.
-    for signal in signals.iter().filter(|signal| !signal.receive) {
-        if signal.transmit_period_ms != Some(transmit_main.period_ms) {
-            return Err(fail(graph, graph.index(&signal.com_pdu)?, "COM_TIMEBASE"));
-        }
-    }
+    let mut policies = BTreeMap::new();
+    let mut triggers = BTreeSet::new();
+    let mut acknowledgements = BTreeMap::new();
+    let mut hooks = BTreeMap::new();
     let rx_paths: BTreeSet<_> = signals
         .iter()
         .filter(|signal| signal.receive)
@@ -238,20 +331,85 @@ pub(in crate::integration) fn inspect(
             }
             _ => return Err(fail(graph, pdu, "COM_FEATURE_UNSUPPORTED")),
         }
-        if value(graph, pdu, "ComIPduCallout", false).is_some() {
-            return Err(fail(graph, pdu, "COM_FEATURE_UNSUPPORTED"));
-        }
-        for tx in graph
-            .descendants(pdu, "ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| definition_is(graph, *index, "ComTxIPdu"))
-        {
-            if value(graph, tx, "ComMinimumDelayTime", false)
-                .is_some_and(|text| text.parse::<f64>().ok() != Some(0.0))
+        let members: Vec<_> = signals.iter().filter(|s| s.com_pdu == path).collect();
+        let mut policy = Policy::default();
+        let invalid = || fail(graph, pdu, "COM_FEATURE_UNSUPPORTED");
+        if let Some(hook) = value(graph, pdu, "ComIPduCallout", false) {
+            if hook.starts_with("E2E_") {
+                policy.protection = Some(protection(hook, &members).ok_or_else(invalid)?);
+            } else if super::catalog::c_identifier(hook)
+                && !super::contracts::reserved_identifier(hook)
+                && !super::composition::runtime_namespace(hook)
+                && !hook.starts_with("Com_")
+                && !hook.starts_with("Rte_")
+                && hooks
+                    .insert(hook, receive)
+                    .is_none_or(|previous| previous == receive)
             {
-                return Err(fail(graph, tx, "COM_FEATURE_UNSUPPORTED"));
+                policy.hook = Some(hook.to_string());
+            } else {
+                return Err(invalid());
             }
         }
+        let children = graph.descendants(pdu, "ECUC-CONTAINER-VALUE");
+        if children
+            .iter()
+            .any(|i| definition_is(graph, *i, "ComTxModeFalse"))
+        {
+            return Err(invalid());
+        }
+        for tx in children
+            .iter()
+            .copied()
+            .filter(|i| definition_is(graph, *i, "ComTxIPdu"))
+        {
+            if receive {
+                return Err(invalid());
+            }
+            let mode = children
+                .iter()
+                .copied()
+                .find(|i| definition_is(graph, *i, "ComTxMode"))
+                .ok_or_else(invalid)?;
+            let event = matches!(
+                value(graph, mode, "ComTxModeMode", false),
+                Some("DIRECT" | "MIXED")
+            );
+            policy.direct = event;
+            let count = value(graph, mode, "ComTxModeNumberOfRepetitions", false);
+            let repeat = value(graph, mode, "ComTxModeRepetitionPeriod", false);
+            policy.count = count.unwrap_or("0").parse().map_err(|_| invalid())?;
+            if (!event && count.is_some()) || (repeat.is_some() != (policy.count > 0)) {
+                return Err(fail(graph, mode, "COM_FEATURE_UNSUPPORTED"));
+            }
+            let base = transmit_main.period_ms;
+            policy.repetition = ticks(repeat.unwrap_or("0"), base)
+                .ok_or_else(invalid)?
+                .max(1);
+            policy.delay = ticks(
+                value(graph, tx, "ComMinimumDelayTime", false).unwrap_or("0"),
+                base,
+            )
+            .ok_or_else(invalid)?;
+            if let Some(period) = members.first().and_then(|s| s.transmit_period_ms) {
+                if !period.is_multiple_of(base) || (!event && period != base) {
+                    return Err(fail(graph, pdu, "COM_TIMEBASE"));
+                }
+                policy.period = period / base;
+            }
+            for signal in &members {
+                let name = signal
+                    .group_member
+                    .as_ref()
+                    .map_or(&signal.com_signal, |g| &g.group);
+                if value(graph, graph.index(name)?, "ComTransferProperty", false)
+                    == Some("TRIGGERED")
+                {
+                    triggers.insert(name.clone());
+                }
+            }
+        }
+        policies.insert(path.to_owned(), policy);
         let expected_main = if receive { rx_main } else { tx_main };
         if !selected_paths.contains(path)
             || groups != required
@@ -274,7 +432,9 @@ pub(in crate::integration) fn inspect(
         return Err(fail(graph, user, "COM_CALLBACK"));
     }
     let callbacks = containers(graph, "ComUserCallback");
-    if callbacks.len() != 2 || callbacks.iter().any(|index| !graph.within(*index, user)) {
+    if !(2..=3).contains(&callbacks.len())
+        || callbacks.iter().any(|index| !graph.within(*index, user))
+    {
         return Err(fail(graph, user, "COM_CALLBACK"));
     }
     let callback = |kind: &str, symbol: &str| -> Result<usize, Vec<PlanDiagnostic>> {
@@ -295,6 +455,9 @@ pub(in crate::integration) fn inspect(
     };
     let ack = callback("COM_RX_ACK", "Rte_COMCbk")?;
     let timeout = callback("COM_RX_TOUT", "Rte_COMCbkRxTOut")?;
+    let tx_ack = (callbacks.len() == 3)
+        .then(|| callback("COM_TX_ACK", "Rte_COMCbkTAck"))
+        .transpose()?;
     let mut seen = BTreeSet::new();
     let mut receptions = Vec::new();
     let mut accepted = BTreeSet::new();
@@ -305,7 +468,7 @@ pub(in crate::integration) fn inspect(
             .as_ref()
             .map_or(signal.com_signal.clone(), |group| group.group.clone())
     };
-    for signal in signals.iter().filter(|signal| signal.receive) {
+    for signal in signals {
         let selected = target(signal);
         if !seen_signals.insert(selected.clone()) {
             continue;
@@ -323,19 +486,30 @@ pub(in crate::integration) fn inspect(
                 signal.signal_mapping.as_str(),
             ),
         };
-        let user_signal = unique(
-            graph,
-            index,
-            containers(graph, kind)
-                .into_iter()
-                .filter(|user_signal| value(graph, *user_signal, reference, true) == Some(mapping))
-                .collect(),
-            "COM_CALLBACK",
-        )?;
+        let bindings: Vec<_> = containers(graph, kind)
+            .into_iter()
+            .filter(|user_signal| value(graph, *user_signal, reference, true) == Some(mapping))
+            .collect();
+        if !signal.receive && bindings.is_empty() {
+            continue;
+        }
+        let user_signal = unique(graph, index, bindings, "COM_CALLBACK")?;
         let handle = value(graph, user_signal, "ComUserCbkHandleId", false)
             .and_then(|text| text.parse::<u16>().ok())
             .ok_or_else(|| fail(graph, user_signal, "COM_CALLBACK"))?;
         let refs = values(graph, user_signal, "ComUserCallbackRef", true);
+        if !signal.receive {
+            let tx = tx_ack.ok_or_else(|| fail(graph, user_signal, "COM_CALLBACK"))?;
+            if !graph.within(user_signal, user)
+                || !seen.insert(handle)
+                || refs != [graph.elements[tx].object.as_str()]
+            {
+                return Err(fail(graph, user_signal, "COM_CALLBACK"));
+            }
+            accepted.insert(user_signal);
+            acknowledgements.insert(selected, graph.elements[user_signal].object.clone());
+            continue;
+        }
         let required = BTreeSet::from([
             graph.elements[ack].object.as_str(),
             graph.elements[timeout].object.as_str(),
@@ -382,6 +556,20 @@ pub(in crate::integration) fn inspect(
     {
         return Err(fail(graph, unbound, "COM_CALLBACK"));
     }
+    if tx_ack.is_some() && acknowledgements.is_empty() {
+        return Err(fail(graph, user, "COM_CALLBACK"));
+    }
+    if triggers.is_empty()
+        && acknowledgements.is_empty()
+        && policies
+            .values()
+            .all(|p| p.hook.is_none() && p.protection.is_none() && p.delay == 0 && p.period <= 1)
+        && signals
+            .iter()
+            .all(|s| s.receive || s.transmit_period_ms.is_some())
+    {
+        policies.clear();
+    }
     receptions.sort_by(|left, right| left.signal.cmp(&right.signal));
     Ok(Some(ComRuntimeContract {
         callback_header: value(graph, user, "ComUserHeaderInclude", false)
@@ -395,6 +583,9 @@ pub(in crate::integration) fn inspect(
             members: rx_paths.into_iter().map(str::to_owned).collect(),
         },
         receptions,
+        policies,
+        triggers,
+        acknowledgements,
         deferred,
     }))
 }

@@ -748,7 +748,11 @@ pub(in crate::integration) fn inspect_ports(
             ),
             (
                 "ComTransferProperty",
-                value(graph, configured, "ComTransferProperty", false) == Some("PENDING"),
+                matches!(
+                    value(graph, configured, "ComTransferProperty", false),
+                    Some("PENDING")
+                ) || (!port.read
+                    && value(graph, configured, "ComTransferProperty", false) == Some("TRIGGERED")),
             ),
         ] {
             if !matches {
@@ -960,9 +964,17 @@ pub(in crate::integration) fn inspect_ports(
                     .collect(),
                 "PERIOD_ALARM_CONFLICT",
             )?;
-            if value(graph, mode, "ComTxModeMode", false) != Some("PERIODIC")
-                || value(graph, mode, "ComTxModeTimePeriod", false).and_then(milliseconds)
-                    != Some(period_ms)
+            let kind = value(graph, mode, "ComTxModeMode", false);
+            let cyclic = matches!(kind, Some("PERIODIC" | "MIXED"));
+            let interval = value(graph, mode, "ComTxModeTimePeriod", false);
+            let period = interval.and_then(milliseconds);
+            let triggered =
+                value(graph, configured, "ComTransferProperty", false) == Some("TRIGGERED");
+            if !matches!(kind, Some("DIRECT" | "MIXED" | "PERIODIC" | "NONE"))
+                || (cyclic && period.is_none())
+                || (!cyclic && interval.is_some())
+                || (kind == Some("PERIODIC") && period != Some(period_ms))
+                || (triggered && !matches!(kind, Some("DIRECT" | "MIXED")))
             {
                 return Err(reject(
                     graph,
@@ -986,7 +998,7 @@ pub(in crate::integration) fn inspect_ports(
             let unused = number(value(graph, tx, "ComTxIPduUnusedAreasDefault", false))
                 .and_then(|value| u8::try_from(value).ok())
                 .ok_or_else(|| field(graph, tx, "TYPE_CONFLICT", "ComTxIPduUnusedAreasDefault"))?;
-            (Some(period_ms), unused)
+            (period, unused)
         };
         channels.push(SignalChannel {
             mapping_set: port.mapping_set.clone(),
@@ -1079,7 +1091,11 @@ pub(in crate::integration) fn mapping_position(
 }
 
 /// AUTOSAR System Template R24-11, TPS_SYST_01068/01069, figures 6.10–6.12.
-fn occupied_bits(start: u16, length: u16, big_endian: bool) -> impl Iterator<Item = u32> {
+pub(super) fn occupied_bits(
+    start: u16,
+    length: u16,
+    big_endian: bool,
+) -> impl Iterator<Item = u32> {
     let first = u32::from(if big_endian { start ^ 7 } else { start });
     (first..first + u32::from(length)).map(move |bit| if big_endian { bit ^ 7 } else { bit })
 }

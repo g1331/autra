@@ -158,7 +158,13 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         .generate(&output.join("sc1-isr"))
         .unwrap();
     super::com_phase_two::generate_analysis(&output.join("com-group-queue"), scratch, target);
-    assert_eq!(fs::read_dir(output).unwrap().count(), 13);
+    super::com_protection::generate(
+        &output.join("com-protection"),
+        scratch,
+        target,
+        super::com_protection::PROFILES[1],
+    );
+    assert_eq!(fs::read_dir(output).unwrap().count(), 14);
 }
 
 /// The fixture application sources for each component slot of `plan`.

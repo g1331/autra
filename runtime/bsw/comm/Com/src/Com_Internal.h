@@ -45,5 +45,20 @@ Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 c
 
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/** Read the last check result for a protected receive I-PDU.
+ * @param[in] id Receive PDU handle.
+ * @return Last status or COM_E2E_ERROR before reception or for unknown IDs.
+ * Preconditions: None.
+ * Context: Task or ISR outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: Returns a copy.
+ */
+COM_CODE Com_CheckType Ecu_ComCheckStatus(PduIdType id);
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
 
 #endif

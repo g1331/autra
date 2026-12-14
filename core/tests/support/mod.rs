@@ -4,6 +4,7 @@
 #![allow(clippy::mod_module_files)]
 pub(crate) mod analysis_samples;
 pub(crate) mod com_phase_two;
+pub(crate) mod com_protection;
 pub(crate) mod definition_sources;
 pub(crate) mod dem;
 mod dem_services;

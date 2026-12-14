@@ -30,6 +30,7 @@ CanTpRxPaddingActivation CanTpRxTaType CanTpRxWftMax CanTpSTmin CanTpTxFcNPduCon
 CanTpNas CanTpNbs CanTpNcs CanTpRxFcNPduId CanTpTc CanTpTxAddressingFormat
 CanTpTxNPduConfirmationPduId CanTpTxNSduId CanTpTxPaddingActivation CanTpTxTaType
 CanTpMainFunctionPeriod CanTpPaddingByte
+ComIPduCallout ComTxIPduUnusedAreasDefault ComTxModeNumberOfRepetitions ComTxModeRepetitionPeriod
 ComIPduDirection ComTxModeMode ComTxModeTimePeriod ComBitPosition ComBitSize ComFirstTimeout
 ComRxDataTimeoutAction ComSignalEndianness ComSignalInitValue ComSignalLength ComSignalType ComTimeout ComTransferProperty
 DcmDsdServiceUsed DcmDsdSidTabServiceId DcmDsdSidTabSubfuncAvail DcmDsdSubServiceId
@@ -747,7 +748,6 @@ fn inspect_with_catalog(
         ("CanHandleType", "BASIC"),
         ("CanHwObjectCount", "1"),
         ("CanIfTxPduType", "STATIC"),
-        ("ComTransferProperty", "PENDING"),
         ("ComRxDataTimeoutAction", "NONE"),
         ("OsScalabilityClass", "SC1"),
         ("OsScheduleTblSyncStrategy", "NONE"),

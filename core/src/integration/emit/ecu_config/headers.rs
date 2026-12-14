@@ -164,6 +164,53 @@ pub(super) fn emit_rte_and_dcm_headers(
     }
     outputs.emit_all(outputs::RTE, rte::files(plan)?)?;
     let partition = &communication.partition.name;
+    let com = plan.description().ecu_com()?;
+    let mut declarations = String::new();
+    if !com.acknowledgements.is_empty() {
+        for symbol in ["Rte_COMCbkTAck", "Ecu_ComTxAcknowledged"] {
+            declarations.push_str(&format!(
+                r#"/** Publish a successful transmission to the configured user.
+ * @param[in] handle ComUserCbkHandleId of a signal or group.
+ * @par Return
+ * None.
+ * Preconditions: Successful confirmation of a configured Tx I-PDU.
+ * Context: Lower confirmation callback outside COM_STATE.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: Handle passed by value.
+ */
+RTE_{partition}_CALLOUT_CODE void {symbol}(CbkHandleIdType handle);
+"#
+            ));
+        }
+    }
+    let mut emitted = std::collections::BTreeSet::new();
+    for signal in &plan.description().signals {
+        if let Some(hook) = com
+            .policies
+            .get(&signal.com_pdu)
+            .and_then(|p| p.hook.as_ref())
+            && emitted.insert(hook)
+        {
+            let (direction, qualifier) = if signal.receive {
+                ("in", "const ")
+            } else {
+                ("in,out", "")
+            };
+            declarations.push_str(&format!(
+                r#"/** Filter one logical I-PDU before processing.
+ * @param[in] id Configured I-PDU handle.
+ * @param[{direction}] info Borrowed logical payload.
+ * @return TRUE to continue processing.
+ * Preconditions: Valid configured PDU.
+ * Context: COM callback outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: COM retains the buffer until return.
+ */
+RTE_{partition}_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType *info);
+"#
+            ));
+        }
+    }
     let callbacks = outputs::render(
         outputs::trusted_text("runtime/ecu/include/Rte_Com.h")?,
         "include/Rte_Com.h",
@@ -182,7 +229,7 @@ pub(super) fn emit_rte_and_dcm_headers(
             outputs::Edit::Once(
                 "/** Refresh receiver",
                 &format!(
-                    "{}/** Refresh receiver",
+                    "{}{declarations}/** Refresh receiver",
                     c_layout::section(&format!("RTE_{partition}"), "Rte", "CALLOUT_CODE", true)
                 ),
             ),
@@ -376,6 +423,14 @@ pub(super) fn emit_os_and_cfg_headers(
                 .filter(|handle| handle.domain == "com_signal_group")
                 .count();
             let com = description.ecu_com()?;
+            let extended = if com.policies.is_empty() {
+                "STD_OFF"
+            } else {
+                "STD_ON"
+            };
+            body.push_str(&format!(
+                "\n/** Derived from ECUC_Com_00137, 00181, 00387 and 10034. */\n#define COM_EXTENDED {extended} /**< Enable per-PDU policy. */\n"
+            ));
             let deferred_capacity: u64 = signals::pdus(signals)
                 .map(|signal| {
                     (u64::from(signal.pdu_length) + 1)
