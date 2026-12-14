@@ -377,6 +377,57 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       </header>
 
       <div
+        className="arch-quick-strip"
+        role="group"
+        aria-label={t('editor.arch.quickActionsLabel')}
+        data-testid="arch-quick-strip"
+      >
+        <button
+          type="button"
+          className="arch-quick-chip"
+          data-testid="arch-quick-comm"
+          onClick={() => {
+            c.setPlannedModuleHelp(null);
+            c.openDocument({ kind: 'communication' });
+          }}
+        >
+          <span>{t('editor.arch.quickComm')}</span>
+          <span className="arch-quick-chip-arrow" aria-hidden="true">
+            →
+          </span>
+        </button>
+        <button
+          type="button"
+          className="arch-quick-chip"
+          data-testid="arch-quick-diag"
+          onClick={() => {
+            c.setPlannedModuleHelp(null);
+            c.setDiagFocus({ tab: 'did' });
+            c.openDocument({ kind: 'diagnostics' });
+          }}
+        >
+          <span>{t('editor.arch.quickDiag')}</span>
+          <span className="arch-quick-chip-arrow" aria-hidden="true">
+            →
+          </span>
+        </button>
+        <button
+          type="button"
+          className="arch-quick-chip"
+          data-testid="arch-quick-testbench"
+          onClick={() => {
+            c.setPlannedModuleHelp(null);
+            c.openDocument({ kind: 'testbench' });
+          }}
+        >
+          <span>{t('editor.arch.quickTestbench')}</span>
+          <span className="arch-quick-chip-arrow" aria-hidden="true">
+            →
+          </span>
+        </button>
+      </div>
+
+      <div
         className={`arch-flow-strip${activePath ? ' active' : ''}`}
         data-testid="arch-flow-strip"
       >

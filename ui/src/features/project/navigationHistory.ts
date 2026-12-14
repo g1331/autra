@@ -33,6 +33,7 @@ function normalizeDiagFocus(focus: DiagFocusRequest | null | undefined): DiagFoc
   if (!focus) return null;
   const normalized: DiagFocusRequest = { tab: focus.tab };
   if (focus.highlightBlockId !== undefined) normalized.highlightBlockId = focus.highlightBlockId;
+  if (focus.nvmBlockId !== undefined) normalized.nvmBlockId = focus.nvmBlockId;
   if (focus.didId !== undefined) normalized.didId = focus.didId;
   if (focus.demEventId !== undefined) normalized.demEventId = focus.demEventId;
   if (focus.routineId !== undefined) normalized.routineId = focus.routineId;
@@ -79,6 +80,7 @@ export function sameNavigationEntry(a: NavigationEntry, b: NavigationEntry): boo
   return (
     da.tab === db.tab &&
     (da.highlightBlockId ?? null) === (db.highlightBlockId ?? null) &&
+    (da.nvmBlockId ?? null) === (db.nvmBlockId ?? null) &&
     (da.didId ?? null) === (db.didId ?? null) &&
     (da.demEventId ?? null) === (db.demEventId ?? null) &&
     (da.routineId ?? null) === (db.routineId ?? null) &&

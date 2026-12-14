@@ -34,6 +34,7 @@ export type DiagFocusTab = 'did' | 'security' | 'dem' | 'nvm';
 export type DiagFocusRequest = {
   tab: DiagFocusTab;
   highlightBlockId?: number;
+  nvmBlockId?: string;
   didId?: string;
   demEventId?: string;
   routineId?: string;

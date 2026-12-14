@@ -6,6 +6,7 @@ import {
   Box,
   Database,
   FileCode2,
+  HardDrive,
   Network,
   Search,
   Shield,
@@ -221,7 +222,11 @@ export function CommandPalette({
                                 ? t('shell.palette.kindDtc')
                                 : item.kind === 'diag-routine'
                                   ? t('shell.palette.kindRoutine')
-                                  : t('shell.palette.kindSecurity');
+                                  : item.kind === 'diag-nvm'
+                                    ? t('shell.palette.kindNvm')
+                                    : t('shell.palette.kindSecurity');
+                          const badgeRoleClass =
+                            item.kind === 'diag-nvm' ? 'role-teal' : 'role-gold';
                           return (
                             <Palette.Item
                               key={item.id}
@@ -250,6 +255,12 @@ export function CommandPalette({
                                     className="role-gold"
                                     aria-hidden="true"
                                   />
+                                ) : item.kind === 'diag-nvm' ? (
+                                  <HardDrive
+                                    size={iconSize.inline}
+                                    className="role-teal"
+                                    aria-hidden="true"
+                                  />
                                 ) : (
                                   <Shield
                                     size={iconSize.inline}
@@ -261,7 +272,9 @@ export function CommandPalette({
                               </span>
                               <small className="palette-item-sub">{item.subtitle}</small>
                               <span className="palette-item-meta">
-                                <span className="role-tag role-gold mono">{item.badge}</span>
+                                <span className={`role-tag ${badgeRoleClass} mono`}>
+                                  {item.badge}
+                                </span>
                                 <span className="role-tag">{kindLabel}</span>
                               </span>
                             </Palette.Item>

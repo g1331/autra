@@ -1,0 +1,349 @@
+/* Diagnostics Guided Authoring Dialogs, Empty CTAs, Row Actions & Architecture Quick Strip */
+
+/* Architecture Canvas Lightweight Quick-Entry Strip */
+.arch-quick-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.arch-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: 1px solid var(--border-control);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.arch-quick-chip:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--hover);
+  color: var(--text);
+}
+.arch-quick-chip-arrow {
+  color: var(--muted);
+  font-size: 11px;
+}
+.arch-quick-chip:hover:not(:disabled) .arch-quick-chip-arrow {
+  color: var(--primary);
+}
+
+/* Diagnostics Table Header Controls, Row Actions & Empty-State CTAs */
+.diag-section-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.diag-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.diag-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.diag-delete-btn {
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.diag-delete-btn:hover:not(:disabled) {
+  color: var(--error);
+  background: var(--error-bg);
+  border-color: transparent;
+}
+.diag-empty-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 12px;
+  color: var(--secondary);
+}
+.diag-empty-cta > p {
+  margin: 0;
+  font-size: 12.5px;
+}
+.diag-unconfigured-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.diag-unconfigured-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Compact Guided Create Dialog (560px default, expands to preview width when viewing Diff) */
+.workbench-dialog.diag-create-dialog {
+  width: min(560px, 96vw);
+}
+.workbench-dialog.diag-create-dialog.is-diff-open {
+  width: min(1040px, 96vw);
+  height: min(740px, 88dvh, calc(100dvh - 24px));
+}
+.workbench-dialog.diag-create-dialog > .dialog-body {
+  padding: 16px 20px;
+}
+.diag-create-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.diag-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.diag-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.diag-form-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.diag-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.diag-field-full {
+  grid-column: 1 / -1;
+}
+.diag-field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--secondary);
+  min-width: 0;
+}
+.diag-field-label > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diag-field-hint {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.diag-field input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+}
+.diag-inline-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+.diag-seg-inline,
+.diag-chip-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.diag-toggle-chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-control);
+  background: var(--control);
+  color: var(--secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.diag-toggle-chip:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.diag-toggle-chip.is-active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--text);
+  font-weight: 600;
+}
+.diag-toggle-chip.is-locked {
+  opacity: 0.82;
+  cursor: default;
+}
+.diag-adv-disclosure {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.diag-adv-disclosure .disclosure-panel {
+  padding-top: 10px;
+}
+.diag-routine-action-row {
+  display: grid;
+  grid-template-columns: 92px 84px 84px minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.diag-routine-action-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  padding-bottom: 7px;
+  white-space: nowrap;
+}
+.diag-continue-check {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.diag-continue-check input[type='checkbox'] {
+  margin: 0;
+}
+
+/* Inline Diff Preview inside Create & Delete Dialogs */
+.diag-diff-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  min-height: 280px;
+}
+.diag-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  min-width: 0;
+}
+.diag-diff-head > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Safe Delete Dialog */
+.workbench-dialog.diag-delete-dialog.is-diff-open {
+  width: min(1040px, 96vw);
+  height: min(720px, 88dvh, calc(100dvh - 24px));
+}
+.diag-delete-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.diag-delete-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.diag-delete-target-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diag-delete-scanning,
+.diag-delete-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+.diag-delete-blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--error-bg);
+  border: 1px solid var(--error);
+}
+.diag-delete-blocked-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--error);
+  font-size: 12.5px;
+}
+.diag-delete-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.diag-path-list {
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  max-height: 180px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.diag-path-list.is-blocked {
+  background: var(--canvas);
+  border-color: var(--border-control);
+}
+.diag-path-list li {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.diag-delete-diff-toggle {
+  margin-right: auto;
+}
+
+@media (max-width: 640px) {
+  .diag-form-grid,
+  .diag-form-grid-4,
+  .diag-routine-action-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -11,12 +11,19 @@ export {
   type GatewayRouteView,
   type CommunicationModel,
 } from './model/communication';
-export type { DiagnosticDemEventView, DiagnosticDemModel } from './model/diagnosticDem';
+export type {
+  DiagnosticDemCycleOption,
+  DiagnosticDemEnableGroupOption,
+  DiagnosticDemEventView,
+  DiagnosticDemModel,
+} from './model/diagnosticDem';
 export type { DiagnosticDidSignalBinding, DiagnosticDidView } from './model/diagnosticDids';
 export type { DiagnosticNvmBlockView, DiagnosticNvmModel } from './model/diagnosticNvm';
 export {
   buildDiagnosticsModel,
+  type DiagnosticDspDataOption,
   type DiagnosticServiceChip,
+  type DiagnosticSessionOption,
   type DiagnosticSecurityRowView,
   type DiagnosticRoutineView,
   type DiagnosticParamItem,

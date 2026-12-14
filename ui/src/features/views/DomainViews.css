@@ -294,7 +294,8 @@
   min-width: 84px;
 }
 .col-did-action {
-  width: 72px;
+  min-width: 124px;
+  width: 132px;
 }
 .col-sec-level {
   min-width: 112px;
@@ -330,25 +331,25 @@
   min-width: 128px;
 }
 .col-dem-id {
-  min-width: 88px;
+  min-width: 72px;
 }
 .col-dem-name {
-  min-width: 164px;
+  min-width: 148px;
 }
 .col-dem-dtc {
-  min-width: 128px;
+  min-width: 116px;
 }
 .col-dem-conf {
-  min-width: 96px;
+  min-width: 84px;
 }
 .col-dem-deb {
-  min-width: 188px;
+  min-width: 148px;
 }
 .col-dem-storage {
-  min-width: 168px;
+  min-width: 186px;
 }
 .col-dem-cycle {
-  min-width: 120px;
+  min-width: 96px;
 }
 .col-nvm-id {
   min-width: 88px;
@@ -360,7 +361,7 @@
   min-width: 172px;
 }
 .col-nvm-crc {
-  min-width: 112px;
+  min-width: 168px;
 }
 .col-nvm-len {
   min-width: 84px;

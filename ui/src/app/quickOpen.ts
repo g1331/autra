@@ -81,6 +81,16 @@ export type QuickOpenItem =
       searchText: string;
     }
   | {
+      kind: 'diag-nvm';
+      id: string;
+      blockObjectId: string;
+      blockId: number | null;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
       kind: 'source';
       id: string;
       sourceId: string;
@@ -92,7 +102,7 @@ export type QuickOpenItem =
 
 export type QuickOpenDiagnosticItem = Extract<
   QuickOpenItem,
-  { kind: 'diag-did' | 'diag-dtc' | 'diag-routine' | 'diag-security' }
+  { kind: 'diag-did' | 'diag-dtc' | 'diag-routine' | 'diag-security' | 'diag-nvm' }
 >;
 
 export type GroupedQuickOpenResults = {
@@ -379,6 +389,37 @@ export function buildQuickOpenItems(
         .join(' '),
     });
   }
+  for (const blk of diag.nvm.blocks) {
+    const mgmtShort = blk.managementType === 'NVM_BLOCK_REDUNDANT' ? 'REDUNDANT' : 'NATIVE';
+    const subtitleParts = [
+      'NvM / Fee',
+      mgmtShort,
+      blk.length !== null ? `${blk.length} B` : null,
+      blk.crcType || null,
+    ].filter(Boolean);
+    items.push({
+      kind: 'diag-nvm',
+      id: `diag-nvm:${blk.id}`,
+      blockObjectId: blk.objectId,
+      blockId: blk.blockId,
+      title: blk.name,
+      subtitle: subtitleParts.join(' · '),
+      badge: blk.blockId !== null ? `#${blk.blockId}` : 'NvM',
+      searchText: [
+        blk.name,
+        blk.blockId !== null ? `#${blk.blockId} Block ${blk.blockId} ${blk.blockId}` : '',
+        'NvM',
+        'Fee',
+        'Block',
+        mgmtShort,
+        blk.managementType,
+        blk.crcType,
+        blk.consumerLabel,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+  }
 
   // 3. ECUC & AUTOSAR objects (skip AR-PACKAGE since grouped tree does not render packages).
   for (const obj of projection.objects) {
@@ -441,7 +482,8 @@ export function filterQuickOpenItems(
       item.kind === 'diag-did' ||
       item.kind === 'diag-dtc' ||
       item.kind === 'diag-routine' ||
-      item.kind === 'diag-security'
+      item.kind === 'diag-security' ||
+      item.kind === 'diag-nvm'
     ) {
       diagHits.push({ item, score });
     } else if (item.kind === 'object') {
