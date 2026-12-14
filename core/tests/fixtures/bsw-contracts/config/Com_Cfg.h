@@ -10,4 +10,5 @@
 #define COM_SNAPSHOT_VALUE_CAPACITY 0u
 #define COM_DEFERRED_CAPACITY       0u
 
+#define COM_EXTENDED STD_OFF
 #endif

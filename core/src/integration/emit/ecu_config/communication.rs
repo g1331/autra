@@ -341,6 +341,8 @@ pub(super) fn build_signal_and_gateway_routes(
     let mut ls_tx = Vec::new();
     let mut pd_rx = Vec::new();
     let mut pd_tx = Vec::new();
+    let mut policies = Vec::new();
+    let mut transfers = Vec::new();
     let mut pdus = Vec::new();
     let mut signal_rows = Vec::new();
     let mut array_initializers = Vec::new();
@@ -412,7 +414,30 @@ pub(super) fn build_signal_and_gateway_routes(
                 )?,
                 None => 0,
             };
-            let callback = reception.map_or_else(|| "0u".into(), com::ComReception::symbolic_name);
+            let ack = com.acknowledgements.get(target).filter(|_| first_member);
+            let callback = if let Some(user) = ack {
+                let kind = if member.group_member.is_some() {
+                    "ComUserSignalGroup"
+                } else {
+                    "ComUserSignal"
+                };
+                name("Rte", kind, user)
+            } else {
+                reception.map_or_else(|| "0u".into(), com::ComReception::symbolic_name)
+            };
+            if !com.policies.is_empty() {
+                let event = if first_member && com.triggers.contains(target) {
+                    "TRUE"
+                } else {
+                    "FALSE"
+                };
+                let notify = if ack.is_some() {
+                    "&Rte_COMCbkTAck"
+                } else {
+                    "NULL_PTR"
+                };
+                transfers.push(row(&format!("{event}, {notify}")));
+            }
             let depth = reception.map_or(0, |rx| rx.snapshot_depth);
             let (initial, array) = if member.array_initial.is_empty() {
                 (
@@ -430,6 +455,49 @@ pub(super) fn build_signal_and_gateway_routes(
                 member.start_bit,
                 member.bit_length,
                 if member.big_endian { "TRUE" } else { "FALSE" },
+            )));
+        }
+        if let Some(policy) = com.policies.get(&signal.com_pdu) {
+            let mut binding = "NULL_PTR".to_string();
+            if let Some(format) = &policy.protection {
+                let index = policies.len();
+                let mut list = "NULL_PTR".to_string();
+                if let Some(ids) = format.list {
+                    list = format!("com_ids_{index}");
+                    config_data(
+                        &mut config.private_data,
+                        "Com",
+                        &format!("static const uint8 {list}[]"),
+                        &ids.iter()
+                            .map(|v| Item::Value(format!("{v}u")))
+                            .collect::<Vec<_>>(),
+                    );
+                }
+                let name = format!("com_protection_{index}");
+                config_data(
+                    &mut config.private_data,
+                    "Com",
+                    &format!("static const Com_ProtectionType {name}"),
+                    &values(&format!(
+                        "{}, {}u, {}u, {}u, {}u, {list}",
+                        format.profile, format.crc, format.bit, format.delta, format.id
+                    )),
+                );
+                binding = format!("&{name}");
+            }
+            let hook = policy
+                .hook
+                .as_ref()
+                .map_or_else(|| "NULL_PTR".to_owned(), |name| format!("&{name}"));
+            let (tx, rx) = if signal.receive {
+                ("NULL_PTR", hook.as_str())
+            } else {
+                (hook.as_str(), "NULL_PTR")
+            };
+            let direct = if policy.direct { "TRUE" } else { "FALSE" };
+            policies.push(row(&format!(
+                "{}u, {}u, {}u, {direct}, {}u, {tx}, {rx}, {binding}",
+                policy.period, policy.delay, policy.repetition, policy.count
             )));
         }
         let count = signal_rows.len() - first;
@@ -530,6 +598,23 @@ pub(super) fn build_signal_and_gateway_routes(
         "static const Com_SignalConfigType com_signals[]",
         &signal_rows,
     );
+    let extra = if policies.is_empty() {
+        ""
+    } else {
+        config_data(
+            &mut config.private_data,
+            "Com",
+            "static const Com_PolicyType com_policies[]",
+            &policies,
+        );
+        config_data(
+            &mut config.private_data,
+            "Com",
+            "static const Com_TransferType com_transfers[]",
+            &transfers,
+        );
+        ", com_policies, com_transfers"
+    };
     let group_count = groups.len();
     if !groups.is_empty() {
         let rows = groups
@@ -556,7 +641,7 @@ pub(super) fn build_signal_and_gateway_routes(
         "Com",
         "static const Com_ConfigType com_config",
         &values(&format!(
-            "com_pdus, {}u, com_signals, {}u, {}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection, {group_table}, {group_count}u",
+            "com_pdus, {}u, com_signals, {}u, {}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection, {group_table}, {group_count}u{extra}",
             pdus.len(),
             signal_rows.len(),
             name("Com", "ComIPduGroup", &com.receive_group.path)

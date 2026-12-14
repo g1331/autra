@@ -7,6 +7,9 @@
 /* === Includes =========================================================== */
 #include "Com.h"
 #include "Com_Cfg.h"
+#if (COM_EXTENDED == STD_ON)
+#include "Crc.h"
+#endif
 #include "Com_Internal.h"
 #include <float.h>
 #include <stddef.h>
@@ -19,6 +22,14 @@
 #error "Com.c -> SchM_Com.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Com.c -> SchM_Com.h: incompatible AUTOSAR release"
+#endif
+
+#if (COM_EXTENDED == STD_ON)
+#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
+#error "Com.c -> Crc.h: missing AUTOSAR release"
+#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Com.c -> Crc.h: incompatible AUTOSAR release"
+#endif
 #endif
 
 /* === Private Macros ===================================================== */
@@ -51,7 +62,42 @@ typedef struct {
     uint16 count;  /**< The number of pending frames, at most the configured depth. */
 } Com_DeferredRingType;
 
+#if (COM_EXTENDED == STD_ON)
+/** State of one I-PDU, reset on Init/DeInit. */
+typedef struct {
+    uint32 cycle;        /**< Calls to the next cyclic deadline. */
+    uint32 delay;        /**< Remaining MDT, including across mode changes. */
+    uint32 repeat;       /**< Calls to the next repeated request. */
+    uint16 remaining;    /**< Successful confirmations still required. */
+    boolean event;       /**< New direct request supersedes previous repetitions. */
+    boolean cyclic;      /**< Cyclic deadline delayed by MDT. */
+    boolean manual;      /**< Explicit request remains valid in NONE. */
+    boolean busy;        /**< A callout owns the outgoing snapshot. */
+    uint8 counter;       /**< Next Tx or last accepted Rx wire counter. */
+    boolean seen;        /**< P01 and P02 have a valid reference. */
+    Com_CheckType check; /**< Last Rx result, including rejected frames. */
+} Com_ScheduleType;
+
+/** Callout and protection settings copied before leaving COM_STATE. */
+typedef struct {
+    uint32 generation;         /**< Detect a reset while the hook runs. */
+    Com_TxCalloutType hook;    /**< Optional veto. */
+    boolean protect;           /**< The remaining fields are valid only when set. */
+    Com_ProtectionType format; /**< Copied wire layout. */
+    uint8 ids[16];             /**< Private copy of the P02 identifier list. */
+    uint8 counter;             /**< Reserved wire counter. */
+} Com_SendContextType;
+#endif
+
 /* === Private Data ======================================================= */
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+static Com_ScheduleType schedules[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Per-PDU timers. */
+static uint32 com_generation COM_VAR_CLEARED; /**< Invalidate snapshots on reset. */
+#define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Com_MemMap.h"
+#endif
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
 /* COM_STATE protects every object below. Init and DeInit reset all flags and arrays except
@@ -119,7 +165,7 @@ static boolean
 static boolean receive_started COM_VAR_CLEARED;           /**< Rx group is started; Init resets. */
 /* Tx mode FALSE selects the absent ComTxModeFalse, i.e. NONE (ECUC_Com_00496); Init
  * evaluates the TMS of the filterless PDUs to TRUE again (SWS_Com_00677, 00877). */
-/** Tx mode NONE instead of PERIODIC; Init resets. */
+/** Tx mode NONE instead of the selected mode; Init resets. */
 static boolean tx_mode_false[COM_PDU_CAPACITY] COM_VAR_CLEARED;
 /* Reception DM of the Rx group; independent of start and stop (SWS_Com_00772). */
 static boolean monitoring COM_VAR_CLEARED; /**< Rx deadline monitoring enabled; Init resets. */
@@ -712,9 +758,33 @@ static COM_CODE void Com_RestartRx(boolean initialize)
     }
 }
 
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE void Com_ResetSchedule(void)
+{
+    ++com_generation;
+    (void)memset(schedules, 0, sizeof(schedules));
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE inline void Com_ResetSchedule(void) {}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
 static COM_CODE void Com_Reset(void)
 {
     uint16 index;
+    Com_ResetSchedule();
     com_configuration = NULL_PTR;
     receive_started = FALSE;
     monitoring = FALSE;
@@ -987,9 +1057,52 @@ static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"
 #endif
+#if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
+static COM_CODE boolean Com_ValidPolicy(const Com_ConfigType *config, uint16 index)
+{
+    boolean valid = config->transfers == NULL_PTR;
+    if (config->policies != NULL_PTR) {
+        const Com_ProtectionType *format = config->policies[index].protection;
+        valid = format == NULL_PTR;
+        if (format != NULL_PTR) {
+            const uint16 length = config->pdus[index].length;
+            const uint16 offset = format->crc_byte;
+            const uint16 byte = format->counter_bit / 8u;
+            if ((format->delta != 0u) && (offset < length) && (byte < length)) {
+                if (format->profile == COM_P05) {
+                    valid = format->counter_bit == ((offset + 2u) * 8u);
+                } else if (format->profile == COM_P02) {
+                    valid =
+                        (format->ids != NULL_PTR) && (offset == 0u) && (format->counter_bit == 8u);
+                } else {
+                    valid = (format->profile == COM_P01) && ((format->counter_bit % 4u) == 0u) &&
+                        (byte != offset);
+                }
+            }
+        }
+    }
+    return valid;
+}
 
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE inline boolean Com_ValidPolicy(const Com_ConfigType *config, uint16 index)
+{
+    (void)config;
+    (void)index;
+    return TRUE;
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
 static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -1007,7 +1120,8 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
             const Com_PduConfigType *pdu = &config->pdus[index];
             const uint32 stride = (uint32)pdu->length + 1u;
             if ((pdu->length == 0u) || (pdu->length > COM_PAYLOAD_CAPACITY) ||
-                (pdu->first_signal != next_signal) || (pdu->signal_count == 0u) ||
+                !Com_ValidPolicy(config, index) || (pdu->first_signal != next_signal) ||
+                (pdu->signal_count == 0u) ||
                 (pdu->signal_count > (config->signal_count - next_signal)) ||
                 ((pdu->deferred_depth != 0u) &&
                  (!pdu->receive ||
@@ -1047,6 +1161,385 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
 }
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/** Event requests replace outstanding repetitions; cyclic phase is independent. */
+static COM_CODE void Com_Request(uint16 row)
+{
+    if ((com_configuration->transfers != NULL_PTR) && com_configuration->transfers[row].triggered) {
+        uint16 index;
+        for (index = 0u; index < com_configuration->pdu_count; ++index) {
+            const Com_PduConfigType *pdu = &com_configuration->pdus[index];
+            if ((row >= pdu->first_signal) && (row < (pdu->first_signal + pdu->signal_count)) &&
+                !tx_mode_false[index] && com_configuration->policies[index].direct) {
+                Com_ScheduleType *state = &schedules[index];
+                state->event = TRUE;
+                state->remaining = 0u;
+                state->repeat = 0u;
+                break;
+            }
+        }
+    }
+}
+
+/* Called once per Tx main tick. An explicit send only observes the cooldown. */
+static COM_CODE boolean Com_Due(uint16 index, boolean explicit_send)
+{
+    Com_ScheduleType *state = &schedules[index];
+    const Com_PolicyType *policy = &com_configuration->policies[index];
+    if (explicit_send) {
+        state->manual = TRUE;
+    } else {
+        if (state->delay != 0u) {
+            --state->delay;
+        }
+        if (!tx_mode_false[index]) {
+            if (state->cycle != 0u) {
+                --state->cycle;
+            }
+            if ((policy->period != 0u) && (state->cycle == 0u)) {
+                state->cycle = policy->period;
+                state->cyclic = TRUE;
+            }
+            if (state->repeat != 0u) {
+                --state->repeat;
+            }
+        }
+    }
+    const boolean due = state->manual || state->cyclic || state->event ||
+        ((state->remaining != 0u) && (state->repeat == 0u));
+    const boolean ready = due && !state->busy && (state->delay == 0u);
+    if (ready) {
+        state->busy = TRUE;
+        state->manual = FALSE;
+        if (!explicit_send) {
+            state->cyclic = FALSE;
+            if (state->event) {
+                state->event = FALSE;
+                if (policy->count != 0u) {
+                    state->remaining = (uint16)policy->count + 1u;
+                }
+            }
+            if (state->remaining != 0u) {
+                state->repeat = policy->repetition;
+            }
+        }
+    }
+    return ready;
+}
+
+/* All CRC library calls operate on private snapshots outside COM_STATE. */
+static COM_CODE uint16
+Com_Checksum(const Com_ProtectionType *format, const uint8 *data, uint32 length, uint8 counter)
+{
+    const uint8 id[2] = {(uint8)(format->data_id & 255u), (uint8)(format->data_id >> 8u)};
+    const uint32 offset = format->crc_byte;
+    uint16 crc;
+    if (format->profile == COM_P01) {
+        /* PRS E2E 6.5: zero start and zero final XOR with the R24 CRC API. */
+        uint8 value = Crc_CalculateCRC8(id, 2u, 255u, FALSE);
+        if (offset != 0u) {
+            value = Crc_CalculateCRC8(data, offset, value, FALSE);
+        }
+        if ((offset + 1u) < length) {
+            value = Crc_CalculateCRC8(&data[offset + 1u], length - offset - 1u, value, FALSE);
+        }
+        crc = (uint16)value ^ 255u;
+    } else if (format->profile == COM_P02) {
+        const uint8 value = Crc_CalculateCRC8H2F(&data[1], length - 1u, 0u, TRUE);
+        crc = Crc_CalculateCRC8H2F(&format->ids[counter], 1u, value, FALSE);
+    } else {
+        uint16 value = 65535u;
+        if (offset != 0u) {
+            value = Crc_CalculateCRC16(data, offset, 0u, TRUE);
+        }
+        value = Crc_CalculateCRC16(&data[offset + 2u], length - offset - 2u, value, FALSE);
+        crc = Crc_CalculateCRC16(id, 2u, value, FALSE);
+    }
+    return crc;
+}
+
+static COM_CODE uint16 Com_Modulus(Com_ProfileType profile)
+{
+    return (profile == COM_P05) ? 256u : ((profile == COM_P01) ? 15u : 16u);
+}
+
+static COM_CODE void Com_Protect(
+    const Com_ProtectionType *format,
+    uint8 *data,
+    uint32 length,
+    uint8 counter)
+{
+    const uint16 byte = format->counter_bit / 8u;
+    const uint16 shift = format->counter_bit % 8u;
+    const uint8 offset = format->crc_byte;
+    if (format->profile == COM_P05) {
+        data[byte] = counter;
+    } else {
+        const uint32 mask = (uint32)15u << shift;
+        data[byte] = (uint8)(((uint32)data[byte] & ~mask) | ((uint32)counter << shift));
+    }
+    const uint16 crc = Com_Checksum(format, data, length, counter);
+    data[offset] = (uint8)(crc & 255u);
+    if (format->profile == COM_P05) {
+        data[offset + 1u] = (uint8)(crc >> 8u);
+    }
+}
+
+static COM_CODE Com_CheckType Com_Check(
+    const Com_ProtectionType *format,
+    const uint8 *data,
+    uint32 length,
+    Com_ScheduleType *state)
+{
+    const uint16 modulus = Com_Modulus(format->profile);
+    const uint8 offset = format->crc_byte;
+    const uint16 shift = format->counter_bit % 8u;
+    const uint8 raw = data[format->counter_bit / 8u];
+    const uint8 counter =
+        (format->profile == COM_P05) ? raw : (uint8)(((uint32)raw >> shift) & 15u);
+    uint16 crc = data[offset];
+    if (format->profile == COM_P05) {
+        crc |= (uint16)((uint16)data[offset + 1u] << 8u);
+    }
+    const uint16 expected = Com_Checksum(format, data, length, counter);
+    Com_CheckType result = COM_E2E_ERROR;
+    if ((counter < modulus) && (crc == expected)) {
+        const uint16 distance = ((uint16)counter + modulus - state->counter) % modulus;
+        result = COM_E2E_OK;
+        if (state->seen || (format->profile == COM_P05)) {
+            if (distance == 0u) {
+                result = COM_E2E_REPEATED;
+            } else if (distance > format->delta) {
+                result = COM_E2E_WRONG_SEQUENCE;
+            } else {
+                /* Accept a forward step inside the configured window. */
+            }
+        }
+        if ((result == COM_E2E_OK) || (format->profile == COM_P05)) {
+            state->seen = TRUE;
+            state->counter = counter;
+        }
+    }
+    return result;
+}
+static COM_CODE boolean Com_Prepare(uint16 row, boolean manual, Com_SendContextType *context)
+{
+    context->generation = com_generation;
+    boolean due = manual || !tx_mode_false[row];
+    if (com_configuration->policies != NULL_PTR) {
+        const Com_PolicyType *policy = &com_configuration->policies[row];
+        due = Com_Due(row, manual);
+        context->hook = policy->tx;
+        if (due && (policy->protection != NULL_PTR)) {
+            context->protect = TRUE;
+            context->format = *policy->protection;
+            if (context->format.profile == COM_P02) {
+                (void)memcpy(context->ids, context->format.ids, sizeof(context->ids));
+                context->format.ids = context->ids;
+            }
+            context->counter = schedules[row].counter;
+        }
+    }
+    return due;
+}
+
+static COM_CODE boolean
+Com_AllowSend(const Com_SendContextType *context, uint16 row, PduIdType id, PduInfoType *info)
+{
+    boolean allowed = TRUE;
+    if (context->hook != NULL_PTR) {
+        const PduLengthType length = info->SduLength;
+        const uint8 *bytes = info->SduDataPtr;
+        allowed = context->hook(id, info);
+        allowed = allowed && (info->SduDataPtr == bytes) && (info->SduLength == length);
+    }
+    if (allowed && context->protect) {
+        Com_Protect(&context->format, info->SduDataPtr, info->SduLength, context->counter);
+    }
+    SchM_Enter_Com_COM_STATE();
+    if (com_generation != context->generation) {
+        allowed = FALSE;
+    } else if (com_configuration->policies != NULL_PTR) {
+        schedules[row].busy = FALSE;
+        if (allowed) {
+            schedules[row].delay = com_configuration->policies[row].delay;
+            if (context->protect) {
+                const uint16 modulus = Com_Modulus(context->format.profile);
+                schedules[row].counter = (uint8)(((uint16)context->counter + 1u) % modulus);
+            }
+        }
+    } else {
+        /* No timing policy in the standalone configuration. */
+    }
+    SchM_Exit_Com_COM_STATE();
+    return allowed;
+}
+
+/* Entered and returned with COM_STATE held. Recheck ownership after the callout. */
+static COM_CODE boolean Com_AllowReceive(uint16 index, PduIdType id, const PduInfoType *info)
+{
+    const Com_PolicyType *policy = &com_configuration->policies[index];
+    const Com_RxCalloutType hook = policy->rx;
+    const uint32 generation = com_generation;
+    boolean allowed = TRUE;
+    const boolean protected_rx = policy->protection != NULL_PTR;
+    const uint8 length = com_configuration->pdus[index].length;
+    Com_ScheduleType state = schedules[index];
+    Com_ProtectionType format = {COM_P01, 0u, 0u, 0u, 0u, NULL_PTR};
+    uint8 ids[16];
+    if (protected_rx) {
+        format = *policy->protection;
+        if (format.profile == COM_P02) {
+            (void)memcpy(ids, format.ids, sizeof(ids));
+            format.ids = ids;
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    if (hook != NULL_PTR) {
+        allowed = hook(id, info);
+    }
+    if (protected_rx && allowed) {
+        state.check = ((info->SduDataPtr != NULL_PTR) && (length == info->SduLength))
+            ? Com_Check(&format, info->SduDataPtr, length, &state)
+            : COM_E2E_ERROR;
+        allowed = state.check == COM_E2E_OK;
+    }
+    SchM_Enter_Com_COM_STATE();
+    if ((generation != com_generation) || !receive_started) {
+        allowed = FALSE;
+    } else if (protected_rx) {
+        schedules[index] = state;
+    } else {
+        /* A plain hook has no protection state. */
+    }
+    return allowed;
+}
+
+/* Snapshot once, then run application and lower callbacks without COM_STATE. */
+static COM_CODE Std_ReturnType Com_Dispatch(PduIdType requested, uint16 position, boolean manual)
+{
+    PduIdType id = requested;
+    uint16 row = position;
+    uint8 bytes[COM_PAYLOAD_CAPACITY];
+    PduInfoType info = {bytes, NULL_PTR, 0u};
+    Com_TransmitType transmit = NULL_PTR;
+    Com_TxRejectionType observer = NULL_PTR;
+    Std_ReturnType status = E_NOT_OK;
+    Com_SendContextType context = {0};
+    SchM_Enter_Com_COM_STATE();
+    if (com_configuration != NULL_PTR) {
+        if (manual) {
+            row = Com_FindPdu(id, FALSE);
+        }
+        if ((row < COM_PDU_CAPACITY) && (row < com_configuration->pdu_count)) {
+            const Com_PduConfigType *pdu = &com_configuration->pdus[row];
+            status = E_OK;
+            if (!pdu->receive) {
+                const boolean due = Com_Prepare(row, manual, &context);
+                if (due) {
+                    id = pdu->pdu;
+                    transmit = com_configuration->transmit;
+                    observer = com_configuration->tx_rejection;
+                    Com_Pack(row, bytes);
+                    info.SduLength = pdu->length;
+                }
+            }
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    if (transmit != NULL_PTR) {
+        const boolean allowed = Com_AllowSend(&context, row, id, &info);
+        if (allowed) {
+            const Std_ReturnType result = transmit(id, &info);
+            if (result != E_OK) {
+                observer(id, result);
+            }
+        }
+    }
+    return status;
+}
+
+static COM_CODE void Com_StartSchedule(const Com_ConfigType *config, uint16 index)
+{
+    const Com_PduConfigType *pdu = &config->pdus[index];
+    if ((config->policies != NULL_PTR) && (config->policies[index].protection != NULL_PTR)) {
+        const Com_ProfileType profile = config->policies[index].protection->profile;
+        if (pdu->receive && (profile == COM_P05)) {
+            schedules[index].counter = 255u;
+        } else if (!pdu->receive && (profile == COM_P02)) {
+            schedules[index].counter = 1u;
+        } else {
+            /* Zero is the initial counter. */
+        }
+    }
+}
+
+static COM_CODE void Com_ChangeMode(uint16 index, boolean Mode)
+{
+    if ((tx_mode_false[index] == Mode) && (com_configuration->policies != NULL_PTR)) {
+        Com_ScheduleType *state = &schedules[index];
+        state->cycle = 0u;
+        state->cyclic = FALSE;
+        state->remaining = 0u;
+        const Com_PolicyType *policy = &com_configuration->policies[index];
+        state->event = Mode && policy->direct && (policy->period == 0u);
+    }
+}
+
+static COM_CODE boolean Com_Filter(uint16 index, PduIdType id, const PduInfoType *info)
+{
+    boolean allowed = TRUE;
+    if (com_configuration->policies != NULL_PTR) {
+        const Com_PolicyType *policy = &com_configuration->policies[index];
+        if ((policy->rx != NULL_PTR) || (policy->protection != NULL_PTR)) {
+            allowed = Com_AllowReceive(index, id, info);
+        }
+    }
+    return allowed;
+}
+
+static COM_CODE void Com_TriggerSignal(uint16 index)
+{
+    if (Com_GroupOf(com_configuration, index) == NULL_PTR) {
+        Com_Request(index);
+    }
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* No per-PDU policy, timers or protected payload storage in periodic-only builds. */
+static COM_CODE inline void Com_StartSchedule(const Com_ConfigType *config, uint16 index)
+{
+    (void)config;
+    (void)index;
+}
+
+static COM_CODE inline void Com_ChangeMode(uint16 index, boolean Mode)
+{
+    (void)index;
+    (void)Mode;
+}
+
+static COM_CODE inline boolean Com_Filter(uint16 index, PduIdType id, const PduInfoType *info)
+{
+    (void)index;
+    (void)id;
+    (void)info;
+    return TRUE;
+}
+
+static COM_CODE inline void Com_TriggerSignal(uint16 index) { (void)index; }
+
+static COM_CODE inline void Com_Request(uint16 row) { (void)row; }
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
 
 /* === Public Functions & Callbacks ======================================= */
 #define COM_START_SEC_CODE
@@ -1067,6 +1560,7 @@ COM_CODE void Com_Init(const Com_ConfigType *config)
             const Com_PduConfigType *pdu = &config->pdus[index];
             const uint16 end = pdu->first_signal + pdu->signal_count;
             uint16 row;
+            Com_StartSchedule(config, index);
             if (COM_DEFERRED_CAPACITY != 0u) {
                 deferred_rings[index].offset = deferred_offset;
                 deferred_offset += ((uint32)pdu->length + 1u) * (uint32)pdu->deferred_depth;
@@ -1122,6 +1616,9 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
                 result = E_OK;
             } else {
                 /* Preserve the previous value on out-of-range writes. */
+            }
+            if (result == E_OK) {
+                Com_TriggerSignal(index);
             }
         }
     }
@@ -1188,6 +1685,9 @@ static COM_CODE uint8 Com_SynchronizeGroup(Com_SignalGroupIdType id, boolean rec
             uint16 row;
             for (row = group->first_signal; row < end; ++row) {
                 Com_CopyShadow(row, receive);
+            }
+            if (!receive) {
+                Com_Request(group->first_signal);
             }
             result = (receive && !receive_started) ? COM_SERVICE_NOT_AVAILABLE : E_OK;
         }
@@ -1307,6 +1807,7 @@ COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *me
             const boolean valid = Com_StageGroup(group->first_signal, members, count, FALSE);
             if (valid) {
                 if (Com_StageGroup(group->first_signal, members, count, TRUE)) {
+                    Com_Request(group->first_signal);
                     status = E_OK;
                 }
             }
@@ -1411,15 +1912,18 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         const uint16 index = Com_FindPdu(RxPduId, TRUE);
         if ((index < com_configuration->pdu_count) && (com_configuration->pdus[index].receive)) {
             const Com_PduConfigType *pdu = &com_configuration->pdus[index];
-            /* I-PDU based DM is reset first, also for a short PDU (SWS_Com_00396). */
-            if (monitoring == TRUE) {
-                com_ticks[index] = Com_PduTimeout(pdu);
-                com_rx_reloaded[index] = reception_before_main;
-            }
-            if ((COM_DEFERRED_CAPACITY != 0u) && (pdu->deferred_depth != 0u)) {
-                Com_Defer(index, pdu, PduInfoPtr);
-            } else {
-                Com_Unpack(pdu, PduInfoPtr);
+            const boolean allowed = Com_Filter(index, RxPduId, PduInfoPtr);
+            if (allowed) {
+                /* I-PDU based DM is reset first, also for a short PDU (SWS_Com_00396). */
+                if (monitoring == TRUE) {
+                    com_ticks[index] = Com_PduTimeout(pdu);
+                    com_rx_reloaded[index] = reception_before_main;
+                }
+                if ((COM_DEFERRED_CAPACITY != 0u) && (pdu->deferred_depth != 0u)) {
+                    Com_Defer(index, pdu, PduInfoPtr);
+                } else {
+                    Com_Unpack(pdu, PduInfoPtr);
+                }
             }
         }
     }
@@ -1435,7 +1939,8 @@ COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
     if (com_configuration != NULL_PTR) {
         const uint16 index = Com_FindPdu(PduId, FALSE);
         if ((index < com_configuration->pdu_count) && (!com_configuration->pdus[index].receive)) {
-            /* PERIODIC at the Tx main period: the next call after a switch to TRUE sends. */
+            /* A mode change cancels the old sequence, but preserves MDT. */
+            Com_ChangeMode(index, Mode);
             tx_mode_false[index] = (Mode == TRUE) ? FALSE : TRUE;
         }
     }
@@ -1460,9 +1965,74 @@ COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduI
     return result;
 }
 
-/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
- * controls. */
-COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static inline COM_CODE Std_ReturnType Com_SendManual(PduIdType PduId)
+{
+    return Com_Dispatch(PduId, 0u, TRUE);
+}
+
+COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    Com_NotificationType callbacks[COM_SIGNAL_CAPACITY];
+    CbkHandleIdType handles[COM_SIGNAL_CAPACITY];
+    uint16 count = 0u;
+    uint16 row;
+    SchM_Enter_Com_COM_STATE();
+    if ((result == E_OK) && (com_configuration != NULL_PTR) &&
+        (com_configuration->policies != NULL_PTR)) {
+        const uint16 index = Com_FindPdu(TxPduId, FALSE);
+        if ((index < COM_PDU_CAPACITY) && (index < com_configuration->pdu_count)) {
+            Com_ScheduleType *state = &schedules[index];
+            if (state->delay != 0u) {
+                state->delay = com_configuration->policies[index].delay;
+            }
+            if (state->remaining != 0u) {
+                --state->remaining;
+            }
+            if ((state->remaining == 0u) && (com_configuration->transfers != NULL_PTR)) {
+                const Com_PduConfigType *pdu = &com_configuration->pdus[index];
+                const uint16 end = pdu->first_signal + pdu->signal_count;
+                for (row = pdu->first_signal; row < end; ++row) {
+                    const Com_NotificationType ack = com_configuration->transfers[row].ack;
+                    if (ack != NULL_PTR) {
+                        callbacks[count] = ack;
+                        handles[count] = com_configuration->signals[row].callback_handle;
+                        ++count;
+                    }
+                }
+            }
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    for (row = 0u; row < count; ++row) {
+        callbacks[row](handles[row]);
+    }
+}
+
+COM_CODE Com_CheckType Ecu_ComCheckStatus(PduIdType id)
+{
+    Com_CheckType result = COM_E2E_ERROR;
+    SchM_Enter_Com_COM_STATE();
+    if (com_configuration != NULL_PTR) {
+        const uint16 index = Com_FindPdu(id, TRUE);
+        if ((index < COM_PDU_CAPACITY) && (index < com_configuration->pdu_count)) {
+            result = schedules[index].check;
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    return result;
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static inline COM_CODE Std_ReturnType Com_SendManual(PduIdType PduId)
 {
     uint8 bytes[COM_PAYLOAD_CAPACITY];
     PduInfoType info = {bytes, NULL_PTR, 0u};
@@ -1497,6 +2067,15 @@ COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     (void)TxPduId;
     (void)result;
 }
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
+ * controls. */
+COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId) { return Com_SendManual(PduId); }
 
 COM_CODE void Ecu_ComMainFunctionRx(void)
 {
@@ -1533,6 +2112,27 @@ COM_CODE void Ecu_ComMainFunctionRx(void)
     Com_Publish();
 }
 
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+COM_CODE void Ecu_ComMainFunctionTx(void)
+{
+    uint16 index = 0u;
+    while (index < COM_PDU_CAPACITY) {
+        if (Com_Dispatch(0u, index, FALSE) != E_OK) {
+            break;
+        }
+        ++index;
+    }
+}
+
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
 COM_CODE void Ecu_ComMainFunctionTx(void)
 {
     uint16 index = 0u;
@@ -1565,5 +2165,7 @@ COM_CODE void Ecu_ComMainFunctionTx(void)
         ++index;
     }
 }
+
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"
+#endif

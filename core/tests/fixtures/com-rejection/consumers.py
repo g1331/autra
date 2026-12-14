@@ -176,12 +176,13 @@ def normal_consumers():
 
 
 def notification_mutations():
+    # Match both COM_EXTENDED branches in the source. This fixture builds the periodic branch.
     for name, before, after, count in [
         ("trigger-notify", "observer(PduId, result);", "(void)observer;", 1),
-        ("periodic-notify", "observer(id, result);", "(void)observer;", 1),
-        ("condition", "if (result != E_OK)", "if (result == E_OK)", 2),
+        ("periodic-notify", "observer(id, result);", "(void)observer;", 2),
+        ("condition", "if (result != E_OK)", "if (result == E_OK)", 3),
         ("pdu", "observer(PduId, result);", "observer((PduIdType)(PduId + 1u), result);", 1),
-        ("result", "observer(id, result);", "observer(id, E_OK);", 1),
+        ("result", "observer(id, result);", "observer(id, E_OK);", 2),
     ]:
         yield partial(run_case, name, "probe",
                       lambda p, b=before, a=after, c=count: edit(p, "bsw/comm/Com/src/Com.c", b, a, c),

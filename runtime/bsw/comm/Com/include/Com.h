@@ -4,6 +4,7 @@
 
 /* === Includes =========================================================== */
 #include "Com_Version.h"
+#include "Com_Cfg.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
@@ -76,7 +77,7 @@ typedef struct {
     boolean big_endian;              /**< TRUE for Motorola sawtooth ordering. */
     uint32 initial_value;            /**< ComSignalInitValue encoded in bit_length bits. */
     uint32 timeout_ticks;            /**< ComTimeout in Rx-main periods; 0 disables it. */
-    CbkHandleIdType callback_handle; /**< ComUserCbkHandleId for Rx; unused for Tx. */
+    CbkHandleIdType callback_handle; /**< ComUserCbkHandleId for the configured notification. */
     const uint8 *array_initial;      /**< Array initial bytes; NULL selects zero bytes. */
     uint16 notification_depth;       /**< Frame snapshots reserved for a queued receiver. */
 } Com_SignalConfigType;
@@ -111,6 +112,56 @@ typedef Std_ReturnType (*Com_TransmitType)(PduIdType id, const PduInfoType *info
  * callback code remains valid for the process lifetime, including in-flight reinitialization. */
 typedef void (*Com_TxRejectionType)(PduIdType id, Std_ReturnType result);
 
+#if (COM_EXTENDED == STD_ON)
+/** Direction-specific application callouts borrow the snapshot until return. */
+typedef boolean (*Com_TxCalloutType)(PduIdType id, PduInfoType *info);
+/** Read-only receive descriptor borrowed during the filter. */
+typedef boolean (*Com_RxCalloutType)(PduIdType id, const PduInfoType *info);
+
+/** Selected wire formats for the COM protection adapter. */
+typedef enum {
+    COM_P01, /**< DataID BOTH, four-bit counter modulo 15. */
+    COM_P02, /**< Counter-indexed DataID list. */
+    COM_P05  /**< Little-endian CRC16 and eight-bit counter. */
+} Com_ProfileType;
+
+/** Validated header positions within the logical I-PDU. */
+typedef struct {
+    Com_ProfileType profile; /**< Wire format. */
+    uint8 crc_byte;          /**< Byte offset of first CRC byte. */
+    uint16 counter_bit;      /**< Counter offset, aligned to its width. */
+    uint8 delta;             /**< Maximum accepted forward distance. */
+    uint16 data_id;          /**< P01 or P05 identifier. */
+    const uint8 *ids;        /**< P02 list of sixteen identifiers. */
+} Com_ProtectionType;
+
+/** Last result of checking a received protected I-PDU. */
+typedef enum {
+    COM_E2E_ERROR,         /**< Absent frame, length, header or CRC error. */
+    COM_E2E_OK,            /**< Accepted sequence. */
+    COM_E2E_REPEATED,      /**< Same counter. */
+    COM_E2E_WRONG_SEQUENCE /**< Forward distance exceeds the window. */
+} Com_CheckType;
+
+/** Optional policy per PDU, indexed in the same order as pdus. */
+typedef struct {
+    uint32 period;                        /**< Cyclic interval in main calls, zero disables. */
+    uint32 delay;                         /**< Minimum spacing in main calls. */
+    uint32 repetition;                    /**< Spacing of repeated requests. */
+    boolean direct;                       /**< Direct component enabled for DIRECT and MIXED. */
+    uint8 count;                          /**< Additional confirmations required. */
+    Com_TxCalloutType tx;                 /**< Optional transmit veto. */
+    Com_RxCalloutType rx;                 /**< Optional receive filter. */
+    const Com_ProtectionType *protection; /**< Optional E2E wire format. */
+} Com_PolicyType;
+
+/** Transfer property and acknowledgement for a signal or group leader. */
+typedef struct {
+    boolean triggered;        /**< A successful write schedules a direct request. */
+    Com_NotificationType ack; /**< Optional successful transmission notification. */
+} Com_TransferType;
+#endif
+
 /** Implementation configuration (SWS_Com_00825); counts and callback bindings are derived from the
  * validated COM/PduR plan, not independent ECUC parameters. */
 typedef struct {
@@ -128,6 +179,10 @@ typedef struct {
     Com_TxRejectionType tx_rejection;        /**< Required for Tx; snapshots with transmit. */
     const Com_SignalGroupConfigType *groups; /**< Optional group table. */
     uint16 group_count;                      /**< Number of group rows within generated capacity. */
+#if (COM_EXTENDED == STD_ON)
+    const Com_PolicyType *policies;    /**< Optional table of pdu_count policies. */
+    const Com_TransferType *transfers; /**< Optional table of signal_count bindings. */
+#endif
 } Com_ConfigType;
 
 /* === Public Functions & Callbacks ======================================= */
@@ -283,7 +338,7 @@ COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  */
 COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
-/** Immediately send current data, without storing a deferred trigger (SWS_Com_00348/00840).
+/** Send current data, postponing when the minimum delay is running (SWS_Com_00348/00840).
  * @param[in] PduId A configured Tx I-PDU handle; selected Tx PDUs have no group and are started by
  * Init.
  * @return E_OK for an initialized Tx PDU; E_NOT_OK otherwise. The lower refusal is not reported
@@ -295,9 +350,9 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
  */
 COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
 
-/** Select PERIODIC for TRUE or the absent FALSE mode NONE (SWS_Com_00784).
+/** Select the configured mode for TRUE or the absent FALSE mode NONE (SWS_Com_00784).
  * @param[in] PduId A configured Tx I-PDU handle.
- * @param[in] Mode TRUE enables periodic transmission on the next Tx main call; FALSE disables it,
+ * @param[in] Mode TRUE enables the configured mode; FALSE disables it,
  * but explicit triggering still sends.
  * @par Return
  * None.
@@ -321,8 +376,8 @@ COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
  */
 COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
-/** Consume the result without Tx ACK/NACK callbacks or Tx deadline monitoring (SWS_Com_00124).
- * @param[in] TxPduId Any Tx I-PDU handle; selected confirmation processing has no state.
+/** Process confirmations and publish configured Tx acknowledgements (SWS_Com_00124).
+ * @param[in] TxPduId Configured Tx I-PDU handle.
  * @param[in] result E_OK or E_NOT_OK; neither suppresses the next periodic request.
  * @par Return
  * None.

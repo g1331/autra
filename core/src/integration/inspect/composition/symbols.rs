@@ -356,6 +356,21 @@ pub(in crate::integration) fn seed_reserved_namespace(
             names.insert(comm_service::channels_name(handle));
         }
     }
+    names.extend("COM_EXTENDED COM_P01 COM_P02 COM_P05 COM_E2E_ERROR COM_E2E_OK COM_E2E_REPEATED COM_E2E_WRONG_SEQUENCE Com_ProfileType Com_CheckType Com_ProtectionType Com_PolicyType Com_TransferType Com_RxCalloutType Com_TxCalloutType Rte_COMCbkTAck Ecu_ComTxAcknowledged com_policies com_transfers".split_whitespace().map(str::to_owned));
+    let mut hooks = BTreeSet::new();
+    for pdu in graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| schedule::definition_is(graph, *index, "ComIPdu"))
+    {
+        if let Some(hook) = schedule::value(graph, pdu, "ComIPduCallout", false)
+            && !hook.starts_with("E2E_")
+            && hooks.insert(hook)
+            && !names.insert(hook.to_owned())
+        {
+            return Err(fail(graph, pdu, "CONTRACT_NAME_COLLISION"));
+        }
+    }
     Ok((filenames, names))
 }
 

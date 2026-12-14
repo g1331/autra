@@ -1657,7 +1657,10 @@ LSduR_PBConfigIdType (*routing_configuration)(void) = LSduR_GetConfigurationId;
 #[test]
 fn bsw_function_declarations_preserve_configured_code_placement() {
     // Verifies: SWS_MemMap_00003, SWS_MemMap_00018
-    let plan = build(&inputs()).unwrap();
+    // The probe reads raw declarations, including the extended COM entry point.
+    let mut sources = inputs();
+    parameter(&mut sources, "Transmit", "ComMinimumDelayTime", "0.001");
+    let plan = build(&sources).unwrap();
     let files = prepared_pipeline_files(&plan);
     let scratch = Scratch::new();
     for (path, bytes) in &files {
@@ -2522,6 +2525,79 @@ fn generated_fifo_preserves_burst_order_and_raises_data_received_event() {
         if deferred && group && receiver_task.is_none() {
             let build = tooling::build_with_default_msvc(&project);
             verify(&build.join("ecu_host_batch.exe"), "wire-msvc");
+        }
+    }
+}
+
+#[test]
+fn generated_protected_mixed_frames_and_confirmation() {
+    use super::protocol::{RECEIVE, field, run, script};
+    use crate::support::com_protection::{PROFILES, generate};
+    for (profile, first, second, jump, headers) in [
+        (
+            PROFILES[0],
+            "5100000001000000",
+            "b601000002000000",
+            "7604000005000000",
+            ["1ef0ff", "43f1ff", "03f2ff", "5ef3ff"],
+        ),
+        (
+            PROFILES[1],
+            "6901000001000000",
+            "b102000002000000",
+            "6605000005000000",
+            ["00f1ff", "00f2ff", "d4f3ff", "31f4ff"],
+        ),
+        (
+            PROFILES[2],
+            "0a37000001000000",
+            "39be010002000000",
+            "c63e040005000000",
+            ["7b9200", "a8d501", "0de402", "dea303"],
+        ),
+        (
+            "",
+            "0000000001000000",
+            "0000000002000000",
+            "0000000009000000",
+            ["01ffff", "01ffff", "01ffff", "01ffff"],
+        ),
+    ] {
+        let scratch = Scratch::new();
+        let project = scratch.0.join("project");
+        generate(&project, &scratch, tooling::native_target(), profile);
+        let binary = sealed_builds::host_batch(&project, &scratch.0.join("build"));
+        let corrupt = if profile.is_empty() {
+            "0000000007000000".to_owned()
+        } else {
+            format!("ff{}", &second[2..])
+        };
+        let input = script(&[
+            (1, &[(RECEIVE, first)]),
+            (11, &[(RECEIVE, first)]),
+            (31, &[(RECEIVE, &corrupt)]),
+            (51, &[(RECEIVE, second)]),
+            (81, &[(RECEIVE, jump)]),
+            (100, &[]),
+        ]);
+        let output = run(&binary, &scratch.0.join("trace"), input.as_bytes());
+        let frames: Vec<_> = output
+            .lines()
+            .filter(|l| l.starts_with("OUT ") && field(l, "id=") == "801")
+            .map(|l| (field(l, "epoch="), field(l, "data=")))
+            .collect();
+        assert_eq!(
+            frames.iter().map(|(at, _)| *at).collect::<Vec<_>>(),
+            ["10", "30", "60", "80"],
+            "{profile}: {frames:?}"
+        );
+        for (i, (_, data)) in frames.iter().enumerate() {
+            let value = if i < 2 { "ff01000000" } else { "ff02000001" };
+            assert_eq!(
+                *data,
+                format!("{}{value}", headers[i]),
+                "{profile}: {frames:?}"
+            );
         }
     }
 }

@@ -1470,6 +1470,10 @@ fn render_module_dependencies(
             _ => vec![],
         });
     }
+    let tx_ack = !plan.ecu_com()?.acknowledgements.is_empty();
+    if module == "Com" && tx_ack {
+        imported_entries.push(("Rte", "Rte_COMCbkTAck"));
+    }
     // The RTE SWS names the old implementedEntry dependency role. The fixed
     // R24-11 XSD still declares requiredEntry/expectedCallback for this relation.
     let entry_reference = |owner: &str, name: &str| {
@@ -1519,6 +1523,14 @@ fn render_module_dependencies(
         dependencies.push_str(&format!("<BSW-MODULE-DEPENDENCY><SHORT-NAME>{owner}Dependency</SHORT-NAME><TARGET-MODULE-ID>{id}</TARGET-MODULE-ID><TARGET-MODULE-REFS><BSW-MODULE-DESCRIPTION-REF-CONDITIONAL><BSW-MODULE-DESCRIPTION-REF DEST=\"BSW-MODULE-DESCRIPTION\">{owner_ref}</BSW-MODULE-DESCRIPTION-REF></BSW-MODULE-DESCRIPTION-REF-CONDITIONAL></TARGET-MODULE-REFS></BSW-MODULE-DEPENDENCY>"));
     }
     if module == "Rte" {
+        if tx_ack {
+            dependencies.push_str(&dependency(
+                "Com",
+                "Rte_COMCbkTAck",
+                "EXPECTED-CALLBACKS",
+                "Rte",
+            )?);
+        }
         for name in ["Rte_COMCbk", "Rte_COMCbkRxTOut"] {
             dependencies.push_str(&dependency("Com", name, "EXPECTED-CALLBACKS", "Rte")?);
         }

@@ -750,10 +750,10 @@ fn communication_rejects_truncation_and_unbound_polling_in_both_entries() {
 }
 
 #[test]
-fn selected_com_manual_trigger_requires_zero_minimum_delay_and_no_callout() {
+fn selected_com_manual_trigger_accepts_delay_and_callout() {
     let mut sources = inputs();
     parameter(&mut sources, "Transmit", "ComMinimumDelayTime", "0.001");
-    rejects_in_both(&sources, "COM_FEATURE_UNSUPPORTED");
+    build(&sources).unwrap();
     let mut sources = inputs();
     xml_edit(
         &mut sources,
@@ -769,7 +769,7 @@ fn selected_com_manual_trigger_requires_zero_minimum_delay_and_no_callout() {
             text.replacen("<PARAMETER-VALUES>", r#"<PARAMETER-VALUES><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-FUNCTION-NAME-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduCallout</DEFINITION-REF><VALUE>ApplicationCallout</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#, 1)
         },
     );
-    rejects_in_both(&sources, "COM_FEATURE_UNSUPPORTED");
+    build(&sources).unwrap();
 }
 
 #[test]
@@ -1279,4 +1279,70 @@ fn gateway_rejects_bad_endpoint_handle_and_bus_identity_at_their_sources() {
         "ecuc.arxml",
         "/Configuration/CanIf/Config/RxGateway0",
     );
+}
+
+// Verifies: ECUC_Com_00181, ECUC_Com_00017, ECUC_Com_00137, ECUC_Com_00281, ECUC_Com_00282, ECUC_Com_00387
+#[test]
+fn protected_com_transmission_plan() {
+    use crate::support::com_protection::{PROFILES, sources};
+    for profile in PROFILES.into_iter().chain([""]) {
+        build(&sources(profile)).unwrap_or_else(|issues| panic!("{profile}: {issues:#?}"));
+    }
+}
+
+#[test]
+fn noncyclic_modes_have_no_period() {
+    for mode in ["DIRECT", "NONE"] {
+        let mut sources = crate::support::mainline::single_component_sources();
+        parameter(&mut sources, "Periodic", "ComTxModeMode", mode);
+        if mode == "DIRECT" {
+            parameter(&mut sources, "TxValue", "ComTransferProperty", "TRIGGERED");
+        }
+        xml_edit(
+            &mut sources,
+            "ecuc.arxml",
+            |n| {
+                n.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
+                    && n.children().any(|child| {
+                        child
+                            .text()
+                            .is_some_and(|v| v.ends_with("/ComTxModeTimePeriod"))
+                    })
+            },
+            |_| String::new(),
+        );
+        let plan = build(&sources).unwrap_or_else(|issues| panic!("{mode}: {issues:#?}"));
+        assert!(
+            plan.description()
+                .signals
+                .iter()
+                .filter(|s| !s.receive)
+                .all(|s| s.transmit_period_ms.is_none())
+        );
+    }
+}
+
+#[test]
+fn protected_com_rejects_invalid_headers_and_repetition() {
+    use crate::support::com_protection::{PROFILES, sources};
+    for name in [
+        "E2E_P01_0123_4_8_1",  // CRC overlaps application data
+        "E2E_P01_0123_0_4_1",  // counter overlaps CRC
+        "E2E_P02_0011_0_8_1",  // short DataID list
+        "E2E_P05_0123_6_64_1", // counter outside PDU
+        "E2E_P05_0123_0_16_0", // empty window
+    ] {
+        rejects_in_both(&sources(name), "COM_FEATURE_UNSUPPORTED");
+    }
+    let mut inputs = sources(PROFILES[0]);
+    parameter(&mut inputs, "Periodic", "ComTxModeNumberOfRepetitions", "0");
+    rejects_in_both(&inputs, "COM_FEATURE_UNSUPPORTED");
+    let mut inputs = sources("");
+    parameter(
+        &mut inputs,
+        "TxValuePdu",
+        "ComIPduCallout",
+        "Ingress_Periodic",
+    );
+    rejects_in_both(&inputs, "SYMBOL_PRODUCER_DUPLICATE");
 }
