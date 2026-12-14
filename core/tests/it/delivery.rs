@@ -17,6 +17,17 @@ fn signals(root: &Path) -> Workspace {
 #[cfg(windows)]
 #[test]
 fn standalone_delivery_builds_with_default_msvc_generator() {
+    use autosar_config_core::doctor::{
+        ToolchainSmokeStage, ToolchainToolStatus, run_toolchain_doctor, run_toolchain_smoke,
+    };
+    use autosar_config_core::execution::ProcessOwner;
+    use autosar_config_core::integration::{
+        build_ecu_project, relative_built_binary_path, verify_ecu_project,
+    };
+    use autosar_config_core::target::{
+        BuildTarget, ExecutionToolKind, ToolPathOverrides, discover_msvc_compiler,
+    };
+
     let scratch = Scratch::new();
     let workspace = signals(&scratch.0.join("Live"));
     let project = scratch.0.join("package");
@@ -24,6 +35,81 @@ fn standalone_delivery_builds_with_default_msvc_generator() {
     let build = tooling::build_with_default_msvc(&project);
     for exe in ["ecu_host_batch.exe", "ecu_probe.exe"] {
         assert!(build.join(exe).is_file(), "{exe}");
+    }
+
+    // Verify our own Windows Visual Studio discovery locates the real MSVC cl.exe.
+    let cl_exe = discover_msvc_compiler()
+        .expect("discover_msvc_compiler must locate Visual Studio cl.exe on Windows");
+    assert!(
+        cl_exe.is_file(),
+        "MSVC cl.exe not found at {}",
+        cl_exe.display()
+    );
+
+    let files = prepare(&workspace, false).into_files();
+    let cmake_exe = tooling::cmake_executable();
+    let mut msvc_settings = tooling::execution_settings();
+    msvc_settings.compiler = cl_exe.clone();
+    msvc_settings.cmake = Some(cmake_exe.clone());
+    let owner = ProcessOwner::new().unwrap();
+
+    // 1. Multi-config build_ecu_project locates Debug/ecu_host_batch.exe and preserves relative path.
+    let msvc_out = scratch.0.join("msvc-handoff-build");
+    fs::create_dir(&msvc_out).unwrap();
+    let built = build_ecu_project(&files, &project, &msvc_out, &msvc_settings, &owner)
+        .unwrap_or_else(|error| panic!("MSVC build_ecu_project failed: {error}"));
+    let built_bin = Path::new(&built.binary_path);
+    assert!(built_bin.is_file(), "{}", built.log);
+    assert_eq!(
+        relative_built_binary_path(&msvc_out, built_bin).unwrap(),
+        std::path::PathBuf::from("Debug").join("ecu_host_batch.exe")
+    );
+
+    // 2. Multi-config verify_ecu_project runs `cmake --build --config Debug`, `ctest -C Debug`,
+    //    and reference host-batch checks against `Debug/ecu_host_batch.exe`.
+    let verified = verify_ecu_project(&files, &project, &msvc_settings, &owner)
+        .unwrap_or_else(|error| panic!("MSVC verify_ecu_project failed: {error}"));
+    assert!(verified.passed, "{}", verified.log);
+
+    // 3. Toolchain Doctor & compile smoke test recognize cl.exe cleanly and compile with MSVC.
+    if std::env::var_os("AUTOSAR_CC").is_none() {
+        let overrides = ToolPathOverrides {
+            compiler: Some(cl_exe.display().to_string()),
+            cmake: Some(cmake_exe.display().to_string()),
+            ..Default::default()
+        };
+        let doctor = run_toolchain_doctor(
+            BuildTarget::WindowsX64ControlledV1,
+            Some(&overrides),
+            true,
+            Some(&owner),
+        );
+        let cc = doctor
+            .tools
+            .iter()
+            .find(|tool| tool.id == ExecutionToolKind::Compiler)
+            .unwrap();
+        assert_eq!(cc.status, ToolchainToolStatus::CustomOverride, "{cc:?}");
+        assert!(
+            cc.version
+                .as_deref()
+                .is_some_and(|ver| ver.starts_with("MSVC ")),
+            "expected MSVC version, got {cc:?}"
+        );
+        assert!(cc.remedy.is_none(), "{cc:?}");
+
+        let smoke = run_toolchain_smoke(Some(&overrides), Some(&owner));
+        assert!(
+            smoke.passed,
+            "expected MSVC smoke pass, got stage={:?}, stdout={}, stderr={}",
+            smoke.stage, smoke.stdout_tail, smoke.stderr_tail
+        );
+        assert_eq!(smoke.stage, ToolchainSmokeStage::Passed);
+        assert!(
+            smoke.stdout_tail.contains("AUTRA_TOOLCHAIN_SMOKE_OK:MSVC"),
+            "{}",
+            smoke.stdout_tail
+        );
     }
 }
 

@@ -11,7 +11,9 @@ use autosar_config_core::integration::testbench::{
     VirtualEcuSession, VirtualEcuStartOptions, VirtualEcuUdsRequest, plan_build_fingerprint,
     reserve_testbench_work_directory,
 };
-use autosar_config_core::integration::{DiagnosticCategory, PlanDiagnostic, build_ecu_project};
+use autosar_config_core::integration::{
+    DiagnosticCategory, PlanDiagnostic, build_ecu_project, relative_built_binary_path,
+};
 use autosar_config_core::target::BuildTarget;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -421,16 +423,15 @@ pub(super) async fn build_testbench_ecu(
             let report =
                 build_ecu_project(&expected, &source_dir, staged.directory(), tools, owner)
                     .map_err(integration_failure)?;
-            let binary_name = Path::new(&report.binary_path)
-                .file_name()
-                .ok_or_else(|| {
-                    integration_failure(autosar_config_core::product_message!(
-                        "backend.delivery.binary_name_missing"
-                    ))
-                })?
-                .to_os_string();
+            let relative_binary =
+                relative_built_binary_path(staged.directory(), Path::new(&report.binary_path))
+                    .map_err(integration_failure)?;
             let committed_dir = staged.commit().map_err(integration_failure)?;
-            (committed_dir.join(binary_name), report.log, committed_dir)
+            (
+                committed_dir.join(relative_binary),
+                report.log,
+                committed_dir,
+            )
         };
 
         let ws_fp = workspace.input_fingerprint().map_err(integration_failure)?;
@@ -1196,5 +1197,34 @@ mod tests {
         )
         .expect_err("stale build must fail pre-validation before tearing down session/NV");
         assert!(stale.to_string().contains("重建") || !stale.to_string().is_empty());
+    }
+
+    #[test]
+    fn staged_build_commit_preserves_multi_config_relative_binary_path() {
+        let root = reserve_testbench_work_directory().unwrap();
+        let source_dir = root.join("source");
+        let build_dir = root.join("build");
+        std::fs::create_dir_all(&source_dir).unwrap();
+
+        let staged = StagedBuild::new(&source_dir, &build_dir).unwrap();
+        let multi_config_bin = staged.directory().join("Debug").join("ecu_host_batch.exe");
+        std::fs::create_dir_all(multi_config_bin.parent().unwrap()).unwrap();
+        std::fs::write(&multi_config_bin, b"pe-binary").unwrap();
+
+        let relative_binary =
+            relative_built_binary_path(staged.directory(), &multi_config_bin).unwrap();
+        assert_eq!(
+            relative_binary,
+            PathBuf::from("Debug").join("ecu_host_batch.exe")
+        );
+        let committed_dir = staged.commit().unwrap();
+        let final_binary = committed_dir.join(relative_binary);
+        assert!(final_binary.is_file());
+        assert_eq!(
+            final_binary,
+            committed_dir.join("Debug").join("ecu_host_batch.exe")
+        );
+
+        remove_dir_all_best_effort(&root);
     }
 }

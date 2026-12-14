@@ -7,7 +7,7 @@ use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
     FORMAT_VERSION, INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan,
-    build_ecu_project, verify_ecu_project,
+    build_ecu_project, relative_built_binary_path, verify_ecu_project,
 };
 use autosar_config_core::target::BuildTarget;
 use autosar_config_core::{BuildReport, GenerationPreview, GenerationReport, RunReport};
@@ -268,9 +268,8 @@ pub(super) async fn build_ecu(
             .commit(|session| {
                 let workspace = operation.snapshot.workspace()?;
                 workspace.verify_saved_sources()?;
-                let binary = Path::new(&result.binary_path).file_name().ok_or(
-                    autosar_config_core::product_message!("backend.delivery.binary_name_missing"),
-                )?;
+                let relative_binary =
+                    relative_built_binary_path(staged.directory(), Path::new(&result.binary_path))?;
                 let destination = staged.commit()?;
                 state.record_project_paths_locked(
                     session,
@@ -281,7 +280,7 @@ pub(super) async fn build_ecu(
                     },
                     Some(operation.snapshot.target),
                 );
-                let built_binary = destination.join(binary);
+                let built_binary = destination.join(relative_binary);
                 if let Ok(ws_fp) = workspace.input_fingerprint()
                     && let Ok(plan_fp) = plan_build_fingerprint(
                         plan.description(),

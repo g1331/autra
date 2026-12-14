@@ -1,15 +1,21 @@
 use super::ValidatedIntegrationPlan;
-use crate::execution::{ProcessOwner, ProcessSpec};
+use crate::execution::{CompletionPolicy, ProcessOwner, ProcessSpec};
 use crate::generator;
 use crate::integration::{FORMAT_VERSION, INTEGRATION_FORMAT};
-use crate::target::{BuildTarget, ExecutionSettings, strip_windows_verbatim_prefix};
+use crate::target::{
+    BuildTarget, ExecutionSettings, is_executable_file, is_msvc_cl_compiler,
+    strip_windows_verbatim_prefix,
+};
 use crate::{BuildReport, RunReport};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
+
+pub(crate) const MULTI_CONFIG_BUILD_CONFIG: &str = "Debug";
+const MULTI_CONFIG_SUBDIRS: [&str; 4] = ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"];
 
 /// The single reference echo application shape checked by the independent
 /// verifier: one application component with one periodic runnable, exactly one
@@ -297,19 +303,102 @@ fn run_owned(
     timeout: Duration,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
-    let spec = ProcessSpec::for_duration(
+    run_owned_with_options(
         argv,
-        cwd.to_path_buf(),
+        cwd,
         Vec::new(),
+        logs,
         timeout,
-        logs.to_path_buf(),
-    )?;
+        CompletionPolicy::RequireTreeExit,
+        owner,
+    )
+}
+
+fn run_owned_with_options(
+    argv: Vec<OsString>,
+    cwd: &Path,
+    env: Vec<(OsString, OsString)>,
+    logs: &Path,
+    timeout: Duration,
+    completion: CompletionPolicy,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
+    let mut spec =
+        ProcessSpec::for_duration(argv, cwd.to_path_buf(), env, timeout, logs.to_path_buf())?;
+    spec.completion = completion;
     let result = owner.run(spec)?;
     Ok(format!(
         "{}{}",
         fs::read_to_string(result.stdout).map_err(|error| error.to_string())?,
         fs::read_to_string(result.stderr).map_err(|error| error.to_string())?
     ))
+}
+
+/// Inspect the text of a `CMakeCache.txt` file to determine whether CMake
+/// configured a multi-config generator (Visual Studio, Xcode, Ninja Multi-Config).
+pub(crate) fn is_multi_config_cmake_cache(cache: &str) -> bool {
+    let mut generator: Option<&str> = None;
+    for line in cache.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("CMAKE_CONFIGURATION_TYPES:")
+            && let Some((_, value)) = rest.split_once('=')
+            && !value.trim().is_empty()
+        {
+            return true;
+        }
+        if let Some(rest) = trimmed.strip_prefix("CMAKE_GENERATOR:")
+            && let Some((_, value)) = rest.split_once('=')
+        {
+            generator = Some(value.trim());
+        }
+    }
+    generator.is_some_and(|name| {
+        name.starts_with("Visual Studio ")
+            || name.eq_ignore_ascii_case("Xcode")
+            || name.eq_ignore_ascii_case("Ninja Multi-Config")
+    })
+}
+
+/// Inspect `CMakeCache.txt` inside `build_dir` to determine whether CMake
+/// configured a multi-config generator.
+pub(crate) fn is_multi_config_build_dir(build_dir: &Path) -> bool {
+    let Ok(cache) = fs::read_to_string(build_dir.join("CMakeCache.txt")) else {
+        return false;
+    };
+    is_multi_config_cmake_cache(&cache)
+}
+
+/// Find `mingw32-make` sitting alongside a Windows MinGW compiler when Ninja is absent.
+pub(crate) fn find_sibling_mingw_make(compiler_path: &Path) -> Option<PathBuf> {
+    let parent = compiler_path.parent()?;
+    for name in ["mingw32-make.exe", "mingw32-make"] {
+        let candidate = parent.join(name);
+        if is_executable_file(&candidate) {
+            return Some(strip_windows_verbatim_prefix(&candidate));
+        }
+    }
+    None
+}
+
+/// Environment overrides for CMake invocations.
+///
+/// For MSVC `cl.exe` (Visual Studio generator), disable MSBuild node reuse so
+/// worker daemons exit cleanly and clear ambient `CMAKE_GENERATOR`/`CC`/launcher
+/// variables that would otherwise hijack CMake's default Visual Studio generator.
+pub(crate) fn cmake_process_env(compiler: &Path) -> Vec<(OsString, OsString)> {
+    if is_msvc_cl_compiler(compiler) {
+        vec![
+            (
+                OsString::from("MSBUILDDISABLENODEREUSE"),
+                OsString::from("1"),
+            ),
+            (OsString::from("CMAKE_GENERATOR"), OsString::new()),
+            (OsString::from("CC"), OsString::new()),
+            (OsString::from("CMAKE_C_COMPILER_LAUNCHER"), OsString::new()),
+        ]
+    } else {
+        Vec::new()
+    }
 }
 
 pub(crate) fn cmake_configure_argv(
@@ -330,30 +419,66 @@ pub(crate) fn cmake_configure_argv(
         "-B".into(),
         build_dir.into_os_string(),
     ];
-    if let Some(ninja_path) = ninja {
-        let ninja_path = strip_windows_verbatim_prefix(ninja_path);
-        configure.push("-G".into());
-        configure.push("Ninja".into());
-        let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
-        make_arg.push(ninja_path.as_os_str());
-        configure.push(make_arg);
+    if !is_msvc_cl_compiler(&compiler) {
+        if let Some(ninja_path) = ninja {
+            let ninja_path = strip_windows_verbatim_prefix(ninja_path);
+            configure.push("-G".into());
+            configure.push("Ninja".into());
+            let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
+            make_arg.push(ninja_path.as_os_str());
+            configure.push(make_arg);
+        }
+        let mut cc_arg = OsString::from("-DCMAKE_C_COMPILER=");
+        cc_arg.push(compiler.as_os_str());
+        configure.push(cc_arg);
     }
-    let mut cc_arg = OsString::from("-DCMAKE_C_COMPILER=");
-    cc_arg.push(compiler.as_os_str());
-    configure.push(cc_arg);
     configure.push("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON".into());
     configure
 }
 
-pub(crate) fn cmake_build_argv(cmake: &Path, build_dir: &Path, targets: &[&str]) -> Vec<OsString> {
+pub(crate) fn cmake_configure_argv_with_mingw_fallback(
+    cmake: &Path,
+    project: &Path,
+    build_dir: &Path,
+    ninja: Option<&Path>,
+    compiler: &Path,
+    is_windows: bool,
+    mingw_make: Option<&Path>,
+) -> Vec<OsString> {
+    let mut configure = cmake_configure_argv(cmake, project, build_dir, ninja, compiler);
+    if is_windows
+        && ninja.is_none()
+        && !is_msvc_cl_compiler(compiler)
+        && let Some(make_path) = mingw_make
+    {
+        let make_path = strip_windows_verbatim_prefix(make_path);
+        configure.push("-G".into());
+        configure.push("MinGW Makefiles".into());
+        let mut make_arg = OsString::from("-DCMAKE_MAKE_PROGRAM=");
+        make_arg.push(make_path.as_os_str());
+        configure.push(make_arg);
+    }
+    configure
+}
+
+pub(crate) fn cmake_build_argv(
+    cmake: &Path,
+    build_dir: &Path,
+    targets: &[&str],
+    config: Option<&str>,
+) -> Vec<OsString> {
     let cmake = strip_windows_verbatim_prefix(cmake);
     let build_dir = strip_windows_verbatim_prefix(build_dir);
     let mut build: Vec<OsString> = vec![
         cmake.into_os_string(),
         "--build".into(),
         build_dir.into_os_string(),
-        "--parallel".into(),
     ];
+    if let Some(config) = config {
+        build.push("--config".into());
+        build.push(config.into());
+    }
+    build.push("--parallel".into());
     if !targets.is_empty() {
         build.push("--target".into());
         for target in targets {
@@ -363,15 +488,110 @@ pub(crate) fn cmake_build_argv(cmake: &Path, build_dir: &Path, targets: &[&str])
     build
 }
 
-fn ctest_argv(ctest: &Path, build_dir: &Path) -> Vec<OsString> {
+pub(crate) fn ctest_argv(ctest: &Path, build_dir: &Path, config: Option<&str>) -> Vec<OsString> {
     let ctest = strip_windows_verbatim_prefix(ctest);
     let build_dir = strip_windows_verbatim_prefix(build_dir);
-    vec![
+    let mut args = vec![
         ctest.into_os_string(),
         "--test-dir".into(),
         build_dir.into_os_string(),
-        "--output-on-failure".into(),
-    ]
+    ];
+    if let Some(config) = config {
+        args.push("-C".into());
+        args.push(config.into());
+    }
+    args.push("--output-on-failure".into());
+    args
+}
+
+fn is_single_normal_filename(name: &str) -> bool {
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return false;
+    }
+    let mut components = Path::new(name).components();
+    matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none()
+}
+
+/// Locate a built native executable inside `build_dir`, supporting both
+/// single-config (`<build>/<binary>`) and multi-config (`<build>/<config>/<binary>`)
+/// CMake generators.
+pub fn resolve_built_binary_path(
+    build_dir: &Path,
+    binary_name: &str,
+    preferred_config: Option<&str>,
+) -> Option<PathBuf> {
+    if !is_single_normal_filename(binary_name) {
+        return None;
+    }
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
+    let mut candidates = Vec::with_capacity(MULTI_CONFIG_SUBDIRS.len() + 2);
+    if let Some(config) = preferred_config.filter(|cfg| is_single_normal_filename(cfg)) {
+        candidates.push(build_dir.join(config).join(binary_name));
+        for subdir in MULTI_CONFIG_SUBDIRS {
+            if !subdir.eq_ignore_ascii_case(config) {
+                candidates.push(build_dir.join(subdir).join(binary_name));
+            }
+        }
+        candidates.push(build_dir.join(binary_name));
+    } else {
+        candidates.push(build_dir.join(binary_name));
+        for subdir in MULTI_CONFIG_SUBDIRS {
+            candidates.push(build_dir.join(subdir).join(binary_name));
+        }
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+fn validate_safe_relative_path(relative: &Path) -> Option<PathBuf> {
+    let mut components = relative.components();
+    let first = components.next()?;
+    if !matches!(first, Component::Normal(_)) {
+        return None;
+    }
+    if components.all(|part| matches!(part, Component::Normal(_))) {
+        Some(relative.to_path_buf())
+    } else {
+        None
+    }
+}
+
+/// Extract the safe relative path of a built executable under `build_dir`,
+/// preserving multi-config subdirectories (such as `Debug/ecu_host_batch.exe`)
+/// while rejecting traversal or out-of-tree paths.
+pub fn relative_built_binary_path(
+    build_dir: &Path,
+    binary_path: &Path,
+) -> Result<PathBuf, crate::message::LocalizedText> {
+    let missing = || crate::product_message!("backend.delivery.binary_name_missing");
+    let build_dir = strip_windows_verbatim_prefix(build_dir);
+    let binary_path = strip_windows_verbatim_prefix(binary_path);
+
+    if binary_path
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
+        return Err(missing());
+    }
+
+    if let Ok(rel) = binary_path.strip_prefix(&build_dir)
+        && let Some(valid) = validate_safe_relative_path(rel)
+    {
+        return Ok(valid);
+    }
+
+    if let (Ok(canon_dir), Ok(canon_bin)) =
+        (fs::canonicalize(&build_dir), fs::canonicalize(&binary_path))
+    {
+        let canon_dir = strip_windows_verbatim_prefix(&canon_dir);
+        let canon_bin = strip_windows_verbatim_prefix(&canon_bin);
+        if let Ok(rel) = canon_bin.strip_prefix(&canon_dir)
+            && let Some(valid) = validate_safe_relative_path(rel)
+        {
+            return Ok(valid);
+        }
+    }
+
+    Err(missing())
 }
 
 pub(crate) fn run_cmake_build(
@@ -389,22 +609,42 @@ pub(crate) fn run_cmake_build(
     )?);
     let ninja = crate::target::find_build_tool("NINJA", "ninja", settings)
         .map(|path| strip_windows_verbatim_prefix(&path));
+    let mingw_make = if cfg!(windows) && ninja.is_none() && !is_msvc_cl_compiler(&settings.compiler)
+    {
+        find_sibling_mingw_make(&settings.compiler)
+    } else {
+        None
+    };
     let logs = strip_windows_verbatim_prefix(&private_logs(private, "cmake-logs")?);
-    let configure = cmake_configure_argv(
+    let env = cmake_process_env(&settings.compiler);
+    let configure = cmake_configure_argv_with_mingw_fallback(
         &cmake,
         &project,
         &build_dir,
         ninja.as_deref(),
         &settings.compiler,
+        cfg!(windows),
+        mingw_make.as_deref(),
     );
-    let mut log = run_owned(configure, &project, &logs, Duration::from_secs(120), owner)?;
+    let mut log = run_owned_with_options(
+        configure,
+        &project,
+        env.clone(),
+        &logs,
+        Duration::from_secs(120),
+        CompletionPolicy::CloseTreeOnExit,
+        owner,
+    )?;
 
-    let build = cmake_build_argv(&cmake, &build_dir, targets);
-    log.push_str(&run_owned(
+    let build_config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
+    let build = cmake_build_argv(&cmake, &build_dir, targets, build_config);
+    log.push_str(&run_owned_with_options(
         build,
         &project,
+        env,
         &logs,
         Duration::from_secs(300),
+        CompletionPolicy::CloseTreeOnExit,
         owner,
     )?);
     Ok(log)
@@ -421,8 +661,9 @@ pub(crate) fn run_ctest(
         "CTEST", "ctest", settings,
     )?);
     let logs = strip_windows_verbatim_prefix(&private_logs(private, "ctest-logs")?);
+    let config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
     run_owned(
-        ctest_argv(&ctest, &build_dir),
+        ctest_argv(&ctest, &build_dir, config),
         &build_dir,
         &logs,
         Duration::from_secs(120),
@@ -462,12 +703,14 @@ pub fn build_ecu_project(
             ),
         ])
     })?;
-    let binary = output.join(target.spec().binary_name);
-    if !binary.is_file() {
+    let preferred_config = is_multi_config_build_dir(&output).then_some(MULTI_CONFIG_BUILD_CONFIG);
+    let Some(binary) =
+        resolve_built_binary_path(&output, target.spec().binary_name, preferred_config)
+    else {
         return Err(crate::product_message!(
             "backend.integration.handoff.declared_native_binary_missing"
         ));
-    }
+    };
     generator::write_build_marker(&output, &project)?;
     fs::remove_dir_all(capture).map_err(|error| error.to_string())?;
     Ok(BuildReport {
@@ -664,7 +907,19 @@ pub fn verify_ecu_project(
             ])
         })?,
     );
-    let binary = output.join(target.spec().binary_name);
+    let preferred_config = is_multi_config_build_dir(&output).then_some(MULTI_CONFIG_BUILD_CONFIG);
+    let binary = resolve_built_binary_path(&output, target.spec().binary_name, preferred_config)
+        .ok_or_else(|| {
+            crate::message::LocalizedText::messages([
+                crate::product_message!(
+                    "backend.integration.handoff.declared_native_binary_missing"
+                ),
+                crate::product_message!(
+                    "backend.integration.handoff.verification_diagnostics_retained",
+                    "path" => scratch.display()
+                ),
+            ])
+        })?;
     let logs = private_logs(&scratch, "verify-logs")?;
     let protocol_log =
         verify_reference_host_batch(&binary, &inputs, &logs, owner).map_err(|error| {
@@ -766,7 +1021,7 @@ mod tests {
             ]
         );
 
-        let build = cmake_build_argv(cmake, build_dir, &["ecu_host_batch"]);
+        let build = cmake_build_argv(cmake, build_dir, &["ecu_host_batch"], None);
         let build_strs: Vec<String> = build
             .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -785,7 +1040,7 @@ mod tests {
 
         let ctest = Path::new(r"\\?\D:\Program Files\CMake\bin\ctest.exe");
         let unc_build = Path::new(r"\\?\UNC\server\share\build");
-        let ctest_args = ctest_argv(ctest, unc_build);
+        let ctest_args = ctest_argv(ctest, unc_build, None);
         let ctest_strs: Vec<String> = ctest_args
             .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -799,5 +1054,170 @@ mod tests {
                 "--output-on-failure",
             ]
         );
+    }
+
+    #[test]
+    fn multi_config_cmake_cache_detection_and_argv_builders() {
+        for multi_cache in [
+            "CMAKE_GENERATOR:INTERNAL=Visual Studio 17 2022\nCMAKE_CONFIGURATION_TYPES:STRING=Debug;Release;MinSizeRel;RelWithDebInfo\n",
+            "CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026\n",
+            "CMAKE_GENERATOR:INTERNAL=Ninja Multi-Config\nCMAKE_CONFIGURATION_TYPES:STRING=Debug;Release\n",
+            "CMAKE_GENERATOR:INTERNAL=Xcode\n",
+        ] {
+            assert!(
+                is_multi_config_cmake_cache(multi_cache),
+                "expected multi-config for cache: {multi_cache:?}"
+            );
+        }
+
+        for single_cache in [
+            "CMAKE_GENERATOR:INTERNAL=Ninja\nCMAKE_BUILD_TYPE:STRING=Debug\n",
+            "CMAKE_GENERATOR:INTERNAL=MinGW Makefiles\nCMAKE_CONFIGURATION_TYPES:STRING=\n",
+            "CMAKE_GENERATOR:INTERNAL=Unix Makefiles\n",
+            "",
+        ] {
+            assert!(
+                !is_multi_config_cmake_cache(single_cache),
+                "expected single-config for cache: {single_cache:?}"
+            );
+        }
+
+        let cmake = Path::new(r"C:\Program Files\CMake\bin\cmake.exe");
+        let ctest = Path::new(r"C:\Program Files\CMake\bin\ctest.exe");
+        let project = Path::new(r"C:\project\code");
+        let build_dir = Path::new(r"C:\project\build");
+        let ninja = Path::new(r"C:\Tools\ninja.exe");
+        let cl = Path::new(
+            r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.42.34433\bin\Hostx64\x64\cl.exe",
+        );
+
+        // MSVC cl.exe must omit `-G Ninja` and `-DCMAKE_C_COMPILER` so CMake uses its
+        // default Visual Studio multi-config generator even outside Developer Command Prompt.
+        let msvc_configure: Vec<String> =
+            cmake_configure_argv(cmake, project, build_dir, Some(ninja), cl)
+                .into_iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+        assert_eq!(
+            msvc_configure,
+            vec![
+                r"C:\Program Files\CMake\bin\cmake.exe",
+                "-S",
+                r"C:\project\code",
+                "-B",
+                r"C:\project\build",
+                "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+            ]
+        );
+
+        let multi_build: Vec<String> = cmake_build_argv(
+            cmake,
+            build_dir,
+            &["ecu_host_batch", "ecu_probe"],
+            Some("Debug"),
+        )
+        .into_iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+        assert_eq!(
+            multi_build,
+            vec![
+                r"C:\Program Files\CMake\bin\cmake.exe",
+                "--build",
+                r"C:\project\build",
+                "--config",
+                "Debug",
+                "--parallel",
+                "--target",
+                "ecu_host_batch",
+                "ecu_probe",
+            ]
+        );
+
+        let multi_ctest: Vec<String> = ctest_argv(ctest, build_dir, Some("Debug"))
+            .into_iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            multi_ctest,
+            vec![
+                r"C:\Program Files\CMake\bin\ctest.exe",
+                "--test-dir",
+                r"C:\project\build",
+                "-C",
+                "Debug",
+                "--output-on-failure",
+            ]
+        );
+    }
+
+    #[test]
+    fn resolve_and_relative_built_binary_path_handle_single_and_multi_config_safely() {
+        let root = generator::output::reserve_directory(
+            &std::env::temp_dir(),
+            "ecu-binary-resolve-test",
+            OsStr::new("build"),
+        )
+        .unwrap();
+
+        // 1. Multi-config layout: <build>/Debug/ecu_host_batch.exe
+        let debug_dir = root.join("Debug");
+        fs::create_dir_all(&debug_dir).unwrap();
+        let debug_bin = debug_dir.join("ecu_host_batch.exe");
+        fs::write(&debug_bin, b"pe").unwrap();
+
+        assert_eq!(
+            resolve_built_binary_path(&root, "ecu_host_batch.exe", Some("Debug")),
+            Some(debug_bin.clone())
+        );
+        assert_eq!(
+            resolve_built_binary_path(&root, "ecu_host_batch.exe", None),
+            Some(debug_bin.clone())
+        );
+        assert_eq!(
+            relative_built_binary_path(&root, &debug_bin).unwrap(),
+            PathBuf::from("Debug").join("ecu_host_batch.exe")
+        );
+
+        // 2. When both flat and multi-config outputs exist, preferred_config selects Debug/
+        //    while None selects the single-config root binary.
+        let flat_bin = root.join("ecu_host_batch.exe");
+        fs::write(&flat_bin, b"flat").unwrap();
+        assert_eq!(
+            resolve_built_binary_path(&root, "ecu_host_batch.exe", Some("Debug")),
+            Some(debug_bin.clone())
+        );
+        assert_eq!(
+            resolve_built_binary_path(&root, "ecu_host_batch.exe", None),
+            Some(flat_bin.clone())
+        );
+        assert_eq!(
+            relative_built_binary_path(&root, &flat_bin).unwrap(),
+            PathBuf::from("ecu_host_batch.exe")
+        );
+
+        // 3. Reject traversal, nested binary names, build_dir itself, and out-of-tree paths.
+        assert_eq!(
+            resolve_built_binary_path(&root, "../ecu_host_batch.exe", None),
+            None
+        );
+        assert_eq!(
+            resolve_built_binary_path(&root, "Debug/ecu_host_batch.exe", None),
+            None
+        );
+        assert_eq!(resolve_built_binary_path(&root, "", None), None);
+        assert!(relative_built_binary_path(&root, &root).is_err());
+        assert!(
+            relative_built_binary_path(
+                &root,
+                &root.join("Debug").join("..").join("ecu_host_batch.exe")
+            )
+            .is_err()
+        );
+        assert!(
+            relative_built_binary_path(&root, &std::env::temp_dir().join("outside.exe")).is_err()
+        );
+
+        generator::remove_dir_all_best_effort(&root);
     }
 }

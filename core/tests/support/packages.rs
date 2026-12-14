@@ -63,7 +63,12 @@ pub(crate) fn assert_offline_build_readme(root: &Path, windows: bool) {
             root.display()
         );
     }
-    assert!(!text.contains("{{") && !text.contains("ecu-tool.py"));
+    assert!(
+        !text.contains("{{")
+            && !text.contains("ecu-tool.py")
+            && !text.contains("HostBatchV2")
+            && !text.contains("HostBatchV3")
+    );
     let cmake = fs::read_to_string(root.join("CMakeLists.txt")).unwrap();
     for expected in [
         "project(autra_ecu LANGUAGES C)",
