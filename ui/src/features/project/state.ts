@@ -1,6 +1,8 @@
 import type { WorkspaceView } from '../../ipc/types';
 import type { CatalogConfirmation, DocumentTab, DraftGuard } from './projectTypes';
 import type {
+  DbcChannelAdditionPreview,
+  DbcChannelAdditionRequest,
   DbcChannelInput,
   DbcDeltaPreview,
   DbcExportBundle,
@@ -10,6 +12,7 @@ import type {
   ProjectProjection,
   WorkspaceDbcChannelInfo,
 } from '../../ipc/types';
+import type { DbcAddFdMode, DbcAddPreviewInputs, DbcDialogMode } from './dbcDialogHelpers';
 import { fieldState } from './projectGroups';
 
 export type ProjectState = {
@@ -33,6 +36,7 @@ export type ProjectState = {
   dbcExportPreview: DbcExportBundle | null;
   dbcExportDirectory: string;
   dbcDeltaOpen: boolean;
+  dbcDialogMode: DbcDialogMode;
   dbcDeltaChannels: WorkspaceDbcChannelInfo[];
   dbcDeltaTargetChannel: string;
   dbcDeltaPath: string;
@@ -40,6 +44,16 @@ export type ProjectState = {
   dbcDeltaPreview: DbcDeltaPreview | null;
   dbcDeltaPreviewInputs: { targetChannel: string; dbcPath: string; ecuNode: string } | null;
   dbcDeltaDiffPath: string;
+  dbcAddPath: string;
+  dbcAddChannelName: string;
+  dbcAddEcuNode: string;
+  dbcAddFdMode: DbcAddFdMode;
+  dbcAddNominalBitrate: string;
+  dbcAddDataBitrate: string;
+  dbcAddPreview: DbcChannelAdditionPreview | null;
+  dbcAddPreviewInputs: DbcAddPreviewInputs | null;
+  dbcAddPreviewRequest: DbcChannelAdditionRequest | null;
+  dbcAddDiffPath: string;
   projectPreview: ProjectCreationPreview | null;
   projectPreviewKind: 'create' | 'save-as' | 'dbc';
   objectSelection: string[];
@@ -76,6 +90,7 @@ export function initialProjectState(): ProjectState {
     dbcExportPreview: null,
     dbcExportDirectory: '',
     dbcDeltaOpen: false,
+    dbcDialogMode: 'delta',
     dbcDeltaChannels: [],
     dbcDeltaTargetChannel: '',
     dbcDeltaPath: '',
@@ -83,6 +98,16 @@ export function initialProjectState(): ProjectState {
     dbcDeltaPreview: null,
     dbcDeltaPreviewInputs: null,
     dbcDeltaDiffPath: '',
+    dbcAddPath: '',
+    dbcAddChannelName: '',
+    dbcAddEcuNode: '',
+    dbcAddFdMode: 'auto',
+    dbcAddNominalBitrate: '',
+    dbcAddDataBitrate: '',
+    dbcAddPreview: null,
+    dbcAddPreviewInputs: null,
+    dbcAddPreviewRequest: null,
+    dbcAddDiffPath: '',
     projectPreview: null,
     projectPreviewKind: 'create',
     objectSelection: [],

@@ -1,0 +1,102 @@
+import type {
+  DbcChannelAdditionRequest,
+  DbcDeltaChangeKind,
+  DbcReferenceCategory,
+  WorkspaceDbcChannelInfo,
+} from '../../ipc/types';
+
+export type DbcDialogMode = 'delta' | 'add';
+export type DbcAddFdMode = 'auto' | 'classic' | 'fd';
+
+export type DbcAddPreviewInputs = {
+  dbcPath: string;
+  channelName: string;
+  ecuNode: string;
+  fdMode: DbcAddFdMode;
+  nominalBitrate: string;
+  dataBitrate: string;
+};
+
+export const NOMINAL_BITRATE_KBPS_PRESETS = [125, 250, 500, 1000] as const;
+export const DATA_BITRATE_KBPS_PRESETS = [500, 1000, 2000, 4000, 5000, 8000] as const;
+
+export function formatCanIdHex(canId: number, extended: boolean): string {
+  const width = extended ? 8 : 3;
+  return `0x${canId.toString(16).toUpperCase().padStart(width, '0')}`;
+}
+
+export function deltaKindClass(kind: DbcDeltaChangeKind): string {
+  if (kind === 'added') return 'is-added';
+  if (kind === 'removed') return 'is-removed';
+  return 'is-modified';
+}
+
+export function deltaKindSigil(kind: DbcDeltaChangeKind): string {
+  if (kind === 'added') return '+';
+  if (kind === 'removed') return '−';
+  return '~';
+}
+
+export function referenceCategoryKey(category: DbcReferenceCategory): string {
+  return `workflow.dbc.deltaRefCat.${category}`;
+}
+
+export function isValidArxmlShortName(name: string): boolean {
+  return name.length > 0 && name.length <= 128 && /^[A-Za-z][A-Za-z0-9_]*$/.test(name);
+}
+
+export function isChannelNameTaken(
+  name: string,
+  channels: readonly WorkspaceDbcChannelInfo[],
+): boolean {
+  const lower = name.trim().toLowerCase();
+  if (!lower) return false;
+  return channels.some(
+    (ch) => ch.channelName.toLowerCase() === lower || ch.clusterShortName.toLowerCase() === lower,
+  );
+}
+
+export function suggestNextChannelName(channels: readonly WorkspaceDbcChannelInfo[]): string {
+  for (let index = 0; index < 1024; index += 1) {
+    const candidate = `CAN${index}`;
+    if (!isChannelNameTaken(candidate, channels)) return candidate;
+  }
+  return 'CAN0';
+}
+
+export function bitrateKbpsString(bps: number | null | undefined): string {
+  if (!bps || bps <= 0) return '';
+  return String(Math.round(bps / 1000));
+}
+
+export function parseKbpsToBps(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const kbps = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(kbps) || kbps <= 0) return null;
+  return kbps * 1000;
+}
+
+export function buildDbcChannelAdditionRequest(
+  inputs: DbcAddPreviewInputs,
+): DbcChannelAdditionRequest {
+  const fdEnabled = inputs.fdMode === 'auto' ? null : inputs.fdMode === 'fd';
+  const nominalBitrate = parseKbpsToBps(inputs.nominalBitrate);
+  const dataBitrate = fdEnabled === false ? null : parseKbpsToBps(inputs.dataBitrate);
+  return {
+    dbcPath: inputs.dbcPath.trim(),
+    channelName: inputs.channelName.trim(),
+    ecuNode: inputs.ecuNode.trim() || null,
+    fdEnabled,
+    nominalBitrate,
+    dataBitrate,
+  };
+}
+
+export function formatBitrateKbpsLabel(kbps: number): string {
+  if (kbps >= 1000 && kbps % 1000 === 0) {
+    return `${kbps / 1000} Mbps`;
+  }
+  return `${kbps} kbps`;
+}

@@ -245,6 +245,7 @@ export const editorResources: {
     'editor.comm.subtitle':
       '行内编辑可写报文与信号参数，下方 8/64 字节彩色信号位图实时联动检测位重叠与 DLC 越界',
     'editor.comm.exportChannelDbc': '按通道导出 DBC',
+    'editor.comm.addChannel': '新增通道',
     'editor.comm.channelTabs': 'CAN 通道切换',
     'editor.comm.conflictBadge': '冲突',
     'editor.comm.gatewayTab': '跨通道路由网关',
@@ -1287,6 +1288,7 @@ export const editorResources: {
     'editor.comm.subtitle':
       'Edit writable frame and signal parameters inline; the 8/64-byte signal bit grid detects overlaps and DLC overflows live',
     'editor.comm.exportChannelDbc': 'Export channel DBC',
+    'editor.comm.addChannel': 'Add channel',
     'editor.comm.channelTabs': 'CAN channels',
     'editor.comm.conflictBadge': 'Conflict',
     'editor.comm.gatewayTab': 'Cross-channel gateway',

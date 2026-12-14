@@ -14,6 +14,7 @@ import {
 } from '../features/delivery/testbenchActions';
 import { deliveryPreviews } from '../features/delivery/previews';
 import { createStageActions } from '../features/delivery/stageActions';
+import type { DbcAddFdMode, DbcDialogMode } from '../features/project/dbcDialogHelpers';
 import { createProjectActions } from '../features/project/projectActions';
 import {
   canNavigateBack as checkCanNavigateBack,
@@ -231,6 +232,72 @@ function useWorkbenchController() {
       });
     },
     setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
+    setDbcDialogMode: (next: DbcDialogMode) => {
+      if (next === 'delta' && session.stateRef.current.dbcDeltaChannels.length === 0) return;
+      session.patchState({ dbcDialogMode: next, notice: null });
+    },
+    setDbcAddPath: (next: string | ((previous: string) => string)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.dbcAddPath) : next;
+      session.patchState({
+        dbcAddPath: resolved,
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddChannelName: (next: string | ((previous: string) => string)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.dbcAddChannelName) : next;
+      session.patchState({
+        dbcAddChannelName: resolved,
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddEcuNode: (next: string | ((previous: string) => string)) => {
+      const resolved =
+        typeof next === 'function' ? next(session.stateRef.current.dbcAddEcuNode) : next;
+      session.patchState({
+        dbcAddEcuNode: resolved,
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddFdMode: (next: DbcAddFdMode) => {
+      session.patchState({
+        dbcAddFdMode: next,
+        ...(next === 'classic' ? { dbcAddDataBitrate: '' } : {}),
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddNominalBitrate: (next: string) => {
+      session.patchState({
+        dbcAddNominalBitrate: next,
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddDataBitrate: (next: string) => {
+      session.patchState({
+        dbcAddDataBitrate: next,
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddDiffPath: field('dbcAddDiffPath'),
     setToolWindow: field('toolWindow'),
     toggleBottomPanel: () => {
       const current = session.stateRef.current;
