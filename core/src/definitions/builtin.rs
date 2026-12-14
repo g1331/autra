@@ -124,10 +124,21 @@ impl Author<'_> {
         maximum: Option<&str>,
         lower: u32,
     ) -> Result<(), crate::message::LocalizedText> {
+        self.floats_min(path, names, "0", maximum, lower)
+    }
+
+    fn floats_min(
+        &mut self,
+        path: &str,
+        names: &str,
+        minimum: &str,
+        maximum: Option<&str>,
+        lower: u32,
+    ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Float, lower)?;
             let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
-            entry.minimum = Some("0".into());
+            entry.minimum = Some(minimum.into());
             entry.maximum = maximum.map(str::to_string);
             entry.unit = Some("s".into());
         }
@@ -453,8 +464,23 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.container(metadata, 0, None)?;
     let item = "EcuC/EcucConfigSet/EcucPduCollection/MetaDataType/MetaDataItem";
     a.container(item, 1, None)?;
-    a.integers(item, "MetaDataItemLength", "0", U8, 1)?;
-    a.enumeration(item, "MetaDataItemType", "CAN_ID_32", 1)?;
+    a.integers(item, "MetaDataItemLength", "1", "64", 1)?;
+    a.enumeration(
+        item,
+        "MetaDataItemType",
+        "ACCEPTANCEFIELD_32 ADDRESS_EXTENSION_8 BROADCAST_8 CAN_ID_32 CAN_ID_PROPS_8 \
+         ETHERNET_MAC_64 FILTER_RULE_ID_16 IEEE1722TP_COMMON_STREAM_HEADER_PTR \
+         IEEE1722TP_RX_AAF_AES3_PTR IEEE1722TP_RX_AAF_PCM_PTR IEEE1722TP_RX_CRF_PTR \
+         IEEE1722TP_RX_IEC68133_CIP_NO_SPH_PTR IEEE1722TP_RX_IEC68133_CIP_WITH_SPH_PTR \
+         IEEE1722TP_RX_IEC68133_IIDC_PTR IEEE1722TP_RX_IEC68133_PTR IEEE1722TP_RX_RVF_PTR \
+         IEEE1722TP_TX_AAF_AES3_PTR IEEE1722TP_TX_AAF_PCM_PTR IEEE1722TP_TX_CRF_PTR \
+         IEEE1722TP_TX_IEC68133_CIP_NO_SPH_PTR IEEE1722TP_TX_IEC68133_CIP_WITH_SPH_PTR \
+         IEEE1722TP_TX_IEC68133_IIDC_PTR IEEE1722TP_TX_IEC68133_PTR IEEE1722TP_TX_RVF_PTR \
+         LIN_NAD_8 LISTELEM_PTR MESSAGE_TIMESTAMP_64 MESSAGE_TIMESTAMP_VALID_8 \
+         PRIORITY_16 PRIORITY_8 SDUTYPE_8 SOCKET_CONNECTION_ID_16 SOURCE_ADDRESS_16 \
+         TARGET_ADDRESS_16 TIMETUPLE_TYPE_PTR VLAN_16",
+        1,
+    )?;
     a.reference(PDU, "MetaDataTypeRef", metadata, 0, Some(1))?;
     a.booleans(PDU, "DynamicLength", 0)?;
     a.foreign(
@@ -675,6 +701,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     }
     a.enumeration(rx, "CanIfRxPduCanIdType", "EXTENDED_CAN EXTENDED_FD_CAN EXTENDED_NO_FD_CAN STANDARD_CAN STANDARD_FD_CAN STANDARD_NO_FD_CAN", 0)?;
     a.integers(rx, "CanIfRxPduCanIdMask", "0", "536870911", 0)?;
+    a.default(rx, "CanIfRxPduCanIdMask", "536870911");
     let rx_range = "CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdRange";
     a.container(rx_range, 0, Some(1))?;
     a.integers(
@@ -716,7 +743,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     let public = "CanIf/CanIfPublicCfg";
     a.container(public, 1, Some(1))?;
     a.booleans(public, "CanIfMetaDataSupport", 0)?;
-    a.default(public, "CanIfMetaDataSupport", "true");
+    a.default(public, "CanIfMetaDataSupport", "false");
     a.booleans(public, "CanIfBusMirroringSupport CanIfDevErrorDetect CanIfEnableSecurityEventReporting CanIfGlobalTimeSupport CanIfPublicCtrlPnEnable CanIfPublicMultipleDrvSupport CanIfPublicPnSupport CanIfPublicReadRxPduDataApi CanIfPublicReadRxPduNotifyStatusApi CanIfPublicReadTxPduNotifyStatusApi CanIfPublicSetDynamicTxIdApi CanIfPublicTrcvPnEnable CanIfPublicTxBuffering CanIfPublicTxConfirmPollingSupport CanIfPublicWakeupCheckValidSupport CanIfTriggerTransmitSupport CanIfTxOfflineActiveSupport CanIfVersionInfoApi CanIfWakeupSupport", 1)?;
     a.enumeration(public, "CanIfPublicHandleTypeEnum", "UINT8 UINT16", 1)?;
 
@@ -797,7 +824,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     a.container(signal, 0, None)?;
     a.integers(signal, "ComBitPosition", "0", U32, 1)?;
     a.integers(signal, "ComBitSize", "0", "64", 0)?;
-    a.integers(signal, "ComSignalLength", "0", U16, 0)?;
+    a.integers(signal, "ComSignalLength", "0", U32, 0)?;
     a.integers(signal, "ComHandleId", "0", U16, 0)?;
     a.enumeration(signal, "ComSignalType", "BOOLEAN FLOAT32 FLOAT64 SINT8 SINT16 SINT32 SINT64 UINT8 UINT16 UINT32 UINT64 UINT8_DYN UINT8_N", 1)?;
     a.enumeration(
@@ -846,7 +873,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     )?;
     a.integers(member, "ComBitPosition", "0", U32, 1)?;
     a.integers(member, "ComBitSize", "0", "64", 0)?;
-    a.integers(member, "ComSignalLength", "0", U16, 0)?;
+    a.integers(member, "ComSignalLength", "0", U32, 0)?;
     a.enumeration(member, "ComSignalType", "BOOLEAN FLOAT32 FLOAT64 SINT8 SINT16 SINT32 SINT64 UINT8 UINT16 UINT32 UINT64 UINT8_DYN UINT8_N", 1)?;
     a.enumeration(
         member,
@@ -1125,15 +1152,22 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
             let signal = format!("{data}/DcmDsp{operation}{direction}Signal");
             a.container(&data, 0, Some(1))?;
             a.container(&signal, 1, None)?;
-            a.integers(
+            a.integers(&signal, "DcmDspRoutineParameterSize", "0", U16, 0)?;
+            let pos_lower = u32::from(!(operation == "StartRoutine" && direction == "Out"));
+            a.integers(&signal, "DcmDspRoutineSignalPos", "0", U16, pos_lower)?;
+            a.enumeration(
                 &signal,
-                "DcmDspRoutineParameterSize DcmDspRoutineSignalPos",
-                "0",
-                U16,
-                1,
+                "DcmDspRoutineSignalType",
+                "BOOLEAN FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N \
+                 UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N VARIABLE_LENGTH",
+                0,
             )?;
-            a.enumeration(&signal, "DcmDspRoutineSignalType", "UINT8_N", 1)?;
-            a.enumeration(&signal, "DcmDspRoutineSignalEndianness", "OPAQUE", 1)?;
+            a.enumeration(
+                &signal,
+                "DcmDspRoutineSignalEndianness",
+                "BIG_ENDIAN LITTLE_ENDIAN OPAQUE",
+                0,
+            )?;
         }
     }
     for name in [
@@ -1657,11 +1691,11 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     a.container(cycle, 1, Some(256))?;
     a.integers(cycle, "DemOperationCycleId", "0", U8, 1)?;
     let condition = "Dem/DemGeneral/DemEnableCondition";
-    a.container(condition, 0, Some(256))?;
+    a.container(condition, 0, Some(255))?;
     a.integers(condition, "DemEnableConditionId", "0", U8, 1)?;
     a.booleans(condition, "DemEnableConditionStatus", 1)?;
     let group = "Dem/DemGeneral/DemEnableConditionGroup";
-    a.container(group, 0, Some(65535))?;
+    a.container(group, 0, Some(255))?;
     a.reference(group, "DemEnableConditionRef", condition, 1, Some(255))?;
     let client = "Dem/DemGeneral/DemClient";
     a.container(client, 1, Some(255))?;
@@ -1748,22 +1782,31 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     )?;
     a.integers(
         debounce,
-        "DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize",
+        "DemDebounceCounterIncrementStepSize",
         "1",
-        U16,
+        "32767",
+        1,
+    )?;
+    a.integers(
+        debounce,
+        "DemDebounceCounterDecrementStepSize",
+        "1",
+        "32768",
         1,
     )?;
     a.booleans(
         debounce,
         "DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage",
-        0,
+        1,
     )?;
+    a.default(debounce, "DemDebounceCounterStorage", "false");
     a.enumeration(
         debounce,
         "DemDebounceBehavior",
         "DEM_DEBOUNCE_FREEZE DEM_DEBOUNCE_RESET",
-        0,
+        1,
     )?;
+    a.default(debounce, "DemDebounceBehavior", "DEM_DEBOUNCE_RESET");
     let counter =
         "Dem/DemConfigSet/DemEventParameter/DemDebounceAlgorithmClass/DemDebounceCounterBased";
     a.container(counter, 0, Some(1))?;
@@ -1775,7 +1818,7 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
         Some(1),
     )?;
     let common = "NvM/NvMCommon";
-    a.container(common, 0, Some(1))?;
+    a.container(common, 1, Some(1))?;
     a.integers(common, "NvMCompiledConfigId", "0", U16, 1)?;
     a.integers(common, "NvMDatasetSelectionBits", "0", "8", 1)?;
     let nv = "NvM/NvMBlockDescriptor";

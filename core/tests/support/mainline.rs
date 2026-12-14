@@ -998,6 +998,17 @@ pub(crate) fn single_component_project_from(
     target: autosar_config_core::target::BuildTarget,
     plan: &ValidatedIntegrationPlan,
 ) -> (std::path::PathBuf, Vec<(String, Vec<u8>)>) {
+    let project = root.join("project");
+    let files = single_component_project_into(root, &project, target, plan);
+    (project, files)
+}
+
+pub(crate) fn single_component_project_into(
+    scratch: &Path,
+    project: &Path,
+    target: autosar_config_core::target::BuildTarget,
+    plan: &ValidatedIntegrationPlan,
+) -> Vec<(String, Vec<u8>)> {
     use autosar_config_core::{ApplicationSource, prepare_ecu_project_with_applications};
     let fixture = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1006,7 +1017,7 @@ pub(crate) fn single_component_project_from(
     .unwrap();
     let source = fixture.replace("        (void)Rte_Write_Value_Value(value);\n", "");
     assert_ne!(source, fixture);
-    let application = root.join("Ingress.c");
+    let application = scratch.join("Ingress.c");
     std::fs::write(&application, source).unwrap();
     let prepared = prepare_ecu_project_with_applications(
         plan,
@@ -1017,10 +1028,9 @@ pub(crate) fn single_component_project_from(
         }],
     )
     .unwrap_or_else(|issues| panic!("{issues:?}"));
-    let project = root.join("project");
     let files = prepared.into_files();
-    write_files(&project, &files);
-    (project, files)
+    write_files(project, &files);
+    files
 }
 
 pub(crate) fn write_files(project: &Path, files: &[(String, Vec<u8>)]) {

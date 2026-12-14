@@ -20,11 +20,12 @@ from urllib.parse import urlsplit
 
 from autosar_tooling import ROOT, archive_path
 
-# www.autosar.org sends only its leaf certificate. Its issuer is fetched from the
-# leaf's AIA address and trusted only with this fingerprint, beside the system
-# CA store; verification is never disabled. Update it only after reviewing a
-# changed site certificate chain.
-INTERMEDIATE_URL = "http://certificates.starfieldtech.com/repository/sfig2.crt"
+# Fallback when www.autosar.org omits its intermediate certificate: fetch the
+# pinned Starfield G2 issuer over HTTPS (avoiding HTTP->HTTPS 302 redirects) and
+# trust it only with this SHA-256 fingerprint, beside the system CA store;
+# verification is never disabled. Update it only after reviewing a changed site
+# certificate chain.
+INTERMEDIATE_URL = "https://certificates.starfieldtech.com/repository/sfig2.crt"
 INTERMEDIATE_SHA256 = "93a07898d89b2cca166ba6f1f8a14138ce43828e491b831926bc8247d391cc72"
 TIMEOUT = 60
 ATTEMPTS = 3
@@ -100,10 +101,18 @@ def file_digest(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def _is_cert_verification_error(error: FetchError) -> bool:
+    cause = error.__cause__
+    if isinstance(cause, urllib.error.URLError):
+        cause = cause.reason
+    return isinstance(cause, ssl.SSLCertVerificationError)
+
+
 def fetch(root: Path = ROOT) -> int:
     """Download missing archives; every archive, cached or new, must match its pinned SHA-256."""
     records = json.loads((root / "core/resources/official.json").read_text(encoding="utf-8"))
-    context = None
+    context: ssl.SSLContext | None = None
+    used_intermediate = False
     try:
         for item in records:
             name, expected = item["name"], item["sha256"]
@@ -111,12 +120,20 @@ def fetch(root: Path = ROOT) -> int:
                 raise FetchError(f"{name}: no pinned SHA-256 in core/resources/official.json")
             target = archive_path(item["environment"], item["path"], root)
             if not target.exists():
-                context = context or tls_context()
+                if context is None:
+                    context = ssl.create_default_context()
                 target.parent.mkdir(parents=True, exist_ok=True)
                 partial = target.with_name(target.name + ".part")
                 try:
                     with partial.open("wb") as output:
-                        download(item["url"], output, context)
+                        try:
+                            download(item["url"], output, context)
+                        except FetchError as error:
+                            if used_intermediate or not _is_cert_verification_error(error):
+                                raise
+                            context = tls_context()
+                            used_intermediate = True
+                            download(item["url"], output, context)
                     actual = file_digest(partial)
                     if actual != expected:
                         raise FetchError(f"{name}: SHA-256 mismatch for {item['url']}: downloaded {actual}, required {expected}")

@@ -13,7 +13,7 @@
     {
       "path": "expectations.json",
       "role": "negative fixture or expectation catalog",
-      "sha256": "33174f6335a3568650c28bf80d3a915502fb6c226bb2f54aa16a9672a4c7ea4e"
+      "sha256": "c0d675a08883e08012ced37789e465d224dcde17ad02849e69c47177ade25203"
     },
     {
       "path": "negative/broken-reference/application.arxml",
@@ -53,7 +53,7 @@
     {
       "path": "negative/missing-type-map/types.arxml",
       "role": "negative fixture or expectation catalog",
-      "sha256": "c8b6ee092d69cde9a39dd4f8f90d01958980c96e3f6ea995480c0e556a7a46eb"
+      "sha256": "6ffabfc42e877ddbc310c9aa7ef7469ad2e92141d15d21cafc1811e54495ac78"
     },
     {
       "path": "negative/mode-access/application.arxml",
@@ -138,7 +138,7 @@
     {
       "path": "positive/types.arxml",
       "role": "application/implementation types and interfaces",
-      "sha256": "dcbbffd3137ef01c973d44516bb04c3220b75243cd6418815a25e04523db5727"
+      "sha256": "e5fbfe5748729184761261cd9bb7c7a3ad1b4ab41e16fdb2a39884ef74890f28"
     },
     {
       "path": "positive/unrelated.arxml",

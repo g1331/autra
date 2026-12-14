@@ -227,7 +227,15 @@ pub(crate) fn sources() -> Vec<InputSource> {
     .into_iter()
     .map(|(name, value)| field(class, name, "INTEGER", value))
     .collect::<String>()
-        + &field(class, "DemDebounceCounterStorage", "BOOLEAN", "false");
+        + &field(class, "DemDebounceCounterJumpDown", "BOOLEAN", "false")
+        + &field(class, "DemDebounceCounterJumpUp", "BOOLEAN", "false")
+        + &field(class, "DemDebounceCounterStorage", "BOOLEAN", "false")
+        + &field(
+            class,
+            "DemDebounceBehavior",
+            "ENUMERATION",
+            "DEM_DEBOUNCE_FREEZE",
+        );
     dtcs.push_str(&container("DebounceClass", class, &thresholds, ""));
     let base = subtree(
         &sources,

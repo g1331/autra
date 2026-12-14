@@ -119,11 +119,19 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .generate(&output.join("no-diagnostic"))
     .unwrap();
     let plan = super::mainline::build(&super::persistence::sources()).unwrap();
-    let (package, _) = super::mainline::single_component_project_from(&scratch.0, target, &plan);
-    fs::rename(package, output.join("host-persistence")).unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-persistence"),
+        target,
+        &plan,
+    );
     let plan = super::mainline::build(&super::dem::sources()).unwrap();
-    let (package, _) = super::mainline::single_component_project_from(&scratch.0, target, &plan);
-    fs::rename(package, output.join("host-dem")).unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-dem"),
+        target,
+        &plan,
+    );
     let plan = super::mainline::build(&super::uds::sources()).unwrap();
     autosar_config_core::prepare_ecu_project_with_applications(
         &plan,
@@ -134,8 +142,12 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .generate(&output.join("host-uds"))
     .unwrap();
     let plan = super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap();
-    let (package, _) = super::mainline::single_component_project_from(&scratch.0, target, &plan);
-    fs::rename(package, output.join("host-nm")).unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-nm"),
+        target,
+        &plan,
+    );
     super::os_variants::sc1_tasks_project(&scratch.0.join("sc1-tasks"), target)
         .generate(&output.join("sc1-tasks"))
         .unwrap();

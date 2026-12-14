@@ -21,9 +21,16 @@ fn can_sm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container(configuration, 1, Some(1))?;
     a.container(network, 1, None)?;
     a.floats(general, "CanSMMainFunctionTimePeriod", None, 1)?;
-    a.integers(configuration, "CanSMModeRequestRepetitionMax", "0", U8, 0)?;
-    a.floats(configuration, "CanSMModeRequestRepetitionTime", None, 0)?;
-    a.booleans(general, "CanSMDevErrorDetect CanSMVersionInfoApi", 0)?;
+    a.integers(configuration, "CanSMModeRequestRepetitionMax", "0", U8, 1)?;
+    a.floats(
+        configuration,
+        "CanSMModeRequestRepetitionTime",
+        Some("65.535"),
+        1,
+    )?;
+    a.booleans(general, "CanSMDevErrorDetect CanSMVersionInfoApi", 1)?;
+    a.default(general, "CanSMDevErrorDetect", "false");
+    a.default(general, "CanSMVersionInfoApi", "false");
     a.integers(network, "CanSMBorCounterL1ToL2", "0", U8, 1)?;
     a.floats(
         network,
@@ -32,7 +39,6 @@ fn can_sm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
         1,
     )?;
     a.booleans(network, "CanSMBorTxConfirmationPolling", 1)?;
-    a.default(network, "CanSMBorTxConfirmationPolling", "false");
     a.reference(network, "CanSMComMNetworkHandleRef", COMM, 1, Some(1))?;
     let controller = format!("{network}/CanSMController");
     a.container(&controller, 1, None)?;
@@ -57,16 +63,15 @@ fn can_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.floats(global, "CanNmMainFunctionPeriod", None, 1)?;
     a.booleans(global, "CanNmPassiveModeEnabled", 1)?;
     a.integers(channel, "CanNmImmediateNmTransmissions", "0", U8, 1)?;
-    a.integers(channel, "CanNmNodeId", "0", U8, 0)?;
-    a.floats(
+    a.integers(channel, "CanNmNodeId", "0", U8, 1)?;
+    a.floats(channel, "CanNmRepeatMessageTime", Some("65.535"), 1)?;
+    a.floats_min(channel, "CanNmTimeoutTime", "0.002", Some("65.535"), 1)?;
+    a.floats_min(channel, "CanNmMsgCycleTime", "0.001", Some("65.535"), 1)?;
+    a.floats(channel, "CanNmMsgCycleOffset", Some("65.535"), 1)?;
+    a.floats_min(
         channel,
-        "CanNmRepeatMessageTime CanNmTimeoutTime",
-        Some("65.535"),
-        1,
-    )?;
-    a.floats(
-        channel,
-        "CanNmWaitBusSleepTime CanNmImmediateNmCycleTime CanNmMsgTimeoutTime CanNmMsgCycleOffset CanNmMsgCycleTime",
+        "CanNmWaitBusSleepTime CanNmImmediateNmCycleTime CanNmMsgTimeoutTime",
+        "0.001",
         Some("65.535"),
         0,
     )?;
@@ -90,7 +95,7 @@ fn can_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
 
 fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container("Nm", 0, Some(1))?;
-    a.container("Nm/NmGlobalConfig", 0, Some(1))?;
+    a.container("Nm/NmGlobalConfig", 1, Some(1))?;
     let channel = "Nm/NmChannelConfig";
     let bus_type = "Nm/NmChannelConfig/NmBusType";
     let bus = "Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig";
@@ -105,6 +110,5 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     )?;
     a.reference(channel, "NmComMChannelRef", COMM, 1, Some(1))?;
     a.booleans(channel, "NmPassiveModeEnabled NmChannelSleepMaster", 1)?;
-    a.default(channel, "NmChannelSleepMaster", "false");
     Ok(())
 }

@@ -78,20 +78,20 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
     let mut failures = Vec::new();
     let mut defaults = 0;
     let mut without_defaults = 0;
-    // The fixed MOD defines OsIsr but leaves the controller binding up to the
-    // implementation. These three Autra fields are exercised by the host tests.
-    let host_isr_binding = |id: &str| {
+    // The fixed MOD leaves controller ISR binding and inline host ROM default bytes
+    // up to the implementation. These four Autra vendor fields are exercised by host tests.
+    let autra_host_extension = |id: &str| {
         matches!(
             id,
             "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrVector"
                 | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrSource"
                 | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrPriority"
+                | "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/AutraNvMRomDefaultHex"
         )
     };
-    for expected in catalog
-        .definitions()
-        .filter(|entry| is_ecuc(&entry.definition_id) && !host_isr_binding(&entry.definition_id))
-    {
+    for expected in catalog.definitions().filter(|entry| {
+        is_ecuc(&entry.definition_id) && !autra_host_extension(&entry.definition_id)
+    }) {
         let id = &expected.definition_id;
         let Some(node) = oracle.get(id) else {
             failures.push(format!(
@@ -207,7 +207,7 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
         .definitions()
         .filter(|entry| {
             is_ecuc(&entry.definition_id)
-                && !host_isr_binding(&entry.definition_id)
+                && !autra_host_extension(&entry.definition_id)
                 && entry.kind.is_some()
         })
         .count();

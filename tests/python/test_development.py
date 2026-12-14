@@ -126,6 +126,43 @@ class OfficialArchiveTests(unittest.TestCase):
         context.assert_not_called()
         self.sleep.assert_not_called()
 
+    def test_intermediate_url_uses_https_and_redirects_stay_rejected(self):
+        self.assertTrue(official.INTERMEDIATE_URL.startswith("https://"))
+        handler = official.RejectRedirects()
+        self.assertIsNone(handler.redirect_request(None, None, 302, "Found", {}, "https://example.invalid/other"))
+
+    def test_fetch_uses_default_tls_and_falls_back_to_pinned_intermediate_only_on_cert_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = self.catalog(Path(directory), b"archive")
+            with (
+                patch.object(official, "tls_context") as fallback,
+                patch.object(urllib.request.OpenerDirector, "open", return_value=io.BytesIO(b"archive")),
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(official.fetch(Path(directory)), 0)
+            fallback.assert_not_called()
+            self.assertEqual(target.read_bytes(), b"archive")
+
+        cert_error = urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        with tempfile.TemporaryDirectory() as directory:
+            target = self.catalog(Path(directory), b"archive")
+            sentinel_context = ssl.create_default_context()
+            with (
+                patch.object(official, "tls_context", return_value=sentinel_context) as fallback,
+                patch.object(
+                    urllib.request.OpenerDirector,
+                    "open",
+                    side_effect=[cert_error, io.BytesIO(b"archive")],
+                ) as request,
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(official.fetch(Path(directory)), 0)
+            fallback.assert_called_once_with()
+            self.assertEqual(request.call_args_list, [call(self.URL, timeout=60)] * 2)
+            self.assertEqual(target.read_bytes(), b"archive")
+
     def test_download_retries_a_refused_connection_and_verifies_the_archive(self):
         refusal = urllib.error.URLError(ConnectionRefusedError("[WinError 10061] Connection refused"))
         with tempfile.TemporaryDirectory() as directory:
@@ -185,11 +222,13 @@ class OfficialArchiveTests(unittest.TestCase):
             (
                 urllib.error.URLError(ssl.SSLCertVerificationError("certificate verify failed")),
                 "certificate verify failed",
+                2,
             ),
-            (urllib.error.HTTPError(self.URL, 503, "Service Unavailable", None, None), "HTTP Error 503"),
-            (socket.gaierror(socket.EAI_NONAME, "host not found"), "host not found"),
+            (urllib.error.URLError(ssl.SSLError("handshake failure")), "handshake failure", 1),
+            (urllib.error.HTTPError(self.URL, 503, "Service Unavailable", None, None), "HTTP Error 503", 1),
+            (socket.gaierror(socket.EAI_NONAME, "host not found"), "host not found", 1),
         )
-        for failure, diagnostic in failures:
+        for failure, diagnostic, expected_calls in failures:
             with self.subTest(diagnostic=diagnostic), tempfile.TemporaryDirectory() as directory:
                 target = self.catalog(Path(directory), b"archive")
                 with patch.object(
@@ -198,7 +237,7 @@ class OfficialArchiveTests(unittest.TestCase):
                     status, errors = self.fetch(Path(directory))
                 self.assertEqual(status, 1)
                 self.assertEqual(list(target.parent.iterdir()), [])
-                request.assert_called_once_with(self.URL, timeout=60)
+                self.assertEqual(request.call_args_list, [call(self.URL, timeout=60)] * expected_calls)
                 self.assertIn(diagnostic, errors)
         self.sleep.assert_not_called()
 
