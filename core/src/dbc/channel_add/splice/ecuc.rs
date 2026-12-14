@@ -55,13 +55,13 @@ pub(super) fn append(
         ),
         ("CanIfInitHohCfg", &["CanIfHrhCfg", "CanIfHthCfg"]),
         ("CanIfCtrlDrvCfg", &["CanIfCtrlCfg"]),
-        ("ComConfig", &["ComSignal", "ComIPdu"]),
+        ("ComConfig", &["ComSignal", "ComSignalGroup", "ComIPdu"]),
         ("EcucPduCollection", &["Pdu"]),
         (
             "PduRRoutingPaths",
             &["PduRRoutingPath", "PduRSrcPdu", "PduRDestPdu"],
         ),
-        ("ComUserModuleCnf", &["ComUserSignal"]),
+        ("ComUserModuleCnf", &["ComUserSignal", "ComUserSignalGroup"]),
     ];
     for (kind, added) in groups {
         let source = doc

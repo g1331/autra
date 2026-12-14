@@ -328,6 +328,7 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
 fn unsupported_features_are_reported_transparently_and_never_silently_dropped() {
     let dbc = r#"VERSION ""
 NS_ :
+    SIG_GROUP_
     SIG_VALTYPE_
     BO_TX_BU_
     SG_MUL_VAL_
@@ -348,6 +349,12 @@ BO_ 300 MixedFeatures: 8 PeerA
 BO_ 301 WideSignalMsg: 8 PeerA
  SG_ Counter64 : 0|64@1+ (1,0) [0|0] "" TargetEcu
 
+BO_ 304 DoubleMsg: 8 PeerA
+ SG_ DoubleVal : 0|64@1+ (1,0) [0|0] "" TargetEcu
+
+BO_ 305 BadFloatWidthMsg: 8 PeerA
+ SG_ Float16 : 0|16@1+ (1,0) [0|0] "" TargetEcu
+
 BO_ 302 TxFast: 8 TargetEcu
  SG_ OutA : 0|8@1+ (1,0) [0|255] "" PeerA
 
@@ -356,6 +363,10 @@ BO_ 303 TxSlow: 8 TargetEcu
 
 BO_TX_BU_ 300 : PeerA,PeerB;
 SIG_VALTYPE_ 300 FloatVal : 1;
+SIG_VALTYPE_ 304 DoubleVal : 2;
+SIG_VALTYPE_ 305 Float16 : 1;
+SIG_GROUP_ 300 BadGroup 1 : PlainRx MuxSwitch;
+SIG_GROUP_ 999 OrphanGroup 1 : MissingSig;
 
 BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
 BA_DEF_DEF_ "GenMsgCycleTime" 0;
@@ -375,7 +386,7 @@ BA_ "GenMsgCycleTime" BO_ 303 50;
 
     assert!(report.can_import);
     assert!(report.conflicts.is_empty());
-    assert_eq!(report.rx_signals, 1);
+    assert_eq!(report.rx_signals, 2);
     assert_eq!(report.tx_signals, 2);
     assert_eq!(report.ecu_tx_period_ms, 10);
 
@@ -385,6 +396,26 @@ BA_ "GenMsgCycleTime" BO_ 303 50;
     assert!(codes.contains(&DbcFindingCode::SignalBitWidth));
     assert!(codes.contains(&DbcFindingCode::MultipleTransmitters));
     assert!(codes.contains(&DbcFindingCode::MixedTxCycleTime));
+    assert!(codes.contains(&DbcFindingCode::ValidationFailed));
+
+    // DoubleVal (64-bit IEEE double) and Float16 (non-32-bit IEEE float) must both emit FloatSignal.
+    assert!(report.unsupported_items.iter().any(|i| {
+        i.code == DbcFindingCode::FloatSignal && i.signal_name.as_deref() == Some("DoubleVal")
+    }));
+    assert!(report.unsupported_items.iter().any(|i| {
+        i.code == DbcFindingCode::FloatSignal && i.signal_name.as_deref() == Some("Float16")
+    }));
+    // Unsupported SIG_GROUP_ (referencing a mux signal) and orphan SIG_GROUP_ must emit warnings.
+    assert!(report.unsupported_items.iter().any(|i| {
+        i.code == DbcFindingCode::ValidationFailed
+            && i.severity == DbcNoticeSeverity::Warning
+            && i.signal_name.as_deref() == Some("BadGroup")
+    }));
+    assert!(report.unsupported_items.iter().any(|i| {
+        i.code == DbcFindingCode::ValidationFailed
+            && i.severity == DbcNoticeSeverity::Warning
+            && i.signal_name.as_deref() == Some("OrphanGroup")
+    }));
 
     let msg300 = report.channels[0]
         .messages
@@ -392,15 +423,14 @@ BA_ "GenMsgCycleTime" BO_ 303 50;
         .find(|m| m.can_id == 300)
         .unwrap();
     assert_eq!(msg300.total_signal_count, 4);
-    assert_eq!(msg300.mapped_signal_count, 1);
-    assert!(
-        !msg300
-            .signals
-            .iter()
-            .find(|s| s.name == "FloatVal")
-            .unwrap()
-            .supported
-    );
+    assert_eq!(msg300.mapped_signal_count, 2);
+    let float_val = msg300
+        .signals
+        .iter()
+        .find(|s| s.name == "FloatVal")
+        .unwrap();
+    assert!(float_val.supported);
+    assert_eq!(float_val.native_type.as_deref(), Some("float32"));
     assert!(
         !msg300
             .signals
@@ -417,6 +447,14 @@ BA_ "GenMsgCycleTime" BO_ 303 50;
             .unwrap()
             .supported
     );
+
+    let msg304 = report.channels[0]
+        .messages
+        .iter()
+        .find(|m| m.can_id == 304)
+        .unwrap();
+    assert!(!msg304.signals[0].supported);
+    assert_eq!(msg304.signals[0].native_type, None);
 }
 
 #[test]
@@ -2127,4 +2165,516 @@ BO_ 777 UnrelatedMsg: 8 SensorNode
         .unwrap();
     assert_eq!(disambiguated.cluster_path, "/Extract/ChassisCan");
     assert!(disambiguated.can_apply);
+}
+
+#[test]
+fn float32_signals_round_trip_through_import_validate_codegen_export_reparse_and_delta_merge() {
+    let scratch = Scratch::new();
+    let float_dbc = r#"VERSION ""
+
+NS_ :
+    SIG_VALTYPE_
+    BA_DEF_
+    BA_
+    BA_DEF_DEF_
+
+BS_:
+
+BU_: BodyEcu SensorNode
+
+BO_ 256 FloatTelemetry: 8 SensorNode
+ SG_ PressureBar : 0|32@1- (1,0) [-100|500] "bar" BodyEcu
+ SG_ MotorTorque : 39|32@0- (1,0) [-1000|1000] "Nm" BodyEcu
+
+BO_ 512 FloatCommand: 8 BodyEcu
+ SG_ TargetTemp : 0|32@1- (1,0) [-40|150] "C" SensorNode
+ SG_ ModeCode : 32|16@1+ (1,0) [0|65535] "" SensorNode
+
+BA_DEF_ "BusType" STRING ;
+BA_DEF_ "Baudrate" INT 0 10000000;
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ SG_ "GenSigStartValue" FLOAT -3.4028235e+38 3.4028235e+38;
+BA_DEF_ SG_ "GenSigTimeoutTime" INT 0 65535;
+BA_DEF_DEF_ "BusType" "CAN";
+BA_DEF_DEF_ "Baudrate" 500000;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_DEF_DEF_ "GenSigTimeoutTime" 0;
+BA_ "BusType" "CAN";
+BA_ "Baudrate" 500000;
+BA_ "GenMsgCycleTime" BO_ 512 10;
+BA_ "GenSigStartValue" SG_ 256 PressureBar 1.5;
+BA_ "GenSigStartValue" SG_ 256 MotorTorque -3.25;
+BA_ "GenSigStartValue" SG_ 512 TargetTemp 22.75;
+BA_ "GenSigTimeoutTime" SG_ 256 PressureBar 50;
+BA_ "GenSigTimeoutTime" SG_ 256 MotorTorque 50;
+SIG_VALTYPE_ 256 PressureBar : 1;
+SIG_VALTYPE_ 256 MotorTorque : 1;
+SIG_VALTYPE_ 512 TargetTemp : 1;
+"#;
+
+    let dbc_path = scratch.0.join("float_bus.dbc");
+    fs::write(&dbc_path, float_dbc).unwrap();
+
+    let request = DbcProjectCreationRequest {
+        directory: scratch.0.join("FloatProj").to_string_lossy().into_owned(),
+        name: "FloatApp".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "SensorCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+    };
+    let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
+    assert!(preview.inspection.can_import);
+    assert!(preview.inspection.conflicts.is_empty());
+    assert!(
+        preview
+            .inspection
+            .unsupported_items
+            .iter()
+            .all(|f| f.code != DbcFindingCode::FloatSignal),
+        "32-bit IEEEfloat32Bit must not be flagged as unsupported: {:?}",
+        preview.inspection.unsupported_items
+    );
+
+    let mut workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    let validated = workspace.validate().unwrap();
+    assert!(
+        validated.issues.is_empty(),
+        "FLOAT32 project validation issues: {:?}",
+        validated.issues
+    );
+
+    let app_preview = workspace.preview_application_initialization().unwrap();
+    workspace
+        .initialize_application_previewed(&app_preview)
+        .unwrap();
+    let plan = workspace.saved_integration_plan().unwrap();
+    let float_signals: Vec<_> = plan
+        .description()
+        .signals
+        .iter()
+        .filter(|s| s.native_type == "float32")
+        .collect();
+    assert_eq!(float_signals.len(), 3);
+    assert!(
+        float_signals
+            .iter()
+            .any(|s| f32::from_bits(s.initial_value as u32) == 1.5f32)
+    );
+    assert!(
+        float_signals
+            .iter()
+            .any(|s| f32::from_bits(s.initial_value as u32) == -3.25f32)
+    );
+    assert!(
+        float_signals
+            .iter()
+            .any(|s| f32::from_bits(s.initial_value as u32) == 22.75f32)
+    );
+
+    let handoff_dir = scratch.0.join("float_handoff");
+    let prepared =
+        prepare_ecu_project_for_workspace(&workspace, &plan, tooling::native_target(), false)
+            .unwrap();
+    prepared.generate(&handoff_dir).unwrap();
+    assert!(handoff_dir.join("CMakeLists.txt").exists());
+
+    // Export DBC and verify SIG_VALTYPE_ : 1 + float-safe GenSigStartValue round-trip losslessly.
+    let bundle = workspace.export_dbc().unwrap();
+    assert_eq!(bundle.channels.len(), 1);
+    let exported = &bundle.channels[0].contents;
+    assert!(exported.contains("SIG_VALTYPE_ 256 PressureBar : 1;"));
+    assert!(exported.contains("SIG_VALTYPE_ 256 MotorTorque : 1;"));
+    assert!(exported.contains("SIG_VALTYPE_ 512 TargetTemp : 1;"));
+    assert!(!exported.contains("SIG_VALTYPE_ 512 ModeCode"));
+    assert!(exported.contains("BA_ \"GenSigStartValue\" SG_ 256 PressureBar 1.5;"));
+    assert!(exported.contains("BA_ \"GenSigStartValue\" SG_ 256 MotorTorque -3.25;"));
+    assert!(exported.contains("BA_ \"GenSigStartValue\" SG_ 512 TargetTemp 22.75;"));
+
+    let reparsed_raw = can_dbc::Dbc::try_from(exported.as_str()).unwrap();
+    assert_eq!(
+        reparsed_raw
+            .extended_value_type_for_signal(can_dbc::MessageId::Standard(256), "PressureBar"),
+        Some(&can_dbc::SignalExtendedValueType::IEEEfloat32Bit)
+    );
+    assert_eq!(
+        reparsed_raw
+            .extended_value_type_for_signal(can_dbc::MessageId::Standard(512), "TargetTemp"),
+        Some(&can_dbc::SignalExtendedValueType::IEEEfloat32Bit)
+    );
+
+    // Zero false diff when running delta update with the exported DBC.
+    let roundtrip_input = DbcTextInput {
+        channel_name: "SensorCan".into(),
+        file_name: "roundtrip.dbc".into(),
+        bytes: exported.as_bytes().to_vec(),
+    };
+    let noop = workspace
+        .preview_dbc_delta_update_text("SensorCan", &roundtrip_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        !noop.has_changes,
+        "re-exported FLOAT32 DBC must have zero semantic diff: {:?}",
+        noop.messages
+    );
+
+    // Delta update changing a FLOAT32 initial value and converting an integer signal to FLOAT32.
+    let updated_dbc = exported
+        .replace(
+            "BA_ \"GenSigStartValue\" SG_ 256 PressureBar 1.5;",
+            "BA_ \"GenSigStartValue\" SG_ 256 PressureBar -4.125;",
+        )
+        .replace(
+            " SG_ ModeCode : 32|16@1+ (1,0) [0|65535] \"\" SensorNode",
+            " SG_ ModeCode : 32|32@1- (1,0) [-100|100] \"\" SensorNode",
+        )
+        + "SIG_VALTYPE_ 512 ModeCode : 1;\n";
+    let updated_input = DbcTextInput {
+        channel_name: "SensorCan".into(),
+        file_name: "updated.dbc".into(),
+        bytes: updated_dbc.as_bytes().to_vec(),
+    };
+    let delta = workspace
+        .preview_dbc_delta_update_text("SensorCan", &updated_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(delta.has_changes);
+    assert!(delta.can_apply, "conflicts: {:?}", delta.conflicts);
+    workspace
+        .apply_dbc_delta_update_text(
+            "SensorCan",
+            &updated_input,
+            Some("BodyEcu"),
+            &delta.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    assert!(workspace.integration_plan().is_ok());
+
+    let exported_after = workspace.export_dbc().unwrap();
+    let after_text = &exported_after.channels[0].contents;
+    assert!(after_text.contains("BA_ \"GenSigStartValue\" SG_ 256 PressureBar -4.125;"));
+    assert!(after_text.contains("SIG_VALTYPE_ 512 ModeCode : 1;"));
+}
+
+#[test]
+fn signal_groups_round_trip_through_import_validate_codegen_export_reparse_and_delta_merge() {
+    let scratch = Scratch::new();
+    let grouped_dbc = r#"VERSION ""
+
+NS_ :
+    SIG_GROUP_
+    SIG_VALTYPE_
+    BA_DEF_
+    BA_
+    BA_DEF_DEF_
+
+BS_:
+
+BU_: BodyEcu SensorNode
+
+BO_ 320 SensorBundle: 8 SensorNode
+ SG_ StatusFlag : 0|8@1+ (1,0) [0|255] "" BodyEcu
+ SG_ AxleSpeed : 8|16@1+ (1,0) [0|65535] "rpm" BodyEcu
+ SG_ AxleTemp : 31|32@0- (1,0) [-50|200] "C" BodyEcu
+
+BO_ 321 ActuatorBundle: 8 BodyEcu
+ SG_ CmdAngle : 0|32@1- (1,0) [-180|180] "deg" SensorNode
+ SG_ CmdEnable : 32|8@1+ (1,0) [0|1] "" SensorNode
+
+BA_DEF_ "BusType" STRING ;
+BA_DEF_ "Baudrate" INT 0 10000000;
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ SG_ "GenSigStartValue" FLOAT -3.4028235e+38 3.4028235e+38;
+BA_DEF_ SG_ "GenSigTimeoutTime" INT 0 65535;
+BA_DEF_DEF_ "BusType" "CAN";
+BA_DEF_DEF_ "Baudrate" 500000;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_DEF_DEF_ "GenSigTimeoutTime" 0;
+BA_ "BusType" "CAN";
+BA_ "Baudrate" 500000;
+BA_ "GenMsgCycleTime" BO_ 321 10;
+BA_ "GenSigStartValue" SG_ 320 AxleTemp 18.5;
+BA_ "GenSigStartValue" SG_ 321 CmdAngle -12.25;
+BA_ "GenSigTimeoutTime" SG_ 320 StatusFlag 40;
+BA_ "GenSigTimeoutTime" SG_ 320 AxleSpeed 40;
+BA_ "GenSigTimeoutTime" SG_ 320 AxleTemp 40;
+SIG_GROUP_ 320 AxleGroup 1 : AxleSpeed AxleTemp;
+SIG_GROUP_ 321 CmdGroup 1 : CmdAngle CmdEnable;
+SIG_VALTYPE_ 320 AxleTemp : 1;
+SIG_VALTYPE_ 321 CmdAngle : 1;
+"#;
+
+    let dbc_path = scratch.0.join("grouped.dbc");
+    fs::write(&dbc_path, grouped_dbc).unwrap();
+
+    let request = DbcProjectCreationRequest {
+        directory: scratch.0.join("GroupProj").to_string_lossy().into_owned(),
+        name: "GroupApp".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "ChassisCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+    };
+    let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
+    assert!(preview.inspection.can_import);
+    assert!(preview.inspection.conflicts.is_empty());
+
+    let mut workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    let validated = workspace.validate().unwrap();
+    assert!(
+        validated.issues.is_empty(),
+        "SIG_GROUP_ project validation issues: {:?}",
+        validated.issues
+    );
+
+    let ecuc_xml = fs::read_to_string(scratch.0.join("GroupProj/ecuc.arxml")).unwrap();
+    assert!(ecuc_xml.contains("/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup"));
+    assert!(ecuc_xml.contains("/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal"));
+    assert!(ecuc_xml.contains("/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalGroupRef"));
+    assert!(
+        ecuc_xml.contains("/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup")
+    );
+
+    let app_preview = workspace.preview_application_initialization().unwrap();
+    workspace
+        .initialize_application_previewed(&app_preview)
+        .unwrap();
+    let plan = workspace.saved_integration_plan().unwrap();
+    assert_eq!(plan.description().signals.len(), 5);
+
+    let handoff_dir = scratch.0.join("group_handoff");
+    let prepared =
+        prepare_ecu_project_for_workspace(&workspace, &plan, tooling::native_target(), false)
+            .unwrap();
+    prepared.generate(&handoff_dir).unwrap();
+    assert!(handoff_dir.join("CMakeLists.txt").exists());
+
+    // Export DBC and verify both SIG_GROUP_ declarations, SIG_VALTYPE_, and float init values survive.
+    let bundle = workspace.export_dbc().unwrap();
+    let exported = &bundle.channels[0].contents;
+    assert!(exported.contains("SIG_GROUP_ 320 AxleGroup 1 : AxleSpeed AxleTemp;"));
+    assert!(exported.contains("SIG_GROUP_ 321 CmdGroup 1 : CmdAngle CmdEnable;"));
+    assert!(exported.contains("SIG_VALTYPE_ 320 AxleTemp : 1;"));
+    assert!(exported.contains("SIG_VALTYPE_ 321 CmdAngle : 1;"));
+    assert!(exported.contains("BA_ \"GenSigStartValue\" SG_ 320 AxleTemp 18.5;"));
+    assert!(exported.contains("BA_ \"GenSigStartValue\" SG_ 321 CmdAngle -12.25;"));
+
+    let reparsed_raw = can_dbc::Dbc::try_from(exported.as_str()).unwrap();
+    assert_eq!(reparsed_raw.signal_groups.len(), 2);
+
+    // Zero false diff when running delta update with the exported DBC.
+    let roundtrip_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "grouped_roundtrip.dbc".into(),
+        bytes: exported.as_bytes().to_vec(),
+    };
+    let noop = workspace
+        .preview_dbc_delta_update_text("ChassisCan", &roundtrip_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(
+        !noop.has_changes,
+        "re-exported SIG_GROUP_ DBC must have zero false diff: {:?}",
+        noop.messages
+    );
+
+    // In-place update of grouped signal initial value + timeout across multiple group members.
+    let in_place_dbc = exported
+        .replace(
+            "BA_ \"GenSigStartValue\" SG_ 320 AxleTemp 18.5;",
+            "BA_ \"GenSigStartValue\" SG_ 320 AxleTemp 24.5;",
+        )
+        .replace(
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 StatusFlag 40;",
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 StatusFlag 80;",
+        )
+        .replace(
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleSpeed 40;",
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleSpeed 80;",
+        )
+        .replace(
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleTemp 40;",
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleTemp 80;",
+        );
+    let in_place_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "in_place.dbc".into(),
+        bytes: in_place_dbc.as_bytes().to_vec(),
+    };
+    let in_place_delta = workspace
+        .preview_dbc_delta_update_text("ChassisCan", &in_place_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(in_place_delta.has_changes);
+    assert!(
+        in_place_delta.can_apply,
+        "in-place grouped signal update conflicts: {:?}",
+        in_place_delta.conflicts
+    );
+    workspace
+        .apply_dbc_delta_update_text(
+            "ChassisCan",
+            &in_place_input,
+            Some("BodyEcu"),
+            &in_place_delta.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    assert!(workspace.integration_plan().is_ok());
+
+    // Structural SIG_GROUP_ change via diff-merge: include StatusFlag into AxleGroup.
+    let regrouped_dbc = in_place_dbc.replace(
+        "SIG_GROUP_ 320 AxleGroup 1 : AxleSpeed AxleTemp;",
+        "SIG_GROUP_ 320 AxleGroup 1 : StatusFlag AxleSpeed AxleTemp;",
+    );
+    let regrouped_input = DbcTextInput {
+        channel_name: "ChassisCan".into(),
+        file_name: "regrouped.dbc".into(),
+        bytes: regrouped_dbc.as_bytes().to_vec(),
+    };
+    let regroup_delta = workspace
+        .preview_dbc_delta_update_text("ChassisCan", &regrouped_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(regroup_delta.has_changes);
+    assert!(
+        regroup_delta.can_apply,
+        "regrouped delta conflicts: {:?}, impacts: {:?}",
+        regroup_delta.conflicts, regroup_delta.reference_impacts
+    );
+    workspace
+        .apply_dbc_delta_update_text(
+            "ChassisCan",
+            &regrouped_input,
+            Some("BodyEcu"),
+            &regroup_delta.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    assert!(workspace.integration_plan().is_ok());
+    let exported_regrouped = workspace.export_dbc().unwrap();
+    assert!(
+        exported_regrouped.channels[0]
+            .contents
+            .contains("SIG_GROUP_ 320 AxleGroup 1 : StatusFlag AxleSpeed AxleTemp;")
+    );
+}
+
+#[test]
+fn exports_pr921_com_signal_group_with_float32_uint8n_and_rejects_over_64bit_uint8n() {
+    let scratch = Scratch::new();
+    let sources = super::support::com_phase_two::grouped_receiver_sources(false);
+    let root = scratch.0.join("pr921_grouped");
+    fs::create_dir_all(&root).unwrap();
+    for src in &sources {
+        let p = root.join(src.logical_path());
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&p, src.bytes()).unwrap();
+    }
+    let paths: Vec<_> = sources
+        .iter()
+        .map(|s| root.join(s.logical_path()))
+        .collect();
+    let workspace = Workspace::open(paths.clone()).unwrap();
+
+    // 1. Export PR #921 ComSignalGroup (BOOLEAN + FLOAT32 BE + 3-byte UINT8_N OPAQUE).
+    let bundle = workspace.export_dbc().unwrap();
+    assert_eq!(bundle.channels.len(), 1);
+    let dbc_text = &bundle.channels[0].contents;
+    let parsed = can_dbc::Dbc::try_from(dbc_text.as_str()).unwrap();
+    let rx_msg = parsed
+        .messages
+        .iter()
+        .find(|m| m.signals.iter().any(|s| s.name == "SignalBytes"))
+        .expect("grouped Rx message must be exported");
+
+    let bytes_sig = rx_msg
+        .signals
+        .iter()
+        .find(|s| s.name == "SignalBytes")
+        .unwrap();
+    assert_eq!(bytes_sig.start_bit, 40);
+    assert_eq!(
+        bytes_sig.size, 24,
+        "UINT8_N with ComSignalLength=3 must export as 24 bits, not 8 bits"
+    );
+    assert_eq!(bytes_sig.byte_order, can_dbc::ByteOrder::LittleEndian);
+    assert_eq!(bytes_sig.value_type, can_dbc::ValueType::Unsigned);
+
+    let load_sig = rx_msg
+        .signals
+        .iter()
+        .find(|s| s.name == "SignalLoad")
+        .unwrap();
+    assert_eq!(load_sig.start_bit, 15);
+    assert_eq!(load_sig.size, 32);
+    assert_eq!(load_sig.byte_order, can_dbc::ByteOrder::BigEndian);
+    assert_eq!(
+        parsed.extended_value_type_for_signal(rx_msg.id, "SignalLoad"),
+        Some(&can_dbc::SignalExtendedValueType::IEEEfloat32Bit)
+    );
+
+    assert_eq!(
+        parsed.signal_groups.len(),
+        1,
+        "ComSignalGroup must export as SIG_GROUP_: {dbc_text}"
+    );
+    let group = &parsed.signal_groups[0];
+    assert_eq!(group.message_id, rx_msg.id);
+    assert_eq!(
+        group.signal_names,
+        vec!["SignalFlag", "SignalLoad", "SignalBytes"]
+    );
+
+    // 2. UINT8_N within DBC 64-bit limit (8 bytes) with non-zero byte init value exports cleanly.
+    let ecuc_path = root.join("ecuc.arxml");
+    let extract_path = root.join("extract.arxml");
+    let orig_ecuc = fs::read_to_string(&ecuc_path).unwrap();
+    let orig_extract = fs::read_to_string(&extract_path).unwrap();
+
+    let ecuc_8b = orig_ecuc.replace(
+        "<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-INTEGER-PARAM-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalLength</DEFINITION-REF><VALUE>3</VALUE></ECUC-NUMERICAL-PARAM-VALUE>",
+        "<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-INTEGER-PARAM-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalLength</DEFINITION-REF><VALUE>8</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-STRING-PARAM-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalInitValue</DEFINITION-REF><VALUE>1 2 3 0 0 0 0 0</VALUE></ECUC-TEXTUAL-PARAM-VALUE>",
+    );
+    let extract_8b = orig_extract.replace("<LENGTH>24</LENGTH>", "<LENGTH>64</LENGTH>");
+    fs::write(&ecuc_path, &ecuc_8b).unwrap();
+    fs::write(&extract_path, &extract_8b).unwrap();
+    let ws_8b = Workspace::open(paths.clone()).unwrap();
+    let bundle_8b = ws_8b.export_dbc().unwrap();
+    let parsed_8b = can_dbc::Dbc::try_from(bundle_8b.channels[0].contents.as_str()).unwrap();
+    let bytes_8b = parsed_8b
+        .messages
+        .iter()
+        .flat_map(|m| &m.signals)
+        .find(|s| s.name == "SignalBytes")
+        .unwrap();
+    assert_eq!(bytes_8b.size, 64);
+    assert!(
+        bundle_8b.channels[0]
+            .contents
+            .contains("BA_ \"GenSigStartValue\" SG_ ")
+    );
+    // 1 + (2 << 8) + (3 << 16) = 197121
+    assert!(bundle_8b.channels[0].contents.contains(" 197121;"));
+
+    // 3. UINT8_N exceeding 64-bit DBC limit (ComSignalLength=9 -> 72 bits) must return explicit error.
+    let ecuc_9b = orig_ecuc.replace(
+        "<DEFINITION-REF DEST=\"ECUC-INTEGER-PARAM-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalLength</DEFINITION-REF><VALUE>3</VALUE>",
+        "<DEFINITION-REF DEST=\"ECUC-INTEGER-PARAM-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalLength</DEFINITION-REF><VALUE>9</VALUE>",
+    );
+    let extract_9b = orig_extract.replace("<LENGTH>24</LENGTH>", "<LENGTH>72</LENGTH>");
+    fs::write(&ecuc_path, &ecuc_9b).unwrap();
+    fs::write(&extract_path, &extract_9b).unwrap();
+    let ws_9b = Workspace::open(paths.clone()).unwrap();
+    let err = ws_9b
+        .export_dbc()
+        .expect_err("UINT8_N > 64 bits must not silently truncate on DBC export");
+    let err_text = err.to_string();
+    assert!(
+        err_text.contains("SignalBytes") && err_text.contains("72") && err_text.contains("64"),
+        "expected explicit >64-bit diagnostic, got: {err_text}"
+    );
 }

@@ -38,7 +38,8 @@ pub(in crate::dbc) struct ExistingSignal {
     pub(super) bit_length: u16,
     pub(super) big_endian: bool,
     pub(super) signed: bool,
-    pub(super) initial_value: i64,
+    pub(super) native_type: String,
+    pub(super) initial_value: String,
     pub(super) factor: String,
     pub(super) offset: String,
     pub(super) min: String,
@@ -52,10 +53,30 @@ pub(in crate::dbc) struct ExistingSignal {
     pub(super) signal_trigger_path: Option<String>,
     pub(super) signal_port_path: Option<String>,
     pub(in crate::dbc) com_signal_path: Option<String>,
+    pub(super) com_signal_group_path: Option<String>,
     pub(super) com_user_signal_path: Option<String>,
     pub(in crate::dbc) swc_port_path: Option<String>,
     pub(super) sr_mapping_loc: Option<NodeLoc>,
     pub(super) var_access_path: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::dbc) struct ExistingSignalGroup {
+    pub(super) dbc_name: String,
+    pub(super) repetitions: u64,
+    pub(super) member_dbc_names: Vec<String>,
+    pub(super) i_signal_group_path: Option<String>,
+    pub(super) system_signal_group_path: Option<String>,
+    pub(super) group_mapping_path: Option<String>,
+    pub(super) com_signal_group_path: Option<String>,
+    pub(super) com_user_group_path: Option<String>,
+    pub(super) swc_port_path: Option<String>,
+    pub(super) sr_mapping_loc: Option<NodeLoc>,
+    pub(super) var_access_path: Option<String>,
+    pub(super) app_record_type_path: Option<String>,
+    pub(super) impl_record_type_path: Option<String>,
+    pub(super) interface_path: Option<String>,
+    pub(super) data_type_map_loc: Option<NodeLoc>,
 }
 
 #[derive(Clone, Debug)]
@@ -84,6 +105,7 @@ pub(in crate::dbc) struct ExistingFrame {
     pub(in crate::dbc) com_ipdu_path: Option<String>,
     pub(super) pdur_standard_paths: Vec<String>,
     pub(in crate::dbc) signals: Vec<ExistingSignal>,
+    pub(in crate::dbc) signal_groups: Vec<ExistingSignalGroup>,
 }
 
 #[derive(Clone, Debug)]
@@ -144,8 +166,8 @@ pub(in crate::dbc) struct WorkspaceCommModel {
     pub(super) canif_config_loc: Option<NodeLoc>,
     pub(super) pdur_routes_loc: Option<NodeLoc>,
     pub(super) rte_com_user_loc: Option<NodeLoc>,
-    pub(super) types_package_loc: Option<NodeLoc>,
-    pub(super) type_mapping_set_loc: Option<NodeLoc>,
+    pub(in crate::dbc) types_package_loc: Option<NodeLoc>,
+    pub(in crate::dbc) type_mapping_set_loc: Option<NodeLoc>,
     pub(super) existing_types: BTreeSet<String>,
 }
 
@@ -156,9 +178,16 @@ pub(in crate::dbc) struct WorkspaceCommModel {
 struct RawSignalInfo {
     short_name: String,
     bit_length: u16,
-    initial_value: i64,
+    initial_value: Option<String>,
     base_type_ref: Option<String>,
     system_signal_ref: Option<String>,
+    meta: BTreeMap<String, String>,
+}
+
+struct RawISignalGroupInfo {
+    short_name: String,
+    i_signal_refs: Vec<String>,
+    system_signal_group_ref: Option<String>,
     meta: BTreeMap<String, String>,
 }
 
@@ -169,9 +198,15 @@ struct RawSignalMapping {
     big_endian: bool,
 }
 
+struct RawSignalGroupMapping {
+    mapping_path: String,
+    i_signal_group_ref: String,
+}
+
 struct RawPduInfo {
     length: u8,
     mappings: Vec<RawSignalMapping>,
+    group_mappings: Vec<RawSignalGroupMapping>,
 }
 
 struct RawFrameInfo {
@@ -185,13 +220,21 @@ struct RawFrameInfo {
 #[derive(Default)]
 struct RawComSignal {
     path: String,
+    group_path: Option<String>,
     mapping_ref: Option<String>,
     bit_position: Option<u16>,
     bit_size: Option<u16>,
+    signal_length: Option<u16>,
     big_endian: Option<bool>,
     signed: Option<bool>,
-    init_value: Option<i64>,
+    signal_type: Option<String>,
+    init_value: Option<String>,
     timeout_ms: Option<u32>,
+}
+
+struct RawComSignalGroup {
+    path: String,
+    short_name: String,
 }
 
 struct RawComIPdu {
@@ -245,6 +288,15 @@ struct RawSrMapping {
     port_ref: Option<String>,
 }
 
+struct RawSrGroupMapping {
+    loc: NodeLoc,
+    system_group_ref: String,
+    component_ref: Option<String>,
+    composition_ref: Option<String>,
+    port_ref: Option<String>,
+    interface_path: Option<String>,
+}
+
 pub(in crate::dbc) fn inspect_workspace_comm(
     workspace: &Workspace,
 ) -> Result<WorkspaceCommModel, LocalizedText> {
@@ -276,16 +328,19 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         tx_period_ms,
         frame_port_dirs,
         signal_port_timeouts,
-        base_type_signed,
+        base_type_kind,
         signals,
+        signal_groups,
         pdus,
         frames,
         clusters,
         ecuc_pdu_by_trigger,
         com_signals_by_mapping,
+        com_signal_groups_by_mapping,
         com_ipdus_by_ecuc_pdu,
         canif_pdus_by_ecuc_pdu,
         com_user_by_mapping,
+        com_user_group_by_mapping,
         pdur_src_by_path,
         pdur_dest_by_path,
         pdur_raw_routes,
@@ -296,6 +351,9 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         canif_ctrl_to_can_ctrl,
         can_hohs,
         sr_mappings,
+        sr_group_mappings,
+        interface_app_type,
+        data_type_maps,
         var_access_by_port,
         all_short_names,
         ecuc_modules,
@@ -349,16 +407,25 @@ pub(in crate::dbc) fn inspect_workspace_comm(
     // Determine default EchoApplication instance & composition refs from existing SR mappings.
     let echo_instance_ref = sr_mappings
         .iter()
-        .find_map(|m| {
-            m.component_ref
-                .as_ref()
-                .filter(|c| c.contains("EchoApplication"))
-                .cloned()
-        })
+        .filter_map(|m| m.component_ref.as_ref())
+        .chain(
+            sr_group_mappings
+                .iter()
+                .filter_map(|m| m.component_ref.as_ref()),
+        )
+        .find(|c| c.contains("EchoApplication"))
+        .cloned()
         .unwrap_or_else(|| "/Application/ReferenceComposition/EchoApplicationInstance".to_owned());
     let root_composition_ref = sr_mappings
         .iter()
-        .find_map(|m| m.composition_ref.clone())
+        .filter_map(|m| m.composition_ref.as_ref())
+        .chain(
+            sr_group_mappings
+                .iter()
+                .filter_map(|m| m.composition_ref.as_ref()),
+        )
+        .next()
+        .cloned()
         .unwrap_or_else(|| "/Extract/ReferenceExtract/RootComposition".to_owned());
 
     let echo_prefix = echo_swc_path
@@ -541,23 +608,49 @@ pub(in crate::dbc) fn inspect_workspace_comm(
                     .and_then(|c| c.bit_position)
                     .unwrap_or(mapping.start_position);
                 let bit_length = com_sig
-                    .and_then(|c| c.bit_size)
+                    .and_then(|c| {
+                        if c.signal_type.as_deref() == Some("UINT8_N") {
+                            c.signal_length.map(|bytes| bytes.saturating_mul(8))
+                        } else {
+                            c.bit_size
+                        }
+                    })
                     .unwrap_or(raw_sig.bit_length);
                 let big_endian = com_sig
                     .and_then(|c| c.big_endian)
                     .unwrap_or(mapping.big_endian);
-                let signed = com_sig
-                    .and_then(|c| c.signed)
-                    .or_else(|| {
-                        raw_sig
-                            .base_type_ref
-                            .as_ref()
-                            .and_then(|r| base_type_signed.get(r).copied())
-                    })
-                    .unwrap_or(false);
+                let base_kind = raw_sig
+                    .base_type_ref
+                    .as_ref()
+                    .and_then(|r| base_type_kind.get(r).copied());
+                let native_type = com_sig
+                    .and_then(|c| c.signal_type.as_deref())
+                    .map(|ty| ty.to_ascii_lowercase())
+                    .unwrap_or_else(|| match base_kind {
+                        Some(("float32", _)) => "float32".to_owned(),
+                        Some((_, true)) => match bit_length {
+                            0..=8 => "sint8".to_owned(),
+                            9..=16 => "sint16".to_owned(),
+                            _ => "sint32".to_owned(),
+                        },
+                        _ => match bit_length {
+                            0..=8 => "uint8".to_owned(),
+                            9..=16 => "uint16".to_owned(),
+                            _ => "uint32".to_owned(),
+                        },
+                    });
+                let signed = if native_type == "float32" {
+                    false
+                } else {
+                    com_sig
+                        .and_then(|c| c.signed)
+                        .or_else(|| base_kind.map(|(_, s)| s))
+                        .unwrap_or(false)
+                };
                 let initial_value = com_sig
-                    .and_then(|c| c.init_value)
-                    .unwrap_or(raw_sig.initial_value);
+                    .and_then(|c| c.init_value.clone())
+                    .or_else(|| raw_sig.initial_value.clone())
+                    .unwrap_or_else(|| "0".to_owned());
                 let (sig_trig_path, sig_port_path) = raw_cluster
                     .signal_triggers_by_isig
                     .get(&mapping.i_signal_ref)
@@ -620,6 +713,7 @@ pub(in crate::dbc) fn inspect_workspace_comm(
                     bit_length,
                     big_endian,
                     signed,
+                    native_type,
                     initial_value,
                     factor: raw_sig
                         .meta
@@ -650,10 +744,95 @@ pub(in crate::dbc) fn inspect_workspace_comm(
                     signal_trigger_path: sig_trig_path,
                     signal_port_path: sig_port_path,
                     com_signal_path: com_sig.map(|c| c.path.clone()),
+                    com_signal_group_path: com_sig.and_then(|c| c.group_path.clone()),
                     com_user_signal_path: com_user_by_mapping.get(&mapping.mapping_path).cloned(),
                     swc_port_path,
                     sr_mapping_loc: sr_match.map(|m| m.loc.clone()),
                     var_access_path,
+                });
+            }
+
+            let mut existing_groups = Vec::new();
+            for gm in &raw_pdu.group_mappings {
+                let raw_isg = signal_groups.get(&gm.i_signal_group_ref);
+                let com_group = com_signal_groups_by_mapping.get(&gm.mapping_path);
+                let dbc_group_name = raw_isg
+                    .and_then(|g| g.meta.get("groupName"))
+                    .filter(|s| !s.trim().is_empty())
+                    .cloned()
+                    .or_else(|| {
+                        raw_isg.map(|g| {
+                            g.short_name
+                                .strip_suffix("Group")
+                                .unwrap_or(&g.short_name)
+                                .to_owned()
+                        })
+                    })
+                    .or_else(|| com_group.map(|g| g.short_name.clone()))
+                    .unwrap_or_default();
+                let repetitions = raw_isg
+                    .and_then(|g| g.meta.get("repetitions"))
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .unwrap_or(1);
+                let member_dbc_names: Vec<String> = if let Some(isg) = raw_isg {
+                    isg.i_signal_refs
+                        .iter()
+                        .filter_map(|iref| {
+                            existing_sigs
+                                .iter()
+                                .find(|s| s.i_signal_path == *iref)
+                                .map(|s| s.dbc_name.clone())
+                        })
+                        .collect()
+                } else if let Some(cg) = com_group {
+                    existing_sigs
+                        .iter()
+                        .filter(|s| s.com_signal_group_path.as_deref() == Some(cg.path.as_str()))
+                        .map(|s| s.dbc_name.clone())
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let sys_group_ref = raw_isg.and_then(|g| g.system_signal_group_ref.clone());
+                let sr_match = sys_group_ref.as_deref().and_then(|ssg| {
+                    sr_group_mappings.iter().find(|m| {
+                        m.system_group_ref == ssg
+                            && m.component_ref.as_deref() == Some(echo_instance_ref.as_str())
+                            && m.port_ref
+                                .as_deref()
+                                .is_some_and(|p| p.starts_with(&echo_prefix))
+                    })
+                });
+                let swc_port_path = sr_match.and_then(|m| m.port_ref.clone());
+                let var_access_path = swc_port_path
+                    .as_deref()
+                    .and_then(|p| var_access_by_port.get(p).cloned());
+                let interface_path = sr_match.and_then(|m| m.interface_path.clone());
+                let app_record_type_path = interface_path
+                    .as_deref()
+                    .and_then(|iface| interface_app_type.get(iface).cloned());
+                let (data_type_map_loc, impl_record_type_path) = app_record_type_path
+                    .as_deref()
+                    .and_then(|app| data_type_maps.get(app).cloned())
+                    .map(|(loc, imp)| (Some(loc), Some(imp)))
+                    .unwrap_or((None, None));
+
+                existing_groups.push(ExistingSignalGroup {
+                    dbc_name: dbc_group_name,
+                    repetitions,
+                    member_dbc_names,
+                    i_signal_group_path: Some(gm.i_signal_group_ref.clone()),
+                    system_signal_group_path: sys_group_ref,
+                    group_mapping_path: Some(gm.mapping_path.clone()),
+                    com_signal_group_path: com_group.map(|g| g.path.clone()),
+                    com_user_group_path: com_user_group_by_mapping.get(&gm.mapping_path).cloned(),
+                    swc_port_path,
+                    sr_mapping_loc: sr_match.map(|m| m.loc.clone()),
+                    var_access_path,
+                    app_record_type_path,
+                    impl_record_type_path,
+                    interface_path,
+                    data_type_map_loc,
                 });
             }
 
@@ -690,6 +869,7 @@ pub(in crate::dbc) fn inspect_workspace_comm(
                 com_ipdu_path: com_ipdu.map(|c| c.path.clone()),
                 pdur_standard_paths,
                 signals: existing_sigs,
+                signal_groups: existing_groups,
             });
         }
 
@@ -796,16 +976,19 @@ struct RawWorkspaceIndex {
     tx_period_ms: Option<u32>,
     frame_port_dirs: BTreeMap<String, String>,
     signal_port_timeouts: BTreeMap<String, u32>,
-    base_type_signed: BTreeMap<String, bool>,
+    base_type_kind: BTreeMap<String, (&'static str, bool)>,
     signals: BTreeMap<String, RawSignalInfo>,
+    signal_groups: BTreeMap<String, RawISignalGroupInfo>,
     pdus: BTreeMap<String, RawPduInfo>,
     frames: BTreeMap<String, RawFrameInfo>,
     clusters: Vec<RawCluster>,
     ecuc_pdu_by_trigger: BTreeMap<String, String>,
     com_signals_by_mapping: BTreeMap<String, RawComSignal>,
+    com_signal_groups_by_mapping: BTreeMap<String, RawComSignalGroup>,
     com_ipdus_by_ecuc_pdu: BTreeMap<String, RawComIPdu>,
     canif_pdus_by_ecuc_pdu: BTreeMap<String, RawCanIfPdu>,
     com_user_by_mapping: BTreeMap<String, String>,
+    com_user_group_by_mapping: BTreeMap<String, String>,
     pdur_src_by_path: BTreeMap<String, (Option<String>, Option<bool>)>,
     pdur_dest_by_path: BTreeMap<String, Option<String>>,
     pdur_raw_routes: Vec<(String, Option<String>, Vec<String>)>,
@@ -816,6 +999,9 @@ struct RawWorkspaceIndex {
     canif_ctrl_to_can_ctrl: BTreeMap<String, String>,
     can_hohs: Vec<(String, String, Option<String>)>,
     sr_mappings: Vec<RawSrMapping>,
+    sr_group_mappings: Vec<RawSrGroupMapping>,
+    interface_app_type: BTreeMap<String, String>,
+    data_type_maps: BTreeMap<String, (NodeLoc, String)>,
     var_access_by_port: BTreeMap<String, String>,
     all_short_names: BTreeSet<String>,
     ecuc_modules: BTreeSet<String>,
@@ -875,10 +1061,16 @@ impl RawWorkspaceIndex {
                 if matches!(
                     tag,
                     "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
+                        | "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"
+                        | "DATA-TYPE-MAP"
                         | "ASSEMBLY-SW-CONNECTOR"
                         | "DELEGATION-SW-CONNECTOR"
                 ) {
-                    let display_owner = if tag == "SENDER-RECEIVER-TO-SIGNAL-MAPPING" {
+                    let display_owner = if matches!(
+                        tag,
+                        "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
+                            | "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"
+                    ) {
                         let port = node
                             .descendants()
                             .find(|n| n.has_tag_name("CONTEXT-PORT-REF"))
@@ -959,14 +1151,55 @@ impl RawWorkspaceIndex {
             "SW-BASE-TYPE"
             | "IMPLEMENTATION-DATA-TYPE"
             | "APPLICATION-PRIMITIVE-DATA-TYPE"
+            | "APPLICATION-RECORD-DATA-TYPE"
             | "SENDER-RECEIVER-INTERFACE" => {
                 self.existing_types.insert(current_path.clone());
                 if tag == "SW-BASE-TYPE" {
                     let encoding = child_text(node, "BASE-TYPE-ENCODING").unwrap_or("");
                     let native = child_text(node, "NATIVE-DECLARATION").unwrap_or("");
-                    let signed =
-                        encoding == "2C" || native.starts_with("sint") || native.starts_with("int");
-                    self.base_type_signed.insert(current_path.clone(), signed);
+                    let size = child_text(node, "BASE-TYPE-SIZE").unwrap_or("");
+                    let kind = if encoding == "IEEE754" {
+                        if native == "float64" || size == "64" {
+                            ("float64", false)
+                        } else {
+                            ("float32", false)
+                        }
+                    } else if encoding == "2C"
+                        || native.starts_with("sint")
+                        || native.starts_with("int")
+                    {
+                        ("sint", true)
+                    } else {
+                        ("uint", false)
+                    };
+                    self.base_type_kind.insert(current_path.clone(), kind);
+                } else if tag == "SENDER-RECEIVER-INTERFACE"
+                    && let Some(app_ref) = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("TYPE-TREF"))
+                        .and_then(|n| n.text())
+                        .map(str::trim)
+                {
+                    self.interface_app_type
+                        .insert(current_path.clone(), app_ref.to_owned());
+                }
+            }
+            "DATA-TYPE-MAP" => {
+                if let (Some(app_ref), Some(impl_ref)) = (
+                    child_text(node, "APPLICATION-DATA-TYPE-REF"),
+                    child_text(node, "IMPLEMENTATION-DATA-TYPE-REF"),
+                ) {
+                    self.data_type_maps.insert(
+                        app_ref.to_owned(),
+                        (
+                            NodeLoc {
+                                file_idx,
+                                range: node.range(),
+                                path: current_path.clone(),
+                            },
+                            impl_ref.to_owned(),
+                        ),
+                    );
                 }
             }
             "ECU-INSTANCE" => {
@@ -1042,6 +1275,43 @@ impl RawWorkspaceIndex {
                     });
                 }
             }
+            "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING" => {
+                if let Some(sys_group) = child_text(node, "SIGNAL-GROUP-REF") {
+                    let component_ref = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("CONTEXT-COMPONENT-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    let composition_ref = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("CONTEXT-COMPOSITION-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    let port_ref = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("CONTEXT-PORT-REF"))
+                        .and_then(|n| n.text())
+                        .map(|s| s.trim().to_owned());
+                    let interface_path = node
+                        .descendants()
+                        .find(|n| n.has_tag_name("TARGET-DATA-PROTOTYPE-REF"))
+                        .and_then(|n| n.text())
+                        .map(str::trim)
+                        .and_then(|p| p.rsplit_once('/').map(|(iface, _)| iface.to_owned()));
+                    self.sr_group_mappings.push(RawSrGroupMapping {
+                        loc: NodeLoc {
+                            file_idx,
+                            range: node.range(),
+                            path: current_path.clone(),
+                        },
+                        system_group_ref: sys_group.to_owned(),
+                        component_ref,
+                        composition_ref,
+                        port_ref,
+                        interface_path,
+                    });
+                }
+            }
             "FRAME-PORT" => {
                 if let Some(dir) = child_text(node, "COMMUNICATION-DIRECTION") {
                     self.frame_port_dirs
@@ -1063,8 +1333,8 @@ impl RawWorkspaceIndex {
                     .descendants()
                     .find(|n| n.has_tag_name("VALUE"))
                     .and_then(|n| n.text())
-                    .and_then(|v| v.trim().parse::<i64>().ok())
-                    .unwrap_or(0);
+                    .map(|v| v.trim().to_owned())
+                    .filter(|v| !v.is_empty());
                 let base_type_ref = node
                     .descendants()
                     .find(|n| n.has_tag_name("BASE-TYPE-REF"))
@@ -1083,11 +1353,30 @@ impl RawWorkspaceIndex {
                     },
                 );
             }
+            "I-SIGNAL-GROUP" => {
+                let i_signal_refs = node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("I-SIGNAL-REF"))
+                    .filter_map(|n| n.text().map(|s| s.trim().to_owned()))
+                    .collect();
+                let system_signal_group_ref =
+                    child_text(node, "SYSTEM-SIGNAL-GROUP-REF").map(str::to_owned);
+                self.signal_groups.insert(
+                    current_path.clone(),
+                    RawISignalGroupInfo {
+                        short_name: short_name.unwrap_or("").to_owned(),
+                        i_signal_refs,
+                        system_signal_group_ref,
+                        meta: extract_dbc_admin_data(node),
+                    },
+                );
+            }
             "I-SIGNAL-I-PDU" => {
                 let length = child_text(node, "LENGTH")
                     .and_then(|v| v.parse::<u8>().ok())
                     .unwrap_or(0);
                 let mut mappings = Vec::new();
+                let mut group_mappings = Vec::new();
                 for map in node
                     .descendants()
                     .filter(|n| n.has_tag_name("I-SIGNAL-TO-I-PDU-MAPPING"))
@@ -1098,6 +1387,13 @@ impl RawWorkspaceIndex {
                     } else {
                         format!("{current_path}/{map_short}")
                     };
+                    if let Some(group_ref) = child_text(map, "I-SIGNAL-GROUP-REF") {
+                        group_mappings.push(RawSignalGroupMapping {
+                            mapping_path,
+                            i_signal_group_ref: group_ref.to_owned(),
+                        });
+                        continue;
+                    }
                     let Some(sig_ref) = child_text(map, "I-SIGNAL-REF") else {
                         continue;
                     };
@@ -1113,8 +1409,14 @@ impl RawWorkspaceIndex {
                         big_endian,
                     });
                 }
-                self.pdus
-                    .insert(current_path.clone(), RawPduInfo { length, mappings });
+                self.pdus.insert(
+                    current_path.clone(),
+                    RawPduInfo {
+                        length,
+                        mappings,
+                        group_mappings,
+                    },
+                );
             }
             "CAN-FRAME" => {
                 let frame_length = child_text(node, "FRAME-LENGTH")
@@ -1268,9 +1570,51 @@ impl RawWorkspaceIndex {
                             self.tx_period_ms = Some(ms);
                         }
                     } else if def.ends_with("/Com/ComConfig/ComSignal") {
-                        let cs = parse_raw_com_signal(node, &current_path);
+                        let cs = parse_raw_com_signal(node, &current_path, None, None);
                         if let Some(mref) = cs.mapping_ref.clone() {
                             self.com_signals_by_mapping.insert(mref, cs);
+                        }
+                    } else if def.ends_with("/Com/ComConfig/ComSignalGroup") {
+                        let group_timeout =
+                            ecuc_param_text(node, "/ComTimeout").and_then(seconds_str_to_ms);
+                        let mapping_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
+                            child_text(r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/ComSystemTemplateSignalGroupRef"))
+                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
+                                .flatten()
+                        });
+                        if let Some(mref) = mapping_ref {
+                            self.com_signal_groups_by_mapping.insert(
+                                mref,
+                                RawComSignalGroup {
+                                    path: current_path.clone(),
+                                    short_name: short_name.unwrap_or("").to_owned(),
+                                },
+                            );
+                        }
+                        if let Some(sub) =
+                            node.children().find(|c| c.has_tag_name("SUB-CONTAINERS"))
+                        {
+                            for child_c in sub
+                                .children()
+                                .filter(|c| c.has_tag_name("ECUC-CONTAINER-VALUE"))
+                            {
+                                if child_text(child_c, "DEFINITION-REF")
+                                    .is_some_and(|d| d.ends_with("/ComGroupSignal"))
+                                    && let Some(m_short) = child_text(child_c, "SHORT-NAME")
+                                {
+                                    let m_path = format!("{current_path}/{m_short}");
+                                    let cs = parse_raw_com_signal(
+                                        child_c,
+                                        &m_path,
+                                        Some(&current_path),
+                                        group_timeout,
+                                    );
+                                    if let Some(mref) = cs.mapping_ref.clone() {
+                                        self.com_signals_by_mapping.insert(mref, cs);
+                                    }
+                                }
+                            }
                         }
                     } else if def.ends_with("/Com/ComConfig/ComIPdu") {
                         let dir_send =
@@ -1431,6 +1775,21 @@ impl RawWorkspaceIndex {
                                     .insert(target.to_owned(), current_path.clone());
                             }
                         }
+                    } else if def.ends_with("/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup") {
+                        if let Some(h) = ecuc_param_text(node, "/ComUserCbkHandleId")
+                            .and_then(|s| s.parse::<u16>().ok())
+                        {
+                            self.used_cbk_handles.insert(h);
+                        }
+                        for r in direct_ecuc_refs(node) {
+                            if child_text(r, "DEFINITION-REF").is_some_and(|d| {
+                                d.ends_with("/ComUserSystemTemplateSignalGroupRef")
+                            }) && let Some(target) = child_text(r, "VALUE-REF")
+                            {
+                                self.com_user_group_by_mapping
+                                    .insert(target.to_owned(), current_path.clone());
+                            }
+                        }
                     } else if def.ends_with("/CanIfHrhCfg") {
                         if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
                             child_text(r, "DEFINITION-REF")
@@ -1563,9 +1922,16 @@ impl RawWorkspaceIndex {
     }
 }
 
-fn parse_raw_com_signal(node: Node<'_, '_>, path: &str) -> RawComSignal {
+fn parse_raw_com_signal(
+    node: Node<'_, '_>,
+    path: &str,
+    group_path: Option<&str>,
+    fallback_timeout_ms: Option<u32>,
+) -> RawComSignal {
     let mut info = RawComSignal {
         path: path.to_owned(),
+        group_path: group_path.map(str::to_owned),
+        timeout_ms: fallback_timeout_ms,
         ..RawComSignal::default()
     };
     for param in direct_ecuc_params(node) {
@@ -1579,12 +1945,15 @@ fn parse_raw_com_signal(node: Node<'_, '_>, path: &str) -> RawComSignal {
             info.bit_position = val.parse::<u16>().ok();
         } else if def.ends_with("/ComBitSize") {
             info.bit_size = val.parse::<u16>().ok();
+        } else if def.ends_with("/ComSignalLength") {
+            info.signal_length = val.parse::<u16>().ok();
         } else if def.ends_with("/ComSignalEndianness") {
             info.big_endian = Some(val == "BIG_ENDIAN");
         } else if def.ends_with("/ComSignalType") {
+            info.signal_type = Some(val.to_owned());
             info.signed = Some(val.starts_with("SINT"));
         } else if def.ends_with("/ComSignalInitValue") {
-            info.init_value = val.parse::<i64>().ok();
+            info.init_value = Some(val.to_owned());
         } else if def.ends_with("/ComTimeout") {
             info.timeout_ms = seconds_str_to_ms(val);
         }
