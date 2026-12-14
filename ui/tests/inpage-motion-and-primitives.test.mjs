@@ -310,12 +310,13 @@ test('Zero native <details> remain in ui/src and motion primitives/governance ru
   const rawTooltipProviderHits = [];
   for (const file of files) {
     const content = readFileSync(file, 'utf8');
-    if (/<details[\s>]/.test(content)) detailsHits.push(file);
+    const normalizedPath = file.replaceAll('\\', '/');
+    if (/<details[\s>]/.test(content)) detailsHits.push(normalizedPath);
     if (
-      !file.endsWith('shared/ui/Tooltip.tsx') &&
+      !normalizedPath.endsWith('/shared/ui/Tooltip.tsx') &&
       /Tooltip\.Provider|Primitive\.Provider/.test(content)
     ) {
-      rawTooltipProviderHits.push(file);
+      rawTooltipProviderHits.push(normalizedPath);
     }
   }
   expect(detailsHits).toEqual([]);

@@ -462,13 +462,6 @@ fn cannm(channel: usize, passive: bool, rx: u16, tx: u16) -> (String, String) {
         ("CanNmWaitBusSleepTime", "FLOAT", "0.015"),
     ]
     .into_iter()
-    .filter(|(name, _, _)| {
-        !passive
-            || !matches!(
-                *name,
-                "CanNmMsgCycleTime" | "CanNmMsgCycleOffset" | "CanNmMsgTimeoutTime"
-            )
-    })
     .map(|(name, kind, value)| param(NM, name, kind, value))
     .collect::<String>();
     let channel_config = container(
@@ -534,18 +527,27 @@ pub(crate) fn sources(
         .map(|channel| cansm(channel, dem))
         .collect::<String>();
     let general = "CanSM/CanSMGeneral";
+    let configuration = "CanSM/CanSMConfiguration";
+    let general_params = param(general, "CanSMMainFunctionTimePeriod", "FLOAT", "0.001")
+        + &param(general, "CanSMDevErrorDetect", "BOOLEAN", "true")
+        + &param(general, "CanSMVersionInfoApi", "BOOLEAN", "false");
+    let config_params = param(
+        configuration,
+        "CanSMModeRequestRepetitionMax",
+        "INTEGER",
+        "0",
+    ) + &param(
+        configuration,
+        "CanSMModeRequestRepetitionTime",
+        "FLOAT",
+        "0",
+    );
     let mut modules = module(
         "CanSM",
         &format!(
             "{}{}",
-            container(
-                general,
-                "General",
-                &param(general, "CanSMMainFunctionTimePeriod", "FLOAT", "0.001"),
-                "",
-                ""
-            ),
-            container("CanSM/CanSMConfiguration", "Config", "", "", &networks)
+            container(general, "General", &general_params, "", ""),
+            container(configuration, "Config", &config_params, "", &networks)
         ),
     );
     if !handles.is_empty() {
@@ -566,7 +568,8 @@ pub(crate) fn sources(
             "CanNm",
             &container(global, "Global", &params, "", &can_nm.concat()),
         ));
-        modules.push_str(&module("Nm", &nm.concat()));
+        let nm_global = container("Nm/NmGlobalConfig", "Global", "", "", "");
+        modules.push_str(&module("Nm", &format!("{nm_global}{}", nm.concat())));
     }
     let original = subtree(
         &sources,

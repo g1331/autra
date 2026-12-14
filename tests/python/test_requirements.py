@@ -1,7 +1,9 @@
 """Regression tests for inline requirement dispositions."""
 
+import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from autosar_tooling import requirements
 
@@ -173,3 +175,22 @@ class InlineRequirementsTests(unittest.TestCase):
                 elapsed = time.monotonic() - started
                 self.assertLess(elapsed, 1.0, f"adversarial Rust scan took {elapsed:.3f}s")
                 self.assertEqual([(item.identifier, item.category) for item in found.citations], expected)
+
+    def test_collect_skips_scanner_self_tests_but_scans_real_tests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs/standards").mkdir(parents=True)
+            (root / "core/tests").mkdir(parents=True)
+            (root / "tests/python").mkdir(parents=True)
+            (root / "tests/python/test_requirements.py").write_text("CONSTR_00002\n", encoding="utf-8")
+            (root / "tests/python/test_development.py").write_text("CONSTR_00002\n", encoding="utf-8")
+            (root / "tests/python/test_other.py").write_text("# Verifies: CONSTR_00003\n", encoding="utf-8")
+            (root / "core/tests/demo.rs").write_text("// Verifies: CONSTR_00004\n", encoding="utf-8")
+            found = requirements.collect(root, {"CONSTR_"})
+            self.assertEqual(
+                [(item.path, item.identifier, item.category) for item in found.citations],
+                [
+                    ("core/tests/demo.rs", "CONSTR_00004", "verified"),
+                    ("tests/python/test_other.py", "CONSTR_00003", "verified"),
+                ],
+            )

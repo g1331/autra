@@ -43,18 +43,7 @@ fn nm_selected_bus_and_comm_reference_survive_planning() {
 
 #[test]
 fn nm_rejects_global_features_at_their_unsupported_container() {
-    let mut sources = crate::support::nm::sources(1, 1, false, false);
-    let global = format!(
-        "<ECUC-CONTAINER-VALUE><SHORT-NAME>Global</SHORT-NAME>\
-         <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{GLOBAL}</DEFINITION-REF>\
-         </ECUC-CONTAINER-VALUE>",
-    );
-    xml_edit(
-        &mut sources,
-        "ecuc.arxml",
-        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "Nm"),
-        |text| text.replacen("</CONTAINERS>", &format!("{global}</CONTAINERS>"), 1),
-    );
+    let sources = crate::support::nm::sources(1, 1, false, false);
     assert!(build(&sources).is_ok());
 
     // Each selection reaches the same unknown-container boundary. Test the requested
@@ -179,49 +168,43 @@ fn nm_rejects_sleep_master_and_generic_bus_configuration() {
 fn cansm_rejects_unsupported_options_at_the_network_configuration() {
     let selected = crate::support::nm::sources(1, 1, false, false);
     assert!(build(&selected).is_ok());
-    let general = "/AUTOSAR/EcucDefs/CanSM/CanSMGeneral";
-    let configuration = "/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration";
-    for (owner, definition, field, value, code, object) in [
+    for (owner, field, value, code, object) in [
         // Rejects: ECUC_CanSM_00311 => SWS_CanSM_00024, 00374
         // Rejects[CanSM]: ECUC_CanSM_00311 => SWS_BSW_00052, 00064, 00164
         (
             "General",
-            general,
             "CanSMVersionInfoApi",
-            "BOOLEAN:true",
+            "true",
             "NM_CONFIGURATION",
             "/Configuration/CanSM/General",
         ),
         // Rejects: ECUC_CanSM_00133
         (
             "General",
-            general,
             "CanSMDevErrorDetect",
-            "BOOLEAN:false",
+            "false",
             "NM_CONFIGURATION",
             "/Configuration/CanSM/General",
         ),
         // Rejects: ECUC_CanSM_00335
         (
             "Config",
-            configuration,
             "CanSMModeRequestRepetitionMax",
-            "INTEGER:3",
+            "3",
             "CANSM_MODE_RETRY_UNSUPPORTED",
             "/Configuration/CanSM/Config",
         ),
         // Rejects: ECUC_CanSM_00336
         (
             "Config",
-            configuration,
             "CanSMModeRequestRepetitionTime",
-            "FLOAT:0.005",
+            "0.005",
             "CANSM_MODE_RETRY_UNSUPPORTED",
             "/Configuration/CanSM/Config",
         ),
     ] {
         let mut unsupported = selected.clone();
-        add_to_container(&mut unsupported, owner, definition, field, value, "");
+        parameter(&mut unsupported, owner, field, value);
         rejected_at(&unsupported, code, "ecuc.arxml", object);
     }
 

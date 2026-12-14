@@ -38,6 +38,11 @@ ARCHIVE_VARIABLE = "AUTOSAR_SPECIFICATIONS_ARCHIVE"
 STANDARDS = "docs/standards"
 CATALOGS = "core/resources/requirements"
 SOURCES = (STANDARDS, "core/tests", "tests")
+# Unit tests for this scanner contain synthetic requirement IDs (such as CONSTR_00002).
+SCANNER_SELF_TESTS = frozenset({
+    "tests/python/test_development.py",
+    "tests/python/test_requirements.py",
+})
 NAMESPACE = "{http://autosar.org/schema/r4.0}"
 # Documents whose items apply to each BSW module; their markers carry a module qualifier.
 GENERAL = frozenset({"SWS_BSWGeneral"})
@@ -353,8 +358,11 @@ def collect(root: Path, prefixes: set[str]) -> Scan:
         location = root / source
         for path in sorted([location] if location.is_file() else location.rglob("*")):
             if path.is_file() and path.suffix != ".pyc":
+                relative = path.relative_to(root).as_posix()
+                if relative in SCANNER_SELF_TESTS:
+                    continue
                 text = path.read_bytes().decode("utf-8", errors="replace")
-                part = scan(text, path.relative_to(root).as_posix(), prefixes)
+                part = scan(text, relative, prefixes)
                 found.citations += part.citations
                 found.conditions += part.conditions
                 found.rejected |= part.rejected

@@ -155,13 +155,11 @@ pub(super) fn inspect_can_sm(
     }
     let config = one(graph, "CanSMConfiguration")?;
     // Rejects: ECUC_CanSM_00335, 00336 => ECUC_CanSM_00335, 00336
-    if [
-        "CanSMModeRequestRepetitionMax",
-        "CanSMModeRequestRepetitionTime",
-    ]
-    .iter()
-    .any(|field| value(graph, config, field, false).is_some())
-    {
+    let retry_max_unsupported = value(graph, config, "CanSMModeRequestRepetitionMax", false)
+        .is_some_and(|raw| crate::definitions::unsigned_integer(raw) != Some(0));
+    let retry_time_unsupported = value(graph, config, "CanSMModeRequestRepetitionTime", false)
+        .is_some_and(|raw| decimal_thousandths(raw) != Some(0));
+    if retry_max_unsupported || retry_time_unsupported {
         return Err(fail(graph, config, "CANSM_MODE_RETRY_UNSUPPORTED"));
     }
     let mut result = Vec::new();
@@ -347,20 +345,13 @@ fn nm_timing(
     if value(graph, index, "CanNmMsgTimeoutTime", false).is_some() {
         return Err(fail(graph, index, "NM_PARTIAL_NETWORKING_UNSUPPORTED"));
     }
-    let tx_default = passive.then_some(0);
-    if passive
-        && [
-            "CanNmMsgCycleTime",
-            "CanNmMsgCycleOffset",
-            "CanNmMsgTimeoutTime",
-        ]
-        .iter()
-        .any(|field| value(graph, index, field, false).is_some())
-    {
-        return Err(fail(graph, index, "NM_PASSIVE_TRANSMISSION_UNSUPPORTED"));
+    if passive {
+        channel.cycle = 0;
+        channel.offset = 0;
+    } else {
+        channel.cycle = ticks(graph, index, "CanNmMsgCycleTime", period, None)?;
+        channel.offset = ticks(graph, index, "CanNmMsgCycleOffset", period, None)?;
     }
-    channel.cycle = ticks(graph, index, "CanNmMsgCycleTime", period, tx_default)?;
-    channel.offset = ticks(graph, index, "CanNmMsgCycleOffset", period, tx_default)?;
     channel.repeat = ticks(graph, index, "CanNmRepeatMessageTime", period, None)?;
     channel.timeout = ticks(graph, index, "CanNmTimeoutTime", period, None)?;
     channel.wait_sleep = ticks(graph, index, "CanNmWaitBusSleepTime", period, None)?;
@@ -473,8 +464,8 @@ pub(super) fn inspect_can_nm(
             confirmation,
             length,
             node_id: match (nid, number(graph, index, "CanNmNodeId")) {
-                ("CANNM_PDU_OFF", None) => 0,
-                (_, Some(id)) if nid != "CANNM_PDU_OFF" => id,
+                ("CANNM_PDU_OFF", _) => 0,
+                (_, Some(id)) => id,
                 _ => return Err(invalid(graph, index)),
             },
             nid,
