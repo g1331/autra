@@ -9,11 +9,14 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import Self
 from unittest.mock import patch
+from urllib import error as urllib_error
 
-from autosar_tooling import ROOT
+from autosar_tooling import ROOT, ci_ui_screenshots
 from autosar_tooling.ci_ui_screenshots import (
     evaluate_pr_screenshots,
+    fetch_live_pr_body,
     find_exemption_reason,
     find_external_image_urls,
     format_failure_message,
@@ -202,14 +205,59 @@ class ExemptionDeclarationTests(unittest.TestCase):
 
 
 class CliAndMessageTests(unittest.TestCase):
-    def test_failure_message_includes_files_gist_guidance_exemption_and_edited_hint(self):
+    def test_failure_message_includes_files_gist_guidance_exemption_and_rerun_hint(self):
         result = evaluate_pr_screenshots(["ui/src/app/App.tsx", "ui/src/styles.css"], "")
         message = format_failure_message(result)
         self.assertIn("ui/src/app/App.tsx", message)
         self.assertIn("ui/src/styles.css", message)
         self.assertIn("gist.githubusercontent.com", message)
         self.assertIn("UI-Screenshot: exempt", message)
-        self.assertIn("edited", message)
+        self.assertIn("Re-run failed jobs", message)
+        self.assertNotIn("pull_request: edited", message)
+
+    def test_fetch_live_pr_body_calls_github_rest_api(self):
+        captured: dict[str, object] = {}
+
+        class _FakeResponse:
+            def __init__(self, data: bytes) -> None:
+                self._data = data
+
+            def read(self) -> bytes:
+                return self._data
+
+            def __enter__(self) -> Self:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+        def fake_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            captured["auth"] = req.get_header("Authorization")
+            captured["accept"] = req.get_header("Accept")
+            captured["timeout"] = timeout
+            return _FakeResponse(json.dumps({"body": "Updated live PR body"}).encode("utf-8"))
+
+        with patch.object(ci_ui_screenshots.urllib_request, "urlopen", side_effect=fake_urlopen):
+            body = fetch_live_pr_body("g1331/autra", 945, "secret-token")
+
+        self.assertEqual(body, "Updated live PR body")
+        self.assertEqual(captured["url"], "https://api.github.com/repos/g1331/autra/pulls/945")
+        self.assertEqual(captured["auth"], "Bearer secret-token")
+        self.assertEqual(captured["accept"], "application/vnd.github+json")
+        self.assertEqual(captured["timeout"], 15)
+
+        with patch.object(
+            ci_ui_screenshots.urllib_request,
+            "urlopen",
+            return_value=_FakeResponse(json.dumps({"body": None}).encode("utf-8")),
+        ):
+            self.assertEqual(fetch_live_pr_body("g1331/autra", 945, "secret-token"), "")
+
+        with self.assertRaises(ValueError):
+            fetch_live_pr_body("g1331/autra", 945, "t", api_url="http://api.github.com")
+        with self.assertRaises(ValueError):
+            fetch_live_pr_body("invalid-repo", 945, "t")
 
     def test_cli_skips_non_pr_events_with_zero_exit(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -220,6 +268,75 @@ class CliAndMessageTests(unittest.TestCase):
                 code = main(["--event-path", str(event_path), "--file", "ui/src/app/App.tsx"])
         self.assertEqual(code, 0)
         self.assertIn("not a pull request", stdout.getvalue())
+
+    def test_cli_prefers_live_pr_body_on_failed_job_rerun(self):
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "pr.json"
+            # Event snapshot is frozen from initial open (missing screenshot).
+            event_path.write_text(
+                json.dumps({
+                    "pull_request": {"number": 945, "body": "Initial body without screenshot"},
+                    "repository": {"full_name": "g1331/autra"},
+                }),
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with (
+                patch.dict(
+                    os.environ,
+                    {"GITHUB_TOKEN": "tok", "GITHUB_REPOSITORY": "g1331/autra"},
+                    clear=False,
+                ),
+                patch.object(
+                    ci_ui_screenshots,
+                    "fetch_live_pr_body",
+                    return_value="![After](https://gist.githubusercontent.com/a/b/raw/c/after.png)",
+                ) as mock_fetch,
+                redirect_stdout(stdout),
+            ):
+                code = main(["--event-path", str(event_path), "--file", "ui/src/app/App.tsx"])
+            self.assertEqual(code, 0)
+            mock_fetch.assert_called_once_with(
+                "g1331/autra",
+                945,
+                "tok",
+                api_url="https://api.github.com",
+            )
+            self.assertIn("passed", stdout.getvalue())
+
+    def test_cli_falls_back_to_event_snapshot_when_live_api_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "pr.json"
+            event_path.write_text(
+                json.dumps({
+                    "pull_request": {
+                        "number": 945,
+                        "body": "![After](https://gist.githubusercontent.com/a/b/raw/c/after.png)",
+                    },
+                    "repository": {"full_name": "g1331/autra"},
+                }),
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with (
+                patch.dict(
+                    os.environ,
+                    {"GITHUB_TOKEN": "tok", "GITHUB_REPOSITORY": "g1331/autra"},
+                    clear=False,
+                ),
+                patch.object(
+                    ci_ui_screenshots,
+                    "fetch_live_pr_body",
+                    side_effect=urllib_error.URLError("temporary network outage"),
+                ),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                code = main(["--event-path", str(event_path), "--file", "ui/src/app/App.tsx"])
+            self.assertEqual(code, 0)
+            self.assertIn("falling back to event payload snapshot", stderr.getvalue())
+            self.assertIn("passed", stdout.getvalue())
 
     def test_cli_validates_pr_event_json_and_writes_summary(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -232,7 +349,10 @@ class CliAndMessageTests(unittest.TestCase):
             )
             stderr = io.StringIO()
             with (
-                patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_path)}),
+                patch.dict(
+                    os.environ,
+                    {"GITHUB_STEP_SUMMARY": str(summary_path), "GITHUB_TOKEN": "", "GH_TOKEN": ""},
+                ),
                 redirect_stderr(stderr),
             ):
                 fail_code = main(["--event-path", str(event_path), "--file", "ui/src/styles.css"])
@@ -251,7 +371,10 @@ class CliAndMessageTests(unittest.TestCase):
             )
             stdout = io.StringIO()
             with (
-                patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_path)}),
+                patch.dict(
+                    os.environ,
+                    {"GITHUB_STEP_SUMMARY": str(summary_path), "GITHUB_TOKEN": "", "GH_TOKEN": ""},
+                ),
                 redirect_stdout(stdout),
             ):
                 pass_code = main(["--event-path", str(event_path), "--file", "ui/src/styles.css"])

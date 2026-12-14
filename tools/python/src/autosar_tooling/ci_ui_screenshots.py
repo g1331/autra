@@ -13,6 +13,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib import error as urllib_error
+from urllib import request as urllib_request
 from urllib.parse import urlsplit
 
 from autosar_tooling.ci_selection import git_diff_rows
@@ -283,8 +285,8 @@ def format_failure_message(result: ScreenshotCheckResult) -> str:
         "![浅色修改后](https://gist.githubusercontent.com/<user>/<id>/raw/<rev>/after-light.png) |\n\n"
         "2. 若确属无视觉变化的纯逻辑重构（仅触及 .tsx），请在 PR 正文单行注明非空豁免理由：\n"
         "   UI-Screenshot: exempt (<具体原因 / specific reason>)\n\n"
-        "提示 / Note: 直接编辑 PR 正文保存后，本检查会自动重跑（pull_request: edited）并刷新状态，"
-        "无需额外推送空提交。\n"
+        "提示 / Note: 编辑 PR 正文保存后，在 GitHub Actions 页面点击 Re-run failed jobs 即可实时拉取最新正文、"
+        "仅重跑本项检查并在十几秒内转绿，无需重新触发全量构建或推送空提交。\n"
         "Guidance: see ui/AGENTS.md (rule 4) and .github/PULL_REQUEST_TEMPLATE.md."
     )
 
@@ -302,14 +304,75 @@ def changed_rows_from_git(base_ref: str = "HEAD^1", head_ref: str = "HEAD") -> l
     return git_diff_rows(diff.stdout)
 
 
-def read_pr_body_from_event(event_path: Path) -> tuple[bool, str]:
-    """Read `(is_pull_request, pr_body)` from a GitHub Actions event payload JSON file."""
+@dataclass(frozen=True)
+class PullRequestEventInfo:
+    """Parsed pull-request metadata from a GitHub Actions event payload."""
+
+    is_pull_request: bool
+    body: str = ""
+    number: int | None = None
+    repository: str | None = None
+
+
+def read_pr_event_info(event_path: Path) -> PullRequestEventInfo:
+    """Read pull-request metadata from a GitHub Actions event payload JSON file."""
     payload = json.loads(event_path.read_text(encoding="utf-8"))
     pull_request = payload.get("pull_request")
     if not isinstance(pull_request, dict):
-        return False, ""
+        return PullRequestEventInfo(is_pull_request=False)
     body = pull_request.get("body")
-    return True, body if isinstance(body, str) else ""
+    number = pull_request.get("number")
+    repo_obj = payload.get("repository")
+    repository = repo_obj.get("full_name") if isinstance(repo_obj, dict) else None
+    return PullRequestEventInfo(
+        is_pull_request=True,
+        body=body if isinstance(body, str) else "",
+        number=number if isinstance(number, int) and not isinstance(number, bool) else None,
+        repository=repository if isinstance(repository, str) and "/" in repository else None,
+    )
+
+
+def read_pr_body_from_event(event_path: Path) -> tuple[bool, str]:
+    """Read `(is_pull_request, pr_body)` from a GitHub Actions event payload JSON file."""
+    info = read_pr_event_info(event_path)
+    return info.is_pull_request, info.body
+
+
+def fetch_live_pr_body(
+    repository: str,
+    pr_number: int,
+    token: str,
+    *,
+    api_url: str = "https://api.github.com",
+    timeout: int = 15,
+) -> str:
+    """Fetch the current PR description via the GitHub REST API so failed-job reruns see edits."""
+    base = api_url.rstrip("/")
+    parsed = urlsplit(base)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ValueError(f"Unsupported GitHub API URL: {api_url!r}")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        raise ValueError(f"Invalid GitHub repository slug: {repository!r}")
+    if pr_number <= 0:
+        raise ValueError(f"Invalid pull request number: {pr_number!r}")
+
+    url = f"{base}/repos/{repository}/pulls/{pr_number}"
+    req = urllib_request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "autra-ci-ui-screenshots",
+        },
+        method="GET",
+    )
+    with urllib_request.urlopen(req, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise TypeError("Unexpected GitHub pull request API payload")
+    body = payload.get("body")
+    return body if isinstance(body, str) else ""
 
 
 def _write_step_summary(result: ScreenshotCheckResult) -> None:
@@ -364,7 +427,33 @@ def main(argv: list[str] | None = None) -> int:
         is_pr = True
         pr_body = args.body
     elif args.event_path is not None:
-        is_pr, pr_body = read_pr_body_from_event(args.event_path)
+        event_info = read_pr_event_info(args.event_path)
+        is_pr = event_info.is_pull_request
+        pr_body = event_info.body
+        if is_pr:
+            token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+            repository = os.environ.get("GITHUB_REPOSITORY") or event_info.repository
+            api_url = os.environ.get("GITHUB_API_URL") or "https://api.github.com"
+            if token and repository and event_info.number is not None:
+                try:
+                    pr_body = fetch_live_pr_body(
+                        repository,
+                        event_info.number,
+                        token,
+                        api_url=api_url,
+                    )
+                except (
+                    urllib_error.URLError,
+                    OSError,
+                    TypeError,
+                    ValueError,
+                    json.JSONDecodeError,
+                ) as exc:
+                    print(
+                        f"Warning: could not fetch live PR #{event_info.number} body from GitHub API "
+                        f"({exc}); falling back to event payload snapshot.",
+                        file=sys.stderr,
+                    )
     else:
         print("UI PR screenshot check skipped: no pull request event payload provided.")
         return 0
