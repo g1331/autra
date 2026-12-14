@@ -93,6 +93,21 @@ export const commands = {
       request,
       revision,
     }),
+  previewCanChannelRemoval: (fingerprint: string, request: CanChannelRemovalRequest) =>
+    __TAURI_INVOKE<Reply<CanChannelRemovalPreview>>('preview_can_channel_removal', {
+      fingerprint,
+      request,
+    }),
+  applyCanChannelRemoval: (
+    fingerprint: string,
+    request: CanChannelRemovalRequest,
+    revision: string,
+  ) =>
+    __TAURI_INVOKE<Reply<CanChannelRemovalApplyResult_Serialize>>('apply_can_channel_removal', {
+      fingerprint,
+      request,
+      revision,
+    }),
   diagnosticDefaults: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<DiagnosticDefaults>>('diagnostic_defaults', { fingerprint }),
   previewDiagnosticChange: (fingerprint: string, request: DiagnosticChange) =>
@@ -400,6 +415,53 @@ export type BuildReport = {
 
 /**  Output identity, independent of the operating system running the workbench. */
 export type BuildTarget = 'windows-x64-controlled-v1' | 'linux-x64-controlled-v1';
+
+export type CanChannelRemovalApplyResult =
+  CanChannelRemovalApplyResult_Serialize | CanChannelRemovalApplyResult_Deserialize;
+
+export type CanChannelRemovalApplyResult_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  projection: ProjectProjection;
+  stats: CanChannelRemovalStats;
+  historyDepth: number;
+};
+
+export type CanChannelRemovalApplyResult_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  projection: ProjectProjection;
+  stats: CanChannelRemovalStats;
+  historyDepth: number;
+};
+
+export type CanChannelRemovalPreview = {
+  revision: string;
+  canApply: boolean;
+  channelName: string;
+  clusterShortName: string;
+  clusterPath: string;
+  remainingChannels: number;
+  stats: CanChannelRemovalStats;
+  removedPaths: string[];
+  referenceImpacts: DbcReferenceImpact[];
+  findings: DbcFinding[];
+  preserved: DbcPreservedSummary;
+  files: SavePreviewFile[];
+};
+
+export type CanChannelRemovalRequest = {
+  clusterPath: string;
+};
+
+export type CanChannelRemovalStats = {
+  channelName: string;
+  clusterPath: string;
+  removedFrames: number;
+  removedSignals: number;
+  removedSignalGroups: number;
+  removedObjects: number;
+  remainingChannels: number;
+  changedFiles: number;
+};
 
 export type CanHardwareContract = {
   path: string;
@@ -908,6 +970,8 @@ export type DbcFindingCode =
   | 'mixedRxFrameTimeout'
   | 'multipleTransmitters'
   | 'handAuthoredFrameCollision'
+  | 'handAuthoredFrame'
+  | 'unattributableChannelObject'
   | 'validationFailed'
   | 'canIfHandleRenumbered';
 
@@ -2902,6 +2966,21 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyDbcChannelAddition>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyDbcChannelAddition>>;
+  };
+  preview_can_channel_removal: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewCanChannelRemoval>[0];
+      request: Parameters<typeof commands.previewCanChannelRemoval>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewCanChannelRemoval>>;
+  };
+  apply_can_channel_removal: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyCanChannelRemoval>[0];
+      request: Parameters<typeof commands.applyCanChannelRemoval>[1];
+      revision: Parameters<typeof commands.applyCanChannelRemoval>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyCanChannelRemoval>>;
   };
   diagnostic_defaults: {
     args: { fingerprint: Parameters<typeof commands.diagnosticDefaults>[0] };

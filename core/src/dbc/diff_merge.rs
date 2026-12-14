@@ -26,13 +26,13 @@ pub(super) const DEFAULT_NOMINAL_BITRATE: u32 = 500_000;
 pub(super) const DEFAULT_FD_DATA_BITRATE: u32 = 2_000_000;
 pub(super) const DEFAULT_ECU_TX_PERIOD_MS: u32 = 10;
 
-pub(super) struct DocLookup<'a> {
-    pub(super) doc: &'a Document<'a>,
+pub(in crate::dbc) struct DocLookup<'a> {
+    pub(in crate::dbc) doc: &'a Document<'a>,
     by_range: HashMap<(usize, usize), NodeId>,
 }
 
 impl<'a> DocLookup<'a> {
-    pub(super) fn new(doc: &'a Document<'a>) -> Self {
+    pub(in crate::dbc) fn new(doc: &'a Document<'a>) -> Self {
         let mut by_range = HashMap::new();
         for node in doc.descendants() {
             if node.is_element() {
@@ -43,7 +43,7 @@ impl<'a> DocLookup<'a> {
         Self { doc, by_range }
     }
 
-    pub(super) fn node_by_range(&self, range: &Range<usize>) -> Option<Node<'a, 'a>> {
+    pub(in crate::dbc) fn node_by_range(&self, range: &Range<usize>) -> Option<Node<'a, 'a>> {
         let id = *self.by_range.get(&(range.start, range.end))?;
         self.doc.get_node(id)
     }

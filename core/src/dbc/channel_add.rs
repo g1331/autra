@@ -334,7 +334,13 @@ fn compute(
                 splice::build(&xml, plan, assigned_controller_id, assigned_can_if_ctrl_id)?;
             cluster_path = patched.0;
             replacements = patched.1;
-            workspace.validate_integration_replacements(&replacements)
+            if model.ecuc_modules.contains("Dcm") {
+                workspace.validate_integration_replacements(&replacements)
+            } else {
+                workspace
+                    .validate_model_replacements(&replacements)
+                    .map(|_| ())
+            }
         })();
         if let Err(message) = result {
             findings.push(DbcFinding {

@@ -75,6 +75,16 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("preview_dbc_channel_addition:"));
     assert!(generated.contains("apply_dbc_channel_addition:"));
     for key in [
+        "preview_can_channel_removal:",
+        "apply_can_channel_removal:",
+        "CanChannelRemovalRequest",
+        "CanChannelRemovalPreview",
+        "CanChannelRemovalStats",
+        "CanChannelRemovalApplyResult",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
+    for key in [
         "diagnostic_defaults:",
         "preview_diagnostic_change:",
         "apply_diagnostic_change:",
