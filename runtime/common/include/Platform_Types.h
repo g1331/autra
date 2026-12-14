@@ -3,7 +3,7 @@
 #define PLATFORM_TYPES_H
 
 /* === Includes =========================================================== */
-#include "Autsaro_Version.h"
+#include "Autra_Version.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -17,13 +17,13 @@
 /** SWS_BSW_00059/00256: project implementation software release.
  * MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define PLATFORM_SW_MAJOR_VERSION AUTSARO_SW_MAJOR_VERSION
+#define PLATFORM_SW_MAJOR_VERSION AUTRA_SW_MAJOR_VERSION
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define PLATFORM_SW_MINOR_VERSION AUTSARO_SW_MINOR_VERSION
+#define PLATFORM_SW_MINOR_VERSION AUTRA_SW_MINOR_VERSION
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define PLATFORM_SW_PATCH_VERSION AUTSARO_SW_PATCH_VERSION
+#define PLATFORM_SW_PATCH_VERSION AUTRA_SW_PATCH_VERSION
 /* MR12 RULE 2.5 VIOLATION: published platform selectors retain their numeric preprocessing
  * contract. */
 #define CPU_TYPE_8 8u /**< SWS_Platform_00064: 8-bit register width. */

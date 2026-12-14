@@ -3,7 +3,7 @@
 #define STD_TYPES_H
 
 /* === Includes =========================================================== */
-#include "Autsaro_Version.h"
+#include "Autra_Version.h"
 #include "Platform_Types.h"
 
 /* === Version Checks ===================================================== */
@@ -24,13 +24,13 @@
 /** SWS_BSW_00059/00256: project implementation software release.
  * MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define STD_TYPES_SW_MAJOR_VERSION AUTSARO_SW_MAJOR_VERSION
+#define STD_TYPES_SW_MAJOR_VERSION AUTRA_SW_MAJOR_VERSION
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define STD_TYPES_SW_MINOR_VERSION AUTSARO_SW_MINOR_VERSION
+#define STD_TYPES_SW_MINOR_VERSION AUTRA_SW_MINOR_VERSION
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define STD_TYPES_SW_PATCH_VERSION AUTSARO_SW_PATCH_VERSION
+#define STD_TYPES_SW_PATCH_VERSION AUTRA_SW_PATCH_VERSION
 #define NULL_PTR                   ((void *)0) /**< SWS_Std_00031: null void pointer. */
 #define E_OK                       0x00u       /**< SWS_Std_00006: operation succeeded. */
 #define E_NOT_OK                   0x01u       /**< SWS_Std_00006: operation failed. */

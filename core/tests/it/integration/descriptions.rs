@@ -49,7 +49,7 @@ fn software_versions_are_published_by_the_selected_description() {
         let expected = match module {
             "Rte" => "0.0.0",
             "Arti" => "1.0.0",
-            _ => "0.1.0",
+            _ => "0.2.0",
         };
         assert_eq!(
             implementation
@@ -63,7 +63,7 @@ fn software_versions_are_published_by_the_selected_description() {
         let owner = if module == "Arti" {
             "Arti_Version.h"
         } else {
-            "Autsaro_Version.h"
+            "Autra_Version.h"
         };
         assert!(
             implementation

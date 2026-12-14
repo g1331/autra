@@ -11,7 +11,7 @@ fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
 
     for (path, prefix) in [
-        ("runtime/common/include/Autsaro_Version.h", "AUTSARO"),
+        ("runtime/common/include/Autra_Version.h", "AUTRA"),
         ("runtime/os/include/Arti_Version.h", "ARTI"),
     ] {
         let full = root.join(path);

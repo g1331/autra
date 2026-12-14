@@ -1100,7 +1100,7 @@ fn select_module_sources(
             let name = p.rsplit('/').next().unwrap_or(p);
             let os = p.starts_with("os/src/") || p.starts_with("os/include/");
             let generated = p.starts_with("generated/include/") || p.starts_with("generated/src/");
-            if name == "Autsaro_Version.h" {
+            if name == "Autra_Version.h" {
                 module != "Arti"
             } else if module == "Os" {
                 (os && !matches!(
@@ -1780,7 +1780,7 @@ impl ImplementationPackages {
         } else if module == "Arti" {
             env!("ARTI_SOFTWARE_VERSION")
         } else {
-            env!("AUTSARO_SOFTWARE_VERSION")
+            env!("AUTRA_SOFTWARE_VERSION")
         };
         let revision = if module == "Rte" {
             composition
