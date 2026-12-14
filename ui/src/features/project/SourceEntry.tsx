@@ -20,6 +20,7 @@ import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
+import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 
 type SourceEntryView = Workbench;
 
@@ -450,7 +451,7 @@ export function SourceEntry({
             <img src={logo} width="30" height="30" alt="" draggable={false} />
             <div className="welcome-brand-copy">
               <strong>{t('controller.app.title')}</strong>
-              <span className="mono">{c.capabilities?.appVersion ?? '0.2.0'}</span>
+              <span className="mono">{c.capabilities?.appVersion ?? FALLBACK_APP_VERSION}</span>
             </div>
           </div>
           <nav className="welcome-nav" aria-label={t('editor.source.heading')}>

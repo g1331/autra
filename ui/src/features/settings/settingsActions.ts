@@ -6,6 +6,7 @@ import { native } from '../../ipc/native';
 import type { BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/types';
 import { errorText } from '../../shared/ui/forms';
 import type { WorkbenchSession } from '../../app/session';
+import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 import { stageDefaults } from '../delivery/stages';
 import { isUpdateProgressEvent, RELEASES_PAGE_URL, UPDATE_PROGRESS_EVENT } from './updateFormat';
 
@@ -430,7 +431,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
           updateNotice: {
             tone: 'success',
             text: message('controller.updates.upToDate', {
-              version: stateRef.current.capabilities?.appVersion ?? '0.2.0',
+              version: stateRef.current.capabilities?.appVersion ?? FALLBACK_APP_VERSION,
             }),
           },
         });

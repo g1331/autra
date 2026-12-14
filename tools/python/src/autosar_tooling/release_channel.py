@@ -39,15 +39,6 @@ CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 NIGHTLY_FEED_TAG = "nightly"
 NIGHTLY_FEED_NAME = "Autra Nightly Update Feed"
-NIGHTLY_FEED_BODY = (
-    "This pre-release serves solely as the OTA update metadata feed (`latest.json`) "
-    "for Autra desktop clients on the `nightly` channel.\n\n"
-    "- Do not delete this release or its `nightly` tag; installed clients check "
-    "`releases/download/nightly/latest.json` for updates.\n"
-    "- Do not download installers from this entry. Download versioned nightly "
-    "installers and view changelogs from the immutable `Autra Nightly <version>` "
-    "releases listed above."
-)
 DEFAULT_NIGHTLY_RETENTION = 15
 
 IMMUTABLE_NIGHTLY_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)-nightly\.(\d{8})\.(\d+)$")
@@ -388,6 +379,43 @@ def select_nightlies_to_prune(
     return unprotected[unprotected_slots:]
 
 
+def format_nightly_feed_body(
+    repo: str,
+    *,
+    target_tag: str | None = None,
+) -> str:
+    """Format the fixed ``nightly`` OTA feed release body with direct installer links."""
+    _validate_repo(repo)
+    releases_url = f"https://github.com/{repo}/releases"
+    if target_tag is not None and target_tag != "":
+        if not is_immutable_nightly_tag(target_tag):
+            raise ValueError(
+                "Nightly update feed target tag must be an immutable nightly tag, "
+                f"got {target_tag!r}"
+            )
+        target_url = f"https://github.com/{repo}/releases/tag/{target_tag}"
+        return (
+            "This pre-release serves solely as the OTA update metadata feed (`latest.json`) "
+            "for Autra desktop clients on the `nightly` channel.\n\n"
+            f"- **Latest nightly installers**: [`{target_tag}`]({target_url})\n"
+            f"- **All releases**: [GitHub Releases]({releases_url})\n"
+            "- Do not delete this release or its `nightly` tag; installed clients check "
+            "`releases/download/nightly/latest.json` for updates.\n"
+            "- Do not download installers from this entry. Download versioned nightly "
+            "installers and view changelogs from the linked release above or "
+            f"[GitHub Releases]({releases_url})."
+        )
+    return (
+        "This pre-release serves solely as the OTA update metadata feed (`latest.json`) "
+        "for Autra desktop clients on the `nightly` channel.\n\n"
+        f"- **All releases**: [GitHub Releases]({releases_url})\n"
+        "- Do not delete this release or its `nightly` tag; installed clients check "
+        "`releases/download/nightly/latest.json` for updates.\n"
+        "- Do not download installers from this entry. Download versioned nightly "
+        f"installers and view changelogs from [GitHub Releases]({releases_url})."
+    )
+
+
 def format_nightly_release_body(
     *,
     version: str,
@@ -717,12 +745,14 @@ def ensure_nightly_feed_release(
     repo: str,
     *,
     commit_sha: str,
+    target_tag: str | None = None,
     releases: Sequence[Mapping[str, Any]] | None = None,
     runner: CommandRunner = subprocess.run,
 ) -> dict[str, Any]:
     """Ensure the fixed ``nightly`` OTA feed pre-release exists without deleting or re-tagging it."""
     _validate_repo(repo)
     sha = _validate_commit_sha(commit_sha)
+    feed_body = format_nightly_feed_body(repo, target_tag=target_tag)
     release_list = (
         list(releases) if releases is not None else fetch_releases(repo, runner=runner)
     )
@@ -732,7 +762,7 @@ def ensure_nightly_feed_release(
         feed_id = _validate_release_id(existing["id"])
         needs_update = (
             existing.get("name") != NIGHTLY_FEED_NAME
-            or (existing.get("body") or "") != NIGHTLY_FEED_BODY
+            or (existing.get("body") or "") != feed_body
             or bool(existing.get("draft", False))
             or not bool(existing.get("prerelease", False))
         )
@@ -740,7 +770,7 @@ def ensure_nightly_feed_release(
             return existing
         patch_payload = {
             "name": NIGHTLY_FEED_NAME,
-            "body": NIGHTLY_FEED_BODY,
+            "body": feed_body,
             "draft": False,
             "prerelease": True,
             "make_latest": "false",
@@ -758,7 +788,7 @@ def ensure_nightly_feed_release(
         "tag_name": NIGHTLY_FEED_TAG,
         "target_commitish": sha,
         "name": NIGHTLY_FEED_NAME,
-        "body": NIGHTLY_FEED_BODY,
+        "body": feed_body,
         "draft": False,
         "prerelease": True,
         "make_latest": "false",
@@ -838,9 +868,10 @@ def check_nightly_feed_needs_heal(
     feed_release = _find_nightly_feed_release(releases)
     if feed_release is None:
         return True
+    expected_body = format_nightly_feed_body(repo, target_tag=latest_tag)
     if (
         feed_release.get("name") != NIGHTLY_FEED_NAME
-        or (feed_release.get("body") or "") != NIGHTLY_FEED_BODY
+        or (feed_release.get("body") or "") != expected_body
         or bool(feed_release.get("draft", False))
         or not bool(feed_release.get("prerelease", False))
     ):
@@ -952,7 +983,11 @@ def sync_nightly_update_feed(
                 return False
 
     feed_release = ensure_nightly_feed_release(
-        repo, commit_sha=sha, releases=releases, runner=runner
+        repo,
+        commit_sha=sha,
+        target_tag=source_tag,
+        releases=releases,
+        runner=runner,
     )
     feed_id = _validate_release_id(feed_release["id"])
 

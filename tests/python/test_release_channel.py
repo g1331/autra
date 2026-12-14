@@ -16,7 +16,6 @@ from unittest import mock
 
 from autosar_tooling.release_channel import (
     DEFAULT_NIGHTLY_RETENTION,
-    NIGHTLY_FEED_BODY,
     NIGHTLY_FEED_NAME,
     NIGHTLY_FEED_TAG,
     build_nightly_version,
@@ -25,6 +24,7 @@ from autosar_tooling.release_channel import (
     detect_newer_nightly_feed_target,
     ensure_nightly_feed_release,
     extract_manifest_referenced_tags,
+    format_nightly_feed_body,
     format_nightly_release_body,
     is_immutable_nightly_tag,
     is_stable_release_tag,
@@ -457,8 +457,25 @@ class DraftAndPublishOrchestrationTests(unittest.TestCase):
 
 
 class NightlyFeedPointerTests(unittest.TestCase):
+    def test_format_nightly_feed_body_includes_direct_tag_and_releases_links(self):
+        target_tag = "v0.2.1-nightly.20261214.50"
+        body = format_nightly_feed_body(REPO, target_tag=target_tag)
+        self.assertIn(f"https://github.com/{REPO}/releases/tag/{target_tag}", body)
+        self.assertIn(f"https://github.com/{REPO}/releases", body)
+        self.assertNotIn("listed above", body)
+
+        fallback_body = format_nightly_feed_body(REPO)
+        self.assertIn(f"https://github.com/{REPO}/releases", fallback_body)
+        self.assertNotIn("listed above", fallback_body)
+
+        for bad_tag in (NIGHTLY_FEED_TAG, "v0.2.0", "untagged-abc"):
+            with self.subTest(bad_tag=bad_tag), self.assertRaises(ValueError):
+                format_nightly_feed_body(REPO, target_tag=bad_tag)
+
     def test_ensure_nightly_feed_patches_legacy_release_without_deleting_or_retagging(self):
         commands: list[tuple[list[str], str | None]] = []
+        target_tag = "v0.1.1-nightly.20261209.42"
+        expected_body = format_nightly_feed_body(REPO, target_tag=target_tag)
         legacy_feed = _make_release(
             release_id=473311177,
             tag_name=NIGHTLY_FEED_TAG,
@@ -473,11 +490,13 @@ class NightlyFeedPointerTests(unittest.TestCase):
             if "--paginate" in cmd:
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[legacy_feed]]), "")
             if "--method" in cmd and "PATCH" in cmd:
-                updated = dict(legacy_feed, name=NIGHTLY_FEED_NAME, body=NIGHTLY_FEED_BODY)
+                updated = dict(legacy_feed, name=NIGHTLY_FEED_NAME, body=expected_body)
                 return subprocess.CompletedProcess(cmd, 0, json.dumps(updated), "")
             raise AssertionError(f"Unexpected command: {cmd}")
 
-        result = ensure_nightly_feed_release(REPO, commit_sha=SHA_HEAD, runner=fake_runner)
+        result = ensure_nightly_feed_release(
+            REPO, commit_sha=SHA_HEAD, target_tag=target_tag, runner=fake_runner
+        )
         self.assertEqual(result["id"], 473311177)
         self.assertEqual(len(commands), 2)
         patch_payload = json.loads(commands[1][1] or "")
@@ -485,7 +504,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
             patch_payload,
             {
                 "name": NIGHTLY_FEED_NAME,
-                "body": NIGHTLY_FEED_BODY,
+                "body": expected_body,
                 "draft": False,
                 "prerelease": True,
                 "make_latest": "false",
@@ -498,25 +517,30 @@ class NightlyFeedPointerTests(unittest.TestCase):
 
     def test_ensure_nightly_feed_is_noop_when_metadata_already_matches(self):
         commands: list[list[str]] = []
+        target_tag = "v0.1.1-nightly.20261209.42"
         clean_feed = _make_release(
             release_id=473311177,
             tag_name=NIGHTLY_FEED_TAG,
             published_at="2026-12-08T06:21:53Z",
             prerelease=True,
             name=NIGHTLY_FEED_NAME,
-            body=NIGHTLY_FEED_BODY,
+            body=format_nightly_feed_body(REPO, target_tag=target_tag),
         )
 
         def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
             commands.append(cmd)
             return subprocess.CompletedProcess(cmd, 0, json.dumps([[clean_feed]]), "")
 
-        result = ensure_nightly_feed_release(REPO, commit_sha=SHA_HEAD, runner=fake_runner)
+        result = ensure_nightly_feed_release(
+            REPO, commit_sha=SHA_HEAD, target_tag=target_tag, runner=fake_runner
+        )
         self.assertEqual(result["id"], 473311177)
         self.assertEqual(len(commands), 1)
 
     def test_ensure_nightly_feed_creates_once_on_fresh_repository(self):
         commands: list[tuple[list[str], str | None]] = []
+        target_tag = "v0.1.1-nightly.20261209.42"
+        expected_body = format_nightly_feed_body(REPO, target_tag=target_tag)
 
         def fake_runner(cmd: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
             commands.append((cmd, kwargs.get("input")))
@@ -531,12 +555,14 @@ class NightlyFeedPointerTests(unittest.TestCase):
                 )
             raise AssertionError(f"Unexpected command: {cmd}")
 
-        result = ensure_nightly_feed_release(REPO, commit_sha=SHA_HEAD, runner=fake_runner)
+        result = ensure_nightly_feed_release(
+            REPO, commit_sha=SHA_HEAD, target_tag=target_tag, runner=fake_runner
+        )
         self.assertEqual(result["id"], 9991)
         payload = json.loads(commands[1][1] or "")
         self.assertEqual(payload["tag_name"], NIGHTLY_FEED_TAG)
         self.assertEqual(payload["name"], NIGHTLY_FEED_NAME)
-        self.assertEqual(payload["body"], NIGHTLY_FEED_BODY)
+        self.assertEqual(payload["body"], expected_body)
         self.assertFalse(payload["draft"])
         self.assertTrue(payload["prerelease"])
         self.assertEqual(payload["make_latest"], "false")
@@ -587,6 +613,9 @@ class NightlyFeedPointerTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
             if cmd[:4] == ["gh", "api", "--method", "PATCH"] and cmd[4].endswith(f"/releases/{feed_id}"):
                 events.append("patch-feed-metadata")
+                patch_body = json.loads(kwargs.get("input") or "")["body"]
+                self.assertIn(f"https://github.com/{REPO}/releases/tag/{source_tag}", patch_body)
+                self.assertIn(f"https://github.com/{REPO}/releases", patch_body)
                 return subprocess.CompletedProcess(cmd, 0, json.dumps({"id": int(feed_id)}), "")
             if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
                 events.append("upload-feed-manifest")
@@ -653,7 +682,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     published_at="2026-12-08T06:21:53Z",
                     prerelease=True,
                     name=NIGHTLY_FEED_NAME,
-                    body=NIGHTLY_FEED_BODY,
+                    body=format_nightly_feed_body(REPO, target_tag=source_tag),
                 )
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
             if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
@@ -711,7 +740,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     published_at="2026-12-08T06:21:53Z",
                     prerelease=True,
                     name=NIGHTLY_FEED_NAME,
-                    body=NIGHTLY_FEED_BODY,
+                    body=format_nightly_feed_body(REPO, target_tag=source_tag),
                 )
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
             if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
@@ -786,7 +815,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     published_at="2026-12-08T06:21:53Z",
                     prerelease=True,
                     name=NIGHTLY_FEED_NAME,
-                    body=NIGHTLY_FEED_BODY,
+                    body=format_nightly_feed_body(REPO, target_tag=source_tag),
                 )
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
             if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
@@ -833,7 +862,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     published_at="2026-12-08T06:21:53Z",
                     prerelease=True,
                     name=NIGHTLY_FEED_NAME,
-                    body=NIGHTLY_FEED_BODY,
+                    body=format_nightly_feed_body(REPO, target_tag=source_tag),
                 )
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
             if cmd[-1].endswith("/releases/473311177/assets?per_page=100"):
@@ -941,7 +970,7 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     published_at="2026-12-08T06:21:53Z",
                     prerelease=True,
                     name=NIGHTLY_FEED_NAME,
-                    body=NIGHTLY_FEED_BODY,
+                    body=format_nightly_feed_body(REPO, target_tag=source_tag),
                 )
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
             if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
@@ -1374,7 +1403,7 @@ class ScheduledFeedSelfHealTests(unittest.TestCase):
             published_at="2026-12-08T06:00:00Z",
             prerelease=True,
             name=NIGHTLY_FEED_NAME,
-            body=NIGHTLY_FEED_BODY,
+            body=format_nightly_feed_body(REPO, target_tag=latest_tag),
         )
 
         def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
@@ -1429,7 +1458,7 @@ class ScheduledFeedSelfHealTests(unittest.TestCase):
             published_at="2026-12-08T06:00:00Z",
             prerelease=True,
             name=NIGHTLY_FEED_NAME,
-            body=NIGHTLY_FEED_BODY,
+            body=format_nightly_feed_body(REPO, target_tag=latest_tag),
         )
         releases = [latest_nightly, feed_release]
 
@@ -1481,7 +1510,18 @@ class ScheduledFeedSelfHealTests(unittest.TestCase):
             )
         )
 
-        # 3. Unsigned nightly release (no latest.json) -> no heal needed.
+        # 3. Feed body missing direct link to latest_tag -> needs heal.
+        stale_body_feed = dict(feed_release, body="Legacy body without direct nightly link")
+        self.assertTrue(
+            check_nightly_feed_needs_heal(
+                REPO,
+                latest_nightly=latest_nightly,
+                releases=[latest_nightly, stale_body_feed],
+                runner=healthy_runner,
+            )
+        )
+
+        # 4. Unsigned nightly release (no latest.json) -> no heal needed.
         def unsigned_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(
                 cmd, 0, json.dumps([[{"id": 2002, "name": "Autra.AppImage"}]]), ""

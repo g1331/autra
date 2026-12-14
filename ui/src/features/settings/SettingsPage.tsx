@@ -16,6 +16,7 @@ import { Tabs, tabPanelProps } from '../project/Tabs';
 import { projectNeedsSave } from '../project/state';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
+import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 import { DEFAULT_UI_ZOOM_PERCENT, sanitizeUiZoomPercent, UI_ZOOM_PRESETS } from '../../app/uiZoom';
 import { iconSize } from '../../shared/ui/icons';
 import { normalizeToolDraft } from './state';
@@ -699,7 +700,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               <KeyValueRow label={t('shell.settings.currentVersion')}>
                 <div className="settings-update-controls">
                   <span className="mono settings-value-strong">
-                    {c.capabilities?.appVersion ?? '0.2.0'}
+                    {c.capabilities?.appVersion ?? FALLBACK_APP_VERSION}
                   </span>
                   <button
                     type="button"

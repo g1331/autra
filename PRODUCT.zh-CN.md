@@ -46,7 +46,7 @@ Vector MICROSAR Classic＋DaVinci Configurator、EB tresos AutoCore＋Studio 是
 ### 当前基线
 
 - 当前采用 CP／FO R24-11，支持有界多文件 ARXML 导入、保留安全的未支持内容、差异预览、保存重开、校验及独立 C99 主机工程生成。任意 ARXML 输入不等于完整 ECU Extract／BSW／SWC 输入覆盖。
-- 已有主机多路 CAN 通道、11／29 位混合 ID、Classical 与 CAN FD 数据通路（最高 64 字节填充）、8／16／32 位有符号／无符号及 Intel／Motorola 信号布局、跨通道直通 I-PDU 网关及有限物理 Classical DoCAN 诊断（0x10／0x3E／0x22）。容量、SID／子功能与目标差异以当前实现、[README](README.zh-CN.md)和[运行时说明](runtime/README.md)为准；这些不是完整 CAN、UDS 或存储标准支持。
+- 已发布 `v0.2.0`（M2），M3（`v0.3.0`）进行中。已有主机多路 CAN 通道、11／29 位混合 ID、Classical 与 CAN FD 数据通路（最高 64 字节填充）、8／16／32 位有符号／无符号及 Intel／Motorola 信号布局、跨通道直通 I-PDU 网关、`CanSM`／`CanNm`／`Nm`／`ComM` 网络管理与 L1/L2 Bus-Off 恢复、物理 Classical DoCAN UDS 诊断（`0x10`／`0x3E`／`0x22`／`0x2E`／`0x27`／`0x31`／`0x19`／`0x14`／`0x85`）、`Dem` 故障事件与 ISO 14229-1 8-bit DTC 状态解析，以及 `Crc`／`Fls`／`Fee`／`NvM` 双 Bank 虚拟 NOR 掉电持久化（热重启与冷复位）。容量、SID／子功能与目标差异以当前实现、[README](README.zh-CN.md) 和 [运行时说明](runtime/README.md) 为准；这些不是完整 CAN、UDS 或存储标准支持。
 - 集成 ECU 目标交付标准 `CMakeLists.txt + Ninja + ctest` 离线工程包，采用直接合入 `third_party/freertos/` 的定制内核＋自有 AUTOSAR OS 语义＋单核 SC1 调度。
 - 固定单核 SC1 行为与独立交接已在受控 Win64 主机目标上有验证记录。结论绑定实际版次、配置、目标、工具链及证据；任意用户工程仍需复验，不继承参考工程的通过结果。
 - 生成、预检、构建与行为验证是不同状态。旧二进制、部分成功或未运行结果不能显示为当前配置已完成验证。
