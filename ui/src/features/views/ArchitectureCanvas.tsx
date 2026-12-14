@@ -355,11 +355,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           <p className="stage-subtitle mono">
             {t('editor.arch.summary', {
               channels: arch.summary.channels,
-              frames: arch.summary.frames,
-              signals: arch.summary.signals,
-              services: arch.summary.udsServices,
-              dids: arch.summary.dids,
-              tasks: arch.summary.tasks,
+              frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
+              signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
+              services: t('editor.arch.unitUdsService', { count: arch.summary.udsServices }),
+              dids: t('editor.arch.unitDid', { count: arch.summary.dids }),
+              tasks: t('editor.arch.unitSlot', { count: arch.summary.tasks }),
             })}
           </p>
         </div>
@@ -525,18 +525,18 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     title={
                       swc.periodMs
                         ? t('editor.arch.swcMetricPeriodic', {
-                            ports: swc.portCount,
+                            count: swc.portCount,
                             periodMs: swc.periodMs,
                           })
-                        : t('editor.arch.swcMetricPorts', { ports: swc.portCount })
+                        : t('editor.arch.swcMetricPorts', { count: swc.portCount })
                     }
                   >
                     {swc.periodMs
                       ? t('editor.arch.swcMetricPeriodic', {
-                          ports: swc.portCount,
+                          count: swc.portCount,
                           periodMs: swc.periodMs,
                         })
-                      : t('editor.arch.swcMetricPorts', { ports: swc.portCount })}
+                      : t('editor.arch.swcMetricPorts', { count: swc.portCount })}
                   </div>
                 </button>
               ))
@@ -581,9 +581,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               <div className="mod-wide-right">
                 <span className="mod-metric mono" title={arch.modules.RTE.metric}>
                   {t('editor.arch.rteMetric', {
-                    runnables: arch.summary.runnables || arch.summary.tasks,
-                    ports: arch.summary.ports,
-                    tasks: arch.summary.tasks,
+                    runnables: t('editor.arch.unitRunnable', {
+                      count: arch.summary.runnables || arch.summary.tasks,
+                    }),
+                    ports: t('editor.arch.unitPort', { count: arch.summary.ports }),
+                    tasks: t('editor.arch.unitSlot', { count: arch.summary.tasks }),
                   })}
                 </span>
                 {renderStatus(arch.modules.RTE)}
@@ -648,7 +650,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               </div>
               {renderModuleCard('NvM', {
                 metricOverride: arch.modules.NvM.present
-                  ? t('editor.arch.nvmMetric', { blocks: diag.nvm.blocks.length })
+                  ? t('editor.arch.nvmMetric', { count: diag.nvm.blocks.length })
                   : t('editor.arch.notConfigured'),
               })}
               {renderModuleCard('Fee', {
@@ -678,14 +680,14 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               <div className="comm-subrow cols-3-main">
                 {renderModuleCard('Com', {
                   metricOverride: t('editor.arch.comMetric', {
-                    frames: arch.summary.frames,
-                    signals: arch.summary.signals,
+                    frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
+                    signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
                   }),
                 })}
                 {renderModuleCard('Dcm', {
                   metricOverride: t('editor.arch.dcmMetric', {
                     services: diag.enabledServiceCount,
-                    dids: arch.summary.dids,
+                    count: arch.summary.dids,
                   }),
                 })}
                 {renderModuleCard('CanSM', {
@@ -722,7 +724,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               <div className="comm-subrow cols-3">
                 {renderModuleCard('PduR', {
                   metricOverride: t('editor.arch.pdurMetric', {
-                    routes: comm.routes.length,
+                    count: comm.routes.length,
                     gateways: comm.gatewayCount,
                   }),
                 })}
@@ -739,7 +741,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 {renderModuleCard('CanIf', {
                   metricOverride: t('editor.arch.canifMetric', {
                     channels: Math.max(1, arch.summary.channels),
-                    frames: arch.summary.frames,
+                    count: arch.summary.frames,
                   }),
                 })}
                 {renderModuleCard('CanTrcv', {

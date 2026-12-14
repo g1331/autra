@@ -81,14 +81,14 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
 
   if (!c.projection) {
     return (
-      <div className="document-page stage-wide">
+      <div className="document-page stage-fluid">
         <p className="empty-state">{t('editor.tree.loading')}</p>
       </div>
     );
   }
 
   return (
-    <div className="document-page stage-wide sched-stage" data-testid="scheduling-view">
+    <div className="document-page stage-fluid sched-stage" data-testid="scheduling-view">
       <header className="stage-header">
         <div className="stage-title-group">
           <h1>

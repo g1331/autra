@@ -108,18 +108,35 @@ export function matchUiZoomShortcut(
 /**
  * Updates `document.documentElement.dataset.uiZoom` and, inside the Tauri desktop
  * runtime, drives native WebView2 / WebKitGTK vector zoom via `setZoom(factor)`.
- * Never uses CSS `zoom` and fails safe in browser / jsdom environments.
+ * Outside Tauri (e.g. `npm run dev` browser preview), applies a CSS `zoom` fallback
+ * across 80%–175% while leaving native Tauri WebView zoom untouched.
  */
 export async function applyUiZoom(percent: UiZoomPercent): Promise<void> {
   const safe = sanitizeUiZoomPercent(percent);
+  const scale = safe / 100;
+  const nativeTauri = isTauri();
   if (typeof document !== 'undefined') {
-    document.documentElement.dataset.uiZoom = String(safe);
+    const root = document.documentElement;
+    root.dataset.uiZoom = String(safe);
+    if (nativeTauri) {
+      delete root.dataset.uiZoomMode;
+      root.style.zoom = '';
+      root.style.removeProperty('--ui-zoom-scale');
+    } else if (safe === DEFAULT_UI_ZOOM_PERCENT) {
+      root.dataset.uiZoomMode = 'css';
+      root.style.zoom = '';
+      root.style.removeProperty('--ui-zoom-scale');
+    } else {
+      root.dataset.uiZoomMode = 'css';
+      root.style.zoom = `${safe}%`;
+      root.style.setProperty('--ui-zoom-scale', String(scale));
+    }
   }
-  if (!isTauri()) return;
+  if (!nativeTauri) return;
   try {
     const webview = getCurrentWebview();
     if (typeof webview?.setZoom === 'function') {
-      await webview.setZoom(safe / 100);
+      await webview.setZoom(scale);
     }
   } catch {
     // Fail safe when native webview bridge is unavailable or mocked without setZoom.

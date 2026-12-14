@@ -80,6 +80,9 @@ beforeEach(() => {
   nativeMock.setZoom.mockResolvedValue(undefined);
   localStorage.clear();
   delete document.documentElement.dataset.uiZoom;
+  delete document.documentElement.dataset.uiZoomMode;
+  document.documentElement.style.zoom = '';
+  document.documentElement.style.removeProperty('--ui-zoom-scale');
   previewLanguage('zh-CN');
 });
 
@@ -87,6 +90,9 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   delete document.documentElement.dataset.uiZoom;
+  delete document.documentElement.dataset.uiZoomMode;
+  document.documentElement.style.zoom = '';
+  document.documentElement.style.removeProperty('--ui-zoom-scale');
   previewLanguage('system');
 });
 
@@ -166,6 +172,9 @@ test('app-shell and dialogs adapt height bounds to zoomed CSS viewports without 
   expect(appShellRule).not.toMatch(/min-height:\s*560px\s*;/);
   expect(appShellRule).toMatch(/min-height:\s*min\(560px,\s*100dvh\)/);
   expect(appShellRule).toMatch(/min-width:\s*0/);
+  expect(shellCss).toMatch(
+    /:root\[data-ui-zoom-mode='css'\]\s+\.app-shell\s*\{[^}]*height:\s*calc\(100dvh \/ var\(--ui-zoom-scale,\s*1\)\);/s,
+  );
 
   const toolRailRule = shellCss.match(/\.tool-rail\s*\{[^}]*\}/)?.[0] ?? '';
   expect(toolRailRule).toMatch(/overflow-y:\s*auto/);
@@ -174,13 +183,74 @@ test('app-shell and dialogs adapt height bounds to zoomed CSS viewports without 
   expect(dialogCss).toMatch(/height:\s*min\(640px,\s*90dvh,\s*calc\(100dvh - 24px\)\)/);
 });
 
-test('non-Tauri runtime fails safe without invoking native setZoom while updating dataset', async () => {
+test('non-Tauri browser preview applies CSS zoom fallback across 80%–175% without invoking native setZoom', async () => {
   nativeMock.isTauri = false;
   await expect(applyUiZoom(135)).resolves.toBeUndefined();
   expect(document.documentElement.dataset.uiZoom).toBe('135');
+  expect(document.documentElement.dataset.uiZoomMode).toBe('css');
+  expect(document.documentElement.style.zoom).toBe('135%');
+  expect(document.documentElement.style.getPropertyValue('--ui-zoom-scale')).toBe('1.35');
   expect(nativeMock.setZoom).not.toHaveBeenCalled();
-  expect(document.documentElement.style.zoom).toBeFalsy();
   expect(document.body.style.zoom).toBeFalsy();
+
+  await expect(applyUiZoom(80)).resolves.toBeUndefined();
+  expect(document.documentElement.dataset.uiZoom).toBe('80');
+  expect(document.documentElement.style.zoom).toBe('80%');
+  expect(document.documentElement.style.getPropertyValue('--ui-zoom-scale')).toBe('0.8');
+
+  await expect(applyUiZoom(100)).resolves.toBeUndefined();
+  expect(document.documentElement.dataset.uiZoom).toBe('100');
+  expect(document.documentElement.dataset.uiZoomMode).toBe('css');
+  expect(document.documentElement.style.zoom).toBe('');
+  expect(document.documentElement.style.getPropertyValue('--ui-zoom-scale')).toBe('');
+
+  // Switching back to Tauri clears CSS fallback attributes and drives native setZoom exclusively.
+  nativeMock.isTauri = true;
+  await expect(applyUiZoom(125)).resolves.toBeUndefined();
+  expect(document.documentElement.dataset.uiZoom).toBe('125');
+  expect(document.documentElement.dataset.uiZoomMode).toBeUndefined();
+  expect(document.documentElement.style.zoom).toBe('');
+  expect(document.documentElement.style.getPropertyValue('--ui-zoom-scale')).toBe('');
+  expect(nativeMock.setZoom).toHaveBeenCalledWith(1.25);
+});
+
+test('non-Tauri browser preview handles Ctrl+= / Ctrl+- / Ctrl+0 shortcuts via CSS zoom fallback', async () => {
+  nativeMock.isTauri = false;
+  render(React.createElement(App));
+
+  await waitFor(() => {
+    expect(document.documentElement.dataset.uiZoom).toBe('100');
+    expect(document.documentElement.dataset.uiZoomMode).toBe('css');
+  });
+  expect(document.documentElement.style.zoom).toBe('');
+
+  act(() => {
+    fireEvent.keyDown(window, { key: '=', code: 'Equal', ctrlKey: true });
+    fireEvent.keyDown(window, { key: '=', code: 'Equal', ctrlKey: true });
+  });
+  await waitFor(() => {
+    expect(document.documentElement.dataset.uiZoom).toBe('125');
+    expect(document.documentElement.style.zoom).toBe('125%');
+    expect(document.documentElement.style.getPropertyValue('--ui-zoom-scale')).toBe('1.25');
+  });
+
+  act(() => {
+    fireEvent.keyDown(window, { key: '-', code: 'Minus', ctrlKey: true });
+  });
+  await waitFor(() => {
+    expect(document.documentElement.dataset.uiZoom).toBe('110');
+    expect(document.documentElement.style.zoom).toBe('110%');
+  });
+
+  act(() => {
+    fireEvent.keyDown(window, { key: '0', code: 'Digit0', ctrlKey: true });
+  });
+  await waitFor(() => {
+    expect(document.documentElement.dataset.uiZoom).toBe('100');
+    expect(document.documentElement.style.zoom).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--ui-zoom-scale')).toBe('');
+  });
+  expect(nativeMock.setZoom).not.toHaveBeenCalled();
 });
 
 test('startup restores persisted zoom factor via Tauri native setZoom without CSS zoom', async () => {

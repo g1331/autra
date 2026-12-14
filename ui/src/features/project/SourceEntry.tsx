@@ -502,13 +502,15 @@ export function SourceEntry({
                       onClick={() => c.openProjectEntry(id)}
                     >
                       <div className="entry-card-head">
-                        <span className="entry-card-icon" aria-hidden="true">
-                          <Icon size={iconSize.control} />
-                        </span>
+                        <div className="entry-card-head-top">
+                          <span className="entry-card-icon" aria-hidden="true">
+                            <Icon size={iconSize.control} />
+                          </span>
+                          {badge ? <span className="entry-card-badge">{badge}</span> : null}
+                        </div>
                         <span className="entry-card-meta mono" title={meta}>
                           {meta}
                         </span>
-                        {badge ? <span className="entry-card-badge">{badge}</span> : null}
                       </div>
                       <p className="entry-card-desc">{t(descKey)}</p>
                       <div className="entry-card-cta">

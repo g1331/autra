@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage } from '../src/i18n';
@@ -164,14 +165,14 @@ describe('site-wide 3+1 stage-width token hierarchy', () => {
     },
     {
       name: 'DiagnosticsView',
-      tier: 'stage-wide',
+      tier: 'stage-fluid',
       renderView: () =>
         render(React.createElement(DiagnosticsView, { controller: makeController() })),
       select: (view) => view.getByTestId('diagnostics-view'),
     },
     {
       name: 'SchedulingView',
-      tier: 'stage-wide',
+      tier: 'stage-fluid',
       renderView: () =>
         render(React.createElement(SchedulingView, { controller: makeController() })),
       select: (view) => view.getByTestId('scheduling-view'),
@@ -417,5 +418,273 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
     const paths = [...svg.querySelectorAll('path')].map((node) => node.getAttribute('d'));
     // Can (bottom=1130) -> VHOST (top=1260) connector must extend past 1040px intact
     expect(paths.some((d) => d.includes('1130.0') && d.includes('1260.0'))).toBe(true);
+  });
+});
+
+describe('#911: DX Node engine range, SchedulingView boundary copy, welcome card, breadcrumbs, long DID, and EN plurals', () => {
+  const css = workbenchStyles();
+
+  test('ui/package.json relaxes engines.node for Node 22/24 LTS while .node-version remains pinned to 24', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+    const nodeVersion = readFileSync('../.node-version', 'utf8').trim();
+    expect(pkg.engines.node).toBe('>=22.0.0 <25');
+    expect(pkg.engines.npm).toBe('>=10 <12');
+    expect(lock.packages[''].engines.node).toBe(pkg.engines.node);
+    expect(lock.packages[''].engines.npm).toBe(pkg.engines.npm);
+    expect(nodeVersion).toBe('24');
+  });
+
+  test('SchedulingView boundary banner reflects shipped SC1 multi-task, alarm/counter, and ISR support in zh-CN and en', () => {
+    for (const [lang, expectedTokens, forbiddenTokens] of [
+      ['zh-CN', ['SC1 调度边界', '多任务', 'ISR', '标准模块树'], ['规划在后续多任务 OS 阶段支持']],
+      [
+        'en',
+        ['SC1 scheduling scope', 'multi-tasking', 'ISR', 'Os module tree'],
+        ['planned for multi-task OS support'],
+      ],
+    ]) {
+      previewLanguage(lang);
+      const view = render(React.createElement(SchedulingView, { controller: makeController() }));
+      const notice = view.getByTestId('sched-boundary-notice').textContent ?? '';
+      for (const token of expectedTokens) expect(notice).toContain(token);
+      for (const token of forbiddenTokens) expect(notice).not.toContain(token);
+      cleanup();
+    }
+  });
+
+  test('Welcome page first card isolates icon + Recommended badge on top row so meta tag gets full card width', () => {
+    previewLanguage('en');
+    const view = render(
+      React.createElement(SourceEntry, {
+        controller: makeController({ workspace: null }),
+        logo: 'logo.svg',
+      }),
+    );
+    const featured = view.container.querySelector('.entry-card.is-featured');
+    expect(featured).not.toBeNull();
+    const headTop = featured.querySelector('.entry-card-head-top');
+    const meta = featured.querySelector('.entry-card-meta');
+    expect(headTop).not.toBeNull();
+    expect(headTop.querySelector('.entry-card-icon')).not.toBeNull();
+    expect(headTop.querySelector('.entry-card-badge')?.textContent).toBe('Recommended');
+    expect(headTop.contains(meta)).toBe(false);
+    expect(meta?.textContent).toBe('.dbc → ARXML · CAN / FD');
+    expect(css).toMatch(/\.entry-card-head\s*\{[^}]*flex-direction:\s*column;/s);
+    expect(css).toMatch(/\.entry-card-head-top\s*\{[^}]*justify-content:\s*space-between;/s);
+  });
+
+  test('1280px compact topbar rules shrink project chip first and reclaim search kbd + spacer slack for breadcrumbs', () => {
+    expect(css).toMatch(/\.project-chip\s*\{[^}]*flex:\s*0 3 auto;/s);
+    expect(css).toMatch(/\.crumb-active\s*\{[^}]*flex:\s*0 0\.5 auto;/s);
+    expect(css).toMatch(
+      /@media\s*\(max-width:\s*1320px\)\s*\{[\s\S]*\.toolbar-search\s*>\s*kbd\s*\{\s*display:\s*none;/,
+    );
+  });
+
+  test('DiagnosticsView caps long DID identifier column width with ellipsis + full title so length and action columns stay visible', () => {
+    previewLanguage('zh-CN');
+    const longDidName = 'VehicleCalibrationExtendedDiagnosticDataId';
+    const dcmMod = {
+      objectId: 'mod-dcm',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Config/Dcm',
+      shortName: 'Dcm',
+      kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm',
+      writable: true,
+      reason: null,
+    };
+    const didObj = {
+      objectId: 'did-long',
+      parentId: 'mod-dcm',
+      sourceId: 's1',
+      path: `/Config/Dcm/DcmConfigSet/DcmDsp/${longDidName}`,
+      shortName: longDidName,
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid',
+      writable: true,
+      reason: null,
+    };
+    const didIdField = {
+      fieldId: 'f-did-long-id',
+      objectId: 'did-long',
+      definitionId: 'DcmDspDidIdentifier',
+      elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+      kind: 'integer',
+      lowerMultiplicity: 1,
+      upperMultiplicity: 1,
+      unit: null,
+      minimum: null,
+      maximum: null,
+      enumeration: [],
+      defaultValue: null,
+      defaultOrigin: null,
+      referenceDestinations: [],
+      description: null,
+      writable: true,
+      reason: null,
+      current: { state: 'explicit', value: { kind: 'integer', lexeme: '61840' } },
+      reference: null,
+      linkedEdit: null,
+    };
+    const c = makeController({
+      projection: {
+        ...makeController().projection,
+        objects: [dcmMod, didObj],
+        fields: [didIdField],
+      },
+    });
+    const view = render(React.createElement(DiagnosticsView, { controller: c }));
+    const nameCell = view.container.querySelector('tr[data-did-row="did-long"] td.col-did-name');
+    expect(nameCell).not.toBeNull();
+    expect(nameCell.getAttribute('title')).toBe(longDidName);
+    expect(nameCell.querySelector('.cell-ellipsis')?.textContent).toBe(longDidName);
+    expect(css).toMatch(
+      /\.diag-did-table\s+\.col-did-name\s+\.cell-ellipsis\s*\{[^}]*max-width:\s*clamp\(/s,
+    );
+  });
+
+  test('ArchitectureCanvas renders grammatically correct English singular and plural metrics for NvM and sibling cards', () => {
+    previewLanguage('en');
+    const makeMod = (name) => ({
+      objectId: `mod-${name.toLowerCase()}`,
+      parentId: null,
+      sourceId: 's1',
+      path: `/Config/${name}`,
+      shortName: name,
+      kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+      definitionId: `/AUTOSAR/EcucDefs/${name}`,
+      writable: true,
+      reason: null,
+    });
+    const makeBlock = (idx) => ({
+      objectId: `nvm-blk-${idx}`,
+      parentId: 'mod-nvm',
+      sourceId: 's1',
+      path: `/Config/NvM/NvMBlock_${idx}`,
+      shortName: `NvMBlock_${idx}`,
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor',
+      writable: true,
+      reason: null,
+    });
+    const baseModules = ['Os', 'Rte', 'BswM', 'Com', 'Dcm', 'PduR', 'CanIf', 'NvM'].map(makeMod);
+    const singleDid = {
+      objectId: 'did-1',
+      parentId: 'mod-dcm',
+      sourceId: 's1',
+      path: '/Config/Dcm/DcmConfigSet/DcmDsp/SingleDid',
+      shortName: 'SingleDid',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid',
+      writable: true,
+      reason: null,
+    };
+    const singleInspection = {
+      fingerprint: 'fp:1',
+      valid: true,
+      issues: [],
+      description: {
+        channels: [],
+        endpoints: [],
+        signals: [],
+        gateways: [],
+        schedule: {
+          task: '/Config/Os/Task_Ecu',
+          taskPriority: 10,
+          counterTickMs: 1,
+          entities: [
+            {
+              task: '/Config/Os/Task_Ecu',
+              alarm: '/Config/Os/Alarm_App_10ms',
+              periodMs: 10,
+              application: true,
+              symbol: 'SwcApp_10ms',
+            },
+          ],
+        },
+        composition: {
+          components: [
+            {
+              component: '/Swc/SwcApp',
+              instance: '/Comp/SwcApp',
+              dataPorts: [
+                {
+                  path: '/Swc/SwcApp/Speed',
+                  name: 'Speed',
+                  read: true,
+                  elementName: 'Speed',
+                  cType: 'uint16',
+                  runnable: 'SwcApp_10ms',
+                },
+              ],
+              operations: [],
+              modePorts: [],
+              runnables: [{ name: 'SwcApp_10ms', periodMs: 10 }],
+            },
+          ],
+        },
+        modeRuntime: { rules: [{ name: 'StartupRule' }] },
+        persistence: { blocks: [{ blockId: 2 }] },
+      },
+    };
+
+    const singleView = render(
+      React.createElement(ArchitectureCanvas, {
+        controller: makeController({
+          projection: {
+            ...makeController().projection,
+            objects: [...baseModules, makeBlock(1), singleDid],
+          },
+          integrationInspection: singleInspection,
+        }),
+      }),
+    );
+    expect(
+      singleView.container.querySelector('.mod-card[data-mod="NvM"] .mod-metric')?.textContent,
+    ).toBe('1 block · CRC');
+    expect(
+      singleView.container.querySelector('.mod-card[data-mod="Os"] .mod-metric')?.textContent,
+    ).toBe('1 slot · SC1 single-core');
+    expect(
+      singleView.container.querySelector('.mod-card[data-mod="BswM"] .mod-metric')?.textContent,
+    ).toBe('1 mode rule');
+    expect(
+      singleView.container.querySelector('.mod-card[data-mod="Dcm"] .mod-metric')?.textContent,
+    ).toBe('3 svc · 1 DID');
+    expect(
+      singleView.container.querySelector('.mod-card[data-mod="RTE"] .mod-metric')?.textContent,
+    ).toBe('1 runnable · 1 port · 1 slot');
+    expect(
+      singleView.container.querySelector('.mod-card[data-mod="SWC_SwcApp"] .mod-metric')
+        ?.textContent,
+    ).toBe('1 port · 10 ms');
+    cleanup();
+
+    const pluralView = render(
+      React.createElement(ArchitectureCanvas, {
+        controller: makeController({
+          projection: {
+            ...makeController().projection,
+            objects: [...baseModules, makeBlock(1), makeBlock(2)],
+          },
+          integrationInspection: {
+            ...singleInspection,
+            description: {
+              ...singleInspection.description,
+              modeRuntime: { rules: [{ name: 'R1' }, { name: 'R2' }] },
+            },
+          },
+        }),
+      }),
+    );
+    expect(
+      pluralView.container.querySelector('.mod-card[data-mod="NvM"] .mod-metric')?.textContent,
+    ).toBe('2 blocks · CRC');
+    expect(
+      pluralView.container.querySelector('.mod-card[data-mod="BswM"] .mod-metric')?.textContent,
+    ).toBe('2 mode rules');
   });
 });
