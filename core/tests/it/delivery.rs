@@ -25,7 +25,7 @@ fn standalone_delivery_builds_with_default_msvc_generator() {
         build_ecu_project, relative_built_binary_path, verify_ecu_project,
     };
     use autosar_config_core::target::{
-        BuildTarget, ExecutionToolKind, ToolPathOverrides, strip_windows_verbatim_prefix,
+        BuildTarget, ExecutionToolKind, ToolPathOverrides, discover_msvc_compiler,
     };
 
     let scratch = Scratch::new();
@@ -37,15 +37,9 @@ fn standalone_delivery_builds_with_default_msvc_generator() {
         assert!(build.join(exe).is_file(), "{exe}");
     }
 
-    // Extract the real MSVC cl.exe discovered by Visual Studio CMake generator.
-    let cache = fs::read_to_string(project.join("build/CMakeCache.txt")).unwrap();
-    let cl_raw = cache
-        .lines()
-        .find_map(|line| line.strip_prefix("CMAKE_C_COMPILER:FILEPATH="))
-        .expect("CMakeCache.txt must record CMAKE_C_COMPILER");
-    let cl_exe = strip_windows_verbatim_prefix(
-        &fs::canonicalize(cl_raw).unwrap_or_else(|_| std::path::PathBuf::from(cl_raw)),
-    );
+    // Verify our own Windows Visual Studio discovery locates the real MSVC cl.exe.
+    let cl_exe = discover_msvc_compiler()
+        .expect("discover_msvc_compiler must locate Visual Studio cl.exe on Windows");
     assert!(
         cl_exe.is_file(),
         "MSVC cl.exe not found at {}",

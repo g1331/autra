@@ -619,6 +619,18 @@ mod windows_discovery {
         roots
     }
 
+    pub(super) fn discover_msvc_compiler_dirs() -> Vec<PathBuf> {
+        let drives = existing_windows_drives();
+        let vs_roots = discover_vs_install_roots(&drives);
+        let vc_tools = lookup_env_string("VCToolsInstallDir")
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
+        let vc_install = lookup_env_string("VCINSTALLDIR")
+            .filter(|value| !value.trim().is_empty())
+            .map(PathBuf::from);
+        windows_msvc_compiler_dirs_from_roots(&vs_roots, vc_tools.as_deref(), vc_install.as_deref())
+    }
+
     pub(super) fn extra_build_tool_dirs(tool_name: &str) -> Vec<PathBuf> {
         let mut dirs = Vec::new();
         for (root, subkey) in [
@@ -636,18 +648,7 @@ mod windows_discovery {
         let drives = existing_windows_drives();
         match tool_name {
             "gcc" => {
-                let vs_roots = discover_vs_install_roots(&drives);
-                let vc_tools = lookup_env_string("VCToolsInstallDir")
-                    .filter(|value| !value.trim().is_empty())
-                    .map(PathBuf::from);
-                let vc_install = lookup_env_string("VCINSTALLDIR")
-                    .filter(|value| !value.trim().is_empty())
-                    .map(PathBuf::from);
-                dirs.extend(windows_msvc_compiler_dirs_from_roots(
-                    &vs_roots,
-                    vc_tools.as_deref(),
-                    vc_install.as_deref(),
-                ));
+                dirs.extend(discover_msvc_compiler_dirs());
             }
             "cmake" | "ctest" => {
                 dirs.extend(windows_standard_cmake_dirs(lookup_env_string, &drives));
@@ -1008,6 +1009,17 @@ where
         git,
         python,
     }
+}
+
+/// Locate the newest installed Windows MSVC `cl.exe` compiler from `PATH` or
+/// Visual Studio installations without requiring a Developer Command Prompt.
+#[cfg(windows)]
+pub fn discover_msvc_compiler() -> Option<PathBuf> {
+    if let Some(found) = find_on_path(&["cl"]) {
+        return Some(strip_windows_verbatim_prefix(&found));
+    }
+    let dirs = windows_discovery::discover_msvc_compiler_dirs();
+    find_executable_in_dirs(&dirs, &["cl"], true).map(|path| strip_windows_verbatim_prefix(&path))
 }
 
 /// Discover all native execution tools using the single shared priority chain:

@@ -28,6 +28,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 const DEFAULT_SMOKE_TIMEOUT: Duration = Duration::from_secs(15);
+const DEFAULT_MSVC_SMOKE_TIMEOUT: Duration = Duration::from_secs(45);
 const VERSION_OUTPUT_LIMIT: usize = 16 * 1024;
 const OUTPUT_TAIL_LIMIT: usize = 4096;
 const SMOKE_MARKER: &str = "AUTRA_TOOLCHAIN_SMOKE_OK";
@@ -1663,6 +1664,19 @@ fn run_toolchain_smoke_with_discovered(
     }
 }
 
+fn default_smoke_timeout(discovered: &DiscoveredToolchain) -> Duration {
+    if discovered
+        .compiler
+        .path
+        .as_deref()
+        .is_some_and(is_msvc_cl_compiler)
+    {
+        DEFAULT_MSVC_SMOKE_TIMEOUT
+    } else {
+        DEFAULT_SMOKE_TIMEOUT
+    }
+}
+
 /// Run the minimal C99 compile-and-execute smoke test with an explicit pre-created supervisor
 /// and request start timestamp so the end-to-end timeout covers supervisor startup as well.
 pub fn run_toolchain_smoke_with_supervisor(
@@ -1670,7 +1684,13 @@ pub fn run_toolchain_smoke_with_supervisor(
     supervisor: DoctorSupervisor<'_>,
     started: Instant,
 ) -> ToolchainSmokeReport {
-    run_toolchain_smoke_with_discovered(discovered, supervisor, started, DEFAULT_SMOKE_TIMEOUT).0
+    run_toolchain_smoke_with_discovered(
+        discovered,
+        supervisor,
+        started,
+        default_smoke_timeout(discovered),
+    )
+    .0
 }
 
 #[cfg(all(test, feature = "native-tests"))]
@@ -1700,7 +1720,13 @@ pub fn run_toolchain_smoke(
         Some(owner) => DoctorSupervisor::Ready(owner),
         None => DoctorSupervisor::Auto,
     };
-    run_toolchain_smoke_with_discovered(&discovered, supervisor, started, DEFAULT_SMOKE_TIMEOUT).0
+    run_toolchain_smoke_with_discovered(
+        &discovered,
+        supervisor,
+        started,
+        default_smoke_timeout(&discovered),
+    )
+    .0
 }
 
 #[cfg(test)]
