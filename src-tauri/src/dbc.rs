@@ -4,11 +4,13 @@ use crate::workbench::{
     StoredRecentProject, display_path_string,
 };
 use autosar_config_core::dbc::{
+    CanChannelRemovalPreview, CanChannelRemovalRequest, CanChannelRemovalStats,
     DbcChannelAdditionPreview, DbcChannelAdditionRequest, DbcChannelAdditionStats, DbcChannelInput,
     DbcDeltaApplyOutcome, DbcDeltaPreview, DbcDeltaRequest, DbcExportBundle, DbcExportReport,
     DbcInspectionReport, DbcProjectCreationPreview, DbcProjectCreationRequest,
     WorkspaceDbcChannelInfo, inspect_dbc_files,
 };
+use autosar_config_core::project_model::ProjectProjection;
 use autosar_config_core::{Workspace, WorkspaceView};
 use std::path::Path;
 use std::sync::Arc;
@@ -349,6 +351,90 @@ pub(crate) async fn apply_dbc_channel_addition(
     .await
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct CanChannelRemovalApplyResult {
+    workspace: WorkspaceView,
+    projection: ProjectProjection,
+    stats: CanChannelRemovalStats,
+    history_depth: u32,
+}
+
+pub(crate) fn run_preview_can_channel_removal(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    request: &CanChannelRemovalRequest,
+) -> Result<Reply<CanChannelRemovalPreview>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.preview_can_channel_removal"),
+        OperationKind::Read,
+    )?;
+    let preview = operation
+        .snapshot
+        .workspace()?
+        .preview_can_channel_removal(request)?;
+    operation.commit(|_| Ok(preview))
+}
+
+pub(crate) fn run_apply_can_channel_removal(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    request: &CanChannelRemovalRequest,
+    revision: &str,
+) -> Result<Reply<CanChannelRemovalApplyResult>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.apply_can_channel_removal"),
+        OperationKind::Edit,
+    )?;
+    let mut workspace = operation.snapshot.workspace()?.clone();
+    let stats = workspace.apply_can_channel_removal(request, revision)?;
+    let view = workspace.view();
+    let ws_fingerprint = workspace.input_fingerprint()?;
+    let mut projection = workspace.project_projection(&ws_fingerprint)?;
+    let history_depth = workspace.history_state().undo_depth;
+    operation.commit(move |session| {
+        session.invalidate()?;
+        session.workspace = Some(Arc::new(workspace));
+        projection.input_fingerprint = state.fingerprint(session);
+        Ok(CanChannelRemovalApplyResult {
+            workspace: view,
+            projection,
+            stats,
+            history_depth,
+        })
+    })
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn preview_can_channel_removal(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: CanChannelRemovalRequest,
+) -> Result<Reply<CanChannelRemovalPreview>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_preview_can_channel_removal(&state, &fingerprint, &request)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn apply_can_channel_removal(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: CanChannelRemovalRequest,
+    revision: String,
+) -> Result<Reply<CanChannelRemovalApplyResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_apply_can_channel_removal(&state, &fingerprint, &request, &revision)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,6 +538,127 @@ BO_ 288 BrakeMsg: 8 Sensor
         assert!(redo_reply.value.workspace.dirty);
         assert!(redo_reply.capabilities.can_undo);
         assert!(!redo_reply.capabilities.can_redo);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn desktop_can_channel_removal_preview_apply_and_undo_redo() {
+        let root = std::env::temp_dir().join(format!(
+            "autra-desktop-can-channel-remove-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let dbc_a = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Sensor
+BO_ 256 SpeedMsg: 8 Sensor
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+BO_ 512 StatusMsg: 8 BodyEcu
+ SG_ State : 0|8@1+ (1,0) [0|255] "" Sensor
+"#;
+        let dbc_b = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Sensor
+BO_ 288 BrakeMsg: 8 Sensor
+ SG_ BrakePct : 0|8@1+ (1,0) [0|100] "%" BodyEcu
+BO_ 544 LampMsg: 8 BodyEcu
+ SG_ LampOn : 0|8@1+ (1,0) [0|1] "" Sensor
+"#;
+        let a_path = root.join("a.dbc");
+        let b_path = root.join("b.dbc");
+        fs::write(&a_path, dbc_a).unwrap();
+        fs::write(&b_path, dbc_b).unwrap();
+
+        let project_dir = root.join("Project");
+        let create_preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+            directory: project_dir.to_string_lossy().into_owned(),
+            name: "DesktopRemoveEcu".into(),
+            ecu_node: "BodyEcu".into(),
+            channels: vec![DbcChannelInput {
+                channel_name: "MainCan".into(),
+                path: a_path.to_string_lossy().into_owned(),
+            }],
+        })
+        .unwrap();
+        let mut workspace = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
+        let add_req = DbcChannelAdditionRequest {
+            dbc_path: b_path.to_string_lossy().into_owned(),
+            channel_name: "AuxCan".into(),
+            ecu_node: Some("BodyEcu".into()),
+            fd_enabled: None,
+            nominal_bitrate: None,
+            data_bitrate: None,
+        };
+        let add_preview = workspace.preview_dbc_channel_addition(&add_req).unwrap();
+        assert!(add_preview.can_apply, "{:?}", add_preview.findings);
+        workspace
+            .apply_dbc_channel_addition(&add_req, &add_preview.revision)
+            .unwrap();
+
+        let state = AppState::new(root.join("settings.json")).unwrap();
+        let fp0 = state.capabilities().unwrap().fingerprint;
+        let op = state
+            .begin(
+                &fp0,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        let opened = op.publish(workspace, true, ()).unwrap();
+        let fp1 = opened.capabilities.fingerprint;
+
+        let channels = run_list_dbc_channels(&state, &fp1).unwrap().value;
+        assert_eq!(channels.len(), 2);
+
+        // MainCan has built-in CanTp/Dcm diagnostics -> preview must block and apply must reject.
+        let main_req = CanChannelRemovalRequest {
+            cluster_path: channels[0].cluster_path.clone(),
+        };
+        let blocked = run_preview_can_channel_removal(&state, &fp1, &main_req)
+            .unwrap()
+            .value;
+        assert!(!blocked.can_apply);
+        assert!(!blocked.reference_impacts.is_empty());
+        assert!(run_apply_can_channel_removal(&state, &fp1, &main_req, &blocked.revision).is_err());
+
+        // AuxCan has no external references -> preview and apply succeed in one undoable step.
+        let aux_req = CanChannelRemovalRequest {
+            cluster_path: channels[1].cluster_path.clone(),
+        };
+        let preview_reply = run_preview_can_channel_removal(&state, &fp1, &aux_req).unwrap();
+        assert!(preview_reply.value.can_apply);
+        assert_eq!(preview_reply.value.remaining_channels, 1);
+
+        // Stale revision must be rejected.
+        assert!(run_apply_can_channel_removal(&state, &fp1, &aux_req, "stale").is_err());
+
+        let apply_reply =
+            run_apply_can_channel_removal(&state, &fp1, &aux_req, &preview_reply.value.revision)
+                .unwrap();
+        assert!(apply_reply.value.workspace.dirty);
+        assert_eq!(apply_reply.value.stats.remaining_channels, 1);
+        assert_eq!(apply_reply.value.history_depth, 2);
+        assert!(apply_reply.capabilities.can_undo);
+        assert_eq!(
+            apply_reply.value.projection.input_fingerprint,
+            apply_reply.capabilities.fingerprint
+        );
+
+        let fp2 = apply_reply.capabilities.fingerprint;
+        assert_eq!(run_list_dbc_channels(&state, &fp2).unwrap().value.len(), 1);
+
+        let undo_reply = state.undo_workspace(&fp2).unwrap();
+        let fp3 = undo_reply.capabilities.fingerprint;
+        assert_eq!(run_list_dbc_channels(&state, &fp3).unwrap().value.len(), 2);
+
+        let redo_reply = state.redo_workspace(&fp3).unwrap();
+        let fp4 = redo_reply.capabilities.fingerprint;
+        assert_eq!(run_list_dbc_channels(&state, &fp4).unwrap().value.len(), 1);
 
         let _ = fs::remove_dir_all(&root);
     }

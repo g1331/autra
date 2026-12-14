@@ -7,6 +7,7 @@
 //! and per-channel DBC export derived from the AUTOSAR model as Single Source of Truth.
 
 mod channel_add;
+mod channel_remove;
 mod diff_merge;
 mod export;
 mod import;
@@ -25,6 +26,10 @@ pub use channel_add::{
     DbcChannelAdditionPreview, DbcChannelAdditionRequest, DbcChannelAdditionStats, DbcNameRemap,
     DbcNameRemapKind, apply_dbc_channel_addition, apply_dbc_channel_addition_text,
     preview_dbc_channel_addition, preview_dbc_channel_addition_text, suggest_next_dbc_channel_name,
+};
+pub use channel_remove::{
+    CanChannelRemovalPreview, CanChannelRemovalRequest, CanChannelRemovalStats,
+    apply_can_channel_removal, preview_can_channel_removal,
 };
 pub use diff_merge::{
     apply_dbc_delta_update, apply_dbc_delta_update_text, list_workspace_dbc_channels,
@@ -110,6 +115,8 @@ pub enum DbcFindingCode {
     MixedRxFrameTimeout,
     MultipleTransmitters,
     HandAuthoredFrameCollision,
+    HandAuthoredFrame,
+    UnattributableChannelObject,
     ValidationFailed,
     CanIfHandleRenumbered,
 }
@@ -506,6 +513,21 @@ impl Workspace {
         revision: &str,
     ) -> Result<DbcChannelAdditionStats, LocalizedText> {
         apply_dbc_channel_addition_text(self, request, input, revision)
+    }
+
+    pub fn preview_can_channel_removal(
+        &self,
+        request: &CanChannelRemovalRequest,
+    ) -> Result<CanChannelRemovalPreview, LocalizedText> {
+        preview_can_channel_removal(self, request)
+    }
+
+    pub fn apply_can_channel_removal(
+        &mut self,
+        request: &CanChannelRemovalRequest,
+        revision: &str,
+    ) -> Result<CanChannelRemovalStats, LocalizedText> {
+        apply_can_channel_removal(self, request, revision)
     }
 
     /// Preview creating a standard AUTOSAR R24-11 project from one or more DBC files.

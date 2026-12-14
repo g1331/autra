@@ -25,12 +25,16 @@ pub(super) fn append(
         .or_else(|| users.first().copied().filter(|_| users.len() == 1))
         .ok_or_else(|| missing("ComMUser"))?;
     patch.bind("/Configuration/ComM/Config/HostUser", user);
-    let existing_channel = xml
+    let period = xml
         .nodes()
         .find(|node| definition(*node) == Some("ComMChannel"))
-        .ok_or_else(|| missing("ComMChannel"))?;
-    let period = ecuc_param_text(existing_channel, "/ComMMainFunctionPeriod")
-        .ok_or_else(|| missing("ComMMainFunctionPeriod"))?;
+        .and_then(|channel| ecuc_param_text(channel, "/ComMMainFunctionPeriod"))
+        .or_else(|| {
+            xml.nodes()
+                .find(|node| definition(*node) == Some("CanMainFunctionRWPeriods"))
+                .and_then(|rw| ecuc_param_text(rw, "/CanMainFunctionPeriod"))
+        })
+        .unwrap_or("0.001");
     let can_sm = xml
         .nodes()
         .find(|node| definition(*node) == Some("CanSMConfiguration"));
@@ -84,12 +88,21 @@ pub(super) fn append(
         append_network(patch, can_sm, config, plan)?;
     } else {
         sibling_snippet(patch, doc, arbitration, "SUB-CONTAINERS")?;
-        sibling_snippet(
-            patch,
-            doc,
-            "/Configuration/BswM/Config/Control",
-            "SUB-CONTAINERS",
-        )?;
+        let control_path = "/Configuration/BswM/Config/Control";
+        let source = child(super::named(doc, control_path)?, "SUB-CONTAINERS")?;
+        let mut body = patch.fragments(source.children().filter(roxmltree::Node::is_element))?;
+        if plan.index as u32 != comm_id {
+            body = body.replace(
+                &format!("Ecu_HostBusSM_ConfirmControllerMode({}u, ", plan.index),
+                &format!("Ecu_HostBusSM_ConfirmControllerMode({comm_id}u, "),
+            );
+        }
+        let target = patch
+            .references
+            .get(control_path)
+            .and_then(|path| patch.xml.at(path))
+            .ok_or_else(|| missing(control_path))?;
+        patch.append_child(target, "SUB-CONTAINERS", &body)?;
     }
     Ok(())
 }

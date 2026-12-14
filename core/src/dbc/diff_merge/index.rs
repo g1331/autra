@@ -17,22 +17,23 @@ pub(in crate::dbc) struct NodeLoc {
 /// One XML reference (`*-REF` / `*-TREF`, excluding `DEFINITION-REF`, plus product `<SD>` refs)
 /// anywhere in the workspace.
 #[derive(Clone, Debug)]
-pub(super) struct ReferenceOccurrence {
-    pub(super) file_idx: usize,
-    pub(super) file_name: String,
-    pub(super) owner_path: String,
-    pub(super) owner_range: Range<usize>,
-    pub(super) owner_tag: String,
-    pub(super) owner_def_ref: Option<String>,
-    pub(super) sdg_gid: Option<String>,
-    pub(super) target_path: String,
+pub(in crate::dbc) struct ReferenceOccurrence {
+    pub(in crate::dbc) file_idx: usize,
+    pub(in crate::dbc) file_name: String,
+    pub(in crate::dbc) owner_path: String,
+    pub(in crate::dbc) owner_range: Range<usize>,
+    pub(in crate::dbc) ref_range: Range<usize>,
+    pub(in crate::dbc) owner_tag: String,
+    pub(in crate::dbc) owner_def_ref: Option<String>,
+    pub(in crate::dbc) sdg_gid: Option<String>,
+    pub(in crate::dbc) target_path: String,
 }
 
 #[derive(Clone, Debug)]
 pub(in crate::dbc) struct ExistingSignal {
-    pub(super) dbc_name: String,
+    pub(in crate::dbc) dbc_name: String,
     pub(super) source_id: Option<String>,
-    pub(super) has_dbc_provenance: bool,
+    pub(in crate::dbc) has_dbc_provenance: bool,
     pub(super) receive: bool,
     pub(super) start_bit: u16,
     pub(super) bit_length: u16,
@@ -49,61 +50,61 @@ pub(in crate::dbc) struct ExistingSignal {
     pub(super) timeout_ms: u32,
     pub(in crate::dbc) i_signal_path: String,
     pub(in crate::dbc) system_signal_path: Option<String>,
-    pub(super) mapping_path: String,
-    pub(super) signal_trigger_path: Option<String>,
-    pub(super) signal_port_path: Option<String>,
+    pub(in crate::dbc) mapping_path: String,
+    pub(in crate::dbc) signal_trigger_path: Option<String>,
+    pub(in crate::dbc) signal_port_path: Option<String>,
     pub(in crate::dbc) com_signal_path: Option<String>,
-    pub(super) com_signal_group_path: Option<String>,
-    pub(super) com_user_signal_path: Option<String>,
+    pub(in crate::dbc) com_signal_group_path: Option<String>,
+    pub(in crate::dbc) com_user_signal_path: Option<String>,
     pub(in crate::dbc) swc_port_path: Option<String>,
-    pub(super) sr_mapping_loc: Option<NodeLoc>,
-    pub(super) var_access_path: Option<String>,
+    pub(in crate::dbc) sr_mapping_loc: Option<NodeLoc>,
+    pub(in crate::dbc) var_access_path: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub(in crate::dbc) struct ExistingSignalGroup {
-    pub(super) dbc_name: String,
+    pub(in crate::dbc) dbc_name: String,
     pub(super) repetitions: u64,
     pub(super) member_dbc_names: Vec<String>,
-    pub(super) i_signal_group_path: Option<String>,
-    pub(super) system_signal_group_path: Option<String>,
-    pub(super) group_mapping_path: Option<String>,
-    pub(super) com_signal_group_path: Option<String>,
-    pub(super) com_user_group_path: Option<String>,
-    pub(super) swc_port_path: Option<String>,
-    pub(super) sr_mapping_loc: Option<NodeLoc>,
-    pub(super) var_access_path: Option<String>,
-    pub(super) app_record_type_path: Option<String>,
-    pub(super) impl_record_type_path: Option<String>,
-    pub(super) interface_path: Option<String>,
-    pub(super) data_type_map_loc: Option<NodeLoc>,
+    pub(in crate::dbc) i_signal_group_path: Option<String>,
+    pub(in crate::dbc) system_signal_group_path: Option<String>,
+    pub(in crate::dbc) group_mapping_path: Option<String>,
+    pub(in crate::dbc) com_signal_group_path: Option<String>,
+    pub(in crate::dbc) com_user_group_path: Option<String>,
+    pub(in crate::dbc) swc_port_path: Option<String>,
+    pub(in crate::dbc) sr_mapping_loc: Option<NodeLoc>,
+    pub(in crate::dbc) var_access_path: Option<String>,
+    pub(in crate::dbc) app_record_type_path: Option<String>,
+    pub(in crate::dbc) impl_record_type_path: Option<String>,
+    pub(in crate::dbc) interface_path: Option<String>,
+    pub(in crate::dbc) data_type_map_loc: Option<NodeLoc>,
 }
 
 #[derive(Clone, Debug)]
 pub(in crate::dbc) struct ExistingFrame {
     pub(in crate::dbc) short_name: String,
-    pub(super) raw_frame_short_name: String,
-    pub(super) dbc_name: String,
+    pub(in crate::dbc) raw_frame_short_name: String,
+    pub(in crate::dbc) dbc_name: String,
     pub(super) source_id: Option<String>,
-    pub(super) has_dbc_provenance: bool,
-    pub(super) can_id: u32,
-    pub(super) extended: bool,
+    pub(in crate::dbc) has_dbc_provenance: bool,
+    pub(in crate::dbc) can_id: u32,
+    pub(in crate::dbc) extended: bool,
     pub(super) fd: bool,
     pub(super) dlc: u8,
     pub(super) receive: bool,
     pub(super) transmitter: String,
     pub(super) cycle_time_ms: Option<u32>,
     pub(super) com_tx_period_ms: Option<u32>,
-    pub(super) triggering_path: String,
-    pub(super) pdu_triggering_path: Option<String>,
-    pub(super) frame_port_path: Option<String>,
-    pub(super) pdu_port_path: Option<String>,
+    pub(in crate::dbc) triggering_path: String,
+    pub(in crate::dbc) pdu_triggering_path: Option<String>,
+    pub(in crate::dbc) frame_port_path: Option<String>,
+    pub(in crate::dbc) pdu_port_path: Option<String>,
     pub(in crate::dbc) frame_path: String,
     pub(in crate::dbc) pdu_path: String,
     pub(in crate::dbc) ecuc_pdu_path: Option<String>,
     pub(in crate::dbc) canif_pdu_path: Option<String>,
     pub(in crate::dbc) com_ipdu_path: Option<String>,
-    pub(super) pdur_standard_paths: Vec<String>,
+    pub(in crate::dbc) pdur_standard_paths: Vec<String>,
     pub(in crate::dbc) signals: Vec<ExistingSignal>,
     pub(in crate::dbc) signal_groups: Vec<ExistingSignalGroup>,
 }
@@ -111,23 +112,23 @@ pub(in crate::dbc) struct ExistingFrame {
 #[derive(Clone, Debug)]
 pub(in crate::dbc) struct ExistingCluster {
     pub(super) index: usize,
-    pub(super) short_name: String,
+    pub(in crate::dbc) short_name: String,
     pub(in crate::dbc) channel_name: String,
     pub(super) dbc_ecu_node: Option<String>,
-    pub(super) path: String,
-    pub(super) physical_channel_path: String,
-    pub(super) connector_path: Option<String>,
+    pub(in crate::dbc) path: String,
+    pub(in crate::dbc) physical_channel_path: String,
+    pub(in crate::dbc) connector_path: Option<String>,
     pub(super) nominal_bitrate: u32,
     pub(super) fd_enabled: bool,
     pub(super) data_bitrate: Option<u32>,
     pub(super) default_baudrate_config_path: Option<String>,
     pub(in crate::dbc) frames: Vec<ExistingFrame>,
     pub(in crate::dbc) diagnostic_frames: Vec<(String, u32, bool)>,
-    pub(super) hrh_ref: Option<String>,
-    pub(super) tx_buffer_ref: Option<String>,
-    pub(super) can_controller_path: Option<String>,
-    pub(super) rx_hoh_path: Option<String>,
-    pub(super) tx_hoh_path: Option<String>,
+    pub(in crate::dbc) hrh_ref: Option<String>,
+    pub(in crate::dbc) tx_buffer_ref: Option<String>,
+    pub(in crate::dbc) can_controller_path: Option<String>,
+    pub(in crate::dbc) rx_hoh_path: Option<String>,
+    pub(in crate::dbc) tx_hoh_path: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -153,11 +154,11 @@ pub(in crate::dbc) struct WorkspaceCommModel {
     pub(super) canif_pdu_channel: BTreeMap<String, String>,
     pub(super) used_pdur_handles: BTreeSet<u16>,
     pub(super) used_cbk_handles: BTreeSet<u16>,
-    pub(super) references: Vec<ReferenceOccurrence>,
+    pub(in crate::dbc) references: Vec<ReferenceOccurrence>,
     pub(in crate::dbc) nodes_by_path: BTreeMap<String, NodeLoc>,
-    pub(super) echo_swc_path: Option<String>,
-    pub(super) echo_periodic_path: Option<String>,
-    pub(super) echo_instance_ref: String,
+    pub(in crate::dbc) echo_swc_path: Option<String>,
+    pub(in crate::dbc) echo_periodic_path: Option<String>,
+    pub(in crate::dbc) echo_instance_ref: String,
     pub(super) root_composition_ref: String,
     pub(in crate::dbc) extract_package_loc: Option<NodeLoc>,
     pub(super) data_mappings_loc: Option<NodeLoc>,
@@ -404,16 +405,31 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         }
     }
 
-    // Determine default EchoApplication instance & composition refs from existing SR mappings.
+    let echo_prefix = echo_swc_path
+        .as_deref()
+        .map(|p| format!("{p}/"))
+        .unwrap_or_else(|| "/Application/EchoApplication/".to_owned());
+
+    // Determine default application SWC instance & composition refs from existing SR mappings.
     let echo_instance_ref = sr_mappings
         .iter()
+        .filter(|m| {
+            m.port_ref
+                .as_deref()
+                .is_some_and(|p| p.starts_with(&echo_prefix))
+        })
         .filter_map(|m| m.component_ref.as_ref())
         .chain(
             sr_group_mappings
                 .iter()
+                .filter(|m| {
+                    m.port_ref
+                        .as_deref()
+                        .is_some_and(|p| p.starts_with(&echo_prefix))
+                })
                 .filter_map(|m| m.component_ref.as_ref()),
         )
-        .find(|c| c.contains("EchoApplication"))
+        .next()
         .cloned()
         .unwrap_or_else(|| "/Application/ReferenceComposition/EchoApplicationInstance".to_owned());
     let root_composition_ref = sr_mappings
@@ -427,11 +443,6 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         .next()
         .cloned()
         .unwrap_or_else(|| "/Extract/ReferenceExtract/RootComposition".to_owned());
-
-    let echo_prefix = echo_swc_path
-        .as_deref()
-        .map(|p| format!("{p}/"))
-        .unwrap_or_else(|| "/Application/EchoApplication/".to_owned());
 
     let mut canif_pdu_channel: BTreeMap<String, String> = BTreeMap::new();
 
@@ -1117,6 +1128,7 @@ impl RawWorkspaceIndex {
                 file_name: file_name.to_owned(),
                 owner_path: owner_path.clone(),
                 owner_range: owner_range.clone(),
+                ref_range: node.range(),
                 owner_tag: owner_tag.clone(),
                 owner_def_ref: owner_def.clone(),
                 sdg_gid,
@@ -1218,6 +1230,17 @@ impl RawWorkspaceIndex {
             "APPLICATION-SW-COMPONENT-TYPE" => {
                 if self.echo_swc_path.is_none() || short_name == Some("EchoApplication") {
                     self.echo_swc_path = Some(current_path.clone());
+                }
+            }
+            "TIMING-EVENT" => {
+                if self.echo_periodic_path.is_none()
+                    && self
+                        .echo_swc_path
+                        .as_deref()
+                        .is_some_and(|p| current_path.starts_with(p))
+                    && let Some(target) = child_text(node, "START-ON-EVENT-REF")
+                {
+                    self.echo_periodic_path = Some(target.to_owned());
                 }
             }
             "RUNNABLE-ENTITY" => {

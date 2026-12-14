@@ -152,7 +152,20 @@ impl ChannelPatch<'_, '_> {
         if let Some(node) = owner.children().find(|node| node.has_tag_name(tag)) {
             self.append(node, body)
         } else if !body.is_empty() {
-            self.append(owner, &format!("<{tag}>\n{body}\n</{tag}>"))
+            let owner_tag = owner.tag_name().name();
+            let target_rank = crate::rules::child_rank(owner_tag, tag);
+            let before_child = owner.children().filter(Node::is_element).find(|child| {
+                let rank = crate::rules::child_rank(owner_tag, child.tag_name().name());
+                rank != usize::MAX && target_rank != usize::MAX && rank > target_rank
+            });
+            let snippet = format!("<{tag}>\n{body}\n</{tag}>\n");
+            if let Some(next_sibling) = before_child {
+                self.edits(owner)?
+                    .insert_at(next_sibling.range().start, snippet);
+                Ok(())
+            } else {
+                self.append(owner, &format!("<{tag}>\n{body}\n</{tag}>"))
+            }
         } else {
             Ok(())
         }

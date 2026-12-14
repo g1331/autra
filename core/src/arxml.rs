@@ -490,6 +490,14 @@ impl Workspace {
         self.ensure_sources_current()
     }
 
+    pub(crate) fn opaque_values(&self) -> &[String] {
+        &self.snapshot.opaque_values
+    }
+
+    pub(crate) fn validation_scopes(&self) -> &[crate::project_model::ScopeValidation] {
+        &self.snapshot.validation
+    }
+
     pub(crate) fn validate_source_replacements(
         &self,
         replacements: &BTreeMap<usize, String>,
@@ -561,10 +569,10 @@ impl Workspace {
         Ok(Some((candidate, changed_count)))
     }
 
-    pub(crate) fn validate_integration_replacements(
+    pub(crate) fn validate_model_replacements(
         &self,
         replacements: &BTreeMap<usize, String>,
-    ) -> Result<(), LocalizedText> {
+    ) -> Result<Workspace, LocalizedText> {
         let Some((mut candidate, _)) = self.validate_source_replacements(replacements)? else {
             return Err(crate::product_message!("backend.dbc.delta.no_changes"));
         };
@@ -577,6 +585,25 @@ impl Workspace {
         if errors.peek().is_some() {
             return Err(LocalizedText::messages(errors.map(|issue| issue.message)));
         }
+        let def_errors: Vec<LocalizedText> = candidate
+            .validation_scopes()
+            .iter()
+            .filter(|scope| scope.scope == crate::project_model::ValidationScope::Definition)
+            .flat_map(|scope| &scope.diagnostics)
+            .filter(|issue| issue.severity == crate::model::Severity::Error)
+            .map(|issue| issue.message.clone())
+            .collect();
+        if !def_errors.is_empty() {
+            return Err(LocalizedText::messages(def_errors));
+        }
+        Ok(candidate)
+    }
+
+    pub(crate) fn validate_integration_replacements(
+        &self,
+        replacements: &BTreeMap<usize, String>,
+    ) -> Result<(), LocalizedText> {
+        let candidate = self.validate_model_replacements(replacements)?;
         candidate.integration_plan().map_err(|issues| {
             LocalizedText::messages(
                 issues.into_iter().flat_map(|issue| {

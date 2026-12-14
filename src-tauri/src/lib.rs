@@ -21,6 +21,8 @@ macro_rules! ipc_commands {
             dbc::apply_dbc_delta_update,
             dbc::preview_dbc_channel_addition,
             dbc::apply_dbc_channel_addition,
+            dbc::preview_can_channel_removal,
+            dbc::apply_can_channel_removal,
             diagnostics::diagnostic_defaults,
             diagnostics::preview_diagnostic_change,
             diagnostics::apply_diagnostic_change,

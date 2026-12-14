@@ -12,6 +12,7 @@ mod autra_project;
 mod c_analysis;
 mod dbc;
 mod dbc_channel_addition;
+mod dbc_channel_removal;
 mod definitions;
 mod delivery;
 mod diagnostic_changes;

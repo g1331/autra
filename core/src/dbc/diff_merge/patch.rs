@@ -34,7 +34,7 @@ pub(in crate::dbc) struct FilePatchSet {
 }
 
 impl FilePatchSet {
-    fn remove_element(&mut self, xml: &str, range: Range<usize>) {
+    pub(in crate::dbc) fn remove_element(&mut self, xml: &str, range: Range<usize>) {
         let expanded = expand_line_span(xml, range);
         self.replacements.push((expanded, String::new()));
     }
