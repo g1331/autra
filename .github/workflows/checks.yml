@@ -3,7 +3,7 @@ name: Development checks
 # Coverage, fuzzing, official oracles and extended matrices run nightly.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   push:
     branches: [main, master]
   workflow_dispatch:
@@ -30,6 +30,7 @@ jobs:
       python: ${{ steps.detect.outputs.python }}
       core: ${{ steps.detect.outputs.core }}
       ui: ${{ steps.detect.outputs.ui }}
+      ui_screenshots: ${{ steps.detect.outputs.ui_screenshots }}
       desktop: ${{ steps.detect.outputs.desktop }}
       desktop_windows: >-
         ${{ steps.detect.outputs.desktop_windows == 'true' &&
@@ -57,9 +58,11 @@ jobs:
         run: |
           import os, subprocess
           from autosar_tooling.ci_selection import git_diff_rows, select_changes
+          from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
           rows = None
-          if os.environ.get('PULL_REQUEST'):
+          is_pr = bool(os.environ.get('PULL_REQUEST'))
+          if is_pr:
               diff = subprocess.run(
                   ['git', 'diff', '--find-renames', '--name-status', '-z', 'HEAD^1', 'HEAD', '--'],
                   stdout=subprocess.PIPE,
@@ -74,7 +77,8 @@ jobs:
               if diff.returncode == 0:
                   rows = [dict(filename=path, status='modified') for path in diff.stdout.split()]
 
-          values = select_changes(rows, pull_request=bool(os.environ.get('PULL_REQUEST')))
+          values = select_changes(rows, pull_request=is_pr)
+          values['ui_screenshots'] = is_pr and has_visual_ui_changes(rows)
           if os.environ.get('DRAFT') == 'true':
               values = dict.fromkeys(values, False)
           print(values)
@@ -211,6 +215,20 @@ jobs:
       - run: npm run lint --prefix ui
       - run: npm run test --prefix ui
       - run: npm run build --prefix ui
+
+  ui-screenshots:
+    name: UI PR screenshot check
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.ui_screenshots == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify Before / After screenshot evidence in PR description
+        run: python3 -B -m autosar_tooling.ci_ui_screenshots --event-path "$GITHUB_EVENT_PATH"
 
   desktop-linux:
     name: Desktop build, tests & IPC (Linux)
@@ -432,7 +450,7 @@ jobs:
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, desktop-linux, desktop-windows, c-analysis-linux, c-native-linux, c-unit, native-windows]
+    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, desktop-windows, c-analysis-linux, c-native-linux, c-unit, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -455,6 +473,7 @@ jobs:
               'python': 'python',
               'rust-core': 'core',
               'ui': 'ui',
+              'ui-screenshots': 'ui_screenshots',
               'desktop-linux': 'desktop',
               'desktop-windows': 'desktop_windows',
               'c-analysis-linux': 'c_native',

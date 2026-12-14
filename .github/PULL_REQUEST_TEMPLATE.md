@@ -2,20 +2,24 @@
 >
 > Unsolicited external pull requests are not accepted and will be closed without code review. Bug reports and feature requests are welcome through Issues; report security vulnerabilities as described in the [security policy](https://github.com/g1331/autra/security/policy). This template is for maintainers and invited collaborators.
 
-## 问题与改动
+## 变更摘要
 
-说明触发问题、改动后的行为和范围。
+说明触发问题、改动后的行为和影响范围。
 
 <!-- 另起一段填写关联 Issue。完成整项用 Closes #N，分阶段交付用 Refs #N。将 N 换成 Issue 编号。 -->
 
-## 验证
+## 界面前后对比
 
-列出运行的命令、结果和未运行范围。基础检查、原生运行、GUI/安装包验收分别说明。
+涉及 UI 布局、交互或视觉改动时必填（非 UI 改动可删除本节）。请使用外部托管图片链接（例如 GitHub Gist 原始链接 `https://gist.githubusercontent.com/.../raw/...`）内嵌深浅双主题对比图，切勿将评审截图二进制文件提交进仓库。
 
-## 相关证据
+| 主题 | Before | After |
+| --- | --- | --- |
+| 深色 | <!-- 深色主题改动前截图 --> | <!-- 深色主题改动后截图 --> |
+| 浅色 | <!-- 浅色主题改动前截图 --> | <!-- 浅色主题改动后截图 --> |
 
-涉及 UI 变更时，须在本节附上 Before / After 对比截图（不要将临时截图提交进仓库）；ARXML / 生成代码变化说明输入及输出影响；交付资产范围变化说明原因。无相关变化可删除本节。
+<!-- 若改动触及 `.tsx` 但确属无视觉变化的纯逻辑重构，可删除上表并取消注释下一行填写具体原因： -->
+<!-- UI-Screenshot: exempt (<具体原因>) -->
 
-| Before | After |
-| --- | --- |
-| <!-- 改动前截图 --> | <!-- 改动后截图 --> |
+## 验证记录
+
+列出运行的命令、结果和未运行范围。基础检查、原生运行、GUI / 安装包验收分别说明；如涉及 ARXML / 生成代码或交付资产范围变化，一并说明输入与输出影响。
