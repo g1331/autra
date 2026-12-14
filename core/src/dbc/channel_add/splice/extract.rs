@@ -2,7 +2,7 @@ use super::{ChannelPatch, child, missing, named, named_path, parse};
 use crate::dbc::diff_merge::DocLookup;
 use crate::dbc::diff_merge::index::child_text;
 use crate::dbc::diff_merge::patch::ensure_scalar_types_in_types_file;
-use crate::dbc::import::{PlannedChannel, render_application, render_extract};
+use crate::dbc::import::{PlannedChannel, render_application, render_extract, render_types};
 use crate::message::LocalizedText;
 use roxmltree::Node;
 
@@ -55,7 +55,12 @@ pub(super) fn append(
     let added = child(named(&doc, "/Extract")?, "ELEMENTS")?
         .children()
         .filter(|node| match node.tag_name().name() {
-            "CAN-CLUSTER" | "I-SIGNAL" | "SYSTEM-SIGNAL" | "I-SIGNAL-I-PDU" => true,
+            "CAN-CLUSTER"
+            | "I-SIGNAL"
+            | "SYSTEM-SIGNAL"
+            | "I-SIGNAL-GROUP"
+            | "SYSTEM-SIGNAL-GROUP"
+            | "I-SIGNAL-I-PDU" => true,
             "CAN-FRAME" => child_text(*node, "SHORT-NAME")
                 .is_some_and(|name| !matches!(name, "DiagRequestFrame" | "DiagResponseFrame")),
             _ => false,
@@ -81,7 +86,62 @@ pub(super) fn append(
         .collect();
     let lookups: Vec<_> = xml.docs.iter().map(DocLookup::new).collect();
     ensure_scalar_types_in_types_file(xml.model, &lookups, &needed, &mut patch.patches);
+    append_group_types(patch, channel)?;
     Ok(format!("{package_path}/{}", channel.cluster_name))
+}
+
+fn append_group_types(
+    patch: &mut ChannelPatch<'_, '_>,
+    channel: &PlannedChannel<'_>,
+) -> Result<(), LocalizedText> {
+    let has_groups = channel
+        .frames
+        .iter()
+        .any(|frame| !frame.signal_groups.is_empty());
+    if !has_groups {
+        return Ok(());
+    }
+    let Some(types_pkg_loc) = patch.xml.model.types_package_loc.as_ref() else {
+        return Ok(());
+    };
+    let Some(types_pkg) = patch.xml.at(&types_pkg_loc.path) else {
+        return Ok(());
+    };
+    let generated = render_types(std::slice::from_ref(channel));
+    let doc = parse(&generated)?;
+    let generated_types = child(named(&doc, "/Types")?, "ELEMENTS")?;
+    let group_type_names: std::collections::BTreeSet<&str> = channel
+        .frames
+        .iter()
+        .flat_map(|f| &f.signal_groups)
+        .flat_map(|g| {
+            [
+                g.app_record_name.as_str(),
+                g.impl_record_name.as_str(),
+                g.interface_name.as_str(),
+            ]
+        })
+        .collect();
+    let extra_elems = generated_types.children().filter(|node| {
+        child_text(*node, "SHORT-NAME").is_some_and(|name| group_type_names.contains(name))
+    });
+    let body = patch.fragments(extra_elems)?;
+    patch.append_child(types_pkg, "ELEMENTS", &body)?;
+
+    if let Some(map_set_loc) = patch.xml.model.type_mapping_set_loc.as_ref()
+        && let Some(map_set) = patch.xml.at(&map_set_loc.path)
+        && let Ok(generated_map_set) = named(&doc, "/Types/ApplicationTypes")
+        && let Ok(generated_maps) = child(generated_map_set, "DATA-TYPE-MAPS")
+    {
+        let extra_maps = generated_maps.children().filter(|node| {
+            child_text(*node, "APPLICATION-DATA-TYPE-REF")
+                .and_then(|path| path.rsplit('/').next())
+                .is_some_and(|name| group_type_names.contains(name))
+        });
+        let map_body = patch.fragments(extra_maps)?;
+        patch.append_child(map_set, "DATA-TYPE-MAPS", &map_body)?;
+    }
+    Ok(())
 }
 
 fn append_application(

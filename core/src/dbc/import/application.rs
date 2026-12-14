@@ -10,7 +10,7 @@ pub(in crate::dbc) fn render_application(
 
     for channel in channels {
         for frame in &channel.frames {
-            for sig in &frame.signals {
+            for sig in frame.signals.iter().filter(|s| !s.grouped) {
                 let iface = sig.meta.interface_name;
                 if sig.receive {
                     let timeout_s = format_seconds(sig.source.timeout_ms);
@@ -81,6 +81,88 @@ pub(in crate::dbc) fn render_application(
                     </VARIABLE-ACCESS>
 "#,
                         name = sig.short_name,
+                    ));
+                }
+            }
+            for group in &frame.signal_groups {
+                let g_name = &group.short_name;
+                let iface = &group.interface_name;
+                let mut fields_xml = String::new();
+                for &idx in &group.member_indices {
+                    let member = &frame.signals[idx];
+                    fields_xml.push_str(&format!(
+                        r#"                      <NUMERICAL-VALUE-SPECIFICATION>
+                        <VALUE>{init}</VALUE>
+                      </NUMERICAL-VALUE-SPECIFICATION>
+"#,
+                        init = member.source.initial_value,
+                    ));
+                }
+                if group.receive {
+                    let timeout_s = format_seconds(group.timeout_ms);
+                    ports.push_str(&format!(
+                        r#"            <R-PORT-PROTOTYPE>
+              <SHORT-NAME>{g_name}</SHORT-NAME>
+              <REQUIRED-COM-SPECS>
+                <NONQUEUED-RECEIVER-COM-SPEC>
+                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
+                  <ALIVE-TIMEOUT>{timeout_s}</ALIVE-TIMEOUT>
+                  <HANDLE-NEVER-RECEIVED>true</HANDLE-NEVER-RECEIVED>
+                  <HANDLE-TIMEOUT-TYPE>NONE</HANDLE-TIMEOUT-TYPE>
+                  <INIT-VALUE>
+                    <RECORD-VALUE-SPECIFICATION>
+                      <FIELDS>
+{fields_xml}                      </FIELDS>
+                    </RECORD-VALUE-SPECIFICATION>
+                  </INIT-VALUE>
+                </NONQUEUED-RECEIVER-COM-SPEC>
+              </REQUIRED-COM-SPECS>
+              <REQUIRED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</REQUIRED-INTERFACE-TREF>
+            </R-PORT-PROTOTYPE>
+"#
+                    ));
+                    rx_accesses.push_str(&format!(
+                        r#"                    <VARIABLE-ACCESS>
+                      <SHORT-NAME>R{g_name}</SHORT-NAME>
+                      <ACCESSED-VARIABLE>
+                        <AUTOSAR-VARIABLE-IREF>
+                          <PORT-PROTOTYPE-REF DEST="R-PORT-PROTOTYPE">/Application/EchoApplication/{g_name}</PORT-PROTOTYPE-REF>
+                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
+                        </AUTOSAR-VARIABLE-IREF>
+                      </ACCESSED-VARIABLE>
+                    </VARIABLE-ACCESS>
+"#
+                    ));
+                } else {
+                    ports.push_str(&format!(
+                        r#"            <P-PORT-PROTOTYPE>
+              <SHORT-NAME>{g_name}</SHORT-NAME>
+              <PROVIDED-COM-SPECS>
+                <NONQUEUED-SENDER-COM-SPEC>
+                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
+                  <INIT-VALUE>
+                    <RECORD-VALUE-SPECIFICATION>
+                      <FIELDS>
+{fields_xml}                      </FIELDS>
+                    </RECORD-VALUE-SPECIFICATION>
+                  </INIT-VALUE>
+                </NONQUEUED-SENDER-COM-SPEC>
+              </PROVIDED-COM-SPECS>
+              <PROVIDED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</PROVIDED-INTERFACE-TREF>
+            </P-PORT-PROTOTYPE>
+"#
+                    ));
+                    tx_accesses.push_str(&format!(
+                        r#"                    <VARIABLE-ACCESS>
+                      <SHORT-NAME>P{g_name}</SHORT-NAME>
+                      <ACCESSED-VARIABLE>
+                        <AUTOSAR-VARIABLE-IREF>
+                          <PORT-PROTOTYPE-REF DEST="P-PORT-PROTOTYPE">/Application/EchoApplication/{g_name}</PORT-PROTOTYPE-REF>
+                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
+                        </AUTOSAR-VARIABLE-IREF>
+                      </ACCESSED-VARIABLE>
+                    </VARIABLE-ACCESS>
+"#
                     ));
                 }
             }

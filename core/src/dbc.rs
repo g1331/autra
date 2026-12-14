@@ -460,6 +460,17 @@ pub(crate) fn signal_source_id(
     format!("dbc:signal:{channel}:{kind}:0x{can_id:X}:{signal_name}")
 }
 
+/// Stable provenance identifier for a DBC `SIG_GROUP_`.
+pub(crate) fn signal_group_source_id(
+    channel: &str,
+    extended: bool,
+    can_id: u32,
+    group_name: &str,
+) -> String {
+    let kind = if extended { "ext" } else { "std" };
+    format!("dbc:siggroup:{channel}:{kind}:0x{can_id:X}:{group_name}")
+}
+
 impl Workspace {
     pub fn suggest_next_dbc_channel_name(&self) -> Result<String, LocalizedText> {
         suggest_next_dbc_channel_name(self)

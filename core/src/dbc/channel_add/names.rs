@@ -85,6 +85,20 @@ pub(super) fn allocate(xml: &WorkspaceXml<'_>, plan: &mut PlannedChannel<'_>) ->
                 &["", "Signal", "SystemSignal"],
             );
         }
+        for group in &mut frame.signal_groups {
+            let group_short = allocation.allocate(
+                &group.source.name,
+                "SignalGroup",
+                SIGNAL_NAMES,
+                &["", "Group", "SystemGroup"],
+            );
+            group.app_record_name =
+                auxiliary.allocate(&format!("Application{group_short}Record"), "AppRecord");
+            group.impl_record_name = auxiliary.allocate(&format!("{group_short}Record"), "Record");
+            group.interface_name =
+                auxiliary.allocate(&format!("{group_short}Interface"), "GroupInterface");
+            group.short_name = group_short;
+        }
     }
     allocation.remaps
 }

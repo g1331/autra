@@ -30,6 +30,7 @@ pub(super) enum FrameMatch<'a> {
         incoming: &'a ParsedMessage,
         renamed: bool,
         direction_flipped: bool,
+        signal_groups_changed: bool,
         fields: Vec<DbcFieldDiff>,
         signals: Vec<SignalMatch<'a>>,
     },
@@ -176,6 +177,7 @@ pub(super) fn match_frames<'a>(
         let inc_receive = incoming.direction == DbcDirection::Rx;
         let direction_flipped = existing.receive != inc_receive;
         let fields = diff_frame_fields(existing, incoming);
+        let signal_groups_changed = fields.iter().any(|f| f.field == "signalGroups");
         let inc_signals: Vec<&ParsedSignal> = incoming
             .signals
             .iter()
@@ -187,6 +189,7 @@ pub(super) fn match_frames<'a>(
             incoming,
             renamed,
             direction_flipped,
+            signal_groups_changed,
             fields,
             signals,
         });
@@ -354,7 +357,51 @@ fn diff_frame_fields(existing: &ExistingFrame, incoming: &ParsedMessage) -> Vec<
             });
         }
     }
+    let ex_groups = format_existing_signal_groups(existing);
+    let inc_groups = format_incoming_signal_groups(incoming);
+    if ex_groups != inc_groups {
+        diffs.push(DbcFieldDiff {
+            field: "signalGroups".into(),
+            before: if ex_groups.is_empty() {
+                "—".into()
+            } else {
+                ex_groups
+            },
+            after: if inc_groups.is_empty() {
+                "—".into()
+            } else {
+                inc_groups
+            },
+        });
+    }
     diffs
+}
+
+fn format_existing_signal_groups(existing: &ExistingFrame) -> String {
+    let mut rows: Vec<String> = existing
+        .signal_groups
+        .iter()
+        .map(|g| {
+            format!(
+                "{}:{}({})",
+                g.dbc_name,
+                g.repetitions,
+                g.member_dbc_names.join(",")
+            )
+        })
+        .collect();
+    rows.sort();
+    rows.join("; ")
+}
+
+fn format_incoming_signal_groups(incoming: &ParsedMessage) -> String {
+    let mut rows: Vec<String> = incoming
+        .signal_groups
+        .iter()
+        .map(|g| format!("{}:{}({})", g.name, g.repetitions, g.signal_names.join(",")))
+        .collect();
+    rows.sort();
+    rows.join("; ")
 }
 
 fn diff_signal_fields(
@@ -409,7 +456,15 @@ fn diff_signal_fields(
             .into(),
         });
     }
-    if existing.signed != incoming.signed {
+    let inc_native = incoming.native_type.unwrap_or("uint32");
+    let float_changed = (existing.native_type == "float32") != (inc_native == "float32");
+    if float_changed {
+        diffs.push(DbcFieldDiff {
+            field: "signalType".into(),
+            before: existing.native_type.clone(),
+            after: inc_native.to_owned(),
+        });
+    } else if existing.signed != incoming.signed {
         diffs.push(DbcFieldDiff {
             field: "signedness".into(),
             before: if existing.signed {
@@ -426,11 +481,11 @@ fn diff_signal_fields(
             .into(),
         });
     }
-    if existing.initial_value != incoming.initial_value {
+    if !numeric_strings_equivalent(&existing.initial_value, &incoming.initial_value) {
         diffs.push(DbcFieldDiff {
             field: "initialValue".into(),
-            before: existing.initial_value.to_string(),
-            after: incoming.initial_value.to_string(),
+            before: canonical_numeric_display(&existing.initial_value),
+            after: canonical_numeric_display(&incoming.initial_value),
         });
     }
     let inc_factor = format_f64(incoming.factor);
@@ -828,6 +883,25 @@ fn collect_frame_owned_paths(frame: &ExistingFrame) -> BTreeSet<String> {
     for sig in &frame.signals {
         owned.extend(collect_signal_owned_paths(sig));
     }
+    for group in &frame.signal_groups {
+        for p in [
+            &group.i_signal_group_path,
+            &group.system_signal_group_path,
+            &group.group_mapping_path,
+            &group.com_signal_group_path,
+            &group.com_user_group_path,
+            &group.swc_port_path,
+            &group.var_access_path,
+            &group.app_record_type_path,
+            &group.impl_record_type_path,
+            &group.interface_path,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            owned.insert(p.clone());
+        }
+    }
     owned
 }
 
@@ -888,15 +962,18 @@ pub(super) fn collect_reference_impacts(
                 incoming,
                 renamed,
                 direction_flipped,
+                signal_groups_changed,
                 signals,
                 ..
             } => {
-                if *renamed || *direction_flipped {
+                if *renamed || *direction_flipped || *signal_groups_changed {
                     let target_paths = collect_frame_owned_paths(existing);
                     let action = if *direction_flipped {
                         "direction_changed"
-                    } else {
+                    } else if *renamed {
                         "renamed"
+                    } else {
+                        "signal_groups_changed"
                     };
                     let display = if *renamed {
                         format!("{} -> {}", existing.dbc_name, incoming.name)
@@ -996,10 +1073,18 @@ impl ReferenceImpactScan<'_, '_> {
             }) {
                 continue;
             }
-            // Ignore the standard 1:1 SENDER-RECEIVER-TO-SIGNAL-MAPPING for EchoApplicationInstance
-            // when it maps one of the target's own system signals to EchoApplication/{short_name}.
-            if occurrence.owner_tag == "SENDER-RECEIVER-TO-SIGNAL-MAPPING"
-                && is_default_echo_sr_mapping(model, doc_lookups, occurrence, target_paths)
+            // Ignore the standard 1:1 SENDER-RECEIVER-TO-SIGNAL(-GROUP)-MAPPING for EchoApplicationInstance
+            // when it maps one of the target's own system signals/groups to EchoApplication/{short_name}.
+            if matches!(
+                occurrence.owner_tag.as_str(),
+                "SENDER-RECEIVER-TO-SIGNAL-MAPPING" | "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"
+            ) && is_default_echo_sr_mapping(model, doc_lookups, occurrence, target_paths)
+            {
+                continue;
+            }
+            // Ignore the DBC-owned DATA-TYPE-MAP inside ApplicationTypes when both ends belong to target_paths.
+            if occurrence.owner_tag == "DATA-TYPE-MAP"
+                && is_owned_group_data_type_map(doc_lookups, occurrence, target_paths)
             {
                 continue;
             }
@@ -1098,6 +1183,31 @@ fn is_default_echo_sr_mapping(
         .map(str::trim);
     comp == Some(model.echo_instance_ref.as_str())
         && port.is_some_and(|p| p.starts_with(&echo_prefix) && target_paths.contains(p))
+}
+
+fn is_owned_group_data_type_map(
+    doc_lookups: &[DocLookup<'_>],
+    occurrence: &ReferenceOccurrence,
+    target_paths: &BTreeSet<String>,
+) -> bool {
+    let Some(lookup) = doc_lookups.get(occurrence.file_idx) else {
+        return false;
+    };
+    let Some(map_node) = lookup.node_by_range(&occurrence.owner_range) else {
+        return false;
+    };
+    let app_ref = map_node
+        .children()
+        .find(|n| n.has_tag_name("APPLICATION-DATA-TYPE-REF"))
+        .and_then(|n| n.text())
+        .map(str::trim);
+    let impl_ref = map_node
+        .children()
+        .find(|n| n.has_tag_name("IMPLEMENTATION-DATA-TYPE-REF"))
+        .and_then(|n| n.text())
+        .map(str::trim);
+    app_ref.is_some_and(|p| target_paths.contains(p))
+        && impl_ref.is_some_and(|p| target_paths.contains(p))
 }
 
 fn classify_reference(occ: &ReferenceOccurrence) -> DbcReferenceCategory {

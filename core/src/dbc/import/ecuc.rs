@@ -125,11 +125,11 @@ fn render_rte_module(
 ) -> Result<String, LocalizedText> {
     let mut xml = extract_ecuc_module(std_doc, STANDARD_ECUC_XML, "Rte")?.to_owned();
 
-    // 1. Replace ComUserSignal list with one entry per Rx signal.
+    // 1. Replace ComUserSignal list with one entry per Rx signal and Rx signal group.
     let mut user_signals = String::new();
     for ch in channels {
         for frame in &ch.frames {
-            for sig in frame.signals.iter().filter(|s| s.receive) {
+            for sig in frame.signals.iter().filter(|s| s.receive && !s.grouped) {
                 let handle = sig.cbk_handle_id.unwrap_or(0);
                 user_signals.push_str(&format!(
                     r#"                    <ECUC-CONTAINER-VALUE>
@@ -158,6 +158,38 @@ fn render_rte_module(
                     </ECUC-CONTAINER-VALUE>
 "#,
                     name = sig.short_name,
+                    frame = frame.short_name,
+                ));
+            }
+            for group in frame.signal_groups.iter().filter(|g| g.receive) {
+                let handle = group.cbk_handle_id.unwrap_or(0);
+                user_signals.push_str(&format!(
+                    r#"                    <ECUC-CONTAINER-VALUE>
+                      <SHORT-NAME>{name}</SHORT-NAME>
+                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup</DEFINITION-REF>
+                      <PARAMETER-VALUES>
+                        <ECUC-NUMERICAL-PARAM-VALUE>
+                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserCbkHandleId</DEFINITION-REF>
+                          <VALUE>{handle}</VALUE>
+                        </ECUC-NUMERICAL-PARAM-VALUE>
+                      </PARAMETER-VALUES>
+                      <REFERENCE-VALUES>
+                        <ECUC-REFERENCE-VALUE>
+                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserSystemTemplateSignalGroupRef</DEFINITION-REF>
+                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">/Extract/{frame}Pdu/{name}GroupMap</VALUE-REF>
+                        </ECUC-REFERENCE-VALUE>
+                        <ECUC-REFERENCE-VALUE>
+                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserCallbackRef</DEFINITION-REF>
+                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Reception</VALUE-REF>
+                        </ECUC-REFERENCE-VALUE>
+                        <ECUC-REFERENCE-VALUE>
+                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserCallbackRef</DEFINITION-REF>
+                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Timeout</VALUE-REF>
+                        </ECUC-REFERENCE-VALUE>
+                      </REFERENCE-VALUES>
+                    </ECUC-CONTAINER-VALUE>
+"#,
+                    name = group.short_name,
                     frame = frame.short_name,
                 ));
             }

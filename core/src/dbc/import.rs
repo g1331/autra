@@ -8,11 +8,11 @@ pub(super) use application::render_application;
 use bsw::render_bsw;
 pub(super) use ecuc::render_ecuc;
 pub(super) use extract::render_extract;
-use types::render_types;
+pub(super) use types::render_types;
 
 use super::parse::{
-    ParsedChannel, ParsedDbcBundle, ParsedMessage, ParsedSignal, format_f64, parse_dbc_bundle,
-    read_channel_inputs,
+    ParsedChannel, ParsedDbcBundle, ParsedMessage, ParsedSignal, ParsedSignalGroup, format_f64,
+    parse_dbc_bundle, read_channel_inputs,
 };
 use super::{DbcDirection, DbcProjectCreationPreview, DbcProjectCreationRequest, DbcTextInput};
 use crate::Workspace;
@@ -99,6 +99,15 @@ pub(crate) const SCALAR_TYPES: &[ScalarTypeMeta] = &[
         app_name: "ApplicationSint32",
         interface_name: "Sint32Interface",
     },
+    ScalarTypeMeta {
+        native: "float32",
+        com_enum: "FLOAT32",
+        bits: 32,
+        encoding: "IEEE754",
+        base_name: "Base_float32",
+        app_name: "ApplicationFloat32",
+        interface_name: "Float32Interface",
+    },
 ];
 
 pub(crate) fn scalar_meta(native: &str) -> ScalarTypeMeta {
@@ -116,6 +125,20 @@ pub(super) struct PlannedSignal<'a> {
     pub(super) meta: ScalarTypeMeta,
     pub(super) receive: bool,
     pub(super) cbk_handle_id: Option<u16>,
+    pub(super) grouped: bool,
+}
+
+#[derive(Clone)]
+pub(super) struct PlannedSignalGroup<'a> {
+    pub(super) short_name: String,
+    pub(super) app_record_name: String,
+    pub(super) impl_record_name: String,
+    pub(super) interface_name: String,
+    pub(super) source: &'a ParsedSignalGroup,
+    pub(super) receive: bool,
+    pub(super) timeout_ms: u32,
+    pub(super) cbk_handle_id: Option<u16>,
+    pub(super) member_indices: Vec<usize>,
 }
 
 #[derive(Clone)]
@@ -126,6 +149,7 @@ pub(super) struct PlannedFrame<'a> {
     pub(super) can_if_handle: u16,
     pub(super) pdur_handle: u16,
     pub(super) signals: Vec<PlannedSignal<'a>>,
+    pub(super) signal_groups: Vec<PlannedSignalGroup<'a>>,
 }
 
 #[derive(Clone)]
@@ -386,7 +410,7 @@ fn build_arxml_files(
     let tx_period_ms = bundle.report.ecu_tx_period_ms;
 
     let extract = render_extract(project_name, ecu_node, &planned, diag_req_id, diag_resp_id);
-    let types = render_types();
+    let types = render_types(&planned);
     let application = render_application(&planned, tx_period_ms);
     let composition = STANDARD_COMPOSITION_XML.to_owned();
     let bsw = render_bsw(&planned, tx_period_ms)?;
@@ -453,6 +477,17 @@ pub(super) fn plan_channels(
         "ServerReadData",
         "Behavior",
     ]);
+    let mut type_names = NameAllocator::new(&[
+        "ApplicationTypes",
+        "Dcm_DataElement_ApplicationValueType",
+        "DataServices_ApplicationValue",
+    ]);
+    for meta in SCALAR_TYPES {
+        type_names.reserve(meta.base_name);
+        type_names.reserve(meta.native);
+        type_names.reserve(meta.app_name);
+        type_names.reserve(meta.interface_name);
+    }
 
     let mut rx_canif_handle = 0u16;
     let mut tx_canif_handle = 0u16;
@@ -494,11 +529,18 @@ pub(super) fn plan_channels(
                 .checked_add(1)
                 .ok_or_else(|| crate::product_message!("backend.dbc.handle_capacity_exceeded"))?;
 
+            let grouped_names: BTreeSet<&str> = msg
+                .signal_groups
+                .iter()
+                .flat_map(|g| g.signal_names.iter().map(String::as_str))
+                .collect();
+
             let mut signals = Vec::with_capacity(mapped_sigs.len());
             for sig in mapped_sigs {
                 let sig_short = signal_names.allocate(&sig.name, "Signal");
                 let meta = scalar_meta(sig.native_type.unwrap_or("uint32"));
-                let sig_cbk = if receive {
+                let grouped = grouped_names.contains(sig.name.as_str());
+                let sig_cbk = if receive && !grouped {
                     let h = cbk_handle;
                     cbk_handle = cbk_handle.checked_add(1).ok_or_else(|| {
                         crate::product_message!("backend.dbc.handle_capacity_exceeded")
@@ -513,6 +555,58 @@ pub(super) fn plan_channels(
                     meta,
                     receive,
                     cbk_handle_id: sig_cbk,
+                    grouped,
+                });
+            }
+
+            let mut signal_groups = Vec::with_capacity(msg.signal_groups.len());
+            for group in &msg.signal_groups {
+                let member_indices: Vec<usize> = group
+                    .signal_names
+                    .iter()
+                    .filter_map(|member_name| {
+                        signals.iter().position(|s| s.source.name == *member_name)
+                    })
+                    .collect();
+                if member_indices.len() != group.signal_names.len() || member_indices.is_empty() {
+                    continue;
+                }
+                let group_short = signal_names.allocate(&group.name, "SignalGroup");
+                let app_record_name =
+                    type_names.allocate(&format!("Application{group_short}Record"), "AppRecord");
+                let impl_record_name =
+                    type_names.allocate(&format!("{group_short}Record"), "Record");
+                let interface_name =
+                    type_names.allocate(&format!("{group_short}Interface"), "GroupInterface");
+                let timeout_ms = if receive {
+                    member_indices
+                        .iter()
+                        .map(|&idx| signals[idx].source.timeout_ms)
+                        .filter(|ms| *ms > 0)
+                        .min()
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+                let group_cbk = if receive {
+                    let h = cbk_handle;
+                    cbk_handle = cbk_handle.checked_add(1).ok_or_else(|| {
+                        crate::product_message!("backend.dbc.handle_capacity_exceeded")
+                    })?;
+                    Some(h)
+                } else {
+                    None
+                };
+                signal_groups.push(PlannedSignalGroup {
+                    short_name: group_short,
+                    app_record_name,
+                    impl_record_name,
+                    interface_name,
+                    source: group,
+                    receive,
+                    timeout_ms,
+                    cbk_handle_id: group_cbk,
+                    member_indices,
                 });
             }
 
@@ -523,6 +617,7 @@ pub(super) fn plan_channels(
                 can_if_handle,
                 pdur_handle: route_handle,
                 signals,
+                signal_groups,
             });
         }
         if frames.is_empty() {

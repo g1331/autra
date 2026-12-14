@@ -50,10 +50,15 @@ pub(in crate::dbc) fn render_extract(
             let mut pdu_sig_trigger_refs = String::new();
             let mut pdu_sig_mappings = String::new();
 
-            for sig in &frame.signals {
+            for (sig_idx, sig) in frame.signals.iter().enumerate() {
                 let s_name = &sig.short_name;
                 if sig.receive {
-                    let timeout_s = format_seconds(sig.source.timeout_ms);
+                    let effective_timeout_ms = frame
+                        .signal_groups
+                        .iter()
+                        .find(|g| g.member_indices.contains(&sig_idx))
+                        .map_or(sig.source.timeout_ms, |g| g.timeout_ms);
+                    let timeout_s = format_seconds(effective_timeout_ms);
                     port_instances.push_str(&format!(
                         r#"                <I-SIGNAL-PORT>
                   <SHORT-NAME>{s_name}SignalPort</SHORT-NAME>
@@ -152,13 +157,14 @@ pub(in crate::dbc) fn render_extract(
                     base = sig.meta.base_name,
                 ));
 
-                let port_dest = if sig.receive {
-                    "R-PORT-PROTOTYPE"
-                } else {
-                    "P-PORT-PROTOTYPE"
-                };
-                data_mappings_xml.push_str(&format!(
-                    r#"                <SENDER-RECEIVER-TO-SIGNAL-MAPPING>
+                if !sig.grouped {
+                    let port_dest = if sig.receive {
+                        "R-PORT-PROTOTYPE"
+                    } else {
+                        "P-PORT-PROTOTYPE"
+                    };
+                    data_mappings_xml.push_str(&format!(
+                        r#"                <SENDER-RECEIVER-TO-SIGNAL-MAPPING>
                   <COMMUNICATION-DIRECTION>{dir}</COMMUNICATION-DIRECTION>
                   <DATA-ELEMENT-IREF>
                     <CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/ReferenceComposition/EchoApplicationInstance</CONTEXT-COMPONENT-REF>
@@ -169,7 +175,87 @@ pub(in crate::dbc) fn render_extract(
                   <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/Extract/{s_name}SystemSignal</SYSTEM-SIGNAL-REF>
                 </SENDER-RECEIVER-TO-SIGNAL-MAPPING>
 "#,
-                    iface = sig.meta.interface_name,
+                        iface = sig.meta.interface_name,
+                    ));
+                }
+            }
+
+            for group in &frame.signal_groups {
+                let g_name = &group.short_name;
+                pdu_sig_mappings.push_str(&format!(
+                    r#"            <I-SIGNAL-TO-I-PDU-MAPPING>
+              <SHORT-NAME>{g_name}GroupMap</SHORT-NAME>
+              <I-SIGNAL-GROUP-REF DEST="I-SIGNAL-GROUP">/Extract/{g_name}Group</I-SIGNAL-GROUP-REF>
+              <TRANSFER-PROPERTY>PENDING</TRANSFER-PROPERTY>
+            </I-SIGNAL-TO-I-PDU-MAPPING>
+"#
+                ));
+                let mut sys_refs = String::new();
+                let mut isig_refs = String::new();
+                let mut rec_mappings = String::new();
+                for &idx in &group.member_indices {
+                    let member = &frame.signals[idx];
+                    let m_name = &member.short_name;
+                    sys_refs.push_str(&format!(
+                        "            <SYSTEM-SIGNAL-REF DEST=\"SYSTEM-SIGNAL\">/Extract/{m_name}SystemSignal</SYSTEM-SIGNAL-REF>\n"
+                    ));
+                    isig_refs.push_str(&format!(
+                        "            <I-SIGNAL-REF DEST=\"I-SIGNAL\">/Extract/{m_name}Signal</I-SIGNAL-REF>\n"
+                    ));
+                    rec_mappings.push_str(&format!(
+                        r#"                      <SENDER-REC-RECORD-ELEMENT-MAPPING>
+                        <IMPLEMENTATION-RECORD-ELEMENT-REF DEST="IMPLEMENTATION-DATA-TYPE-ELEMENT">/Types/{impl_rec}/{m_name}</IMPLEMENTATION-RECORD-ELEMENT-REF>
+                        <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/Extract/{m_name}SystemSignal</SYSTEM-SIGNAL-REF>
+                      </SENDER-REC-RECORD-ELEMENT-MAPPING>
+"#,
+                        impl_rec = group.impl_record_name,
+                    ));
+                }
+                let grp_admin = admin_data_block(
+                    "          ",
+                    &[
+                        ("sourceId", group.source.source_id.clone()),
+                        ("groupName", group.source.name.clone()),
+                        ("repetitions", group.source.repetitions.to_string()),
+                    ],
+                );
+                frames_and_signals_xml.push_str(&format!(
+                    r#"        <SYSTEM-SIGNAL-GROUP>
+          <SHORT-NAME>{g_name}SystemGroup</SHORT-NAME>
+          <SYSTEM-SIGNAL-REFS>
+{sys_refs}          </SYSTEM-SIGNAL-REFS>
+        </SYSTEM-SIGNAL-GROUP>
+        <I-SIGNAL-GROUP>
+          <SHORT-NAME>{g_name}Group</SHORT-NAME>
+{grp_admin}          <I-SIGNAL-REFS>
+{isig_refs}          </I-SIGNAL-REFS>
+          <SYSTEM-SIGNAL-GROUP-REF DEST="SYSTEM-SIGNAL-GROUP">/Extract/{g_name}SystemGroup</SYSTEM-SIGNAL-GROUP-REF>
+        </I-SIGNAL-GROUP>
+"#
+                ));
+                let port_dest = if group.receive {
+                    "R-PORT-PROTOTYPE"
+                } else {
+                    "P-PORT-PROTOTYPE"
+                };
+                data_mappings_xml.push_str(&format!(
+                    r#"                <SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING>
+                  <DATA-ELEMENT-IREF>
+                    <CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/ReferenceComposition/EchoApplicationInstance</CONTEXT-COMPONENT-REF>
+                    <CONTEXT-COMPOSITION-REF DEST="ROOT-SW-COMPOSITION-PROTOTYPE">/Extract/ReferenceExtract/RootComposition</CONTEXT-COMPOSITION-REF>
+                    <CONTEXT-PORT-REF DEST="{port_dest}">/Application/EchoApplication/{g_name}</CONTEXT-PORT-REF>
+                    <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
+                  </DATA-ELEMENT-IREF>
+                  <SIGNAL-GROUP-REF DEST="SYSTEM-SIGNAL-GROUP">/Extract/{g_name}SystemGroup</SIGNAL-GROUP-REF>
+                  <TYPE-MAPPING>
+                    <SENDER-REC-RECORD-TYPE-MAPPING>
+                      <RECORD-ELEMENT-MAPPINGS>
+{rec_mappings}                      </RECORD-ELEMENT-MAPPINGS>
+                    </SENDER-REC-RECORD-TYPE-MAPPING>
+                  </TYPE-MAPPING>
+                </SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING>
+"#,
+                    iface = group.interface_name,
                 ));
             }
 

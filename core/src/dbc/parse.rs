@@ -1,7 +1,8 @@
 use super::{
     DbcChannelInput, DbcChannelSummary, DbcDirection, DbcFinding, DbcFindingCode,
     DbcInspectionReport, DbcMessageSummary, DbcNoticeSeverity, DbcSignalSummary, DbcTextInput,
-    channel_source_id, frame_source_id, occupied_bits, signal_source_id, valid_wire_length,
+    channel_source_id, frame_source_id, occupied_bits, signal_group_source_id, signal_source_id,
+    valid_wire_length,
 };
 use crate::message::LocalizedText;
 use can_dbc::{
@@ -31,7 +32,7 @@ pub(crate) struct ParsedSignal {
     pub big_endian: bool,
     pub signed: bool,
     pub native_type: Option<&'static str>,
-    pub initial_value: i64,
+    pub initial_value: String,
     pub factor: f64,
     pub offset: f64,
     pub min: String,
@@ -41,6 +42,15 @@ pub(crate) struct ParsedSignal {
     pub comment: Option<String>,
     pub timeout_ms: u32,
     pub supported: bool,
+}
+
+/// Internal normalized `SIG_GROUP_` definition ready for AUTOSAR `ComSignalGroup` emission.
+#[derive(Clone, Debug)]
+pub(crate) struct ParsedSignalGroup {
+    pub name: String,
+    pub source_id: String,
+    pub repetitions: u64,
+    pub signal_names: Vec<String>,
 }
 
 /// Internal normalized frame ready for AUTOSAR ARXML emission.
@@ -57,6 +67,7 @@ pub(crate) struct ParsedMessage {
     pub cycle_time_ms: Option<u32>,
     pub comment: Option<String>,
     pub signals: Vec<ParsedSignal>,
+    pub signal_groups: Vec<ParsedSignalGroup>,
 }
 
 /// Internal normalized CAN channel ready for AUTOSAR ARXML emission.
@@ -771,6 +782,20 @@ fn analyze_channel(
             }
         }
 
+        let signal_groups = analyze_message_signal_groups(
+            &GroupAnalysisContext {
+                channel_name,
+                dbc,
+                msg,
+                can_id,
+                extended,
+                direction,
+                ecu_node,
+            },
+            &parsed_signals,
+            unsupported,
+        );
+
         messages.push(ParsedMessage {
             name: msg.name.clone(),
             source_id: frame_source_id(channel_name, extended, can_id),
@@ -783,7 +808,30 @@ fn analyze_channel(
             cycle_time_ms,
             comment: dbc.message_comment(msg.id).map(str::to_owned),
             signals: parsed_signals,
+            signal_groups,
         });
+    }
+
+    for sg in &dbc.signal_groups {
+        let (can_id, extended) = match sg.message_id {
+            MessageId::Standard(id) => (u32::from(id), false),
+            MessageId::Extended(id) => (id, true),
+        };
+        if !seen_ids.contains(&(extended, can_id)) {
+            unsupported.push(DbcFinding {
+                severity: DbcNoticeSeverity::Warning,
+                code: DbcFindingCode::ValidationFailed,
+                channel: channel_name.to_owned(),
+                message_name: None,
+                signal_name: Some(sg.name.clone()),
+                message: crate::product_message!(
+                    "backend.dbc.finding.signal_group_unknown_message",
+                    "channel" => channel_name,
+                    "group" => &sg.name,
+                    "id" => format!("0x{can_id:X}")
+                ),
+            });
+        }
     }
 
     let data_bitrate = if any_fd {
@@ -871,13 +919,10 @@ impl MessageSignalAnalysis<'_> {
         }
 
         let ext_type = dbc.extended_value_type_for_signal(msg.id, &sig.name);
-        let is_float = matches!(
-            ext_type,
-            Some(
-                SignalExtendedValueType::IEEEfloat32Bit | SignalExtendedValueType::IEEEdouble64bit
-            )
-        );
-        if is_float {
+        let is_float32 = matches!(ext_type, Some(SignalExtendedValueType::IEEEfloat32Bit));
+        let is_float64 = matches!(ext_type, Some(SignalExtendedValueType::IEEEdouble64bit));
+        let unsupported_float = is_float64 || (is_float32 && sig.size != 32);
+        if unsupported_float {
             supported = false;
             unsupported.push(DbcFinding {
                 severity: DbcNoticeSeverity::Warning,
@@ -893,7 +938,12 @@ impl MessageSignalAnalysis<'_> {
             });
         }
 
-        let native_type = if !is_float && (1..=32).contains(&sig.size) {
+        let is_supported_float32 = is_float32 && sig.size == 32;
+        let signed = if is_supported_float32 { false } else { signed };
+
+        let native_type = if is_supported_float32 {
+            Some("float32")
+        } else if !unsupported_float && (1..=32).contains(&sig.size) {
             Some(match (signed, sig.size) {
                 (false, 1..=8) => "uint8",
                 (false, 9..=16) => "uint16",
@@ -904,7 +954,7 @@ impl MessageSignalAnalysis<'_> {
                 _ => unreachable!("checked range 1..=32"),
             })
         } else {
-            if !is_float {
+            if !unsupported_float {
                 supported = false;
                 unsupported.push(DbcFinding {
                     severity: DbcNoticeSeverity::Warning,
@@ -979,27 +1029,57 @@ impl MessageSignalAnalysis<'_> {
             }
         }
 
-        let raw_init = dbc
-            .resolved_signal_attribute(msg.id, &sig.name, "GenSigStartValue")
-            .and_then(attr_as_i64)
-            .unwrap_or(0);
-        let initial_value = if supported && !fits_integer(signed, bit_length, raw_init) {
-            unsupported.push(DbcFinding {
-                severity: DbcNoticeSeverity::Warning,
-                code: DbcFindingCode::InitialValueOutOfRange,
-                channel: channel_name.to_owned(),
-                message_name: Some(msg.name.clone()),
-                signal_name: Some(sig.name.clone()),
-                message: crate::product_message!(
-                    "backend.dbc.finding.initial_value_out_of_range",
-                    "message" => &msg.name,
-                    "signal" => &sig.name,
-                    "value" => raw_init
-                ),
-            });
-            0
+        let initial_value = if is_supported_float32 {
+            match dbc.resolved_signal_attribute(msg.id, &sig.name, "GenSigStartValue") {
+                None => "0".to_owned(),
+                Some(attr) => {
+                    if let Some(raw_f64) = attr_as_f64(attr)
+                        && (raw_f64 as f32).is_finite()
+                    {
+                        format_f32(raw_f64 as f32)
+                    } else {
+                        if supported {
+                            unsupported.push(DbcFinding {
+                                severity: DbcNoticeSeverity::Warning,
+                                code: DbcFindingCode::InitialValueOutOfRange,
+                                channel: channel_name.to_owned(),
+                                message_name: Some(msg.name.clone()),
+                                signal_name: Some(sig.name.clone()),
+                                message: crate::product_message!(
+                                    "backend.dbc.finding.initial_value_out_of_range",
+                                    "message" => &msg.name,
+                                    "signal" => &sig.name,
+                                    "value" => format_attr_value(attr)
+                                ),
+                            });
+                        }
+                        "0".to_owned()
+                    }
+                }
+            }
         } else {
-            raw_init
+            let raw_init = dbc
+                .resolved_signal_attribute(msg.id, &sig.name, "GenSigStartValue")
+                .and_then(attr_as_i64)
+                .unwrap_or(0);
+            if supported && !fits_integer(signed, bit_length, raw_init) {
+                unsupported.push(DbcFinding {
+                    severity: DbcNoticeSeverity::Warning,
+                    code: DbcFindingCode::InitialValueOutOfRange,
+                    channel: channel_name.to_owned(),
+                    message_name: Some(msg.name.clone()),
+                    signal_name: Some(sig.name.clone()),
+                    message: crate::product_message!(
+                        "backend.dbc.finding.initial_value_out_of_range",
+                        "message" => &msg.name,
+                        "signal" => &sig.name,
+                        "value" => raw_init
+                    ),
+                });
+                "0".to_owned()
+            } else {
+                raw_init.to_string()
+            }
         };
 
         if supported
@@ -1162,6 +1242,141 @@ fn attr_as_i64(value: &AttributeValue) -> Option<i64> {
         }
         AttributeValue::String(s) => s.trim().parse::<i64>().ok(),
         _ => None,
+    }
+}
+
+fn attr_as_f64(value: &AttributeValue) -> Option<f64> {
+    match value {
+        AttributeValue::Double(v) => Some(*v),
+        AttributeValue::Int(v) => Some(*v as f64),
+        AttributeValue::Uint(v) => Some(*v as f64),
+        AttributeValue::String(s) => s.trim().parse::<f64>().ok(),
+    }
+}
+
+fn format_attr_value(value: &AttributeValue) -> String {
+    match value {
+        AttributeValue::Double(v) => format!("{v}"),
+        AttributeValue::Int(v) => v.to_string(),
+        AttributeValue::Uint(v) => v.to_string(),
+        AttributeValue::String(s) => s.clone(),
+    }
+}
+
+struct GroupAnalysisContext<'a> {
+    channel_name: &'a str,
+    dbc: &'a Dbc,
+    msg: &'a Message,
+    can_id: u32,
+    extended: bool,
+    direction: DbcDirection,
+    ecu_node: Option<&'a str>,
+}
+
+fn analyze_message_signal_groups(
+    ctx: &GroupAnalysisContext<'_>,
+    parsed_signals: &[ParsedSignal],
+    unsupported: &mut Vec<DbcFinding>,
+) -> Vec<ParsedSignalGroup> {
+    let GroupAnalysisContext {
+        channel_name,
+        dbc,
+        msg,
+        can_id,
+        extended,
+        direction,
+        ecu_node,
+    } = *ctx;
+    let mut groups = Vec::new();
+    let mut seen_group_names = BTreeSet::new();
+    let mut claimed_signals = BTreeSet::new();
+
+    for sg in dbc
+        .signal_groups
+        .iter()
+        .filter(|sg| sg.message_id == msg.id)
+    {
+        if ecu_node.is_some() && direction == DbcDirection::Ignored {
+            continue;
+        }
+        let mut push_warn = |reason: String| {
+            unsupported.push(DbcFinding {
+                severity: DbcNoticeSeverity::Warning,
+                code: DbcFindingCode::ValidationFailed,
+                channel: channel_name.to_owned(),
+                message_name: Some(msg.name.clone()),
+                signal_name: Some(sg.name.clone()),
+                message: crate::product_message!(
+                    "backend.dbc.finding.signal_group_unsupported",
+                    "message" => &msg.name,
+                    "group" => &sg.name,
+                    "reason" => reason
+                ),
+            });
+        };
+
+        if sg.signal_names.is_empty() {
+            push_warn("empty signal list".to_owned());
+            continue;
+        }
+        if !seen_group_names.insert(sg.name.to_ascii_lowercase()) {
+            push_warn("duplicate group name".to_owned());
+            continue;
+        }
+
+        let mut local_seen = BTreeSet::new();
+        let mut problem: Option<String> = None;
+        for sig_name in &sg.signal_names {
+            if !local_seen.insert(sig_name.as_str()) {
+                problem = Some(format!("duplicate member signal {sig_name}"));
+                break;
+            }
+            if claimed_signals.contains(sig_name.as_str()) {
+                problem = Some(format!(
+                    "signal {sig_name} already belongs to another signal group"
+                ));
+                break;
+            }
+            let Some(sig) = parsed_signals.iter().find(|s| s.name == *sig_name) else {
+                problem = Some(format!("unknown member signal {sig_name}"));
+                break;
+            };
+            if !sig.supported {
+                problem = Some(format!("unsupported member signal {sig_name}"));
+                break;
+            }
+            if ecu_node.is_some() && sig.direction != direction {
+                problem = Some(format!(
+                    "member signal {sig_name} is not mapped for ECU direction"
+                ));
+                break;
+            }
+        }
+
+        if let Some(reason) = problem {
+            push_warn(reason);
+            continue;
+        }
+
+        for sig_name in &sg.signal_names {
+            claimed_signals.insert(sig_name.clone());
+        }
+        groups.push(ParsedSignalGroup {
+            name: sg.name.clone(),
+            source_id: signal_group_source_id(channel_name, extended, can_id, &sg.name),
+            repetitions: sg.repetitions,
+            signal_names: sg.signal_names.clone(),
+        });
+    }
+
+    groups
+}
+
+pub(crate) fn format_f32(value: f32) -> String {
+    if !value.is_finite() || value == 0.0 {
+        "0".to_owned()
+    } else {
+        format!("{value}")
     }
 }
 

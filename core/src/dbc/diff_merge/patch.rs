@@ -15,8 +15,8 @@ use super::index::{
 use super::matching::{FrameMatch, SignalMatch};
 use crate::message::LocalizedText;
 use additions::{
-    AddedSignal, ChannelAdditions, FrameHandles, PduSignalAnchors, PeriodicAccesses, SignalAnchors,
-    SignalReferences,
+    AddedSignal, AddedSignalGroup, ChannelAdditions, FrameHandles, PduSignalAnchors,
+    PeriodicAccesses, SignalAnchors, SignalReferences,
 };
 use channel::{CanBitTiming, CanIfHandleCompaction, ChannelFrameFormats};
 use roxmltree::Node;
@@ -174,9 +174,14 @@ pub(super) fn build_surgical_replacements(
             }
             FrameMatch::Matched {
                 existing,
-                direction_flipped: true,
+                direction_flipped,
+                signal_groups_changed,
+                signals,
                 ..
-            } => {
+            } if *direction_flipped
+                || *signal_groups_changed
+                || grouped_signal_type_changed(signals) =>
+            {
                 if let Some(p) = &existing.canif_pdu_path {
                     removed_canif_paths.insert(p.clone());
                 }
@@ -228,6 +233,7 @@ pub(super) fn build_surgical_replacements(
 
     let mut needed_scalar_types: BTreeSet<&'static str> = BTreeSet::new();
     let mut removed_var_access_paths: BTreeSet<String> = BTreeSet::new();
+    let mut patched_group_timeouts: BTreeSet<String> = BTreeSet::new();
 
     let tx_period_s = format_seconds(model.tx_period_ms);
     let connector_path = target_cluster
@@ -290,6 +296,9 @@ pub(super) fn build_surgical_replacements(
     let canif_config_anchor = find_subtag_insert(canif_config_loc, "SUB-CONTAINERS");
     let pdur_routes_anchor = find_subtag_insert(pdur_routes_loc, "SUB-CONTAINERS");
     let rte_user_anchor = find_subtag_insert(rte_com_user_loc, "SUB-CONTAINERS");
+    let types_elems_anchor = find_subtag_insert(model.types_package_loc.as_ref(), "ELEMENTS");
+    let type_maps_anchor =
+        find_subtag_insert(model.type_mapping_set_loc.as_ref(), "DATA-TYPE-MAPS");
 
     let mut additions = ChannelAdditions {
         references: SignalReferences {
@@ -313,6 +322,8 @@ pub(super) fn build_surgical_replacements(
         ecuc_pdus_anchor,
         canif_config_anchor,
         pdur_routes_anchor,
+        types_elems_anchor,
+        type_maps_anchor,
         hrh_ref: &hrh_ref,
         tx_buffer_ref: &tx_buffer_ref,
         tx_period_s: &tx_period_s,
@@ -472,29 +483,14 @@ pub(super) fn build_surgical_replacements(
                 };
                 let pdur_handle = alloc_u16(&mut used_pdur)?;
 
-                let mapped_sigs: Vec<&ParsedSignal> = msg
-                    .signals
-                    .iter()
-                    .filter(|s| s.supported && s.direction == msg.direction)
-                    .collect();
-
-                let mut planned_sigs = Vec::with_capacity(mapped_sigs.len());
-                for sig in mapped_sigs {
-                    let s_short = name_alloc.allocate(&sig.name, "Signal");
-                    let meta = scalar_meta(sig.native_type.unwrap_or("uint32"));
-                    needed_scalar_types.insert(meta.native);
-                    let cbk = if receive {
-                        Some(alloc_u16(&mut used_cbk)?)
-                    } else {
-                        None
-                    };
-                    planned_sigs.push(AddedSignal {
-                        short_name: s_short,
-                        signal: sig,
-                        scalar: meta,
-                        callback: cbk,
-                    });
-                }
+                let (planned_sigs, planned_groups) = plan_frame_signals_and_groups(
+                    msg,
+                    receive,
+                    &mut name_alloc,
+                    &mut needed_scalar_types,
+                    &mut used_cbk,
+                    &alloc_u16,
+                )?;
 
                 additions.emit_frame(
                     &f_short,
@@ -504,6 +500,7 @@ pub(super) fn build_surgical_replacements(
                         pdur: pdur_handle,
                     },
                     &planned_sigs,
+                    &planned_groups,
                     &mut patches_by_file,
                 );
             }
@@ -520,6 +517,7 @@ pub(super) fn build_surgical_replacements(
                 existing,
                 incoming,
                 direction_flipped,
+                signal_groups_changed,
                 fields,
                 signals,
                 ..
@@ -537,8 +535,12 @@ pub(super) fn build_surgical_replacements(
                     final_tx_std = true;
                 }
 
-                // If frame direction flipped, remove old frame elements and emit fresh frame with new direction.
-                if *direction_flipped {
+                // If frame direction flipped, signal groups changed, or a grouped signal's type changed,
+                // remove old frame elements and emit fresh frame cleanly.
+                if *direction_flipped
+                    || *signal_groups_changed
+                    || grouped_signal_type_changed(signals)
+                {
                     remove_frame_elements(
                         existing,
                         &remove_by_path,
@@ -552,28 +554,14 @@ pub(super) fn build_surgical_replacements(
                         alloc_lowest_u16(&mut used_canif_tx)?
                     };
                     let pdur_handle = alloc_u16(&mut used_pdur)?;
-                    let mapped_sigs: Vec<&ParsedSignal> = incoming
-                        .signals
-                        .iter()
-                        .filter(|s| s.supported && s.direction == incoming.direction)
-                        .collect();
-                    let mut planned_sigs = Vec::with_capacity(mapped_sigs.len());
-                    for sig in mapped_sigs {
-                        let s_short = name_alloc.allocate(&sig.name, "Signal");
-                        let meta = scalar_meta(sig.native_type.unwrap_or("uint32"));
-                        needed_scalar_types.insert(meta.native);
-                        let cbk = if inc_receive {
-                            Some(alloc_u16(&mut used_cbk)?)
-                        } else {
-                            None
-                        };
-                        planned_sigs.push(AddedSignal {
-                            short_name: s_short,
-                            signal: sig,
-                            scalar: meta,
-                            callback: cbk,
-                        });
-                    }
+                    let (planned_sigs, planned_groups) = plan_frame_signals_and_groups(
+                        incoming,
+                        inc_receive,
+                        &mut name_alloc,
+                        &mut needed_scalar_types,
+                        &mut used_cbk,
+                        &alloc_u16,
+                    )?;
                     let f_short = existing.short_name.clone();
                     additions.emit_frame(
                         &f_short,
@@ -583,6 +571,7 @@ pub(super) fn build_surgical_replacements(
                             pdur: pdur_handle,
                         },
                         &planned_sigs,
+                        &planned_groups,
                         &mut patches_by_file,
                     );
                     continue;
@@ -631,6 +620,8 @@ pub(super) fn build_surgical_replacements(
                                     signal: sig,
                                     scalar: meta,
                                     callback: cbk,
+                                    grouped: false,
+                                    group_timeout_ms: None,
                                 },
                                 inc_receive,
                                 &existing.pdu_path,
@@ -661,14 +652,14 @@ pub(super) fn build_surgical_replacements(
                         } if !sig_fields.is_empty() => {
                             let new_meta = scalar_meta(inc_sig.native_type.unwrap_or("uint32"));
                             needed_scalar_types.insert(new_meta.native);
-                            patch_modified_signal(
+                            let mut ctx = SignalPatchContext {
                                 model,
                                 doc_lookups,
-                                ex_sig,
-                                inc_sig,
-                                new_meta,
-                                sig_fields,
-                                &mut patches_by_file,
+                                patched_group_timeouts: &mut patched_group_timeouts,
+                                patches: &mut patches_by_file,
+                            };
+                            patch_modified_signal(
+                                &mut ctx, existing, ex_sig, inc_sig, new_meta, sig_fields,
                             );
                         }
                         _ => {}
@@ -800,7 +791,9 @@ fn remove_frame_elements(
         if let Some(p) = &sig.signal_port_path {
             remove_by_path(p, patches);
         }
-        if let Some(p) = &sig.com_signal_path {
+        if sig.com_signal_group_path.is_none()
+            && let Some(p) = &sig.com_signal_path
+        {
             remove_by_path(p, patches);
         }
         if let Some(p) = &sig.com_user_signal_path {
@@ -820,6 +813,152 @@ fn remove_frame_elements(
                 .remove_element(xml, sr_loc.range.clone());
         }
     }
+    for group in &frame.signal_groups {
+        for p in [
+            &group.i_signal_group_path,
+            &group.system_signal_group_path,
+            &group.com_signal_group_path,
+            &group.com_user_group_path,
+            &group.swc_port_path,
+            &group.app_record_type_path,
+            &group.impl_record_type_path,
+            &group.interface_path,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            remove_by_path(p, patches);
+        }
+        if let Some(p) = &group.var_access_path {
+            removed_var_access_paths.insert(p.clone());
+        }
+        if let Some(sr_loc) = &group.sr_mapping_loc {
+            let xml = &model.files[sr_loc.file_idx].1;
+            patches
+                .entry(sr_loc.file_idx)
+                .or_default()
+                .remove_element(xml, sr_loc.range.clone());
+        }
+        if let Some(map_loc) = &group.data_type_map_loc {
+            let xml = &model.files[map_loc.file_idx].1;
+            patches
+                .entry(map_loc.file_idx)
+                .or_default()
+                .remove_element(xml, map_loc.range.clone());
+        }
+    }
+}
+
+fn grouped_signal_type_changed(signals: &[SignalMatch<'_>]) -> bool {
+    signals.iter().any(|item| {
+        if let SignalMatch::Matched {
+            existing,
+            incoming,
+            fields,
+            ..
+        } = item
+            && existing.com_signal_group_path.is_some()
+            && !fields.is_empty()
+        {
+            let old_meta = scalar_meta(&existing.native_type);
+            let new_meta = scalar_meta(incoming.native_type.unwrap_or("uint32"));
+            old_meta.native != new_meta.native
+        } else {
+            false
+        }
+    })
+}
+
+fn plan_frame_signals_and_groups<'a>(
+    msg: &'a ParsedMessage,
+    receive: bool,
+    name_alloc: &mut NameAllocator,
+    needed_scalar_types: &mut BTreeSet<&'static str>,
+    used_cbk: &mut BTreeSet<u16>,
+    alloc_u16: &impl Fn(&mut BTreeSet<u16>) -> Result<u16, LocalizedText>,
+) -> Result<(Vec<AddedSignal<'a>>, Vec<AddedSignalGroup<'a>>), LocalizedText> {
+    let mapped_sigs: Vec<&ParsedSignal> = msg
+        .signals
+        .iter()
+        .filter(|s| s.supported && s.direction == msg.direction)
+        .collect();
+    let grouped_names: BTreeSet<&str> = msg
+        .signal_groups
+        .iter()
+        .flat_map(|g| g.signal_names.iter().map(String::as_str))
+        .collect();
+
+    let mut planned_sigs = Vec::with_capacity(mapped_sigs.len());
+    for sig in mapped_sigs {
+        let s_short = name_alloc.allocate(&sig.name, "Signal");
+        let meta = scalar_meta(sig.native_type.unwrap_or("uint32"));
+        needed_scalar_types.insert(meta.native);
+        let grouped = grouped_names.contains(sig.name.as_str());
+        let cbk = if receive && !grouped {
+            Some(alloc_u16(used_cbk)?)
+        } else {
+            None
+        };
+        planned_sigs.push(AddedSignal {
+            short_name: s_short,
+            signal: sig,
+            scalar: meta,
+            callback: cbk,
+            grouped,
+            group_timeout_ms: None,
+        });
+    }
+
+    let mut planned_groups = Vec::with_capacity(msg.signal_groups.len());
+    for group in &msg.signal_groups {
+        let member_indices: Vec<usize> = group
+            .signal_names
+            .iter()
+            .filter_map(|member_name| {
+                planned_sigs
+                    .iter()
+                    .position(|s| s.signal.name == *member_name)
+            })
+            .collect();
+        if member_indices.len() != group.signal_names.len() || member_indices.is_empty() {
+            continue;
+        }
+        let g_short = name_alloc.allocate(&group.name, "SignalGroup");
+        let app_record_name =
+            name_alloc.allocate(&format!("Application{g_short}Record"), "AppRecord");
+        let impl_record_name = name_alloc.allocate(&format!("{g_short}Record"), "Record");
+        let interface_name = name_alloc.allocate(&format!("{g_short}Interface"), "GroupInterface");
+        let timeout_ms = if receive {
+            member_indices
+                .iter()
+                .map(|&idx| planned_sigs[idx].signal.timeout_ms)
+                .filter(|ms| *ms > 0)
+                .min()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        for &idx in &member_indices {
+            planned_sigs[idx].group_timeout_ms = Some(timeout_ms);
+        }
+        let cbk = if receive {
+            Some(alloc_u16(used_cbk)?)
+        } else {
+            None
+        };
+        planned_groups.push(AddedSignalGroup {
+            short_name: g_short,
+            app_record_name,
+            impl_record_name,
+            interface_name,
+            group,
+            timeout_ms,
+            callback: cbk,
+            member_indices,
+        });
+    }
+
+    Ok((planned_sigs, planned_groups))
 }
 
 fn remove_signal_elements(
@@ -1056,17 +1195,27 @@ fn patch_modified_frame(
     }
 }
 
+struct SignalPatchContext<'a, 'doc> {
+    model: &'a WorkspaceCommModel,
+    doc_lookups: &'a [DocLookup<'doc>],
+    patched_group_timeouts: &'a mut BTreeSet<String>,
+    patches: &'a mut BTreeMap<usize, FilePatchSet>,
+}
+
 fn patch_modified_signal(
-    model: &WorkspaceCommModel,
-    doc_lookups: &[DocLookup<'_>],
+    ctx: &mut SignalPatchContext<'_, '_>,
+    frame: &ExistingFrame,
     existing: &ExistingSignal,
     incoming: &ParsedSignal,
     new_meta: ScalarTypeMeta,
     fields: &[DbcFieldDiff],
-    patches: &mut BTreeMap<usize, FilePatchSet>,
 ) {
+    let model = ctx.model;
+    let doc_lookups = ctx.doc_lookups;
+    let patched_group_timeouts = &mut *ctx.patched_group_timeouts;
+    let patches = &mut *ctx.patches;
     let has_field = |name: &str| fields.iter().any(|f| f.field == name);
-    let old_meta = scalar_meta(native_type_for(existing.signed, existing.bit_length));
+    let old_meta = scalar_meta(&existing.native_type);
     let type_changed = old_meta.native != new_meta.native;
 
     // 1. I-SIGNAL-TO-I-PDU-MAPPING: START-POSITION, PACKING-BYTE-ORDER.
@@ -1156,6 +1305,13 @@ fn patch_modified_signal(
         replace_direct_child_text(node, "TIMEOUT", &timeout_s, loc.file_idx, patches);
     }
 
+    let should_patch_group_timeout = existing.receive
+        && has_field("timeoutMs")
+        && existing
+            .com_signal_group_path
+            .as_deref()
+            .is_some_and(|gp| patched_group_timeouts.insert(gp.to_owned()));
+
     // 4. ComSignal: ComBitPosition, ComBitSize, ComSignalType, ComSignalEndianness, ComSignalInitValue, ComTimeout.
     if let Some(p) = existing.com_signal_path.as_deref()
         && let Some(loc) = model.nodes_by_path.get(p)
@@ -1212,12 +1368,58 @@ fn patch_modified_signal(
         }
         if existing.receive && has_field("timeoutMs") {
             let timeout_s = format_seconds(incoming.timeout_ms);
-            replace_ecuc_param_value(node, "/ComTimeout", &timeout_s, loc.file_idx, patches);
+            if let Some(group_path) = existing.com_signal_group_path.as_deref() {
+                if should_patch_group_timeout
+                    && let Some(g_loc) = model.nodes_by_path.get(group_path)
+                    && let Some(g_node) = doc_lookups[g_loc.file_idx].node_by_range(&g_loc.range)
+                {
+                    replace_ecuc_param_value(
+                        g_node,
+                        "/ComTimeout",
+                        &timeout_s,
+                        g_loc.file_idx,
+                        patches,
+                    );
+                }
+            } else {
+                replace_ecuc_param_value(node, "/ComTimeout", &timeout_s, loc.file_idx, patches);
+            }
         }
     }
 
-    // 5. EchoApplication port, VARIABLE-ACCESS, and SENDER-RECEIVER-TO-SIGNAL-MAPPING if type/init/timeout changed.
-    if (type_changed || has_field("initialValue") || (existing.receive && has_field("timeoutMs")))
+    // 5. EchoApplication port (standalone or signal-group record port), VARIABLE-ACCESS, and SR mapping.
+    if let Some(group_path) = existing.com_signal_group_path.as_deref() {
+        if (has_field("initialValue") || should_patch_group_timeout)
+            && let Some(group) = frame
+                .signal_groups
+                .iter()
+                .find(|g| g.com_signal_group_path.as_deref() == Some(group_path))
+            && let Some(p) = group.swc_port_path.as_deref()
+            && let Some(loc) = model.nodes_by_path.get(p)
+            && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
+        {
+            if has_field("initialValue")
+                && let Some(member_idx) = group
+                    .member_dbc_names
+                    .iter()
+                    .position(|name| *name == existing.dbc_name)
+                && let Some(val_node) = node
+                    .descendants()
+                    .filter(|n| n.has_tag_name("VALUE"))
+                    .nth(member_idx)
+            {
+                replace_leaf_text(val_node, &incoming.initial_value, loc.file_idx, patches);
+            }
+            if should_patch_group_timeout
+                && let Some(n) = node.descendants().find(|n| n.has_tag_name("ALIVE-TIMEOUT"))
+            {
+                let timeout_s = format_seconds(incoming.timeout_ms);
+                replace_leaf_text(n, &timeout_s, loc.file_idx, patches);
+            }
+        }
+    } else if (type_changed
+        || has_field("initialValue")
+        || (existing.receive && has_field("timeoutMs")))
         && let Some(p) = existing.swc_port_path.as_deref()
         && let Some(loc) = model.nodes_by_path.get(p)
         && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
@@ -1241,12 +1443,7 @@ fn patch_modified_signal(
         if has_field("initialValue")
             && let Some(n) = node.descendants().find(|n| n.has_tag_name("VALUE"))
         {
-            replace_leaf_text(
-                n,
-                &incoming.initial_value.to_string(),
-                loc.file_idx,
-                patches,
-            );
+            replace_leaf_text(n, &incoming.initial_value, loc.file_idx, patches);
         }
         if existing.receive
             && has_field("timeoutMs")
@@ -1502,17 +1699,6 @@ fn canif_id_type(receive: bool, extended: bool, fd: bool) -> &'static str {
         (false, true, false) => "EXTENDED_CAN",
         (false, false, true) => "STANDARD_FD_CAN",
         (false, true, true) => "EXTENDED_FD_CAN",
-    }
-}
-
-fn native_type_for(signed: bool, bits: u16) -> &'static str {
-    match (signed, bits) {
-        (false, 0..=8) => "uint8",
-        (false, 9..=16) => "uint16",
-        (false, _) => "uint32",
-        (true, 0..=8) => "sint8",
-        (true, 9..=16) => "sint16",
-        (true, _) => "sint32",
     }
 }
 
