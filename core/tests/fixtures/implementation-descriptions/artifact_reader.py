@@ -48,7 +48,7 @@ def inspect(project, probe):
     for impl in implementations:
         assert text(impl, "a:PROGRAMMING-LANGUAGE") == "C"
         assert text(impl, "a:AR-RELEASE-VERSION") == "4.10.0"
-        assert text(impl, "a:SW-VERSION") == ("1.0.0" if text(impl, "a:SHORT-NAME") == "ArtiHostImplementation" else "0.1.0")
+        assert text(impl, "a:SW-VERSION") == ("1.0.0" if text(impl, "a:SHORT-NAME") == "ArtiHostImplementation" else "0.2.0")
         paths = impl.findall(".//a:AUTOSAR-ENGINEERING-OBJECT", NS)
         assert paths
         for descriptor in paths:

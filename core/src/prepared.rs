@@ -1051,10 +1051,10 @@ mod delivery_path_tests {
             let status = original.get("integration/include/Ecu_Status.h").unwrap();
             assert_eq!(status.relative_path, "runtime/host/include/Ecu_Status.h");
             assert!(!original.contains_key("integration/src/Ecu_Status.c"));
-            let version = original.get("common/include/Autsaro_Version.h").unwrap();
+            let version = original.get("common/include/Autra_Version.h").unwrap();
             assert_eq!(
                 version.relative_path,
-                "runtime/common/include/Autsaro_Version.h"
+                "runtime/common/include/Autra_Version.h"
             );
             let header = original.get("bsw/comm/CanTp/src/CanTp_Internal.h").unwrap();
             assert_eq!(

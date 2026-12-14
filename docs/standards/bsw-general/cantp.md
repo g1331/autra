@@ -27,7 +27,7 @@
 | 版本信息 API | `CanTpVersionInfoApi` 在预编译期配置、只接受默认值 `false` | 已核对（配置模型）[CanTp]：SWS_BSW_00051、00236；不适用（配置：ECUC_CanTp_00283=true）[CanTp]：SWS_BSW_00064、00052、00164 |
 | 安全事件开关 | `CanTpEnableSecurityEventReporting` 位于 `CanTpGeneral`，只接受默认值 `false` | 已核对（配置模型）[CanTp]：SWS_BSW_00250 |
 | 初始化调用方 |  | 不适用（归属：EcuM 角色——主线没有 EcuM，生成的 `Ecu_StackBootstrap` 承担启动与关闭顺序）[CanTp]：SWS_BSW_00150、00152 |
-| 跨模块版本检查与发布信息 |  | 已核对（`CanTp.h`／`CanTp.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[CanTp]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[CanTp]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[CanTp]：SWS_BSW_00162 |
+| 跨模块版本检查与发布信息 |  | 已核对（`CanTp.h`／`CanTp.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[CanTp]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[CanTp]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autra_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[CanTp]：SWS_BSW_00162 |
 | MISRA |  | 差距 #58[CanTp]：SWS_BSW_00115 |
 | 交付描述 CanTp 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[CanTp]：SWS_BSW_00001 |
 | 交付描述 CanTp 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[CanTp]：SWS_BSW_00002 |

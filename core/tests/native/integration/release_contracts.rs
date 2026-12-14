@@ -578,7 +578,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
             let source = format!(
                 "#include \"{path}\"\n#if !defined({prefix}_AR_RELEASE_MAJOR_VERSION) || !defined({prefix}_AR_RELEASE_MINOR_VERSION) || !defined({prefix}_AR_RELEASE_REVISION_VERSION)\n#error Missing owner release\n#endif\n#if ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || ({prefix}_AR_RELEASE_MINOR_VERSION != 10U) || ({prefix}_AR_RELEASE_REVISION_VERSION != 0U)\n#error Wrong owner release\n#endif\n"
             );
-            let (major, minor) = if prefix == "ARTI" { (1, 0) } else { (0, 1) };
+            let (major, minor) = if prefix == "ARTI" { (1, 0) } else { (0, 2) };
             let source = format!(
                 "{source}#if !defined({prefix}_SW_MAJOR_VERSION) || !defined({prefix}_SW_MINOR_VERSION) || !defined({prefix}_SW_PATCH_VERSION)\n#error Missing owner software version\n#endif\n#if ({prefix}_SW_MAJOR_VERSION != {major}U) || ({prefix}_SW_MINOR_VERSION != {minor}U) || ({prefix}_SW_PATCH_VERSION != 0U)\n#error Wrong owner software version\n#endif\n"
             );
@@ -659,7 +659,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
             for _ in 0..2 {
                 source.push_str(&format!("#define {scope}_START_SEC_CODE\n#include \"{path}\"\n#ifdef {scope}_START_SEC_CODE\n#error Unconsumed start\n#endif\n#define {scope}_STOP_SEC_CODE\n#include \"{path}\"\n#ifdef {scope}_STOP_SEC_CODE\n#error Unconsumed stop\n#endif\n"));
             }
-            source.push_str("#if MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U || MEMMAP_AR_RELEASE_MINOR_VERSION != 10U || MEMMAP_AR_RELEASE_REVISION_VERSION != 0U\n#error Wrong MemMap release\n#endif\n#if MEMMAP_SW_MAJOR_VERSION != 0U || MEMMAP_SW_MINOR_VERSION != 1U || MEMMAP_SW_PATCH_VERSION != 0U\n#error Wrong MemMap software version\n#endif\nint mapped_consumer;\n");
+            source.push_str("#if MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U || MEMMAP_AR_RELEASE_MINOR_VERSION != 10U || MEMMAP_AR_RELEASE_REVISION_VERSION != 0U\n#error Wrong MemMap release\n#endif\n#if MEMMAP_SW_MAJOR_VERSION != 0U || MEMMAP_SW_MINOR_VERSION != 2U || MEMMAP_SW_PATCH_VERSION != 0U\n#error Wrong MemMap software version\n#endif\nint mapped_consumer;\n");
             compile(
                 &scratch.0,
                 &scratch.0.join(path),
@@ -814,7 +814,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
         "",
     );
     let position = original.find("/* SWS_ComM_00418: source software").unwrap();
-    for (part, current, next) in [("MAJOR", 0, 1), ("MINOR", 1, 2), ("PATCH", 0, 1)] {
+    for (part, current, next) in [("MAJOR", 0, 1), ("MINOR", 2, 3), ("PATCH", 0, 1)] {
         let name = format!("COMM_SW_{part}_VERSION");
         for missing in [false, true] {
             let change = if missing {
@@ -858,11 +858,11 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
         }
     }
     // A legal major upgrade also resets the lower components (SWS_BSW_00162).
-    let owner = scratch.0.join("common/include/Autsaro_Version.h");
+    let owner = scratch.0.join("common/include/Autra_Version.h");
     let upgraded = std::fs::read_to_string(&owner)
         .unwrap()
-        .replace("AUTSARO_SW_MAJOR_VERSION 0U", "AUTSARO_SW_MAJOR_VERSION 1U")
-        .replace("AUTSARO_SW_MINOR_VERSION 1U", "AUTSARO_SW_MINOR_VERSION 0U");
+        .replace("AUTRA_SW_MAJOR_VERSION 0U", "AUTRA_SW_MAJOR_VERSION 1U")
+        .replace("AUTRA_SW_MINOR_VERSION 2U", "AUTRA_SW_MINOR_VERSION 0U");
     std::fs::write(owner, upgraded).unwrap();
     let synchronized = original
         .lines()
@@ -999,8 +999,25 @@ fn shared_software_owner_propagates_independent_component_upgrades() {
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
-    let owner = scratch.0.join("common/include/Autsaro_Version.h");
+    let owner = scratch.0.join("common/include/Autra_Version.h");
     let original = std::fs::read_to_string(&owner).unwrap();
+    let legacy_header = concat!("Autsaro", "_Version.h");
+    let legacy_macro_prefix = concat!("AUTSARO", "_SW_");
+    let legacy_guard = concat!("AUTSARO", "_VERSION_H");
+    for (path, bytes) in &files {
+        assert!(
+            !path.contains(legacy_header),
+            "legacy version header path leaked into delivered ECU: {path}"
+        );
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            assert!(
+                !text.contains(legacy_header)
+                    && !text.contains(legacy_macro_prefix)
+                    && !text.contains(legacy_guard),
+                "legacy version header token leaked into delivered ECU file: {path}"
+            );
+        }
+    }
     let headers = [
         ("Can_Version.h", "CAN"),
         ("CanIf_Version.h", "CANIF"),
@@ -1019,10 +1036,10 @@ fn shared_software_owner_propagates_independent_component_upgrades() {
         ("Std_Types.h", "STD_TYPES"),
         ("Platform_Types.h", "PLATFORM"),
     ];
-    for values in [[1, 1, 0], [0, 2, 0], [0, 1, 1], [1, 0, 0]] {
+    for values in [[1, 2, 0], [0, 3, 0], [0, 2, 1], [1, 0, 0]] {
         let mut changed = original.clone();
         for (part, value) in ["MAJOR", "MINOR", "PATCH"].into_iter().zip(values) {
-            let name = format!("AUTSARO_SW_{part}_VERSION");
+            let name = format!("AUTRA_SW_{part}_VERSION");
             let line = original
                 .lines()
                 .find(|line| line.split_whitespace().nth(1) == Some(name.as_str()))

@@ -27,7 +27,7 @@
 | 安全事件 | Det SWS 没有安全事件，DetGeneral 没有对应开关，模块也不调用 IdsM。已核对（Det SWS §7.5、全部 Det ECUC 定义和 Det.c）[Det]：SWS_BSW_00244、00250–00253、00258 |
 | 版本 API | DetVersionInfoApi 必填、默认 false；目标拒绝 true，不提供 Det_GetVersionInfo。已核对（builtin::error_tracing 与配置正反例）[Det]：SWS_BSW_00051、00236；不适用（配置：ECUC_Det_00003=true）[Det]：SWS_BSW_00052、00064、00164 |
 | MetaData | Det 不处理 PDU、不引用 EcuC 全局 PDU 或分配 MetaData；它只按值传递四个标准报告身份。已核对（Det 全部 API 与 ECUC 参数）[Det]：SWS_BSW_00239–00242 |
-| 发布版本信息 | 不适用（归属：SWS_Det_NA_00999 排除 SRS_BSW_00004 的消费者义务）[Det]：SWS_BSW_00036；头 release 已发布，完整发布信息仍为差距 #59[Det]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autsaro_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Det]：SWS_BSW_00162 |
+| 发布版本信息 | 不适用（归属：SWS_Det_NA_00999 排除 SRS_BSW_00004 的消费者义务）[Det]：SWS_BSW_00036；头 release 已发布，完整发布信息仍为差距 #59[Det]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autra_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Det]：SWS_BSW_00162 |
 | MISRA | 保留源码分析原始结果；完整授权原文、221 项人工评估与主机 abort 的评估尚未闭合。差距 #58[Det]：SWS_BSW_00115 |
 | 交付描述 Det 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[Det]：SWS_BSW_00001 |
 | 交付描述 Det 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[Det]：SWS_BSW_00002 |

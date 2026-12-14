@@ -112,7 +112,7 @@ R24-11 MOD 中 Arti、BswM、Can、CanIf、CanTp、Com、ComM、Dcm、Det、LSdu
 
 ## 软件发行版本
 
-自有 BSW、OS、共享类型、MemMap 与 RTE 生成器实现统一发行，初值 **0.1.0**；唯一数值来源是交付的 `runtime/common/include/Autsaro_Version.h`。各所属头通过既有 owner 头发布 `<MIP>_SW_MAJOR_VERSION`／`SW_MINOR_VERSION`／`SW_PATCH_VERSION`，Rust 构建读取同一头供 BSWMD 使用。Cargo 包版本独立，不再隐式决定 BSW 版本。这个共享头不是另一个 AUTOSAR 模块，不声明 module/vendor ID，也不产生跨模块软件版本相等义务。
+自有 BSW、OS、共享类型、MemMap 与 RTE 生成器实现统一发行，初值 **0.1.0**、当前随产品发行基线同步维护；唯一数值来源是交付的 `runtime/common/include/Autra_Version.h`。各所属头通过既有 owner 头发布 `<MIP>_SW_MAJOR_VERSION`／`SW_MINOR_VERSION`／`SW_PATCH_VERSION`，Rust 构建读取同一头供 BSWMD 使用，并由 `quality` 门禁校验其与仓库发版基线及 `ComM.c` 源端快照一致。这个共享头不是另一个 AUTOSAR 模块，不声明 module/vendor ID，也不产生跨模块软件版本相等义务。
 
 版本由维护者在发行变更中更新，按 `SWS_BSW_00162`：双向兼容修复递增 patch、向下兼容扩展递增 minor、不兼容接口变化递增 major；递增高位时低位归零。三个分量均在 uint8 范围内（`SWS_BSW_00256`），构建拒绝缺失、重复或越界的 owner 字段。初值保留已有 Can 与实现描述的声明；它不表示原型已符合或已经稳定。ComM 源内的软件快照随发行同步更新，不能替换为头宏别名，否则 `SWS_ComM_00418` 比较成为恒真。
 

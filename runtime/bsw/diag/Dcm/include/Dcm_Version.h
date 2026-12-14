@@ -1,7 +1,7 @@
 /** @file Dcm AUTOSAR release identity shared by its delivered headers. */
 #ifndef DCM_VERSION_H
 #define DCM_VERSION_H
-#include "Autsaro_Version.h"
+#include "Autra_Version.h"
 /* Module identity (SWS_BSW_00059/00256, Appendix A.2).
  * MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
@@ -16,11 +16,11 @@
 /** SWS_BSW_00059/00256: project implementation software release.
  * MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define DCM_SW_MAJOR_VERSION AUTSARO_SW_MAJOR_VERSION
+#define DCM_SW_MAJOR_VERSION AUTRA_SW_MAJOR_VERSION
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define DCM_SW_MINOR_VERSION AUTSARO_SW_MINOR_VERSION
+#define DCM_SW_MINOR_VERSION AUTRA_SW_MINOR_VERSION
 /* MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */
-#define DCM_SW_PATCH_VERSION AUTSARO_SW_PATCH_VERSION
+#define DCM_SW_PATCH_VERSION AUTRA_SW_PATCH_VERSION
 #endif

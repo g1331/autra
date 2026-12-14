@@ -52,6 +52,30 @@ README_LINK_STRIP = re.compile(
     re.IGNORECASE,
 )
 README_BARE_ISSUE_REF = re.compile(r"(?<![A-Za-z0-9_/])#\d{1,5}(?![A-Za-z0-9_-])")
+BSW_VERSION_HEADER_PATH = Path("runtime/common/include/Autra_Version.h")
+COMM_SOURCE_PATH = Path("runtime/bsw/comm/ComM/src/ComM.c")
+SEMVER_CORE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
+LEGACY_VERSION_HEADER_EXEMPT = {
+    "tools/python/src/autosar_tooling/quality.py",
+    "tests/python/test_quality.py",
+    "CHANGELOG.md",
+}
+LEGACY_VERSION_HEADER_EXEMPT_PREFIXES = (
+    "docs/adr/",
+    "third_party/",
+)
+LEGACY_VERSION_HEADER_BASENAME = "autsaro" + "_version.h"
+LEGACY_VERSION_HEADER_PATTERN = re.compile(
+    r"(?i:"
+    + "autsaro"
+    + r"_version\.h)|\b"
+    + "AUTSARO"
+    + r"_VERSION_H\b|\b"
+    + "AUTSARO"
+    + r"_SW_|\b"
+    + "AUTSARO"
+    + r"_SOFTWARE_VERSION\b"
+)
 
 COMMIT_TITLE = re.compile(
     r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore)"
@@ -563,6 +587,143 @@ def readme_bare_issue_errors(root: Path | None = None) -> list[str]:
                 errors.append(
                     f"{name}:{lineno}: forbidden bare issue reference {match[0]}; "
                     "describe product capability directly or link explicitly"
+                )
+    return errors
+
+
+def _read_c_sw_version(path: Path, prefix: str, rel: str) -> tuple[str | None, list[str]]:
+    """Read literal uint8 MAJOR/MINOR/PATCH U-suffixed macros from a C source or header."""
+    if not path.is_file():
+        return None, [f"{rel}: missing version file"]
+    source = path.read_text(encoding="utf-8")
+    values: list[str] = []
+    errors: list[str] = []
+    for part in ("MAJOR", "MINOR", "PATCH"):
+        macro = f"{prefix}_SW_{part}_VERSION"
+        definitions = [
+            tokens
+            for line in source.splitlines()
+            if len(tokens := line.split()) >= 2 and tokens[0] == "#define" and tokens[1] == macro
+        ]
+        parsed: int | None = None
+        if len(definitions) == 1 and len(definitions[0]) == 3:
+            raw = definitions[0][2]
+            if raw.endswith("U"):
+                digits = raw[:-1]
+                if (
+                    digits.isascii()
+                    and digits.isdigit()
+                    and (len(digits) == 1 or not digits.startswith("0"))
+                ):
+                    candidate = int(digits)
+                    if 0 <= candidate <= 255:
+                        parsed = candidate
+        if parsed is None:
+            errors.append(
+                f"{rel}: {macro}: expected one literal uint8 definition with U suffix"
+            )
+        else:
+            values.append(str(parsed))
+    if errors:
+        return None, errors
+    return ".".join(values), []
+
+
+def bsw_version_sync_errors(root: Path | None = None) -> list[str]:
+    """Ensure BSW software version owner and ComM snapshot match the repository release baseline."""
+    base = ROOT if root is None else root
+    errors: list[str] = []
+
+    tauri_rel = "src-tauri/tauri.conf.json"
+    tauri_path = base / tauri_rel
+    if not tauri_path.is_file():
+        return [f"{tauri_rel}: missing release version anchor"]
+    try:
+        tauri_data = json.loads(tauri_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        return [f"{tauri_rel}: invalid JSON: {error}"]
+    expected = tauri_data.get("version") if isinstance(tauri_data, dict) else None
+    if not isinstance(expected, str) or SEMVER_CORE.fullmatch(expected) is None:
+        return [f"{tauri_rel}: expected a numeric X.Y.Z version string (found {expected!r})"]
+
+    manifest_specs: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+        ("core/Cargo.toml", "toml", ("package", "version")),
+        ("src-tauri/Cargo.toml", "toml", ("package", "version")),
+        ("ui/package.json", "json", ("version",)),
+        ("pyproject.toml", "toml", ("project", "version")),
+    )
+    for rel, kind, keys in manifest_specs:
+        path = base / rel
+        if not path.is_file():
+            errors.append(f"{rel}: missing release manifest")
+            continue
+        try:
+            data = (
+                tomllib.loads(path.read_text(encoding="utf-8"))
+                if kind == "toml"
+                else json.loads(path.read_text(encoding="utf-8"))
+            )
+        except (tomllib.TOMLDecodeError, json.JSONDecodeError) as error:
+            errors.append(f"{rel}: invalid {kind.upper()}: {error}")
+            continue
+        current: object = data
+        for key in keys:
+            current = current.get(key) if isinstance(current, dict) else None
+        if current != expected:
+            errors.append(
+                f"{rel}: version {current!r} does not match {tauri_rel} ({expected!r}); "
+                "synchronize all release version files per docs/development/releasing.md"
+            )
+
+    for rel, prefix, label in (
+        (BSW_VERSION_HEADER_PATH.as_posix(), "AUTRA", "BSW software version owner"),
+        (COMM_SOURCE_PATH.as_posix(), "COMM_C", "ComM source software snapshot"),
+    ):
+        actual, parse_errors = _read_c_sw_version(base / rel, prefix, rel)
+        errors.extend(parse_errors)
+        if actual is not None and actual != expected:
+            errors.append(
+                f"{rel}: {prefix}_SW_* version {actual!r} does not match {tauri_rel} ({expected!r}); "
+                f"synchronize {label} per docs/development/releasing.md"
+            )
+    return errors
+
+
+def legacy_version_header_errors(
+    paths: list[Path] | None = None, *, root: Path | None = None
+) -> list[str]:
+    """Block reintroduction of the retired legacy BSW version header or macro prefix."""
+    base = ROOT if root is None else root
+    errors: list[str] = []
+    for path in repository_paths() if paths is None else paths:
+        name = path.as_posix()
+        if name in LEGACY_VERSION_HEADER_EXEMPT or name.startswith(
+            LEGACY_VERSION_HEADER_EXEMPT_PREFIXES
+        ):
+            continue
+        if path.name.lower() == LEGACY_VERSION_HEADER_BASENAME:
+            errors.append(
+                f"{name}: forbidden retired BSW version header; "
+                "use runtime/common/include/Autra_Version.h"
+            )
+            continue
+        full = base / path
+        if not full.is_file():
+            continue
+        data = full.read_bytes()
+        if b"\x00" in data[:8192]:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if not LEGACY_VERSION_HEADER_PATTERN.search(text):
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for match in LEGACY_VERSION_HEADER_PATTERN.finditer(line):
+                errors.append(
+                    f"{name}:{lineno}: forbidden legacy version token {match[0]}; "
+                    "use Autra_Version.h and AUTRA_SW_* instead"
                 )
     return errors
 
@@ -1116,6 +1277,10 @@ def check(
     errors.extend(readme_issue_leaks)
     module_drift = module_capability_errors()
     errors.extend(module_drift)
+    version_sync = bsw_version_sync_errors()
+    errors.extend(version_sync)
+    legacy_version = legacy_version_header_errors()
+    errors.extend(legacy_version)
     clippy_drift = clippy_config_errors()
     errors.extend(clippy_drift)
     paired = paired_tool_errors()
@@ -1123,7 +1288,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 

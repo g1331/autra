@@ -1029,6 +1029,128 @@ class QualityTests(unittest.TestCase):
             self.assertTrue(any("std::mem::forget" in e for e in errors), errors)
             self.assertTrue(any("std::dbg" in e for e in errors), errors)
 
+    def test_bsw_version_sync_gate_catches_manifest_and_c_header_drift(self):
+        self.assertEqual(quality.bsw_version_sync_errors(), [])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = {
+                "src-tauri/tauri.conf.json": '{"version": "0.2.0"}\n',
+                "core/Cargo.toml": '[package]\nname = "core"\nversion = "0.2.0"\n',
+                "src-tauri/Cargo.toml": '[package]\nname = "desktop"\nversion = "0.2.0"\n',
+                "ui/package.json": '{"name": "ui", "version": "0.2.0"}\n',
+                "pyproject.toml": '[project]\nname = "tooling"\nversion = "0.2.0"\n',
+                "runtime/common/include/Autra_Version.h": (
+                    "#define AUTRA_SW_MAJOR_VERSION 0U\n"
+                    "#define AUTRA_SW_MINOR_VERSION 2U\n"
+                    "#define AUTRA_SW_PATCH_VERSION 0U\n"
+                ),
+                "runtime/bsw/comm/ComM/src/ComM.c": (
+                    "#define COMM_C_SW_MAJOR_VERSION 0U\n"
+                    "#define COMM_C_SW_MINOR_VERSION 2U\n"
+                    "#define COMM_C_SW_PATCH_VERSION 0U\n"
+                ),
+            }
+            for rel, content in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            self.assertEqual(quality.bsw_version_sync_errors(root), [])
+
+            # Drift in Autra_Version.h, ComM.c, and one manifest is caught together.
+            (root / "runtime/common/include/Autra_Version.h").write_text(
+                "#define AUTRA_SW_MAJOR_VERSION 0U\n"
+                "#define AUTRA_SW_MINOR_VERSION 1U\n"
+                "#define AUTRA_SW_PATCH_VERSION 0U\n",
+                encoding="utf-8",
+            )
+            (root / "runtime/bsw/comm/ComM/src/ComM.c").write_text(
+                "#define COMM_C_SW_MAJOR_VERSION 0U\n"
+                "#define COMM_C_SW_MINOR_VERSION 1U\n"
+                "#define COMM_C_SW_PATCH_VERSION 0U\n",
+                encoding="utf-8",
+            )
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "tooling"\nversion = "0.1.0"\n',
+                encoding="utf-8",
+            )
+            errors = quality.bsw_version_sync_errors(root)
+            self.assertEqual(len(errors), 3, errors)
+            self.assertTrue(any("Autra_Version.h" in e and "'0.1.0'" in e for e in errors), errors)
+            self.assertTrue(any("ComM.c" in e and "'0.1.0'" in e for e in errors), errors)
+            self.assertTrue(any("pyproject.toml" in e and "'0.1.0'" in e for e in errors), errors)
+
+            # Malformed macro without U suffix or out of uint8 range fails clearly.
+            (root / "runtime/common/include/Autra_Version.h").write_text(
+                "#define AUTRA_SW_MAJOR_VERSION 0\n"
+                "#define AUTRA_SW_MINOR_VERSION 256U\n"
+                "#define AUTRA_SW_PATCH_VERSION 0U\n",
+                encoding="utf-8",
+            )
+            bad_macro_errors = quality.bsw_version_sync_errors(root)
+            self.assertTrue(
+                any("AUTRA_SW_MAJOR_VERSION" in e for e in bad_macro_errors),
+                bad_macro_errors,
+            )
+            self.assertTrue(
+                any("AUTRA_SW_MINOR_VERSION" in e for e in bad_macro_errors),
+                bad_macro_errors,
+            )
+
+    def test_legacy_version_header_gate_blocks_regression_and_exempts_history(self):
+        self.assertEqual(quality.legacy_version_header_errors(), [])
+
+        legacy_file = "Autsaro" + "_Version.h"
+        legacy_guard = "AUTSARO" + "_VERSION_H"
+        legacy_major = "AUTSARO" + "_SW_MAJOR_VERSION"
+        legacy_env = "AUTSARO" + "_SOFTWARE_VERSION"
+
+        files = {
+            f"runtime/common/include/{legacy_file}": b"/** @file stub */\n",
+            "runtime/bsw/comm/Com/include/Com_Version.h": (
+                f'#include "{legacy_file}"\n'
+                f"#define COM_SW_MAJOR_VERSION {legacy_major}\n"
+            ).encode(),
+            "core/build.rs": f'let _ = env!("{legacy_env}"); // {legacy_guard}\n'.encode(),
+            "docs/adr/archive/0001-history.md": f"Historic note: {legacy_file} {legacy_major}\n".encode(),
+            "docs/adr/0010-record.md": f"ADR note: {legacy_file}\n".encode(),
+            "CHANGELOG.md": f"Renamed {legacy_file} to Autra_Version.h\n".encode(),
+            "third_party/vendor/note.txt": f"{legacy_file}\n".encode(),
+            "tools/python/src/autosar_tooling/quality.py": f"{legacy_file}\n".encode(),
+            "tests/python/test_quality.py": f"{legacy_major}\n".encode(),
+            "runtime/common/include/Autra_Version.h": b"#define AUTRA_SW_MAJOR_VERSION 0U\n",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for rel, content in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            errors = quality.legacy_version_header_errors(
+                [Path(rel) for rel in files], root=root
+            )
+        self.assertEqual(len(errors), 5, errors)
+        self.assertTrue(
+            any(e.startswith(f"runtime/common/include/{legacy_file}:") for e in errors),
+            errors,
+        )
+        self.assertEqual(
+            sum(1 for e in errors if e.startswith("runtime/bsw/comm/Com/include/Com_Version.h:")),
+            2,
+            errors,
+        )
+        self.assertEqual(
+            sum(1 for e in errors if e.startswith("core/build.rs:")),
+            2,
+            errors,
+        )
+        reported_paths = [e.split(":", 1)[0] for e in errors]
+        for exempt in ("docs/adr/", "CHANGELOG.md", "third_party/", "quality.py", "Autra_Version.h"):
+            self.assertFalse(
+                any(exempt in path for path in reported_paths),
+                (exempt, reported_paths),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
