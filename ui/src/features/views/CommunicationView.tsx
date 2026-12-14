@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import {
@@ -53,6 +53,9 @@ function isCandidateExtractSource(path: string): boolean {
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
+const FRAME_ROW_HEIGHT = 34;
+const FRAME_OVERSCAN = 8;
+const FRAME_VIRTUALIZE_THRESHOLD = 40;
 
 function endianOptionLabel(lexeme: string): string {
   const upper = lexeme.toUpperCase();
@@ -213,32 +216,78 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
   const effectiveSubTab: 'matrix' | 'nm' = c.commFocus?.subTab ?? channelSubTab;
 
+  const frameScrollerRef = useRef<HTMLDivElement>(null);
+  const [frameViewport, setFrameViewport] = useState({ top: 0, height: 220 });
+  useLayoutEffect(() => {
+    const el = frameScrollerRef.current;
+    if (!el) return;
+    const sync = () => setFrameViewport({ top: el.scrollTop, height: el.clientHeight || 220 });
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeChannelTab, framesCollapsed]);
+
+  const frameSearchIndex = useMemo(
+    () =>
+      comm.frames.map((frame) => ({
+        frame,
+        haystack: [
+          frame.name,
+          frame.canIdDisplay,
+          frame.canIdRaw,
+          formatDecIdentifier(frame.canIdRaw),
+          ...frame.signals.flatMap((sig) => [sig.name, sig.signalGroupName ?? '']),
+        ]
+          .join(' ')
+          .toLowerCase(),
+      })),
+    [comm.frames],
+  );
+
   const filteredFrames = useMemo(() => {
     if (activeChannelTab === 'GW') return [];
     const q = search.trim().toLowerCase();
-    return comm.frames.filter((frame) => {
-      if (frame.channelId !== activeChannelTab) return false;
-      if (dirFilter !== 'ALL' && frame.direction !== dirFilter) return false;
-      if (!q) return true;
-      return (
-        frame.name.toLowerCase().includes(q) ||
-        frame.canIdDisplay.toLowerCase().includes(q) ||
-        frame.canIdRaw.toLowerCase().includes(q) ||
-        formatDecIdentifier(frame.canIdRaw).toLowerCase().includes(q) ||
-        frame.signals.some(
-          (sig) =>
-            sig.name.toLowerCase().includes(q) ||
-            (sig.signalGroupName?.toLowerCase().includes(q) ?? false),
-        )
-      );
-    });
-  }, [comm.frames, activeChannelTab, dirFilter, search]);
+    const out: CommFrameView[] = [];
+    for (const entry of frameSearchIndex) {
+      const frame = entry.frame;
+      if (frame.channelId !== activeChannelTab) continue;
+      if (dirFilter !== 'ALL' && frame.direction !== dirFilter) continue;
+      if (q && !entry.haystack.includes(q)) continue;
+      out.push(frame);
+    }
+    return out;
+  }, [frameSearchIndex, activeChannelTab, dirFilter, search]);
 
   const activeFrame: CommFrameView | null =
     filteredFrames.find((f) => f.id === requestedFrameId) ??
     (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
     filteredFrames[0] ??
     null;
+
+  const framesVirtualized = filteredFrames.length > FRAME_VIRTUALIZE_THRESHOLD;
+  const frameMaxScroll = Math.max(
+    0,
+    filteredFrames.length * FRAME_ROW_HEIGHT - frameViewport.height,
+  );
+  const frameScrollTop = Math.min(frameViewport.top, frameMaxScroll);
+  const frameStart = framesVirtualized
+    ? Math.max(0, Math.floor(frameScrollTop / FRAME_ROW_HEIGHT) - FRAME_OVERSCAN)
+    : 0;
+  const frameEnd = framesVirtualized
+    ? Math.min(
+        filteredFrames.length,
+        Math.ceil((frameScrollTop + frameViewport.height) / FRAME_ROW_HEIGHT) + FRAME_OVERSCAN,
+      )
+    : filteredFrames.length;
+  const visibleFrames = framesVirtualized
+    ? filteredFrames.slice(frameStart, frameEnd)
+    : filteredFrames;
+  const frameTopSpacer = framesVirtualized ? frameStart * FRAME_ROW_HEIGHT : 0;
+  const frameBottomSpacer = framesVirtualized
+    ? (filteredFrames.length - frameEnd) * FRAME_ROW_HEIGHT
+    : 0;
 
   const activeSignal: CommSignalView | null = activeFrame
     ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
@@ -747,7 +796,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   </button>
                 </div>
               ) : (
-                <div className="eng-table-wrap comm-frame-table-wrap">
+                <div
+                  ref={frameScrollerRef}
+                  className="eng-table-wrap comm-frame-table-wrap"
+                  onScroll={
+                    framesVirtualized
+                      ? (event) =>
+                          setFrameViewport({
+                            top: event.currentTarget.scrollTop,
+                            height: event.currentTarget.clientHeight || 220,
+                          })
+                      : undefined
+                  }
+                >
                   <table className="eng-table">
                     <thead>
                       <tr>
@@ -778,8 +839,16 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredFrames.length ? (
-                        filteredFrames.map((frame) => {
+                      {frameTopSpacer > 0 ? (
+                        <tr aria-hidden="true" className="virtual-spacer-row">
+                          <td
+                            colSpan={8}
+                            style={{ height: frameTopSpacer, padding: 0, border: 0 }}
+                          />
+                        </tr>
+                      ) : null}
+                      {visibleFrames.length ? (
+                        visibleFrames.map((frame) => {
                           const hasOverlap = frame.analysis.overlaps.length > 0;
                           const hasOverflow = frame.analysis.overflows.length > 0;
                           const hasErr = hasOverlap || hasOverflow || frame.ecucErrors > 0;
@@ -935,6 +1004,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                           </td>
                         </tr>
                       )}
+                      {frameBottomSpacer > 0 ? (
+                        <tr aria-hidden="true" className="virtual-spacer-row">
+                          <td
+                            colSpan={8}
+                            style={{ height: frameBottomSpacer, padding: 0, border: 0 }}
+                          />
+                        </tr>
+                      ) : null}
                     </tbody>
                   </table>
                 </div>

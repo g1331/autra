@@ -55,6 +55,10 @@ export {
 export {
   shortDefName,
   indexProjection,
+  fieldReferenceCandidates,
+  parentInstanceDefinitionOptions,
+  resolveCreationTemplate,
+  creationExistingTargets,
   findStagedChange,
   effectiveFieldLexeme,
   effectiveFieldReference,

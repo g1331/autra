@@ -2,6 +2,12 @@ import { editorValueKindKeys } from '../../i18n/editors';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { SelectField } from '../../shared/ui/SelectField';
+import {
+  creationExistingTargets,
+  indexProjection,
+  parentInstanceDefinitionOptions,
+  resolveCreationTemplate,
+} from '../views/model';
 import type {
   ConfigurationChange,
   DefinitionDescriptor,
@@ -24,8 +30,8 @@ export function StructureEditor({
   object: ObjectProjection;
 }) {
   const { t, text } = useLocale();
-  const options =
-    c.projection?.instanceDefinitions.filter((option) => option.parentId === object.objectId) ?? [];
+  const lookup = indexProjection(c.projection);
+  const options = parentInstanceDefinitionOptions(c.projection, object.objectId);
   const creations = c.changes.filter(
     (change): change is Creation => change.op === 'create-instance',
   );
@@ -38,17 +44,14 @@ export function StructureEditor({
     seen.add(creation.changeId);
     const parent = creation.parent;
     if (parent.kind === 'existing')
-      return c.projection?.instanceDefinitions.find(
-        (item) =>
-          item.parentId === parent.objectId &&
-          item.definition.definitionId === creation.definitionId,
+      return parentInstanceDefinitionOptions(c.projection, parent.objectId).find(
+        (item) => item.definition.definitionId === creation.definitionId,
       );
     const owner = creations.find((item) => item.changeId === parent.changeId);
     return owner ? rootOption(owner, seen) : undefined;
   }
   function proposedPath(target: ObjectRef, seen = new Set<string>()): string | null {
-    if (target.kind === 'existing')
-      return c.projection?.objects.find((item) => item.objectId === target.objectId)?.path ?? null;
+    if (target.kind === 'existing') return lookup.objectById.get(target.objectId)?.path ?? null;
     if (seen.has(target.changeId)) return null;
     seen.add(target.changeId);
     const creation = creations.find((item) => item.changeId === target.changeId);
@@ -137,12 +140,7 @@ export function StructureEditor({
       ) : null}
       {creations.map((creation) => {
         const root = rootOption(creation);
-        const option =
-          root?.definition.definitionId === creation.definitionId
-            ? root
-            : root?.recursiveDefinitions.find(
-                (item) => item.definition.definitionId === creation.definitionId,
-              );
+        const option = resolveCreationTemplate(c.projection, creation.definitionId, root);
         return (
           <section key={creation.changeId} className="pending-creation">
             <h3>
@@ -179,12 +177,17 @@ export function StructureEditor({
               const references = option.referenceOptions.find(
                 (item) => item.fieldDefinitionId === descriptor.definitionId,
               );
+              const existingTargets = creationExistingTargets(
+                c.projection,
+                option,
+                descriptor.definitionId,
+              );
               const candidates: {
                 key: string;
                 value: Extract<ReferenceState, { state: 'explicit' }>;
                 label: string;
               }[] = [];
-              for (const target of references?.existingTargets ?? [])
+              for (const target of existingTargets)
                 candidates.push({
                   key: `existing:${target.targetId}:${target.dest}`,
                   value: {

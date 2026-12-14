@@ -55,13 +55,18 @@ export type TreeNode =
   | { type: 'group'; key: string; group: ObjectGroup; children: TreeNode[] }
   | { type: 'object'; key: string; object: GroupedObject; children: TreeNode[] };
 
+const groupedTreeCache = new WeakMap<readonly GroupedObject[], TreeNode[]>();
+
 /**
  * Builds the grouped object view: packages are not nodes; each element directly
  * under a package (or at the root) joins its group, and keeps its own nesting.
  * BSW modules sort by module name, other members by name.
  */
 export function groupedObjectTree(objects: readonly GroupedObject[]): TreeNode[] {
-  const byId = new Map(objects.map((object) => [object.objectId, object]));
+  const cached = groupedTreeCache.get(objects);
+  if (cached) return cached;
+  const byId = new Map<string, GroupedObject>();
+  for (const object of objects) byId.set(object.objectId, object);
   const children = new Map<string, GroupedObject[]>();
   const members = new Map<ObjectGroup, GroupedObject[]>();
   const isPackage = (object: GroupedObject) => object.kind === 'AR-PACKAGE';
@@ -69,15 +74,15 @@ export function groupedObjectTree(objects: readonly GroupedObject[]): TreeNode[]
     if (isPackage(object)) continue;
     const parent = object.parentId ? byId.get(object.parentId) : undefined;
     if (parent && !isPackage(parent)) {
-      const list = children.get(parent.objectId) ?? [];
+      let list = children.get(parent.objectId);
+      if (!list) children.set(parent.objectId, (list = []));
       list.push(object);
-      children.set(parent.objectId, list);
       continue;
     }
     const group = objectGroup(object);
-    const list = members.get(group) ?? [];
+    let list = members.get(group);
+    if (!list) members.set(group, (list = []));
     list.push(object);
-    members.set(group, list);
   }
   const node = (object: GroupedObject): TreeNode => ({
     type: 'object',
@@ -85,7 +90,7 @@ export function groupedObjectTree(objects: readonly GroupedObject[]): TreeNode[]
     object,
     children: (children.get(object.objectId) ?? []).map(node),
   });
-  return objectGroups.flatMap((group) => {
+  const result = objectGroups.flatMap((group) => {
     const list = members.get(group);
     if (!list?.length) return [];
     const sorted = [...list].sort(
@@ -95,6 +100,8 @@ export function groupedObjectTree(objects: readonly GroupedObject[]): TreeNode[]
     );
     return [{ type: 'group' as const, key: `group:${group}`, group, children: sorted.map(node) }];
   });
+  groupedTreeCache.set(objects, result);
+  return result;
 }
 
 export type ObjectMarks = {
@@ -117,6 +124,86 @@ export function fieldState(field: Pick<FieldDescriptor, 'current' | 'reference'>
   ]);
 }
 
+type BaseMarksCacheEntry = {
+  objects: readonly Pick<ObjectProjection, 'objectId' | 'path'>[];
+  fields: readonly Pick<FieldDescriptor, 'fieldId' | 'objectId' | 'current' | 'reference'>[];
+  diagnostics: readonly Pick<ConfigurationDiagnostic, 'objectId' | 'fieldId' | 'severity'>[];
+  integrationIssues: readonly Pick<PlanDiagnostic, 'object'>[];
+  saved: Readonly<Record<string, string>> | null;
+  fieldObject: Map<string, string>;
+  parents: Map<string, string>;
+  baseMarks: Map<string, ObjectMarks>;
+  lastChanges: readonly ConfigurationChange[];
+  lastResult: Map<string, ObjectMarks>;
+};
+
+const objectMarksCache = new WeakMap<readonly TreeNode[], BaseMarksCacheEntry>();
+
+function buildBaseMarks(
+  tree: readonly TreeNode[],
+  input: {
+    objects: readonly Pick<ObjectProjection, 'objectId' | 'path'>[];
+    fields: readonly Pick<FieldDescriptor, 'fieldId' | 'objectId' | 'current' | 'reference'>[];
+    diagnostics: readonly Pick<ConfigurationDiagnostic, 'objectId' | 'fieldId' | 'severity'>[];
+    integrationIssues: readonly Pick<PlanDiagnostic, 'object'>[];
+    saved: Readonly<Record<string, string>> | null;
+  },
+) {
+  const own = new Map<string, ObjectMarks>();
+  const mark = (objectId: string) => {
+    let entry = own.get(objectId);
+    if (!entry)
+      own.set(objectId, (entry = { errors: 0, warnings: 0, modified: false, unapplied: false }));
+    return entry;
+  };
+  const fieldObject = new Map<string, string>();
+  for (const field of input.fields) fieldObject.set(field.fieldId, field.objectId);
+  for (const issue of input.diagnostics) {
+    const objectId = issue.objectId ?? (issue.fieldId ? fieldObject.get(issue.fieldId) : undefined);
+    if (!objectId) continue;
+    if (issue.severity === 'error') mark(objectId).errors++;
+    else if (issue.severity === 'warning') mark(objectId).warnings++;
+  }
+  if (input.integrationIssues.length > 0) {
+    const byPath = new Map<string, string>();
+    for (const object of input.objects) byPath.set(object.path, object.objectId);
+    for (const issue of input.integrationIssues) {
+      const objectId = issue.object ? byPath.get(issue.object) : undefined;
+      if (objectId) mark(objectId).errors++;
+    }
+  }
+  if (input.saved) {
+    for (const field of input.fields) {
+      if (input.saved[field.fieldId] !== fieldState(field)) mark(field.objectId).modified = true;
+    }
+  }
+  const parents = new Map<string, string>();
+  const baseMarks = new Map<string, ObjectMarks>();
+  const visit = (node: TreeNode): ObjectMarks => {
+    const total = { errors: 0, warnings: 0, modified: false, unapplied: false };
+    const add = (marks: ObjectMarks | undefined) => {
+      if (!marks) return;
+      total.errors += marks.errors;
+      total.warnings += marks.warnings;
+      total.modified ||= marks.modified;
+      total.unapplied ||= marks.unapplied;
+    };
+    if (node.type === 'object') add(own.get(node.object.objectId));
+    for (const child of node.children) {
+      parents.set(child.key, node.key);
+      add(visit(child));
+    }
+    baseMarks.set(node.key, total);
+    return total;
+  };
+  for (const root of tree) visit(root);
+  return { fieldObject, parents, baseMarks };
+}
+
+function sameArrayOrEmpty<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a === b || (a.length === 0 && b.length === 0);
+}
+
 /**
  * Marks per tree node, summed over its subtree: diagnostics (by object, or by
  * object path for standard input findings), fields that differ from the saved
@@ -133,33 +220,39 @@ export function objectMarks(
     changes: readonly ConfigurationChange[];
   },
 ): Map<string, ObjectMarks> {
-  const own = new Map<string, ObjectMarks>();
-  const mark = (objectId: string) => {
-    let entry = own.get(objectId);
-    if (!entry)
-      own.set(objectId, (entry = { errors: 0, warnings: 0, modified: false, unapplied: false }));
-    return entry;
-  };
-  const fieldObject = new Map(input.fields.map((field) => [field.fieldId, field.objectId]));
-  for (const issue of input.diagnostics) {
-    const objectId = issue.objectId ?? (issue.fieldId ? fieldObject.get(issue.fieldId) : undefined);
-    if (!objectId) continue;
-    if (issue.severity === 'error') mark(objectId).errors++;
-    else if (issue.severity === 'warning') mark(objectId).warnings++;
+  let cached = objectMarksCache.get(tree);
+  if (
+    !cached ||
+    !sameArrayOrEmpty(cached.objects, input.objects) ||
+    !sameArrayOrEmpty(cached.fields, input.fields) ||
+    !sameArrayOrEmpty(cached.diagnostics, input.diagnostics) ||
+    !sameArrayOrEmpty(cached.integrationIssues, input.integrationIssues) ||
+    cached.saved !== input.saved
+  ) {
+    const built = buildBaseMarks(tree, input);
+    cached = {
+      objects: input.objects,
+      fields: input.fields,
+      diagnostics: input.diagnostics,
+      integrationIssues: input.integrationIssues,
+      saved: input.saved,
+      ...built,
+      lastChanges: [],
+      lastResult: built.baseMarks,
+    };
+    objectMarksCache.set(tree, cached);
   }
-  const byPath = new Map(input.objects.map((object) => [object.path, object.objectId]));
-  for (const issue of input.integrationIssues) {
-    const objectId = issue.object ? byPath.get(issue.object) : undefined;
-    if (objectId) mark(objectId).errors++;
-  }
-  if (input.saved)
-    for (const field of input.fields)
-      if (input.saved[field.fieldId] !== fieldState(field)) mark(field.objectId).modified = true;
+  if (input.changes.length === 0) return cached.baseMarks;
+  if (cached.lastChanges === input.changes) return cached.lastResult;
+
+  // Overlay only the small set of staged changes onto a shallow copy of the cached base marks.
+  const result = new Map(cached.baseMarks);
+  const touched = new Set<string>();
   for (const change of input.changes) {
     const objectId =
       'field' in change
         ? change.field.kind === 'existing'
-          ? fieldObject.get(change.field.fieldId)
+          ? cached.fieldObject.get(change.field.fieldId)
           : change.field.object.kind === 'existing'
             ? change.field.object.objectId
             : undefined
@@ -170,23 +263,17 @@ export function objectMarks(
           : change.object.kind === 'existing'
             ? change.object.objectId
             : undefined;
-    if (objectId) mark(objectId).unapplied = true;
+    let cur = objectId;
+    while (cur && !touched.has(cur)) {
+      touched.add(cur);
+      const existing = result.get(cur);
+      if (existing && !existing.unapplied) {
+        result.set(cur, { ...existing, unapplied: true });
+      }
+      cur = cached.parents.get(cur);
+    }
   }
-  const result = new Map<string, ObjectMarks>();
-  const visit = (node: TreeNode): ObjectMarks => {
-    const total = { errors: 0, warnings: 0, modified: false, unapplied: false };
-    const add = (marks: ObjectMarks | undefined) => {
-      if (!marks) return;
-      total.errors += marks.errors;
-      total.warnings += marks.warnings;
-      total.modified ||= marks.modified;
-      total.unapplied ||= marks.unapplied;
-    };
-    if (node.type === 'object') add(own.get(node.object.objectId));
-    for (const child of node.children) add(visit(child));
-    result.set(node.key, total);
-    return total;
-  };
-  tree.forEach(visit);
+  cached.lastChanges = input.changes;
+  cached.lastResult = result;
   return result;
 }

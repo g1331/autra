@@ -247,34 +247,68 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       position: number;
       siblings: number;
     }[] = [];
-    // A node is visible when it or a descendant matches the filter.
-    const matches = (node: TreeNode): boolean =>
-      node.children.some(matches) ||
-      (node.type === 'object' &&
-        (!query || Boolean(index.searchText.get(node.key)?.includes(query))));
-    const visit = (nodes: TreeNode[], depth: number, parent: string | null) => {
-      const visible = nodes.filter(matches);
-      for (const [position, node] of visible.entries()) {
-        const expanded = Boolean(query) || !collapsed.has(node.key) || revealed.has(node.key);
-        rows.push({
-          node,
-          depth,
-          parent,
-          expanded,
-          position: position + 1,
-          siblings: visible.length,
-        });
-        if (expanded) visit(node.children, depth + 1, node.key);
-      }
-    };
-    visit(index.tree, 1, null);
-    return { rows };
+    const rowIndexByKey = new Map<string, number>();
+    let hasExpandedCollapsible = false;
+
+    if (!query) {
+      const visitAll = (nodes: TreeNode[], depth: number, parent: string | null) => {
+        const siblings = nodes.length;
+        for (let i = 0; i < siblings; i += 1) {
+          const node = nodes[i];
+          const hasChildren = node.children.length > 0;
+          const expanded = !collapsed.has(node.key) || revealed.has(node.key);
+          if (hasChildren && expanded) hasExpandedCollapsible = true;
+          rowIndexByKey.set(node.key, rows.length);
+          rows.push({
+            node,
+            depth,
+            parent,
+            expanded,
+            position: i + 1,
+            siblings,
+          });
+          if (hasChildren && expanded) visitAll(node.children, depth + 1, node.key);
+        }
+      };
+      visitAll(index.tree, 1, null);
+    } else {
+      // Single O(N) bottom-up pass: a node matches when it or any descendant matches the query.
+      const matched = new Set<string>();
+      const markMatches = (node: TreeNode): boolean => {
+        let hit =
+          node.type === 'object' && Boolean(index.searchText.get(node.key)?.includes(query));
+        for (const child of node.children) {
+          if (markMatches(child)) hit = true;
+        }
+        if (hit) matched.add(node.key);
+        return hit;
+      };
+      for (const root of index.tree) markMatches(root);
+      const visitFiltered = (nodes: TreeNode[], depth: number, parent: string | null) => {
+        const visible = nodes.filter((node) => matched.has(node.key));
+        const siblings = visible.length;
+        for (let i = 0; i < siblings; i += 1) {
+          const node = visible[i];
+          rowIndexByKey.set(node.key, rows.length);
+          rows.push({
+            node,
+            depth,
+            parent,
+            expanded: true,
+            position: i + 1,
+            siblings,
+          });
+          if (node.children.length > 0) visitFiltered(node.children, depth + 1, node.key);
+        }
+      };
+      visitFiltered(index.tree, 1, null);
+    }
+    return { rows, rowIndexByKey, hasExpandedCollapsible };
   }, [index, c.treeFilter, effectiveObjectRevealId, collapsed]);
-  const activeInRows = model.rows.some((row) => row.node.key === c.activeObjectId);
+  const activeInRows = c.activeObjectId ? model.rowIndexByKey.has(c.activeObjectId) : false;
   const canCollapseAll =
-    c.treeMode === 'objects' &&
-    !c.treeFilter.trim() &&
-    model.rows.some((row) => row.node.children.length > 0 && row.expanded);
+    c.treeMode === 'objects' && !c.treeFilter.trim() && model.hasExpandedCollapsible;
+  const selectionSet = useMemo(() => new Set(c.objectSelection), [c.objectSelection]);
   function collapseAll() {
     if (!canCollapseAll) return;
     c.setTreeRevealId(null);
@@ -294,7 +328,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i),
     );
     // Retain a focused row if the user scrolls it out of view.
-    const focused = model.rows.findIndex((row) => row.node.key === focusedKey);
+    const focused = focusedKey ? (model.rowIndexByKey.get(focusedKey) ?? -1) : -1;
     if (focused >= 0) positions.add(focused);
     return [...positions].sort((a, b) => a - b);
   }, [model, start, end, focusedKey]);
@@ -331,7 +365,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     }
   });
   const revealPosition = effectiveObjectRevealId
-    ? model.rows.findIndex((row) => row.node.key === effectiveObjectRevealId)
+    ? (model.rowIndexByKey.get(effectiveObjectRevealId) ?? -1)
     : -1;
   const revealSeq = c.treeRevealRequest?.seq ?? 0;
   useLayoutEffect(() => {
@@ -394,7 +428,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           aria-level={depth}
           aria-posinset={siblingPosition}
           aria-setsize={siblings}
-          aria-selected={object ? c.objectSelection.includes(object.objectId) : undefined}
+          aria-selected={object ? selectionSet.has(object.objectId) : undefined}
           aria-label={name}
           aria-description={[object?.kind, ...markText].filter(Boolean).join(' · ') || undefined}
           title={
@@ -465,7 +499,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     marks,
     index,
     c.treeMode,
-    c.objectSelection,
+    selectionSet,
     c.activeObjectId,
     activeMounted,
     mounted,
@@ -505,7 +539,9 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         : null;
     const objectMode = c.treeMode === 'objects';
     const index = objectMode
-      ? model.rows.findIndex((row) => row.node.key === active?.dataset.treeKey)
+      ? active?.dataset.treeKey
+        ? (model.rowIndexByKey.get(active.dataset.treeKey) ?? -1)
+        : -1
       : active
         ? rows.indexOf(active)
         : -1;
@@ -541,7 +577,9 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       if (event.key === 'ArrowLeft' && active.getAttribute('aria-expanded') !== 'true')
         focus(
           objectMode
-            ? model.rows.findIndex((row) => row.node.key === active.dataset.parentKey)
+            ? active.dataset.parentKey
+              ? (model.rowIndexByKey.get(active.dataset.parentKey) ?? -1)
+              : -1
             : rows.findIndex((row) => row.dataset.treeKey === active.dataset.parentKey),
         );
     }

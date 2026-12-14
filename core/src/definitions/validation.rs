@@ -4,8 +4,8 @@ use crate::project_model::{
     ConfigurationDiagnostic, DefinitionDescriptor, RuleCoverage, ScopeValidation, TypedValue,
     ValidationScope, ValidationStatus, ValidationWitness, ValueKind,
 };
-use roxmltree::{Document, Node};
-use std::collections::{BTreeMap, BTreeSet};
+use roxmltree::{Document, Node, NodeId};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 pub(crate) fn identifier(value: &str) -> bool {
@@ -295,18 +295,74 @@ pub(super) fn documents(
     }
     let mut module_counts: BTreeMap<&str, u32> = BTreeMap::new();
     let mut seen = BTreeSet::new();
-    let mut references = BTreeSet::new();
+    let mut references = HashSet::new();
+    let mut catalog_children_cache: HashMap<&str, Vec<&DefinitionDescriptor>> = HashMap::new();
     for (source_index, (document, (file, _))) in documents.iter().zip(files).enumerate() {
+        // Precompute document-wide structural facts in a single O(N) pass so
+        // descendant/ancestor checks never degrade to O(N^2) on large modules.
+        let mut def_ref_by_node: HashMap<NodeId, Node<'_, '_>> = HashMap::new();
+        let mut has_variation_point_child: HashSet<NodeId> = HashSet::new();
+        let mut has_variation_point_ancestor: HashSet<NodeId> = HashSet::new();
+        let mut has_unsupported_edition: HashSet<NodeId> = HashSet::new();
+        let mut owner_def_node: HashMap<NodeId, NodeId> = HashMap::new();
+        let mut direct_ecuc_children: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+        let mut nodes_by_id: HashMap<NodeId, Node<'_, '_>> = HashMap::new();
+
+        for node in document.descendants().filter(Node::is_element) {
+            let ns_ok = node.tag_name().namespace() == Some(NS);
+            let tag = node.tag_name().name();
+            if let Some(parent_elem) = node.parent_element() {
+                let parent_id = parent_elem.id();
+                if tag == "DEFINITION-REF" && ns_ok {
+                    def_ref_by_node.entry(parent_id).or_insert(node);
+                } else if tag == "VARIATION-POINT" {
+                    has_variation_point_child.insert(parent_id);
+                } else if tag == "ECUC-DEF-EDITION"
+                    && ns_ok
+                    && super::xml_text_trimmed(node).as_ref() != "4.10.0"
+                {
+                    has_unsupported_edition.insert(parent_id);
+                }
+            }
+        }
+        for node in document.descendants().filter(Node::is_element) {
+            let id = node.id();
+            nodes_by_id.insert(id, node);
+            if let Some(parent_elem) = node.parent_element() {
+                let parent_id = parent_elem.id();
+                if has_variation_point_child.contains(&parent_id)
+                    || has_variation_point_ancestor.contains(&parent_id)
+                {
+                    has_variation_point_ancestor.insert(id);
+                }
+                if has_unsupported_edition.contains(&parent_id) {
+                    has_unsupported_edition.insert(id);
+                }
+                let inherited_owner = if def_ref_by_node.contains_key(&parent_id) {
+                    Some(parent_id)
+                } else {
+                    owner_def_node.get(&parent_id).copied()
+                };
+                if let Some(owner) = inherited_owner {
+                    owner_def_node.insert(id, owner);
+                    if def_ref_by_node.contains_key(&id) {
+                        direct_ecuc_children.entry(owner).or_default().push(id);
+                    }
+                }
+            }
+        }
+
+        let file_string = file.display().to_string();
         for node in document
             .descendants()
             .filter(|n| n.is_element() && n.tag_name().namespace() == Some(NS))
         {
-            let Some(def_ref) = child(node, "DEFINITION-REF") else {
+            let Some(&def_ref) = def_ref_by_node.get(&node.id()) else {
                 continue;
             };
             let definition_text = super::xml_text_trimmed(def_ref);
             let id = definition_text.as_ref();
-            let file = Some(file.display().to_string());
+            let file = Some(file_string.clone());
             let path = Some(named_paths[source_index].path(node));
             let mut issue = |code: &str,
                              severity,
@@ -360,7 +416,16 @@ pub(super) fn documents(
                 });
                 continue;
             };
-            let metadata = serde_json::to_string(definition).map_err(|error| error.to_string())?;
+            let mut metadata_cache: Option<String> = None;
+            let mut metadata_json = || -> Result<String, String> {
+                if let Some(cached) = &metadata_cache {
+                    return Ok(cached.clone());
+                }
+                let serialized =
+                    serde_json::to_string(definition).map_err(|error| error.to_string())?;
+                metadata_cache = Some(serialized.clone());
+                Ok(serialized)
+            };
             if seen.insert(id.to_string()) {
                 result.coverage.push(RuleCoverage {
                     rule_id: "native.definition.constraints".into(),
@@ -390,6 +455,7 @@ pub(super) fn documents(
                 );
             }
             if def_ref.attribute("DEST") != Some(definition.element_kind.as_str()) {
+                let metadata = metadata_json()?;
                 issue(
                     "DEFINITION_DEST",
                     Severity::Error,
@@ -450,27 +516,21 @@ pub(super) fn documents(
                 );
             }
             if !definition.writable
+                || has_variation_point_child.contains(&node.id())
+                || has_variation_point_ancestor.contains(&node.id())
+                || has_unsupported_edition.contains(&node.id())
                 || node.children().any(|n| {
-                    matches!(
-                        n.tag_name().name(),
-                        "VARIATION-POINT" | "VALUE-EXPR"
-                    ) || (n.tag_name().name() == "VALUE-IREF"
-                        && definition.definition_id != "/AUTOSAR/EcucDefs/EcuC/EcucPartitionCollection/EcucPartition/EcucPartitionSoftwareComponentInstanceRef"
-                    )
+                    n.tag_name().name() == "VALUE-EXPR"
+                        || (n.tag_name().name() == "VALUE-IREF"
+                            && definition.definition_id
+                                != "/AUTOSAR/EcucDefs/EcuC/EcucPartitionCollection/EcucPartition/EcucPartitionSoftwareComponentInstanceRef")
                 })
                 || node
                     .children()
                     .filter(|child| matches!(child.tag_name().name(), "VALUE" | "VALUE-REF"))
                     .any(|value| value.children().any(|child| child.is_element()))
-                || node.ancestors().skip(1).any(|owner| {
-                    owner
-                        .children()
-                        .any(|n| n.tag_name().name() == "VARIATION-POINT")
-                })
-                || node.ancestors().any(|owner| {
-                    text(owner, "ECUC-DEF-EDITION").is_some_and(|edition| edition != "4.10.0")
-                })
             {
+                let metadata = metadata_json()?;
                 issue(
                     "SEMANTICS_UNSUPPORTED",
                     Severity::Warning,
@@ -500,6 +560,7 @@ pub(super) fn documents(
                     .upper_multiplicity
                     .is_some_and(|upper| *count > upper)
                 {
+                    let metadata = metadata_json()?;
                     issue(
                         "MODULE_MULTIPLICITY",
                         Severity::Error,
@@ -511,12 +572,11 @@ pub(super) fn documents(
                     );
                 }
             }
-            if let Some(owner) = node
-                .ancestors()
-                .skip(1)
-                .find(|n| child(*n, "DEFINITION-REF").is_some())
-            {
-                let owner_text = text(owner, "DEFINITION-REF").unwrap_or_default();
+            if let Some(&owner_id_node) = owner_def_node.get(&node.id()) {
+                let owner_text = def_ref_by_node
+                    .get(&owner_id_node)
+                    .map(|ref_node| super::xml_text_trimmed(*ref_node))
+                    .unwrap_or_default();
                 let owner_id = owner_text.as_ref();
                 let mut expected_parent = parent(id);
                 while expected_parent != Some(owner_id)
@@ -586,6 +646,7 @@ pub(super) fn documents(
                                         })
                             });
                         if !valid {
+                            let metadata = metadata_json()?;
                             issue(
                                 "REFERENCE_CONTEXT",
                                 Severity::Error,
@@ -603,6 +664,7 @@ pub(super) fn documents(
                         child(node, "VALUE-REF")
                     };
                     let Some(reference) = reference else {
+                        let metadata = metadata_json()?;
                         issue(
                             "REFERENCE_MISSING",
                             Severity::Error,
@@ -618,10 +680,9 @@ pub(super) fn documents(
                     };
                     let target_text = super::xml_text_trimmed(reference);
                     let dest = reference.attribute("DEST").unwrap_or("");
-                    let owner = node
-                        .ancestors()
-                        .skip(1)
-                        .find(|owner| child(*owner, "DEFINITION-REF").is_some())
+                    let owner = owner_def_node
+                        .get(&node.id())
+                        .and_then(|owner_id| nodes_by_id.get(owner_id))
                         .map(|owner| owner.range().start)
                         .unwrap_or(node.range().start);
                     let key = (
@@ -633,6 +694,7 @@ pub(super) fn documents(
                     );
                     let raw = key.3.as_ref();
                     if references.contains(&key) {
+                        let metadata = metadata_json()?;
                         issue(
                             "REFERENCE_DUPLICATE",
                             Severity::Error,
@@ -648,6 +710,7 @@ pub(super) fn documents(
                         .iter()
                         .any(|allowed| allowed == dest)
                     {
+                        let metadata = metadata_json()?;
                         issue(
                             "REFERENCE_DESTINATION",
                             Severity::Error,
@@ -659,15 +722,18 @@ pub(super) fn documents(
                         );
                     }
                     match objects.get(raw) {
-                        None => issue(
-                            "REFERENCE_UNRESOLVED",
-                            Severity::Error,
-                            crate::product_message!(
-                                "backend.definitions.validation.reference_unresolved"
-                            ),
-                            metadata.as_str().into(),
-                            raw.into(),
-                        ),
+                        None => {
+                            let metadata = metadata_json()?;
+                            issue(
+                                "REFERENCE_UNRESOLVED",
+                                Severity::Error,
+                                crate::product_message!(
+                                    "backend.definitions.validation.reference_unresolved"
+                                ),
+                                metadata.as_str().into(),
+                                raw.into(),
+                            );
+                        }
                         Some(target) => {
                             if target.tag_name().name() != dest {
                                 issue(
@@ -718,6 +784,7 @@ pub(super) fn documents(
                             lexeme: super::xml_text(values[0]).into_owned(),
                         };
                         if let Err(error) = value(definition, &typed) {
+                            let metadata = metadata_json()?;
                             issue(
                                 "VALUE_RANGE",
                                 Severity::Error,
@@ -731,43 +798,34 @@ pub(super) fn documents(
             } else {
                 let mut counts: BTreeMap<std::borrow::Cow<'_, str>, u32> = BTreeMap::new();
                 let mut opaque_entries = BTreeSet::new();
-                for descendant in node
-                    .descendants()
-                    .skip(1)
-                    .filter(|n| child(*n, "DEFINITION-REF").is_some())
-                {
-                    if descendant
-                        .ancestors()
-                        .skip(1)
-                        .find(|n| child(*n, "DEFINITION-REF").is_some())
-                        != Some(node)
-                    {
-                        continue;
-                    }
-                    if let Some(id) = text(descendant, "DEFINITION-REF") {
-                        *counts.entry(id.clone()).or_default() += 1;
-                        if descendant
-                            .children()
-                            .any(|child| child.tag_name().name() == "VARIATION-POINT")
-                        {
-                            opaque_entries.insert(id.clone());
-                        }
-                        if let Some(choice) = parent(&id)
-                            .filter(|parent| *parent != definition.definition_id)
-                            .and_then(|parent| catalog.get(parent))
-                            .filter(|d| d.element_kind == "ECUC-CHOICE-CONTAINER-DEF")
-                        {
-                            *counts
-                                .entry(std::borrow::Cow::Borrowed(&choice.definition_id))
-                                .or_default() += 1;
-                            if opaque_entries.contains(id.as_ref()) {
-                                opaque_entries
-                                    .insert(std::borrow::Cow::Borrowed(&choice.definition_id));
+                if let Some(children) = direct_ecuc_children.get(&node.id()) {
+                    for &descendant_id in children {
+                        if let Some(&child_def_ref) = def_ref_by_node.get(&descendant_id) {
+                            let id = super::xml_text_trimmed(child_def_ref);
+                            *counts.entry(id.clone()).or_default() += 1;
+                            if has_variation_point_child.contains(&descendant_id) {
+                                opaque_entries.insert(id.clone());
+                            }
+                            if let Some(choice) = parent(&id)
+                                .filter(|parent| *parent != definition.definition_id)
+                                .and_then(|parent| catalog.get(parent))
+                                .filter(|d| d.element_kind == "ECUC-CHOICE-CONTAINER-DEF")
+                            {
+                                *counts
+                                    .entry(std::borrow::Cow::Borrowed(&choice.definition_id))
+                                    .or_default() += 1;
+                                if opaque_entries.contains(id.as_ref()) {
+                                    opaque_entries
+                                        .insert(std::borrow::Cow::Borrowed(&choice.definition_id));
+                                }
                             }
                         }
                     }
                 }
-                for child in catalog.children(id) {
+                let child_defs = catalog_children_cache
+                    .entry(definition.definition_id.as_str())
+                    .or_insert_with(|| catalog.children(&definition.definition_id));
+                for child in child_defs.iter().copied() {
                     let count = counts
                         .get(child.definition_id.as_str())
                         .copied()
@@ -889,10 +947,11 @@ fn cross_constraints<'a, 'input>(
     'input: 'a,
 {
     for (document, (file, _)) in documents.iter().zip(files) {
-        for node in document
-            .descendants()
-            .filter(|n| text(*n, "DEFINITION-REF").is_some_and(|id| id.ends_with("/ComIPdu")))
-        {
+        for node in document.descendants().filter(|n| {
+            n.is_element()
+                && n.tag_name().name() == "ECUC-CONTAINER-VALUE"
+                && text(*n, "DEFINITION-REF").is_some_and(|id| id.ends_with("/ComIPdu"))
+        }) {
             result.coverage.push(RuleCoverage {
                 rule_id: "native.definition.CAN_SIGNAL_OVERLAP".into(),
                 scope: ValidationScope::Definition,

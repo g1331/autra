@@ -1,5 +1,6 @@
 use super::*;
 use crate::project_model::*;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,8 +41,6 @@ pub(super) struct SourceSnapshot {
     pub objects: Vec<IndexedObject>,
     pub fields: Vec<IndexedField>,
     pub references: Vec<ReferenceEdge>,
-    pub reference_candidates: Vec<ReferenceCandidate>,
-    pub instance_definitions: Vec<InstanceDefinitionOption>,
     pub extension_definitions: Vec<ExtensionDefinitionView>,
     pub validation: Vec<ScopeValidation>,
     pub object_by_id: BTreeMap<String, usize>,
@@ -97,24 +96,15 @@ pub(super) fn simple_text_range(
     Ok(start..end)
 }
 
-fn unsafe_object(
-    node: Node<'_, '_>,
-    unsafe_parents: &std::collections::HashSet<roxmltree::NodeId>,
-) -> bool {
-    node.ancestors()
-        .any(|ancestor| unsafe_parents.contains(&ancestor.id()))
-        || node.descendants().any(|child| {
-            child.is_element()
-                && (matches!(child.tag_name().name(), "VARIATION-POINT")
-                    || (child.tag_name().name() == "ECUC-INSTANCE-REFERENCE-VALUE"
-                        && !child
-                            .children()
-                            .find(|node| {
-                                node.is_element() && node.tag_name().name() == "VALUE-IREF"
-                            })
-                            .is_some_and(supported_iref))
-                    || (child.tag_name().name().ends_with("-IREF") && !supported_iref(child)))
-        })
+fn is_unsafe_descendant_element(node: Node<'_, '_>) -> bool {
+    let tag = node.tag_name().name();
+    tag == "VARIATION-POINT"
+        || (tag == "ECUC-INSTANCE-REFERENCE-VALUE"
+            && !node
+                .children()
+                .find(|child| child.is_element() && child.tag_name().name() == "VALUE-IREF")
+                .is_some_and(supported_iref))
+        || (tag.ends_with("-IREF") && !supported_iref(node))
 }
 
 fn supported_iref(node: Node<'_, '_>) -> bool {
@@ -169,74 +159,114 @@ fn readonly_definition(
     }
 }
 
-fn creation_reference_options(
-    catalog: &crate::definitions::DefinitionCatalog,
-    snapshot: &SourceSnapshot,
-    fields: &[DefinitionDescriptor],
-) -> Vec<CreationReferenceOption> {
-    fields
-        .iter()
-        .filter(|field| field.writable && field.kind == Some(ValueKind::Reference))
-        .map(|field| {
-            let definitions = catalog.reference_target_definitions(&field.definition_id);
-            let allowed = |definition: Option<&str>, dest: &str| {
-                field
-                    .reference_destinations
-                    .iter()
-                    .any(|allowed| allowed == dest)
-                    && (definitions.is_empty()
-                        || definition
-                            .is_some_and(|id| definitions.iter().any(|allowed| allowed == id)))
-            };
-            let existing_targets = snapshot
-                .objects
-                .iter()
-                .filter(|target| {
-                    !target.unsafe_semantics
-                        && allowed(target.view.definition_id.as_deref(), &target.view.kind)
-                        && snapshot
-                            .paths
-                            .get(&target.view.path)
-                            .is_some_and(|indices| indices.len() == 1)
-                })
-                .map(|target| ReferenceTarget {
-                    target_id: target.view.object_id.clone(),
-                    path: target.view.path.clone(),
-                    short_name: target.view.short_name.clone(),
-                    dest: target.view.kind.clone(),
-                    definition_id: target.view.definition_id.clone(),
-                })
-                .collect();
-            let created_targets = catalog
-                .definitions()
-                .filter(|definition| definition.writable && definition.kind.is_none())
-                .filter_map(|definition| {
-                    let dest = if !definition.definition_id.starts_with('/') {
-                        definition.element_kind.as_str()
-                    } else if definition.element_kind == "ECUC-MODULE-DEF" {
-                        "ECUC-MODULE-CONFIGURATION-VALUES"
-                    } else {
-                        "ECUC-CONTAINER-VALUE"
-                    };
-                    allowed(Some(&definition.definition_id), dest).then(|| CreatedReferenceTarget {
-                        definition_id: definition.definition_id.clone(),
-                        dest: dest.into(),
-                    })
-                })
-                .collect();
-            CreationReferenceOption {
-                field_definition_id: field.definition_id.clone(),
-                existing_targets,
-                created_targets,
+struct TargetIndex<'a> {
+    by_kind: HashMap<&'a str, Vec<&'a IndexedObject>>,
+    by_kind_and_def: HashMap<(&'a str, &'a str), Vec<&'a IndexedObject>>,
+}
+
+impl<'a> TargetIndex<'a> {
+    fn build(snapshot: &'a SourceSnapshot) -> Self {
+        let mut by_kind: HashMap<&'a str, Vec<&'a IndexedObject>> = HashMap::new();
+        let mut by_kind_and_def: HashMap<(&'a str, &'a str), Vec<&'a IndexedObject>> =
+            HashMap::new();
+        for target in &snapshot.objects {
+            if target.unsafe_semantics
+                || !snapshot
+                    .paths
+                    .get(&target.view.path)
+                    .is_some_and(|indices| indices.len() == 1)
+            {
+                continue;
             }
+            let kind = target.view.kind.as_str();
+            by_kind.entry(kind).or_default().push(target);
+            if let Some(def_id) = target.view.definition_id.as_deref() {
+                by_kind_and_def
+                    .entry((kind, def_id))
+                    .or_default()
+                    .push(target);
+            }
+        }
+        Self {
+            by_kind,
+            by_kind_and_def,
+        }
+    }
+
+    fn resolve(
+        &self,
+        destinations: &[String],
+        allowed_definitions: &[String],
+    ) -> Vec<ReferenceTarget> {
+        let mut targets = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
+        if allowed_definitions.is_empty() {
+            for dest in destinations {
+                if let Some(entries) = self.by_kind.get(dest.as_str()) {
+                    for target in entries {
+                        if seen.insert(target.view.object_id.as_str()) {
+                            targets.push(ReferenceTarget {
+                                target_id: target.view.object_id.clone(),
+                                path: target.view.path.clone(),
+                                short_name: target.view.short_name.clone(),
+                                dest: target.view.kind.clone(),
+                                definition_id: target.view.definition_id.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+        } else {
+            for dest in destinations {
+                for def_id in allowed_definitions {
+                    if let Some(entries) =
+                        self.by_kind_and_def.get(&(dest.as_str(), def_id.as_str()))
+                    {
+                        for target in entries {
+                            if seen.insert(target.view.object_id.as_str()) {
+                                targets.push(ReferenceTarget {
+                                    target_id: target.view.object_id.clone(),
+                                    path: target.view.path.clone(),
+                                    short_name: target.view.short_name.clone(),
+                                    dest: target.view.kind.clone(),
+                                    definition_id: target.view.definition_id.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        targets
+    }
+}
+
+fn created_reference_targets(
+    catalog: &crate::definitions::DefinitionCatalog,
+    field: &DefinitionDescriptor,
+    writable_container_defs: &[(&str, &str)],
+) -> Vec<CreatedReferenceTarget> {
+    let definitions = catalog.reference_target_definitions(&field.definition_id);
+    writable_container_defs
+        .iter()
+        .filter(|(def_id, dest)| {
+            field
+                .reference_destinations
+                .iter()
+                .any(|allowed| allowed == dest)
+                && (definitions.is_empty() || definitions.iter().any(|allowed| allowed == def_id))
+        })
+        .map(|(def_id, dest)| CreatedReferenceTarget {
+            definition_id: (*def_id).to_owned(),
+            dest: (*dest).to_owned(),
         })
         .collect()
 }
 
-fn definition_template(
+fn definition_template_normalized(
     catalog: &crate::definitions::DefinitionCatalog,
-    snapshot: &SourceSnapshot,
     definition: &DefinitionDescriptor,
+    writable_container_defs: &[(&str, &str)],
 ) -> InstanceDefinitionTemplate {
     let children = catalog.children(&definition.definition_id);
     let fields: Vec<_> = children
@@ -244,7 +274,16 @@ fn definition_template(
         .filter(|child| child.kind.is_some())
         .map(|child| (*child).clone())
         .collect();
-    let reference_options = creation_reference_options(catalog, snapshot, &fields);
+    let reference_options = fields
+        .iter()
+        .filter(|field| field.writable && field.kind == Some(ValueKind::Reference))
+        .map(|field| CreationReferenceOption {
+            field_definition_id: field.definition_id.clone(),
+            // Existing targets live once in `ProjectProjection.reference_targets_by_definition`.
+            existing_targets: Vec::new(),
+            created_targets: created_reference_targets(catalog, field, writable_container_defs),
+        })
+        .collect();
     InstanceDefinitionTemplate {
         definition: definition.clone(),
         fields,
@@ -273,36 +312,38 @@ impl Workspace {
             digest.update(next_identity.to_le_bytes());
             hex::encode(digest.finalize())
         };
-        let old_objects: BTreeMap<_, _> = previous
+        let old_objects: HashMap<(&str, &str, &str, usize), &str> = previous
             .objects
             .iter()
             .map(|object| {
                 (
                     (
-                        object.view.source_id.clone(),
-                        object.view.path.clone(),
-                        object.view.kind.clone(),
+                        object.view.source_id.as_str(),
+                        object.view.path.as_str(),
+                        object.view.kind.as_str(),
                         object.ordinal,
                     ),
-                    object.view.object_id.clone(),
+                    object.view.object_id.as_str(),
                 )
             })
             .collect();
-        let old_fields: BTreeMap<_, _> = previous
+        let old_fields: HashMap<(&str, &str, &str, usize), &str> = previous
             .fields
             .iter()
             .map(|field| {
                 (
                     (
-                        field.view.object_id.clone(),
-                        field.view.definition.definition_id.clone(),
-                        field.element.clone(),
+                        field.view.object_id.as_str(),
+                        field.view.definition.definition_id.as_str(),
+                        field.element.as_str(),
                         field.ordinal,
                     ),
-                    field.view.field_id.clone(),
+                    field.view.field_id.as_str(),
                 )
             })
             .collect();
+        let mut catalog_children_cache: HashMap<&str, Vec<&DefinitionDescriptor>> = HashMap::new();
+        let mut permitted_child_defs_cache: HashMap<String, HashSet<&str>> = HashMap::new();
         for (source, file) in self.files.iter().enumerate() {
             let path = file.path.display().to_string();
             let source_id = previous
@@ -344,22 +385,45 @@ impl Workspace {
                     && child_text(node, "CATEGORY").as_deref() == Some("ECU_EXTRACT")
             });
             // Ancestors such as ELEMENTS can have thousands of siblings. Index
-            // their immutable facts once instead of rescanning them per object.
+            // their immutable facts once in O(N) instead of rescanning per object.
             let short_names =
                 crate::xml_paths::NamedPaths::new(&document, |node| child_text(node, "SHORT-NAME"));
-            let unsafe_parents: std::collections::HashSet<_> = document
-                .descendants()
-                .filter(|node| {
-                    node.is_element()
-                        && matches!(
-                            node.tag_name().name(),
-                            "VARIATION-POINT" | "SW-SYSCOND" | "INSTANCE-REF"
-                        )
-                })
-                .filter_map(|node| node.parent_element().map(|parent| parent.id()))
-                .collect();
-            let mut node_objects = std::collections::HashMap::new();
-            let mut object_ordinals = BTreeMap::new();
+            let mut unsafe_ancestors: HashSet<roxmltree::NodeId> = HashSet::new();
+            let mut unsafe_descendants: HashSet<roxmltree::NodeId> = HashSet::new();
+            let mut unsupported_edition_nodes: HashSet<roxmltree::NodeId> = HashSet::new();
+            for node in document.descendants().filter(Node::is_element) {
+                let tag = node.tag_name().name();
+                if matches!(tag, "VARIATION-POINT" | "SW-SYSCOND" | "INSTANCE-REF")
+                    && let Some(parent) = node.parent_element()
+                {
+                    unsafe_ancestors.insert(parent.id());
+                }
+                if tag == "ECUC-MODULE-CONFIGURATION-VALUES"
+                    && child_text(node, "ECUC-DEF-EDITION")
+                        .is_some_and(|edition| edition != "4.10.0")
+                {
+                    unsupported_edition_nodes.insert(node.id());
+                }
+                if is_unsafe_descendant_element(node) {
+                    for ancestor in node.ancestors() {
+                        if !unsafe_descendants.insert(ancestor.id()) {
+                            break;
+                        }
+                    }
+                }
+            }
+            for node in document.descendants().filter(Node::is_element) {
+                if let Some(parent) = node.parent_element() {
+                    if unsafe_ancestors.contains(&parent.id()) {
+                        unsafe_ancestors.insert(node.id());
+                    }
+                    if unsupported_edition_nodes.contains(&parent.id()) {
+                        unsupported_edition_nodes.insert(node.id());
+                    }
+                }
+            }
+            let mut node_objects = HashMap::new();
+            let mut object_ordinals: HashMap<(String, String), usize> = HashMap::new();
             for node in document.descendants().filter(|node| {
                 node.is_element()
                     && node.tag_name().namespace() == Some(NS)
@@ -379,18 +443,10 @@ impl Workspace {
                 let definition_id =
                     definition(node).or_else(|| self.catalog.get(&kind).map(|_| kind.clone()));
                 let descriptor = definition_id.as_deref().and_then(|id| self.catalog.get(id));
-                let unsupported_edition = node
-                    .ancestors()
-                    .filter(|ancestor| {
-                        ancestor.is_element()
-                            && ancestor.tag_name().name() == "ECUC-MODULE-CONFIGURATION-VALUES"
-                    })
-                    .any(|module| {
-                        child_text(module, "ECUC-DEF-EDITION")
-                            .is_some_and(|edition| edition != "4.10.0")
-                    });
+                let unsupported_edition = unsupported_edition_nodes.contains(&node.id());
                 let unsafe_semantics = unsupported_edition
-                    || unsafe_object(node, &unsafe_parents)
+                    || unsafe_ancestors.contains(&node.id())
+                    || unsafe_descendants.contains(&node.id())
                     || simple_text_range(short_name_node).is_err();
                 let writable = !unsafe_semantics
                     && (kind == "AR-PACKAGE" || descriptor.is_some_and(|item| item.writable));
@@ -417,8 +473,8 @@ impl Workspace {
                 let occurrence = *ordinal;
                 *ordinal += 1;
                 let object_id = old_objects
-                    .get(&(source_id.clone(), path.clone(), kind.clone(), occurrence))
-                    .cloned()
+                    .get(&(source_id.as_str(), path.as_str(), kind.as_str(), occurrence))
+                    .map(|id| (*id).to_owned())
                     .unwrap_or_else(|| allocate("object"));
                 let parent_id = node
                     .ancestors()
@@ -448,7 +504,7 @@ impl Workspace {
                     ordinal: occurrence,
                 });
             }
-            let mut ordinals: BTreeMap<(String, String, String), usize> = BTreeMap::new();
+            let mut ordinals: HashMap<(String, String, String), usize> = HashMap::new();
             for node in document
                 .descendants()
                 .filter(|node| node.is_element() && node.tag_name().namespace() == Some(NS))
@@ -527,10 +583,19 @@ impl Workspace {
                         });
                 let permitted_owner = !is_parameter
                     || object.view.definition_id.as_deref().is_some_and(|id| {
-                        self.catalog
-                            .children(id)
-                            .iter()
-                            .any(|child| child.definition_id == descriptor.definition_id)
+                        if let Some(allowed) = permitted_child_defs_cache.get(id) {
+                            allowed.contains(descriptor.definition_id.as_str())
+                        } else {
+                            let allowed: HashSet<&str> = self
+                                .catalog
+                                .children(id)
+                                .into_iter()
+                                .map(|child| child.definition_id.as_str())
+                                .collect();
+                            let hit = allowed.contains(descriptor.definition_id.as_str());
+                            permitted_child_defs_cache.insert(id.to_owned(), allowed);
+                            hit
+                        }
                     });
                 let foreign_context = node
                     .ancestors()
@@ -582,13 +647,8 @@ impl Workspace {
                 let ordinal = *slot;
                 *slot += 1;
                 let field_id = old_fields
-                    .get(&(
-                        object_id.clone(),
-                        definition_id,
-                        element.to_owned(),
-                        ordinal,
-                    ))
-                    .cloned()
+                    .get(&(object_id.as_str(), definition_id.as_str(), element, ordinal))
+                    .map(|id| (*id).to_owned())
                     .unwrap_or_else(|| allocate("field"));
                 snapshot
                     .field_by_id
@@ -645,7 +705,7 @@ impl Workspace {
             }
         }
         // Descriptors for absent fields carry default provenance without materializing XML.
-        let present: BTreeSet<_> = snapshot
+        let present: HashSet<(usize, &str)> = snapshot
             .fields
             .iter()
             .filter_map(|field| {
@@ -657,15 +717,19 @@ impl Workspace {
             })
             .collect();
         for (object_index, object) in snapshot.objects.iter().enumerate() {
-            let Some(definition_id) = &object.view.definition_id else {
+            let Some(definition_id) = object.view.definition_id.as_deref() else {
                 continue;
             };
-            for descriptor in self
-                .catalog
-                .children(definition_id)
-                .into_iter()
-                .filter(|item| item.kind.is_some())
-            {
+            let field_defs = catalog_children_cache
+                .entry(definition_id)
+                .or_insert_with(|| {
+                    self.catalog
+                        .children(definition_id)
+                        .into_iter()
+                        .filter(|item| item.kind.is_some())
+                        .collect()
+                });
+            for descriptor in field_defs.iter().copied() {
                 if present.contains(&(object_index, descriptor.definition_id.as_str())) {
                     continue;
                 }
@@ -689,12 +753,12 @@ impl Workspace {
                 };
                 let field_id = old_fields
                     .get(&(
-                        object.view.object_id.clone(),
-                        descriptor.definition_id.clone(),
-                        element.into(),
+                        object.view.object_id.as_str(),
+                        descriptor.definition_id.as_str(),
+                        element,
                         0,
                     ))
-                    .cloned()
+                    .map(|id| (*id).to_owned())
                     .unwrap_or_else(|| allocate("field"));
                 let element = element.to_owned();
                 let reference = (descriptor.kind == Some(ValueKind::Reference))
@@ -908,117 +972,15 @@ impl Workspace {
             coverage: Vec::new(),
             diagnostics: target_diagnostics,
         });
+        let bind_index = DiagnosticBindIndex::build(
+            &snapshot.sources,
+            &snapshot.objects,
+            &snapshot.fields,
+            &snapshot.paths,
+        );
         for scope in &mut snapshot.validation {
             for diagnostic in &mut scope.diagnostics {
-                bind_diagnostic(
-                    diagnostic,
-                    &snapshot.sources,
-                    &snapshot.objects,
-                    &snapshot.fields,
-                );
-            }
-        }
-        for field in snapshot.fields.iter().filter(|field| {
-            field.view.definition.writable
-                && field.view.definition.kind == Some(ValueKind::Reference)
-        }) {
-            let definitions = self
-                .catalog
-                .reference_target_definitions(&field.view.definition.definition_id);
-            for target in snapshot.objects.iter().filter(|target| {
-                !target.unsafe_semantics
-                    && field
-                        .view
-                        .definition
-                        .reference_destinations
-                        .contains(&target.view.kind)
-                    && (definitions.is_empty()
-                        || target
-                            .view
-                            .definition_id
-                            .as_ref()
-                            .is_some_and(|id| definitions.contains(id)))
-                    && snapshot
-                        .paths
-                        .get(&target.view.path)
-                        .is_some_and(|indices| indices.len() == 1)
-            }) {
-                snapshot.reference_candidates.push(ReferenceCandidate {
-                    field_id: field.view.field_id.clone(),
-                    target_id: target.view.object_id.clone(),
-                    path: target.view.path.clone(),
-                    short_name: target.view.short_name.clone(),
-                    dest: target.view.kind.clone(),
-                    definition_id: target.view.definition_id.clone(),
-                });
-            }
-        }
-        let templates: BTreeMap<_, _> = self
-            .catalog
-            .definitions()
-            .filter(|definition| definition.kind.is_none() && definition.writable)
-            .map(|definition| {
-                (
-                    definition.definition_id.clone(),
-                    definition_template(&self.catalog, &snapshot, definition),
-                )
-            })
-            .collect();
-        for parent in snapshot
-            .objects
-            .iter()
-            .filter(|parent| parent.view.writable)
-        {
-            let definitions: Vec<_> = if parent.view.kind == "AR-PACKAGE" {
-                self.catalog
-                    .definitions()
-                    .filter(|definition| {
-                        definition.element_kind == "ECUC-MODULE-DEF"
-                            || crate::definitions::standard::parent_kind(&definition.definition_id)
-                                == Some("AR-PACKAGE")
-                    })
-                    .collect()
-            } else if let Some(id) = &parent.view.definition_id {
-                self.catalog.children(id)
-            } else {
-                Vec::new()
-            };
-            for definition in definitions
-                .into_iter()
-                .filter(|definition| definition.kind.is_none() && definition.writable)
-            {
-                let Some(template) = templates.get(&definition.definition_id) else {
-                    continue;
-                };
-                let prefix = format!("{}/", definition.definition_id);
-                let recursive_definitions = if !definition.definition_id.starts_with('/') {
-                    templates
-                        .values()
-                        .filter(|template| {
-                            crate::definitions::standard::descendant(
-                                &template.definition.definition_id,
-                                &definition.definition_id,
-                            )
-                        })
-                        .cloned()
-                        .collect()
-                } else {
-                    templates
-                        .range(prefix.clone()..)
-                        .take_while(|(id, _)| id.starts_with(&prefix))
-                        .map(|(_, template)| template.clone())
-                        .collect()
-                };
-                snapshot
-                    .instance_definitions
-                    .push(InstanceDefinitionOption {
-                        parent_id: parent.view.object_id.clone(),
-                        definition: definition.clone(),
-                        fields: template.fields.clone(),
-                        children: template.children.clone(),
-                        reference_options: template.reference_options.clone(),
-                        recursive_definitions,
-                    });
+                bind_diagnostic(diagnostic, &bind_index, &snapshot.objects, &snapshot.fields);
             }
         }
         let accepted = self.catalog.accepted_extensions();
@@ -1110,6 +1072,123 @@ impl Workspace {
         let identity = crate::rules::rule_set_identity()
             .unwrap_or_else(|_| crate::rules::trusted_rule_set_identity());
         let groups = self.linked_groups();
+        let mut group_by_field: HashMap<&str, &super::integration_editor::LinkedGroup> =
+            HashMap::new();
+        for group in &groups {
+            for (field_id, _) in &group.fields {
+                group_by_field.entry(field_id.as_str()).or_insert(group);
+            }
+        }
+        let target_index = TargetIndex::build(&self.snapshot);
+        let mut reference_targets_by_definition: BTreeMap<String, Vec<ReferenceTarget>> =
+            BTreeMap::new();
+        // Resolve valid target objects once per writable reference definition (O(objects)),
+        // avoiding the O(fields * targets) Cartesian blowup on large projects.
+        let mut seen_ref_defs: HashSet<&str> = HashSet::new();
+        for field in self.snapshot.fields.iter().filter(|field| {
+            field.view.definition.writable
+                && field.view.definition.kind == Some(ValueKind::Reference)
+        }) {
+            let def_id = field.view.definition.definition_id.as_str();
+            if seen_ref_defs.insert(def_id) {
+                let allowed_defs = self.catalog.reference_target_definitions(def_id);
+                let targets = target_index
+                    .resolve(&field.view.definition.reference_destinations, allowed_defs);
+                if !targets.is_empty() {
+                    reference_targets_by_definition.insert(def_id.to_owned(), targets);
+                }
+            }
+        }
+        for definition in self
+            .catalog
+            .definitions()
+            .filter(|def| def.writable && def.kind == Some(ValueKind::Reference))
+        {
+            let def_id = definition.definition_id.as_str();
+            if seen_ref_defs.insert(def_id) {
+                let allowed_defs = self.catalog.reference_target_definitions(def_id);
+                let targets =
+                    target_index.resolve(&definition.reference_destinations, allowed_defs);
+                if !targets.is_empty() {
+                    reference_targets_by_definition.insert(def_id.to_owned(), targets);
+                }
+            }
+        }
+        let writable_container_defs: Vec<(&str, &str)> = self
+            .catalog
+            .definitions()
+            .filter(|definition| definition.writable && definition.kind.is_none())
+            .map(|definition| {
+                let dest = if !definition.definition_id.starts_with('/') {
+                    definition.element_kind.as_str()
+                } else if definition.element_kind == "ECUC-MODULE-DEF" {
+                    "ECUC-MODULE-CONFIGURATION-VALUES"
+                } else {
+                    "ECUC-CONTAINER-VALUE"
+                };
+                (definition.definition_id.as_str(), dest)
+            })
+            .collect();
+        let definition_templates: BTreeMap<String, InstanceDefinitionTemplate> = self
+            .catalog
+            .definitions()
+            .filter(|definition| definition.kind.is_none() && definition.writable)
+            .map(|definition| {
+                (
+                    definition.definition_id.clone(),
+                    definition_template_normalized(
+                        &self.catalog,
+                        definition,
+                        &writable_container_defs,
+                    ),
+                )
+            })
+            .collect();
+        let package_child_defs: Vec<String> = self
+            .catalog
+            .definitions()
+            .filter(|definition| {
+                definition.kind.is_none()
+                    && definition.writable
+                    && (definition.element_kind == "ECUC-MODULE-DEF"
+                        || crate::definitions::standard::parent_kind(&definition.definition_id)
+                            == Some("AR-PACKAGE"))
+            })
+            .map(|definition| definition.definition_id.clone())
+            .collect();
+        let mut children_by_def_cache: HashMap<&str, Vec<String>> = HashMap::new();
+        let mut parent_instance_definitions: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for parent in self
+            .snapshot
+            .objects
+            .iter()
+            .filter(|parent| parent.view.writable)
+        {
+            let allowed = if parent.view.kind == "AR-PACKAGE" {
+                package_child_defs.clone()
+            } else if let Some(id) = parent.view.definition_id.as_deref() {
+                children_by_def_cache
+                    .entry(id)
+                    .or_insert_with(|| {
+                        self.catalog
+                            .children(id)
+                            .into_iter()
+                            .filter(|definition| {
+                                definition.kind.is_none()
+                                    && definition.writable
+                                    && definition_templates.contains_key(&definition.definition_id)
+                            })
+                            .map(|definition| definition.definition_id.clone())
+                            .collect()
+                    })
+                    .clone()
+            } else {
+                Vec::new()
+            };
+            if !allowed.is_empty() {
+                parent_instance_definitions.insert(parent.view.object_id.clone(), allowed);
+            }
+        }
         Ok(ProjectProjection {
             workspace_epoch: self.epoch.clone(),
             input_fingerprint: input_fingerprint.into(),
@@ -1136,9 +1215,7 @@ impl Workspace {
                     let mut view = field.view.clone();
                     if view.definition.writable
                         && view.definition.kind.is_some()
-                        && let Some(group) = groups
-                            .iter()
-                            .find(|group| group.fields.iter().any(|(id, _)| id == &view.field_id))
+                        && let Some(group) = group_by_field.get(view.field_id.as_str())
                     {
                         view.linked_edit = Some(LinkedEdit {
                             kind: group.kind.clone(),
@@ -1172,8 +1249,11 @@ impl Workspace {
                 })
                 .collect(),
             references: self.snapshot.references.clone(),
-            reference_candidates: self.snapshot.reference_candidates.clone(),
-            instance_definitions: self.snapshot.instance_definitions.clone(),
+            reference_candidates: Vec::new(),
+            reference_targets_by_definition,
+            instance_definitions: Vec::new(),
+            definition_templates,
+            parent_instance_definitions,
             extension_definitions: self.snapshot.extension_definitions.clone(),
             diagnostics: self
                 .snapshot
@@ -1242,32 +1322,103 @@ pub(super) fn field_element(kind: ValueKind) -> &'static str {
     }
 }
 
+struct DiagnosticBindIndex<'a> {
+    source_by_path: HashMap<&'a str, &'a str>,
+    source_index_by_id: HashMap<&'a str, usize>,
+    objects_by_path: &'a BTreeMap<String, Vec<usize>>,
+    field_by_source_range: HashMap<(usize, usize, usize), usize>,
+    object_by_source_range: HashMap<(usize, usize, usize), usize>,
+    fields_by_object_def: HashMap<(&'a str, &'a str), Vec<usize>>,
+}
+
+impl<'a> DiagnosticBindIndex<'a> {
+    fn build(
+        sources: &'a [SourceProjection],
+        objects: &'a [IndexedObject],
+        fields: &'a [IndexedField],
+        paths: &'a BTreeMap<String, Vec<usize>>,
+    ) -> Self {
+        let mut source_by_path = HashMap::with_capacity(sources.len());
+        let mut source_index_by_id = HashMap::with_capacity(sources.len());
+        for (idx, source) in sources.iter().enumerate() {
+            source_by_path
+                .entry(source.path.as_str())
+                .or_insert(source.source_id.as_str());
+            source_index_by_id
+                .entry(source.source_id.as_str())
+                .or_insert(idx);
+        }
+        let mut object_by_source_range = HashMap::with_capacity(objects.len());
+        for (idx, object) in objects.iter().enumerate() {
+            object_by_source_range
+                .entry((object.source, object.range.start, object.range.end))
+                .or_insert(idx);
+        }
+        let mut field_by_source_range = HashMap::with_capacity(fields.len());
+        let mut fields_by_object_def: HashMap<(&'a str, &'a str), Vec<usize>> = HashMap::new();
+        for (idx, field) in fields.iter().enumerate() {
+            if let Some(range) = &field.entry_range {
+                field_by_source_range
+                    .entry((field.source, range.start, range.end))
+                    .or_insert(idx);
+            }
+            fields_by_object_def
+                .entry((
+                    field.view.object_id.as_str(),
+                    field.view.definition.definition_id.as_str(),
+                ))
+                .or_default()
+                .push(idx);
+        }
+        Self {
+            source_by_path,
+            source_index_by_id,
+            objects_by_path: paths,
+            field_by_source_range,
+            object_by_source_range,
+            fields_by_object_def,
+        }
+    }
+}
+
 fn bind_diagnostic(
     diagnostic: &mut ConfigurationDiagnostic,
-    sources: &[SourceProjection],
+    index: &DiagnosticBindIndex<'_>,
     objects: &[IndexedObject],
     fields: &[IndexedField],
 ) {
     diagnostic.source_id = diagnostic
         .file
-        .as_ref()
-        .and_then(|file| sources.iter().find(|source| source.path == *file))
-        .map(|source| source.source_id.clone());
-    let matching: Vec<_> = objects
-        .iter()
-        .filter(|object| {
-            diagnostic
-                .path
-                .as_ref()
-                .is_some_and(|path| *path == object.view.path)
-                && diagnostic
-                    .source_id
-                    .as_ref()
-                    .is_none_or(|source| *source == object.view.source_id)
-        })
-        .collect();
-    if matching.len() == 1 {
-        diagnostic.object_id = Some(matching[0].view.object_id.clone());
+        .as_deref()
+        .and_then(|file| index.source_by_path.get(file))
+        .map(|source_id| (*source_id).to_owned());
+    let source_idx = diagnostic
+        .source_id
+        .as_deref()
+        .and_then(|id| index.source_index_by_id.get(id).copied());
+    if let Some(path) = diagnostic.path.as_deref()
+        && let Some(candidates) = index.objects_by_path.get(path)
+    {
+        let mut matched: Option<usize> = None;
+        let mut count = 0usize;
+        for &obj_idx in candidates {
+            if diagnostic
+                .source_id
+                .as_deref()
+                .is_none_or(|source| source == objects[obj_idx].view.source_id)
+            {
+                matched = Some(obj_idx);
+                count += 1;
+                if count > 1 {
+                    break;
+                }
+            }
+        }
+        if count == 1
+            && let Some(obj_idx) = matched
+        {
+            diagnostic.object_id = Some(objects[obj_idx].view.object_id.clone());
+        }
     }
     if let Some(witness) = &mut diagnostic.witness {
         let mut normalized = Vec::with_capacity(witness.subjects.len() + 2);
@@ -1279,35 +1430,26 @@ fn bind_diagnostic(
                     Some((start.parse::<usize>().ok()?, end.parse::<usize>().ok()?))
                 })
             {
-                let range = start..end;
-                if let Some(field) = fields.iter().find(|field| {
-                    field.entry_range.as_ref() == Some(&range)
-                        && diagnostic
-                            .source_id
-                            .as_ref()
-                            .is_some_and(|id| sources[field.source].source_id == *id)
-                }) {
-                    diagnostic.field_id = Some(field.view.field_id.clone());
-                    diagnostic.object_id = Some(field.view.object_id.clone());
-                    normalized.push(field.view.field_id.clone());
-                } else if let Some(object) = objects.iter().find(|object| {
-                    object.range == range
-                        && diagnostic
-                            .source_id
-                            .as_ref()
-                            .is_some_and(|id| object.view.source_id == *id)
-                }) {
-                    diagnostic.object_id = Some(object.view.object_id.clone());
-                    normalized.push(object.view.object_id.clone());
+                if let Some(src) = source_idx {
+                    if let Some(&field_idx) = index.field_by_source_range.get(&(src, start, end)) {
+                        let field = &fields[field_idx];
+                        diagnostic.field_id = Some(field.view.field_id.clone());
+                        diagnostic.object_id = Some(field.view.object_id.clone());
+                        normalized.push(field.view.field_id.clone());
+                    } else if let Some(&obj_idx) =
+                        index.object_by_source_range.get(&(src, start, end))
+                    {
+                        let object = &objects[obj_idx];
+                        diagnostic.object_id = Some(object.view.object_id.clone());
+                        normalized.push(object.view.object_id.clone());
+                    }
                 }
                 continue;
             }
-            let matches: Vec<_> = objects
-                .iter()
-                .filter(|object| object.view.path == subject)
-                .collect();
-            if matches.len() == 1 {
-                normalized.push(matches[0].view.object_id.clone());
+            if let Some(matches) = index.objects_by_path.get(&subject)
+                && matches.len() == 1
+            {
+                normalized.push(objects[matches[0]].view.object_id.clone());
             } else {
                 normalized.push(subject);
             }
@@ -1324,21 +1466,22 @@ fn bind_diagnostic(
             if diagnostic.field_id.is_none()
                 && let Some(definition) = definition
             {
-                let matching: Vec<_> = fields
-                    .iter()
-                    .filter(|field| {
-                        field.view.object_id == *object
-                            && field.view.definition.definition_id == definition.definition_id
-                    })
-                    .collect();
+                let matching = index
+                    .fields_by_object_def
+                    .get(&(object.as_str(), definition.definition_id.as_str()))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
                 if matching.len() == 1 {
-                    diagnostic.field_id = Some(matching[0].view.field_id.clone());
-                    witness.subjects.push(matching[0].view.field_id.clone());
+                    let field_id = &fields[matching[0]].view.field_id;
+                    diagnostic.field_id = Some(field_id.clone());
+                    witness.subjects.push(field_id.clone());
                 } else {
                     // Ambiguous provenance must not let an identical old error move
                     // to another entry. Exact range markers above avoid this branch.
-                    for field in matching {
-                        witness.subjects.push(field.view.field_id.clone());
+                    for &field_idx in matching {
+                        witness
+                            .subjects
+                            .push(fields[field_idx].view.field_id.clone());
                     }
                 }
             }

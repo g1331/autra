@@ -1955,8 +1955,11 @@ export type ProjectProjection = {
   objects: ObjectProjection[];
   fields: FieldDescriptor[];
   references: ReferenceEdge[];
-  referenceCandidates: ReferenceCandidate[];
-  instanceDefinitions: InstanceDefinitionOption[];
+  referenceCandidates?: ReferenceCandidate[];
+  referenceTargetsByDefinition?: { [key in string]: ReferenceTarget[] };
+  instanceDefinitions?: InstanceDefinitionOption[];
+  definitionTemplates?: { [key in string]: InstanceDefinitionTemplate };
+  parentInstanceDefinitions?: { [key in string]: string[] };
   extensionDefinitions: ExtensionDefinitionView[];
   diagnostics: ConfigurationDiagnostic[];
   validation: ScopeValidation[];

@@ -29,6 +29,7 @@ import {
   getField,
   getFieldOnDescendant,
   indexProjection,
+  sameArrayOrBothEmpty,
   shortDefName,
 } from './shared';
 
@@ -134,6 +135,17 @@ function defaultBitWidthForType(typeUpper: string): number {
   return 8;
 }
 
+type CommCacheEntry = {
+  inspection: IntegrationInspection | null;
+  changes: readonly ConfigurationChange[];
+  marks: ReadonlyMap<string, ObjectMarks>;
+  savedValues: Readonly<Record<string, string>> | null;
+  scalingBySignal: ReadonlyMap<string, SignalScalingMeta> | null;
+  result: CommunicationModel;
+};
+
+const communicationModelCache = new WeakMap<ProjectProjection, CommCacheEntry[]>();
+
 export function buildCommunicationModel(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
@@ -153,6 +165,50 @@ export function buildCommunicationModel(
       totalBitIssues: 0,
     };
   }
+  const normalizedScaling = scalingBySignal && scalingBySignal.size > 0 ? scalingBySignal : null;
+  const bucket = communicationModelCache.get(projection);
+  const hit = bucket?.find(
+    (entry) =>
+      entry.inspection === inspection &&
+      sameArrayOrBothEmpty(entry.changes, changes) &&
+      entry.marks === marks &&
+      entry.savedValues === savedValues &&
+      entry.scalingBySignal === normalizedScaling,
+  );
+  if (hit) return hit.result;
+  const result = computeCommunicationModel(
+    projection,
+    inspection,
+    changes,
+    marks,
+    savedValues,
+    normalizedScaling,
+  );
+  const entry: CommCacheEntry = {
+    inspection,
+    changes,
+    marks,
+    savedValues,
+    scalingBySignal: normalizedScaling,
+    result,
+  };
+  if (bucket) {
+    if (bucket.length >= 4) bucket.shift();
+    bucket.push(entry);
+  } else {
+    communicationModelCache.set(projection, [entry]);
+  }
+  return result;
+}
+
+function computeCommunicationModel(
+  projection: ProjectProjection,
+  inspection: IntegrationInspection | null,
+  changes: readonly ConfigurationChange[],
+  marks: ReadonlyMap<string, ObjectMarks>,
+  savedValues: Readonly<Record<string, string>> | null,
+  scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
+): CommunicationModel {
   const lookup = indexProjection(projection);
   const plan = inspection?.description ?? null;
 

@@ -19,6 +19,7 @@ import {
   formatSecondsOrMs,
   getField,
   indexProjection,
+  sameArrayOrBothEmpty,
   shortDefName,
 } from './shared';
 
@@ -138,6 +139,14 @@ const CANONICAL_UDS_SERVICES: {
   { sid: 0x85, hex: '0x85', labelKey: 'editor.diag.svcControlDtc', targetTab: 'dem' },
 ];
 
+type DiagCacheEntry = {
+  inspection: IntegrationInspection | null;
+  changes: readonly ConfigurationChange[];
+  result: DiagnosticsModel;
+};
+
+const diagnosticsModelCache = new WeakMap<ProjectProjection, DiagCacheEntry>();
+
 export function buildDiagnosticsModel(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
@@ -192,7 +201,20 @@ export function buildDiagnosticsModel(
       addressingSummary: '11-bit Classical DoCAN',
     };
   }
+  const cached = diagnosticsModelCache.get(projection);
+  if (cached && cached.inspection === inspection && sameArrayOrBothEmpty(cached.changes, changes)) {
+    return cached.result;
+  }
+  const result = computeDiagnosticsModel(projection, inspection, changes);
+  diagnosticsModelCache.set(projection, { inspection, changes, result });
+  return result;
+}
 
+function computeDiagnosticsModel(
+  projection: ProjectProjection,
+  inspection: IntegrationInspection | null,
+  changes: readonly ConfigurationChange[],
+): DiagnosticsModel {
   const lookup = indexProjection(projection);
   const plan = inspection?.description ?? null;
   const transport = plan?.diagnosticTransport ?? null;

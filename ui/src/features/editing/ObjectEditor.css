@@ -1,6 +1,17 @@
 .object-table {
   table-layout: fixed;
 }
+.object-table-virtual {
+  max-height: calc(100vh - 260px);
+  min-height: 280px;
+  overflow: auto;
+}
+.object-table-virtual .object-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
 .object-table .col-select {
   width: 72px;
 }

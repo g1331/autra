@@ -1257,9 +1257,9 @@ fn guidance_reaches_present_absent_and_creation_fields_without_changing_sources(
             serialized["description"],
             serde_json::to_value(&field.definition.description).unwrap()
         );
-        let templates = wire["instanceDefinitions"].as_array().unwrap();
+        let templates = wire["definitionTemplates"].as_object().unwrap();
         let creation = templates
-            .iter()
+            .values()
             .flat_map(|template| template["fields"].as_array().unwrap())
             .find(|field| field["definitionId"] == **definition_id)
             .unwrap();
@@ -1281,5 +1281,99 @@ fn guidance_reaches_present_absent_and_creation_fields_without_changing_sources(
             .source_text(&projection.sources[0].source_id)
             .unwrap(),
         xml
+    );
+}
+
+#[test]
+fn large_projection_normalizes_reference_targets_and_instance_templates() {
+    let dir = Directory::new();
+    let mut pdus = String::new();
+    let mut com_pdus = String::new();
+    for idx in 0..80 {
+        pdus.push_str(&format!(
+            "<ECUC-CONTAINER-VALUE><SHORT-NAME>Pdu_{idx:03}</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-INTEGER-PARAM-DEF\">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/PduLength</DEFINITION-REF><VALUE>8</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES></ECUC-CONTAINER-VALUE>"
+        ));
+        com_pdus.push_str(&format!(
+            "<ECUC-CONTAINER-VALUE><SHORT-NAME>ComIPdu_{idx:03}</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu</DEFINITION-REF><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST=\"ECUC-REFERENCE-DEF\">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComPduIdRef</DEFINITION-REF><VALUE-REF DEST=\"ECUC-CONTAINER-VALUE\">/Test/EcuC/EcucConfigSet/EcucPduCollection/Pdu_{idx:03}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"
+        ));
+    }
+    let xml = crate::support::rule_inputs::document(&format!(
+        r#"
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>EcuC</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/EcuC</DEFINITION-REF>
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>EcucConfigSet</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet</DEFINITION-REF>
+              <SUB-CONTAINERS>
+                <ECUC-CONTAINER-VALUE>
+                  <SHORT-NAME>EcucPduCollection</SHORT-NAME>
+                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection</DEFINITION-REF>
+                  <SUB-CONTAINERS>{pdus}</SUB-CONTAINERS>
+                </ECUC-CONTAINER-VALUE>
+              </SUB-CONTAINERS>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>Com</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Com</DEFINITION-REF>
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>ComConfig</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig</DEFINITION-REF>
+              <SUB-CONTAINERS>{com_pdus}</SUB-CONTAINERS>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+"#
+    ));
+    let path = dir.0.join("large-normalized.arxml");
+    fs::write(&path, &xml).unwrap();
+    let workspace = autosar_config_core::Workspace::open(vec![path]).unwrap();
+    let fingerprint = workspace.input_fingerprint().unwrap();
+    let projection = workspace.project_projection(&fingerprint).unwrap();
+
+    // Normalized projection omits Cartesian per-field/per-parent duplication.
+    assert!(projection.reference_candidates.is_empty());
+    assert!(projection.instance_definitions.is_empty());
+
+    // Reference targets are deduplicated once per reference definition.
+    let com_pdu_ref_def = "/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComPduIdRef";
+    let targets = projection
+        .reference_targets_by_definition
+        .get(com_pdu_ref_def)
+        .expect("normalized ComPduIdRef targets");
+    assert_eq!(targets.len(), 80);
+
+    // Parent creation options reference shared definition templates.
+    let com_config = projection
+        .objects
+        .iter()
+        .find(|obj| obj.short_name == "ComConfig")
+        .unwrap();
+    let child_defs = projection
+        .parent_instance_definitions
+        .get(&com_config.object_id)
+        .expect("ComConfig child definitions");
+    let com_ipdu_def = "/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu";
+    assert!(child_defs.iter().any(|def| def == com_ipdu_def));
+    assert!(projection.definition_templates.contains_key(com_ipdu_def));
+
+    // Rebuilding projection yields identical stable IDs.
+    let second = workspace.project_projection(&fingerprint).unwrap();
+    assert_eq!(projection.objects.len(), second.objects.len());
+    assert_eq!(
+        projection
+            .objects
+            .iter()
+            .map(|o| &o.object_id)
+            .collect::<Vec<_>>(),
+        second
+            .objects
+            .iter()
+            .map(|o| &o.object_id)
+            .collect::<Vec<_>>()
     );
 }

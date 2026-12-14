@@ -1,7 +1,7 @@
 import { editorChangeKeys, editorSeverityKeys, editorValueKindKeys } from '../../i18n/editors';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { useId, useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import type { Workbench } from '../../app/useWorkbench';
@@ -16,33 +16,81 @@ import { CommandActions, CommandButton, CommandReasons } from '../../app/Command
 import { commandById } from '../../app/commands';
 import { objectRoleClass } from '../project/objectRole';
 import { projectNeedsSave } from '../project/state';
+import { fieldReferenceCandidates, indexProjection } from '../views/model';
 
 type ObjectEditorView = Workbench;
 
+const OBJECT_ROW_HEIGHT = 36;
+const OBJECT_OVERSCAN = 10;
+const OBJECT_VIRTUALIZE_THRESHOLD = 80;
+
 export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }) {
   const { t, text } = useLocale();
-  const rows = useMemo(() => {
-    const fields = new Map<string, string[]>();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ top: 0, height: 640 });
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const sync = () => setViewport({ top: el.scrollTop, height: el.clientHeight || 640 });
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const searchIndex = useMemo(() => {
+    const objects = c.projection?.objects ?? [];
+    const fieldsByObject = new Map<string, string[]>();
     for (const field of c.projection?.fields ?? []) {
-      const list = fields.get(field.objectId) ?? [];
+      let list = fieldsByObject.get(field.objectId);
+      if (!list) fieldsByObject.set(field.objectId, (list = []));
       list.push(
         field.current.state === 'explicit'
           ? field.current.value.lexeme
           : (field.defaultValue?.lexeme ?? ''),
         field.definitionId,
       );
-      fields.set(field.objectId, list);
     }
+    return objects.map((object) => ({
+      object,
+      haystack: [
+        object.shortName,
+        object.path,
+        object.definitionId,
+        ...(fieldsByObject.get(object.objectId) ?? []),
+      ]
+        .join(' ')
+        .toLocaleLowerCase(),
+    }));
+  }, [c.projection]);
+
+  const rows = useMemo(() => {
     const query = c.objectFilter.toLocaleLowerCase();
-    return (c.projection?.objects ?? []).filter(
-      (object) =>
-        !query ||
-        [object.shortName, object.path, object.definitionId, ...(fields.get(object.objectId) ?? [])]
-          .join(' ')
-          .toLocaleLowerCase()
-          .includes(query),
-    );
-  }, [c.projection, c.objectFilter]);
+    if (!query) return searchIndex.map((entry) => entry.object);
+    return searchIndex
+      .filter((entry) => entry.haystack.includes(query))
+      .map((entry) => entry.object);
+  }, [searchIndex, c.objectFilter]);
+
+  const rowIds = useMemo(() => new Set(rows.map((object) => object.objectId)), [rows]);
+  const selectionSet = useMemo(() => new Set(c.objectSelection), [c.objectSelection]);
+  const virtualized = rows.length > OBJECT_VIRTUALIZE_THRESHOLD;
+  const maxScrollTop = Math.max(0, rows.length * OBJECT_ROW_HEIGHT - viewport.height);
+  const scrollTop = Math.min(viewport.top, maxScrollTop);
+  const start = virtualized
+    ? Math.max(0, Math.floor(scrollTop / OBJECT_ROW_HEIGHT) - OBJECT_OVERSCAN)
+    : 0;
+  const end = virtualized
+    ? Math.min(
+        rows.length,
+        Math.ceil((scrollTop + viewport.height) / OBJECT_ROW_HEIGHT) + OBJECT_OVERSCAN,
+      )
+    : rows.length;
+  const visibleRows = virtualized ? rows.slice(start, end) : rows;
+  const topSpacerHeight = virtualized ? start * OBJECT_ROW_HEIGHT : 0;
+  const bottomSpacerHeight = virtualized ? (rows.length - end) * OBJECT_ROW_HEIGHT : 0;
+
   // A checkbox shows batch selection only; the current object alone is not a batch (D8).
   const batch = c.objectSelection.length > 1;
   return (
@@ -59,13 +107,25 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
           placeholder={t('editor.objects.searchPlaceholder')}
         />
       </label>
-      {c.activeObjectId && !rows.some((object) => object.objectId === c.activeObjectId) ? (
+      {c.activeObjectId && !rowIds.has(c.activeObjectId) ? (
         <p className="filter-retained">
           {t('editor.objects.filterRetained')}
           <button onClick={() => c.setObjectFilter('')}>{t('editor.objects.clearFilter')}</button>
         </p>
       ) : null}
-      <div className="table-wrap">
+      <div
+        ref={scrollerRef}
+        className={virtualized ? 'table-wrap object-table-virtual' : 'table-wrap'}
+        onScroll={
+          virtualized
+            ? (event) =>
+                setViewport({
+                  top: event.currentTarget.scrollTop,
+                  height: event.currentTarget.clientHeight || 640,
+                })
+            : undefined
+        }
+      >
         {/* Fixed columns keep rows to one line; full paths and reasons stay in titles and the inspector. */}
         <table className="object-table">
           <caption>{t('editor.objects.caption')}</caption>
@@ -86,7 +146,12 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
             </tr>
           </thead>
           <tbody>
-            {rows.map((object) => {
+            {topSpacerHeight > 0 ? (
+              <tr aria-hidden="true" className="virtual-spacer-row">
+                <td colSpan={5} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+              </tr>
+            ) : null}
+            {visibleRows.map((object) => {
               // Non-ECUC elements report their kind as the definition; the type column shows it.
               const definition =
                 object.definitionId && object.definitionId !== object.kind
@@ -105,7 +170,7 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
                     <input
                       type="checkbox"
                       aria-label={t('editor.objects.batchSelect', { path: object.path })}
-                      checked={batch && c.objectSelection.includes(object.objectId)}
+                      checked={batch && selectionSet.has(object.objectId)}
                       onChange={() => void c.selectObject(object.objectId, true)}
                     />
                   </td>
@@ -131,6 +196,11 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
                 </tr>
               );
             })}
+            {bottomSpacerHeight > 0 ? (
+              <tr aria-hidden="true" className="virtual-spacer-row">
+                <td colSpan={5} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>
@@ -139,20 +209,17 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
 }
 
 function summarizePendingChange(change: ConfigurationChange, c: ObjectEditorView): string {
+  const lookup = indexProjection(c.projection);
   if (change.op === 'set-value') {
     const fieldId = change.field.kind === 'existing' ? change.field.fieldId : null;
-    const field = fieldId
-      ? c.projection?.fields.find((item) => item.fieldId === fieldId)
-      : undefined;
+    const field = fieldId ? lookup.byFieldId.get(fieldId) : undefined;
     const target = field ? fieldName(field) : change.changeId;
     const next = change.value.state === 'explicit' ? change.value.value.lexeme : '—';
     return `${target} → ${next}`;
   }
   if (change.op === 'set-reference') {
     const fieldId = change.field.kind === 'existing' ? change.field.fieldId : null;
-    const field = fieldId
-      ? c.projection?.fields.find((item) => item.fieldId === fieldId)
-      : undefined;
+    const field = fieldId ? lookup.byFieldId.get(fieldId) : undefined;
     const target = field ? fieldName(field) : change.changeId;
     const next = change.value.state === 'explicit' ? change.value.rawPath : '—';
     return `${target} → ${next}`;
@@ -205,19 +272,20 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
   const { t, text } = useLocale();
   const reasonsId = useId();
   const previewChanges = commandById(c, 'preview-changes');
-  const object = c.projection?.objects.find((item) => item.objectId === c.activeObjectId);
+  const lookup = indexProjection(c.projection);
+  const object = c.activeObjectId ? lookup.objectById.get(c.activeObjectId) : undefined;
   // The focused grid row, while it belongs to the shown object or batch selection.
-  const field = c.projection?.fields.find(
-    (item) =>
-      item.fieldId === c.activeFieldId &&
-      (c.objectSelection.length > 1
-        ? c.objectSelection.includes(item.objectId)
-        : item.objectId === c.activeObjectId),
-  );
-  const references =
-    c.projection?.references.filter(
-      (edge) => edge.objectId === c.activeObjectId || edge.targetId === c.activeObjectId,
-    ) ?? [];
+  const rawField = c.activeFieldId ? lookup.byFieldId.get(c.activeFieldId) : undefined;
+  const field =
+    rawField &&
+    (c.objectSelection.length > 1
+      ? c.objectSelection.includes(rawField.objectId)
+      : rawField.objectId === c.activeObjectId)
+      ? rawField
+      : undefined;
+  const references = c.activeObjectId
+    ? (lookup.referencesByNodeId.get(c.activeObjectId) ?? [])
+    : [];
   const rename = c.changes.find(
     (change) =>
       change.op === 'rename-instance' &&
@@ -407,7 +475,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
               {references.map((edge, index) => {
                 const incoming = edge.targetId === object.objectId;
                 const targetId = incoming ? edge.objectId : edge.targetId;
-                const target = c.projection?.objects.find((item) => item.objectId === targetId);
+                const target = targetId ? lookup.objectById.get(targetId) : undefined;
                 return (
                   <section key={`${edge.fieldId}-${index}`} className="ref-chain-item">
                     <div className="ref-chain-head">
@@ -490,14 +558,12 @@ function FieldDetails({
   field: FieldDescriptor;
 }) {
   const { t, text } = useLocale();
-  const diagnostics =
-    c.projection?.diagnostics.filter(
-      (issue) => issue.fieldId === field.fieldId && issue.severity !== 'info',
-    ) ?? [];
+  const lookup = indexProjection(c.projection);
+  const diagnostics = (lookup.diagnosticsByFieldId.get(field.fieldId) ?? []).filter(
+    (issue) => issue.severity !== 'info',
+  );
   const rejection = c.fieldErrors[field.fieldId];
-  const candidates =
-    c.projection?.referenceCandidates.filter((candidate) => candidate.fieldId === field.fieldId) ??
-    [];
+  const candidates = fieldReferenceCandidates(c.projection, field);
   const reference = field.reference;
   const rows: [string, ReactNode][] = [
     [t('editor.objects.definition'), <span className="mono path-text">{field.definitionId}</span>],

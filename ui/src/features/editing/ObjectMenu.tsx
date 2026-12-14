@@ -5,6 +5,7 @@ import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { commandById } from '../../app/commands';
 import type { InstanceDefinitionOption, ObjectProjection } from '../../ipc/types';
+import { indexProjection, parentInstanceDefinitionOptions } from '../views/model';
 
 type MenuController = Pick<
   Workbench,
@@ -33,17 +34,22 @@ export function childCount(
   parentId: string,
   definitionId: string,
 ) {
-  const existing =
-    c.projection?.objects.filter(
-      (object) => object.parentId === parentId && object.definitionId === definitionId,
-    ).length ?? 0;
-  const staged = c.changes.filter(
-    (change) =>
+  const children = indexProjection(c.projection).childrenByParent.get(parentId) ?? [];
+  let existing = 0;
+  for (const child of children) {
+    if (child.definitionId === definitionId) existing += 1;
+  }
+  let staged = 0;
+  for (const change of c.changes) {
+    if (
       change.op === 'create-instance' &&
       change.parent.kind === 'existing' &&
       change.parent.objectId === parentId &&
-      change.definitionId === definitionId,
-  ).length;
+      change.definitionId === definitionId
+    ) {
+      staged += 1;
+    }
+  }
   return existing + staged;
 }
 
@@ -53,9 +59,8 @@ export function addableDefinitions(
   object: ObjectProjection,
 ): InstanceDefinitionOption[] {
   if (!object.writable) return [];
-  return (c.projection?.instanceDefinitions ?? []).filter(
+  return parentInstanceDefinitionOptions(c.projection, object.objectId).filter(
     (option) =>
-      option.parentId === object.objectId &&
       option.definition.writable &&
       (option.definition.upperMultiplicity === null ||
         childCount(c, object.objectId, option.definition.definitionId) <
