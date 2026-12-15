@@ -13,6 +13,12 @@ Ingress_CODE void Ingress_Periodic(void)
     static uint32 reported;
     uint32 command = 0u;
     (void)Rte_Read_RxValue_Value(&command);
+    if ((command != reported) && (command >= 10u)) {
+        (void)Rte_Call_EnableCondition_SetEnableCondition(TRUE);
+        (void)Rte_Call_DiagnosticMonitor_SetEventStatus(DEM_EVENT_STATUS_PASSED);
+        (void)Rte_Call_OperationCycle_RestartOperationCycle();
+        reported = command;
+    }
     if ((command != reported) && (command > 0u)) {
         (void)Rte_Call_EnableCondition_SetEnableCondition(TRUE);
         (void)Rte_Call_DiagnosticMonitor_SetEventStatus(DEM_EVENT_STATUS_FAILED);

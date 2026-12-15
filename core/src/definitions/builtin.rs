@@ -1731,6 +1731,60 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     a.container("Dem/DemConfigSet", 1, Some(1))?;
     let attrs = "Dem/DemConfigSet/DemDTCAttributes";
     a.container(attrs, 0, Some(65535))?;
+    a.integers(attrs, "DemAgingCycleCounterThreshold", "1", U8, 0)?;
+    a.reference(attrs, "DemAgingCycleRef", cycle, 0, Some(1))?;
+    let element = "Dem/DemGeneral/DemDataElementClass";
+    a.choice(element, 0, None)?;
+    let external = format!("{element}/DemExternalCSDataElementClass");
+    a.container(&external, 0, Some(1))?;
+    a.integers(&external, "DemDataElementArraySize", "1", U16, 1)?;
+    a.enumeration(&external, "DemDataElementDataType", "UINT8_N", 1)?;
+    a.booleans(
+        &external,
+        "DemDataElementUsePort DemDataElementProvideMonitorData",
+        1,
+    )?;
+    a.field(
+        &external,
+        "DemDataElementReadFnc",
+        ValueKind::FunctionName,
+        1,
+    )?;
+    let did = "Dem/DemGeneral/DemDidClass";
+    a.container(did, 0, None)?;
+    a.integers(did, "DemDidIdentifier", "0", U16, 1)?;
+    a.reference(did, "DemDidDataElementClassRef", &external, 1, Some(1))?;
+    a.entry_mut(&format!("{ROOT}{did}/DemDidDataElementClassRef"))?
+        .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
+    let frame = "Dem/DemGeneral/DemFreezeFrameClass";
+    a.container(frame, 0, None)?;
+    a.reference(frame, "DemDidClassRef", did, 1, Some(255))?;
+    let record = "Dem/DemGeneral/DemFreezeFrameRecordClass";
+    a.container(record, 0, None)?;
+    a.integers(record, "DemFreezeFrameRecordNumber", "1", "254", 1)?;
+    a.enumeration(
+        record,
+        "DemFreezeFrameRecordTrigger",
+        "DEM_TRIGGER_ON_CONFIRMED",
+        1,
+    )?;
+    a.enumeration(
+        record,
+        "DemFreezeFrameRecordUpdate",
+        "DEM_UPDATE_RECORD_NO",
+        1,
+    )?;
+    let numbers = "Dem/DemGeneral/DemFreezeFrameRecNumClass";
+    a.container(numbers, 0, None)?;
+    a.reference(
+        numbers,
+        "DemFreezeFrameRecordClassRef",
+        record,
+        1,
+        Some(254),
+    )?;
+    a.reference(attrs, "DemFreezeFrameClassRef", frame, 0, Some(1))?;
+    a.reference(attrs, "DemFreezeFrameRecNumClassRef", numbers, 0, Some(1))?;
     a.integers(attrs, "DemDTCPriority", "1", U8, 1)?;
     a.reference(attrs, "DemMemoryDestinationRef", primary, 1, Some(1))?;
     a.entry_mut(&format!("{ROOT}{attrs}/DemMemoryDestinationRef"))?

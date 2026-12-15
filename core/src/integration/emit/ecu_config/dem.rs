@@ -5,6 +5,7 @@ use crate::integration::inspect::dem::DemContract;
 
 pub(super) fn emit(
     config: &DemContract,
+    composition: &crate::integration::composition::CompositionContract,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let events = config.events.len();
@@ -17,6 +18,49 @@ pub(super) fn emit(
         .map(|event| event.conditions.len())
         .sum::<usize>()
         .max(1);
+    let image_size = config
+        .events
+        .iter()
+        .map(|event| event.image_size())
+        .sum::<usize>();
+    let extra = image_size - events * 2;
+    let mut macros = c_layout::banner("Public Macros");
+    let mut types = c_layout::banner("Public Types");
+    let mut declarations = String::new();
+    let mut tables = String::new();
+    let mut includes = String::new();
+    let max = config
+        .events
+        .iter()
+        .map(|e| e.frame_size())
+        .max()
+        .unwrap_or(0);
+    macros.push_str(&format!("#define DEM_HISTORY_SIZE {extra}u /**< Additional bytes after the status pairs. */\n#define DEM_FRAME_SIZE {max}u /**< Largest single snapshot in bytes. */\n"));
+    if extra != 0 {
+        if max != 0 {
+            // Only the service client declaring these synchronous readers belongs here.
+            let readers = config
+                .events
+                .iter()
+                .flat_map(|event| &event.dids)
+                .map(|did| did.symbol.as_str())
+                .collect::<std::collections::BTreeSet<_>>();
+            for component in composition.components.iter().filter(|component| {
+                component
+                    .runnables
+                    .iter()
+                    .any(|r| readers.contains(r.symbol.as_str()))
+            }) {
+                includes.push_str(&format!(
+                    "#include \"{}\"\n",
+                    component.header.trim_start_matches("include/")
+                ));
+            }
+        }
+        types.push_str(HISTORY_TYPES);
+        declarations.push_str("extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT];\n");
+        tables = history(config);
+    }
     let header = format!(
         r#"{includes}#include "Dem.h"
 #include "MemMap_Version.h"
@@ -25,7 +69,7 @@ pub(super) fn emit(
 #define DEM_CONDITION_COUNT {condition_count}u /**< Number of configured enable conditions. */
 #define DEM_CONDITION_CAPACITY {condition_capacity}u /**< Allocated condition slots. */
 #define DEM_CONDITION_REF_CAPACITY {reference_capacity}u /**< Allocated event-to-condition references. */
-#define DEM_IMAGE_SIZE {image_size}u /**< Two persistent bytes per event. */
+#define DEM_IMAGE_SIZE {image_size}u /**< Persistent status pairs and configured event data. */
 #define DEM_NVM_BLOCK_ID {block_id}u /**< Permanent NvM block reserved for Dem. */
 #define DEM_CLIENT_ID {client_id}u /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK {status_mask}u /**< Supported primary memory UDS status bits. */
@@ -57,7 +101,7 @@ typedef struct {{
 }} Dem_ConditionConfigType;
 {data}#define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
+{declarations}extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT];
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY];
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
@@ -87,11 +131,8 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
         versions = c_layout::banner("Version Checks"),
         checks = c_layout::release_check("Dem_Cfg.h", "Dem.h", "DEM")
             + &c_layout::release_check("Dem_Cfg.h", "Dem_MemMap.h", "MEMMAP"),
-        macros = c_layout::banner("Public Macros"),
-        types = c_layout::banner("Public Types"),
         data = c_layout::banner("Public Data"),
         functions = c_layout::banner("Public Functions & Callbacks"),
-        image_size = events * 2,
         block_id = config.block_id,
         client_id = config.client_id,
         status_mask = config.status_mask,
@@ -101,10 +142,10 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
         "include/Dem_Cfg.h",
         c_layout::header("DEM_CFG_H", &header),
     )?;
-    outputs.emit(ECU, "src/Dem_PBcfg.c", source(config))
+    outputs.emit(ECU, "src/Dem_PBcfg.c", source(config, &tables, &includes))
 }
 
-fn source(config: &DemContract) -> String {
+fn source(config: &DemContract, tables: &str, readers: &str) -> String {
     let mut events = String::new();
     let mut refs = Vec::new();
     for event in &config.events {
@@ -156,7 +197,7 @@ fn source(config: &DemContract) -> String {
     }
     format!(
         r#"/** @file Dem event tables and the diagnostic image committed by the ECU owner. */
-{includes}#include "Dem_Cfg.h"
+{core}{includes}{readers}#include "Dem_Cfg.h"
 #include "Fls_HostStoreControl.h"
 {public_data}#define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -166,7 +207,7 @@ DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 
 #define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
+{tables}DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
 {events}}};
 DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT] = {{ {cycles} }};
 DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY] = {{
@@ -181,7 +222,76 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void) {{ return Fls_HostStoreCommit();
 #include "Dem_MemMap.h"
 "#,
         includes = c_layout::banner("Includes"),
+        core = if readers.is_empty() {
+            ""
+        } else {
+            "#define RTE_CORE\n"
+        },
         public_data = c_layout::banner("Public Data"),
         public_functions = c_layout::banner("Public Functions & Callbacks"),
+    )
+}
+
+const HISTORY_TYPES: &str = r#"/** A fixed-width diagnostic reader, called without holding DEM_STATE. */
+typedef struct {
+    uint16 id; /**< UDS data identifier. */
+    uint16 length; /**< Bytes written on success. */
+    Std_ReturnType (*read)(uint8 *data); /**< Synchronous application reader. */
+} Dem_DidType;
+
+/** Offsets are relative to the end of the status pairs. */
+typedef struct {
+    uint16 offset; /**< First record, followed by the optional aging counter. */
+    uint16 size; /**< Bytes per snapshot, including record number. */
+    uint8 threshold; /**< Zero disables aging. */
+    uint8 count; /**< Number of configured record numbers. */
+    uint8 did_count; /**< Number of DIDs in each record. */
+    const uint8 *numbers; /**< Record numbers in configuration order. */
+    const Dem_DidType *dids; /**< Data elements in wire order. */
+    boolean tested; /**< Require a completed test in each aging cycle. */
+    boolean clean; /**< Exclude cycles with a failed report. */
+} Dem_HistoryConfigType;
+
+"#;
+
+fn history(config: &DemContract) -> String {
+    let mut tables = String::new();
+    let mut rows = String::new();
+    let mut offset = 0;
+    let flag = |v| if v { "TRUE" } else { "FALSE" };
+    for event in &config.events {
+        let id = event.id;
+        let pointers = if event.dids.is_empty() {
+            "NULL_PTR, NULL_PTR".to_owned()
+        } else {
+            let numbers = event
+                .records
+                .iter()
+                .map(|n| format!("{n}u"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            tables.push_str(&format!("static DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Numbers{id}[] = {{ {numbers} }};\nstatic DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_DidType Dem_Dids{id}[] = {{\n"));
+            for did in &event.dids {
+                tables.push_str(&format!(
+                    "    {{ {}u, {}u, &{} }},\n",
+                    did.id, did.length, did.symbol
+                ));
+            }
+            tables.push_str("};\n");
+            format!("Dem_Numbers{id}, Dem_Dids{id}")
+        };
+        rows.push_str(&format!(
+            "    {{ {offset}u, {}u, {}u, {}u, {}u, {pointers}, {}, {} }},\n",
+            event.frame_size(),
+            event.aging_threshold.unwrap_or(0),
+            event.records.len(),
+            event.dids.len(),
+            flag(config.aging_requires_test),
+            flag(config.aging_requires_clean)
+        ));
+        offset += event.image_size() - 2;
+    }
+    format!(
+        "{tables}DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {{\n{rows}}};\n"
     )
 }

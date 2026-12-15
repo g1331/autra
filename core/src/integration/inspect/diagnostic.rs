@@ -848,7 +848,9 @@ pub(in crate::integration) fn inspect_transport(
                 ));
             }
         }
-        let subfunctions_valid = if id == 0x31 {
+        let subfunctions_valid = if id == 0x19 && actual_subfunctions.contains(&4) {
+            actual_subfunctions == BTreeSet::from([1, 2, 4])
+        } else if id == 0x31 {
             actual_subfunctions.contains(&1)
                 && actual_subfunctions.is_subset(&expected_subfunctions)
         } else {

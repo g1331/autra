@@ -436,3 +436,116 @@ fn rx_deadline_reports_first_frame_loss_before_any_reception() {
         );
     }
 }
+
+#[test]
+fn snapshot_records_survive_power_loss_and_age_out() {
+    let scratch = Scratch::new();
+    let sources = crate::support::uds::snapshot_records(crate::support::uds::sources(), "2");
+    let plan = build(&sources).unwrap();
+    let binary = build_host_batch(&scratch.0, &plan);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    let execute = |name, batches: &[(u16, u32, &str)]| {
+        run(&scratch.0, &binary, &store, name, true, false, batches)
+    };
+    let read = "0619041234560300";
+    let flow = "3000000000000000";
+    assert_eq!(
+        execute(
+            "capture",
+            &[
+                (1, REQUEST, "0210030000000000"),
+                (11, REQUEST, "0227010000000000"),
+                (21, REQUEST, "062702ABCDEF0100"),
+                (31, REQUEST, "072E123411223344"),
+                (41, 800, "01000000"),
+                (81, REQUEST, read),
+                (82, REQUEST, flow),
+                (100, 0, "")
+            ]
+        ),
+        [
+            "065003003201F400",
+            "0667011020304000",
+            "0267020000000000",
+            "036E123400000000",
+            "100E59041234562F",
+            "2103011234112233",
+            "2244000000000000"
+        ]
+    );
+    assert_eq!(
+        execute(
+            "restore",
+            &[
+                (1, REQUEST, "061904123456FF00"),
+                (2, REQUEST, flow),
+                (21, 800, "0A000000"),
+                (65, 0, "")
+            ]
+        ),
+        ["100E59041234566C", "2103011234112233", "2244000000000000"]
+    );
+    assert_eq!(
+        execute(
+            "age",
+            &[
+                (1, 800, "0B000000"),
+                (41, REQUEST, "0319020800000000"),
+                (51, REQUEST, read),
+                (90, 0, "")
+            ]
+        ),
+        ["0359027F00000000", "0659041234566000"]
+    );
+    assert_eq!(
+        execute(
+            "aged",
+            &[(1, REQUEST, read), (11, REQUEST, "0319020800000000")]
+        ),
+        ["0659041234566000", "0359027F00000000"]
+    );
+}
+
+#[test]
+fn snapshot_records_age_after_one_complete_passing_cycle_at_threshold_one() {
+    let scratch = Scratch::new();
+    let sources = crate::support::uds::snapshot_records(crate::support::uds::sources(), "1");
+    let plan = build(&sources).unwrap();
+    let binary = build_host_batch(&scratch.0, &plan);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    assert_eq!(
+        run(
+            &scratch.0,
+            &binary,
+            &store,
+            "first-cycle",
+            true,
+            false,
+            &[
+                (1, 800, "01000000"),
+                (41, REQUEST, "0319020800000000"),
+                (42, REQUEST, "3000000000000000"),
+                (70, 0, ""),
+            ]
+        ),
+        ["100B59027F123456", "212F6543212F0000"]
+    );
+    assert_eq!(
+        run(
+            &scratch.0,
+            &binary,
+            &store,
+            "passing-cycle",
+            true,
+            false,
+            &[
+                (1, 800, "0A000000"),
+                (41, REQUEST, "0619041234560300"),
+                (51, REQUEST, "0319020800000000"),
+            ]
+        ),
+        ["0659041234566000", "0359027F00000000"]
+    );
+}

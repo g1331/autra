@@ -22,5 +22,6 @@
 #define COMM_CHANNEL_CAPACITY      1u
 #define DCM_DEV_ERROR_DETECT       STD_ON
 #define DCM_DEM_SUPPORT            STD_ON
+#define DCM_SNAPSHOT_SUPPORT       STD_ON
 
 #endif
