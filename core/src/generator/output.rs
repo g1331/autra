@@ -244,13 +244,13 @@ const OWNED_ROOT_FILES: &[&str] = &[
 const CLANGD: &str = ".clangd";
 const GITIGNORE: &str = ".gitignore";
 
-fn owned_layers(emits_clangd: bool) -> impl Iterator<Item = &'static str> {
+fn owned_layers(include_common_and_clangd: bool) -> impl Iterator<Item = &'static str> {
     OWNED_DIRECTORIES
         .iter()
         .chain(OWNED_ROOT_FILES)
         .copied()
-        .filter(move |name| *name != "common" || emits_clangd)
-        .chain(emits_clangd.then_some(CLANGD))
+        .filter(move |name| *name != "common" || include_common_and_clangd)
+        .chain(include_common_and_clangd.then_some(CLANGD))
 }
 
 fn metadata_if_present(path: &Path) -> io::Result<Option<fs::Metadata>> {
@@ -281,13 +281,18 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
     }
     let recognized = (dir.join("CMakeLists.txt").is_file() && dir.join("target.json").is_file())
         || dir.join("contract.json").is_file()
-        || dir.join("meta/contract.json").is_file();
+        || dir.join("meta/contract.json").is_file()
+        || dir
+            .join(crate::integration::GENDATA_MANIFEST_PATH)
+            .is_file();
     if !recognized {
         return Err(
             crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
         );
     }
-    for name in owned_layers(emits_clangd).chain(["app"]) {
+    let delivered_common = common_is_delivered(dir);
+    let manages_common = emits_clangd || delivered_common;
+    for name in owned_layers(manages_common).chain(["app"]) {
         let path = dir.join(name);
         if let Some(metadata) = metadata_if_present(&path).map_err(|error| error.to_string())? {
             if is_reparse_point(&metadata) {
@@ -305,7 +310,7 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
         && metadata_if_present(&common)
             .map_err(|error| error.to_string())?
             .is_some()
-        && !common_is_delivered(dir)
+        && !delivered_common
     {
         return Err(
             crate::product_message!("backend.generation.output_inventory_missing", "path" => common.display()),
@@ -379,8 +384,9 @@ fn refresh_owned_layers(
     let mut moved = Vec::new();
     let mut installed = Vec::new();
     let mut created_dirs = Vec::new();
+    let manages_common = names.iter().any(|name| name == CLANGD) || common_is_delivered(output);
     let refresh = (|| {
-        for name in owned_layers(names.iter().any(|name| name == CLANGD)) {
+        for name in owned_layers(manages_common) {
             let live = output.join(name);
             let previous = backup.join(name);
             let next = stage.join(name);
@@ -483,6 +489,10 @@ fn inspect_prepared(
         .and_then(|(_, bytes)| serde_json::from_slice::<serde_json::Value>(bytes).ok())
         .and_then(|value| value["target"].as_str().map(str::to_owned))
         .unwrap_or_default();
+    let has_ownership = !target_id.is_empty()
+        || files
+            .iter()
+            .any(|(path, _)| path == crate::integration::GENDATA_MANIFEST_PATH);
     let mut digest = Sha256::new();
     digest.update(output.to_string_lossy().as_bytes());
     if let Some(guard) = guard {
@@ -538,9 +548,9 @@ fn inspect_prepared(
         let (owner, producer_id, snapshot_of) =
             super::delivery::ownership::classify_path(name, &target_id, false, slots);
         changes.push(GenerationPreviewFile {
-            owner: (!target_id.is_empty()).then(|| owner.as_str().to_owned()),
-            producer_id: (!target_id.is_empty()).then_some(producer_id),
-            snapshot_of: (!target_id.is_empty()).then_some(snapshot_of).flatten(),
+            owner: has_ownership.then(|| owner.as_str().to_owned()),
+            producer_id: has_ownership.then_some(producer_id),
+            snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
             path: name.clone(),
             status: status.into(),
             before: match before.as_deref() {

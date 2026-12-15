@@ -49,12 +49,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     workspaceWriteReason ||
     (projectNeedsSave(c) ? message('shell.reason.save') : '') ||
     (c.unapplied ? message('shell.reason.draft') : '');
-  // Delivery compiles the user application; the backend rejects it with APPLICATION_UNINITIALIZED.
+  // Standalone delivery compiles the user application; config-only emits pure GenData without app/.
+  const configOnly = c.deliveryMode === 'config-only';
+  const configOnlyHostReason: Text = configOnly ? message('shell.reason.configOnlyNoHost') : '';
   const initializeReason = message('backend.prepared.application_initialization_required');
   const deliveryReason: Text =
     sourceReason ||
     (!c.workspace?.integrationCandidate ? message('shell.reason.standard') : '') ||
-    (!c.workspace?.applicationInitialized ? initializeReason : '');
+    (!configOnly && !c.workspace?.applicationInitialized ? initializeReason : '');
   const toolReason = c.executionReason;
   const uiZoom = sanitizeUiZoomPercent(c.uiZoom);
   const dbcLayeredReason: Text = c.integrationInspection?.layers
@@ -495,7 +497,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       group: 'native',
       label: message('action.preflight'),
       menu: 'tools',
-      reason: deliveryReason || toolReason,
+      reason: configOnlyHostReason || deliveryReason || toolReason,
       run: c.preflightEcu,
     },
     {
@@ -504,6 +506,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('action.build'),
       menu: 'tools',
       reason:
+        configOnlyHostReason ||
         sourceReason ||
         toolReason ||
         (!c.generated || c.stages.generate.state !== 'done'
@@ -518,6 +521,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       label: message('action.verifyHost'),
       menu: 'tools',
       reason:
+        configOnlyHostReason ||
         sourceReason ||
         toolReason ||
         (!c.built || c.stages.build.state !== 'done' ? message('shell.reason.buildFirst') : ''),

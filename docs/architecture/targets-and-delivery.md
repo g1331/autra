@@ -8,14 +8,28 @@
 - **内核与工具链**：FreeRTOS V11.3.1（MIT，补丁已合入 `third_party/freertos/`，零 `git apply`）；Rust 由 `rust-toolchain.toml` 固定；C 分析采用 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 单树 0 未豁免告警（[generated-c.md](../development/testing/generated-c.md)）。
 - **未验证边界**：macOS 原生构建/IPC、网络隔离安装包验收及首个硬件候选 FRDM-A-S32K344 均未验证；CP 与 AP 模型不混用。
 
+## 双交付形态（Standalone vs Config-Only）
+
+工程与 `autra-cli` / 桌面端共享同一交付流水线，支持两种模式（工程清单 `delivery.mode` 可选声明默认模式，缺省向后兼容 `standalone-virtual-ecu`）：
+
+- **`standalone-virtual-ecu`（默认）**：生成完整独立主机虚拟 ECU 工程，包含标准配置与 RTE/SchM 层、`bsw/`、`mcal/`、`os/`、`common/`、`kernel/`（FreeRTOS）、`integration/` 主机胶水、`app/` 用户应用快照、`target.json`、`.clangd` 与可构建/运行 `ecu_probe` 的 `CMakeLists.txt`；要求已初始化本地应用源码（`applicationInitialized`）。
+- **`config-only`（纯 `GenData` 配置层）**：面向外部芯片 SDK / IAR / GreenHills / 第三方 BSW 工程集成，仅输出目标中立的标准 AUTOSAR 配置与接口层：
+  - `generated/include/`（`{Module}_Cfg.h`、`ComStack_Cfg.h`、`Os_Cfg.h`、`Os_Counter.h`、`Os_Service.h`、`Rte*.h`、`SchM_*.h`、`{Mip}_MemMap.h`）
+  - `generated/src/`（`{Module}_PBcfg.c`、目标中立 `Rte.c` 与 `SchM_Main.c`）
+  - `generated/descriptions/Os_Arti.arxml`、`generated/templates/<Swc>.c`
+  - `meta/contract.json`、`meta/integration.json`（含 `deliveryMode: "config-only"`）、`meta/gendata-manifest.json`（`autosar-gendata-manifest-v1`）及可选 `meta/handoff.json` + `inputs/`
+  - 轻量 `CMakeLists.txt`（支持外部工程 `add_subdirectory(...)` 直接链接 `autra_gendata_headers` / `autra_gendata` 或引用 `AUTRA_GENDATA_INCLUDE_DIRS` / `AUTRA_GENDATA_SOURCES`，也支持传 `-DAUTRA_BSW_INCLUDE_DIRS=...` 独立导出 `compile_commands.json` 做静态分析）与 `README.md`
+  - **严格排除**：`kernel/`、FreeRTOS、`integration/`、`bsw/`、`mcal/`、`os/`、`common/`、`app/`、`target.json`、`.clangd` 以及 `Ecu_Config.{c,h}`、`Ecu_RuntimeConfig.c`、`Ecu_HostFramePolicy.h`、`Fls_HostStore*`、`Ecu_HostBusSM*` 等任何主机仿真胶水；所有标准模块配置产物零反向依赖主机仿真头，允许在未初始化本地 `app/<SWC>.c` 时直接生成，且不支持主机 preflight / build / verify。
+
 ## 交付、离线接收与格式版本表
 
-交付包自带 `CMakeLists.txt`（导出 `compile_commands.json` 与 `ecu_probe` CTest）与按目录所有权分层的源码（详见[主线收敛](mainline.md)）；接收方仅需 C 编译器 + CMake + Ninja（零 Python/Git/Rust/Node），禁止源内构建或写入符号链接目录。重生成刷新受控目录、保留 `app/` 与 `.gitignore`，失败时回滚。格式发生不兼容变更须分配新版本号：
+`standalone-virtual-ecu` 交付包自带 `CMakeLists.txt`（导出 `compile_commands.json` 与 `ecu_probe` CTest）与按目录所有权分层的源码（详见[主线收敛](mainline.md)）；接收方仅需 C 编译器 + CMake + Ninja（零 Python/Git/Rust/Node），禁止源内构建或写入符号链接目录。重生成或在同一目录切换 `standalone-virtual-ecu` ↔ `config-only` 时刷新受控目录并清理旧模式的托管层、保留用户 `app/`、`.git/`、IDE 与构建目录，失败时回滚。格式发生不兼容变更须分配新版本号：
 
 | 格式 / 载体 | 版本 |
 | --- | --- |
 | `autosar-workbench-handoff`（`meta/handoff.json`） | v5 |
 | `autosar-ecu-integration`（`meta/integration.json`） | v4（`formatVersion=4`） |
+| `autosar-gendata-manifest`（`meta/gendata-manifest.json`） | v1 |
 | `autosar-component-contract`（`contract.json` / `meta/contract.json`） | v2 |
 | `autosar-build-target`（`target.json`） | v4 |
 | `autosar-ecu-test-inputs`（`meta/verification-inputs.json`） | v2 |

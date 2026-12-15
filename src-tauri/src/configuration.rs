@@ -182,6 +182,7 @@ pub(crate) async fn open_member_project(
                     root.parent().unwrap_or(root),
                 );
             }
+            state.restore_project_delivery_mode_locked(session, &workspace);
             session.workspace = Some(Arc::new(workspace));
             state.record_recent_locked(session, recent);
             Ok(view)
@@ -238,6 +239,7 @@ pub(crate) async fn create_project_previewed(
                 });
             let project_dir = Path::new(&preview.directory);
             session.invalidate()?;
+            state.restore_project_delivery_mode_locked(session, &workspace);
             session.workspace = Some(Arc::new(workspace));
             state.record_dialog_directory_locked(
                 session,
@@ -310,6 +312,7 @@ pub(crate) async fn save_as_project_previewed(
                 });
             let project_dir = Path::new(&preview.directory);
             session.invalidate()?;
+            state.restore_project_delivery_mode_locked(session, &workspace);
             session.workspace = Some(Arc::new(workspace));
             state.record_dialog_directory_locked(
                 session,

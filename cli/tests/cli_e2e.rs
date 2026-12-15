@@ -26,6 +26,7 @@ fn temp_dir(label: &str) -> PathBuf {
 }
 
 fn create_dbc_project(dir: &Path, name: &str, init_app: bool) -> (PathBuf, Workspace) {
+    fs::create_dir_all(dir).unwrap();
     let dbc = r#"VERSION ""
 NS_ :
 BS_:
@@ -229,16 +230,18 @@ fn cli_validate_returns_deterministic_nonzero_on_errors_and_escapes_html_xss() {
 }
 
 #[test]
-fn cli_generate_standalone_succeeds_and_config_only_fails_honestly() {
+fn cli_generate_supports_standalone_and_config_only_modes() {
     let dir = temp_dir("generate");
-    let (manifest, _workspace) = create_dbc_project(&dir, "CliGenEcu", true);
+    let (manifest_no_app, _ws_no_app) =
+        create_dbc_project(&dir.join("no-app"), "CliGenNoApp", false);
+    let (manifest, _workspace) = create_dbc_project(&dir.join("with-app"), "CliGenEcu", true);
 
-    // 1. --mode config-only must fail honestly with non-zero code and no fake output.
+    // 1. --mode config-only succeeds even without initialized application/*.c and emits pure GenData.
     let config_only_dir = dir.join("out-config-only");
-    let unsupported = Command::new(autra_bin())
+    let config_only = Command::new(autra_bin())
         .args([
             "generate",
-            manifest.to_str().unwrap(),
+            manifest_no_app.to_str().unwrap(),
             "--out",
             config_only_dir.to_str().unwrap(),
             "--mode",
@@ -246,42 +249,133 @@ fn cli_generate_standalone_succeeds_and_config_only_fails_honestly() {
         ])
         .output()
         .unwrap();
-    assert_eq!(unsupported.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&unsupported.stderr);
-    assert!(
-        stderr.contains("config-only") && stderr.contains("not yet supported"),
-        "unexpected stderr: {stderr}"
+    assert_eq!(
+        config_only.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&config_only.stderr)
     );
-    assert!(!config_only_dir.exists());
+    assert!(config_only_dir.join("CMakeLists.txt").is_file());
+    assert!(config_only_dir.join("README.md").is_file());
+    assert!(
+        config_only_dir
+            .join(autosar_config_core::integration::GENDATA_MANIFEST_PATH)
+            .is_file()
+    );
+    assert!(
+        config_only_dir
+            .join(autosar_config_core::integration::INTEGRATION_PATH)
+            .is_file()
+    );
+    assert!(config_only_dir.join("meta/contract.json").is_file());
+    assert!(config_only_dir.join("generated/include/Os_Cfg.h").is_file());
+    assert!(
+        config_only_dir
+            .join("generated/include/CanIf_Cfg.h")
+            .is_file()
+    );
+    assert!(
+        config_only_dir
+            .join("generated/src/CanIf_PBcfg.c")
+            .is_file()
+    );
+    assert!(config_only_dir.join("generated/src/Rte.c").is_file());
+    assert!(config_only_dir.join("generated/src/SchM_Main.c").is_file());
+    assert!(
+        config_only_dir
+            .join("generated/descriptions/Os_Arti.arxml")
+            .is_file()
+    );
+    assert!(config_only_dir.join("generated/templates").is_dir());
+    // Strictly zero host simulation / FreeRTOS / bundled runtime artifacts.
+    for forbidden in [
+        "kernel",
+        "integration",
+        "bsw",
+        "mcal",
+        "os",
+        "common",
+        "app",
+        "target.json",
+        ".clangd",
+        "generated/src/Ecu_Config.c",
+        "generated/src/Ecu_RuntimeConfig.c",
+        "generated/src/Ecu_Execution.c",
+        "generated/src/Det_Callouts.c",
+        "generated/src/Os_Arti.c",
+        "generated/include/Ecu_Config.h",
+        "generated/include/Ecu_TargetConfig.h",
+        "generated/include/Ecu_HostBridge_MemMap.h",
+    ] {
+        assert!(
+            !config_only_dir.join(forbidden).exists(),
+            "config-only output must not contain {forbidden}"
+        );
+    }
 
-    // 2. --mode standalone generates full offline C99 delivery matching core API.
-    let standalone_dir = dir.join("out-standalone");
-    let generated = Command::new(autra_bin())
+    // 2. --mode standalone and --mode standalone-virtual-ecu generate full offline C99 delivery.
+    for (flag, name) in [
+        ("standalone", "out-standalone"),
+        ("standalone-virtual-ecu", "out-standalone-full"),
+    ] {
+        let standalone_dir = dir.join(name);
+        let generated = Command::new(autra_bin())
+            .args([
+                "generate",
+                manifest.to_str().unwrap(),
+                "--out",
+                standalone_dir.to_str().unwrap(),
+                "--mode",
+                flag,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(
+            generated.status.code(),
+            Some(0),
+            "flag={flag} stderr: {}",
+            String::from_utf8_lossy(&generated.stderr)
+        );
+        assert!(standalone_dir.join("CMakeLists.txt").is_file());
+        assert!(standalone_dir.join("target.json").is_file());
+        assert!(standalone_dir.join("kernel").is_dir());
+        assert!(standalone_dir.join("integration").is_dir());
+        assert!(
+            standalone_dir
+                .join(autosar_config_core::integration::INTEGRATION_PATH)
+                .is_file()
+        );
+        assert!(standalone_dir.join("generated/include").is_dir());
+        assert!(standalone_dir.join("generated/src").is_dir());
+    }
+
+    // 3. Omitting --mode honors delivery.mode from the .autra project manifest.
+    let mut raw: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest_no_app).unwrap()).unwrap();
+    raw["delivery"] = serde_json::json!({ "mode": "config-only" });
+    fs::write(&manifest_no_app, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
+    let manifest_default_dir = dir.join("out-manifest-config-only");
+    let inherited = Command::new(autra_bin())
         .args([
             "generate",
-            manifest.to_str().unwrap(),
+            manifest_no_app.to_str().unwrap(),
             "--out",
-            standalone_dir.to_str().unwrap(),
-            "--mode",
-            "standalone",
+            manifest_default_dir.to_str().unwrap(),
         ])
         .output()
         .unwrap();
     assert_eq!(
-        generated.status.code(),
+        inherited.status.code(),
         Some(0),
         "stderr: {}",
-        String::from_utf8_lossy(&generated.stderr)
+        String::from_utf8_lossy(&inherited.stderr)
     );
-    assert!(standalone_dir.join("CMakeLists.txt").is_file());
-    assert!(standalone_dir.join("target.json").is_file());
     assert!(
-        standalone_dir
-            .join(autosar_config_core::integration::INTEGRATION_PATH)
+        manifest_default_dir
+            .join(autosar_config_core::integration::GENDATA_MANIFEST_PATH)
             .is_file()
     );
-    assert!(standalone_dir.join("generated/include").is_dir());
-    assert!(standalone_dir.join("generated/src").is_dir());
+    assert!(!manifest_default_dir.join("kernel").exists());
 
     let _ = fs::remove_dir_all(&dir);
 }

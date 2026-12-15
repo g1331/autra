@@ -18,6 +18,13 @@ pub(in crate::integration) fn dcm_scope(
 pub(in crate::integration) fn rte_sections(
     plan: &PlanDescription,
 ) -> Result<Vec<(String, &'static str)>, Vec<PlanDiagnostic>> {
+    rte_sections_for_mode(plan, crate::arxml::DeliveryMode::StandaloneVirtualEcu)
+}
+
+pub(in crate::integration) fn rte_sections_for_mode(
+    plan: &PlanDescription,
+    delivery_mode: crate::arxml::DeliveryMode,
+) -> Result<Vec<(String, &'static str)>, Vec<PlanDiagnostic>> {
     let composition = plan.ecu_composition()?;
     let mut sections = vec![
         ("Rte".into(), "CODE"),
@@ -67,41 +74,60 @@ pub(in crate::integration) fn rte_sections(
         plan.ecu_communication()?.partition.name.clone(),
         "CALLOUT_CODE",
     ));
-    // Integration configuration and RTE/SchM share RTE_<module> scopes. One header
-    // owns every scope so a prefix has one unambiguous BSWMD artifact. Only the
-    // allocations emitted for this configuration belong to its private table.
-    for scope in [
-        "Can",
-        "CanIf",
-        "Com",
-        "PduR",
-        "LSduR",
-        "ComM",
-        "BswM",
-        "Det",
-        "Ecu_HostBusSM",
-        "Ecu",
-    ] {
-        sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-    }
-    for scope in ["Com", "ComM", "Ecu"] {
-        sections.push((scope.into(), "CODE"));
-    }
     let mode = plan.ecu_mode()?;
-    if !mode.network.can_sm.is_empty() {
-        sections.push(("CanSM".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-    }
-    if !mode.network.can_nm.is_empty() {
-        sections.push(("CanNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-        sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-    }
-    sections.push(("ECUM".into(), "CODE"));
-    if plan.has_transport() {
-        sections.push(("CanTp".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-    }
-    if plan.diagnostic_transport.is_some() {
-        sections.push(("Dcm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-        sections.push(("Dcm".into(), "CODE"));
+    if delivery_mode.is_config_only() {
+        for scope in ["CanIf", "PduR", "LSduR"] {
+            sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        for scope in ["Com", "ComM"] {
+            sections.push((scope.into(), "CODE"));
+        }
+        if mode.channels.iter().any(|channel| !channel.can_bus) && !mode.network.can_sm.is_empty() {
+            sections.push(("CanIf".into(), "CODE"));
+        }
+        if !mode.network.can_sm.is_empty() {
+            sections.push(("CanSM".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if !mode.network.can_nm.is_empty() {
+            sections.push(("CanNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+            sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+    } else {
+        // Integration configuration and RTE/SchM share RTE_<module> scopes. One header
+        // owns every scope so a prefix has one unambiguous BSWMD artifact. Only the
+        // allocations emitted for this configuration belong to its private table.
+        for scope in [
+            "Can",
+            "CanIf",
+            "Com",
+            "PduR",
+            "LSduR",
+            "ComM",
+            "BswM",
+            "Det",
+            "Ecu_HostBusSM",
+            "Ecu",
+        ] {
+            sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        for scope in ["Com", "ComM", "Ecu"] {
+            sections.push((scope.into(), "CODE"));
+        }
+        if !mode.network.can_sm.is_empty() {
+            sections.push(("CanSM".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if !mode.network.can_nm.is_empty() {
+            sections.push(("CanNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+            sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        sections.push(("ECUM".into(), "CODE"));
+        if plan.has_transport() {
+            sections.push(("CanTp".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if plan.diagnostic_transport.is_some() {
+            sections.push(("Dcm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+            sections.push(("Dcm".into(), "CODE"));
+        }
     }
     sections.sort();
     sections.dedup();

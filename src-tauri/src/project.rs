@@ -40,7 +40,12 @@ pub(super) async fn create_project(
         )?;
         let workspace = Workspace::create(Path::new(&directory), &name)?;
         let view = workspace.view();
-        operation.publish(workspace, true, view)
+        operation.commit(move |session| {
+            session.invalidate()?;
+            state.restore_project_delivery_mode_locked(session, &workspace);
+            session.workspace = Some(Arc::new(workspace));
+            Ok(view)
+        })
     })
     .await
 }
@@ -69,6 +74,7 @@ pub(super) async fn open_project(
         };
         operation.commit(move |session| {
             session.invalidate()?;
+            state.restore_project_delivery_mode_locked(session, &workspace);
             session.workspace = Some(Arc::new(workspace));
             if let Some(first) = first_arxml.as_deref() {
                 state.record_dialog_directory_locked(
@@ -124,6 +130,7 @@ pub(super) async fn open_handoff_project(
                 .map(display_path_string);
             let destination_path = Path::new(destination);
             session.invalidate()?;
+            state.restore_project_delivery_mode_locked(session, &imported.workspace);
             session.workspace = Some(Arc::new(imported.workspace));
             state.record_dialog_directory_locked(
                 session,

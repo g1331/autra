@@ -842,6 +842,7 @@ pub(in crate::integration) fn storage(
     scope: &str,
     authentication: &str,
     control: Option<&super::diagnostic::uds::Control>,
+    delivery_mode: crate::arxml::DeliveryMode,
 ) -> (String, String) {
     let fixed: Vec<_> = [
         ("DcmDiagnosticSessionControl", "diagnostic_session_mode"),
@@ -879,8 +880,22 @@ pub(in crate::integration) fn storage(
         .collect();
     let mut data = String::new();
     let mut functions = String::new();
-    render_storage(&fixed, scope, true, &mut data, &mut functions);
-    render_storage(&ordinary, "Rte", false, &mut data, &mut functions);
+    render_storage(
+        &fixed,
+        scope,
+        true,
+        delivery_mode,
+        &mut data,
+        &mut functions,
+    );
+    render_storage(
+        &ordinary,
+        "Rte",
+        false,
+        delivery_mode,
+        &mut data,
+        &mut functions,
+    );
     (data, functions)
 }
 
@@ -888,6 +903,7 @@ fn render_storage(
     machines: &[Storage],
     scope: &str,
     diagnostic: bool,
+    delivery_mode: crate::arxml::DeliveryMode,
     data: &mut String,
     functions: &mut String,
 ) {
@@ -938,12 +954,18 @@ fn render_storage(
                 "RTE_Rte_CODE"
             },
             diagnostic,
+            delivery_mode,
         ));
     }
     functions.push_str(&c_layout::section(&prefix, "Rte", "CODE", false));
 }
 
-fn storage_functions(machine: &Storage, placement: &str, diagnostic: bool) -> String {
+fn storage_functions(
+    machine: &Storage,
+    placement: &str,
+    diagnostic: bool,
+    delivery_mode: crate::arxml::DeliveryMode,
+) -> String {
     let switch = c_layout::signature(
         &format!("{placement} Std_ReturnType"),
         &machine.switch,
@@ -979,12 +1001,20 @@ fn storage_functions(machine: &Storage, placement: &str, diagnostic: bool) -> St
     } else {
         ""
     };
+    let (enter_lock, exit_lock) = if delivery_mode.is_config_only() {
+        ("SuspendAllInterrupts();", "ResumeAllInterrupts();")
+    } else {
+        (
+            "Can_HostAreaEnter(CAN_HOST_AREA_SCHM_MODE);",
+            "Can_HostAreaExit(CAN_HOST_AREA_SCHM_MODE);",
+        )
+    };
     let mut text = format!(
         r#"{retained_switch}{switch}
 {{
-    Can_HostAreaEnter(CAN_HOST_AREA_SCHM_MODE);
+    {enter_lock}
     {variable} = mode;
-    Can_HostAreaExit(CAN_HOST_AREA_SCHM_MODE);
+    {exit_lock}
     return SCHM_E_OK;
 }}
 "#,
@@ -995,9 +1025,9 @@ fn storage_functions(machine: &Storage, placement: &str, diagnostic: bool) -> St
             r#"{retained_mode}{mode}
 {{
     {native} mode;
-    Can_HostAreaEnter(CAN_HOST_AREA_SCHM_MODE);
+    {enter_lock}
     mode = {variable};
-    Can_HostAreaExit(CAN_HOST_AREA_SCHM_MODE);
+    {exit_lock}
     return mode;
 }}
 "#,

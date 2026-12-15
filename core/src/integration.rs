@@ -28,9 +28,9 @@ pub use emit::ecu::EcuIntegrationFiles;
 pub use emit::handoff::{
     build_ecu_project, relative_built_binary_path, resolve_built_binary_path, verify_ecu_project,
 };
-pub use emit::outputs::INTEGRATION_PATH;
 #[cfg(test)]
 pub(crate) use emit::outputs::template_of;
+pub use emit::outputs::{GENDATA_MANIFEST_PATH, INTEGRATION_PATH};
 use emit::{c_layout, contracts, outputs};
 pub(crate) use emit::{ecu, handoff};
 

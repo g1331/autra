@@ -256,9 +256,16 @@ pub(super) fn append_stack_lifecycle(
         source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"NvM.h\"\n");
     }
     if description.dem.is_some() {
-        source.includes.push_str("#include \"Dem.h\"\n");
+        source.includes.push_str(
+            "#include \"Dem.h\"\n#include \"Dem_Cfg.h\"\n#include \"Fls_HostStoreControl.h\"\n",
+        );
     }
     let config = &mut source.public_functions;
+    if description.dem.is_some() {
+        config.push_str(
+            "#define DEM_START_SEC_CODE\n#include \"Dem_MemMap.h\"\nDEM_CODE Std_ReturnType Dem_CommitNvStore(void) { return Fls_HostStoreCommit(); }\n#define DEM_STOP_SEC_CODE\n#include \"Dem_MemMap.h\"\n",
+        );
+    }
     for testing in [true, false] {
         config.push_str(if testing {
             "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)\n"
@@ -273,16 +280,194 @@ pub(super) fn append_stack_lifecycle(
     Ok(())
 }
 
+fn render_config_only_schm_main(
+    partition_id: u16,
+    mode_includes: &str,
+    mode_data: &str,
+    init_modes: &str,
+    mode_functions: &str,
+) -> String {
+    format!(
+        r#"/** @file SchM lifecycle and mode state generated for target-neutral GenData delivery. */
+
+/* === Includes =========================================================== */
+#include "Rte_Main.h"
+#include "Rte_Type.h"
+#include "Os.h"
+#include "SchM_Dcm.h"
+{mode_includes}/* === Private Macros ===================================================== */
+
+#define SCHM_LIFECYCLE_UNALLOCATED 0U
+#define SCHM_LIFECYCLE_INITIALIZED 1U
+#define SCHM_LIFECYCLE_STARTED     2U
+#define SCHM_LIFECYCLE_TIMING      3U
+#define SCHM_LIFECYCLE_RETIRED     4U
+
+/* === Private Data ======================================================= */
+#define RTE_Rte_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Rte_MemMap.h"
+static uint8 schm_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
+#define RTE_Rte_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "Rte_MemMap.h"
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
+#error "SchM_Main.c -> Rte_MemMap.h: missing AUTOSAR release"
+#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "SchM_Main.c -> Rte_MemMap.h: incompatible AUTOSAR release"
+#endif
+{mode_data}/* === Public Data ======================================================== */
+#define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "Rte_MemMap.h"
+const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECIFIED = {{{partition_id}u}};
+#define RTE_Rte_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "Rte_MemMap.h"
+
+/* === Public Functions & Callbacks ======================================= */
+#define RTE_Rte_START_SEC_CODE
+#include "Rte_MemMap.h"
+RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
+{{
+    if ((schm_lifecycle == SCHM_LIFECYCLE_UNALLOCATED) && (ConfigPtr != NULL_PTR) &&
+        (ConfigPtr->partition == {partition_id}u)) {{
+{init_modes}        schm_lifecycle = SCHM_LIFECYCLE_INITIALIZED;
+    }}
+}}
+RTE_Rte_CODE void SchM_Start(void)
+{{
+    if (schm_lifecycle == SCHM_LIFECYCLE_INITIALIZED) {{
+        schm_lifecycle = SCHM_LIFECYCLE_STARTED;
+    }}
+}}
+RTE_Rte_CODE void SchM_StartTiming(void)
+{{
+    if (schm_lifecycle == SCHM_LIFECYCLE_STARTED) {{
+        schm_lifecycle = SCHM_LIFECYCLE_TIMING;
+    }}
+}}
+RTE_Rte_CODE void SchM_Deinit(void)
+{{
+    if (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED) {{
+        schm_lifecycle = SCHM_LIFECYCLE_RETIRED;
+    }}
+}}
+RTE_Rte_CODE boolean Ecu_SchMReady(void)
+{{
+    return (schm_lifecycle == SCHM_LIFECYCLE_STARTED) || (schm_lifecycle == SCHM_LIFECYCLE_TIMING);
+}}
+RTE_Rte_CODE boolean Ecu_SchMTimingActive(void) {{ return schm_lifecycle == SCHM_LIFECYCLE_TIMING; }}
+#define RTE_Rte_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+{mode_functions}"#
+    )
+}
+
 pub(super) fn emit_schm_main_and_package_outputs(
     plan: &ValidatedIntegrationPlan,
-    target: BuildTarget,
+    delivery: (BuildTarget, crate::arxml::DeliveryMode),
     composition: &composition::CompositionContract,
     communication: &can_runtime::CommunicationRuntimeContract,
     authentication_group: &str,
     mut config: RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<String, Vec<PlanDiagnostic>> {
+    let (target, delivery_mode) = delivery;
     let description = plan.description();
+    let mode_scope = memmap::dcm_scope(composition);
+    let path = "src/SchM_Main.c";
+    let (mode_data, mode_functions) = mode_binding::storage(
+        composition,
+        mode_scope,
+        authentication_group,
+        description
+            .diagnostic_transport
+            .as_ref()
+            .map(|tp| &tp.uds.control),
+        delivery_mode,
+    );
+    let mode_includes = composition
+        .mode_machines
+        .iter()
+        .map(|machine| &machine.module)
+        .filter(|module| module.as_str() != "Dcm")
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|module| format!("#include \"SchM_{module}.h\"\n"))
+        .collect::<String>();
+    let init_modes = composition
+        .mode_machines
+        .iter()
+        .map(|machine| {
+            format!(
+                "    (void){}({}u);\n",
+                machine.switch_symbol, machine.initial
+            )
+        })
+        .collect::<String>();
+
+    if delivery_mode.is_config_only() {
+        let lifecycle = render_config_only_schm_main(
+            communication.partition.id,
+            &mode_includes,
+            &mode_data,
+            &init_modes,
+            &mode_functions,
+        );
+        outputs.emit_rendered(ECU, path, lifecycle)?;
+        let mut metadata = serde_json::json!({
+            "format": INTEGRATION_FORMAT,
+            "deliveryMode": delivery_mode.as_str(),
+            "plan": description,
+            "target": target.spec().id,
+            "owner": "single source-derived AUTOSTART extended task",
+            "originalBswSources": {}
+        });
+        let network = &description.ecu_mode()?.network;
+        if !network.can_sm.is_empty() {
+            metadata["networkManagement"] = serde_json::json!(network);
+        }
+        outputs.emit(ECU, outputs::INTEGRATION_PATH, format!("{metadata:#}\n"))?;
+        outputs.emit_all(
+            "templates",
+            plan.application_seed_files()?
+                .into_iter()
+                .map(|(path, bytes)| {
+                    let name = path.trim_start_matches("application/");
+                    (format!("generated/templates/{name}"), bytes)
+                }),
+        )?;
+        let readme = r#"# AUTOSAR Classic Config-Only (GenData) Delivery
+
+Delivery mode: `config-only` (`GenData`). This package contains only standard AUTOSAR Classic configuration headers (`*_Cfg.h`, `Os_Cfg.h`, `ComStack_Cfg.h`), post-build configuration sources (`*_PBcfg.c`), RTE/SchM interfaces and implementations (`Rte*`, `SchM_*`), Memory Mapping headers (`*_MemMap.h`), ARTI descriptions (`generated/descriptions/`), application entry-point skeletons (`generated/templates/`), and traceability metadata (`meta/`).
+
+It intentionally excludes host simulation glue (`integration/`), virtual ECU testbench executables (`ecu_host_batch`, `ecu_probe`), bundled BSW/MCAL/OS sources, and FreeRTOS (`kernel/`).
+
+## External SDK / Build System Integration
+
+Consume this directory directly from an external MCU SDK, IAR, GreenHills, Make, or CMake project:
+
+- **CMake (`add_subdirectory`)**: include this directory with `add_subdirectory(<path-to-gendata> autra_gendata)` and link against `autra_gendata` (object library) or `autra_gendata_headers` (interface headers), supplying your BSW/MCAL/OS headers via `AUTRA_BSW_INCLUDE_DIRS` or target include directories.
+- **File inventory (`meta/gendata-manifest.json`)**: machine-readable list of `includeDirs`, `sources`, `headers`, `memmapHeaders`, `descriptions`, `templates`, and input provenance SHA-256 fingerprints for non-CMake toolchains.
+- **Standalone static/syntax check**:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DAUTRA_BSW_INCLUDE_DIRS="<semicolon-separated BSW/OS/common include paths>"
+cmake --build build
+```
+
+## Layout
+
+- `generated/include/`: Standard `*_Cfg.h`, `ComStack_Cfg.h`, `Os_Cfg.h`, `Rte*.h`, `SchM_*.h`, and `{Mip}_MemMap.h`.
+- `generated/src/`: Standard `*_PBcfg.c`, target-neutral `Rte.c`, and `SchM_Main.c`.
+- `generated/descriptions/`: `Os_Arti.arxml` description.
+- `generated/templates/`: Reference SW-C entry-point skeletons (not compiled).
+- `meta/`: `contract.json`, `integration.json`, `gendata-manifest.json` (and `handoff.json` when `--handoff` is requested).
+- `CMakeLists.txt`: Lightweight build fragment and static-analysis entry point.
+"#
+        .to_owned();
+        return Ok(readme);
+    }
+
     if description.diagnostic_transport.is_some() {
         let function = c_layout::short_function(
             "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state)",
@@ -301,17 +486,6 @@ pub(super) fn emit_schm_main_and_package_outputs(
         "MEMMAP",
     ));
     outputs.emit(ECU, "src/Ecu_RuntimeConfig.c", config.render())?;
-    let mode_scope = memmap::dcm_scope(composition);
-    let path = "src/SchM_Main.c";
-    let (mode_data, mode_functions) = mode_binding::storage(
-        composition,
-        mode_scope,
-        authentication_group,
-        description
-            .diagnostic_transport
-            .as_ref()
-            .map(|tp| &tp.uds.control),
-    );
     let lifecycle = outputs::render(
         outputs.template(ECU, path)?,
         path,
@@ -319,31 +493,8 @@ pub(super) fn emit_schm_main_and_package_outputs(
             outputs::Edit::Every("@PARTITION@", &communication.partition.id.to_string()),
             outputs::Edit::Once("@MODE_DATA@", &mode_data),
             outputs::Edit::Once("@MODE_FUNCTIONS@", &mode_functions),
-            outputs::Edit::Once(
-                "@MODE_INCLUDES@",
-                &composition
-                    .mode_machines
-                    .iter()
-                    .map(|machine| &machine.module)
-                    .filter(|module| module.as_str() != "Dcm")
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .map(|module| format!("#include \"SchM_{module}.h\"\n"))
-                    .collect::<String>(),
-            ),
-            outputs::Edit::Once(
-                "@INIT_MODES@",
-                &composition
-                    .mode_machines
-                    .iter()
-                    .map(|machine| {
-                        format!(
-                            "    (void){}({}u);\n",
-                            machine.switch_symbol, machine.initial
-                        )
-                    })
-                    .collect::<String>(),
-            ),
+            outputs::Edit::Once("@MODE_INCLUDES@", &mode_includes),
+            outputs::Edit::Once("@INIT_MODES@", &init_modes),
         ],
     )?;
     outputs.emit_rendered(ECU, path, lifecycle)?;
@@ -353,6 +504,7 @@ pub(super) fn emit_schm_main_and_package_outputs(
     let original_sources = outputs.original_assets();
     let mut metadata = serde_json::json!({
         "format": INTEGRATION_FORMAT,
+        "deliveryMode": delivery_mode.as_str(),
         "plan": description,
         "target": target.spec().id,
         "owner": "single source-derived AUTOSTART extended task",

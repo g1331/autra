@@ -62,7 +62,7 @@ fn declaration(
     brief: &str,
     prototype: &str,
     parameters: &str,
-    suppression: Option<&str>,
+    suppression: Option<(&str, &str)>,
 ) {
     let lines = parameters.lines().map(|line| {
         let line = line.trim_start().trim_start_matches('*').trim_start();
@@ -81,9 +81,16 @@ fn declaration(
         lines,
         true,
     ));
-    if let Some(comment) = suppression {
-        output.push_str(comment);
-        output.push('\n');
+    if let Some((rule, reason)) = suppression {
+        if prototype.contains('\n') {
+            output.push_str(&format!(
+                "/* cppcheck-suppress-begin {rule} ; {reason} */\n"
+            ));
+            output.push_str(&format!("{prototype}\n"));
+            output.push_str(&format!("/* cppcheck-suppress-end {rule} */\n\n"));
+            return;
+        }
+        output.push_str(&format!("/* cppcheck-suppress {rule} ; {reason} */\n"));
     }
     output.push_str(&format!("{prototype}\n\n"));
 }
@@ -721,9 +728,10 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     ";",
                     true,
                 );
-                let suppression = (unnamed && !symbol.arguments.is_empty()).then_some(
-                    "/* cppcheck-suppress misra-c2012-8.2 ; MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless\n * parameters; ordered parameter contracts and typed consumers preserve the interface. */",
-                );
+                let suppression = (unnamed && !symbol.arguments.is_empty()).then_some((
+                    "misra-c2012-8.2",
+                    "MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless\n * parameters; ordered parameter contracts and typed consumers preserve the interface.",
+                ));
                 functions.push('\n');
                 declaration(
                     &mut functions,

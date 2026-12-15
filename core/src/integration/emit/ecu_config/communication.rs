@@ -266,6 +266,7 @@ pub(super) fn init_runtime_config_and_can(
 pub(super) fn build_signal_and_gateway_routes(
     description: &PlanDescription,
     com: &com::ComRuntimeContract,
+    delivery_mode: crate::arxml::DeliveryMode,
     config: &mut RuntimeConfigSource,
 ) -> Result<RoutingTables, Vec<PlanDiagnostic>> {
     let routing_headers = r#"#include "Com_Cfg.h"
@@ -273,7 +274,6 @@ pub(super) fn build_signal_and_gateway_routes(
 #include "CanTp_Cfg.h"
 #include "Dcm_Cfg.h"
 #include "Com.h"
-#include "Ecu_ComRejection.h"
 #include "Dcm.h"
 #include "CanTp.h"
 #include "PduR.h"
@@ -296,15 +296,19 @@ pub(super) fn build_signal_and_gateway_routes(
 {routing_headers}"#,
         includes = c_layout::banner("Includes"),
     );
+    let mode = description.ecu_mode()?;
+    let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
     let mut can_if_configuration = format!(
         r#"/** @file Source-derived selected CanIf configuration. */
 {includes}#include "CanIf_Cfg.h"
 #include "Can_Cfg.h"
-#include "Ecu_HostBusSM.h"
 "#,
         includes = c_layout::banner("Includes"),
     );
-    if !description.ecu_mode()?.network.can_sm.is_empty() {
+    if !delivery_mode.is_config_only() && has_cdd {
+        can_if_configuration.push_str("#include \"Ecu_HostBusSM.h\"\n");
+    }
+    if !mode.network.can_sm.is_empty() {
         can_if_configuration.push_str("#include \"CanSM.h\"\n");
     }
     can_if_configuration.push_str(&c_layout::banner("Version Checks"));
@@ -672,6 +676,7 @@ pub(super) fn build_signal_and_gateway_routes(
 pub(super) fn emit_post_build_modules(
     description: &PlanDescription,
     symbolic: &symbolic_names::Names,
+    delivery_mode: crate::arxml::DeliveryMode,
     routing: &mut RoutingTables,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
@@ -786,34 +791,101 @@ pub(super) fn emit_post_build_modules(
     );
     let mode = description.ecu_mode()?;
     let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
-    let callback_owner = match (has_cdd, mode.network.can_sm.is_empty()) {
-        (false, _) => "CanSM",
-        (true, true) => "Ecu_HostBusSM",
-        (true, false) => "Ecu",
-    };
     let mut can_if_callbacks = String::new();
-    if callback_owner == "Ecu" {
-        let ids = mode
-            .channels
-            .iter()
-            .filter(|channel| channel.can_bus)
-            .map(|channel| {
-                c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller))
-            })
-            .collect::<Vec<_>>();
-        config_data(
-            &mut routing.can_if_configuration,
-            "CanIf",
-            "static const uint8 cansm_controllers[]",
-            &ids,
-        );
-        config_callbacks(
-            &mut routing.can_if_configuration,
-            "Ecu",
-            "static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
-        );
-        can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
-        can_if_callbacks.push_str(r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
+    let (mode_callback, bus_off_callback) = if delivery_mode.is_config_only() {
+        match (has_cdd, mode.network.can_sm.is_empty()) {
+            (false, _) => ("&CanSM_ControllerModeIndication", "&CanSM_ControllerBusOff"),
+            // Legacy CDD-only host BusSM has no standard target counterpart; leave NULL_PTR
+            // for the external target integrator to bind its CanSM/BusSM callbacks.
+            (true, true) => ("NULL_PTR", "NULL_PTR"),
+            (true, false) => {
+                let ids = mode
+                    .channels
+                    .iter()
+                    .filter(|channel| channel.can_bus)
+                    .map(|channel| {
+                        c_layout::Item::Value(name(
+                            "CanIf",
+                            "CanIfCtrlCfg",
+                            &channel.can_if_controller,
+                        ))
+                    })
+                    .collect::<Vec<_>>();
+                config_data(
+                    &mut routing.can_if_configuration,
+                    "CanIf",
+                    "static const uint8 cansm_controllers[]",
+                    &ids,
+                );
+                config_callbacks(
+                    &mut routing.can_if_configuration,
+                    "CanIf",
+                    "static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
+                );
+                can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", true));
+                can_if_callbacks.push_str(
+                    r#"static RTE_CanIf_CODE boolean CanIf_ConfigUsesCanSM(uint8 controller)
+{
+    boolean uses_cansm = FALSE;
+    for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {
+        if (cansm_controllers[i] == controller) {
+            uses_cansm = TRUE;
+            break;
+        }
+    }
+    return uses_cansm;
+}
+static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(
+    uint8 controller,
+    Can_ControllerStateType mode)
+{
+    if (CanIf_ConfigUsesCanSM(controller) == TRUE) {
+        CanSM_ControllerModeIndication(controller, mode);
+    }
+}
+static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
+{
+    if (CanIf_ConfigUsesCanSM(controller) == TRUE) {
+        CanSM_ControllerBusOff(controller);
+    }
+}
+"#,
+                );
+                can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", false));
+                (
+                    "&CanIf_ConfigControllerModeIndication",
+                    "&CanIf_ConfigControllerBusOff",
+                )
+            }
+        }
+    } else {
+        let callback_owner = match (has_cdd, mode.network.can_sm.is_empty()) {
+            (false, _) => "CanSM",
+            (true, true) => "Ecu_HostBusSM",
+            (true, false) => "Ecu",
+        };
+        if callback_owner == "Ecu" {
+            let ids = mode
+                .channels
+                .iter()
+                .filter(|channel| channel.can_bus)
+                .map(|channel| {
+                    c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller))
+                })
+                .collect::<Vec<_>>();
+            config_data(
+                &mut routing.can_if_configuration,
+                "CanIf",
+                "static const uint8 cansm_controllers[]",
+                &ids,
+            );
+            config_callbacks(
+                &mut routing.can_if_configuration,
+                "Ecu",
+                "static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
+            );
+            can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+            can_if_callbacks.push_str(r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
 {
     boolean uses_cansm = FALSE;
     for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {
@@ -841,8 +913,17 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
     }
 }
 "#);
-        can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
-    }
+            can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+        }
+        match callback_owner {
+            "CanSM" => ("&CanSM_ControllerModeIndication", "&CanSM_ControllerBusOff"),
+            "Ecu_HostBusSM" => (
+                "&Ecu_HostBusSM_ControllerModeIndication",
+                "&Ecu_HostBusSM_ControllerBusOff",
+            ),
+            _ => ("&Ecu_ControllerModeIndication", "&Ecu_ControllerBusOff"),
+        }
+    };
     let buffer_routes: Vec<_> = description
         .ecu_communication()?
         .tx_buffer_routes
@@ -886,7 +967,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         "CanIf",
         "const CanIf_ConfigType CanIf_Config",
         &values(&format!(
-            "can_rx, {}u, can_tx, {}u, &{callback_owner}_ControllerModeIndication, &{callback_owner}_ControllerBusOff, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
+            "can_rx, {}u, can_tx, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
             routing.receive.len(),
             routing.transmit.len(),
             controllers.len(),

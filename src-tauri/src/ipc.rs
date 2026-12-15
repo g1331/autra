@@ -67,6 +67,8 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("configure_auto_reopen_last_project:"));
     assert!(generated.contains("update_project_preferences:"));
     assert!(generated.contains("reset_project_preferences:"));
+    assert!(generated.contains("select_delivery_mode:"));
+    assert!(generated.contains("export type DeliveryMode ="));
     assert!(generated.contains("undo_workspace:"));
     assert!(generated.contains("redo_workspace:"));
     assert!(generated.contains("list_dbc_channels:"));

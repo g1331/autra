@@ -10,6 +10,7 @@ pub(super) use settings::{
 
 use crate::desktop::ExternalOpenRequest;
 use autosar_config_core::Workspace;
+use autosar_config_core::arxml::DeliveryMode;
 use autosar_config_core::doctor::{
     DoctorSupervisor, ToolchainDoctorReport, ToolchainSmokeReport, create_doctor_process_owner,
     format_supervisor_startup_error, run_toolchain_doctor_with_supervisor,
@@ -106,6 +107,7 @@ pub(super) struct Capabilities {
     pub fingerprint: String,
     pub target: BuildTarget,
     pub targets: [BuildTarget; 2],
+    pub delivery_mode: DeliveryMode,
     pub native_execution: bool,
     pub has_workspace: bool,
     pub can_undo: bool,
@@ -158,6 +160,7 @@ pub(super) struct Session {
     pub workspace: Option<Arc<Workspace>>,
     pub tools: Option<Arc<ExecutionSettings>>,
     pub target: BuildTarget,
+    pub delivery_mode: DeliveryMode,
     settings: Settings,
     settings_bytes: Option<Vec<u8>>,
     settings_error: Option<autosar_config_core::LocalizedText>,
@@ -291,6 +294,7 @@ impl AppState {
                 workspace: None,
                 tools: resolved_tools.as_ref().ok().cloned().map(Arc::new),
                 target,
+                delivery_mode: DeliveryMode::StandaloneVirtualEcu,
                 settings,
                 settings_bytes: bytes,
                 settings_error,
@@ -340,6 +344,7 @@ impl AppState {
             fingerprint: self.fingerprint(session),
             target: session.target,
             targets: BuildTarget::ALL,
+            delivery_mode: session.delivery_mode,
             native_execution: session.target.is_native(),
             has_workspace: session.workspace.is_some(),
             can_undo: history.can_undo,
@@ -406,10 +411,20 @@ impl AppState {
         let rules_available = self.rule_error.is_none();
         let has_workspace = session.workspace.is_some();
         let executing = session.active.is_some();
-        let execution_available =
-            session.target.is_native() && session.tools.is_some() && session.tool_error.is_none();
+        let config_only = session.delivery_mode.is_config_only();
+        let execution_available = !config_only
+            && session.target.is_native()
+            && session.tools.is_some()
+            && session.tool_error.is_none();
+        let native_unavailable_reason = || {
+            if config_only {
+                autosar_config_core::product_message!("backend.delivery.config_only_no_host_build")
+            } else {
+                autosar_config_core::product_message!("backend.workbench.native_unavailable")
+            }
+        };
         let available =
-            |action: &str, ready: bool, reason: fn() -> autosar_config_core::LocalizedText| {
+            |action: &str, ready: bool, reason: &dyn Fn() -> autosar_config_core::LocalizedText| {
                 ActionCapability {
                     action: action.into(),
                     available: ready,
@@ -417,21 +432,21 @@ impl AppState {
                 }
             };
         vec![
-            available("open", !executing, || {
+            available("open", !executing, &|| {
                 autosar_config_core::product_message!("backend.workbench.cancel_first")
             }),
-            available("create", rules_available && !executing, || {
+            available("create", rules_available && !executing, &|| {
                 autosar_config_core::product_message!(
                     "backend.workbench.rules_or_operation_unavailable"
                 )
             }),
-            available("source-view", has_workspace, || {
+            available("source-view", has_workspace, &|| {
                 autosar_config_core::product_message!("backend.workbench.source_required")
             }),
             available(
                 "validate",
                 has_workspace && rules_available && !executing,
-                || {
+                &|| {
                     autosar_config_core::product_message!(
                         "backend.workbench.validation_unavailable"
                     )
@@ -440,17 +455,17 @@ impl AppState {
             available(
                 "edit",
                 has_workspace && rules_available && !executing,
-                || autosar_config_core::product_message!("backend.workbench.edit_unavailable"),
+                &|| autosar_config_core::product_message!("backend.workbench.edit_unavailable"),
             ),
             available(
                 "save",
                 has_workspace && rules_available && !executing,
-                || autosar_config_core::product_message!("backend.workbench.save_unavailable"),
+                &|| autosar_config_core::product_message!("backend.workbench.save_unavailable"),
             ),
             available(
                 "generate",
                 has_workspace && rules_available && !executing,
-                || {
+                &|| {
                     autosar_config_core::product_message!(
                         "backend.workbench.generation_unavailable"
                     )
@@ -459,17 +474,17 @@ impl AppState {
             available(
                 "preflight",
                 has_workspace && rules_available && execution_available && !executing,
-                || autosar_config_core::product_message!("backend.workbench.native_unavailable"),
+                &native_unavailable_reason,
             ),
             available(
                 "build",
                 has_workspace && rules_available && execution_available && !executing,
-                || autosar_config_core::product_message!("backend.workbench.native_unavailable"),
+                &native_unavailable_reason,
             ),
             available(
                 "run",
                 has_workspace && rules_available && execution_available && !executing,
-                || autosar_config_core::product_message!("backend.workbench.native_unavailable"),
+                &native_unavailable_reason,
             ),
         ]
     }
@@ -872,11 +887,16 @@ impl AppState {
             });
         };
         let key = canonical_project_key(&root);
+        let default_mode = session.workspace.as_deref().map_or(
+            DeliveryMode::StandaloneVirtualEcu,
+            Workspace::default_delivery_mode,
+        );
         let mut settings = session.settings.clone();
         upsert_project_preference(&mut settings.project_preferences, key, |entry| {
             entry.ecu_output_directory = None;
             entry.build_directory = None;
             entry.dbc_export_directory = None;
+            entry.delivery_mode = None;
         });
         let bytes = persist_settings(
             &self.settings_file,
@@ -884,6 +904,10 @@ impl AppState {
             session.settings_bytes.as_deref(),
             session.revision,
         )?;
+        if session.delivery_mode != default_mode {
+            session.invalidate()?;
+            session.delivery_mode = default_mode;
+        }
         session.settings = settings;
         session.settings_bytes = Some(bytes);
         session.settings_error = None;
@@ -1037,6 +1061,7 @@ impl AppState {
             workspace: session.workspace.clone(),
             tools: session.tools.clone(),
             target: session.target,
+            delivery_mode: session.delivery_mode,
             fingerprint: self.fingerprint(&session),
         };
         if matches!(kind, OperationKind::Native) && !snapshot.target.is_native() {
@@ -1199,6 +1224,23 @@ impl AppState {
         }
     }
 
+    pub(crate) fn restore_project_delivery_mode_locked(
+        &self,
+        session: &mut Session,
+        workspace: &Workspace,
+    ) {
+        let saved_mode = workspace.project_root().and_then(|root| {
+            let key = canonical_project_key(root);
+            session
+                .settings
+                .project_preferences
+                .iter()
+                .find(|entry| entry.project_key == key)
+                .and_then(|entry| entry.delivery_mode)
+        });
+        session.delivery_mode = saved_mode.unwrap_or_else(|| workspace.default_delivery_mode());
+    }
+
     pub fn close(
         &self,
         fingerprint: &str,
@@ -1214,6 +1256,7 @@ impl AppState {
         self.clear_testbench();
         let mut session = self.session.lock();
         session.workspace = None;
+        session.delivery_mode = DeliveryMode::StandaloneVirtualEcu;
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),
@@ -1348,6 +1391,59 @@ impl AppState {
         session.settings = settings;
         session.settings_bytes = Some(bytes);
         session.target = target;
+        Ok(Reply {
+            value: (),
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub fn select_delivery_mode(
+        &self,
+        fingerprint: &str,
+        mode: DeliveryMode,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        if let Some(error) = &session.settings_error {
+            return Err(error.clone());
+        }
+        if session.delivery_mode == mode {
+            return Ok(Reply {
+                value: (),
+                capabilities: self.capabilities_locked(&session),
+                input_fingerprint: fingerprint.into(),
+            });
+        }
+        let owner = self.detach(&mut session)?;
+        drop(session);
+        if let Some(owner) = owner {
+            owner.cancel()?;
+        }
+        if mode.is_config_only() {
+            self.stop_testbench_session();
+        }
+        let mut session = self.session.lock();
+        if let Some((root, default_mode)) = session.workspace.as_deref().and_then(|ws| {
+            ws.project_root()
+                .map(|root| (root.to_path_buf(), ws.default_delivery_mode()))
+        }) {
+            let mut settings = session.settings.clone();
+            let key = canonical_project_key(&root);
+            upsert_project_preference(&mut settings.project_preferences, key, |entry| {
+                entry.delivery_mode = (mode != default_mode).then_some(mode);
+            });
+            let bytes = persist_settings(
+                &self.settings_file,
+                &mut settings,
+                session.settings_bytes.as_deref(),
+                session.revision,
+            )?;
+            session.settings = settings;
+            session.settings_bytes = Some(bytes);
+        }
+        session.delivery_mode = mode;
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),
@@ -2303,5 +2399,85 @@ mod language_tests {
             }
             assert!(slot.lock().owner.is_none());
         }
+    }
+
+    #[test]
+    fn delivery_mode_honors_manifest_default_local_override_reset_and_action_gating() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let project_dir = fixture.0.join("ModeProj");
+        let preview =
+            Workspace::preview_project_creation(&project_dir, "ModeProj", "standard-ecu").unwrap();
+        let workspace = Workspace::create_project_previewed(&preview).unwrap();
+        let manifest_path = workspace.project_manifest_path().unwrap().to_path_buf();
+
+        // Update manifest delivery.mode = "config-only" and reopen.
+        let mut manifest_json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        manifest_json["delivery"] = serde_json::json!({ "mode": "config-only" });
+        fs::write(
+            &manifest_path,
+            serde_json::to_vec_pretty(&manifest_json).unwrap(),
+        )
+        .unwrap();
+        let reopened =
+            Workspace::open_project_manifest(&manifest_path, &fixture.0.join("cache")).unwrap();
+        assert_eq!(reopened.default_delivery_mode(), DeliveryMode::ConfigOnly);
+
+        {
+            let mut session = state.session.lock();
+            state.restore_project_delivery_mode_locked(&mut session, &reopened);
+            session.workspace = Some(Arc::new(reopened));
+        }
+
+        let caps = state.capabilities().unwrap();
+        assert_eq!(caps.delivery_mode, DeliveryMode::ConfigOnly);
+        assert!(!caps.project_paths.as_ref().unwrap().has_local_override);
+        for action in ["preflight", "build", "run"] {
+            let cap = caps
+                .actions
+                .iter()
+                .find(|item| item.action == action)
+                .unwrap();
+            assert!(!cap.available, "{action} must be disabled in config-only");
+        }
+
+        // Local override switches back to standalone and sets has_local_override.
+        let switched = state
+            .select_delivery_mode(&caps.fingerprint, DeliveryMode::StandaloneVirtualEcu)
+            .unwrap();
+        assert_eq!(
+            switched.capabilities.delivery_mode,
+            DeliveryMode::StandaloneVirtualEcu
+        );
+        assert!(
+            switched
+                .capabilities
+                .project_paths
+                .as_ref()
+                .unwrap()
+                .has_local_override
+        );
+
+        // Reset restores manifest default (config-only) and clears override.
+        let reset = state
+            .reset_project_preferences(&switched.capabilities.fingerprint)
+            .unwrap();
+        assert_eq!(reset.capabilities.delivery_mode, DeliveryMode::ConfigOnly);
+        assert!(
+            !reset
+                .capabilities
+                .project_paths
+                .as_ref()
+                .unwrap()
+                .has_local_override
+        );
+
+        // Closing resets session delivery_mode to default standalone.
+        let closed = state.close(&reset.capabilities.fingerprint).unwrap();
+        assert_eq!(
+            closed.capabilities.delivery_mode,
+            DeliveryMode::StandaloneVirtualEcu
+        );
     }
 }

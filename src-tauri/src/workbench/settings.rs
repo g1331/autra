@@ -1,4 +1,4 @@
-use autosar_config_core::arxml::ProjectDeliveryDefaults;
+use autosar_config_core::arxml::{DeliveryMode, ProjectDeliveryDefaults};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -93,6 +93,8 @@ pub(crate) struct ProjectPreference {
     pub dbc_export_directory: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_build_target: Option<BuildTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_mode: Option<DeliveryMode>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -266,6 +268,7 @@ pub(super) fn resolve_project_paths(
         entry.ecu_output_directory.is_some()
             || entry.build_directory.is_some()
             || entry.dbc_export_directory.is_some()
+            || entry.delivery_mode.is_some()
     });
     ResolvedProjectPaths {
         project_root: display_path_string(root),
@@ -312,6 +315,7 @@ pub(super) fn upsert_project_preference(
         && entry.build_directory.is_none()
         && entry.dbc_export_directory.is_none()
         && entry.last_build_target.is_none()
+        && entry.delivery_mode.is_none()
     {
         return;
     }
@@ -573,6 +577,7 @@ mod tests {
         let manifest_delivery = ProjectDeliveryDefaults {
             output_dir: Some("team-out".into()),
             build_dir: Some("team-build".into()),
+            mode: None,
         };
         let from_manifest = resolve_project_paths(root, Some(&manifest_delivery), target, &[]);
         assert_eq!(

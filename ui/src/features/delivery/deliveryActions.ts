@@ -2,6 +2,7 @@ import { composedMessage, message } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { Value } from '../../ipc';
 import type {
+  DeliveryMode,
   IntegrationInspection,
   ProjectPreferencePatch,
   SavePreview,
@@ -328,14 +329,40 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     }
   }
 
+  function changeDeliveryMode(mode: DeliveryMode) {
+    if (!native || running.current || stateRef.current.deliveryMode === mode) return;
+    void run(
+      { kind: 'action', label: message('activity.changeDeliveryMode') },
+      () => call('select_delivery_mode', { mode }),
+      () => {
+        patchState({
+          deliveryMode: mode,
+          generationPreview: null,
+          generated: null,
+          built: null,
+          virtualResult: null,
+          preflight: null,
+          stages: {
+            ...stateRef.current.stages,
+            generate: stageDefaults.generate,
+            build: stageDefaults.build,
+            virtual: stageDefaults.virtual,
+          },
+        });
+      },
+    );
+  }
+
   function restoreDeliveryDefaults() {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
     void run(
       { kind: 'action', label: message('activity.restoreProjectPaths') },
       () => call('reset_project_preferences'),
       () => {
-        const paths = session.capabilitiesRef.current?.projectPaths;
+        const caps = session.capabilitiesRef.current;
+        const paths = caps?.projectPaths;
         patchState({
+          deliveryMode: caps?.deliveryMode ?? 'standalone-virtual-ecu',
           ecuOutputDirectory: paths?.defaultEcuOutputDirectory ?? '',
           buildDirectory: paths?.defaultBuildDirectory ?? '',
           dbcExportDirectory: paths?.defaultDbcExportDirectory ?? '',
@@ -343,6 +370,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           generated: null,
           built: null,
           virtualResult: null,
+          preflight: null,
           stages: {
             ...stateRef.current.stages,
             generate: stageDefaults.generate,
@@ -578,6 +606,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     preflightEcu,
     buildEcu,
     verifyEcu,
+    changeDeliveryMode,
     changeEcuOutput,
     changeEcuBuildDirectory,
     persistProjectPaths,

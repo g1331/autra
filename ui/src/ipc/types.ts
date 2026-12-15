@@ -1,5 +1,6 @@
 export type {
   BuildTarget,
+  DeliveryMode,
   PreflightReport,
   OwnedFailure as OwnedVerificationFailure,
   ExecutionSettings as ExecutionTools,

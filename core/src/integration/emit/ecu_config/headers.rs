@@ -133,6 +133,7 @@ pub(super) fn emit_rte_and_dcm_headers(
     communication: &can_runtime::CommunicationRuntimeContract,
     authentication_group: &str,
     symbolic: &symbolic_names::Names,
+    delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     // The contract provenance is package metadata; its headers are generated C.
@@ -162,7 +163,7 @@ pub(super) fn emit_rte_and_dcm_headers(
         };
         outputs.emit(producer, path, bytes)?;
     }
-    outputs.emit_all(outputs::RTE, rte::files(plan)?)?;
+    outputs.emit_all(outputs::RTE, rte::files(plan, delivery_mode)?)?;
     let partition = &communication.partition.name;
     let com = plan.description().ecu_com()?;
     let mut declarations = String::new();
@@ -359,38 +360,54 @@ pub(super) fn emit_os_and_cfg_headers(
     communication: &can_runtime::CommunicationRuntimeContract,
     mode: &crate::integration::ModeRuntimeContract,
     symbolic: &symbolic_names::Names,
+    delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<ecu::OsGeneration, Vec<PlanDiagnostic>> {
     let os = ecu::configure_os(description, outputs)?;
-    let os_config =
-        ecu::os_configuration(description, outputs, &os.counter_symbol, &os.task_symbol)?;
-    outputs.emit_rendered(outputs::OS, ecu::ECU_CONFIG, os_config)?;
+    if delivery_mode.is_config_only() {
+        let (arti_description, _) = super::super::arti::files(
+            description,
+            outputs::trusted_text("runtime/os/src/Os_Arti.c")?,
+        )?;
+        outputs.emit(
+            outputs::ARTI,
+            "generated/descriptions/Os_Arti.arxml",
+            arti_description,
+        )?;
+    } else {
+        let os_config =
+            ecu::os_configuration(description, outputs, &os.counter_symbol, &os.task_symbol)?;
+        outputs.emit_rendered(outputs::OS, ecu::ECU_CONFIG, os_config)?;
+    }
     outputs.emit_all(ECU, can_runtime::type_headers(communication))?;
-    let configured_count = |kind| {
-        description
-            .configuration
-            .iter()
-            .filter(|record| short_name(&record.definition) == kind)
-            .count()
-    };
-    let can_if_counts = ["CanIfCtrlCfg", "CanIfRxPduCfg", "CanIfTxPduCfg"].map(configured_count);
-    let (path, bytes) = can_runtime::profile_header(
-        communication,
-        mode.channels.len(),
-        mode.users.len(),
-        can_if_counts,
-        description,
-        [
-            !mode.network.can_sm.is_empty(),
-            !mode.network.can_nm.is_empty(),
-        ],
-        description
-            .routes
-            .iter()
-            .filter(|route| !route.receive)
-            .find_map(|route| route.cdd.as_ref().map(|cdd| cdd.prefix.as_str())),
-    );
-    outputs.emit(ECU, path, bytes)?;
+    if !delivery_mode.is_config_only() {
+        let configured_count = |kind| {
+            description
+                .configuration
+                .iter()
+                .filter(|record| short_name(&record.definition) == kind)
+                .count()
+        };
+        let can_if_counts =
+            ["CanIfCtrlCfg", "CanIfRxPduCfg", "CanIfTxPduCfg"].map(configured_count);
+        let (path, bytes) = can_runtime::profile_header(
+            communication,
+            mode.channels.len(),
+            mode.users.len(),
+            can_if_counts,
+            description,
+            [
+                !mode.network.can_sm.is_empty(),
+                !mode.network.can_nm.is_empty(),
+            ],
+            description
+                .routes
+                .iter()
+                .filter(|route| !route.receive)
+                .find_map(|route| route.cdd.as_ref().map(|cdd| cdd.prefix.as_str())),
+        );
+        outputs.emit(ECU, path, bytes)?;
+    }
     for (module, definitions) in &symbolic.headers {
         if matches!(module.as_str(), "CanIf" | "PduR" | "LSduR" | "Rte") {
             continue;
@@ -486,6 +503,7 @@ pub(super) fn emit_schm_and_target_headers(
     com: &com::ComRuntimeContract,
     mode: &crate::integration::ModeRuntimeContract,
     os: &ecu::OsGeneration,
+    delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     for (module, area) in [
@@ -582,6 +600,9 @@ pub(super) fn emit_schm_and_target_headers(
                 },
             ),
         )?;
+    }
+    if delivery_mode.is_config_only() {
+        return Ok(());
     }
     let periodic_mask = description
         .schedule

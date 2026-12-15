@@ -111,9 +111,14 @@ fn forward_compatibility_accepts_unknown_fields_and_rejects_incompatible_major_v
     assert_eq!(
         reopened.project_delivery_defaults(),
         Some(&ProjectDeliveryDefaults {
+            mode: None,
             output_dir: Some("out/ecu-src".into()),
             build_dir: Some("out/ecu-build".into()),
         })
+    );
+    assert_eq!(
+        reopened.default_delivery_mode(),
+        autosar_config_core::DeliveryMode::StandaloneVirtualEcu
     );
     let manifest = reopened.project_manifest().unwrap();
     assert_eq!(

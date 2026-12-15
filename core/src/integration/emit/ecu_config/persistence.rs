@@ -16,6 +16,7 @@ fn round_up(bytes: u64, alignment: u64) -> u64 {
 pub(super) fn emit(
     persistence: Option<&PersistenceContract>,
     dem: Option<&DemContract>,
+    delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let blocks = persistence.map_or(&[][..], |config| &config.blocks);
@@ -122,6 +123,24 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer;
     let config_start = c_layout::section("NVM", "NvM", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
     let config_stop = c_layout::section("NVM", "NvM", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
     if let Some(config) = persistence {
+        if delivery_mode.is_config_only() {
+            let dem_header = dem.map_or("", |_| "#include \"Dem_Cfg.h\"\n");
+            source.push_str(&format!(
+                r#"{dem_header}{private_data}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "NvM_MemMap.h"
+{ram_data}static NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
+#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "NvM_MemMap.h"
+
+{config_start}{rom_data}{config_stop}{public_data}{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;
+NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
+{descriptors}}};
+{config_stop}"#,
+                private_data = c_layout::banner("Private Data"),
+                public_data = c_layout::banner("Public Data"),
+            ));
+            return outputs.emit(ECU, "src/NvM_PBcfg.c", source);
+        }
         let blocks = config.blocks.len();
         let key_length = key.len();
         let key = bytes(&key);
