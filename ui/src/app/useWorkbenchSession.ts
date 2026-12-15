@@ -92,6 +92,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
       patchState({
         capabilities,
         buildTarget: capabilities.target,
+        deliveryMode: capabilities.deliveryMode ?? 'standalone-virtual-ecu',
         ...(options?.patch ?? {}),
       });
       return true;

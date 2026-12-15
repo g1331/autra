@@ -6,6 +6,7 @@
 //! back or patch another producer's output; a second producer of a path is
 //! rejected before anything is written.
 use super::PlanDiagnostic;
+use crate::arxml::DeliveryMode;
 use crate::resources::AssetEntry;
 use crate::target::BuildTarget;
 use std::borrow::Cow;
@@ -13,6 +14,7 @@ use std::collections::BTreeMap;
 
 /// Delivered metadata of an ECU source project.
 pub const INTEGRATION_PATH: &str = "meta/integration.json";
+pub const GENDATA_MANIFEST_PATH: &str = "meta/gendata-manifest.json";
 pub(crate) const VERIFICATION_INPUTS_PATH: &str = "meta/verification-inputs.json";
 
 pub(in crate::integration) const ARTI: &str = "arti";
@@ -158,11 +160,45 @@ pub(crate) struct EcuOutputs {
     templates: BTreeMap<String, (&'static AssetEntry, &'static str)>,
 }
 
+/// Templates exclusive to the standalone virtual-ECU host target; never emitted in config-only mode.
+fn is_host_only_template(asset_path: &str) -> bool {
+    matches!(
+        asset_path,
+        "runtime/ecu/include/Ecu_Config.h"
+            | "runtime/ecu/templates/Ecu_TargetConfig.h.in"
+            | "runtime/ecu/src/Ecu_Execution.c"
+            | "runtime/ecu/src/Ecu_Execution.h"
+            | "runtime/ecu/src/Ecu_DetCallout.c"
+            | "runtime/ecu/include/Det_Externals.h"
+            | "runtime/ecu/templates/Ecu_Config.c.in"
+            | "runtime/os/src/Os_Arti.c"
+            | "runtime/ecu/include/Ecu_HostBridge_MemMap.h"
+            | "runtime/host/include/Ecu_HostBusSM_MemMap.h"
+    )
+}
+
 impl EcuOutputs {
     /// Registers every asset selected for `target`, reserving template assets
     /// for their emitter.
+    #[cfg(test)]
     pub(in crate::integration) fn new(
         target: BuildTarget,
+        dem: bool,
+        can_sm: bool,
+        can_nm: bool,
+    ) -> Result<Self, Vec<PlanDiagnostic>> {
+        Self::new_for_mode(
+            target,
+            DeliveryMode::StandaloneVirtualEcu,
+            dem,
+            can_sm,
+            can_nm,
+        )
+    }
+
+    pub(in crate::integration) fn new_for_mode(
+        target: BuildTarget,
+        delivery_mode: DeliveryMode,
         dem: bool,
         can_sm: bool,
         can_nm: bool,
@@ -183,6 +219,9 @@ impl EcuOutputs {
             if !selected(asset.relative_path) {
                 continue;
             }
+            if delivery_mode.is_config_only() && is_host_only_template(asset.relative_path) {
+                continue;
+            }
             if !dem && asset.relative_path == "runtime/bsw/diag/Dem/include/Dem_MemMap.h" {
                 continue;
             }
@@ -193,6 +232,9 @@ impl EcuOutputs {
                 }
                 outputs.templates.insert(path, (asset, producer));
             }
+        }
+        if delivery_mode.is_config_only() {
+            return Ok(outputs);
         }
         let assets = super::ecu::source_assets(target).map_err(super::ecu::reject)?;
         for (path, asset) in assets {

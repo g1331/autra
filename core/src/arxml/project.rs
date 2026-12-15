@@ -137,10 +137,34 @@ pub fn resolve_project_manifest_path(
     Ok(selected)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum DeliveryMode {
+    #[default]
+    StandaloneVirtualEcu,
+    ConfigOnly,
+}
+
+impl DeliveryMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::StandaloneVirtualEcu => "standalone-virtual-ecu",
+            Self::ConfigOnly => "config-only",
+        }
+    }
+
+    pub const fn is_config_only(self) -> bool {
+        matches!(self, Self::ConfigOnly)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ProjectDeliveryDefaults {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<DeliveryMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1353,6 +1377,12 @@ impl Workspace {
         self.project
             .as_ref()
             .and_then(|project| project.manifest.delivery.as_ref())
+    }
+
+    pub fn default_delivery_mode(&self) -> DeliveryMode {
+        self.project_delivery_defaults()
+            .and_then(|delivery| delivery.mode)
+            .unwrap_or_default()
     }
 
     pub fn definition_catalog(&self) -> &crate::definitions::DefinitionCatalog {

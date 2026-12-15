@@ -15,6 +15,7 @@ mod dbc_channel_addition;
 mod dbc_channel_removal;
 mod definitions;
 mod delivery;
+mod delivery_modes;
 mod diagnostic_changes;
 mod gateway;
 mod integration;

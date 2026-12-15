@@ -91,6 +91,7 @@ pub(crate) async fn create_dbc_project_previewed(
                 });
             let project_dir = Path::new(&preview.project.directory);
             session.invalidate()?;
+            state.restore_project_delivery_mode_locked(session, &workspace);
             session.workspace = Some(Arc::new(workspace));
             state.record_dialog_directory_locked(
                 session,

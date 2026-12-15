@@ -5,10 +5,10 @@
 
 mod args;
 
-use args::{Command, GenerateMode, ValidateOutputFormat, parse_args, usage_text};
-use autosar_config_core::Workspace;
-use autosar_config_core::prepared::prepare_ecu_project_for_workspace;
+use args::{Command, ValidateOutputFormat, parse_args, usage_text};
+use autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode;
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
+use autosar_config_core::{DeliveryMode, Workspace};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -200,19 +200,10 @@ fn run_validate(
 fn run_generate(
     project: &Path,
     out: &Path,
-    mode: GenerateMode,
+    mode: Option<DeliveryMode>,
     target: autosar_config_core::target::BuildTarget,
     handoff: bool,
 ) -> ExitCode {
-    if mode == GenerateMode::ConfigOnly {
-        let _ = writeln!(
-            io::stderr(),
-            "error: --mode config-only is not yet supported in Autra {} (only --mode standalone is currently available; bare-metal config-only SDK output is tracked separately).",
-            AUTRA_VERSION
-        );
-        return ExitCode::from(EXIT_USAGE_ERROR);
-    }
-
     let workspace = match open_project(project) {
         Ok(ws) => ws,
         Err(err) => {
@@ -220,6 +211,8 @@ fn run_generate(
             return ExitCode::from(EXIT_RUNTIME_ERROR);
         }
     };
+
+    let effective_mode = mode.unwrap_or_else(|| workspace.default_delivery_mode());
 
     let plan = match workspace.saved_integration_plan() {
         Ok(plan) => plan,
@@ -236,7 +229,13 @@ fn run_generate(
         }
     };
 
-    let prepared = match prepare_ecu_project_for_workspace(&workspace, &plan, target, handoff) {
+    let prepared = match prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        effective_mode,
+        handoff,
+    ) {
         Ok(prepared) => prepared,
         Err(diagnostics) => {
             let _ = writeln!(
@@ -253,13 +252,22 @@ fn run_generate(
 
     match prepared.generate(out) {
         Ok(report) => {
-            let _ = writeln!(
-                io::stdout(),
-                "Generated standalone ECU delivery ({}) to {} ({} files)",
-                target.spec().id,
-                report.output_directory,
-                report.files.len()
-            );
+            if effective_mode.is_config_only() {
+                let _ = writeln!(
+                    io::stdout(),
+                    "Generated config-only GenData delivery to {} ({} files)",
+                    report.output_directory,
+                    report.files.len()
+                );
+            } else {
+                let _ = writeln!(
+                    io::stdout(),
+                    "Generated standalone ECU delivery ({}) to {} ({} files)",
+                    target.spec().id,
+                    report.output_directory,
+                    report.files.len()
+                );
+            }
             ExitCode::from(EXIT_OK)
         }
         Err(err) => {

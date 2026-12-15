@@ -752,6 +752,78 @@ The generated `.clangd` directs clangd to `build/compile_commands.json` when you
     )
 }
 
+pub(crate) fn populate_config_only_inputs<'a>(
+    files: &mut BTreeMap<String, PreparedFile<'a>>,
+    inputs: &mut NativeInputs,
+) -> Result<Vec<InputSnapshot>, crate::LocalizedText> {
+    let mut snapshots = Vec::new();
+    let mut logical = BTreeSet::new();
+    if inputs.configuration.len() != inputs.manifest.inputs.len() {
+        return Err(crate::product_message!(
+            "backend.delivery.workspace_snapshot_mismatch"
+        ));
+    }
+    for member in &inputs.manifest.inputs {
+        safe_relative(&member.path)?;
+        if !logical.insert(member.path.to_ascii_lowercase()) {
+            return Err(crate::product_message!(
+                "backend.delivery.input_identity_duplicate"
+            ));
+        }
+        let bytes = inputs
+            .configuration
+            .iter_mut()
+            .find(|(path, _)| path == &member.path)
+            .map(|(_, bytes)| bytes)
+            .ok_or_else(|| crate::product_message!("backend.delivery.arxml_snapshot_missing"))?;
+        let package_path = format!("inputs/{}", member.path);
+        let sha256 = digest(bytes);
+        if let Some(existing) = files.get(&package_path) {
+            if existing.bytes.as_ref() != bytes.as_slice() {
+                return Err(
+                    crate::product_message!("backend.delivery.plan_snapshot_mismatch", "path" => member.path),
+                );
+            }
+        } else {
+            insert_file(
+                files,
+                package_path.clone(),
+                Cow::Owned(std::mem::take(bytes)),
+            )?;
+        }
+        snapshots.push(InputSnapshot {
+            logical_path: member.path.clone(),
+            package_path,
+            kind: InputKind::Arxml,
+            sha256,
+            role: member.role_hint.clone(),
+            producer_slot: None,
+        });
+    }
+    insert_file(
+        files,
+        PROJECT_PATH.into(),
+        Cow::Owned(inputs.manifest_bytes()?.into_owned()),
+    )?;
+    Ok(snapshots)
+}
+
+pub(crate) fn add_config_only_readme(
+    files: &mut BTreeMap<String, PreparedFile<'_>>,
+    mut text: String,
+    handoff: bool,
+) -> Result<(), crate::LocalizedText> {
+    let inputs_note = if handoff {
+        "`generated/`, `inputs/`, `meta/`"
+    } else {
+        "`generated/`, `meta/`"
+    };
+    text.push_str(&format!(
+        "\n## Directory ownership\n\nRegeneration refreshes {inputs_note} and generator-owned root files (`CMakeLists.txt`, `README.md`) while clearing obsolete standalone runtime layers (`common/`, `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`) when switching modes. Existing user files (`app/`, `.git/`, IDE settings, and external build directories) stay in place during regeneration.\n"
+    ));
+    insert_file(files, "README.md".into(), Cow::Owned(text.into_bytes()))
+}
+
 /// The package README: project description followed by directory ownership.
 pub(crate) fn add_native_readme(
     files: &mut BTreeMap<String, PreparedFile<'_>>,

@@ -228,6 +228,7 @@ export function renderGenerationPreview(
     | 'buildTarget'
     | 'busy'
     | 'cancelOperation'
+    | 'deliveryMode'
     | 'generateEcu'
     | 'generationKind'
     | 'generationPreview'
@@ -246,6 +247,7 @@ export function renderGenerationPreview(
       preview.files.find((item) => item.path === c.generationPreviewPath) ?? preview.files[0];
     const close = () => c.setGenerationPreview(null);
     const outputDir = displayPath(preview.outputDirectory);
+    const configOnly = c.deliveryMode === 'config-only';
     return (
       <Dialog
         size="preview"
@@ -255,7 +257,9 @@ export function renderGenerationPreview(
         title={
           c.generationKind === 'handoff'
             ? t('workflow.generation.handoffTitle')
-            : t('workflow.generation.title')
+            : configOnly
+              ? t('workflow.generation.configOnlyTitle')
+              : t('workflow.generation.title')
         }
         onClose={close}
         footer={
@@ -264,7 +268,9 @@ export function renderGenerationPreview(
               {t('workflow.generation.writeSummary', {
                 count: preview.files.length,
                 directory: outputDir,
-                target: targetLabel(c.buildTarget),
+                target: configOnly
+                  ? t('shell.delivery.modeConfigOnly')
+                  : targetLabel(c.buildTarget),
               })}
             </span>
             <button type="button" disabled={Boolean(c.busy)} onClick={close}>
@@ -287,7 +293,11 @@ export function renderGenerationPreview(
           <span className="preview-banner-main mono" title={outputDir}>
             {outputDir}
           </span>
-          <p className="preview-banner-note">{t('workflow.generation.explanation')}</p>
+          <p className="preview-banner-note">
+            {configOnly
+              ? t('workflow.generation.configOnlyExplanation')
+              : t('workflow.generation.explanation')}
+          </p>
         </div>
         <div className="preview-layout">
           <nav aria-label={t('workflow.generation.files')}>

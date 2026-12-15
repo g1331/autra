@@ -30,13 +30,14 @@ pub(super) fn prepare_ecu_for_operation<'a>(
     plan: &'a ValidatedIntegrationPlan,
     handoff: bool,
 ) -> Result<autosar_config_core::PreparedProject<'a>, Vec<PlanDiagnostic>> {
-    autosar_config_core::prepared::prepare_ecu_project_for_workspace(
+    autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
         operation
             .snapshot
             .workspace()
             .map_err(integration_failure)?,
         plan,
         operation.snapshot.target,
+        operation.snapshot.delivery_mode,
         handoff,
     )
 }
@@ -119,10 +120,13 @@ pub(super) async fn preflight_ecu(
     handoff: bool,
 ) -> Result<Reply<autosar_config_core::prepared::PreflightReport>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let native = state
-            .capabilities()
-            .map_err(integration_failure)?
-            .native_execution;
+        let capabilities = state.capabilities().map_err(integration_failure)?;
+        if capabilities.delivery_mode.is_config_only() {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.config_only_no_host_build"
+            )));
+        }
+        let native = capabilities.native_execution;
         let operation = state
             .begin(
                 &fingerprint,
@@ -134,6 +138,11 @@ pub(super) async fn preflight_ecu(
                 },
             )
             .map_err(integration_failure)?;
+        if operation.snapshot.delivery_mode.is_config_only() {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.config_only_no_host_build"
+            )));
+        }
         let plan = ecu_plan(&operation)?;
         let project = prepare_ecu_for_operation(&operation, &plan, handoff)?;
         let value = if native {
@@ -239,6 +248,16 @@ pub(super) async fn build_ecu(
     build_directory: String,
 ) -> Result<Reply<BuildReport>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
+        if state
+            .capabilities()
+            .map_err(integration_failure)?
+            .delivery_mode
+            .is_config_only()
+        {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.config_only_no_host_build"
+            )));
+        }
         let operation = state
             .begin(
                 &fingerprint,
@@ -246,6 +265,11 @@ pub(super) async fn build_ecu(
                 OperationKind::Native,
             )
             .map_err(integration_failure)?;
+        if operation.snapshot.delivery_mode.is_config_only() {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.config_only_no_host_build"
+            )));
+        }
         let source = Path::new(&output_directory);
         let plan = current_ecu(&operation, source)?;
         let expected = expected_ecu_files(&operation, &plan, source)?;
@@ -315,6 +339,16 @@ pub(super) async fn verify_ecu(
     output_directory: String,
 ) -> Result<Reply<RunReport>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
+        if state
+            .capabilities()
+            .map_err(integration_failure)?
+            .delivery_mode
+            .is_config_only()
+        {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.config_only_no_host_build"
+            )));
+        }
         let operation = state
             .begin(
                 &fingerprint,
@@ -322,6 +356,11 @@ pub(super) async fn verify_ecu(
                 OperationKind::Native,
             )
             .map_err(integration_failure)?;
+        if operation.snapshot.delivery_mode.is_config_only() {
+            return Err(integration_failure(autosar_config_core::product_message!(
+                "backend.delivery.config_only_no_host_build"
+            )));
+        }
         let source = Path::new(&output_directory);
         let plan = current_ecu(&operation, source)?;
         let expected = expected_ecu_files(&operation, &plan, source)?;

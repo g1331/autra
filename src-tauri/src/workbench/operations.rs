@@ -1,5 +1,6 @@
 use super::{AppState, Reply, Session};
 use autosar_config_core::Workspace;
+use autosar_config_core::arxml::DeliveryMode;
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use serde::Serialize;
@@ -22,6 +23,7 @@ pub(crate) struct Snapshot {
     pub workspace: Option<Arc<Workspace>>,
     pub tools: Option<Arc<ExecutionSettings>>,
     pub target: BuildTarget,
+    pub delivery_mode: DeliveryMode,
     pub(super) fingerprint: String,
 }
 

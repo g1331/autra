@@ -217,11 +217,12 @@ start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_U
         })
     }
 
-    pub(crate) fn render_ecu_sources(
+    pub(crate) fn render_ecu_sources_for_mode(
         &self,
         target: BuildTarget,
+        delivery_mode: crate::arxml::DeliveryMode,
     ) -> Result<(super::outputs::EcuFiles, String), Vec<PlanDiagnostic>> {
-        super::ecu_config::files(self, target)
+        super::ecu_config::files(self, target, delivery_mode)
     }
 }
 

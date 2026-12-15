@@ -2,6 +2,7 @@ import type { Text } from '../../i18n';
 import type {
   BuildResult,
   BuildTarget,
+  DeliveryMode,
   GenerateResult,
   GenerationPreview,
   Issue,
@@ -21,6 +22,7 @@ export type DeliveryState = {
   generationPreview: GenerationPreview | null;
   generationPreviewPath: string;
   generationKind: 'project' | 'handoff';
+  deliveryMode: DeliveryMode;
   buildTarget: BuildTarget;
   buildDirectory: string;
   built: BuildResult | null;
@@ -51,6 +53,7 @@ export function initialDeliveryState(): DeliveryState {
     generationPreview: null,
     generationPreviewPath: '',
     generationKind: 'project',
+    deliveryMode: 'standalone-virtual-ecu',
     buildTarget: 'windows-x64-controlled-v1',
     buildDirectory: '',
     built: null,

@@ -1,3 +1,4 @@
+use autosar_config_core::DeliveryMode;
 use autosar_config_core::report::ReportFormat;
 use autosar_config_core::target::BuildTarget;
 use std::path::PathBuf;
@@ -42,12 +43,6 @@ impl ValidateOutputFormat {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum GenerateMode {
-    Standalone,
-    ConfigOnly,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     Help(Option<&'static str>),
@@ -60,7 +55,7 @@ pub(crate) enum Command {
     Generate {
         project: PathBuf,
         out: PathBuf,
-        mode: GenerateMode,
+        mode: Option<DeliveryMode>,
         target: BuildTarget,
         handoff: bool,
     },
@@ -232,7 +227,7 @@ fn parse_validate(args: &[String]) -> Result<Command, String> {
 fn parse_generate(args: &[String]) -> Result<Command, String> {
     let mut project: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
-    let mut mode = GenerateMode::Standalone;
+    let mut mode: Option<DeliveryMode> = None;
     let mut target = default_host_target();
     let mut handoff = false;
     let mut positional_only = false;
@@ -257,15 +252,17 @@ fn parse_generate(args: &[String]) -> Result<Command, String> {
                 }
                 "--mode" | "-m" => {
                     let raw = take_flag_value(args, &mut index, flag, inline)?;
-                    mode = match raw.trim().to_ascii_lowercase().as_str() {
-                        "standalone" => GenerateMode::Standalone,
-                        "config-only" => GenerateMode::ConfigOnly,
+                    mode = Some(match raw.trim().to_ascii_lowercase().as_str() {
+                        "standalone" | "standalone-virtual-ecu" => {
+                            DeliveryMode::StandaloneVirtualEcu
+                        }
+                        "config-only" => DeliveryMode::ConfigOnly,
                         other => {
                             return Err(format!(
-                                "invalid --mode value '{other}' (expected standalone or config-only)"
+                                "invalid --mode value '{other}' (expected standalone, standalone-virtual-ecu, or config-only)"
                             ));
                         }
-                    };
+                    });
                 }
                 "--target" | "-t" => {
                     let raw = take_flag_value(args, &mut index, flag, inline)?;
@@ -288,7 +285,7 @@ fn parse_generate(args: &[String]) -> Result<Command, String> {
     }
 
     let project = project.ok_or_else(|| {
-        "missing required <project> path (usage: autra generate <project> --out <dir> [--mode standalone])".to_owned()
+        "missing required <project> path (usage: autra generate <project> --out <dir> [--mode standalone|standalone-virtual-ecu|config-only])".to_owned()
     })?;
     let out = out.ok_or_else(|| "missing required --out <dir> option for generate".to_owned())?;
 
@@ -443,11 +440,11 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                3  Failed to load project or write report\n"
         }
         Some("generate") => {
-            "Usage: autra generate <project> --out <dir> [--mode standalone] [--target <id>] [--handoff]\n\n\
-             Generate an offline C99 AUTOSAR ECU delivery package.\n\n\
+            "Usage: autra generate <project> --out <dir> [--mode standalone|standalone-virtual-ecu|config-only] [--target <id>] [--handoff]\n\n\
+             Generate an offline C99 AUTOSAR ECU delivery package or config-only GenData layer.\n\n\
              Options:\n  \
                -o, --out <dir>       Destination directory for generated delivery\n  \
-               -m, --mode <mode>     Delivery mode: standalone (default)\n  \
+               -m, --mode <mode>     Delivery mode: standalone / standalone-virtual-ecu (default) or config-only\n  \
                -t, --target <id>     Build target: linux-x64-controlled-v1 or windows-x64-controlled-v1\n  \
                    --handoff         Include sealed handoff metadata\n  \
                -h, --help            Print help\n"
@@ -535,7 +532,34 @@ mod tests {
             Command::Generate {
                 project: PathBuf::from("demo.autra"),
                 out: PathBuf::from("dist"),
-                mode: GenerateMode::ConfigOnly,
+                mode: Some(DeliveryMode::ConfigOnly),
+                target: default_host_target(),
+                handoff: false,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "generate",
+                "demo.autra",
+                "--out",
+                "dist",
+                "--mode=standalone-virtual-ecu"
+            ]))
+            .unwrap(),
+            Command::Generate {
+                project: PathBuf::from("demo.autra"),
+                out: PathBuf::from("dist"),
+                mode: Some(DeliveryMode::StandaloneVirtualEcu),
+                target: default_host_target(),
+                handoff: false,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&["generate", "demo.autra", "--out", "dist"])).unwrap(),
+            Command::Generate {
+                project: PathBuf::from("demo.autra"),
+                out: PathBuf::from("dist"),
+                mode: None,
                 target: default_host_target(),
                 handoff: false,
             }

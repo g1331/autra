@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Ban,
   CircleCheck,
   CircleDashed,
   CircleX,
@@ -7,6 +8,7 @@ import {
   ExternalLink,
   FolderOpen,
   History,
+  Layers,
   LoaderCircle,
   RotateCcw,
 } from 'lucide-react';
@@ -19,7 +21,7 @@ import { useLocale } from '../../i18n';
 import type { StageState } from './stages';
 import { targetLabel } from '../../shared/ui/labels';
 import { displayPath } from '../../pathDisplay';
-import type { BuildTarget } from '../../ipc/types';
+import type { BuildTarget, DeliveryMode } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
 import { projectNeedsSave } from '../project/state';
 import type { Workbench } from '../../app/useWorkbench';
@@ -37,6 +39,7 @@ export function IntegrationDelivery({
   const {
     workspace,
     native,
+    deliveryMode,
     ecuOutputDirectory: output,
     buildDirectory,
     buildTarget: target,
@@ -50,6 +53,7 @@ export function IntegrationDelivery({
   } = controller;
   if (!workspace) return null;
   const busy = Boolean(controller.busy);
+  const configOnly = deliveryMode === 'config-only';
   const sourceReady = !projectNeedsSave(controller) && !controller.unapplied;
   const command = (id: string) => commandById(controller, id);
   const handoff = controller.generationKind === 'handoff';
@@ -68,6 +72,13 @@ export function IntegrationDelivery({
     stale: History,
   };
   const downstream = (state: StageState): StageState => (sourceReady ? state : 'stale');
+  const pipelineTail = configOnly
+    ? ([['shell.stage.generate', controller.stages.generate.state]] as const)
+    : ([
+        ['shell.stage.generate', controller.stages.generate.state],
+        ['shell.stage.build', controller.stages.build.state],
+        ['shell.stage.host', controller.stages.virtual.state],
+      ] as const);
   const stages: [string, StageState, string][] = [
     [
       t('shell.stage.save'),
@@ -79,41 +90,41 @@ export function IntegrationDelivery({
       downstream(controller.stages.validate.state),
       sourceReady ? labels[controller.stages.validate.state] : t('shell.stage.revalidate'),
     ],
-    ...(
-      [
-        ['shell.stage.generate', controller.stages.generate.state],
-        ['shell.stage.build', controller.stages.build.state],
-        ['shell.stage.host', controller.stages.virtual.state],
-      ] as const
-    ).map(([name, state]): [string, StageState, string] => [
+    ...pipelineTail.map(([name, state]): [string, StageState, string] => [
       t(name),
       downstream(state),
       labels[downstream(state)],
     ]),
   ];
   // The latest result of this page's own steps; never a hint left over from before.
-  const failed = (['virtual', 'build', 'generate'] as const).find(
-    (key) => controller.stages[key].state === 'failed',
-  );
+  const trackedStages = configOnly
+    ? (['generate'] as const)
+    : (['virtual', 'build', 'generate'] as const);
+  const failed = trackedStages.find((key) => controller.stages[key].state === 'failed');
   const guidance = busy
     ? t('shell.busy', { operation: text(controller.busy) })
     : failed
       ? t('shell.delivery.failedStage', { detail: text(controller.stages[failed].detail) })
-      : verified
+      : !configOnly && verified
         ? verified.passed
           ? t('shell.delivery.verified')
           : t('shell.delivery.verifyFailed')
-        : built
+        : !configOnly && built
           ? t('shell.delivery.built', { path: displayPath(built.binaryPath) })
           : generated
-            ? t('shell.delivery.generated', {
+            ? t(configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated', {
                 count: generated.files.length,
                 directory: displayPath(generated.outputDirectory),
               })
             : preview
               ? t('shell.delivery.previewed', { count: preview.files.length })
-              : t('shell.delivery.directoryHint');
+              : t(
+                  configOnly
+                    ? 'shell.delivery.directoryHintConfigOnly'
+                    : 'shell.delivery.directoryHint',
+                );
   const buildOrVerifySucceeded =
+    !configOnly &&
     !busy &&
     !failed &&
     Boolean(
@@ -122,7 +133,20 @@ export function IntegrationDelivery({
       controller.stages.build.state === 'done' ||
       controller.stages.virtual.state === 'done',
     );
-  const guidanceSuccess = !busy && !failed && Boolean(verified?.passed || built || generated);
+  const guidanceSuccess =
+    !busy && !failed && Boolean((!configOnly && (verified?.passed || built)) || generated);
+  const deliveryModeOptions: { value: DeliveryMode; title: string; summary: string }[] = [
+    {
+      value: 'standalone-virtual-ecu',
+      title: t('shell.delivery.modeStandalone'),
+      summary: t('shell.delivery.modeStandaloneSummary'),
+    },
+    {
+      value: 'config-only',
+      title: t('shell.delivery.modeConfigOnly'),
+      summary: t('shell.delivery.modeConfigOnlySummary'),
+    },
+  ];
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const canRestoreDefaults = Boolean(
     projectPaths &&
@@ -149,8 +173,10 @@ export function IntegrationDelivery({
       <div className="section-header">
         <div>
           <p className="eyebrow">{t('shell.delivery.eyebrow')}</p>
-          <h2>{t('shell.delivery.title')}</h2>
-          <p>{t('shell.delivery.description')}</p>
+          <h2>{t(configOnly ? 'shell.delivery.configOnlyTitle' : 'shell.delivery.title')}</h2>
+          <p>
+            {t(configOnly ? 'shell.delivery.configOnlyDescription' : 'shell.delivery.description')}
+          </p>
         </div>
         {projectPaths ? (
           <div className="section-actions">
@@ -210,18 +236,50 @@ export function IntegrationDelivery({
       <section className="delivery-step">
         <h3>{t('shell.stage.generate')}</h3>
         <div className="form-fields">
-          <label>
-            {t('shell.delivery.target')}
-            <SelectField
-              ariaLabel={t('shell.delivery.target')}
-              value={target}
-              disabled={busy}
-              onValueChange={(next) => void controller.changeTarget(next as BuildTarget)}
-              options={(['windows-x64-controlled-v1', 'linux-x64-controlled-v1'] as const).map(
-                (value) => ({ value, label: targetLabel(value) }),
-              )}
-            />
-          </label>
+          <div className="delivery-mode-field">
+            <span className="delivery-mode-label" id="delivery-mode-heading">
+              {t('shell.delivery.modeLabel')}
+            </span>
+            <div
+              className="delivery-mode-group"
+              role="radiogroup"
+              aria-labelledby="delivery-mode-heading"
+              data-testid="delivery-mode-selector"
+            >
+              {deliveryModeOptions.map((option) => {
+                const selected = deliveryMode === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={busy || !native}
+                    className={`delivery-mode-option${selected ? ' is-selected' : ''}`}
+                    data-testid={`delivery-mode-${option.value}`}
+                    onClick={() => void controller.changeDeliveryMode?.(option.value)}
+                  >
+                    <span className="delivery-mode-option-title">{option.title}</span>
+                    <span className="delivery-mode-option-summary">{option.summary}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {!configOnly ? (
+            <label>
+              {t('shell.delivery.target')}
+              <SelectField
+                ariaLabel={t('shell.delivery.target')}
+                value={target}
+                disabled={busy}
+                onValueChange={(next) => void controller.changeTarget(next as BuildTarget)}
+                options={(['windows-x64-controlled-v1', 'linux-x64-controlled-v1'] as const).map(
+                  (value) => ({ value, label: targetLabel(value) }),
+                )}
+              />
+            </label>
+          ) : null}
           <label>
             {t('shell.delivery.output')}
             <div className="path-picker">
@@ -271,73 +329,110 @@ export function IntegrationDelivery({
         </div>
         {/* Generation itself is confirmed in the preview dialog, once. */}
         <CommandActions
-          actions={[
-            {
-              command: command('preview'),
-              className: 'primary-button',
-            },
-            { command: command('preflight') },
-          ]}
+          actions={
+            configOnly
+              ? [
+                  {
+                    command: command('preview'),
+                    className: 'primary-button',
+                  },
+                ]
+              : [
+                  {
+                    command: command('preview'),
+                    className: 'primary-button',
+                  },
+                  { command: command('preflight') },
+                ]
+          }
         />
       </section>
-      <section className="delivery-step">
-        <h3>{t('shell.stage.build')}</h3>
-        <div className="form-fields">
-          <label>
-            {t('shell.delivery.buildDirectory')}
-            <div className="path-picker">
-              <input
-                aria-label={t('shell.delivery.buildDirectory')}
-                value={displayPath(buildDirectory)}
-                disabled={busy}
-                onChange={(e) => changeBuildDirectory(e.target.value)}
-                onBlur={() =>
-                  void controller.persistProjectPaths?.({
-                    ecuOutputDirectory: null,
-                    buildDirectory,
-                    dbcExportDirectory: null,
-                  })
-                }
-              />
-              {choose(
-                (path) => changeBuildDirectory(path, true),
-                buildDirectory || projectPaths?.projectRoot,
-              )}
-              <Tooltip label={t('action.openInFileManager')}>
-                <button
-                  type="button"
-                  className="icon-button"
-                  data-testid="delivery-open-build-dir"
-                  aria-label={t('action.openInFileManager')}
-                  disabled={busy || !native || !buildDirectory.trim()}
-                  onClick={() => void controller.openInFileManager?.(buildDirectory)}
-                >
-                  <ExternalLink size={iconSize.control} aria-hidden="true" />
-                </button>
-              </Tooltip>
+      {configOnly ? (
+        <section
+          className="delivery-step delivery-boundary-section"
+          data-testid="delivery-config-only-boundary"
+        >
+          <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
+          <div className="delivery-boundary-grid">
+            <div className="delivery-boundary-card is-included">
+              <div className="delivery-boundary-head">
+                <Layers size={iconSize.inline} aria-hidden="true" />
+                <strong>{t('shell.delivery.configOnlyIncludedTitle')}</strong>
+              </div>
+              <p>{t('shell.delivery.configOnlyIncludedBody')}</p>
             </div>
-          </label>
-        </div>
-        <CommandActions
-          actions={[
-            {
-              command: command('build-ecu'),
-              className: 'primary-button',
-            },
-          ]}
-        />
-      </section>
-      <section className="delivery-step">
-        <h3>{t('shell.stage.host')}</h3>
-        <CommandActions
-          actions={[
-            {
-              command: command('verify-ecu'),
-              className: 'primary-button',
-            },
-          ]}
-        />
-      </section>
+            <div className="delivery-boundary-card is-excluded">
+              <div className="delivery-boundary-head">
+                <Ban size={iconSize.inline} aria-hidden="true" />
+                <strong>{t('shell.delivery.configOnlyExcludedTitle')}</strong>
+              </div>
+              <p>{t('shell.delivery.configOnlyExcludedBody')}</p>
+            </div>
+          </div>
+          <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
+        </section>
+      ) : (
+        <>
+          <section className="delivery-step">
+            <h3>{t('shell.stage.build')}</h3>
+            <div className="form-fields">
+              <label>
+                {t('shell.delivery.buildDirectory')}
+                <div className="path-picker">
+                  <input
+                    aria-label={t('shell.delivery.buildDirectory')}
+                    value={displayPath(buildDirectory)}
+                    disabled={busy}
+                    onChange={(e) => changeBuildDirectory(e.target.value)}
+                    onBlur={() =>
+                      void controller.persistProjectPaths?.({
+                        ecuOutputDirectory: null,
+                        buildDirectory,
+                        dbcExportDirectory: null,
+                      })
+                    }
+                  />
+                  {choose(
+                    (path) => changeBuildDirectory(path, true),
+                    buildDirectory || projectPaths?.projectRoot,
+                  )}
+                  <Tooltip label={t('action.openInFileManager')}>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      data-testid="delivery-open-build-dir"
+                      aria-label={t('action.openInFileManager')}
+                      disabled={busy || !native || !buildDirectory.trim()}
+                      onClick={() => void controller.openInFileManager?.(buildDirectory)}
+                    >
+                      <ExternalLink size={iconSize.control} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+              </label>
+            </div>
+            <CommandActions
+              actions={[
+                {
+                  command: command('build-ecu'),
+                  className: 'primary-button',
+                },
+              ]}
+            />
+          </section>
+          <section className="delivery-step">
+            <h3>{t('shell.stage.host')}</h3>
+            <CommandActions
+              actions={[
+                {
+                  command: command('verify-ecu'),
+                  className: 'primary-button',
+                },
+              ]}
+            />
+          </section>
+        </>
+      )}
       <div
         className={`page-guidance delivery-result-bar${failed ? ' error' : guidanceSuccess ? ' success' : ''}`}
       >
@@ -354,7 +449,7 @@ export function IntegrationDelivery({
           <span role="status">{guidance}</span>
         </div>
         <div className="delivery-result-actions">
-          {!busy && !failed && (built || generated) ? (
+          {!busy && !failed && ((!configOnly && built) || generated) ? (
             <>
               <button
                 type="button"
@@ -362,7 +457,7 @@ export function IntegrationDelivery({
                 data-testid="delivery-result-open-fm"
                 onClick={() =>
                   void controller.openInFileManager?.(
-                    built ? built.binaryPath : generated!.outputDirectory,
+                    !configOnly && built ? built.binaryPath : generated!.outputDirectory,
                   )
                 }
               >
@@ -370,7 +465,9 @@ export function IntegrationDelivery({
                 {t('action.openInFileManager')}
               </button>
               <CopyText
-                text={displayPath(built ? built.binaryPath : generated!.outputDirectory)}
+                text={displayPath(
+                  !configOnly && built ? built.binaryPath : generated!.outputDirectory,
+                )}
                 label={t('action.copyPath')}
               />
             </>
@@ -389,8 +486,10 @@ export function IntegrationDelivery({
           ) : null}
         </div>
       </div>
-      {built && <OwnedLog text={built.log} label={t('shell.delivery.buildLog')} />}
-      {verified && <OwnedLog text={verified.log} label={t('shell.delivery.behaviorLog')} />}
+      {!configOnly && built && <OwnedLog text={built.log} label={t('shell.delivery.buildLog')} />}
+      {!configOnly && verified && (
+        <OwnedLog text={verified.log} label={t('shell.delivery.behaviorLog')} />
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 use crate::background;
 use crate::workbench::{AppState, Capabilities, ProjectPreferencePatch, RecentProjectKind, Reply};
+use autosar_config_core::arxml::DeliveryMode;
 use autosar_config_core::doctor::{ToolchainDoctorReport, ToolchainSmokeReport};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings, ToolPathOverrides};
 use std::sync::Arc;
@@ -39,6 +40,18 @@ pub(super) async fn select_build_target(
 ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         state.select_target(&fingerprint, target)
+    })
+    .await
+}
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn select_delivery_mode(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    mode: DeliveryMode,
+) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.select_delivery_mode(&fingerprint, mode)
     })
     .await
 }

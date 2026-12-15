@@ -17,6 +17,7 @@ fn prepared_pipeline_files(
 }
 
 mod c_analysis;
+mod config_only;
 mod delivery;
 mod host;
 mod integration;

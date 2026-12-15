@@ -24,6 +24,7 @@ use mode::{append_bswm_action_and_startup, append_comm_and_bswm_tables};
 pub(in crate::integration) fn files(
     plan: &ValidatedIntegrationPlan,
     target: BuildTarget,
+    delivery_mode: crate::arxml::DeliveryMode,
 ) -> Result<(outputs::EcuFiles, String), Vec<PlanDiagnostic>> {
     let description = plan.description();
     let composition = description.ecu_composition()?;
@@ -32,8 +33,9 @@ pub(in crate::integration) fn files(
     let communication = description.ecu_communication()?;
     let mode = description.ecu_mode()?;
     let symbolic = symbolic_names::Names::new(description)?;
-    let mut outputs = outputs::EcuOutputs::new(
+    let mut outputs = outputs::EcuOutputs::new_for_mode(
         target,
+        delivery_mode,
         description.dem.is_some(),
         !mode.network.can_sm.is_empty(),
         !mode.network.can_nm.is_empty(),
@@ -45,10 +47,26 @@ pub(in crate::integration) fn files(
         communication,
         authentication_group,
         &symbolic,
+        delivery_mode,
         &mut outputs,
     )?;
-    let os = emit_os_and_cfg_headers(description, communication, mode, &symbolic, &mut outputs)?;
-    emit_schm_and_target_headers(description, composition, com, mode, &os, &mut outputs)?;
+    let os = emit_os_and_cfg_headers(
+        description,
+        communication,
+        mode,
+        &symbolic,
+        delivery_mode,
+        &mut outputs,
+    )?;
+    emit_schm_and_target_headers(
+        description,
+        composition,
+        com,
+        mode,
+        &os,
+        delivery_mode,
+        &mut outputs,
+    )?;
 
     if let Some(config) = &description.dem {
         dem::emit(config, composition, &mut outputs)?;
@@ -56,20 +74,30 @@ pub(in crate::integration) fn files(
     persistence::emit(
         description.persistence.as_ref(),
         description.dem.as_ref(),
+        delivery_mode,
         &mut outputs,
     )?;
     let mut config = init_runtime_config_and_can(description, composition, communication);
-    let mut routing = build_signal_and_gateway_routes(description, com, &mut config)?;
+    let mut routing =
+        build_signal_and_gateway_routes(description, com, delivery_mode, &mut config)?;
     append_diagnostic_transport_config(description, mode, &symbolic, &mut routing, &mut config)?;
     network_management::emit(description, mode, &mut routing, &mut config, &mut outputs)?;
-    emit_post_build_modules(description, &symbolic, &mut routing, &mut outputs)?;
-    append_comm_and_bswm_tables(description, composition, com, mode, &mut config)?;
-    append_bswm_action_and_startup(mode, &mut config.private_functions)?;
-    append_stack_lifecycle(description, com, &mut config)?;
-    emit_host_frame_policy(description, composition, communication, &mut outputs)?;
+    emit_post_build_modules(
+        description,
+        &symbolic,
+        delivery_mode,
+        &mut routing,
+        &mut outputs,
+    )?;
+    if !delivery_mode.is_config_only() {
+        append_comm_and_bswm_tables(description, composition, com, mode, &mut config)?;
+        append_bswm_action_and_startup(mode, &mut config.private_functions)?;
+        append_stack_lifecycle(description, com, &mut config)?;
+        emit_host_frame_policy(description, composition, communication, &mut outputs)?;
+    }
     let readme = emit_schm_main_and_package_outputs(
         plan,
-        target,
+        (target, delivery_mode),
         composition,
         communication,
         authentication_group,

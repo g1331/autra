@@ -18,14 +18,15 @@ pub mod schema;
 pub mod target;
 pub mod verification;
 
-pub use arxml::Workspace;
+pub use arxml::{DeliveryMode, Workspace};
 pub use message::LocalizedText;
 pub use model::{
     BuildReport, GenerationPreview, GenerationPreviewFile, GenerationReport, Issue, RunReport,
     SavePreview, SavePreviewFile, WorkspaceHistoryState, WorkspaceView,
 };
 pub use prepared::{
-    ApplicationSource, PreparedProject, prepare_ecu_project, prepare_ecu_project_with_applications,
+    ApplicationSource, PreparedProject, prepare_ecu_project, prepare_ecu_project_for_mode,
+    prepare_ecu_project_with_applications,
 };
 
 mod target_spec;

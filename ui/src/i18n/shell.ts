@@ -4,6 +4,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       '尚未配置执行工具（{{detail, bare}}）：构建与主机验证需要它，配置编辑与源码生成不受影响。',
     'shell.delivery.previewed': '已预览 {{count}} 个文件，尚未写入。',
     'shell.delivery.generated': '已生成 {{count}} 个文件到 {{directory}}。下一步可构建。',
+    'shell.delivery.generatedConfigOnly':
+      '已生成 {{count}} 个纯配置层文件到 {{directory}}，可直接集成至外部工具链。',
     'shell.delivery.built': '构建完成：{{path}}。下一步可进行主机验证。',
     'shell.delivery.verifyFailed': '主机验证未通过，详见下方日志。',
     'shell.delivery.verified': '主机验证通过（在本机运行，不代表实机结果）。',
@@ -30,6 +32,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.verification_owned_failure': '受管失败验证',
     'shell.ipc.validate_project': '校验工程',
     'shell.ipc.select_build_target': '切换构建目标',
+    'shell.ipc.select_delivery_mode': '切换交付模式',
     'shell.ipc.save_project': '保存配置',
     'shell.ipc.save_integration': '保存标准输入',
     'shell.ipc.save_as_project_previewed': '另存为工程',
@@ -101,6 +104,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.apply_diagnostic_change': '应用诊断变更',
     'shell.delivery.directoryHint':
       '默认预填工程下的 generated 与 build 目录；构建仅覆盖空目录或既有 Autra 构建目录。',
+    'shell.delivery.directoryHintConfigOnly':
+      '默认预填工程下的 generated 目录；纯配置层仅刷新受控 GenData 目录，保留用户应用与外部工程文件。',
     'shell.delivery.customPathHint': '已记住本机自定义目录（仅存于本机设置，不写入工程仓库）。',
     'shell.drop.title': '松开以打开或导入',
     'shell.drop.subtitle': '支持 .autra 工程文件、workbench-project.json、.dbc 或 .arxml',
@@ -134,6 +139,23 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.eyebrow': '源码交付',
     'shell.delivery.title': '生成、构建与主机验证',
     'shell.delivery.description': '从已保存的标准输入生成 Windows／Linux x64 ECU 源码。',
+    'shell.delivery.configOnlyTitle': '生成纯配置层 (GenData)',
+    'shell.delivery.configOnlyDescription':
+      '从已保存的标准输入生成目标中立的 AUTOSAR 配置与接口层，直接接入外部芯片 SDK、IAR、GreenHills 或 CMake 工程。',
+    'shell.delivery.modeLabel': '交付形态',
+    'shell.delivery.modeStandalone': '独立虚拟 ECU 工程',
+    'shell.delivery.modeStandaloneSummary': '含 FreeRTOS 主机仿真、完整 BSW 与交互测试台',
+    'shell.delivery.modeConfigOnly': '纯配置层 (Config-Only / GenData)',
+    'shell.delivery.modeConfigOnlySummary': '仅标准配置头、PBcfg、RTE、MemMap 与轻量 CMake',
+    'shell.delivery.configOnlyBoundaryTitle': '纯配置层产物边界',
+    'shell.delivery.configOnlyIncludedTitle': '包含的标准配置层产物',
+    'shell.delivery.configOnlyIncludedBody':
+      '仅输出 {Module}_Cfg.h、{Module}_PBcfg.c、Rte*、SchM_*、Os_Cfg.h、{Mip}_MemMap.h、descriptions/、templates/、meta/ 追溯清单及轻量 CMakeLists.txt，零反向依赖主机仿真头；无需初始化本地 app/<SWC>.c 即可直接生成。',
+    'shell.delivery.configOnlyExcludedTitle': '不包含主机仿真与虚拟 ECU 二进制',
+    'shell.delivery.configOnlyExcludedBody':
+      '严格排除 FreeRTOS kernel/、integration/ 主机胶水（ecu_host_batch*、Fls_HostStore*、Ecu_RuntimeConfig.c）、bsw/mcal 运行时及虚拟 ECU 测试台二进制；需主机编译或仿真验证时请切换回“独立虚拟 ECU 工程”。',
+    'shell.delivery.configOnlyIntegrationHint':
+      '外部 CMake 工程可直接 add_subdirectory(...) 引用 autra_gendata 目标，或按 meta/gendata-manifest.json 将源码与头文件列表导入 IAR / GreenHills / 芯片 SDK。',
     'shell.delivery.liveSource': '用户应用源码',
     'shell.delivery.outsideProduct':
       '完整 SC1 工程等级复验与实机验证不在本产品内完成，需在目标环境另行进行。',
@@ -336,6 +358,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.reason.generateFirst': '先生成源码，再构建',
     'shell.reason.buildDirectory': '请填写或选择构建目录',
     'shell.reason.buildFirst': '先构建，再进行主机验证',
+    'shell.reason.configOnlyNoHost':
+      '纯配置层 (Config-Only) 不包含主机仿真工程；请切换至“独立虚拟 ECU 工程”后再执行',
     'shell.reason.noBackHistory': '没有可后退的导航历史',
     'shell.reason.noForwardHistory': '没有可前进的导航历史',
     'shell.reason.soleHomeTab': '架构全景是最后一个标签页，无法关闭',
@@ -502,6 +526,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       'Execution tools are not configured ({{detail, bare}}). Build and host verification need them; configuration editing and source generation are unaffected.',
     'shell.delivery.previewed': 'Previewed {{count}} files; nothing written yet.',
     'shell.delivery.generated': 'Generated {{count}} files in {{directory}}. Next, build.',
+    'shell.delivery.generatedConfigOnly':
+      'Generated {{count}} config-only (GenData) files in {{directory}}, ready for external toolchain integration.',
     'shell.delivery.built': 'Build complete: {{path}}. Next, verify on host.',
     'shell.delivery.verifyFailed': 'Host verification failed; see the log below.',
     'shell.delivery.verified':
@@ -529,6 +555,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.verification_owned_failure': 'Owned failure verification',
     'shell.ipc.validate_project': 'Validate project',
     'shell.ipc.select_build_target': 'Change build target',
+    'shell.ipc.select_delivery_mode': 'Change delivery mode',
     'shell.ipc.save_project': 'Save configuration',
     'shell.ipc.save_integration': 'Save standard inputs',
     'shell.ipc.save_as_project_previewed': 'Save as project',
@@ -600,6 +627,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.ipc.apply_diagnostic_change': 'Apply diagnostic change',
     'shell.delivery.directoryHint':
       'Defaults to generated and build folders under the project root; builds overwrite empty or existing Autra build directories only.',
+    'shell.delivery.directoryHintConfigOnly':
+      'Defaults to the generated folder under the project root; config-only refreshes managed GenData folders while preserving user application and external project files.',
     'shell.delivery.customPathHint':
       'Custom local directory remembered (stored locally, never written to the project repository).',
     'shell.drop.title': 'Drop to open or import',
@@ -636,6 +665,25 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.title': 'Generate, build and verify on host',
     'shell.delivery.description':
       'Generate Windows/Linux x64 ECU source from the saved standard inputs.',
+    'shell.delivery.configOnlyTitle': 'Generate Config-Only (GenData)',
+    'shell.delivery.configOnlyDescription':
+      'Generate target-neutral standard AUTOSAR configuration and interface files for external MCU SDKs, IAR, GreenHills, or CMake projects.',
+    'shell.delivery.modeLabel': 'Delivery mode',
+    'shell.delivery.modeStandalone': 'Standalone Virtual ECU',
+    'shell.delivery.modeStandaloneSummary':
+      'Includes FreeRTOS host simulation, bundled BSW, and interactive testbench',
+    'shell.delivery.modeConfigOnly': 'Config-Only / GenData',
+    'shell.delivery.modeConfigOnlySummary':
+      'Standard *_Cfg.h, *_PBcfg.c, RTE, MemMap, and minimal CMake only',
+    'shell.delivery.configOnlyBoundaryTitle': 'Config-Only artifact boundary',
+    'shell.delivery.configOnlyIncludedTitle': 'Included standard configuration layer',
+    'shell.delivery.configOnlyIncludedBody':
+      'Emits {Module}_Cfg.h, {Module}_PBcfg.c, Rte*, SchM_*, Os_Cfg.h, {Mip}_MemMap.h, descriptions/, templates/, meta/ traceability manifests, and a minimal CMakeLists.txt with zero host-simulation header dependencies. Can generate without initializing local app/<SWC>.c.',
+    'shell.delivery.configOnlyExcludedTitle': 'Excludes host simulation and virtual ECU binaries',
+    'shell.delivery.configOnlyExcludedBody':
+      'Strictly omits FreeRTOS kernel/, integration/ host glue (ecu_host_batch*, Fls_HostStore*, Ecu_RuntimeConfig.c), bundled bsw/mcal runtime, and virtual ECU testbench binaries. Switch back to Standalone Virtual ECU to build or verify on host.',
+    'shell.delivery.configOnlyIntegrationHint':
+      'External CMake projects can call add_subdirectory(...) and link autra_gendata, or import the exact file list from meta/gendata-manifest.json into IAR, GreenHills, or a vendor SDK.',
     'shell.delivery.liveSource': 'User application source',
     'shell.delivery.outsideProduct':
       'Full SC1 project-level revalidation and hardware verification happen outside this product, in the target environment.',
@@ -847,6 +895,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.reason.generateFirst': 'Generate the source before building',
     'shell.reason.buildDirectory': 'Enter or choose a build directory',
     'shell.reason.buildFirst': 'Build before verifying on host',
+    'shell.reason.configOnlyNoHost':
+      'Config-Only mode does not include a host simulation project; switch to Standalone Virtual ECU first',
     'shell.reason.noBackHistory': 'No previous navigation entry',
     'shell.reason.noForwardHistory': 'No forward navigation entry',
     'shell.reason.soleHomeTab': 'Architecture is the only open tab',

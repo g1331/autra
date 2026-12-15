@@ -169,6 +169,8 @@ export const commands = {
     __TAURI_INVOKE<Reply<null>>('configure_execution_tools', { fingerprint, tools }),
   selectBuildTarget: (fingerprint: string, target: BuildTarget) =>
     __TAURI_INVOKE<Reply<null>>('select_build_target', { fingerprint, target }),
+  selectDeliveryMode: (fingerprint: string, mode: DeliveryMode) =>
+    __TAURI_INVOKE<Reply<null>>('select_delivery_mode', { fingerprint, mode }),
   cancelOperation: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('cancel_operation', { fingerprint }),
   configureAutoReopenLastProject: (fingerprint: string, enabled: boolean) =>
@@ -522,6 +524,7 @@ export type Capabilities = {
   fingerprint: string;
   target: BuildTarget;
   targets: [BuildTarget, BuildTarget];
+  deliveryMode: DeliveryMode;
   nativeExecution: boolean;
   hasWorkspace: boolean;
   canUndo: boolean;
@@ -1197,6 +1200,8 @@ export type DefinitionDescriptor = {
   writable: boolean;
   reason: LocalizedText | null;
 };
+
+export type DeliveryMode = 'standalone-virtual-ecu' | 'config-only';
 
 export type DemContract = {
   blockId: number;
@@ -3473,6 +3478,13 @@ export type CommandMap = {
       target: Parameters<typeof commands.selectBuildTarget>[1];
     };
     result: Awaited<ReturnType<typeof commands.selectBuildTarget>>;
+  };
+  select_delivery_mode: {
+    args: {
+      fingerprint: Parameters<typeof commands.selectDeliveryMode>[0];
+      mode: Parameters<typeof commands.selectDeliveryMode>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.selectDeliveryMode>>;
   };
   cancel_operation: {
     args: { fingerprint: Parameters<typeof commands.cancelOperation>[0] };

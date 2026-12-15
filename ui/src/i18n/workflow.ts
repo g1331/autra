@@ -357,7 +357,10 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.save.summaryAfter': '修改后',
     'workflow.generation.handoffTitle': '导出 ECU 交接包',
     'workflow.generation.title': '生成源码',
+    'workflow.generation.configOnlyTitle': '生成纯配置层 (GenData)',
     'workflow.generation.explanation': '确认后写入预览中的文件；构建与主机验证需另行运行。',
+    'workflow.generation.configOnlyExplanation':
+      '确认后写入纯配置层 (GenData) 文件；不含主机仿真与 FreeRTOS 运行时，供外部工具链直接集成。',
     'workflow.generation.files': '生成文件',
     'workflow.generation.ownerUnavailable': '归属未知',
     'workflow.generation.owner': '归属',
@@ -778,8 +781,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.save.summaryAfter': 'After',
     'workflow.generation.handoffTitle': 'Export ECU handoff package',
     'workflow.generation.title': 'Generate source',
+    'workflow.generation.configOnlyTitle': 'Generate Config-Only (GenData)',
     'workflow.generation.explanation':
       'Confirming writes the previewed files; build and host verification run separately.',
+    'workflow.generation.configOnlyExplanation':
+      'Confirming writes the Config-Only (GenData) layer without host simulation or FreeRTOS runtime, ready for external toolchain integration.',
     'workflow.generation.files': 'Generated files',
     'workflow.generation.ownerUnavailable': 'Owner unknown',
     'workflow.generation.owner': 'Owner',
