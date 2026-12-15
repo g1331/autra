@@ -610,6 +610,137 @@
 .tb-dtc-snap-table .col-dtc-bits {
   width: auto;
 }
+.tb-dtc-snap-table .col-dtc-action {
+  width: 68px;
+  white-space: nowrap;
+}
+.tb-ff-meta-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.tb-ff-did-pill {
+  height: 21px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+.tb-ff-snap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tb-ff-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  font-size: 11.5px;
+}
+.tb-ff-status-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tb-ff-status-bits-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tb-ff-status-label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tb-ff-records {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tb-ff-record-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tb-ff-record-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.tb-ff-did-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.tb-ff-did-table th,
+.tb-ff-did-table td {
+  padding: 5px 6px;
+  font-size: 11.5px;
+}
+.tb-ff-did-table .col-ff-did {
+  width: 76px;
+  white-space: nowrap;
+}
+.tb-ff-did-table .col-ff-name {
+  width: 24%;
+}
+.tb-ff-did-table .col-ff-name .cell-ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-ff-did-table .col-ff-raw {
+  width: 24%;
+  white-space: normal;
+  word-break: break-word;
+}
+.tb-ff-did-table .col-ff-val {
+  width: auto;
+  overflow-wrap: anywhere;
+}
+.tb-ff-did-table .tb-sig-val-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tb-ff-state-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  font-size: 12px;
+}
+.tb-ff-state-box.is-negative {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.tb-ff-state-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text);
+}
+.tb-ff-state-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
 .tb-dtc-snapshot .eng-table th,
 .tb-dtc-snapshot .eng-table td {
   padding: 6px 8px;

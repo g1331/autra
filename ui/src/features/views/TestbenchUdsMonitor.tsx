@@ -1,10 +1,17 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, Copy, RefreshCw, RotateCcw } from 'lucide-react';
 import { useLocale } from '../../i18n';
-import type { UdsResponseView } from '../../ipc/types';
+import type { TestbenchDiagnosticInfo, UdsResponseView } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
-import { decodeIso14229DtcStatusBits, decodePrintableAsciiFromHex } from './TestbenchDtcDecoder';
+import {
+  buildUds1904RequestHex,
+  decodeIso14229DtcStatusBits,
+  decodePrintableAsciiFromHex,
+  formatFreezeFrameDidValue,
+  isUds1904Exchange,
+  resolveUdsSnapshotView,
+} from './TestbenchDtcDecoder';
 import type { UdsConsoleTab } from './TestbenchUdsConsole';
 
 function udsStatusLabel(status: UdsResponseView['status'], t: (key: string) => string): string {
@@ -21,6 +28,7 @@ function copyText(text: string) {
 }
 
 export function TestbenchUdsMonitor({
+  diag,
   udsHistory,
   bufferBytes,
   canInteract,
@@ -28,6 +36,7 @@ export function TestbenchUdsMonitor({
   onStepMs,
   onSelectUdsTab,
 }: {
+  diag?: TestbenchDiagnosticInfo | null;
   udsHistory: UdsResponseView[];
   bufferBytes: number;
   canInteract: boolean;
@@ -37,7 +46,10 @@ export function TestbenchUdsMonitor({
 }) {
   const { t, language } = useLocale();
   const snapPanelId = useId();
+  const ffPanelId = useId();
   const [snapCollapsed, setSnapCollapsed] = useState(false);
+  const [ffCollapsed, setFfCollapsed] = useState(false);
+  const snapshotSupported = Boolean(diag?.dem?.snapshotSupported);
 
   // Locate the most recent DTC read (0x59 02 / 0x59 0A) and whether a 0x54 clear followed it.
   const dtcSnapshot = useMemo(() => {
@@ -59,6 +71,19 @@ export function TestbenchUdsMonitor({
       clearedAfterRead,
     };
   }, [udsHistory]);
+
+  // Locate the most recent UDS 0x19 04 freeze-frame snapshot exchange.
+  const freezeFrameSnapshot = useMemo(() => {
+    const ffIdx = udsHistory.findIndex((item) => isUds1904Exchange(item));
+    if (ffIdx === -1) return null;
+    const item = udsHistory[ffIdx]!;
+    const clearIdx = udsHistory.findIndex(
+      (entry) => entry.status === 'positive' && entry.responseSid === 0x54,
+    );
+    const clearedAfterRead = clearIdx !== -1 && clearIdx < ffIdx;
+    const decoded = resolveUdsSnapshotView(item, diag);
+    return { item, decoded, clearedAfterRead };
+  }, [udsHistory, diag]);
 
   return (
     <div data-testid="tb-uds-detail">
@@ -136,12 +161,18 @@ export function TestbenchUdsMonitor({
                         <th scope="col" className="col-dtc-bits">
                           {t('editor.testbench.dtcSnapColBits')}
                         </th>
+                        {snapshotSupported ? (
+                          <th scope="col" className="col-dtc-action">
+                            {t('editor.testbench.dtcSnapActionFf')}
+                          </th>
+                        ) : null}
                       </tr>
                     </thead>
                     <tbody>
                       {dtcSnapshot.records.map((rec) => {
                         const bits = decodeIso14229DtcStatusBits(rec.statusByte);
                         const byteHex = `0x${rec.statusByte.toString(16).toUpperCase().padStart(2, '0')}`;
+                        const ffReq = buildUds1904RequestHex(rec.dtc, 0xff);
                         return (
                           <tr key={`${rec.dtcHex}-${rec.statusByte}`}>
                             <td className="mono cell-strong cell-nowrap">{rec.dtcHex}</td>
@@ -166,6 +197,24 @@ export function TestbenchUdsMonitor({
                                 )}
                               </div>
                             </td>
+                            {snapshotSupported ? (
+                              <td className="col-dtc-action cell-nowrap">
+                                <button
+                                  type="button"
+                                  className="ghost-button tb-jump-btn"
+                                  disabled={!canInteract}
+                                  title={t('editor.testbench.dtcSnapActionFfTitle', {
+                                    dtc: rec.dtcHex,
+                                  })}
+                                  onClick={() =>
+                                    onSendUds(ffReq, `Read Freeze-Frame ${rec.dtcHex}`)
+                                  }
+                                  data-testid={`tb-dtc-snap-ff-${rec.dtcHex}`}
+                                >
+                                  {t('editor.testbench.dtcSnapActionFf')}
+                                </button>
+                              </td>
+                            ) : null}
                           </tr>
                         );
                       })}
@@ -180,12 +229,246 @@ export function TestbenchUdsMonitor({
         </div>
       ) : null}
 
+      {/* Pinned Collapsible Latest Freeze-Frame Snapshot (0x19 04) */}
+      {freezeFrameSnapshot ? (
+        <div className="tb-dtc-snapshot tb-ff-snapshot" data-testid="tb-ff-snapshot">
+          <div className="tb-dtc-snap-head">
+            <span className="tb-pane-title">
+              {freezeFrameSnapshot.decoded
+                ? t('editor.testbench.ffSnapTitle', {
+                    dtc: freezeFrameSnapshot.decoded.dtcHex,
+                    epoch: freezeFrameSnapshot.item.epochMs,
+                  })
+                : freezeFrameSnapshot.item.nrcCode != null
+                  ? t('editor.testbench.ffSnapNegativeTitle', {
+                      nrc: `0x${freezeFrameSnapshot.item.nrcCode.toString(16).toUpperCase().padStart(2, '0')}`,
+                    })
+                  : t('editor.testbench.ffSnapTitle', {
+                      dtc: '0x19 04',
+                      epoch: freezeFrameSnapshot.item.epochMs,
+                    })}
+            </span>
+            <div className="tb-uds-inline">
+              <button
+                type="button"
+                className="ghost-button tb-jump-btn mono"
+                disabled={!canInteract}
+                onClick={() => onSendUds(freezeFrameSnapshot.item.requestHex, 'Refresh Snapshot')}
+                data-testid="tb-ff-snap-refresh"
+              >
+                <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                {t('editor.testbench.ffSnapRefresh')}
+              </button>
+              <button
+                type="button"
+                className="ghost-button tb-jump-btn"
+                aria-expanded={!ffCollapsed}
+                aria-controls={ffPanelId}
+                aria-label={
+                  ffCollapsed
+                    ? t('editor.testbench.ffSnapExpandAria')
+                    : t('editor.testbench.ffSnapCollapseAria')
+                }
+                title={
+                  ffCollapsed
+                    ? t('editor.testbench.ffSnapExpandAria')
+                    : t('editor.testbench.ffSnapCollapseAria')
+                }
+                onClick={() => setFfCollapsed((prev) => !prev)}
+                data-testid="tb-ff-snap-toggle"
+              >
+                <ChevronDown
+                  size={iconSize.inline}
+                  className="collapsible-chevron is-flip"
+                  data-open={!ffCollapsed ? 'true' : 'false'}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+          </div>
+
+          {freezeFrameSnapshot.clearedAfterRead ? (
+            <p className="tb-field-warn" role="status" data-testid="tb-ff-snap-cleared">
+              {t('editor.testbench.ffSnapCleared')}
+            </p>
+          ) : null}
+
+          <CollapsiblePanel open={!ffCollapsed} id={ffPanelId}>
+            <div className="tb-dtc-snap-body tb-ff-snap-body">
+              {freezeFrameSnapshot.item.status === 'negative' &&
+              freezeFrameSnapshot.item.nrcCode != null ? (
+                <div className="tb-ff-state-box is-negative" data-testid="tb-ff-snap-negative">
+                  <div className="tb-ff-state-head mono">
+                    <strong>
+                      NRC 0x
+                      {freezeFrameSnapshot.item.nrcCode.toString(16).toUpperCase().padStart(2, '0')}
+                    </strong>
+                    {freezeFrameSnapshot.item.nrcName ? (
+                      <span>{freezeFrameSnapshot.item.nrcName}</span>
+                    ) : null}
+                  </div>
+                  <p className="tb-ff-state-desc">
+                    {language === 'en'
+                      ? freezeFrameSnapshot.item.nrcDescriptionEn
+                      : freezeFrameSnapshot.item.nrcDescriptionZh}
+                  </p>
+                </div>
+              ) : freezeFrameSnapshot.decoded ? (
+                (() => {
+                  const snap = freezeFrameSnapshot.decoded!;
+                  const bits = decodeIso14229DtcStatusBits(snap.statusByte);
+                  const statusHex = `0x${snap.statusByte.toString(16).toUpperCase().padStart(2, '0')}`;
+                  const reqRecHex =
+                    snap.requestedRecordNumber != null
+                      ? `0x${snap.requestedRecordNumber.toString(16).toUpperCase().padStart(2, '0')}`
+                      : null;
+                  return (
+                    <>
+                      <div className="tb-ff-status-bar">
+                        <div className="tb-ff-status-id">
+                          <span className="mono cell-strong">{snap.dtcHex}</span>
+                          {snap.eventName ? (
+                            <span className="mono secondary" title={snap.eventName}>
+                              {snap.eventName}
+                            </span>
+                          ) : null}
+                          {reqRecHex ? (
+                            <span className="role-tag mono">
+                              {t('editor.testbench.ffSnapReqRecord', { hex: reqRecHex })}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="tb-ff-status-bits-wrap">
+                          <span className="secondary tb-ff-status-label">
+                            {t('editor.testbench.ffSnapStatusLabel')}
+                          </span>
+                          <span className="mono cell-strong">{statusHex}</span>
+                          <div className="tb-dtc-bits">
+                            {bits.length > 0 ? (
+                              bits.map((b) => (
+                                <span
+                                  key={b.code}
+                                  className={`tb-dtc-bit mono${b.tone === 'error' ? ' is-error' : b.tone === 'warning' ? ' is-warning' : ''}`}
+                                  title={language === 'en' ? b.en : b.zh}
+                                >
+                                  {b.code}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="secondary mono">0x00</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {snap.parseError ? (
+                        <p
+                          className="tb-field-warn"
+                          role="status"
+                          data-testid="tb-ff-snap-parse-err"
+                        >
+                          {t('editor.testbench.ffSnapParseError', { reason: snap.parseError })}
+                        </p>
+                      ) : null}
+
+                      {snap.records.length > 0 ? (
+                        <div className="tb-ff-records">
+                          {snap.records.map((rec) => (
+                            <div
+                              key={`${rec.recordNumber}-${rec.didCount}`}
+                              className="tb-ff-record-group"
+                              data-testid={`tb-ff-record-${rec.recordNumber}`}
+                            >
+                              <div className="tb-ff-record-head mono">
+                                {t('editor.testbench.ffSnapRecordGroup', {
+                                  num: rec.recordNumber,
+                                  hex: rec.recordHex,
+                                  count: rec.didCount,
+                                })}
+                              </div>
+                              <div className="eng-table-wrap">
+                                <table className="eng-table tb-ff-did-table">
+                                  <thead>
+                                    <tr>
+                                      <th scope="col" className="col-ff-did">
+                                        {t('editor.testbench.ffSnapColDid')}
+                                      </th>
+                                      <th scope="col" className="col-ff-name">
+                                        {t('editor.testbench.ffSnapColName')}
+                                      </th>
+                                      <th scope="col" className="col-ff-raw">
+                                        {t('editor.testbench.ffSnapColRaw')}
+                                      </th>
+                                      <th scope="col" className="col-ff-val">
+                                        {t('editor.testbench.ffSnapColDecoded')}
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {rec.dids.map((didItem) => {
+                                      const formatted = formatFreezeFrameDidValue(didItem.dataHex);
+                                      return (
+                                        <tr
+                                          key={`${rec.recordNumber}-${didItem.didHex}`}
+                                          data-testid={`tb-ff-did-${rec.recordNumber}-${didItem.didHex}`}
+                                        >
+                                          <td className="mono cell-strong cell-nowrap">
+                                            {didItem.didHex}
+                                          </td>
+                                          <td
+                                            className="mono col-ff-name"
+                                            title={didItem.name ?? undefined}
+                                          >
+                                            <span className="cell-ellipsis">
+                                              {didItem.name ?? '—'}
+                                            </span>
+                                          </td>
+                                          <td className="mono col-ff-raw">{formatted.rawHex}</td>
+                                          <td className="mono col-ff-val">
+                                            <div className="tb-sig-val-stack">
+                                              <strong>{formatted.primary}</strong>
+                                              {formatted.secondary ? (
+                                                <span className="secondary tb-sig-val-sub">
+                                                  {formatted.secondary}
+                                                </span>
+                                              ) : null}
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="tb-ff-state-box" data-testid="tb-ff-snap-empty">
+                          <div className="tb-ff-state-head">
+                            <strong>{t('editor.testbench.ffSnapEmptyTitle')}</strong>
+                          </div>
+                          <p className="tb-ff-state-desc">
+                            {t('editor.testbench.ffSnapEmptyDesc', { status: statusHex })}
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()
+              ) : null}
+            </div>
+          </CollapsiblePanel>
+        </div>
+      ) : null}
+
       {/* UDS Exchange History Feed */}
       <div className="tb-uds-detail">
         {udsHistory.length > 0 ? (
           udsHistory.map((item, idx) => {
             const asciiDid = decodePrintableAsciiFromHex(item.didDataHex);
             const nrc = item.nrcCode;
+            const decodedSnapshot = resolveUdsSnapshotView(item, diag);
             return (
               <div
                 key={`${item.epochMs}-${item.requestHex}-${idx}`}
@@ -314,6 +597,24 @@ export function TestbenchUdsMonitor({
                         {item.dtcStatusAvailabilityMask != null
                           ? ` (mask 0x${item.dtcStatusAvailabilityMask.toString(16).toUpperCase().padStart(2, '0')})`
                           : ''}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {decodedSnapshot ? (
+                    <>
+                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedSnapshot')}</span>
+                      <span className="tb-uds-v mono">
+                        {decodedSnapshot.records.length > 0
+                          ? t('editor.testbench.udsDecodedSnapshotCount', {
+                              dtc: decodedSnapshot.dtcHex,
+                              status: `0x${decodedSnapshot.statusByte.toString(16).toUpperCase().padStart(2, '0')}`,
+                              count: decodedSnapshot.records.length,
+                            })
+                          : t('editor.testbench.udsDecodedSnapshotEmpty', {
+                              dtc: decodedSnapshot.dtcHex,
+                              status: `0x${decodedSnapshot.statusByte.toString(16).toUpperCase().padStart(2, '0')}`,
+                            })}
                       </span>
                     </>
                   ) : null}

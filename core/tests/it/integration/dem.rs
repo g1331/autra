@@ -148,3 +148,43 @@ fn snapshot_records_require_an_exact_nvm_image_and_matching_reader() {
         "{issues:?}"
     );
 }
+
+#[test]
+fn testbench_catalog_exposes_dem_freeze_frame_aging_and_snapshot_support() {
+    use autosar_config_core::integration::testbench::TestbenchCatalog;
+
+    let baseline_plan = build(&crate::support::uds::sources()).unwrap();
+    let baseline_catalog = TestbenchCatalog::from_plan(baseline_plan.description());
+    let baseline_dem = baseline_catalog
+        .diagnostic
+        .as_ref()
+        .and_then(|d| d.dem.as_ref())
+        .expect("baseline dem catalog");
+    assert!(
+        !baseline_dem.snapshot_supported,
+        "0x19 04 is not enabled in baseline UDS sources"
+    );
+    assert!(baseline_dem.events[0].freeze_frame_records.is_empty());
+    assert!(baseline_dem.events[0].freeze_frame_dids.is_empty());
+    assert_eq!(baseline_dem.events[0].aging_threshold, None);
+
+    let snapshot_sources =
+        crate::support::uds::snapshot_records(crate::support::uds::sources(), "2");
+    let snapshot_plan = build(&snapshot_sources).unwrap();
+    let snapshot_catalog = TestbenchCatalog::from_plan(snapshot_plan.description());
+    let snapshot_dem = snapshot_catalog
+        .diagnostic
+        .as_ref()
+        .and_then(|d| d.dem.as_ref())
+        .expect("snapshot dem catalog");
+    assert!(snapshot_dem.snapshot_supported);
+    let event = &snapshot_dem.events[0];
+    assert_eq!(event.dtc, 0x123456);
+    assert_eq!(event.aging_threshold, Some(2));
+    assert_eq!(event.freeze_frame_records, vec![3]);
+    assert_eq!(event.freeze_frame_dids.len(), 1);
+    assert_eq!(event.freeze_frame_dids[0].did, 0x1234);
+    assert_eq!(event.freeze_frame_dids[0].hex, "0x1234");
+    assert_eq!(event.freeze_frame_dids[0].byte_length, 4);
+    assert!(!event.freeze_frame_dids[0].name.is_empty());
+}

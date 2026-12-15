@@ -12,8 +12,9 @@ use super::uds::{
 };
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchChannelMode, TestbenchDemEvent, TestbenchDemInfo,
-    TestbenchDiagnosticInfo, TestbenchDirection, TestbenchFrame, TestbenchSignal,
-    TestbenchSignalKind, TestbenchSignalValue, UdsResponseStatus, VirtualEcuCanRequest,
+    TestbenchDiagnosticInfo, TestbenchDirection, TestbenchFrame, TestbenchFreezeFrameDid,
+    TestbenchSignal, TestbenchSignalKind, TestbenchSignalValue, UdsResponseStatus,
+    VirtualEcuCanRequest,
 };
 use std::collections::BTreeMap;
 
@@ -221,12 +222,29 @@ fn isotp_and_uds_positive_and_negative_parsing() {
 
     let dem_info = TestbenchDemInfo {
         status_mask: 0x7F,
+        snapshot_supported: true,
         events: vec![TestbenchDemEvent {
             event_id: 1,
             name: "Ev_CanBusTimeout".into(),
             dtc: 0xC10087,
             dtc_hex: "0xC10087".into(),
             immediate: true,
+            aging_threshold: Some(2),
+            freeze_frame_records: vec![0x01, 0x03],
+            freeze_frame_dids: vec![
+                TestbenchFreezeFrameDid {
+                    did: 0x1234,
+                    hex: "0x1234".into(),
+                    name: "VehicleSpeed".into(),
+                    byte_length: 4,
+                },
+                TestbenchFreezeFrameDid {
+                    did: 0xF101,
+                    hex: "0xF101".into(),
+                    name: "SupplyVoltage".into(),
+                    byte_length: 2,
+                },
+            ],
         }],
     };
     let dtc_count = parse_uds_response_with_context(
@@ -1815,4 +1833,118 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
     assert_eq!(blob_sig.bit_length, 32);
     assert_eq!(blob_sig.initial_bytes_hex.as_deref(), Some("01 A2 FF 3C"));
     assert_eq!(blob_sig.signal_group.as_deref(), Some("SensorDataGroup"));
+}
+
+#[test]
+fn parses_uds_0x19_04_freeze_frame_snapshots_and_edge_cases() {
+    let dem_info = TestbenchDemInfo {
+        status_mask: 0x7F,
+        snapshot_supported: true,
+        events: vec![TestbenchDemEvent {
+            event_id: 1,
+            name: "Ev_OverVoltage".into(),
+            dtc: 0x123456,
+            dtc_hex: "0x123456".into(),
+            immediate: true,
+            aging_threshold: Some(2),
+            freeze_frame_records: vec![0x01, 0x03],
+            freeze_frame_dids: vec![
+                TestbenchFreezeFrameDid {
+                    did: 0x1234,
+                    hex: "0x1234".into(),
+                    name: "BatteryVoltage".into(),
+                    byte_length: 4,
+                },
+                TestbenchFreezeFrameDid {
+                    did: 0x2001,
+                    hex: "0x2001".into(),
+                    name: "CoolantTemp".into(),
+                    byte_length: 2,
+                },
+            ],
+        }],
+    };
+
+    // Case 1: Positive 0x59 04 with 2 records (0xFF query), 2 DIDs in record #1, 1 DID in record #3
+    let multi = parse_uds_response_with_context(
+        &[0x19, 0x04, 0x12, 0x34, 0x56, 0xFF],
+        Some(&[
+            0x59, 0x04, 0x12, 0x34, 0x56, 0x2F, // header: DTC 0x123456, status 0x2F
+            0x01, 0x02, // Record #1, 2 DIDs
+            0x12, 0x34, 0x11, 0x22, 0x33, 0x44, // DID 0x1234 (4B)
+            0x20, 0x01, 0x00, 0x5A, // DID 0x2001 (2B = 90)
+            0x03, 0x01, // Record #3, 1 DID
+            0x12, 0x34, 0x00, 0x00, 0x01, 0x90, // DID 0x1234 (4B = 400)
+        ]),
+        3,
+        420,
+        0,
+        Some(&dem_info),
+    );
+    assert_eq!(multi.status, UdsResponseStatus::Positive);
+    assert_eq!(multi.dtc_subfunction, Some(0x04));
+    assert_eq!(
+        multi.dtc_status_availability_mask, None,
+        "0x59 04 does not carry an availability mask byte"
+    );
+    let snap = multi.dtc_snapshot.expect("parsed snapshot");
+    assert_eq!(snap.dtc, 0x123456);
+    assert_eq!(snap.dtc_hex, "0x123456");
+    assert_eq!(snap.status_byte, 0x2F);
+    assert_eq!(snap.event_name.as_deref(), Some("Ev_OverVoltage"));
+    assert_eq!(snap.requested_record_number, Some(0xFF));
+    assert_eq!(snap.parse_error, None);
+    assert_eq!(snap.records.len(), 2);
+
+    assert_eq!(snap.records[0].record_number, 1);
+    assert_eq!(snap.records[0].record_hex, "0x01");
+    assert_eq!(snap.records[0].did_count, 2);
+    assert_eq!(snap.records[0].dids.len(), 2);
+    assert_eq!(snap.records[0].dids[0].did_hex, "0x1234");
+    assert_eq!(
+        snap.records[0].dids[0].name.as_deref(),
+        Some("BatteryVoltage")
+    );
+    assert_eq!(snap.records[0].dids[0].data_hex, "11 22 33 44");
+    assert_eq!(snap.records[0].dids[0].decoded_u32, Some(0x1122_3344));
+    assert_eq!(snap.records[0].dids[1].did_hex, "0x2001");
+    assert_eq!(snap.records[0].dids[1].name.as_deref(), Some("CoolantTemp"));
+    assert_eq!(snap.records[0].dids[1].data_hex, "00 5A");
+    assert_eq!(snap.records[0].dids[1].decoded_u32, Some(90));
+
+    assert_eq!(snap.records[1].record_number, 3);
+    assert_eq!(snap.records[1].dids[0].decoded_u32, Some(400));
+
+    // Case 2: DTC exists, no captured snapshot records (6-byte positive response)
+    let empty = parse_uds_response_with_context(
+        &[0x19, 0x04, 0x12, 0x34, 0x56, 0x03],
+        Some(&[0x59, 0x04, 0x12, 0x34, 0x56, 0x60]),
+        1,
+        500,
+        0,
+        Some(&dem_info),
+    );
+    let empty_snap = empty.dtc_snapshot.expect("empty snapshot view");
+    assert_eq!(empty_snap.dtc_hex, "0x123456");
+    assert_eq!(empty_snap.status_byte, 0x60);
+    assert_eq!(empty_snap.requested_record_number, Some(0x03));
+    assert!(empty_snap.records.is_empty());
+    assert_eq!(empty_snap.parse_error, None);
+
+    // Case 3: Truncated payload reports explicit parse_error instead of panicking
+    let truncated = parse_uds_response_with_context(
+        &[0x19, 0x04, 0x12, 0x34, 0x56, 0x03],
+        Some(&[
+            0x59, 0x04, 0x12, 0x34, 0x56, 0x2F, 0x03, 0x01, 0x12, 0x34, 0x11,
+        ]),
+        1,
+        520,
+        0,
+        Some(&dem_info),
+    );
+    let trunc_snap = truncated.dtc_snapshot.expect("truncated snapshot view");
+    assert_eq!(
+        trunc_snap.parse_error.as_deref(),
+        Some("truncated_did_data:0x1234")
+    );
 }

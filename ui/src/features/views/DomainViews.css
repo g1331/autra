@@ -335,25 +335,79 @@
   min-width: 128px;
 }
 .col-dem-id {
-  min-width: 72px;
+  min-width: 48px;
 }
 .col-dem-name {
-  min-width: 148px;
+  min-width: 112px;
+  max-width: 164px;
 }
 .col-dem-dtc {
-  min-width: 116px;
+  min-width: 86px;
 }
 .col-dem-conf {
-  min-width: 84px;
+  min-width: 54px;
 }
 .col-dem-deb {
-  min-width: 148px;
+  min-width: 108px;
+  max-width: 156px;
 }
 .col-dem-storage {
-  min-width: 186px;
+  min-width: 108px;
 }
 .col-dem-cycle {
-  min-width: 96px;
+  min-width: 68px;
+}
+.col-dem-ff {
+  min-width: 138px;
+  max-width: clamp(152px, 16vw, 240px);
+}
+.col-dem-aging {
+  min-width: 62px;
+}
+.diag-dem-table th,
+.diag-dem-table td {
+  padding: 6px 6px;
+}
+.diag-dem-table .col-did-action {
+  min-width: 64px;
+  width: 68px;
+}
+.diag-dem-table .col-dem-deb {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+.dem-ff-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dem-ff-recs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.dem-ff-rec-tag {
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+.dem-ff-dids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.dem-ff-did-chip {
+  max-width: clamp(144px, 16vw, 240px);
+}
+.dem-aging-val {
+  color: var(--text);
+  font-weight: 500;
 }
 .col-nvm-id {
   min-width: 88px;

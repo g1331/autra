@@ -167,6 +167,8 @@ export function buildDiagnosticsModel(
     nvmBlockName: null,
     nvmBlockObjectId: null,
     nvmBlockLength: null,
+    expectedNvmBytes: 0,
+    snapshotServiceEnabled: false,
     events: [],
   };
   const emptyNvm: DiagnosticNvmModel = {
