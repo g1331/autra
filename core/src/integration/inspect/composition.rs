@@ -134,6 +134,8 @@ pub struct DiagnosticSessionPort {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct Component {
+    #[serde(skip)]
+    pub(crate) instance_id: Option<u8>,
     pub component: String,
     pub instance: String,
     pub ecu: String,
@@ -283,6 +285,24 @@ fn inspect_with_transport(
     for instance in graph.descendants(composition, "SW-COMPONENT-PROTOTYPE") {
         components.push(inspector.inspect_instance(instance)?);
     }
+    // SWS_Rte_07839 orders prototypes within their type independently of XML order.
+    let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for component in &mut components {
+        if component.instance_id.is_some() {
+            groups
+                .entry(component.component.clone())
+                .or_default()
+                .push(component);
+        }
+    }
+    for group in groups.values_mut() {
+        group.sort_by(|a, b| a.instance.cmp(&b.instance));
+        for (id, component) in group.iter_mut().enumerate() {
+            let index = graph.index(&component.instance)?;
+            component.instance_id =
+                Some(u8::try_from(id).map_err(|_| fail(graph, index, "MULTIPLE_INSTANCES"))?);
+        }
+    }
     let (types, arrays) = inspector.into_findings();
     validate_ecu_and_rte_mappings(graph, system, ecu, root, &components)?;
     let (connections, mode_connections) =
@@ -318,4 +338,90 @@ fn inspect_with_transport(
     plan.mode_machines = super::mode_binding::inspect(graph, &plan)?;
     check_names(graph, &plan)?;
     Ok(plan)
+}
+
+impl Component {
+    pub(in crate::integration) fn storage_scope(&self) -> String {
+        let scope = super::short_name(&self.component);
+        if self.instance_id.is_some() {
+            format!("{scope}_{}", super::short_name(&self.instance))
+        } else {
+            scope.to_owned()
+        }
+    }
+
+    pub(in crate::integration) fn handle(&self) -> Option<String> {
+        self.instance_id
+            .map(|_| format!("&Rte_Instance_{}", self.storage_scope()))
+    }
+}
+
+impl CompositionContract {
+    pub(in crate::integration) fn component_types(&self) -> impl Iterator<Item = &Component> {
+        self.components
+            .iter()
+            .filter(|c| c.instance_id.is_none_or(|id| id == 0))
+    }
+
+    pub(in crate::integration) fn invocation(&self, instance: &str, symbol: &str) -> String {
+        let handle = self
+            .components
+            .iter()
+            .find(|c| c.instance == instance)
+            .and_then(Component::handle)
+            .unwrap_or_default();
+        format!("{symbol}({handle});")
+    }
+}
+
+/// The same ordered fields drive the application header, ECU initializer and BSWMD.
+pub(in crate::integration) struct PortFunction {
+    pub alias: String,
+    pub symbol: String,
+}
+
+impl Component {
+    // SWS_Rte_02618: PDS type, port short name, then function table member.
+    pub(in crate::integration) fn port_tables(
+        &self,
+    ) -> BTreeMap<(String, String), BTreeMap<String, PortFunction>> {
+        let mut tables = BTreeMap::new();
+        let mut add = |path: &str, read: bool, member: String, alias: &str, symbol: String| {
+            let ty = format!(
+                "Rte_PDS_{}_{}_{}",
+                super::short_name(&self.component),
+                super::short_name(&self.interfaces[path]),
+                if read { "R" } else { "P" }
+            );
+            tables
+                .entry((ty, super::short_name(path).to_owned()))
+                .or_insert_with(BTreeMap::new)
+                .insert(
+                    member,
+                    PortFunction {
+                        alias: alias.to_owned(),
+                        symbol,
+                    },
+                );
+        };
+        for p in &self.data_ports {
+            add(
+                &p.path,
+                p.read,
+                format!("{}_{}", p.api_verb(), p.element_name),
+                &p.api_symbol,
+                data_symbol(self, p),
+            );
+        }
+        for op in self.operations.iter().filter(|op| op.read) {
+            add(
+                &op.port,
+                true,
+                format!("Call_{}", super::short_name(&op.operation)),
+                &op.api_symbol,
+                op.implementation_symbol.clone(),
+            );
+        }
+        tables
+    }
 }

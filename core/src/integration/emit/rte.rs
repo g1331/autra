@@ -181,17 +181,19 @@ fn group_access(
     ))
 }
 
-fn wake_receiver(plan: &PlanDescription, port: &str) -> Result<String, Vec<PlanDiagnostic>> {
+fn wake_receiver(
+    plan: &PlanDescription,
+    endpoint: &Endpoint,
+) -> Result<String, Vec<PlanDiagnostic>> {
     let mut wake = String::new();
     // Publish all bits for one task in a single service call. A higher priority
     // task may preempt the sender before the first SetEvent returns.
     let mut masks = BTreeMap::new();
-    for activation in plan
-        .schedule
-        .data_received
-        .iter()
-        .filter(|activation| activation.port == port)
-    {
+    for activation in plan.schedule.data_received.iter().filter(|activation| {
+        activation.instance == endpoint.instance
+            && activation.port == endpoint.port
+            && activation.element == endpoint.member
+    }) {
         let mask = masks.entry(&activation.task).or_insert(0u32);
         if let Some(event) = &activation.os_event {
             *mask |= plan.event_mask(event)?;
@@ -324,7 +326,7 @@ pub(in crate::integration) fn files(
         preamble.push_str("#include \"Rte_Dcm_Type.h\"\n");
         versions.push_str(&c_layout::release_check("Rte.c", "Rte_Dcm_Type.h", "DCM"));
     }
-    for component in &composition.components {
+    for component in composition.component_types() {
         preamble.push_str(&format!(
             "#include \"{}\"\n",
             component.header.trim_start_matches("include/")
@@ -365,7 +367,7 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
     let scopes = super::memmap::rte_sections_for_mode(description, delivery_mode)?;
     section(&mut source, "Rte", "VAR_CLEARED_UNSPECIFIED", false);
     source.push_str(&c_layout::release_check("Rte.c", "Rte_MemMap.h", "MEMMAP"));
-    for component in &composition.components {
+    for component in composition.component_types() {
         let scope = super::short_name(&component.component);
         // Default SWC mode storage belongs to the RTE, not to the SWC application.
         if component
@@ -436,10 +438,9 @@ static boolean {name}_expired RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
                 section(&mut source, scope, "VAR_CLEARED_UNSPECIFIED", false);
             }
         }
-        if component
-            .data_ports
+        if receivers
             .iter()
-            .any(|port| port.queue_length.is_some())
+            .any(|receiver| receiver.scope == scope && receiver.queue_length.is_some())
         {
             section(&mut source, scope, "VAR_CLEARED_UNSPECIFIED", true);
             for receiver in receivers.iter().filter(|receiver| receiver.scope == scope) {
@@ -465,11 +466,24 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
         for component in &composition.components {
             let scope = super::short_name(&component.component);
             section(&mut source, scope, "CONST_UNSPECIFIED", true);
-            // SWS_Rte_03712 names the CDS object; 03793 exposes its handle.
+            let mut values = Vec::new();
+            if let Some(id) = component.instance_id {
+                for functions in component.port_tables().into_values() {
+                    values.push(c_layout::Item::Row(
+                        functions.into_values().map(|entry| entry.symbol).collect(),
+                    ));
+                }
+                values.push(c_layout::Item::Value(format!("{id}u")));
+            } else {
+                values.push(c_layout::Item::Value("0u".into()));
+            }
             source.push_str(&c_layout::initializer(
-                &format!("const Rte_CDS_{scope} Rte_Instance_{scope}"),
+                &format!(
+                    "const Rte_CDS_{scope} Rte_Instance_{}",
+                    component.storage_scope()
+                ),
                 &format!("RTE_{scope}_CONST_UNSPECIFIED"),
-                &[c_layout::Item::Value("0u".into())],
+                &values,
             ));
             source.push('\n');
             section(&mut source, scope, "CONST_UNSPECIFIED", false);
@@ -603,6 +617,19 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     format!("{destination} = {source};")
                 }
             };
+            if (port.queued_sender || port.queue_length.is_some())
+                && !composition.data_connected(&endpoint)
+            {
+                let status = if port.read {
+                    "RTE_E_UNCONNECTED"
+                } else {
+                    "RTE_E_OK"
+                };
+                source.push_str(&format!(
+                    "{head}\n{{\n    (void)data;\n    return {status};\n}}\n"
+                ));
+                continue;
+            }
             if port.queued_sender {
                 source.push_str(&queued::send(
                     description,
@@ -832,7 +859,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                                 states[&connection.requester]
                             ));
                         }
-                        source.push_str(&wake_receiver(description, &connection.requester.port)?);
+                        source.push_str(&wake_receiver(description, &connection.requester)?);
                     }
                     source.push_str("        result = E_OK;\n");
                 }
@@ -886,7 +913,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                                 states[&connection.requester]
                             ));
                         }
-                        source.push_str(&wake_receiver(description, &connection.requester.port)?);
+                        source.push_str(&wake_receiver(description, &connection.requester)?);
                     }
                     source.push_str("    return E_OK;\n");
                 }
@@ -950,19 +977,21 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 &parameters(&operation.arguments),
             );
             let arguments: Vec<_> = provider
-                .port_arguments
-                .get(&server.port)
+                .handle()
                 .into_iter()
-                .flatten()
-                .map(|argument| format!("({}){}", argument.native_type, argument.value))
+                .chain(
+                    provider
+                        .port_arguments
+                        .get(&server.port)
+                        .into_iter()
+                        .flatten()
+                        .map(|argument| format!("({}){}", argument.native_type, argument.value)),
+                )
                 .chain(names(&operation.arguments))
                 .collect();
-            if let Some(activation) = description
-                .schedule
-                .servers
-                .iter()
-                .find(|s| server.event.as_ref() == Some(&s.event))
-            {
+            if let Some(activation) = description.schedule.servers.iter().find(|s| {
+                s.instance == provider.instance && server.event.as_ref() == Some(&s.event)
+            }) {
                 let binding = tasks::server(
                     description,
                     activation,
@@ -973,7 +1002,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 )?;
                 preamble.push_str(&binding.declarations);
                 source.push_str(&binding.client);
-                servers.push((activation.event.clone(), binding.dispatch));
+                servers.push((activation.task.clone(), binding.dispatch));
                 continue;
             }
             if config_only {
@@ -1217,7 +1246,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                             format!("Ecu_ComReadNotification({id}, {address}, &lost)"),
                         )
                     };
-                    let wake = wake_receiver(description, &network.endpoint.port)?;
+                    let wake = wake_receiver(description, &network.endpoint)?;
                     source.push_str(&push_fifo(&FifoPush {
                         name,
                         c_type: &receiver.native_type,
@@ -1243,7 +1272,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         let id = signal(description, &reception.signal)?;
                         format!("Com_ReceiveSignal({id}, {value})")
                     };
-                    let wake = wake_receiver(description, &network.endpoint.port)?;
+                    let wake = wake_receiver(description, &network.endpoint)?;
                     source.push_str(&format!(
                         r#"        if ({read} == E_OK) {{
             {name}_received = TRUE;

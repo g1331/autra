@@ -49,7 +49,7 @@ pub(super) fn send(
         } else {
             format!("{name}_fifo[slot] = data;")
         };
-        let wake = wake_receiver(plan, &receiver.endpoint.port)?;
+        let wake = wake_receiver(plan, &receiver.endpoint)?;
         let mut mark = String::new();
         if !wake.is_empty() {
             declarations.push_str(&format!("    boolean {name}_notify = FALSE;\n"));

@@ -1054,8 +1054,7 @@ impl<'a> ComponentInspector<'a> {
         if !matches!(
             graph.elements[component].tag.as_str(),
             "APPLICATION-SW-COMPONENT-TYPE" | "SERVICE-SW-COMPONENT-TYPE"
-        ) || !types.insert(component)
-        {
+        ) {
             return Err(fail(graph, instance, "MULTIPLE_INSTANCES"));
         }
         let behavior = one(
@@ -1064,11 +1063,17 @@ impl<'a> ComponentInspector<'a> {
             graph.descendants(component, "SWC-INTERNAL-BEHAVIOR"),
             "TYPE_CONFLICT",
         )?;
-        if !matches!(
-            graph.text(behavior, "SUPPORTS-MULTIPLE-INSTANTIATION"),
-            Some("false" | "0")
-        ) {
-            return Err(fail(graph, behavior, "MULTIPLE_INSTANCES"));
+        let multiple = match graph.text(behavior, "SUPPORTS-MULTIPLE-INSTANTIATION") {
+            Some("false" | "0") => false,
+            Some("true" | "1")
+                if graph.elements[component].tag == "APPLICATION-SW-COMPONENT-TYPE" =>
+            {
+                true
+            }
+            _ => return Err(fail(graph, behavior, "MULTIPLE_INSTANCES")),
+        };
+        if !types.insert(component) && !multiple {
+            return Err(fail(graph, instance, "MULTIPLE_INSTANCES"));
         }
         for tag in [
             "WAIT-POINT",
@@ -1134,6 +1139,7 @@ impl<'a> ComponentInspector<'a> {
             diagnostic_mode_ports: Vec::new(),
             mode_ports: Vec::new(),
         };
+        let mut interface_names = BTreeMap::new();
         for port in graph
             .descendants(component, "P-PORT-PROTOTYPE")
             .into_iter()
@@ -1150,6 +1156,23 @@ impl<'a> ComponentInspector<'a> {
                 },
                 "TYPE_CONFLICT",
             )?;
+            if multiple
+                && (graph.elements[interface].tag == "MODE-SWITCH-INTERFACE"
+                    || matches!(graph.text(interface, "IS-SERVICE"), Some("true" | "1")))
+            {
+                return Err(fail(graph, port, "UNSUPPORTED_COMPONENT_FEATURE"));
+            }
+            if multiple {
+                let field = name(graph, port);
+                if super::super::contracts::reserved_identifier(&field)
+                    || field == "Instance_Id"
+                    || interface_names
+                        .insert((read, name(graph, interface)), interface)
+                        .is_some_and(|previous| previous != interface)
+                {
+                    return Err(fail(graph, port, "CONTRACT_NAME_COLLISION"));
+                }
+            }
             ports
                 .interfaces
                 .insert(path(graph, port), path(graph, interface));
@@ -1179,7 +1202,23 @@ impl<'a> ComponentInspector<'a> {
             &port_options,
             &ports,
         )?;
+        if multiple {
+            if runnables
+                .iter()
+                .any(|r| r.bsw_target.is_some() || r.event.is_none())
+            {
+                return Err(fail(graph, behavior, "UNSUPPORTED_COMPONENT_FEATURE"));
+            }
+            for operation in &mut ports.operations {
+                if operation.read {
+                    operation
+                        .implementation_symbol
+                        .push_str(&format!("_{}", name(graph, instance)));
+                }
+            }
+        }
         Ok(Component {
+            instance_id: multiple.then_some(0),
             component: path(graph, component),
             instance: path(graph, instance),
             ecu: path(graph, ecu),

@@ -176,7 +176,7 @@ impl ValidatedIntegrationPlan {
             ("Rte".to_owned(), "CODE"),
             ("Rte".to_owned(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
         ];
-        for component in &composition.components {
+        for component in composition.component_types() {
             let scope = super::short_name(&component.component).to_owned();
             sections.extend([(scope.clone(), "CODE"), (scope, "CONST_UNSPECIFIED")]);
         }
@@ -394,17 +394,58 @@ typedef {} {}{suffix};
                     .to_vec(),
             ),
         ];
-        for component in &composition.components {
+        for component in composition.component_types() {
             let scope = super::short_name(&component.component);
-            let instance = format!("extern const Rte_CDS_{scope} Rte_Instance_{scope}");
-            let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
-            let instance = if instance.len() + attribute.len() < 100 {
-                format!("{instance} {attribute}")
+            let multi = component.instance_id.is_some();
+            let instance_disposition = if application_slots.len() > 1
+                && application_slots
+                    .iter()
+                    .any(|slot| slot.component_path == component.component)
+            {
+                "/* cppcheck-suppress misra-c2012-5.6 ; MR12 RULE 5.6 VIOLATION: SWS_Rte_01150 fixes the name for\n * distinct component CDS types. Separate application headers preserve type isolation. */\n"
             } else {
-                format!("{instance}\n    {attribute}")
+                ""
             };
-            let types = format!(
-                r#"struct Rte_CDS_{scope} {{
+            let (types, data, mut macros) = if multi {
+                let mut macros = application_guard().to_owned();
+                let types = multi_types(
+                    component,
+                    &description.symbols,
+                    &mut macros,
+                    instance_disposition,
+                )?;
+                let mut data = String::from("#ifdef RTE_CORE\n");
+                data.push_str(&c_layout::section(
+                    &format!("RTE_{scope}"),
+                    "Rte",
+                    "CONST_UNSPECIFIED",
+                    true,
+                ));
+                for c in composition
+                    .components
+                    .iter()
+                    .filter(|c| c.component == component.component)
+                {
+                    data.push_str(&format!("extern const Rte_CDS_{scope} Rte_Instance_{}\n    RTE_{scope}_CONST_UNSPECIFIED;\n",c.storage_scope()));
+                }
+                data.push_str(&c_layout::section(
+                    &format!("RTE_{scope}"),
+                    "Rte",
+                    "CONST_UNSPECIFIED",
+                    false,
+                ));
+                data.push_str("#endif\n");
+                (types, data, macros)
+            } else {
+                let instance = format!("extern const Rte_CDS_{scope} Rte_Instance_{scope}");
+                let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
+                let instance = if instance.len() + attribute.len() < 100 {
+                    format!("{instance} {attribute}")
+                } else {
+                    format!("{instance}\n    {attribute}")
+                };
+                let types = format!(
+                    r#"struct Rte_CDS_{scope} {{
     uint8 Rte_Dummy; /**< Empty CDS for the source, single-instance component. */
 }};
 
@@ -417,38 +458,32 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
 {instance_disposition}typedef const Rte_CDS_{scope} *Rte_Instance;
 #endif
 "#,
-                instance_disposition = if application_slots.len() > 1
-                    && application_slots
-                        .iter()
-                        .any(|slot| slot.component_path == component.component)
-                {
-                    "/* cppcheck-suppress misra-c2012-5.6 ; MR12 RULE 5.6 VIOLATION: SWS_Rte_01150 fixes the name for\n * distinct component CDS types. Separate application headers preserve type isolation. */\n"
-                } else {
-                    ""
-                },
-            );
-            let data = format!(
-                "{start}{instance}\n{stop}",
-                start =
-                    c_layout::section(&format!("RTE_{scope}"), "Rte", "CONST_UNSPECIFIED", true),
-                stop =
-                    c_layout::section(&format!("RTE_{scope}"), "Rte", "CONST_UNSPECIFIED", false),
-            );
-            let mut macros = format!(
-                r#"#ifndef RTE_CORE
-#ifdef RTE_APPLICATION_HEADER_FILE
-#error Multiple application header files included.
-#endif
-/** Application-header singleton marker (SWS_Rte_01006). */
-#define RTE_APPLICATION_HEADER_FILE
-#endif
-
-/** SWS_Rte_03793: pointer to the unique const CDS.
+                );
+                let data = format!(
+                    "{start}{instance}\n{stop}",
+                    start = c_layout::section(
+                        &format!("RTE_{scope}"),
+                        "Rte",
+                        "CONST_UNSPECIFIED",
+                        true
+                    ),
+                    stop = c_layout::section(
+                        &format!("RTE_{scope}"),
+                        "Rte",
+                        "CONST_UNSPECIFIED",
+                        false
+                    ),
+                );
+                let macros = format!(
+                    r#"{}/** SWS_Rte_03793: pointer to the unique const CDS.
  * MR12 RULE 2.5 VIOLATION: retain an address-constant handle without pointer storage.
  */
 #define Rte_Inst_{scope} (&Rte_Instance_{scope})
 "#,
-            );
+                    application_guard(),
+                );
+                (types, data, macros)
+            };
             let init_values: Vec<_> = component
                 .data_ports
                 .iter()
@@ -597,10 +632,16 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     .any(|runnable| runnable.symbol == symbol.symbol);
                 let unnamed = runnable && symbol.definition_owner.starts_with("application/");
                 let mut docs = String::new();
-                if unnamed && !symbol.arguments.is_empty() {
-                    docs.push_str(" * @par Parameters\n");
-                }
                 for (index, argument) in symbol.arguments.iter().enumerate() {
+                    if multi && runnable && index == 0 {
+                        docs.push_str(
+                            " * @param[in] self Valid RTE handle borrowed for this activation.\n",
+                        );
+                        continue;
+                    }
+                    if unnamed && index == usize::from(multi) {
+                        docs.push_str(" * @par Parameters\n");
+                    }
                     let direction = if argument.direction == "INOUT" {
                         "in,out".to_owned()
                     } else {
@@ -691,20 +732,24 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 } else {
                     docs.push_str(" * Preconditions: ECU initialized; RTE data APIs and connected calls require a started RTE and the owner task. Guard rejection preserves outputs; stopped RTE returns RTE_E_COM_STOPPED, invalid context/storage returns E_NOT_OK.\n");
                 }
+                docs.push_str(" * Context: configured component task, outside exclusive areas.\n");
+                docs.push_str(if multi {
+                    " * Reentrancy: not reentrant for the same component instance."
+                } else {
+                    " * Reentrancy: not reentrant for the same single-instance component."
+                });
                 docs.push_str(
-                    r#" * Context: configured component task, outside exclusive areas.
- * Reentrancy: not reentrant for the same single-instance component.
+                    r#"
  * Ownership: pointer storage is borrowed for this call; no pointer is retained.
 "#,
                 );
                 let scope = super::short_name(&component.component);
                 if !runnable {
-                    functions.push_str(&api_visibility(component, symbol));
-                }
-                if runnable {
-                    c_layout::begin_section(&mut functions, scope, scope, "CODE");
-                } else {
-                    c_layout::begin_section(&mut functions, &format!("RTE_{scope}"), "Rte", "CODE");
+                    if multi {
+                        functions.push_str("#ifdef RTE_CORE\n");
+                    } else {
+                        functions.push_str(&api_visibility(component, symbol));
+                    }
                 }
                 let parameters = if runnable && symbol.definition_owner.starts_with("application/")
                 {
@@ -716,63 +761,75 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 } else {
                     parameters
                 };
-                let parameters = if parameters.is_empty() {
+                let mut parameters = if parameters.is_empty() {
                     vec!["void".into()]
                 } else {
                     parameters
                 };
-                let prototype = c_layout::signature(
-                    &if runnable {
-                        format!("{scope}_CODE {}", symbol.return_type)
-                    } else {
-                        format!("RTE_{scope}_CODE {}", symbol.return_type)
-                    },
-                    &symbol.symbol,
-                    &parameters,
-                    ";",
-                    true,
-                );
-                let suppression = (unnamed && !symbol.arguments.is_empty()).then_some((
+                let prefix = if runnable {
+                    format!("{scope}_CODE {}", symbol.return_type)
+                } else {
+                    format!("RTE_{scope}_CODE {}", symbol.return_type)
+                };
+                let signature = |params: &[String]| {
+                    c_layout::signature(&prefix, &symbol.symbol, params, ";", true)
+                };
+                let suppression = (unnamed && symbol.arguments.len() > usize::from(multi)).then_some((
                     "misra-c2012-8.2",
                     "MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless\n * parameters; ordered parameter contracts and typed consumers preserve the interface.",
                 ));
-                functions.push('\n');
-                declaration(
-                    &mut functions,
-                    if let Some(port) = port {
-                        if port.queued_sender {
-                            "Enqueue a sample for each connected receiver."
-                        } else if port.queue_length.is_some() {
-                            "Read the oldest queued sample for this receiver."
-                        } else if port.read {
-                            "Read this receiver's current value and reception status."
-                        } else {
-                            "Publish the selected sender value."
-                        }
-                    } else if runnable {
-                        "Execute the configured component runnable or synchronous server role."
+                let brief = if let Some(port) = port {
+                    if port.queued_sender {
+                        "Enqueue a sample for each connected receiver."
+                    } else if port.queue_length.is_some() {
+                        "Read the oldest queued sample for this receiver."
+                    } else if port.read {
+                        "Read this receiver's current value and reception status."
                     } else {
-                        "Call the selected synchronous component server."
-                    },
-                    &prototype,
-                    &docs,
-                    suppression,
-                );
-                if runnable {
-                    functions.push_str(&format!(
-                        r#"{stop_code}
-"#,
-                        stop_code = c_layout::section(scope, scope, "CODE", false)
-                    ));
+                        "Publish the selected sender value."
+                    }
+                } else if runnable {
+                    "Execute the configured component runnable or synchronous server role."
                 } else {
-                    functions.push_str(&c_layout::section(
-                        &format!("RTE_{scope}"),
-                        "Rte",
-                        "CODE",
-                        false,
-                    ));
+                    "Call the selected synchronous component server."
+                };
+                if runnable {
+                    let emit = |output: &mut String, parameters: &[String]| {
+                        c_layout::begin_section(output, scope, scope, "CODE");
+                        output.push('\n');
+                        declaration(output, brief, &signature(parameters), &docs, suppression);
+                        output.push_str(&c_layout::section(scope, scope, "CODE", false));
+                        output.push('\n');
+                    };
+                    if multi {
+                        functions.push_str("#ifdef RTE_CORE\n");
+                        parameters[0] = format!("const Rte_CDS_{scope} *self");
+                        emit(&mut functions, &parameters);
+                        functions.push_str("#else\n");
+                        parameters[0] = "Rte_Instance self".into();
+                    }
+                    emit(&mut functions, &parameters);
+                    if multi {
+                        functions.push_str("#endif\n");
+                    }
+                } else {
+                    let prefix = format!("RTE_{scope}");
+                    c_layout::begin_section(&mut functions, &prefix, "Rte", "CODE");
+                    functions.push('\n');
+                    declaration(
+                        &mut functions,
+                        brief,
+                        &signature(&parameters),
+                        &docs,
+                        suppression,
+                    );
+                    functions.push_str(&c_layout::section(&prefix, "Rte", "CODE", false));
                 }
                 if !runnable {
+                    if multi {
+                        functions.push_str("#endif\n");
+                        continue;
+                    }
                     let alias = component
                         .data_ports
                         .iter()
@@ -934,4 +991,132 @@ fn api_visibility(
             }),
     );
     c_layout::condition("if", &conditions)
+}
+
+fn application_guard() -> &'static str {
+    r#"#ifndef RTE_CORE
+#ifdef RTE_APPLICATION_HEADER_FILE
+#error Multiple application header files included.
+#endif
+/** Application-header singleton marker (SWS_Rte_01006). */
+#define RTE_APPLICATION_HEADER_FILE
+#endif
+
+"#
+}
+
+// SWS_Rte_03706: only the public API takes self. Each PDS entry is
+// already bound to one prototype's generated implementation.
+fn multi_types(
+    component: &super::composition::Component,
+    symbols: &[super::SymbolContract],
+    macros: &mut String,
+    instance_disposition: &str,
+) -> Result<String, Vec<PlanDiagnostic>> {
+    let scope = super::short_name(&component.component);
+    let mut types = String::new();
+    let mut fields = String::new();
+    let mut emitted = std::collections::BTreeSet::new();
+    for ((ty, port), entries) in component.port_tables() {
+        let define = emitted.insert(ty.clone());
+        if define {
+            types.push_str(&format!(
+                "/** Bound port API functions. */\nstruct {ty} {{\n"
+            ));
+        }
+        for (field, entry) in entries {
+            let symbol = symbols
+                .iter()
+                .find(|s| s.symbol == entry.symbol)
+                .ok_or_else(|| PlanDiagnostic::plan_premise(&entry.symbol))?;
+            if define {
+                let mut parameters = symbol
+                    .arguments
+                    .iter()
+                    .map(|a| c_layout::parameter(&a.native_type, &a.name))
+                    .collect::<Vec<_>>();
+                if parameters.is_empty() {
+                    parameters.push("void".into());
+                }
+                types.push_str(&format!(
+                    "    /** Instance-bound {field} implementation. */\n"
+                ));
+                types.push_str(&c_layout::signature(
+                    "    Std_ReturnType",
+                    &format!("(*{field})"),
+                    &parameters,
+                    ";\n",
+                    false,
+                ));
+            }
+            // Avoid substituting a port token that happens to match a macro parameter.
+            let handle = if port == "self" { "instance" } else { "self" };
+            let mut formal = handle.to_owned();
+            let mut values = Vec::new();
+            let mut docs = format!("@param[in] {handle} Handle supplied to this runnable.\n");
+            for (i, argument) in symbol.arguments.iter().enumerate() {
+                let mut arg = format!("arg{i}");
+                if arg == port {
+                    arg.push('_');
+                }
+                let direction = match argument.direction.as_str() {
+                    "OUT" => "out",
+                    "INOUT" => "in,out",
+                    _ => "in",
+                };
+                docs.push_str(&format!(
+                    "@param[{direction}] {arg} Port argument {}.\n",
+                    argument.name
+                ));
+                formal.push_str(&format!(", {arg}"));
+                values.push(format!("({arg})"));
+            }
+            let status = if field.starts_with("Receive_") {
+                "RTE_E_OK or RTE_E_LOST_DATA with a sample, RTE_E_NO_DATA or RTE_E_UNCONNECTED without a sample."
+            } else if field.starts_with("Send_") {
+                "RTE_E_LIMIT on queue overflow, otherwise RTE_E_OK including an unconnected sender."
+            } else if field.starts_with("Read_") {
+                "RTE_E_OK with the current value, RTE_E_NEVER_RECEIVED before first publication if enabled, or RTE_E_UNCONNECTED with the initial value."
+            } else if field.starts_with("Write_") {
+                "RTE_E_OK on publication or discard by an unconnected sender."
+            } else {
+                "Server status or RTE_E_OK for a void server. RTE_E_UNCONNECTED leaves outputs untouched."
+            };
+            docs.push_str(&format!("@return {status}\nPreconditions: started RTE, current instance and valid argument storage.\nContext: configured runnable outside exclusive areas.\nReentrancy: not reentrant for the same instance.\nOwnership: the RTE borrows argument storage until return."));
+            macros.push_str(&api_visibility(component, symbol));
+            macros.push_str("#ifndef RTE_CORE\n");
+            declaration(
+                macros,
+                &format!("Invoke {field} on port {port}."),
+                &format!(
+                    "#define {}({formal}) \\\n    ((({handle})->{port}.{field})({}))",
+                    entry.alias,
+                    values.join(", ")
+                ),
+                &docs,
+                None,
+            );
+            macros.push_str("#endif\n#endif\n");
+        }
+        if define {
+            types.push_str("};\n");
+        }
+        fields.push_str(&format!(
+            "    /** Bindings for port {port}. */\n    struct {ty} {port};\n"
+        ));
+    }
+    types.push_str(&format!(
+        r#"/** Immutable port bindings and prototype ordinal (SWS_Rte_07838). */
+struct Rte_CDS_{scope} {{
+{fields}    uint8 Instance_Id; /**< Zero-based prototype ordinal. */
+}};
+/** Read-only instance descriptor type. */
+typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
+#ifndef RTE_CORE
+/** Valid only for the instance supplied to the runnable. */
+{instance_disposition}typedef const Rte_CDS_{scope} *Rte_Instance;
+#endif
+"#
+    ));
+    Ok(types)
 }

@@ -28,6 +28,42 @@ fn mapping(name: &str, kind: &str, task: &str, event: Option<&str>, position: u1
     )
 }
 
+fn queue_port(s: &mut [InputSource], file: &str, port: &str, depth: u16) {
+    let tag = if depth == 0 { "P" } else { "R" };
+    let role = if depth == 0 { "SENDER" } else { "RECEIVER" };
+    let length = if depth == 0 {
+        String::new()
+    } else {
+        format!("<QUEUE-LENGTH>{depth}</QUEUE-LENGTH>")
+    };
+    xml_edit(
+        s,
+        file,
+        |n| named(n, &format!("{tag}-PORT-PROTOTYPE"), port),
+        |xml| xml.replace("ValueInterface", "QueueInterface"),
+    );
+    xml_edit(
+        s,
+        file,
+        |n| {
+            n.has_tag_name(format!("NONQUEUED-{role}-COM-SPEC").as_str())
+                && n.ancestors()
+                    .any(|p| named(p, &format!("{tag}-PORT-PROTOTYPE"), port))
+        },
+        |_| {
+            format!(
+                r#"<QUEUED-{role}-COM-SPEC><DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/QueueInterface/Value</DATA-ELEMENT-REF>{length}</QUEUED-{role}-COM-SPEC>"#
+            )
+        },
+    );
+    xml_edit(
+        s,
+        file,
+        |n| named(n, "VARIABLE-ACCESS", &format!("{tag}{port}")),
+        |xml| xml.replace("ValueInterface", "QueueInterface"),
+    );
+}
+
 pub(crate) fn sources(extended: bool) -> Vec<InputSource> {
     let mut s = inputs();
     xml_edit(
@@ -38,44 +74,9 @@ pub(crate) fn sources(extended: bool) -> Vec<InputSource> {
             format!("{xml}{}",xml.replace("ValueInterface","QueueInterface").replace("<TYPE-TREF", "<SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><SW-IMPL-POLICY>QUEUED</SW-IMPL-POLICY></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS><TYPE-TREF"))
         },
     );
-    for (file, tag, depth) in [
-        ("ingress.arxml", "P", 0),
-        ("process.arxml", "R", 1),
-        ("observe.arxml", "R", 2),
-    ] {
-        let role = if depth == 0 { "SENDER" } else { "RECEIVER" };
-        let length = if depth == 0 {
-            String::new()
-        } else {
-            format!("<QUEUE-LENGTH>{depth}</QUEUE-LENGTH>")
-        };
-        xml_edit(
-            &mut s,
-            file,
-            |n| named(n, &format!("{tag}-PORT-PROTOTYPE"), "Value"),
-            |xml| xml.replace("ValueInterface", "QueueInterface"),
-        );
-        xml_edit(
-            &mut s,
-            file,
-            |n| {
-                n.has_tag_name(format!("NONQUEUED-{role}-COM-SPEC").as_str())
-                    && n.ancestors()
-                        .any(|p| named(p, &format!("{tag}-PORT-PROTOTYPE"), "Value"))
-            },
-            |_| {
-                format!(
-                    r#"<QUEUED-{role}-COM-SPEC><DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/QueueInterface/Value</DATA-ELEMENT-REF>{length}</QUEUED-{role}-COM-SPEC>"#
-                )
-            },
-        );
-        xml_edit(
-            &mut s,
-            file,
-            |n| named(n, "VARIABLE-ACCESS", &format!("{tag}Value")),
-            |xml| xml.replace("ValueInterface", "QueueInterface"),
-        );
-    }
+    queue_port(&mut s, "ingress.arxml", "Value", 0);
+    queue_port(&mut s, "process.arxml", "Value", 1);
+    queue_port(&mut s, "observe.arxml", "Value", 2);
     let worker = extended.then_some("Ev_Data");
     let server = (!extended).then_some("Ev_Data");
     for (name, priority, bit) in [("Receiver", "5", worker), ("Server", "6", server)] {
@@ -248,4 +249,163 @@ fn add_periodic_receiver(s: &mut [InputSource], extended: bool) -> (String, Stri
         "<RUNNABLE-ENTITY><SHORT-NAME>Pulse</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>false</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>Process_Pulse</SYMBOL></RUNNABLE-ENTITY>".into()
     };
     (map, event, body)
+}
+
+pub(crate) fn multi_sources(queued: bool) -> Vec<InputSource> {
+    let mut s = if queued { sources(true) } else { inputs() };
+    for file in ["process.arxml", "observe.arxml"] {
+        change(
+            &mut s,
+            file,
+            "<SUPPORTS-MULTIPLE-INSTANTIATION>false",
+            "<SUPPORTS-MULTIPLE-INSTANTIATION>true",
+        );
+        xml_edit(
+            &mut s,
+            file,
+            |n| n.has_tag_name("PORTS"),
+            |xml| {
+                xml.replace(
+                    "<REQUIRED-INTERFACE-TREF",
+                    "<MAY-BE-UNCONNECTED>true</MAY-BE-UNCONNECTED><REQUIRED-INTERFACE-TREF",
+                )
+            },
+        );
+    }
+    // Leave two positions between the original application and the BSW transmit group.
+    xml_edit(
+        &mut s,
+        "ecuc.arxml",
+        |n| n.has_tag_name("AUTOSAR"),
+        |xml| {
+            let mut result = xml.to_owned();
+            for n in (7..=12).rev() {
+                result = result.replace(
+                    &format!(
+                        "RteBswPositionInTask</DEFINITION-REF>\n                      <VALUE>{n}<"
+                    ),
+                    &format!(
+                        "RteBswPositionInTask</DEFINITION-REF>\n                      <VALUE>{}<",
+                        n + 2
+                    ),
+                );
+            }
+            result
+        },
+    );
+    for (name, left, right, pos) in [
+        ("Observe", "Left", "Right", 6),
+        ("Process", "ServerLeft", "ServerRight", 5),
+    ] {
+        if queued && name == "Process" {
+            continue;
+        }
+        s = replaced(&s, &format!("{name}Instance"), left);
+        for (file, tag) in [
+            ("composition.arxml", "SW-COMPONENT-PROTOTYPE"),
+            ("extract.arxml", "COMPONENT-IREF"),
+            ("ecuc.arxml", "ECUC-INSTANCE-REFERENCE-VALUE"),
+            ("ecuc.arxml", "ECUC-CONTAINER-VALUE"),
+        ] {
+            xml_edit(
+                &mut s,
+                file,
+                |n| match tag {
+                    "SW-COMPONENT-PROTOTYPE" => named(n, tag, left),
+                    "ECUC-CONTAINER-VALUE" => named(n, tag, name),
+                    _ => {
+                        n.has_tag_name(tag)
+                            && n.descendants()
+                                .any(|e| e.text().is_some_and(|t| t.ends_with(&format!("/{left}"))))
+                    }
+                },
+                |xml| {
+                    let second = xml
+                        .replace(left, right)
+                        .replace(
+                            &format!("<SHORT-NAME>{name}</SHORT-NAME>"),
+                            &format!("<SHORT-NAME>{name}Right</SHORT-NAME>"),
+                        )
+                        .replace(
+                            &format!("<VALUE>{pos}</VALUE>"),
+                            &format!("<VALUE>{}</VALUE>", pos + 2),
+                        );
+                    format!("{second}{xml}")
+                },
+            );
+        }
+    }
+    if queued {
+        queue_port(&mut s, "process.arxml", "Result", 0);
+        queue_port(&mut s, "observe.arxml", "Result", 1);
+        let event = subtree(&s, "process.arxml", "DATA-RECEIVED-EVENT", "Consume")
+            .replace("/Application/Process/", "/Application/Observe/");
+        change(
+            &mut s,
+            "observe.arxml",
+            "</EVENTS>",
+            &format!("{event}</EVENTS>"),
+        );
+        change(
+            &mut s,
+            "observe.arxml",
+            "</RUNNABLES>",
+            "<RUNNABLE-ENTITY><SHORT-NAME>ConsumeValue</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>false</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>Observe_Arrival</SYMBOL></RUNNABLE-ENTITY></RUNNABLES>",
+        );
+        for (instance, task_name, priority) in [
+            ("Observe", "ArrivalLeft", "7"),
+            ("ObserveRight", "ArrivalRight", "8"),
+        ] {
+            insert_os(
+                &mut s,
+                &task(task_name, priority, "1", "FULL", None, &[], &[]),
+            );
+            let activation = mapping("Consume", "DATA-RECEIVED-EVENT", task_name, None, 0)
+                .replace("/Application/Process/", "/Application/Observe/");
+            xml_edit(
+                &mut s,
+                "ecuc.arxml",
+                |n| named(n, "ECUC-CONTAINER-VALUE", instance),
+                |xml| {
+                    xml.replace(
+                        "</SUB-CONTAINERS>",
+                        &format!("{activation}</SUB-CONTAINERS>"),
+                    )
+                },
+            );
+        }
+    }
+    s
+}
+
+pub(crate) fn generate_multi(output: &Path, target: BuildTarget, queued: bool) {
+    let sources = multi_sources(queued);
+    let plan = build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
+    let apps = [
+        ("Ingress", "IngressInstance"),
+        ("Observe", "Left"),
+        (
+            "Process",
+            if queued {
+                "ProcessInstance"
+            } else {
+                "ServerLeft"
+            },
+        ),
+    ]
+    .map(|(name, instance)| ApplicationSource {
+        component_instance: format!("/Application/Pipeline/{instance}"),
+        path: fixture(&format!(
+            "{}/{name}.c",
+            if queued && name == "Ingress" {
+                "rte-tasks"
+            } else {
+                "rte-instances"
+            }
+        )),
+    });
+    prepare_ecu_project_with_applications(&plan, target, &apps)
+        .unwrap_or_else(|e| panic!("{e:#?}"))
+        .generate(output)
+        .unwrap();
 }

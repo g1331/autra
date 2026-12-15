@@ -187,7 +187,7 @@ pub(super) fn init_runtime_config_and_can(
             "LSDUR",
         ));
     }
-    for component in &composition.components {
+    for component in composition.component_types() {
         config.includes.push_str(&format!(
             "#include \"{}\"\n",
             component.header.trim_start_matches("include/")

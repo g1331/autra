@@ -125,13 +125,14 @@ pub(super) fn emit(
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let mut source = String::new();
     let schedule = &plan.schedule;
+    let composition = plan.ecu_composition()?;
     for task in schedule.os.tasks.iter().skip(1) {
         let mut calls = Vec::new();
         for entity in schedule.entities.iter().filter(|e| e.task == task.path) {
             calls.push((
                 entity.position,
                 entity.os_event.as_str(),
-                format!("{}();", entity.symbol),
+                composition.invocation(&entity.instance, &entity.symbol),
             ));
         }
         for a in schedule
@@ -142,13 +143,13 @@ pub(super) fn emit(
             calls.push((
                 a.position,
                 a.os_event.as_deref().unwrap_or(""),
-                format!("{}();", a.symbol),
+                composition.invocation(&a.instance, &a.symbol),
             ));
         }
         for s in schedule.servers.iter().filter(|s| s.task == task.path) {
             let (_, dispatch) = servers
                 .iter()
-                .find(|(event, _)| *event == s.event)
+                .find(|(task, _)| *task == s.task)
                 .ok_or_else(|| PlanDiagnostic::plan_premise(&s.event))?;
             calls.push((
                 s.position,

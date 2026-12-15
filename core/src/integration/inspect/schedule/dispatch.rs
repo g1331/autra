@@ -13,24 +13,25 @@ pub(in crate::integration) fn validate_dispatch(
     composition: &CompositionContract,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let owner = &schedule.os.tasks[0];
-    let remote = |runnable: &str| {
+    let remote = |instance: &str, runnable: &str| {
         schedule
             .entities
             .iter()
-            .any(|e| e.entity == runnable && e.task != owner.path)
+            .any(|e| e.instance == instance && e.entity == runnable && e.task != owner.path)
             || schedule
                 .data_received
                 .iter()
-                .any(|a| a.runnable == runnable && a.task != owner.path)
+                .any(|a| a.instance == instance && a.runnable == runnable && a.task != owner.path)
             || schedule.servers.iter().any(|s| {
-                graph
-                    .target(graph.objects[&s.event], "START-ON-EVENT-REF")
-                    .is_some_and(|r| graph.elements[r].object == runnable)
+                s.instance == instance
+                    && graph
+                        .target(graph.objects[&s.event], "START-ON-EVENT-REF")
+                        .is_some_and(|r| graph.elements[r].object == runnable)
             })
     };
     for component in &composition.components {
         for access in &component.data_accesses {
-            if remote(&access.runnable)
+            if remote(&component.instance, &access.runnable)
                 && !component.data_ports.iter().any(|port| {
                     port.path == access.endpoint.port
                         && (port.queued_sender || port.queue_length.is_some())
@@ -44,7 +45,7 @@ pub(in crate::integration) fn validate_dispatch(
             }
         }
         for op in component.operations.iter().filter(|op| op.read) {
-            if op.callers.iter().any(|r| remote(r)) {
+            if op.callers.iter().any(|r| remote(&component.instance, r)) {
                 return Err(fail(
                     graph,
                     graph.index(&op.port)?,
@@ -59,6 +60,7 @@ pub(in crate::integration) fn validate_dispatch(
         let (provider, server) = composition
             .components
             .iter()
+            .filter(|c| c.instance == activation.instance)
             .find_map(|c| {
                 c.operations
                     .iter()
@@ -93,10 +95,12 @@ pub(in crate::integration) fn validate_dispatch(
             || task.priority <= owner.priority
             || routes.next().is_some()
             || operation.callers.len() != 1
-            || !schedule
-                .entities
-                .iter()
-                .any(|e| e.application && e.entity == operation.runnable && e.task == owner.path)
+            || !schedule.entities.iter().any(|e| {
+                e.application
+                    && e.instance == client.instance
+                    && e.entity == operation.runnable
+                    && e.task == owner.path
+            })
             || provider.runnables.iter().any(|r| {
                 r.path == server.runnable
                     && (r.bsw_target.is_some() || !r.additional_events.is_empty())
@@ -131,11 +135,11 @@ pub(super) fn validate_sources<'a>(
     let mut sources = BTreeMap::new();
     for e in entities {
         if bindings
-            .insert(&e.entity, &e.task)
+            .insert((&e.instance, &e.entity), &e.task)
             .is_some_and(|old| old != &e.task)
             || sources
-                .insert((&e.task, e.os_event.as_str()), e.trigger())
-                .is_some_and(|old| e.os_event.is_empty() && old != e.trigger())
+                .insert((&e.task, e.os_event.as_str()), ("", e.trigger(), ""))
+                .is_some_and(|old| e.os_event.is_empty() && old != ("", e.trigger(), ""))
         {
             return Err(fail(graph, graph.index(&e.mapping)?, "SCHEDULE_NOT_UNIQUE"));
         }
@@ -144,11 +148,16 @@ pub(super) fn validate_sources<'a>(
         let key = a.os_event.as_deref().unwrap_or("");
         if !positions.insert((graph.index(&a.task)?, a.position))
             || bindings
-                .insert(&a.runnable, &a.task)
+                .insert((&a.instance, &a.runnable), &a.task)
                 .is_some_and(|old| old != &a.task)
             || sources
-                .insert((&a.task, key), &a.port)
-                .is_some_and(|old| old != a.port)
+                .insert(
+                    (&a.task, key),
+                    (a.instance.as_str(), a.port.as_str(), a.element.as_str()),
+                )
+                .is_some_and(|old| {
+                    old != (a.instance.as_str(), a.port.as_str(), a.element.as_str())
+                })
         {
             return Err(fail(
                 graph,

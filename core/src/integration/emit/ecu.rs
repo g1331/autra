@@ -248,7 +248,7 @@ pub(in crate::integration) fn application_slots(
     symbols: &[super::catalog::SymbolContract],
 ) -> Vec<generator::delivery::ApplicationSlotDescriptor> {
     let mut slots = Vec::new();
-    for component in &composition.components {
+    for component in composition.component_types() {
         let source = format!(
             "application/{}.c",
             c_name(super::short_name(&component.component))

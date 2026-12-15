@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ScheduledEntity {
+    #[serde(skip)]
+    pub(in crate::integration) instance: String,
     pub mapping: String,
     pub event: String,
     pub entity: String,
@@ -64,6 +66,7 @@ pub struct ScheduleContract {
 
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct DataReceivedActivation {
+    pub instance: String,
     pub mapping: String,
     pub event: String,
     pub runnable: String,
@@ -77,6 +80,7 @@ pub(in crate::integration) struct DataReceivedActivation {
 
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct TaskActivation {
+    pub instance: String,
     pub event: String,
     pub task: String,
     pub os_event: Option<String>,
@@ -89,7 +93,12 @@ impl TaskActivation {
     }
 }
 
-fn target_task(graph: &Graph, mapping: usize, os: &OsTaskConfiguration) -> Option<TaskActivation> {
+fn target_task(
+    instance: &str,
+    graph: &Graph,
+    mapping: usize,
+    os: &OsTaskConfiguration,
+) -> Option<TaskActivation> {
     let task_path = value(graph, mapping, "RteMappedToTaskRef", true)?;
     let task = os.tasks.iter().find(|task| task.path == task_path)?;
     let position = value(graph, mapping, "RtePositionInTask", false)
@@ -104,6 +113,7 @@ fn target_task(graph: &Graph, mapping: usize, os: &OsTaskConfiguration) -> Optio
         _ => return None,
     };
     Some(TaskActivation {
+        instance: instance.into(),
         event: value(graph, mapping, "RteEventRef", true)?.into(),
         task: task_path.into(),
         os_event,
@@ -112,6 +122,7 @@ fn target_task(graph: &Graph, mapping: usize, os: &OsTaskConfiguration) -> Optio
 }
 
 fn data_received_activation(
+    instance: &str,
     graph: &Graph,
     mapping: usize,
     event: usize,
@@ -123,7 +134,7 @@ fn data_received_activation(
         os_event,
         position,
         ..
-    } = target_task(graph, mapping, os).ok_or_else(invalid)?;
+    } = target_task(instance, graph, mapping, os).ok_or_else(invalid)?;
     if !matches!(
         value(graph, mapping, "RteEventIsMappedToTask", false),
         Some("true" | "1")
@@ -148,6 +159,7 @@ fn data_received_activation(
         .target(data, "TARGET-DATA-ELEMENT-REF")
         .ok_or_else(invalid)?;
     Ok(DataReceivedActivation {
+        instance: instance.into(),
         mapping: graph.elements[mapping].object.clone(),
         event: graph.elements[event].object.clone(),
         runnable: graph.elements[runnable].object.clone(),
@@ -382,12 +394,14 @@ pub(in crate::integration) fn inspect_events(
                 ),
             )
         })?;
+        let owner = value(graph, instance, "RteSoftwareComponentInstanceRef", true)
+            .filter(|_| application)
+            .unwrap_or_default();
         if application {
-            let owner = value(graph, instance, "RteSoftwareComponentInstanceRef", true);
             if !components
                 .iter()
                 .any(|(component_instance, component_behavior)| {
-                    owner == Some(*component_instance)
+                    owner == *component_instance
                         && graph
                             .objects
                             .get(*component_behavior)
@@ -431,7 +445,7 @@ pub(in crate::integration) fn inspect_events(
                 ));
             }
         }
-        if !event_set.insert(event) {
+        if !event_set.insert((owner, event)) {
             return Err(reject(
                 graph,
                 mapping,
@@ -440,7 +454,7 @@ pub(in crate::integration) fn inspect_events(
             ));
         }
         if application && graph.elements[event].tag == "DATA-RECEIVED-EVENT" {
-            data_received.push(data_received_activation(graph, mapping, event, &os)?);
+            data_received.push(data_received_activation(owner, graph, mapping, event, &os)?);
             continue;
         }
         if graph.elements[event].tag == "OPERATION-INVOKED-EVENT" {
@@ -452,7 +466,7 @@ pub(in crate::integration) fn inspect_events(
                 && !values(graph, mapping, "RteMappedToTaskRef", true).is_empty()
             {
                 let invalid = || super::composition::fail(graph, mapping, "SERVER_TASK_MAPPING");
-                let target = target_task(graph, mapping, &os).ok_or_else(invalid)?;
+                let target = target_task(owner, graph, mapping, &os).ok_or_else(invalid)?;
                 if target.task == os.tasks[0].path
                     || !values(graph, mapping, "RteUsedOsAlarmRef", true).is_empty()
                     || !values(graph, mapping, "RteUsedOsSchTblExpiryPointRef", true).is_empty()
@@ -863,6 +877,7 @@ pub(in crate::integration) fn inspect_events(
             ));
         }
         entities.push(ScheduledEntity {
+            instance: owner.into(),
             mapping: graph.elements[mapping].object.clone(),
             event: graph.elements[event].object.clone(),
             entity: graph.elements[entity].object.clone(),
@@ -897,7 +912,10 @@ pub(in crate::integration) fn inspect_events(
         .collect();
     for path in periodic_events {
         let event = graph.index(path)?;
-        if !event_set.contains(&event) {
+        if components.iter().any(|(instance, behavior)| {
+            graph.within(event, graph.objects[*behavior])
+                && !event_set.contains(&(*instance, event))
+        }) {
             let runnable = graph.target(event, "START-ON-EVENT-REF").unwrap_or(event);
             return Err(super::composition::fail(
                 graph,
@@ -906,7 +924,13 @@ pub(in crate::integration) fn inspect_events(
             ));
         }
     }
-    if synchronous
+    if server_events.iter().any(|path| {
+        let event = graph.objects[path];
+        components.iter().any(|(instance, behavior)| {
+            graph.within(event, graph.objects[*behavior])
+                && !event_set.contains(&(*instance, event))
+        })
+    }) || synchronous
         .iter()
         .chain(servers.iter().map(|s| &s.event))
         .cloned()
@@ -923,7 +947,7 @@ pub(in crate::integration) fn inspect_events(
         ));
     }
     for event in graph.of_kind("BSW-TIMING-EVENT") {
-        if !event_set.contains(&event) {
+        if !event_set.contains(&("", event)) {
             return Err(reject(
                 graph,
                 event,
@@ -1033,7 +1057,7 @@ pub(in crate::integration) fn inspect_events(
                 entities
                     .iter()
                     .filter(|entity| entity.application && entity.task == *owner_path)
-                    .map(|entity| entity.event.clone())
+                    .map(|entity| entity.mapping.clone())
                     .collect(),
             );
         } else if (module == "Dem" && super::dem::configured(graph))
@@ -1056,7 +1080,7 @@ pub(in crate::integration) fn inspect_events(
         (0..group.len()).all(|_| {
             scheduled.next().is_some_and(|entity| {
                 group.remove(if entity.application {
-                    &entity.event
+                    &entity.mapping
                 } else {
                     &entity.symbol
                 })

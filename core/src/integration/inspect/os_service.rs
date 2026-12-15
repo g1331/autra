@@ -84,6 +84,7 @@ pub(in crate::integration) fn contract(counter: &str, id: u8) -> Component {
         instance: format!("/{package}/OsInstance"),
         ecu: String::new(),
         ecu_mapping: String::new(),
+        instance_id: None,
         rte_instance: String::new(),
         behavior,
         header: format!("include/{HEADER}"),

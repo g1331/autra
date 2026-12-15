@@ -23,6 +23,9 @@ pub(in crate::integration) fn receivers(composition: &CompositionContract) -> Ve
                 port: port.path.clone(),
                 member: port.element.clone(),
             };
+            if port.queue_length.is_some() && !composition.data_connected(&endpoint) {
+                continue;
+            }
             let network = composition
                 .network_endpoints
                 .iter()
@@ -97,6 +100,7 @@ pub(in crate::integration) fn description(
         let operation = composition
             .components
             .iter()
+            .filter(|c| c.instance == activation.instance)
             .flat_map(|c| &c.operations)
             .find(|op| op.event.as_ref() == Some(&activation.event))
             .ok_or_else(|| super::PlanDiagnostic::plan_premise(&activation.event))?;
@@ -227,15 +231,43 @@ pub(in crate::integration) fn description(
         "Ecu_SchMConfig",
         "SchM_ConfigType",
     ));
-    for component in &composition.components {
+    let mut function_pointer = false;
+    for component in composition.component_types() {
         let scope = super::short_name(&component.component);
         let cds = format!("Rte_CDS_{scope}");
-        types.push_str(&format!("<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{cds}</SHORT-NAME><CATEGORY>STRUCTURE</CATEGORY><SUB-ELEMENTS>{}</SUB-ELEMENTS></IMPLEMENTATION-DATA-TYPE>", element("Rte_Dummy", "RteMemory_uint8")));
-        constants.push_str(&object(
-            "PARAMETER-DATA-PROTOTYPE",
-            &format!("Rte_Instance_{scope}"),
-            &cds,
-        ));
+        let mut fields = String::new();
+        if component.instance_id.is_some() {
+            let mut emitted = BTreeSet::new();
+            for ((ty, port), entries) in component.port_tables() {
+                if !function_pointer {
+                    types.push_str("<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>RteMemory_FunctionPointer</SHORT-NAME><CATEGORY>FUNCTION_POINTER</CATEGORY></IMPLEMENTATION-DATA-TYPE>");
+                    function_pointer = true;
+                }
+                if emitted.insert(ty.clone()) {
+                    let members: String = entries
+                        .keys()
+                        .map(|name| element(name, "RteMemory_FunctionPointer"))
+                        .collect();
+                    types.push_str(&format!("<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{ty}</SHORT-NAME><CATEGORY>STRUCTURE</CATEGORY><SUB-ELEMENTS>{members}</SUB-ELEMENTS></IMPLEMENTATION-DATA-TYPE>"));
+                }
+                fields.push_str(&element(&port, &ty));
+            }
+            fields.push_str(&element("Instance_Id", "RteMemory_uint8"));
+        } else {
+            fields.push_str(&element("Rte_Dummy", "RteMemory_uint8"));
+        }
+        types.push_str(&format!("<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{cds}</SHORT-NAME><CATEGORY>STRUCTURE</CATEGORY><SUB-ELEMENTS>{fields}</SUB-ELEMENTS></IMPLEMENTATION-DATA-TYPE>"));
+        for instance in composition
+            .components
+            .iter()
+            .filter(|c| c.component == component.component)
+        {
+            constants.push_str(&object(
+                "PARAMETER-DATA-PROTOTYPE",
+                &format!("Rte_Instance_{}", instance.storage_scope()),
+                &cds,
+            ));
+        }
     }
     Ok(Description {
         constants: format!("<CONSTANT-MEMORYS>{constants}</CONSTANT-MEMORYS>"),
