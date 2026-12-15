@@ -1382,4 +1382,313 @@ describe('Virtual ECU Testbench', () => {
       tickMs: 10,
     });
   });
+
+  test('UDS 0x28 CommunicationControl, 0x11 ECUReset, and 0x10 02 Bootloader handoff keep 5 tabs, zero native selects, and decode responses', async () => {
+    previewLanguage('zh-CN');
+    try {
+      const configuredCatalog = {
+        ...sampleCatalog,
+        diagnostic: {
+          ...sampleCatalog.diagnostic,
+          supportedServices: [0x10, 0x11, 0x22, 0x28, 0x3e],
+          communicationControl: {
+            enabled: true,
+            controlTypes: [0x00, 0x01, 0x02, 0x03],
+            communicationTypes: [0x01, 0x02, 0x03],
+            subnets: [0x00, 0x02, 0x0f],
+            sessions: [0x03],
+            securityLevels: [],
+            subfunctionAccess: [
+              { subfunction: 0x00, sessions: [], securityLevels: [] },
+              { subfunction: 0x01, sessions: [], securityLevels: [1] },
+              { subfunction: 0x02, sessions: [0x01], securityLevels: [] },
+              { subfunction: 0x03, sessions: [], securityLevels: [] },
+            ],
+          },
+          ecuReset: {
+            enabled: true,
+            resetTypes: [
+              {
+                resetType: 0x01,
+                name: 'HardReset',
+                responseTiming: 'after_reset',
+                sessions: [],
+                securityLevels: [],
+              },
+              {
+                resetType: 0x03,
+                name: 'SoftReset',
+                responseTiming: 'before_reset',
+                sessions: [],
+                securityLevels: [],
+              },
+            ],
+            sessions: [],
+            securityLevels: [],
+          },
+          programmingSession: {
+            enabled: true,
+            bootType: 'oem_boot',
+            responseTiming: 'after_reset',
+            sessions: [],
+            securityLevels: [],
+          },
+        },
+      };
+
+      const history = [
+        {
+          epochMs: 220,
+          requestHex: '10 02',
+          responseHex: '50 02 00 32 01 F4',
+          status: 'positive',
+          serviceId: 0x10,
+          responseSid: 0x50,
+          did: null,
+          didHex: null,
+          didDataHex: null,
+          didDecodedU32: null,
+          sessionId: 0x02,
+          p2Ms: 50,
+          p2StarMs: 5000,
+          routineIdHex: null,
+          routineSubfunction: null,
+          routineStatusHex: null,
+          securitySeedLevel: null,
+          securitySeedHex: null,
+          securityUnlockedLevel: null,
+          dtcSubfunction: null,
+          dtcStatusAvailabilityMask: null,
+          dtcCount: null,
+          dtcRecords: [],
+          dtcSnapshot: null,
+          dtcSettingOn: null,
+          commControlType: null,
+          commControlCommType: null,
+          commControlSubnet: null,
+          ecuResetType: null,
+          powerDownTime: null,
+          bootloaderHandoffReady: true,
+          rcrrpCount: 0,
+          nrcCode: null,
+          nrcName: null,
+          nrcDescriptionZh: null,
+          nrcDescriptionEn: null,
+          frameCount: 1,
+        },
+        {
+          epochMs: 180,
+          requestHex: '11 04',
+          responseHex: '51 04 1E',
+          status: 'positive',
+          serviceId: 0x11,
+          responseSid: 0x51,
+          did: null,
+          didHex: null,
+          didDataHex: null,
+          didDecodedU32: null,
+          sessionId: null,
+          p2Ms: null,
+          p2StarMs: null,
+          routineIdHex: null,
+          routineSubfunction: null,
+          routineStatusHex: null,
+          securitySeedLevel: null,
+          securitySeedHex: null,
+          securityUnlockedLevel: null,
+          dtcSubfunction: null,
+          dtcStatusAvailabilityMask: null,
+          dtcCount: null,
+          dtcRecords: [],
+          dtcSnapshot: null,
+          dtcSettingOn: null,
+          commControlType: null,
+          commControlCommType: null,
+          commControlSubnet: null,
+          ecuResetType: 0x04,
+          powerDownTime: 30,
+          bootloaderHandoffReady: null,
+          rcrrpCount: 0,
+          nrcCode: null,
+          nrcName: null,
+          nrcDescriptionZh: null,
+          nrcDescriptionEn: null,
+          frameCount: 1,
+        },
+        {
+          epochMs: 140,
+          requestHex: '28 03 23',
+          responseHex: '68 03',
+          status: 'positive',
+          serviceId: 0x28,
+          responseSid: 0x68,
+          did: null,
+          didHex: null,
+          didDataHex: null,
+          didDecodedU32: null,
+          sessionId: null,
+          p2Ms: null,
+          p2StarMs: null,
+          routineIdHex: null,
+          routineSubfunction: null,
+          routineStatusHex: null,
+          securitySeedLevel: null,
+          securitySeedHex: null,
+          securityUnlockedLevel: null,
+          dtcSubfunction: null,
+          dtcStatusAvailabilityMask: null,
+          dtcCount: null,
+          dtcRecords: [],
+          dtcSnapshot: null,
+          dtcSettingOn: null,
+          commControlType: 0x03,
+          commControlCommType: 0x03,
+          commControlSubnet: 0x02,
+          ecuResetType: null,
+          powerDownTime: null,
+          bootloaderHandoffReady: null,
+          rcrrpCount: 0,
+          nrcCode: null,
+          nrcName: null,
+          nrcDescriptionZh: null,
+          nrcDescriptionEn: null,
+          frameCount: 1,
+        },
+      ];
+
+      const controller = mockController({
+        workspace: mockWorkspace({ dirty: false }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        projection: mockProjection(),
+        testbenchUdsHistory: history,
+        testbenchSnapshot: runningSnapshot({
+          activeSession: 0x01,
+          activeSecurityLevel: 0,
+          catalog: configuredCatalog,
+          lastUds: history[0],
+        }),
+      });
+
+      const view = render(React.createElement(TestbenchView, { controller }));
+      expect(view.container.querySelectorAll('select')).toHaveLength(0);
+
+      // Strictly preserves the 5-tab UDS console layout
+      const tabButtons = view.container.querySelectorAll('[data-testid^="tb-uds-tab-"]');
+      expect(tabButtons).toHaveLength(5);
+
+      // Active session is Default (0x01) while 0x28 requires Extended (0x03): hint shown, send button remains clickable for NRC testing
+      expect(view.getByTestId('tb-cc-precond-hint')).toBeTruthy();
+      expect(view.getByTestId('tb-uds-28-send').disabled).toBe(false);
+
+      // Select Specific subnet #2 (0x02) -> send 28 03 23
+      await chooseSelectOption(
+        view.getByLabelText(translate('editor.testbench.ccSubnetLabel')),
+        '2',
+      );
+      fireEvent.click(view.getByTestId('tb-uds-28-send'));
+      expect(controller.sendVirtualEcuUds).toHaveBeenCalledWith({
+        requestHex: '28 03 23',
+        label: 'CommunicationControl 0x03 DisableRxAndTx',
+      });
+
+      // Enable SPRMIB and send 0x10 02 + 0x11 03 SoftReset
+      fireEvent.click(view.getByTestId('tb-uds-sprmib'));
+      fireEvent.click(view.getByTestId('tb-uds-10-02'));
+      expect(controller.sendVirtualEcuUds).toHaveBeenCalledWith({
+        requestHex: '10 82',
+        label: 'Programming Session',
+      });
+
+      await chooseSelectOption(
+        view.getByLabelText(translate('editor.testbench.resetTypeLabel')),
+        '3',
+      );
+      fireEvent.click(view.getByTestId('tb-uds-11-send'));
+      expect(controller.sendVirtualEcuUds).toHaveBeenCalledWith({
+        requestHex: '11 83',
+        label: 'ECUReset SoftReset',
+      });
+
+      // Inline card status echoes show latest 0x68 & 0x50 02 Bootloader handoff
+      expect(view.getByTestId('tb-cc-last-result').textContent).toContain('0x68');
+      expect(view.getByTestId('tb-cc-last-result').textContent).toContain('Subnet #2');
+      expect(view.getByTestId('tb-boot-last-result').textContent).toContain('0x50 02');
+      expect(view.getByTestId('tb-boot-status-text').textContent).toContain(
+        translate('editor.testbench.bootReadyBadge'),
+      );
+
+      // UDS detail monitor decodes 0x50 02 Bootloader handoff, 0x51 + powerDownTime, and 0x68
+      fireEvent.click(view.getByTestId('tb-tab-uds'));
+      expect(view.getByTestId('tb-uds-decoded-boot-ready').textContent).toContain('0x02');
+      expect(view.getByTestId('tb-uds-decoded-ecu-reset').textContent).toContain('30 s');
+      expect(view.getByTestId('tb-uds-decoded-comm-control').textContent).toContain(
+        '0x03 DisableRxAndTx',
+      );
+      expect(view.getByTestId('tb-uds-decoded-comm-control').textContent).toContain('Subnet #2');
+    } finally {
+      previewLanguage('system');
+    }
+  });
+
+  test.each(['zh-CN', 'en'])(
+    '%s honestly disables unconfigured 0x28, 0x11, and 0x10 02 controls with visible reasons',
+    (language) => {
+      previewLanguage(language);
+      try {
+        const disabledCatalog = {
+          ...sampleCatalog,
+          diagnostic: {
+            ...sampleCatalog.diagnostic,
+            supportedServices: [0x10, 0x3e, 0x22],
+            communicationControl: {
+              enabled: false,
+              controlTypes: [],
+              communicationTypes: [],
+              subnets: [],
+              sessions: [],
+              securityLevels: [],
+              subfunctionAccess: [],
+            },
+            ecuReset: {
+              enabled: false,
+              resetTypes: [],
+              sessions: [],
+              securityLevels: [],
+            },
+            programmingSession: {
+              enabled: false,
+              bootType: null,
+              responseTiming: null,
+              sessions: [],
+              securityLevels: [],
+            },
+          },
+        };
+        const controller = mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          projection: mockProjection(),
+          testbenchSnapshot: runningSnapshot({ catalog: disabledCatalog }),
+        });
+
+        const view = render(React.createElement(TestbenchView, { controller }));
+        expect(view.container.querySelectorAll('select')).toHaveLength(0);
+        expect(view.getByTestId('tb-uds-10-02').disabled).toBe(true);
+        expect(view.getByTestId('tb-uds-boot-10-02').disabled).toBe(true);
+        expect(view.getByTestId('tb-uds-28-send').disabled).toBe(true);
+        expect(view.getByTestId('tb-uds-11-send').disabled).toBe(true);
+        expect(view.getByTestId('tb-cc-not-configured').textContent).toBe(
+          translate('editor.testbench.ccNotConfigured'),
+        );
+        expect(view.getByTestId('tb-prog-not-configured').textContent).toBe(
+          translate('editor.testbench.progNotConfigured'),
+        );
+        expect(view.getByTestId('tb-reset-not-configured').textContent).toBe(
+          translate('editor.testbench.resetNotConfigured'),
+        );
+      } finally {
+        previewLanguage('system');
+      }
+    },
+  );
 });

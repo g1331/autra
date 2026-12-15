@@ -2,11 +2,13 @@ use super::super::{PlanDescription, SignalChannel, can_id};
 use super::codec::{format_hex_spaced, signal_value_bounds};
 use super::uds::DCM_SESSION_DID;
 use super::{
-    TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
-    TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame,
-    TestbenchFreezeFrameDid, TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint,
-    TestbenchOsTaskCatalog, TestbenchRoutine, TestbenchRoutineSubfunction, TestbenchSecurityLevel,
-    TestbenchSignal, TestbenchSignalKind,
+    TestbenchBootloaderType, TestbenchCatalog, TestbenchChannel, TestbenchCommunicationControlInfo,
+    TestbenchDemEvent, TestbenchDemInfo, TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection,
+    TestbenchEcuResetInfo, TestbenchEcuResetTypeInfo, TestbenchFrame, TestbenchFreezeFrameDid,
+    TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint, TestbenchOsTaskCatalog,
+    TestbenchProgrammingSessionInfo, TestbenchRestartResponseTiming, TestbenchRoutine,
+    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal, TestbenchSignalKind,
+    TestbenchSubfunctionAccess,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,10 +21,27 @@ fn decode_session_mask(mask: u8) -> Vec<u8> {
         .collect()
 }
 
+fn decode_optional_session_mask(mask: u8) -> Vec<u8> {
+    (1u8..=7u8)
+        .filter(|bit| (mask & (1u8 << bit)) != 0)
+        .collect()
+}
+
 fn decode_security_mask(mask: u64) -> Vec<u8> {
     (1u8..=63u8)
         .filter(|lvl| (mask & (1u64 << lvl)) != 0)
         .collect()
+}
+
+fn ecu_reset_type_name(reset_type: u8) -> String {
+    match reset_type {
+        0x01 => "HardReset".into(),
+        0x02 => "KeyOffOnReset".into(),
+        0x03 => "SoftReset".into(),
+        0x04 => "EnableRapidPowerShutDown".into(),
+        0x05 => "DisableRapidPowerShutDown".into(),
+        other => format!("Reset_0x{other:02X}"),
+    }
 }
 
 fn short_name(path: &str) -> &str {
@@ -540,13 +559,139 @@ impl TestbenchCatalog {
             for svc in &tp.uds.services {
                 enabled_set.insert(svc.sid);
             }
-            const CANONICAL_SERVICES: [u8; 9] =
-                [0x10, 0x3E, 0x22, 0x2E, 0x27, 0x31, 0x19, 0x14, 0x85];
+            const CANONICAL_SERVICES: [u8; 11] = [
+                0x10, 0x11, 0x3E, 0x22, 0x2E, 0x27, 0x28, 0x31, 0x19, 0x14, 0x85,
+            ];
             let supported_services = CANONICAL_SERVICES
                 .iter()
                 .copied()
                 .filter(|sid| enabled_set.contains(sid))
                 .collect();
+
+            let control = &tp.uds.control;
+            let comm_service = tp.uds.services.iter().find(|svc| svc.sid == 0x28);
+            let communication_control = if let Some(svc) = comm_service
+                && control.subnets != 0
+            {
+                let control_types: Vec<u8> = (0u8..=63u8)
+                    .filter(|sub| (svc.subfunctions & (1u64 << sub)) != 0)
+                    .collect();
+                let subnets: Vec<u8> = (0u8..=15u8)
+                    .filter(|bit| (control.subnets & (1u16 << bit)) != 0)
+                    .collect();
+                let enabled = !control_types.is_empty() && !subnets.is_empty();
+                let subfunction_access = control_types
+                    .iter()
+                    .map(|&sub| {
+                        let rule = control
+                            .sub
+                            .iter()
+                            .find(|(sid, id, _)| *sid == 0x28 && *id == u16::from(sub))
+                            .map(|(_, _, acc)| *acc)
+                            .unwrap_or_default();
+                        TestbenchSubfunctionAccess {
+                            subfunction: sub,
+                            sessions: decode_optional_session_mask(rule.sessions),
+                            security_levels: decode_security_mask(rule.security),
+                        }
+                    })
+                    .collect();
+                TestbenchCommunicationControlInfo {
+                    enabled,
+                    control_types,
+                    communication_types: if enabled {
+                        vec![0x01, 0x02, 0x03]
+                    } else {
+                        Vec::new()
+                    },
+                    subnets,
+                    sessions: decode_optional_session_mask(svc.access.sessions),
+                    security_levels: decode_security_mask(svc.access.security),
+                    subfunction_access,
+                }
+            } else {
+                TestbenchCommunicationControlInfo::default()
+            };
+
+            let reset_service = tp.uds.services.iter().find(|svc| svc.sid == 0x11);
+            let ecu_reset = if let Some(svc) = reset_service {
+                let reset_types: Vec<TestbenchEcuResetTypeInfo> = (1u8..=63u8)
+                    .filter(|sub| (svc.subfunctions & (1u64 << sub)) != 0)
+                    .map(|sub| {
+                        let rule = control
+                            .sub
+                            .iter()
+                            .find(|(sid, id, _)| *sid == 0x11 && *id == u16::from(sub))
+                            .map(|(_, _, acc)| *acc)
+                            .unwrap_or_default();
+                        let response_timing = if sub < 8 && (control.after & (1u8 << sub)) != 0 {
+                            TestbenchRestartResponseTiming::AfterReset
+                        } else {
+                            TestbenchRestartResponseTiming::BeforeReset
+                        };
+                        TestbenchEcuResetTypeInfo {
+                            reset_type: sub,
+                            name: ecu_reset_type_name(sub),
+                            response_timing,
+                            sessions: decode_optional_session_mask(rule.sessions),
+                            security_levels: decode_security_mask(rule.security),
+                        }
+                    })
+                    .collect();
+                TestbenchEcuResetInfo {
+                    enabled: !reset_types.is_empty(),
+                    reset_types,
+                    sessions: decode_optional_session_mask(svc.access.sessions),
+                    security_levels: decode_security_mask(svc.access.security),
+                }
+            } else {
+                TestbenchEcuResetInfo::default()
+            };
+
+            let boot_type = match control.boot {
+                4 => Some(TestbenchBootloaderType::OemBoot),
+                5 => Some(TestbenchBootloaderType::SysBoot),
+                _ => None,
+            };
+            let programming_session = if let Some(bt) = boot_type {
+                let response_timing = Some(if (control.after & (1u8 << 2)) != 0 {
+                    TestbenchRestartResponseTiming::AfterReset
+                } else {
+                    TestbenchRestartResponseTiming::BeforeReset
+                });
+                let sub_rule = control
+                    .sub
+                    .iter()
+                    .find(|(sid, id, _)| *sid == 0x10 && *id == 2)
+                    .map(|(_, _, acc)| *acc)
+                    .unwrap_or_default();
+                let svc_rule = tp
+                    .uds
+                    .services
+                    .iter()
+                    .find(|svc| svc.sid == 0x10)
+                    .map(|svc| svc.access)
+                    .unwrap_or_default();
+                let sessions_mask = if sub_rule.sessions != 0 {
+                    sub_rule.sessions
+                } else {
+                    svc_rule.sessions
+                };
+                let security_mask = if sub_rule.security != 0 {
+                    sub_rule.security
+                } else {
+                    svc_rule.security
+                };
+                TestbenchProgrammingSessionInfo {
+                    enabled: true,
+                    boot_type: Some(bt),
+                    response_timing,
+                    sessions: decode_optional_session_mask(sessions_mask),
+                    security_levels: decode_security_mask(security_mask),
+                }
+            } else {
+                TestbenchProgrammingSessionInfo::default()
+            };
 
             TestbenchDiagnosticInfo {
                 channel_id,
@@ -572,6 +717,9 @@ impl TestbenchCatalog {
                 persistence_enabled,
                 supported_services,
                 planned_services: Vec::new(),
+                communication_control,
+                ecu_reset,
+                programming_session,
             }
         });
 

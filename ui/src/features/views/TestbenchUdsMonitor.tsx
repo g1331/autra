@@ -12,7 +12,14 @@ import {
   isUds1904Exchange,
   resolveUdsSnapshotView,
 } from './TestbenchDtcDecoder';
-import type { UdsConsoleTab } from './TestbenchUdsConsole';
+import {
+  formatCommControlModeShort,
+  formatCommControlSubnetShort,
+  formatCommControlTypeShort,
+  formatEcuResetName,
+  formatPowerDownTimeLabel,
+  type UdsConsoleTab,
+} from './TestbenchUdsConsole';
 
 function udsStatusLabel(status: UdsResponseView['status'], t: (key: string) => string): string {
   if (status === 'positive') return t('editor.testbench.udsStatusPositive');
@@ -553,11 +560,69 @@ export function TestbenchUdsMonitor({
                     </>
                   ) : null}
 
+                  {item.sessionId != null && item.serviceId === 0x10 ? (
+                    <>
+                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedSession')}</span>
+                      <span className="tb-uds-v mono">
+                        {item.sessionId === 0x01
+                          ? t('editor.testbench.sessionDefault')
+                          : item.sessionId === 0x02
+                            ? t('editor.testbench.sessionProgramming')
+                            : item.sessionId === 0x03
+                              ? t('editor.testbench.sessionExtended')
+                              : t('editor.testbench.sessionOther', {
+                                  code: `0x${item.sessionId.toString(16).toUpperCase().padStart(2, '0')}`,
+                                })}
+                      </span>
+                    </>
+                  ) : null}
+
                   {item.p2Ms != null ? (
                     <>
                       <span className="tb-uds-k">{t('editor.testbench.udsTiming')}</span>
                       <span className="tb-uds-v mono">
                         P2 = {item.p2Ms} ms · P2* = {item.p2StarMs ?? 0} ms
+                      </span>
+                    </>
+                  ) : null}
+
+                  {item.bootloaderHandoffReady ? (
+                    <>
+                      <span className="tb-uds-k">
+                        {t('editor.testbench.udsDecodedBootHandoff')}
+                      </span>
+                      <span className="tb-uds-v tb-meta-ok" data-testid="tb-uds-decoded-boot-ready">
+                        {t('editor.testbench.udsDecodedBootHandoffReady')}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {item.commControlType != null ? (
+                    <>
+                      <span className="tb-uds-k">
+                        {t('editor.testbench.udsDecodedCommControl')}
+                      </span>
+                      <span className="tb-uds-v mono" data-testid="tb-uds-decoded-comm-control">
+                        {formatCommControlModeShort(item.commControlType)}
+                        {item.commControlCommType != null
+                          ? ` · ${formatCommControlTypeShort(item.commControlCommType)}`
+                          : ''}
+                        {item.commControlSubnet != null
+                          ? ` · ${formatCommControlSubnetShort(item.commControlSubnet)}`
+                          : ''}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {item.ecuResetType != null ? (
+                    <>
+                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedEcuReset')}</span>
+                      <span className="tb-uds-v mono" data-testid="tb-uds-decoded-ecu-reset">
+                        0x{item.ecuResetType.toString(16).toUpperCase().padStart(2, '0')}{' '}
+                        {formatEcuResetName(item.ecuResetType)}
+                        {item.powerDownTime != null
+                          ? ` · ${formatPowerDownTimeLabel(item.powerDownTime, t)}`
+                          : ''}
                       </span>
                     </>
                   ) : null}

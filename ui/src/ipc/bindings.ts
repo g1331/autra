@@ -2621,6 +2621,8 @@ export type Task = {
   internalResource: number;
 };
 
+export type TestbenchBootloaderType = 'oem_boot' | 'sys_boot';
+
 export type TestbenchBridgeStatus = {
   running: boolean;
   transport: TestbenchBridgeTransport | null;
@@ -2682,6 +2684,16 @@ export type TestbenchComMState =
   | 'FULL_COM_READY_SLEEP'
   | 'SILENT_COM';
 
+export type TestbenchCommunicationControlInfo = {
+  enabled: boolean;
+  controlTypes: number[];
+  communicationTypes: number[];
+  subnets: number[];
+  sessions: number[];
+  securityLevels: number[];
+  subfunctionAccess: TestbenchSubfunctionAccess[];
+};
+
 export type TestbenchDemEvent = {
   eventId: number;
   name: string;
@@ -2723,6 +2735,9 @@ export type TestbenchDiagnosticInfo = {
   persistenceEnabled: boolean;
   supportedServices: number[];
   plannedServices: number[];
+  communicationControl?: TestbenchCommunicationControlInfo;
+  ecuReset?: TestbenchEcuResetInfo;
+  programmingSession?: TestbenchProgrammingSessionInfo;
 };
 
 export type TestbenchDid = {
@@ -2765,6 +2780,21 @@ export type TestbenchDtcSummary = {
   pendingCount: number;
   totalConfigured: number;
   activeDtcs: TestbenchDtcRecord[];
+};
+
+export type TestbenchEcuResetInfo = {
+  enabled: boolean;
+  resetTypes: TestbenchEcuResetTypeInfo[];
+  sessions: number[];
+  securityLevels: number[];
+};
+
+export type TestbenchEcuResetTypeInfo = {
+  resetType: number;
+  name: string;
+  responseTiming: TestbenchRestartResponseTiming;
+  sessions: number[];
+  securityLevels: number[];
 };
 
 export type TestbenchFrame = {
@@ -2885,6 +2915,16 @@ export type TestbenchOsTaskObservation = {
   estimatedCycles: number;
   entities: string[];
 };
+
+export type TestbenchProgrammingSessionInfo = {
+  enabled: boolean;
+  bootType: TestbenchBootloaderType | null;
+  responseTiming: TestbenchRestartResponseTiming | null;
+  sessions: number[];
+  securityLevels: number[];
+};
+
+export type TestbenchRestartResponseTiming = 'before_reset' | 'after_reset';
 
 export type TestbenchRoutine = {
   routineId: number;
@@ -3031,6 +3071,12 @@ export type TestbenchSnapshotRecord = {
 export type TestbenchStaleReason =
   'not_built' | 'unsaved_changes' | 'config_changed' | 'target_changed';
 
+export type TestbenchSubfunctionAccess = {
+  subfunction: number;
+  sessions: number[];
+  securityLevels: number[];
+};
+
 export type TestbenchTraceEntry = {
   id: number;
   epochMs: number;
@@ -3176,6 +3222,12 @@ export type UdsResponseView = {
   dtcRecords: TestbenchDtcRecord[];
   dtcSnapshot?: TestbenchDtcSnapshotView | null;
   dtcSettingOn: boolean | null;
+  commControlType?: number | null;
+  commControlCommType?: number | null;
+  commControlSubnet?: number | null;
+  ecuResetType?: number | null;
+  powerDownTime?: number | null;
+  bootloaderHandoffReady?: boolean | null;
   rcrrpCount: number;
   nrcCode: number | null;
   nrcName: string | null;
