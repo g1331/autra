@@ -608,6 +608,7 @@ pub(super) fn emit_schm_and_target_headers(
         .schedule
         .entities
         .iter()
+        .filter(|e| e.task == description.schedule.task)
         .try_fold(0, |mask, entity| {
             Ok::<_, Vec<PlanDiagnostic>>(mask | description.event_mask(&entity.os_event)?)
         })?;

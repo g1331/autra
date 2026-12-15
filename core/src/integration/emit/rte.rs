@@ -1,4 +1,6 @@
 //! Actual bounded RTE producers from the immutable component composition contract.
+mod queued;
+mod tasks;
 use super::c_layout;
 use super::composition::{Endpoint, data_symbol};
 use super::{ContractArgument, PlanDescription, PlanDiagnostic, ValidatedIntegrationPlan};
@@ -48,14 +50,7 @@ fn names(arguments: &[ContractArgument]) -> Vec<String> {
 }
 
 fn receive_fifo(head: &str, name: &str, depth: u16, copy: &str, config_only: bool) -> String {
-    let (enter_lock, exit_lock) = if config_only {
-        ("SuspendAllInterrupts();", "ResumeAllInterrupts();")
-    } else {
-        (
-            "Can_HostAreaEnter(CAN_HOST_AREA_RTE);",
-            "Can_HostAreaExit(CAN_HOST_AREA_RTE);",
-        )
-    };
+    let (enter_lock, exit_lock) = queued::locks(config_only);
     let body = if config_only {
         format!(
             r#"    Std_ReturnType status = RTE_E_NO_DATA;
@@ -131,14 +126,7 @@ fn push_fifo(spec: &FifoPush<'_>) -> String {
         wake,
         config_only,
     } = *spec;
-    let (enter_lock, exit_lock) = if config_only {
-        ("SuspendAllInterrupts();", "ResumeAllInterrupts();")
-    } else {
-        (
-            "Can_HostAreaEnter(CAN_HOST_AREA_RTE);",
-            "Can_HostAreaExit(CAN_HOST_AREA_RTE);",
-        )
-    };
+    let (enter_lock, exit_lock) = queued::locks(config_only);
     format!(
         r#"        {c_type} value;
         boolean lost = FALSE;
@@ -195,22 +183,30 @@ fn group_access(
 
 fn wake_receiver(plan: &PlanDescription, port: &str) -> Result<String, Vec<PlanDiagnostic>> {
     let mut wake = String::new();
+    // Publish all bits for one task in a single service call. A higher priority
+    // task may preempt the sender before the first SetEvent returns.
+    let mut masks = BTreeMap::new();
     for activation in plan
         .schedule
         .data_received
         .iter()
         .filter(|activation| activation.port == port)
     {
+        let mask = masks.entry(&activation.task).or_insert(0u32);
+        if let Some(event) = &activation.os_event {
+            *mask |= plan.event_mask(event)?;
+        }
+    }
+    for (path, mask) in masks {
         let task = plan
             .schedule
             .os
             .tasks
             .iter()
-            .find(|task| task.path == activation.task)
-            .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.task))?
+            .find(|task| task.path == *path)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(path))?
             .symbol();
-        let (call, allowable) = if let Some(event) = &activation.os_event {
-            let mask = plan.event_mask(event)?;
+        let (call, allowable) = if mask != 0 {
             (format!("SetEvent({task}, {mask}u)"), "")
         } else {
             (
@@ -242,7 +238,7 @@ pub(in crate::integration) fn files(
     } else {
         "#include \"Ecu_Target.h\"\n"
     };
-    let mut source = format!(
+    let mut preamble = format!(
         r#"/** @file Generated RTE for the checked single-owner component graph. */
 #define RTE_CORE
 {includes}#include "Rte_Main.h"
@@ -255,13 +251,14 @@ pub(in crate::integration) fn files(
 {target_include}"#,
         includes = c_layout::banner("Includes"),
     );
-    if composition
-        .components
-        .iter()
-        .flat_map(|component| &component.data_ports)
-        .any(|port| !port.array_initial.is_empty())
+    if (!description.schedule.servers.is_empty() && !composition.array_types.is_empty())
+        || composition
+            .components
+            .iter()
+            .flat_map(|component| &component.data_ports)
+            .any(|port| !port.array_initial.is_empty())
     {
-        source.push_str("#include <string.h>\n");
+        preamble.push_str("#include <string.h>\n");
     }
     if has_queues
         || description
@@ -269,10 +266,10 @@ pub(in crate::integration) fn files(
             .iter()
             .any(|signal| signal.group_member.is_some())
     {
-        source.push_str("#include \"Com_Internal.h\"\n");
+        preamble.push_str("#include \"Com_Internal.h\"\n");
     }
     if has_queues && !config_only {
-        source.push_str("#include \"Can_HostLock.h\"\n");
+        preamble.push_str("#include \"Can_HostLock.h\"\n");
     }
     let mut versions = String::new();
     for (module, prefix) in [
@@ -315,7 +312,7 @@ pub(in crate::integration) fn files(
         versions.push_str(&c_layout::release_check("Rte.c", "Dem.h", "DEM"));
     }
     for header in headers {
-        source.push_str(&format!("#include \"{header}\"\n"));
+        preamble.push_str(&format!("#include \"{header}\"\n"));
     }
     versions.push_str(&c_layout::release_check("Rte.c", "Com_Cfg.h", "COM"));
     if composition.components.iter().any(|component| {
@@ -324,11 +321,11 @@ pub(in crate::integration) fn files(
             .iter()
             .any(|runnable| runnable.event.is_none())
     }) {
-        source.push_str("#include \"Rte_Dcm_Type.h\"\n");
+        preamble.push_str("#include \"Rte_Dcm_Type.h\"\n");
         versions.push_str(&c_layout::release_check("Rte.c", "Rte_Dcm_Type.h", "DCM"));
     }
     for component in &composition.components {
-        source.push_str(&format!(
+        preamble.push_str(&format!(
             "#include \"{}\"\n",
             component.header.trim_start_matches("include/")
         ));
@@ -339,11 +336,11 @@ pub(in crate::integration) fn files(
         .map(|machine| &machine.module)
         .collect::<BTreeSet<_>>()
     {
-        source.push_str(&format!("#include \"SchM_{module}.h\"\n"));
+        preamble.push_str(&format!("#include \"SchM_{module}.h\"\n"));
     }
-    c_layout::append_banner(&mut source, "Version Checks", &versions);
-    source.push_str(&c_layout::banner("Private Macros"));
-    source.push_str(&format!(
+    c_layout::append_banner(&mut preamble, "Version Checks", &versions);
+    preamble.push_str(&c_layout::banner("Private Macros"));
+    preamble.push_str(&format!(
         r#"#define RTE_LIFECYCLE_UNALLOCATED 0u
 #define RTE_LIFECYCLE_STARTED     1u
 #define RTE_LIFECYCLE_STOPPED     2u
@@ -354,6 +351,8 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
         start_var_cleared_unspecified =
             c_layout::section("RTE_Rte", "Rte", "VAR_CLEARED_UNSPECIFIED", true)
     ));
+    let mut source = String::new();
+    let mut servers = Vec::new();
     let states: BTreeMap<_, _> = receivers
         .iter()
         .map(|receiver| (receiver.endpoint.clone(), receiver.name.clone()))
@@ -604,6 +603,16 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     format!("{destination} = {source};")
                 }
             };
+            if port.queued_sender {
+                source.push_str(&queued::send(
+                    description,
+                    &endpoint,
+                    port,
+                    &head,
+                    config_only,
+                )?);
+                continue;
+            }
             if port.read {
                 let name = &states[&endpoint];
                 if let Some(depth) = port.queue_length {
@@ -823,6 +832,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                                 states[&connection.requester]
                             ));
                         }
+                        source.push_str(&wake_receiver(description, &connection.requester.port)?);
                     }
                     source.push_str("        result = E_OK;\n");
                 }
@@ -876,6 +886,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                                 states[&connection.requester]
                             ));
                         }
+                        source.push_str(&wake_receiver(description, &connection.requester.port)?);
                     }
                     source.push_str("    return E_OK;\n");
                 }
@@ -946,6 +957,25 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 .map(|argument| format!("({}){}", argument.native_type, argument.value))
                 .chain(names(&operation.arguments))
                 .collect();
+            if let Some(activation) = description
+                .schedule
+                .servers
+                .iter()
+                .find(|s| server.event.as_ref() == Some(&s.event))
+            {
+                let binding = tasks::server(
+                    description,
+                    activation,
+                    operation,
+                    &runnable.symbol,
+                    &arguments,
+                    &head,
+                )?;
+                preamble.push_str(&binding.declarations);
+                source.push_str(&binding.client);
+                servers.push((activation.event.clone(), binding.dispatch));
+                continue;
+            }
             if config_only {
                 let null_error = operation
                     .application_errors
@@ -1257,56 +1287,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     }
     section(&mut source, partition, "CALLOUT_CODE", false);
 
-    for activation in description
-        .schedule
-        .data_received
-        .iter()
-        .filter(|activation| activation.task != description.schedule.task)
-    {
-        let task = description
-            .schedule
-            .os
-            .tasks
-            .iter()
-            .find(|task| task.path == activation.task)
-            .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.task))?
-            .symbol();
-        let runnable = &activation.symbol;
-        source.push_str("#define OS_START_SEC_CODE\n#include \"Os_MemMap.h\"\n");
-        if let Some(event) = &activation.os_event {
-            let mask = description.event_mask(event)?;
-            source.push_str(&format!(
-                r#"TASK({task})
-{{
-    for (;;) {{
-        StatusType status = WaitEvent({mask}u);
-        if (status == E_OK) {{
-            status = ClearEvent({mask}u);
-        }}
-        if (status != E_OK) {{
-            ShutdownOS(status);
-        }}
-        {runnable}();
-    }}
-}}
-"#
-            ));
-        } else {
-            source.push_str(&format!(
-                r#"TASK({task})
-{{
-    {runnable}();
-    const StatusType status = TerminateTask();
-    if (status != E_OK) {{
-        ShutdownOS(status);
-    }}
-}}
-"#
-            ));
-        }
-        source.push_str("#define OS_STOP_SEC_CODE\n#include \"Os_MemMap.h\"\n");
-    }
-
+    preamble.push_str(&source);
+    preamble.push_str(&tasks::emit(description, &servers)?);
     Ok(BTreeMap::from([
         // The delivered targets place all RTE code in their executable RTE section.
         (
@@ -1318,6 +1300,6 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
             )
             .into_bytes(),
         ),
-        ("src/Rte.c".into(), source.into_bytes()),
+        ("src/Rte.c".into(), preamble.into_bytes()),
     ]))
 }

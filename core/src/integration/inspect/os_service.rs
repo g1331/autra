@@ -41,6 +41,7 @@ pub(in crate::integration) fn contract(counter: &str, id: u8) -> Component {
             path: format!("{behavior}/{operation}"),
             symbol: operation.into(),
             event: Some(format!("{behavior}/On{operation}")),
+            additional_events: Vec::new(),
             period_ms: None,
             bsw_target: Some(BswTarget {
                 mapping: format!("/{package}/ServiceMapping_Os_0"),

@@ -57,6 +57,7 @@ pub(in crate::integration) fn runtime_namespace(name: &str) -> bool {
     [
         // Generated OS counter service producers (os_service.rs):
         // OsService_<Counter>_<Operation> and its Rte_Call_OsService_ port API.
+        "rte_server_",
         "OsService_",
         "Rte_Call_OsService_",
         "Os_",
@@ -194,7 +195,16 @@ pub(in crate::integration) fn seed_reserved_namespace(
         .map(|component| component.data_ports.iter().filter(|port| port.read).count())
         .sum::<usize>()
     {
-        for suffix in ["", "_received", "_expired"] {
+        for suffix in [
+            "",
+            "_received",
+            "_expired",
+            "_fifo",
+            "_head",
+            "_count",
+            "_lost",
+            "_notify",
+        ] {
             names.insert(format!("rte_value_{index}{suffix}"));
         }
     }
@@ -592,6 +602,7 @@ fn check_component_aliases_and_parameters(
                 .iter()
                 .any(|argument| {
                     contracts::reserved_identifier(&argument.name)
+                        || argument.name.starts_with("rte_server_")
                         || local_names.contains(&argument.name)
                         || !arguments.insert(argument.name.clone())
                 })
@@ -695,7 +706,12 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
                         .map(|connection| connection.requester.port.clone())
                         .collect()
                 } else {
-                    runnable.event.iter().cloned().collect()
+                    runnable
+                        .event
+                        .iter()
+                        .chain(&runnable.additional_events)
+                        .cloned()
+                        .collect()
                 },
             });
         }

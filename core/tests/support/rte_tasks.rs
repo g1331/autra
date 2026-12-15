@@ -1,0 +1,251 @@
+//! A local fanout with unequal FIFO depths, two ordered consumers and a task server.
+use super::{mainline::*, os_variants::*};
+use autosar_config_core::{
+    ApplicationSource, integration::InputSource, prepare_ecu_project_with_applications,
+    target::BuildTarget,
+};
+use std::path::Path;
+
+fn mapping(name: &str, kind: &str, task: &str, event: Option<&str>, position: u16) -> String {
+    let path = "/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping";
+    let reference = |field: &str, target: &str| {
+        format!(
+            r#"<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{path}/{field}</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Os/{target}</VALUE-REF></ECUC-REFERENCE-VALUE>"#
+        )
+    };
+    let target = reference("RteMappedToTaskRef", task);
+    let bit = event
+        .map(|e| reference("RteUsedOsEventRef", e))
+        .unwrap_or_default();
+    format!(
+        r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{path}</DEFINITION-REF>
+<PARAMETER-VALUES>
+<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{path}/RteEventIsMappedToTask</DEFINITION-REF><VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">{path}/RtePositionInTask</DEFINITION-REF><VALUE>{position}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+</PARAMETER-VALUES><REFERENCE-VALUES>
+<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">{path}/RteEventRef</DEFINITION-REF><VALUE-REF DEST="{kind}">/Application/Process/Behavior/{name}</VALUE-REF></ECUC-REFERENCE-VALUE>
+{target}{bit}</REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#
+    )
+}
+
+pub(crate) fn sources(extended: bool) -> Vec<InputSource> {
+    let mut s = inputs();
+    xml_edit(
+        &mut s,
+        "types.arxml",
+        |n| named(n, "SENDER-RECEIVER-INTERFACE", "ValueInterface"),
+        |xml| {
+            format!("{xml}{}",xml.replace("ValueInterface","QueueInterface").replace("<TYPE-TREF", "<SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><SW-IMPL-POLICY>QUEUED</SW-IMPL-POLICY></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS><TYPE-TREF"))
+        },
+    );
+    for (file, tag, depth) in [
+        ("ingress.arxml", "P", 0),
+        ("process.arxml", "R", 1),
+        ("observe.arxml", "R", 2),
+    ] {
+        let role = if depth == 0 { "SENDER" } else { "RECEIVER" };
+        let length = if depth == 0 {
+            String::new()
+        } else {
+            format!("<QUEUE-LENGTH>{depth}</QUEUE-LENGTH>")
+        };
+        xml_edit(
+            &mut s,
+            file,
+            |n| named(n, &format!("{tag}-PORT-PROTOTYPE"), "Value"),
+            |xml| xml.replace("ValueInterface", "QueueInterface"),
+        );
+        xml_edit(
+            &mut s,
+            file,
+            |n| {
+                n.has_tag_name(format!("NONQUEUED-{role}-COM-SPEC").as_str())
+                    && n.ancestors()
+                        .any(|p| named(p, &format!("{tag}-PORT-PROTOTYPE"), "Value"))
+            },
+            |_| {
+                format!(
+                    r#"<QUEUED-{role}-COM-SPEC><DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/QueueInterface/Value</DATA-ELEMENT-REF>{length}</QUEUED-{role}-COM-SPEC>"#
+                )
+            },
+        );
+        xml_edit(
+            &mut s,
+            file,
+            |n| named(n, "VARIABLE-ACCESS", &format!("{tag}Value")),
+            |xml| xml.replace("ValueInterface", "QueueInterface"),
+        );
+    }
+    let worker = extended.then_some("Ev_Data");
+    let server = (!extended).then_some("Ev_Data");
+    for (name, priority, bit) in [("Receiver", "5", worker), ("Server", "6", server)] {
+        insert_os(
+            &mut s,
+            &task(
+                name,
+                priority,
+                "1",
+                "FULL",
+                bit,
+                &[],
+                if bit.is_some() {
+                    &["OSDEFAULTAPPMODE"]
+                } else {
+                    &[]
+                },
+            ),
+        );
+    }
+    xml_edit(
+        &mut s,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-CONTAINER-VALUE", "Ev_IO"),
+        |xml| {
+            format!(
+                "{xml}{}",
+                xml.replace("Ev_IO", "Ev_Data").replace(">4<", ">8<")
+            )
+        },
+    );
+    let mut mappings = mapping(
+        "InvokeTransform",
+        "OPERATION-INVOKED-EVENT",
+        "Server",
+        server,
+        0,
+    );
+    let (pulse, mut events, mut runnables) = add_periodic_receiver(&mut s, extended);
+    mappings.push_str(&pulse);
+    for (name, position, bit) in [
+        ("Consume", 65535, worker),
+        ("Prepare", 0, extended.then_some("Ev_Prepare")),
+    ] {
+        mappings.push_str(&mapping(
+            name,
+            "DATA-RECEIVED-EVENT",
+            "Receiver",
+            bit,
+            position,
+        ));
+        events.push_str(&format!(r#"<DATA-RECEIVED-EVENT><SHORT-NAME>{name}</SHORT-NAME><START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">/Application/Process/Behavior/{name}Value</START-ON-EVENT-REF><DATA-IREF><CONTEXT-R-PORT-REF DEST="R-PORT-PROTOTYPE">/Application/Process/Value</CONTEXT-R-PORT-REF><TARGET-DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/QueueInterface/Value</TARGET-DATA-ELEMENT-REF></DATA-IREF></DATA-RECEIVED-EVENT>"#));
+        runnables.push_str(&format!("<RUNNABLE-ENTITY><SHORT-NAME>{name}Value</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>false</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>Process_{name}</SYMBOL></RUNNABLE-ENTITY>"));
+    }
+    xml_edit(
+        &mut s,
+        "ecuc.arxml",
+        |n| {
+            named(n, "ECUC-CONTAINER-VALUE", "ReadApplicationValue")
+                && n.ancestors()
+                    .any(|a| named(a, "ECUC-CONTAINER-VALUE", "Process"))
+        },
+        |_| mappings.clone(),
+    );
+    change(
+        &mut s,
+        "process.arxml",
+        "</EVENTS>",
+        &format!("{events}</EVENTS>"),
+    );
+    change(
+        &mut s,
+        "process.arxml",
+        "</RUNNABLES>",
+        &format!("{runnables}</RUNNABLES>"),
+    );
+    let access = format!(
+        "<DATA-RECEIVE-POINT-BY-ARGUMENTS>{}</DATA-RECEIVE-POINT-BY-ARGUMENTS>",
+        subtree(&s, "process.arxml", "VARIABLE-ACCESS", "RValue")
+    );
+    xml_edit(
+        &mut s,
+        "process.arxml",
+        |n| n.has_tag_name("DATA-RECEIVE-POINT-BY-ARGUMENTS"),
+        |_| String::new(),
+    );
+    change(
+        &mut s,
+        "process.arxml",
+        "<SYMBOL>Process_Consume",
+        &format!("{access}<SYMBOL>Process_Consume"),
+    );
+    s
+}
+
+pub(crate) fn generate(output: &Path, target: BuildTarget, extended: bool) {
+    let plan = build(&sources(extended)).unwrap_or_else(|e| panic!("{e:#?}"));
+    let apps = ["Ingress", "Process", "Observe"].map(|name| ApplicationSource {
+        component_instance: format!("/Application/Pipeline/{name}Instance"),
+        path: fixture(&format!("rte-tasks/{name}.c")),
+    });
+    prepare_ecu_project_with_applications(&plan, target, &apps)
+        .unwrap_or_else(|e| panic!("{e:#?}"))
+        .generate(output)
+        .unwrap();
+}
+
+fn add_periodic_receiver(s: &mut [InputSource], extended: bool) -> (String, String, String) {
+    let (target, bit) = if extended {
+        xml_edit(
+            s,
+            "ecuc.arxml",
+            |n| named(n, "ECUC-CONTAINER-VALUE", "Ev_IO"),
+            |xml| {
+                format!(
+                    "{xml}{}{}",
+                    xml.replace("Ev_IO", "Ev_Pulse").replace(">4<", ">16<"),
+                    xml.replace("Ev_IO", "Ev_Prepare").replace(">4<", ">32<")
+                )
+            },
+        );
+        xml_edit(
+            s,
+            "ecuc.arxml",
+            |n| {
+                n.has_tag_name("ECUC-REFERENCE-VALUE")
+                    && n.ancestors()
+                        .any(|a| named(a, "ECUC-CONTAINER-VALUE", "Receiver"))
+                    && n.children()
+                        .any(|c| c.text() == Some("/Configuration/Os/Ev_Data"))
+            },
+            |xml| {
+                format!(
+                    "{xml}{}{}",
+                    xml.replace("Ev_Data", "Ev_Pulse"),
+                    xml.replace("Ev_Data", "Ev_Prepare")
+                )
+            },
+        );
+        ("Receiver", Some("Ev_Pulse"))
+    } else {
+        insert_os(s, &task("Pulse", "4", "1", "FULL", None, &[], &[]));
+        ("Pulse", None)
+    };
+    let alarm = subtree(s, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "Alarm_App")
+        .replace("Alarm_App", "Alarm_Pulse")
+        .replace("Task_Ecu", target)
+        .replace("Ev_App", "Ev_Pulse");
+    let alarm = if extended {
+        alarm
+    } else {
+        let action = "/AUTOSAR/EcucDefs/Os/OsAlarm/OsAlarmAction/OsAlarmActivateTask";
+        let start = alarm.find("<SHORT-NAME>SetEvent").unwrap();
+        let end = start + alarm[start..].find("</REFERENCE-VALUES>").unwrap();
+        format!(
+            r#"{}<SHORT-NAME>Activate</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{action}</DEFINITION-REF><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{action}/OsAlarmActivateTaskRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Os/Pulse</VALUE-REF></ECUC-REFERENCE-VALUE>{}"#,
+            &alarm[..start],
+            &alarm[end..]
+        )
+    };
+    insert_os(s, &alarm);
+    let map=mapping("PulseEvent","TIMING-EVENT",target,bit,1).replace("</REFERENCE-VALUES>",r#"<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping/RteUsedOsAlarmRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Os/Alarm_Pulse</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES>"#);
+    let runnable = if extended { "PrepareValue" } else { "Pulse" };
+    let event = format!(
+        r#"<TIMING-EVENT><SHORT-NAME>PulseEvent</SHORT-NAME><START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">/Application/Process/Behavior/{runnable}</START-ON-EVENT-REF><PERIOD>0.01</PERIOD></TIMING-EVENT>"#
+    );
+    let body = if extended {
+        String::new()
+    } else {
+        "<RUNNABLE-ENTITY><SHORT-NAME>Pulse</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>false</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>Process_Pulse</SYMBOL></RUNNABLE-ENTITY>".into()
+    };
+    (map, event, body)
+}

@@ -87,6 +87,8 @@ pub struct Runnable {
     pub path: String,
     pub symbol: String,
     pub event: Option<String>,
+    #[serde(skip)]
+    pub(in crate::integration) additional_events: Vec<String>,
     pub period_ms: Option<u32>,
     pub bsw_target: Option<BswTarget>,
 }
@@ -281,7 +283,7 @@ fn inspect_with_transport(
     for instance in graph.descendants(composition, "SW-COMPONENT-PROTOTYPE") {
         components.push(inspector.inspect_instance(instance)?);
     }
-    let (types, arrays, common_period) = inspector.into_findings();
+    let (types, arrays) = inspector.into_findings();
     validate_ecu_and_rte_mappings(graph, system, ecu, root, &components)?;
     let (connections, mode_connections) =
         inspect_assembly_connectors(graph, composition, &components)?;
@@ -290,7 +292,6 @@ fn inspect_with_transport(
         &generation,
         &components,
         &connections,
-        common_period,
         include_transport,
     )?;
     for component in graph.of_kind("APPLICATION-SW-COMPONENT-TYPE") {

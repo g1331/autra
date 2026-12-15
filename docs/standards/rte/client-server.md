@@ -64,3 +64,9 @@ OUT/INOUT、无显式参数、E_OK-only 和多错误返回；原有 void 与固�
 已核对（R24-11 RTE 页 689；`contract_headers` 在每个应用头按 interface／error／value
 聚合符号，`typed_servers_keep_port_constants_private_and_share_one_implementation` 检查重复端口与
 操作仍只声明一次，C 消费者独立核对数值）：SWS_Rte_02575、02576、07143。
+
+## 显式映射到任务的同步服务
+
+应用服务限定一个周期客户端、一个操作事件、独立的更高优先级任务，调用者为可抢占且没有内部资源的 owner。ServerComSpec.queueLength 必须为 1。调用前复制 IN 和 INOUT，服务任务串行处理唯一请求，保存状态、OUT 和 INOUT，再由恢复执行的客户端复制响应。未完成派发时不发布输出。直接调用保留原有参数传递方式。
+
+未支持多客户端排队、多个操作共享映射、RteServerQueueLength 覆盖、限制每轮处理数量、异步或超时。不能保证同步完成的配置拒绝生成。RTE 图 4.45 涉及跨 ECU 同步调用，此处仅采用 ECU 内独立服务任务。

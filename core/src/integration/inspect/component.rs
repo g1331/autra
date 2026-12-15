@@ -22,6 +22,8 @@ pub struct DataPort {
     #[serde(skip)]
     pub(in crate::integration) array_initial: Vec<u8>,
     #[serde(skip)]
+    pub(in crate::integration) queued_sender: bool,
+    #[serde(skip)]
     pub(in crate::integration) queue_length: Option<u16>,
     #[serde(skip)]
     pub(in crate::integration) record_members: Vec<RecordMember>,
@@ -31,7 +33,9 @@ pub struct DataPort {
 
 impl DataPort {
     pub(in crate::integration) fn api_verb(&self) -> &'static str {
-        if self.queue_length.is_some() {
+        if self.queued_sender {
+            "Send"
+        } else if self.queue_length.is_some() {
             "Receive"
         } else if self.read {
             "Read"

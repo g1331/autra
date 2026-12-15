@@ -452,7 +452,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
             let init_values: Vec<_> = component
                 .data_ports
                 .iter()
-                .filter(|port| port.queue_length.is_none())
+                .filter(|port| !port.queued_sender && port.queue_length.is_none())
                 .map(|port| {
                     (
                         format!("Rte_InitValue_{}_{}", port.name, port.element_name),
@@ -640,7 +640,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                             endpoint.endpoint.instance == component.instance
                                 && endpoint.endpoint.port == port.path
                         });
-                        if port.queue_length.is_some() {
+                        if port.queued_sender {
+                            "RTE_E_OK on delivery, RTE_E_LIMIT if any local receiver discarded this sample.".to_owned()
+                        } else if port.queue_length.is_some() {
                             "RTE_E_OK with the oldest sample, RTE_E_LOST_DATA with a sample and a loss indication, or RTE_E_NO_DATA with output untouched.".to_owned()
                         } else if network && port.read {
                             "E_OK or configured RTE_E_NEVER_RECEIVED with initial/last value. RTE_E_MAX_AGE_EXCEEDED overlays that status on expiry, including an enabled first deadline; COM_SERVICE_NOT_AVAILABLE maps to RTE_E_COM_STOPPED.".to_owned()
@@ -678,6 +680,8 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 }
                 if unnamed {
                     docs.push_str(" * Preconditions: called by the configured RTE activation or synchronous server dispatch with valid argument storage; the application implements this role.\n");
+                } else if port.is_some_and(|p| p.queued_sender || p.queue_length.is_some()) {
+                    docs.push_str(" * Preconditions: started RTE and valid storage. Queue access is protected across tasks. A stopped RTE returns RTE_E_COM_STOPPED.\n");
                 } else if composition
                     .mode_machines
                     .iter()
@@ -736,7 +740,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 declaration(
                     &mut functions,
                     if let Some(port) = port {
-                        if port.queue_length.is_some() {
+                        if port.queued_sender {
+                            "Enqueue a sample for each connected receiver."
+                        } else if port.queue_length.is_some() {
                             "Read the oldest queued sample for this receiver."
                         } else if port.read {
                             "Read this receiver's current value and reception status."

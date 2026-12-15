@@ -246,3 +246,159 @@ fn bsw_background_and_operation_invoked_events_are_refused_at_their_source() {
         );
     }
 }
+
+#[test]
+fn local_queue_and_server_mappings_preserve_source_identity() {
+    use crate::support::rte_tasks;
+    for extended in [true, false] {
+        let sources = rte_tasks::sources(extended);
+        build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
+        for (file, before, after, code, path) in [
+            (
+                "process.arxml",
+                "<QUEUE-LENGTH>1",
+                "<QUEUE-LENGTH>0",
+                "QUEUE_LENGTH",
+                "/Process/Value",
+            ),
+            (
+                "observe.arxml",
+                "<QUEUE-LENGTH>2",
+                "<QUEUE-LENGTH>65536",
+                "QUEUE_LENGTH",
+                "/Observe/Value",
+            ),
+            (
+                "types.arxml",
+                ">QUEUED<",
+                ">STANDARD<",
+                "QUEUE_POLICY",
+                "/QueueInterface/Value",
+            ),
+            (
+                "ecuc.arxml",
+                ">65535</VALUE></ECUC-NUMERICAL-PARAM-VALUE>\n</PARAMETER-VALUES>",
+                ">0</VALUE></ECUC-NUMERICAL-PARAM-VALUE>\n</PARAMETER-VALUES>",
+                "DATA_RECEIVED_MAPPING",
+                "/Process/Prepare",
+            ),
+        ] {
+            let mut bad = sources.clone();
+            change(&mut bad, file, before, after);
+            let issues = build(&bad).err().expect("invalid mapping");
+            assert!(
+                issues
+                    .iter()
+                    .any(|e| e.code == code
+                        && e.object.as_deref().is_some_and(|p| p.ends_with(path))),
+                "{issues:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn task_bound_events_refuse_missing_wakeups_and_unsafe_dispatch() {
+    use crate::support::rte_tasks;
+    for (object, code, path) in [
+        ("Consume", "DATA_RECEIVED_MAPPING", "/Process/Consume"),
+        (
+            "Server",
+            "SERVER_TASK_MAPPING",
+            "/Process/Behavior/InvokeTransform",
+        ),
+        ("PulseEvent", "SCHEDULE_NOT_UNIQUE", "/Process/PulseEvent"),
+    ] {
+        let mut sources = rte_tasks::sources(true);
+        if object == "Server" {
+            parameter(&mut sources, "Server", "OsTaskPriority", "1");
+        } else {
+            xml_edit(
+                &mut sources,
+                "ecuc.arxml",
+                |n| {
+                    n.has_tag_name("ECUC-REFERENCE-VALUE")
+                        && n.ancestors()
+                            .any(|a| named(a, "ECUC-CONTAINER-VALUE", object))
+                        && n.children().any(|child| {
+                            child
+                                .text()
+                                .is_some_and(|text| text.ends_with("/RteUsedOsEventRef"))
+                        })
+                },
+                |_| String::new(),
+            );
+        }
+        let issues = build(&sources).err().expect("unsafe task mapping");
+        assert!(
+            issues
+                .iter()
+                .any(|e| e.code == code && e.object.as_deref().is_some_and(|p| p.ends_with(path))),
+            "{issues:?}"
+        );
+    }
+}
+
+#[test]
+fn mixed_operations_split_runnables_and_inconsistent_com_specs_are_refused() {
+    for (target, code, path) in [
+        ("Periodic", "DATA_RECEIVED_MAPPING", "/Process/Prepare"),
+        (
+            "ServerTransform",
+            "SCHEDULE_NOT_UNIQUE",
+            "/Behavior/ServerTransform",
+        ),
+    ] {
+        let mut sources = crate::support::rte_tasks::sources(true);
+        xml_edit(
+            &mut sources,
+            "process.arxml",
+            |n| named(n, "DATA-RECEIVED-EVENT", "Prepare"),
+            |xml| xml.replace("/PrepareValue", &format!("/{target}")),
+        );
+        let issues = build(&sources).err().expect("invalid event combination");
+        assert!(
+            issues
+                .iter()
+                .any(|e| e.code == code && e.object.as_deref().is_some_and(|p| p.ends_with(path))),
+            "{issues:?}"
+        );
+    }
+
+    let mut sources = crate::support::rte_tasks::sources(true);
+    xml_edit(
+        &mut sources,
+        "process.arxml",
+        |n| n.has_tag_name("QUEUED-RECEIVER-COM-SPEC"),
+        |xml| {
+            xml.replace("QUEUED-RECEIVER", "NONQUEUED-RECEIVER")
+                .replace("<QUEUE-LENGTH>1</QUEUE-LENGTH>", "")
+        },
+    );
+    let issues = build(&sources).err().expect("inconsistent queuing policy");
+    assert!(
+        issues.iter().any(|e| e.code == "QUEUE_POLICY"
+            && e.object.as_deref() == Some("/Types/QueueInterface/Value")),
+        "{issues:?}"
+    );
+}
+
+// Verifies: SWS_Rte_02529
+#[test]
+fn mapped_operation_rejects_zero_server_depth() {
+    let mut sources = crate::support::rte_tasks::sources(true);
+    xml_edit(
+        &mut sources,
+        "process.arxml",
+        |n| n.has_tag_name("SERVER-COM-SPEC"),
+        |xml| xml.replace("<QUEUE-LENGTH>1", "<QUEUE-LENGTH>0"),
+    );
+    let issues = build(&sources)
+        .err()
+        .expect("zero server queue length accepted");
+    assert!(
+        issues.iter().any(|e| e.code == "SERVICE_TYPE_CONFLICT"
+            && e.object.as_deref() == Some("/Application/Process/ResultService")),
+        "{issues:?}"
+    );
+}

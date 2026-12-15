@@ -1,8 +1,16 @@
 # RTE：其他执行与配置
 
-范围与核算见 [RTE](README.md)，已选主线见[接口与生成阶段](contracts.md)。当前 owner task、TimingEvent、直接 server mapping 与 BSW 主函数顺序已在 contracts.md 处置。本篇保留其他任务/ISR、多个 core/partition、trusted/IOC、task chain、完整 activation/minimumStartInterval/WaitPoint、初始化 batch 和可选 mode/trigger 映射。OS 通用配置归 #198，目标 SchM 嵌套/ISR 归 #202；#212 只承接未来接纳输入时的 RTE 侧支持。Rte_Init/StartTiming 的生成条件依赖 batch，当前拒绝此输入，不增加空壳服务。
+范围与核算见 [RTE](README.md)，已选主线见[接口与生成阶段](contracts.md)。当前 BSW owner、应用任务、直接及任务映射的 server 与 BSW 主函数顺序已在 contracts.md 处置。本篇保留其他任务/ISR、多个 core/partition、trusted/IOC、task chain、完整 activation/minimumStartInterval/WaitPoint、初始化 batch 和可选 mode/trigger 映射。OS 通用配置归 #198，目标 SchM 嵌套/ISR 归 #202；#212 只承接未来接纳输入时的 RTE 侧支持。Rte_Init/StartTiming 的生成条件依赖 batch，当前拒绝此输入，不增加空壳服务。
 
 完整支持的进入条件和退出证据由 [#212](https://github.com/g1331/autra/issues/212) 保留；未排期，不构成当前新增支持承诺。
+
+## 单核任务映射
+
+按 RTE 图 8.10 和 ECUC_Rte_09019、09023、09025 读取事件、任务、位置与 OS 事件。每个映射一个事件，位置在同一任务内唯一（0–65535），不同任务允许复用。一个非并发 Runnable 可以有多个 Timing/Data 触发，须在同一任务，服务事件不能与它们混用（SWCT constr_10542）。不接受跨核、ISR 或虚拟映射。
+
+周期源与 Alarm 或 ScheduleTable 的动作、周期、相位及模式一致。Extended Task 启动后等待事件，读取和清除本次快照，再按位置评估。Basic Task 每次激活执行同一来源的有序序列。独立任务可使用受保护的队列，依赖 owner 的普通读写和直接服务调用不允许移出 owner。激活策略见 [ADR 0036](../../adr/0036-rte-task-dispatch-and-local-queues.md)。
+
+DELEGATION-SW-CONNECTOR 仍显式拒绝。退出条件是按 SWCT 图 3.10 和 constr_1088、1860、1861 解析内外端口与嵌套实例路径，验证方向、唯一性、接口与 ECU 映射，再用实际跨组合 S/R 和 C/S 调用验证。
 
 ## 尚未支持的完整能力
 

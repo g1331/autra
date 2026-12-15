@@ -126,6 +126,9 @@ pub(super) fn inspect_assembly_connectors(
                 .iter()
                 .find(|port| port.path == path(graph, r_port))
                 .ok_or_else(|| fail(graph, connector, "TYPE_CONFLICT"))?;
+            if p.queued_sender != r.queue_length.is_some() {
+                return Err(fail(graph, connector, "QUEUE_POLICY"));
+            }
             if p.element != r.element
                 || p.application_type != r.application_type
                 || p.implementation_type != r.implementation_type
@@ -246,7 +249,6 @@ pub(super) fn inspect_network_endpoints(
     generation: &rte_configuration::RteGenerationContract,
     components: &[Component],
     connections: &[Connection],
-    common_period: Option<u32>,
     include_transport: bool,
 ) -> Result<Vec<NetworkEndpoint>, Vec<PlanDiagnostic>> {
     let super::EcuComposition {
@@ -286,8 +288,11 @@ pub(super) fn inspect_network_endpoints(
             if mappings.len() > 1 || (!mappings.is_empty() && local) {
                 return Err(fail(graph, graph.index(&port.path)?, "ENDPOINT_BINDING"));
             }
-            if (port.queue_length.is_some() || !port.record_members.is_empty())
-                && mappings.is_empty()
+            let queued = port.queued_sender || port.queue_length.is_some();
+            if (port.queued_sender && !local)
+                || (mappings.is_empty()
+                    && (queued || !port.record_members.is_empty())
+                    && !(local && queued))
             {
                 return Err(fail(
                     graph,
@@ -344,7 +349,7 @@ pub(super) fn inspect_network_endpoints(
                 graph,
                 &network_ports,
                 &component.instance,
-                common_period.ok_or_else(|| fail(graph, composition, "SCHEDULE_NOT_UNIQUE"))?,
+                &component.runnables,
             )?;
             for transport in signals {
                 let channel = graph

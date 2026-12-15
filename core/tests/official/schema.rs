@@ -202,3 +202,13 @@ fn dcm_services_and_connected_application_pass_the_official_schema() {
         autosar_config_core::schema::validate_files(&workspace::archive(), &borrowed).unwrap();
     assert!(issues.is_empty(), "{issues:?}");
 }
+
+#[cfg(feature = "official-oracles")]
+#[test]
+fn task_bound_local_queues_pass_the_official_schema() {
+    for extended in [true, false] {
+        let sources = crate::support::rte_tasks::sources(extended);
+        assert_official_schema_accepts(&sources);
+        build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    }
+}
