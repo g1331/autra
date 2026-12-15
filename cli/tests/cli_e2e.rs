@@ -454,6 +454,22 @@ fn cli_help_version_and_argument_errors() {
     assert!(help_text.contains("export-dbc"));
     assert!(help_text.contains("export-odx"));
     assert!(help_text.contains("inspect"));
+    assert!(help_text.contains("bridge"));
+    assert!(help_text.contains("replay"));
+
+    let bridge_help = Command::new(autra_bin())
+        .args(["bridge", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(bridge_help.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&bridge_help.stdout).contains("bridge <project>"));
+
+    let replay_help = Command::new(autra_bin())
+        .args(["replay", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(replay_help.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&replay_help.stdout).contains("replay <project> --trace"));
 
     let odx_help = Command::new(autra_bin())
         .args(["export-odx", "--help"])
@@ -675,6 +691,197 @@ fn cli_generate_with_app_tests_opt_in_and_config_only_conflict() {
         .unwrap();
     assert_eq!(manifest_conflict.status.code(), Some(2));
     assert!(!conflict_out.exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_replay_and_bridge_execute_against_mock_ecu_binary() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpStream;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+    use std::time::Duration;
+
+    let dir = temp_dir("bridge-replay");
+    let (manifest, _workspace) = create_dbc_project(&dir.join("proj"), "CliBridgeEcu", true);
+
+    // Minimal HostBatchV2 mock ECU binary that echoes Rx frames (ID + 0x100) on COMMIT.
+    let mock_bin = dir.join("mock_ecu.py");
+    let mock_script = r#"#!/usr/bin/env python3
+import sys
+
+print("READY HostBatchV2", flush=True)
+batch = 0
+seq = 0
+epoch = 0
+pending_rx = []
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    parts = line.split()
+    cmd = parts[0]
+    if cmd == "PROTOCOL":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif cmd == "BEGIN":
+        epoch = int(parts[1])
+        pending_rx = []
+    elif cmd == "RX":
+        pending_rx.append(parts)
+    elif cmd == "MODE":
+        pass
+    elif cmd == "COMMIT":
+        batch += 1
+        for rx in pending_rx:
+            ch = int(rx[1])
+            fmt = rx[2]
+            fd = int(rx[3])
+            cid = int(rx[4])
+            dlc = int(rx[5])
+            data = rx[6]
+            seq += 1
+            tx_id = cid + 0x100
+            print(f"OUT epoch={epoch} sequence={seq} ticket={seq} pdu=0 channel={ch} format={fmt} fd={fd} id={tx_id} length={dlc} data={data}", flush=True)
+        seq += 1
+        print(f"COMMIT_OK batch={batch} epoch={epoch} sequence={seq} input_first=1 inputs={len(pending_rx)} status=0 input_status=0 transport_status=0 transport_epoch=0 transport_count=0", flush=True)
+"#;
+    fs::write(&mock_bin, mock_script).unwrap();
+    let mut perms = fs::metadata(&mock_bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&mock_bin, perms).unwrap();
+
+    // 1. Segmented replay (> 1200 ms total span -> forces >= 3 batches under 500 ms cap).
+    let asc_path = dir.join("drive.asc");
+    let asc_content = "\
+date Mon Jan 01 00:00:00.000 am 2026
+base hex  timestamps absolute
+Begin Triggerblock Mon Jan 01 00:00:00.000 am 2026
+   0.000000 1  100             Rx   d 8 11 22 33 44 55 66 77 88
+   0.600000 1  100             Rx   d 8 01 02 03 04 05 06 07 08
+   1.350000 1  100             Rx   d 8 AA BB CC DD EE FF 00 11
+End TriggerBlock
+";
+    fs::write(&asc_path, asc_content).unwrap();
+    let out_jsonl = dir.join("replay_tx.jsonl");
+
+    let replay_out = Command::new(autra_bin())
+        .args([
+            "replay",
+            manifest.to_str().unwrap(),
+            "--trace",
+            asc_path.to_str().unwrap(),
+            "--out",
+            out_jsonl.to_str().unwrap(),
+            "--json",
+            "--binary",
+            mock_bin.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        replay_out.status.code(),
+        Some(0),
+        "replay stderr: {}",
+        String::from_utf8_lossy(&replay_out.stderr)
+    );
+    let summary: serde_json::Value = serde_json::from_slice(&replay_out.stdout).unwrap();
+    assert_eq!(summary["format"], "asc");
+    assert_eq!(summary["totalFrames"], 3);
+    assert_eq!(summary["dispatchedFrames"], 3);
+    assert!(summary["segmentsExecuted"].as_u64().unwrap() >= 3);
+    assert_eq!(summary["txFrames"], 3);
+
+    let captured = fs::read_to_string(&out_jsonl).unwrap();
+    let lines: Vec<&str> = captured.lines().collect();
+    assert_eq!(lines.len(), 3);
+    let first_tx: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    assert_eq!(first_tx["can_id"], 0x200);
+    assert_eq!(first_tx["data"], "1122334455667788");
+
+    // 2. Live free-running TCP/JSONL bridge with bidirectional frame round-trip.
+    let mut child = Command::new(autra_bin())
+        .args([
+            "bridge",
+            manifest.to_str().unwrap(),
+            "--tcp",
+            "127.0.0.1:0",
+            "--tick-ms",
+            "10",
+            "--duration-ms",
+            "900",
+            "--binary",
+            mock_bin.to_str().unwrap(),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut stdout_reader = BufReader::new(child.stdout.take().unwrap());
+    let mut ready_line = String::new();
+    stdout_reader.read_line(&mut ready_line).unwrap();
+    assert!(
+        ready_line.contains("Virtual bus bridge running (tcp-jsonl) on "),
+        "unexpected bridge banner: {ready_line}"
+    );
+    let endpoint = ready_line
+        .split(" on ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    let stream = TcpStream::connect(&endpoint).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let mut writer = stream.try_clone().unwrap();
+    let mut reader = BufReader::new(stream);
+
+    // Read hello banner from bridge.
+    let mut hello_line = String::new();
+    reader.read_line(&mut hello_line).unwrap();
+    let hello: serde_json::Value = serde_json::from_str(hello_line.trim()).unwrap();
+    assert_eq!(hello["type"], "hello");
+    assert_eq!(hello["protocol"], "autra-vbus-v1");
+
+    // Inject CAN frame 0x100 -> mock echoes 0x200.
+    writeln!(
+        writer,
+        r#"{{"type":"frame","channel":0,"can_id":256,"extended":false,"fd":false,"data":"DEADBEEF"}}"#
+    )
+    .unwrap();
+    writer.flush().unwrap();
+
+    let mut echoed = None;
+    for _ in 0..20 {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            break;
+        }
+        let msg: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
+        if msg["type"] == "frame" && msg["can_id"] == 0x200 {
+            echoed = Some(msg);
+            break;
+        }
+    }
+    let echoed = echoed.expect("expected echoed 0x200 CAN frame from autra bridge");
+    assert_eq!(echoed["data"], "deadbeef");
+    drop(reader);
+    drop(writer);
+
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "bridge stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

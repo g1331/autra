@@ -8,25 +8,32 @@ use super::protocol::{
     HostBatchReceipt, HostBatchReject, describe_mode_rejection, describe_uds_rejection,
     format_rejection, parse_host_batch_line,
 };
+use super::replay::{
+    ReplayPlanOptions, SAFE_REPLAY_SPAN_MS, format_rx_command, parse_trace, plan_replay_segments,
+};
+use super::socketcan::CanBusFrame;
 use super::uds::{
     IsoTpFrame, decode_isotp_frame, encode_uds_isotp_frames, pad_isotp_frame,
     parse_uds_response_with_context,
 };
 use super::{
     DecodedSignalValue, TestbenchCanSmState, TestbenchCatalog, TestbenchChannelMode,
-    TestbenchComMMode, TestbenchComMState, TestbenchDirection, TestbenchFreshness,
-    TestbenchNmBusOffMode, TestbenchNmChannelCatalog, TestbenchNmChannelState, TestbenchNmState,
-    TestbenchSecurityLevelState, TestbenchSessionSnapshot, TestbenchSessionState,
-    TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult,
+    TestbenchComMMode, TestbenchComMState, TestbenchDirection, TestbenchDtcSummary,
+    TestbenchFreshness, TestbenchNmBusOffMode, TestbenchNmChannelCatalog, TestbenchNmChannelState,
+    TestbenchNmState, TestbenchOsTaskObservation, TestbenchRuntimeObservation,
+    TestbenchRxTimeoutState, TestbenchSecurityLevelState, TestbenchSessionSnapshot,
+    TestbenchSessionState, TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceFormat,
+    TestbenchTraceKind, TestbenchTraceReplaySummary, TestbenchTurnResult, UdsResponseStatus,
     UdsResponseView, VirtualEcuBusOffRequest, VirtualEcuCanRequest, VirtualEcuComMRequest,
-    VirtualEcuNmFrameRequest, VirtualEcuUdsRequest, describe_can_rejection,
+    VirtualEcuNmFrameRequest, VirtualEcuRxMuteRequest, VirtualEcuTraceReplayRequest,
+    VirtualEcuUdsRequest, describe_can_rejection,
 };
 use crate::LocalizedText;
 use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec, ProcessStatus};
 use crate::generator::output::{remove_dir_all_best_effort, reserve_directory};
 use crate::target::strip_windows_verbatim_prefix;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -110,6 +117,30 @@ pub struct VirtualEcuStartOptions {
     pub startup_divider_summary: Option<String>,
 }
 
+/// One ECU Tx frame emitted during a free-running bridge tick.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BridgeTxFrame {
+    pub epoch: u64,
+    pub frame: CanBusFrame,
+}
+
+/// Result of one free-running bridge cadence tick.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BridgeTickOutcome {
+    pub epoch_ms: u64,
+    pub dispatched_rx_frames: u32,
+    pub muted_rx_frames: u32,
+    pub rejected_rx_frames: u32,
+    pub tx_frames: Vec<BridgeTxFrame>,
+}
+
+/// Full output returned by [`VirtualEcuSession::replay_trace`] (summary + captured ECU Tx records).
+#[derive(Clone, Debug)]
+pub struct ReplayExecutionOutput {
+    pub summary: TestbenchTraceReplaySummary,
+    pub tx_records: Vec<HostBatchOutRecord>,
+}
+
 /// Live managed `ecu_host_batch` process speaking `HostBatchV2` or `HostBatchV3`.
 pub struct VirtualEcuSession {
     owner: ProcessOwner,
@@ -136,6 +167,10 @@ pub struct VirtualEcuSession {
     channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     nm_channels: BTreeMap<u8, TestbenchNmChannelState>,
     signal_cache: BTreeMap<String, DecodedSignalValue>,
+    muted_rx_frames: BTreeSet<String>,
+    last_rx_epoch_by_frame: BTreeMap<String, u64>,
+    dtc_summary: TestbenchDtcSummary,
+    last_replay_summary: Option<TestbenchTraceReplaySummary>,
     traces: VecDeque<TestbenchTraceEntry>,
     raw_log_tail: VecDeque<String>,
     last_uds: Option<UdsResponseView>,
@@ -257,6 +292,24 @@ impl VirtualEcuSession {
             .max(max_retained_id.saturating_add(1))
             .max(1);
 
+        let dem_total = catalog
+            .diagnostic
+            .as_ref()
+            .and_then(|d| d.dem.as_ref())
+            .map_or(0, |dem| dem.events.len() as u32);
+        let dem_available = catalog
+            .diagnostic
+            .as_ref()
+            .is_some_and(|d| d.dem.is_some() && d.supported_services.contains(&0x19));
+        let dtc_summary = TestbenchDtcSummary {
+            available: dem_available,
+            queried_epoch_ms: None,
+            confirmed_count: 0,
+            pending_count: 0,
+            total_configured: dem_total,
+            active_dtcs: Vec::new(),
+        };
+
         let mut session = Self {
             owner,
             process,
@@ -282,6 +335,10 @@ impl VirtualEcuSession {
             channel_modes,
             nm_channels,
             signal_cache,
+            muted_rx_frames: BTreeSet::new(),
+            last_rx_epoch_by_frame: BTreeMap::new(),
+            dtc_summary,
+            last_replay_summary: None,
             traces,
             raw_log_tail: VecDeque::new(),
             last_uds: None,
@@ -414,6 +471,104 @@ impl VirtualEcuSession {
 
     pub fn catalog(&self) -> &TestbenchCatalog {
         &self.catalog
+    }
+
+    pub fn current_epoch_ms(&self) -> u64 {
+        self.current_epoch
+    }
+
+    pub fn is_rx_frame_muted(
+        &self,
+        channel_id: u8,
+        can_id_val: u32,
+        extended: bool,
+    ) -> Option<String> {
+        let frame = self.catalog.find_frame_by_bus(
+            channel_id,
+            can_id_val,
+            extended,
+            TestbenchDirection::Rx,
+        )?;
+        self.muted_rx_frames
+            .contains(&frame.id)
+            .then(|| frame.id.clone())
+    }
+
+    pub fn runtime_observation(&self) -> TestbenchRuntimeObservation {
+        let tick_ms = u64::from(self.catalog.counter_tick_ms.max(1));
+        let tick_count = self.current_epoch / tick_ms;
+        let os_tasks = self
+            .catalog
+            .os_tasks
+            .iter()
+            .map(|task| {
+                let estimated_cycles = task
+                    .period_ms
+                    .filter(|&p| p > 0)
+                    .map_or(0, |p| self.current_epoch / u64::from(p));
+                TestbenchOsTaskObservation {
+                    name: task.name.clone(),
+                    priority: task.priority,
+                    kind: task.kind.clone(),
+                    period_ms: task.period_ms,
+                    entity_count: task.entity_count,
+                    estimated_cycles,
+                    entities: task.entities.clone(),
+                }
+            })
+            .collect();
+
+        let rx_timeouts = self
+            .catalog
+            .frames
+            .iter()
+            .filter(|frame| frame.direction == TestbenchDirection::Rx)
+            .filter_map(|frame| {
+                let tmo = frame.timeout_ms.unwrap_or(0);
+                let first_tmo = frame.first_timeout_ms.unwrap_or(0);
+                if tmo == 0 && first_tmo == 0 {
+                    return None;
+                }
+                let muted = self.muted_rx_frames.contains(&frame.id);
+                let last_rx = self.last_rx_epoch_by_frame.get(&frame.id).copied();
+                let (elapsed_since_rx_ms, timed_out) = match last_rx {
+                    Some(last) => {
+                        let elapsed = self.current_epoch.saturating_sub(last);
+                        let deadline = u64::from(if tmo > 0 { tmo } else { first_tmo });
+                        (elapsed, deadline > 0 && elapsed >= deadline)
+                    }
+                    None => {
+                        let elapsed = self.current_epoch;
+                        let armed = first_tmo > 0;
+                        let timed_out = armed && elapsed >= u64::from(first_tmo);
+                        (elapsed, timed_out)
+                    }
+                };
+                Some(TestbenchRxTimeoutState {
+                    frame_id: frame.id.clone(),
+                    frame_name: frame.name.clone(),
+                    channel_id: frame.channel_id,
+                    channel_name: frame.channel_name.clone(),
+                    can_id: frame.can_id,
+                    extended: frame.extended,
+                    timeout_ms: tmo,
+                    first_timeout_ms: first_tmo,
+                    muted,
+                    last_rx_epoch_ms: last_rx,
+                    elapsed_since_rx_ms,
+                    timed_out,
+                })
+            })
+            .collect();
+
+        TestbenchRuntimeObservation {
+            epoch_ms: self.current_epoch,
+            tick_count,
+            os_tasks,
+            rx_timeouts,
+            dtc_summary: self.dtc_summary.clone(),
+            muted_rx_frames: self.muted_rx_frames.iter().cloned().collect(),
+        }
     }
 
     pub fn is_alive(&mut self) -> bool {
@@ -1064,32 +1219,452 @@ impl VirtualEcuSession {
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
         let prev_epoch = self.current_epoch;
-        let delta = u64::from(advance_ms.max(1));
-        let next_epoch = self.current_epoch.saturating_add(delta);
-        let BatchExecutionResult {
-            outs,
-            nm_states,
-            receipt,
-            reject,
-        } = self.execute_batch(next_epoch, &[])?;
+        let mut remaining = u64::from(advance_ms.max(1));
         let diag_rsp = self
             .catalog
             .diagnostic
             .as_ref()
             .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let mut new_traces = self.record_output_records(&outs, diag_rsp);
-        new_traces.extend(self.apply_nm_states(&nm_states));
+        let mut new_traces = Vec::new();
+        let mut rejection = None;
+
+        // Automatically slice advances > SAFE_REPLAY_SPAN_MS (500 ms) into safe HostBatch rounds
+        // so long steps (e.g. +2000 ms) never exceed ECU_BATCH_MAX_SPAN (1000 ms).
+        while remaining > 0 {
+            let slice = remaining.min(SAFE_REPLAY_SPAN_MS);
+            let next_epoch = self.current_epoch.saturating_add(slice);
+            let BatchExecutionResult {
+                outs,
+                nm_states,
+                receipt,
+                reject,
+            } = self.execute_batch(next_epoch, &[])?;
+            new_traces.extend(self.record_output_records(&outs, diag_rsp));
+            new_traces.extend(self.apply_nm_states(&nm_states));
+            if let Some(rej) = format_rejection(receipt.as_ref(), reject.as_ref()) {
+                rejection = Some(rej);
+                break;
+            }
+            remaining = remaining.saturating_sub(slice);
+        }
+
         if let Some(s3_trace) =
             self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
         {
             new_traces.push(s3_trace);
         }
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
             uds_response: None,
             rejection,
+        })
+    }
+
+    /// Toggles Rx frame silence/muting fault injection for a configured ECU Rx frame.
+    ///
+    /// While muted, host `send_can`, trace replay, and virtual bus bridge ingress intercept
+    /// frames matching this Rx PDU so advancing logical ticks genuinely triggers `ComTimeout`
+    /// (and any linked `Dem_SetEventStatus` DTC) inside the virtual ECU.
+    pub fn set_rx_frame_muted(
+        &mut self,
+        request: &VirtualEcuRxMuteRequest,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, LocalizedText> {
+        let frame = self
+            .catalog
+            .frames
+            .iter()
+            .find(|f| f.id == request.frame_id && f.direction == TestbenchDirection::Rx)
+            .cloned()
+            .ok_or_else(|| {
+                crate::product_message!(
+                    "backend.testbench.frame_not_found",
+                    "frame" => &request.frame_id
+                )
+            })?;
+
+        if request.muted {
+            self.muted_rx_frames.insert(frame.id.clone());
+        } else {
+            self.muted_rx_frames.remove(&frame.id);
+        }
+
+        let mut new_traces = Vec::new();
+        new_traces.push(self.push_trace(TestbenchTraceEntry {
+            id: 0,
+            epoch_ms: self.current_epoch,
+            channel_id: Some(frame.channel_id),
+            channel_name: frame.channel_name.clone(),
+            direction: "SYS".into(),
+            can_id: Some(frame.can_id),
+            extended: frame.extended,
+            fd: frame.fd,
+            dlc: 0,
+            payload_hex: if request.muted {
+                "RX_MUTE ON".into()
+            } else {
+                "RX_MUTE OFF".into()
+            },
+            frame_id: Some(frame.id.clone()),
+            frame_name: Some(frame.name.clone()),
+            kind: TestbenchTraceKind::System,
+            is_nm: false,
+            summary: if request.muted {
+                format!(
+                    "故障注入：静默 Rx 报文 {} (0x{:X})，后续到达帧将被拦截以触发 ComTimeout",
+                    frame.name, frame.can_id
+                )
+            } else {
+                format!(
+                    "故障恢复：取消 Rx 报文 {} (0x{:X}) 静默，恢复正常接收",
+                    frame.name, frame.can_id
+                )
+            },
+            signals: Vec::new(),
+        }));
+
+        let mut rejection = None;
+        if let Some(advance) = request.advance_ms
+            && advance > 0
+        {
+            let stepped = self.step(advance, freshness, stale_reason)?;
+            new_traces.extend(stepped.new_traces);
+            rejection = stepped.rejection;
+        }
+
+        Ok(TestbenchTurnResult {
+            snapshot: self.snapshot(freshness, stale_reason),
+            new_traces,
+            uds_response: None,
+            rejection,
+        })
+    }
+
+    /// Queries the live ECU via real UDS `0x19 0x02 0xFF` to refresh the DTC status summary.
+    pub fn refresh_dtc_summary(
+        &mut self,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, LocalizedText> {
+        let diag =
+            self.catalog.diagnostic.as_ref().ok_or_else(|| {
+                crate::product_message!("backend.testbench.diagnostic_unavailable")
+            })?;
+        if diag.dem.is_none() || !diag.supported_services.contains(&0x19) {
+            return Err(crate::product_message!(
+                "backend.testbench.diagnostic_unavailable"
+            ));
+        }
+        let req = VirtualEcuUdsRequest {
+            request_hex: "19 02 FF".into(),
+            label: Some("Refresh DTC Summary".into()),
+        };
+        self.send_uds(&req, freshness, stale_reason)
+    }
+
+    /// Executes a segmented streaming replay of a `.asc` or `.jsonl` CAN trace safely within
+    /// `HostBatchV2/V3` limits (`<= 500 ms` span and `<= 128` frames per batch by default).
+    pub fn replay_trace(
+        &mut self,
+        request: &VirtualEcuTraceReplayRequest,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+    ) -> Result<(TestbenchTurnResult, ReplayExecutionOutput), LocalizedText> {
+        let parsed = parse_trace(&request.content, request.format)?;
+        let options =
+            ReplayPlanOptions::clamped(request.chunk_span_ms, request.max_frames_per_chunk);
+        let segments = plan_replay_segments(&parsed.frames, options);
+        let start_epoch = self.current_epoch;
+        let base_epoch = self.current_epoch.saturating_add(1);
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+
+        let mut new_traces = Vec::new();
+        let mut all_tx_records = Vec::new();
+        let mut dispatched_frames: u32 = 0;
+        let mut muted_frames: u32 = 0;
+        let mut rejected_frames: u32 = 0;
+        let mut first_rejection: Option<String> = None;
+
+        for seg in &segments {
+            let target_epoch = base_epoch.saturating_add(seg.target_offset_ms);
+            let mut cmds = Vec::with_capacity(seg.frames.len());
+            let mut staged_frames = Vec::with_capacity(seg.frames.len());
+
+            for frame in &seg.frames {
+                if self
+                    .is_rx_frame_muted(frame.channel_id, frame.can_id, frame.extended)
+                    .is_some()
+                {
+                    muted_frames = muted_frames.saturating_add(1);
+                    continue;
+                }
+                cmds.push(format_rx_command(frame));
+                staged_frames.push(frame);
+            }
+
+            let BatchExecutionResult {
+                outs,
+                nm_states,
+                receipt,
+                reject,
+            } = self.execute_batch(target_epoch, &cmds)?;
+            let seg_rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+            if let Some(rej) = seg_rejection {
+                rejected_frames = rejected_frames.saturating_add(staged_frames.len() as u32);
+                if first_rejection.is_none() {
+                    first_rejection = Some(rej);
+                }
+            } else {
+                dispatched_frames = dispatched_frames.saturating_add(staged_frames.len() as u32);
+                for frame in staged_frames {
+                    if let Some(cat_frame) = self
+                        .catalog
+                        .find_frame_by_bus(
+                            frame.channel_id,
+                            frame.can_id,
+                            frame.extended,
+                            TestbenchDirection::Rx,
+                        )
+                        .cloned()
+                    {
+                        self.last_rx_epoch_by_frame
+                            .insert(cat_frame.id.clone(), self.current_epoch);
+                        for sig in decode_frame_signals(&cat_frame, &frame.data, self.current_epoch)
+                        {
+                            self.signal_cache.insert(sig.signal_id.clone(), sig);
+                        }
+                    }
+                }
+            }
+            all_tx_records.extend(outs.iter().cloned());
+            new_traces.extend(self.record_output_records(&outs, diag_rsp));
+            new_traces.extend(self.apply_nm_states(&nm_states));
+        }
+
+        let end_epoch = self.current_epoch;
+        if let Some(s3_trace) =
+            self.advance_diagnostic_timers(end_epoch.saturating_sub(start_epoch), true)
+        {
+            new_traces.push(s3_trace);
+        }
+
+        let format_label = match parsed.format {
+            TestbenchTraceFormat::Asc => "asc",
+            TestbenchTraceFormat::Jsonl | TestbenchTraceFormat::Auto => "jsonl",
+        };
+        let source_label = request
+            .source_label
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(format_label)
+            .to_owned();
+        let summary = TestbenchTraceReplaySummary {
+            format: format_label.to_owned(),
+            source_label: source_label.clone(),
+            total_frames: parsed.frames.len() as u32,
+            dispatched_frames,
+            muted_frames,
+            rejected_frames,
+            tx_frames: all_tx_records.len() as u32,
+            segments_executed: segments.len() as u32,
+            start_epoch_ms: start_epoch,
+            end_epoch_ms: end_epoch,
+            duration_ms: end_epoch.saturating_sub(start_epoch),
+        };
+        self.last_replay_summary = Some(summary.clone());
+
+        new_traces.push(self.push_trace(TestbenchTraceEntry {
+            id: 0,
+            epoch_ms: end_epoch,
+            channel_id: None,
+            channel_name: "REPLAY".into(),
+            direction: "SYS".into(),
+            can_id: None,
+            extended: false,
+            fd: false,
+            dlc: 0,
+            payload_hex: format!(
+                "{} · {} segs · {} Rx / {} Tx",
+                format_label.to_ascii_uppercase(),
+                summary.segments_executed,
+                summary.dispatched_frames,
+                summary.tx_frames
+            ),
+            frame_id: None,
+            frame_name: None,
+            kind: if first_rejection.is_some() {
+                TestbenchTraceKind::Reject
+            } else {
+                TestbenchTraceKind::System
+            },
+            is_nm: false,
+            summary: format!(
+                "分段回放 {source_label}：{} 帧（发送 {}，静默 {}，拒收 {}），{} 分段，推进 {} ms，产出 {} Tx",
+                summary.total_frames,
+                summary.dispatched_frames,
+                summary.muted_frames,
+                summary.rejected_frames,
+                summary.segments_executed,
+                summary.duration_ms,
+                summary.tx_frames
+            ),
+            signals: Vec::new(),
+        }));
+
+        let turn = TestbenchTurnResult {
+            snapshot: self.snapshot(freshness, stale_reason),
+            new_traces,
+            uds_response: None,
+            rejection: first_rejection,
+        };
+        let output = ReplayExecutionOutput {
+            summary,
+            tx_records: all_tx_records,
+        };
+        Ok((turn, output))
+    }
+
+    /// Drives one free-running virtual bus bridge tick against the underlying `HostBatchV2/V3` ECU.
+    pub fn drive_bridge_tick(
+        &mut self,
+        advance_ms: u64,
+        inbound_frames: &[CanBusFrame],
+    ) -> Result<BridgeTickOutcome, LocalizedText> {
+        let prev_epoch = self.current_epoch;
+        let step = advance_ms.clamp(1, SAFE_REPLAY_SPAN_MS);
+        let target_epoch = self.current_epoch.saturating_add(step);
+
+        let mut cmds = Vec::with_capacity(inbound_frames.len());
+        let mut active_inbound = Vec::with_capacity(inbound_frames.len());
+        let mut muted_rx_frames: u32 = 0;
+
+        for frame in inbound_frames {
+            if self
+                .is_rx_frame_muted(frame.channel_id, frame.can_id, frame.extended)
+                .is_some()
+            {
+                muted_rx_frames = muted_rx_frames.saturating_add(1);
+                continue;
+            }
+            cmds.push(format!(
+                "RX {} {} {} {} {} {}",
+                frame.channel_id,
+                if frame.extended {
+                    "EXTENDED"
+                } else {
+                    "STANDARD"
+                },
+                if frame.fd { 1 } else { 0 },
+                frame.can_id,
+                frame.data.len(),
+                format_hex_lower(&frame.data),
+            ));
+            active_inbound.push(frame);
+        }
+
+        let BatchExecutionResult {
+            outs,
+            nm_states,
+            receipt,
+            reject,
+        } = self.execute_batch(target_epoch, &cmds)?;
+        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+
+        let (dispatched_rx_frames, rejected_rx_frames) = if rejection.is_some() {
+            (0u32, active_inbound.len() as u32)
+        } else {
+            for frame in &active_inbound {
+                let target_frame = self
+                    .catalog
+                    .find_frame_by_bus(
+                        frame.channel_id,
+                        frame.can_id,
+                        frame.extended,
+                        TestbenchDirection::Rx,
+                    )
+                    .cloned();
+                let rx_signals = target_frame
+                    .as_ref()
+                    .map(|cat| {
+                        self.last_rx_epoch_by_frame
+                            .insert(cat.id.clone(), self.current_epoch);
+                        decode_frame_signals(cat, &frame.data, self.current_epoch)
+                    })
+                    .unwrap_or_default();
+                for sig in &rx_signals {
+                    self.signal_cache.insert(sig.signal_id.clone(), sig.clone());
+                }
+                let summary = match &target_frame {
+                    Some(cat) if !rx_signals.is_empty() => {
+                        let parts: Vec<String> = rx_signals
+                            .iter()
+                            .take(4)
+                            .map(|s| format!("{}={}", s.signal_name, s.display_value))
+                            .collect();
+                        format!("Bridge Rx {}: {}", cat.name, parts.join(", "))
+                    }
+                    Some(cat) => format!("Bridge Rx {} ({} B)", cat.name, frame.data.len()),
+                    None => format!("Bridge Rx 0x{:X} ({} B)", frame.can_id, frame.data.len()),
+                };
+                self.push_trace(TestbenchTraceEntry {
+                    id: 0,
+                    epoch_ms: self.current_epoch,
+                    channel_id: Some(frame.channel_id),
+                    channel_name: self.catalog.channel_name(frame.channel_id),
+                    direction: "Rx".into(),
+                    can_id: Some(frame.can_id),
+                    extended: frame.extended,
+                    fd: frame.fd,
+                    dlc: frame.data.len() as u8,
+                    payload_hex: format_hex_spaced(&frame.data),
+                    frame_id: target_frame.as_ref().map(|f| f.id.clone()),
+                    frame_name: target_frame.as_ref().map(|f| f.name.clone()),
+                    kind: TestbenchTraceKind::Can,
+                    is_nm: false,
+                    summary,
+                    signals: rx_signals,
+                });
+            }
+            (active_inbound.len() as u32, 0u32)
+        };
+
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let _ = self.record_output_records(&outs, diag_rsp);
+        let _ = self.apply_nm_states(&nm_states);
+        let _ = self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true);
+
+        let tx_frames = outs
+            .into_iter()
+            .map(|rec| BridgeTxFrame {
+                epoch: rec.epoch,
+                frame: CanBusFrame {
+                    channel_id: rec.channel,
+                    can_id: rec.id,
+                    extended: rec.extended,
+                    fd: rec.fd,
+                    brs: false,
+                    data: rec.data,
+                },
+            })
+            .collect();
+
+        Ok(BridgeTickOutcome {
+            epoch_ms: self.current_epoch,
+            dispatched_rx_frames,
+            muted_rx_frames,
+            rejected_rx_frames,
+            tx_frames,
         })
     }
 
@@ -1218,6 +1793,57 @@ impl VirtualEcuSession {
         );
         // Align to next periodic boundary so periodic runnables immediately emit echo/response frames.
         let next_epoch = ((self.current_epoch / step) + 1) * step;
+
+        let is_muted = target_frame
+            .as_ref()
+            .is_some_and(|frame| self.muted_rx_frames.contains(&frame.id));
+        if is_muted {
+            let mut new_traces = Vec::new();
+            let diag_rsp = self
+                .catalog
+                .diagnostic
+                .as_ref()
+                .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+            let BatchExecutionResult {
+                outs, nm_states, ..
+            } = self.execute_batch(next_epoch, &[])?;
+            new_traces.push(self.push_trace(TestbenchTraceEntry {
+                id: 0,
+                epoch_ms: self.current_epoch,
+                channel_id: Some(request.channel_id),
+                channel_name: self.catalog.channel_name(request.channel_id),
+                direction: "SYS".into(),
+                can_id: Some(request.can_id),
+                extended: request.extended,
+                fd: request.fd,
+                dlc: payload.len() as u8,
+                payload_hex: format_hex_spaced(&payload),
+                frame_id: target_frame.as_ref().map(|f| f.id.clone()),
+                frame_name: target_frame.as_ref().map(|f| f.name.clone()),
+                kind: TestbenchTraceKind::System,
+                is_nm: false,
+                summary: format!(
+                    "[RX MUTED] 已拦截 {} (0x{:X})，仅推进时钟以复现 ComTimeout",
+                    target_frame.as_ref().map_or("CAN", |f| f.name.as_str()),
+                    request.can_id
+                ),
+                signals: Vec::new(),
+            }));
+            new_traces.extend(self.record_output_records(&outs, diag_rsp));
+            new_traces.extend(self.apply_nm_states(&nm_states));
+            if let Some(s3_trace) =
+                self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
+            {
+                new_traces.push(s3_trace);
+            }
+            return Ok(TestbenchTurnResult {
+                snapshot: self.snapshot(freshness, stale_reason),
+                new_traces,
+                uds_response: None,
+                rejection: None,
+            });
+        }
+
         let rx_line = format!(
             "RX {} {} {} {} {} {}",
             request.channel_id,
@@ -1253,6 +1879,10 @@ impl VirtualEcuSession {
             .map(|frame| decode_frame_signals(frame, &payload, self.current_epoch))
             .unwrap_or_default();
         if rejection.is_none() {
+            if let Some(frame) = &target_frame {
+                self.last_rx_epoch_by_frame
+                    .insert(frame.id.clone(), self.current_epoch);
+            }
             for sig in &rx_signals {
                 self.signal_cache.insert(sig.signal_id.clone(), sig.clone());
             }
@@ -1688,6 +2318,30 @@ impl VirtualEcuSession {
             }
             if let Some(dtc_on) = uds_view.dtc_setting_on {
                 self.dtc_setting_enabled = dtc_on;
+            }
+            if uds_view.status == UdsResponseStatus::Positive {
+                if uds_view.service_id == 0x19 && uds_view.dtc_subfunction == Some(0x02) {
+                    let confirmed_count = uds_view
+                        .dtc_records
+                        .iter()
+                        .filter(|r| (r.status_byte & 0x08) != 0)
+                        .count() as u32;
+                    let pending_count = uds_view
+                        .dtc_records
+                        .iter()
+                        .filter(|r| (r.status_byte & 0x04) != 0)
+                        .count() as u32;
+                    self.dtc_summary.available = true;
+                    self.dtc_summary.queried_epoch_ms = Some(self.current_epoch);
+                    self.dtc_summary.confirmed_count = confirmed_count;
+                    self.dtc_summary.pending_count = pending_count;
+                    self.dtc_summary.active_dtcs = uds_view.dtc_records.clone();
+                } else if uds_view.service_id == 0x14 {
+                    self.dtc_summary.queried_epoch_ms = Some(self.current_epoch);
+                    self.dtc_summary.confirmed_count = 0;
+                    self.dtc_summary.pending_count = 0;
+                    self.dtc_summary.active_dtcs.clear();
+                }
             }
         }
         self.last_uds = Some(uds_view.clone());
@@ -2127,6 +2781,9 @@ impl VirtualEcuSession {
             traces: self.traces.iter().cloned().collect(),
             last_uds: self.last_uds.clone(),
             raw_log_tail: self.raw_log_tail.iter().cloned().collect(),
+            runtime_observation: Some(self.runtime_observation()),
+            bridge_status: None,
+            last_replay_summary: self.last_replay_summary.clone(),
         }
     }
 

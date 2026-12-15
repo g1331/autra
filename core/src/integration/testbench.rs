@@ -5,15 +5,23 @@
 //! ISO-TP / UDS framing and NRC interpretation match `runtime/bsw/comm/CanTp/src/CanTp.c`
 //! and `runtime/bsw/diag/Dcm/src/Dcm.c` (ISO 14229-1 / ISO 15765-2).
 
+mod bridge;
 mod catalog;
 mod codec;
 mod protocol;
+mod replay;
 mod session;
+mod socketcan;
 mod uds;
 
 #[cfg(test)]
 mod tests;
 
+pub use bridge::{
+    BridgeWireInbound, BridgeWireOutbound, DEFAULT_BRIDGE_TICK_MS, TcpJsonlTransport,
+    VIRTUAL_BUS_PROTOCOL_ID, VirtualBusBridgeHandle, format_bridge_outbound_line,
+    parse_bridge_inbound_line,
+};
 pub use codec::{
     decode_frame_signals, encode_frame_request_signals, encode_frame_signals,
     encode_frame_typed_signals, format_f32_display, format_hex_lower, format_hex_spaced,
@@ -25,9 +33,21 @@ pub use protocol::{
     HostBatchLine, HostBatchNmStateRecord, HostBatchOutRecord, HostBatchProtocolVersion,
     HostBatchReceipt, HostBatchReject, parse_host_batch_line,
 };
+pub use replay::{
+    MAX_REPLAY_FRAMES_PER_BATCH, MAX_REPLAY_SPAN_MS, ParsedTrace, ReplayPlanOptions, ReplaySegment,
+    SAFE_REPLAY_FRAMES_PER_BATCH, SAFE_REPLAY_SPAN_MS, TraceCanFrame, detect_trace_format,
+    format_rx_command, parse_asc_trace, parse_jsonl_trace, parse_trace, plan_replay_segments,
+};
 pub use session::{
-    VirtualEcuSession, VirtualEcuStartOptions, plan_build_fingerprint,
-    reserve_testbench_work_directory,
+    BridgeTickOutcome, BridgeTxFrame, ReplayExecutionOutput, VirtualEcuSession,
+    VirtualEcuStartOptions, plan_build_fingerprint, reserve_testbench_work_directory,
+};
+#[cfg(target_os = "linux")]
+pub use socketcan::LinuxSocketCan;
+pub use socketcan::{
+    CAN_EFF_FLAG, CAN_EFF_MASK, CAN_ERR_FLAG, CAN_MTU, CAN_RTR_FLAG, CAN_SFF_MASK, CANFD_BRS,
+    CANFD_ESI, CANFD_MTU, CanBusFrame, CanBusTransport, decode_socketcan_packet,
+    encode_can_frame_bytes, encode_canfd_frame_bytes, open_socketcan_transport,
 };
 pub use uds::{
     encode_uds_isotp_frames, explain_nrc, parse_uds_response, parse_uds_response_with_context,
@@ -369,9 +389,25 @@ pub struct TestbenchFrame {
     pub frame_offset: u8,
     pub unused_byte: u8,
     pub period_ms: Option<u32>,
+    #[serde(default)]
+    pub timeout_ms: Option<u32>,
+    #[serde(default)]
+    pub first_timeout_ms: Option<u32>,
     pub gateway_target_channel: Option<u8>,
     pub gateway_target_can_id: Option<u32>,
     pub signals: Vec<TestbenchSignal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchOsTaskCatalog {
+    pub name: String,
+    pub priority: u8,
+    pub kind: String,
+    pub period_ms: Option<u32>,
+    pub entity_count: u32,
+    pub entities: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -522,6 +558,10 @@ pub struct TestbenchCatalog {
     pub frames: Vec<TestbenchFrame>,
     pub diagnostic: Option<TestbenchDiagnosticInfo>,
     pub network_management: Option<TestbenchNmCatalog>,
+    #[serde(default)]
+    pub os_tasks: Vec<TestbenchOsTaskCatalog>,
+    #[serde(default)]
+    pub counter_tick_ms: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -737,6 +777,141 @@ pub struct VirtualEcuBusOffRequest {
     pub advance_ms: Option<u32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchTraceFormat {
+    Auto,
+    Asc,
+    Jsonl,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchBridgeTransport {
+    TcpJsonl,
+    SocketCan,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchOsTaskObservation {
+    pub name: String,
+    pub priority: u8,
+    pub kind: String,
+    pub period_ms: Option<u32>,
+    pub entity_count: u32,
+    pub estimated_cycles: u64,
+    pub entities: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchRxTimeoutState {
+    pub frame_id: String,
+    pub frame_name: String,
+    pub channel_id: u8,
+    pub channel_name: String,
+    pub can_id: u32,
+    pub extended: bool,
+    pub timeout_ms: u32,
+    pub first_timeout_ms: u32,
+    pub muted: bool,
+    pub last_rx_epoch_ms: Option<u64>,
+    pub elapsed_since_rx_ms: u64,
+    pub timed_out: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchDtcSummary {
+    pub available: bool,
+    pub queried_epoch_ms: Option<u64>,
+    pub confirmed_count: u32,
+    pub pending_count: u32,
+    pub total_configured: u32,
+    pub active_dtcs: Vec<TestbenchDtcRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchRuntimeObservation {
+    pub epoch_ms: u64,
+    pub tick_count: u64,
+    pub os_tasks: Vec<TestbenchOsTaskObservation>,
+    pub rx_timeouts: Vec<TestbenchRxTimeoutState>,
+    pub dtc_summary: TestbenchDtcSummary,
+    pub muted_rx_frames: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuRxMuteRequest {
+    pub frame_id: String,
+    pub muted: bool,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuTraceReplayRequest {
+    pub content: String,
+    pub source_label: Option<String>,
+    pub format: Option<TestbenchTraceFormat>,
+    pub chunk_span_ms: Option<u32>,
+    pub max_frames_per_chunk: Option<u16>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchTraceReplaySummary {
+    pub format: String,
+    pub source_label: String,
+    pub total_frames: u32,
+    pub dispatched_frames: u32,
+    pub muted_frames: u32,
+    pub rejected_frames: u32,
+    pub tx_frames: u32,
+    pub segments_executed: u32,
+    pub start_epoch_ms: u64,
+    pub end_epoch_ms: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuBridgeStartRequest {
+    pub transport: TestbenchBridgeTransport,
+    pub endpoint: String,
+    pub channel_id: u8,
+    pub tick_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchBridgeStatus {
+    pub running: bool,
+    pub transport: Option<TestbenchBridgeTransport>,
+    pub endpoint: Option<String>,
+    pub channel_id: u8,
+    pub tick_ms: u32,
+    pub connected_clients: u32,
+    pub rx_frames: u64,
+    pub tx_frames: u64,
+    pub dropped_frames: u64,
+    pub last_error: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -767,6 +942,12 @@ pub struct TestbenchSessionSnapshot {
     pub traces: Vec<TestbenchTraceEntry>,
     pub last_uds: Option<UdsResponseView>,
     pub raw_log_tail: Vec<String>,
+    #[serde(default)]
+    pub runtime_observation: Option<TestbenchRuntimeObservation>,
+    #[serde(default)]
+    pub bridge_status: Option<TestbenchBridgeStatus>,
+    #[serde(default)]
+    pub last_replay_summary: Option<TestbenchTraceReplaySummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

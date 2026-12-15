@@ -2,10 +2,13 @@ import { useEffect, useEffectEvent } from 'react';
 import { message } from '../../i18n';
 import type {
   TestbenchChannelMode,
+  VirtualEcuBridgeStartRequest,
   VirtualEcuBusOffRequest,
   VirtualEcuCanRequest,
   VirtualEcuComMRequest,
   VirtualEcuNmFrameRequest,
+  VirtualEcuRxMuteRequest,
+  VirtualEcuTraceReplayRequest,
   VirtualEcuUdsRequest,
 } from '../../ipc/types';
 import type { RunOperation } from '../../app/operationRunner';
@@ -303,6 +306,119 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
+  function setVirtualEcuRxMute(request: VirtualEcuRxMuteRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.setRxMute') },
+      async () => {
+        try {
+          return await call('virtual_ecu_set_rx_mute', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function refreshVirtualEcuDtcs() {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.refreshDtcs') },
+      async () => {
+        try {
+          return await call('virtual_ecu_refresh_dtcs');
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        const prev = stateRef.current.testbenchUdsHistory;
+        const nextHistory = result.udsResponse ? [result.udsResponse, ...prev].slice(0, 30) : prev;
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+          testbenchUdsHistory: nextHistory,
+        });
+      },
+    );
+  }
+
+  function replayVirtualEcuTrace(request: VirtualEcuTraceReplayRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.replayTrace') },
+      async () => {
+        try {
+          return await call('virtual_ecu_replay_trace', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function startVirtualEcuBridge(request: VirtualEcuBridgeStartRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.startBridge') },
+      async () => {
+        try {
+          return await call('virtual_ecu_start_bridge', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (snapshot) => {
+        patchState({
+          testbenchSnapshot: snapshot,
+          testbenchError: null,
+          testbenchRejection: null,
+        });
+      },
+    );
+  }
+
+  function stopVirtualEcuBridge() {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.stopBridge') },
+      async () => {
+        try {
+          return await call('virtual_ecu_stop_bridge');
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (snapshot) => {
+        patchState({
+          testbenchSnapshot: snapshot,
+          testbenchError: null,
+          testbenchRejection: null,
+        });
+      },
+    );
+  }
+
   function clearTestbenchTraces() {
     const traces = stateRef.current.testbenchSnapshot?.traces ?? [];
     const lastId = traces.length ? traces[traces.length - 1]!.id : 0;
@@ -322,6 +438,11 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     setVirtualEcuComMRequest,
     injectVirtualEcuNmFrame,
     injectVirtualEcuBusOff,
+    setVirtualEcuRxMute,
+    refreshVirtualEcuDtcs,
+    replayVirtualEcuTrace,
+    startVirtualEcuBridge,
+    stopVirtualEcuBridge,
     clearTestbenchTraces,
   };
 }
@@ -330,9 +451,10 @@ export function useSyncTestbenchStatus(
   session: WorkbenchSession,
   refreshTestbenchStatus: () => Promise<void>,
 ) {
-  const { workspace, activeDocument, capabilities } = session.state;
+  const { workspace, activeDocument, capabilities, testbenchSnapshot } = session.state;
   const fingerprint = capabilities?.fingerprint ?? '';
   const dirty = workspace?.dirty ?? false;
+  const bridgeRunning = Boolean(testbenchSnapshot?.bridgeStatus?.running);
   const syncOnTestbench = useEffectEvent(() => {
     if (!native || !workspace) return;
     void refreshTestbenchStatus();
@@ -349,4 +471,13 @@ export function useSyncTestbenchStatus(
   useEffect(() => {
     syncExistingSnapshot();
   }, [workspace, fingerprint, dirty]);
+  useEffect(() => {
+    if (!native || !workspace || activeDocument.kind !== 'testbench' || !bridgeRunning) return;
+    const timer = window.setInterval(() => {
+      if (!session.stateRef.current.busy) {
+        void refreshTestbenchStatus();
+      }
+    }, 600);
+    return () => window.clearInterval(timer);
+  }, [workspace, activeDocument.kind, bridgeRunning, refreshTestbenchStatus, session.stateRef]);
 }

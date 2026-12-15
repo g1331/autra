@@ -1,0 +1,271 @@
+"""Loopback E2E tests for the Autra TCP/JSONL virtual bus bridge & python-can adapter.
+
+Covers:
+1. Bidirectional Classical CAN & CAN FD frame exchange over ``autra-vbus-v1``.
+2. Multi-frame ISO-TP UDS passthrough (First Frame -> Flow Control CTS -> Consecutive Frames).
+3. Clean disconnect and immediate reconnect without stale buffers or leaked connections.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import unittest
+from typing import Any
+
+from autosar_tooling.virtual_bus import PROTOCOL_ID, AutraTcpBus, CanMessage
+
+
+class _LoopbackBridgeServer:
+    """Minimal in-process ``autra-vbus-v1`` loopback server mirroring Rust ``TcpJsonlTransport``."""
+
+    def __init__(self) -> None:
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind(("127.0.0.1", 0))
+        self._sock.listen(4)
+        self._sock.settimeout(0.05)
+        self.host, self.port = self._sock.getsockname()
+        self._stop = threading.Event()
+        self._epoch = 10
+        self.rx_count = 0
+        self.tx_count = 0
+        self.active_clients = 0
+        self.total_connections = 0
+        self._lock = threading.Lock()
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self) -> None:
+        workers: list[threading.Thread] = []
+        while not self._stop.is_set():
+            try:
+                conn, _ = self._sock.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+            with self._lock:
+                self.total_connections += 1
+                self.active_clients += 1
+            t = threading.Thread(target=self._handle_client, args=(conn,), daemon=True)
+            t.start()
+            workers.append(t)
+        for worker in workers:
+            worker.join(timeout=1.0)
+
+    def _send(self, conn: socket.socket, payload: dict[str, Any]) -> None:
+        conn.sendall((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
+
+    def _handle_client(self, conn: socket.socket) -> None:
+        conn.settimeout(0.2)
+        isotp_expected: int | None = None
+        isotp_buf = bytearray()
+        pending_tx_cfs: list[bytes] = []
+        try:
+            self._send(
+                conn,
+                {
+                    "type": "hello",
+                    "protocol": PROTOCOL_ID,
+                    "channel": 0,
+                    "tick_ms": 10,
+                    "ecu_epoch_ms": self._epoch,
+                },
+            )
+            buf = bytearray()
+            while not self._stop.is_set():
+                try:
+                    chunk = conn.recv(4096)
+                except TimeoutError:
+                    continue
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                while (nl := buf.find(b"\n")) != -1:
+                    line = bytes(buf[:nl]).decode("utf-8").strip()
+                    del buf[: nl + 1]
+                    if not line:
+                        continue
+                    msg = json.loads(line)
+                    kind = msg.get("type", "frame")
+                    if kind == "ping":
+                        self._send(conn, {"type": "pong", "ecu_epoch_ms": self._epoch})
+                    elif kind == "status":
+                        with self._lock:
+                            self._send(
+                                conn,
+                                {
+                                    "type": "status",
+                                    "ecu_epoch_ms": self._epoch,
+                                    "connected_clients": self.active_clients,
+                                    "rx_frames": self.rx_count,
+                                    "tx_frames": self.tx_count,
+                                    "dropped_frames": 0,
+                                },
+                            )
+                    elif kind == "mode":
+                        self._send(conn, {"type": "ack", "ok": True})
+                    elif kind == "frame":
+                        self._epoch += 10
+                        can_id = int(msg["can_id"])
+                        data = bytes.fromhex(str(msg.get("data", "")))
+                        with self._lock:
+                            self.rx_count += 1
+                        if can_id == 0x700 and data:
+                            pci = data[0] & 0xF0
+                            if pci == 0x10:
+                                isotp_expected = ((data[0] & 0x0F) << 8) | data[1]
+                                isotp_buf = bytearray(data[2:])
+                                self._emit_frame(conn, 0x708, bytes([0x30, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))
+                            elif pci == 0x20 and isotp_expected is not None:
+                                isotp_buf.extend(data[1:])
+                                if len(isotp_buf) >= isotp_expected:
+                                    req = bytes(isotp_buf[:isotp_expected])
+                                    isotp_expected = None
+                                    # Build a multi-frame positive response (SID + 0x40 + echoed bytes).
+                                    rsp = bytes([req[0] + 0x40]) + req[1:]
+                                    ff = bytes([0x10 | ((len(rsp) >> 8) & 0x0F), len(rsp) & 0xFF]) + rsp[:6]
+                                    pending_tx_cfs = []
+                                    off = 6
+                                    seq = 1
+                                    while off < len(rsp):
+                                        part = rsp[off : off + 7]
+                                        cf = bytes([0x20 | (seq & 0x0F)]) + part
+                                        cf += bytes([0x55]) * (8 - len(cf))
+                                        pending_tx_cfs.append(cf)
+                                        off += len(part)
+                                        seq = (seq + 1) & 0x0F
+                                    self._emit_frame(conn, 0x708, ff)
+                            elif pci == 0x30 and pending_tx_cfs:
+                                for cf in pending_tx_cfs:
+                                    self._emit_frame(conn, 0x708, cf)
+                                pending_tx_cfs.clear()
+                        else:
+                            out_id = 0x321 if can_id == 0x120 else can_id + 1
+                            self._emit_frame(
+                                conn,
+                                out_id,
+                                data,
+                                extended=bool(msg.get("extended", False)),
+                                fd=bool(msg.get("fd", False)),
+                                brs=bool(msg.get("brs", False)),
+                            )
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            with self._lock:
+                self.active_clients = max(0, self.active_clients - 1)
+
+    def _emit_frame(
+        self,
+        conn: socket.socket,
+        can_id: int,
+        data: bytes,
+        *,
+        extended: bool = False,
+        fd: bool = False,
+        brs: bool = False,
+    ) -> None:
+        with self._lock:
+            self.tx_count += 1
+        self._send(
+            conn,
+            {
+                "type": "frame",
+                "direction": "tx",
+                "timestamp_ms": self._epoch,
+                "channel": 0,
+                "can_id": can_id,
+                "extended": extended,
+                "fd": fd,
+                "brs": brs,
+                "dlc": len(data),
+                "data": data.hex(),
+            },
+        )
+
+    def close(self) -> None:
+        self._stop.set()
+        try:
+            self._sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=2.0)
+
+
+class VirtualBusBridgeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.server = _LoopbackBridgeServer()
+
+    def tearDown(self) -> None:
+        self.server.close()
+
+    def test_bidirectional_classical_and_canfd_frames(self) -> None:
+        with AutraTcpBus(host=self.server.host, port=self.server.port) as bus:
+            assert bus.hello is not None
+            self.assertEqual(bus.hello.protocol, PROTOCOL_ID)
+            self.assertGreaterEqual(bus.ping(), 10)
+
+            bus.send(CanMessage(arbitration_id=0x120, data=bytes([0x11, 0x22, 0x33, 0x44])))
+            rx = bus.recv(timeout=2.0)
+            self.assertIsNotNone(rx)
+            assert rx is not None
+            self.assertEqual(rx.arbitration_id, 0x321)
+            self.assertEqual(rx.data, bytes([0x11, 0x22, 0x33, 0x44]))
+            self.assertFalse(rx.is_fd)
+
+            fd_payload = bytes(range(12))
+            bus.send(
+                CanMessage(
+                    arbitration_id=0x18FF1001,
+                    data=fd_payload,
+                    is_extended_id=True,
+                    is_fd=True,
+                    bitrate_switch=True,
+                )
+            )
+            rx_fd = bus.recv(timeout=2.0)
+            self.assertIsNotNone(rx_fd)
+            assert rx_fd is not None
+            self.assertEqual(rx_fd.arbitration_id, 0x18FF1002)
+            self.assertTrue(rx_fd.is_extended_id)
+            self.assertTrue(rx_fd.is_fd)
+            self.assertTrue(rx_fd.bitrate_switch)
+            self.assertEqual(rx_fd.data, fd_payload)
+
+            ack = bus.set_controller_mode("BUS_OFF")
+            self.assertTrue(ack["ok"])
+
+    def test_multiframe_isotp_uds_passthrough(self) -> None:
+        with AutraTcpBus(host=self.server.host, port=self.server.port) as bus:
+            # 13-byte UDS WriteDataByIdentifier (0x2E F1 90 + 10 bytes VIN fragment) -> FF + CF
+            uds_req = bytes([0x2E, 0xF1, 0x90]) + b"AUTRA12345"
+            uds_rsp = bus.send_uds_isotp(0x700, 0x708, uds_req, timeout=2.0)
+            self.assertEqual(uds_rsp, bytes([0x6E, 0xF1, 0x90]) + b"AUTRA12345")
+
+    def test_disconnect_and_clean_reconnect(self) -> None:
+        bus1 = AutraTcpBus(host=self.server.host, port=self.server.port)
+        bus1.send(CanMessage(arbitration_id=0x120, data=b"\xAA\xBB\xCC\xDD"))
+        first = bus1.recv(timeout=2.0)
+        self.assertIsNotNone(first)
+        bus1.shutdown()
+
+        # Reconnect immediately with a fresh client and verify state and clean framing.
+        with AutraTcpBus(host=self.server.host, port=self.server.port) as bus2:
+            st = bus2.status()
+            self.assertGreaterEqual(st["rx_frames"], 1)
+            self.assertGreaterEqual(st["tx_frames"], 1)
+            bus2.send(CanMessage(arbitration_id=0x120, data=b"\x01\x02\x03\x04"))
+            second = bus2.recv(timeout=2.0)
+            self.assertIsNotNone(second)
+            assert second is not None
+            self.assertEqual(second.data, b"\x01\x02\x03\x04")
+        self.assertEqual(self.server.total_connections, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

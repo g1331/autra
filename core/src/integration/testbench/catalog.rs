@@ -5,8 +5,8 @@ use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
     TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame,
     TestbenchFreezeFrameDid, TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint,
-    TestbenchRoutine, TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
-    TestbenchSignalKind,
+    TestbenchOsTaskCatalog, TestbenchRoutine, TestbenchRoutineSubfunction, TestbenchSecurityLevel,
+    TestbenchSignal, TestbenchSignalKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -98,6 +98,16 @@ impl TestbenchCatalog {
             }
         }
 
+        let mut rx_timeout_by_signal = BTreeMap::<String, (u32, u32)>::new();
+        if let Some(com_rt) = &description.com_runtime {
+            for rec in &com_rt.receptions {
+                if rec.timeout_ms > 0 || rec.first_timeout_ms > 0 {
+                    rx_timeout_by_signal
+                        .insert(rec.signal.clone(), (rec.timeout_ms, rec.first_timeout_ms));
+                }
+            }
+        }
+
         let mut frames_by_key = BTreeMap::<(u8, String), TestbenchFrame>::new();
         for sig in &description.signals {
             let dir_key = if sig.receive { 0u8 } else { 1u8 };
@@ -105,6 +115,19 @@ impl TestbenchCatalog {
             let (channel_id, channel_name) = resolve_signal_channel(sig);
             let gw_target = if sig.receive {
                 gateway_by_rx_pdu.get(&sig.can_if_pdu).copied()
+            } else {
+                None
+            };
+            let sig_timeout = if sig.receive {
+                rx_timeout_by_signal
+                    .get(&sig.com_signal)
+                    .copied()
+                    .or_else(|| {
+                        sig.group_member
+                            .as_ref()
+                            .and_then(|m| rx_timeout_by_signal.get(&m.group).copied())
+                    })
+                    .or_else(|| sig.deadline_ms.filter(|&ms| ms > 0).map(|ms| (ms, 0)))
             } else {
                 None
             };
@@ -129,10 +152,24 @@ impl TestbenchCatalog {
                 frame_offset: sig.frame_offset,
                 unused_byte: sig.unused_byte,
                 period_ms: sig.transmit_period_ms,
+                timeout_ms: None,
+                first_timeout_ms: None,
                 gateway_target_channel: gw_target.map(|(ch, _)| ch),
                 gateway_target_can_id: gw_target.map(|(_, id)| id),
                 signals: Vec::new(),
             });
+            if let Some((tmo, first_tmo)) = sig_timeout {
+                if tmo > 0 {
+                    entry.timeout_ms = Some(entry.timeout_ms.map_or(tmo, |prev| prev.min(tmo)));
+                }
+                if first_tmo > 0 {
+                    entry.first_timeout_ms = Some(
+                        entry
+                            .first_timeout_ms
+                            .map_or(first_tmo, |prev| prev.min(first_tmo)),
+                    );
+                }
+            }
             let signal_kind = TestbenchSignalKind::from_native_type(&sig.native_type);
             let signal_group = sig
                 .group_member
@@ -226,6 +263,8 @@ impl TestbenchCatalog {
                     frame_offset: 0,
                     unused_byte: 0,
                     period_ms: None,
+                    timeout_ms: None,
+                    first_timeout_ms: None,
                     gateway_target_channel: Some(tx_ch.0),
                     gateway_target_can_id: Some(tx_raw_id),
                     signals: Vec::new(),
@@ -249,6 +288,8 @@ impl TestbenchCatalog {
                     frame_offset: 0,
                     unused_byte: 0,
                     period_ms: None,
+                    timeout_ms: None,
+                    first_timeout_ms: None,
                     gateway_target_channel: None,
                     gateway_target_can_id: None,
                     signals: Vec::new(),
@@ -723,6 +764,55 @@ impl TestbenchCatalog {
             "HostBatchV2".to_owned()
         };
 
+        let mut os_tasks: Vec<TestbenchOsTaskCatalog> = Vec::new();
+        let mut entities_by_task = BTreeMap::<String, Vec<(String, u32)>>::new();
+        for ent in &description.schedule.entities {
+            let task_key = short_name(&ent.task).to_owned();
+            entities_by_task
+                .entry(task_key)
+                .or_default()
+                .push((ent.symbol.clone(), ent.period_ms));
+        }
+        if !description.schedule.os.tasks.is_empty() {
+            for task in &description.schedule.os.tasks {
+                let name = short_name(&task.path).to_owned();
+                let mapped = entities_by_task.remove(&name).unwrap_or_default();
+                let period_ms = mapped.iter().map(|(_, p)| *p).filter(|&p| p > 0).min();
+                let entities: Vec<String> = mapped.into_iter().map(|(s, _)| s).collect();
+                let kind = if !task.events.is_empty() || task.path == description.schedule.task {
+                    "EXTENDED"
+                } else {
+                    "BASIC"
+                };
+                os_tasks.push(TestbenchOsTaskCatalog {
+                    name,
+                    priority: task.priority,
+                    kind: kind.to_owned(),
+                    period_ms,
+                    entity_count: entities.len() as u32,
+                    entities,
+                });
+            }
+        } else if !description.schedule.task.is_empty() {
+            let owner_name = short_name(&description.schedule.task).to_owned();
+            let mapped = entities_by_task.remove(&owner_name).unwrap_or_default();
+            let period_ms = mapped.iter().map(|(_, p)| *p).filter(|&p| p > 0).min();
+            let entities: Vec<String> = mapped.into_iter().map(|(s, _)| s).collect();
+            os_tasks.push(TestbenchOsTaskCatalog {
+                name: owner_name,
+                priority: description.schedule.task_priority,
+                kind: "EXTENDED".to_owned(),
+                period_ms,
+                entity_count: entities.len() as u32,
+                entities,
+            });
+        }
+        os_tasks.sort_by(|a, b| {
+            b.priority
+                .cmp(&a.priority)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+
         Self {
             profile: description.profile.clone(),
             protocol_version,
@@ -732,6 +822,8 @@ impl TestbenchCatalog {
             frames,
             diagnostic,
             network_management,
+            os_tasks,
+            counter_tick_ms: tick_ms,
         }
     }
 
