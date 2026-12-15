@@ -92,6 +92,33 @@ pub(in crate::integration) fn description(
     ] {
         variables.push_str(&object("VARIABLE-DATA-PROTOTYPE", name, datatype));
     }
+    for activation in &plan.schedule.servers {
+        let name = activation.storage_name();
+        let operation = composition
+            .components
+            .iter()
+            .flat_map(|c| &c.operations)
+            .find(|op| op.event.as_ref() == Some(&activation.event))
+            .ok_or_else(|| super::PlanDiagnostic::plan_premise(&activation.event))?;
+        for (suffix, ty) in [
+            ("pending", "RteMemory_boolean"),
+            ("result", "RteMemory_uint8"),
+        ] {
+            variables.push_str(&object(
+                "VARIABLE-DATA-PROTOTYPE",
+                &format!("{name}_{suffix}"),
+                ty,
+            ));
+        }
+        for (index, identity) in operation.argument_types.iter().enumerate() {
+            let ty = identity.rsplit(':').next().unwrap_or(identity);
+            variables.push_str(&object(
+                "VARIABLE-DATA-PROTOTYPE",
+                &format!("{name}_arg_{index}"),
+                ty,
+            ));
+        }
+    }
     for receiver in receivers(composition) {
         let datatype = if receiver.array_initial.is_empty() && receiver.record_initial.is_empty() {
             scalars.insert(receiver.native_type.clone());

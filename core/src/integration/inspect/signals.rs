@@ -435,7 +435,7 @@ pub(in crate::integration) fn inspect_ports(
     graph: &Graph,
     ports: &[super::component::DataPort],
     instance: &str,
-    period_ms: u32,
+    runnables: &[super::composition::Runnable],
 ) -> Result<Vec<SignalChannel>, Vec<PlanDiagnostic>> {
     let Some(system) = graph
         .of_kind("SYSTEM")
@@ -969,7 +969,10 @@ pub(in crate::integration) fn inspect_ports(
             if !matches!(kind, Some("DIRECT" | "MIXED" | "PERIODIC" | "NONE"))
                 || (cyclic && period.is_none())
                 || (!cyclic && interval.is_some())
-                || (kind == Some("PERIODIC") && period != Some(period_ms))
+                || (kind == Some("PERIODIC")
+                    && !runnables
+                        .iter()
+                        .any(|r| r.path == port.runnable && period == r.period_ms))
                 || (triggered && !matches!(kind, Some("DIRECT" | "MIXED")))
             {
                 return Err(reject(

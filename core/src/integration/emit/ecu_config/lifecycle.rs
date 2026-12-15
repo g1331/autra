@@ -138,8 +138,31 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         config.push_str("    Ecu_HostBusSM_PublishPendingMode();\n");
     }
     let mut active_mask = None;
-    for entity in &description.schedule.entities {
-        let mask = description.event_mask(&entity.os_event)?;
+    let mut calls = description
+        .schedule
+        .entities
+        .iter()
+        .filter(|e| e.task == description.schedule.task)
+        .map(|e| (e.position, e.os_event.as_str(), e.symbol.as_str(), Some(e)))
+        .chain(
+            description
+                .schedule
+                .data_received
+                .iter()
+                .filter(|a| a.task == description.schedule.task)
+                .map(|a| {
+                    (
+                        a.position,
+                        a.os_event.as_deref().unwrap_or(""),
+                        a.symbol.as_str(),
+                        None,
+                    )
+                }),
+        )
+        .collect::<Vec<_>>();
+    calls.sort_by_key(|c| c.0);
+    for (_, event, symbol, entity) in calls {
+        let mask = description.event_mask(event)?;
         if active_mask != Some(mask) {
             if active_mask.is_some() {
                 config.push_str("    }\n");
@@ -147,7 +170,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
             config.push_str(&format!("    if ((events & {mask}u) != 0u) {{\n"));
             active_mask = Some(mask);
         }
-        config.push_str(&format!("        {}();\n", entity.symbol));
+        config.push_str(&format!("        {symbol}();\n"));
+        let Some(entity) = entity else { continue };
         if let Some(companion) = entity.companion() {
             config.push_str(&format!("        {companion}();\n"));
         }

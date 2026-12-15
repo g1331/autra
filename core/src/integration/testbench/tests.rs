@@ -1750,6 +1750,7 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
             },
             input_event: String::new(),
             data_received: Vec::new(),
+            servers: Vec::new(),
             counter: "/Os/Counter_Main".into(),
             counter_maximum: 65535,
             counter_ticks_per_base: 1,

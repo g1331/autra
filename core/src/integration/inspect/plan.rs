@@ -190,8 +190,9 @@ pub(in crate::integration) fn inspect_composition(
         .components
         .iter()
         .flat_map(|component| &component.runnables)
-        .filter(|runnable| runnable.period_ms.is_some())
-        .filter_map(|runnable| runnable.event.clone())
+        .flat_map(|runnable| runnable.event.iter().chain(&runnable.additional_events))
+        .filter(|event| graph.elements[graph.objects[*event]].tag == "TIMING-EVENT")
+        .cloned()
         .collect();
     let servers: Vec<_> = composition
         .components
@@ -209,38 +210,38 @@ pub(in crate::integration) fn inspect_composition(
     let persistence = super::persistence::inspect(graph)?;
     let dem = super::dem::inspect(graph, persistence.as_ref())?;
     let mut schedule = schedule::inspect_events(graph, &bindings, &periodic, &servers)?;
+    schedule::validate_dispatch(graph, &schedule, &composition)?;
     for component in &composition.components {
         for runnable in &component.runnables {
-            let Some(event) = runnable.event.as_ref() else {
-                continue;
-            };
-            let index = graph.index(event)?;
-            if graph.elements[index].tag != "DATA-RECEIVED-EVENT" {
-                continue;
-            }
-            let activation = schedule
-                .data_received
-                .iter()
-                .find(|activation| activation.event == *event);
-            if !activation.is_some_and(|activation| {
-                activation.runnable == runnable.path
-                    && component.data_ports.iter().any(|port| {
-                        port.path == activation.port
-                            && port.element == activation.element
-                            && port.read
-                            && (port.queue_length.is_some() || activation.task == schedule.task)
-                    })
-                    && composition.network_endpoints.iter().any(|network| {
-                        network.endpoint.instance == component.instance
-                            && network.endpoint.port == activation.port
-                            && network.endpoint.member == activation.element
-                    })
-            }) {
-                return Err(super::composition::fail(
-                    graph,
-                    index,
-                    "DATA_RECEIVED_MAPPING",
-                ));
+            for event in runnable.event.iter().chain(&runnable.additional_events) {
+                let index = graph.index(event)?;
+                if graph.elements[index].tag != "DATA-RECEIVED-EVENT" {
+                    continue;
+                }
+                let activation = schedule
+                    .data_received
+                    .iter()
+                    .find(|activation| activation.event == *event);
+                if !activation.is_some_and(|activation| {
+                    activation.runnable == runnable.path
+                        && component.data_ports.iter().any(|port| {
+                            port.path == activation.port
+                                && port.element == activation.element
+                                && port.read
+                                && (port.queue_length.is_some() || activation.task == schedule.task)
+                                && composition.data_connected(&super::composition::Endpoint {
+                                    instance: component.instance.clone(),
+                                    port: port.path.clone(),
+                                    member: port.element.clone(),
+                                })
+                        })
+                }) {
+                    return Err(super::composition::fail(
+                        graph,
+                        index,
+                        "DATA_RECEIVED_MAPPING",
+                    ));
+                }
             }
         }
     }

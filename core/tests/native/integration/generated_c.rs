@@ -2601,3 +2601,63 @@ fn generated_protected_mixed_frames_and_confirmation() {
         }
     }
 }
+
+/* Verifies: SWS_Rte_02521, SWS_Rte_02522, SWS_Rte_02523, SWS_Rte_02524,
+ * SWS_Rte_02525, SWS_Rte_02634, SWS_Rte_07821, SWS_Rte_02527, SWS_Rte_02528,
+ * SWS_Rte_02530, SWS_Rte_08608 */
+#[test]
+fn local_queued_fanout_and_serialized_operation_run_in_the_mapped_tasks() {
+    use super::protocol::{field, run, script};
+    for extended in [true, false] {
+        let scratch = Scratch::new();
+        let project = scratch.0.join("project");
+        crate::support::rte_tasks::generate(&project, tooling::native_target(), extended);
+        let binary = sealed_builds::host_batch(&project, &scratch.0.join("build"));
+        let batches = script(&[(10, &[]), (20, &[]), (30, &[])]);
+        let output = run(&binary, &scratch.0.join("wire"), batches.as_bytes());
+        let samples = output
+            .lines()
+            .filter(|line| line.starts_with("OUT ") && field(line, "id=") == "801")
+            .map(|line| field(line, "data="))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            samples,
+            ["00000000", "2a000000", "2a000000"],
+            "extended={extended}: {output}"
+        );
+    }
+}
+
+#[test]
+fn queue_api_rejects_reversed_argument_directions() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    crate::support::rte_tasks::generate(&project, tooling::native_target(), true);
+    for (component, verb, valid, invalid) in [
+        ("Ingress", "Send", "uint32", "uint32 *"),
+        ("Observe", "Receive", "uint32 *", "uint32"),
+    ] {
+        for parameter in [valid, invalid] {
+            let source = scratch.0.join("signature.c");
+            std::fs::write(&source, format!(
+                "#include \"Rte_{component}.h\"\nStd_ReturnType (*const typed)({parameter}) = Rte_{verb}_Value_Value;\n"
+            )).unwrap();
+            let mut compiler = tooling::c_compiler();
+            tooling::project_includes(&mut compiler, &project);
+            compiler
+                .args(["-std=c99", "-Wall", "-Werror", "-pedantic", "-fsyntax-only"])
+                .arg(source);
+            let output = tooling::run_public_command(
+                &mut compiler,
+                &scratch.0,
+                &format!("signature-{verb}-{}", parameter == valid),
+                std::time::Duration::from_secs(30),
+            );
+            assert_eq!(
+                output.status.success(),
+                parameter == valid,
+                "{verb}({parameter}): {output:?}"
+            );
+        }
+    }
+}

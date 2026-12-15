@@ -480,7 +480,7 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
     if (event_status != E_OK) {
         fail();
     }
-    events |= tick_events;
+    events |= tick_events & ECU_TARGET_EVENT_PERIODIC;
     if (delivered < epoch) {
         fail();
     }
@@ -1005,16 +1005,16 @@ void Ecu_TargetTask(void)
          * this epoch's input first. A later tick belongs to the next iteration. */
         status = Os_TargetCurrentTick(&ticket, &delivered);
         consume_pending_input();
-#if (ECU_TARGET_DATA_RECEIVED_ENABLED == STD_ON)
-        if ((events & ECU_TARGET_EVENT_DATA_RECEIVED) != 0u) {
-            Ecu_StackRunDataReceived(events);
-        }
-#endif
         if ((status == E_OK) && (ticket != processed_tick)) {
             run_cycle(events, ticket, delivered);
         } else if ((status != E_OK) && (status != E_OS_NOFUNC)) {
             fail();
         } else {
+#if (ECU_TARGET_DATA_RECEIVED_ENABLED == STD_ON)
+            if ((events & ECU_TARGET_EVENT_DATA_RECEIVED) != 0u) {
+                Ecu_StackRunDataReceived(events);
+            }
+#endif
             /* No new tick; an already processed tick is not run again. */
         }
         if ((status == E_OK) && (output_pending == 0u)) {

@@ -1,8 +1,10 @@
+mod dispatch;
 use super::component::milliseconds;
 use super::graph::Graph;
 use super::os_tasks::{self, OsTaskConfiguration};
 use super::os_timing::{self, OsTimingConfiguration};
 use super::{DiagnosticCategory, PlanDiagnostic};
+pub(in crate::integration) use dispatch::validate_dispatch;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +50,8 @@ pub struct ScheduleContract {
     pub input_event: String,
     #[serde(skip)]
     pub(in crate::integration) data_received: Vec<DataReceivedActivation>,
+    #[serde(skip)]
+    pub(in crate::integration) servers: Vec<TaskActivation>,
     pub counter: String,
     pub counter_maximum: u32,
     pub counter_ticks_per_base: u32,
@@ -60,6 +64,7 @@ pub struct ScheduleContract {
 
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct DataReceivedActivation {
+    pub mapping: String,
     pub event: String,
     pub runnable: String,
     pub symbol: String,
@@ -70,6 +75,42 @@ pub(in crate::integration) struct DataReceivedActivation {
     pub position: u32,
 }
 
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct TaskActivation {
+    pub event: String,
+    pub task: String,
+    pub os_event: Option<String>,
+    pub position: u32,
+}
+
+impl TaskActivation {
+    pub(in crate::integration) fn storage_name(&self) -> String {
+        format!("rte_server_{}", super::short_name(&self.task))
+    }
+}
+
+fn target_task(graph: &Graph, mapping: usize, os: &OsTaskConfiguration) -> Option<TaskActivation> {
+    let task_path = value(graph, mapping, "RteMappedToTaskRef", true)?;
+    let task = os.tasks.iter().find(|task| task.path == task_path)?;
+    let position = value(graph, mapping, "RtePositionInTask", false)
+        .and_then(crate::definitions::unsigned_integer)
+        .filter(|v| *v <= 65535)?;
+    let events = values(graph, mapping, "RteUsedOsEventRef", true);
+    let os_event = match events.as_slice() {
+        [] if task.events.is_empty() && task.modes == 0 => None,
+        [path] if task.events.contains(*path) && task.modes == (1 << os.modes.len()) - 1 => {
+            Some((*path).to_owned())
+        }
+        _ => return None,
+    };
+    Some(TaskActivation {
+        event: value(graph, mapping, "RteEventRef", true)?.into(),
+        task: task_path.into(),
+        os_event,
+        position,
+    })
+}
+
 fn data_received_activation(
     graph: &Graph,
     mapping: usize,
@@ -77,24 +118,12 @@ fn data_received_activation(
     os: &OsTaskConfiguration,
 ) -> Result<DataReceivedActivation, Vec<PlanDiagnostic>> {
     let invalid = || super::composition::fail(graph, mapping, "DATA_RECEIVED_MAPPING");
-    let task_index = reference(graph, mapping, "RteMappedToTaskRef")?;
-    let task = os
-        .tasks
-        .iter()
-        .find(|task| task.path == graph.elements[task_index].object)
-        .ok_or_else(invalid)?;
-    let position = value(graph, mapping, "RtePositionInTask", false)
-        .and_then(crate::definitions::unsigned_integer)
-        .filter(|position| *position <= u32::from(u16::MAX))
-        .ok_or_else(invalid)?;
-    let events = values(graph, mapping, "RteUsedOsEventRef", true);
-    let os_event = match events.as_slice() {
-        [] if task.events.is_empty() && task.modes == 0 => None,
-        [path] if task.events.contains(*path) && task.modes == (1 << os.modes.len()) - 1 => {
-            Some((*path).to_owned())
-        }
-        _ => return Err(invalid()),
-    };
+    let TaskActivation {
+        task,
+        os_event,
+        position,
+        ..
+    } = target_task(graph, mapping, os).ok_or_else(invalid)?;
     if !matches!(
         value(graph, mapping, "RteEventIsMappedToTask", false),
         Some("true" | "1")
@@ -119,13 +148,14 @@ fn data_received_activation(
         .target(data, "TARGET-DATA-ELEMENT-REF")
         .ok_or_else(invalid)?;
     Ok(DataReceivedActivation {
+        mapping: graph.elements[mapping].object.clone(),
         event: graph.elements[event].object.clone(),
         runnable: graph.elements[runnable].object.clone(),
         symbol: graph
             .text(runnable, "SYMBOL")
             .ok_or_else(invalid)?
             .to_owned(),
-        task: task.path.clone(),
+        task,
         os_event,
         port: graph.elements[port].object.clone(),
         element: graph.elements[element].object.clone(),
@@ -265,28 +295,15 @@ pub(in crate::integration) fn inspect_events(
     server_runnables: &[String],
 ) -> Result<ScheduleContract, Vec<PlanDiagnostic>> {
     let behavior = graph.index(components[0].1)?;
-    // Periodic RTE mappings select the sole ECU owner. Other OS tasks do not
-    // participate in this mapping contract.
+    // BSW owns the ECU mailbox independently of application mapping order.
     let task = graph
         .of_kind("ECUC-CONTAINER-VALUE")
         .into_iter()
-        .find_map(|mapping| {
-            let reference_name = if definition_is(graph, mapping, "RteEventToTaskMapping") {
-                let event = reference(graph, mapping, "RteEventRef").ok()?;
-                if graph.elements[event].tag != "TIMING-EVENT" {
-                    return None;
-                }
-                "RteMappedToTaskRef"
-            } else if definition_is(graph, mapping, "RteBswEventToTaskMapping") {
-                "RteBswMappedToTaskRef"
-            } else {
-                return None;
-            };
-            reference(graph, mapping, reference_name)
-                .ok()
-                .filter(|index| definition_is(graph, *index, "OsTask"))
-        })
-        .map_or_else(|| container(graph, "OsTask", behavior), Ok)?;
+        .find(|&m| definition_is(graph, m, "RteBswEventToTaskMapping"))
+        .map_or_else(
+            || container(graph, "OsTask", behavior),
+            |m| reference(graph, m, "RteBswMappedToTaskRef"),
+        )?;
     let counter = graph
         .of_kind("ECUC-CONTAINER-VALUE")
         .into_iter()
@@ -340,6 +357,7 @@ pub(in crate::integration) fn inspect_events(
     let mut event_modes = BTreeMap::new();
     let mut event_set = BTreeSet::new();
     let mut positions = BTreeSet::new();
+    let mut servers = Vec::new();
     let mut synchronous = Vec::new();
     let mut data_received = Vec::new();
     for mapping in graph.of_kind("ECUC-CONTAINER-VALUE") {
@@ -426,6 +444,24 @@ pub(in crate::integration) fn inspect_events(
             continue;
         }
         if graph.elements[event].tag == "OPERATION-INVOKED-EVENT" {
+            if application
+                && matches!(
+                    value(graph, mapping, "RteEventIsMappedToTask", false),
+                    Some("true" | "1")
+                )
+                && !values(graph, mapping, "RteMappedToTaskRef", true).is_empty()
+            {
+                let invalid = || super::composition::fail(graph, mapping, "SERVER_TASK_MAPPING");
+                let target = target_task(graph, mapping, &os).ok_or_else(invalid)?;
+                if target.task == os.tasks[0].path
+                    || !values(graph, mapping, "RteUsedOsAlarmRef", true).is_empty()
+                    || !values(graph, mapping, "RteUsedOsSchTblExpiryPointRef", true).is_empty()
+                {
+                    return Err(invalid());
+                }
+                servers.push(target);
+                continue;
+            }
             if !application
                 || !graph
                     .target(event, "START-ON-EVENT-REF")
@@ -529,7 +565,26 @@ pub(in crate::integration) fn inspect_events(
         } else {
             None
         };
-        let os_event = reference(graph, mapping, &format!("{prefix}UsedOsEventRef"))?;
+        let target = os
+            .tasks
+            .iter()
+            .find(|t| t.path == graph.elements[mapped_task].object)
+            .ok_or_else(task_profile)?;
+        let basic = target.events.is_empty();
+        let os_event = if basic {
+            if target.modes != 0 || !values(graph, mapping, "RteUsedOsEventRef", true).is_empty() {
+                return Err(task_profile());
+            }
+            None
+        } else {
+            let index = reference(graph, mapping, &format!("{prefix}UsedOsEventRef"))?;
+            if !target.events.contains(&graph.elements[index].object)
+                || target.modes != (1 << os.modes.len()) - 1
+            {
+                return Err(task_profile());
+            }
+            Some(index)
+        };
         let position = value(graph, mapping, &format!("{prefix}PositionInTask"), false)
             .and_then(crate::definitions::unsigned_integer)
             .filter(|value| *value <= 65535)
@@ -541,13 +596,11 @@ pub(in crate::integration) fn inspect_events(
                     crate::product_message!("backend.integration.schedule.periodic_mapping_positive_task_position_required"),
                 )
             })?;
-        if mapped_task != task
+        if (!application && mapped_task != task)
             || (!using_table && !definition_is(graph, alarm, "OsAlarm"))
             || (using_table
                 && (!definition_is(graph, alarm, "OsScheduleTableExpiryPoint") || table.is_none()))
-            || !definition_is(graph, os_event, "OsEvent")
-            || !positions.insert(position)
-            || !task_events.contains(graph.elements[os_event].object.as_str())
+            || !positions.insert((mapped_task, position))
             || reference(
                 graph,
                 table.unwrap_or(alarm),
@@ -589,10 +642,11 @@ pub(in crate::integration) fn inspect_events(
                 definition_is(
                     graph,
                     *index,
-                    if using_table {
-                        "OsScheduleTableEventSetting"
-                    } else {
-                        "OsAlarmSetEvent"
+                    match (using_table, basic) {
+                        (true, true) => "OsScheduleTableTaskActivation",
+                        (true, false) => "OsScheduleTableEventSetting",
+                        (false, true) => "OsAlarmActivateTask",
+                        (false, false) => "OsAlarmSetEvent",
                     },
                 )
             })
@@ -631,7 +685,7 @@ pub(in crate::integration) fn inspect_events(
             ));
         }
         let modes = event_modes
-            .entry(os_event)
+            .entry((mapped_task, os_event))
             .or_insert_with(|| alarm_modes.clone());
         if *modes != alarm_modes {
             return Err(reject(
@@ -684,9 +738,15 @@ pub(in crate::integration) fn inspect_events(
                         || start.checked_add(expiry_offset.unwrap_or(u32::MAX)) != Some(period)
                 })
                 || !actions.iter().any(|action| {
-                    reference(graph, *action, "OsScheduleTableSetEventTaskRef").ok() == Some(task)
-                        && reference(graph, *action, "OsScheduleTableSetEventRef").ok()
-                            == Some(os_event)
+                    if let Some(event) = os_event {
+                        reference(graph, *action, "OsScheduleTableSetEventTaskRef").ok()
+                            == Some(mapped_task)
+                            && reference(graph, *action, "OsScheduleTableSetEventRef").ok()
+                                == Some(event)
+                    } else {
+                        reference(graph, *action, "OsScheduleTableActivateTaskRef").ok()
+                            == Some(mapped_task)
+                    }
                 })
             {
                 return Err(reject(
@@ -704,8 +764,12 @@ pub(in crate::integration) fn inspect_events(
             || value(graph, autostart, "OsAlarmCycleTime", false)
                 .and_then(crate::definitions::unsigned_integer)
                 != Some(period)
-            || reference(graph, actions[0], "OsAlarmSetEventTaskRef")? != task
-            || reference(graph, actions[0], "OsAlarmSetEventRef")? != os_event
+            || if let Some(event) = os_event {
+                reference(graph, actions[0], "OsAlarmSetEventTaskRef")? != mapped_task
+                    || reference(graph, actions[0], "OsAlarmSetEventRef")? != event
+            } else {
+                reference(graph, actions[0], "OsAlarmActivateTaskRef")? != mapped_task
+            }
         {
             return Err(reject(
                 graph,
@@ -803,7 +867,7 @@ pub(in crate::integration) fn inspect_events(
             event: graph.elements[event].object.clone(),
             entity: graph.elements[entity].object.clone(),
             symbol,
-            task: graph.elements[task].object.clone(),
+            task: target.path.clone(),
             alarm: if using_table {
                 String::new()
             } else {
@@ -813,7 +877,9 @@ pub(in crate::integration) fn inspect_events(
             schedule_table: table.map(|index| graph.elements[index].object.clone()),
             expiry_offset,
             table_start,
-            os_event: graph.elements[os_event].object.clone(),
+            os_event: os_event
+                .map(|e| graph.elements[e].object.clone())
+                .unwrap_or_default(),
             period_ms: period,
             position,
             application,
@@ -829,8 +895,23 @@ pub(in crate::integration) fn inspect_events(
         })
         .map(|event| graph.elements[event].object.clone())
         .collect();
-    if synchronous.iter().cloned().collect::<BTreeSet<_>>() != server_events
-        || entities.iter().filter(|entity| entity.application).count() != periodic_events.len()
+    for path in periodic_events {
+        let event = graph.index(path)?;
+        if !event_set.contains(&event) {
+            let runnable = graph.target(event, "START-ON-EVENT-REF").unwrap_or(event);
+            return Err(super::composition::fail(
+                graph,
+                runnable,
+                "SCHEDULE_NOT_UNIQUE",
+            ));
+        }
+    }
+    if synchronous
+        .iter()
+        .chain(servers.iter().map(|s| &s.event))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        != server_events
     {
         return Err(reject(
             graph,
@@ -874,30 +955,21 @@ pub(in crate::integration) fn inspect_events(
     entities.sort_by_key(|entity| entity.position);
     let mapped_events: BTreeSet<_> = entities
         .iter()
+        .filter(|e| e.task == os.tasks[0].path)
         .map(|entity| entity.os_event.as_str())
         .collect();
     let owner_path = &graph.elements[task].object;
+    let timing = os_timing::inspect(graph, counter, &os, &entities)?;
     let mut all_owner_events = mapped_events.clone();
-    let mut data_positions = BTreeSet::new();
-    for activation in &data_received {
-        if !data_positions.insert((&activation.task, activation.position))
-            || (activation.task == *owner_path
-                && (positions.contains(&activation.position)
-                    || !all_owner_events.insert(activation.os_event.as_deref().unwrap_or(""))))
-            || (activation.task != *owner_path
-                && data_received
-                    .iter()
-                    .filter(|item| item.task == activation.task)
-                    .count()
-                    != 1)
-        {
-            return Err(super::composition::fail(
-                graph,
-                graph.index(&activation.event)?,
-                "DATA_RECEIVED_MAPPING",
-            ));
-        }
-    }
+    all_owner_events.extend(dispatch::validate_sources(
+        graph,
+        &os,
+        &timing,
+        &entities,
+        &data_received,
+        &servers,
+        positions,
+    )?);
     let mut input_events = task_events.difference(&all_owner_events).copied();
     let input_event = input_events.next().ok_or_else(task_profile)?;
     if !(3..=32).contains(&task_events.len())
@@ -960,8 +1032,8 @@ pub(in crate::integration) fn inspect_events(
             groups.push(
                 entities
                     .iter()
-                    .filter(|entity| entity.application)
-                    .map(|entity| entity.symbol.clone())
+                    .filter(|entity| entity.application && entity.task == *owner_path)
+                    .map(|entity| entity.event.clone())
                     .collect(),
             );
         } else if (module == "Dem" && super::dem::configured(graph))
@@ -979,29 +1051,16 @@ pub(in crate::integration) fn inspect_events(
             groups.push(BTreeSet::from([symbol]));
         }
     }
-    if entities
-        .iter()
-        .filter(|entity| entity.application)
-        .map(|entity| entity.period_ms)
-        .collect::<BTreeSet<_>>()
-        .len()
-        != 1
-    {
-        return Err(reject(
-            graph,
-            behavior,
-            "PERIOD_UNSUPPORTED",
-            crate::product_message!(
-                "backend.integration.schedule.declared_task_positions_order_mismatch"
-            ),
-        ));
-    }
-    let mut scheduled = entities.iter();
+    let mut scheduled = entities.iter().filter(|e| e.task == *owner_path);
     let in_group_order = groups.into_iter().all(|mut group| {
         (0..group.len()).all(|_| {
-            scheduled
-                .next()
-                .is_some_and(|entity| group.remove(&entity.symbol))
+            scheduled.next().is_some_and(|entity| {
+                group.remove(if entity.application {
+                    &entity.event
+                } else {
+                    &entity.symbol
+                })
+            })
         })
     });
     if !in_group_order || scheduled.next().is_some() {
@@ -1014,13 +1073,13 @@ pub(in crate::integration) fn inspect_events(
             ),
         ));
     }
-    let timing = os_timing::inspect(graph, counter, &os, &entities)?;
     let system = &timing.counters[0];
     Ok(ScheduleContract {
         task: graph.elements[task].object.clone(),
         task_priority: priority,
         input_event: input_event.into(),
         data_received,
+        servers,
         os,
         counter: graph.elements[counter].object.clone(),
         counter_maximum: system.maximum,

@@ -167,7 +167,6 @@ fn inspect_component_runnables(
     component: usize,
     behavior: usize,
     targets: &BTreeMap<String, BswTarget>,
-    common_period: &mut Option<u32>,
 ) -> Result<Vec<Runnable>, Vec<PlanDiagnostic>> {
     for events in graph.children(behavior, "EVENTS") {
         for event in &graph.elements[events].children {
@@ -217,12 +216,15 @@ fn inspect_component_runnables(
                 path: path(graph, runnable),
                 symbol,
                 event: None,
+                additional_events: Vec::new(),
                 period_ms: None,
                 bsw_target: targets.get(&path(graph, runnable)).cloned(),
             });
             continue;
         }
-        if events.len() > 1
+        if events
+            .iter()
+            .any(|event| graph.elements[*event].tag == "OPERATION-INVOKED-EVENT")
             && events
                 .iter()
                 .any(|event| graph.elements[*event].tag != "OPERATION-INVOKED-EVENT")
@@ -232,7 +234,11 @@ fn inspect_component_runnables(
         let event = *events
             .first()
             .ok_or_else(|| fail(graph, runnable, "SCHEDULE_NOT_UNIQUE"))?;
-        let period = if graph.elements[event].tag == "TIMING-EVENT" {
+        let mut first_period = None;
+        for &event in &events {
+            if graph.elements[event].tag != "TIMING-EVENT" {
+                continue;
+            }
             let period = graph
                 .text(event, "PERIOD")
                 .and_then(milliseconds)
@@ -240,15 +246,12 @@ fn inspect_component_runnables(
             if graph
                 .text(event, "OFFSET")
                 .is_some_and(|value| !zero_seconds(value))
-                || common_period.is_some_and(|value| value != period)
             {
                 return Err(fail(graph, event, "PERIOD_UNSUPPORTED"));
             }
-            *common_period = Some(period);
-            Some(period)
-        } else {
-            None
-        };
+
+            first_period.get_or_insert(period);
+        }
         let symbol = graph.text(runnable, "SYMBOL").unwrap_or("").to_owned();
         if !catalog::c_identifier(&symbol) {
             return Err(fail(graph, runnable, "SYMBOL_PRODUCER_DUPLICATE"));
@@ -257,7 +260,8 @@ fn inspect_component_runnables(
             path: path(graph, runnable),
             symbol,
             event: Some(path(graph, event)),
-            period_ms: period,
+            additional_events: events.iter().skip(1).map(|e| path(graph, *e)).collect(),
+            period_ms: first_period,
             bsw_target: targets.get(&path(graph, runnable)).cloned(),
         });
     }
@@ -375,7 +379,15 @@ fn inspect_sender_receiver_port(
     if graph.text(implementation, "CATEGORY") != Some(category) {
         return Err(fail(graph, element, "TYPE_CONFLICT"));
     }
-    let queued = graph.descendants(port, "QUEUED-RECEIVER-COM-SPEC");
+    let queued = graph.descendants(
+        port,
+        if read {
+            "QUEUED-RECEIVER-COM-SPEC"
+        } else {
+            "QUEUED-SENDER-COM-SPEC"
+        },
+    );
+    let is_queued = !queued.is_empty();
     let specification = one(
         graph,
         port,
@@ -393,31 +405,25 @@ fn inspect_sender_receiver_port(
             .collect(),
         "TYPE_CONFLICT",
     )?;
-    let queue_length = if queued.is_empty() {
+    let queue_length = if !read || !is_queued {
         None
     } else {
         Some(
             graph
                 .text(specification, "QUEUE-LENGTH")
                 .and_then(|length| length.parse::<u16>().ok())
-                .filter(|length| *length != 0 && read)
+                .filter(|length| *length != 0)
                 .ok_or_else(|| fail(graph, specification, "QUEUE_LENGTH"))?,
         )
     };
     let policies = graph.descendants(element, "SW-IMPL-POLICY");
     match policies.as_slice() {
-        [] => {}
-        [policy] if (graph.elements[*policy].text == "QUEUED") == queue_length.is_some() => {}
+        [] if !is_queued || read => {}
+        [policy] if (graph.elements[*policy].text == "QUEUED") == is_queued => {}
         _ => return Err(fail(graph, element, "QUEUE_POLICY")),
     }
     let record_members = if category == "STRUCTURE" {
-        record_members(
-            graph,
-            application,
-            implementation,
-            specification,
-            queue_length.is_some(),
-        )?
+        record_members(graph, application, implementation, specification, is_queued)?
     } else {
         Vec::new()
     };
@@ -426,7 +432,7 @@ fn inspect_sender_receiver_port(
         (0, Vec::new())
     } else if category == "ARRAY" {
         let signal_type = component::SignalType::read(graph, implementation)?;
-        if queue_length.is_some() {
+        if is_queued {
             (0, vec![0; usize::from(signal_type.bits / 8)])
         } else {
             let values = initial
@@ -442,7 +448,7 @@ fn inspect_sender_receiver_port(
             }
             (0, values)
         }
-    } else if queue_length.is_some() {
+    } else if is_queued {
         component::SignalType::read(graph, implementation)?;
         (0, Vec::new())
     } else {
@@ -523,7 +529,9 @@ fn inspect_sender_receiver_port(
         read,
         api_symbol: format!(
             "Rte_{}_{}_{}",
-            if queue_length.is_some() {
+            if is_queued && !read {
+                "Send"
+            } else if is_queued {
                 "Receive"
             } else if read {
                 "Read"
@@ -536,6 +544,7 @@ fn inspect_sender_receiver_port(
         runnable,
         initial_value,
         array_initial,
+        queued_sender: is_queued && !read,
         queue_length,
         record_members,
         handle_never_received: read
@@ -1003,7 +1012,6 @@ pub(super) struct ComponentInspector<'a> {
     rte_types: &'a [rte_types::RteDataType],
     types: BTreeSet<usize>,
     arrays: BTreeMap<String, String>,
-    common_period: Option<u32>,
 }
 
 impl<'a> ComponentInspector<'a> {
@@ -1020,12 +1028,11 @@ impl<'a> ComponentInspector<'a> {
             rte_types,
             types: BTreeSet::new(),
             arrays: BTreeMap::new(),
-            common_period: None,
         }
     }
 
-    pub(super) fn into_findings(self) -> (BTreeSet<usize>, BTreeMap<String, String>, Option<u32>) {
-        (self.types, self.arrays, self.common_period)
+    pub(super) fn into_findings(self) -> (BTreeSet<usize>, BTreeMap<String, String>) {
+        (self.types, self.arrays)
     }
 
     pub(super) fn inspect_instance(
@@ -1041,7 +1048,6 @@ impl<'a> ComponentInspector<'a> {
             rte_types,
             types,
             arrays,
-            common_period,
             ..
         } = self;
         let component = referenced(graph, instance, "TYPE-TREF", "MULTIPLE_INSTANCES")?;
@@ -1065,7 +1071,7 @@ impl<'a> ComponentInspector<'a> {
             return Err(fail(graph, behavior, "MULTIPLE_INSTANCES"));
         }
         for tag in [
-            "QUEUED-SENDER-COM-SPEC",
+            "WAIT-POINT",
             "ASYNCHRONOUS-SERVER-CALL-POINT",
             "DATA-READ-ACCESSS",
             "DATA-WRITE-ACCESSS",
@@ -1112,8 +1118,7 @@ impl<'a> ComponentInspector<'a> {
                 .collect(),
             "INSTANCE_MAPPING",
         )?;
-        let runnables =
-            inspect_component_runnables(graph, component, behavior, targets, common_period)?;
+        let runnables = inspect_component_runnables(graph, component, behavior, targets)?;
         let port_options = rte_types::port_arguments(graph, behavior, component, rte_types)?;
         let owner = ComponentBehavior {
             graph,
