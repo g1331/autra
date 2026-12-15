@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "declaredRelease": "R24-11",
+  "profileHint": "singlecore-ecu-v1",
+  "layers": {
+    "baseReference": {
+      "baseId": "base",
+      "revision": "1",
+      "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "base": {
+      "reference": {
+        "baseId": "base",
+        "revision": "1",
+        "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "release": "R24-11",
+      "rules": {
+        "release": "R24-11",
+        "rulesVersion": "1",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "extensions": [],
+      "members": ["extract.arxml"],
+      "migrations": []
+    },
+    "project": {
+      "members": [],
+      "operations": []
+    },
+    "groups": {},
+    "selection": {},
+    "conflicts": []
+  },
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    }
+  ],
+  "applicationInputs": [],
+  "acceptedExtensionDefinitions": []
+}

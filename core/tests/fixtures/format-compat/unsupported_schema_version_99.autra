@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 99,
+  "format": "autra-project-v99",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    }
+  ]
+}

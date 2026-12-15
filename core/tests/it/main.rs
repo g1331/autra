@@ -17,6 +17,7 @@ mod definitions;
 mod delivery;
 mod delivery_modes;
 mod diagnostic_changes;
+mod format_compat;
 mod gateway;
 mod integration;
 mod messages;

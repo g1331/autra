@@ -1,0 +1,14 @@
+{
+  "formatVersion": 2,
+  "name": "UnsupportedProfile",
+  "declaredRelease": "R24-11",
+  "profileHint": "multicore-ecu-v9",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    }
+  ],
+  "applicationInputs": [],
+  "acceptedExtensionDefinitions": []
+}

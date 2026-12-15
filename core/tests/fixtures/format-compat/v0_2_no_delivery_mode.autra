@@ -1,0 +1,47 @@
+{
+  "formatVersion": 2,
+  "name": "CompatV02Ecu",
+  "declaredRelease": "R24-11",
+  "profileHint": "singlecore-ecu-v1",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "types.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "application.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "composition.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "bsw.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "ecuc.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "services.arxml",
+      "roleHint": "source"
+    }
+  ],
+  "applicationInputs": [
+    {
+      "path": "application/EchoApplication.c",
+      "producerSlot": "singlecore-ecu-v1:/Application/ReferenceComposition/EchoApplicationInstance"
+    }
+  ],
+  "acceptedExtensionDefinitions": [],
+  "delivery": {
+    "outputDir": "out/ecu-src",
+    "buildDir": "out/ecu-build"
+  }
+}

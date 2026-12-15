@@ -179,6 +179,7 @@ Each ring summarizes every item in the module's R24-11 SWS (verified, known gaps
 | [Environment Setup](docs/development/environment.md) | Local development prerequisites and platform configuration |
 | [Testing & Verification](docs/development/testing/README.md) | Test layers, quality gates, native verification, and [coverage](docs/development/testing/coverage.md) |
 | [Releasing & OTA](docs/development/releasing.md) | Dual-channel `stable` / `nightly` CI release pipeline and signed OTA |
+| [Migration & Compatibility](docs/development/migration-and-compatibility.md) | Pre-upgrade backup checklist, project format compatibility, rejection troubleshooting, and delivery mode switching (Chinese) |
 | [Interface Design](DESIGN.zh-CN.md) | Workbench visual system and component standards (Chinese) |
 | [Contributor Guide](CONTRIBUTING.zh-CN.md) | Workflow, versioning, and repository conventions (Chinese) |
 | [Official Resources](docs/official/README.md) | Local archive placement for optional official comparison tests |

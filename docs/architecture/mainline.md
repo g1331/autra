@@ -5,7 +5,7 @@
 ## 单一生成主线与兼容策略
 
 - **单一 ECU 主线**（[ADR 0010](../adr/0010-single-generation-mainline.md)）：所有工程走同一规划与生成主线（单 SWC 是组件数为 1 的特例），主线拥有全部 `runtime/{bsw,mcal}` 源码；已移除外部 XSD/MOD 校验模式（[ADR 0012](../adr/archive/0012-remove-external-xsd-mod-mode.md)）与旧帧/信号 host 链路（[ADR 0013](../adr/archive/0013-remove-frame-signal-host-chain.md)）。
-- **稳定版本前不保留兼容**（[ADR 0011](../adr/archive/0011-no-backward-compatibility-before-stable.md)）：仅接受当前 `singlecore-ecu-v1` 与格式版本，旧格式工程或交付包在打开时明确拒绝（用户的 R24-11 ARXML 原件仍可导入新建）。
+- **版本兼容与显式迁移**（[ADR 0035](../adr/0035-format-compatibility-and-migration-contract.md)，演进自 [ADR 0011](../adr/archive/0011-no-backward-compatibility-before-stable.md)）：无损只读兼容历史 `formatVersion: 1`（无 `layers`）与 `workbench-project.json` 清单及缺省 `delivery.mode`，不静默改写磁盘原文件；不支持的旧/未来格式版本与旧交接包在打开时明确拒绝并返回操作引导，用户的 R24-11 ARXML 原件始终可导入新建工程。操作步骤见[升级与迁移指南](../development/migration-and-compatibility.md)。
 
 ## Emitter 规则（[ADR 0014](../adr/0014-emitter-rules.md)）
 

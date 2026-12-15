@@ -1,0 +1,48 @@
+{
+  "$schema": "https://autra.dev/schemas/project-v2.json",
+  "formatVersion": 2,
+  "name": "CompatV02MinorExt",
+  "declaredRelease": "R24-11",
+  "profileHint": "singlecore-ecu-v1",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "types.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "application.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "composition.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "bsw.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "ecuc.arxml",
+      "roleHint": "source"
+    },
+    {
+      "path": "services.arxml",
+      "roleHint": "source"
+    }
+  ],
+  "applicationInputs": [],
+  "acceptedExtensionDefinitions": [],
+  "delivery": {
+    "mode": "config-only",
+    "outputDir": "out/gendata"
+  },
+  "futureMinorRetention": {
+    "owner": "team-delivery",
+    "revision": 7
+  },
+  "futureOptionalFlag": true
+}
