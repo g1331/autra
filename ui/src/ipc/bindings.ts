@@ -339,6 +339,12 @@ export const commands = {
     __TAURI_INVOKE<Reply<SaveOutcome_Serialize>>('save_project', { fingerprint, revision }),
   validateProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('validate_project', { fingerprint }),
+  exportValidationReport: (fingerprint: string, format: ReportFormat, outputPath: string) =>
+    __TAURI_INVOKE<Reply<ReportExportOutcome>>('export_validation_report', {
+      fingerprint,
+      format,
+      outputPath,
+    }),
 };
 
 /* Types */
@@ -2286,6 +2292,25 @@ export type Reply<T> = {
   inputFingerprint: string;
 };
 
+/**  Outcome returned when writing a validation report file to disk (desktop IPC and CLI). */
+export type ReportExportOutcome = {
+  format: ReportFormat;
+  outputPath: string;
+  bytesWritten: number;
+  passed: boolean;
+  verdict: ReportGateVerdict;
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+  totalDiagnostics: number;
+};
+
+/**  Exportable validation report format shared across GUI and CLI. */
+export type ReportFormat = 'json' | 'sarif' | 'html';
+
+/**  0-Error sign-off gate conclusion. */
+export type ReportGateVerdict = 'pass' | 'fail';
+
 export type ResolvedProjectPaths = {
   projectRoot: string;
   ecuOutputDirectory: string;
@@ -3687,5 +3712,13 @@ export type CommandMap = {
   validate_project: {
     args: { fingerprint: Parameters<typeof commands.validateProject>[0] };
     result: Awaited<ReturnType<typeof commands.validateProject>>;
+  };
+  export_validation_report: {
+    args: {
+      fingerprint: Parameters<typeof commands.exportValidationReport>[0];
+      format: Parameters<typeof commands.exportValidationReport>[1];
+      outputPath: Parameters<typeof commands.exportValidationReport>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.exportValidationReport>>;
   };
 };

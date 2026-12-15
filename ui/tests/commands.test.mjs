@@ -59,6 +59,7 @@ const actions = [
   'toggleBottomPanel',
   'inspectIntegration',
   'validateProject',
+  'exportValidationReport',
   'previewApplicationInitialization',
   'chooseDirectory',
   'changeEcuOutput',

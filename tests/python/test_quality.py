@@ -1037,6 +1037,7 @@ class QualityTests(unittest.TestCase):
             files = {
                 "src-tauri/tauri.conf.json": '{"version": "0.2.0"}\n',
                 "core/Cargo.toml": '[package]\nname = "core"\nversion = "0.2.0"\n',
+                "cli/Cargo.toml": '[package]\nname = "autra-cli"\nversion = "0.2.0"\n',
                 "src-tauri/Cargo.toml": '[package]\nname = "desktop"\nversion = "0.2.0"\n',
                 "ui/package.json": '{"name": "ui", "version": "0.2.0"}\n',
                 "pyproject.toml": '[project]\nname = "tooling"\nversion = "0.2.0"\n',

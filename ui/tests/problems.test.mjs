@@ -387,4 +387,80 @@ test('Problems drawer header exposes a compact 1-click Validate button that resp
     }),
   );
   expect(view.queryByTestId('problems-validate-btn')).toBeNull();
+  expect(view.queryByTestId('problems-export-report-btn')).toBeNull();
+});
+
+test('Problems drawer header exposes Export validation report popover for HTML, SARIF 2.1.0, and JSON', () => {
+  const exportValidationReport = vi.fn().mockResolvedValue(null);
+  const base = controller();
+  const activeCtrl = withCommands({
+    ...initialState(),
+    ...base,
+    projection: { ...base.projection, validation: [] },
+    workspace: { name: 'Demo', dirty: false, integrationCandidate: false, files: [], issues: [] },
+    native: true,
+    disabled: false,
+    toolWindow: 'problems',
+    problemCount: 4,
+    exportValidationReport,
+  });
+
+  const view = render(createElement(ToolWindows, { controller: activeCtrl }));
+  const trigger = view.getByTestId('problems-export-report-btn');
+  expect(trigger.getAttribute('aria-disabled')).toBeNull();
+  expect(document.querySelectorAll('select')).toHaveLength(0);
+
+  // Open popover and verify fail verdict (3 errors + 1 warning in controller fixture)
+  fireEvent.click(trigger);
+  const popover = view.getByTestId('problems-export-report-popover');
+  expect(popover).toBeTruthy();
+  expect(view.getByTestId('problems-export-verdict').textContent).toContain('3 Errors');
+  expect(document.querySelectorAll('select')).toHaveLength(0);
+
+  // Clicking HTML invokes exportValidationReport('html') and closes popover
+  fireEvent.click(view.getByTestId('problems-export-option-html'));
+  expect(exportValidationReport).toHaveBeenCalledWith('html');
+  expect(view.queryByTestId('problems-export-report-popover')).toBeNull();
+
+  // Reopen and choose SARIF 2.1.0
+  fireEvent.click(trigger);
+  fireEvent.click(view.getByTestId('problems-export-option-sarif'));
+  expect(exportValidationReport).toHaveBeenCalledWith('sarif');
+
+  // Reopen and choose JSON
+  fireEvent.click(trigger);
+  fireEvent.click(view.getByTestId('problems-export-option-json'));
+  expect(exportValidationReport).toHaveBeenCalledWith('json');
+
+  // Clean workspace shows 0 Errors · Gate passed
+  view.rerender(
+    createElement(ToolWindows, {
+      controller: withCommands({
+        ...activeCtrl,
+        diagnostics: [],
+        issues: [],
+        integrationIssues: [],
+        problemCount: 0,
+      }),
+    }),
+  );
+  fireEvent.click(view.getByTestId('problems-export-report-btn'));
+  expect(view.getByTestId('problems-export-verdict').textContent).toContain('0 Errors');
+
+  // Busy / disabled marks trigger aria-disabled and blocks popover
+  exportValidationReport.mockClear();
+  view.rerender(
+    createElement(ToolWindows, {
+      controller: withCommands({
+        ...activeCtrl,
+        disabled: true,
+        busy: message('activity.validate'),
+      }),
+    }),
+  );
+  const busyTrigger = view.getByTestId('problems-export-report-btn');
+  expect(busyTrigger.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(busyTrigger);
+  expect(view.queryByTestId('problems-export-report-popover')).toBeNull();
+  expect(exportValidationReport).not.toHaveBeenCalled();
 });

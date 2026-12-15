@@ -1,9 +1,43 @@
 use crate::workbench::{AppState, HistoryOutcome, OperationKind, Reply};
 use crate::{SaveOutcome, background, commit_save, integration_background, integration_failure};
 use autosar_config_core::integration::{IntegrationEdit, IntegrationInspection, PlanDiagnostic};
+use autosar_config_core::report::{ReportExportOutcome, ReportFormat};
 use autosar_config_core::{SavePreview, WorkspaceView};
+use std::path::Path;
 use std::sync::Arc;
 use tauri::State;
+
+pub(crate) fn run_export_validation_report(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    format: ReportFormat,
+    output_path: &str,
+) -> Result<Reply<ReportExportOutcome>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.export_validation_report"),
+        OperationKind::Read,
+    )?;
+    let outcome = operation
+        .snapshot
+        .workspace()?
+        .export_validation_report(format, Path::new(output_path))?;
+    operation.commit(|_| Ok(outcome))
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn export_validation_report(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    format: ReportFormat,
+    output_path: String,
+) -> Result<Reply<ReportExportOutcome>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_export_validation_report(&state, &fingerprint, format, &output_path)
+    })
+    .await
+}
 
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
@@ -168,4 +202,101 @@ pub(super) async fn redo_workspace(
     fingerprint: String,
 ) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| state.redo_workspace(&fingerprint)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use autosar_config_core::Workspace;
+    use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
+    use std::fs;
+
+    #[test]
+    fn desktop_export_validation_report_writes_html_json_and_sarif() {
+        let root = std::env::temp_dir().join(format!(
+            "autra-desktop-validation-report-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Sensor
+BO_ 256 SpeedMsg: 8 Sensor
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+"#;
+        let dbc_path = root.join("body.dbc");
+        fs::write(&dbc_path, dbc).unwrap();
+
+        let project_dir = root.join("Project");
+        let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+            directory: project_dir.to_string_lossy().into_owned(),
+            name: "DesktopReportEcu".into(),
+            ecu_node: "BodyEcu".into(),
+            channels: vec![DbcChannelInput {
+                channel_name: "MainCan".into(),
+                path: dbc_path.to_string_lossy().into_owned(),
+            }],
+        })
+        .unwrap();
+        let workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+
+        let state = AppState::new(root.join("settings.json")).unwrap();
+        let fp0 = state.capabilities().unwrap().fingerprint;
+        let op = state
+            .begin(
+                &fp0,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        let opened = op.publish(workspace, true, ()).unwrap();
+        let fp1 = opened.capabilities.fingerprint;
+
+        let html_path = root.join("report.html");
+        let html_reply = run_export_validation_report(
+            &state,
+            &fp1,
+            ReportFormat::Html,
+            html_path.to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(html_reply.value.passed);
+        assert_eq!(html_reply.value.format, ReportFormat::Html);
+        assert!(
+            fs::read_to_string(&html_path)
+                .unwrap()
+                .contains("DesktopReportEcu")
+        );
+
+        let sarif_path = root.join("report.sarif");
+        let sarif_reply = run_export_validation_report(
+            &state,
+            &fp1,
+            ReportFormat::Sarif,
+            sarif_path.to_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(sarif_reply.value.format, ReportFormat::Sarif);
+        let sarif_val: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&sarif_path).unwrap()).unwrap();
+        assert_eq!(sarif_val["version"], "2.1.0");
+
+        let json_path = root.join("report.json");
+        let json_reply = run_export_validation_report(
+            &state,
+            &fp1,
+            ReportFormat::Json,
+            json_path.to_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(json_reply.value.format, ReportFormat::Json);
+        let json_val: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&json_path).unwrap()).unwrap();
+        assert_eq!(json_val["projectName"], "DesktopReportEcu");
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

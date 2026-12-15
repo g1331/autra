@@ -449,6 +449,17 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
         ),
     },
     {
+      id: 'export-validation-report',
+      group: 'check',
+      label: message('action.exportValidationReport'),
+      menu: 'tools',
+      reason: workspaceWriteReason,
+      run: () => {
+        c.setToolWindow('problems');
+        void c.exportValidationReport?.('html');
+      },
+    },
+    {
       id: 'initialize-application',
       group: 'check',
       label: message('action.initializeApplication'),

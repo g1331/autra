@@ -85,7 +85,8 @@ macro_rules! ipc_commands {
             testbench::virtual_ecu_inject_bus_off,
             project::preview_save_project,
             project::save_project,
-            editing::validate_project
+            editing::validate_project,
+            editing::export_validation_report
         ]
     };
 }

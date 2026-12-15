@@ -19,7 +19,7 @@ class AssetBuildTests(unittest.TestCase):
     def test_runtime_scan_rebuilds_and_dependency_edits_fail(self):
         with tempfile.TemporaryDirectory(prefix="autosar-asset-build-") as directory:
             root = Path(directory)
-            for name in ("core-assets", "core", "runtime", "third_party", "tools", "src-tauri"):
+            for name in ("core-assets", "core", "cli", "runtime", "third_party", "tools", "src-tauri"):
                 shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns(
                     "__pycache__", "target", "node_modules"))
             for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"):

@@ -1,4 +1,9 @@
-import { open, type OpenDialogOptions } from '@tauri-apps/plugin-dialog';
+import {
+  open,
+  save,
+  type OpenDialogOptions,
+  type SaveDialogOptions,
+} from '@tauri-apps/plugin-dialog';
 
 declare global {
   interface Window {
@@ -22,4 +27,21 @@ export async function openNativeDialog(
     }
   }
   return open(options);
+}
+
+/**
+ * Open a native save-file dialog, with the same `verificationMode` test queue bridge.
+ */
+export async function saveNativeDialog(
+  options: SaveDialogOptions,
+  verificationMode = false,
+): Promise<string | null> {
+  if (verificationMode && typeof window !== 'undefined') {
+    const queue = window.__AUTSARO_TEST_DIALOG_QUEUE__;
+    if (Array.isArray(queue) && queue.length > 0) {
+      const next = queue.shift() ?? null;
+      return typeof next === 'string' ? next : null;
+    }
+  }
+  return save(options);
 }

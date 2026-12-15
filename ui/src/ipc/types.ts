@@ -191,4 +191,7 @@ export type {
   ToolchainSmokeStage,
   ToolchainToolCheck,
   ToolchainToolStatus,
+  ReportFormat,
+  ReportExportOutcome,
+  ReportGateVerdict,
 } from './bindings';

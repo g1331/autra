@@ -127,6 +127,12 @@ class CiSelectionTests(unittest.TestCase):
         selected = select_changes([{"filename": "fuzz/c/replay.c", "status": "modified"}])
         self.assertTrue(selected["c_unit"])
 
+    def test_cli_changes_select_core_and_windows_desktop(self):
+        selected = select_changes([{"filename": "cli/src/main.rs", "status": "modified"}])
+        self.assertTrue(selected["core"])
+        self.assertTrue(selected["desktop_windows"])
+        self.assertFalse(selected["ui"])
+
     def test_windows_desktop_covers_core_python_and_checkout_inputs(self):
         for path in (
             "core/tests/it/workspace.rs",

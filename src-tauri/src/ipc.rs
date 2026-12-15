@@ -117,6 +117,14 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("export type UpdateInstallOutcome ="));
     assert!(generated.contains("export type UpdateProgressEvent ="));
     assert!(generated.contains("export type UpdateProgressPhase ="));
+    for key in [
+        "export_validation_report:",
+        "ReportFormat",
+        "ReportExportOutcome",
+        "ReportGateVerdict",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
 }
 
 #[test]

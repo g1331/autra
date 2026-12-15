@@ -15,7 +15,12 @@ import {
 } from 'lucide-react';
 import type { Workbench } from './useWorkbench';
 import type { ToolWindow } from './shellState';
-import { ProblemsTable, ProblemsValidateAction, RejectionDetails } from './Problems';
+import {
+  ProblemsExportReportAction,
+  ProblemsTable,
+  ProblemsValidateAction,
+  RejectionDetails,
+} from './Problems';
 import { CopyText, OwnedLog } from '../shared/ui/Dialog';
 import { Disclosure } from '../shared/ui/Primitives';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
@@ -113,7 +118,12 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
             <header>
               <strong>{text(toolLabels[visibleWindow])}</strong>
               <div className="tool-header-actions">
-                {visibleWindow === 'problems' ? <ProblemsValidateAction controller={c} /> : null}
+                {visibleWindow === 'problems' ? (
+                  <>
+                    <ProblemsExportReportAction controller={c} />
+                    <ProblemsValidateAction controller={c} />
+                  </>
+                ) : null}
               </div>
             </header>
             {visibleWindow === 'problems' ? (
