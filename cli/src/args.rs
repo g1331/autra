@@ -58,6 +58,7 @@ pub(crate) enum Command {
         mode: Option<DeliveryMode>,
         target: BuildTarget,
         handoff: bool,
+        with_app_tests: bool,
     },
     ExportDbc {
         project: PathBuf,
@@ -230,6 +231,7 @@ fn parse_generate(args: &[String]) -> Result<Command, String> {
     let mut mode: Option<DeliveryMode> = None;
     let mut target = default_host_target();
     let mut handoff = false;
+    let mut with_app_tests = false;
     let mut positional_only = false;
     let mut index = 0;
 
@@ -274,6 +276,12 @@ fn parse_generate(args: &[String]) -> Result<Command, String> {
                     }
                     handoff = true;
                 }
+                "--with-app-tests" => {
+                    if inline.is_some() {
+                        return Err("option '--with-app-tests' does not accept a value".to_owned());
+                    }
+                    with_app_tests = true;
+                }
                 _ => return Err(format!("unknown option '{flag}' for generate")),
             }
         } else if project.is_none() {
@@ -289,12 +297,19 @@ fn parse_generate(args: &[String]) -> Result<Command, String> {
     })?;
     let out = out.ok_or_else(|| "missing required --out <dir> option for generate".to_owned())?;
 
+    if with_app_tests && mode.is_some_and(DeliveryMode::is_config_only) {
+        return Err(
+            "conflicting options: '--with-app-tests' cannot be used with '--mode config-only' (switch to standalone-virtual-ecu mode)".to_owned(),
+        );
+    }
+
     Ok(Command::Generate {
         project,
         out,
         mode,
         target,
         handoff,
+        with_app_tests,
     })
 }
 
@@ -440,13 +455,14 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                3  Failed to load project or write report\n"
         }
         Some("generate") => {
-            "Usage: autra generate <project> --out <dir> [--mode standalone|standalone-virtual-ecu|config-only] [--target <id>] [--handoff]\n\n\
+            "Usage: autra generate <project> --out <dir> [--mode standalone|standalone-virtual-ecu|config-only] [--target <id>] [--handoff] [--with-app-tests]\n\n\
              Generate an offline C99 AUTOSAR ECU delivery package or config-only GenData layer.\n\n\
              Options:\n  \
                -o, --out <dir>       Destination directory for generated delivery\n  \
                -m, --mode <mode>     Delivery mode: standalone / standalone-virtual-ecu (default) or config-only\n  \
                -t, --target <id>     Build target: linux-x64-controlled-v1 or windows-x64-controlled-v1\n  \
                    --handoff         Include sealed handoff metadata\n  \
+                   --with-app-tests  Include standalone SWC unit test scaffold (Mock_Rte + Unity + CTest)\n  \
                -h, --help            Print help\n"
         }
         Some("export-dbc") => {
@@ -535,6 +551,7 @@ mod tests {
                 mode: Some(DeliveryMode::ConfigOnly),
                 target: default_host_target(),
                 handoff: false,
+                with_app_tests: false,
             }
         );
         assert_eq!(
@@ -543,7 +560,8 @@ mod tests {
                 "demo.autra",
                 "--out",
                 "dist",
-                "--mode=standalone-virtual-ecu"
+                "--mode=standalone-virtual-ecu",
+                "--with-app-tests"
             ]))
             .unwrap(),
             Command::Generate {
@@ -552,6 +570,7 @@ mod tests {
                 mode: Some(DeliveryMode::StandaloneVirtualEcu),
                 target: default_host_target(),
                 handoff: false,
+                with_app_tests: true,
             }
         );
         assert_eq!(
@@ -562,6 +581,7 @@ mod tests {
                 mode: None,
                 target: default_host_target(),
                 handoff: false,
+                with_app_tests: false,
             }
         );
         assert_eq!(

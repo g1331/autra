@@ -23,6 +23,7 @@ export type DeliveryState = {
   generationPreviewPath: string;
   generationKind: 'project' | 'handoff';
   deliveryMode: DeliveryMode;
+  withAppTests: boolean;
   buildTarget: BuildTarget;
   buildDirectory: string;
   built: BuildResult | null;
@@ -54,6 +55,7 @@ export function initialDeliveryState(): DeliveryState {
     generationPreviewPath: '',
     generationKind: 'project',
     deliveryMode: 'standalone-virtual-ecu',
+    withAppTests: false,
     buildTarget: 'windows-x64-controlled-v1',
     buildDirectory: '',
     built: null,

@@ -70,9 +70,12 @@ test('config-only mode enables preview without application init and blocks host 
 
 test('IntegrationDelivery switches cleanly between standalone and config-only with zero native select', () => {
   const changeDeliveryMode = vi.fn();
+  const changeWithAppTests = vi.fn();
   const standaloneController = makeDeliveryController({
     deliveryMode: 'standalone-virtual-ecu',
+    withAppTests: false,
     changeDeliveryMode,
+    changeWithAppTests,
   });
   const { container, getByTestId, queryByTestId, rerender } = render(
     createElement(
@@ -88,13 +91,19 @@ test('IntegrationDelivery switches cleanly between standalone and config-only wi
   );
   assert.equal(getByTestId('delivery-mode-config-only').getAttribute('aria-checked'), 'false');
   assert.equal(queryByTestId('delivery-config-only-boundary'), null);
+  const appTestsCheckbox = getByTestId('delivery-with-app-tests');
+  assert.equal(appTestsCheckbox.checked, false);
+  fireEvent.click(appTestsCheckbox);
+  assert.deepEqual(changeWithAppTests.mock.calls, [[true]]);
 
   fireEvent.click(getByTestId('delivery-mode-config-only'));
   assert.deepEqual(changeDeliveryMode.mock.calls, [['config-only']]);
 
   const configOnlyController = makeDeliveryController({
     deliveryMode: 'config-only',
+    withAppTests: true,
     changeDeliveryMode,
+    changeWithAppTests,
   });
   rerender(
     createElement(
@@ -106,4 +115,5 @@ test('IntegrationDelivery switches cleanly between standalone and config-only wi
   assert.equal(container.querySelectorAll('select').length, 0);
   assert.equal(getByTestId('delivery-mode-config-only').getAttribute('aria-checked'), 'true');
   assert.ok(getByTestId('delivery-config-only-boundary'));
+  assert.equal(queryByTestId('delivery-app-tests-option'), null);
 });

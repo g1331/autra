@@ -108,6 +108,7 @@ pub(super) struct Capabilities {
     pub target: BuildTarget,
     pub targets: [BuildTarget; 2],
     pub delivery_mode: DeliveryMode,
+    pub with_app_tests: bool,
     pub native_execution: bool,
     pub has_workspace: bool,
     pub can_undo: bool,
@@ -161,6 +162,7 @@ pub(super) struct Session {
     pub tools: Option<Arc<ExecutionSettings>>,
     pub target: BuildTarget,
     pub delivery_mode: DeliveryMode,
+    pub with_app_tests: bool,
     settings: Settings,
     settings_bytes: Option<Vec<u8>>,
     settings_error: Option<autosar_config_core::LocalizedText>,
@@ -295,6 +297,7 @@ impl AppState {
                 tools: resolved_tools.as_ref().ok().cloned().map(Arc::new),
                 target,
                 delivery_mode: DeliveryMode::StandaloneVirtualEcu,
+                with_app_tests: false,
                 settings,
                 settings_bytes: bytes,
                 settings_error,
@@ -345,6 +348,7 @@ impl AppState {
             target: session.target,
             targets: BuildTarget::ALL,
             delivery_mode: session.delivery_mode,
+            with_app_tests: session.with_app_tests,
             native_execution: session.target.is_native(),
             has_workspace: session.workspace.is_some(),
             can_undo: history.can_undo,
@@ -891,12 +895,17 @@ impl AppState {
             DeliveryMode::StandaloneVirtualEcu,
             Workspace::default_delivery_mode,
         );
+        let default_with_app_tests = session
+            .workspace
+            .as_deref()
+            .is_some_and(Workspace::default_with_app_tests);
         let mut settings = session.settings.clone();
         upsert_project_preference(&mut settings.project_preferences, key, |entry| {
             entry.ecu_output_directory = None;
             entry.build_directory = None;
             entry.dbc_export_directory = None;
             entry.delivery_mode = None;
+            entry.with_app_tests = None;
         });
         let bytes = persist_settings(
             &self.settings_file,
@@ -904,9 +913,11 @@ impl AppState {
             session.settings_bytes.as_deref(),
             session.revision,
         )?;
-        if session.delivery_mode != default_mode {
+        if session.delivery_mode != default_mode || session.with_app_tests != default_with_app_tests
+        {
             session.invalidate()?;
             session.delivery_mode = default_mode;
+            session.with_app_tests = default_with_app_tests;
         }
         session.settings = settings;
         session.settings_bytes = Some(bytes);
@@ -1062,6 +1073,7 @@ impl AppState {
             tools: session.tools.clone(),
             target: session.target,
             delivery_mode: session.delivery_mode,
+            with_app_tests: session.with_app_tests,
             fingerprint: self.fingerprint(&session),
         };
         if matches!(kind, OperationKind::Native) && !snapshot.target.is_native() {
@@ -1229,16 +1241,21 @@ impl AppState {
         session: &mut Session,
         workspace: &Workspace,
     ) {
-        let saved_mode = workspace.project_root().and_then(|root| {
+        let saved = workspace.project_root().and_then(|root| {
             let key = canonical_project_key(root);
             session
                 .settings
                 .project_preferences
                 .iter()
                 .find(|entry| entry.project_key == key)
-                .and_then(|entry| entry.delivery_mode)
+                .map(|entry| (entry.delivery_mode, entry.with_app_tests))
         });
-        session.delivery_mode = saved_mode.unwrap_or_else(|| workspace.default_delivery_mode());
+        session.delivery_mode = saved
+            .and_then(|(mode, _)| mode)
+            .unwrap_or_else(|| workspace.default_delivery_mode());
+        session.with_app_tests = saved
+            .and_then(|(_, app_tests)| app_tests)
+            .unwrap_or_else(|| workspace.default_with_app_tests());
     }
 
     pub fn close(
@@ -1257,6 +1274,7 @@ impl AppState {
         let mut session = self.session.lock();
         session.workspace = None;
         session.delivery_mode = DeliveryMode::StandaloneVirtualEcu;
+        session.with_app_tests = false;
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),
@@ -1444,6 +1462,61 @@ impl AppState {
             session.settings_bytes = Some(bytes);
         }
         session.delivery_mode = mode;
+        Ok(Reply {
+            value: (),
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub fn select_with_app_tests(
+        &self,
+        fingerprint: &str,
+        enabled: bool,
+    ) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+        let _gate = self.operation.lock();
+        let mut session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        if let Some(error) = &session.settings_error {
+            return Err(error.clone());
+        }
+        if enabled && session.delivery_mode.is_config_only() {
+            return Err(autosar_config_core::product_message!(
+                "backend.delivery.config_only_app_tests_conflict"
+            ));
+        }
+        if session.with_app_tests == enabled {
+            return Ok(Reply {
+                value: (),
+                capabilities: self.capabilities_locked(&session),
+                input_fingerprint: fingerprint.into(),
+            });
+        }
+        let owner = self.detach(&mut session)?;
+        drop(session);
+        if let Some(owner) = owner {
+            owner.cancel()?;
+        }
+        let mut session = self.session.lock();
+        if let Some((root, default_enabled)) = session.workspace.as_deref().and_then(|ws| {
+            ws.project_root()
+                .map(|root| (root.to_path_buf(), ws.default_with_app_tests()))
+        }) {
+            let mut settings = session.settings.clone();
+            let key = canonical_project_key(&root);
+            upsert_project_preference(&mut settings.project_preferences, key, |entry| {
+                entry.with_app_tests = (enabled != default_enabled).then_some(enabled);
+            });
+            let bytes = persist_settings(
+                &self.settings_file,
+                &mut settings,
+                session.settings_bytes.as_deref(),
+                session.revision,
+            )?;
+            session.settings = settings;
+            session.settings_bytes = Some(bytes);
+        }
+        session.with_app_tests = enabled;
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),
@@ -2479,5 +2552,63 @@ mod language_tests {
             closed.capabilities.delivery_mode,
             DeliveryMode::StandaloneVirtualEcu
         );
+    }
+
+    #[test]
+    fn with_app_tests_toggles_persists_resets_and_rejects_config_only_conflict() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let project_dir = fixture.0.join("AppTestsProj");
+        let preview =
+            Workspace::preview_project_creation(&project_dir, "AppTestsProj", "standard-ecu")
+                .unwrap();
+        let workspace = Workspace::create_project_previewed(&preview).unwrap();
+
+        {
+            let mut session = state.session.lock();
+            state.restore_project_delivery_mode_locked(&mut session, &workspace);
+            session.workspace = Some(Arc::new(workspace));
+        }
+
+        let caps = state.capabilities().unwrap();
+        assert_eq!(caps.delivery_mode, DeliveryMode::StandaloneVirtualEcu);
+        assert!(!caps.with_app_tests);
+
+        // Enabling in standalone mode succeeds and records local override.
+        let enabled = state
+            .select_with_app_tests(&caps.fingerprint, true)
+            .unwrap();
+        assert!(enabled.capabilities.with_app_tests);
+        assert!(
+            enabled
+                .capabilities
+                .project_paths
+                .as_ref()
+                .unwrap()
+                .has_local_override
+        );
+
+        // Switching to config-only and trying to enable app tests directly returns conflict error.
+        let config_only = state
+            .select_delivery_mode(&enabled.capabilities.fingerprint, DeliveryMode::ConfigOnly)
+            .unwrap();
+        let err = state
+            .select_with_app_tests(&config_only.capabilities.fingerprint, true)
+            .err()
+            .expect("config-only mode must reject enabling app tests");
+        assert_eq!(
+            serde_json::to_value(&err).unwrap()["key"],
+            "backend.delivery.config_only_app_tests_conflict"
+        );
+
+        // Reset restores defaults (standalone + with_app_tests=false).
+        let reset = state
+            .reset_project_preferences(&config_only.capabilities.fingerprint)
+            .unwrap();
+        assert_eq!(
+            reset.capabilities.delivery_mode,
+            DeliveryMode::StandaloneVirtualEcu
+        );
+        assert!(!reset.capabilities.with_app_tests);
     }
 }

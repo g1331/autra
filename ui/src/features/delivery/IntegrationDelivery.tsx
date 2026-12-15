@@ -40,6 +40,7 @@ export function IntegrationDelivery({
     workspace,
     native,
     deliveryMode,
+    withAppTests,
     ecuOutputDirectory: output,
     buildDirectory,
     buildTarget: target,
@@ -326,6 +327,23 @@ export function IntegrationDelivery({
             />
             {t('shell.delivery.metadata')}
           </label>
+          {!configOnly ? (
+            <div className="delivery-option-block" data-testid="delivery-app-tests-option">
+              <label className="checkbox-field">
+                <input
+                  type="checkbox"
+                  data-testid="delivery-with-app-tests"
+                  checked={withAppTests}
+                  disabled={busy || !native}
+                  onChange={(e) => void controller.changeWithAppTests?.(e.target.checked)}
+                />
+                <span>{t('shell.delivery.withAppTests')}</span>
+              </label>
+              <p className="field-help delivery-option-help">
+                {t('shell.delivery.withAppTestsHint')}
+              </p>
+            </div>
+          ) : null}
         </div>
         {/* Generation itself is confirmed in the preview dialog, once. */}
         <CommandActions

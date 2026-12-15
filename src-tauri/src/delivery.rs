@@ -30,15 +30,19 @@ pub(super) fn prepare_ecu_for_operation<'a>(
     plan: &'a ValidatedIntegrationPlan,
     handoff: bool,
 ) -> Result<autosar_config_core::PreparedProject<'a>, Vec<PlanDiagnostic>> {
-    autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
+    autosar_config_core::prepared::prepare_ecu_project_for_workspace_with_options(
         operation
             .snapshot
             .workspace()
             .map_err(integration_failure)?,
         plan,
         operation.snapshot.target,
-        operation.snapshot.delivery_mode,
-        handoff,
+        autosar_config_core::DeliveryOptions {
+            delivery_mode: operation.snapshot.delivery_mode,
+            handoff,
+            with_app_tests: !operation.snapshot.delivery_mode.is_config_only()
+                && operation.snapshot.with_app_tests,
+        },
     )
 }
 
@@ -228,7 +232,8 @@ pub(super) fn expected_ecu_files(
     for (path, bytes) in &files {
         if (path == "CMakeLists.txt"
             || path.starts_with("generated/include/")
-            || path.starts_with("generated/src/"))
+            || path.starts_with("generated/src/")
+            || path.starts_with("generated/test_mocks/"))
             && std::fs::read(source.join(path)).as_deref().ok() != Some(bytes.as_slice())
         {
             return Err(integration_failure(autosar_config_core::product_message!(

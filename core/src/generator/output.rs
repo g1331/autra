@@ -132,6 +132,23 @@ fn is_user_owned(path: &str) -> bool {
     path.starts_with("app/")
 }
 
+fn is_app_test_seed(path: &str) -> bool {
+    path == crate::integration::emit::app_tests::APP_TEST_EXAMPLE_PATH
+}
+
+/// Returns true when user-owned `app/tests/` already contains at least one entry,
+/// preventing regeneration from re-seeding `test_app_example.c` over custom user tests.
+fn app_tests_already_populated(output: &Path) -> io::Result<bool> {
+    let dir = output.join("app/tests");
+    let Some(metadata) = metadata_if_present(&dir)? else {
+        return Ok(false);
+    };
+    if is_reparse_point(&metadata) || !metadata.file_type().is_dir() {
+        return Ok(true);
+    }
+    Ok(fs::read_dir(&dir)?.next().is_some())
+}
+
 fn is_reparse_point(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -498,6 +515,8 @@ fn inspect_prepared(
     if let Some(guard) = guard {
         digest.update(guard.revision_identity.as_bytes());
     }
+    let app_tests_populated =
+        app_tests_already_populated(&output).map_err(|error| error.to_string())?;
     let mut changes = Vec::new();
     for (name, after) in files {
         let path = output.join(name);
@@ -517,6 +536,9 @@ fn inspect_prepared(
                 );
             }
         };
+        if is_app_test_seed(name) && before.is_none() && app_tests_populated {
+            continue;
+        }
         // Existing files under user-owned `app/` are preserved on regeneration.
         let preserved_user = is_user_owned(name) && before.is_some();
         let effective_after = if preserved_user {
@@ -644,8 +666,13 @@ impl StagedGeneration {
             guard,
             slots,
         };
+        let app_tests_populated =
+            app_tests_already_populated(&staged.output).map_err(|error| error.to_string())?;
         for (name, contents) in &staged.files {
             let target = stage.join(name);
+            if is_app_test_seed(name) && app_tests_populated {
+                continue;
+            }
             if (is_user_owned(name) || name == GITIGNORE)
                 && metadata_if_present(&staged.output.join(name))
                     .map_err(|error| error.to_string())?

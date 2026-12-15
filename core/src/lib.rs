@@ -25,8 +25,9 @@ pub use model::{
     SavePreview, SavePreviewFile, WorkspaceHistoryState, WorkspaceView,
 };
 pub use prepared::{
-    ApplicationSource, PreparedProject, prepare_ecu_project, prepare_ecu_project_for_mode,
-    prepare_ecu_project_with_applications,
+    ApplicationSource, DeliveryOptions, PreparedProject, prepare_ecu_project,
+    prepare_ecu_project_for_mode, prepare_ecu_project_for_workspace_with_options,
+    prepare_ecu_project_with_applications, prepare_ecu_project_with_options,
 };
 
 mod target_spec;

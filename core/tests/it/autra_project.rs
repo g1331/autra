@@ -114,6 +114,7 @@ fn forward_compatibility_accepts_unknown_fields_and_rejects_incompatible_major_v
             mode: None,
             output_dir: Some("out/ecu-src".into()),
             build_dir: Some("out/ecu-build".into()),
+            with_app_tests: None,
         })
     );
     assert_eq!(

@@ -57,6 +57,18 @@ pub(super) async fn select_delivery_mode(
 }
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
+pub(super) async fn select_with_app_tests(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    enabled: bool,
+) -> Result<Reply<()>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.select_with_app_tests(&fingerprint, enabled)
+    })
+    .await
+}
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
 pub(super) async fn cancel_operation(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,

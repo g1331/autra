@@ -1,7 +1,12 @@
 use crate::target::BuildTarget;
 pub use autosar_config_assets::AssetEntry;
-use autosar_config_assets::EMBEDDED_ASSETS;
+use autosar_config_assets::{EMBEDDED_ASSETS, UNITY_ASSETS};
 use std::collections::BTreeMap;
+
+/// Pinned upstream MIT ThrowTheSwitch Unity source and license files.
+pub fn unity_assets() -> &'static [AssetEntry] {
+    UNITY_ASSETS
+}
 
 /// Repository-relative implementation asset for a BSW or MCAL module.
 pub(crate) fn runtime_module_source(module: &str) -> Option<&'static AssetEntry> {

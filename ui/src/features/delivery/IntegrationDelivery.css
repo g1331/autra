@@ -20,6 +20,14 @@ label.checkbox-field {
 label.checkbox-field > input[type='checkbox'] {
   margin: 0;
 }
+.delivery-option-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.delivery-option-help {
+  margin: 0 0 0 24px;
+}
 .path-picker {
   display: flex;
   align-items: center;

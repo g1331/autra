@@ -153,6 +153,7 @@ fn v0_2_manifest_fixtures_default_delivery_mode_preserve_minor_fields_and_verify
             mode: None,
             output_dir: Some("out/ecu-src".into()),
             build_dir: Some("out/ecu-build".into()),
+            with_app_tests: None,
         })
     );
     assert_eq!(

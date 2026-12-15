@@ -95,6 +95,8 @@ pub(crate) struct ProjectPreference {
     pub last_build_target: Option<BuildTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_mode: Option<DeliveryMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_app_tests: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -269,6 +271,7 @@ pub(super) fn resolve_project_paths(
             || entry.build_directory.is_some()
             || entry.dbc_export_directory.is_some()
             || entry.delivery_mode.is_some()
+            || entry.with_app_tests.is_some()
     });
     ResolvedProjectPaths {
         project_root: display_path_string(root),
@@ -316,6 +319,7 @@ pub(super) fn upsert_project_preference(
         && entry.dbc_export_directory.is_none()
         && entry.last_build_target.is_none()
         && entry.delivery_mode.is_none()
+        && entry.with_app_tests.is_none()
     {
         return;
     }
@@ -578,6 +582,7 @@ mod tests {
             output_dir: Some("team-out".into()),
             build_dir: Some("team-build".into()),
             mode: None,
+            with_app_tests: None,
         };
         let from_manifest = resolve_project_paths(root, Some(&manifest_delivery), target, &[]);
         assert_eq!(
