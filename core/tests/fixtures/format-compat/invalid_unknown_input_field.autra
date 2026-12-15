@@ -1,0 +1,15 @@
+{
+  "formatVersion": 2,
+  "name": "InvalidUnknownInputField",
+  "declaredRelease": "R24-11",
+  "profileHint": "singlecore-ecu-v1",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source",
+      "unexpectedField": "must-be-rejected"
+    }
+  ],
+  "applicationInputs": [],
+  "acceptedExtensionDefinitions": []
+}

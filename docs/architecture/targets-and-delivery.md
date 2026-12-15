@@ -23,7 +23,7 @@
 
 ## 交付、离线接收与格式版本表
 
-`standalone-virtual-ecu` 交付包自带 `CMakeLists.txt`（导出 `compile_commands.json` 与 `ecu_probe` CTest）与按目录所有权分层的源码（详见[主线收敛](mainline.md)）；接收方仅需 C 编译器 + CMake + Ninja（零 Python/Git/Rust/Node），禁止源内构建或写入符号链接目录。重生成或在同一目录切换 `standalone-virtual-ecu` ↔ `config-only` 时刷新受控目录并清理旧模式的托管层、保留用户 `app/`、`.git/`、IDE 与构建目录，失败时回滚。格式发生不兼容变更须分配新版本号：
+`standalone-virtual-ecu` 交付包自带 `CMakeLists.txt`（导出 `compile_commands.json` 与 `ecu_probe` CTest）与按目录所有权分层的源码（详见[主线收敛](mainline.md)）；接收方仅需 C 编译器 + CMake + Ninja（零 Python/Git/Rust/Node），禁止源内构建或写入符号链接目录。重生成或在同一目录切换 `standalone-virtual-ecu` ↔ `config-only` 时刷新受控目录并清理旧模式的托管层、保留用户 `app/`、`.git/`、IDE 与构建目录，失败时回滚。格式演进、兼容与显式迁移规则见 [ADR 0035](../adr/0035-format-compatibility-and-migration-contract.md) 与[升级与迁移指南](../development/migration-and-compatibility.md)，不兼容变更须分配新版本号：
 
 | 格式 / 载体 | 版本 |
 | --- | --- |
@@ -33,7 +33,10 @@
 | `autosar-component-contract`（`contract.json` / `meta/contract.json`） | v2 |
 | `autosar-build-target`（`target.json`） | v4 |
 | `autosar-ecu-test-inputs`（`meta/verification-inputs.json`） | v2 |
-| 工程清单（`workbench-project.json` / `.autra`） | 写 2，读 1／2（保留 v2 未知顶层扩展字段） |
+| 受管构建目录标记（`.autra-build.json`） | `formatVersion=1`（`tool="autra"`） |
+| 工程清单（`workbench-project.json` / `.autra`） | 写 2，读 1（无 `layers`）／2（保留 v2 未知顶层扩展字段） |
+| 校验与检视报告（`autra-validation-report-v1` / `autra-project-inspect-v1`） | `formatVersion=1`（SARIF `2.1.0`） |
+| ODX-D 诊断数据库导出（`.odx-d`） | ISO 22901-1 `ODX 2.2.0` |
 | 扩展目录（`catalog.json`） / 主线 profile & targets | 1 / v1 |
 | 主机批处理协议（`HostBatchV2` / `HostBatchV3`） | v2、v3 |
 

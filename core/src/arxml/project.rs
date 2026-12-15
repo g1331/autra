@@ -396,18 +396,35 @@ pub(crate) fn parse_project_manifest(
     bytes: &[u8],
 ) -> Result<ProjectManifest, crate::message::LocalizedText> {
     let mut manifest: ProjectManifest = serde_json::from_slice(bytes).map_err(|error| {
-        // Report a future version even when its other fields no longer match this layout.
-        if let Ok(header) = serde_json::from_slice::<serde_json::Value>(bytes)
-            && let Some(version) = header["formatVersion"].as_u64()
-            && version > u64::from(PROJECT_FORMAT)
-        {
-            crate::product_message!(
-                "backend.arxml.project.format_version_unsupported",
-                "version" => version
-            )
-        } else {
-            error.to_string().into()
+        // Report an unsupported formatVersion (too old or newer) or unrecognized schemaVersion
+        // even when its remaining fields no longer match this layout.
+        if let Ok(header) = serde_json::from_slice::<serde_json::Value>(bytes) {
+            if let Some(version) = header
+                .get("formatVersion")
+                .and_then(serde_json::Value::as_u64)
+                && version != 1
+                && version != u64::from(PROJECT_FORMAT)
+            {
+                return crate::product_message!(
+                    "backend.arxml.project.format_version_unsupported",
+                    "version" => version
+                );
+            }
+            if header.get("formatVersion").is_none()
+                && let Some(version) = header
+                    .get("schemaVersion")
+                    .and_then(serde_json::Value::as_u64)
+            {
+                return crate::product_message!(
+                    "backend.arxml.project.format_version_unsupported",
+                    "version" => version
+                );
+            }
         }
+        crate::product_message!(
+            "backend.arxml.project.manifest_schema_invalid",
+            "detail" => error.to_string()
+        )
     })?;
     // V1 used the same source and slot bindings, before layered projects.
     if manifest.format_version == 1 && manifest.layers.is_none() {

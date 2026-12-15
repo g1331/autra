@@ -58,6 +58,7 @@ flowchart LR
 | [0025](../adr/0025-misra-layered-scope.md) | MISRA 适用分层、类别偏离与 R15.5 GRP |
 | [0030](../adr/0030-host-simulation-layer-outside-misra-scope.md) | 主机仿真层移出 MISRA 合规范围 |
 | [0034](../adr/0034-engineering-simplification-and-fast-ci.md) | 工程提效、高速 CI、CMake 交付与单树 MISRA 基线 |
+| [0035](../adr/0035-format-compatibility-and-migration-contract.md) | 稳定版前工程格式、交付契约、版本兼容与迁移策略 |
 
 ### 已归档（`docs/adr/archive/`）
 

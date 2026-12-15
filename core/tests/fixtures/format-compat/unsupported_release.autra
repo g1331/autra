@@ -1,0 +1,14 @@
+{
+  "formatVersion": 2,
+  "name": "UnsupportedRelease",
+  "declaredRelease": "R22-11",
+  "profileHint": "singlecore-ecu-v1",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    }
+  ],
+  "applicationInputs": [],
+  "acceptedExtensionDefinitions": []
+}

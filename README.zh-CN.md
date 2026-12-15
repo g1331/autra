@@ -179,6 +179,7 @@ Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当�
 | [环境配置指南](docs/development/environment.md) | 本地开发前置依赖与平台配置 |
 | [测试与验证指南](docs/development/testing/README.md) | 分层测试体系、质量门禁、原生验证与[覆盖率报告](docs/development/testing/coverage.md) |
 | [发布与 OTA 说明](docs/development/releasing.md) | `stable`／`nightly` 双通道 CI 发行与签名更新 |
+| [升级与迁移指南](docs/development/migration-and-compatibility.md) | 升级前备份检查、历史工程格式兼容、版本拒绝排查与双模式交付切换边界 |
 | [界面设计规范](DESIGN.zh-CN.md) | 桌面工作台视觉体系与组件规范 |
 | [贡献指南](CONTRIBUTING.zh-CN.md) | 提交流程、版本基线与仓库规范 |
 | [官方规范资料入口](docs/official/README.md) | 可选官方对照测试的本地档案存放与限制说明 |

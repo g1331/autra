@@ -1,0 +1,17 @@
+{
+  "formatVersion": 2,
+  "name": "InvalidDeliveryMode",
+  "declaredRelease": "R24-11",
+  "profileHint": "singlecore-ecu-v1",
+  "inputs": [
+    {
+      "path": "extract.arxml",
+      "roleHint": "source"
+    }
+  ],
+  "applicationInputs": [],
+  "acceptedExtensionDefinitions": [],
+  "delivery": {
+    "mode": "bare-metal-unknown"
+  }
+}
