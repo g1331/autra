@@ -825,6 +825,14 @@ pub(in crate::integration) fn profile_header(
         ];
         if tp.uds.dem_client.is_some() {
             dcm.push(("DCM_DEM_SUPPORT", "STD_ON".to_owned()));
+            if tp
+                .uds
+                .services
+                .iter()
+                .any(|service| service.sid == 0x19 && service.subfunctions & (1u64 << 4) != 0)
+            {
+                dcm.push(("DCM_SNAPSHOT_SUPPORT", "STD_ON".to_owned()));
+            }
         }
         if tp.uds.dev_error_detect {
             dcm.push(("DCM_DEV_ERROR_DETECT", "STD_ON".to_owned()));

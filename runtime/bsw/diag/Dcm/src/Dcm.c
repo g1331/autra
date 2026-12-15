@@ -53,6 +53,9 @@
 #ifndef DCM_DEM_SUPPORT
 #define DCM_DEM_SUPPORT STD_OFF
 #endif
+#ifndef DCM_SNAPSHOT_SUPPORT
+#define DCM_SNAPSHOT_SUPPORT STD_OFF
+#endif
 #ifndef DCM_DEV_ERROR_DETECT
 #define DCM_DEV_ERROR_DETECT STD_OFF
 #endif
@@ -908,6 +911,11 @@ static DCM_CODE void Dcm_ReadDtcRecords(Dcm_WorkType *work, uint8 client, uint16
     }
 }
 
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#if (DCM_SNAPSHOT_SUPPORT == STD_ON)
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
 static DCM_CODE void Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
 {
     Dcm_MsgContextType *const msg = &work->message;
@@ -935,6 +943,21 @@ static DCM_CODE void Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
     }
 }
 
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#else
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
+static DCM_CODE void Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
+{
+    (void)client;
+    Dcm_Negative(work, DCM_E_SUBFUNCTIONNOTSUPPORTED);
+}
+#define DCM_STOP_SEC_CODE
+#include "Dcm_MemMap.h"
+#endif
+#define DCM_START_SEC_CODE
+#include "Dcm_MemMap.h"
 static DCM_CODE void Dcm_ReadDtcInformation(Dcm_WorkType *work, uint8 client)
 {
     Dcm_MsgContextType *msg = &work->message;
