@@ -353,6 +353,37 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     );
   }
 
+  function changeWithAppTests(enabled: boolean) {
+    if (
+      !native ||
+      running.current ||
+      stateRef.current.deliveryMode === 'config-only' ||
+      stateRef.current.withAppTests === enabled
+    ) {
+      return;
+    }
+    void run(
+      { kind: 'action', label: message('activity.changeWithAppTests') },
+      () => call('select_with_app_tests', { enabled }),
+      () => {
+        patchState({
+          withAppTests: enabled,
+          generationPreview: null,
+          generated: null,
+          built: null,
+          virtualResult: null,
+          preflight: null,
+          stages: {
+            ...stateRef.current.stages,
+            generate: stageDefaults.generate,
+            build: stageDefaults.build,
+            virtual: stageDefaults.virtual,
+          },
+        });
+      },
+    );
+  }
+
   function restoreDeliveryDefaults() {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
     void run(
@@ -363,6 +394,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         const paths = caps?.projectPaths;
         patchState({
           deliveryMode: caps?.deliveryMode ?? 'standalone-virtual-ecu',
+          withAppTests: Boolean(caps?.withAppTests),
           ecuOutputDirectory: paths?.defaultEcuOutputDirectory ?? '',
           buildDirectory: paths?.defaultBuildDirectory ?? '',
           dbcExportDirectory: paths?.defaultDbcExportDirectory ?? '',
@@ -607,6 +639,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     buildEcu,
     verifyEcu,
     changeDeliveryMode,
+    changeWithAppTests,
     changeEcuOutput,
     changeEcuBuildDirectory,
     persistProjectPaths,

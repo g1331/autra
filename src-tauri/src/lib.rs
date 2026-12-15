@@ -42,6 +42,7 @@ macro_rules! ipc_commands {
             settings::configure_execution_tools,
             settings::select_build_target,
             settings::select_delivery_mode,
+            settings::select_with_app_tests,
             settings::cancel_operation,
             settings::configure_auto_reopen_last_project,
             settings::remove_recent_project,

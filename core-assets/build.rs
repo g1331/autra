@@ -157,6 +157,35 @@ fn add_freertos(root: &Path, rows: &mut BTreeMap<String, Source>) {
     }
 }
 
+fn add_unity(root: &Path) -> BTreeMap<String, String> {
+    let manifest = "third_party/unity/source-manifest.json";
+    let bytes = read_asset(root, manifest);
+    let unity: serde_json::Value = serde_json::from_slice(&bytes).expect(manifest);
+    assert_eq!(unity["tag"], "v2.7.0");
+    assert_eq!(unity["commit"], "b6763fbd9cedfacaa89e2ad9fd00d615a234e355");
+    assert_eq!(unity["license"], "MIT");
+    let mut files = BTreeMap::new();
+    for (file, hash) in unity["files"].as_object().expect("unity source map") {
+        let relative = format!("third_party/unity/{file}");
+        let expected = hash.as_str().expect("unity SHA-256");
+        let sha256 = asset_digest(root, &relative);
+        assert_eq!(sha256, expected, "asset digest differs: {relative}");
+        files.insert(relative, sha256);
+    }
+    for required in [
+        "third_party/unity/LICENSE.txt",
+        "third_party/unity/src/unity.c",
+        "third_party/unity/src/unity.h",
+        "third_party/unity/src/unity_internals.h",
+    ] {
+        assert!(
+            files.contains_key(required),
+            "missing pinned Unity asset: {required}"
+        );
+    }
+    files
+}
+
 fn main() {
     let crate_dir =
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -184,6 +213,7 @@ fn main() {
         );
     }
     add_freertos(root, &mut rows);
+    let unity_files = add_unity(root);
 
     let mut output = String::from("pub static EMBEDDED_ASSETS: &[AssetEntry] = &[\n");
     for (relative, source) in rows {
@@ -196,6 +226,18 @@ fn main() {
             path.to_str().expect("UTF-8 asset path"),
         )
         .expect("write embedded asset row");
+    }
+    output.push_str("];\n\npub static UNITY_ASSETS: &[AssetEntry] = &[\n");
+    for (relative, sha256) in unity_files {
+        let path = root.join(&relative);
+        writeln!(
+            output,
+            "    AssetEntry {{ relative_path: {relative:?}, sha256: {:?}, targets: &{:?}, bytes: include_bytes!({:?}) }},",
+            sha256,
+            COMMON,
+            path.to_str().expect("UTF-8 asset path"),
+        )
+        .expect("write embedded unity asset row");
     }
     output.push_str("];\n");
     fs::write(out.join("asset_index.rs"), output).expect("write embedded asset index");

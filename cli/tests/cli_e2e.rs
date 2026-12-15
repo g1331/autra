@@ -580,3 +580,101 @@ fn cli_export_odx_roundtrip_mutation_sync_and_rejects_no_diagnostics() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_generate_with_app_tests_opt_in_and_config_only_conflict() {
+    let dir = temp_dir("app-tests");
+    let (manifest, _workspace) = create_dbc_project(&dir.join("proj"), "CliAppTests", true);
+
+    // 1. Default standalone generate emits zero test scaffold.
+    let default_out = dir.join("out-default");
+    let default_run = Command::new(autra_bin())
+        .args([
+            "generate",
+            manifest.to_str().unwrap(),
+            "--out",
+            default_out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        default_run.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&default_run.stderr)
+    );
+    assert!(!default_out.join("generated/test_mocks").exists());
+    assert!(!default_out.join("app/tests").exists());
+
+    // 2. Explicit --with-app-tests generates Mock_Rte + Unity + app/tests/test_app_example.c.
+    let tests_out = dir.join("out-with-tests");
+    let with_tests = Command::new(autra_bin())
+        .args([
+            "generate",
+            manifest.to_str().unwrap(),
+            "--out",
+            tests_out.to_str().unwrap(),
+            "--with-app-tests",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        with_tests.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&with_tests.stderr)
+    );
+    assert!(tests_out.join("generated/test_mocks/Mock_Rte.h").is_file());
+    assert!(tests_out.join("generated/test_mocks/Mock_Rte.c").is_file());
+    assert!(tests_out.join("generated/test_mocks/unity.h").is_file());
+    assert!(tests_out.join("generated/test_mocks/unity.c").is_file());
+    assert!(
+        tests_out
+            .join("generated/test_mocks/UNITY_LICENSE.txt")
+            .is_file()
+    );
+    assert!(tests_out.join("app/tests/test_app_example.c").is_file());
+
+    // 3. Explicit --mode config-only --with-app-tests returns clear conflict error (exit 2).
+    let conflict_out = dir.join("out-conflict");
+    let conflict = Command::new(autra_bin())
+        .args([
+            "generate",
+            manifest.to_str().unwrap(),
+            "--out",
+            conflict_out.to_str().unwrap(),
+            "--mode",
+            "config-only",
+            "--with-app-tests",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(conflict.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&conflict.stderr);
+    assert!(stderr.contains("--with-app-tests"), "stderr: {stderr}");
+    assert!(!conflict_out.exists());
+
+    // 4. Manifest delivery.mode = config-only + CLI --with-app-tests also fails cleanly.
+    let mut manifest_json: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    manifest_json["delivery"] = serde_json::json!({ "mode": "config-only" });
+    fs::write(
+        &manifest,
+        serde_json::to_vec_pretty(&manifest_json).unwrap(),
+    )
+    .unwrap();
+    let manifest_conflict = Command::new(autra_bin())
+        .args([
+            "generate",
+            manifest.to_str().unwrap(),
+            "--out",
+            conflict_out.to_str().unwrap(),
+            "--with-app-tests",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(manifest_conflict.status.code(), Some(2));
+    assert!(!conflict_out.exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}

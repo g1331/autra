@@ -23,6 +23,7 @@ pub use editor::connections::{ConnectionChoice, ConnectionEdit};
 pub use editor::edits::{IntegrationEdit, IntegrationInspection, VariantDifference};
 pub use editor::signal::SignalSetting;
 
+pub use emit::app_tests::{APP_TEST_EXAMPLE_PATH, TEST_MOCKS_DIR};
 pub use emit::contracts::ComponentContractFiles;
 pub use emit::ecu::EcuIntegrationFiles;
 pub use emit::handoff::{

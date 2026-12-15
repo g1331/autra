@@ -6,7 +6,9 @@
 mod args;
 
 use args::{Command, ValidateOutputFormat, parse_args, usage_text};
-use autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode;
+use autosar_config_core::prepared::{
+    DeliveryOptions, prepare_ecu_project_for_workspace_with_options,
+};
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
 use autosar_config_core::{DeliveryMode, Workspace};
 use std::fs;
@@ -203,6 +205,7 @@ fn run_generate(
     mode: Option<DeliveryMode>,
     target: autosar_config_core::target::BuildTarget,
     handoff: bool,
+    with_app_tests: bool,
 ) -> ExitCode {
     let workspace = match open_project(project) {
         Ok(ws) => ws,
@@ -213,6 +216,18 @@ fn run_generate(
     };
 
     let effective_mode = mode.unwrap_or_else(|| workspace.default_delivery_mode());
+    if with_app_tests && effective_mode.is_config_only() {
+        let _ = writeln!(
+            io::stderr(),
+            "error: conflicting options: '--with-app-tests' cannot be used with config-only delivery mode (switch to --mode standalone-virtual-ecu)"
+        );
+        return ExitCode::from(EXIT_USAGE_ERROR);
+    }
+    let effective_with_app_tests = if mode.is_some_and(DeliveryMode::is_config_only) {
+        false
+    } else {
+        with_app_tests || workspace.default_with_app_tests()
+    };
 
     let plan = match workspace.saved_integration_plan() {
         Ok(plan) => plan,
@@ -229,12 +244,15 @@ fn run_generate(
         }
     };
 
-    let prepared = match prepare_ecu_project_for_workspace_mode(
+    let prepared = match prepare_ecu_project_for_workspace_with_options(
         &workspace,
         &plan,
         target,
-        effective_mode,
-        handoff,
+        DeliveryOptions {
+            delivery_mode: effective_mode,
+            handoff,
+            with_app_tests: effective_with_app_tests,
+        },
     ) {
         Ok(prepared) => prepared,
         Err(diagnostics) => {
@@ -467,7 +485,8 @@ fn main() -> ExitCode {
             mode,
             target,
             handoff,
-        }) => run_generate(&project, &out, mode, target, handoff),
+            with_app_tests,
+        }) => run_generate(&project, &out, mode, target, handoff, with_app_tests),
         Ok(Command::ExportDbc { project, out }) => run_export_dbc(&project, &out),
         Ok(Command::ExportOdx { project, out }) => run_export_odx(&project, &out),
         Ok(Command::Inspect { project, json }) => run_inspect(&project, json),

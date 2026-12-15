@@ -93,6 +93,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
         capabilities,
         buildTarget: capabilities.target,
         deliveryMode: capabilities.deliveryMode ?? 'standalone-virtual-ecu',
+        withAppTests: Boolean(capabilities.withAppTests),
         ...(options?.patch ?? {}),
       });
       return true;

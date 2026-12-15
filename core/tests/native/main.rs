@@ -16,6 +16,7 @@ fn prepared_pipeline_files(
     support::mainline::prepared_pipeline_files_for_target(plan, tooling::native_target())
 }
 
+mod app_unit_tests;
 mod c_analysis;
 mod config_only;
 mod delivery;

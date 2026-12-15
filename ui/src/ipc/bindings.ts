@@ -171,6 +171,8 @@ export const commands = {
     __TAURI_INVOKE<Reply<null>>('select_build_target', { fingerprint, target }),
   selectDeliveryMode: (fingerprint: string, mode: DeliveryMode) =>
     __TAURI_INVOKE<Reply<null>>('select_delivery_mode', { fingerprint, mode }),
+  selectWithAppTests: (fingerprint: string, enabled: boolean) =>
+    __TAURI_INVOKE<Reply<null>>('select_with_app_tests', { fingerprint, enabled }),
   cancelOperation: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<null>>('cancel_operation', { fingerprint }),
   configureAutoReopenLastProject: (fingerprint: string, enabled: boolean) =>
@@ -525,6 +527,7 @@ export type Capabilities = {
   target: BuildTarget;
   targets: [BuildTarget, BuildTarget];
   deliveryMode: DeliveryMode;
+  withAppTests: boolean;
   nativeExecution: boolean;
   hasWorkspace: boolean;
   canUndo: boolean;
@@ -3485,6 +3488,13 @@ export type CommandMap = {
       mode: Parameters<typeof commands.selectDeliveryMode>[1];
     };
     result: Awaited<ReturnType<typeof commands.selectDeliveryMode>>;
+  };
+  select_with_app_tests: {
+    args: {
+      fingerprint: Parameters<typeof commands.selectWithAppTests>[0];
+      enabled: Parameters<typeof commands.selectWithAppTests>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.selectWithAppTests>>;
   };
   cancel_operation: {
     args: { fingerprint: Parameters<typeof commands.cancelOperation>[0] };

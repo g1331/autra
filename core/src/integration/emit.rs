@@ -1,5 +1,6 @@
 //! C99, ARXML, MemMap, and ECU package emitters consuming the validated plan.
 
+pub(crate) mod app_tests;
 pub(in crate::integration) mod arti;
 pub(in crate::integration) mod artifacts;
 pub(in crate::integration) mod c_layout;

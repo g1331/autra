@@ -24,6 +24,7 @@ pub(crate) struct Snapshot {
     pub tools: Option<Arc<ExecutionSettings>>,
     pub target: BuildTarget,
     pub delivery_mode: DeliveryMode,
+    pub with_app_tests: bool,
     pub(super) fingerprint: String,
 }
 

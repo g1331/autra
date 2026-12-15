@@ -169,6 +169,8 @@ pub struct ProjectDeliveryDefaults {
     pub output_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_app_tests: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1400,6 +1402,12 @@ impl Workspace {
         self.project_delivery_defaults()
             .and_then(|delivery| delivery.mode)
             .unwrap_or_default()
+    }
+
+    pub fn default_with_app_tests(&self) -> bool {
+        self.project_delivery_defaults()
+            .and_then(|delivery| delivery.with_app_tests)
+            .unwrap_or(false)
     }
 
     pub fn definition_catalog(&self) -> &crate::definitions::DefinitionCatalog {
