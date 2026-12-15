@@ -78,24 +78,19 @@ fn nm_rejects_unsupported_global_features() {
         "NmSynchronizedPncShutdownEnabled",
     ] {
         let mut unsupported = sources.clone();
-        let parameter = format!(
-            "<PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE>\
-             <DEFINITION-REF DEST=\"ECUC-BOOLEAN-PARAM-DEF\">{GLOBAL}/NmGlobalFeatures/{feature}</DEFINITION-REF>\
-             <VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>",
-        );
         add_to_container(
             &mut unsupported,
-            "Global",
-            GLOBAL,
-            "NmGlobalFeatures",
+            "Features",
+            &format!("{GLOBAL}/NmGlobalFeatures"),
+            feature,
+            "BOOLEAN:true",
             "",
-            &parameter,
         );
         rejected_with(
             &unsupported,
             ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
             "ecuc.arxml",
-            "/Configuration/Nm/Global/NmGlobalFeatures",
+            "/Configuration/Nm/Global/Features",
         );
     }
 
@@ -251,4 +246,50 @@ fn cannm_rejects_immediate_cycle_and_pn_transmit_timeout_at_the_channel() {
             "/Configuration/CanNm/Global/Channel0",
         );
     }
+}
+
+#[test]
+fn nm_requires_global_features_and_cannm_com_control_enabled() {
+    let sources = crate::support::nm::sources(1, 1, false, false);
+
+    let mut missing_features = sources.clone();
+    xml_edit(
+        &mut missing_features,
+        "ecuc.arxml",
+        |node| {
+            node.tag_name().name() == "SUB-CONTAINERS"
+                && node
+                    .children()
+                    .any(|child| named(child, "ECUC-CONTAINER-VALUE", "Features"))
+        },
+        |_| String::new(),
+    );
+    rejected_at(
+        &missing_features,
+        "MULTIPLICITY_LOWER",
+        "ecuc.arxml",
+        "/Configuration/Nm/Global",
+    );
+
+    let mut missing_com_control = sources;
+    xml_edit(
+        &mut missing_com_control,
+        "ecuc.arxml",
+        |node| {
+            node.tag_name().name() == "ECUC-NUMERICAL-PARAM-VALUE"
+                && node.children().any(|child| {
+                    child.has_tag_name("DEFINITION-REF")
+                        && child
+                            .text()
+                            .is_some_and(|text| text.ends_with("/CanNmComControlEnabled"))
+                })
+        },
+        |_| String::new(),
+    );
+    rejected_at(
+        &missing_com_control,
+        "MULTIPLICITY_LOWER",
+        "ecuc.arxml",
+        "/Configuration/CanNm/Global",
+    );
 }

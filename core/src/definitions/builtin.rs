@@ -1797,11 +1797,16 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     a.integers(attrs, "DemAgingCycleCounterThreshold", "1", U8, 0)?;
     a.reference(attrs, "DemAgingCycleRef", cycle, 0, Some(1))?;
     let element = "Dem/DemGeneral/DemDataElementClass";
-    a.choice(element, 0, None)?;
+    a.choice(element, 0, Some(65535))?;
     let external = format!("{element}/DemExternalCSDataElementClass");
     a.container(&external, 0, Some(1))?;
-    a.integers(&external, "DemDataElementArraySize", "1", U16, 1)?;
-    a.enumeration(&external, "DemDataElementDataType", "UINT8_N", 1)?;
+    a.integers(&external, "DemDataElementArraySize", "1", U32, 0)?;
+    a.enumeration(
+        &external,
+        "DemDataElementDataType",
+        "BOOLEAN FLOAT FLOAT_N SINT16 SINT16_N SINT32 SINT32_N SINT8 SINT8_N UINT16 UINT16_N UINT32 UINT32_N UINT8 UINT8_N",
+        1,
+    )?;
     a.booleans(
         &external,
         "DemDataElementUsePort DemDataElementProvideMonitorData",
@@ -1811,34 +1816,32 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
         &external,
         "DemDataElementReadFnc",
         ValueKind::FunctionName,
-        1,
+        0,
     )?;
     let did = "Dem/DemGeneral/DemDidClass";
-    a.container(did, 0, None)?;
+    a.container(did, 0, Some(65535))?;
     a.integers(did, "DemDidIdentifier", "0", U16, 1)?;
-    a.reference(did, "DemDidDataElementClassRef", &external, 1, Some(1))?;
-    a.entry_mut(&format!("{ROOT}{did}/DemDidDataElementClassRef"))?
-        .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
+    a.reference(did, "DemDidDataElementClassRef", &external, 1, Some(255))?;
     let frame = "Dem/DemGeneral/DemFreezeFrameClass";
-    a.container(frame, 0, None)?;
+    a.container(frame, 0, Some(65535))?;
     a.reference(frame, "DemDidClassRef", did, 1, Some(255))?;
     let record = "Dem/DemGeneral/DemFreezeFrameRecordClass";
-    a.container(record, 0, None)?;
-    a.integers(record, "DemFreezeFrameRecordNumber", "1", "254", 1)?;
+    a.container(record, 0, Some(65535))?;
+    a.integers(record, "DemFreezeFrameRecordNumber", "0", "254", 1)?;
     a.enumeration(
         record,
         "DemFreezeFrameRecordTrigger",
-        "DEM_TRIGGER_ON_CONFIRMED",
+        "DEM_TRIGGER_ON_CONFIRMED DEM_TRIGGER_ON_EVERY_TEST_FAILED DEM_TRIGGER_ON_FDC_THRESHOLD DEM_TRIGGER_ON_PENDING DEM_TRIGGER_ON_TEST_FAILED DEM_TRIGGER_ON_TEST_FAILED_THIS_OPERATION_CYCLE",
         1,
     )?;
     a.enumeration(
         record,
         "DemFreezeFrameRecordUpdate",
-        "DEM_UPDATE_RECORD_NO",
+        "DEM_UPDATE_RECORD_NO DEM_UPDATE_RECORD_YES",
         1,
     )?;
     let numbers = "Dem/DemGeneral/DemFreezeFrameRecNumClass";
-    a.container(numbers, 0, None)?;
+    a.container(numbers, 0, Some(65535))?;
     a.reference(
         numbers,
         "DemFreezeFrameRecordClassRef",
@@ -2094,6 +2097,16 @@ fn defaults(a: &mut Author<'_>) {
         ),
         ("Dcm/DcmConfigSet/DcmDsp", "false", "DcmDspEnableObdMirror"),
         (
+            "Dcm/DcmConfigSet/DcmDsp/DcmDspComControl/DcmDspComControlAllChannel",
+            "true",
+            "DcmDspComControlAllChannelUsed",
+        ),
+        (
+            "Dcm/DcmConfigSet/DcmDsp/DcmDspComControl/DcmDspComControlSpecificChannel",
+            "true",
+            "DcmDspComControlSpecificChannelUsed",
+        ),
+        (
             "Dcm/DcmConfigSet/DcmDsp/DcmDspControlDTCSetting",
             "false",
             "DcmSupportDTCSettingControlOptionRecord",
@@ -2144,6 +2157,11 @@ fn defaults(a: &mut Author<'_>) {
             "DemClientFunctionality",
         ),
         ("Dem/DemGeneral/DemClient", "false", "DemClientUsesRte"),
+        (
+            "Dem/DemGeneral/DemDataElementClass/DemExternalCSDataElementClass",
+            "false",
+            "DemDataElementProvideMonitorData",
+        ),
         (
             "Dem/DemGeneral/DemEventMemorySet/DemPrimaryMemory",
             "DEM_TRIGGER_ON_TEST_FAILED",

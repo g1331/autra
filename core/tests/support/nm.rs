@@ -568,6 +568,7 @@ pub(crate) fn attach(
             .unzip();
         let global = "CanNm/CanNmGlobalConfig";
         let params = param(global, "CanNmMainFunctionPeriod", "FLOAT", "0.001")
+            + &param(global, "CanNmComControlEnabled", "BOOLEAN", "false")
             + &param(
                 global,
                 "CanNmPassiveModeEnabled",
@@ -578,7 +579,15 @@ pub(crate) fn attach(
             "CanNm",
             &container(global, "Global", &params, "", &can_nm.concat()),
         ));
-        let nm_global = container("Nm/NmGlobalConfig", "Global", "", "", "");
+        let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
+        let nm_features = container(
+            features,
+            "Features",
+            &param(features, "NmComControlEnabled", "BOOLEAN", "false"),
+            "",
+            "",
+        );
+        let nm_global = container("Nm/NmGlobalConfig", "Global", "", "", &nm_features);
         modules.push_str(&module("Nm", &format!("{nm_global}{}", nm.concat())));
     }
     let original = subtree(
