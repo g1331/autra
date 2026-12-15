@@ -3,9 +3,10 @@ use super::codec::{format_hex_spaced, signal_value_bounds};
 use super::uds::DCM_SESSION_DID;
 use super::{
     TestbenchCatalog, TestbenchChannel, TestbenchDemEvent, TestbenchDemInfo,
-    TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame, TestbenchNmCatalog,
-    TestbenchNmChannelCatalog, TestbenchNmRxEndpoint, TestbenchRoutine,
-    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal, TestbenchSignalKind,
+    TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection, TestbenchFrame,
+    TestbenchFreezeFrameDid, TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint,
+    TestbenchRoutine, TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
+    TestbenchSignalKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -439,8 +440,18 @@ impl TestbenchCatalog {
                 })
                 .collect();
 
+            let snapshot_supported = tp.uds.dem_client.is_some()
+                && tp.uds.services.iter().any(|service| {
+                    service.sid == 0x19 && (service.subfunctions & (1u64 << 4)) != 0
+                });
+            let did_name_by_id: BTreeMap<u16, String> = dids
+                .iter()
+                .map(|entry| (entry.did, entry.name.clone()))
+                .collect();
+
             let dem = description.dem.as_ref().map(|dem_cfg| TestbenchDemInfo {
                 status_mask: dem_cfg.status_mask,
+                snapshot_supported,
                 events: dem_cfg
                     .events
                     .iter()
@@ -458,6 +469,28 @@ impl TestbenchCatalog {
                             format!("0x{:06X}", ev.dtc)
                         },
                         immediate: ev.immediate,
+                        aging_threshold: ev.aging_threshold,
+                        freeze_frame_records: ev.records.clone(),
+                        freeze_frame_dids: ev
+                            .dids
+                            .iter()
+                            .map(|ff_did| {
+                                let name = did_name_by_id
+                                    .get(&ff_did.id)
+                                    .cloned()
+                                    .filter(|n| !n.is_empty())
+                                    .or_else(|| {
+                                        (!ff_did.name.is_empty()).then(|| ff_did.name.clone())
+                                    })
+                                    .unwrap_or_else(|| format!("DID_{:04X}", ff_did.id));
+                                TestbenchFreezeFrameDid {
+                                    did: ff_did.id,
+                                    hex: format!("0x{:04X}", ff_did.id),
+                                    name,
+                                    byte_length: ff_did.length,
+                                }
+                            })
+                            .collect(),
                     })
                     .collect(),
             });

@@ -1,6 +1,7 @@
 use super::codec::{format_hex_spaced, round_up_wire_length};
 use super::{
-    TestbenchDemInfo, TestbenchDiagnosticInfo, TestbenchDtcRecord, UdsResponseStatus,
+    TestbenchDemInfo, TestbenchDiagnosticInfo, TestbenchDtcRecord, TestbenchDtcSnapshotView,
+    TestbenchFreezeFrameDid, TestbenchSnapshotDidItem, TestbenchSnapshotRecord, UdsResponseStatus,
     UdsResponseView,
 };
 use crate::LocalizedText;
@@ -356,6 +357,7 @@ pub fn parse_uds_response_with_context(
             dtc_status_availability_mask: None,
             dtc_count: None,
             dtc_records: Vec::new(),
+            dtc_snapshot: None,
             dtc_setting_on: suppressed_dtc_setting,
             rcrrp_count,
             nrc_code: None,
@@ -396,6 +398,7 @@ pub fn parse_uds_response_with_context(
             dtc_status_availability_mask: None,
             dtc_count: None,
             dtc_records: Vec::new(),
+            dtc_snapshot: None,
             dtc_setting_on: None,
             rcrrp_count,
             nrc_code: Some(nrc),
@@ -423,6 +426,7 @@ pub fn parse_uds_response_with_context(
     let mut dtc_status_availability_mask = None;
     let mut dtc_count = None;
     let mut dtc_records = Vec::new();
+    let mut dtc_snapshot = None;
     let mut dtc_setting_on = None;
 
     match response_sid {
@@ -471,12 +475,13 @@ pub fn parse_uds_response_with_context(
         Some(0x59) if resp.len() >= 3 => {
             let sub = resp[1];
             dtc_subfunction = Some(sub);
-            dtc_status_availability_mask = Some(resp[2]);
             match sub {
                 0x01 if resp.len() >= 6 => {
+                    dtc_status_availability_mask = Some(resp[2]);
                     dtc_count = Some(u16::from_be_bytes([resp[4], resp[5]]));
                 }
                 0x02 | 0x0A => {
+                    dtc_status_availability_mask = Some(resp[2]);
                     for chunk in resp[3..].as_chunks::<4>().0 {
                         let dtc = (u32::from(chunk[0]) << 16)
                             | (u32::from(chunk[1]) << 8)
@@ -496,6 +501,9 @@ pub fn parse_uds_response_with_context(
                         });
                     }
                     dtc_count = Some(dtc_records.len() as u16);
+                }
+                0x04 if resp.len() >= 6 => {
+                    dtc_snapshot = Some(parse_dtc_snapshot_response(request_bytes, resp, dem));
                 }
                 _ => {}
             }
@@ -534,6 +542,7 @@ pub fn parse_uds_response_with_context(
         dtc_status_availability_mask,
         dtc_count,
         dtc_records,
+        dtc_snapshot,
         dtc_setting_on,
         rcrrp_count,
         nrc_code: None,
@@ -541,5 +550,119 @@ pub fn parse_uds_response_with_context(
         nrc_description_zh: None,
         nrc_description_en: None,
         frame_count,
+    }
+}
+
+fn decode_snapshot_did_u32(data: &[u8]) -> Option<u32> {
+    match data.len() {
+        1 => Some(u32::from(data[0])),
+        2 => Some(u32::from(u16::from_be_bytes([data[0], data[1]]))),
+        4 => Some(u32::from_be_bytes([data[0], data[1], data[2], data[3]])),
+        _ => None,
+    }
+}
+
+fn resolve_snapshot_did<'a>(
+    did: u16,
+    matched_event: Option<&'a super::TestbenchDemEvent>,
+    dem: Option<&'a TestbenchDemInfo>,
+) -> Option<&'a TestbenchFreezeFrameDid> {
+    if let Some(ev) = matched_event
+        && let Some(found) = ev.freeze_frame_dids.iter().find(|entry| entry.did == did)
+    {
+        return Some(found);
+    }
+    dem.and_then(|info| {
+        info.events
+            .iter()
+            .flat_map(|ev| ev.freeze_frame_dids.iter())
+            .find(|entry| entry.did == did)
+    })
+}
+
+/// Parses an ISO 14229-1 UDS `0x59 04` positive response:
+/// `59 04 [DTC 3B] [Status 1B] ([RecordNum 1B] [DidCount 1B] ([DID 2B] [Data NB])*)*`.
+pub(super) fn parse_dtc_snapshot_response(
+    request_bytes: &[u8],
+    resp: &[u8],
+    dem: Option<&TestbenchDemInfo>,
+) -> TestbenchDtcSnapshotView {
+    let dtc = (u32::from(resp[2]) << 16) | (u32::from(resp[3]) << 8) | u32::from(resp[4]);
+    let status_byte = resp[5];
+    let matched_event = dem.and_then(|info| info.events.iter().find(|ev| ev.dtc == dtc));
+    let event_name = matched_event.map(|ev| ev.name.clone());
+    let requested_record_number = (request_bytes.len() >= 6
+        && request_bytes.first() == Some(&0x19)
+        && request_bytes.get(1).is_some_and(|sub| (sub & 0x7F) == 0x04))
+    .then(|| request_bytes[5]);
+
+    let mut records = Vec::new();
+    let mut parse_error = None;
+    let mut cursor = 6usize;
+
+    while cursor < resp.len() {
+        if cursor + 2 > resp.len() {
+            parse_error = Some("truncated_record_header".into());
+            break;
+        }
+        let record_number = resp[cursor];
+        let did_count = resp[cursor + 1];
+        cursor += 2;
+
+        let mut dids = Vec::with_capacity(usize::from(did_count));
+        let mut failed = false;
+        for idx in 0..usize::from(did_count) {
+            if cursor + 2 > resp.len() {
+                parse_error = Some("truncated_did_header".into());
+                failed = true;
+                break;
+            }
+            let did = u16::from_be_bytes([resp[cursor], resp[cursor + 1]]);
+            cursor += 2;
+            let meta = resolve_snapshot_did(did, matched_event, dem);
+            let data_len = match meta {
+                Some(entry) => usize::from(entry.byte_length),
+                None if idx + 1 == usize::from(did_count) => resp.len().saturating_sub(cursor),
+                None => {
+                    parse_error = Some(format!("unknown_did_length:0x{did:04X}"));
+                    failed = true;
+                    break;
+                }
+            };
+            if cursor + data_len > resp.len() {
+                parse_error = Some(format!("truncated_did_data:0x{did:04X}"));
+                failed = true;
+                break;
+            }
+            let slice = &resp[cursor..cursor + data_len];
+            cursor += data_len;
+            dids.push(TestbenchSnapshotDidItem {
+                did,
+                did_hex: format!("0x{did:04X}"),
+                name: meta.map(|entry| entry.name.clone()),
+                data_hex: format_hex_spaced(slice),
+                byte_length: data_len as u16,
+                decoded_u32: decode_snapshot_did_u32(slice),
+            });
+        }
+        records.push(TestbenchSnapshotRecord {
+            record_number,
+            record_hex: format!("0x{record_number:02X}"),
+            did_count,
+            dids,
+        });
+        if failed {
+            break;
+        }
+    }
+
+    TestbenchDtcSnapshotView {
+        dtc,
+        dtc_hex: format!("0x{dtc:06X}"),
+        status_byte,
+        event_name,
+        requested_record_number,
+        records,
+        parse_error,
     }
 }

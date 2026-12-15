@@ -57,6 +57,7 @@ pub struct DemEvent {
 #[derive(Clone, Debug)]
 pub struct DemDid {
     pub id: u16,
+    pub name: String,
     pub length: u16,
     pub symbol: String,
 }
@@ -646,6 +647,7 @@ impl DemEvent {
                 .ok_or_else(invalid)?;
             self.dids.push(DemDid {
                 id,
+                name: graph.text(did, "SHORT-NAME").unwrap_or("").to_owned(),
                 length,
                 symbol: field("DemDataElementReadFnc")
                     .ok_or_else(invalid)?

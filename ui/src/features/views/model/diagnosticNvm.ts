@@ -97,8 +97,9 @@ export function buildDiagnosticNvm(
     const isDemPrimary =
       obj.objectId === dem.nvmBlockObjectId ||
       (blockId !== null && dem.nvmBlockId !== null && blockId === dem.nvmBlockId);
+    const expectedDemBytes = dem.expectedNvmBytes || dem.events.length * 2;
     const demLengthMismatch =
-      isDemPrimary && dem.events.length > 0 && length !== null && length !== dem.events.length * 2;
+      isDemPrimary && dem.events.length > 0 && length !== null && length !== expectedDemBytes;
 
     const slotA = baseNumber !== null ? baseNumber << datasetSelectionBits : null;
     const slotB = isRedundant && slotA !== null ? slotA + 1 : null;

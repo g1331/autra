@@ -10,7 +10,11 @@ import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { formatHexIdentifier } from './bitLayout';
 import { parseHexPayload } from './TestbenchView';
-import { decodePrintableAsciiFromHex, isAllZeroHex } from './TestbenchDtcDecoder';
+import {
+  buildUds1904RequestHex,
+  decodePrintableAsciiFromHex,
+  isAllZeroHex,
+} from './TestbenchDtcDecoder';
 
 export type UdsConsoleTab = 'session' | 'did' | 'routine' | 'dtc' | 'raw';
 
@@ -69,9 +73,11 @@ export function TestbenchUdsConsole({
   const [routineSubFn, setRoutineSubFn] = useState<'01' | '02' | '03'>('01');
   const [routineOptionHex, setRoutineOptionHex] = useState<string>('');
 
-  const [dtcSubFn, setDtcSubFn] = useState<'02' | '01'>('02');
+  const [dtcSubFn, setDtcSubFn] = useState<'02' | '01' | '04'>('02');
   const [dtcMaskHex, setDtcMaskHex] = useState<string>('FF');
   const [dtcGroupHex, setDtcGroupHex] = useState<string>('FF FF FF');
+  const [selectedSnapshotDtc, setSelectedSnapshotDtc] = useState<string>('');
+  const [selectedSnapshotRecord, setSelectedSnapshotRecord] = useState<string>('');
 
   const [rawUdsText, setRawUdsText] = useState<string>('');
   const [recentRawUds, setRecentRawUds] = useState<string[]>([]);
@@ -245,6 +251,56 @@ export function TestbenchUdsConsole({
   const parsedGroup = useMemo(() => parseHexPayload(dtcGroupHex), [dtcGroupHex]);
   const groupHexNormalized =
     parsedGroup.ok && parsedGroup.bytes.length === 3 ? parsedGroup.hex : null;
+
+  const snapshotSupported = Boolean(diag?.dem?.snapshotSupported);
+  const configuredDtcEvents = useMemo(
+    () => (diag?.dem?.events ?? []).filter((ev) => ev.dtc > 0),
+    [diag],
+  );
+  const activeSnapshotEvent = useMemo(() => {
+    if (!configuredDtcEvents.length) return null;
+    if (selectedSnapshotDtc) {
+      const explicit = configuredDtcEvents.find((ev) => ev.dtcHex === selectedSnapshotDtc);
+      if (explicit) return explicit;
+    }
+    return (
+      configuredDtcEvents.find((ev) => (ev.freezeFrameRecords?.length ?? 0) > 0) ??
+      configuredDtcEvents[0]!
+    );
+  }, [configuredDtcEvents, selectedSnapshotDtc]);
+
+  const snapshotRecordOptions = useMemo(() => {
+    const records = activeSnapshotEvent?.freezeFrameRecords ?? [];
+    const items = records.map((rec) => {
+      const hex = `0x${rec.toString(16).toUpperCase().padStart(2, '0')}`;
+      return {
+        value: String(rec),
+        label: t('editor.testbench.dtcSnapshotRecordItem', { hex, num: rec }),
+      };
+    });
+    items.push({
+      value: 'FF',
+      label: t('editor.testbench.dtcSnapshotRecordAll'),
+    });
+    return items;
+  }, [activeSnapshotEvent, t]);
+
+  const activeSnapshotRecordValue = useMemo(() => {
+    if (selectedSnapshotRecord === 'FF') return 'FF';
+    const records = activeSnapshotEvent?.freezeFrameRecords ?? [];
+    if (selectedSnapshotRecord && records.includes(Number(selectedSnapshotRecord))) {
+      return selectedSnapshotRecord;
+    }
+    return records.length > 0 ? String(records[0]!) : 'FF';
+  }, [activeSnapshotEvent, selectedSnapshotRecord]);
+
+  const activeSnapshotRecordNum =
+    activeSnapshotRecordValue === 'FF' ? 0xff : Number(activeSnapshotRecordValue);
+  const snapshotRequestHex = activeSnapshotEvent
+    ? buildUds1904RequestHex(activeSnapshotEvent.dtc, activeSnapshotRecordNum)
+    : null;
+  const canSendSnapshot =
+    canInteract && snapshotSupported && Boolean(activeSnapshotEvent) && Boolean(snapshotRequestHex);
 
   // Raw UDS parsing
   const parsedRawUds = useMemo(() => parseHexPayload(rawUdsText), [rawUdsText]);
@@ -933,61 +989,181 @@ export function TestbenchUdsConsole({
                     className="tb-uds-select-flex"
                     ariaLabel={t('editor.testbench.dtcSubfnLabel')}
                     value={dtcSubFn}
-                    onValueChange={(next) => setDtcSubFn(next as '02' | '01')}
+                    onValueChange={(next) => setDtcSubFn(next as '02' | '01' | '04')}
                     options={[
                       { value: '02', label: t('editor.testbench.dtcSub02') },
                       { value: '01', label: t('editor.testbench.dtcSub01') },
+                      {
+                        value: '04',
+                        label: snapshotSupported
+                          ? t('editor.testbench.dtcSub04')
+                          : t('editor.testbench.dtcSub04Disabled'),
+                      },
                     ]}
                   />
                 </div>
 
-                <div className="tb-uds-inline">
-                  <span className="tb-field-label">{t('editor.testbench.dtcMaskLabel')}</span>
-                  <input
-                    type="text"
-                    className={`tb-uds-mask-input mono${!maskByteHex ? ' is-invalid' : ''}`}
-                    aria-label={t('editor.testbench.dtcMaskLabel')}
-                    value={dtcMaskHex}
-                    onChange={(e) => setDtcMaskHex(e.target.value)}
-                    data-testid="tb-dtc-mask-input"
-                  />
-                  <div className="tb-chip-row">
-                    {(
-                      [
-                        ['FF', t('editor.testbench.dtcMaskAll')],
-                        ['08', t('editor.testbench.dtcMaskConfirmed')],
-                        ['09', t('editor.testbench.dtcMaskFailedConfirmed')],
-                        ['04', t('editor.testbench.dtcMaskPending')],
-                      ] as const
-                    ).map(([code, lbl]) => (
-                      <button
-                        key={code}
-                        type="button"
-                        className={`tb-mini-chip mono${maskByteHex === code ? ' active' : ''}`}
-                        onClick={() => setDtcMaskHex(code)}
+                {dtcSubFn === '04' ? (
+                  <div className="tb-col" data-testid="tb-dtc-snapshot-controls">
+                    {!snapshotSupported ? (
+                      <p
+                        className="tb-field-warn"
+                        role="status"
+                        data-testid="tb-dtc-snapshot-disabled"
                       >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                        {t('editor.testbench.dtcSnapshotDisabledHint')}
+                      </p>
+                    ) : null}
 
-                <div className="tb-action-bar">
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={!canInteract || !maskByteHex}
-                    onClick={() => {
-                      if (!maskByteHex) return;
-                      onSendUds(`19 ${dtcSubFn} ${maskByteHex}`, `Read DTC 0x${dtcSubFn}`);
-                    }}
-                    data-testid="tb-dtc-read-btn"
-                  >
-                    {t('editor.testbench.dtcReadBtn', {
-                      hex: `19 ${dtcSubFn} ${maskByteHex ?? '??'}`,
-                    })}
-                  </button>
-                </div>
+                    {activeSnapshotEvent ? (
+                      <>
+                        <div className="tb-field-row">
+                          <span className="tb-field-label">
+                            {t('editor.testbench.dtcSnapshotDtcLabel')}
+                          </span>
+                          <SelectField
+                            className="tb-uds-select-flex"
+                            ariaLabel={t('editor.testbench.dtcSnapshotDtcLabel')}
+                            value={activeSnapshotEvent.dtcHex}
+                            onValueChange={(nextDtc) => {
+                              setSelectedSnapshotDtc(nextDtc);
+                              setSelectedSnapshotRecord('');
+                            }}
+                            options={configuredDtcEvents.map((ev) => {
+                              const recs = ev.freezeFrameRecords ?? [];
+                              const recSuffix = recs.length ? ` · Rec #${recs.join('/#')}` : '';
+                              return {
+                                value: ev.dtcHex,
+                                label: `${ev.dtcHex} · ${ev.name}${recSuffix}`,
+                              };
+                            })}
+                          />
+                        </div>
+
+                        <div className="tb-field-row">
+                          <span className="tb-field-label">
+                            {t('editor.testbench.dtcSnapshotRecordLabel')}
+                          </span>
+                          <SelectField
+                            className="tb-uds-select-flex"
+                            ariaLabel={t('editor.testbench.dtcSnapshotRecordLabel')}
+                            value={activeSnapshotRecordValue}
+                            onValueChange={setSelectedSnapshotRecord}
+                            options={snapshotRecordOptions}
+                          />
+                        </div>
+
+                        {(activeSnapshotEvent.freezeFrameDids?.length ?? 0) > 0 ||
+                        activeSnapshotEvent.agingThreshold != null ? (
+                          <div className="tb-ff-meta-strip" data-testid="tb-dtc-snapshot-meta">
+                            <span className="tb-field-label">
+                              {t('editor.testbench.dtcSnapshotBoundDidsLabel')}
+                            </span>
+                            <div className="tb-chip-row">
+                              {(activeSnapshotEvent.freezeFrameDids ?? []).map((did) => (
+                                <span
+                                  key={did.did}
+                                  className="svc-chip mono tb-ff-did-pill"
+                                  title={`${did.hex} · ${did.name} (${did.byteLength} B)`}
+                                >
+                                  {did.hex} {did.name} · {did.byteLength}B
+                                </span>
+                              ))}
+                              {activeSnapshotEvent.agingThreshold != null ? (
+                                <span className="role-tag mono">
+                                  {t('editor.testbench.dtcSnapshotAgingTag', {
+                                    count: activeSnapshotEvent.agingThreshold,
+                                  })}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : snapshotSupported ? (
+                          <p
+                            className="tb-precond-hint"
+                            data-testid="tb-dtc-snapshot-no-records-hint"
+                          >
+                            {t('editor.testbench.dtcSnapshotNoRecordsConfigured')}
+                          </p>
+                        ) : null}
+                      </>
+                    ) : (
+                      <p className="tb-precond-hint" data-testid="tb-dtc-snapshot-no-dtc">
+                        {t('editor.testbench.dtcSnapshotNoConfiguredDtc')}
+                      </p>
+                    )}
+
+                    <div className="tb-action-bar">
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={!canSendSnapshot}
+                        onClick={() => {
+                          if (!snapshotRequestHex || !activeSnapshotEvent) return;
+                          onSendUds(
+                            snapshotRequestHex,
+                            `Read Freeze-Frame ${activeSnapshotEvent.dtcHex}`,
+                          );
+                        }}
+                        data-testid="tb-dtc-snapshot-read-btn"
+                      >
+                        {t('editor.testbench.dtcSnapshotReadBtn', {
+                          hex: snapshotRequestHex ?? '19 04 ??',
+                        })}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="tb-uds-inline">
+                      <span className="tb-field-label">{t('editor.testbench.dtcMaskLabel')}</span>
+                      <input
+                        type="text"
+                        className={`tb-uds-mask-input mono${!maskByteHex ? ' is-invalid' : ''}`}
+                        aria-label={t('editor.testbench.dtcMaskLabel')}
+                        value={dtcMaskHex}
+                        onChange={(e) => setDtcMaskHex(e.target.value)}
+                        data-testid="tb-dtc-mask-input"
+                      />
+                      <div className="tb-chip-row">
+                        {(
+                          [
+                            ['FF', t('editor.testbench.dtcMaskAll')],
+                            ['08', t('editor.testbench.dtcMaskConfirmed')],
+                            ['09', t('editor.testbench.dtcMaskFailedConfirmed')],
+                            ['04', t('editor.testbench.dtcMaskPending')],
+                          ] as const
+                        ).map(([code, lbl]) => (
+                          <button
+                            key={code}
+                            type="button"
+                            className={`tb-mini-chip mono${maskByteHex === code ? ' active' : ''}`}
+                            onClick={() => setDtcMaskHex(code)}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="tb-action-bar">
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={!canInteract || !maskByteHex}
+                        onClick={() => {
+                          if (!maskByteHex) return;
+                          onSendUds(`19 ${dtcSubFn} ${maskByteHex}`, `Read DTC 0x${dtcSubFn}`);
+                        }}
+                        data-testid="tb-dtc-read-btn"
+                      >
+                        {t('editor.testbench.dtcReadBtn', {
+                          hex: `19 ${dtcSubFn} ${maskByteHex ?? '??'}`,
+                        })}
+                      </button>
+                    </div>
+                  </>
+                )}
 
                 <div className="tb-uds-subbox">
                   <div className="tb-dtc-ctrl-row">

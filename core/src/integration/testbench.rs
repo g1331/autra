@@ -447,12 +447,28 @@ pub struct TestbenchSecurityLevelState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchFreezeFrameDid {
+    pub did: u16,
+    pub hex: String,
+    pub name: String,
+    pub byte_length: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchDemEvent {
     pub event_id: u16,
     pub name: String,
     pub dtc: u32,
     pub dtc_hex: String,
     pub immediate: bool,
+    #[serde(default)]
+    pub aging_threshold: Option<u8>,
+    #[serde(default)]
+    pub freeze_frame_records: Vec<u8>,
+    #[serde(default)]
+    pub freeze_frame_dids: Vec<TestbenchFreezeFrameDid>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -460,6 +476,8 @@ pub struct TestbenchDemEvent {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct TestbenchDemInfo {
     pub status_mask: u8,
+    #[serde(default)]
+    pub snapshot_supported: bool,
     pub events: Vec<TestbenchDemEvent>,
 }
 
@@ -595,6 +613,41 @@ pub struct TestbenchDtcRecord {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchSnapshotDidItem {
+    pub did: u16,
+    pub did_hex: String,
+    pub name: Option<String>,
+    pub data_hex: String,
+    pub byte_length: u16,
+    pub decoded_u32: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchSnapshotRecord {
+    pub record_number: u8,
+    pub record_hex: String,
+    pub did_count: u8,
+    pub dids: Vec<TestbenchSnapshotDidItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchDtcSnapshotView {
+    pub dtc: u32,
+    pub dtc_hex: String,
+    pub status_byte: u8,
+    pub event_name: Option<String>,
+    pub requested_record_number: Option<u8>,
+    pub records: Vec<TestbenchSnapshotRecord>,
+    pub parse_error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct UdsResponseView {
     pub epoch_ms: u64,
     pub request_hex: String,
@@ -619,6 +672,8 @@ pub struct UdsResponseView {
     pub dtc_status_availability_mask: Option<u8>,
     pub dtc_count: Option<u16>,
     pub dtc_records: Vec<TestbenchDtcRecord>,
+    #[serde(default)]
+    pub dtc_snapshot: Option<TestbenchDtcSnapshotView>,
     pub dtc_setting_on: Option<bool>,
     pub rcrrp_count: u32,
     pub nrc_code: Option<u8>,

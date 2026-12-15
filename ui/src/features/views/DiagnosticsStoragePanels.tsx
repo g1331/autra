@@ -114,6 +114,15 @@ export function DemFaultPanel({
             <h2 className="diag-section-title">
               {t('editor.diag.tabDem')}
               <span className="role-tag mono">DemEventParameter</span>
+              {diag.dem.snapshotServiceEnabled ? (
+                <span
+                  className="role-tag role-teal mono"
+                  data-testid="dem-snapshot-enabled-tag"
+                  title={t('editor.diag.demSnapshotEnabledTitle')}
+                >
+                  UDS 0x19 04
+                </span>
+              ) : null}
             </h2>
             <div className="diag-section-actions">
               <DiagAddButton
@@ -127,7 +136,7 @@ export function DemFaultPanel({
           </div>
 
           <div className="eng-table-wrap">
-            <table className="eng-table">
+            <table className="eng-table diag-dem-table">
               <thead>
                 <tr>
                   <th scope="col" className="col-dem-id">
@@ -150,6 +159,12 @@ export function DemFaultPanel({
                   </th>
                   <th scope="col" className="col-dem-cycle">
                     {t('editor.diag.demColCycleCond')}
+                  </th>
+                  <th scope="col" className="col-dem-ff">
+                    {t('editor.diag.demColFreezeFrame')}
+                  </th>
+                  <th scope="col" className="col-dem-aging">
+                    {t('editor.diag.demColAging')}
                   </th>
                   <th scope="col" className="col-did-action">
                     {t('editor.comm.routeAction')}
@@ -229,7 +244,7 @@ export function DemFaultPanel({
                             <span className="mono">{ev.confirmationThreshold}</span>
                           )}
                         </td>
-                        <td className="mono secondary cell-nowrap">
+                        <td className="mono secondary col-dem-deb">
                           {ev.debounceKind === 'monitor'
                             ? t('editor.diag.demMonitorInternal')
                             : ev.debounceSummary}
@@ -270,6 +285,80 @@ export function DemFaultPanel({
                           {ev.cycleLabel}
                           {ev.conditionLabel ? ` · ${ev.conditionLabel}` : ''}
                         </td>
+                        <td className="col-dem-ff" data-testid={`dem-event-ff-${ev.id}`}>
+                          {ev.freezeFrameRecords.length > 0 || ev.freezeFrameDids.length > 0 ? (
+                            <div className="dem-ff-cell">
+                              {ev.freezeFrameRecords.length > 0 ? (
+                                <div className="dem-ff-recs">
+                                  {ev.freezeFrameRecords.map((rec) => (
+                                    <span
+                                      key={rec}
+                                      className="role-tag mono dem-ff-rec-tag"
+                                      title={t('editor.diag.demFreezeFrameRecordTitle', {
+                                        record: `0x${rec.toString(16).toUpperCase().padStart(2, '0')}`,
+                                      })}
+                                    >
+                                      #{rec}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {ev.freezeFrameDids.length > 0 ? (
+                                <div className="dem-ff-dids">
+                                  {ev.freezeFrameDids.map((did) => {
+                                    const sizeLabel =
+                                      did.byteLength !== null ? ` (${did.byteLength} B)` : '';
+                                    const fullLabel = `${did.hex} ${did.name}${sizeLabel}`;
+                                    return (
+                                      <span
+                                        key={did.did}
+                                        className="svc-chip mono did-binding-chip dem-ff-did-chip"
+                                        title={fullLabel}
+                                      >
+                                        {did.hex} {did.name}
+                                        {did.byteLength !== null ? ` · ${did.byteLength}B` : ''}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span
+                              className="secondary"
+                              title={t('editor.diag.demFreezeFrameUnconfigured')}
+                            >
+                              —
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          className="mono cell-nowrap col-dem-aging"
+                          data-testid={`dem-event-aging-${ev.id}`}
+                        >
+                          {ev.agingThreshold !== null ? (
+                            <span
+                              className="dem-aging-val"
+                              title={
+                                ev.agingCycleLabel
+                                  ? t('editor.diag.demAgingWithCycleTitle', {
+                                      count: ev.agingThreshold,
+                                      cycle: ev.agingCycleLabel,
+                                    })
+                                  : undefined
+                              }
+                            >
+                              {t('editor.diag.demAgingCycles', { count: ev.agingThreshold })}
+                            </span>
+                          ) : (
+                            <span
+                              className="secondary"
+                              title={t('editor.diag.demAgingUnconfigured')}
+                            >
+                              —
+                            </span>
+                          )}
+                        </td>
                         <td className="cell-nowrap">
                           <DiagRowActions
                             onLocate={() => void c.selectObject(ev.objectId)}
@@ -296,7 +385,7 @@ export function DemFaultPanel({
                   })
                 ) : (
                   <DiagEmptyCta
-                    colSpan={8}
+                    colSpan={10}
                     message={t('editor.diag.demNoEvents')}
                     actionLabel={t('editor.diag.crud.addFirstDem')}
                     actionTestId="diag-empty-add-dem-btn"
@@ -598,7 +687,7 @@ export function NvmStoragePanel({
                           {blk.demLengthMismatch ? (
                             <div className="cell-hint-warn">
                               {t('editor.diag.nvmDemLengthHint', {
-                                expected: diag.dem.events.length * 2,
+                                expected: diag.dem.expectedNvmBytes || diag.dem.events.length * 2,
                               })}
                             </div>
                           ) : null}

@@ -2328,10 +2328,14 @@ export type TestbenchDemEvent = {
   dtc: number;
   dtcHex: string;
   immediate: boolean;
+  agingThreshold?: number | null;
+  freezeFrameRecords?: number[];
+  freezeFrameDids?: TestbenchFreezeFrameDid[];
 };
 
 export type TestbenchDemInfo = {
   statusMask: number;
+  snapshotSupported?: boolean;
   events: TestbenchDemEvent[];
 };
 
@@ -2384,6 +2388,16 @@ export type TestbenchDtcRecord = {
   eventName: string | null;
 };
 
+export type TestbenchDtcSnapshotView = {
+  dtc: number;
+  dtcHex: string;
+  statusByte: number;
+  eventName: string | null;
+  requestedRecordNumber: number | null;
+  records: TestbenchSnapshotRecord[];
+  parseError: string | null;
+};
+
 export type TestbenchFrame = {
   id: string;
   name: string;
@@ -2404,6 +2418,13 @@ export type TestbenchFrame = {
   gatewayTargetChannel: number | null;
   gatewayTargetCanId: number | null;
   signals: TestbenchSignal[];
+};
+
+export type TestbenchFreezeFrameDid = {
+  did: number;
+  hex: string;
+  name: string;
+  byteLength: number;
 };
 
 export type TestbenchFreshness = 'not_built' | 'fresh' | 'stale';
@@ -2574,6 +2595,22 @@ export type TestbenchSignalValue =
   | { kind: 'uint8_n'; value: string }
   | { kind: 'boolean'; value: boolean };
 
+export type TestbenchSnapshotDidItem = {
+  did: number;
+  didHex: string;
+  name: string | null;
+  dataHex: string;
+  byteLength: number;
+  decodedU32: number | null;
+};
+
+export type TestbenchSnapshotRecord = {
+  recordNumber: number;
+  recordHex: string;
+  didCount: number;
+  dids: TestbenchSnapshotDidItem[];
+};
+
 export type TestbenchStaleReason =
   'not_built' | 'unsaved_changes' | 'config_changed' | 'target_changed';
 
@@ -2704,6 +2741,7 @@ export type UdsResponseView = {
   dtcStatusAvailabilityMask: number | null;
   dtcCount: number | null;
   dtcRecords: TestbenchDtcRecord[];
+  dtcSnapshot?: TestbenchDtcSnapshotView | null;
   dtcSettingOn: boolean | null;
   rcrrpCount: number;
   nrcCode: number | null;

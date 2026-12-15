@@ -2153,6 +2153,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
               {monitorTab === 'uds' ? (
                 <TestbenchUdsMonitor
+                  diag={diag}
                   udsHistory={udsHistory}
                   bufferBytes={diag?.bufferBytes ?? 64}
                   canInteract={canInteract}
