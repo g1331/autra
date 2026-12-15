@@ -99,6 +99,46 @@ SCHM_DCM_LINKAGE DCM_CODE void Dcm_MainFunction(void);
 SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType
 SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionControl mode);
 
+/** Publish the selected ECU reset preparation or execution mode.
+ * @param[in] mode Reset mode.
+ * @return SCHM_E_OK after immediate publication.
+ * Preconditions: reset profile enabled.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant.
+ * Ownership: None.
+ */
+SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType SchM_Switch_Dcm_DcmEcuReset(Rte_ModeType_DcmEcuReset mode);
+
+/** Read the latest reset mode.
+ * @return Reset mode.
+ * Preconditions: reset profile enabled.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant.
+ * Ownership: None.
+ */
+SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmEcuReset SchM_Mode_Dcm_DcmEcuReset(void);
+
+/** Publish the selected channel communication mode.
+ * @param[in] mode Communication mode.
+ * @return SCHM_E_OK after immediate publication.
+ * Preconditions: communication control profile enabled.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant.
+ * Ownership: None.
+ */
+SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType
+SchM_Switch_Dcm_DcmCommunicationControl(Rte_ModeType_DcmCommunicationControl mode);
+
+/** Read the latest communication control mode.
+ * @return Communication mode.
+ * Preconditions: communication control profile enabled.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant.
+ * Ownership: None.
+ */
+SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmCommunicationControl
+SchM_Mode_Dcm_DcmCommunicationControl(void);
+
 /** Read the selected session mode.
  * @return Current mode.
  * Preconditions: initialized ECU.

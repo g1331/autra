@@ -168,6 +168,38 @@ CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
  */
 CANNM_CODE boolean CanNm_ConfirmationId(PduIdType id, PduIdType *confirmation);
 
+/** Disable NM transmission for CommunicationControl.
+ * @param[in] nmChannelHandle Configured NM network.
+ * @return E_OK if accepted, otherwise E_NOT_OK.
+ * Preconditions: initialized in Network Mode.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant for different channels.
+ * Ownership: None.
+ */
+CANNM_CODE Std_ReturnType CanNm_DisableCommunication(NetworkHandleType nmChannelHandle);
+
+/** Enable NM transmission for CommunicationControl.
+ * @param[in] nmChannelHandle Configured NM network.
+ * @return E_OK if accepted, otherwise E_NOT_OK.
+ * Preconditions: initialized in Network Mode.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant for different channels.
+ * Ownership: None.
+ */
+CANNM_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelHandle);
+
+/** Apply the project-specific 0x28 NM receive policy.
+ * @param[in] network Configured CAN network.
+ * @param[in] disabled Ignore future NM indications when true.
+ * @par Return
+ * None.
+ * Preconditions: initialized.
+ * Context: BswM action outside exclusive areas.
+ * Reentrancy: reentrant for different channels.
+ * Ownership: None.
+ */
+CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
+
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 

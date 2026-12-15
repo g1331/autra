@@ -164,6 +164,26 @@ Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_Mode
  */
 NM_CODE void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle);
 
+/** Disable NM transmission for CommunicationControl.
+ * @param[in] NetworkHandle Configured NM network.
+ * @return E_OK if accepted, otherwise E_NOT_OK.
+ * Preconditions: initialized in Network Mode.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant for different channels.
+ * Ownership: None.
+ */
+NM_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHandle);
+
+/** Enable NM transmission for CommunicationControl.
+ * @param[in] NetworkHandle Configured NM network.
+ * @return E_OK if accepted, otherwise E_NOT_OK.
+ * Preconditions: initialized in Network Mode.
+ * Context: outside exclusive areas.
+ * Reentrancy: reentrant for different channels.
+ * Ownership: None.
+ */
+NM_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle);
+
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
 

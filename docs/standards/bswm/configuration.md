@@ -14,7 +14,7 @@
 | 模式控制、动作与动作列表 | 已核对（内置 ECUC metadata 与 mode.rs 校验：BswMModeControl 恰一个，动作只能是 BswMUserCallout，多通道调用 Ecu_HostBusSM_ConfirmControllerMode 并显式传入 ComM 句柄和 CanIf 配置符号，动作列表 BSWM_CONDITION、Priority 0 或省略、单个 Index 0 且 AbortOnFail false、引用 BswMAction）：ECUC_BswM_00802、00809、00810、00823–00826、00834、00843、00894、00902、01076 |
 | BswMConfig | 已核对（内置 ECUC metadata 与 mode.rs 校验：BswMConfig 只含 BswMArbitration 与 BswMModeControl，不含分区引用与数据类型映射）：ECUC_BswM_00895 |
 | CanSM 输入 | 不适用（配置：ECUC_BswM_00938）：ECUC_BswM_00857、00870 |
-| Dcm 输入 | 不适用（配置：ECUC_BswM_00940）：ECUC_BswM_00863、00925、00969 |
+| Dcm 输入 | 已核对（即时 Dcm 输入与通道）：ECUC_BswM_00863、00969。差距 #871：ECUC_BswM_00925 |
 | EcuM 输入与动作 | 不适用（配置：ECUC_BswM_00941）：ECUC_BswM_00904、00905、00961–00964、00993、00994、01044、01045、01064、01065、01085–01087 |
 | EthIf 输入与动作 | 不适用（配置：ECUC_BswM_01072）：ECUC_BswM_01066–01070、01088 |
 | EthSM 输入 | 不适用（配置：ECUC_BswM_00942）：ECUC_BswM_00860、00873 |

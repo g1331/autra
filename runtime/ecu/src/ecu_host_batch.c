@@ -16,6 +16,13 @@
 #include <unistd.h>
 #endif
 
+/* === Private Macros ===================================================== */
+#if defined(DCM_RESTART_SUPPORT) && (DCM_RESTART_SUPPORT == STD_ON)
+#define ECU_HOST_STORE_ENABLED STD_ON
+#else
+#define ECU_HOST_STORE_ENABLED ECU_TARGET_PERSISTENCE
+#endif
+
 /* === Private Functions ================================================== */
 /* The only input consumer owns this private platform read boundary. */
 static int read_byte(char *byte)
@@ -240,9 +247,9 @@ int main(int argc, char *argv[])
     Os_HostHandleType thread;
     if (argc != 1) {
         if ((argc != 3) || (strcmp(argv[1], "--nv-store") != 0) || (argv[2][0] == '\0') ||
-            (ECU_TARGET_PERSISTENCE == STD_OFF)) {
+            (ECU_HOST_STORE_ENABLED == STD_OFF)) {
             static const char usage[] =
-                "usage: ecu_host_batch [--nv-store <dir>] (requires NvM/Fee configuration)\n";
+                "usage: ecu_host_batch [--nv-store <dir>] (requires NvM/Fee or Dcm restart)\n";
             (void)Os_HostWriteBytes(1, usage, sizeof(usage) - 1u);
             return 2;
         }

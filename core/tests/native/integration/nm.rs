@@ -80,7 +80,7 @@ fn prepare_project(
     .unwrap()
 }
 
-fn run(
+pub(super) fn run(
     binary: &Path,
     directory: &Path,
     protocol: &str,
@@ -126,7 +126,7 @@ fn run(
     (stdout, fs::read_to_string(outcome.stderr).unwrap())
 }
 
-fn state(output: &str, epoch: u64, channel: u8, name: &str) -> u8 {
+pub(super) fn state(output: &str, epoch: u64, channel: u8, name: &str) -> u8 {
     let prefix = format!("NM_STATE epoch={epoch} ");
     let channel = format!("channel={channel}");
     let record = output

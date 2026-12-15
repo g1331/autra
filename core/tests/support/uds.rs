@@ -54,7 +54,12 @@ fn append(sources: &mut [InputSource], file: &str, tag: &str, parent: &str, end:
         file,
         |node| named(node, tag, parent),
         |xml| {
-            let end = xml.rfind(end).unwrap();
+            let end = if end == "</PARAMETER-VALUES>" {
+                xml.find(end)
+            } else {
+                xml.rfind(end)
+            }
+            .unwrap();
             format!("{}{data}{}", &xml[..end], &xml[end..])
         },
     );
@@ -872,4 +877,212 @@ pub(crate) fn snapshot_records(mut sources: Vec<InputSource>, threshold: &str) -
         &"00".repeat(13),
     );
     sources
+}
+
+pub(crate) fn control_sources() -> Vec<InputSource> {
+    let mut s = super::nm::attach(sources(), 1, 1, false, false);
+    let tag = "ECUC-CONTAINER-VALUE";
+    let file = "ecuc.arxml";
+    let children = "</SUB-CONTAINERS>";
+    let params = "</PARAMETER-VALUES>";
+    let sub = format!("{SERVICE}/DcmDsdSubService");
+    let make_sub = |sid: u8, id: u8| {
+        let access = match (sid, id) {
+            (40, 1) => reference(&sub, "DcmDsdSubServiceSecurityLevelRef", SECURITY),
+            (40, 2) => reference(
+                &sub,
+                "DcmDsdSubServiceSessionLevelRef",
+                "Dcm/Config/Dsp/Sessions/DCM_DEFAULT_SESSION",
+            ),
+            _ => String::new(),
+        };
+        config(
+            &format!("Control{id}"),
+            &sub,
+            &fields(
+                &sub,
+                &[
+                    ("DcmDsdSubServiceId", "INTEGER", &id.to_string()),
+                    ("DcmDsdSubServiceUsed", "BOOLEAN", "true"),
+                ],
+            ),
+            &access,
+            "",
+        )
+    };
+    append(
+        &mut s,
+        file,
+        tag,
+        "SessionControl",
+        children,
+        &make_sub(16, 2),
+    );
+    for (id, subs) in [(17, &[1, 3][..]), (40, &[0, 1, 2, 3][..])] {
+        let rights = if id == 40 {
+            reference(SERVICE, "DcmDsdSidTabSessionLevelRef", EXTENDED)
+        } else {
+            String::new()
+        };
+        let row = config(
+            &format!("Sid{id:02X}"),
+            SERVICE,
+            &fields(
+                SERVICE,
+                &[
+                    ("DcmDsdSidTabServiceId", "INTEGER", &id.to_string()),
+                    ("DcmDsdServiceUsed", "BOOLEAN", "true"),
+                    ("DcmDsdSidTabSubfuncAvail", "BOOLEAN", "true"),
+                ],
+            ),
+            &rights,
+            &subs
+                .iter()
+                .copied()
+                .map(|sub| make_sub(id, sub))
+                .collect::<String>(),
+        );
+        append(&mut s, file, tag, "Services", children, &row);
+    }
+    let session = subtree(&s, file, tag, "DCM_EXTENDED_DIAGNOSTIC_SESSION")
+        .replace("DCM_EXTENDED_DIAGNOSTIC_SESSION", "DCM_PROGRAMMING_SESSION")
+        .replace("<VALUE>3</VALUE>", "<VALUE>2</VALUE>")
+        .replace("DCM_NO_BOOT", "DCM_OEM_BOOT");
+    append(&mut s, file, tag, "Sessions", children, &session);
+    let main = "Dcm/DcmConfigSet/DcmDsl/DcmDslProtocol/DcmDslProtocolRow/DcmDslConnection/DcmDslMainConnection";
+    append(
+        &mut s,
+        file,
+        tag,
+        "Physical",
+        params,
+        &field(main, "DcmDslProtocolRxTesterSourceAddr", "INTEGER", "241"),
+    );
+    let reset = format!("{DSP}/DcmDspEcuReset");
+    let row = format!("{reset}/DcmDspEcuResetRow");
+    let rows = [("1", "AFTER_RESET"), ("3", "BEFORE_RESET")]
+        .map(|(id, timing)| {
+            config(
+                &format!("Reset{id}"),
+                &row,
+                &fields(
+                    &row,
+                    &[
+                        ("DcmDspEcuResetId", "INTEGER", id),
+                        ("DcmResponseToEcuReset", "ENUMERATION", timing),
+                    ],
+                ),
+                "",
+                "",
+            )
+        })
+        .concat();
+    append(
+        &mut s,
+        file,
+        tag,
+        "Dsp",
+        children,
+        &config("Reset", &reset, "", "", &rows),
+    );
+    let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
+    let selected = config(
+        "Features",
+        features,
+        &field(features, "NmComControlEnabled", "BOOLEAN", "true"),
+        "",
+        "",
+    );
+    let global = config("Global", "Nm/NmGlobalConfig", "", "", "");
+    change(
+        &mut s,
+        file,
+        &global,
+        &config("Global", "Nm/NmGlobalConfig", "", "", &selected),
+    );
+    let control = format!("{DSP}/DcmDspComControl");
+    let rows = ["All", "Specific"]
+        .map(|kind| {
+            let row = format!("{control}/DcmDspComControl{kind}Channel");
+            let mut params = field(
+                &row,
+                &format!("DcmDspComControl{kind}ChannelUsed"),
+                "BOOLEAN",
+                "true",
+            );
+            if kind == "Specific" {
+                params += &field(&row, "DcmDspSubnetNumber", "INTEGER", "2");
+            }
+            config(
+                kind,
+                &row,
+                &params,
+                &reference(
+                    &row,
+                    &format!("DcmDsp{kind}ComMChannelRef"),
+                    "ComM/Config/Host",
+                ),
+                "",
+            )
+        })
+        .concat();
+    append(
+        &mut s,
+        file,
+        tag,
+        "Dsp",
+        children,
+        &config("Control", &control, "", "", &rows),
+    );
+    parameter(&mut s, "General", "ComSupportedIPduGroups", "2");
+    let rx = subtree(&s, file, tag, "RxGroup");
+    let tx = rx
+        .replace("RxGroup", "TxGroup")
+        .replace("<VALUE>0</VALUE>", "<VALUE>1</VALUE>");
+    change(&mut s, file, &rx, &format!("{rx}{tx}"));
+    xml_edit(
+        &mut s,
+        file,
+        |n| {
+            named(n, tag, "TxValuePdu")
+                && n.children()
+                    .any(|c| c.text().is_some_and(|t| t.ends_with("/ComIPdu")))
+        },
+        |xml| {
+            xml.replace(
+                "</REFERENCE-VALUES>",
+                &format!(
+                    "{}</REFERENCE-VALUES>",
+                    reference(
+                        "Com/ComConfig/ComIPdu",
+                        "ComIPduGroupRef",
+                        "Com/Config/TxGroup"
+                    )
+                ),
+            )
+        },
+    );
+    for flag in ["BswMDcmEnabled", "BswMNmEnabled"] {
+        parameter(&mut s, "General", flag, "true");
+    }
+    let port = subtree(&s, file, tag, "CurrentMode")
+        .replace("CurrentMode", "DiagnosticMode")
+        .replace("BswMComMIndication", "BswMDcmComModeRequest")
+        .replace("BswMComMChannelRef", "BswMDcmComMChannelRef")
+        .replace("COMM_NO_COMMUNICATION", "DCM_ENABLE_RX_TX_NORM_NM");
+    append(&mut s, file, tag, "Arbitration", children, &port);
+    append(
+        &mut s,
+        file,
+        tag,
+        "Global",
+        params,
+        &field(
+            "CanNm/CanNmGlobalConfig",
+            "CanNmComControlEnabled",
+            "BOOLEAN",
+            "true",
+        ),
+    );
+    s
 }

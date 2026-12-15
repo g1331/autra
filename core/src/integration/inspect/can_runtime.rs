@@ -823,6 +823,14 @@ pub(in crate::integration) fn profile_header(
                 format!("{}u", tp.uds.routines.len().max(1)),
             ),
         ];
+        if !tp.uds.control.sub.is_empty() {
+            if tp.uds.control.subnets != 0 {
+                dcm.push(("DCM_COMM_CONTROL", "STD_ON".to_owned()));
+            }
+            if tp.uds.control.boot != 0 || tp.uds.services.iter().any(|s| s.sid == 0x11) {
+                dcm.push(("DCM_RESTART_SUPPORT", "STD_ON".to_owned()));
+            }
+        }
         if tp.uds.dem_client.is_some() {
             dcm.push(("DCM_DEM_SUPPORT", "STD_ON".to_owned()));
             if tp

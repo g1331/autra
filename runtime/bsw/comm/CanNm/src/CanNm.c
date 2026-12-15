@@ -4,6 +4,7 @@
 
 /* === Includes =========================================================== */
 #include "CanNm.h"
+#include "Ecu_ProfileConfig.h"
 #include "CanNm_Cfg.h"
 #include "CanIf.h"
 #include "Det.h"
@@ -67,6 +68,8 @@ typedef struct {
     uint32 state_time;        /**< Repeat Message or Prepare Bus-Sleep time remaining. */
     uint32 network_time;      /**< Network timeout, valid only in Network Mode. */
     uint32 cycle_time;        /**< Until next transmission in a transmitting state. */
+    boolean tx_disabled;      /**< Freeze the NM cycle and timeout while disabled. */
+    boolean rx_disabled;      /**< Project integration policy, independent of NM transmission. */
     boolean requested;        /**< Local request, only in active mode. */
     boolean passive_start;    /**< Accepted start to consume in the next main call. */
     boolean repeat_requested; /**< A local request sets the outgoing CBV bit. */
@@ -255,7 +258,9 @@ CanNm_NetworkStep(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *
     } else {
         /* No request or repeat timer changes the Network state. */
     }
-    if (state->rx_pending || state->tx_confirmed) {
+    if (state->tx_disabled) {
+        /* SWS_CanNm_00174: keep repeat time running but suspend network timeout. */
+    } else if (state->rx_pending || state->tx_confirmed) {
         state->network_time = config->timeout;
     } else if (CanNm_Elapsed(&state->network_time)) {
         if (state->state == NM_STATE_READY_SLEEP) {
@@ -358,7 +363,7 @@ static CANNM_CODE void CanNm_RunChannel(const CanNm_ConfigType *config, uint16 s
         (state->state == NM_STATE_REPEAT_MESSAGE) || (state->state == NM_STATE_NORMAL_OPERATION);
     const boolean started_repeat =
         (previous != NM_STATE_REPEAT_MESSAGE) && (state->state == NM_STATE_REPEAT_MESSAGE);
-    const boolean send = (!config->passive) && transmitting &&
+    const boolean send = (!config->passive) && !state->tx_disabled && transmitting &&
         (started_repeat ? (state->cycle_time == 0u) : CanNm_Elapsed(&state->cycle_time));
     const uint8 cbv = state->repeat_requested ? CANNM_REPEAT_BIT : 0u;
     if (send) {
@@ -439,6 +444,8 @@ CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
         CanNm_ChannelStateType *state = &cannm_state[slot];
         if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR)) {
             error = CANNM_E_PARAM_POINTER;
+        } else if (state->rx_disabled) {
+            /* Project 0x28 policy: no wakeup, timer refresh or repeat from this frame. */
         } else if (PduInfoPtr->SduLength == config->length) {
             const uint8 cbv = (uint8)config->cbv;
             state->rx_pending = TRUE;
@@ -517,3 +524,50 @@ CANNM_CODE void CanNm_MainFunction(void)
 }
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+static CANNM_CODE Std_ReturnType CanNm_Control(NetworkHandleType network, boolean disabled)
+{
+    Std_ReturnType result = E_NOT_OK;
+    uint8 error = 0u;
+    SchM_Enter_CanNm_CANNM_STATE();
+    const uint16 slot = CanNm_Channel(network, &error);
+    if (slot < CANNM_CHANNEL_CAPACITY) {
+        CanNm_ChannelStateType *state = &cannm_state[slot];
+        if ((CanNm_Mode(state->state) == NM_MODE_NETWORK) && (disabled || state->tx_disabled)) {
+            state->tx_disabled = disabled;
+            state->cycle_time = 0u;
+            state->network_time = cannm_config->channels[slot].timeout;
+            result = E_OK;
+        }
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    CanNm_Report(disabled ? 0x04u : 0x05u, error);
+    return result;
+}
+
+CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
+{
+    uint8 error = 0u;
+    SchM_Enter_CanNm_CANNM_STATE();
+    const uint16 slot = CanNm_Channel(network, &error);
+    if (slot < CANNM_CHANNEL_CAPACITY) {
+        cannm_state[slot].rx_disabled = disabled;
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    CanNm_Report(CANNM_SID_RX, error);
+}
+
+CANNM_CODE Std_ReturnType CanNm_DisableCommunication(NetworkHandleType nmChannelHandle)
+{
+    return CanNm_Control(nmChannelHandle, TRUE);
+}
+
+CANNM_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelHandle)
+{
+    return CanNm_Control(nmChannelHandle, FALSE);
+}
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+#endif

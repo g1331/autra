@@ -372,7 +372,14 @@ fn dcm_optional_interfaces_require_an_explicitly_supported_configuration() {
         } else {
             object.to_owned()
         };
-        if name == "DcmDspDidSize" {
+        if matches!(name, "DcmDspComControl" | "DcmDspEcuReset") {
+            rejected_at(
+                &sources,
+                "DIAGNOSTIC_SERVICE_CONFIGURATION",
+                "ecuc.arxml",
+                "/Configuration/Dcm/Config/Dsl/Protocols/UdsOnCan",
+            );
+        } else if name == "DcmDspDidSize" {
             rejected_at(
                 &sources,
                 "TARGET_PARAMETER_UNSUPPORTED",
@@ -707,14 +714,20 @@ fn dcm_access_filters_and_referenced_dids_are_refused_before_generation() {
             &format!("REFERENCE:{destination}"),
             "",
         );
-        if parameter_name == "DcmDsdSidTabSessionLevelRef" {
+        if matches!(
+            parameter_name,
+            "DcmDsdSidTabSessionLevelRef" | "DcmDsdSubServiceSessionLevelRef"
+        ) {
             rejected_at(
                 &sources,
                 "DIAGNOSTIC_SERVICE_CONFIGURATION",
                 "ecuc.arxml",
                 object,
             );
-        } else if parameter_name == "DcmDsdSidTabSecurityLevelRef" {
+        } else if matches!(
+            parameter_name,
+            "DcmDsdSidTabSecurityLevelRef" | "DcmDsdSubServiceSecurityLevelRef"
+        ) {
             let errors = build(&sources)
                 .err()
                 .expect("session reference cannot target security");

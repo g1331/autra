@@ -304,8 +304,15 @@ pub(super) fn emit_schm_main_and_package_outputs(
     outputs.emit(ECU, "src/Ecu_RuntimeConfig.c", config.render())?;
     let mode_scope = memmap::dcm_scope(composition);
     let path = "src/SchM_Main.c";
-    let (mode_data, mode_functions) =
-        mode_binding::storage(composition, mode_scope, authentication_group);
+    let (mode_data, mode_functions) = mode_binding::storage(
+        composition,
+        mode_scope,
+        authentication_group,
+        description
+            .diagnostic_transport
+            .as_ref()
+            .map(|tp| &tp.uds.control),
+    );
     let lifecycle = outputs::render(
         outputs.template(ECU, path)?,
         path,

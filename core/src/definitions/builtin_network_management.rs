@@ -61,6 +61,7 @@ fn can_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container(global, 1, Some(1))?;
     a.container(channel, 1, None)?;
     a.floats(global, "CanNmMainFunctionPeriod", None, 1)?;
+    a.booleans(global, "CanNmComControlEnabled", 0)?;
     a.booleans(global, "CanNmPassiveModeEnabled", 1)?;
     a.integers(channel, "CanNmImmediateNmTransmissions", "0", U8, 1)?;
     a.integers(channel, "CanNmNodeId", "0", U8, 1)?;
@@ -96,6 +97,9 @@ fn can_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
 fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container("Nm", 0, Some(1))?;
     a.container("Nm/NmGlobalConfig", 1, Some(1))?;
+    let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
+    a.container(features, 0, Some(1))?;
+    a.booleans(features, "NmComControlEnabled", 1)?;
     let channel = "Nm/NmChannelConfig";
     let bus_type = "Nm/NmChannelConfig/NmBusType";
     let bus = "Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig";

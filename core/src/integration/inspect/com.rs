@@ -228,19 +228,26 @@ pub(in crate::integration) fn inspect(
         containers(graph, "ComGeneral"),
         "COM_CONFIGURATION",
     )?;
-    let group = unique(
-        graph,
-        config,
-        containers(graph, "ComIPduGroup"),
-        "COM_RX_GROUP",
-    )?;
+    let mut groups = containers(graph, "ComIPduGroup");
+    let control = !containers(graph, "DcmDspComControl").is_empty();
+    groups.sort_by_key(|g| value(graph, *g, "ComIPduGroupHandleId", false));
+    if groups.len() != if control { 2 } else { 1 }
+        || (control
+            && (value(graph, groups[1], "ComIPduGroupHandleId", false) != Some("1")
+                || !graph.within(groups[1], config)
+                || !values(graph, groups[1], "ComIPduGroupGroupRef", true).is_empty()))
+    {
+        return Err(fail(graph, config, "COM_RX_GROUP"));
+    }
+    let group = groups[0];
+    let tx_group = groups.get(1).map(|g| graph.elements[*g].object.as_str());
     let handle = value(graph, group, "ComIPduGroupHandleId", false)
         .and_then(|text| text.parse::<u16>().ok());
     if !graph.within(group, config)
         || handle != Some(0)
         || value(graph, general, "ComSupportedIPduGroups", false)
             .and_then(|text| text.parse::<u16>().ok())
-            != Some(1)
+            != Some(groups.len() as u16)
         || !values(graph, group, "ComIPduGroupGroupRef", true).is_empty()
     {
         return Err(fail(graph, group, "COM_RX_GROUP"));
@@ -321,7 +328,7 @@ pub(in crate::integration) fn inspect(
         let required = if receive {
             vec![graph.elements[group].object.as_str()]
         } else {
-            Vec::new()
+            tx_group.into_iter().collect()
         };
         match value(graph, pdu, "ComIPduSignalProcessing", false) {
             Some("IMMEDIATE") => {}

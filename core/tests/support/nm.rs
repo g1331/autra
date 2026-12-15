@@ -520,6 +520,16 @@ pub(crate) fn sources(
     if channels == 2 {
         super::mainline::add_second_comm_user(&mut sources);
     }
+    attach(sources, channels, nm_count, passive, dem)
+}
+
+pub(crate) fn attach(
+    mut sources: Vec<InputSource>,
+    channels: usize,
+    nm_count: usize,
+    passive: bool,
+    dem: bool,
+) -> Vec<InputSource> {
     configure_modes(&mut sources, passive, nm_count);
     schedule(&mut sources, channels, nm_count != 0);
     let handles = frame_routes(&mut sources, nm_count, passive);

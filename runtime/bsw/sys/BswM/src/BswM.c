@@ -10,9 +10,32 @@
 #include "BswM_CanSM.h"
 #endif
 #include "SchM_BswM.h"
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#include "BswM_Dcm.h"
+#include "Com.h"
+#include "CanNm.h"
+#include "Nm.h"
+#endif
 
 /* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if !defined(COM_AR_RELEASE_MAJOR_VERSION) || !defined(COM_AR_RELEASE_MINOR_VERSION)
+#error "BswM.c -> Com.h: missing AUTOSAR release"
+#elif (COM_AR_RELEASE_MAJOR_VERSION != 4U) || (COM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM.c -> Com.h: incompatible AUTOSAR release"
+#endif
+#if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
+#error "BswM.c -> CanNm.h: missing AUTOSAR release"
+#elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM.c -> CanNm.h: incompatible AUTOSAR release"
+#endif
+#if !defined(NM_AR_RELEASE_MAJOR_VERSION) || !defined(NM_AR_RELEASE_MINOR_VERSION)
+#error "BswM.c -> Nm.h: missing AUTOSAR release"
+#elif (NM_AR_RELEASE_MAJOR_VERSION != 4U) || (NM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM.c -> Nm.h: incompatible AUTOSAR release"
+#endif
+#endif
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "BswM.c -> SchM_BswM.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
@@ -21,9 +44,10 @@
 
 /* === Private Types ====================================================== */
 typedef struct {
-    ComM_ModeType mode; /**< Latest indication for this port. */
-    uint32 postponed;   /**< Inputs awaiting arbitration. */
-    uint8 cansm;        /**< Independent CanSM input, reset by Init. */
+    ComM_ModeType mode;  /**< Latest indication for this port. */
+    uint32 postponed;    /**< Inputs awaiting arbitration. */
+    boolean nm_disabled; /**< Last successful NM transmit action on this port. */
+    uint8 cansm;         /**< Independent CanSM input, reset by Init. */
 } BswM_PortType;
 
 /* === Private Data ======================================================= */
@@ -59,6 +83,7 @@ static BSWM_CODE void BswM_ResetPorts(void)
         bswm_ports[i].mode = COMM_NO_COMMUNICATION;
         bswm_ports[i].postponed = 0u;
         bswm_ports[i].cansm = 0u;
+        bswm_ports[i].nm_disabled = FALSE;
     }
 }
 
@@ -221,6 +246,61 @@ BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *st
     }
     SchM_Exit_BswM_BSWM_STATE();
     return result;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+BSWM_CODE void BswM_Dcm_CommunicationMode_CurrentState(
+    NetworkHandleType Network,
+    Dcm_CommunicationModeType RequestedMode)
+{
+    const boolean stop_tx = (RequestedMode & 1u) != 0u;
+    const boolean stop_rx = (RequestedMode & 2u) != 0u;
+    boolean change = FALSE;
+    void (*failed)(NetworkHandleType Network) = NULL_PTR;
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(Network);
+    if (slot < COMM_CHANNEL_CAPACITY) {
+        change = bswm_ports[slot].nm_disabled != stop_tx;
+        failed = bswm_configuration->action_failed;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    if ((slot < COMM_CHANNEL_CAPACITY) && (RequestedMode <= 11u)) {
+        /* The generator validates one CAN channel with Rx group 0 and Tx group 1. */
+        if ((RequestedMode < 4u) || (RequestedMode >= 8u)) {
+            if (stop_tx) {
+                Com_IpduGroupStop(1u);
+            } else {
+                Com_IpduGroupStart(1u, FALSE);
+            }
+            if (stop_rx) {
+                Com_IpduGroupStop(0u);
+            } else {
+                Com_IpduGroupStart(0u, FALSE);
+                Com_EnableReceptionDM(0u);
+            }
+        }
+        if (RequestedMode >= 4u) {
+            CanNm_SetRxDisabled(Network, stop_rx);
+            if (change) {
+                const Std_ReturnType status =
+                    stop_tx ? Nm_DisableCommunication(Network) : Nm_EnableCommunication(Network);
+                if (status == E_OK) {
+                    SchM_Enter_BswM_BSWM_STATE();
+                    bswm_ports[slot].nm_disabled = stop_tx;
+                    SchM_Exit_BswM_BSWM_STATE();
+                } else if (failed != NULL_PTR) {
+                    failed(Network);
+                } else {
+                    /* No optional error observer. */
+                }
+            }
+        }
+    }
 }
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

@@ -65,3 +65,42 @@ fn uds_configuration_rejects_inconsistent_lengths_access_and_bindings() {
         "/Configuration/Dcm/Config/Dsl/RxBuffer",
     );
 }
+
+#[test]
+fn communication_control_and_restart_plan() {
+    let sources = crate::support::uds::control_sources();
+    build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
+    for boot in [
+        "DCM_SYS_BOOT",
+        "DCM_OEM_BOOT_RESPAPP",
+        "DCM_SYS_BOOT_RESPAPP",
+    ] {
+        let mut valid = sources.clone();
+        crate::support::mainline::parameter(
+            &mut valid,
+            "DCM_PROGRAMMING_SESSION",
+            "DcmDspSessionForBoot",
+            boot,
+        );
+        build(&valid).unwrap_or_else(|e| panic!("{boot}: {e:#?}"));
+    }
+    for (owner, key, value) in [
+        ("Specific", "DcmDspSubnetNumber", "15"),
+        ("General", "BswMDcmEnabled", "false"),
+        ("Global", "CanNmComControlEnabled", "false"),
+        ("Features", "NmComControlEnabled", "false"),
+        // Rejects: ECUC_Nm_00242 => SWS_Nm_00286, 00287
+        ("Channel0", "NmPassiveModeEnabled", "true"),
+        (
+            "DCM_PROGRAMMING_SESSION",
+            "DcmDspSessionForBoot",
+            "DCM_NO_BOOT",
+        ),
+        ("UdsOnCan", "DcmSendRespPendOnRestart", "true"),
+        ("Reset1", "DcmDspEcuResetId", "3"),
+    ] {
+        let mut invalid = sources.clone();
+        crate::support::mainline::parameter(&mut invalid, owner, key, value);
+        assert!(build(&invalid).is_err(), "{key}={value}");
+    }
+}

@@ -23,6 +23,49 @@ typedef struct {
     uint64 security; /**< Accepted security level bits. */
 } Dcm_AccessType;
 
+/** R24-11 SWS_Dcm_00988. Never persist the native padding of this structure. */
+typedef struct {
+    uint16 ConnectionId;          /**< Configured Dsl connection. */
+    uint16 TesterAddress;         /**< Configured tester source address. */
+    uint8 Sid;                    /**< Original service. */
+    uint8 SubFncId;               /**< Original subfunction without suppression bit. */
+    boolean ReprogrammingRequest; /**< Jump to bootloader. */
+    boolean ApplUpdated;          /**< Application was updated. */
+    boolean ResponseRequired;     /**< Final response is still outstanding. */
+} Dcm_ProgConditionsType;
+/** Startup result from the integrator. */
+typedef uint8 Dcm_EcuStartModeType;
+#define DCM_COLD_START 0u /**< No retained request. */
+#define DCM_WARM_START 1u /**< Retained request available. */
+/** SWS_Dcm_00981 communication mode, 0 through 11. */
+typedef uint8 Dcm_CommunicationModeType;
+
+/** Subservice permissions are independent of the parent SID. */
+typedef struct {
+    uint8 sid;             /**< Parent service. */
+    uint8 sub;             /**< Subservice identifier. */
+    Dcm_AccessType access; /**< Independent subservice access. */
+} Dcm_SubAccessType;
+
+/** Single validated connection and its application and NM groups. */
+typedef struct {
+    const Dcm_SubAccessType *rules; /**< Selected subservices. */
+    uint16 count;                   /**< Number of rules. */
+    uint8 boot;                     /**< OEM or supplier prepare mode, zero if absent. */
+    uint8 after;       /**< Bits for hard, programming and soft responses after restart. */
+    uint16 connection; /**< Dsl connection ID. */
+    uint16 tester;     /**< Tester address. */
+    uint16 subnets;    /**< All, specific and receiving-network selectors. */
+    Std_ReturnType (*switch_mode)(uint8 mode); /**< Immediate SchM network switch. */
+    void (*notify)(uint8 Network, Dcm_CommunicationModeType RequestedMode); /**< BswM input. */
+    Std_ReturnType (*reset)(uint8 mode); /**< DcmEcuReset publisher. */
+    Std_ReturnType (*store)(
+        Dcm_OpStatusType OpStatus,
+        const Dcm_ProgConditionsType *ProgConditions); /**< Synchronous retained record commit. */
+    Dcm_EcuStartModeType (*load)(
+        Dcm_ProgConditionsType *ProgConditions); /**< Non-consuming startup query. */
+} Dcm_ControlConfigType;
+
 /** One enabled DSD row for an extended service; subfunction bits exclude SPRMIB. */
 typedef struct {
     uint8 sid;             /**< Diagnostic service identifier. */
@@ -106,7 +149,8 @@ typedef struct {
     const Dcm_RoutineConfigType *routines;  /**< Configured routine rows. */
     uint16 routine_count;                   /**< Number of routine rows. */
     uint8 dem_client;                       /**< Client shared by configured DTC services. */
-    uint32 p2_star_ticks; /**< Positive P2* interval in Dcm_MainFunction periods. */
+    uint32 p2_star_ticks;                 /**< Positive P2* interval in Dcm_MainFunction periods. */
+    const Dcm_ControlConfigType *control; /**< Optional 0x28 and restart integration. */
 } Dcm_UdsConfigType;
 
 #endif
