@@ -140,13 +140,139 @@ fn snapshot_records_require_an_exact_nvm_image_and_matching_reader() {
         issues.iter().any(|i| i.code == "DEM_NVM_BLOCK_LAYOUT"),
         "{issues:?}"
     );
-    let mut wrong = sources;
+    let mut wrong = sources.clone();
     parameter(&mut wrong, "ValueDid", "DemDidIdentifier", "4661");
     let issues = build(&wrong).err().unwrap();
     assert!(
         issues.iter().any(|i| i.code == "DEM_FREEZE_FRAME_READER"),
         "{issues:?}"
     );
+}
+
+#[test]
+fn snapshot_records_reject_unsupported_r24_11_options() {
+    use autosar_config_core::integration::InputSource;
+    use autosar_config_core::model::Severity;
+    use autosar_config_core::project_model::ValidationScope;
+
+    let sources = crate::support::uds::snapshot_records(crate::support::uds::sources(), "1");
+    let assert_rejected = |label: &str, invalid: &[InputSource]| {
+        let validation = normal_validation(invalid);
+        let def_errors: Vec<_> = validation
+            .diagnostics
+            .iter()
+            .filter(|d| {
+                matches!(d.scope, ValidationScope::Definition)
+                    && matches!(d.severity, Severity::Error)
+            })
+            .collect();
+        assert!(
+            def_errors.is_empty(),
+            "{label}: expected R24-11 definition validation to accept value, got {def_errors:?}"
+        );
+        assert!(
+            validation.diagnostics.iter().any(|d| {
+                matches!(d.scope, ValidationScope::TargetGeneration)
+                    && d.code == "DEM_FREEZE_FRAME_CONFIGURATION"
+                    && d.path
+                        .as_deref()
+                        .is_some_and(|path| path.ends_with("/Dem/Config/SnapshotAttributes"))
+            }),
+            "{label}: expected target-generation rejection, got {:?}",
+            validation.diagnostics
+        );
+        let issues = build(invalid)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: expected inspect rejection"));
+        assert!(
+            issues.iter().any(|issue| {
+                issue.code == "DEM_FREEZE_FRAME_CONFIGURATION"
+                    && issue
+                        .object
+                        .as_deref()
+                        .is_some_and(|path| path.ends_with("/Dem/Config/SnapshotAttributes"))
+            }),
+            "{label}: {issues:?}"
+        );
+    };
+
+    for (owner, field, value) in [
+        (
+            "Record",
+            "DemFreezeFrameRecordUpdate",
+            "DEM_UPDATE_RECORD_YES",
+        ),
+        (
+            "Record",
+            "DemFreezeFrameRecordTrigger",
+            "DEM_TRIGGER_ON_TEST_FAILED",
+        ),
+        ("Record", "DemFreezeFrameRecordNumber", "0"),
+        ("Environment", "DemDataElementDataType", "UINT8"),
+        ("Environment", "DemDataElementArraySize", "65536"),
+    ] {
+        let mut invalid = sources.clone();
+        parameter(&mut invalid, owner, field, value);
+        assert_rejected(&format!("{field}={value}"), &invalid);
+    }
+
+    for (tag, field) in [
+        ("ECUC-NUMERICAL-PARAM-VALUE", "DemDataElementArraySize"),
+        ("ECUC-TEXTUAL-PARAM-VALUE", "DemDataElementReadFnc"),
+    ] {
+        let mut invalid = sources.clone();
+        xml_edit(
+            &mut invalid,
+            "ecuc.arxml",
+            |node| {
+                node.tag_name().name() == tag
+                    && node.children().any(|child| {
+                        child.has_tag_name("DEFINITION-REF")
+                            && child
+                                .text()
+                                .is_some_and(|text| text.ends_with(&format!("/{field}")))
+                    })
+            },
+            |_| String::new(),
+        );
+        assert_rejected(&format!("omitted {field}"), &invalid);
+    }
+
+    let mut multi_element = sources;
+    let extra_env = subtree(
+        &multi_element,
+        "ecuc.arxml",
+        "ECUC-CONTAINER-VALUE",
+        "Environment",
+    )
+    .replace(
+        "<SHORT-NAME>Environment</SHORT-NAME>",
+        "<SHORT-NAME>EnvironmentSecondary</SHORT-NAME>",
+    );
+    let existing_env = subtree(
+        &multi_element,
+        "ecuc.arxml",
+        "ECUC-CONTAINER-VALUE",
+        "Environment",
+    );
+    change(
+        &mut multi_element,
+        "ecuc.arxml",
+        &existing_env,
+        &format!("{existing_env}{extra_env}"),
+    );
+    xml_edit(
+        &mut multi_element,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "ValueDid"),
+        |xml| {
+            xml.replace(
+                "</REFERENCE-VALUES>",
+                r#"<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Dem/DemGeneral/DemDidClass/DemDidDataElementClassRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Dem/General/EnvironmentSecondary</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES>"#,
+            )
+        },
+    );
+    assert_rejected("multiple DemDidDataElementClassRef", &multi_element);
 }
 
 #[test]

@@ -767,8 +767,7 @@ pub(crate) fn snapshot_records(mut sources: Vec<InputSource>, threshold: &str) -
             "ValueDid",
             did,
             &field(did, "DemDidIdentifier", "INTEGER", "4660"),
-            &reference(did, "DemDidDataElementClassRef", "Dem/General/Environment")
-                .replace("ECUC-REFERENCE-DEF", "ECUC-CHOICE-REFERENCE-DEF"),
+            &reference(did, "DemDidDataElementClassRef", "Dem/General/Environment"),
             "",
         ),
         config(
@@ -985,21 +984,7 @@ pub(crate) fn control_sources() -> Vec<InputSource> {
         children,
         &config("Reset", &reset, "", "", &rows),
     );
-    let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
-    let selected = config(
-        "Features",
-        features,
-        &field(features, "NmComControlEnabled", "BOOLEAN", "true"),
-        "",
-        "",
-    );
-    let global = config("Global", "Nm/NmGlobalConfig", "", "", "");
-    change(
-        &mut s,
-        file,
-        &global,
-        &config("Global", "Nm/NmGlobalConfig", "", "", &selected),
-    );
+    parameter(&mut s, "Features", "NmComControlEnabled", "true");
     let control = format!("{DSP}/DcmDspComControl");
     let rows = ["All", "Specific"]
         .map(|kind| {
@@ -1071,18 +1056,6 @@ pub(crate) fn control_sources() -> Vec<InputSource> {
         .replace("BswMComMChannelRef", "BswMDcmComMChannelRef")
         .replace("COMM_NO_COMMUNICATION", "DCM_ENABLE_RX_TX_NORM_NM");
     append(&mut s, file, tag, "Arbitration", children, &port);
-    append(
-        &mut s,
-        file,
-        tag,
-        "Global",
-        params,
-        &field(
-            "CanNm/CanNmGlobalConfig",
-            "CanNmComControlEnabled",
-            "BOOLEAN",
-            "true",
-        ),
-    );
+    parameter(&mut s, "Global", "CanNmComControlEnabled", "true");
     s
 }

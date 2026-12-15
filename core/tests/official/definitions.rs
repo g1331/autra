@@ -78,8 +78,9 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
     let mut failures = Vec::new();
     let mut defaults = 0;
     let mut without_defaults = 0;
-    // The fixed MOD leaves controller ISR binding and inline host ROM default bytes
-    // up to the implementation. These four Autra vendor fields are exercised by host tests.
+    // The fixed MOD leaves controller ISR binding, inline host ROM default bytes,
+    // and direct Com Rx timeout-to-Dem event binding up to the implementation.
+    // These six Autra vendor fields are exercised by host tests.
     let autra_host_extension = |id: &str| {
         matches!(
             id,
@@ -87,6 +88,8 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
                 | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrSource"
                 | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrPriority"
                 | "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/AutraNvMRomDefaultHex"
+                | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/AutraComTimeoutEventRef"
+                | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/AutraComTimeoutEventRef"
         )
     };
     for expected in catalog.definitions().filter(|entry| {
