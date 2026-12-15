@@ -1,5 +1,7 @@
 use autosar_config_core::Workspace;
+use autosar_config_core::arxml::diagnostics::DiagnosticChange;
 use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
+use autosar_config_core::odx::{ODX_MODEL_VERSION, validate_odx_d_xml};
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -356,11 +358,131 @@ fn cli_help_version_and_argument_errors() {
     assert!(help_text.contains("validate"));
     assert!(help_text.contains("generate"));
     assert!(help_text.contains("export-dbc"));
+    assert!(help_text.contains("export-odx"));
     assert!(help_text.contains("inspect"));
+
+    let odx_help = Command::new(autra_bin())
+        .args(["export-odx", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(odx_help.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&odx_help.stdout).contains("export-odx <project> --out <path>")
+    );
 
     let bad_flag = Command::new(autra_bin())
         .args(["validate", "demo.autra", "--unknown-flag"])
         .output()
         .unwrap();
     assert_eq!(bad_flag.status.code(), Some(2));
+}
+
+#[test]
+fn cli_export_odx_roundtrip_mutation_sync_and_rejects_no_diagnostics() {
+    let dir = temp_dir("export-odx");
+    let project_dir = dir.join("project");
+    let mut workspace = Workspace::create(&project_dir, "CliOdxEcu").unwrap();
+    let manifest = workspace.project_manifest_path().unwrap().to_path_buf();
+
+    // 1. Export baseline ODX-D via CLI and confirm byte-for-byte match with core API.
+    let odx_v1 = dir.join("out/v1.odx-d");
+    let out1 = Command::new(autra_bin())
+        .args([
+            "export-odx",
+            manifest.to_str().unwrap(),
+            "--out",
+            odx_v1.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out1.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
+    let xml_v1 = fs::read_to_string(&odx_v1).unwrap();
+    let core_v1 = workspace.export_odx_d().unwrap();
+    assert_eq!(xml_v1, core_v1.xml);
+    let report_v1 = validate_odx_d_xml(&xml_v1).unwrap();
+    assert_eq!(report_v1.model_version, ODX_MODEL_VERSION);
+    assert!(report_v1.dtc_codes.is_empty());
+
+    // 2. Mutate workspace DID + Dem DTC, save, re-export via CLI, verify deterministic update.
+    let did_req: DiagnosticChange = serde_json::from_str(
+        r#"{"did":{"name":"SerialNumber","id":"0xF18C","length":8,"writable":true}}"#,
+    )
+    .unwrap();
+    let dtc_req: DiagnosticChange =
+        serde_json::from_str(r#"{"event":{"name":"SensorSupplyFault","dtc":"0x00C123"}}"#).unwrap();
+    workspace.apply_diagnostic_change(&did_req, None).unwrap();
+    workspace.apply_diagnostic_change(&dtc_req, None).unwrap();
+    workspace.save().unwrap();
+
+    let odx_v2 = dir.join("out/v2.odx-d");
+    let out2 = Command::new(autra_bin())
+        .args([
+            "export-odx",
+            manifest.to_str().unwrap(),
+            "--out",
+            odx_v2.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out2.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
+    let xml_v2 = fs::read_to_string(&odx_v2).unwrap();
+    assert_ne!(xml_v1, xml_v2);
+    let report_v2 = validate_odx_d_xml(&xml_v2).unwrap();
+    assert!(
+        report_v2
+            .service_short_names
+            .contains(&"ReadDID_F18C_SerialNumber".to_owned())
+    );
+    assert!(
+        report_v2
+            .service_short_names
+            .contains(&"WriteDID_F18C_SerialNumber".to_owned())
+    );
+    assert_eq!(report_v2.dtc_codes, vec![0x00c123]);
+
+    // 3. Project without Dcm/Dem must fail with non-zero exit code and write no file.
+    let bare_arxml = dir.join("no_diag.arxml");
+    fs::write(
+        &bare_arxml,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Ecuc</SHORT-NAME>
+      <ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>Com</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Com</DEFINITION-REF>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>
+"#,
+    )
+    .unwrap();
+    let odx_none = dir.join("out/none.odx-d");
+    let out_none = Command::new(autra_bin())
+        .args([
+            "export-odx",
+            bare_arxml.to_str().unwrap(),
+            "--out",
+            odx_none.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out_none.status.code(), Some(3));
+    assert!(!odx_none.exists());
+
+    let _ = fs::remove_dir_all(&dir);
 }

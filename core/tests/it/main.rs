@@ -19,6 +19,7 @@ mod diagnostic_changes;
 mod gateway;
 mod integration;
 mod messages;
+mod odx;
 mod protocol_oracles;
 mod r11_reference;
 mod rules;

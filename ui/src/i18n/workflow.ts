@@ -142,6 +142,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       '已导出 {{format}} 校验报告至 {{path}}（0 错误，{{warnings}} 警告）',
     'workflow.report.exportedFail':
       '已导出 {{format}} 校验报告至 {{path}}（{{errors}} 错误，{{warnings}} 警告）',
+    'workflow.odx.saveDialogTitle': '导出 ODX-D 诊断数据库',
+    'workflow.odx.exported':
+      '已导出 ODX-D 诊断数据库至 {{path}}（{{dids}} DID · {{dtcs}} DTC · {{services}} 服务）',
     'workflow.dbc.deltaTitle': 'DBC 导入与差量更新',
     'workflow.dbc.modeSwitchAria': '选择 DBC 操作模式',
     'workflow.dbc.modeDelta': '差量更新既有通道',
@@ -545,6 +548,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       'Exported {{format}} validation report to {{path}} (0 errors, {{warnings}} warnings)',
     'workflow.report.exportedFail':
       'Exported {{format}} validation report to {{path}} ({{errors}} errors, {{warnings}} warnings)',
+    'workflow.odx.saveDialogTitle': 'Export ODX-D diagnostic database',
+    'workflow.odx.exported':
+      'Exported ODX-D diagnostic database to {{path}} ({{dids}} DIDs · {{dtcs}} DTCs · {{services}} services)',
     'workflow.dbc.deltaTitle': 'DBC Import & Delta Update',
     'workflow.dbc.modeSwitchAria': 'Choose DBC workflow mode',
     'workflow.dbc.modeDelta': 'Delta update channel',

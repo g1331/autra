@@ -149,6 +149,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: c.previewExportDbc,
     },
     {
+      id: 'export-odx',
+      group: 'save',
+      label: message('action.exportOdx'),
+      menu: 'file',
+      reason: workspaceWriteReason,
+      run: () => void c.exportOdxD?.(),
+    },
+    {
       id: 'close-tab',
       group: 'close',
       label: message('action.closeTab'),

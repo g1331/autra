@@ -1107,4 +1107,31 @@ describe('Issue #920 — DiagnosticsView Guided Create, Diff Preview & Safe Dele
     view.rerender(React.createElement(DiagnosticsView, { controller: { ...base } }));
     expect(previewDiagnosticChange).toHaveBeenCalledTimes(1);
   });
+
+  test('DiagnosticsView ODX-D export button triggers export when configured and disables with reason when unconfigured', () => {
+    const exportOdxD = vi.fn().mockResolvedValue(null);
+    const configured = mockController({
+      workspace: mockWorkspace(),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: makeAuthoringProjection(),
+      exportOdxD,
+    });
+    const view = render(React.createElement(DiagnosticsView, { controller: configured }));
+    const exportBtn = view.getByTestId('diag-export-odx');
+    expect(exportBtn.disabled).toBe(false);
+    fireEvent.click(exportBtn);
+    expect(exportOdxD).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const empty = mockController({
+      workspace: mockWorkspace(),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection({ objects: [], fields: [], references: [] }),
+      exportOdxD,
+    });
+    const emptyView = render(React.createElement(DiagnosticsView, { controller: empty }));
+    const disabledBtn = emptyView.getByTestId('diag-export-odx');
+    expect(disabledBtn.disabled).toBe(true);
+    expect(disabledBtn.getAttribute('title')).toContain('ODX-D');
+  });
 });

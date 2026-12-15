@@ -176,6 +176,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
   const canAuthor = Boolean(c.workspace && !c.busy && !editBlocked);
+  const canExportOdx = Boolean(c.workspace && !c.busy && (diag.available || diag.dem.available));
+  const exportOdxDisabledTitle =
+    !diag.available && !diag.dem.available ? t('editor.diag.exportOdxDisabled') : undefined;
   const authorDisabledTitle = !canAuthor
     ? editBlocked
       ? t('editor.diag.crud.editUnavailable')
@@ -249,6 +252,15 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
           </p>
         </div>
         <div className="stage-actions">
+          <button
+            type="button"
+            disabled={!canExportOdx}
+            title={exportOdxDisabledTitle}
+            onClick={() => void c.exportOdxD?.()}
+            data-testid="diag-export-odx"
+          >
+            {t('action.exportOdx')}
+          </button>
           <button
             type="button"
             onClick={() => c.openDocument({ kind: 'testbench' })}

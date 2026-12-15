@@ -7,6 +7,7 @@ import type {
   DbcChannelInput,
   ExternalOpenRequest,
   IntegrationInspection,
+  OdxExportOutcome,
   ProjectProjection,
   RecentProject,
   ReportExportOutcome,
@@ -421,6 +422,52 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
                 errors: outcome.errorCount,
                 warnings: outcome.warningCount,
               }),
+        });
+      },
+    );
+    return exported;
+  }
+
+  async function exportOdxD(): Promise<OdxExportOutcome | null> {
+    const current = stateRef.current;
+    if (!current.workspace) return null;
+    const safeStem =
+      current.workspace.name
+        .trim()
+        .replace(/[^A-Za-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'ecu-diagnostics';
+    const fileName = `${safeStem}.odx-d`;
+    const anchorPath = current.memberProjectPath ?? current.workspace.files[0]?.path ?? '';
+    const lastSep = Math.max(anchorPath.lastIndexOf('/'), anchorPath.lastIndexOf('\\'));
+    const defaultPath = lastSep >= 0 ? `${anchorPath.slice(0, lastSep + 1)}${fileName}` : fileName;
+
+    const selectedPath = await saveNativeDialog(
+      {
+        title: translate('workflow.odx.saveDialogTitle'),
+        defaultPath,
+        filters: [{ name: 'ODX-D Diagnostic Database', extensions: ['odx-d'] }],
+      },
+      Boolean(current.capabilities?.verificationMode),
+    );
+    if (!selectedPath || !selectedPath.trim()) return null;
+
+    let exported: OdxExportOutcome | null = null;
+    await run(
+      { kind: 'action', label: message('activity.exportOdx') },
+      () =>
+        call('export_odx_d', {
+          outputPath: selectedPath,
+        }),
+      (outcome) => {
+        exported = outcome;
+        setNotice({
+          tone: 'success',
+          text: message('workflow.odx.exported', {
+            path: outcome.outputPath,
+            dids: outcome.summary.didCount,
+            dtcs: outcome.summary.dtcCount,
+            services: outcome.summary.serviceCount,
+          }),
         });
       },
     );
@@ -2225,6 +2272,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     previewExportDbc,
     confirmExportDbc,
     exportValidationReport,
+    exportOdxD,
     openDbcDeltaUpdate,
     closeDbcDeltaUpdate,
     chooseDbcDeltaFile,

@@ -214,6 +214,7 @@ export function mockController(overrides = {}) {
     loadDiagnosticDefaults: vi.fn().mockResolvedValue(null),
     previewDiagnosticChange: vi.fn(),
     applyDiagnosticChange: vi.fn(),
+    exportOdxD: vi.fn().mockResolvedValue(null),
     loadGatewayProjection: vi.fn().mockResolvedValue(null),
     previewGatewayChange: vi.fn(),
     applyGatewayChange: vi.fn(),
