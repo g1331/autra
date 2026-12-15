@@ -46,6 +46,10 @@ pub struct DiagnosticContract {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DiagnosticTransportContract {
     #[serde(skip)]
+    pub(in crate::integration) client: Option<super::cdd::TpClient>,
+    #[serde(skip)]
+    pub(in crate::integration) cancel_tx: bool,
+    #[serde(skip)]
     pub(in crate::integration) functional_receives: Vec<FunctionalReception>,
     #[serde(skip)]
     pub(in crate::integration) uds: uds::UdsContract,
@@ -136,7 +140,7 @@ pub(in crate::integration) struct FunctionalReception {
 }
 
 impl DiagnosticTransportContract {
-    pub(in crate::integration) fn connections(&self) -> impl Iterator<Item = &Self> {
+    pub(in crate::integration) fn connections(&self) -> impl Iterator<Item = &Self> + Clone {
         std::iter::once(self).chain(&self.additional_connections)
     }
 
@@ -937,6 +941,26 @@ pub(in crate::integration) fn inspect_transport(
             inspect_connection(graph, protocol, connection, padding, (p2_ms, p2_star_ms))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    if connections.is_empty() {
+        return Err(reject(
+            graph,
+            protocol,
+            "DIAGNOSTIC_NOT_UNIQUE",
+            crate::product_message!(
+                "backend.integration.diagnostic.diagnostic_transport_object_missing_or_duplicate"
+            ),
+        ));
+    }
+    let mut primary = connections.remove(0);
+    primary.uds = uds::inspect(graph, protocol, service_rows, primary.buffer_bytes)?;
+    primary.additional_connections = connections;
+    Ok(primary)
+}
+
+pub(super) fn validate_connections(
+    graph: &Graph,
+    connections: &[&DiagnosticTransportContract],
+) -> Result<(), Vec<PlanDiagnostic>> {
     for (direction, receive) in [("CanTpRxNSdu", true), ("CanTpTxNSdu", false)] {
         let mut used: BTreeSet<_> = connections
             .iter()
@@ -980,12 +1004,16 @@ pub(in crate::integration) fn inspect_transport(
     let mut dcm_tx_ids = BTreeSet::new();
     let mut tx_pdu_ids = std::collections::BTreeMap::new();
     let mut tx_routes = std::collections::BTreeMap::new();
-    for tp in &connections {
-        if !rx_sdu_ids.insert(tp.receive_nsdu)
+    let mut client_tx = BTreeSet::new();
+    for tp in connections {
+        if (tp.client.is_some()
+            && (!client_tx.insert(&tp.tx_npdu) || tx_routes.contains_key(&tp.tx_npdu)))
+            || (tp.client.is_none() && client_tx.contains(&tp.tx_npdu))
+            || !rx_sdu_ids.insert(tp.receive_nsdu)
             || !tx_sdu_ids.insert(tp.transmit_nsdu)
             || !rx_pdu_ids.insert(tp.receive_npdu)
-            || !dcm_rx_ids.insert(tp.dcm_receive)
-            || !dcm_tx_ids.insert(tp.dcm_transmit)
+            || (tp.client.is_none() && !dcm_rx_ids.insert(tp.dcm_receive))
+            || (tp.client.is_none() && !dcm_tx_ids.insert(tp.dcm_transmit))
             || tx_pdu_ids
                 .insert(tp.transmit_npdu, &tp.tx_npdu)
                 .is_some_and(|prior| prior != &tp.tx_npdu)
@@ -995,7 +1023,11 @@ pub(in crate::integration) fn inspect_transport(
         {
             return Err(reject(
                 graph,
-                graph.index(&tp.dcm_connection)?,
+                graph.index(if tp.client.is_some() {
+                    &tp.rx_transport
+                } else {
+                    &tp.dcm_connection
+                })?,
                 "DIAGNOSTIC_IDENTIFIER",
                 crate::product_message!(
                     "backend.integration.diagnostic.diagnostic_flow_control_routes_mismatch"
@@ -1018,20 +1050,90 @@ pub(in crate::integration) fn inspect_transport(
             }
         }
     }
-    if connections.is_empty() {
-        return Err(reject(
+    Ok(())
+}
+
+pub(super) fn inspect_clients(
+    graph: &Graph,
+    cdd: Option<&super::cdd::Cdd>,
+) -> Result<Vec<DiagnosticTransportContract>, Vec<PlanDiagnostic>> {
+    let Some((cdd, client)) = cdd.and_then(|c| c.client.as_ref().map(|client| (c, client))) else {
+        return Ok(Vec::new());
+    };
+    let mut remaining = cdd.pdus.clone();
+    let mut result = Vec::new();
+    for channel in uds::containers(graph, "CanTpChannel") {
+        let mut selected = false;
+        for (kind, param) in [
+            ("CanTpRxNSdu", "CanTpRxNSduRef"),
+            ("CanTpTxNSdu", "CanTpTxNSduRef"),
+        ] {
+            selected |= graph
+                .descendants(channel, "ECUC-CONTAINER-VALUE")
+                .into_iter()
+                .any(|entry| {
+                    definition_is(graph, entry, kind)
+                        && value(graph, entry, param, true)
+                            .is_some_and(|path| cdd.pdus.contains(path))
+                });
+        }
+        if !selected {
+            continue;
+        }
+        let rx = reference(
             graph,
-            protocol,
-            "DIAGNOSTIC_NOT_UNIQUE",
-            crate::product_message!(
-                "backend.integration.diagnostic.diagnostic_transport_object_missing_or_duplicate"
-            ),
-        ));
+            child(graph, channel, "CanTpRxNSdu")?,
+            "CanTpRxNSduRef",
+        )?;
+        let tx = reference(
+            graph,
+            child(graph, channel, "CanTpTxNSdu")?,
+            "CanTpTxNSduRef",
+        )?;
+        let invalid = || {
+            reject(
+                graph,
+                channel,
+                "CDD_TP_CHANNEL",
+                crate::product_message!("backend.integration.composition.contract_invalid", "code" => "CDD_TP_CHANNEL"),
+            )
+        };
+        if !remaining.remove(&graph.elements[rx].object)
+            || !remaining.remove(&graph.elements[tx].object)
+        {
+            return Err(invalid());
+        }
+        let buffer_bytes = value(graph, tx, "PduLength", false)
+            .and_then(crate::definitions::unsigned_integer)
+            .filter(|size| (8..=u32::from(u16::MAX)).contains(size))
+            .ok_or_else(invalid)?;
+        if buffer_bytes > u32::from(u8::MAX)
+            && uds::containers(graph, "EcucPduCollection")
+                .into_iter()
+                .any(|collection| {
+                    value(graph, collection, "PduLengthTypeEnum", false) == Some("UINT8")
+                })
+        {
+            return Err(invalid());
+        }
+        let general = one(graph, channel, "CanTpGeneral")?;
+        let padding = value(graph, general, "CanTpPaddingByte", false)
+            .and_then(crate::definitions::unsigned_integer)
+            .and_then(|byte| u8::try_from(byte).ok())
+            .ok_or_else(invalid)?;
+        result.push(physical_transport(
+            graph,
+            channel,
+            [rx, tx],
+            buffer_bytes,
+            padding,
+            Some(client.clone()),
+        )?);
     }
-    let mut primary = connections.remove(0);
-    primary.uds = uds::inspect(graph, protocol, service_rows, primary.buffer_bytes)?;
-    primary.additional_connections = connections;
-    Ok(primary)
+    if !remaining.is_empty() || result.is_empty() {
+        return Err(PlanDiagnostic::plan_premise(&client.prefix));
+    }
+    Ok(result)
 }
 
 fn inspect_connection(
@@ -1108,20 +1210,6 @@ fn inspect_connection(
             ),
         ));
     }
-    for sdu in [rx_sdu, tx_sdu] {
-        if !definition_is(graph, sdu, "Pdu") || pdu_length(sdu) != Some(buffer_bytes) {
-            return Err(reject(
-                graph,
-                sdu,
-                "LENGTH_CONFLICT",
-                crate::product_message!(
-                    "backend.integration.diagnostic.diagnostic_nsdu_capacity_required"
-                ),
-            ));
-        }
-    }
-    let rx_transport = nsdu_for(graph, rx_sdu, "Rx")?;
-    let tx_transport = nsdu_for(graph, tx_sdu, "Tx")?;
     if !matches!(
         value(graph, protocol, "DcmSendRespPendOnRestart", false),
         Some("false" | "0")
@@ -1137,6 +1225,95 @@ fn inspect_connection(
             ),
         ));
     }
+    if p2_ms > u16::MAX as u32
+        || p2_star_ms > (u16::MAX as u32 * 10)
+        || p2_star_ms % 10 != 0
+        || p2_star_ms < p2_ms
+    {
+        return Err(reject(
+            graph,
+            protocol,
+            "DIAGNOSTIC_TIMING",
+            crate::product_message!(
+                "backend.integration.diagnostic.diagnostic_response_timing_invalid"
+            ),
+        ));
+    }
+
+    let mut tp = physical_transport(
+        graph,
+        context,
+        [rx_sdu, tx_sdu],
+        buffer_bytes,
+        padding,
+        None,
+    )?;
+    tp.functional_receives = functional
+        .into_iter()
+        .map(|rx| inspect_functional_rx(graph, rx, graph.index(&tp.physical_channel)?))
+        .collect::<Result<Vec<_>, _>>()?;
+    tp.dcm_connection = graph.elements[context].object.clone();
+    tp.dcm_rx = graph.elements[rx].object.clone();
+    tp.dcm_tx = graph.elements[tx].object.clone();
+    tp.dcm_receive = identifier(graph, rx, "DcmDslProtocolRxPduId")?;
+    tp.dcm_transmit = identifier(graph, tx, "DcmDslTxConfirmationPduId")?;
+    tp.p2_ms = p2_ms;
+    tp.p2_star_ms = p2_star_ms;
+    tp.max_did_to_read = graph
+        .of_kind("ECUC-CONTAINER-VALUE")
+        .into_iter()
+        .filter(|index| definition_is(graph, *index, "DcmDsp"))
+        .find_map(|dsp| value(graph, dsp, "DcmDspMaxDidToRead", false))
+        .map(|limit| {
+            limit
+                .parse::<u16>()
+                .ok()
+                .filter(|limit| *limit > 0)
+                .ok_or_else(|| {
+                    reject(
+                        graph,
+                        context,
+                        "TARGET_PARAMETER_UNSUPPORTED",
+                        crate::product_message!(
+                            "backend.integration.configuration.fixed_target_policy_value_mismatch"
+                        ),
+                    )
+                })
+        })
+        .transpose()?;
+    Ok(tp)
+}
+
+// The historical request/response fields describe local Rx/Tx respectively.
+// For a tester, the received frames are responses and the sent frames are requests.
+fn physical_transport(
+    graph: &Graph,
+    context: usize,
+    [rx_sdu, tx_sdu]: [usize; 2],
+    buffer_bytes: u32,
+    padding: u8,
+    client: Option<super::cdd::TpClient>,
+) -> Result<DiagnosticTransportContract, Vec<PlanDiagnostic>> {
+    let pdu_length =
+        |sdu| value(graph, sdu, "PduLength", false).and_then(crate::definitions::unsigned_integer);
+    for sdu in [rx_sdu, tx_sdu] {
+        if !definition_is(graph, sdu, "Pdu") || pdu_length(sdu) != Some(buffer_bytes) {
+            return Err(reject(
+                graph,
+                sdu,
+                "LENGTH_CONFLICT",
+                crate::product_message!(
+                    "backend.integration.diagnostic.diagnostic_nsdu_capacity_required"
+                ),
+            ));
+        }
+    }
+    let rx_transport = nsdu_for(graph, rx_sdu, "Rx")?;
+    let tx_transport = nsdu_for(graph, tx_sdu, "Tx")?;
+    let cancel_tx = matches!(
+        value(graph, tx_transport, "CanTpTc", false),
+        Some("true" | "1")
+    );
     for (transport, direction) in [(rx_transport, "Rx"), (tx_transport, "Tx")] {
         if value(
             graph,
@@ -1156,6 +1333,7 @@ fn inspect_connection(
                 && (value(graph, transport, "CanTpSTmin", false) != Some("0")
                     || value(graph, transport, "CanTpRxWftMax", false) != Some("0")))
             || (direction == "Tx"
+                && !(client.is_some() && cancel_tx)
                 && !matches!(
                     value(graph, transport, "CanTpTc", false),
                     Some("false" | "0")
@@ -1207,24 +1385,9 @@ fn inspect_connection(
     if request.id == response.id {
         return Err(reject(
             graph,
-            protocol,
+            context,
             "CAN_ID_CONFLICT",
             crate::product_message!("backend.integration.diagnostic.diagnostic_routes_must_differ"),
-        ));
-    }
-
-    if p2_ms > u16::MAX as u32
-        || p2_star_ms > (u16::MAX as u32 * 10)
-        || p2_star_ms % 10 != 0
-        || p2_star_ms < p2_ms
-    {
-        return Err(reject(
-            graph,
-            protocol,
-            "DIAGNOSTIC_TIMING",
-            crate::product_message!(
-                "backend.integration.diagnostic.diagnostic_response_timing_invalid"
-            ),
         ));
     }
 
@@ -1246,16 +1409,15 @@ fn inspect_connection(
     }
     Ok(DiagnosticTransportContract {
         uds: uds::UdsContract::default(),
-        functional_receives: functional
-            .into_iter()
-            .map(|rx| inspect_functional_rx(graph, rx, request.physical_channel))
-            .collect::<Result<Vec<_>, _>>()?,
-        dcm_connection: graph.elements[context].object.clone(),
+        client,
+        cancel_tx,
+        functional_receives: Vec::new(),
+        dcm_connection: String::new(),
         rx_transport: graph.elements[rx_transport].object.clone(),
         tx_transport: graph.elements[tx_transport].object.clone(),
         rx_npdu_container: graph.elements[rx_npdu_cfg].object.clone(),
-        dcm_rx: graph.elements[rx].object.clone(),
-        dcm_tx: graph.elements[tx].object.clone(),
+        dcm_rx: String::new(),
+        dcm_tx: String::new(),
         additional_connections: Vec::new(),
         physical_channel: graph.elements[request.physical_channel].object.clone(),
         can_if_rx_pdu: graph.elements[request.can_if_pdu].object.clone(),
@@ -1280,8 +1442,8 @@ fn inspect_connection(
         rx_block_size,
         request_can_if_handle: request.handle,
         response_can_if_handle: response.handle,
-        p2_ms,
-        p2_star_ms,
+        p2_ms: 0,
+        p2_star_ms: 0,
         s3_ms: 5000,
         n_ar_ms: transport_timer(graph, rx_transport, "CanTpNar")?,
         n_br_ms: transport_timer(graph, rx_transport, "CanTpNbr")?,
@@ -1294,30 +1456,9 @@ fn inspect_connection(
         transmit_nsdu: identifier(graph, tx_transport, "CanTpTxNSduId")?,
         receive_npdu,
         transmit_npdu,
-        dcm_receive: identifier(graph, rx, "DcmDslProtocolRxPduId")?,
-        dcm_transmit: identifier(graph, tx, "DcmDslTxConfirmationPduId")?,
-        max_did_to_read: graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| definition_is(graph, *index, "DcmDsp"))
-            .find_map(|dsp| value(graph, dsp, "DcmDspMaxDidToRead", false))
-            .map(|limit| {
-                limit
-                    .parse::<u16>()
-                    .ok()
-                    .filter(|limit| *limit > 0)
-                    .ok_or_else(|| {
-                        reject(
-                            graph,
-                            context,
-                            "TARGET_PARAMETER_UNSUPPORTED",
-                            crate::product_message!(
-                            "backend.integration.configuration.fixed_target_policy_value_mismatch"
-                        ),
-                        )
-                    })
-            })
-            .transpose()?,
+        dcm_receive: 0,
+        dcm_transmit: 0,
+        max_did_to_read: None,
     })
 }
 fn inspect_functional_rx(

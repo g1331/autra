@@ -383,10 +383,10 @@ pub(super) fn route_controller(
     reference(graph, abstract_controller, "CanIfCtrlCanCtrlRef")
 }
 
-fn physical_bindings(
+fn physical_bindings<'a>(
     graph: &Graph,
     composition: &super::composition::CompositionContract,
-    diagnostic: Option<&super::diagnostic::DiagnosticTransportContract>,
+    diagnostic: impl Iterator<Item = &'a super::diagnostic::DiagnosticTransportContract>,
     routes: &[super::routing::PduRoute],
 ) -> Result<BTreeMap<usize, usize>, Vec<PlanDiagnostic>> {
     let mut endpoints = composition
@@ -400,7 +400,7 @@ fn physical_bindings(
             )
         })
         .collect::<Vec<_>>();
-    for tp in diagnostic.into_iter().flat_map(|tp| tp.connections()) {
+    for tp in diagnostic {
         endpoints.push((&tp.can_if_rx_pdu, &tp.physical_channel, true));
         endpoints.push((&tp.can_if_tx_pdu, &tp.physical_channel, false));
         endpoints.extend(
@@ -442,11 +442,11 @@ fn physical_bindings(
     Ok(by_driver)
 }
 
-pub(in crate::integration) fn inspect(
+pub(in crate::integration) fn inspect<'a>(
     graph: &Graph,
     schedule: &ScheduleContract,
     composition: &super::composition::CompositionContract,
-    diagnostic: Option<&super::diagnostic::DiagnosticTransportContract>,
+    diagnostic: impl Iterator<Item = &'a super::diagnostic::DiagnosticTransportContract>,
     routes: &[super::routing::PduRoute],
 ) -> Result<CommunicationRuntimeContract, Vec<PlanDiagnostic>> {
     let partition = partition(graph, composition)?;
@@ -708,7 +708,7 @@ pub(in crate::integration) fn profile_header(
     comm_channel_count: usize,
     comm_user_count: usize,
     can_if_counts: [usize; 3],
-    diagnostic: Option<&super::diagnostic::DiagnosticTransportContract>,
+    plan: &super::plan::PlanDescription,
     network_management: [bool; 2],
     cdd_transmit: Option<&str>,
 ) -> (String, Vec<u8>) {
@@ -719,11 +719,14 @@ pub(in crate::integration) fn profile_header(
         .map(|route| route.first + u32::from(route.count))
         .max()
         .unwrap_or(1);
-    let cantp_count = diagnostic.map_or(1, |tp| {
-        tp.connections()
-            .map(|tp| 1 + tp.functional_receives.len())
-            .sum()
-    });
+    let diagnostic = plan.diagnostic_transport.as_ref();
+    let cantp_count = plan
+        .transports()
+        .map(|tp| 1 + tp.functional_receives.len())
+        .sum::<usize>()
+        .max(1);
+    let client = plan.tp_clients.first().and_then(|tp| tp.client.as_ref());
+    let cdd_transmit = cdd_transmit.or_else(|| client.map(|c| c.prefix.as_str()));
     let mut profile = super::c_layout::commented_defines(
         &[
             (
@@ -806,9 +809,31 @@ pub(in crate::integration) fn profile_header(
         "CAN profile.",
     );
     if let Some(prefix) = cdd_transmit {
+        let switch = |enabled| if enabled { "STD_ON" } else { "STD_OFF" };
         profile.push_str(&c_layout::commented_defines(
-            &[("PDUR_CDD_TRANSMIT", format!("PduR_{prefix}Transmit"))],
-            "Transmit entry for the configured upper CDD.",
+            &[
+                (
+                    "PDUR_CDD_CANCEL_TX_ENABLED",
+                    switch(client.is_some_and(|c| c.cancel_tx)),
+                ),
+                (
+                    "PDUR_CDD_CANCEL_RX_ENABLED",
+                    switch(client.is_some_and(|c| c.cancel_rx)),
+                ),
+            ],
+            "Cancellation services provided to the upper CDD.",
+        ));
+        let lower = if client.is_some() {
+            "PDUR_LO_CANTP"
+        } else {
+            "PDUR_LO_LSDUR"
+        };
+        profile.push_str(&c_layout::commented_defines(
+            &[
+                ("PDUR_CDD_TRANSMIT", format!("PduR_{prefix}Transmit")),
+                ("PDUR_CDD_LOWER_MODULE", lower.to_owned()),
+            ],
+            "Transmit entry and lower module for the configured upper CDD.",
         ));
     }
     if let Some(tp) = diagnostic {

@@ -107,13 +107,12 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
 "#,
     );
     // Stage 7 exists only with a diagnostic transport; the numbering stays fixed.
-    if transport.is_some() {
+    if description.has_transport() {
         config.push_str(&stage(7));
-        config.push_str(
-            r#"    CanTp_Init(&tp_config);
-    Dcm_Init(&dcm_config);
-"#,
-        );
+        config.push_str("    CanTp_Init(&tp_config);\n");
+        if transport.is_some() {
+            config.push_str("    Dcm_Init(&dcm_config);\n");
+        }
     }
     config.push_str(&stage(8));
     config.push_str(
@@ -208,7 +207,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         config.push_str("    (void)reason;\n");
     }
     let mut retired = vec![(8, rte_stop)];
-    if transport.is_some() {
+    if description.has_transport() {
         retired.push((7, "CanTp_Shutdown();\n".to_owned()));
     }
     retired.push((

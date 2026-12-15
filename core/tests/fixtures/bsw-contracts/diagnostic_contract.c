@@ -151,8 +151,28 @@ static const Dcm_ConfigType dcm = {
     publish_authentication,
     0u,
     NULL_PTR};
-static const CanTp_ConnectionConfigType tp =
-    {11u, 12u, 31u, 41u, 256u, 5u, 5u, 5u, 5u, 5u, 5u, 1u, 2u, 0u, 71u, 72u, 8u, 8u, 0u, FALSE};
+static const CanTp_ConnectionConfigType tp = {
+    11u,
+    12u,
+    31u,
+    41u,
+    256u,
+    5u,
+    5u,
+    5u,
+    5u,
+    5u,
+    5u,
+    1u,
+    2u,
+    0u,
+    71u,
+    72u,
+    8u,
+    8u,
+    0u,
+    FALSE,
+    FALSE};
 static void receive(const uint8 bytes[8])
 {
     assert(Can_Inject(0x700u, 8u, bytes, 0u) == ECU_OK);

@@ -29,6 +29,12 @@
 #error "PduR.c -> Det.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Macros ===================================================== */
+#if !(ECU_CDD_TX_ENABLED == STD_ON)
+/** Standalone configurations retain the interface-only CDD contract. */
+#define PDUR_CDD_LOWER_MODULE PDUR_LO_LSDUR
+#endif
+
 /* === Private Data ======================================================= */
 #define PDUR_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "PduR_MemMap.h"
@@ -64,9 +70,11 @@ static PDUR_CODE boolean PduR_ValidTransport(const PduR_PBConfigType *config)
         }
         for (j = 0u; j < i; ++j) {
             const PduR_TpRouteType *prior = &config->transport[j];
-            if ((route->lower_rx == prior->lower_rx) || (route->upper_rx == prior->upper_rx) ||
+            if ((route->lower_rx == prior->lower_rx) ||
+                ((route->start == prior->start) && (route->upper_rx == prior->upper_rx)) ||
                 ((route->copy_tx != NULL_PTR) && (prior->copy_tx != NULL_PTR) &&
-                 ((route->lower_tx == prior->lower_tx) || (route->upper_tx == prior->upper_tx)))) {
+                 ((route->lower_tx == prior->lower_tx) ||
+                  ((route->copy_tx == prior->copy_tx) && (route->upper_tx == prior->upper_tx))))) {
                 valid = FALSE;
             }
         }
@@ -103,7 +111,8 @@ static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
                  (route->module != PDUR_UP_CDD)) ||
                 ((route->lower_module != PDUR_LO_LSDUR) &&
                  (route->lower_module != PDUR_LO_CANTP)) ||
-                ((route->module == PDUR_UP_CDD) && (route->lower_module != PDUR_LO_LSDUR)) ||
+                ((route->module == PDUR_UP_CDD) &&
+                 (route->lower_module != PDUR_CDD_LOWER_MODULE)) ||
                 ((route->lower_module == PDUR_LO_LSDUR) && (route->confirmation == NULL_PTR)) ||
                 (route->transmit == NULL_PTR)) {
                 valid = FALSE;
@@ -181,6 +190,29 @@ static PDUR_CODE void PduR_Forward(const PduR_RxRouteType *route, const PduInfoT
 }
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"
+
+#if (ECU_CDD_TX_ENABLED == STD_ON)
+#if (PDUR_CDD_CANCEL_RX_ENABLED == STD_ON) || (PDUR_CDD_CANCEL_TX_ENABLED == STD_ON)
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h"
+static PDUR_CODE Std_ReturnType
+PduR_Cancel(const PduR_CancelRouteType *routes, uint16 count, PduIdType id)
+{
+    Std_ReturnType result = E_NOT_OK;
+    if (PduR_Configuration() == &PduR_Config) {
+        for (uint16 i = 0u; i < count; ++i) {
+            if (routes[i].upper == id) {
+                result = routes[i].cancel(routes[i].lower);
+                break;
+            }
+        }
+    }
+    return result;
+}
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h"
+#endif
+#endif
 
 /* === Public Functions & Callbacks ======================================= */
 #define PDUR_START_SEC_CODE
@@ -284,8 +316,30 @@ PDUR_CODE Std_ReturnType PDUR_CDD_TRANSMIT(PduIdType TxPduId, const PduInfoType 
 {
     return PduR_Transmit(PDUR_UP_CDD, TxPduId, PduInfoPtr);
 }
+
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"
+#if (PDUR_CDD_CANCEL_RX_ENABLED == STD_ON)
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h"
+PDUR_CODE Std_ReturnType PDUR_CDD_CANCEL_RECEIVE(PduIdType RxPduId)
+{
+    return PduR_Cancel(PduR_CancelRxRoutes, PDUR_CDD_CHANNEL_COUNT, RxPduId);
+}
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h"
+#endif
+
+#if (PDUR_CDD_CANCEL_TX_ENABLED == STD_ON)
+#define PDUR_START_SEC_CODE
+#include "PduR_MemMap.h"
+PDUR_CODE Std_ReturnType PDUR_CDD_CANCEL_TRANSMIT(PduIdType TxPduId)
+{
+    return PduR_Cancel(PduR_CancelTxRoutes, PDUR_CDD_CHANNEL_COUNT, TxPduId);
+}
+#define PDUR_STOP_SEC_CODE
+#include "PduR_MemMap.h"
+#endif
 #endif
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"

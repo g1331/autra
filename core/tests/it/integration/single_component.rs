@@ -2592,6 +2592,7 @@ fn production_can_rejects_incompatible_cdd_services_and_metadata() {
     let scratch = Scratch::new();
     let (sources, catalog) = crate::support::production_can::inputs(&scratch.0);
     for (owner, field, value, code, object) in [
+        // IF-only CDD does not support cancellation or release.
         // Rejects: ECUC_PduR_00340, 00297, 00368
         (
             "RawCan",
@@ -3315,7 +3316,7 @@ fn cantp_features_outside_the_selection_are_refused_at_their_source() {
             "CANTP_FUNCTIONAL",
             unsupported,
         ),
-        // Rejects: ECUC_CanTp_00282 => SWS_CanTp_00243, 00255, 00256
+        // The Dcm server still excludes transmit cancellation.
         ("DiagResponse", "CanTpTc", "true", unsupported),
     ] {
         let (_, _, object) = owners.iter().find(|row| row.0 == owner).unwrap();
@@ -3518,4 +3519,47 @@ fn pdur_fan_out_fan_in_and_reused_local_pdus_are_refused_at_their_source() {
         "ecuc.arxml",
         "/Configuration/EcuC/Config/Pdus/RxValuePdu",
     );
+}
+
+#[test]
+fn client_transport_owns_only_its_configured_channels() {
+    for server in [true, false] {
+        let scratch = Scratch::new();
+        let (sources, catalog) = crate::support::production_can::client_inputs(&scratch.0, server);
+        let plan = autosar_config_core::integration::build_plan_native(&sources, &catalog)
+            .unwrap_or_else(|issues| panic!("{issues:?}"));
+        assert_eq!(plan.description().diagnostic_transport.is_some(), server);
+        let scheduled = |symbol| {
+            plan.description()
+                .schedule
+                .entities
+                .iter()
+                .any(|entity| entity.symbol == symbol)
+        };
+        assert!(scheduled("CanTp_MainFunction"));
+        assert_eq!(scheduled("Dcm_MainFunction"), server);
+        for (owner, field, value, code) in [
+            ("ClientBTx", "CanTpTxNSduId", "2", "DIAGNOSTIC_IDENTIFIER"),
+            (
+                "ClientBRxDestination",
+                "PduRDestPduHandleId",
+                "12",
+                "PDU_ROUTE_HANDLE",
+            ),
+            ("RawCan", "PduRCopyTxData", "false", "CDD_MODULE"),
+        ] {
+            let mut modified = sources.clone();
+            parameter(&mut modified, owner, field, value);
+            let issues = autosar_config_core::integration::build_plan_native(&modified, &catalog)
+                .err()
+                .unwrap_or_else(|| panic!("{field}={value} accepted"));
+            assert!(issues.iter().any(|issue| issue.code == code), "{issues:?}");
+        }
+        let mut optional = sources;
+        parameter(&mut optional, "RawCan", "PduRCancelTransmit", "false");
+        parameter(&mut optional, "RawCan", "PduRCancelReceive", "false");
+        parameter(&mut optional, "ClientATx", "CanTpTc", "false");
+        autosar_config_core::integration::build_plan_native(&optional, &catalog)
+            .unwrap_or_else(|issues| panic!("{issues:?}"));
+    }
 }

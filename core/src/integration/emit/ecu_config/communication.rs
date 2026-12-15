@@ -170,7 +170,7 @@ pub(super) fn init_runtime_config_and_can(
             prefix,
         ));
     }
-    if description.diagnostic_transport.is_some() {
+    if description.has_transport() {
         config.includes.push_str(
             r#"#include "PduR_CanTp.h"
 #include "LSduR_CanTp.h"
@@ -676,7 +676,7 @@ pub(super) fn emit_post_build_modules(
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let mut filters = Vec::new();
-    let mut cdd_api = String::new();
+    let mut cdd_api = super::diagnostic::client_api(description, &mut routing.pd_configuration)?;
     let mut cdd_receive = false;
     let mut cdd_transmit = false;
     for route in &description.routes {
@@ -925,7 +925,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             "{configuration_id}u, pd_rx, {}u, pd_tx, {}u, {}, {}u",
             routing.pd_rx.len(),
             routing.pd_tx.len(),
-            if description.diagnostic_transport.is_some() {
+            if description.has_transport() {
                 "tp_routes"
             } else {
                 "NULL_PTR"
@@ -1037,11 +1037,7 @@ pub(super) fn emit_host_frame_policy(
         )));
     }
     let mut frame_tx = std::collections::BTreeSet::new();
-    for tp in description
-        .diagnostic_transport
-        .iter()
-        .flat_map(|tp| tp.connections())
-    {
+    for tp in description.transports() {
         let channel = channel_name(&tp.physical_channel)?;
         frame_policies.push(row(&format!(
             "{}u, {channel}, {}u, TRUE, {}, {}",

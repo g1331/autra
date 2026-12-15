@@ -1778,6 +1778,7 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
         ],
         diagnostic: None,
         diagnostic_transport: None,
+        tp_clients: Vec::new(),
         routes: Vec::new(),
         configuration: Vec::new(),
         events: Vec::new(),

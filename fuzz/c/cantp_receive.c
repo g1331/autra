@@ -44,6 +44,7 @@ static const CanTp_ConnectionConfigType defaults = {
     8u,
     8u,
     0u,
+    FALSE,
     FALSE};
 static CanTp_ConnectionConfigType config;
 static const uint8 *input;

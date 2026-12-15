@@ -1094,15 +1094,27 @@ CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *P
  * module of the selected program calls; see the CanTp deviation record. */
 CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
 {
-    boolean known;
+    Std_ReturnType result = E_NOT_OK;
+    uint8 error = 0u;
     SchM_Enter_CanTp_CANTP_STATE();
-    known = (CanTp_Find(TxPduId, CANTP_TX_SDU) != NULL_PTR);
-    SchM_Exit_CanTp_CANTP_STATE();
-    /* CanTpTc is false: no transmission of this N-SDU can be cancelled (SWS_CanTp_00242). */
-    if (known == TRUE) {
-        CanTp_Report(CANTP_SID_CANCEL_TRANSMIT, CANTP_E_OPER_NOT_SUPP);
+    CanTp_ConnectionType *const connection = CanTp_Find(TxPduId, CANTP_TX_SDU);
+    if (connection != NULL_PTR) {
+        if (connection->config->cancel_tx && (connection->tx.state != CANTP_TX_IDLE) &&
+            (connection->tx.state != CANTP_TX_DONE)) {
+            /* Invalidate outstanding copies. Only the actual lower confirmation can
+             * release a submitted N-PDU, even if a new N-SDU is already queued. */
+            CanTp_TxFinish(connection, E_NOT_OK);
+            result = E_OK;
+        } else {
+            error = CANTP_E_OPER_NOT_SUPP;
+        }
     }
-    return E_NOT_OK;
+    SchM_Exit_CanTp_CANTP_STATE();
+    CanTp_Report(CANTP_SID_CANCEL_TRANSMIT, error);
+    if (result == E_OK) {
+        CanTp_Run(TRUE);
+    }
+    return result;
 }
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_CanTp_00257) that no

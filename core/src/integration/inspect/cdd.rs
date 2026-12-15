@@ -52,10 +52,18 @@ fn containers<'a>(graph: &'a Graph, kind: &'a str) -> impl Iterator<Item = usize
         .filter(move |index| definition_is(graph, *index, kind))
 }
 
+#[derive(Clone, Debug)]
+pub(in crate::integration) struct TpClient {
+    pub prefix: String,
+    pub cancel_tx: bool,
+    pub cancel_rx: bool,
+}
+
 pub(super) struct Cdd {
+    pub client: Option<TpClient>,
     prefix: String,
     module: usize,
-    pdus: BTreeSet<String>,
+    pub pdus: BTreeSet<String>,
 }
 
 impl Cdd {
@@ -85,28 +93,38 @@ impl Cdd {
                 )
             })
             .ok_or_else(|| fail(graph, target, "CDD_PREFIX"))?;
-        if !enabled(graph, module, "PduRUpperModule")
-            || !enabled(graph, module, "PduRCommunicationInterface")
+        let has = |name| enabled(graph, module, name);
+        let tp = has("PduRTransportProtocol");
+        if !has("PduRUpperModule")
+            || has("PduRCommunicationInterface") == tp
             || [
                 "PduRLowerModule",
-                "PduRTransportProtocol",
                 "PduRTriggertransmit",
-                "PduRCancelReceive",
-                "PduRCancelTransmit",
-                "PduRCopyRxData",
-                "PduRCopyTxData",
                 "PduRReleaseRxBuffer",
                 "PduRRetransmission",
+            ]
+            .into_iter()
+            .any(has)
+            || [
+                "PduRCopyRxData",
+                "PduRCopyTxData",
                 "PduRStartOfReception",
                 "PduRTpRxIndication",
                 "PduRTpTransmit",
                 "PduRTpTxConfirmation",
             ]
-            .iter()
-            .any(|parameter| enabled(graph, module, parameter))
+            .into_iter()
+            .any(|name| has(name) != tp)
+            || (!tp && (has("PduRCancelReceive") || has("PduRCancelTransmit")))
+            || (tp && (has("PduRRxIndication") || has("PduRTxConfirmation") || has("PduRTransmit")))
         {
             return Err(fail(graph, module, "CDD_MODULE"));
         }
+        let client = tp.then(|| TpClient {
+            prefix: prefix.into(),
+            cancel_tx: has("PduRCancelTransmit"),
+            cancel_rx: has("PduRCancelReceive"),
+        });
         let pdus = graph
             .descendants(target, "VALUE-REF")
             .into_iter()
@@ -122,6 +140,7 @@ impl Cdd {
         Ok(Some(Self {
             prefix: prefix.into(),
             module,
+            client,
             pdus,
         }))
     }

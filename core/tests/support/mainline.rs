@@ -585,6 +585,11 @@ pub(crate) fn rejects_in_both(sources: &[InputSource], code: &str) {
 
 pub(crate) fn sources_without_application_did(retain_routes: bool) -> Vec<InputSource> {
     let mut sources = inputs();
+    remove_application_did(&mut sources, retain_routes);
+    sources
+}
+
+pub(crate) fn remove_application_did(sources: &mut [InputSource], retain_routes: bool) {
     for name in [
         "ApplicationValue",
         "ApplicationDid",
@@ -600,7 +605,7 @@ pub(crate) fn sources_without_application_did(retain_routes: bool) -> Vec<InputS
     .filter(|name| !retain_routes || !name.starts_with("Diag"))
     {
         xml_edit(
-            &mut sources,
+            sources,
             "ecuc.arxml",
             |node| {
                 named(node, "ECUC-CONTAINER-VALUE", name)
@@ -614,19 +619,19 @@ pub(crate) fn sources_without_application_did(retain_routes: bool) -> Vec<InputS
         );
     }
     xml_edit(
-        &mut sources,
+        sources,
         "composition.arxml",
         |node| named(node, "SW-COMPONENT-PROTOTYPE", "DcmService"),
         |_| String::new(),
     );
     xml_edit(
-        &mut sources,
+        sources,
         "composition.arxml",
         |node| named(node, "ASSEMBLY-SW-CONNECTOR", "Diagnostic"),
         |_| String::new(),
     );
     xml_edit(
-        &mut sources,
+        sources,
         "extract.arxml",
         |node| {
             node.tag_name().name() == "COMPONENT-IREF"
@@ -637,7 +642,7 @@ pub(crate) fn sources_without_application_did(retain_routes: bool) -> Vec<InputS
         |_| String::new(),
     );
     xml_edit(
-        &mut sources,
+        sources,
         "ecuc.arxml",
         |node| {
             node.has_tag_name("ECUC-INSTANCE-REFERENCE-VALUE")
@@ -648,7 +653,6 @@ pub(crate) fn sources_without_application_did(retain_routes: bool) -> Vec<InputS
         },
         |_| String::new(),
     );
-    sources
 }
 
 /// The mainline reference project reduced to its single application

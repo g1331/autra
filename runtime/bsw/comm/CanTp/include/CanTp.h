@@ -1,4 +1,4 @@
-/** @file One physical, full-duplex, padded Classical CAN connection channel.
+/** @file Padded Classical CAN and CAN FD transport connections.
  * The receiver asks for the whole N-SDU with BS 0 and STmin 0; while the upper buffer is
  * short it waits up to N_Br and then sends at most wait_frame_max FC(WAIT).
  * Timer values are counts of the configured main-function period, never host time.
@@ -71,6 +71,7 @@ typedef struct {
     uint8 rx_max_dl;          /**< Largest CAN_DL of the configured Rx N-PDU. */
     uint8 rx_block_size;      /**< CFs per receive block, or 0 for an unlimited block. */
     boolean functional_rx;    /**< TRUE for a receive-only functional SF route. */
+    boolean cancel_tx;        /**< CanTpTc enables Tx cancellation (ECUC_CanTp_00282). */
 } CanTp_ConnectionConfigType;
 
 /** Generated CanTp configuration (SWS_CanTp_00340). */
@@ -121,10 +122,9 @@ CANTP_CODE void CanTp_Shutdown(void);
  */
 CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
-/** CanTpTc is false, so no transmission can be cancelled (SWS_CanTp_00242, 00246).
- * @param[in] TxPduId Any ID; the configured Tx N-SDU also reports CANTP_E_OPER_NOT_SUPPORTED
- * as a runtime error.
- * @return E_NOT_OK.
+/** Abort an active transmission and notify PduR with E_NOT_OK (SWS_CanTp_00255).
+ * @param[in] TxPduId Configured Tx N-SDU.
+ * @return E_OK on cancellation, E_NOT_OK for an unknown, disabled or idle N-SDU.
  * Preconditions: None.
  * Context: task or upper-layer callback; not inside an exclusive area.
  * Reentrancy: reentrant.
